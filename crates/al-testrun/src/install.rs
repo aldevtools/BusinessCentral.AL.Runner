@@ -2308,8 +2308,11 @@ fn run_install_code(
 /// subscribers it would have set off (`reading`: without those of the tables it only reads in a measured shape,
 /// `runtime::subscribers_reached_reading`; else all of them). A reach with a write whose target it does not name (a
 /// run by an id known only at run time, a RecordRef on a table known only at run time, an object that is not
-/// compiled: `runtime::writes_unresolved_in`) can write any table: every table is here. A refused statement of the
-/// routine is not such a write; what the rest of its body names is its reach, as on main.
+/// compiled: `runtime::writes_unresolved_in`) writes a table it does not name; the declared tables of the reach are here as
+/// well (`runtime::tables_touched_not_temporary`, main's answer for it, kept until a probe measures what such a write
+/// reaches: marking every table refused the whole BC 27 testlibraries pass, whose install code loads package data by a
+/// table id passed as a parameter). A refused statement of the routine is not such a write; what the rest of its body
+/// names is its reach, as on main.
 fn written_over(engine: &Engine, lowered: &Lowered, root: (usize, usize), reading: bool) -> BTreeSet<u32> {
     let mut roots = vec![root];
     let mut written = loop {
@@ -2318,19 +2321,12 @@ fn written_over(engine: &Engine, lowered: &Lowered, root: (usize, usize), readin
             false => crate::runtime::subscribers_reached_from(engine, lowered, &roots),
         };
         let routines: Vec<(usize, usize)> = roots.iter().copied().chain(subscribers).collect();
-        if crate::runtime::writes_unresolved_in(engine, lowered, &routines) {
-            let heads = lowered.program.objects.heads();
-            break (0..heads.len())
-                .filter(|&t| heads[t].kind == al_ir::ObjKind::Table)
-                .map(|t| t as u32)
-                .collect::<BTreeSet<u32>>();
-        }
         // A record declared temporary adds no row to its table (review of al-runner PR 8119, probe n3_temp_only). The
         // tables it writes include those of a `NavApp.LoadPackageData` with a constant table id, which names no record
         // variable (al-runner issue 7359: a test that reads the rows the refused load would have put there), those it
         // writes through a RecordRef (probe n19d of the review of al-runner PR 8119) and those a Delete or DeleteAll
         // changes.
-        let t: BTreeSet<u32> = (routines.iter())
+        let mut t: BTreeSet<u32> = (routines.iter())
             .flat_map(|&(o, r)| crate::baseline::tables_changed_or_loaded(lowered, o, r))
             .collect();
         let triggers: Vec<(usize, usize)> = (t.iter())
@@ -2338,6 +2334,11 @@ fn written_over(engine: &Engine, lowered: &Lowered, root: (usize, usize), readin
             .filter(|trigger| !roots.contains(trigger))
             .collect();
         if triggers.is_empty() {
+            if crate::runtime::writes_unresolved_in(engine, lowered, &routines) {
+                t.extend(
+                    (routines.iter()).flat_map(|&(o, r)| crate::runtime::tables_touched_not_temporary(lowered, o, r)),
+                );
+            }
             break t;
         }
         roots.extend(triggers);
@@ -2349,6 +2350,8 @@ fn written_over(engine: &Engine, lowered: &Lowered, root: (usize, usize), readin
 }
 
 /// The triggers of table object `t` and of the table extensions of it (a write runs them, whichever of them it is).
+/// All of them, not those of the operation (`runtime/written.rs` `Walk::table_triggers` picks by operation): the table
+/// set of `baseline::tables_changed_or_loaded` carries no operation, so every trigger is an upper bound.
 fn table_triggers(lowered: &Lowered, t: usize) -> Vec<(usize, usize)> {
     let objs = &lowered.program.objects;
     let id = objs.heads()[t].id;

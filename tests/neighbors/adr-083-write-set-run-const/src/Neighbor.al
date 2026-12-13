@@ -1,4 +1,4 @@
-// ADR-083 amendment 2026-12-13: a codeunit run by Codeunit.Run is not among the calls the analysis follows, so what its OnRun writes is not named: every table is marked.
+// ADR-083 amendment 2026-12-13: a codeunit run by Codeunit.Run is not among the calls the analysis follows, so what its OnRun writes is not named: main's answer (the tables the reach declares) stays.
 // The install code stops (a filter in group 1 on a temporary record is not run); what follows is never run, only its
 // static reach says what it would have written. A test that reads a table the install code does not name shows whether it ran flagged.
 

@@ -1,4 +1,4 @@
-// ADR-083 amendment 2026-12-13: a reach with a run by an id known only at run time can write any table.
+// ADR-083 amendment 2026-12-13: a reach with a run by an id known only at run time writes a table the analysis does not name; main's answer (the tables the reach declares) stays.
 
 table 59750 "WU Stop Row"
 {

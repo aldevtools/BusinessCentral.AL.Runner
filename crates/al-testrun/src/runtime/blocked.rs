@@ -132,6 +132,27 @@ pub(crate) fn listed_from_objects(lowered: &Lowered, table: u32) -> bool {
 
 /// Tables whose records appear in the slots of anything `routine` can reach.
 pub(crate) fn tables_touched(lowered: &Lowered, object: usize, routine: usize) -> BTreeSet<u32> {
+    record_tables_reached(lowered, object, routine, true)
+}
+
+/// [`tables_touched`] without the records declared temporary: a record declared temporary reads only its own rows, and its
+/// Insert and Modify leave the stored table as it was (corpus:"LT QD Stored To Temp Param"/StoredRecord_ToTemporaryParameter). A record
+/// variable not declared temporary counts, also when it is handed a temporary record. For install code that did not run to
+/// its end (`install::written_over`).
+pub(crate) fn tables_touched_not_temporary(lowered: &Lowered, object: usize, routine: usize) -> BTreeSet<u32> {
+    record_tables_reached(lowered, object, routine, false)
+}
+
+/// The tables of the record slots of anything `routine` of `object` can reach; those declared temporary only with
+/// `temporary`.
+fn record_tables_reached(lowered: &Lowered, object: usize, routine: usize, temporary: bool) -> BTreeSet<u32> {
+    let record_tables = |t: &al_builtins::value::RtType, out: &mut BTreeSet<u32>| {
+        if let al_builtins::value::RtType::Record(id, temp) = t {
+            if temporary || !temp {
+                out.insert(*id);
+            }
+        }
+    };
     let mut out = BTreeSet::new();
     let mut seen = BTreeSet::new();
     let mut stack = vec![(object, routine)];
@@ -141,9 +162,7 @@ pub(crate) fn tables_touched(lowered: &Lowered, object: usize, routine: usize) -
         }
         let obj = &lowered.program.objects[o];
         for s in obj.routines[r].locals.iter().chain(&obj.globals) {
-            if let al_builtins::value::RtType::Record(id, _) = &s.ty {
-                out.insert(*id);
-            }
+            record_tables(&s.ty, &mut out);
         }
         lowered.calls_into(o, r, &mut stack);
     }

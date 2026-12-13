@@ -1,7 +1,9 @@
 //! Install code that could not run marks the tables it can write, not the tables it only reads (ADR-083 decision 2,
 //! amendment of 2026-12-13). The routine stops at a filter-group-1 statement (scenario s15 of al-runner issue 8115); what it
 //! does after the stop is never run, so only its static reach can say what it would have written. A reach that is not
-//! known (a run by an id known only at run time, a RecordRef on a table known only at run time) can write any table.
+//! known (a run by an id known only at run time, a RecordRef on a table known only at run time) can write any table; only
+//! a RecordRef on a run-time table id marks every table. The other unresolved shapes keep main's answer: the tables the
+//! reach declares.
 use super::app_outcomes_tests::outcomes_and_hits_of_apps;
 use super::install_reads_tests::OutcomesAndHitsByName;
 use super::*;
@@ -89,55 +91,43 @@ fn a_recordref_on_a_constant_table_id_flags_only_its_table() {
     assert_eq!(flagged(&r), ["ReadsWriteRow"], "{:?} {:?}", r.o, r.h);
 }
 
-// `NavApp.LoadPackageData` with a constant table id loads that table; with an id known only at run time it can load any.
+// `NavApp.LoadPackageData` with a constant table id loads that table; with an id known only at run time the load is a write
+// whose table the analysis does not name, and main's answer stays: the tables the reach declares (marking every table
+// refused a whole BC 27 pass, `install::written_over`).
 #[test]
 fn load_package_data_names_its_table_only_when_the_id_is_constant() {
     let r = run(&app("", "NavApp.LoadPackageData(Database::\"Write Row\");", ""));
     assert_eq!(flagged(&r), ["ReadsWriteRow"], "{:?} {:?}", r.o, r.h);
     let r = run(&app(
-        "Id: Integer;",
+        "Id: Integer; D: Record \"Other Row\";",
         "Id := Database::\"Write Row\"; NavApp.LoadPackageData(Id);",
         "",
     ));
-    assert_eq!(
-        flagged(&r),
-        ["ReadsReadRow", "ReadsWriteRow", "ReadsOtherRow"],
-        "{:?} {:?}",
-        r.o,
-        r.h
-    );
+    assert_eq!(flagged(&r), ["ReadsOtherRow"], "{:?} {:?}", r.o, r.h);
 }
 
 // A codeunit run by a constant id is not among the calls the analysis follows (`Lowered::calls_into`), so what its OnRun
-// writes is not named: every table is flagged (an upper bound; the write is not missed).
+// writes is not named: main's answer stays, the tables the reach declares.
 #[test]
-fn a_codeunit_run_by_a_constant_id_flags_every_table() {
+fn a_codeunit_run_by_a_constant_id_keeps_mains_answer() {
     let helper = "codeunit 60986 Helper { trigger OnRun() var W: Record \"Write Row\"; begin W.Code := 'A'; if W.Insert() then; end; }";
-    let r = run(&app("", "Codeunit.Run(Codeunit::Helper);", helper));
-    assert_eq!(
-        flagged(&r),
-        ["ReadsReadRow", "ReadsWriteRow", "ReadsOtherRow"],
-        "{:?} {:?}",
-        r.o,
-        r.h
-    );
+    let r = run(&app(
+        "O: Record \"Other Row\";",
+        "Codeunit.Run(Codeunit::Helper);",
+        helper,
+    ));
+    assert_eq!(flagged(&r), ["ReadsOtherRow"], "{:?} {:?}", r.o, r.h);
 }
 
-// A codeunit run by an id known only at run time is a call the analysis cannot resolve: every table is flagged.
+// A codeunit run by an id known only at run time is a call the analysis cannot resolve: main's answer stays.
 #[test]
-fn a_codeunit_run_by_a_run_time_id_flags_every_table() {
+fn a_codeunit_run_by_a_run_time_id_keeps_mains_answer() {
     let r = run(&app(
-        "Id: Integer;",
+        "Id: Integer; O: Record \"Other Row\";",
         "Id := Codeunit::Helper; Codeunit.Run(Id);",
         HELPER_NOTHING,
     ));
-    assert_eq!(
-        flagged(&r),
-        ["ReadsReadRow", "ReadsWriteRow", "ReadsOtherRow"],
-        "{:?} {:?}",
-        r.o,
-        r.h
-    );
+    assert_eq!(flagged(&r), ["ReadsOtherRow"], "{:?} {:?}", r.o, r.h);
 }
 
 const HELPER_NOTHING: &str = "codeunit 60986 Helper { trigger OnRun() begin end; }";

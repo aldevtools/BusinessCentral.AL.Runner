@@ -1,4 +1,4 @@
-// ADR-083 amendment 2026-12-13: NavApp.LoadPackageData with a table id known only at run time can load any table.
+// ADR-083 amendment 2026-12-13: NavApp.LoadPackageData with a table id known only at run time loads a table the analysis does not name; main's answer (the tables the reach declares) stays.
 // The install code stops (a filter in group 1 on a temporary record is not run); what follows is never run, only its
 // static reach says what it would have written. A test that reads a table the install code does not name shows whether it ran flagged.
 

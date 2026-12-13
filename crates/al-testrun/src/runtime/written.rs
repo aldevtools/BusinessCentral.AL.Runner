@@ -315,7 +315,7 @@ impl ReachIndex {
     /// `LoadPackageData` with a table id known only at run time, a record method on something that is not a variable) or
     /// runs the triggers of one, or has a part it cannot say anything of (an object that is not compiled). A write through a
     /// `RecordRef` and a `LoadPackageData` with a constant table id are not (`Step::NamedWrite`: `baseline::tables_changed_or_loaded`
-    /// names their tables, every table for a run-time id), nor is a refused statement or routine (`Step::Unnamed`: what the
+    /// names their tables, every table for a RecordRef on a run-time id), nor is a refused statement or routine (`Step::Unnamed`: what the
     /// rest of its body names is its reach), for install code that could not run (`install::written_over`). `true` for a
     /// routine the index does not know of.
     pub(crate) fn writes_unresolved(
