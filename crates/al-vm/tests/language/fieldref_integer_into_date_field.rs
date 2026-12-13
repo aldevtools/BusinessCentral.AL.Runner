@@ -1,7 +1,7 @@
 //! `FieldRef.Value(X)` and `FieldRef.Value := X` with `X` an Integer on a Date field (issue 9264, assumption
 //! `fieldref-value-integer-into-date`), served by the facts at the write: `X` a local variable or by-value parameter of
-//! static type Integer or Variant holding the Integer 0, 1 or 31, a Normal Date field in no key or alone in a
-//! plain secondary key, of a non-temporary record of the session's company, the write run directly in a used TryFunction or
+//! static type Integer or Variant holding the Integer 0, 1 or 31, a Normal Date field, in whatever key,
+//! of a non-temporary record of the session's company, the write run directly in a used TryFunction or
 //! as the one statement of an `asserterror`, from BC 28 in an en-US session. Corpus PR 1979 (FvcIntegerIntoDateRecordStates.al:152-374) measured
 //! the Integer 1 in nine record states and corpus PR 2084 six RecordRef states in a used TryFunction, corpus PR 1629
 //! (FvcTemporalIntoNumberPlaces.al:832-938)
@@ -354,32 +354,55 @@ codeunit 50773 AssertT
         exit(GetLastErrorText());
     end;
 }
-// One Date field per key position. Corpus PR 2219 measured `Alone` (FvcIntegerIntoSecondaryKeyDate.al:40-56 at 810bc681).
+// One Date field per key position. Corpus PR 2219 measured `Alone` (FvcIntegerIntoSecondaryKeyDate.al:40-56 at 810bc681),
+// corpus PR 2220 `First` to `InExtKey` (FvcIntegerIntoDateKeyPositions.al:141-1615 at 151ab4d6) and the primary keys of
+// DateKeyRow and DateSecondInKeyRow (FvcIntegerIntoPrimaryKeyDate.al:147-661). At 151ab4d6 it has no cell for the fields
+// from `First3` on, DateInBothRow and UnclusteredRow.
 table 50731 KeyPositionRow
 {
     fields
     {
         field(1; K; Integer) { } field(2; Alone; Date) { } field(3; None; Date) { } field(4; N; Integer) { }
         field(5; First; Date) { } field(6; Second; Date) { } field(7; Both; Date) { } field(8; Off; Date) { }
-        field(9; Sums; Date) { } field(10; InExtKey; Date) { }
+        field(9; Sums; Date) { } field(10; InExtKey; Date) { } field(11; First3; Date) { } field(12; Second3; Date) { }
+        field(13; Third3; Date) { } field(14; Uni; Date) { } field(15; Inc; Date) { } field(16; NoSql; Date) { }
+        field(17; NoSift; Date) { } field(18; Pend; Date) { }
     }
     keys
     {
-        key(PK; K) { } key(S; Alone) { } key(A; First, N) { } key(B; N, Second) { } key(C; Both) { } key(D; Both, K) { }
-        key(E; Off) { Enabled = false; } key(F; Sums) { SumIndexFields = N; }
+        key(PK; K) { } key(S; Alone) { } key(A; First, N) { } key(B; N, Second) { } key(C; Both) { } key(D; Both, N) { }
+        key(E; Off) { Enabled = false; } key(F; Sums) { SumIndexFields = N; } key(H; First3, N, K) { }
+        key(I; N, Second3, K) { } key(J; N, K, Third3) { } key(L; Uni) { Unique = true; }
+        key(M; Inc) { IncludedFields = N; } key(O; NoSql) { MaintainSqlIndex = false; }
+        key(P; NoSift) { MaintainSiftIndex = false; } key(Q; Pend) { ObsoleteState = Pending; }
     }
 }
 tableextension 50732 KeyPositionExt extends KeyPositionRow
 {
     keys { key(G; InExtKey) { } }
 }
+table 50733 DateSecondInKeyRow
+{
+    fields { field(1; K; Integer) { } field(2; D; Date) { } }
+    keys { key(PK; K, D) { } }
+}
+table 50734 DateInBothRow
+{
+    fields { field(1; D; Date) { } field(2; K; Integer) { } }
+    keys { key(PK; D, K) { } key(S; D) { } }
+}
+table 50735 UnclusteredRow
+{
+    fields { field(1; D; Date) { } field(2; K; Integer) { } }
+    keys { key(PK; D) { Clustered = false; } key(S; K) { Clustered = true; } }
+}
 codeunit 50770 C {
-    // The typed Integer 1 into the Date field `FieldNo` of KeyPositionRow, reached by `Route`, with current key `Key` (0: as
-    // the Open left it).
-    procedure KeyPosition(Route: Text; FieldNo: Integer; Key: Integer): Text
+    // The typed Integer 1 into the Date field `FieldNo` of `TableNo`, reached by `Route`, with current key `Key` (0: as the
+    // Open left it).
+    procedure KeyPosition(TableNo: Integer; Route: Text; FieldNo: Integer; Key: Integer): Text
     var RR: RecordRef; FR: FieldRef; KR: KeyRef;
     begin
-        RR.Open(Database::KeyPositionRow);
+        RR.Open(TableNo);
         if Key <> 0 then
             RR.CurrentKeyIndex(Key);
         case Route of
@@ -1386,13 +1409,13 @@ const MEASURED_STATES: [&str; 15] = [
 ];
 
 /// Record kinds and fields the gate reads: a temporary record (corpus PR 2084 measured a temporary RecordRef by
-/// `Open(Table, true)`, but the write cannot tell it from a temporary Record handed to GetTable, which no cell measured), a
-/// Date field in the primary key. Each keeps main's refusal.
-const REFUSED_STATES: [&str; 3] = ["temporary", "gettable_temporary", "date_key"];
+/// `Open(Table, true)`, but the write cannot tell it from a temporary Record handed to GetTable, which no cell measured).
+/// Each keeps main's refusal.
+const REFUSED_STATES: [&str; 2] = ["temporary", "gettable_temporary"];
 
-/// Record states and steps no cell measured, on a non-temporary record of the session's company with the Date field in
-/// no key: the gate reads none of them, so each is served by the facts at the write (the entry's list of them).
-const SERVED_STATES: [&str; 41] = [
+/// Record states and steps no cell measured, on a non-temporary record of the session's company: the gate reads none of them, so each is served by the facts at the write (the entry's list of them).
+const SERVED_STATES: [&str; 42] = [
+    "date_key",
     "open_company",
     "reopen_otherfield",
     "first_variable",
@@ -1436,8 +1459,9 @@ const SERVED_STATES: [&str; 41] = [
     "fieldref_in_variant",
 ];
 
-fn key_position(route: &str, field: i32, current: i32) -> Result<Value, al_builtins::native::Signal> {
+fn key_position(table: i32, route: &str, field: i32, current: i32) -> Result<Value, al_builtins::native::Signal> {
     let args = vec![
+        Value::Integer(table),
         Value::Text(route.into()),
         Value::Integer(field),
         Value::Integer(current),
@@ -1445,29 +1469,48 @@ fn key_position(route: &str, field: i32, current: i32) -> Result<Value, al_built
     al_testkit::run_with(SRC, "C", "KeyPosition", args).map(|r| r.0)
 }
 
-/// A Date field alone in a plain secondary key is served by the three routes of corpus PR 2219
-/// (FvcIntegerIntoSecondaryKeyDate.al:117-1183 at 810bc681), as the one in no key is; every other key position, and another
-/// current key, refuses.
+/// The keys that hold the Date field and the current key are no fact of the rule: every position corpus PRs 2219 and 2220
+/// measured gives the answer of a Date field in no key.
 #[test]
-fn a_date_field_is_served_in_no_key_or_alone_in_a_plain_secondary_key_only() {
+fn a_date_field_is_served_in_every_key_position_and_with_every_current_key() {
+    const ROW: i32 = 50731;
     let mut wrong = Vec::new();
-    for (route, field, current) in [
-        ("field", 2, 0),
-        ("keyindex", 2, 0),
-        ("keyref", 2, 0),
-        ("field", 2, 1),
-        ("field", 3, 0),
-        ("field", 3, 2),
+    for (table, route, field, current) in [
+        // No key; alone in a plain secondary key, by the three routes (2219).
+        (ROW, "field", 3, 0),
+        (ROW, "field", 2, 0),
+        (ROW, "keyindex", 2, 0),
+        (ROW, "keyref", 2, 0),
+        // First and second of two, in two keys, Enabled = false, SumIndexFields, an extension's key; its own key current (2220).
+        (ROW, "field", 5, 0),
+        (ROW, "field", 6, 0),
+        (ROW, "field", 7, 0),
+        (ROW, "field", 8, 0),
+        (ROW, "field", 9, 0),
+        (ROW, "field", 10, 0),
+        (ROW, "field", 2, 2),
+        // The primary key, alone and second of two (2220).
+        (50719, "field", 1, 0),
+        (50733, "field", 2, 0),
+        // No cell in 2220 at 151ab4d6: first, second and third of three; Unique, IncludedFields, MaintainSqlIndex,
+        // MaintainSiftIndex, ObsoleteState = Pending; a current key without the field; first in a primary key of two and in a
+        // secondary key; a primary key that is not clustered.
+        (ROW, "field", 11, 0),
+        (ROW, "field", 12, 0),
+        (ROW, "field", 13, 0),
+        (ROW, "field", 14, 0),
+        (ROW, "field", 15, 0),
+        (ROW, "field", 16, 0),
+        (ROW, "field", 17, 0),
+        (ROW, "field", 18, 0),
+        (ROW, "field", 2, 3),
+        (ROW, "field", 3, 2),
+        (50734, "field", 1, 0),
+        (50735, "field", 1, 0),
     ] {
         wrong.extend(
-            served_1(|| key_position(route, field, current)).map(|w| format!("served {route} {field} {current}: {w}")),
-        );
-    }
-    // First and second in a key of two fields, in two keys, Enabled = false, another property, an extension's key; then the
-    // plain secondary key while it, or another one, is the current key.
-    for (field, current) in [(5, 0), (6, 0), (7, 0), (8, 0), (9, 0), (10, 0), (2, 2), (2, 3)] {
-        wrong.extend(
-            refused(|| key_position("field", field, current)).map(|w| format!("refused {field} {current}: {w}")),
+            served_1(|| key_position(table, route, field, current))
+                .map(|w| format!("{table} {route} {field} {current}: {w}")),
         );
     }
     assert!(wrong.is_empty(), "{wrong:#?}");

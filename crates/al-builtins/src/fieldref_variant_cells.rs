@@ -10,7 +10,8 @@
 //! does not pin, converted as before.
 //!
 //! An Integer of 0, 1 or 31 on a Date field, in the frames a cell measured, is [`integer_into_date_field`] (corpus PRs 1979,
-//! 2084, 2021, 1629, 1984 and 2219, issue 9264), next to [`never_temporal`], which answers every number above 31.
+//! 2084, 2021, 1629, 1984, 2219 and 2220, issue 9264), next to [`never_temporal`], which answers every number
+//! above 31.
 
 use crate::format::FormatCtx;
 use crate::native::{AlError, Signal};
@@ -178,8 +179,8 @@ fn no_number(s: &str) -> bool {
 
 /// Whether the Format text of `v` cannot be a date, a time or a datetime, so that BC's Evaluate of it fails: a text with a
 /// letter or empty, a Guid, a Boolean, a Duration, a caption, a negative or fractional number or one above 31. An Integer of
-/// 0 to 31 is not on it: [`integer_into_date_field`] answers the 0, 1 and 31 corpus PRs 1979, 2084, 2021, 1629, 1984
-/// and 2219 measured on a Date field.
+/// 0 to 31 is not on it: [`integer_into_date_field`] answers the 0, 1 and 31 corpus PRs 1979, 2084, 2021, 1629, 1984,
+/// 2219 and 2220 measured on a Date field.
 fn never_temporal(v: &Value) -> bool {
     match v {
         Value::Text(s) | Value::Code(s) => {
@@ -223,8 +224,7 @@ pub enum WriteFrame {
 pub struct FieldWrite {
     /// What lowering saw of the value (`None`: a value of another static type or form, or a write no AL call wrote).
     pub written: Option<WrittenArg>,
-    /// The field is Normal and in a key position a cell has (no key, or a plain secondary key of its own: al-vm
-    /// `fieldref_value_into` `measured_key_position`), of a non-temporary record of the session's company.
+    /// The field is Normal, of a non-temporary record of the session's company.
     pub measured_field: bool,
     /// The frame the write runs in (`None`: any other).
     pub frame: Option<WriteFrame>,
@@ -234,7 +234,7 @@ pub struct FieldWrite {
 /// FieldRefTextNumberEvaluateErrorFrom28), on a supported major (`supported_major`), in the en-US session: the date-format
 /// error of the value's text, code Evaluate:Conversion; the caller leaves the field unchanged (issue 9264, assumption
 /// `fieldref-value-integer-into-date`). Served by the facts of the write `w`, each by equality: `X` named by a local or
-/// by-value parameter of static type Integer (`w.written`), the field Normal, in a measured key position, of a non-temporary
+/// by-value parameter of static type Integer (`w.written`), the field Normal, of a non-temporary
 /// record of the session's company (`w.measured_field`), and the Integer 0, 1 or 31 in a frame each was measured in:
 /// - [`WriteFrame::UsedTry`]: 0, 1 and 31, typed and in a Variant, by `Value(X)` and `:= X`, corpus PR 1629 (merged at
 ///   778b8fc1, not yet pinned), FvcTemporalIntoNumberPlaces.al:832-856, :860-884, :888-915 and :919-938; the typed 1 in nine
@@ -243,8 +243,10 @@ pub struct FieldWrite {
 ///   e8d2b4d5), the same file :160-222, :455-681;
 /// - [`WriteFrame::AssertError`]: 0, 1 and 31, typed and in a Variant, by `Value(X)` and `:= X`, corpus PR 1984 (merged at
 ///   61c155ed, not yet pinned), FvcIntegerIntoDateAssertError.al:68-92, :135-159, :202-226 and :269-293;
-/// - both frames, into the Date field of a plain secondary key of its own: 0, 1 and 31, typed, by `Value(X)` and `:= X`,
-///   corpus PR 2219 (open, at 810bc681), FvcIntegerIntoSecondaryKeyDate.al:117-1183.
+/// - both frames, into a Date field of a key: 0, 1 and 31, typed, by `Value(X)` and `:= X`. Corpus PR 2219 (open, at 810bc681),
+///   FvcIntegerIntoSecondaryKeyDate.al:117-1183, measured a plain secondary key by three routes; corpus PR 2220 (open, at
+///   151ab4d6) other secondary keys (FvcIntegerIntoDateKeyPositions.al:141-1615), the primary key
+///   (FvcIntegerIntoPrimaryKeyDate.al:147-661) and other current keys and stored rows (FvcIntegerIntoKeyDateStates.al:171-1605).
 ///
 /// Both frames measured the same values, so one match serves both. The cells' Variant is not served (al-sema
 /// `fieldref_value_written_id` says why). The record state and the steps before the write are no

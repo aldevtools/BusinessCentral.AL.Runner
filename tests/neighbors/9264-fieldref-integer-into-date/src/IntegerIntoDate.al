@@ -7,7 +7,7 @@
 // statements: 0, 1 and 31, typed and in a Variant, as an asserterror in the test method right after RR.Field on a fresh
 // RecordRef.Open. Main and head give the error on BC 28 and 29 for the typed Integer, flagged with fieldref-value-integer-into-date;
 // a Variant is refused (the write cannot tell its Integer from an Option member constant); BC 27 gives the
-// conversion error on every test. The key positions of the Date field: SecondaryKeyDate.al.
+// conversion error on every test. The key positions of the Date field: KeyPositionDate.al.
 // Step_ tests mirror corpus PR 2021 (FvcIntegerIntoDateSteps.al:65-607 at 9cc33b52): six steps between the Open and the
 // write, each by := X in a used TryFunction and under asserterror, and by Value(X) under asserterror. State_ tests mirror
 // the six RecordRef states of corpus PR 2084. Reached_ tests:
@@ -857,7 +857,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_Int1_DateKey()
+    procedure Int1_DateKey()
     var
         RR: RecordRef;
         FR: FieldRef;
