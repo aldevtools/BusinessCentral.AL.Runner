@@ -127,15 +127,12 @@ impl Session {
     /// caught an error first closes the page the same way (CemHandlerCaughtErrors.al:370 and :391 through the assumption
     /// `page-handler-caught-error-close`, flagged when the count of caught errors moved). A close that fails or is refused
     /// is not pinned here.
-    fn close_plain_modal_after_handler_error(
-        &mut self,
-        st: &St,
-        e: &Signal,
-        caught_before: u64,
-    ) -> Result<(), Signal> {
+    fn close_plain_modal_after_handler_error(&mut self, st: &St, e: &Signal, caught_before: u64) -> Result<(), Signal> {
         let Signal::Error(err) = e else { return Ok(()) };
         if err.code != "Dialog" {
-            return unsupported("a Card or List left open by a ModalPageHandler whose error is not an AL Error (not pinned)");
+            return unsupported(
+                "a Card or List left open by a ModalPageHandler whose error is not an AL Error (not pinned)",
+            );
         }
         let a = self.unattended_action(st);
         match self.close_with(st, a, false, false) {
