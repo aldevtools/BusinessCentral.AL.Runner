@@ -722,6 +722,25 @@ impl Lowerer<'_> {
         }
     }
 
+    /// A literal as an expression: the Date literals of the first two days raise (see below), every other literal is a constant.
+    fn literal_expr(&self, n: &SyntaxNode) -> L<ir::Expr> {
+        let c = self.constant(n)?;
+        // The Date literals 00010101D and 00010102D raise when evaluated (corpus-pr2002, assumption
+        // `date-literal-first-two-days`), in the positions it measures.
+        if let ir::Const::Date(day) = c
+            && al_builtins::datefns::literal_day_invalid(day)
+            && date_literal_position_measured(n)
+        {
+            self.assume(al_builtins::assumptions::Assumption::DateLiteralFirstTwoDays);
+            let (message, code) = al_builtins::native::DATE_INVALID;
+            return Ok(ir::Expr::Fail {
+                message: message.into(),
+                code: code.into(),
+            });
+        }
+        Ok(ir::Expr::Const(c))
+    }
+
     pub(crate) fn constant(&self, n: &SyntaxNode) -> L<ir::Const> {
         let t = sig_tokens(n).into_iter().next().ok_or("empty literal")?;
         let text = t.text();
@@ -878,23 +897,7 @@ impl Lowerer<'_> {
             _ => n.children().collect(),
         };
         match n.kind() {
-            Literal => {
-                let c = self.constant(n)?;
-                // The Date literals 00010101D and 00010102D raise when evaluated (corpus-pr2002, assumption
-                // `date-literal-first-two-days`), in the positions it measures.
-                if let ir::Const::Date(day) = c
-                    && al_builtins::datefns::literal_day_invalid(day)
-                    && date_literal_position_measured(n)
-                {
-                    self.assume(al_builtins::assumptions::Assumption::DateLiteralFirstTwoDays);
-                    let (message, code) = al_builtins::native::DATE_INVALID;
-                    return Ok(ir::Expr::Fail {
-                        message: message.into(),
-                        code: code.into(),
-                    });
-                }
-                Ok(ir::Expr::Const(c))
-            }
+            Literal => self.literal_expr(n),
             // `this` in a codeunit is the running instance (corpus:"Probe Event Order Tests":
             // `BindSubscription(this)`).
             NameRef if crate::check::is_this_keyword(n) && self.ws.objects[self.oi].kind == ObjKind::Codeunit => {
