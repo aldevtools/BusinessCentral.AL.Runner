@@ -411,7 +411,15 @@ fn assume_other_company_triggers(
         .into_iter()
         .map(|(o, r)| closure(lowered, o, r))
         .collect();
-    let written: BTreeSet<u32> = others.iter().flat_map(|c| c.written.iter().copied()).collect();
+    let all: Vec<(usize, u32)> = others
+        .iter()
+        .flat_map(|c| c.written.iter().map(move |&t| (c.root.0, t)))
+        .collect();
+    let written: BTreeSet<u32> = (all.iter())
+        .filter(|&&(o, t)| !writes_only_for_a_client(lowered, o, t))
+        .map(|&(_, t)| t)
+        .collect();
+    out.unmarked_by_install_client |= all.iter().any(|&(_, t)| !written.contains(&t));
     let singles: BTreeSet<usize> = others.iter().flat_map(|c| c.singles.iter().copied()).collect();
     for t in relying_on(lowered, &written, &singles, closures)
         .into_iter()
@@ -420,6 +428,21 @@ fn assume_other_company_triggers(
         (out.assumed.entry(t as usize).or_default())
             .insert(al_builtins::assumptions::Assumption::InstallCompanyTriggersAllApps);
     }
+}
+
+/// Whether subscriber `object`, which writes table `table` in its reach, writes it only in a session with a client, so the
+/// install session (SOAP) leaves it empty: System Application's "System Initialization Impl." (`login::LOGIN_RAISER`,
+/// Microsoft's) and "Signup Context Values" (id 150): 0 rows in every install session of the probe and in its test session
+/// (corpus branch probe-10774-install-company-triggers, commit ca697fadf; assumption `install-company-open-soap-client`).
+/// Every other writer and table keeps its mark.
+fn writes_only_for_a_client(lowered: &Lowered, object: usize, table: u32) -> bool {
+    let objs = lowered.program.objects.heads();
+    let (writer, target) = (&objs[object], &objs[table as usize]);
+    writer.id == Some(crate::login::LOGIN_RAISER)
+        && writer.name == "System Initialization Impl."
+        && crate::install_orders::is_microsoft(lowered, writer.app)
+        && target.id == Some(150)
+        && target.name == "Signup Context Values"
 }
 
 /// The tables the code of `closures` writes where a write depends on other code that runs before it (`written`,

@@ -360,6 +360,9 @@ pub fn run_traced_halting(
     let mut notes = Vec::new();
     let mut stopped: Vec<crate::baseline_roots::StoppedRoot> = Vec::new();
     al_builtins::assumptions::clear_hits();
+    if engine.install_facts.get().is_some_and(|f| f.unmarked_by_install_client) {
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::InstallCompanyOpenSoapClient);
+    }
     let run_environment = session.environment();
     let company_name = session.set_company("");
     session.set_company(&company_name);

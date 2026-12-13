@@ -374,6 +374,10 @@ pub struct InstallFacts {
     /// App (index in `Program::apps`) -> the assumptions every test of its test codeunits carries: the apps whose
     /// install rests on an assumption (al-testrun `install::assume_implied_install_order`).
     pub assumed_apps: std::collections::HashMap<u32, std::collections::BTreeSet<al_builtins::assumptions::Assumption>>,
+    /// A table was left out of `assumed` because the install session of Microsoft's apps has a SOAP client and the writer
+    /// of the table writes only for another one: the baseline relies on assumption `install-company-open-soap-client`
+    /// (al-testrun `install::writes_only_for_a_client`).
+    pub unmarked_by_install_client: bool,
 }
 
 /// The codeunit objects with one id, first in program order.

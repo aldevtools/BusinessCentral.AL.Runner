@@ -16,7 +16,7 @@ use std::collections::BTreeSet;
 
 /// Whether app `app` (index in `Program::apps`) counts as Microsoft's: its manifest's publisher is `Microsoft`, or no
 /// manifest gave a publisher (then the app keeps the rules of amendment 6: no partner rule without the fact).
-fn is_microsoft(lowered: &Lowered, app: u32) -> bool {
+pub(crate) fn is_microsoft(lowered: &Lowered, app: u32) -> bool {
     lowered
         .program
         .apps
