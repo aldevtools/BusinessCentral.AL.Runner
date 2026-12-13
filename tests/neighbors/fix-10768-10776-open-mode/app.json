@@ -6,6 +6,6 @@
   "platform": "27.0.0.0",
   "runtime": "16.0",
   "target": "OnPrem",
-  "idRanges": [{ "from": 69160, "to": 69160 }, { "from": 80800, "to": 80807 }, { "from": 81705, "to": 81735 }],
+  "idRanges": [{ "from": 69160, "to": 69160 }, { "from": 80800, "to": 80807 }, { "from": 81705, "to": 81760 }],
   "dependencies": []
 }
