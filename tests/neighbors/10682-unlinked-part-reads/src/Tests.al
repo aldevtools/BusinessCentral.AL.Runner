@@ -38,6 +38,12 @@ codeunit 80630 "NB NRH Tests"
         exit(Entries.Replace('F:=><=', 'F:*=').Replace('F:=>=', 'F:*='));
     end;
 
+    local procedure CheckClose(Got: Text; Want: Text)
+    begin
+        if Got <> Want then
+            Error('got %1; want %2', Got, Want);
+    end;
+
     local procedure Check(Open: Text; Cur: Text; Call: Text; CallLog: Text; After: Text; Want: Text)
     var
         Got: Text;
@@ -203,8 +209,7 @@ codeunit 80630 "NB NRH Tests"
         Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=No;W;] cur=[] call=[] calllog=[] after=[]');
     end;
 
-    // The cell :594 (NoRowHostNeighbors.al). Served. The test makes no Close after the call: what Close reads after a call
-    // is not measured (NB NRH Refused Tests).
+    // The cell :594 (NoRowHostNeighbors.al). Served. The Close after a call: Card_NoRow_Then*ThenClose*.
     [Test]
     procedure Card_NoRow_ThenFirst()
     var
@@ -228,70 +233,100 @@ codeunit 80630 "NB NRH Tests"
         Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[Yes] calllog=[] after=[R1]');
     end;
 
-    // Close after the host's served filter (corpus PR 2179 NoRowHostCalls.al:2554): what Close reads then is not measured,
-    // so it keeps main's path, which runs no code of the part (rule 3).
+    // The host's filter, then Close: the part keeps R1, which OnAfterGetRecord read last (corpus PR 2231
+    // NoRowHostClosePartKinds.al:3470 `''`, this part as NRH).
     [Test]
-    procedure Card_NoRow_ThenHostFilterThenClose_KeepsMain()
+    procedure Card_NoRow_ThenHostFilterThenClose_ReadsNothing()
     var
         H: TestPage "NB NRH Card Host No Row";
+        Got: Text;
     begin
         Initialize('');
         H.OpenView();
         H.Close();
-        Log.Clear();
         H.OpenView();
+        Log.Clear();
         H.Filter.SetFilter("No.", 'H');
+        Got := Log.Take() + '|';
         H.Close();
+        CheckClose(Got + Log.Take(), '|');
     end;
 
-    // Close after a served First, after a served filter, OK after a served Next: what BC's Close reads after a call is
-    // measured on the parts of corpus PR 2182 only (NoRowHostCalls.al:1961 after Next and the filter, `R:R2;`). Here it
-    // keeps main's path, which runs no code of the part, until it is measured on this part (owner's decision of 2026-12-13,
-    // al-runner PR 10724: no new refusal of a shape main runs).
+    // First, then Close: the part stands on R1, which OnAfterGetRecord read last (corpus PR 2231 :3086 `''`).
     [Test]
-    procedure Card_NoRow_ThenFirstThenClose_KeepsMain()
+    procedure Card_NoRow_ThenFirstThenClose_ReadsNothing()
+    var
+        H: TestPage "NB NRH Card Host No Row";
+        Got: Text;
+    begin
+        Initialize('');
+        H.OpenView();
+        H.Close();
+        H.OpenView();
+        Log.Clear();
+        H.Lines.First();
+        Got := Log.Take() + '|';
+        H.Close();
+        CheckClose(Got + Log.Take(), '|');
+    end;
+
+    // The part's filter 'R2..R3', then Close: OnAfterGetRecord read R3 last, the part stands on R2 (corpus PR 2231 :2924
+    // `R:R2;`).
+    [Test]
+    procedure Card_NoRow_ThenSetFilterThenClose_Reads()
+    var
+        H: TestPage "NB NRH Card Host No Row";
+        Got: Text;
+    begin
+        Initialize('');
+        H.OpenView();
+        H.Close();
+        H.OpenView();
+        Log.Clear();
+        H.Lines.Filter.SetFilter("No.", 'R2..R3');
+        Got := Log.Take() + '|';
+        H.Close();
+        CheckClose(Got + Log.Take(), 'F:-=Yes;R:R2;N:1=1;R:R3;N:1=0;|R:R2;');
+    end;
+
+    // Next, then the OK action: OnAfterGetRecord read R1 last, the part stands on R2; the OK logs what the Close logs
+    // (corpus PR 2231 :3167 `R:R2;`).
+    [Test]
+    procedure Card_NoRow_ThenNextThenOK_Reads()
+    var
+        H: TestPage "NB NRH Card Host No Row";
+        Got: Text;
+    begin
+        Initialize('');
+        H.OpenView();
+        H.Close();
+        H.OpenView();
+        Log.Clear();
+        H.Lines.Next();
+        Got := Log.Take() + '|';
+        H.OK().Invoke();
+        CheckClose(Got + Log.Take(), '|R:R2;');
+    end;
+
+    // The part's filter, then First, then Close: no cell measures the Close after these two calls on this part (corpus PR
+    // 2231 measures one call, and First then the filter; PR 2182 the filter then First on its own part only). It keeps
+    // main's path, which runs no code of the part, until it is measured (owner's decision of 2026-12-13, al-runner PR
+    // 10724: no new refusal of a shape main runs).
+    [Test]
+    procedure Card_NoRow_ThenSetFilterFirstThenClose_KeepsMain()
     var
         H: TestPage "NB NRH Card Host No Row";
     begin
         Initialize('');
         H.OpenView();
         H.Close();
-        Log.Clear();
         H.OpenView();
+        H.Lines.Filter.SetFilter("No.", 'R2..R3');
         H.Lines.First();
         H.Close();
     end;
 
-    [Test]
-    procedure Card_NoRow_ThenSetFilterThenClose_KeepsMain()
-    var
-        H: TestPage "NB NRH Card Host No Row";
-    begin
-        Initialize('');
-        H.OpenView();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        H.Lines.Filter.SetFilter("No.", 'R2..R3');
-        H.Close();
-    end;
-
-    [Test]
-    procedure Card_NoRow_ThenNextThenOK_KeepsMain()
-    var
-        H: TestPage "NB NRH Card Host No Row";
-    begin
-        Initialize('');
-        H.OpenView();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        H.Lines.Next();
-        H.OK().Invoke();
-    end;
-
-    // The cell :618. Served. The test makes no Close after the call: what Close reads after a call is not measured here
-    // (Card_NoRow_ThenNextThenOK_KeepsMain).
+    // The cell :618. Served. The OK after it: Card_NoRow_ThenNextThenOK_Reads.
     [Test]
     procedure Card_NoRow_ThenNext()
     var
@@ -315,8 +350,7 @@ codeunit 80630 "NB NRH Tests"
         Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[Yes] calllog=[] after=[R2]');
     end;
 
-    // The cell :642. Served. The test makes no Close after the call: what Close reads after a call is not measured (NB NRH
-    // Refused Tests).
+    // The cell :642. Served. The Close after a call: Card_NoRow_Then*ThenClose*.
     [Test]
     procedure Card_NoRow_ThenLast()
     var
@@ -340,8 +374,7 @@ codeunit 80630 "NB NRH Tests"
         Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[Yes] calllog=[] after=[R3]');
     end;
 
-    // The cell :569: the filter lands from - with no step back. Served. The test makes no Close after the call: what Close
-    // reads after a call is not measured (NB NRH Refused Tests).
+    // The cell :569: the filter lands from - with no step back. Served. The Close after a call: Card_NoRow_Then*ThenClose*.
     [Test]
     procedure Card_NoRow_ThenSetFilter()
     var
@@ -827,8 +860,7 @@ codeunit 80630 "NB NRH Tests"
         Check(Open, Cur, CallText, CallLog, After, 'open=[W;] cur=[] call=[] calllog=[] after=[]');
     end;
 
-    // PR 2151 :1917: a filter on Name lands at the view's start. Served. The test makes no Close after the call: what
-    // Close reads after a call is not measured (NB NRH Refused Tests).
+    // PR 2151 :1917: a filter on Name lands at the view's start. Served. The Close after a call: Card_NoRow_Then*ThenClose*.
     [Test]
     procedure NrxCard_SetFilterName_Reads()
     var
@@ -876,8 +908,7 @@ codeunit 80630 "NB NRH Tests"
     end;
 
     // The cell :436 and its First (:594), with a read of the host's own control before each part read: a read takes no
-    // step (review of PR 10724, HIGH 2). Served. The test makes no Close after the call: what Close reads after a call is
-    // not measured (NB NRH Refused Tests).
+    // step (review of PR 10724, HIGH 2). Served. The Close after a call: Card_NoRow_Then*ThenClose*.
     [Test]
     procedure Card_NoRow_HostReadThenPartRead()
     var
@@ -961,8 +992,7 @@ codeunit 80630 "NB NRH Tests"
     end;
 
     // The cell :436, then a write to the store and reads of the part, which is over a temporary table the write cannot
-    // change (review of PR 10724, round 3). Served. The test makes no Close after the call: what Close reads after a call
-    // is not measured (NB NRH Refused Tests).
+    // change (review of PR 10724, round 3). Served. The Close after a call: Card_NoRow_Then*ThenClose*.
     [Test]
     procedure Card_NoRow_WriteThenPartRead()
     var

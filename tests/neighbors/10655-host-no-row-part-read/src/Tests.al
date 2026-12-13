@@ -419,8 +419,8 @@ codeunit 79670 "NB OFR Tests"
     end;
 
     // PR 2151 (merged as 6bf578b) OpenFirstRowWhich.al:1293: after the served open the part's filter reads from - and shows R2; First reads nothing. Served.
-    // The test makes no Close after its calls: what Close reads after a call is not measured (corpus PR 2179
-    // NoRowHostCalls.al:1961 measures it after Next and the filter only), so it is refused (NB NRH Refused Tests).
+    // The test makes no Close after its calls: no cell measures the Close after the filter then First on this part, which
+    // keeps main's path (owner's decision of 2026-12-13).
     [Test]
     procedure Cell_ThenSetFilterRange_Reads()
     var
@@ -516,7 +516,7 @@ codeunit 79670 "NB OFR Tests"
     end;
 
     // The host's filter, then reads of the host only, then Close. The filter is served (corpus PR 2179 NoRowHostCalls.al:2554);
-    // what Close reads after it is not measured, so Close keeps main's path, which passes this test (rule 3).
+    // the Close after it reads nothing (corpus PR 2231, open, NoRowHostClosePartKinds.al:2062), as on main.
     [Test]
     procedure Cell_ThenHostFilter_HostReads()
     var
@@ -701,8 +701,9 @@ codeunit 79670 "NB OFR Tests"
         H.Close();
     end;
 
-    // The host's filter on the first open of the host, then reads of the host only and Close: main's code, which passes this
-    // test (corpus PR 2179, merged as df927f4, NoRowHostCalls.al:2554 `host_no_after` ''; the first open :1887). Served.
+    // The host's filter on the first open of the host, then reads of the host only and Close, which reads nothing (corpus
+    // PR 2179, merged as df927f4, NoRowHostCalls.al:2554 `host_no_after` ''; the first open :1887; corpus PR 2231, open,
+    // NoRowHostClosePartKinds.al:2062). Served.
     [Test]
     procedure Cell_FirstOpenThenHostFilter_HostReads()
     var

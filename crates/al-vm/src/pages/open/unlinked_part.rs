@@ -33,17 +33,24 @@
 //!   'R2|R3', 'R2..', and '' after 'R2..R3'); SetCurrentKey or Ascending(false) then Last (:2844, :2871); Next, Previous
 //!   (:2898, :2921); First, Next, Last, Previous, GoToKey, the filter and First in a row, on every host (:2944 - :3132,
 //!   :3364 - :3536). Assumption::NoRowHostUnlinkedPartCalls.
-//! - Corpus PR 2187 (green on every BC version of its CI, not merged yet), NoRowHostPartLogs.al: PR 2072's part (as 84117
+//! - Corpus PR 2187 (merged into corpus master as b8189c8, not in the pin yet; green on every BC version of its CI), NoRowHostPartLogs.al: PR 2072's part (as 84117
 //!   with its log 84116) reads exactly as PR 2179's (as 84120 with its log 84119) on each of PR 2179's opens and hosts
 //!   (:1450 - :1795 against :1814 - :2176), so the part's code is no deciding fact (Assumption::NoRowHostUnlinkedPartAnyOpen
 //!   for both); a OneRow open logs before a later FirstRow open of the same log (:1522), so that open is refused after an
 //!   unserved one (`UNSERVED_BEFORE`).
-//! - Corpus PR 2182 (green on every BC version of its CI at 6b64b34, whose lines are cited; not merged yet), NoRowHostClose.al, the
+//! - Corpus PR 2182 (merged into corpus master as 692b33c, not in the pin yet; green on every BC version of its CI at 6b64b34, whose file it merged unchanged and whose lines are cited), NoRowHostClose.al, the
 //!   parts 84182 (as 67229) and 84183 (as 67230) with their log 84181: after a served open and the calls of `NCL_THEN`
 //!   (`NCL_STORED_THEN`), the host's Close or OK, and the end of the test that leaves the host open, run the part's
 //!   OnAfterGetRecord on the row it stands on
 //!   exactly when OnAfterGetRecord ran for another row last (`unlinked_parts_read_at_end`). Previous right after the open
 //!   answers No and reads nothing (also NoRowHostCalls.al:2921). Assumption::NoRowHostUnlinkedPartClose.
+//! - Corpus PR 2231 (open, not merged; asserted at 71be826, green on every BC version of CI run 49162274772, whose lines
+//!   are cited),
+//!   NoRowHostClosePartKinds.al, the parts of PR 2072 (OFR), PR 2107 (NRH), PR 2151 (NRX) and PR 2179 (NRC), each with its
+//!   log, copied line for line: on the Card host with no row, the host's Close or OK after the calls of `PARTS_CLOSE_AFTER`
+//!   reads by the same rule as PR 2182's parts (OFR :1472 - :2146, NRH :2880 - :3554, NRX :4288 - :4962, NRC :5696 -
+//!   :6370), and the end of the test after the calls of `PARTS_TEST_END` (:7104 - :7269, :7452 - :7617, :7800 - :7965,
+//!   :8148 - :8313). Assumption::NoRowHostUnlinkedPartCloseKinds.
 //!
 //! Served: a part, its table and the whole log codeunit its triggers call that read line for line as a measured one
 //! (`KINDS`, `pinned_body.rs`), on a host of `NO_ROW_HOSTS` (the test's own OpenView on no row, any open of it), landing as
@@ -55,10 +62,10 @@
 //! list part keeps `=><` and the step back (`filter_changed`). After a served open on no row the host takes
 //! `AFTER_SERVED_OPEN`: calls that only read the host or the part run as on main, and so do the host's OK, Close and the
 //! next open; every other call, and a sync or landing of the part no cell measures, is refused (review of al-runner PR
-//! 10724). The host's Close and OK run after any start of the kind's `then`: for a kind whose `close` is measured they and
-//! the end of the test read the part as PR 2182 measures; for every other kind they keep main's path, reading nothing,
-//! until the Close after the calls is measured on its part (owner's decision of 2026-12-13: no new refusal of a shape main
-//! runs). Entry points: `Session::unlinked_part_reads` (by
+//! 10724). The host's Close and OK run after any start of the kind's `then`: after the calls its `close` measures they and
+//! the end of the test read the part as PR 2182 measures; after other calls, and for a kind with no `close`, they keep
+//! main's path, reading nothing, until the Close after those calls is measured on its part (owner's decision of 2026-12-13:
+//! no new refusal of a shape main runs). Entry points: `Session::unlinked_part_reads` (by
 //! `page_first_row_from`), `Session::unlinked_part_view_lands_at_start` (by `filter_changed`),
 //! `Session::unlinked_part_keeps_at_host_filter` (by `sync_part`), `Session::unlinked_part_previous_at_open` (by
 //! `end_move_without_read`), `Session::unlinked_parts_read_at_close` (by `close_with`), `Session::unlinked_parts_read_at_test_end`
@@ -372,15 +379,18 @@ const PREVIOUS: PartStep = PartStep::Own(TestCall::Page(PageMethod::Previous));
 /// `Previous` on the first row, which answers No.
 const PREVIOUS_NO: PartStep = PartStep::OwnNo(TestCall::Page(PageMethod::Previous));
 const GO_TO_KEY: PartStep = PartStep::Own(TestCall::Page(PageMethod::GoToKey));
+/// The host's Close, and its OK action and the Invoke of it: the end of the calls (`calls_before_end`).
+const HOST_CLOSE: PartStep = PartStep::Host(TestCall::Page(PageMethod::Close));
+const HOST_OK: PartStep = PartStep::Host(TestCall::Page(PageMethod::OK));
+const HOST_INVOKE: PartStep = PartStep::Host(TestCall::Other(PageMethod::Invoke));
 
 /// The test's calls after a served open of a self-filled part on no row, each list in full: the calls the test made since
 /// the open, past those that only read, are the start of one of them (`PinnedEnd::part_steps`). The filters take any value
 /// (see the file header for the cells). The host's Close and OK after any start of them (`PinnedEnd::close`) read the part
-/// only for a kind whose `close` is measured (`unlinked_parts_read_at_close`); for every other kind they keep main's path,
-/// which reads nothing: right after the open that is BC's answer (NoRowHostCalls.al:1940 `pre_close` `''` after reads only),
-/// after a call BC's Close can read (:1961 `R:R2;` after Next and the part's filter), and main's answer is kept until the
-/// Close after the calls is measured on these parts (owner's decision of 2026-12-13 through the triage inbox: no new refusal
-/// of a shape main runs; al-runner PR 10724).
+/// after the calls of `PARTS_CLOSE_AFTER` (`unlinked_parts_read_at_close`); after the other starts they keep main's path,
+/// which reads nothing: BC's Close can read there (NoRowHostCalls.al:1961 `R:R2;` after Next and the part's filter), and
+/// main's answer is kept until the Close after those calls is measured on these parts (owner's decision of 2026-12-13
+/// through the triage inbox: no new refusal of a shape main runs; al-runner PR 10724).
 const THEN: &[&[PartStep]] = &[
     // The part's filter, a second one, First (NoRowHostCalls.al:2651 - :2813; OpenFirstRowWhich.al:1293, :1326).
     &[SET_FILTER, SET_FILTER, FIRST],
@@ -450,6 +460,36 @@ const NCL_STORED_THEN: &[&[PartStep]] = &[
     &[LAST],
     &[GO_TO_KEY],
 ];
+
+/// The calls after which the host's Close or OK reads the self-filled parts of `THEN` as `unlinked_parts_read_at_end`
+/// says (corpus PR 2231, NoRowHostClosePartKinds.al, each `Close` and `OK` cell on the Card host with no row; NRH's lines):
+/// the part's filter :2924 'R2..R3' (`R:R2;`), :2978 'R1|R2' (`R:R1;`) and :3032 on Name
+/// (`R:R2;`), First :3086 (`''`), Next :3140 (`R:R2;`), Last :3194 (`R:R3;`), Previous :3248 (`''`), SetCurrentKey then
+/// Last :3356 (`''`), Ascending(false) :3416 (`R:R3;`), the host's filter :3470 (`''`), First then the part's filter :3524
+/// (`R:R2;`); the OFR, NRX and NRC parts alike. After no call the Close reads nothing (:2880), as on main's path, which it
+/// keeps. Its GoToKey cells are no start of `THEN`, so they stay refused.
+const PARTS_CLOSE_AFTER: &[&[PartStep]] = &[
+    &[SET_FILTER],
+    &[FIRST],
+    &[NEXT],
+    &[LAST],
+    &[PREVIOUS],
+    &[PREVIOUS_NO],
+    &[SET_CURRENT_KEY, LAST],
+    &[ASCENDING],
+    &[HOST_SET_FILTER],
+    &[FIRST, SET_FILTER],
+];
+
+/// The calls after which the end of the test reads the self-filled parts of `THEN` (corpus PR 2231,
+/// NoRowHostClosePartKinds.al, each `Scope_..._A` with its `_B`, on the Card host with no row; NRH :7452 - :7617): the
+/// part's filter on No. or Name, First, Next, Last, First then the part's filter. After no call it reads nothing, as on
+/// main's path, which it keeps.
+const PARTS_TEST_END: &[&[PartStep]] = &[&[SET_FILTER], &[FIRST], &[NEXT], &[LAST], &[FIRST, SET_FILTER]];
+
+/// The calls after which the end of the test reads PR 2182's parts (NoRowHostClose.al:4247 B2 after no call, :4224 B1
+/// after the part's filter).
+const NCL_TEST_END: &[&[PartStep]] = &[&[], &[SET_FILTER]];
 
 /// No call after a served open but those that only read the host or the part: one empty list (`PinnedEnd::part_steps`, where
 /// no list at all lets every call through). The host's Close and OK right after the open start it (NoRowHostCalls.al:1940
@@ -527,10 +567,47 @@ struct Kind {
     /// The assumption of the part's read at the open, and of its landings after it.
     reads: Assumption,
     calls: Assumption,
-    /// The assumption of what the host's Close or OK, after any start of a list of `then`, and the end of the test read in
-    /// the part (`unlinked_parts_read_at_end`); `None`: the host's Close or OK only where `then` lists them, reading nothing.
-    close: Option<Assumption>,
+    /// What the host's Close or OK and the end of the test read in the part (`unlinked_parts_read_at_end`); `None`: main's
+    /// path, reading nothing.
+    close: Option<Close>,
 }
+
+/// After which calls a kind's host's Close or OK and the end of the test read the part, as `unlinked_parts_read_at_end`
+/// says, and under which assumption. After every other start of the kind's `then` they keep main's path.
+#[derive(Clone, Copy)]
+struct Close {
+    assumption: Assumption,
+    /// The calls after which the Close or OK is measured; `None`: after any start of a list of `then`.
+    after: Option<&'static [&'static [PartStep]]>,
+    /// The calls after which the end of the test is measured.
+    test_end: &'static [&'static [PartStep]],
+}
+
+impl Close {
+    /// Whether the Close or OK (`test_end`: the end of the test) after the test's calls `steps` on a part of `kind` is
+    /// measured.
+    fn measured(&self, kind: &Kind, steps: &[PartStep], test_end: bool) -> bool {
+        let lists = if test_end { Some(self.test_end) } else { self.after };
+        match lists {
+            Some(lists) => lists.contains(&steps),
+            None => steps.is_empty() || kind.then.iter().any(|t| t.starts_with(steps)),
+        }
+    }
+}
+
+/// The self-filled parts of `THEN` with their logs (corpus PR 2231).
+const PARTS_CLOSE: Close = Close {
+    assumption: Assumption::NoRowHostUnlinkedPartCloseKinds,
+    after: Some(PARTS_CLOSE_AFTER),
+    test_end: PARTS_TEST_END,
+};
+
+/// PR 2182's parts with the log 84181.
+const NCL_CLOSE: Close = Close {
+    assumption: Assumption::NoRowHostUnlinkedPartClose,
+    after: None,
+    test_end: NCL_TEST_END,
+};
 
 /// The self-filled part 68773 with its log in mode FirstRow (OpenFirstRowWhich.al:241, :67).
 const OFR: Kind = Kind {
@@ -546,7 +623,7 @@ const OFR: Kind = Kind {
     row_host: false,
     reads: Assumption::HostNoRowSelfFilledPartReads,
     calls: Assumption::HostNoRowSelfFilledPartCalls,
-    close: None,
+    close: Some(PARTS_CLOSE),
 };
 
 /// The part 68789 with its log 68788 (NoRowHostNeighbors.al:103, :46).
@@ -607,6 +684,8 @@ const KINDS: &[Kind] = &[
         part_triggers: CUR_TRIGGERS,
         part: NRX_CUR_PART,
         then: CUR_THEN,
+        // Corpus PR 2231 copies no part with an OnAfterGetCurrRecord: its Close keeps main's path.
+        close: None,
         ..NRX
     },
     STORED,
@@ -631,7 +710,7 @@ const KINDS: &[Kind] = &[
         then: NCL_THEN,
         reads: Assumption::NoRowHostUnlinkedPartClose,
         calls: Assumption::NoRowHostUnlinkedPartClose,
-        close: Some(Assumption::NoRowHostUnlinkedPartClose),
+        close: Some(NCL_CLOSE),
         ..OFR
     },
     // The stored part 84183 with the log 84181 (NoRowHostClose.al:176).
@@ -640,7 +719,7 @@ const KINDS: &[Kind] = &[
         then: NCL_STORED_THEN,
         reads: Assumption::NoRowHostUnlinkedPartClose,
         calls: Assumption::NoRowHostUnlinkedPartClose,
-        close: Some(Assumption::NoRowHostUnlinkedPartClose),
+        close: Some(NCL_CLOSE),
         ..STORED
     },
 ];
@@ -812,20 +891,21 @@ impl Session {
     }
 
     /// Host `host`, served at its open on no row (`AFTER_SERVED_OPEN`), closes (`test_end`: its test method ends with it
-    /// open). A part of a kind whose `close` is measured, after calls of its `then`, reads the row it stands on (its
-    /// OnAfterGetRecord runs) exactly when OnAfterGetRecord ran for another row last (`agr_row`): the row the part read last
+    /// open). A part of a kind with a `close`, after the calls it measures (`Close::measured`), reads the row it stands on
+    /// (its OnAfterGetRecord runs) exactly when OnAfterGetRecord ran for another row last (`agr_row`): the row the part read last
     /// is the last row of its view after its latest filter, key or order, or the first after the open alone, and First,
     /// Next, Last, Previous, GoToKey and the host's filter read nothing. Corpus PR 2182, NoRowHostClose.al, the cells that
     /// decide it: First :2465 and SetCurrentKey then Last :2585 (on the row read last: `''`), the part's filter 'R2..R3'
     /// then Next :4075 (`''`) against Next then that filter :4102 (`R:R2;`), Last then the filter 'R1|R2' :4156 (`R:R1;`),
     /// the filter 'R2' then First :1667 (`''`), and the test's end after the filter :4224 (B1 `A1:end;R:R2;`). As BC's
-    /// client does for a refilled part (`read_refilled_parts_on_close`). The end of the test is measured after no call
-    /// (:4247) and after the part's filter (:4224) only: after other calls it keeps main's path, reading nothing; it cannot be
-    /// refused. Every other kind reads nothing here, main's path, until its Close after the calls is measured (see `THEN`).
+    /// client does for a refilled part (`read_refilled_parts_on_close`). Corpus PR 2231 measures the same rule on the
+    /// self-filled parts of `THEN` (`PARTS_CLOSE_AFTER`, `PARTS_TEST_END`). After calls no cell measures, and for a kind
+    /// with no `close`, the Close, the OK and the end of the test keep main's path, reading nothing (the end of the test
+    /// cannot be refused), until they are measured.
     fn unlinked_parts_read_at_end(&mut self, host: &St, test_end: bool) -> Result<(), Signal> {
         let parts: Vec<St> = host.borrow().parts.iter().map(|(_, p)| p.clone()).collect();
         for part in parts {
-            let Some(close) = self.close_measured(host, &part)? else {
+            let Some((kind, close)) = self.close_kind(host, &part)? else {
                 continue;
             };
             let Some(steps) = Self::part_steps_past_reads(&part) else {
@@ -835,10 +915,15 @@ impl Session {
                 }
                 return unsupported(NOT_MEASURED_AFTER);
             };
-            if test_end && !matches!(steps.as_slice(), [] | [SET_FILTER]) {
+            let calls = if test_end {
+                &steps[..]
+            } else {
+                Self::calls_before_end(&steps)
+            };
+            if !close.measured(kind, calls, test_end) {
                 continue;
             }
-            assume(close);
+            assume(close.assumption);
             let shown = self.row_key(&self.page_rec(&part))?;
             let read_last_elsewhere = part
                 .borrow()
@@ -852,17 +937,30 @@ impl Session {
         Ok(())
     }
 
-    /// The `close` assumption of the kind part `part` of `host` reads as, on a host of `NO_ROW_HOSTS`.
-    fn close_measured(&mut self, host: &St, part: &St) -> Result<Option<Assumption>, Signal> {
+    /// The test's calls `steps` before the host's running Close, or its OK and the Invoke of that action (both are the
+    /// test's calls on the host, `part_steps`). Other steps are kept as they are, and no list measures them.
+    fn calls_before_end(steps: &[PartStep]) -> &[PartStep] {
+        match steps {
+            [before @ .., HOST_CLOSE] | [before @ .., HOST_OK, HOST_INVOKE] => before,
+            _ => steps,
+        }
+    }
+
+    /// The kind with a `close` that part `part` of `host` reads as, on a host of `NO_ROW_HOSTS`, and its `close`.
+    fn close_kind(&mut self, host: &St, part: &St) -> Result<Option<(&'static Kind, Close)>, Signal> {
         for kind in KINDS {
             let Some(close) = kind.close else {
                 continue;
             };
             for h in NO_ROW_HOSTS {
-                if self.part_pages_are(part, &kind.pinned(h, Landing::Filter))?
-                    && self.kind_log(host, part, h, kind)?.is_some()
-                {
-                    return Ok(Some(close));
+                if !self.part_pages_are(part, &kind.pinned(h, Landing::Filter))? {
+                    continue;
+                }
+                let Some(log) = self.kind_log(host, part, h, kind)? else {
+                    continue;
+                };
+                if !kind.mode_first_row || self.log_in_first_row(log) {
+                    return Ok(Some((kind, close)));
                 }
             }
         }
