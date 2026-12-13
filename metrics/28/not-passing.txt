@@ -2717,7 +2717,6 @@
 75993 InstallSession_CanCreateTask_InSubscribers
 75993 InstallSession_CanCreateTask_XAppASubscriber
 75993 TestSession_Control_CanCreateTask_InSubscribers
-75993 XAppAInstall_CanCreateTask_InInstallTriggers
 75993 XAppAInstall_CreateTask_TasksExistAndHaveNotRun
 76091 SetView_BareEqFilter
 76091 SetView_CaptionNoKeyword
@@ -3133,13 +3132,7 @@
 76690 InsertCount_7_Counter
 76706 List_InsertRecordError_HandlerNewReturns
 76770 A1_FirstTest_LoginLog
-76770 A2_SecondTest_SameCounts
-76770 A3_ManualSubscribers_Bound_NotRaised
 76771 B1_SecondCodeunit_SameCounts
-76772 C1_RequiredFunction_First
-76772 C2_RequiredFunction_Second
-76773 D1_RequiredDisabled
-76774 E1_RequiredCodeunit
 76792 ECU_DelAssign_Xrec
 76792 ECU_DelTransfer_Xrec
 76792 ECU_InsAssign_Xrec
