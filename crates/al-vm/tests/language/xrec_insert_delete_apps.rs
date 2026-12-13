@@ -51,6 +51,9 @@ tableextension 50200 "XO Ext B" extends "XO Row"
 const RUN: &str = r#"
 codeunit 50051 "XO Run"
 {
+    Subtype = Test;
+
+    [Test]
     procedure Go(): Text
     var R: Record "XO Row"; Log: Codeunit "XO Log";
     begin
@@ -59,6 +62,7 @@ codeunit 50051 "XO Run"
         exit(Log.Get());
     end;
 
+    [Test]
     procedure GoModify(): Text
     var R: Record "XO Row"; Log: Codeunit "XO Log";
     begin

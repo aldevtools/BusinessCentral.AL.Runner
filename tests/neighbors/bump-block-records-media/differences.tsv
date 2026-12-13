@@ -1,0 +1,4 @@
+# key	entry
+NB DA Tests::PicOnly_DeleteAll_ReleasesThePics	PINNED corpus:"REC RPU Probe"/DeleteAll_MediaRows_TenantMedia the Tenant Media rows of the Media values are gone after DeleteAll (pic 0 of 2)
+NB DA Tests::SetTable_NoSetValue_DeleteAll_ReleasesThePics	PINNED corpus:"REC RPU Probe"/DeleteAll_MediaRows_TenantMedia the Tenant Media rows of the Media values are gone after DeleteAll (pic 0 of 2), a MediaSet field holds no value
+NB DA Tests::SetTable_WithSetValue_DeleteAll	REFUSED DeleteAll on NB DA Set over a row holding a MediaSet

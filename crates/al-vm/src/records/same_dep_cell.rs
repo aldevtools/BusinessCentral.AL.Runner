@@ -26,9 +26,6 @@ use al_builtins::native::Signal;
 use al_builtins::value::RecordState;
 use al_data::TableDef;
 
-/// The most extensions a table of the cell has: three, one per app ("XA XSD SameABM": XApp A, XApp B and the test app).
-const MOST_EXTENSIONS: usize = 3;
-
 /// The apps beside the table's own that hold an extension or a subscriber of table object `table`, when it is placed as in the
 /// cell ([`placed_apps`]), worked out once per table; `None`: it is not. The dependencies between the apps and the app the
 /// running test is in are read at each call ([`Session::same_dep_cell`]).
@@ -37,10 +34,13 @@ pub(crate) type SameDepCell = std::sync::OnceLock<Option<Vec<usize>>>;
 impl Session {
     /// Whether table object `table` is placed as in the cell: the table in a known app outside Microsoft's, not the app of the
     /// running test (the cells' tests stand in the app under test, the table in XApp A); exactly one extension in the table's own
-    /// app; one to [`MOST_EXTENSIONS`] extensions, each in an app of its own; the subscribers of the table's events, if any, as
-    /// in the cells of XRecSameDepSubTests.al ([`subscriber_apps`]); at most two apps beside the table's own among the
-    /// extensions and subscribers, none of Microsoft's, each depending on the table's app and, when there are two, one on the
-    /// other (the header of XRecSameDepTests.al: "each app depends on the one before it": A, B, the test app). The kind of the
+    /// app and each other extension in an app of its own; the subscribers of the table's events, if any, as in the cells of
+    /// XRecSameDepSubTests.al ([`subscriber_apps`]); the apps beside the table's own among the extensions and subscribers,
+    /// none of Microsoft's, each depending on the table's app and every two of them one on the other (the header of
+    /// XRecSameDepTests.al: "each app depends on the one before it": A, B, the test app). The cells measure one and two apps
+    /// beside the table's; the rule is no count: the order of the extensions is the visit order of the apps, which puts an
+    /// app after the apps it depends on (`ext_validate_order.rs` `agreed_visit_order`), so each pair of the chain is ordered
+    /// by the rule the cell with two measures, and the same chain of three or more is served alike. The kind of the
     /// apps is not read: BC sees the apps alike, whether the run loads XApp A as a dependency package or as an app under
     /// test (the corpus run loads every corpus app from source).
     pub(crate) fn same_dep_cell(&self, table: usize) -> bool {
@@ -174,19 +174,20 @@ fn placed_apps(
     apps.sort_unstable();
     apps.dedup();
     let beside: Vec<usize> = apps.iter().filter(|&&a| a != o.app).map(|&a| a as usize).collect();
-    (known(o.app) && (1..=MOST_EXTENSIONS).contains(&exts.len()) && one_per_app && beside.len() <= 2)
+    (known(o.app) && !exts.is_empty() && one_per_app)
         .then_some(beside)
         .filter(|_| apps.iter().all(|&a| known(a)))
 }
 
-/// Whether the apps `beside` the table's app `table_app` stand as in the cells: each depends on the table's app, and of two
-/// one depends on the other (A, B, the test app of XRecSameDepTests.al; the cells `SameAB*`, `SameABM*`).
+/// Whether the apps `beside` the table's app `table_app` stand as in the cells: each depends on the table's app, and of every
+/// two one depends on the other (A, B, the test app of XRecSameDepTests.al; the cells `SameAB*`, `SameABM*`).
 fn depend_in_chain(graph: &crate::app_graph::View<'_>, table_app: usize, beside: &[usize]) -> bool {
     beside.iter().all(|&a| graph.depends(a, table_app))
-        && match *beside {
-            [x, y] => graph.depends(x, y) || graph.depends(y, x),
-            _ => true,
-        }
+        && beside.iter().enumerate().all(|(i, &x)| {
+            beside[i + 1..]
+                .iter()
+                .all(|&y| graph.depends(x, y) || graph.depends(y, x))
+        })
 }
 
 /// The table events whose subscribers corpus PR 1812 XRecSameDepSubTests.al measures: "XA XSD Sub Subs" (XsdXaSubObjects.al),
@@ -306,15 +307,27 @@ mod tests {
     }
 
     #[test]
-    fn at_most_two_apps_beside_the_table_app() {
+    fn apps_beside_the_table_app() {
         let beside = |ext_apps: &[u32]| placed_apps(&program(ext_apps), 0, &[], |_| false);
         assert_eq!(beside(&[0]), Some(vec![]), "the cell SameA");
         assert_eq!(beside(&[0, 2]), Some(vec![2]), "the cell SameAM");
         assert_eq!(beside(&[0, 1, 2]), Some(vec![1, 2]), "the cell SameABM");
-        assert_eq!(beside(&[0, 1, 2, 3]), None, "four extensions are measured by no cell");
+        assert_eq!(
+            beside(&[0, 1, 2, 3]),
+            Some(vec![1, 2, 3]),
+            "a chain of three beside the table's app: no count"
+        );
         assert_eq!(beside(&[1, 2]), None, "no extension in the table's own app");
         assert_eq!(beside(&[0, 1, 1]), None, "two extensions in one app");
-        assert_eq!(placed_apps(&program(&[0, 2]), 0, &[3, 1], |_| false), None, "four apps in all");
-        assert_eq!(placed_apps(&program(&[0, 2]), 0, &[], |a| a == 2), None, "an app of Microsoft's");
+        assert_eq!(
+            placed_apps(&program(&[0, 2]), 0, &[3, 1], |_| false),
+            Some(vec![1, 2, 3]),
+            "subscribers' apps too"
+        );
+        assert_eq!(
+            placed_apps(&program(&[0, 2]), 0, &[], |a| a == 2),
+            None,
+            "an app of Microsoft's"
+        );
     }
 }

@@ -184,6 +184,7 @@ impl Session {
         if n == 0 {
             return Ok(Value::Null);
         }
+        let media = self.media_of_delete_all(t, rec)?;
         let events = self.listened(t, "onbeforedeleteevent", None)? || self.listened(t, "onafterdeleteevent", None)?;
         let mut trigger = self.table_trigger(t, "OnDelete").is_some();
         for n in ["OnBeforeDelete", "OnDelete", "OnAfterDelete"] {
@@ -234,9 +235,40 @@ impl Session {
         self.store_for(rec)?
             .delete_all(cx, t, &filters)
             .map_err(|e| Signal::unsupported(format!("{e}")))?;
+        for (pos, id) in media {
+            self.release_media(cx, t, pos, id)?;
+        }
         self.forget_install_emptied(cx, t, temporary);
         self.writes.delete();
         Ok(Value::Null)
+    }
+
+    /// The Media values (field position, id) the rows of the view of the DeleteAll of `rec` hold, whose Tenant Media rows the
+    /// bulk delete lets go of: `DeleteAll()` and `DeleteAll(true)` of rows with a Media and a MediaSet leave no Tenant Media row
+    /// of the media and one of the two items of the set (corpus:"LT RPU Tests"/DeleteAll_MediaRows_TenantMedia, corpus
+    /// `tests/al-language/record/crud/RecordPathsUnpinned.al:328`: `0/1`; a Delete of each row leaves none, `0/0`). Which item
+    /// stays is not measured (probe issue "which MediaSet item remains after DeleteAll"): rows holding a MediaSet refuse. A
+    /// temporary record holds no Tenant Media.
+    fn media_of_delete_all(&mut self, t: &TableDef, rec: &Rec) -> Result<Vec<(usize, [u8; 16])>, Signal> {
+        let (pics, sets) = super::media_field_positions(t);
+        if rec.borrow().temporary || (pics.is_empty() && sets.is_empty()) {
+            return Ok(Vec::new());
+        }
+        let held = |row: &[Value], i: usize| match row.get(i) {
+            Some(Value::Guid(g)) if *g != [0; 16] => Some(*g),
+            _ => None,
+        };
+        let mut media = Vec::new();
+        for row in self.rows_in_view(rec, t, true)? {
+            if sets.iter().any(|&i| held(&row, i).is_some()) {
+                return unsupported(format!(
+                    "DeleteAll on {} over a row holding a MediaSet: BC keeps one of its items in Tenant Media, which one is not measured",
+                    t.name
+                ));
+            }
+            media.extend(pics.iter().filter_map(|&i| held(&row, i).map(|g| (i, g))));
+        }
+        Ok(media)
     }
 
     /// After a store DeleteAll on `t` (a DeleteAll in one step, or `Truncate` in autoinc.rs): in install code, a database
