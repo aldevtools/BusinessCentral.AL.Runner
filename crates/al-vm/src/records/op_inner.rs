@@ -37,6 +37,13 @@ impl Session {
         )
     }
 
+    /// A write to a demo table with a pinned `IsEmpty` ends the pin for the store's rows (`MemStore::was_written`).
+    fn note_pinned_demo_write(&mut self, t: &TableDef) {
+        if self.table_id(t).is_some_and(|id| PINNED_DEMO_IS_EMPTY.contains(&id)) {
+            self.store.note_written(t.object);
+        }
+    }
+
     /// Whether `t` is a demo table whose Count and other IsEmpty keep the store's answer ([`DEMO_KEEPS_STORE_ANSWER`]).
     fn demo_keeps_store_answer(&self, t: &TableDef) -> bool {
         self.table_id(t).is_some_and(|id| DEMO_KEEPS_STORE_ANSWER.contains(&id))
@@ -175,9 +182,7 @@ impl Session {
         // so every read of it is refused before the session wrote to it.
         if !rec.borrow().temporary && self.engine.demo_tables.contains(&(t.object as usize)) {
             if method.writes() {
-                if self.table_id(&t).is_some_and(|id| PINNED_DEMO_IS_EMPTY.contains(&id)) {
-                    self.store.note_written(t.object);
-                }
+                self.note_pinned_demo_write(&t);
                 if !self.install_scope {
                     self.demo_written.note(t.object);
                 }
