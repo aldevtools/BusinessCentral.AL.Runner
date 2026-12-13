@@ -1480,7 +1480,7 @@ impl Session {
                 if let Some(v) = args.first() {
                     let i = int_arg(std::slice::from_ref(v), 0)?;
                     let count = key_count(&bt) as i64;
-                    if i < 1 || i > count || self.current_key_disabled(&bt, rec, (i - 1) as usize) {
+                    if i < 1 || i > count || self.current_key_disabled(&bt, &rec, (i - 1) as usize) {
                         return Err(Signal::Error(Box::new(AlError {
                             message: format!("The {} table does not have an active key at index {i}.", t.name),
                             code: "DB:KeyNotFound".into(),
@@ -1502,7 +1502,7 @@ impl Session {
                 let r = rec.borrow();
                 Ok(Value::Integer(match &r.adhoc {
                     _ if r.key < base => {
-                        if self.current_key_disabled(&bt, rec, r.key) {
+                        if self.current_key_disabled(&bt, &rec, r.key) {
                             -1
                         } else {
                             r.key as i32 + 1
