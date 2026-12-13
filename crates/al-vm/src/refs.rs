@@ -1714,6 +1714,15 @@ impl Session {
             return unsupported(why.to_string());
         }
         self.relation_field_no_fieldref_value(rec, pos)?;
+        // Field 0 of a row of a temporary RecordRef reads 0, after Insert and FindFirst too, in a Code, a Text and a BigInteger
+        // (corpus:"LT FTS Timestamp Tests"/Field0_NotInsertedAndTemporary, recordref-fieldref/fieldref-value-convert/FvcTimestampField.al:280-289).
+        // A table with an SQLTimestamp field keeps the buffer's value (`temp_never_stamps`), as before.
+        if field.id == SYSTEM_ROW_VERSION_ID
+            && rec.borrow().temporary
+            && self.engine.table_facts[t.object as usize].sql_timestamp.is_empty()
+        {
+            return Ok(Value::BigInteger(0));
+        }
         // A coverage Test ID read by number: no pinned shape (platform::coverage_test_id_refusal).
         if !rec.borrow().temporary && self.is_coverage_test_id(t, field.id) {
             return unsupported(al_builtins::platform::coverage_test_id_refusal(

@@ -1,0 +1,14 @@
+# key	entry
+NBB Refused::Filter_BareNameTwoFoldersDeep	REFUSED ListResources filter `d.yaml` also names
+NBB Tests::Filter_CaseSensitive	PINNED corpus:"LT NRS Resource Tests"/ListResources_GlobalFilters_TestSession
+NBB Tests::Filter_QuestionMarkIsNoWildcard	PINNED corpus:"LT NRS Resource Tests"/ListResources_PathFilters_TestSession
+NBB Tests::Filter_BareNameOneFolderDeep	PINNED corpus:"LT NRS Resource Tests"/ListResources_PathFilters_TestSession
+NBB Tests::Json_Array	PINNED corpus:"LT NRS Resource Tests"/GetResourceAsJson_Values_TestSession
+NBB Tests::Json_Scalar	PINNED corpus:"LT NRS Resource Tests"/GetResourceAsJson_Values_TestSession
+NBB Tests::Json_Object_KeepsMains	ASSUMED get-resource-as-json-object-value (the flag of main's run came from a refusal before it; it is the same assumption)
+NBB Tests::Field0_TemporaryRecordRef_Inserted	PINNED corpus:"LT FTS Timestamp Tests"/Field0_NotInsertedAndTemporary
+NBB Tests::Field0_TemporaryRecord_Read	PINNED corpus:"LT FTS Timestamp Tests"/Field0_NotInsertedAndTemporary
+NBB Tests::Field0_TemporaryRecordRef_SQLTimestampTable	PINNED corpus:"LT QR Temp Timestamp"/QR_Temp_InsertModifyGet
+NBB Tests::Field0_PersistentRecordRef	PINNED corpus:"LT FTS Timestamp Tests"/Field0_AroundModify
+NBB Tests::DataSensitivity_IsEmpty	PINNED corpus:"LT SR System Reads"/SR_Rows
+NBB Tests::DataSensitivity_Count	PINNED corpus:"LT SR System Reads"/SR_Rows

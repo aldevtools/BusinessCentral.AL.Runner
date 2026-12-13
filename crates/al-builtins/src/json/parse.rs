@@ -477,9 +477,9 @@ fn object_read(parsed: Option<Handle>) -> ObjectRead {
     with_node(&h, |n| match n {
         JsonNode::Object(_) => None,
         JsonNode::Array(_) => Some(ObjectRead::Array),
-        JsonNode::Scalar(Scalar::Val(Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_)) | Scalar::Raw(_)) => {
-            Some(ObjectRead::Number)
-        }
+        JsonNode::Scalar(
+            Scalar::Val(Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_)) | Scalar::Raw(_),
+        ) => Some(ObjectRead::Number),
         JsonNode::Scalar(_) => Some(ObjectRead::OtherKind),
     })
     .unwrap_or_else(|| ObjectRead::Object(Value::Library("JsonObject".into(), h)))

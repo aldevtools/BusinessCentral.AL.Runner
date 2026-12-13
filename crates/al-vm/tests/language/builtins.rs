@@ -1176,7 +1176,7 @@ fn resource_bytes_without_an_encoding() {
 }
 
 #[test]
-fn get_resource_as_json_raises_invalid_json_data_only_for_ascii_text() {
+fn get_resource_as_json_raises_invalid_json_data_for_ascii_text_and_a_byte_order_mark() {
     // corpus:"W5 NavApp Resource Tests"/GetResourceAsJson_NotJson: an ASCII text that is no JSON raises InvalidJsonData.
     let r = module_text(
         "asserterror o := NavApp.GetResourceAsJson('greeting.txt'); exit(GetLastErrorText() + '|' + GetLastErrorCode());",
@@ -1185,11 +1185,13 @@ fn get_resource_as_json_raises_invalid_json_data_only_for_ascii_text() {
         r.unwrap(),
         "The data does not represent a valid JSON token.|InvalidJsonData"
     );
-    // Bytes that are not ASCII (here a UTF-8 byte order mark) are not pinned: refused, not raised.
-    let r = module_text("asserterror o := NavApp.GetResourceAsJson('bom.csv'); exit(GetLastErrorText());");
-    assert!(
-        matches!(&r, Err(Signal::Unsupported(w)) if w.contains("not pinned")),
-        "{r:?}"
+    // A file that starts with a UTF-8 byte order mark raises the same (corpus:"LT NRS Resource Tests"/GetResourceAsJson_Values_TestSession `nrs/bom.json`).
+    let r = module_text(
+        "asserterror o := NavApp.GetResourceAsJson('bom.csv'); exit(GetLastErrorText() + '|' + GetLastErrorCode());",
+    );
+    assert_eq!(
+        r.unwrap(),
+        "The data does not represent a valid JSON token.|InvalidJsonData"
     );
 }
 
