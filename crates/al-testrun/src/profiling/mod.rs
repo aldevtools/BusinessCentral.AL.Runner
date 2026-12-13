@@ -23,6 +23,7 @@
 
 pub mod alcpuprofile;
 pub mod prune;
+pub mod record_ops;
 pub mod stream;
 pub mod summary;
 pub mod write;
@@ -152,6 +153,8 @@ pub struct CodeunitProfile {
     pub nodes: Vec<Node>,
     /// The tests in the order they ran, with their wall time.
     pub tests: Vec<(String, Duration)>,
+    /// The record operations by statement and shape (`record_ops.rs`).
+    pub ops: Vec<record_ops::RecordOperation>,
 }
 
 /// What a run collected.
@@ -519,6 +522,7 @@ pub(crate) fn resolve(
         samples: tree.samples,
         nodes,
         tests: tests.to_vec(),
+        ops: record_ops::resolve(tree, program, tests, interner),
     }
 }
 

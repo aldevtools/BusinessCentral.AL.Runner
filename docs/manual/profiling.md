@@ -139,6 +139,32 @@ its own.
 
 `summary.txt` has the same counts in its last list, "record operations per routine".
 
+### Record operations as data: `alRunner.recordOperations`
+
+The `alRunner` block of each file also has `recordOperations`, a list with one entry per
+statement, operation, table and shape of the call (the tree above keeps its shape; a
+client that reads only the tree sees no change). A client can print a statement-like line
+from an entry without parsing the node names. There is no SQL text: the database is in
+memory, so none exists. `serve` names this list in its `capabilities` answer as
+`profileRecordOperations`.
+
+Each entry has: `file` (absolute, forward slashes; `null` for an app that is not on the
+command line), `line` and `column` (0-based, the statement that made the call),
+`routine`, `objectType`, `objectId`, `test` and `testCodeunit` (the test procedure as in
+`alRunner.codeunits[].tests`, and its codeunit), `operation`, `tableId`, `tableName`,
+`temporary`, `count`, `totalUs` (as the tree's time: exact in instrumentation, sampled in
+sampling mode), and the shape: `filters` (field id and name, the filter text as
+`GetFilter` writes it, filter group), `key` (the fields of the current key) with
+`ascending` (false when the record or a key field runs descending), `loadFields`
+(`SetLoadFields`; `null` means all fields), `calcFields` (CalcFields, CalcSums),
+`forUpdate` (`FindSet(true)`), `readIsolation`, `runTrigger` (Insert, Modify, Delete,
+ModifyAll; `false` when not given) and `modifyAllField`. `rows` adds up the rows the calls
+returned or changed where the call tells (Get, Find, FindFirst, FindLast, Next, Insert,
+Modify, Delete: one row when it answered true; Count: its answer); it is `null` for
+FindSet, ModifyAll and DeleteAll. Calls that differ in a filter, the key, the loaded
+fields or an argument are separate entries. The list holds every call in sampling mode
+too, with exact counts. Field values are not collected.
+
 ## How representative are the times?
 
 A profile from AL Runner tells you where AL Runner spends its time. Much of that

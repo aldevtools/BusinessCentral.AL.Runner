@@ -354,6 +354,7 @@ pub(super) fn runner_block(options: &super::Options, ps: &[CodeunitProfile]) -> 
             "totalUs": p.wall_ns / 1000,
             "tests": p.tests.iter().map(|(n, d)| json!({"name": n, "totalUs": d.as_micros() as u64})).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
+        "recordOperations": super::record_ops::json(ps),
         "databaseNote": "Database (in memory) nodes count the record operations that are SQL calls on BC; their time here is in-memory and far below BC's",
     })
 }
