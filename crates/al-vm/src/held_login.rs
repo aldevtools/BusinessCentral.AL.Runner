@@ -294,6 +294,11 @@ pub struct AskReads {
 }
 
 impl AskReads {
+    /// The marks of [`HELD_LOGIN_MARKS`] the ask carried.
+    pub(crate) fn marks(&self) -> al_builtins::assumptions::HitBits {
+        self.marks
+    }
+
     /// The answer is taken again: its marks are this test's, and its tables are noted as read again (al-data
     /// `MemStore::note_again`, al-testrun `CompanyOpenWrites::held_hit`).
     pub(crate) fn again(&self, store: &mut al_data::memory::MemStore) {
@@ -303,7 +308,8 @@ impl AskReads {
 }
 
 impl Session {
-    /// Runs `f` and gives what it read of the held login ([`AskReads`]); the marks it made stay this thread's.
+    /// Runs `f` and gives what it read of the held login ([`AskReads`]). The marks it made are the answer's, not this
+    /// thread's: the caller adds them where the answer is used ([`AskReads::marks`], [`AskReads::again`]).
     pub(crate) fn held_reads_in<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> (T, AskReads) {
         use al_builtins::assumptions::{HitBits, add_hit_bits, take_hit_bits};
         let before = take_hit_bits();
@@ -311,7 +317,7 @@ impl Session {
         let r = f(self);
         let tables = self.store.watch_record_end();
         let made = take_hit_bits();
-        add_hit_bits(before | made);
+        add_hit_bits(before);
         let marks = (HELD_LOGIN_MARKS.into_iter())
             .filter(|a| made.has(*a))
             .fold(HitBits::EMPTY, HitBits::with);

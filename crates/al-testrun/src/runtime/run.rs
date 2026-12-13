@@ -294,6 +294,9 @@ fn open_company(
             let base = session.login_base();
             let (wrote, hits) = login(session)?;
             let runner = matches!(plan, LoginPlan::HoldRunner);
+            if runner {
+                against = held_login::AgainstFresh::OwnLogin;
+            }
             if runner || login_once_on_hub(scratch.hub, isolation, false, &wrote) {
                 let image = session.login_image(&base).map_err(|not| not.reason());
                 let opened = Box::new(held_login::HeldOpened::of(session, wrote.clone(), hits));

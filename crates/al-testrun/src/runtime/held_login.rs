@@ -247,10 +247,13 @@ pub(super) fn held_marks(
             singles,
             setups,
         } => (tables, Some(singles), setups),
-        AgainstFresh::NotCompared => {
+        AgainstFresh::NotCompared | AgainstFresh::OwnLogin => {
             let mut tables = written(&opened.wrote);
             tables.extend(written(wrote));
-            (tables, None, Default::default())
+            // The session ran its login itself on the data it starts from: the SingleInstance codeunits hold what a
+            // login of the codeunit's own leaves, so a read of one differs from nothing.
+            let singles = matches!(against, AgainstFresh::OwnLogin).then(Default::default);
+            (tables, singles, Default::default())
         }
     };
     wrote.held_marks = Some(crate::install::HeldMarks {
@@ -269,6 +272,10 @@ pub(super) fn held_marks(
 pub(super) enum AgainstFresh {
     /// Not compared: the session did not take the held login's session state from its image.
     NotCompared,
+    /// The session ran its login itself ([`LoginPlan::HoldRunner`]), on the data it starts from: what that login left in
+    /// the SingleInstance codeunits is what a login of the codeunit's own leaves (nothing to compare), the tables it
+    /// wrote are as the held login's.
+    OwnLogin,
     /// The tables whose committed rows differ, the SingleInstance codeunits (object index) whose instance differs or
     /// has no comparable form, and the tables (object index) whose Global Triggers setup the session took from the image
     /// and the fresh login answers otherwise or did not ask (al-vm `Session::setups_differing_from`).

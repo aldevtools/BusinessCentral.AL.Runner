@@ -142,6 +142,9 @@ const NOT_IN_READ_LINES: &[&str] = &[
     "install_row_version",
     // How many commits the session made: a record's own read is current against it (state_render.rs `own_read`).
     "commits",
+    // The rows a full `Get` read, keyed by the commit and rollback counts at the read (partial.rs `row_cache_get`): a
+    // login commits when it ends, so what it read never meets a Get of a test, which needs no Commit between the two Gets.
+    "full_get_rows",
     // The session's baseline bookkeeping (`restore_baseline`, `crate::state::RestampedRows`).
     "company_built",
     "baseline_rows",
