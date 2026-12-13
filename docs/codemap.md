@@ -318,7 +318,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `install_reliance.rs`: Install writes relying on earlier code. Entry: `relying_writes`.
 - `impact_static.rs`: Static selection: routine and object graph. Entry: `Graph`.
 - `login.rs`: The test session's login. Entry: `decide`.
-- `login_install_session.rs`: Login subscribers that exit at once. Entry: `exits_at_once`.
+- `company_open_marks.rs`: Install marks of the company-open step, carried by what it wrote. Entry: `Followed::finish`.
 - `login_replay.rs`: Checks that replaying the raised login would… Entry: `Key::of`, `StartKey`.
 - `login_replay/` (3 files): The login replay report's parts. Entry: `differences`, `KeyParts::of`. Files: `difference.rs`, `key_parts.rs`, `rows_digest.rs`
 - `login_start.rs`: Replaying the raised login from a kept start (opt-in). Entry: `replay`.
@@ -457,7 +457,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `recmeta.rs`: Table metadata builtins. Entry: `string_literal`.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
-- `records/` (50 files): `Record.*` on the store; `xrec_operation.rs`: xRec shapes of corpus PR 1864 and 1876. Entry: `Session::gettable_xrec_copy`. Other files: see the directory.
+- `records/` (51 files): `Record.*` on the store; `xrec_operation.rs`: xRec shapes of corpus PR 1864 and 1876. Entry: `Session::gettable_xrec_copy`. Other files: see the directory.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` on the VM. Entry: `record_ref_value`.
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.
 - `fieldref_media_filter.rs`: FieldRef filters on Media. Entry: `media_fieldref_filter_argument`.

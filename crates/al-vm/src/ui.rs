@@ -544,6 +544,11 @@ impl Session {
             .is_some_and(|s| s.handlers.iter().all(|h| h.kind == kind))
     }
 
+    /// Whether any handler is bound to the running test.
+    pub(crate) fn has_any_ui_handler(&self) -> bool {
+        self.ui_state.scope.as_ref().is_some_and(|s| !s.handlers.is_empty())
+    }
+
     /// Whether a handler of `kind` is bound to the running test.
     pub(crate) fn has_ui_handler(&self, kind: UiKind) -> bool {
         self.ui_state

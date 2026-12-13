@@ -1220,7 +1220,13 @@ impl Session {
                 self.xrec_operation.note_delete_all_row_xrec();
             }
             self.ext_xrec_triggers += 1;
-            let ran = self.run_trigger(o, r, rec, Some(&x));
+            // A trigger that only wrote what it read of the xRec into a SingleInstance codeunit hands the mark to that
+            // instance (`xrec_written.rs`).
+            let ran = if measured && live.xrec_named {
+                self.follow_xrec_marks(rec, |s| s.run_trigger(o, r, rec, Some(&x)))
+            } else {
+                self.run_trigger(o, r, rec, Some(&x))
+            };
             self.ext_xrec_triggers -= 1;
             ran?;
             if measured && !Self::xrec_as_given(live, &x) {
