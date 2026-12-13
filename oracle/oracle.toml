@@ -37,6 +37,16 @@ workflow_run = 48538196226
 artifact_id = 16408373779
 oracle = "27/junit-onprem.xml"
 baseline = "metrics/27/not-passing-onprem.txt"
+# The corpus job "BC onprem" (corpus .github/workflows/ci.yml, `app_dirs`) publishes the app-logo fixture apps E, G, H, J and K; G, H, J
+# and K only there (UsAppLogoJpegSizes.al reads their Published Application rows). Apps that depend on nothing but Microsoft's apps
+# are not found by the dependency walk of `deps::corpus_publish_dirs`.
+extra_dirs = [
+  "corpus/tests/al-language-xapp-e",
+  "corpus/tests/al-language-xapp-g",
+  "corpus/tests/al-language-xapp-h",
+  "corpus/tests/al-language-xapp-j",
+  "corpus/tests/al-language-xapp-k",
+]
 
 [[version.suite]]
 name = "onprem-dotnet"
@@ -154,6 +164,16 @@ workflow_run = 48538196226
 artifact_id = 16405373272
 oracle = "28/junit-onprem.xml"
 baseline = "metrics/28/not-passing-onprem.txt"
+# The corpus job "BC onprem" (corpus .github/workflows/ci.yml, `app_dirs`) publishes the app-logo fixture apps E, G, H, J and K; G, H, J
+# and K only there (UsAppLogoJpegSizes.al reads their Published Application rows). Apps that depend on nothing but Microsoft's apps
+# are not found by the dependency walk of `deps::corpus_publish_dirs`.
+extra_dirs = [
+  "corpus/tests/al-language-xapp-e",
+  "corpus/tests/al-language-xapp-g",
+  "corpus/tests/al-language-xapp-h",
+  "corpus/tests/al-language-xapp-j",
+  "corpus/tests/al-language-xapp-k",
+]
 
 [[version.suite]]
 name = "onprem-dotnet"
@@ -312,6 +332,16 @@ workflow_run = 48538196226
 artifact_id = 16407059951
 oracle = "29/junit-onprem.xml"
 baseline = "metrics/29/not-passing-onprem.txt"
+# The corpus job "BC onprem" (corpus .github/workflows/ci.yml, `app_dirs`) publishes the app-logo fixture apps E, G, H, J and K; G, H, J
+# and K only there (UsAppLogoJpegSizes.al reads their Published Application rows). Apps that depend on nothing but Microsoft's apps
+# are not found by the dependency walk of `deps::corpus_publish_dirs`.
+extra_dirs = [
+  "corpus/tests/al-language-xapp-e",
+  "corpus/tests/al-language-xapp-g",
+  "corpus/tests/al-language-xapp-h",
+  "corpus/tests/al-language-xapp-j",
+  "corpus/tests/al-language-xapp-k",
+]
 
 [[version.suite]]
 name = "onprem-dotnet"
