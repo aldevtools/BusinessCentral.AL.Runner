@@ -325,18 +325,22 @@ correct. The mark follows what the code can write.
 marks the tables it can **write**, not the tables it touches:
 
 1. The write set is transitive. It holds the writes (Insert, Modify, Rename, ModifyAll, Delete, DeleteAll on a record not
-   declared temporary, `NavApp.LoadPackageData` with a constant table id, a RecordRef on a constant table id) of the
+   declared temporary, Truncate, `NavApp.LoadPackageData` with a constant table id, a RecordRef on a constant table id) of the
    routine, of every procedure and codeunit its static calls reach, of the triggers of every table it writes (also of
    their table extensions, to a fixpoint) and of the event subscribers it would have set off.
 2. A reach with a write whose target the analysis does not name can write any table: every table is marked, as
    before. These are: a codeunit or other object run by an id known only at run time, a RecordRef opened on a table id
-   known only at run time (or a write through a RecordRef or FieldRef the routine did not open), an object that is not
-   compiled, a record method on something that is not a variable (a returned record, an array element) and an import
+   known only at run time (or a write through a RecordRef or FieldRef the routine did not open), a `NavApp.LoadPackageData`
+   with a table id known only at run time, an object that is not compiled, a codeunit run by `Codeunit.Run` (its OnRun is not
+   among the calls the analysis follows), a record method on something that is not a variable (a returned record, an array element) and an import
    (xmlport, media, `DataTransfer`). Code the analysis cannot resolve counts as unknown.
 3. A refused statement or routine of the reach (an unimplemented builtin, a lowering refusal) is not such a write:
-   the rest of its body names its reach, as on main. Otherwise every install routine that stops on a refused builtin
-   would mark every table, and six tests of `al-testrun` that pin "a test that touches none of its tables stays clean"
-   would fail. This is a deviation from "every unknown marks every table" on purpose; the owner can reverse it.
+   the rest of its body names its reach, as on main. This is a deviation from "every unknown marks every table", measured
+   on 2026-12-13: with the refused statement counted as unknown, an install routine of the corpus apps that stops on a
+   refused statement marks every table on BC 29, the code that runs when the test session opens the company reads one
+   of them, and the run refuses whole (50489 of 50489 tests not run; BC 27 and 28 are
+   unchanged). The statement ran in BC and its writes are unknown here; the owner can reverse this once such a read no
+   longer refuses the run.
 4. The assumption `table-reads-raise-no-table-event` keeps its meaning: the subscribers of the ten table events of a
    table the reach only reads in a measured shape stay out of the first set; the tables only they write are marked on
    that assumption (`SkippedInstall::assumed`), as before.
@@ -348,4 +352,5 @@ Install code in another declared company already used the write set (`refuse_in_
 **Tests** (`al-testrun` `runtime/install_writes_tests.rs`): a routine that only reads a table leaves its readers clean;
 a direct write flags its readers; a write in a called codeunit flags them; a RecordRef on a run-time table id flags every
 table; a write in a subscriber of an event the routine raises flags them (a subscriber that only reads does not); a
-codeunit run by a run-time id flags every table; a write in a table trigger the routine runs flags them.
+codeunit run by a run-time id or by `Codeunit.Run` flags every table; a write in a table trigger the routine runs flags
+them; a RecordRef or `LoadPackageData` on a constant table id flags only that table.

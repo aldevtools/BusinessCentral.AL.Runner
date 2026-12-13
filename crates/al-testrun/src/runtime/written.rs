@@ -302,7 +302,7 @@ impl ReachIndex {
                 Step::Write(Some(t), _) => out.push(*t),
                 // A persistent write always comes with its `Write` step.
                 Step::Push(..) | Step::Events(_) | Step::TableOps(..) | Step::Persistent(_) => {}
-                Step::Write(None, _) | Step::NamedWrite | Step::Run(_) | Step::Unknown(_) | Step::NamedTriggers(_) => {
+                Step::Write(None, _) | Step::NamedWrite | Step::Run(_) | Step::Unknown(_) | Step::Unnamed(_) => {
                     return None;
                 }
             }
@@ -311,10 +311,13 @@ impl ReachIndex {
     }
 
     /// Whether routine `r` of `o` does something in its own body whose write target its static calls do not name: it runs
-    /// an object, writes a table not known statically (a `RecordRef`, an xmlport, media, `DataTransfer`) or runs the triggers
-    /// of one, or has a part it cannot say anything of (an object that is not compiled, a run by an id known only at run
-    /// time). A refused statement or routine is not one: what the rest of its body names is its reach, as for install code
-    /// that could not run (`install::written_over`). `true` for a routine the index does not know of.
+    /// an object by an id known only at run time, writes a table not known statically (an xmlport, media, `DataTransfer`, a
+    /// `LoadPackageData` with a table id known only at run time, a record method on something that is not a variable) or
+    /// runs the triggers of one, or has a part it cannot say anything of (an object that is not compiled). A write through a
+    /// `RecordRef` and a `LoadPackageData` with a constant table id are not (`Step::NamedWrite`: `baseline::tables_changed_or_loaded`
+    /// names their tables, every table for a run-time id), nor is a refused statement or routine (`Step::Unnamed`: what the
+    /// rest of its body names is its reach), for install code that could not run (`install::written_over`). `true` for a
+    /// routine the index does not know of.
     pub(crate) fn writes_unresolved(&self, events: &al_vm::events::Registry, lowered: &Lowered, o: usize, r: usize) -> bool {
         self.summary(events, lowered, o, r).is_none_or(|s| {
             (s.steps.iter()).any(|step| matches!(step, Step::Write(None, _) | Step::Run(_) | Step::Unknown(_)))
@@ -1096,7 +1099,7 @@ impl<'a> Walk<'a> {
         for step in &s.steps {
             match step {
                 Step::Push(a, b) => self.stack.extend_from_slice(&s.pushes[*a as usize..*b as usize]),
-                Step::Unknown(why) | Step::NamedTriggers(why) => {
+                Step::Unknown(why) | Step::Unnamed(why) => {
                     if self.out.unknown.is_none() {
                         self.out.unknown = Some(why.to_string());
                     }
@@ -1143,9 +1146,11 @@ enum Step {
     /// for a walk. The tables it writes are named by `baseline::tables_changed_or_loaded` (a constant id) or by every table
     /// (a run-time id there), so [`ReachIndex::writes_unresolved`] leaves it to that.
     NamedWrite,
-    /// The triggers a `RecordRef` write runs: as [`Step::Unknown`] for a walk. `install::written_over` runs the triggers of the
-    /// tables the write names, so [`ReachIndex::writes_unresolved`] leaves it to that.
-    NamedTriggers(Box<str>),
+    /// Part of the reach a walk takes as unknown ([`Step::Unknown`]) and that [`ReachIndex::writes_unresolved`] leaves to
+    /// `install::written_over`: a refused routine or construct (what the rest of its body names is its reach: ADR-083
+    /// amendment of 2026-12-13, point 3) and the triggers a `RecordRef` write runs (it runs those of the tables the write
+    /// names).
+    Unnamed(Box<str>),
     /// [`Walk::events`].
     Events(usize),
     /// [`Walk::table_ops`].
@@ -1233,13 +1238,9 @@ impl Rec<'_> {
         }
     }
 
-    // TEMPORARY (measurement of ADR-083 variant B; deleted before commit).
-    fn refused(&mut self, why: impl FnOnce() -> String) {
-        if std::env::var_os("AL_W083_REFUSED_NOT_UNKNOWN").is_some() {
-            self.step(Step::NamedTriggers(why().chars().take(160).collect::<String>().into()));
-        } else {
-            self.unknown(why);
-        }
+    /// A refused routine or construct, or the triggers of a `RecordRef` write: [`Step::Unnamed`].
+    fn unnamed(&mut self, why: impl FnOnce() -> String) {
+        self.step(Step::Unnamed(why().chars().take(160).collect::<String>().into()));
     }
 
     fn events(&mut self, o: usize) {
@@ -1284,7 +1285,7 @@ impl Rec<'_> {
         // The routine that writes an expression-bound page control is optional (`blocked_site`).
         if !rt.name.starts_with("__sourceset_") {
             if let Some(reason) = lowered.unsupported[o][r].first() {
-                self.refused(|| format!("{}.{}: {reason}", obj.name, rt.name));
+                self.unnamed(|| format!("{}.{}: {reason}", obj.name, rt.name));
             }
         }
         // The event this routine publishes, when it is a publisher.
@@ -1624,7 +1625,7 @@ impl Rec<'_> {
             }
             Expr::Refused(why) => {
                 let at = format!("{}.{}", objs[o].name, objs[o].routines[r].name);
-                self.refused(|| format!("{at}: {why}"));
+                self.unnamed(|| format!("{at}: {why}"));
             }
             Expr::BaseInstance => {}
             Expr::Builtin { id, receiver, args, .. } => {
@@ -1779,8 +1780,7 @@ impl Rec<'_> {
                     self.note_persistent_write(None);
                 }
                 if op != 0 && ops::runs_triggers(method, args) {
-                    let why = format!("{name} runs the triggers of a table that is not known");
-                    self.step(Step::NamedTriggers(why.chars().take(160).collect::<String>().into()));
+                    self.unnamed(|| format!("{name} runs the triggers of a table that is not known"));
                 }
             }
             Class::ReadsAny => self.out.reads_any = true,

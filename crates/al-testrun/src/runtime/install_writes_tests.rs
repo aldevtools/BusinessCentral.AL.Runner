@@ -92,6 +92,15 @@ fn load_package_data_names_its_table_only_when_the_id_is_constant() {
     assert_eq!(flagged(&r), ["ReadsReadRow", "ReadsWriteRow", "ReadsOtherRow"], "{:?} {:?}", r.o, r.h);
 }
 
+// A codeunit run by a constant id is not among the calls the analysis follows (`Lowered::calls_into`), so what its OnRun
+// writes is not named: every table is flagged (an upper bound; the write is not missed).
+#[test]
+fn a_codeunit_run_by_a_constant_id_flags_every_table() {
+    let helper = "codeunit 60986 Helper { trigger OnRun() var W: Record \"Write Row\"; begin W.Code := 'A'; if W.Insert() then; end; }";
+    let r = run(&app("", "Codeunit.Run(Codeunit::Helper);", helper));
+    assert_eq!(flagged(&r), ["ReadsReadRow", "ReadsWriteRow", "ReadsOtherRow"], "{:?} {:?}", r.o, r.h);
+}
+
 // A codeunit run by an id known only at run time is a call the analysis cannot resolve: every table is flagged.
 #[test]
 fn a_codeunit_run_by_a_run_time_id_flags_every_table() {
