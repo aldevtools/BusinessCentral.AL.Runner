@@ -276,8 +276,8 @@ impl<'a> Lowerer<'a> {
     ///   attribute, called bare (corpus:"LT VaT TextConst"/VariantArg, corpus:"LT VaT TextConst"/PW_TextConst_In_Variant_OtherIsTests).
     ///
     /// Each pinned site is in a `[Test]` procedure of a codeunit with `Subtype = Test` (`in_text_constant_routine`).
-    /// Assumed (`verbatim-literal-positions`, corpus PR 1892): a global empty Label or TextConst of the forms
-    /// `shared::empty_text_constant` names, assigned to a local Variant.
+    /// - a global empty Label or TextConst of the forms `shared::empty_text_constant` names, assigned to a local Variant
+    ///   (text/verbatim-literals/VerbatimLiteralDeclarations.al:109, :144).
     ///
     /// Any other TextConst into a Variant is refused. Any other Label keeps the runtime's earlier answer, a Text.
     /// `Some(true)` for a TextConst, `Some(false)` for a Label that goes in as a TextConstant.
@@ -316,10 +316,9 @@ impl<'a> Lowerer<'a> {
         if pinned {
             return Ok(Some(textconst));
         }
-        // An empty Label or TextConst: measured only by corpus PR 1892 (`shared::empty_text_constant`), a global assigned to a
-        // local Variant in a test routine (VerbatimLiteralDeclarations.al:109, :144).
+        // An empty Label or TextConst (`shared::empty_text_constant`): a global assigned to a local Variant in a test routine
+        // (VerbatimLiteralDeclarations.al:109, :144).
         if empty && site == TextConstantSite::AssignToLocalVariant && self.in_text_constant_routine() {
-            self.assume(al_builtins::assumptions::Assumption::VerbatimLiteralPositions);
             return Ok(Some(textconst));
         }
         if textconst {

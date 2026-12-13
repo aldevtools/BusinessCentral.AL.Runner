@@ -662,9 +662,12 @@ impl Session {
         facts.unknown.get(&(object as usize)).map(String::as_str)
     }
 
-    /// Marks the assumption the install rows of table `object` rely on (`InstallFacts::assumed`), outside install code.
+    /// Marks the assumption the install rows of table `object` rely on (`InstallFacts::assumed`), outside install code and
+    /// outside the code the test session runs when it opens the company: that step carries no mark of its own for every test
+    /// (a mark that every test of a codeunit carries is for what every test reaches). A test marks itself when it touches the
+    /// table, and what the step wrote is watched, so a test that touches it is refused (`CompanyOpenWrites::touched`).
     pub(crate) fn install_assumed(&self, object: u32) {
-        if self.install_scope {
+        if self.install_scope || self.opening_company {
             return;
         }
         let Some(facts) = self.engine.install_facts.get() else {

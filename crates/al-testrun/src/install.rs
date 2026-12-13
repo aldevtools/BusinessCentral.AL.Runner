@@ -548,6 +548,16 @@ fn print_facts(lowered: &Lowered, events: &al_vm::events::Registry, order: Metho
             eprintln!("install facts: {what}: {t}: {w}");
         }
     }
+    let mut marked: Vec<String> = f
+        .assumed
+        .iter()
+        .map(|(t, ids)| format!("{}: {}", name(*t), ids.iter().map(|a| a.info().id).collect::<Vec<_>>().join(", ")))
+        .collect();
+    marked.sort();
+    eprintln!("install facts: {} tables a test that touches them is marked", marked.len());
+    for row in marked {
+        eprintln!("install facts: marked: {row}");
+    }
     let mut shared = BTreeSet::new();
     let view = InstallView::new(lowered, order);
     for app in plan(lowered, events, true, &view) {

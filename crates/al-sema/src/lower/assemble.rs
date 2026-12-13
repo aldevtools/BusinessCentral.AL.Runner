@@ -893,19 +893,12 @@ fn export_lazy_facts(program: &ir::Program, out: &mut Lowered, prov: &dyn Fn(usi
 }
 
 /// The assumptions every test of the program runs through: a moved table stub of a dependency's table compiles
-/// (`alcodes::duplicate_ids`, al-runner issue 7914); a property value or attribute argument written `@'...'`
-/// (`workspace/verbatim.rs`).
+/// (`alcodes::duplicate_ids`, al-runner issue 7914) in a shape the pinned corpus does not measure.
 fn program_assumes(ws: &Workspace) -> Vec<al_builtins::assumptions::Assumption> {
-    use al_builtins::assumptions::Assumption;
-    [
-        ws.has_moved_table_stub()
-            .then_some(Assumption::MovedTableStubOfDependency),
-        ws.has_verbatim_literal_in_metadata()
-            .then_some(Assumption::VerbatimLiteralPositions),
-    ]
-    .into_iter()
-    .flatten()
-    .collect()
+    ws.has_moved_table_stub_beyond_pin()
+        .then_some(al_builtins::assumptions::Assumption::MovedTableStubOfDependency)
+        .into_iter()
+        .collect()
 }
 
 pub(crate) fn lower_core(

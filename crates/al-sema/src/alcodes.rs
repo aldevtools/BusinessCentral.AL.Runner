@@ -34,7 +34,7 @@ use al_syntax::{SyntaxKind, SyntaxNode, ast};
 pub const IMPLEMENTED: &[(&str, &str)] = &[
     (
         "AL0112",
-        "only `[Scope(@'Cloud')]` on a routine (alcodes/scope_verbatim.rs; case 4010 of corpus pull request 1892, assumption `verbatim-literal-positions`); other invalid attributes are not judged",
+        "only `[Scope(@'Cloud')]` on a routine (alcodes/scope_verbatim.rs; must-not-compile case 4010); other invalid attributes are not judged",
     ),
     (
         "AL0582",
