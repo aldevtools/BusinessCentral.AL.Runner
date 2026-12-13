@@ -575,8 +575,6 @@
 70303 Y64_ModifyAll_PartialRecord_UnloadedField
 70303 Y64_PartialRecord_KeyChangedSinceFetch_ModifyAndModifyAll
 70310 RunModal_TempRecord_NewRow
-70320 DayMonthYear_Normal
-70320 ToText_Closing
 70323 Decimal_Edges
 70430 P116_ReadOnlySet
 70430 P116_SetC_InsertReadOnTarget
@@ -852,7 +850,6 @@
 73800 Invalid_Formula_Evaluate
 73800 WD_Numbers
 73800 Weeks
-73801 Date2DWY_Valid
 73802 Variant2Date_Time_Errors
 73803 RoundDateTime_Errors
 73805 BT_DottedShortDate_AsTimeAndDate
@@ -1786,7 +1783,6 @@
 80670 RecordIdColumn_SetFilter
 80670 SecurityFiltering_AfterOpen
 80670 TopNumberOfRows_AfterOpen
-80960 DateMethods_MinDateLiteral
 80979 Xml_MediaColumns_WithContent
 80985 SystemId_From_Create_With_Record
 81070 BdDecimalFormatter_Columns
