@@ -332,7 +332,12 @@ mod tests {
     fn passes_that_differ_only_in_their_extra_folders_get_different_names() {
         let dirs = |names: &[&str]| -> Vec<String> { names.iter().map(|n| format!("corpus/tests/{n}")).collect() };
         let a = pass_name(false, &[], &dirs(&["al-language-login-a"]), &[]);
-        let b = pass_name(false, &[], &dirs(&["al-language-implied-a", "al-language-implied-b"]), &[]);
+        let b = pass_name(
+            false,
+            &[],
+            &dirs(&["al-language-implied-a", "al-language-implied-b"]),
+            &[],
+        );
         assert_ne!(a, b);
         assert_eq!(a, "extra apps: ; dirs: al-language-login-a");
         assert_eq!(b, "extra apps: ; dirs: al-language-implied-a, al-language-implied-b");
