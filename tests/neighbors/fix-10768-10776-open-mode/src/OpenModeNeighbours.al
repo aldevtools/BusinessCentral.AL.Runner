@@ -401,6 +401,25 @@ codeunit 81747 "LT OMN Tests"
 
     local procedure Expected(Name: Text): Text
     begin
+        // What main answers for each shape (al-runner main a9803251d, BC 29, --seed 1).
+        case Name of
+            'Create_PageHandler_InsOffCard':
+                exit('handler not run');
+            'Create_RunPageLink_InsOffCard':
+                exit('No=R1 editable=Yes');
+            'OpenNew_EditableFalse_WithPart':
+                exit('No= editable=No');
+            'OpenNew_InsOffAndModOff_Card':
+                exit('No= editable=Yes');
+            'OpenNew_InsOff_Worksheet':
+                exit('error: The view mode ''Create'' is not supported by the page ID ''81741''.');
+            'OpenNew_InsOff_ListPlus':
+                exit('No= editable=Yes');
+            'OpenEdit_ModOff_List_NewThenNext':
+                exit('No= editable=Yes next= editable=Yes');
+            'OpenNew_ExtEditableTrueOverOwnFalse':
+                exit('No= editable=No');
+        end;
         exit('?' + Name);
     end;
 }

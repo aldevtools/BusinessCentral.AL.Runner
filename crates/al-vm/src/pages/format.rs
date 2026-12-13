@@ -1659,7 +1659,9 @@ impl Session {
             return Ok(false);
         }
         // ModifyAllowed = false makes the fields of a row read-only (`modify_locks_fields`).
-        if matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Field(_)) && self.modify_locks_fields(st)? {
+        if matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Field(_))
+            && self.modify_locks_fields(st)?
+        {
             return Ok(false);
         }
         // A field whose source table field says `Editable = false` and whose control declares no Editable of its

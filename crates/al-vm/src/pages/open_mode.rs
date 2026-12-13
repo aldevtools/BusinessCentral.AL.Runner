@@ -6,7 +6,7 @@
 //! fields (`modify_locks_new_row`). Every other page, route and property value keeps the mode the caller asked for.
 //! Each rule below names the facts its pins state; a fact the pins do not state keeps the earlier result.
 use super::*;
-use al_builtins::assumptions::{assume, Assumption};
+use al_builtins::assumptions::{Assumption, assume};
 
 /// The route that asks for a new record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,6 +27,9 @@ pub(super) enum OpenOn {
     /// The open fails after OnInit and OnOpenPage (`Session::load_first_row`).
     InsertDenied,
 }
+
+/// The page types the pins of this module state.
+const CARD_DOC_LIST: [al_ir::PageType; 3] = [al_ir::PageType::Card, al_ir::PageType::Document, al_ir::PageType::List];
 
 /// What a page property says, read as the literal `true` or `false` (page and page extension, `effective_prop`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,8 +61,14 @@ impl Session {
         s.host.is_none()
             && !s.modal
             && self.has_source(st)
-            && engine.object_facts[object].page_type.as_ref().is_some_and(|t| kinds.contains(t))
-            && page_of(&engine, st).controls.iter().all(|c| c.kind != ir::ControlKind::Part)
+            && engine.object_facts[object]
+                .page_type
+                .as_ref()
+                .is_some_and(|t| kinds.contains(t))
+            && page_of(&engine, st)
+                .controls
+                .iter()
+                .all(|c| c.kind != ir::ControlKind::Part)
     }
 
     /// What `route` opens `st` on when the caller asked for `asked`. Only `PageMode::New` is ever changed.
@@ -72,7 +81,6 @@ impl Session {
         let object = st.borrow().object as usize;
         match route {
             OpenRoute::TestOpenNew => {
-                let kinds = [al_ir::PageType::Card, al_ir::PageType::Document, al_ir::PageType::List];
                 // A List that says Editable = false and has a SourceTableView opens on its first row as OpenView does, with no
                 // OnNewRecord (ui-handlers/Y41SelectionAfterClose.al:295 G401_OpenNew_List_SourceTableView, `agcr id=1`, shown 1;
                 // the shape of Purchase Invoices). It is the one pinned shape of this rule, and the only one that may have parts.
@@ -83,7 +91,7 @@ impl Session {
                 if pinned_list {
                     return OpenOn::FirstRow(PageMode::View);
                 }
-                if !self.plain_source_page(st, &kinds) {
+                if !self.plain_source_page(st, &CARD_DOC_LIST) {
                     return OpenOn::AsAsked;
                 }
                 // Editable = false, whatever InsertAllowed and ModifyAllowed say (assumption open-new-editable-false-first-row).
@@ -106,7 +114,10 @@ impl Session {
             OpenRoute::TrappedAction => {
                 // A Card that says InsertAllowed = false and has no page extension, no Editable and no ModifyAllowed: the action's
                 // run shows the first row, editable, as OpenEdit does (assumption run-page-mode-create-insert-off-card-first-row).
-                let own_flags_only = engine.program.objects[object].page.as_ref().is_some_and(|p| p.extensions.is_empty());
+                let own_flags_only = engine.program.objects[object]
+                    .page
+                    .as_ref()
+                    .is_some_and(|p| p.extensions.is_empty());
                 if insert == Flag::False
                     && editable == Flag::Absent
                     && self.page_flag(st, "ModifyAllowed") == Flag::Absent
@@ -149,11 +160,7 @@ impl Session {
         if !draft && cursor == Cursor::Row {
             return Ok(true);
         }
-        let by_open = from_open
-            && self.plain_source_page(
-                st,
-                &[al_ir::PageType::Card, al_ir::PageType::Document, al_ir::PageType::List],
-            );
+        let by_open = from_open && self.plain_source_page(st, &CARD_DOC_LIST);
         let by_new = from_new && edit && self.plain_source_page(st, &[al_ir::PageType::Card]);
         if by_open || by_new {
             assume(Assumption::NewRowModifyAllowedFalseFieldsReadOnly);

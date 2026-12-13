@@ -4,7 +4,7 @@ OpenNewEditableFalseFirstRow => {
     tests: "No Microsoft test. The reporter of al-runner issues 10768 and 10776 measured it on BC 27.5, 28.5 and 29.0.",
     probe: "Corpus PR 2208 (open), tests/al-language/pages/opennew-findrecord/OpenNewReadOnlyCard.al, codeunit \"LT ONR Tests\": OpenNew_RoCard_TwoRows, OpenNew_RoDoc_TwoRows, OpenNew_RoList_TwoRows. Corpus PR 2212 (open), tests/al-language/pages/properties/OpenNewReadOnlyNeighbours.al, codeunit \"LT ONX Tests\": the OpenNew_Ro* tests.",
     awaiting: Awaiting {
-        issues: &[10768],
+        issues: &[10768, 10776],
         cases: &[
             r#"corpus-pr2208:"LT ONR Tests"/OpenNew_RoCard_TwoRows"#,
             r#"corpus-pr2208:"LT ONR Tests"/OpenNew_RoDoc_TwoRows"#,
