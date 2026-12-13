@@ -135,11 +135,14 @@ pub const RAISED_REPORTING_EVENTS: [&str; 4] = [
 pub const REPORT_MANAGEMENT_LAYOUT_EVENTS: [&str; 2] = ["SelectReportLayoutCode", "SelectedBuiltinLayoutType"];
 
 /// The publishers of the login events an app under test can subscribe to: (codeunit id, name, event in lower case), in
-/// the order the login raises them: "Guided Experience".`OnRegisterAssistedSetup` before "System Initialization".
+/// the order a company opens: "System Initialization".`OnAfterInitialization` first (its Company Triggers subscriber runs
+/// before the app's `OnCompanyOpen`: corpus:"LT IS9 Install Session Tests"/TestSession_Control_CallsAndUserLogin, the
+/// expected calls), then "Guided Experience".`OnRegisterAssistedSetup` before "System Initialization".
 /// `OnAfterLogin` (corpus:"LGN Login Checklist Tests"/LoginChecklist_FirstTest_WhatTheSessionSaw, the expected entries).
 /// `OnRegisterManualSetup` and `OnRegisterGuidedExperienceItem` follow the first in Microsoft's
 /// `Checklist.InitializeGuidedExperienceItems`; the pin covers only the first (al-testrun `login::RAISE_ONLY`).
 pub const LOGIN_EVENTS: &[(u32, &str, &str)] = &[
+    (150, "System Initialization", "onafterinitialization"),
     (1990, "Guided Experience", "onregisterassistedsetup"),
     (1990, "Guided Experience", "onregistermanualsetup"),
     (1990, "Guided Experience", "onregisterguidedexperienceitem"),

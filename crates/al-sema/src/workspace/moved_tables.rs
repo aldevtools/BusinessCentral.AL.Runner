@@ -168,7 +168,8 @@ impl Workspace {
     /// MvMovedTableTests.al, fixtures tests/al-language-xapp-a/MvXaLiveTable.al and tests/al-language-xapp-b/MvXbMovedStub.al,
     /// corpus PR 1363), each fact by equality: both apps compiled from source; the stub's properties are `DataClassification`,
     /// `ObsoleteState`, `ObsoleteReason`, `ObsoleteTag` and `MovedTo`, the live table's `DataClassification` only; both hold a
-    /// `fields` and a `keys` section of the same text and nothing else (no trigger, no procedure, no variable).
+    /// `fields` and a `keys` section of the same text and nothing else (no trigger, no procedure, no variable), and no
+    /// extension of either table exists. The pin varies none of these; each other shape is unmeasured and marks.
     fn is_pinned_pair(&self, stub: usize, live: usize) -> bool {
         let both_from_source = [stub, live]
             .iter()
@@ -191,14 +192,26 @@ impl Workspace {
                 .sections()
                 .map(|s| {
                     let text = s.syntax().text().to_string();
-                    (s.name().to_ascii_lowercase(), text.split_whitespace().collect::<Vec<_>>().join(" "))
+                    (
+                        s.name().to_ascii_lowercase(),
+                        text.split_whitespace().collect::<Vec<_>>().join(" "),
+                    )
                 })
                 .collect();
             let names: Vec<&str> = sections.iter().map(|(n, _)| n.as_str()).collect();
             (others == 0 && names == ["fields", "keys"]).then_some(sections)
         };
         both_from_source
-            && names(stub) == ["dataclassification", "movedto", "obsoletereason", "obsoletestate", "obsoletetag"]
+            && self.extensions_of(stub).is_empty()
+            && self.extensions_of(live).is_empty()
+            && names(stub)
+                == [
+                    "dataclassification",
+                    "movedto",
+                    "obsoletereason",
+                    "obsoletestate",
+                    "obsoletetag",
+                ]
             && names(live) == ["dataclassification"]
             && body(stub).is_some_and(|b| body(live) == Some(b))
     }

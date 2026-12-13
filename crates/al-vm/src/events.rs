@@ -755,8 +755,9 @@ impl Registry {
                             let Some(found) = reg.publisher_of(heads, (oi, kind), r, a, &event, args.get(3)) else {
                                 continue;
                             };
-                            let measured = by_id
-                                .and_then(|id| by_id_measured((heads, &program.apps), o, kind, id, &event, (found, &args)));
+                            let measured = by_id.and_then(|id| {
+                                by_id_measured((heads, &program.apps), o, kind, id, &event, (found, &args))
+                            });
                             if reg.list_dependency_platform_by_id(&program.apps, (o, &r.name), (kind, by_id), &event) {
                                 continue;
                             }
@@ -867,7 +868,8 @@ impl Registry {
                                 if measured == Some(ByIdPin::Assumed) {
                                     reg.note_by_id((oi, ri), id, found, &event);
                                 } else if measured.is_none()
-                                    && let Some(key) = found.or(global.then_some(reg.global_key)) {
+                                    && let Some(key) = found.or(global.then_some(reg.global_key))
+                                {
                                     // Bound to no publisher: raising the event it names refuses.
                                     reg.has_global_triggers |= global;
                                     let element = args.get(3).map(|e| unquote(e)).unwrap_or_default();

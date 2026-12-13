@@ -151,7 +151,20 @@ pub struct LeftChange {
     pub declared_form: BTreeSet<usize>,
 }
 
+/// What [`LeftChange::session`] says when the manual event bindings differ and nothing earlier in its order does.
+const BINDINGS_REASON: &str = "the manual event bindings";
+
 impl LeftChange {
+    /// Whether the session language or WorkDate changed ([`LeftChange::session`] other than the manual event bindings).
+    pub fn language_or_work_date(&self) -> bool {
+        self.session.is_some_and(|s| s != BINDINGS_REASON)
+    }
+
+    /// Whether the manual event bindings changed and the language and WorkDate did not.
+    pub fn bindings_only(&self) -> bool {
+        self.session == Some(BINDINGS_REASON)
+    }
+
     /// Nothing changed ([`LeftChange::declared_form`] is no change).
     pub fn is_empty(&self) -> bool {
         let LeftChange {
@@ -175,7 +188,7 @@ impl LeftStamp {
         } else if a.work_date != b.work_date {
             Some("WorkDate")
         } else if self.bindings != later.bindings {
-            Some("the manual event bindings")
+            Some(BINDINGS_REASON)
         } else {
             None
         };

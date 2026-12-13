@@ -1127,6 +1127,9 @@ pub struct Session {
     /// The test session runs the code it runs when it opens the company: the Company Triggers subscribers and the login
     /// (set by al-testrun `install::test_session_company_open`, cleared on every exit). Read by `setup_ask_cells.rs`.
     pub opening_company: bool,
+    /// The marks of install facts (`InstallFacts::assumed`) the code of that step reached by reading a table, kept for the
+    /// tests that see what the step wrote (`Session::install_assumed`, al-testrun `install::company_open_marks`).
+    pub company_open_assumed: std::cell::Cell<al_builtins::assumptions::HitBits>,
     /// The test codeunit runs under its RequiredTestIsolation = Function or Disabled, as BC's TestRunnerHub runs it
     /// (al-testrun `RunOptions::required_isolation`), not under a test runner codeunit's TestIsolation.
     pub isolation_from_hub: bool,
@@ -1631,6 +1634,7 @@ impl Session {
             tx_model: TxModel::default(),
             in_test_codeunit: false,
             opening_company: false,
+            company_open_assumed: Default::default(),
             isolation_from_hub: false,
             iso_min: Default::default(),
             hub_disabled: false,

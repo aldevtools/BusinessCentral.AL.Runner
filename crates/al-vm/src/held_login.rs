@@ -61,6 +61,18 @@ impl Session {
         self.events.event_stats.identity_marks.set(marks);
     }
 
+    /// Every later read of the manual event bindings in this session (a question whether a subscriber codeunit is bound, the
+    /// bound instances of one) adds `marks` (al-testrun `company_open_marks.rs`: the step that opened the company read a
+    /// marked install table and changed the bindings, which any event raised to a manual subscriber reads).
+    pub fn mark_binding_reads(&self, marks: al_builtins::assumptions::HitBits) {
+        self.events.event_stats.binding_marks.set(marks);
+    }
+
+    /// A read of the manual event bindings ([`Session::mark_binding_reads`]).
+    pub(crate) fn binding_read(&self) {
+        al_builtins::assumptions::add_hit_bits(self.events.event_stats.binding_marks.get());
+    }
+
     /// A read of the session's identity ([`Session::mark_identity_reads`]).
     pub(crate) fn identity_read(&self) {
         self.events.event_stats.identity_read();

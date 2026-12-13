@@ -346,6 +346,7 @@ macro_rules! session_fields {
                 company_build => |s: &Session| !s.company_build,
                 // Set around the test session's company open (al-testrun `install::test_session_company_open`).
                 opening_company => |s: &Session| !s.opening_company,
+                company_open_assumed => |s: &Session| s.company_open_assumed.get() == al_builtins::assumptions::HitBits::EMPTY,
                 background_session => |s: &Session| !s.background_session,
                 install_without_client => |s: &Session| !s.install_without_client,
                 dirty_ops_open => |s: &Session| s.dirty_ops_open == 0,

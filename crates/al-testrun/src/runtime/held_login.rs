@@ -377,6 +377,7 @@ pub(super) fn carried_marks(
         (wrote, hits)
     };
     let hits = mark_held_singles(session, &wrote, hits);
+    session.mark_binding_reads(wrote.company_open_bindings);
     if let Some(m) = &wrote.held_marks {
         session.mark_setups_held(&m.setups, m.marks);
         if m.session {
@@ -406,19 +407,16 @@ pub(super) fn carried_mark(
 
 /// Before the codeunit's code runs, once its held marks are final ([`carried_mark`]): every SingleInstance codeunit the
 /// session holds (the held login's, its own login's, those an earlier codeunit left) marks those entries at each read of
-/// a global (al-vm `Session::mark_singles_held`). Where one already carries another mark, every test carries them, as
-/// on main: the marks come back for the whole codeunit.
+/// a global, and those the company-open step wrote mark the entries of its install facts (`CompanyOpenWrites::
+/// company_open_marks`; al-vm `Session::mark_singles_held`). Where one already carries another mark, every test carries
+/// them, as on main: the marks come back for the whole codeunit.
 pub(super) fn mark_held_singles(
     session: &mut al_vm::Session,
     wrote: &crate::install::CompanyOpenWrites,
     hits: al_builtins::assumptions::HitBits,
 ) -> al_builtins::assumptions::HitBits {
-    match &wrote.held_marks {
-        Some(m) if !session.mark_singles_held(m.marks, |o| m.singles.as_ref().is_none_or(|s| s.contains(&o))) => {
-            hits | m.marks
-        }
-        _ => hits,
-    }
+    let sources: Vec<_> = wrote.held_sources().map(|m| (m.marks, m.singles.as_ref())).collect();
+    hits | session.mark_singles_held(&sources)
 }
 
 /// How what the session wrote when it opened the company meets what a Disabled codeunit carries: `Ok(true)` when the

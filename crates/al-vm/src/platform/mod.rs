@@ -101,6 +101,8 @@ pub(crate) struct EventStats {
     pub own_login: std::cell::Cell<Option<crate::OwnLogin>>,
     /// The marks a read of the session's identity adds (`Session::mark_identity_reads`, its one writer; held_login.rs).
     pub identity_marks: std::cell::Cell<al_builtins::assumptions::HitBits>,
+    /// The marks a read of the manual event bindings adds (`Session::mark_binding_reads`, its one writer; held_login.rs).
+    pub binding_marks: std::cell::Cell<al_builtins::assumptions::HitBits>,
 }
 
 /// The apps an install has not reached, and the app whose install runs: the "NAV App Installed App" list leaves them out
