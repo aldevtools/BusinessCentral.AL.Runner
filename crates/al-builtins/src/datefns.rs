@@ -1087,8 +1087,8 @@ fn outside_range<T>() -> Result<T, Signal> {
 enum Applied {
     /// The result, a day in 0001-01-01..9999-12-31.
     Day(i32),
-    /// The last term, a step, left the range ([`range::past_edge`] decides).
-    PastEdge,
+    /// A step, edge or weekday term gave a day outside 0001-01-02..9999-12-31 ([`range::out_of_range`] decides).
+    OutOfRange,
 }
 
 /// The day a step term moves to, `None` when it leaves 0001-01-01..9999-12-31.
@@ -1111,8 +1111,7 @@ fn apply(terms: &[Term], from: i32) -> Result<Applied, Signal> {
         day = match *term {
             Term::Step(unit, n) => match step(day, unit, n) {
                 Some(to) => to,
-                None if i + 1 == terms.len() => return Ok(Applied::PastEdge),
-                None => return outside_range(),
+                None => return Ok(Applied::OutOfRange),
             },
             Term::Edge { unit: Unit::Day, .. } => day,
             Term::Edge { unit: Unit::Week, end } => {
@@ -1217,6 +1216,11 @@ fn apply(terms: &[Term], from: i32) -> Result<Applied, Signal> {
                 }
             }
         };
+        // Each step, edge and weekday term must give a day from 0001-01-02 to 9999-12-31 (range::out_of_range). The other terms
+        // keep their refusal outside 0001-01-01..9999-12-31.
+        if matches!(term, Term::Step(..) | Term::Edge { .. } | Term::WeekDay { .. }) && !range::valid_day(day) {
+            return Ok(Applied::OutOfRange);
+        }
         if !(1..=LAST_DAY).contains(&day) {
             return outside_range();
         }
@@ -1282,7 +1286,7 @@ fn calcdate(ctx: &dyn Ctx, formula: &str, base: Option<&Value>, overload: range:
     range::low_base(&terms, base, overload)?;
     range::year_step_too_large(formula, base, overload)?;
     match apply(&terms, base.day)? {
-        Applied::PastEdge => range::past_edge(&terms, base, overload),
+        Applied::OutOfRange => range::out_of_range(&terms, base, overload),
         Applied::Day(day) => {
             range::first_day_result(day)?;
             Ok(Value::Date(day, range::closing_result(&terms, base, overload)))
