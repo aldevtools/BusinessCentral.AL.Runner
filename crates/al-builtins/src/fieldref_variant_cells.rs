@@ -245,8 +245,9 @@ pub struct FieldWrite {
 ///   61c155ed, not yet pinned), FvcIntegerIntoDateAssertError.al:68-92, :135-159, :202-226 and :269-293;
 /// - both frames, into a Date field of a key: 0, 1 and 31, typed, by `Value(X)` and `:= X`. Corpus PR 2219 (open, at 810bc681),
 ///   FvcIntegerIntoSecondaryKeyDate.al:117-1183, measured a plain secondary key by three routes; corpus PR 2220 (open, at
-///   151ab4d6) other secondary keys (FvcIntegerIntoDateKeyPositions.al:141-1615), the primary key
-///   (FvcIntegerIntoPrimaryKeyDate.al:147-661) and other current keys and stored rows (FvcIntegerIntoKeyDateStates.al:171-1605).
+///   0315e587) other secondary keys (FvcIntegerIntoDateKeyPositions.al:160-2246, FvcIntegerIntoDateKeyShapes.al:252-2710), the
+///   primary key (FvcIntegerIntoPrimaryKeyDate.al:162-904, FvcIntegerIntoDateKeyShapes.al:2712-3484) and other current keys and
+///   stored rows (FvcIntegerIntoKeyDateStates.al:192-2160).
 ///
 /// Both frames measured the same values, so one match serves both. The cells' Variant is not served (al-sema
 /// `fieldref_value_written_id` says why). The record state and the steps before the write are no

@@ -355,9 +355,9 @@ codeunit 50773 AssertT
     end;
 }
 // One Date field per key position. Corpus PR 2219 measured `Alone` (FvcIntegerIntoSecondaryKeyDate.al:40-56 at 810bc681),
-// corpus PR 2220 `First` to `InExtKey` (FvcIntegerIntoDateKeyPositions.al:141-1615 at 151ab4d6) and the primary keys of
-// DateKeyRow and DateSecondInKeyRow (FvcIntegerIntoPrimaryKeyDate.al:147-661). At 151ab4d6 it has no cell for the fields
-// from `First3` on, DateInBothRow and UnclusteredRow.
+// corpus PR 2220 at 0315e587 the other fields (FvcIntegerIntoDateKeyPositions.al:160-2246, FvcIntegerIntoDateKeyShapes.al:252-2710)
+// and the primary keys of DateKeyRow, DateSecondInKeyRow, DateFirstInKeyRow, DateInBothRow and UnclusteredRow
+// (FvcIntegerIntoPrimaryKeyDate.al:162-904, FvcIntegerIntoDateKeyShapes.al:2712-3484).
 table 50731 KeyPositionRow
 {
     fields
@@ -366,7 +366,8 @@ table 50731 KeyPositionRow
         field(5; First; Date) { } field(6; Second; Date) { } field(7; Both; Date) { } field(8; Off; Date) { }
         field(9; Sums; Date) { } field(10; InExtKey; Date) { } field(11; First3; Date) { } field(12; Second3; Date) { }
         field(13; Third3; Date) { } field(14; Uni; Date) { } field(15; Inc; Date) { } field(16; NoSql; Date) { }
-        field(17; NoSift; Date) { } field(18; Pend; Date) { }
+        field(17; NoSift; Date) { } field(18; Pend; Date) { } field(19; SumSift; Date) { }
+        field(20; SqlIdx; Date) { }
     }
     keys
     {
@@ -375,6 +376,7 @@ table 50731 KeyPositionRow
         key(I; N, Second3, K) { } key(J; N, K, Third3) { } key(L; Uni) { Unique = true; }
         key(M; Inc) { IncludedFields = N; } key(O; NoSql) { MaintainSqlIndex = false; }
         key(P; NoSift) { MaintainSiftIndex = false; } key(Q; Pend) { ObsoleteState = Pending; }
+        key(R; SumSift) { SumIndexFields = N; MaintainSiftIndex = false; } key(T; SqlIdx) { SqlIndex = SqlIdx; }
     }
 }
 tableextension 50732 KeyPositionExt extends KeyPositionRow
@@ -386,10 +388,15 @@ table 50733 DateSecondInKeyRow
     fields { field(1; K; Integer) { } field(2; D; Date) { } }
     keys { key(PK; K, D) { } }
 }
-table 50734 DateInBothRow
+table 50734 DateFirstInKeyRow
 {
     fields { field(1; D; Date) { } field(2; K; Integer) { } }
-    keys { key(PK; D, K) { } key(S; D) { } }
+    keys { key(PK; D, K) { } }
+}
+table 50736 DateInBothRow
+{
+    fields { field(1; K; Integer) { } field(2; D; Date) { } }
+    keys { key(PK; K, D) { } key(S; D) { } }
 }
 table 50735 UnclusteredRow
 {
@@ -1492,9 +1499,9 @@ fn a_date_field_is_served_in_every_key_position_and_with_every_current_key() {
         // The primary key, alone and second of two (2220).
         (50719, "field", 1, 0),
         (50733, "field", 2, 0),
-        // No cell in 2220 at 151ab4d6: first, second and third of three; Unique, IncludedFields, MaintainSqlIndex,
-        // MaintainSiftIndex, ObsoleteState = Pending; a current key without the field; first in a primary key of two and in a
-        // secondary key; a primary key that is not clustered.
+        // First, second and third of three; Unique, IncludedFields, MaintainSqlIndex, MaintainSiftIndex, ObsoleteState =
+        // Pending, SumIndexFields with MaintainSiftIndex, SqlIndex; first in a primary key of two, in the primary key and a
+        // secondary key, alone in a primary key that is not clustered (2220).
         (ROW, "field", 11, 0),
         (ROW, "field", 12, 0),
         (ROW, "field", 13, 0),
@@ -1503,10 +1510,14 @@ fn a_date_field_is_served_in_every_key_position_and_with_every_current_key() {
         (ROW, "field", 16, 0),
         (ROW, "field", 17, 0),
         (ROW, "field", 18, 0),
+        (ROW, "field", 19, 0),
+        (ROW, "field", 20, 0),
+        (50734, "field", 1, 0),
+        (50736, "field", 2, 0),
+        (50735, "field", 1, 0),
+        // Still to measure (the entry): a current key without the field, and another current key for a field in no key.
         (ROW, "field", 2, 3),
         (ROW, "field", 3, 2),
-        (50734, "field", 1, 0),
-        (50735, "field", 1, 0),
     ] {
         wrong.extend(
             served_1(|| key_position(table, route, field, current))

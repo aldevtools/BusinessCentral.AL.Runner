@@ -1,11 +1,10 @@
 // The key positions of the Date field next to FieldRef.Value(X) and FieldRef.Value := X with X an Integer (al-runner issue
-// 9264). Corpus PRs 2219 (FvcIntegerIntoSecondaryKeyDate.al:117-1183 at 810bc681) and 2220 (at 151ab4d6:
-// FvcIntegerIntoDateKeyPositions.al:141-1615, FvcIntegerIntoPrimaryKeyDate.al:147-661 and
-// FvcIntegerIntoKeyDateStates.al:171-1605) measured the positions below: every cell gives the answer of a Date field in no
-// key. "FND Key Tests", "FND Key Shapes" and "FND Key States" hold measured positions and states that main and head serve
-// alike. "FND Key Primary" holds the primary key: main refuses it from BC 28, head serves it. "FND Key Other" (main serves
-// them) and "FND Key Primary Other" (main refuses them) hold positions and states that 2220 at 151ab4d6 has no cell for; head
-// serves them.
+// 9264). Corpus PRs 2219 (FvcIntegerIntoSecondaryKeyDate.al:117-1183 at 810bc681) and 2220 (at 0315e587:
+// FvcIntegerIntoDateKeyPositions.al:160-2246, FvcIntegerIntoDateKeyShapes.al:252-3484, FvcIntegerIntoPrimaryKeyDate.al:162-904
+// and FvcIntegerIntoKeyDateStates.al:192-2160) measured key positions and record states: every cell gives the answer of a Date
+// field in no key. "FND Key Tests", "FND Key Shapes" and "FND Key States" hold measured ones that main and head serve alike,
+// "FND Key Primary" the primary key: main refuses it from BC 28, head serves it. "FND Key Other" (main serves them) and "FND Key
+// Primary Other" (main refuses them) hold what no cell has and head serves.
 table 50340 "FND Key Row"
 {
     fields
@@ -28,6 +27,8 @@ table 50340 "FND Key Row"
         field(16; InNoSqlIndex; Date) { }
         field(17; InNoSiftIndex; Date) { }
         field(18; InPending; Date) { }
+        field(19; InSumNoSift; Date) { }
+        field(20; InSqlIndex; Date) { }
     }
     keys
     {
@@ -47,6 +48,8 @@ table 50340 "FND Key Row"
         key(NoSql; InNoSqlIndex) { MaintainSqlIndex = false; }
         key(NoSift; InNoSiftIndex) { MaintainSiftIndex = false; }
         key(Pend; InPending) { ObsoleteState = Pending; ObsoleteReason = 'test'; ObsoleteTag = '1.0'; }
+        key(SumNoSift; InSumNoSift) { SumIndexFields = N; MaintainSiftIndex = false; }
+        key(SqlIdx; InSqlIndex) { SqlIndex = InSqlIndex; }
     }
 }
 
@@ -434,7 +437,7 @@ codeunit 50344 "FND Key Shapes"
         FR.Value(X);
     end;
 
-    // A Date field first in a key of two fields (FvcIntegerIntoDateKeyPositions.al:141-385).
+    // A Date field first in a key of two fields (FvcIntegerIntoDateKeyPositions.al:160-506).
     [Test]
     procedure Key_FirstOfTwo_Try_Assign()
     var
@@ -468,7 +471,7 @@ codeunit 50344 "FND Key Shapes"
             Error('after: got [%1]', Format(FR.Value, 0, 9));
     end;
 
-    // A Date field second in a key of two fields (:387-631).
+    // A Date field second in a key of two fields (:508-854).
     [Test]
     procedure Key_SecondOfTwo_Try_Assign()
     var
@@ -502,7 +505,7 @@ codeunit 50344 "FND Key Shapes"
             Error('after: got [%1]', Format(FR.Value, 0, 9));
     end;
 
-    // A Date field alone in one secondary key and first in another of two fields (:633-877).
+    // A Date field alone in one secondary key and first in another of two fields (:856-1202).
     [Test]
     procedure Key_TwoKeys_Try_Assign()
     var
@@ -536,7 +539,7 @@ codeunit 50344 "FND Key Shapes"
             Error('after: got [%1]', Format(FR.Value, 0, 9));
     end;
 
-    // A Date field alone in a key with Enabled = false (:879-1123).
+    // A Date field alone in a key with Enabled = false (:1204-1550).
     [Test]
     procedure Key_DisabledKey_Try_Assign()
     var
@@ -570,7 +573,7 @@ codeunit 50344 "FND Key Shapes"
             Error('after: got [%1]', Format(FR.Value, 0, 9));
     end;
 
-    // A Date field alone in a key with SumIndexFields (:1125-1369).
+    // A Date field alone in a key with SumIndexFields (:1552-1898).
     [Test]
     procedure Key_SumIndexKey_Try_Assign()
     var
@@ -604,7 +607,7 @@ codeunit 50344 "FND Key Shapes"
             Error('after: got [%1]', Format(FR.Value, 0, 9));
     end;
 
-    // A Date field of the table, alone in a key a table extension declares (:1371-1615).
+    // A Date field of the table, alone in a key a table extension declares (:1900-2246).
     [Test]
     procedure Key_ExtensionKey_Try_Assign()
     var
@@ -637,262 +640,8 @@ codeunit 50344 "FND Key Shapes"
         if Format(FR.Value, 0, 9) <> '' then
             Error('after: got [%1]', Format(FR.Value, 0, 9));
     end;
-}
 
-codeunit 50345 "FND Key States"
-{
-    Subtype = Test;
-
-    var
-        Lib: Codeunit "FND Lib";
-
-    [TryFunction]
-    local procedure TryAssign(var FR: FieldRef; X: Integer)
-    begin
-        FR.Value := X;
-    end;
-
-    [TryFunction]
-    local procedure TryValue(var FR: FieldRef; X: Integer)
-    begin
-        FR.Value(X);
-    end;
-
-    // Three stored rows, as the cells insert them (FvcIntegerIntoKeyDateStates.al:72-86 at 151ab4d6).
-    local procedure InsertRows()
-    var
-        Row: Record "FND Key Row";
-    begin
-        Row.DeleteAll();
-        InsertRow(1, 20260115D);
-        InsertRow(2, 20260216D);
-        InsertRow(3, 20260317D);
-    end;
-
-    local procedure InsertRow(Id: Integer; D: Date)
-    var
-        Row: Record "FND Key Row";
-    begin
-        Row.Id := Id;
-        Row.D2 := D;
-        Row.Insert();
-    end;
-
-    // The state SetCurrentKey (FvcIntegerIntoKeyDateStates.al:171-439).
-    [Test]
-    procedure Key_SetCurrentKey_Try_Assign()
-    var
-        RR: RecordRef;
-        FR: FieldRef;
-        X: Integer;
-        Row: Record "FND Key Row";
-        Ok: Boolean;
-    begin
-        X := 1;
-        ClearLastError();
-        Row.SetCurrentKey(D2);
-        RR.GetTable(Row);
-        FR := RR.Field(2);
-        Ok := TryAssign(FR, X);
-        Lib.Check(Ok, Lib.DateText('1'), FR, '');
-    end;
-
-    [Test]
-    procedure Key_SetCurrentKey_Assert_Value()
-    var
-        RR: RecordRef;
-        FR: FieldRef;
-        X: Integer;
-        Row: Record "FND Key Row";
-    begin
-        X := 1;
-        ClearLastError();
-        Row.SetCurrentKey(D2);
-        RR.GetTable(Row);
-        FR := RR.Field(2);
-        asserterror FR.Value(X);
-        Lib.Expect(Lib.DateText('1'));
-        if Format(FR.Value, 0, 9) <> '' then
-            Error('after: got [%1]', Format(FR.Value, 0, 9));
-    end;
-
-    // The state CurrentKeyIndex (:455-711).
-    [Test]
-    procedure Key_CurrentKeyIndex_Try_Assign()
-    var
-        RR: RecordRef;
-        FR: FieldRef;
-        X: Integer;
-        Ok: Boolean;
-    begin
-        X := 1;
-        ClearLastError();
-        RR.Open(Database::"FND Key Row");
-        RR.CurrentKeyIndex(2);
-        FR := RR.Field(2);
-        Ok := TryAssign(FR, X);
-        Lib.Check(Ok, Lib.DateText('1'), FR, '');
-    end;
-
-    [Test]
-    procedure Key_CurrentKeyIndex_Assert_Value()
-    var
-        RR: RecordRef;
-        FR: FieldRef;
-        X: Integer;
-    begin
-        X := 1;
-        ClearLastError();
-        RR.Open(Database::"FND Key Row");
-        RR.CurrentKeyIndex(2);
-        FR := RR.Field(2);
-        asserterror FR.Value(X);
-        Lib.Expect(Lib.DateText('1'));
-        if Format(FR.Value, 0, 9) <> '' then
-            Error('after: got [%1]', Format(FR.Value, 0, 9));
-    end;
-
-    // The state FilterFindFirst (:729-1009).
-    [Test]
-    procedure Key_FilterFindFirst_Try_Assign()
-    var
-        RR: RecordRef;
-        FR: FieldRef;
-        X: Integer;
-        Ok: Boolean;
-    begin
-        InsertRows();
-        X := 1;
-        ClearLastError();
-        RR.Open(Database::"FND Key Row");
-        RR.Field(1).SetRange(2);
-        RR.FindFirst();
-        FR := RR.Field(2);
-        Ok := TryAssign(FR, X);
-        Lib.Check(Ok, Lib.DateText('1'), FR, '2026-02-16');
-    end;
-
-    [Test]
-    procedure Key_FilterFindFirst_Assert_Value()
-    var
-        RR: RecordRef;
-        FR: FieldRef;
-        X: Integer;
-    begin
-        InsertRows();
-        X := 1;
-        ClearLastError();
-        RR.Open(Database::"FND Key Row");
-        RR.Field(1).SetRange(2);
-        RR.FindFirst();
-        FR := RR.Field(2);
-        asserterror FR.Value(X);
-        Lib.Expect(Lib.DateText('1'));
-        if Format(FR.Value, 0, 9) <> '2026-02-16' then
-            Error('after: got [%1]', Format(FR.Value, 0, 9));
-    end;
-
-    // The state GetTableAfterGet (:1027-1307).
-    [Test]
-    procedure Key_GetTableAfterGet_Try_Assign()
-    var
-        RR: RecordRef;
-        FR: FieldRef;
-        X: Integer;
-        Row: Record "FND Key Row";
-        Ok: Boolean;
-    begin
-        InsertRows();
-        X := 1;
-        ClearLastError();
-        Row.Get(2);
-        RR.GetTable(Row);
-        FR := RR.Field(2);
-        Ok := TryAssign(FR, X);
-        Lib.Check(Ok, Lib.DateText('1'), FR, '2026-02-16');
-    end;
-
-    [Test]
-    procedure Key_GetTableAfterGet_Assert_Value()
-    var
-        RR: RecordRef;
-        FR: FieldRef;
-        X: Integer;
-        Row: Record "FND Key Row";
-    begin
-        InsertRows();
-        X := 1;
-        ClearLastError();
-        Row.Get(2);
-        RR.GetTable(Row);
-        FR := RR.Field(2);
-        asserterror FR.Value(X);
-        Lib.Expect(Lib.DateText('1'));
-        if Format(FR.Value, 0, 9) <> '2026-02-16' then
-            Error('after: got [%1]', Format(FR.Value, 0, 9));
-    end;
-
-    // The state FindSetNext (:1325-1605).
-    [Test]
-    procedure Key_FindSetNext_Try_Assign()
-    var
-        RR: RecordRef;
-        FR: FieldRef;
-        X: Integer;
-        Ok: Boolean;
-    begin
-        InsertRows();
-        X := 1;
-        ClearLastError();
-        RR.Open(Database::"FND Key Row");
-        RR.FindSet();
-        RR.Next();
-        FR := RR.Field(2);
-        Ok := TryAssign(FR, X);
-        Lib.Check(Ok, Lib.DateText('1'), FR, '2026-02-16');
-    end;
-
-    [Test]
-    procedure Key_FindSetNext_Assert_Value()
-    var
-        RR: RecordRef;
-        FR: FieldRef;
-        X: Integer;
-    begin
-        InsertRows();
-        X := 1;
-        ClearLastError();
-        RR.Open(Database::"FND Key Row");
-        RR.FindSet();
-        RR.Next();
-        FR := RR.Field(2);
-        asserterror FR.Value(X);
-        Lib.Expect(Lib.DateText('1'));
-        if Format(FR.Value, 0, 9) <> '2026-02-16' then
-            Error('after: got [%1]', Format(FR.Value, 0, 9));
-    end;
-}
-
-codeunit 50348 "FND Key Other"
-{
-    Subtype = Test;
-
-    var
-        Lib: Codeunit "FND Lib";
-
-    [TryFunction]
-    local procedure TryAssign(var FR: FieldRef; X: Integer)
-    begin
-        FR.Value := X;
-    end;
-
-    [TryFunction]
-    local procedure TryValue(var FR: FieldRef; X: Integer)
-    begin
-        FR.Value(X);
-    end;
-
-    // A key of three fields: first, second and third.
+    // First, second and third in a key of three fields (FvcIntegerIntoDateKeyShapes.al:252-988).
     [Test]
     procedure Key_FirstOfThree_Try_Assign()
     var
@@ -992,7 +741,7 @@ codeunit 50348 "FND Key Other"
             Error('after: got [%1]', Format(FR.Value, 0, 9));
     end;
 
-    // Alone in a key with a property 2220 at 151ab4d6 has no cell for.
+    // Alone in a key with one property (FvcIntegerIntoDateKeyShapes.al:990-2710).
     [Test]
     procedure Key_Unique_Try_Assign()
     var
@@ -1158,6 +907,326 @@ codeunit 50348 "FND Key Other"
             Error('after: got [%1]', Format(FR.Value, 0, 9));
     end;
 
+    [Test]
+    procedure Key_SumNoSiftIndex_Try_Assign()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+        Ok: Boolean;
+    begin
+        X := 1;
+        ClearLastError();
+        RR.Open(Database::"FND Key Row");
+        FR := RR.Field(19);
+        Ok := TryAssign(FR, X);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure Key_SumNoSiftIndex_Assert_Value()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+    begin
+        X := 1;
+        ClearLastError();
+        RR.Open(Database::"FND Key Row");
+        FR := RR.Field(19);
+        asserterror FR.Value(X);
+        Lib.Expect(Lib.DateText('1'));
+        if Format(FR.Value, 0, 9) <> '' then
+            Error('after: got [%1]', Format(FR.Value, 0, 9));
+    end;
+
+    [Test]
+    procedure Key_SqlIndex_Try_Assign()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+        Ok: Boolean;
+    begin
+        X := 1;
+        ClearLastError();
+        RR.Open(Database::"FND Key Row");
+        FR := RR.Field(20);
+        Ok := TryAssign(FR, X);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure Key_SqlIndex_Assert_Value()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+    begin
+        X := 1;
+        ClearLastError();
+        RR.Open(Database::"FND Key Row");
+        FR := RR.Field(20);
+        asserterror FR.Value(X);
+        Lib.Expect(Lib.DateText('1'));
+        if Format(FR.Value, 0, 9) <> '' then
+            Error('after: got [%1]', Format(FR.Value, 0, 9));
+    end;
+}
+
+codeunit 50345 "FND Key States"
+{
+    Subtype = Test;
+
+    var
+        Lib: Codeunit "FND Lib";
+
+    [TryFunction]
+    local procedure TryAssign(var FR: FieldRef; X: Integer)
+    begin
+        FR.Value := X;
+    end;
+
+    [TryFunction]
+    local procedure TryValue(var FR: FieldRef; X: Integer)
+    begin
+        FR.Value(X);
+    end;
+
+    // Three stored rows, as the cells insert them (FvcIntegerIntoKeyDateStates.al:83-97 at 0315e587).
+    local procedure InsertRows()
+    var
+        Row: Record "FND Key Row";
+    begin
+        Row.DeleteAll();
+        InsertRow(1, 20260115D);
+        InsertRow(2, 20260216D);
+        InsertRow(3, 20260317D);
+    end;
+
+    local procedure InsertRow(Id: Integer; D: Date)
+    var
+        Row: Record "FND Key Row";
+    begin
+        Row.Id := Id;
+        Row.D2 := D;
+        Row.Insert();
+    end;
+
+    // The state SetCurrentKey (FvcIntegerIntoKeyDateStates.al:192-562).
+    [Test]
+    procedure Key_SetCurrentKey_Try_Assign()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+        Row: Record "FND Key Row";
+        Ok: Boolean;
+    begin
+        X := 1;
+        ClearLastError();
+        Row.SetCurrentKey(D2);
+        RR.GetTable(Row);
+        FR := RR.Field(2);
+        Ok := TryAssign(FR, X);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure Key_SetCurrentKey_Assert_Value()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+        Row: Record "FND Key Row";
+    begin
+        X := 1;
+        ClearLastError();
+        Row.SetCurrentKey(D2);
+        RR.GetTable(Row);
+        FR := RR.Field(2);
+        asserterror FR.Value(X);
+        Lib.Expect(Lib.DateText('1'));
+        if Format(FR.Value, 0, 9) <> '' then
+            Error('after: got [%1]', Format(FR.Value, 0, 9));
+    end;
+
+    // The state CurrentKeyIndex (:584-942).
+    [Test]
+    procedure Key_CurrentKeyIndex_Try_Assign()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+        Ok: Boolean;
+    begin
+        X := 1;
+        ClearLastError();
+        RR.Open(Database::"FND Key Row");
+        RR.CurrentKeyIndex(2);
+        FR := RR.Field(2);
+        Ok := TryAssign(FR, X);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure Key_CurrentKeyIndex_Assert_Value()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+    begin
+        X := 1;
+        ClearLastError();
+        RR.Open(Database::"FND Key Row");
+        RR.CurrentKeyIndex(2);
+        FR := RR.Field(2);
+        asserterror FR.Value(X);
+        Lib.Expect(Lib.DateText('1'));
+        if Format(FR.Value, 0, 9) <> '' then
+            Error('after: got [%1]', Format(FR.Value, 0, 9));
+    end;
+
+    // The state FilterFindFirst (:966-1348).
+    [Test]
+    procedure Key_FilterFindFirst_Try_Assign()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+        Ok: Boolean;
+    begin
+        InsertRows();
+        X := 1;
+        ClearLastError();
+        RR.Open(Database::"FND Key Row");
+        RR.Field(1).SetRange(2);
+        RR.FindFirst();
+        FR := RR.Field(2);
+        Ok := TryAssign(FR, X);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '2026-02-16');
+    end;
+
+    [Test]
+    procedure Key_FilterFindFirst_Assert_Value()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+    begin
+        InsertRows();
+        X := 1;
+        ClearLastError();
+        RR.Open(Database::"FND Key Row");
+        RR.Field(1).SetRange(2);
+        RR.FindFirst();
+        FR := RR.Field(2);
+        asserterror FR.Value(X);
+        Lib.Expect(Lib.DateText('1'));
+        if Format(FR.Value, 0, 9) <> '2026-02-16' then
+            Error('after: got [%1]', Format(FR.Value, 0, 9));
+    end;
+
+    // The state GetTableAfterGet (:1372-1754).
+    [Test]
+    procedure Key_GetTableAfterGet_Try_Assign()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+        Row: Record "FND Key Row";
+        Ok: Boolean;
+    begin
+        InsertRows();
+        X := 1;
+        ClearLastError();
+        Row.Get(2);
+        RR.GetTable(Row);
+        FR := RR.Field(2);
+        Ok := TryAssign(FR, X);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '2026-02-16');
+    end;
+
+    [Test]
+    procedure Key_GetTableAfterGet_Assert_Value()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+        Row: Record "FND Key Row";
+    begin
+        InsertRows();
+        X := 1;
+        ClearLastError();
+        Row.Get(2);
+        RR.GetTable(Row);
+        FR := RR.Field(2);
+        asserterror FR.Value(X);
+        Lib.Expect(Lib.DateText('1'));
+        if Format(FR.Value, 0, 9) <> '2026-02-16' then
+            Error('after: got [%1]', Format(FR.Value, 0, 9));
+    end;
+
+    // The state FindSetNext (:1778-2160).
+    [Test]
+    procedure Key_FindSetNext_Try_Assign()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+        Ok: Boolean;
+    begin
+        InsertRows();
+        X := 1;
+        ClearLastError();
+        RR.Open(Database::"FND Key Row");
+        RR.FindSet();
+        RR.Next();
+        FR := RR.Field(2);
+        Ok := TryAssign(FR, X);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '2026-02-16');
+    end;
+
+    [Test]
+    procedure Key_FindSetNext_Assert_Value()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+    begin
+        InsertRows();
+        X := 1;
+        ClearLastError();
+        RR.Open(Database::"FND Key Row");
+        RR.FindSet();
+        RR.Next();
+        FR := RR.Field(2);
+        asserterror FR.Value(X);
+        Lib.Expect(Lib.DateText('1'));
+        if Format(FR.Value, 0, 9) <> '2026-02-16' then
+            Error('after: got [%1]', Format(FR.Value, 0, 9));
+    end;
+}
+
+codeunit 50348 "FND Key Other"
+{
+    Subtype = Test;
+
+    var
+        Lib: Codeunit "FND Lib";
+
+    [TryFunction]
+    local procedure TryAssign(var FR: FieldRef; X: Integer)
+    begin
+        FR.Value := X;
+    end;
+
+    [TryFunction]
+    local procedure TryValue(var FR: FieldRef; X: Integer)
+    begin
+        FR.Value(X);
+    end;
+
     // A key of two fields reached through the key.
     [Test]
     procedure Key_FirstOfTwo_KeyIndex_Try_Assign()
@@ -1249,7 +1318,7 @@ codeunit 50349 "FND Key Primary"
         FR.Value(X);
     end;
 
-    // A Date field of the primary key (FvcIntegerIntoPrimaryKeyDate.al:147-403).
+    // A Date field of the primary key (FvcIntegerIntoPrimaryKeyDate.al:162-532).
     [Test]
     procedure Key_PrimaryKeyAlone_Try_Assign()
     var
@@ -1349,7 +1418,7 @@ codeunit 50349 "FND Key Primary"
             Error('after: got [%1]', Format(FR.Value, 0, 9));
     end;
 
-    // A Date field of the primary key (:405-661).
+    // A Date field of the primary key (:534-904).
     [Test]
     procedure Key_PrimaryKeySecond_Try_Assign()
     var
@@ -1448,28 +1517,8 @@ codeunit 50349 "FND Key Primary"
         if Format(FR.Value, 0, 9) <> '' then
             Error('after: got [%1]', Format(FR.Value, 0, 9));
     end;
-}
 
-codeunit 50350 "FND Key Primary Other"
-{
-    Subtype = Test;
-
-    var
-        Lib: Codeunit "FND Lib";
-
-    [TryFunction]
-    local procedure TryAssign(var FR: FieldRef; X: Integer)
-    begin
-        FR.Value := X;
-    end;
-
-    [TryFunction]
-    local procedure TryValue(var FR: FieldRef; X: Integer)
-    begin
-        FR.Value(X);
-    end;
-
-    // First in a primary key of two fields.
+    // First in a primary key of two fields (FvcIntegerIntoDateKeyShapes.al:2712-2968).
     [Test]
     procedure Key_PrimaryKeyFirstOfTwo_Try_Assign()
     var
@@ -1503,7 +1552,7 @@ codeunit 50350 "FND Key Primary Other"
             Error('after: got [%1]', Format(FR.Value, 0, 9));
     end;
 
-    // Second in the primary key and alone in a secondary key.
+    // Second in the primary key and alone in a secondary key (FvcIntegerIntoDateKeyShapes.al:2970-3226).
     [Test]
     procedure Key_PrimaryKeyAndSecondary_Try_Assign()
     var
@@ -1537,7 +1586,7 @@ codeunit 50350 "FND Key Primary Other"
             Error('after: got [%1]', Format(FR.Value, 0, 9));
     end;
 
-    // A primary key that is not clustered.
+    // A primary key that is not clustered (FvcIntegerIntoDateKeyShapes.al:3228-3484).
     [Test]
     procedure Key_PrimaryKeyNotClustered_Try_Assign()
     var
@@ -1569,6 +1618,26 @@ codeunit 50350 "FND Key Primary Other"
         Lib.Expect(Lib.DateText('1'));
         if Format(FR.Value, 0, 9) <> '' then
             Error('after: got [%1]', Format(FR.Value, 0, 9));
+    end;
+}
+
+codeunit 50350 "FND Key Primary Other"
+{
+    Subtype = Test;
+
+    var
+        Lib: Codeunit "FND Lib";
+
+    [TryFunction]
+    local procedure TryAssign(var FR: FieldRef; X: Integer)
+    begin
+        FR.Value := X;
+    end;
+
+    [TryFunction]
+    local procedure TryValue(var FR: FieldRef; X: Integer)
+    begin
+        FR.Value(X);
     end;
 
     // The primary key reached through the key.

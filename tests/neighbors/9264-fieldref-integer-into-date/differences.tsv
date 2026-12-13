@@ -1,48 +1,47 @@
 # key	entry	version
 # Main serves FieldRef.Value(X) and FieldRef.Value := X with X the Integer 0, 1 or 31 on a Date field from BC 28 (issue 9264,
 # assumption fieldref-value-integer-into-date) wherever the field is outside the primary key, and refuses a field of the
-# primary key. Head serves it there too: corpus PR 2220 measured it alone in the primary key and second in one of two fields.
-# 2220 at 151ab4d6 has no cell for the "FND Key Primary Other" tests. BC 27: main's conversion error on both.
+# primary key. Head serves it there too, as corpus PR 2220 measured. No cell has the "FND Key Primary Other" tests. BC 27: main's conversion error on both.
 # Every other test of the app: no change.
-FND Key Primary::Key_PrimaryKeyAlone_Assert_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 151ab4d6, run 49136795311)	28
-FND Key Primary::Key_PrimaryKeyAlone_Assert_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 151ab4d6, run 49136795311)	28
-FND Key Primary::Key_PrimaryKeyAlone_Assert_Value_31	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 151ab4d6, run 49136795311)	28
-FND Key Primary::Key_PrimaryKeyAlone_Try_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 151ab4d6, run 49136795311)	28
-FND Key Primary::Key_PrimaryKeyAlone_Try_Assign_0	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 151ab4d6, run 49136795311)	28
-FND Key Primary::Key_PrimaryKeyAlone_Try_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 151ab4d6, run 49136795311)	28
-FND Key Primary::Key_PrimaryKeySecond_Assert_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 151ab4d6, run 49136795311)	28
-FND Key Primary::Key_PrimaryKeySecond_Assert_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 151ab4d6, run 49136795311)	28
-FND Key Primary::Key_PrimaryKeySecond_Assert_Value_31	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 151ab4d6, run 49136795311)	28
-FND Key Primary::Key_PrimaryKeySecond_Try_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 151ab4d6, run 49136795311)	28
-FND Key Primary::Key_PrimaryKeySecond_Try_Assign_0	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 151ab4d6, run 49136795311)	28
-FND Key Primary::Key_PrimaryKeySecond_Try_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 151ab4d6, run 49136795311)	28
-FND Key Primary Other::Key_PrimaryKeyAndSecondary_Assert_Value	ASSUMED fieldref-value-integer-into-date (no cell in corpus PR 2220 at 151ab4d6)	28
-FND Key Primary Other::Key_PrimaryKeyAndSecondary_Try_Assign	ASSUMED fieldref-value-integer-into-date (no cell in corpus PR 2220 at 151ab4d6)	28
-FND Key Primary Other::Key_PrimaryKeyFirstOfTwo_Assert_Value	ASSUMED fieldref-value-integer-into-date (no cell in corpus PR 2220 at 151ab4d6)	28
-FND Key Primary Other::Key_PrimaryKeyFirstOfTwo_Try_Assign	ASSUMED fieldref-value-integer-into-date (no cell in corpus PR 2220 at 151ab4d6)	28
-FND Key Primary Other::Key_PrimaryKeyNotClustered_Assert_Value	ASSUMED fieldref-value-integer-into-date (no cell in corpus PR 2220 at 151ab4d6)	28
-FND Key Primary Other::Key_PrimaryKeyNotClustered_Try_Assign	ASSUMED fieldref-value-integer-into-date (no cell in corpus PR 2220 at 151ab4d6)	28
-FND Key Primary Other::Key_PrimaryKey_KeyIndex_Assert_Value	ASSUMED fieldref-value-integer-into-date (no cell in corpus PR 2220 at 151ab4d6)	28
-FND Key Primary Other::Key_PrimaryKey_StoredRow_Try_Assign	ASSUMED fieldref-value-integer-into-date (no cell in corpus PR 2220 at 151ab4d6)	28
-FND Tests::Int1_DateKey	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2220 at 151ab4d6, run 49136795311)	28
-FND Key Primary::Key_PrimaryKeyAlone_Assert_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 151ab4d6, run 49136795311)	29
-FND Key Primary::Key_PrimaryKeyAlone_Assert_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 151ab4d6, run 49136795311)	29
-FND Key Primary::Key_PrimaryKeyAlone_Assert_Value_31	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 151ab4d6, run 49136795311)	29
-FND Key Primary::Key_PrimaryKeyAlone_Try_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 151ab4d6, run 49136795311)	29
-FND Key Primary::Key_PrimaryKeyAlone_Try_Assign_0	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 151ab4d6, run 49136795311)	29
-FND Key Primary::Key_PrimaryKeyAlone_Try_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 151ab4d6, run 49136795311)	29
-FND Key Primary::Key_PrimaryKeySecond_Assert_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 151ab4d6, run 49136795311)	29
-FND Key Primary::Key_PrimaryKeySecond_Assert_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 151ab4d6, run 49136795311)	29
-FND Key Primary::Key_PrimaryKeySecond_Assert_Value_31	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 151ab4d6, run 49136795311)	29
-FND Key Primary::Key_PrimaryKeySecond_Try_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 151ab4d6, run 49136795311)	29
-FND Key Primary::Key_PrimaryKeySecond_Try_Assign_0	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 151ab4d6, run 49136795311)	29
-FND Key Primary::Key_PrimaryKeySecond_Try_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 151ab4d6, run 49136795311)	29
-FND Key Primary Other::Key_PrimaryKeyAndSecondary_Assert_Value	ASSUMED fieldref-value-integer-into-date (no cell in corpus PR 2220 at 151ab4d6)	29
-FND Key Primary Other::Key_PrimaryKeyAndSecondary_Try_Assign	ASSUMED fieldref-value-integer-into-date (no cell in corpus PR 2220 at 151ab4d6)	29
-FND Key Primary Other::Key_PrimaryKeyFirstOfTwo_Assert_Value	ASSUMED fieldref-value-integer-into-date (no cell in corpus PR 2220 at 151ab4d6)	29
-FND Key Primary Other::Key_PrimaryKeyFirstOfTwo_Try_Assign	ASSUMED fieldref-value-integer-into-date (no cell in corpus PR 2220 at 151ab4d6)	29
-FND Key Primary Other::Key_PrimaryKeyNotClustered_Assert_Value	ASSUMED fieldref-value-integer-into-date (no cell in corpus PR 2220 at 151ab4d6)	29
-FND Key Primary Other::Key_PrimaryKeyNotClustered_Try_Assign	ASSUMED fieldref-value-integer-into-date (no cell in corpus PR 2220 at 151ab4d6)	29
-FND Key Primary Other::Key_PrimaryKey_KeyIndex_Assert_Value	ASSUMED fieldref-value-integer-into-date (no cell in corpus PR 2220 at 151ab4d6)	29
-FND Key Primary Other::Key_PrimaryKey_StoredRow_Try_Assign	ASSUMED fieldref-value-integer-into-date (no cell in corpus PR 2220 at 151ab4d6)	29
-FND Tests::Int1_DateKey	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2220 at 151ab4d6, run 49136795311)	29
+FND Key Primary::Key_PrimaryKeyAlone_Assert_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	28
+FND Key Primary::Key_PrimaryKeyAlone_Assert_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	28
+FND Key Primary::Key_PrimaryKeyAlone_Assert_Value_31	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	28
+FND Key Primary::Key_PrimaryKeyAlone_Try_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	28
+FND Key Primary::Key_PrimaryKeyAlone_Try_Assign_0	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	28
+FND Key Primary::Key_PrimaryKeyAlone_Try_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	28
+FND Key Primary::Key_PrimaryKeyAndSecondary_Assert_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	28
+FND Key Primary::Key_PrimaryKeyAndSecondary_Try_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	28
+FND Key Primary::Key_PrimaryKeyFirstOfTwo_Assert_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	28
+FND Key Primary::Key_PrimaryKeyFirstOfTwo_Try_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	28
+FND Key Primary::Key_PrimaryKeyNotClustered_Assert_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	28
+FND Key Primary::Key_PrimaryKeyNotClustered_Try_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	28
+FND Key Primary::Key_PrimaryKeySecond_Assert_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	28
+FND Key Primary::Key_PrimaryKeySecond_Assert_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	28
+FND Key Primary::Key_PrimaryKeySecond_Assert_Value_31	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	28
+FND Key Primary::Key_PrimaryKeySecond_Try_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	28
+FND Key Primary::Key_PrimaryKeySecond_Try_Assign_0	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	28
+FND Key Primary::Key_PrimaryKeySecond_Try_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	28
+FND Key Primary Other::Key_PrimaryKey_KeyIndex_Assert_Value	ASSUMED fieldref-value-integer-into-date (no cell; corpus PR 2220 at 0315e587 has the other primary key positions)	28
+FND Key Primary Other::Key_PrimaryKey_StoredRow_Try_Assign	ASSUMED fieldref-value-integer-into-date (no cell; corpus PR 2220 at 0315e587 has the other primary key positions)	28
+FND Tests::Int1_DateKey	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	28
+FND Key Primary::Key_PrimaryKeyAlone_Assert_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	29
+FND Key Primary::Key_PrimaryKeyAlone_Assert_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	29
+FND Key Primary::Key_PrimaryKeyAlone_Assert_Value_31	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	29
+FND Key Primary::Key_PrimaryKeyAlone_Try_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	29
+FND Key Primary::Key_PrimaryKeyAlone_Try_Assign_0	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	29
+FND Key Primary::Key_PrimaryKeyAlone_Try_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	29
+FND Key Primary::Key_PrimaryKeyAndSecondary_Assert_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	29
+FND Key Primary::Key_PrimaryKeyAndSecondary_Try_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	29
+FND Key Primary::Key_PrimaryKeyFirstOfTwo_Assert_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	29
+FND Key Primary::Key_PrimaryKeyFirstOfTwo_Try_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	29
+FND Key Primary::Key_PrimaryKeyNotClustered_Assert_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	29
+FND Key Primary::Key_PrimaryKeyNotClustered_Try_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	29
+FND Key Primary::Key_PrimaryKeySecond_Assert_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	29
+FND Key Primary::Key_PrimaryKeySecond_Assert_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	29
+FND Key Primary::Key_PrimaryKeySecond_Assert_Value_31	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	29
+FND Key Primary::Key_PrimaryKeySecond_Try_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	29
+FND Key Primary::Key_PrimaryKeySecond_Try_Assign_0	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	29
+FND Key Primary::Key_PrimaryKeySecond_Try_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	29
+FND Key Primary Other::Key_PrimaryKey_KeyIndex_Assert_Value	ASSUMED fieldref-value-integer-into-date (no cell; corpus PR 2220 at 0315e587 has the other primary key positions)	29
+FND Key Primary Other::Key_PrimaryKey_StoredRow_Try_Assign	ASSUMED fieldref-value-integer-into-date (no cell; corpus PR 2220 at 0315e587 has the other primary key positions)	29
+FND Tests::Int1_DateKey	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2220 at 0315e587, runs 49136795311 and 49139281628)	29

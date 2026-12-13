@@ -113,8 +113,8 @@ impl Session {
     /// the field is Normal (`stored`: al-sema `lower/tables.rs` stores no FlowField or FlowFilter), of a
     /// non-temporary record of the session's company, as the Date field of every cell is
     /// (FvcIntegerIntoDateRecordStates.al:59-121, FvcIntegerIntoDateAssertError.al:34-48, FvcIntegerIntoSecondaryKeyDate.al:40-56,
-    /// and the tables of FvcIntegerIntoDateKeyPositions.al, FvcIntegerIntoPrimaryKeyDate.al and FvcIntegerIntoKeyDateStates.al);
-    /// and the frame the write runs in.
+    /// and the tables of FvcIntegerIntoDateKeyPositions.al, FvcIntegerIntoDateKeyShapes.al, FvcIntegerIntoPrimaryKeyDate.al and
+    /// FvcIntegerIntoKeyDateStates.al); and the frame the write runs in.
     fn integer_into_date_write(
         &self,
         rec: &crate::records::Rec,
