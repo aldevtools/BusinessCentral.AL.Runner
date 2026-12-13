@@ -154,7 +154,6 @@
 61296 AzureAdGraphUser_WithoutDirectory_OnTheTier
 98003 SR_Denied_FindFirst
 98003 SR_Denied_IsEmpty
-98003 SR_Rows
 98005 SV_SameValues_NarrowAndGranted
 98012 UsLogo_Jpeg_AppE
 98032 HSF_Html_BLOBExportToServerFile_RoundTrip
