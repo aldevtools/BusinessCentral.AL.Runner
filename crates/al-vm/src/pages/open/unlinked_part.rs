@@ -691,6 +691,8 @@ impl Kind {
             part_field_validate_update: false,
             part_expression_controls: false,
             unlinked: true,
+            card_part: false,
+            view_filter: false,
             sibling_parts: false,
             user_filter: landing == Landing::Filter,
             host_temporary: true,
