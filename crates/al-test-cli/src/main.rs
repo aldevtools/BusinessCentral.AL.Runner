@@ -1436,6 +1436,42 @@ fn slowest_tests(results: &[al_testrun::runtime::TestResult]) -> Vec<report::Slo
         .collect()
 }
 
+/// The suite's oracle is described by its own app: changes elsewhere in the corpus do not matter.
+fn check_suite_pin(
+    root: &Path,
+    cfg: &config::OracleFile,
+    version: &config::VersionEntry,
+    suite: &config::SuiteEntry,
+) -> Result<(), String> {
+    let scope = match suite.app.strip_prefix(cfg.corpus_repo.as_str()) {
+        Some(rest) if rest.starts_with('/') => format!("{}/", rest.trim_start_matches('/').trim_end_matches('/')),
+        _ => "tests/".to_string(),
+    };
+    pin::check_in(
+        &root.join(&cfg.corpus_repo),
+        suite
+            .corpus_commit
+            .as_deref()
+            .unwrap_or_else(|| version.oracle_commit(&cfg.corpus_commit)),
+        &cfg.corpus_commit,
+        &scope,
+    )
+    .map_err(|e| format!("BC {} {}: {e}", version.bc_version, suite.name))
+}
+
+/// The cases of the suite's files that only read (`SuiteEntry::readings_only_files`) are left out.
+fn without_readings_only(
+    suite: &config::SuiteEntry,
+    cases: Vec<oracle::OracleCase>,
+    index: &corpus::CorpusIndex,
+) -> Vec<oracle::OracleCase> {
+    select::Selection {
+        files: suite.readings_only_files.clone(),
+        ..Default::default()
+    }
+    .without(cases, index)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn run_version_inner(
     args: &Args,
@@ -1487,21 +1523,7 @@ fn run_version_inner(
     // The other test apps: each against its own oracle, pinned like the main one (ADR-007).
     let mut suite_data = Vec::new();
     for suite in &version.suites {
-        // The suite's oracle is described by its own app: changes elsewhere in the corpus do not matter.
-        let scope = match suite.app.strip_prefix(cfg.corpus_repo.as_str()) {
-            Some(rest) if rest.starts_with('/') => format!("{}/", rest.trim_start_matches('/').trim_end_matches('/')),
-            _ => "tests/".to_string(),
-        };
-        pin::check_in(
-            &root.join(&cfg.corpus_repo),
-            suite
-                .corpus_commit
-                .as_deref()
-                .unwrap_or_else(|| version.oracle_commit(&cfg.corpus_commit)),
-            &cfg.corpus_commit,
-            &scope,
-        )
-        .map_err(|e| format!("BC {} {}: {e}", version.bc_version, suite.name))?;
+        check_suite_pin(root, cfg, version, suite)?;
         let path = oracle_path.parent().unwrap_or(Path::new(".")).join(&suite.oracle);
         let text = read(&path)?;
         if suite.format == config::OracleFormat::Junit {
@@ -1509,12 +1531,7 @@ fn run_version_inner(
         }
         let cases = parse_oracle(&text, suite.format).map_err(|e| format!("{}: {e}", path.display()))?;
         let suite_index = corpus::discover(&root.join(&suite.app)).map_err(|e| format!("{}: {e}", suite.app))?;
-        let readings_only = select::Selection {
-            files: suite.readings_only_files.clone(),
-            ..Default::default()
-        };
-        let cases = readings_only.without(cases, &suite_index);
-        suite_data.push((cases, suite_index));
+        suite_data.push((without_readings_only(suite, cases, &suite_index), suite_index));
     }
     // The cases this run is about: everything, the selection, or the one `--explain` names.
     let explained = match &args.explain {

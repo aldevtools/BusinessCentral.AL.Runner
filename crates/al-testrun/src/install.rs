@@ -723,7 +723,12 @@ fn install_app_under_test(
             } else {
                 installed_login_events(lowered, session)
             };
-            let open_subscribers = open_roots(&order, &events);
+            let open_subscribers: Vec<(usize, usize)> = company_open_subscribers(lowered, &engine.events, |o| {
+                installed_now(lowered, session, o) && (with_dependencies || !lowered.dependency[o])
+            })
+            .into_iter()
+            .chain(events.iter().flat_map(|e| e.subscribers.iter().copied()))
+            .collect();
             let open = if part == Part::Company {
                 let what = "the Company Triggers subscribers of the install session";
                 // A subscriber of a raised event that cannot run is rolled back and refused alone, in its company: the other
@@ -1042,10 +1047,15 @@ fn installed(lowered: &Lowered, view: &InstallView, o: usize, app: usize) -> boo
     lowered.dependency[o] || view.rank_of(lowered.program.objects[o].app) <= view.rank_of(app as u32)
 }
 
+/// Whether the app of object `o` is not among the apps the session's install view holds back (`InstallView::apply`): unlike
+/// [`installed_now`], a dependency app that is not installed yet counts as not installed.
+fn app_installed(lowered: &Lowered, session: &Session, o: usize) -> bool {
+    !(session.apps_not_installed()).is_some_and(|n| n.contains(&lowered.program.objects[o].app))
+}
+
 /// [`installed`] by the install view the session has (`InstallView::apply`).
 fn installed_now(lowered: &Lowered, session: &Session, o: usize) -> bool {
-    lowered.dependency[o]
-        || !(session.apps_not_installed()).is_some_and(|n| n.contains(&lowered.program.objects[o].app))
+    lowered.dependency[o] || app_installed(lowered, session, o)
 }
 
 /// Each app's direct dependencies (indexes in `Program::apps`), in app.json order, by the edges of `graph` (al-vm
@@ -1333,7 +1343,8 @@ fn installed_open_order(lowered: &Lowered, session: &Session, with_dependencies:
     open_order(
         lowered,
         &session.engine.events,
-        |o, _| installed_now(lowered, session, o) && (with_dependencies || !lowered.dependency[o]),
+        // A dependency app that is not installed yet has no subscribers in the session (`InstallView::apply`).
+        |o, _| app_installed(lowered, session, o) && (with_dependencies || !lowered.dependency[o]),
         (!with_dependencies, !with_dependencies),
     )
 }

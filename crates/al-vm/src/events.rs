@@ -864,18 +864,13 @@ impl Registry {
                                     });
                             }
                             if let Some(id) = by_id {
-                                let global = kind == ObjKind::Codeunit && is_global_triggers(&target);
                                 if measured == Some(ByIdPin::Assumed) {
                                     reg.note_by_id((oi, ri), id, found, &event);
-                                } else if measured.is_none()
-                                    && let Some(key) = found.or(global.then_some(reg.global_key))
-                                {
-                                    // Bound to no publisher: raising the event it names refuses.
-                                    reg.has_global_triggers |= global;
-                                    let element = args.get(3).map(|e| unquote(e)).unwrap_or_default();
-                                    let written = with_skip_flags(id, &args);
-                                    reg.refuse_by_id((key, event), element, (oi, o, &r.name), &written);
-                                    continue;
+                                } else if measured.is_none() {
+                                    let global = kind == ObjKind::Codeunit && is_global_triggers(&target);
+                                    if reg.refuse_by_id((found, &event, &args), (oi, o, &r.name), (id, global)) {
+                                        continue;
+                                    }
                                 }
                             }
                             match found {
@@ -1108,17 +1103,22 @@ impl Registry {
     /// [`by_id_measured`] does not cover, as missing for `(publisher key, event)` and `element`: raising the event refuses.
     fn refuse_by_id(
         &mut self,
-        key: (usize, String),
-        element: String,
+        (found, event, args): (Option<usize>, &str, &[String]),
         (oi, o, name): (usize, &ir::ObjectHead, &str),
-        id: &str,
-    ) {
-        self.missing.entry(key).or_default().push(Missing {
-            element,
+        (id, global): (&str, bool),
+    ) -> bool {
+        let Some(key) = found.or(global.then_some(self.global_key)) else {
+            return false;
+        };
+        // Bound to no publisher: raising the event it names refuses.
+        self.has_global_triggers |= global;
+        self.missing.entry((key, event.to_string())).or_default().push(Missing {
+            element: args.get(3).map(|e| unquote(e)).unwrap_or_default(),
             subscriber: format!("{} \"{}\".{}", o.kind, o.name, name),
             from: Some(oi),
-            why: MissingWhy::PublisherByIdNotMeasured(id.to_string(), is_manual(o).then_some(oi)),
+            why: MissingWhy::PublisherByIdNotMeasured(with_skip_flags(id, args), is_manual(o).then_some(oi)),
         });
+        true
     }
 
     /// Subscriber `(object, routine)`, written with the bare publisher id `id` in a shape [`by_id_measured`] covers and bound to
