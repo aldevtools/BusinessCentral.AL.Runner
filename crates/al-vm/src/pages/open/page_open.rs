@@ -117,8 +117,9 @@ impl Session {
         let mut rec = rec.borrow_mut();
         if view {
             rec.filters = given.filters.clone();
+            rec.buffer_assumptions = rec.buffer_assumptions | given.buffer_assumptions;
         } else {
-            rec.fields = given.fields.clone();
+            rec.copy_buffer_from(&given);
         }
     }
 
@@ -433,7 +434,7 @@ impl Session {
             let rec = self.page_rec(st);
             let src = r.borrow();
             let mut dst = rec.borrow_mut();
-            dst.fields = src.fields.clone();
+            dst.copy_buffer_from(&src);
             dst.filters = src.filters.clone();
             dst.key = src.key;
             dst.adhoc = src.adhoc.clone();

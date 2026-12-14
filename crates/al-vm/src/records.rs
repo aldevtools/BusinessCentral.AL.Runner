@@ -53,6 +53,7 @@ mod running_call_xrec;
 pub(crate) mod same_dep_cell;
 pub(crate) mod transfer_removed;
 pub(crate) mod validate_event_xrec;
+mod var_param_xrec;
 pub(crate) mod whole_write_cells;
 pub(crate) mod write_call_xrec;
 pub(crate) mod xrec_operation;

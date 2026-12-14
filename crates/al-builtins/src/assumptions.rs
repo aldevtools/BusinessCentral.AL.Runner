@@ -135,6 +135,12 @@ impl HitBits {
     /// No marks.
     pub const EMPTY: HitBits = HitBits([0; HIT_WORDS]);
 
+    /// The bit set that holds the mark of `a` only.
+    #[inline]
+    pub fn of(a: Assumption) -> HitBits {
+        HitBits::EMPTY.with(a)
+    }
+
     /// The bit set with the mark of `a` added.
     #[inline]
     pub fn with(self, a: Assumption) -> HitBits {

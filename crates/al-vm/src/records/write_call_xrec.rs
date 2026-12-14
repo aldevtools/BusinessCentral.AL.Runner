@@ -50,7 +50,7 @@ use super::insert_delete_xrec::{CallKind, LiveCall, record_miss};
 use super::whole_write_cells::fields_as_measured;
 use crate::records::{Rec, same_filters};
 use crate::{Frame, Session};
-use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::assumptions::{Assumption, HitBits, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::{AlError, Signal};
 use al_builtins::record_op::RecordOp;
@@ -142,6 +142,9 @@ pub(crate) struct WriteCall {
     cell_touched: Cell<bool>,
     /// What the `OnBeforeDeleteEvent` subscribers of a row did to Rec before the row's triggers ([`RowSubscribers`]).
     row_subscribers: Cell<RowSubscribers>,
+    /// The trigger xRecs of the call that a running procedure on Rec shares and names, innermost last
+    /// (`var_param_xrec.rs`).
+    pub(super) aliases: RefCell<Vec<Rec>>,
 }
 
 /// The record methods on Rec of a row of a `DeleteAll(true)` that the `OnBeforeDeleteEvent` subscribers of the SB cells
@@ -180,7 +183,7 @@ enum RowSubscribers {
 /// ([`WriteCall::end_measured_shape`]).
 struct MainXrec {
     fields: Vec<Value>,
-    assumption: Option<Assumption>,
+    marks: HitBits,
 }
 
 /// What code did to Rec's view since the call ([`WriteCall::row_view`]); in a row of a `DeleteAll` it decides who still
@@ -605,10 +608,10 @@ impl WriteCall {
         let mut xs = x.borrow_mut();
         let main = MainXrec {
             fields: xs.fields.to_vec(),
-            assumption: xs.buffer_assumption,
+            marks: xs.buffer_assumptions,
         };
         xs.fields = self.fields.clone().into();
-        xs.buffer_assumption = Some(Assumption::XrecCopyAtCall);
+        xs.buffer_assumptions = HitBits::of(Assumption::XrecCopyAtCall);
         Some(main)
     }
 
@@ -627,7 +630,7 @@ impl WriteCall {
             };
             if self.holds_call_fields(&xs) {
                 xs.fields = main.fields.into();
-                xs.buffer_assumption = main.assumption;
+                xs.buffer_assumptions = main.marks;
             }
         }
     }
@@ -668,7 +671,7 @@ impl WriteCall {
     }
 
     /// Gives `x`, the xRec of `reader` at `place` on `rec`, which holds the fields of the call, the view of the call
-    /// and registers it: a read of its buffer marks `xrec-copy-at-call` (`RecordState::buffer_assumption`; every record
+    /// and registers it: a read of its buffer marks `xrec-copy-at-call` (`RecordState::buffer_assumptions`; every record
     /// method on it reads the buffer too, `records.rs` `Session::record_op`); a test whose code never reads it passes
     /// as on main. It follows Rec's view, as on main (XRecOwnValidateTests.al `ER_Insert_SetRange` :1070,
     /// `ER_Delete_SetRange` :1092: `xf=Entry No.: 1`, Rec's filter), except where the [`RowCopy`] of a row on a normal
@@ -694,7 +697,7 @@ impl WriteCall {
     ///   the pinned corpus: `xrec-insert-delete-call`), and a procedure called on Rec from the trigger gets the trigger's
     ///   xRec (corpus PR 1938 XRecCallShapesTests.al `Chain_*` from :2619: `xrec-copy-at-call`, which its buffer marks).
     fn give_copy(&self, x: &Rec, rec: &Rec, place: CopyPlace, reader: Reader) {
-        x.borrow_mut().buffer_assumption = Some(Assumption::XrecCopyAtCall);
+        x.borrow_mut().buffer_assumptions = HitBits::of(Assumption::XrecCopyAtCall);
         let caller_filters = match &self.scope {
             CallScope::Row(row) => row.filters_at(place, reader),
             CallScope::Statement => None,
@@ -756,13 +759,13 @@ impl WriteCall {
         let mut xs = x.borrow_mut();
         xs.fields = self.fields.clone().into();
         if place == CopyPlace::Subscriber {
-            xs.buffer_assumption = Some(Assumption::XRecInsertDeleteCall);
+            xs.buffer_assumptions = HitBits::of(Assumption::XRecInsertDeleteCall);
             return;
         }
         drop(xs);
         self.give_copy(x, rec, place, Reader::ProcedureOrModify);
         if place == CopyPlace::ExtProcedure {
-            x.borrow_mut().buffer_assumption = Some(Assumption::XRecInsertDeleteCall);
+            x.borrow_mut().buffer_assumptions = HitBits::of(Assumption::XRecInsertDeleteCall);
         }
     }
 
@@ -811,10 +814,12 @@ fn caller_group_2_measured(r: &RecordState) -> bool {
 }
 
 /// A read of `rec`'s buffer (a field read, `Format`, a record method that reads more than the table's metadata, a copy from it):
-/// marks the assumption it was handed on (`RecordState::buffer_assumption`, set by `WriteCall::hand_out_copy` and `insert_delete_xrec.rs` `Session::run_insert_delete_ext_trigger`).
+/// marks the assumptions its buffer holds (`RecordState::buffer_assumptions`, set by [`WriteCall::give_copy`],
+/// `insert_delete_xrec.rs` `Session::run_insert_delete_ext_trigger` and `var_param_xrec.rs`).
 pub(crate) fn note_buffer_read(rec: &Rec) {
-    if let Some(a) = rec.borrow().buffer_assumption {
-        al_builtins::assumptions::assume(a);
+    let marks = rec.borrow().buffer_assumptions;
+    if marks != HitBits::EMPTY {
+        al_builtins::assumptions::add_hit_bits(marks);
     }
 }
 
@@ -934,6 +939,7 @@ impl Session {
             own_trigger_running: Cell::new(false),
             cell_touched: Cell::new(false),
             row_subscribers: Cell::new(row_subscribers),
+            aliases: RefCell::new(Vec::new()),
         });
         // A subscriber outside Microsoft's apps on a row the SB cells do not measure: the row keeps main's answer from
         // its start, also in that subscriber's own Validate.
