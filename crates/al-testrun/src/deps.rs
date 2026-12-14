@@ -10,7 +10,7 @@
 use al_deps::artifact::{ArtifactUse, Fetch, HttpCdn, load_with_artifacts, pick_build};
 use al_deps::build::BuildQuery;
 use al_deps::load::{AppJson, Request, WorkspaceApp, load_dependencies, parse_app_json};
-use al_deps::select::{MissingPolicy, SelectError};
+use al_deps::select::{MissingPolicy, SelectError, SYSTEM_APPLICATION_APP_ID};
 use al_sema::workspace::AppSource;
 use std::path::{Path, PathBuf};
 
@@ -96,17 +96,25 @@ impl Dependencies {
     }
 
     /// The corpus apps (al-runner issue 10028): [`add_implied_dependencies`](Self::add_implied_dependencies) for each app
-    /// of `apps` built from the app folder of the same position in `dirs`, only in the form corpus PR 1843 measures (XApp
-    /// P, tests/al-language-xapp-p/app.json: `platform` and `application` set, `dependencies` empty). Every other corpus
-    /// app keeps its declared dependencies, as before. Returns, per app of `apps`, the ids it added (empty: none), for
+    /// of `apps` built from the app folder of the same position in `dirs`, only in the two forms the corpus measures:
+    /// `platform` and `application` set and `dependencies` empty (corpus PR 1843, XApp P,
+    /// tests/al-language-xapp-p/app.json), or declaring System Application and apps of `apps` only (login-session
+    /// LoginC.al:330 and LoginE.al:360 name `GlobalTriggerManagement` of Base Application; real BC passes
+    /// oracle/27/junit-login-session.xml T03_LoginCHolder). Every other corpus app keeps its declared dependencies, as before. Returns, per app of `apps`, the ids it added (empty: none), for
     /// `runtime::Manifest::implied_dependencies`: the run carries the assumption only when the compile used one of them
     /// (al-sema `workspace/implied_use.rs`).
     pub fn add_implied_to_folders(&self, apps: &mut [AppSource], dirs: &[PathBuf]) -> Result<Vec<Vec<String>>, String> {
         let mut implied = Vec::new();
+        let ids: Vec<String> = apps.iter().map(|a| a.id.clone()).collect();
         for (app, dir) in apps.iter_mut().zip(dirs) {
             let json = app_json(dir)?;
             let declared = app.dependencies.len();
-            if json.platform.is_some() && json.application.is_some() && json.dependencies.is_empty() {
+            let siblings_only = json.dependencies.iter().any(|d| d.id == SYSTEM_APPLICATION_APP_ID)
+                && json
+                    .dependencies
+                    .iter()
+                    .all(|d| d.id == SYSTEM_APPLICATION_APP_ID || ids.iter().any(|id| *id == d.id));
+            if json.platform.is_some() && json.application.is_some() && (json.dependencies.is_empty() || siblings_only) {
                 self.add_implied_dependencies(app, &json);
             }
             implied.push(app.dependencies[declared..].to_vec());
@@ -847,6 +855,14 @@ mod tests {
                 "declared",
                 r#""platform":"29.0.0.0","application":"29.0.0.0","dependencies":[{"id":"sysapp","name":"S","publisher":"X","version":"1.0.0.0"}]"#,
             ),
+            (
+                "siblings",
+                r#""platform":"29.0.0.0","application":"29.0.0.0","dependencies":[{"id":"63ca2fa4-4f03-4f2b-a480-172fef340d3f","name":"System Application","publisher":"X","version":"1.0.0.0"},{"id":"measured","name":"measured","publisher":"X","version":"1.0.0.0"}]"#,
+            ),
+            (
+                "foreign",
+                r#""platform":"29.0.0.0","application":"29.0.0.0","dependencies":[{"id":"63ca2fa4-4f03-4f2b-a480-172fef340d3f","name":"System Application","publisher":"X","version":"1.0.0.0"},{"id":"elsewhere","name":"elsewhere","publisher":"X","version":"1.0.0.0"}]"#,
+            ),
             ("no-platform", r#""application":"29.0.0.0","dependencies":[]"#),
             ("platform-only", r#""platform":"29.0.0.0","dependencies":[]"#),
         ];
@@ -871,9 +887,11 @@ mod tests {
         let main = apps.clone();
         let implied = deps.add_implied_to_folders(&mut apps, &dirs).unwrap();
         assert_eq!(implied[0], [app, "sysapp", "base", sys]);
-        assert!(implied[1..].iter().all(Vec::is_empty), "{implied:?}");
+        // "siblings": System Application and an app of the workspace (login-session LoginC.al:330, LoginE.al:360).
+        assert_eq!(implied[2], [app, "sysapp", "base", sys]);
+        assert!(implied[1].is_empty() && implied[3..].iter().all(Vec::is_empty), "{implied:?}");
         assert_eq!(apps[0].dependencies, [app, "sysapp", "base", sys]);
-        for (head, main) in apps.iter().zip(&main).skip(1) {
+        for (head, main) in apps.iter().zip(&main).enumerate().filter_map(|(i, p)| (i != 0 && i != 2).then_some(p)) {
             assert_eq!(head.dependencies, main.dependencies, "{}", head.id);
         }
         // al-runner's own apps: every form, as on main (no id: only the corpus run names the implied ids).
