@@ -1331,6 +1331,12 @@ impl DirtyBase {
 }
 
 impl RecordState {
+    /// Takes the record's filters off as a write of them (`Page.SetSelectionFilter` into a record, Rec of a list page included).
+    pub fn clear_filters(&mut self) {
+        self.filters.clear();
+        self.filter_generation.bump();
+    }
+
     /// How many of the record's own copies of its fields hold Blob buffer `b` at position `pos`: the fields and the snapshots
     /// IsDirty, RecordRef.IsDirty and Modify compare with (`is_dirty_base`, `dirty_base`, `last_modify`).
     pub fn blob_copies_of(&self, pos: usize, b: &crate::stream::BlobRef) -> usize {

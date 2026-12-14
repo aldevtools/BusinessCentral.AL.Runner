@@ -1179,9 +1179,7 @@ impl Session {
                         "Page.SetSelectionFilter into a record with MarkedOnly and no marks, or with the selected row marked among others (not pinned)",
                     );
                 }
-                // SetSelectionFilter writes the filters of the record it is given, Rec of a list page included.
-                dst.borrow_mut().filters.clear();
-                dst.borrow_mut().filter_generation.bump();
+                dst.borrow_mut().clear_filters();
                 let new = src.borrow().fields.clone();
                 self.replace_record_fields(dst, &mut dst.borrow_mut(), new, WholeWrite::Page);
                 // The primary key's fields alone get the filter, whatever the current key: a record with `SetCurrentKey(Grp, Name)` ends
