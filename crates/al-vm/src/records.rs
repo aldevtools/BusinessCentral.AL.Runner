@@ -1247,7 +1247,16 @@ impl Session {
         let media: Vec<(usize, [u8; 16])> = if rec.borrow().temporary {
             Vec::new()
         } else {
-            let (positions, sets) = media_field_positions(t);
+            let positions: Vec<usize> = (0..t.fields.len()).filter(|&i| is_media_field(t, i)).collect();
+            let sets: Vec<usize> = (0..t.fields.len())
+                .filter(|&i| {
+                    t.fields[i].stored
+                        && matches!(
+                            t.fields[i].ty,
+                            RtType::Library(al_builtins::library_kind::LibraryKind::MediaSet)
+                        )
+                })
+                .collect();
             match positions.is_empty() && sets.is_empty() {
                 true => Vec::new(),
                 false => {
@@ -2937,15 +2946,13 @@ impl Session {
     }
 }
 
-/// The positions of the stored Media fields and of the stored MediaSet fields of table `t`.
-pub(crate) fn media_field_positions(t: &TableDef) -> (Vec<usize>, Vec<usize>) {
-    use al_builtins::library_kind::LibraryKind;
-    let of = |kind: LibraryKind| -> Vec<usize> {
-        (0..t.fields.len())
-            .filter(|&i| t.fields[i].stored && matches!(t.fields[i].ty, RtType::Library(ref k) if *k == kind))
-            .collect()
-    };
-    (of(LibraryKind::Media), of(LibraryKind::MediaSet))
+/// Field `i` of `t` is a stored Media field.
+fn is_media_field(t: &TableDef, i: usize) -> bool {
+    t.fields[i].stored
+        && matches!(
+            t.fields[i].ty,
+            RtType::Library(al_builtins::library_kind::LibraryKind::Media)
+        )
 }
 
 /// What [`Session::stale_verdict`] decided for a write through a buffer.
