@@ -126,7 +126,7 @@ impl Lowerer<'_> {
         if values.len() == 2 && filter.kind() != SyntaxKind::Literal {
             return None;
         }
-        let locals_only = filter.text().to_string() == "'<>%1&<>%2'";
+        let locals_only = filter.text() == "'<>%1&<>%2'";
         let sources = values
             .iter()
             .map(|a| self.value_source(a, locals_only))
