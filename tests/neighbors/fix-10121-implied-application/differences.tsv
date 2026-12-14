@@ -6,4 +6,4 @@
 # and an_application_floor_above_the_build_refuses_the_run.
 # Subscriber order against a System Application / Business Foundation subscriber (al-vm app_graph.rs subscriber_app_order):
 # the corpus path is not reachable from al-runner; al-vm tests/language/implied_dependency_order.rs covers a_platform_app_subscriber_*, a_corpus_dependency_with_a_higher_app_id_*,
-# a_system_application_and_a_base_application_subscriber_and_a_corpus_app and the plain-app control.
+# a_system_application_and_a_base_application_subscriber_and_a_corpus_app, the plain-app control and a_plain_subscriber_beside_an_empty_dependency_app_keeps_the_order_main_gave (round 4 HIGH 1).

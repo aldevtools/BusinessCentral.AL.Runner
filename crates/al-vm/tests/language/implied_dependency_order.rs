@@ -167,3 +167,18 @@ fn a_corpus_app_without_implied_dependencies_keeps_the_declared_order_and_is_cle
     assert_eq!(text(log), "P;A;B;");
     assert!(!hits.contains(&FLAGGED), "{hits:?}");
 }
+
+#[test]
+fn a_plain_subscriber_beside_an_empty_dependency_app_keeps_the_order_main_gave() {
+    // "1-floor" declares nothing and implies Base Application; "2-plain" declares Base Application and no floor. Not every
+    // subscriber app is a measured one, so the platform-first rule does not apply; main's order (its implied edge, Base
+    // Application first, then "1", then "2") stays, and the implied edge is flagged where it changes the order.
+    let apps = vec![
+        app(BASE_APPLICATION, &[], format!("{PUBLISHER}{}", sub(61290, "P"))),
+        app("1-floor", &[BASE_APPLICATION], sub(61210, "D")),
+        app("2-plain", &[BASE_APPLICATION], sub(61220, "Q")),
+    ];
+    let (log, hits) = raise_apps(apps, &[("1-floor", &[BASE_APPLICATION])]);
+    assert_eq!(text(log), "P;D;Q;");
+    assert!(hits.contains(&FLAGGED), "{hits:?}");
+}

@@ -310,20 +310,21 @@ impl AppGraph {
     /// Application, Business Foundation, Base Application) or a corpus app that got implied dependencies: every platform
     /// app's subscribers run before every corpus app's, and each group keeps the order the declared edges give (corpus PR
     /// 10149 probe `probe-10149-baseapp-subscriber-order`, SubscriberOrderTests.al, BC 27.5, 28.5 and 29.0). Any other set
-    /// keeps the declared order, as does a program without implied edges (`ask` with every edge, which are the declared
-    /// ones). Marks `application-floor-implies-dependencies` when the served order differs from the declared one.
+    /// keeps main's order (every edge, flagged by [`AppGraph::answer`]), as does a program without implied edges. Marks `application-floor-implies-dependencies` when the served order differs from the declared one.
     pub fn subscriber_app_order(&self, apps: &[usize], ask: impl Fn(View<'_>) -> Vec<usize>) -> Vec<usize> {
         let Some(declared) = &self.declared else {
             return ask(self.view_all());
         };
-        let mut order = ask(View { graph: declared });
         let measured = |a: &usize| self.platform.get(*a) == Some(&true) || self.floor.get(*a) == Some(&true);
-        if apps.iter().all(measured) {
-            let declared_order = order.clone();
-            order.sort_by_key(|a| self.platform.get(*a) != Some(&true));
-            if order != declared_order {
-                assume(Assumption::ApplicationFloorImpliesDependencies);
-            }
+        if !apps.iter().all(measured) {
+            // Not a measured set: main's order, which follows every edge, flagged where the implied edges change it.
+            return self.answer(ask);
+        }
+        let mut order = ask(View { graph: declared });
+        let declared_order = order.clone();
+        order.sort_by_key(|a| self.platform.get(*a) != Some(&true));
+        if order != declared_order {
+            assume(Assumption::ApplicationFloorImpliesDependencies);
         }
         order
     }
