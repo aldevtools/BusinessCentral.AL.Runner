@@ -104,13 +104,15 @@ pub fn runner_function_next_kept_measured(target: Option<&Target>) -> Option<Res
     )
 }
 
-/// Whether the target's major is one of the two on which open corpus PR 2242 (tests/al-language/codeunits/run-onrun/
-/// SeqRangeCommitFunction.al, al-runner issue 10628) ran under Function isolation: what the end of a test leaves of a number
-/// sequence after a NumberSequence.Range, or after AL Commit() statements before, between and after its draws, the same on
-/// BC 28.5 and 29.0. Its BC 27.5 run had Codeunit isolation, so no major inherits: `None` outside 28 and 29, and with no
-/// target (assumption `runner-function-range-commit`, al-vm `storage_checkpoint/runner_rollback.rs`).
+/// Whether the cells of open corpus PR 2242 (tests/al-language/codeunits/run-onrun/SeqRangeCommitFunction.al, al-runner issue
+/// 10628) are measured on the target's major: what the end of a test under Function isolation leaves of a number sequence
+/// after a NumberSequence.Range, or after AL Commit() statements before, between and after its draws, the same on BC 28.5 and
+/// 29.0. Measured on 28 and 29; a later major inherits 29 ([`measured_on`]). BC 27 does not inherit: the probe ran there
+/// with Codeunit isolation, so nothing is known of 27 under Function isolation. `None` below 28 and with no target
+/// (assumption `runner-function-range-commit`, al-vm `storage_checkpoint/runner_rollback.rs`).
 pub fn runner_function_range_commit_measured(target: Option<&Target>) -> Option<Resolved<()>> {
-    measured_on(&[(Span::major(28), ()), (Span::major(29), ())], target).filter(|r| !r.source.is_inherited())
+    let target = target.filter(|t| t.bc.major >= 28);
+    measured_on(&[(Span::major(28), ()), (Span::major(29), ())], target)
 }
 
 /// The measured versions of the client type of the test session under `al-runner test --no-client`: the probe of al-runner issue
@@ -412,12 +414,15 @@ mod tests {
     }
 
     #[test]
-    fn the_range_and_commit_cells_are_measured_on_28_and_29_and_no_major_inherits() {
+    fn the_range_and_commit_cells_are_measured_on_28_and_29_and_only_a_later_major_inherits() {
         let at = |v: &str| is(runner_function_range_commit_measured(Some(&target(v))));
         for v in ["28.4", "28.5", "29.0", "29.1"] {
             assert_eq!(at(v), Some(false), "{v}");
         }
-        for v in ["26.5", "27.5", "30.0"] {
+        for v in ["30.0", "31.2"] {
+            assert_eq!(at(v), Some(true), "{v}");
+        }
+        for v in ["26.5", "27.5"] {
             assert_eq!(at(v), None, "{v}");
         }
         assert_eq!(is(runner_function_range_commit_measured(None)), None);

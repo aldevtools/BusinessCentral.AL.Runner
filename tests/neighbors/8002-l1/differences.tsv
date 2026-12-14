@@ -1,4 +1,4 @@
 # key	entry	version
-# The shapes of corpus PR 2242 (a Range, a Commit() before a Next), served on BC 28 and 29 (al-runner issue 10628). BC 27: no row.
+# The shapes of corpus PR 2242 (a Range, a Commit() before a Next), served on BC 28 and 29 (al-runner issue 10628). BC 27: no row. The first-test shapes R1 (corpus PR 1749) and E1 to E3 (corpus PR 1624) keep main's ids: no row for a reader main served.
 LQ Commit Then Three::B_Reads	ASSUMED runner-function-range-commit (corpus PR 2242)	28
 LQ Commit Then Three::B_Reads	ASSUMED runner-function-range-commit (corpus PR 2242)	29

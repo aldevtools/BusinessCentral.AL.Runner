@@ -621,7 +621,7 @@ fn an_unmeasured_major_inherits_the_no_commit_runner_cells_flagged() {
     }
 }
 
-/// Two test codeunits for [`a_range_and_a_commit_before_a_next_are_kept_on_28_and_29_only`]: `SR1` is of every company,
+/// Two test codeunits for [`a_range_and_a_commit_before_a_next_are_kept_from_28_on`]: `SR1` is of every company,
 /// `SR2` of the company. Test A draws, B and C each read Current and take one Next.
 const RANGE_COMMIT_APP: &str = r#"codeunit 50670 "SR Install"
 {
@@ -675,10 +675,11 @@ codeunit 50672 "SR Commit Next"
 "#;
 
 /// Corpus PR 2242 (assumption `runner-function-range-commit`, SeqRangeCommitFunction.al "SQRC R1 F" and "SQRC P4 C"): a test's
-/// Range, and its Nexts after and between `Commit()` statements, are kept for every later test on BC 28 and 29. BC 27 has no
-/// reading under Function isolation and inherits none: the later calls stay refused there.
+/// Range, and its Nexts after and between `Commit()` statements, are kept for every later test on BC 28 and 29, and on a later
+/// major, which inherits the answer of 29 (flagged `version-inherits-nearest-measured`). BC 27 has no reading under Function
+/// isolation and inherits none: the later calls stay refused there.
 #[test]
-fn a_range_and_a_commit_before_a_next_are_kept_on_28_and_29_only() {
+fn a_range_and_a_commit_before_a_next_are_kept_from_28_on() {
     let d = tempfile::tempdir().unwrap();
     let dir = d.path().join("range");
     write(
@@ -687,7 +688,13 @@ fn a_range_and_a_commit_before_a_next_are_kept_on_28_and_29_only() {
         &app_json("11111111-0000-0000-0000-000000010628", "Range", &[]),
     );
     write(&dir, "src/Tests.al", RANGE_COMMIT_APP);
-    for (bc, status) in [("28.5.0.0", "pass"), ("29.0.0.0", "pass"), ("27.5.0.0", "error")] {
+    let junit = dir.join("out.xml");
+    for (bc, status) in [
+        ("28.5.0.0", "pass"),
+        ("29.0.0.0", "pass"),
+        ("30.0.0.0", "pass"),
+        ("27.5.0.0", "error"),
+    ] {
         let o = alrunner(&[
             "test",
             dir.to_str().unwrap(),
@@ -697,6 +704,8 @@ fn a_range_and_a_commit_before_a_next_are_kept_on_28_and_29_only() {
             "test",
             "--bc-version",
             bc,
+            "--junit",
+            junit.to_str().unwrap(),
         ]);
         let doc = json_of(&o);
         for reader in [
@@ -709,9 +718,88 @@ fn a_range_and_a_commit_before_a_next_are_kept_on_28_and_29_only() {
             assert_eq!(read["status"], status, "{bc} {reader}: {doc}");
             assert_eq!(read["flagged"] == true, status == "pass", "{bc} {reader}: {doc}");
         }
+        let inherits = std::fs::read_to_string(&junit)
+            .unwrap()
+            .contains("version-inherits-nearest-measured");
+        assert_eq!(inherits, bc.starts_with("30."), "{bc}");
         for draws in ["Codeunit50671.A_Range", "Codeunit50672.A_CommitNextCommitNext"] {
             assert_eq!(row(&doc, draws)["status"], "pass", "{bc} {draws}: {doc}");
             assert_ne!(row(&doc, draws)["flagged"], true, "{bc} {draws}: {doc}");
+        }
+    }
+}
+
+/// The first-test cells R1 of corpus PR 1749 and E2 of corpus PR 1624 (one `Commit()`, then one `Range` or `Next`) keep their own
+/// assumption for the next test, as on main, and corpus PR 2242 ("SQRC R3 F", "SQRC K3 C") keeps the numbers for the test after it
+/// from BC 28 on. BC 27 refuses that test, as main does.
+#[test]
+fn the_first_test_cells_keep_their_assumption_and_last_from_28_on() {
+    const APP: &str = r#"codeunit 50673 "SF Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    begin
+        NumberSequence.Insert('SF1', 100, 1, false);
+        NumberSequence.Insert('SF2', 100, 1);
+        if NumberSequence.Next('SF1', false) + NumberSequence.Next('SF2') = 0 then;
+    end;
+}
+codeunit 50674 "SF Range"
+{
+    Subtype = Test;
+    local procedure Expect(Expected: BigInteger)
+    begin
+        if NumberSequence.Current('SF1', false) <> Expected then Error('current %1', NumberSequence.Current('SF1', false));
+    end;
+    [Test] procedure A_Draws() begin Commit(); if NumberSequence.Range('SF1', 3, false) = 0 then; end;
+    [Test] procedure B_Reads() begin Expect(103); end;
+    [Test] procedure C_Reads() begin Expect(103); end;
+}
+codeunit 50675 "SF Next"
+{
+    Subtype = Test;
+    local procedure Expect(Expected: BigInteger)
+    begin
+        if NumberSequence.Current('SF2') <> Expected then Error('current %1', NumberSequence.Current('SF2'));
+    end;
+    [Test] procedure A_Draws() begin Commit(); if NumberSequence.Next('SF2') = 0 then; end;
+    [Test] procedure B_Reads() begin Expect(101); end;
+    [Test] procedure C_Reads() begin Expect(101); end;
+}
+"#;
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("first");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010827", "First", &[]),
+    );
+    write(&dir, "src/Tests.al", APP);
+    let junit = dir.join("out.xml");
+    for (bc, third) in [("28.5.0.0", "pass"), ("29.0.0.0", "pass"), ("27.5.0.0", "error")] {
+        let o = alrunner(&[
+            "test",
+            dir.to_str().unwrap(),
+            "--no-download",
+            "--output-json",
+            "--isolation",
+            "test",
+            "--bc-version",
+            bc,
+            "--junit",
+            junit.to_str().unwrap(),
+        ]);
+        let doc = json_of(&o);
+        let xml = std::fs::read_to_string(&junit).unwrap();
+        for (codeunit, class, id) in [
+            (50674, "SF Range", "runner-function-no-commit"),
+            (50675, "SF Next", "runner-function-storage"),
+        ] {
+            let case = format!("<testcase classname=\"{class}\" name=\"B_Reads\"");
+            let ids = xml.lines().find(|l| l.contains(&case)).unwrap_or_default();
+            assert!(ids.contains(id) && !ids.contains("range-commit"), "{bc}: {ids}");
+            let after = row(&doc, &format!("Codeunit{codeunit}.C_Reads"));
+            assert_eq!(after["status"], third, "{bc} {codeunit}: {doc}");
         }
     }
 }

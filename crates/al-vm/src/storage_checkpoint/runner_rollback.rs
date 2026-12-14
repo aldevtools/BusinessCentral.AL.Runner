@@ -21,8 +21,8 @@
 //! (chains over four tests), SeqCompanyBoundaryFunction.al and SqCommitKindFunction.al (commit kinds after the Nexts and
 //! before the first Next, [`measured_commits`]), and the Next cells of corpus PR 1749 (N1-N3, T1, C1, D1, D2; main's count
 //! of Commit() statements, [`main_count`]) and PR 1841 (SqNextThree.al T1, T4-T6). A Range, or a draw after an AL Commit()
-//! ([`statements_only`]), assumption `runner-function-range-commit`, on BC 28 and 29 only: open corpus PR 2242
-//! SeqRangeCommitFunction.al. Entry points: `Log`, `left`, `TestEnd`.
+//! ([`statements_only`]), assumption `runner-function-range-commit`, from BC 28 on: open corpus PR 2242
+//! SeqRangeCommitFunction.al; its first-test cells R1 and E1 to E3 keep the assumption of corpus PRs 1749 and 1624 ([`cells`]). Entry points: `Log`, `left`, `TestEnd`.
 
 use crate::sessionops::Sequence;
 use al_builtins::assumptions::Assumption;
@@ -30,8 +30,9 @@ use std::collections::HashMap;
 
 type Key = (String, String);
 
-/// Every assumption a served sequence carries for the next test only; the marks end with that test
-/// (`Session::end_next_test_marks`). A sequence [`draws_kept`] serves keeps its marks until the codeunit ends.
+/// Every assumption a served sequence may carry for the next test only ([`Left::Kept`], [`Left::Restored`]); the marks end with that test
+/// (`Session::end_next_test_marks`). A sequence
+/// [`Left::KeptOn`] serves keeps its marks until the codeunit ends.
 pub(crate) const NEXT_TEST_MARKS: [Assumption; 3] = [
     Assumption::RunnerFunctionStorage,
     Assumption::RunnerFunctionNoCommit,
@@ -264,8 +265,10 @@ impl Log {
 /// What the rollback leaves of a key the checkpoint held and the test changed, and the assumption its cell runs on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Left {
-    /// As the test left it.
+    /// As the test left it, read in the next test only ([`NEXT_TEST_MARKS`]).
     Kept(Assumption),
+    /// As the test left it, read in every later test of the codeunit.
+    KeptOn(Assumption),
     /// As at the checkpoint after OnRun.
     Restored(Assumption),
     /// No cell measures it.
@@ -308,7 +311,7 @@ pub(crate) struct Facts<'a> {
     pub no_commit_cells: bool,
     pub next_kept_cells: bool,
     /// The target is a major corpus PR 2242 ran on under Function isolation (BC 28.5 and 29.0,
-    /// `runner_function_range_commit_measured`); no other major inherits it.
+    /// `runner_function_range_commit_measured`), or a later one; BC 27 does not inherit it.
     pub range_commit_cells: bool,
     /// The key is there after the test, and was there at the checkpoint (with the sequences earlier tests kept).
     pub now_present: bool,
@@ -323,20 +326,31 @@ pub(crate) struct Facts<'a> {
 pub(crate) fn left(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
     let deleted = test.writes(f.kind, f.key).last().map(|c| c.method) == Some("Delete");
     match cells(f, on_run, test) {
-        served @ (Left::Kept(_) | Left::Restored(_)) if f.then_present && f.now_present == !deleted => served,
+        served @ (Left::Kept(_) | Left::KeptOn(_) | Left::Restored(_))
+            if f.then_present && f.now_present == !deleted =>
+        {
+            served
+        }
         _ => Left::Unmeasured,
     }
 }
 
-/// [`left`] before the presence check.
+/// [`left`] before the presence check: the one place that picks the assumption.
 fn cells(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
     let on_run_writes: Vec<&str> = on_run.writes(f.kind, f.key).iter().map(|c| c.method).collect();
-    let test_writes = test.writes(f.kind, f.key);
-    if let Some(left) =
-        draws_kept(f, &on_run_writes, on_run, test).or_else(|| no_commit_cells(f, &on_run_writes, on_run, test))
-    {
-        return left;
+    let first_test = no_commit_cells(f, &on_run_writes, on_run, test)
+        .unwrap_or_else(|| first_write_cells(f, &on_run_writes, on_run, test));
+    match (draws_kept(f, &on_run_writes, on_run, test), first_test) {
+        // A shape both read: the first-test cell owns it, and the draws' answer makes it last.
+        (Some(_), Left::Kept(a)) => Left::KeptOn(a),
+        (Some(draws), _) => draws,
+        (None, first_test) => first_test,
     }
+}
+
+/// The cells of corpus PR 1624 (module header): the one write of the codeunit's first test.
+fn first_write_cells(f: &Facts, on_run_writes: &[&str], on_run: &Stretch, test: &Stretch) -> Left {
+    let test_writes = test.writes(f.kind, f.key);
     // The one write of the test, and the AL Commit() statements of the test before and after it.
     let ([only], true, true) = (test_writes.as_slice(), f.first_test, f.e_cells) else {
         return Left::Unmeasured;
@@ -395,7 +409,7 @@ fn cells(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
 /// :371 (a second test's Next); corpus PR 1841 SqNextThree.al T1 :97, T4 :250, T5 :301, T6 :352.
 ///
 /// Every other mix of draws, after an OnRun that made no commit of any kind: assumption `runner-function-range-commit`, on
-/// BC 28 and 29, with the commits [`statements_only`] or [`measured_commits`] reads and no end of a transaction world
+/// BC 28 and later, with the commits [`statements_only`] or [`measured_commits`] reads and no end of a transaction world
 /// ([`Committed::World`]: no cell has one beside a Range). Another commit kind beside a Range: open corpus PR 2242 (head
 /// 60d57dbe) SeqRangeCommitFunction.al, after the Range a Codeunit.Run that inserts a row, unguarded (U1) or guarded (U2; U4
 /// in the second test; U5 with the Range in a TryFunction), a guarded run that writes nothing (U9) and an isolated event
@@ -409,7 +423,7 @@ fn draws_kept(f: &Facts, on_run_writes: &[&str], on_run: &Stretch, test: &Stretc
         return None;
     }
     if f.next_kept_cells && only(&["Next"]) && (measured_commits(f, &writes, test) || main_count(f, &writes, test)) {
-        return Some(Left::Kept(Assumption::RunnerFunctionNextKept));
+        return Some(Left::KeptOn(Assumption::RunnerFunctionNextKept));
     }
     let commits_read = statements_only(test) || measured_commits(f, &writes, test);
     (f.range_commit_cells
@@ -417,7 +431,7 @@ fn draws_kept(f: &Facts, on_run_writes: &[&str], on_run: &Stretch, test: &Stretc
         && on_run.all_commits == 0
         && test.world_commits == 0
         && commits_read)
-        .then_some(Left::Kept(Assumption::RunnerFunctionRangeCommit))
+        .then_some(Left::KeptOn(Assumption::RunnerFunctionRangeCommit))
 }
 
 /// Every commit of the test is an AL Commit() statement outside an isolated event's subscriber, before, between or after
@@ -481,9 +495,7 @@ fn main_count(f: &Facts, writes: &[Call], test: &Stretch) -> bool {
 /// Kept, the next test reads `b_start = a_changed`: a Range after the one Commit() of Initialize (R1b :519). Put back, test b
 /// reads `v0`: an IsolatedStorage.SetEncrypted of a Module key (K4b :592) or a Set of a Text of a Company key (K5b :657),
 /// each set with a plain Set at the checkpoint, after the one Commit() of Initialize. `None`: no cell of the PR; [`left`]
-/// reads the cells of corpus PR 1624. Its Next cells are [`draws_kept`]'s, and
-/// so is R1 on BC 28 and 29: this cell of it serves BC 27, which inherits it, and a test that also made a commit of another
-/// kind, which the count of Commit() statements does not read.
+/// reads the cells of corpus PR 1624. Its Next cells are [`draws_kept`]'s.
 fn no_commit_cells(f: &Facts, on_run_writes: &[&str], on_run: &Stretch, test: &Stretch) -> Option<Left> {
     let (kept, restored) = (
         Some(Left::Kept(Assumption::RunnerFunctionNoCommit)),
@@ -514,8 +526,8 @@ mod tests {
     const BACK: Left = Left::Restored(Assumption::RunnerFunctionStorage);
     const KEPT_NC: Left = Left::Kept(Assumption::RunnerFunctionNoCommit);
     const BACK_NC: Left = Left::Restored(Assumption::RunnerFunctionNoCommit);
-    const KEPT_NK: Left = Left::Kept(Assumption::RunnerFunctionNextKept);
-    const KEPT_RC: Left = Left::Kept(Assumption::RunnerFunctionRangeCommit);
+    const KEPT_NK: Left = Left::KeptOn(Assumption::RunnerFunctionNextKept);
+    const KEPT_RC: Left = Left::KeptOn(Assumption::RunnerFunctionRangeCommit);
 
     fn key(company: &str) -> Key {
         (company.into(), "s".into())
@@ -560,7 +572,7 @@ mod tests {
         }
     }
 
-    /// [`facts`] on BC 28 and 29, where the cells of corpus PR 2242 are served.
+    /// [`facts`] on BC 28 and later, where the cells of corpus PR 2242 are served.
     fn newer_facts<'a>(k: &'a Key, first_test: bool) -> Facts<'a> {
         Facts {
             first_test,
@@ -1091,7 +1103,16 @@ mod tests {
                 for first_test in [true, false] {
                     let test = stretch(seq, k, draws, commits);
                     let f = newer_facts(k, first_test);
-                    assert_eq!(left(&f, &found, &test), KEPT_RC, "{cell} {k:?} {first_test}");
+                    let every = k.0.is_empty();
+                    let expected = match draws {
+                        // The first-test cells of corpus PRs 1749 (R1) and 1624 (E1, E2, E3) keep their own assumption.
+                        [("Range", 1)] if first_test && every => Left::KeptOn(Assumption::RunnerFunctionNoCommit),
+                        [("Next", 1)] if first_test && (every || commits == 1) => {
+                            Left::KeptOn(Assumption::RunnerFunctionStorage)
+                        }
+                        _ => KEPT_RC,
+                    };
+                    assert_eq!(left(&f, &found, &test), expected, "{cell} {k:?} {first_test}");
                 }
             }
             // Nexts with no Commit() before them, and one after them (K1, K2), stay runner-function-next-kept's.

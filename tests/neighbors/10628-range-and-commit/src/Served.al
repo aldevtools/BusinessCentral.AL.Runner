@@ -1,5 +1,6 @@
 // Served on BC 28 and 29: the cells of corpus PR 2242, and a Commit() between two Ranges.
-// Refused on BC 27 as on main, but for the one test after Commit Range, Commit Next and Commit Next Company. Next Commit is
+// Refused on BC 27 as on main, but for the one test after Commit Range, Commit Next and Commit Next Company, which keep main's
+// runner-function-no-commit (R1) and runner-function-storage (E1, E2) on every version. Next Commit is
 // runner-function-next-kept's. Commit Next Guarded and Commit Range Guarded (a guarded run after the draw of the first test)
 // keep main's result: their older cells count Commit() statements only, and serve the next test.
 codeunit 55610 "RC Range First"

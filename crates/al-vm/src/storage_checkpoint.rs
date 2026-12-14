@@ -8,7 +8,8 @@
 //! `runner_rollback.rs` from the calls of OnRun and of the test (`begin_runner_log`): a measured one is kept or put back
 //! and its later readers pass through the assumption of its cell (`runner-function-storage`, corpus PR 1624;
 //! `runner-function-no-commit`, corpus PR 1749, both in the next test only; `runner-function-next-kept`, corpus PR 1884,
-//! and `runner-function-range-commit`, corpus PR 2242, in every later test of the codeunit); the rest is put back and refused (al-runner issue 8002). Under BC's TestRunnerHub with
+//! and `runner-function-range-commit`, corpus PR 2242, in every later test of the codeunit, as are from BC 28 on the first
+//! two's Range and Next shapes that corpus PR 2242 reads); the rest is put back and refused (al-runner issue 8002). Under BC's TestRunnerHub with
 //! RequiredTestIsolation = Function the same log decides which keys the end of a test puts back (`hub_rollback.rs`, assumption
 //! `hub-function-storage`, al-runner issue 9815); every other key stays as the test left it. Entry points: `storage_checkpoint`, `begin_runner_log`, `restore_storage_checkpoint`, `restore_hub_keys`,
 //! `refuse_unmeasured_key`, `refuse_unmeasured_sequence`, `clear_unmeasured`, `mark_numbers_unmeasured`.
@@ -203,7 +204,7 @@ impl Session {
             // corpus PR 1624 ran on BC 28.4 alone (assumption `runner-function-storage`), corpus PR 1749 on BC 28.4 and 29
             // (assumption `runner-function-no-commit`), corpus PR 1884 on BC 27.5, 28.5 and 29.0 (assumption
             // `runner-function-next-kept`); another major inherits them (`serve_measured`). corpus PR 2242 ran on BC 28.5 and
-            // 29.0 (assumption `runner-function-range-commit`); no major inherits it. No target: none is served.
+            // 29.0 (assumption `runner-function-range-commit`); a later major inherits it, BC 27 does not. No target: none is served.
             let target = self.engine.target.as_ref();
             if let (Some(end), Some(test), true) = (end, &test, target.is_some()) {
                 served_again = self.serve_measured(&mut changes, &mut sequences, &cp.isolated, end, test);
@@ -223,8 +224,7 @@ impl Session {
     /// Moves out of `changes` what the corpus PRs of `runner_rollback::left` measure: a kept sequence goes into `sequences`
     /// as the test left it, and every served key and sequence gets the assumption of its cell. Those of
     /// `runner-function-storage` and `runner-function-no-commit` go into the `served_*` lists (read in the next test only);
-    /// those of `runner-function-next-kept` and `runner-function-range-commit` keep their marks until the codeunit ends, and
-    /// are returned. `checkpoint`: the
+    /// but a sequence kept for every later test (`Left::KeptOn`) keeps its marks until the codeunit ends, and is returned. `checkpoint`: the
     /// slots at the checkpoint. On a major that inherits a probe's answer, a served cell's reader takes the inherited mark too.
     fn serve_measured(
         &mut self,
@@ -283,13 +283,17 @@ impl Session {
             Some((_, rest)) if rest == company_scope => Scope::Company,
             _ => Scope::Other,
         };
-        let (mut served_sequences, mut served_slots) = (Vec::new(), Vec::new());
+        let (mut served_sequences, mut served_slots, mut lasting) = (Vec::new(), Vec::new(), Vec::new());
         changes.sequences.retain(|key| {
             let present = (self.sequences.contains_key(key), sequences.contains_key(key));
-            match left(log, Kind::Sequence, key, Scope::Other, false, present) {
+            let served = left(log, Kind::Sequence, key, Scope::Other, false, present);
+            if let Left::KeptOn(_) = served {
+                lasting.push(key.clone());
+            }
+            match served {
                 // `left` serves a kept or put-back sequence only when it was there at the checkpoint and is there
                 // after the test (gone after its own Delete for E5): a missing value is no cell's shape.
-                Left::Kept(a) => {
+                Left::Kept(a) | Left::KeptOn(a) => {
                     if let (Some(now), Some(then)) = (self.sequences.get(key), sequences.get(key)) {
                         log.keep(key.clone(), now.clone(), then.clone());
                         sequences.insert(key.clone(), now.clone());
@@ -312,7 +316,7 @@ impl Session {
                     served_slots.push((slot.clone(), a));
                     false
                 }
-                Left::Kept(_) | Left::Unmeasured => true,
+                Left::Kept(_) | Left::KeptOn(_) | Left::Unmeasured => true,
             }
         });
         // A served cell of a major that inherits the answer: its reader takes the inherited mark too.
@@ -331,12 +335,10 @@ impl Session {
                 .assumed_keys
                 .insert(loose(&slot.0, &slot.1), (*a, inherits));
         }
-        let (lasting, next_test): (Vec<_>, Vec<_>) = served_sequences
-            .into_iter()
-            .partition(|(_, a)| !runner_rollback::NEXT_TEST_MARKS.contains(a));
-        changes.served_sequences = next_test.into_iter().map(|(k, _)| k).collect();
+        let next_test = served_sequences.into_iter().map(|(k, _)| k);
+        changes.served_sequences = next_test.filter(|k| !lasting.contains(k)).collect();
         changes.served_isolated = served_slots.into_iter().map(|(k, _)| k).collect();
-        lasting.into_iter().map(|(k, _)| k).collect()
+        lasting
     }
 
     /// From the end of the next test on, a call on isolated storage slot `slot` (scope, key), served by
