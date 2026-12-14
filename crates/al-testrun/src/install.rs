@@ -2314,6 +2314,7 @@ fn run_install_code(
 /// table id passed as a parameter). A refused statement of the routine is not such a write; what the rest of its body
 /// names is its reach, as on main.
 fn written_over(engine: &Engine, lowered: &Lowered, root: (usize, usize), reading: bool) -> BTreeSet<u32> {
+    let index = engine.derived(|| crate::runtime::written::ReachIndex::new(&engine.events, lowered));
     let mut roots = vec![root];
     let mut written = loop {
         let subscribers = match reading {
@@ -2329,8 +2330,15 @@ fn written_over(engine: &Engine, lowered: &Lowered, root: (usize, usize), readin
         let mut t: BTreeSet<u32> = (routines.iter())
             .flat_map(|&(o, r)| crate::baseline::tables_changed_or_loaded(lowered, o, r))
             .collect();
-        let triggers: Vec<(usize, usize)> = (t.iter())
-            .flat_map(|&t| table_triggers(lowered, t as usize))
+        // A write runs every trigger of its table, not those of its operation: `baseline::tables_changed_or_loaded`
+        // carries no operation, so all of them is an upper bound. A `Validate` runs the OnValidate triggers of its table
+        // whether or not the routine writes it (`baseline::tables_validated`).
+        let validated: BTreeSet<u32> = (routines.iter())
+            .flat_map(|&(o, r)| crate::baseline::tables_validated(lowered, o, r))
+            .collect();
+        let triggers: Vec<(usize, usize)> = (t.iter().map(|&t| (t, None)))
+            .chain(validated.iter().map(|&t| (t, Some("Validate"))))
+            .flat_map(|(t, word)| index.table_triggers(lowered, t as usize, word))
             .filter(|trigger| !roots.contains(trigger))
             .collect();
         if triggers.is_empty() {
@@ -2347,22 +2355,4 @@ fn written_over(engine: &Engine, lowered: &Lowered, root: (usize, usize), readin
     // routine does shows in them, so a test that reads them is not held back.
     written.retain(|&x| !crate::runtime::listed_from_objects(lowered, x));
     written
-}
-
-/// The triggers of table object `t` and of the table extensions of it (a write runs them, whichever of them it is).
-/// All of them, not those of the operation (`runtime/written.rs` `Walk::table_triggers` picks by operation): the table
-/// set of `baseline::tables_changed_or_loaded` carries no operation, so every trigger is an upper bound.
-fn table_triggers(lowered: &Lowered, t: usize) -> Vec<(usize, usize)> {
-    let objs = &lowered.program.objects;
-    let id = objs.heads()[t].id;
-    (0..objs.len())
-        .filter(|&o| {
-            o == t || (objs.heads()[o].kind == al_ir::ObjKind::TableExtension && objs.heads()[o].extends_id == id)
-        })
-        .flat_map(|o| {
-            (0..objs[o].routines.len())
-                .filter(move |&r| objs[o].routines[r].is_trigger)
-                .map(move |r| (o, r))
-        })
-        .collect()
 }

@@ -186,6 +186,13 @@ impl ReachFacts {
     }
 }
 
+/// The routines of `obj` that are triggers whose name contains `word` (every trigger when `None`).
+fn trigger_routines<'a>(obj: &'a al_ir::Object, word: Option<&'a str>) -> impl Iterator<Item = usize> + 'a {
+    (obj.routines.iter().enumerate())
+        .filter(move |(_, rt)| rt.is_trigger && word.is_none_or(|w| rt.name.contains(w)))
+        .map(|(r, _)| r)
+}
+
 /// What the reach walk looks up by object: the extensions of a table, page or report, objects by kind and id, the
 /// subscribers to the events of each object, and the subscribers of the `Global Triggers` database events. Built once
 /// per engine (`Engine::derived`): it depends on the program only.
@@ -208,6 +215,22 @@ pub(crate) struct ReachIndex {
 }
 
 impl ReachIndex {
+    /// The extensions of table, page or report `o`.
+    fn extensions_of(&self, lowered: &Lowered, o: usize) -> &[usize] {
+        let obj = &lowered.program.objects.heads()[o];
+        obj.id
+            .and_then(|id| self.extensions.get(&(obj.kind, id)))
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// The triggers of table `t` and of its extensions whose name contains `word` (every trigger when `None`).
+    pub(crate) fn table_triggers(&self, lowered: &Lowered, t: usize, word: Option<&str>) -> Vec<(usize, usize)> {
+        let objs = &lowered.program.objects;
+        (std::iter::once(t).chain(self.extensions_of(lowered, t).iter().copied()))
+            .flat_map(|o| trigger_routines(&objs[o], word).map(move |r| (o, r)))
+            .collect()
+    }
+
     pub fn new(events: &al_vm::events::Registry, lowered: &Lowered) -> ReachIndex {
         // Heads only: the index makes no object (ADR-054).
         let objs = lowered.program.objects.heads();
@@ -924,11 +947,7 @@ impl<'a> Walk<'a> {
     }
 
     fn extensions_of(&self, o: usize) -> Vec<usize> {
-        let obj = &self.lowered.program.objects[o];
-        obj.id
-            .and_then(|id| self.index.extensions.get(&(obj.kind, id)))
-            .cloned()
-            .unwrap_or_default()
+        self.index.extensions_of(self.lowered, o).to_vec()
     }
 
     /// The triggers of table `t` and of its extensions that the operations `ops` (bits of [`ops`]) run, and the
@@ -959,13 +978,7 @@ impl<'a> Walk<'a> {
                     ops::RENAME => "Rename",
                     _ => "Validate",
                 };
-                self.stack.extend(
-                    obj.routines
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, rt)| rt.is_trigger && rt.name.contains(word))
-                        .map(|(r, _)| (o, r)),
-                );
+                self.stack.extend(trigger_routines(obj, Some(word)).map(|r| (o, r)));
             }
         }
     }

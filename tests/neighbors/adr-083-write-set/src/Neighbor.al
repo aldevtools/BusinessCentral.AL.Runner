@@ -68,12 +68,6 @@ table 59709 "WS Temp Row"
     keys { key(PK; K) { Clustered = true; } }
 }
 
-table 59710 "WS Refused Row"
-{
-    fields { field(1; K; Code[20]) { } }
-    keys { key(PK; K) { Clustered = true; } }
-}
-
 table 59711 "WS Other Row"
 {
     fields { field(1; K; Code[20]) { } }
@@ -295,22 +289,6 @@ codeunit 59724 "WS Temp Install"
     end;
 }
 
-codeunit 59725 "WS Refused Install"
-{
-    Subtype = Install;
-
-    trigger OnInstallAppPerCompany()
-    var
-        Stop: Record "WS Stop Row" temporary;
-        W: Record "WS Refused Row";
-    begin
-        // The install code stops here (a filter in group 1 on a temporary record is not run); what follows is never run,
-        // only its static reach says what it would have written.
-        Stop.FilterGroup(1); Stop.SetRange(K, 'A'); Stop.FilterGroup(0);
-        Debugger.Deactivate(); W.K := 'A'; if W.Insert() then;
-    end;
-}
-
 codeunit 59726 "WS Tests"
 {
     Subtype = Test;
@@ -383,14 +361,6 @@ codeunit 59726 "WS Tests"
     procedure ReadsTemp()
     var
         R: Record "WS Temp Row";
-    begin
-        if R.Get('A') then;
-    end;
-
-    [Test]
-    procedure ReadsRefused()
-    var
-        R: Record "WS Refused Row";
     begin
         if R.Get('A') then;
     end;

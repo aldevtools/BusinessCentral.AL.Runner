@@ -321,13 +321,19 @@ Owner decision, 2026-12-13. Decision 2 said a test that touches a table the refu
 flagged. A table the refused part can only read or declare cannot differ from BC's state, so its readers are
 correct. The mark follows what the code can write.
 
+**Not covered (as on main).** The mark follows table rows only. Single-instance codeunit globals, IsolatedStorage and
+session state the refused code would have set stay unmarked, on main and here. A `Validate` through a RecordRef or
+FieldRef is not followed either (issue 10836).
+
 **Rule.** Install code of an app under test that did not run to its end (session company and per-database part)
 marks the tables it can **write**, not the tables it touches:
 
 1. The write set is transitive. It holds the writes (Insert, Modify, Rename, ModifyAll, Delete, DeleteAll on a record not
    declared temporary, Truncate, `NavApp.LoadPackageData` with a constant table id, a RecordRef on a constant table id) of the
    routine, of every procedure and codeunit its static calls reach, of the triggers of every table it writes (also of
-   their table extensions, to a fixpoint) and of the event subscribers it would have set off.
+   their table extensions, to a fixpoint), of the OnValidate triggers of every table the reach `Validate`s through a record
+   variable (also a temporary one, and the table extensions; the table need not be written) and of the event subscribers
+   it would have set off.
 2. A RecordRef opened on a table id known only at run time can write any table: every table is marked, as on main.
    Any other write whose target the analysis does not name keeps main's answer, the tables the reach declares
    (`tables_touched_not_temporary`), together with the tables of point 1. These are: a codeunit or other object run by
