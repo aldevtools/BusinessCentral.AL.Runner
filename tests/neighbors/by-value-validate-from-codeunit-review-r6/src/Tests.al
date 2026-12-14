@@ -372,6 +372,13 @@ codeunit 51813 "HF Test"
         R.Insert();
     end;
 
+    // Runs on main and on head: no Validate statement, so the app compares one test.
+    [Test]
+    procedure Seed_NoValidate()
+    begin
+        Seed();
+    end;
+
     [Test]
     procedure Card_OpenNew_TypedKey_ControlOnValidate()
     var

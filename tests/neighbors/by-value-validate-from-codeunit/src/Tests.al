@@ -36,6 +36,13 @@ codeunit 50870 "BVC Tests"
             Error('got %1', Got);
     end;
 
+    // Runs on every version and on main: no Validate statement, so the app compares one test on BC 27 and 28, where the gate keeps main.
+    [Test]
+    procedure SeedOnly_NoValidate()
+    begin
+        Seed(0);
+    end;
+
     [Test]
     procedure HelperCodeunit_FailedFindInit()
     var
