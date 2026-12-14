@@ -78,7 +78,7 @@ pub(crate) const XREC_OF_INSERT_DELETE_CALL: &str = "xRec in a table extension's
 const MEASURED_MICROSOFT_TABLES: [u32; 6] = [18, 3, 289, 7, 7304, 7305];
 
 /// The triggers of the one table extension of the T1D cells (`T1D_DeleteAll_Range` :857,
-/// `T1D_DeleteAll_Range_Temporary` :1040), as corpus PR 2010 at a4033236 XRecOwnValidateObjects.al:401-413 ("LT XOV T1D
+/// `T1D_DeleteAll_Range_Temporary` :1040), as table-objects/extensions/xrec-insert-delete/XRecOwnValidateObjects.al:401-413 ("LT XOV T1D
 /// E1") writes them (`pages/pinned_body.rs` `routine_text`, with name slots); `Session::declares_as_t1d` compares them
 /// line for line.
 const T1D_TRIGGERS: [(&str, &str); 2] = [
@@ -96,8 +96,8 @@ const T1D_TRIGGERS: [(&str, &str); 2] = [
 /// XovXaObjects.al:24-27 ("XA XOV Log".Add).
 const LOG_ADD: &str = "\"«L»\".Add: begin Lines.Add(Line); end";
 
-/// The one trigger of the one table extension of the DR cell (`DR_DeleteAll_Range` :1974), as corpus PR 2010 at
-/// a4033236 XRecOwnValidateObjects.al:1564-1569 ("LT XOV DR E1") writes it; `Session::declares_as_dr` compares it line
+/// The one trigger of the one table extension of the DR cell (`DR_DeleteAll_Range` :1974), as
+/// XRecOwnValidateObjects.al:1564-1569 ("LT XOV DR E1") writes it; `Session::declares_as_dr` compares it line
 /// for line.
 const DR_TRIGGERS: [(&str, &str); 1] = [(
     "OnBeforeDelete",
@@ -109,8 +109,8 @@ const DR_TRIGGERS: [(&str, &str); 1] = [(
 const DR_CALLEE: &str = "\"«T»\".ReadX: var «V»: Codeunit \"«L»\"; begin «V».Add(((((('P.' + Tag) + ' x=') + \
                          xRec.\"Note\") + '/') + Format(xRec.\"Aux\"))); end";
 
-/// How the table extensions of a table outside Microsoft's apps stand to it, as the row cells of corpus PR 2010 at
-/// a4033236 place them (`Session::call_scope`). Their number decides nothing: the cells give one answer for every
+/// How the table extensions of a table outside Microsoft's apps stand to it, as the row cells of
+/// XRecOwnValidateTests.al place them (`Session::call_scope`). Their number decides nothing: the cells give one answer for every
 /// number they ran (XRecOwnValidateTests.al, the own trigger with none to six that add fields only:
 /// `T0_DeleteAll_Range` :783, `T1_DeleteAll_Range` :1674, `T1_DeleteAll_NoFilter` :887, `T2_DeleteAll_SetRangeOneValue`
 /// :942, `T3_DeleteAll_Range` :1797, `T4_DeleteAll_FilterAlternatives` :914, `T5_DeleteAll_Range` :1826,
@@ -150,8 +150,8 @@ pub(super) fn app_role(program: &al_ir::Program, app: u32) -> Option<AppRole> {
     })
 }
 
-/// One Microsoft table's own `OnInsert` or `OnDelete` whose Validate on Rec corpus PR 2010 at a4033236 measures (draft,
-/// not yet pinned; runner issue 10402): Base Application's table `table`, statement `kind`, a row of a `DeleteAll`
+/// One Microsoft table's own `OnInsert` or `OnDelete` whose Validate on Rec XRecOwnValidateTests.al measures (runner
+/// issue 10402): Base Application's table `table`, statement `kind`, a row of a `DeleteAll`
 /// (`row`) or a single statement, on a temporary (`temporary`) or a normal record. The OnValidate gets the copy at the
 /// call; for a row, the row as read with the caller's filters.
 struct OwnValidateCell {
@@ -278,7 +278,7 @@ const OWN_VALIDATE_CELLS: [OwnValidateCell; 11] = [
 
 /// The Base Application tables (by id) whose row of a `DeleteAll` in an [`OwnValidateCell`] the cells also measure with
 /// an `OnBeforeDeleteEvent` subscriber outside Microsoft's apps: Sales Header, Your Reference assigned, validated or
-/// only read (corpus PR 2010 at a4033236 XRecOwnValidateTests.al `SalesHeader_DeleteAll_SubscriberAssigns` :2557,
+/// only read (XRecOwnValidateTests.al `SalesHeader_DeleteAll_SubscriberAssigns` :2557,
 /// `SalesHeader_DeleteAll_SubscriberValidates` :2574, `SalesHeader_DeleteAll_SubscriberReads` :2594: `SH.INC r=XOV51|
 /// x=XOV51|XOVA1|`, the row as read; `write_call_xrec.rs` `RowSubscriberFacts::layout`).
 const SUBSCRIBER_ROW_TABLES: [u32; 1] = [36];
@@ -286,7 +286,7 @@ const SUBSCRIBER_ROW_TABLES: [u32; 1] = [36];
 /// The field id of Sales Header's `No.` (Base Application table 36).
 const SALES_HEADER_NO: u32 = 3;
 
-/// The filters of the caller of a `DeleteAll` in the cells of corpus PR 2010 at a4033236 that run on a table the corpus
+/// The filters of the caller of a `DeleteAll` in the cells of XRecOwnValidateTests.al that run on a table the corpus
 /// app's `OnBeforeDeleteEvent` subscriber ("LT XOV Del Subs", XRecOwnValidateObjects.al:1732-1876) subscribes to: "LT XOV
 /// T0", T1, TV, TV1, S0, S1 and Sales Header ([`subscriber_caller`]). Every other caller keeps main's answer where such a
 /// subscriber runs.
@@ -724,8 +724,8 @@ impl Session {
         // (`Session::write_call_miss`: the extensions are no fact; corpus PR 1912 XRecRecMethodsSTests.al:1448
         // `S_Del_TD_ProcUnq`, :1316 `S_Del_TD_ValW`). In a row of a `DeleteAll` the trigger's xRec keeps main's view and the
         // copy gets the caller's filters in the table's own trigger where `Self::call_scope` measures the layout
-        // (`RowCopy::own_trigger`; corpus PR 2010 at a4033236
-        // XRecOwnValidateTests.al `T0_DeleteAll_Range`). Which readers the trigger's xRec serves, and whether a row of a
+        // (`RowCopy::own_trigger`; table-objects/extensions/xrec-insert-delete/XRecOwnValidateTests.al
+        // `T0_DeleteAll_Range` :783). Which readers the trigger's xRec serves, and whether a row of a
         // `DeleteAll` runs the call at all, is `Self::own_trigger_readers`'s answer.
         let microsoft = self.microsoft_table(table);
         let temporary = rec.borrow().temporary;
@@ -935,8 +935,9 @@ impl Session {
     /// readers the call chose at its start (`WriteCall::hand_out_own_trigger`), so the OnValidate of a Validate the trigger
     /// runs on Rec gets the copy of the call (corpus PR 1912 XRecRecMethodsSTests.al:20-21: "The OnValidate of a Validate
     /// inside these triggers sees the same outer xRec"): the record at the call for a single statement, the row as read with
-    /// the caller's filters for a row of a `DeleteAll` (`write_call_xrec.rs` `Session::write_call_validate_xrec`; corpus PR
-    /// 2010 XRecOwnValidateTests.al, runner issue 10402, under `xrec-copy-at-call`). On a Microsoft table, in a measured
+    /// the caller's filters for a row of a `DeleteAll` (`write_call_xrec.rs` `Session::write_call_validate_xrec`;
+    /// XRecOwnValidateTests.al, runner issue 10402: pinned in a row in the cells' layouts, `WriteCall::validate_copy_pinned`,
+    /// else under `xrec-copy-at-call`). On a Microsoft table, in a measured
     /// call and in a row of a `DeleteAll` of the `plain` call, it goes to that Validate only, and only in an
     /// [`OwnValidateCell`]: the trigger's xRec keeps main's view, and a procedure it calls on Rec and a `Modify` there keep
     /// main's answer, which the probe does not read; outside the cells, and where the xRec's reads refuse
@@ -1039,7 +1040,7 @@ impl Session {
     /// - one `SetRange` or one `SetFilter` on Rec there keeps the copy for a Validate or a procedure on Rec there (each
     ///   directly or in a procedure the trigger called, a hop being no shape) ([`RowCopy::view_write_measured`]) with
     ///   field-only extensions on a table of the app under test, on a normal record, in the views of the TV cells only
-    ///   (`write_call_xrec.rs` `Session::row_view_serves`); every other reader after a write of Rec's view in a row keeps
+    ///   (`write_call_xrec.rs` `Session::row_view_served`); every other reader after a write of Rec's view in a row keeps
     ///   main's answer, and so does every row that entered with another view than the caller's but for its filters, and a
     ///   row that entered with other filters until its own `SetFilter` leaves that same view ([`entered_view`]);
     /// - a Validate in a procedure the table's own trigger called is the chain of the layout's cell and
@@ -1081,7 +1082,7 @@ impl Session {
         let t_layout = matches!(layout, Some(RowLayout::UnderTest)) && own_measured && !declares_any_trigger;
         let as_t_cells = t_layout && !c.temporary;
         // An OnBeforeDeleteEvent subscriber outside Microsoft's apps: the corpus app's ("LT XOV Del Subs",
-        // XRecOwnValidateObjects.al:1732-1876, corpus PR 2010 at a4033236) runs on every row of the T0, T1, TV, TV1, S0,
+        // XRecOwnValidateObjects.al:1732-1876) runs on every row of the T0, T1, TV, TV1, S0,
         // S1 and Sales Header cells, doing nothing to Rec outside the SB cells: under the callers of `SubscriberCaller`,
         // also on a temporary record (`T0_DeleteAll_Range_Temporary` :1012) and in a row that entered with an earlier
         // row's view (`TV_DeleteAll_SetFilterInTrigger` :1718, row 2). Its acts on Rec (`write_call_xrec.rs`
