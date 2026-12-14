@@ -5,3 +5,4 @@ BBP Tests::CardPart_CuegroupNegated_TrueRow	PINNED corpus:"PGC Keyword Member Te
 BBP Tests::CardPart_CuegroupBoolean_TrueRow	PINNED corpus:"PGC Keyword Member Tests"/KeywordMemberExpressions_TestPage_ReadsVisibleStatesOfQuotedKeywordMembers SAME CAUSE, not measured itself (the case measures `>` and `=` only) a Visible of a Boolean field, same cause (per row); probe of a Boolean field requested	29
 BBP Tests::ReportPreview_OpenEdit	PINNED corpus:"LT GFI Kinds Tests"/ReportPreview_GetFieldMissingId	27
 BBP Tests::ReportPreview_OpenEdit	PINNED corpus:"LT GFI Kinds Tests"/ReportPreview_GetFieldMissingId	28
+BBP Tests::TempCard_OpenNew_SetValueClose_Code	PINNED corpus:"PGON OpenNew Temp Test"/CardTemp_OpenNew_SetValue_Close the blank Guid key row of OnOpenPage conflicts at Close, code TestWrapped
