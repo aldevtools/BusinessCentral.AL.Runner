@@ -1449,6 +1449,11 @@ pub struct Page {
     /// Y24_P21_*), which is not built. Empty = nothing guarded.
     #[serde(default)]
     pub restricted_refusals: Vec<String>,
+    /// The system parts of the page and its extensions (`systempart(Name; Kind)`), by the kind as written, lowercase, in
+    /// the order they are declared. They are no controls of the page (the TestPage has no member for one), and only a gate
+    /// that compares a page with a corpus cell's reads them.
+    #[serde(default)]
+    pub system_parts: Vec<String>,
 }
 
 /// An `area(Name)` of a page's `actions` section.

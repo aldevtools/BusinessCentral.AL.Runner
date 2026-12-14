@@ -1942,6 +1942,7 @@ mod tests {
                     action_areas: vec![],
                     big_integer_expressions: vec![],
                     restricted_refusals: vec![],
+                    system_parts: vec![],
                 }),
                 ..Default::default()
             },

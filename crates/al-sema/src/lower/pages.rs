@@ -544,17 +544,15 @@ impl Lowerer<'_> {
             });
         }
         let base = owner_of(None);
-        let triggers = match request_section {
-            Some(sec) => sec
-                .triggers()
-                .filter_map(|t| routine_of(&base, &t).map(|r| (t.name().to_ascii_lowercase(), r)))
-                .collect(),
+        let own_triggers: Vec<ast::Routine> = match request_section {
+            Some(sec) => sec.triggers().collect(),
             None if obj.kind().eq_ignore_ascii_case("report") => Vec::new(),
-            None => obj
-                .triggers()
-                .filter_map(|t| routine_of(&base, &t).map(|r| (t.name().to_ascii_lowercase(), r)))
-                .collect(),
+            None => obj.triggers().collect(),
         };
+        let triggers = own_triggers
+            .iter()
+            .filter_map(|t| routine_of(&base, t).map(|r| (t.name().to_ascii_lowercase(), r)))
+            .collect();
         let mut ext_triggers = Vec::new();
         for &e in &extensions {
             let ow = owner_of(Some(e));
@@ -586,6 +584,7 @@ impl Lowerer<'_> {
             action_areas: layout.action_areas.clone(),
             assumes: ext_assumes.into_inner(),
             big_integer_expressions,
+            system_parts: layout.system_parts.clone(),
         }
     }
 

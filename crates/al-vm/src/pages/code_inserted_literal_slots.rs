@@ -248,9 +248,13 @@ impl Session {
             .iter()
             .map(|(idx, part)| part_slot(engine, &page.controls[*idx], part))
             .collect();
-        let part = if slots.as_slice() == PLAIN_PARTS {
+        // The systempart beside the parts is no control of the page (`ir::Page::system_parts`): the cells' pages with the
+        // parts' kind have the one Notes systempart (1871 LT NA1 Part Pair Lines :5033), those without it none (1871 LT
+        // NA1 Page Pair Lines :1871-:1888, 1692 :300-:317).
+        let system_parts: Vec<&str> = page.system_parts.iter().map(String::as_str).collect();
+        let part = if slots.as_slice() == PLAIN_PARTS && system_parts.is_empty() {
             false
-        } else if slots.as_slice() == WHOLE_PARTS {
+        } else if slots.as_slice() == WHOLE_PARTS && system_parts == ["notes"] {
             true
         } else {
             return None;
@@ -494,8 +498,8 @@ const PLAIN_PARTS: [PartCells; 3] = [
 /// control (:5048) of 1871 LT NA1 Part Pair Lines (:4979), whose part pages carry the whole `PART_PAGE_WHOLE` and their
 /// controls' Captions, ToolTips, MultiLine, ShowCaption and StyleExpr, and the Usage page a group and a second field
 /// (LT NA1 Info :163, Picture :193, Usage :233); the same on 1852's, 1872's, 1923's and 1968's pages with the kind. The
-/// systempart beside them (:5033) is no control of the page (`al-sema` pages.rs), so a page without it compares the
-/// same.
+/// Notes systempart beside them (:5033) is no control of the page; `property_kinds` compares it through
+/// `ir::Page::system_parts`.
 const WHOLE_PARTS: [PartCells; 3] = [
     (
         &["applicationarea", "subpagelink", "updatepropagation"],
