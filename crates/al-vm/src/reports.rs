@@ -583,10 +583,9 @@ impl Session {
                 if quit {
                     return Ok(Value::Null);
                 }
-                let bare = args.len() == 1 && number.is_none();
                 let how = Call::of_run(args, number.is_some());
                 let run = |s: &mut Self| s.report_run(&inst, &schema, Entry::Run, window, None, how);
-                self.run_started_as(id == ids::REPORT_RUNMODAL_3, args.get(2), bare, run)
+                self.run_started_as(id == ids::REPORT_RUNMODAL_3, args.get(2), how == Call::StaticId, run)
                     .map(|()| Value::Null)
             }
             ids::REPORT_EXECUTE_1 => {
