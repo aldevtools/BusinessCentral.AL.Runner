@@ -853,6 +853,9 @@ pub(crate) struct Scratch {
     leak: Option<Arc<std::collections::BTreeSet<u32>>>,
     /// The tables of `leak` a test or the `OnRun` trigger read or wrote.
     leak_hits: std::collections::BTreeSet<u32>,
+    /// The tables the run's one held login wrote, when this codeunit's session holds it (`held_login.rs` `login_tables`):
+    /// `carry_after.rs` `after_disabled_measured` serves a read of these tables only.
+    login_tables: std::collections::BTreeSet<u32>,
     /// The kinds of NumberSequence and IsolatedStorage call the codeunit's OnRun, tests or their handlers made (al-vm
     /// `Session::storage_calls`; `carry_after.rs` `After::read_storage`, `discovery.rs` `unpinned_reach`). The other
     /// runner steps do not count, as main's static reach did not walk them.
@@ -974,6 +977,7 @@ impl Scratch {
             hub_leg: Default::default(),
             leak: Default::default(),
             leak_hits: Default::default(),
+            login_tables: Default::default(),
             storage_calls: al_vm::StorageKinds::NONE,
             sequence_calls: Default::default(),
             isolated_calls: Default::default(),
@@ -1410,6 +1414,8 @@ mod install_reads_tests;
 mod install_snapshot;
 #[cfg(test)]
 mod install_unknown_tests;
+#[cfg(test)]
+mod install_writes_tests;
 mod internals_grant;
 #[cfg(test)]
 mod login_enum_list_cache_tests;
