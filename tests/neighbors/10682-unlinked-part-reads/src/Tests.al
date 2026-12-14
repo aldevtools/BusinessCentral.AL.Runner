@@ -308,22 +308,44 @@ codeunit 80630 "NB NRH Tests"
         CheckClose(Got + Log.Take(), '|R:R2;');
     end;
 
-    // The part's filter, then First, then Close: no cell measures the Close after these two calls on this part (corpus PR
-    // 2231 measures one call, and First then the filter; PR 2182 the filter then First on its own part only). It keeps
-    // main's path, which runs no code of the part, until it is measured (owner's decision of 2026-12-13, al-runner PR
-    // 10724: no new refusal of a shape main runs).
+    // The part's filter 'R2..R3', then First, then Close: OnAfterGetRecord read R3 last, the part stands on R2 and First
+    // reads nothing (corpus PR 2238 NoRowHostCloseMoreCalls.al:1953 `R:R2;`).
     [Test]
-    procedure Card_NoRow_ThenSetFilterFirstThenClose_KeepsMain()
+    procedure Card_NoRow_ThenSetFilterFirstThenClose_Reads()
     var
         H: TestPage "NB NRH Card Host No Row";
+        Got: Text;
     begin
         Initialize('');
         H.OpenView();
         H.Close();
         H.OpenView();
+        Log.Clear();
         H.Lines.Filter.SetFilter("No.", 'R2..R3');
         H.Lines.First();
+        Got := Log.Take() + '|';
         H.Close();
+        CheckClose(Got + Log.Take(), 'F:-=Yes;R:R2;N:1=1;R:R3;N:1=0;|R:R2;');
+    end;
+
+    // The stored part over R1, R2, R3: First, Next, then Close: OnAfterGetRecord read R1 last, the part stands on R2 (corpus
+    // PR 2238 NoRowHostCloseMoreCalls.al:3161 `R:R2;`).
+    [Test]
+    procedure Stored_NoRow_ThenFirstNextThenClose_Reads()
+    var
+        H: TestPage "NB NRH Card Host Stored";
+        Got: Text;
+    begin
+        Initialize('R1R3');
+        H.OpenView();
+        H.Close();
+        H.OpenView();
+        Log.Clear();
+        H.Lines.First();
+        H.Lines.Next();
+        Got := Log.Take() + '|';
+        H.Close();
+        CheckClose(Got + Log.Take(), '|R:R2;');
     end;
 
     // The cell :618. Served. The OK after it: Card_NoRow_ThenNextThenOK_Reads.
