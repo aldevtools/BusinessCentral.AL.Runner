@@ -526,7 +526,8 @@ impl Session {
         // The version a write of a temporary record of another table takes is counted as on main (not measured) but the buffer
         // keeps its own (assumption `temp-row-system-version-keeps-buffer`).
         if self.temp_never_stamps(t, rec) {
-            return None;
+            // The write still marks its row (`marked`), as on main.
+            return Some((i, rec.borrow().fields[i].clone()));
         }
         let old = std::mem::replace(
             &mut rec.borrow_mut().fields[i],
