@@ -570,6 +570,10 @@ impl Session {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let first = page.controls.iter().position(|c| c.kind == ir::ControlKind::Field);
+        let takes_focus = keep_focus && self.new_row_takes_focus(st);
+        if takes_focus {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewRowFocusStaysInRow);
+        }
         Self::failed_step_starts_draft(st);
         {
             let mut s = st.borrow_mut();
@@ -585,6 +589,10 @@ impl Session {
             s.refused = false;
             if !keep_focus {
                 s.focus = first;
+                s.focus_in_row = true;
+            } else if takes_focus {
+                // On a page that shows one row, the focused control stands in the new row (`new_row_focus.rs`).
+                s.focus = s.focus.or(first);
                 s.focus_in_row = true;
             } else {
                 // Focus stays on the control of the row the cursor left

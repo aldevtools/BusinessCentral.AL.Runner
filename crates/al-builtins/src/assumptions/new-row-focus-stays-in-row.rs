@@ -1,0 +1,11 @@
+NewRowFocusStaysInRow => {
+    id: "new-row-focus-stays-in-row",
+    assumed: "After a TestPage New() on a ListPlus, a Card or a Document page that shows one row (no repeater), the focus stays on the control that had it (the first field control when none had it, as after OpenEdit) and that control stands in the new row: the next SetValue on another control outside the primary key inserts the new row with that field still blank, a SetValue on the same control or on the key does not (al-vm pages/new_row_focus.rs `new_row_takes_focus`, called from pages/draft.rs `start_draft`; the insert itself is `activate`). Served on a top-level page the test opened with OpenNew or OpenEdit, still as opened (not modal, never a lookup, no Edit or View action since), with no part or one part without a Provider (no link, a SubPageLink or in the FactBoxes). Kept as on main (the focus stays on the old row, so the first move does not insert): any other page type, a page with a repeater, a page opened another way (Page.Run under Trap, RunModal, OpenView), more than one part, a part with a Provider.",
+    tests: "No Microsoft test. Al-runner issue 10822, found while measuring issue 10725 (corpus PR 2213 NewHostTypedPartCallShapes.al Save_*_OpenNew_New, Save_*_OpenEdit_HostRow_New, Save_*_OpenEdit_Empty_New).",
+    probe: "Corpus PR 2241 (aldevtools/BusinessCentral.AL.Language.Tests), tests/al-language/testpage/new-setvalue-insert/NewSetValueInsertShapes.al, codeunit 62928 \"NSI Tests\": on ListPlus, Card and Document, with no part, a part with no link, a SubPageLink part and a FactBox part, on OpenNew + New(), OpenEdit + New() with and without a stored host, a Name SetValue inserts (`typed_log` = `[H.OnInsert:///0;]`, Close `[H.OnModify:/N1//0;]`), and so does a Code or an Integer field, with OnNewRecord, OnInsertRecord and OnModifyRecord declared, after a second New() and after an edit in Code2 before New(); after an edit in Name before New() the Name SetValue does not insert (`typed_log` = `[]`, Close `[H.OnInsert:/N1//0;]`), nor does the key after OpenNew + New(); a List, a Worksheet and a DelayedInsert page do not insert. The same on 27.5, 28.5 and 29.0 (observe run 49187161879).",
+    awaiting: Awaiting {
+        issues: &[10822],
+        cases: &[r#"corpus-pr2241:"NSI Tests""#],
+        since: "2026-12-14",
+    },
+}
