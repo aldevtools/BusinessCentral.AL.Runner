@@ -25,7 +25,7 @@
 #      metrics/awaiting-pending.txt, with one runner issue per area, tools/corpus_bump_area_issues.py, whose command
 #      it prints for after the commit; an entry whose removal the tool cannot apply is no failure: it goes to
 #      metrics/awaiting-pending-removal.txt, with an area issue of its own, and the script prints its count and how it
-#      moved, tools/pending_removal.py). The last list pass also prints the pass-loss table (ADR-081: the passes of the
+#      moved, tools/pending_removal_step.sh). The last list pass also prints the pass-loss table (ADR-081: the passes of the
 #      old pin each version lost, from the old pin's pass-rate report written before the pin moved; a lost pass blocks
 #      unless it is a flagged pass of an assumption the awaiting check blocks), then checks the list lines as the bot does (al-test-cli --list-changes HEAD);
 #   7. write the new case counts into crates/al-test-cli/tests/corpus_harness.rs.
@@ -285,13 +285,15 @@ fi
 removal_report=""
 if [ "${CORPUS_BUMP_LISTS:-1}" != 0 ]; then
   removal_rc=0
-  removal_report="$(python3 -I "$here/pending_removal.py" "$root")" || removal_rc=$?
+  removal_report="$("$here/pending_removal_step.sh" "$root")" || removal_rc=$?
   echo "pending removal (landed assumptions the bump tool cannot remove by itself; one runner issue per area):"
   grep -E "^pending-remove " "$pending_file" | sed 's/^/  /' || echo "  none"
   printf '%s\n' "$removal_report" | sed 's/^/  /'
-  if [ "$removal_rc" = 3 ]; then
-    todo+=("ask the owner before landing: the pending-removal count grew at this bump and at the one before (above)")
-  fi
+  case "$removal_rc" in
+    0) ;;
+    3) todo+=("ask the owner before landing: the pending-removal count grew at this bump and at the one before (above)") ;;
+    *) todo+=("the pending-removal count failed (above): fetch the full history (git fetch --unshallow) and rerun tools/pending_removal_step.sh") ;;
+  esac
 fi
 if [ "${CORPUS_BUMP_LISTS:-1}" != 0 ]; then
   # The area issues follow only a committed bump (ADR-081 decision 2): keep the output, print the command.

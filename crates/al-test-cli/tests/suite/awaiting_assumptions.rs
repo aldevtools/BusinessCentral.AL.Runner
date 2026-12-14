@@ -393,6 +393,71 @@ fn an_automatic_removal_with_a_skipped_version_is_left_to_a_person() {
     );
 }
 
+/// Review of PR 10785 round 2, HIGH 3: a run of one BC version never supplies the skipped row of another, so
+/// `--apply-removals` needs every configured version: the entry file and the list stay as they were.
+#[test]
+fn applying_removals_needs_every_configured_version() {
+    let fx = Fixture::new();
+    mark_oracle_case(&fx, 27, "skipped");
+    let extra = format!("code-coverage-snapshot-while-logging;5806;2026-10-20;{FX_PRESENT};cover-gates");
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("awaiting-pending-removal.txt");
+    std::fs::write(&file, "# nothing yet\n").unwrap();
+    let args = ["--awaiting-assumptions", "--bc-version", "29", "--apply-removals"];
+    let (code, out, err) = cli_with(fx.root(), &args, Some(&extra), None, Some(&file));
+    assert_ne!(code, 0, "{out}{err}");
+    assert!(
+        err.contains("--apply-removals needs every configured BC version"),
+        "{out}{err}"
+    );
+    let entry = fx
+        .root()
+        .join("crates/al-builtins/src/assumptions/code-coverage-snapshot-while-logging.rs");
+    assert!(entry.is_file(), "the entry file was deleted");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "# nothing yet\n");
+}
+
+/// Review of PR 10785 round 2, MED 1: the two list writes share one pin. A removal list that cannot be written leaves
+/// the serving list at its old pin, so the retry with the corpus unchanged still adds the same lines.
+#[test]
+fn a_failed_removal_list_write_keeps_the_pin_for_the_retry() {
+    let fx = Fixture::new();
+    let extra = format!("code-coverage-snapshot-while-logging;5806;2026-10-20;{FX_PRESENT}");
+    let dir = tempfile::tempdir().unwrap();
+    let older = dir.path().join("awaiting-pending.txt");
+    let old = "corpus 0000000000000000000000000000000000000000\n";
+    std::fs::write(&older, old).unwrap();
+    // A read-only file makes the second write fail.
+    let file = dir.path().join("awaiting-pending-removal.txt");
+    std::fs::write(&file, "# nothing yet\n").unwrap();
+    let mut perm = std::fs::metadata(&file).unwrap().permissions();
+    perm.set_readonly(true);
+    std::fs::set_permissions(&file, perm.clone()).unwrap();
+    let args = ["--awaiting-assumptions", "--update-awaiting-pending"];
+    let (code, out, err) = cli_with(fx.root(), &args, Some(&extra), Some(&older), Some(&file));
+    assert_ne!(code, 0, "{out}{err}");
+    assert_eq!(
+        std::fs::read_to_string(&older).unwrap(),
+        old,
+        "the pin moved: {out}{err}"
+    );
+    #[allow(clippy::permissions_set_readonly_false)]
+    perm.set_readonly(false);
+    std::fs::set_permissions(&file, perm).unwrap();
+    let (code, out, err) = cli_with(fx.root(), &args, Some(&extra), Some(&older), Some(&file));
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(
+        std::fs::read_to_string(&file)
+            .unwrap()
+            .contains("code-coverage-snapshot-while-logging (root) ")
+    );
+    assert!(
+        std::fs::read_to_string(&older)
+            .unwrap()
+            .starts_with(&format!("corpus {}", pin(fx.root())))
+    );
+}
+
 /// The corpus pin of `oracle/oracle.toml` of the root.
 fn pin(root: &Path) -> String {
     let toml = std::fs::read_to_string(root.join("oracle/oracle.toml")).unwrap();

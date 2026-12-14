@@ -10,8 +10,9 @@ the working tree; HEAD is main before the bump. Prints:
   pending removal: N entries (+D at this bump, H on main; the last bump +P)
   ASK THE OWNER before landing: ...        only when the count grew at this bump and at the bump before it
 
-A bump is a commit that moves the `corpus` pin. The last bump is the newest one in the history of HEAD; its growth is
-the count of the list at that commit minus the count at its parent. Exit 3 when it prints the ask line, else 0.
+A bump is a commit that moves the `corpus` pin. The last bump is the newest one in the first-parent history of HEAD
+(a train merge counts as the merge, not as its branch's commits); its growth is the count of the list at that commit
+minus the count at its first parent. Exit 3 when it prints the ask line, 0 when not; any other exit is an error.
 """
 import os
 import subprocess
@@ -49,11 +50,12 @@ def parent(repo, commit):
 
 
 def last_bump(repo):
-    """The newest commit of the history of HEAD that moved the `corpus` pin, or None."""
+    """The newest commit on the first-parent history of HEAD (main) that moved the `corpus` pin, or None. A train merge
+    is that commit, not the commits of the bump branch it brought in: what landed is the merge against main before it."""
     if git(repo, "rev-parse", "--is-shallow-repository").strip() == "true":
         sys.exit("pending_removal: the checkout is shallow, so the last bump cannot be read; fetch the full history "
                  "(git fetch --unshallow)")
-    return git(repo, "log", "-1", "--format=%H", "HEAD", "--", "corpus").strip() or None
+    return git(repo, "log", "-1", "--first-parent", "--format=%H", "HEAD", "--", "corpus").strip() or None
 
 
 def summary(repo=ROOT):

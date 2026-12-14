@@ -34,6 +34,10 @@ class T(unittest.TestCase):
         with open(os.path.join(self.d, p.LIST), "w") as f:
             f.write(HEADER + "".join(f"{i} area pin -\n" for i in ids) + "a other pin 4\n" * bool(ids))
 
+    def write_ids(self, ids):
+        with open(os.path.join(self.d, p.LIST), "w") as f:
+            f.write(HEADER + "".join(f"{i} area pin -\n" for i in ids))
+
     def test_count_is_distinct_ids(self):
         self.assertEqual(p.count("# c\na x pin -\na y pin 3\nb x pin -\n\n"), 2)
         self.assertEqual(p.count(""), 0)
@@ -106,6 +110,35 @@ class T(unittest.TestCase):
         self.commit(["a"], "pin2")  # parent has no list file: empty, not an error
         self.write(["a", "b"])
         self.assertTrue(p.summary(d)[1])
+
+    def merge_bump(self, base_ids, branch_ids, main_ids):
+        """History: a base commit (list `base_ids`, pin1); a bump branch (pin2, list `branch_ids`); a commit on main
+        (list `main_ids`, same pin); a train merge of the branch that keeps the branch's list."""
+        self.repo()
+        self.commit(base_ids, "pin1")
+        git(self.d, "checkout", "-q", "-b", "bump")
+        self.commit(branch_ids, "pin2")
+        git(self.d, "checkout", "-q", "-")
+        self.write_ids(main_ids)
+        git(self.d, "add", "-A")
+        git(self.d, "commit", "-q", "-m", "main removal")
+        git(self.d, "merge", "-q", "--no-ff", "-X", "theirs", "-m", "train", "bump")
+
+    def test_the_landed_change_is_the_first_parent_not_the_bump_branch(self):
+        # The branch swaps A for B (+0); main removed A meanwhile; the merged list is [B]: on main it grew 0 -> 1.
+        self.merge_bump(["a"], ["b"], [])
+        self.write_ids(["b", "c"])
+        lines, ask = p.summary(self.d)
+        self.assertTrue(ask, lines)
+        self.assertIn("the last bump +1", lines[0])
+
+    def test_a_flat_landed_bump_breaks_the_streak(self):
+        # The branch adds B (+1); main added B without a pin move; the merge lands flat on main.
+        self.merge_bump(["a"], ["a", "b"], ["a", "b"])
+        self.write_ids(["a", "b", "c"])
+        lines, ask = p.summary(self.d)
+        self.assertFalse(ask, lines)
+        self.assertIn("the last bump +0", lines[0])
 
 
 if __name__ == "__main__":

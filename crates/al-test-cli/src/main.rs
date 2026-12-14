@@ -309,6 +309,10 @@ fn awaiting_assumptions(
     if args.update_awaiting_pending && !complete {
         return Err("--update-awaiting-pending needs every configured BC version: leave out --bc-version".into());
     }
+    // A version a run leaves out may be the one real BC skipped a case on; only all of them decide a removal.
+    if args.apply_removals && !complete {
+        return Err("--apply-removals needs every configured BC version: leave out --bc-version".into());
+    }
     let corpus_root = root.join(&cfg.corpus_repo);
     let pin = awaiting::Pin::at_checkout(&corpus_root)?;
     let mut list: Vec<(awaiting::Entry, Presence)> = Vec::new();
@@ -429,14 +433,8 @@ fn awaiting_assumptions(
         }
         failed |= v.blocks();
     }
-    failed |= pending_ratchet(
-        args,
-        complete,
-        &pending_path,
-        &pending_file,
-        &cfg.corpus_commit,
-        &pending,
-    )?;
+    // The serving list carries the pin both lists share: it is written last, so a failed write of the removal list
+    // leaves the pin where a retry finds it (review of PR 10785 round 2, MED 1).
     failed |= removal_list(
         args,
         complete,
@@ -445,6 +443,14 @@ fn awaiting_assumptions(
         &pending_file.pin,
         &cfg.corpus_commit,
         &removals,
+    )?;
+    failed |= pending_ratchet(
+        args,
+        complete,
+        &pending_path,
+        &pending_file,
+        &cfg.corpus_commit,
+        &pending,
     )?;
     Ok(ExitCode::from(u8::from(failed)))
 }

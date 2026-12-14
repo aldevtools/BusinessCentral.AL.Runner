@@ -69,7 +69,7 @@ The owner decided on 2026-11-30 (`owner-review.md`, 09:10 entry):
    merged. A bump pull request that is closed unmerged leaves its issue bodies at its pin until the next bump rewrites
    them.
 
-3. **All awaited tests pass (REMOVE).** The bump tool removes the entry by itself (`--apply-removals`,
+3. **All awaited tests pass (REMOVE).** The bump tool removes the entry by itself (`--apply-removals` (it needs every configured BC version, as `--update-awaiting-pending`; the two list writes put the removal list first, so a failed write leaves the shared pin for the retry),
    `awaiting_remove.rs` `plan`) only when every one of these holds:
    - the entry sets `awaited_cover_gates: true`: the reviewed statement that its awaited cases measure every shape
      the code paths that mark it run. A gate may admit shapes the pin does not measure (recurring finding 24); only
@@ -117,8 +117,10 @@ How it is built, by the same pattern as the serving-pending list:
   workflow commits that change to the bump branch. `--close-served` closes such an issue by the rule of decision 2: only
   when every assumption id of its body is gone from the registry of main.
 - `tools/pending_removal.py` counts the entries (distinct ids) in the working tree against HEAD and reads the growth of
-  the last bump from git: the newest commit of the history of HEAD that moved the `corpus` pin, its count minus its
-  parent's. `tools/corpus_bump.sh` and the bot's pull request body print "pending removal: N entries (+D at this bump,
+  the last bump from git: the newest commit of the first-parent history of HEAD that moved the `corpus` pin (a train merge is that
+  commit, not the commits of the branch it brought in), its count minus its first parent's. A count that cannot be
+  read (a shallow checkout, a failed git read) makes `tools/pending_removal_step.sh` exit 1 and the hand bump an
+  unfinished one. `tools/corpus_bump.sh` and the bot's pull request body print "pending removal: N entries (+D at this bump,
   H on main; the last bump +P)". When D and P are both above 0 they print "ASK THE OWNER before landing" (a to-do of the
   hand bump, a "Left for a person" item of the bot). A bump that leaves the list alone is invisible in the history, so
   it does not break a run of growth.
