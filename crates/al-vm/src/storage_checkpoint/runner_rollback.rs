@@ -448,7 +448,9 @@ fn draws_kept(f: &Facts, on_run_writes: &[&str], on_run: &Stretch, test: &Stretc
 /// taken and continue from it, with the rows of the test before rolled back. Range: alone (R1, R5, R6; R4 in the second test;
 /// R10 in two tests in a row), beside another Range (R7) or a Next (R8, R9), with one Commit() after it (R2, R12) or before
 /// it (R3, R11). Through a TryFunction: T1, T2 with no Commit(), T3, T5 before one, T4, T6 after one, T7 between two. Commit()
-/// before a Next: K3, P5 (one), P1 (two), P7 (five), P2 to P4 and P6 (before, between and after one or two Nexts).
+/// before a Next: K3, P5 (one), P1 (two), P7 (five), P2 to P4 and P6 (before, between and after one or two Nexts). Under the
+/// TestRunnerHub alone (corpus PR 2242, BC 28.5 and 29.0): a Commit() between two Ranges (Q1) and on both sides of a plain one
+/// (Q2), six before a Range (Q3) or a Next (Q4), and the third test (Q5 Range, Q6 Commit() then Next, Q7 Range then Commit()).
 fn statements_only(test: &Stretch) -> bool {
     test.all_commits == test.commits && test.subscriber_commits == 0
 }
