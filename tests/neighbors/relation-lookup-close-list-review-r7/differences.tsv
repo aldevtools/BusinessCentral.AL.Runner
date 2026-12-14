@@ -225,4 +225,4 @@ NB7 T242::P_Edit2_GoToC2ThenMiss_Close	REFUSED a TableRelation lookup from a Lis
 NB7 T243::P_Edit2_GoToC2ThenMiss_Cancel	REFUSED a TableRelation lookup from a List, closed after a call the cells do not make
 NB7 T244::P_Edit2_GoToThree_Ok	REFUSED a TableRelation lookup from a List, closed after a call the cells do not make
 NB7 T245::P_Edit2_GoToThree_Close	REFUSED a TableRelation lookup from a List, closed after a call the cells do not make
-NB7 T246::P_Edit2_GoToC2_ModifyC2_GoToC2_Cancel	REFUSED a TableRelation lookup from a List, closed after a call the cells do not make
+NB7 T246::P_Edit2_GoToC2_ModifyC2_GoToC2_Cancel	REFUSED a TableRelation lookup from a List closed after the handler changed a related row
