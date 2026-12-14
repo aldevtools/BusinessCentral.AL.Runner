@@ -19,6 +19,22 @@ table 78401 "NB DA Set"
     keys { key(PK; Id) { Clustered = true; } }
 }
 
+table 78403 "NB DA Trig"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Pic; Media) { }
+        field(3; Pics; MediaSet) { }
+    }
+    keys { key(PK; Id) { Clustered = true; } }
+
+    trigger OnDelete()
+    begin
+        Id := Id;
+    end;
+}
+
 codeunit 78402 "NB DA Tests"
 {
     Subtype = Test;
@@ -169,6 +185,29 @@ codeunit 78402 "NB DA Tests"
     begin
         SeedSets(Ids, true, 40, Row);
         Row.DeleteAll();
+        Expect('tenant rows of the pics', 0, TenantRows(Ids));
+    end;
+
+    [Test]
+    procedure TriggerTable_WithSetValue_DeleteAllRunTrigger()
+    var
+        Row: Record "NB DA Trig";
+        TempBlob: Codeunit "Temp Blob";
+        Ins: InStream;
+        Ids: List of [Guid];
+        i: Integer;
+    begin
+        for i := 50 to 51 do begin
+            Row.Init();
+            Row.Id := i;
+            PngIn(TempBlob, Ins);
+            Row.Pic.ImportStream(Ins, 'pic');
+            PngIn(TempBlob, Ins);
+            Row.Pics.ImportStream(Ins, 'set');
+            Row.Insert();
+            Ids.Add(Row.Pic.MediaId());
+        end;
+        Row.DeleteAll(true);
         Expect('tenant rows of the pics', 0, TenantRows(Ids));
     end;
 }
