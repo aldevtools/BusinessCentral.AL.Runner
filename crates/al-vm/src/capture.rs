@@ -5,7 +5,7 @@
 //! `exec_block_captured`, which tells this module when a statement started and when it ended.
 //!
 //! * **Values** (`CaptureConfig::values`). After each statement of a routine that ends without an error, every local of
-//!   the routine is rendered and compared with what was last seen of it. A local that changed gets a record with the
+//!   the routine is rendered and compared with what was last seen of it (`Seen`). A local that changed gets a record with the
 //!   value and the id of the statement (the position id of its `Stmt::Pos`, the id `coverage` uses). A local that the
 //!   statement writes by its shape (the target of `:=`, the receiver of a method called as a statement, a `var`
 //!   argument) gets one when its value did not change too: a record per execution, not per change. A parameter's value
@@ -130,12 +130,21 @@ pub struct Captured {
     pub messages: Vec<MessageRecord>,
 }
 
+/// What was last seen of a local. Two values can be shown alike (a member `Red` of two enums, the Text `Red`), so an
+/// Enum is also told by its type and ordinal: the comparison of two `Seen` says whether the local changed.
+#[derive(Clone, PartialEq)]
+struct Seen {
+    shown: Rendered,
+    /// The enum and the ordinal, for a `Value::Enum`.
+    enum_value: Option<(u32, i32)>,
+}
+
 struct CapFrame {
     /// The routine belongs to an app of the run, not to a dependency: only those are captured.
     tracked: bool,
     scope: String,
     /// What was last seen of each local.
-    last: Vec<Rendered>,
+    last: Vec<Seen>,
     /// The loop instances of this routine's execution that are open, outermost first.
     loops: Vec<u32>,
     /// `active.len()` when the frame started.
@@ -338,6 +347,17 @@ impl Session {
         }
     }
 
+    /// What is kept of the value `v` of a local, to tell whether the local changed.
+    fn seen(&self, v: &Value) -> Seen {
+        Seen {
+            shown: self.render(v),
+            enum_value: match v {
+                Value::Enum(id, ordinal) => Some((*id, *ordinal)),
+                _ => None,
+            },
+        }
+    }
+
     /// Field `pos` of the record `v` as a statement that assigned it left it. `None` when the record cannot tell: it is in
     /// use, or it does not hold the field (a partial record, whose read would load it).
     fn assigned(&self, v: &Value, pos: usize) -> Option<AssignedField> {
@@ -374,8 +394,8 @@ impl Session {
             .get(object)
             .and_then(|o| self.engine.program.apps.get(o.app as usize))
             .is_some_and(|a| !a.dependency);
-        let last: Vec<Rendered> = if tracked && self.capture.as_ref().is_some_and(|c| c.cfg.values) {
-            locals.iter().map(|v| self.render(v)).collect()
+        let last: Vec<Seen> = if tracked && self.capture.as_ref().is_some_and(|c| c.cfg.values) {
+            locals.iter().map(|v| self.seen(v)).collect()
         } else {
             Vec::new()
         };
@@ -470,12 +490,12 @@ impl Session {
         }
         let engine = self.engine.clone();
         let r = &engine.program.objects[f.object].routines[f.routine];
-        let seen: Vec<(usize, Rendered)> = f
+        let seen: Vec<(usize, Seen)> = f
             .locals
             .iter()
             .enumerate()
             .filter(|(i, _)| r.locals.get(*i).is_some_and(|slot| !synthetic(&slot.name)))
-            .map(|(i, v)| (i, self.render(v)))
+            .map(|(i, v)| (i, self.seen(v)))
             .collect();
         let mut assigned = site
             .field
@@ -496,7 +516,7 @@ impl Session {
                 records.push(ValueRecord {
                     scope: fr.scope.clone(),
                     variable: r.locals[i].name.clone(),
-                    value: now,
+                    value: now.shown,
                     field: assigned.take_if(|(l, _)| *l == i).map(|(_, field)| field),
                     statement: site.pos,
                     loop_id,
@@ -574,7 +594,7 @@ impl Session {
             return;
         };
         let Some(v) = f.locals.get(i) else { return };
-        let now = self.render(v);
+        let now = self.seen(v);
         let Some(c) = self.capture.as_mut() else { return };
         let (loop_id, iteration) = c.innermost();
         let Some(statement) = c.stmt.last().copied() else {
@@ -591,7 +611,7 @@ impl Session {
         c.out.values.push(ValueRecord {
             scope: fr.scope.clone(),
             variable: slot.name.clone(),
-            value: now,
+            value: now.shown,
             field: None,
             statement,
             loop_id,

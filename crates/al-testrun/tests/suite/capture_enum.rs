@@ -23,7 +23,7 @@ enumextension 50101 "EC Shade Ext" extends "EC Shade"
     value(50; Added) { Caption = 'From the extension'; }
     value(51; Bare) { }
 }
-enum 50102 "EC Bare" { value(0; " ") { } value(1; "") { } value(2; Full) { } value(3; "") { Caption = 'Captioned'; } }
+enum 50102 "EC Bare" { value(0; " ") { } value(1; "") { } value(2; Full) { } value(3; "") { Caption = 'Captioned'; } value(10; "") { Caption = 'Ten'; } }
 table 50100 "EC Row"
 {
     fields
@@ -153,7 +153,8 @@ fn format_of_the_captured_enum_gives_the_caption() {
     );
 }
 
-/// A translated caption in force (`Format` gives it, which shows that the file is read) does not reach the capture.
+/// A translated caption in force (`Format` gives it, which shows that the file is read) does not reach the capture, and another
+/// language, which changes the caption but not the value, is no change of the local.
 #[test]
 fn a_translated_caption_does_not_change_the_captured_name() {
     let unit = [("Enum", "EC Shade"), ("EnumValue", "Red"), ("Property", "Caption")]
@@ -174,7 +175,7 @@ fn a_translated_caption_does_not_change_the_captured_name() {
     };
     let code = format!(
         "{OBJECTS}\ncodeunit 50100 X {{ trigger OnRun() var S: Enum \"EC Shade\"; R: Record \"EC Row\"; T: Text; begin
-         GlobalLanguage(2067); S := S::Red; R.Shade := R.Shade::Red; T := Format(S); end; }}"
+         GlobalLanguage(2067); S := S::Red; R.Shade := R.Shade::Red; T := Format(S); GlobalLanguage(1033); end; }}"
     );
     let rt = CorpusRuntime::try_run_suites_with(
         vec![AppSource {
@@ -220,6 +221,130 @@ fn a_translated_caption_does_not_change_the_captured_name() {
             ("S", text("Red"), None),
             ("R", text("1"), Some(text("Red"))),
             ("T", text("Karmozijn"), None),
+        ]
+    );
+}
+
+/// A second enum with names of `EC Shade`: `Red` with another Caption and ordinal, `Blue` with neither.
+const PAINT: &str = r#"
+enum 50103 "EC Paint" { value(2; Blue) { } value(7; Red) { Caption = 'Scarlet'; } }
+"#;
+
+/// The records of OnRun's locals for `Ok := Replace(V)`, where the call gives the Variant `V` the value `to` in place of
+/// `from`. The statement writes only `Ok` by its shape, so `V` has a record when its value is another one.
+fn replaced(from: &str, to: &str) -> Vec<(String, Rendered)> {
+    let r = run(
+        &format!(
+            "{OBJECTS}{PAINT}
+            codeunit 50100 X
+            {{
+                trigger OnRun() var V: Variant; Ok: Boolean; O: Option None,Red; begin O := O::Red; V := {from}; Ok := Replace(V); end;
+                local procedure Replace(var Target: Variant): Boolean var P: Option None,Red; begin P := P::Red; Target := {to}; exit(true); end;
+            }}",
+            to = to.replace("O::", "P::"),
+        ),
+        VALUES,
+    );
+    assert!(matches!(r.outcome, al_testrun::Outcome::Pass), "{:?}", r.outcome);
+    let values = r.captured.unwrap().captured.values;
+    // Without the records of `O` and of Replace.
+    values
+        .into_iter()
+        .filter(|v| v.scope == "OnRun" && v.variable != "O")
+        .map(|v| (v.variable, v.value))
+        .collect()
+}
+
+/// A local is compared by its value, not by what is shown of it: an Enum that becomes a value with the same shown text,
+/// and the other way round, is a change (ADR-030 decision 3).
+#[test]
+fn another_value_with_the_shown_name_of_an_enum_is_a_change() {
+    let cases = [
+        // Another enum, with another Caption and with no Caption at all.
+        ("\"EC Shade\"::Red", "\"EC Paint\"::Red", "Red"),
+        ("\"EC Shade\"::Blue", "\"EC Paint\"::Blue", "Blue"),
+        ("\"EC Shade\"::Red", "'Red'", "Red"),
+        // The number shown for want of a name, and the Text of it.
+        ("Enum::\"EC Bare\".FromInteger(10)", "'10'", "10"),
+        ("Enum::\"EC Bare\".FromInteger(99)", "'99'", "99"),
+        (
+            "Enum::\"EC Bare\".FromInteger(99)",
+            "Enum::\"EC Shade\".FromInteger(99)",
+            "99",
+        ),
+    ];
+    let mut dropped = Vec::new();
+    for (a, b, shown) in cases {
+        for (from, to) in [(a, b), (b, a)] {
+            let want = vec![
+                ("V".to_string(), text(shown)),
+                ("V".to_string(), text(shown)),
+                ("Ok".to_string(), Rendered::Bool(true)),
+            ];
+            let got = replaced(from, to);
+            if got != want {
+                dropped.push(format!("{from} to {to}: {got:?}"));
+            }
+        }
+    }
+    assert!(dropped.is_empty(), "{}", dropped.join("\n"));
+}
+
+/// An Integer, and an Option (a Variant holds its number), are shown as a number and never as the text of an Enum.
+#[test]
+fn an_enum_and_a_number_are_a_change() {
+    for (from, shown, to, number) in [
+        ("Enum::\"EC Bare\".FromInteger(3)", "3", "3", 3),
+        ("\"EC Shade\"::Red", "Red", "O::Red", 1),
+    ] {
+        assert_eq!(
+            replaced(from, to),
+            vec![
+                ("V".to_string(), text(shown)),
+                ("V".to_string(), Rendered::Int(number)),
+                ("Ok".to_string(), Rendered::Bool(true)),
+            ],
+            "{from} to {to}"
+        );
+    }
+}
+
+#[test]
+fn the_same_enum_value_again_is_no_change() {
+    assert_eq!(
+        replaced("\"EC Shade\"::Red", "\"EC Shade\"::Red"),
+        vec![("V".to_string(), text("Red")), ("Ok".to_string(), Rendered::Bool(true))]
+    );
+}
+
+/// What a routine starts with and what a loop gives its variable are values seen too: no second record for the next statement.
+#[test]
+fn a_parameter_and_a_loop_variable_that_hold_an_enum_are_recorded_once() {
+    let r = run(
+        &format!(
+            "{OBJECTS}
+            codeunit 50100 X
+            {{
+                trigger OnRun() begin P(\"EC Shade\"::Red); end;
+                local procedure P(S: Enum \"EC Shade\") var L: List of [Enum \"EC Shade\"]; E: Enum \"EC Shade\"; N: Integer;
+                begin
+                    L.Add(S);
+                    foreach E in L do
+                        N := 1;
+                end;
+            }}"
+        ),
+        VALUES,
+    );
+    assert!(matches!(r.outcome, al_testrun::Outcome::Pass), "{:?}", r.outcome);
+    let values = r.captured.unwrap().captured.values;
+    let got: Vec<_> = values.iter().map(|v| (v.variable.as_str(), v.value.clone())).collect();
+    assert_eq!(
+        got,
+        vec![
+            ("L", Rendered::Unrendered("a List is not rendered yet".into())),
+            ("E", text("Red")),
+            ("N", Rendered::Int(1)),
         ]
     );
 }
