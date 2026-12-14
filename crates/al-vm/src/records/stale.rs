@@ -513,7 +513,8 @@ impl Session {
 
     pub(super) fn bump_row_version(&mut self, t: &TableDef, rec: &Rec) -> Option<(usize, Value)> {
         let i = t.fields.iter().position(|f| f.id == 2_000_000_005)?;
-        if self.temp_never_stamps(t, rec) {
+        // A temporary record of a table with an SQLTimestamp field takes no version (pinned, `temp_never_stamps`).
+        if rec.borrow().temporary && !self.engine.table_facts[t.object as usize].sql_timestamp.is_empty() {
             return None;
         }
         self.next_row_version += 1;
@@ -521,6 +522,11 @@ impl Session {
         if !rec.borrow().temporary {
             self.tx.open.row_versions.handed_out += 1;
             self.tx.open.row_versions.last = self.next_row_version;
+        }
+        // The version a write of a temporary record of another table takes is counted as on main (not measured) but the buffer
+        // keeps its own (assumption `temp-row-system-version-keeps-buffer`).
+        if self.temp_never_stamps(t, rec) {
+            return None;
         }
         let old = std::mem::replace(
             &mut rec.borrow_mut().fields[i],
