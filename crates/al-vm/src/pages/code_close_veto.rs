@@ -27,6 +27,9 @@ use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum TriggerKind {
     AfterGetCurrRecord,
+    /// OnAfterGetRecord: a part's `CurrPage.Update` asked from its host's at the open read is pinned
+    /// (`part_refill_at_open.rs`).
+    AfterGetRecord,
     Action,
     /// OnOpenPage: a report's `UseRequestPage()` read there is pinned (`reports/running.rs`, `use_request_page_getter`).
     OpenPage,
@@ -61,6 +64,7 @@ impl Session {
     ) -> Result<T, Signal> {
         let kind = match name {
             "onaftergetcurrrecord" => TriggerKind::AfterGetCurrRecord,
+            "onaftergetrecord" => TriggerKind::AfterGetRecord,
             "onaction" => TriggerKind::Action,
             "onopenpage" => TriggerKind::OpenPage,
             _ => TriggerKind::Other,
@@ -172,7 +176,7 @@ impl Session {
             && match veto.kind {
                 TriggerKind::Action => method.method() == PageMethod::Invoke,
                 TriggerKind::AfterGetCurrRecord => method.method() == PageMethod::OpenView && !page.borrow().modal,
-                TriggerKind::OpenPage | TriggerKind::Other => false,
+                TriggerKind::AfterGetRecord | TriggerKind::OpenPage | TriggerKind::Other => false,
             };
         if !pinned {
             return unsupported(format!(
@@ -225,8 +229,10 @@ impl Session {
             Some(t) if t.page == Rc::as_ptr(st) => t.kind,
             _ => TriggerKind::Other,
         };
-        if matches!(kind, TriggerKind::Other | TriggerKind::OpenPage)
-            || (kind == TriggerKind::AfterGetCurrRecord && st.borrow().modal)
+        if matches!(
+            kind,
+            TriggerKind::Other | TriggerKind::OpenPage | TriggerKind::AfterGetRecord
+        ) || (kind == TriggerKind::AfterGetCurrRecord && st.borrow().modal)
         {
             return unsupported(
                 "a CurrPage.Close() that OnQueryClosePage refused, from a trigger other than an action or OnAfterGetCurrRecord at OpenView (not pinned)",

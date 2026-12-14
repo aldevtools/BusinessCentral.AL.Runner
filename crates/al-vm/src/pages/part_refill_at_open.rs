@@ -1,0 +1,212 @@
+//! A ListPart's `CurrPage.Update` that its host's OnAfterGetRecord asked for while the host read its row at the open of
+//! `TestPage.OpenEdit` or `OpenView`: after the part's open read, the part reads its rows a second time. A part with
+//! OnFindRecord reads as after a host control's OnValidate asked the same (`part_refill_from_host.rs` `refill_part`); a part
+//! without reads again as it opened. Al-runner issue 10489: the runner read the part once.
+//!
+//! Measured by corpus PR 2007 (pages/parts/PartRefillFromHostVariable.al, codeunit 69434 "PAG RH Refill Tests", the same
+//! on each supported major): `OpenEdit_Open_PartReadsTwice` logs the host's call (`U(G/0):0`), the part's open read
+//! (`F(=><)=Y:30;R30;N(1)=1:31;...;R49;R30;N(-1)=-1:29;...;R10;`), then the row it stands on, `OnFindRecord('=>')` and the
+//! same window again (`R30;F(=>)=Y:30;R30;...;R49;R30;...;R10;`). The controls read once, as main does:
+//! `Page.RunModal(Id, Rec)` of the same host (`RunModal_LengthTenOnDayThirty_PartShowsNextStart` `open`), OpenEdit of a host
+//! that also declares OnAfterGetCurrRecord (`OpenEdit_CurrHost_Open_PartReadsOnce` `U(G/0):0;HC;F(=><)=Y:30;...;R10;`) and a
+//! host without OnAfterGetRecord (`RunModal_PlainHost_LengthTenOnDayThirty`).
+//!
+//! The shapes next to it, measured by probe PR 2050 (pages/parts/PartOpenReadsTwiceShapes.al, codeunit 69909 "PAG OR Open
+//! Read Tests", the same on each supported major): the same second read on OpenView, on a Card host, with `Update(true)`
+//! or two `Update(false)`, with the rows kept and with two host rows (`OpenEdit_Open_PartReadsTwice`,
+//! `OpenView_Open_PartReadsTwice`, `OpenEdit_CardHost_PartReadsTwice`, `OpenView_CardHost_PartReadsTwice`,
+//! `OpenEdit_UpdateTrue_PartReadsTwice`, `OpenEdit_TwoUpdates_PartReadsTwice`, `OpenEdit_RowsKept_PartReadsTwice`,
+//! `OpenEdit_TwoHostRows_HostNextRefillsThePart`); none when the procedure asks no Update (`OpenEdit_NoUpdate_PartReadsOnce`)
+//! or when the host's OnOpenPage asks it (`OpenEdit_AskFromOnOpenPage_PartReadsOnce`). After the second read the part stands
+//! as after a host control's refill: Next and Previous read nothing, Close reads the row it stands on (`R30;`, `R31;` after
+//! Next, `R29;` after Previous), and the host's Next refills it (`hostnext` `U(G);R30;F(=>)=Y:30;...`). A plain ListPart
+//! (rows from its OnOpenPage, no OnFindRecord) on a ListPlus host reads again as it opened, from its first row
+//! (`OpenEdit_PlainPart_ReadsAgainFromFirstRow`, `OpenView_PlainPart_ReadsAgainFromFirstRow` `U(G);P1;...;P20;P1;P1;...`).
+//!
+//! Served for the cells only, under assumption `openedit-part-second-read` until the probes are pinned
+//! (`part_open_pins.rs` `open_cell`: the host, its part, their tables and the procedures they call line for line, the route,
+//! the asks and the host's rows of a measured cell): the part's `Update` asked from the host's first OnAfterGetRecord of the
+//! open read, nothing else asking a part's Update before the open ends and none waiting before the read. A find part reads a
+//! second time as after a host control's refill, with or without an empty OnOpenPage of its own (probe PR 2071
+//! `OpenEdit_ListPlus_PartEmptyOnOpenPage`); the plain part reads again as it opened. When the host asks its own
+//! `Update(false)` too, BC reads the part's row again with `OnFindRecord('=')`, runs the host's OnAfterGetRecord again and then
+//! reads the part a second time without reading its row first (probe PR 2071 `OpenEdit_HostOwnUpdateAfterPart`,
+//! `OpenEdit_HostOwnUpdateBeforePart`). After the second read, the host's close reads the row the part stands on and, on the
+//! cell probe PR 2118 measured the moves of, the host's read of a move refills the part, only after the calls the cells made
+//! (`after_open_calls_measured`); a close after any other call is refused. Every other shape keeps main's path (one read). A find part whose OnOpenPage ends with FindFirst
+//! or Get is no cell: BC's first read asks `=>` there, main's `=><`.
+//!
+//! Entry points: `note_part_update_in_host_open_read` (by `pageops.rs` `ask_update_refresh`), `refill_part_asked_at_open`
+//! (by `fn_controls.rs` `refresh_parts_then_fn_tail`).
+
+use super::code_close_veto::TriggerKind;
+use super::part_open_pins::OpenRead;
+use super::part_refill_from_host::RefillFrom;
+use super::pinned_shape::TestCall;
+use super::state::AfterOpenCall;
+use super::*;
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::page_op::PageMethod;
+
+impl Session {
+    /// Part `st` asked for `CurrPage.Update(save)`. When its host is a top-level page and the innermost page trigger running
+    /// is that host's OnAfterGetRecord, the host notes the ask: as an ask of its open read when it reads its first row at the
+    /// open, else as an ask of the read of a row a move landed on. Any other ask of one of its parts after an ask of the open
+    /// read, before the open ends, is noted as other code (`state/open_read_asks.rs`).
+    pub(super) fn note_part_update_in_host_open_read(&self, st: &St, save: bool) {
+        let Some((host, idx)) = st
+            .borrow()
+            .host
+            .as_ref()
+            .and_then(|(h, i)| h.upgrade().map(|h| (h, *i)))
+        else {
+            // The page has no host: its own `Update` (probe PR 2071 `OpenEdit_HostOwnUpdateAfterPart`: a cell of its own,
+            // `part_open_pins.rs` `OpenRead::HostOwn`).
+            st.borrow_mut().open_read_asks.host_asked_its_own();
+            return;
+        };
+        let (in_host_read, open_read) = {
+            let h = host.borrow();
+            let in_host_read = h.host.is_none()
+                && self.pages.trigger_kinds.last().is_some_and(|t| {
+                    t.page == Rc::as_ptr(&host) && t.kind == TriggerKind::AfterGetRecord && t.open_id == h.open_id
+                });
+            (in_host_read, h.before_first_open_row)
+        };
+        let mut h = host.borrow_mut();
+        match (in_host_read, open_read) {
+            (true, true) => h.open_read_asks.host_read_asked(idx, save),
+            // The host's read of a row a move of the test landed on (`part_refill_from_host.rs`
+            // `refill_part_after_host_read` takes it).
+            (true, false) => h.open_read_asks.host_move_read_asked(idx, save),
+            _ => h.open_read_asks.other_asked(),
+        }
+    }
+
+    /// At the end of the open of `st`, before main's refresh of the parts its code asked (`refresh_parts_asked_by_host`):
+    /// the part whose `Update` the host's OnAfterGetRecord asked at the open read reads its rows again when the host, the
+    /// asks and the part are a measured cell (`part_open_pins.rs`); `waiting`: the parts whose refresh was asked before the
+    /// open read. Any other shape keeps main's path.
+    pub(super) fn refill_part_asked_at_open(&mut self, st: &St, waiting: &[(usize, St)]) -> Result<(), Signal> {
+        let Some((asks, host_own)) = st.borrow_mut().open_read_asks.take_from_host_read() else {
+            return Ok(());
+        };
+        let part_idx = asks[0].0;
+        let saves: Vec<bool> = asks.iter().map(|(_, save)| *save).collect();
+        // One part, the host's only one (a second part is not measured at the open).
+        let part = {
+            let h = st.borrow();
+            match (&h.parts[..], h.hidden_parts.is_empty()) {
+                ([(i, p)], true) if *i == part_idx && asks.iter().all(|(a, _)| *a == part_idx) => p.clone(),
+                _ => return Ok(()),
+            }
+        };
+        if !waiting.is_empty() || !part.borrow().refresh.asked() {
+            return Ok(());
+        }
+        let Some(read) = self.open_cell(st, &part, &saves, host_own)? else {
+            return Ok(());
+        };
+        assume(Assumption::OpenEditPartSecondRead);
+        match read {
+            // The refill leaves the part as after a host control's refill: the host's close reads the row it stands on and
+            // its Next refills it (probe PR 2050 `OpenEdit_Open_PartReadsTwice` `close` `R30;`, `OpenEdit_PartNext_ReadsNothing`
+            // `R31;`, `OpenEdit_TwoHostRows_HostNextRefillsThePart` `U(G);R30;F(=>)=Y:30;...`).
+            OpenRead::Second => self.refill_part(&part, RefillFrom::Open),
+            OpenRead::SecondHostMoves => self.refill_part(&part, RefillFrom::OpenHostMoves),
+            // A part without OnFindRecord reads again as it opened, from its first row
+            // (`OpenEdit_PlainPart_ReadsAgainFromFirstRow` `U(G);P1;...;P20;P1;P1;...;P20;P1;`, the close reads nothing).
+            OpenRead::Plain => {
+                part.borrow_mut().refresh.cancel();
+                self.sync_part(st, part_idx, &part)
+            }
+            OpenRead::HostOwn => self.refill_part_after_host_own_update(st, &part),
+        }
+    }
+
+    /// The host asked its own `Update(false)` in the OnAfterGetRecord that asked the part's (probe PR 2071
+    /// `OpenEdit_HostOwnUpdateAfterPart` and `OpenEdit_HostOwnUpdateBeforePart` `open`, after the open read:
+    /// `R30;F(=)=Y:30;R30;H;U(G);F(=>)=Y:30;R30;N(1)=1:31;...`): the part reads the row it stands on, asks
+    /// `OnFindRecord('=')` and reads the row found; the host's OnAfterGetRecord runs again (its once-flag asks no Update of its
+    /// own the second time); then the part reads a second time from `OnFindRecord('=>')` without reading its row first. The
+    /// close then reads the row it stands on (`close` `R30;`).
+    fn refill_part_after_host_own_update(&mut self, host: &St, part: &St) -> Result<(), Signal> {
+        self.page_trigger(part, "onaftergetrecord", vec![])?;
+        if !self.nav_find(part, "=")? {
+            return unsupported(
+                "the host's own CurrPage.Update at its open when its part's OnFindRecord('=') finds no row (not pinned)",
+            );
+        }
+        self.page_trigger(part, "onaftergetrecord", vec![])?;
+        self.page_trigger(host, "onaftergetrecord", vec![])?;
+        self.refill_part_from_find(part, RefillFrom::Open)
+    }
+
+    /// Whether the test's calls on `host` and its part since the host opened, but for value reads and a Close of the host
+    /// last, are calls the cells made after the second read at the open (review of runner PR 10509, round 2, H5: the refill's
+    /// state granted the close read and the host's Next after any call; round 3: measure the calls instead of refusing them;
+    /// third pass, round 2, HIGH 1: counted as they happen, for any number of calls, `state/calls_after_open.rs`).
+    /// `from`: the refill the part stands after (`RefillFrom`).
+    /// - Any First, Last, Next or Previous of the part that moved it, on every cell: the part's own code runs them as main
+    ///   does, and they read as the cells did (probe PR 2050 `OpenEdit_PartNext_ReadsNothing`,
+    ///   `OpenEdit_PartPrevious_ReadsNothing`, `OpenEdit_PartFirst_ReadsBackToDayOne`, `OpenEdit_PartLast_ReadsOnToDaySixty`;
+    ///   probe PR 2118 `OpenEdit_PartNextTwice_ThenClose`, `OpenEdit_PartPreviousTwice_ThenClose`,
+    ///   `OpenEdit_PartNextThenPrevious_ThenClose`, `OpenEdit_PartFirstThenNext_ThenClose`; on each other cell probe PR 2126,
+    ///   the same on each supported major: `<cell>_PartNext_ThenClose` `Yes|31|` and `close` `R31;`, `_PartNextTwice_ThenClose`
+    ///   `Yes|32|` and `R32;`, `_PartPrevious_ThenClose` `Yes|29|` and `R29;`, `_PartFirst_ThenClose` and `_PartLast_ThenClose`
+    ///   whose own reads end on the row they land on and an empty `close`, for the cells `OpenView_ListPlus`, `OpenEdit_UpdateTrue`,
+    ///   `OpenEdit_TwoUpdates`, `OpenEdit_CardHost`, `OpenView_CardHost` (pages/parts/PartOpenReadsTwiceShapes.al),
+    ///   `OpenEdit_EmptyPart`, `OpenEdit_HostOwnUpdateAfterPart`, `OpenEdit_HostOwnUpdateBeforePart`
+    ///   (PartOpenReadsTwiceOpenPage.al) and `OpenEdit_Open` (PartRefillFromHostVariable.al); review of runner PR 10509, third
+    ///   pass, round 2, HIGH 3).
+    /// - On the cell whose host's moves were measured, the part's Next, Previous and First after a host Next or GoToRecord to
+    ///   the second row whose read asked no `Update`, with the part's rows emptied or kept: they read as before the host move,
+    ///   on each supported major, whether that read refilled the part or read nothing of it (probe PR 2158
+    ///   pages/parts/PartOpenReadsTwiceAfterCalls.al `OpenEdit_HostNext_AsksNoUpdate_ThenPartNext_ThenClose` `Lines.Next`
+    ///   `1|31|`, `close` `R31;`; `.._ThenPartPrevious_..` `1|29|`, `R29;`; `.._ThenPartFirst_..`
+    ///   `1|1|R30;R10;N(-1)=-1:9;R9;...;N(-1)=0:1;`, an empty `close`; `.._ThenPartNext19Times_..` `19|49|R48;R49;...`,
+    ///   `R49;`; `.._ThenPartPrevious21Times_..` `20|10|N(-1)=-1:9;...`, `R10;`; their `_KeepsRows_` twins and the same for
+    ///   `OpenEdit_HostGoToRecordSecondRow_AsksNoUpdate_`; review of runner PR 10509, third pass, round 4, HIGH 2). The
+    ///   part's Last there is main's refusal (`held_above.rs`), as on every cell.
+    /// - The part's GoToKey that landed, on the cell whose host's moves were measured (`OpenEdit_PartGoToKey_ThenClose`): no
+    ///   other cell measured it.
+    /// - On the cell whose host's moves were measured (`RefillFrom::OpenHostMoves`), anywhere: the host's First, Last, Next,
+    ///   Previous and GoToRecord that did not fail, landed or answered No (`OpenEdit_HostNextTwice_ThenClose`,
+    ///   `OpenEdit_HostNextThenGoToRecord_ThenClose`, `OpenEdit_HostGoToRecordThenNext_ThenClose`,
+    ///   `OpenEdit_HostNextThenPartNext_ThenClose`, `OpenEdit_PartNextThenHostNext_ThenClose`, `OpenEdit_HostFirst_ThenClose`,
+    ///   `OpenEdit_HostLast_ThenClose`, `OpenEdit_HostNextThenFirst_ThenClose`, `OpenEdit_HostNextThenLast_ThenClose`,
+    ///   `OpenEdit_HostNextThenPrevious_ThenClose`; No: `OpenEdit_HostPrevious_ThenClose`, `OpenEdit_HostNextOnLastRow_ThenClose`,
+    ///   `OpenEdit_HostNextPastLastRow_ThenClose`, `OpenEdit_HostGoToRecordMissingRow_ThenClose`), and its GoToKey that landed
+    ///   (`OpenEdit_HostGoToKey_ThenClose`).
+    ///
+    /// The close then reads the row the part stands on when its OnAfterGetRecord ran for another row last
+    /// (`part_refill_from_host.rs` `read_refilled_parts_on_close`): every cell's `close`. Not measured, so refused: a
+    /// write, an action, a move that failed, a GoToKey that answered No, and a part move that answered No.
+    pub(super) fn after_open_calls_measured(host: &St, from: RefillFrom) -> bool {
+        let Some(moves) = host.borrow().calls_after_open.moves() else {
+            return false;
+        };
+        match from {
+            RefillFrom::OpenHostMoves | RefillFrom::HostMoveRunning => true,
+            RefillFrom::Open => moves.host == 0 && moves.part_keys == 0,
+            RefillFrom::Validate => false,
+        }
+    }
+
+    /// The test's `call`, on a part of the page when `part`, as `after_open_calls_measured` counts it
+    /// (`state/calls_after_open.rs`, kept by `pinned_shape.rs` as the calls happen): value reads read nothing (probe PR 2118:
+    /// each step reads the host's and the part's field, and the logs show no read for them).
+    pub(super) fn after_open_call(part: bool, call: TestCall) -> AfterOpenCall {
+        use PageMethod::{Close, First, GoToKey, GoToRecord, Last, Next, Previous};
+        match (part, call) {
+            (_, TestCall::Read) => AfterOpenCall::Read,
+            (_, TestCall::Other(m)) if Self::field_read(m) => AfterOpenCall::Read,
+            (true, TestCall::Page(First | Last | Next | Previous)) => AfterOpenCall::PartMove,
+            (true, TestCall::Page(GoToKey)) => AfterOpenCall::PartGoToKey,
+            (false, TestCall::Page(First | Last | Next | Previous | GoToRecord)) => AfterOpenCall::HostMove,
+            (false, TestCall::Page(GoToKey)) => AfterOpenCall::HostGoToKey,
+            (false, TestCall::Page(Close)) => AfterOpenCall::Close,
+            _ => AfterOpenCall::Other,
+        }
+    }
+}

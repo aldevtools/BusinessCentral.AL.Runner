@@ -59,9 +59,16 @@ def gh_raw(repo, path, sha):
     p = subprocess.run(
         ["gh", "api", "--include", "-H", "Accept: application/vnd.github.raw+json", f"repos/{repo}/contents/{path}?ref={sha}"],
         capture_output=True, text=True)
-    head, sep, body = p.stdout.partition("\r\n\r\n")
+    return parse_response(p.stdout)
+
+
+def parse_response(out):
+    """(status, body) of the text `gh api --include` prints; (0, "") when no status line and blank line were read.
+    The blank line is `\\r\\n\\r\\n` or `\\n\\n`, depending on the version of the cli."""
+    parts = re.split(r"\r?\n\r?\n", out, maxsplit=1)
+    head, body = parts[0], parts[1] if len(parts) == 2 else None
     m = re.match(r"HTTP/\S+ (\d+)", head)
-    return (int(m.group(1)), body) if m and sep else (0, "")
+    return (int(m.group(1)), body) if m and body is not None else (0, "")
 
 
 def main(argv):

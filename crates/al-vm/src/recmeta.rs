@@ -15,7 +15,9 @@ use crate::blob_transfer::BlobMove;
 use crate::permission_bulk_no_match::RecordCaller;
 use crate::recordid_key_values::{KeyReader, KeyText, split_key_text};
 use crate::records::same_dep_cell::{BulkRow, BulkServe};
-use crate::records::transfer_removed::{AppRel, Layout, TransferApps, enum_facts, removed_pair_measured};
+use crate::records::transfer_removed::{
+    AppRel, Layout, MoveState, Rows, TransferApps, enum_facts, removed_pair_measured,
+};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal, unsupported};
@@ -1727,9 +1729,9 @@ impl Session {
     /// RecordRef: corpus:"LT PnD Removed Field Ref"/Counts_AndExistence). For the cells `removed_pair_measured` names, the
     /// field keeps its value on the assumption transferfields-removed-field (corpus PR 1486), transferfields-removed-source
     /// (corpus PR 1743), transferfields-removed-source-other-app (corpus PR 1796) or transferfields-removed-source-types
-    /// (corpus PR 2026). Any other shape with a removed field keeps main's answer where that answer cannot depend on the
-    /// removed field (a skip, or a copy into a removed target field, which no reader sees) and is refused where main would
-    /// copy a removed source field or raise an error.
+    /// (corpus PR 2026) or transferfields-removed-text-code (corpus PR 2067). Any other shape with a removed field keeps
+    /// main's answer where that answer cannot depend on the removed field (a skip, or a copy into a removed target field,
+    /// which no reader sees) and is refused where main would copy a removed source field or raise an error.
     fn transfer_field(
         &mut self,
         cx: &TransferCall<'_>,
@@ -1779,7 +1781,13 @@ impl Session {
         };
         let args = (cx.skip_mismatch, cx.init_pk);
         let types = (&from.fields[sp].ty, &t.fields[dp].ty);
-        if let Some(entry) = removed_pair_measured(removed, types, args, apps, |e, app| enum_facts(objects, e, app)) {
+        let state = MoveState {
+            rows: Rows::of(&cx.src.borrow(), &cx.rec.borrow(), &self.tx, &self.store),
+            target_pending: self.field_obsolete_state_is(t, dp, "Pending"),
+        };
+        if let Some(entry) =
+            removed_pair_measured(removed, types, args, apps, state, |e, app| enum_facts(objects, e, app))
+        {
             assume(entry);
             return Ok(None);
         }
@@ -2257,7 +2265,7 @@ impl Session {
 
     /// `ModifyAll(Field, Value [, RunTrigger])`: every row passing the filters, as they stand when
     /// the call starts, gets the value through `Modify(RunTrigger)`; the buffer is left alone
-    /// (corpus record/TestRecordModify.al:87-170, TestTriggerContracts.al:123-146).
+    /// (corpus:"Test Record Modify"/Record_ModifyAll_BulkUpdate_AllRecordsUpdated, corpus:"Test Record Modify"/Record_ModifyAll_WithFilter_OnlyMatchingUpdated, corpus:"Test Record Modify"/Record_ModifyAll_RunTriggerTrue_FiresTriggerPerRecord, corpus:"Test Trigger Contracts"/ModifyAll_WithTrigger_FiresForEachFilteredRecord).
     fn modify_all(&mut self, rec: &Rec, t: &TableDef, args: &[Value]) -> Result<Value, Signal> {
         let of_al = self.take_write_of_al(crate::state::WriteOfAl::ModifyAll);
         let run = args.get(2).is_some_and(|v| ops::truthy(v).unwrap_or(false));
@@ -2794,7 +2802,7 @@ impl Session {
         }
         // The flag: corpus:"LT P86 Last Error"/FieldError_Exclude (no text); "You must specify" of a blank Text, Code or Date field
         // (corpus:"LT FET FieldError Text"/FieldErrorBlank_NoMessage_ExcludeFlag); a text written as a literal,
-        // a local Text or Code variable or a concatenation (P86LastError.al:273, :279, FieldErrorTextVariable.al:65-82,
+        // a local Text or Code variable or a concatenation (corpus:"LT P86 Last Error"/FieldError_Exclude, corpus:"LT FET FieldError Text"/FieldErrorTextVariable_FilledField_ExcludeFlag,
         // corpus:"LT FET FieldError Text"/FieldErrorBlank_TextVariable_ExcludeFlag); a global Label or TextConst (corpus:"LT Err Text Exclude Label"/ExcludeFlag_FieldErrorWithLabelAndValue,
         // corpus:"LT FETC FieldError Const"/FieldErrorTextConst_FilledAndBlank_ExcludeFlag); a blank DateTime with no text (corpus:"LT SN LET More Forms"/FieldErrorInfoAndBlankDateTime_ExcludeFlag).
         // An ErrorInfo is pinned only on a Text field that holds a value (corpus:"LT SN LET More Forms"/TryFieldErrorInfo): with a

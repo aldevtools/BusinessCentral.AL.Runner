@@ -75,5 +75,18 @@ class BaseTable(unittest.TestCase):
                 gate.base_table(lambda s=status: (s, ""))
 
 
+class ParseResponse(unittest.TestCase):
+    def test_every_line_ending_the_cli_prints_is_read(self):
+        for sep in ("\r\n\r\n", "\n\n"):
+            out = "HTTP/2.0 200 OK\nX-A: 1\r\nX-B: 2" + sep + "x = 1\n"
+            self.assertEqual(gate.parse_response(out), (200, "x = 1\n"))
+            out = "HTTP/2.0 404 Not Found\nX-A: 1" + sep + '{"status":"404"}'
+            self.assertEqual(gate.parse_response(out)[0], 404)
+
+    def test_no_headers_is_no_answer(self):
+        self.assertEqual(gate.parse_response(""), (0, ""))
+        self.assertEqual(gate.parse_response("garbage"), (0, ""))
+
+
 if __name__ == "__main__":
     unittest.main()

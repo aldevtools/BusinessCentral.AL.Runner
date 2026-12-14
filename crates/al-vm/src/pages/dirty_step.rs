@@ -366,7 +366,9 @@ impl Session {
         }
         let card_next = name == PageMethod::Next && self.is_card(st) && st.borrow().host.is_none() && st.borrow().dirty;
         if !card_next {
+            let lent = self.lend_view_line(st, call)?;
             let r = self.test_page_op(method, st, args);
+            Self::end_view_line_step(st, lent);
             return Self::journal_next_after_turn(st, name, r);
         }
         let depth = self.frames.len();

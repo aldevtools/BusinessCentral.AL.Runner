@@ -14,5 +14,5 @@
 "crates/al-testkit" = 2
 "crates/al-testrun" = 414
 "crates/al-version" = 44
-"crates/al-vm" = 7787
-"docs" = 313
+"crates/al-vm" = 7967
+"docs" = 309

@@ -347,9 +347,9 @@ impl Session {
     }
 
     /// Only Close, OK and Cancel are pinned on a request page after New() (`request_new_blank_row`), and only Close and a part's
-    /// Visible() and Editable() after a swallowed insert of a new host (`refuse_after_swallowed_part_insert`).
+    /// Visible() and Editable() after a swallowed insert of a new host (`refuse_after_part_insert`).
     fn refuse_after_request_new(&self, st: &St, name: PageMethod) -> Result<PageMethod, Signal> {
-        self.refuse_after_swallowed_part_insert(st, Some(name))?;
+        self.refuse_after_part_insert(st, Some(name), false)?;
         if st.borrow().request_new_blank && !matches!(name, PageMethod::Close | PageMethod::OK | PageMethod::Cancel) {
             return unsupported(format!(
                 "TestPage.{name} on a request page after New() (only Close, OK and Cancel are pinned)"
@@ -382,7 +382,7 @@ impl Session {
                 PageMethod::Close | PageMethod::New | PageMethod::OK | PageMethod::Next | PageMethod::Last
             ) || (st.borrow().trapped_blank_part_edit && name != PageMethod::Close))
         {
-            // A new host whose part shows rows of the blank key: Close and New() are pinned (PartLineBeforeHostKey.al:1944
+            // A new host whose part shows rows of the blank key: Close and New() are pinned (corpus:"LT DL Tests"/QH_ConstLink_Missing_OpenNew_Events
             // QH_BlankRows_OpenNew_CloseOnly, corpus:"LT DL Tests"/QH_BlankRows_HostNew_ThenClose), and Next and Last, which answer No, run no
             // trigger and store nothing (corpus:"LT Y17 AH Tests"/QH_BlankRows_HostNext, corpus:"LT Y17 AH Tests"/QH_BlankRows_HostLast
             // QH_BlankRows_HostLast); nothing else. After the SetValue of `trapped_card_blank_part.rs`, only Close.
@@ -641,6 +641,7 @@ impl Session {
                         self.sync_parts_after_move(st, name == PageMethod::First)?;
                         true
                     }
+                    (PageMethod::GoToKey, _) if self.quiet_parts(st, before.as_ref(), &waiting)? => false,
                     (PageMethod::GoToKey | PageMethod::GoToRecord, Some(_)) if !st.borrow().walk_synced_parts => {
                         self.during_host_move(HostMove::stayed(name), |s| s.sync_parts_stayed(st))?;
                         false
@@ -659,6 +660,7 @@ impl Session {
                 self.refresh_parts_unfollow(st, &waiting, name == PageMethod::Next, skipped_unlinked)?;
             }
         }
+        Self::end_host_move_refills(st);
         Ok(r)
     }
     /// The save of `CurrPage.Update(true)`, `CurrPage.Update()` and `CurrPage.SaveRecord()` on an open page.
@@ -669,6 +671,7 @@ impl Session {
         st.borrow_mut().refresh.ask_by_update(save);
         Self::note_update_asked_on_rows_held(st);
         Self::note_part_update_in_host_validate(st, save);
+        self.note_part_update_in_host_open_read(st, save);
         self.keep_part_view(st)?;
         self.validate_view_update(st, save);
         self.note_view_left(st)?;
@@ -950,11 +953,7 @@ impl Session {
                         // corpus:"PW Page Editable Probe"/ViewPage_EditableTrueBeforeRunModal, corpus:"PW Page Editable Probe"/EditablePage_CurrPageEditableInTriggers: a page with `Editable = false`
                         // reads No before it runs).
                         None => {
-                            let engine = self.engine();
-                            let object = st.borrow().object as usize;
-                            let own = !engine.program.objects[object].properties.iter().any(|(k, v)| {
-                                k.eq_ignore_ascii_case("Editable") && v.trim().eq_ignore_ascii_case("false")
-                            });
+                            let own = !self.says_editable_false(st);
                             Ok(Value::Boolean(st.borrow().editable_preset.unwrap_or(own)))
                         }
                     };
@@ -963,7 +962,7 @@ impl Session {
                     // CurrPage.Editable(false) in OnOpenPage makes the page, page-variable controls
                     // included, read-only; Editable(true) there does not widen a View page. Calls
                     // from later triggers leave TestPage.Editable() alone (corpus
-                    // testpage/TestPageControlEditableRoutes.al:536-555, TestPageEditable_Tests.al:150-180;
+                    // corpus:"CER Tests"/CurrPageEditableTrue_OpenView, corpus:"CER Tests"/CurrPageEditableFalse_OpenEdit, corpus:"Test Page Editable Tests"/ActionEnabledBoundToPageVariable_FollowsTheRow, corpus:"Test Page Editable Tests"/CurrPageEditable_TestPageGetterIgnoresTheRuntimeToggle;
                     // their effect on Rec-bound controls is docs/probes-needed.md).
                     Some(v) => {
                         let on = ops::truthy(v)?;
@@ -977,8 +976,12 @@ impl Session {
                                 }
                                 s.editable_off = true;
                             }
-                        } else if st.borrow().running_action.is_some() {
-                            st.borrow_mut().editable_set_later = Some(on);
+                        } else {
+                            let mut s = st.borrow_mut();
+                            s.editable_set_after_open = true;
+                            if s.running_action.is_some() {
+                                s.editable_set_later = Some(on);
+                            }
                         }
                         Ok(Value::Null)
                     }
