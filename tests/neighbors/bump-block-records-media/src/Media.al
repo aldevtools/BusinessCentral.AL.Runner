@@ -210,4 +210,26 @@ codeunit 78402 "NB DA Tests"
         Row.DeleteAll(true);
         Expect('tenant rows of the pics', 0, TenantRows(Ids));
     end;
+
+    [Test]
+    procedure PicOnly_DeleteAll_OfAStoredTenantMediaId()
+    var
+        Row: Record "NB DA Pic";
+        TenantMedia: Record "Tenant Media";
+        RecRef: RecordRef;
+        Id: Guid;
+    begin
+        Id := 'eb5700b7-a069-42c4-a86e-404e2839de31';
+        TenantMedia.Init();
+        TenantMedia.ID := Id;
+        TenantMedia.Description := 'Synthetic description';
+        TenantMedia.Insert(false);
+        Row.Id := 60;
+        Row.Insert();
+        RecRef.GetTable(Row);
+        RecRef.Field(Row.FieldNo(Pic)).Value(Id);
+        RecRef.Modify();
+        Row.DeleteAll();
+        Expect('rows left', 0, Row.Count());
+    end;
 }

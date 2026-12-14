@@ -236,6 +236,11 @@ impl Session {
             .delete_all(cx, t, &filters)
             .map_err(|e| Signal::unsupported(format!("{e}")))?;
         for (pos, id) in media {
+            // A Media value holding the ID of a Tenant Media row an AL Insert stored is unmeasured: the bulk delete keeps
+            // main's answer and leaves that row as main leaves it (release_media refuses it, which main's bulk path never did).
+            if self.is_stored_tenant_media_id(id) {
+                continue;
+            }
             self.release_media(cx, t, pos, id)?;
         }
         self.forget_install_emptied(cx, t, temporary);
