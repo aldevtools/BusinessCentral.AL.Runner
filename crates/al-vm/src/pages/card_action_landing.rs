@@ -74,6 +74,91 @@ impl Session {
         Ok(())
     }
 
+    /// Whether the OnAction routine `r` of control `idx` runs only statements the cells ran (HCL:125-:215, HFS:1562): `SetRange`,
+    /// `SetFilter`, `FindFirst`, `FindLast`, `Get`, `Next`, `Modify` of a record, `CurrPage.Update(false)`, an assignment, an
+    /// `if`, `case`, `for` or `exit` of those, `FieldRef.SetRange` and `SetFilter` through `RecordRef.GetTable` and `SetTable`,
+    /// the `Dictionary.Set`, `Format` and `FieldRef.GetFilter` of the cells' observer, and calls of procedures whose bodies hold
+    /// only those. Any other statement (`CurrPage.Update` with true, `SaveRecord`, `Insert`, `Delete`, `Rename`, `Reset`, any
+    /// other builtin) keeps main's row, and so does a body past three calls deep.
+    pub(super) fn action_body_measured(&self, st: &St, idx: usize, r: usize) -> bool {
+        let engine = self.engine();
+        let object = page_of(&engine, st).controls[idx]
+            .owner
+            .unwrap_or(st.borrow().object as usize);
+        engine.program.objects[object].routines[r]
+            .body
+            .read(|stmts| self.stmts_measured(&engine, stmts, 0))
+    }
+
+    fn stmts_measured(&self, engine: &Engine, stmts: &[al_ir::Stmt], depth: u8) -> bool {
+        use al_ir::{Expr, Stmt};
+        stmts.iter().all(|s| match s {
+            Stmt::Pos(_) | Stmt::Assume(_) | Stmt::TddMark(_) => true,
+            Stmt::Expr(e) => self.expr_measured(engine, e, depth),
+            Stmt::If(c, a, b) => {
+                self.expr_measured(engine, c, depth)
+                    && self.stmts_measured(engine, a, depth)
+                    && self.stmts_measured(engine, b, depth)
+            }
+            Stmt::Assign(_, e) => self.expr_measured(engine, e, depth),
+            Stmt::Exit(e) => e.as_ref().is_none_or(|e| self.expr_measured(engine, e, depth)),
+            Stmt::Case {
+                scrutinee,
+                branches,
+                otherwise,
+                ..
+            } => {
+                self.expr_measured(engine, scrutinee, depth)
+                    && branches.iter().all(|(pats, body)| {
+                        pats.iter().all(|p| matches!(p, al_ir::SetElem::One(Expr::Const(_))))
+                            && self.stmts_measured(engine, body, depth)
+                    })
+                    && self.stmts_measured(engine, otherwise, depth)
+            }
+            Stmt::For { from, to, body, .. } => {
+                self.expr_measured(engine, from, depth)
+                    && self.expr_measured(engine, to, depth)
+                    && self.stmts_measured(engine, body, depth)
+            }
+            _ => false,
+        })
+    }
+
+    fn expr_measured(&self, engine: &Engine, e: &al_ir::Expr, depth: u8) -> bool {
+        use al_ir::{Arg, Const, Expr};
+        match e {
+            Expr::Builtin { id, args, .. } => match id.name() {
+                "Record.SetRange#1" | "Record.SetFilter#1" | "Record.FindFirst#1" | "Record.FindLast#1"
+                | "Record.Get#1" | "Record.Next#1" | "Record.Modify#1" => true,
+                "System.Format#1"
+                | "Dictionary.Set#1"
+                | "RecordRef.GetTable#1"
+                | "RecordRef.SetTable#1"
+                | "RecordRef.Field#1"
+                | "RecordRef.Field#2"
+                | "FieldRef.GetFilter#1"
+                | "FieldRef.SetRange#1"
+                | "FieldRef.SetFilter#1" => args
+                    .iter()
+                    .all(|a| matches!(a, Arg::Value(x) if self.expr_measured(engine, x, depth))),
+                "Page.Update#1" => matches!(args.as_slice(), [Arg::Value(Expr::Const(Const::Boolean(false)))]),
+                _ => false,
+            },
+            Expr::Const(_) | Expr::Load(_) => true,
+            Expr::Convert(_, x) => self.expr_measured(engine, x, depth),
+            Expr::Binary(_, a, b) => self.expr_measured(engine, a, depth) && self.expr_measured(engine, b, depth),
+            Expr::Call {
+                object,
+                routine,
+                try_call: false,
+                ..
+            } if depth < 3 => engine.program.objects[*object].routines[*routine]
+                .body
+                .read(|stmts| self.stmts_measured(engine, stmts, depth + 1)),
+            _ => false,
+        }
+    }
+
     /// The view every action of the cells ends with, by equality: `SetRange(Flag, true)` (HCL:853-:973), or `SetRange(Id, 3)` and
     /// `SetRange(Id, 9)` (HPF:2709) on the Integer field that alone is the primary key; one filter in filter group 0, the
     /// primary key ascending and no MarkedOnly. Any other end view (`Flag = false`, an Integer field outside the primary key,

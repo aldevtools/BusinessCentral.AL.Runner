@@ -26,7 +26,7 @@ pub(crate) struct RecordNode {
     fields: Vec<Frozen>,
     filters: Vec<PlainFilter>,
     decimal_cut_filters: Vec<PlainFilter>,
-    filter_generation: u32,
+    filter_generation: al_builtins::value::FilterGeneration,
     filter_group: i32,
     marks: Vec<Vec<Frozen>>,
     marked_only: bool,

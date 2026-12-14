@@ -649,6 +649,32 @@ impl std::fmt::Debug for TempId {
     }
 }
 
+/// Names the last write of a record's filters by AL code: [`FilterGeneration::bump`] gives it a value no other write of any
+/// record has had, and a copy of the record carries it. A page reads whether its filters are still the ones a measured writer
+/// put there by comparing it (al-vm `pages/filter_reading.rs`). Runtime bookkeeping AL cannot see: it is no part of the
+/// record's Debug text, which `untouched_temp` and the login's `left_fp` compare, so a login that sets and resets a filter
+/// leaves the record as declared.
+#[derive(Clone, Copy, Default)]
+pub struct FilterGeneration(u32);
+
+impl FilterGeneration {
+    /// Marks a write of the filters: a value never given before.
+    pub fn bump(&mut self) {
+        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+        self.0 = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub fn get(self) -> u32 {
+        self.0
+    }
+}
+
+impl std::fmt::Debug for FilterGeneration {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("-")
+    }
+}
+
 /// Everything a record variable carries.
 #[derive(Debug, Clone)]
 pub struct RecordState {
@@ -673,7 +699,7 @@ pub struct RecordState {
     /// Counts the record methods that write the filters (`SetRange`, `SetFilter`, `Reset`, `SetView`, `CopyFilter`,
     /// `CopyFilters`, `FilterGroup`, `Copy`), bumped by al-vm `record_op`. A page compares it around code it does not measure to
     /// tell a filter write from none, also when the new filter equals the old one (`pages.rs` `page_call`).
-    pub filter_generation: u32,
+    pub filter_generation: FilterGeneration,
     /// Copies of the filters in `filters` that a measured setter set on a Decimal field whose SQL column cuts their values
     /// (al-vm `decimal_column::measured_setter`): a read compares such a filter cut only while the identical filter is here.
     /// `SetRange` and `SetFilter` drop the entry of their field and group; every copy of the record copies it with `filters`.

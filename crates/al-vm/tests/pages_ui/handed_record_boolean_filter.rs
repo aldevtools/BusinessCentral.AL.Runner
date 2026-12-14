@@ -54,6 +54,11 @@ page 50144 "Bool Rec Card"
             action(SetKindOrder) { trigger OnAction() begin Rec.SetRange(Grade, Rec.Grade::"Order"); end; }
             action(SetTagB) { trigger OnAction() begin Rec.SetRange(Tag, 'B'); end; }
             action(SetOpenFalse) { trigger OnAction() begin Rec.SetRange(Open, false); end; }
+            action(SetOpenUpdateTrue) { trigger OnAction() begin Rec.SetRange(Open, true); CurrPage.Update(true); end; }
+            action(SetOpenSave) { trigger OnAction() begin Rec.SetRange(Open, true); CurrPage.SaveRecord(); end; }
+            action(SetOpenInsert) { trigger OnAction() var E: Record "Bool Rec Entry"; begin Rec.SetRange(Open, true); E."Entry No." := 7; E.Insert(); end; }
+            action(SetOpenDelete) { trigger OnAction() var E: Record "Bool Rec Entry"; begin Rec.SetRange(Open, true); if E.Get(3) then E.Delete(); end; }
+            action(SetOpenRename) { trigger OnAction() var E: Record "Bool Rec Entry"; begin Rec.SetRange(Open, true); if E.Get(3) then E.Rename(8); end; }
             action(SetPositiveRange) { trigger OnAction() begin Rec.SetRange(Qty, 2); end; }
         }
     }
@@ -140,6 +145,36 @@ page 50156 "Bool Rec Trigger List"
     }
     actions { area(Processing) { action(NoOp) { trigger OnAction() begin end; } } }
 }
+page 50170 "Bool Rec Init List"
+{
+    PageType = List; SourceTable = "Bool Rec Entry"; Editable = false;
+    layout { area(Content) { repeater(R) { field("Entry No."; Rec."Entry No.") { } } } }
+    trigger OnInit() begin Rec.SetRange(Open, true); end;
+}
+page 50171 "Bool Rec Copy List"
+{
+    PageType = List; SourceTable = "Bool Rec Entry"; Editable = false;
+    layout { area(Content) { repeater(R) { field("Entry No."; Rec."Entry No.") {
+        trigger OnDrillDown() var Other: Record "Bool Rec Entry"; begin Other.SetRange(Open, true); Other.CopyFilter(Open, Rec.Open); end;
+    } } } }
+    actions { area(Processing) { action(NoOp) { trigger OnAction() begin end; } } }
+}
+page 50172 "Bool Rec Recfilter List"
+{
+    PageType = List; SourceTable = "Bool Rec Entry"; Editable = false;
+    layout { area(Content) { repeater(R) { field("Entry No."; Rec."Entry No.") {
+        trigger OnDrillDown() begin Rec.SetRecFilter(); end;
+    } } } }
+    actions { area(Processing) { action(NoOp) { trigger OnAction() begin end; } } }
+}
+page 50176 "Bool Rec RecordRef List"
+{
+    PageType = List; SourceTable = "Bool Rec Entry"; Editable = false;
+    layout { area(Content) { repeater(R) { field("Entry No."; Rec."Entry No.") {
+        trigger OnDrillDown() var R: RecordRef; F: FieldRef; begin R.GetTable(Rec); F := R.Field(2); F.SetRange(true); R.SetTable(Rec); end;
+    } } } }
+    actions { area(Processing) { action(NoOp) { trigger OnAction() begin end; } } }
+}
 page 50160 "Bool Rec Row Trigger List"
 {
     PageType = List; SourceTable = "Bool Rec Entry"; Editable = false;
@@ -188,8 +223,47 @@ page 50159 "Bool Rec Owner Card"
     layout { area(Content) { group(G) { field(Id; Rec.Id) { } } } }
     actions { area(Processing) { action(Show) { trigger OnAction() begin Rec.ShowEntries(); end; } } }
 }
+table 50173 "Bool Rec Val"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { } field(2; Open; Boolean) { }
+        field(3; Tag; Code[10]) { trigger OnValidate() begin Rec.SetRange(Open, true); end; }
+        field(4; Note; Code[10]) { }
+    }
+    keys { key(PK; "Entry No.") { } }
+}
+page 50174 "Bool Rec Val List"
+{
+    PageType = List; SourceTable = "Bool Rec Val";
+    layout { area(Content) { repeater(R) { field("Entry No."; Rec."Entry No.") { } field(Tag; Rec.Tag) { } field(Note; Rec.Note) { } } } }
+    actions { area(Processing) { action(NoOp) { trigger OnAction() begin end; } } }
+}
+codeunit 50175 "Bool Rec Val Subs"
+{
+    EventSubscriberInstance = StaticAutomatic;
+    [EventSubscriber(ObjectType::Table, Database::"Bool Rec Val", 'OnAfterValidateEvent', 'Note', false, false)]
+    local procedure OnNote(var Rec: Record "Bool Rec Val") begin Rec.SetRange(Open, true); end;
+}
 codeunit 50142 T
 {
+    procedure CardActionUnmeasured(Which: Text): Text
+    var E: Record "Bool Rec Entry"; P: TestPage "Bool Rec Card";
+    begin
+        E."Entry No." := 1; E.Open := false; E.Insert();
+        E."Entry No." := 2; E.Open := true; E.Insert();
+        E."Entry No." := 3; E.Open := true; E.Insert();
+        P.OpenView();
+        case Which of
+            'update true': P.SetOpenUpdateTrue.Invoke();
+            'save record': P.SetOpenSave.Invoke();
+            'insert': P.SetOpenInsert.Invoke();
+            'delete': P.SetOpenDelete.Invoke();
+            'rename': P.SetOpenRename.Invoke();
+        end;
+        exit(P."Entry No.".Value());
+    end;
+
     procedure CardActionFiltersRowAway(): Text
     var E: Record "Bool Rec Entry"; P: TestPage "Bool Rec Card";
     begin
@@ -475,6 +549,70 @@ codeunit 50142 T
         end;
     end;
 
+    procedure OtherWriters(Which: Text): Text
+    var E: Record "Bool Rec Entry"; I: TestPage "Bool Rec Init List"; C: TestPage "Bool Rec Copy List"; F: TestPage "Bool Rec Recfilter List"; R: TestPage "Bool Rec RecordRef List"; Got: Text;
+    begin
+        SeedFour();
+        case Which of
+            'oninit':
+                begin
+                    I.OpenView();
+                    Got := I.Filter.GetFilter(Open);
+                    I.Close();
+                end;
+            'copyfilter into rec':
+                begin
+                    E.SetRange(Open, true);
+                    C.Trap();
+                    Page.Run(Page::"Bool Rec Copy List", E);
+                    C."Entry No.".Drilldown();
+                    C.NoOp.Invoke();
+                    Got := C.Filter.GetFilter(Open);
+                    C.Close();
+                end;
+            'recordref round trip':
+                begin
+                    E.SetRange(Open, true);
+                    R.Trap();
+                    Page.Run(Page::"Bool Rec RecordRef List", E);
+                    R."Entry No.".Drilldown();
+                    R.NoOp.Invoke();
+                    Got := R.Filter.GetFilter(Open);
+                    R.Close();
+                end;
+            'setrecfilter':
+                begin
+                    E.SetRange(Open, true);
+                    F.Trap();
+                    Page.Run(Page::"Bool Rec Recfilter List", E);
+                    F."Entry No.".Drilldown();
+                    F.NoOp.Invoke();
+                    Got := F.Filter.GetFilter(Open);
+                    F.Close();
+                end;
+        end;
+        exit(Got);
+    end;
+
+    procedure ValidateWrites(Which: Text): Text
+    var V: Record "Bool Rec Val"; P: TestPage "Bool Rec Val List"; Got: Text;
+    begin
+        V."Entry No." := 1; V.Open := true; V.Insert();
+        V."Entry No." := 2; V.Open := true; V.Insert();
+        V.SetRange(Open, true);
+        P.Trap();
+        Page.Run(Page::"Bool Rec Val List", V);
+        P.First();
+        if Which = 'table' then
+            P.Tag.SetValue('X')
+        else
+            P.Note.SetValue('Y');
+        P.NoOp.Invoke();
+        Got := P.Filter.GetFilter(Open);
+        P.Close();
+        exit(Got);
+    end;
+
     procedure TriggerSetsFilter(Which: Text): Text
     var E: Record "Bool Rec Entry"; D: TestPage "Bool Rec Trigger List"; P: TestPage "Bool Rec Row Trigger List"; Got: Text;
     begin
@@ -662,7 +800,7 @@ fn a_card_action_on_a_view_that_already_had_a_filter_keeps_mains_row() {
 
 #[test]
 fn a_page_variable_whose_view_was_set_twice_keeps_mains_text() {
-    // Exactly one SetTableView before the run is measured (HandedFilterSources.al:920); two calls have no cell.
+    // Exactly one SetTableView before the run is measured (HandedFilterSources.al:887); two calls have no cell.
     take_hits();
     assert_eq!(text(run_in(SRC, "T", "TwoSetTableViewsThenRun")), "Yes|");
     assert!(!take_hits().contains(&Assumption::TestFilterViewFilterNumber));
@@ -843,4 +981,148 @@ fn an_option_spelling_no_cell_sent_keeps_mains_text() {
     assert_eq!(run_text("OptionNe", "<>Quote"), "<>Quote");
     assert_eq!(run_text("OptionNe2", "<>Quote"), "<>Quote");
     // `<>0` and `0..1` are the corpus's own cells (HandedFilterSources.al:1277, :1294); the scratch app of PR 2058 runs them.
+}
+
+#[test]
+fn a_filter_oninit_copyfilter_or_setrecfilter_wrote_reads_as_main_reads_it() {
+    // No cell sets a filter in OnInit, copies one into Rec, or calls SetRecFilter: Open reads Yes, not 1. CopyFilter counts the
+    // record that receives the filter, and the write is told apart though the filter stays the same.
+    take_hits();
+    for which in ["oninit", "copyfilter into rec", "setrecfilter", "recordref round trip"] {
+        assert_eq!(run_text("OtherWriters", which), "Yes", "{which}");
+    }
+    assert!(!take_hits().contains(&Assumption::TestFilterViewFilterNumber));
+}
+
+#[test]
+fn an_identical_filter_a_table_trigger_or_subscriber_wrote_reads_as_main_reads_it() {
+    // The page was handed Open = true. A validate trigger or a subscriber writes the same filter on Rec, and a later no-op action
+    // is not the writer: Open reads Yes, not 1.
+    take_hits();
+    assert_eq!(run_text("ValidateWrites", "table"), "Yes");
+    assert_eq!(run_text("ValidateWrites", "subscriber"), "Yes");
+    assert!(!take_hits().contains(&Assumption::TestFilterViewFilterNumber));
+}
+
+#[test]
+fn a_card_action_with_a_statement_no_cell_ran_keeps_mains_row() {
+    // The cells ran SetRange, Update(false), the finds, Get, Next and Modify (HandedFilterCardLanding.al:125-:215). An action that
+    // also saves, inserts, deletes or renames keeps the row main shows (1), not the row the filter lands on (2).
+    take_hits();
+    for which in ["update true", "save record", "insert", "delete", "rename"] {
+        assert_eq!(run_text("CardActionUnmeasured", which), "1", "{which}");
+    }
+    assert!(!take_hits().contains(&Assumption::CardActionFilteredRowLands));
+}
+
+// ---- round 5: every reading is narrowed to the cells by equality ----
+
+/// Runs `routine` of codeunit T with one Text argument.
+fn run_text(routine: &str, arg: &str) -> String {
+    text(run_with(SRC, "T", routine, vec![Value::Text(arg.to_string().into())]).map(|(v, _)| v))
+}
+
+/// Runs `routine` of codeunit T with a Boolean and a Text argument.
+fn run_flag_text(routine: &str, flag: bool, arg: &str) -> String {
+    text(
+        run_with(
+            SRC,
+            "T",
+            routine,
+            vec![Value::Boolean(flag), Value::Text(arg.to_string().into())],
+        )
+        .map(|(v, _)| v),
+    )
+}
+
+#[test]
+fn a_card_whose_action_ends_on_the_measured_view_lands() {
+    // One group 0 filter on a Boolean field, the primary key ascending (HandedFilterCardLanding.al:820): row 3 lands on 4.
+    take_hits();
+    assert_eq!(run_text("CardEndView", "plain"), "4");
+    assert!(take_hits().contains(&Assumption::CardActionFilteredRowLands));
+}
+
+#[test]
+fn a_card_whose_action_ends_on_an_unmeasured_view_keeps_mains_row() {
+    // The action starts on row 3 (Open false); each end view is not the one the cells measure (one group 0 filter on a
+    // Boolean or an Integer field, the primary key ascending, no MarkedOnly): the Card keeps row 3.
+    take_hits();
+    for which in ["descending", "other key", "marked only", "group 2", "option", "code"] {
+        assert_eq!(run_text("CardEndView", which), "3", "{which}");
+    }
+    assert!(!take_hits().contains(&Assumption::CardActionFilteredRowLands));
+}
+
+#[test]
+fn a_card_with_a_list_part_linked_by_sub_page_link_lands() {
+    take_hits();
+    assert_eq!(run_text("CardWithPart", "listpart link"), "4");
+    assert!(take_hits().contains(&Assumption::CardActionFilteredRowLands));
+}
+
+#[test]
+fn a_card_with_any_other_part_keeps_mains_row() {
+    // HandedFilterCardLanding.al:972 measures a ListPart linked by SubPageLink and nothing else.
+    take_hits();
+    for which in ["listpart no link", "cardpart", "systempart", "part with trigger"] {
+        assert_eq!(run_text("CardWithPart", which), "3", "{which}");
+    }
+    assert!(!take_hits().contains(&Assumption::CardActionFilteredRowLands));
+}
+
+#[test]
+fn a_filter_a_page_trigger_set_after_the_open_reads_as_main_reads_it() {
+    // The record handed Open = true; OnAfterGetRecord (row 2) and OnDrillDown set Open = false: main reads No, not 0.
+    take_hits();
+    assert_eq!(run_text("TriggerSetsFilter", "record"), "No");
+    assert_eq!(run_text("TriggerSetsFilter", "drill"), "No");
+    assert_eq!(run_text("TriggerSetsFilter", "after a test set filter"), "No");
+    assert!(!take_hits().contains(&Assumption::TestFilterViewFilterNumber));
+}
+
+#[test]
+fn an_option_text_no_cell_measures_keeps_mains_text() {
+    // The cells set a member's name, `a|b` of two names, and an OptionCaption's captions (HandedFilterSources.al:1899-:1953,
+    // HandedFilterPageFacts.al:2778-:2793). The lowercase name, a range or `<>` of names, and an OptionCaption's member names
+    // are not measured: Open, replaced after them, reads Yes.
+    take_hits();
+    for txt in ["order", "Quote..Order", "<>Order", "Quote|order"] {
+        assert_eq!(run_flag_text("OptionTextThenReplace", false, txt), "Yes", "Kind {txt}");
+    }
+    for txt in ["First|Second", "First..Second", "<>First"] {
+        assert_eq!(run_flag_text("OptionTextThenReplace", true, txt), "Yes", "Size {txt}");
+    }
+}
+
+#[test]
+fn an_option_text_the_cells_measure_reads_the_number_after_the_replace() {
+    take_hits();
+    assert_eq!(run_flag_text("OptionTextThenReplace", false, "Order"), "1");
+    assert_eq!(run_flag_text("OptionTextThenReplace", false, "Order|Invoice"), "1");
+    assert_eq!(run_flag_text("OptionTextThenReplace", true, "Beta"), "1");
+    assert_eq!(run_flag_text("OptionTextThenReplace", true, "Alpha|Beta"), "1");
+}
+
+#[test]
+fn an_editable_list_keeps_the_blank_line_only_for_the_measured_filter_set() {
+    // HandedFilterCardLanding.al:1146 (b1a, b2a) and :1164 (b3): one Option value alone or next to one Boolean, Integer or Code
+    // filter, all in filter group 0. Two Option filters and an Option filter in group 2 keep main's rows (no blank line).
+    take_hits();
+    assert_eq!(run_text("EditableListOptions", "one option"), "2,3,0,");
+    assert_eq!(run_text("EditableListOptions", "option and boolean"), "2,0,");
+    assert!(take_hits().contains(&Assumption::TrappedListOptionFilterNewLine));
+    take_hits();
+    assert_eq!(run_text("EditableListOptions", "two options"), "2,");
+    assert_eq!(run_text("EditableListOptions", "option in group 2"), "2,3,");
+    assert!(!take_hits().contains(&Assumption::TrappedListOptionFilterNewLine));
+}
+
+#[test]
+fn the_reporters_page_reads_the_number_through_a_card_action_and_a_table_procedure() {
+    // Base App page 38 of issue 10498: Card action, table procedure, Page.Run(Id, Rec) of a List with a sort-only
+    // SourceTableView, OnOpenPage with an integration event and Find, field OnDrillDown, systemparts: Open reads 1.
+    take_hits();
+    assert_eq!(text(run_in(SRC, "T", "OwnerCardRoute")), "1");
+    assert!(take_hits().contains(&Assumption::TestFilterViewFilterNumber));
 }

@@ -180,7 +180,8 @@ impl Session {
                 if text.trim().is_empty() {
                     rec.borrow_mut().filters.retain(|f| !(f.field == pos && f.group == 0));
                     st.borrow_mut().note_test_filter(pos, None);
-                    self.filter_reading_test_set(st, &table, pos, super::filter_reading::TestSetStep::Clear);
+                    let now = rec.borrow().filter_generation.get();
+                    self.filter_reading_test_set(st, &table, pos, super::filter_reading::TestSetStep::Clear, now);
                     self.filter_changed(st, true)?;
                     return Ok(Value::Null);
                 }
@@ -202,6 +203,7 @@ impl Session {
                 // The user filter is group 0, whatever group OnOpenPage left active; setting a
                 // field's filter again replaces the group-0 one.
                 let page_view_kept = crate::consistent_marks::page_view_group0_kept(&rec);
+                let generation_now = rec.borrow().filter_generation.get();
                 {
                     // In place when there is one: group 0 keeps its place ahead of the groups the
                     // page wrote after it (corpus the file header of corpus:"Test TestFilter Filter Groups").
@@ -213,7 +215,7 @@ impl Session {
                         replaced: at.is_some(),
                         expr: &expr,
                     };
-                    self.filter_reading_test_set(st, &table, pos, step);
+                    self.filter_reading_test_set(st, &table, pos, step, generation_now);
                     match at {
                         Some(i) => r.filters[i].expr = expr,
                         None => r.filters.push(FieldFilter {

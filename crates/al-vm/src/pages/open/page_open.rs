@@ -122,6 +122,23 @@ impl Session {
         }
     }
 
+    /// Runs the page's OnInit and notes whether it wrote Rec's filters (`init_wrote_filters`): OnInit runs before the open's end,
+    /// so what it set is not a measured writer and the page keeps main's text (`filter_reading_opened`).
+    fn run_oninit(&mut self, st: &St, inst: &Rc<RefCell<al_builtins::value::Instance>>) -> Result<(), Signal> {
+        let object = st.borrow().object as usize;
+        let rec_slot = self.engine.program.objects[object].rec_slot;
+        let generation = || {
+            rec_slot.and_then(|slot| match &inst.borrow().globals[slot] {
+                Value::Record(r) => Some(r.borrow().filter_generation.get()),
+                _ => None,
+            })
+        };
+        let before = generation();
+        let r = self.page_trigger(st, "oninit", vec![]);
+        st.borrow_mut().init_wrote_filters = generation() != before;
+        r.map(drop)
+    }
+
     /// A call on a `Page` variable constructs the page on first use: its instance, and OnInit once
     /// (corpus:"POI Tests"/POI_SetterBeforeRunModal_RunsAfterOnInitAndSurvives,
     /// handlers/TestPageEnumGlobal*: a getter on a variable that never ran reads the declared default).
@@ -133,7 +150,7 @@ impl Session {
             // testpage/PnD13_PageEditableViewMode.al:181 ViewModePage_GivenEditableTrue `onInit = No` with SetRecord
             // after the Editable call).
             let preset = st.borrow_mut().editable_preset.take();
-            let r = self.page_trigger(st, "oninit", vec![]);
+            let r = self.run_oninit(st, &inst);
             let mut s = st.borrow_mut();
             if s.editable_preset.is_none() {
                 s.editable_preset = preset;
@@ -532,7 +549,8 @@ impl Session {
             // A second run of the same variable does not run OnInit again (corpus:"W2 Init Tests":
             // PageVariable_RunModalTwice, BC 27.5 and 29.0); a reopened TestPage is a fresh page (`page_open`).
             if !std::mem::replace(&mut st.borrow_mut().inited, true) {
-                self.page_trigger(st, "oninit", vec![])?;
+                let inst = self.page_instance(st)?;
+                self.run_oninit(st, &inst)?;
             }
             // `Editable(false)` on the variable before it runs applies after OnInit: OnInit still
             // reads Yes (corpus pages/PWPageVariableEditable.al:221-240).
@@ -764,6 +782,9 @@ impl Session {
             return Ok(false);
         };
         let mut hidden = false;
+        // The page's own record decides what it shows: a SourceTableTemporary, a SourceTableView where() or a filter OnOpenPage
+        // added keeps main's rule (no cell has one), and so does a record whose filters are not the handed ones.
+        let page_rec = self.page_rec(st);
         for f in rec.borrow().filters.iter() {
             let single = match &f.expr {
                 al_builtins::filter::FilterExpr::Range(Some(a), Some(b)) => ops::compare(a, b).is_ok_and(|o| o.is_eq()),
@@ -784,8 +805,9 @@ impl Session {
             if typed_single
                 && matches!(t.fields[f.field].ty, RtType::Option(_))
                 && self.trapped_list_run(st)
-                && Self::option_new_line_filter_set(t, &rec.borrow().filters)
-                && self.one_or_two_stored_matches(rec)?
+                && crate::records::same_filters(&page_rec.borrow().filters, &rec.borrow().filters)
+                && Self::option_new_line_filter_set(t, &page_rec.borrow().filters)
+                && self.one_or_two_stored_matches(&page_rec)?
             {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TrappedListOptionFilterNewLine);
                 continue;

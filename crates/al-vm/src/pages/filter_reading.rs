@@ -12,11 +12,13 @@
 //!   (with or without OptionCaption). An OR of tokens (HandedFilterCardLanding.al:1197 `b4b` reads the member names
 //!   `Order|Invoice`), an Enum (it reads as `Record.GetFilter` does, which already writes the number) and every other type
 //!   read as `Record.GetFilter` (assumption testfilter-view-filter-number).
-//! - Only a filter the page held when its open ended, or after an action body or a TestPage SetFilter step the cells
-//!   measured, reads as the number (`held`). Page code the cells do not run (a field trigger, a row trigger, any page trigger
-//!   but OnOpenPage and OnAction) that leaves different filters on Rec, an action with a subscriber or a page extension
-//!   trigger around it, put the page back to `Main` for good (`foreign_code`, called by `page_call` and `run_action_body`): no
-//!   cell sets a filter from those. A trigger that clears and recreates an identical filter is not told apart.
+//! - Only a filter a measured writer left on Rec reads as the number: the open's end, an action body that ended without a
+//!   subscriber or a page extension trigger around it, a TestPage SetFilter step the cells measured. The reading keeps the
+//!   filters it saw then (`held`) and the write counter of Rec (`Record::filter_generation`, bumped by every write of a
+//!   filter). A read serves `held` only while Rec's counter is the one recorded, and the check at an action's start puts the
+//!   page back to `Main` for good when it is not: any other writer (a table trigger, a subscriber, a field or row trigger,
+//!   `CopyFilter` into Rec, `SetRecFilter`, a RecordRef) bumped it, so an identical rewrite is told apart too. An OnInit that
+//!   wrote Rec's filters keeps `Main` (`init_wrote_filters`).
 //! - A filter the test set with `TestFilter.SetFilter`, a single value on a field without a filter, reads as
 //!   `Record.GetFilter` (`Yes`, `Order`, the caption `Beta`) until the page reads its view again: at a SetFilter that replaces a
 //!   field's filter, or a fresh `<>` on a Boolean or Enum field. Then every filter reads as above (assumption
@@ -27,7 +29,7 @@
 //! (`Session::filter_reading_test_set`) moves it to `TestSet` while every step is a measured one; anything else goes back
 //! to `Main` until the page closes. Entry points: `filter_reading_opened` (page_open.rs), `filter_reading_text`,
 //! `filter_reading_bool_text`, `filter_reading_option_text` and `filter_reading_test_set` (filter.rs),
-//! `FilterReading::action_ran` (action_body.rs). `HFS` is HandedFilterSources.al, `HPF` HandedFilterPageFacts.al.
+//! `filter_reading_action_started`, `filter_reading_action_ended` and `FilterReading::action_ran` (action_body.rs). `HFS` is HandedFilterSources.al, `HPF` HandedFilterPageFacts.al.
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -48,12 +50,14 @@ pub enum FilterReading {
         test_set: bool,
         handed: Vec<FieldFilter>,
         held: Vec<FieldFilter>,
+        generation: u32,
     },
     /// The test set filters since; `rec_text`: the single values it set on a field without a filter, which read as
     /// `Record.GetFilter` until the next re-read. `held`: the filters of `PageSources` with the test's steps applied.
     TestSet {
         rec_text: Vec<(usize, FilterExpr)>,
         held: Vec<FieldFilter>,
+        generation: u32,
     },
 }
 
@@ -84,10 +88,16 @@ impl FilterReading {
     /// after it is.
     pub(super) fn action_ran(&mut self) {
         *self = match std::mem::take(self) {
-            FilterReading::PageSources { handed, held, .. } => FilterReading::PageSources {
+            FilterReading::PageSources {
+                handed,
+                held,
+                generation,
+                ..
+            } => FilterReading::PageSources {
                 test_set: false,
                 handed,
                 held,
+                generation,
             },
             _ => FilterReading::Main,
         };
@@ -160,21 +170,48 @@ impl Session {
     /// The open of page `st` ended (after OnOpenPage and its event); `record`, the record AL code handed to it.
     pub(super) fn filter_reading_opened(&mut self, st: &St, record: Option<&Rec>) {
         let reading = match self.filter_reading_at_open(st, record) {
+            _ if st.borrow().init_wrote_filters => FilterReading::Main,
             FilterReading::PageSources { .. } if self.handed_stored_rows_missing(st, record) => FilterReading::Main,
             reading => reading,
         };
         st.borrow_mut().filter_reading = reading;
     }
 
-    /// The body of an action ended with no extension trigger around it: the filters Rec holds now are the ones the action
-    /// left (HFS:1423, :1562, :1644), and a reading serves them.
+    /// The body of an action ended with no subscriber or extension trigger around it (any action that ran without an error):
+    /// the filters Rec holds now are the ones the action left (HFS:1423, :1562, :1644), and a reading serves them.
     pub(super) fn filter_reading_action_ended(&self, st: &St) {
-        if !self.has_source(st) {
+        let Some(generation) = self.rec_generation(st) else {
             return;
-        }
+        };
         let now = self.page_rec(st).borrow().filters.clone();
-        if let FilterReading::PageSources { held, .. } = &mut st.borrow_mut().filter_reading {
+        if let FilterReading::PageSources {
+            held, generation: g, ..
+        } = &mut st.borrow_mut().filter_reading
+        {
             *held = now;
+            *g = generation;
+        }
+    }
+
+    /// The write counter of Rec (`Record::filter_generation`), `None` for a page without a source or not open.
+    fn rec_generation(&self, st: &St) -> Option<u32> {
+        (self.has_source(st) && st.borrow().instance.is_some())
+            .then(|| self.page_rec(st).borrow().filter_generation.get())
+    }
+
+    /// An action is about to run: when any writer but a measured one wrote Rec's filters since the last measured point (a table
+    /// trigger, a subscriber, a page trigger, CopyFilter into Rec, a RecordRef), the page keeps main's text from here on.
+    pub(super) fn filter_reading_action_started(&self, st: &St) {
+        let current = self.rec_generation(st);
+        let mut s = st.borrow_mut();
+        let stale = match &s.filter_reading {
+            FilterReading::PageSources { generation, .. } | FilterReading::TestSet { generation, .. } => {
+                current != Some(*generation)
+            }
+            FilterReading::Main => false,
+        };
+        if stale {
+            s.filter_reading = FilterReading::Main;
         }
     }
 
@@ -272,6 +309,7 @@ impl Session {
             test_set: fresh || handed_start,
             handed,
             held: now,
+            generation: self.rec_generation(st).unwrap_or(0),
         }
     }
 
@@ -281,9 +319,16 @@ impl Session {
             return None;
         }
         let kind = self.reading_kind(table, first.field);
+        let current = self.rec_generation(st);
         let s = st.borrow();
         match &s.filter_reading {
             FilterReading::Main => None,
+            // Rec's filters were written by someone since a measured writer put them there.
+            FilterReading::PageSources { generation, .. } | FilterReading::TestSet { generation, .. }
+                if current != Some(*generation) =>
+            {
+                None
+            }
             FilterReading::PageSources { handed, held, .. } => {
                 let source = held.iter().any(|h| h.identical(first))
                     && (first.group == 0
@@ -299,7 +344,7 @@ impl Session {
                 assume(Assumption::TestFilterViewFilterNumber);
                 Some(text)
             }
-            FilterReading::TestSet { rec_text, held } => {
+            FilterReading::TestSet { rec_text, held, .. } => {
                 if !matches!(kind, Kind::Boolean | Kind::Option | Kind::Enum)
                     || first.group != 0
                     || !held.iter().any(|h| h.identical(first))
@@ -416,15 +461,30 @@ impl Session {
     }
 
     /// The test's `TestFilter.SetFilter` on field `pos` took `step`: the next reading state (module header).
-    pub(super) fn filter_reading_test_set(&self, st: &St, table: &TableDef, pos: usize, step: TestSetStep) {
+    pub(super) fn filter_reading_test_set(
+        &self,
+        st: &St,
+        table: &TableDef,
+        pos: usize,
+        step: TestSetStep,
+        generation_now: u32,
+    ) {
         let kind = self.reading_kind(table, pos);
         let english = al_builtins::filter::filter_language() == 1033;
+        let current = Some(generation_now);
         let mut s = st.borrow_mut();
-        let (rec_text, mut held) = match std::mem::take(&mut s.filter_reading) {
+        let (rec_text, mut held, generation) = match std::mem::take(&mut s.filter_reading) {
             FilterReading::PageSources {
-                test_set: true, held, ..
-            } if english => (Vec::new(), held),
-            FilterReading::TestSet { rec_text, held } if english => (rec_text, held),
+                test_set: true,
+                held,
+                generation,
+                ..
+            } if english && current == Some(generation) => (Vec::new(), held, generation),
+            FilterReading::TestSet {
+                rec_text,
+                held,
+                generation,
+            } if english && current == Some(generation) => (rec_text, held, generation),
             _ => return,
         };
         // The step's own filter on the field is now one the page holds.
@@ -433,7 +493,11 @@ impl Session {
             held.push(FieldFilter::new(pos, (*expr).clone(), 0));
         }
         s.filter_reading = match next_rec_text(rec_text, kind, pos, step) {
-            Some(rec_text) => FilterReading::TestSet { rec_text, held },
+            Some(rec_text) => FilterReading::TestSet {
+                rec_text,
+                held,
+                generation,
+            },
             None => FilterReading::Main,
         };
     }

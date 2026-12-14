@@ -110,6 +110,55 @@ page 52003 "TF3 Card"
                     Rec.SetRange(Flag, true);
                 end;
             }
+            action(UpdateTrueAct)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Flag, true);
+                    CurrPage.Update(true);
+                end;
+            }
+            action(SaveRecordAct)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Flag, true);
+                    CurrPage.SaveRecord();
+                end;
+            }
+            action(InsertOtherAct)
+            {
+                trigger OnAction()
+                var
+                    Other: Record "TF3 Row";
+                begin
+                    Rec.SetRange(Flag, true);
+                    Other.Id := 7;
+                    Other.Insert();
+                end;
+            }
+            action(DeleteOtherAct)
+            {
+                trigger OnAction()
+                var
+                    Other: Record "TF3 Row";
+                begin
+                    Rec.SetRange(Flag, true);
+                    if Other.Get(3) then
+                        Other.Delete();
+                end;
+            }
+            action(RenameOtherAct)
+            {
+                trigger OnAction()
+                var
+                    Other: Record "TF3 Row";
+                begin
+                    Rec.SetRange(Flag, true);
+                    if Other.Get(3) then
+                        Other.Rename(8);
+                end;
+            }
             action(FindFirstAct)
             {
                 trigger OnAction()
