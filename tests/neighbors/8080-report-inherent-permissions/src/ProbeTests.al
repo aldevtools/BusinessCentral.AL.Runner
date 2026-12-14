@@ -315,6 +315,18 @@ codeunit 50851 "RIP Cells X"
                 Report.Run(Report::"RIP AP");
             2:
                 Report.Run(Report::"RIP AP", false);
+            90:
+                Report.Run(Report::"RIP AP", false, false, Row);
+            91:
+                Report.Run(Report::"RIP AP", true);
+            92:
+                Report.Execute(Report::"RIP AP", '<?xml version="1.0" standalone="yes"?><ReportParameters name="RIP AP" id="50821"><Options /><DataItems /></ReportParameters>');
+            93:
+                RunReport.Execute('');
+            94:
+                Result := Report.SaveAs(Report::"RIP AP", '<?xml version="1.0" standalone="yes"?><ReportParameters name="RIP AP" id="50821"><Options /><DataItems /></ReportParameters>', ReportFormat::Pdf, OutS);
+            95:
+                Answer := Format(RunReport.DefaultLayout());
             3:
                 Report.Execute(Report::"RIP AP", '');
             4:
@@ -1426,5 +1438,117 @@ codeunit 50837 "RIP NC 70"
         Cells: Codeunit "RIP Cells X";
     begin
         Error(Cells.Observe('-', '', 16));
+    end;
+}
+
+codeunit 50838 "RIP NC 71"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // An unrestricted session: the argument cells of corpus PR 2136 (:3953-4253) are served under the assumption; a form they do
+    // not measure keeps main's refusal.
+    [Test]
+    procedure Run_IdFalse_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 2));
+    end;
+}
+
+codeunit 50839 "RIP NC 72"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // An unrestricted session: the argument cells of corpus PR 2136 (:3953-4253) are served under the assumption; a form they do
+    // not measure keeps main's refusal.
+    [Test]
+    procedure Run_IdFalseFalseRecord_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 90));
+    end;
+}
+
+codeunit 50840 "RIP NC 73"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // An unrestricted session: the argument cells of corpus PR 2136 (:3953-4253) are served under the assumption; a form they do
+    // not measure keeps main's refusal.
+    [Test]
+    procedure Run_IdTrue_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 91));
+    end;
+}
+
+codeunit 50841 "RIP NC 74"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // An unrestricted session: the argument cells of corpus PR 2136 (:3953-4253) are served under the assumption; a form they do
+    // not measure keeps main's refusal.
+    [Test]
+    procedure Execute_Parameters_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 92));
+    end;
+}
+
+codeunit 50842 "RIP NC 75"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // An unrestricted session: the argument cells of corpus PR 2136 (:3953-4253) are served under the assumption; a form they do
+    // not measure keeps main's refusal.
+    [Test]
+    procedure Execute_VariableEmpty_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 93));
+    end;
+}
+
+codeunit 50843 "RIP NC 76"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // An unrestricted session: the argument cells of corpus PR 2136 (:3953-4253) are served under the assumption; a form they do
+    // not measure keeps main's refusal.
+    [Test]
+    procedure SaveAsPdf_Parameters_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 94));
+    end;
+}
+
+codeunit 50844 "RIP NC 77"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // An unrestricted session: the argument cells of corpus PR 2136 (:3953-4253) are served under the assumption; a form they do
+    // not measure keeps main's refusal.
+    [Test]
+    procedure DefaultLayout_Variable_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 95));
     end;
 }
