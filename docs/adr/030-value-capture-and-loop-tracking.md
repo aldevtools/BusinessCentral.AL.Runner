@@ -94,7 +94,7 @@ name, in `value`, in `fieldValue` and in the debugger, which shows the same valu
 
 - **How the name is written.** As declared, without the quotes AL code needs, as for an Option. The blank name is one space.
 - **No name.** An ordinal no member has, and a member named `""`, give the ordinal as text (`"99"`), as `Format` does
-  (corpus:"LT OB Enum"/EnumBlank_FS_Format `f3`).
+  (corpus:"LT OB Enum"/EnumBlank_FS_Format `f3`, EnumBlank_MQ_Format). A Caption on such a member is not shown, though `Format` gives it.
 - **Unchanged.** An Enum in a record's key stays the ordinal. What AL code sees (`Format`, `Message`, an error) stays the caption.
 
 ## Conformance
