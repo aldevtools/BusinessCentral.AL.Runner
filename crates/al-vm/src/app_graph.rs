@@ -448,7 +448,7 @@ mod tests {
         let ask = |v: View<'_>| if v.depends(0, 1) { vec![1, 0] } else { vec![0, 1] };
         // Declared order 0, 1 (the corpus app first); the measured order puts System Application first and marks.
         assert!(marked(|| assert_eq!(g.subscriber_app_order(&[0, 1], ask), [1, 0])));
-        // An app with no implied dependency in the set: the declared order, unmarked.
-        assert!(!marked(|| assert_eq!(g.subscriber_app_order(&[0, 1, 2], ask), [0, 1])));
+        // An app with no implied dependency in the set: main's order (every edge), marked where the edge changes it.
+        assert!(marked(|| assert_eq!(g.subscriber_app_order(&[0, 1, 2], ask), [1, 0])));
     }
 }
