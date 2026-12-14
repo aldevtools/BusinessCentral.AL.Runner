@@ -175,8 +175,9 @@ fn has_attr(r: &al_ir::Routine, name: &str) -> bool {
 }
 
 /// Whether a test method of codeunit `oi` names one of Microsoft's test runner codeunits as the expected text of an error that
-/// only a run under it produces (rule (f) of bc-linux `scripts/classify-handler-codeunits.py`; corpus:"RecRef Get Caller
-/// Classic", whose header tells it, RecordRefGetCallerName.al:22, and corpus:"MOC Missing Caller Tests", MissingObjectCaller.al:14).
+/// only a run under it produces (rule (f) of bc-linux `scripts/classify-handler-codeunits.py`;
+/// corpus:"RecRef Get Caller Classic", whose header tells it, RecordRefGetCallerName.al:22, and
+/// corpus:"MOC Missing Caller Tests", MissingObjectCaller.al:14).
 /// It decides the place of the codeunit in the order only; the refusal after a hub writer (`handlers_unpinned`) stays with
 /// the handlers, as on main.
 fn names_test_runner_in_test(lowered: &Lowered, oi: usize) -> bool {
