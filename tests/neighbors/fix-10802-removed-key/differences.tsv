@@ -1,0 +1,5 @@
+Chk Removed Key Row::RemovedMiddle_HasRowInDeclarationOrder	ASSUMED key-table-removed-key-row (corpus PR 2224)
+Chk Removed Key Row::RemovedMiddle_EnabledIsYes	ASSUMED key-table-removed-key-row (corpus PR 2224)
+Chk Removed Key Row::RemovedLast_HasRow	ASSUMED key-table-removed-key-row (corpus PR 2224)
+Chk Removed Key Row::TwoRemoved_NumberedInDeclarationOrder	ASSUMED key-table-removed-key-row (corpus PR 2224)
+Chk Removed Key Row::RemovedFirst_RefusedNotMeasured	REFUSED a Removed key declared first, rows of the table read

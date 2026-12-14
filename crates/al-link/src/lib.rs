@@ -1813,6 +1813,7 @@ mod tests {
                     unique_keys: vec![true],
                     key_props: vec![vec![]],
                     key_declared_in: vec![None],
+                    removed_keys: vec![],
                     per_company: true,
                     extensions: vec![],
                     unsupported: vec![],

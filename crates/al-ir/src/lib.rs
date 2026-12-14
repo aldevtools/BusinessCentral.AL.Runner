@@ -1798,6 +1798,15 @@ impl Control {
     }
 }
 
+/// A key declared with `ObsoleteState = Removed` (see [`Table::removed_keys`]).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemovedKey {
+    /// How many of the table's `keys` are declared before it.
+    pub before: u32,
+    /// The field names as written.
+    pub fields: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Table {
     pub fields: Vec<Field>,
@@ -1812,6 +1821,10 @@ pub struct Table {
     /// key the compiler adds to a table without a keys section. Empty in an IR written before it.
     #[serde(default)]
     pub key_declared_in: Vec<Option<u32>>,
+    /// The keys the table itself declares with `ObsoleteState = Removed`. They are not in `keys` (no index position:
+    /// `KeyCount`, `KeyIndex`), but the Key virtual table has a row for each.
+    #[serde(default)]
+    pub removed_keys: Vec<RemovedKey>,
     pub per_company: bool,
     /// Object index of each table extension (their triggers are not run yet).
     pub extensions: Vec<usize>,
