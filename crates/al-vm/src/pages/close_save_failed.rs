@@ -690,7 +690,7 @@ impl Session {
         method: PageOp,
         assigns: bool,
     ) -> Result<(), Signal> {
-        self.refuse_after_swallowed_part_insert(&c.page, None)?;
+        self.refuse_after_part_insert(&c.page, None, self.static_caption_read(c, method.method()))?;
         // After a failed Close of a page the probe measured: a field read, the one correction of the edited control and, as it
         // changes nothing, an Editable read keep the failure; any other call forgets it and takes main's path.
         let measured_call = match (method.method(), &c.target) {
