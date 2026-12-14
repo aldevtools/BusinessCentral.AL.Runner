@@ -1722,7 +1722,9 @@ impl Session {
             let r = rec.borrow();
             (t.primary_key(&r.fields), r.fields[pos].clone())
         };
-        let Value::BigInteger(version) = buffer else { return Ok(false) };
+        let Value::BigInteger(version) = buffer else {
+            return Ok(false);
+        };
         if !self.fresh_temp_insert_versions.contains(&version) {
             return Ok(false);
         }

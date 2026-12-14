@@ -164,7 +164,10 @@ const HANDLERS_UNPINNED: &str = "an earlier codeunit with RequiredTestIsolation 
 /// Whether codeunit `oi` has a method with handler functions: BC's CI runs it under runner 130450, not on the
 /// TestRunnerHub (the file header of corpus:"LT QU Codeunit A").
 pub(super) fn has_handlers(lowered: &Lowered, oi: usize) -> bool {
-    lowered.program.objects[oi].routines.iter().any(|r| has_attr(r, "HandlerFunctions"))
+    lowered.program.objects[oi]
+        .routines
+        .iter()
+        .any(|r| has_attr(r, "HandlerFunctions"))
 }
 
 fn has_attr(r: &al_ir::Routine, name: &str) -> bool {
@@ -198,7 +201,10 @@ fn names_test_runner(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
     lower.match_indices("test").any(|(at, _)| {
         // `\bTest` of the classifier: not inside a longer word.
-        let word_start = !lower[..at].chars().next_back().is_some_and(|c| c.is_alphanumeric() || c == '_');
+        let word_start = !lower[..at]
+            .chars()
+            .next_back()
+            .is_some_and(|c| c.is_alphanumeric() || c == '_');
         let mut words = lower[at..].split_whitespace();
         let tail: Vec<&str> = words.by_ref().take(4).collect();
         word_start
