@@ -1,6 +1,6 @@
 //! The sorted page of the page-with-code shape with a TableRelation and the literal pair beside it (`literal_relation_page`,
 //! al-runner issue 10024): which pages of that shape the cells measure, by their difference from the four base pages of
-//! ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, merged at b1b2cfab, not pinned yet): LT
+//! ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, merged at b1b2cfab): LT
 //! NT8 Lines (:1676, the landing control Name carries the TableRelation), LT NT9 Lines (:2427, the later control Value
 //! carries it), and the same two with the page properties, LT NH7 Lines (:298) and LT NH8 Lines (:1059).
 //! Entry point: `Session::sorted_literal_relation_page_served`, which `coded_extra_shape` asks after main's gate
@@ -9,17 +9,17 @@
 //! it. Every difference it does not list is refused here, and keeps main's gate's result.
 //!
 //! The changes (`Change`) are measured one at a time on each of the four pages, in its six cells:
-//! - ListNewLineExtraCodeCodedSortedViewLiteralRelationShapes.al (corpus pull request 1923, merged at 8a836467, not pinned
-//!   yet; "1923" below): LT RF0 (:8840) on LT NT8, LT RG0 (:11153) on LT NT9, LT RM0 (:12897) on LT NH7, LT RN0 (:13567) on
-//!   LT NH8, the table fields LT RH0 to LT RL0 (:14275-:16548);
-//! - ListNewLineExtraCodeCodedSortedViewLiteralRelationLandingShapes.al (corpus pull request 1967, open; "1967"), LT WF0
-//!   (:14004) to LT WL0 and LT WF0 B (:19501) on LT NT8;
-//! - ListNewLineExtraCodeCodedSortedViewLiteralRelationLaterShapes.al (corpus pull request 1964, open; "1964"), LT TF0
-//!   (:7990) to LT TJ0 and LT TF0 B (:12691) on LT NT9;
-//! - ListNewLineExtraCodeCodedSortedViewLiteralRelationWideShapes.al (corpus pull request 1965, open; "1965"), LT UF0
-//!   (:15981) to LT UL0 and LT UF0 B (:22754) on LT NH7;
-//! - ListNewLineExtraCodeCodedSortedViewLiteralRelationWideLaterShapes.al (corpus pull request 1966, open; "1966"), LT VF0
-//!   (:8405) to LT VL0 and LT VF0 B (:13744) on LT NH8.
+//! - ListNewLineExtraCodeCodedSortedViewLiteralRelationShapes.al (corpus pull request 1923, merged at 8a836467; "1923"
+//!   below): LT RF0 (:8840) on LT NT8, LT RG0 (:11153) on LT NT9, LT RM0 (:12897) on LT NH7, LT RN0 (:13567) on LT NH8,
+//!   the table fields LT RH0 to LT RL0 (:14275-:16548);
+//! - ListNewLineExtraCodeCodedSortedViewLiteralRelationLandingShapes.al (corpus pull request 1967, merged at
+//!   da194f0c28; "1967"), LT WF0 (:14004) to LT WL0 and LT WF0 B (:19501) on LT NT8;
+//! - ListNewLineExtraCodeCodedSortedViewLiteralRelationLaterShapes.al (corpus pull request 1964, merged at 3c3398caf4;
+//!   "1964"), LT TF0 (:7990) to LT TJ0 and LT TF0 B (:12691) on LT NT9;
+//! - ListNewLineExtraCodeCodedSortedViewLiteralRelationWideShapes.al (corpus pull request 1965, merged at f29c390e43;
+//!   "1965"), LT UF0 (:15981) to LT UL0 and LT UF0 B (:22754) on LT NH7;
+//! - ListNewLineExtraCodeCodedSortedViewLiteralRelationWideLaterShapes.al (corpus pull request 1966, merged at
+//!   575e992973; "1966"), LT VF0 (:8405) to LT VL0 and LT VF0 B (:13744) on LT NH8.
 //!
 //! 1964 to 1967 are green on a local Business Central 29.1 container, 3 runs of 3, and run under the assumption
 //! `list-new-line-extra-code-coded-literal-properties`. BC shows and saves each cell as its base cell of 1901; where a change
@@ -29,13 +29,13 @@
 //! (`measured_together`), except the pairs 1923 measures on LT NT8: beside a Caption on Note (LT RF0, :2286-:3298) and its
 //! Sort No. control beside the Info Caption (:2141). The single facts of 1901 on LT NT8 (a Caption on a plain control, the
 //! Caption on the Info part page, the ToolTip on Name) and their sets in
-//! ListNewLineExtraCodeCodedSortedViewLiteralRelationCombined.al (corpus pull request 1909, open) and
-//! ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al (corpus pull request 1915, open) are main's gate's
-//! (`sorted_bare_extras_measured`, code_inserted_coded.rs:666 at main d73417e6fe); the walk answers false for those sets.
-//! A single change alone the walk takes on LT NT8 too: main's gate serves 1901's single facts there first, and the walk
-//! alone serves the single facts of 1923 (LT RF0, LT RH0 to LT RK0) and 1967 (LT WF0, LT WF0 B, LT WH0 to LT WJ0,
-//! LT WL0), which main's gate refuses. With the walk refusing every single change on LT NT8, 306 of the 2127 neighbor
-//! tests turn from a pass to not run, 58 of them 1923's and 248 1967's (the copies in
+//! ListNewLineExtraCodeCodedSortedViewLiteralRelationCombined.al (corpus pull request 1909, merged at a83f4fd71d) and
+//! ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al (corpus pull request 1915, merged at 20db7fae4d) are
+//! main's gate's (`sorted_bare_extras_measured`, code_inserted_coded.rs:666 at main d73417e6fe); the walk answers false
+//! for those sets. A single change alone the walk takes on LT NT8 too: main's gate serves 1901's single facts there
+//! first, and the walk alone serves the single facts of 1923 (LT RF0, LT RH0 to LT RK0) and 1967 (LT WF0, LT WF0 B, LT
+//! WH0 to LT WJ0, LT WL0), which main's gate refuses. With the walk refusing every single change on LT NT8, 306 of the
+//! 2127 neighbor tests turn from a pass to not run, 58 of them 1923's and 248 1967's (the copies in
 //! ProbeSortedLiteralRelationShapes.al and ProbeSortedLiteralRelationLandingShapes.al of
 //! tests/neighbors/10024-sorted-literal). The neighbor
 //! NewLine_SortedLiteralRelationCaptionOnMarkAndStyleExprOnName_KeepsMainsWay (tests/neighbors/10024-sorted-literal) puts
@@ -855,7 +855,7 @@ fn push(changes: &mut Vec<Change>, change: Change) -> bool {
 /// whose only write in the page's code is `:= true` at the top level of OnOpenPage with no `exit` before it, and that no
 /// routine of the page clears with ClearAll or passes by `var`: the Value control's `Editable = ValueEditable` of LT NH8
 /// (1901 :1095 and :1170) as a change of its own on the other three pages (corpus pull requests 1964, LT TF0 Lines VL :6387; 1965,
-/// LT UF0 Lines VL :13587; 1967, LT WF0 Lines VL :12548; all open). On LT NT9
+/// LT UF0 Lines VL :13587; 1967, LT WF0 Lines VL :12548; all merged). On LT NT9
 /// the variable set false (LT XY0), set true and then false again inside an if (LT XZ0), set true after an `exit`
 /// (LT YA0), cleared by a ClearAll in another trigger (LT YB0) and passed by `var` to a procedure that sets it false
 /// (LT YC0) keep main's refusal (EditableNeighbors.al). A page extension, which could clear or write the variable, never

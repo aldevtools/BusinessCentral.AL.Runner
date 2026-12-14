@@ -202,13 +202,12 @@ impl Session {
         let page_set = Self::coded_wide_page_set(properties);
         let related_page = page.controls.iter().any(|c| c.prop("tablerelation").is_some());
         // The sorted page without the page properties, with a control with a TableRelation and the literal pair beside it:
-        // ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, merged at b1b2cfab, not
-        // pinned yet, LT NT8 and LT NT9) measures
-        // 1679's landing and later relation pages so, every other property plain and the parts the cells' (review of al-runner
-        // PR 10040, 2026-12-03 12:36Z), and its landing page with its six facts in any set, as its other sections,
-        // ListNewLineExtraCodeCodedSortedViewLiteralRelationCombined.al (corpus pull request 1909, open) and
-        // ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al (corpus pull request 1915, open) measure them
-        // (`sorted_bare_extras_measured`). Any
+        // ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, merged at b1b2cfab, LT NT8
+        // and LT NT9) measures 1679's landing and later relation pages so, every other property plain and the parts the
+        // cells' (review of al-runner PR 10040, 2026-12-03 12:36Z), and its landing page with its six facts in any set,
+        // as its other sections, ListNewLineExtraCodeCodedSortedViewLiteralRelationCombined.al (corpus pull request
+        // 1909, merged at a83f4fd71d) and ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al (corpus pull
+        // request 1915, merged at 20db7fae4d) measure them (`sorted_bare_extras_measured`). Any
         // other wide property there keeps main's way.
         let sorted_bare_literal = sorted_wide
             && page_set.is_empty()
@@ -287,11 +286,11 @@ impl Session {
                         // al-runner PR 9666, 2026-11-30 09:17Z): a variable's control keeps main's way, and so does a control
                         // with a TableRelation, which no cell gives a literal (LiteralRelationNeighbors.al; review of al-runner
                         // PR 9666, 2026-12-01 04:39Z). On a page with a sorted view too:
-                        // ListNewLineExtraCodeCodedSortedViewLiteralProperties.al (corpus pull request 1847, merged at 53be43f8,
-                        // not pinned yet, al-runner issue 10024) measures each literal shape of the two files with the view
-                        // (:855-:897, :1891-:1933) and on the view's page with the page properties (:2591-:2647); a related
-                        // control with a literal there is the
-                        // neighbor NewLine_SortedViewPagePropertiesLaterRelationWithLiteralEditableTrueNotWritten. Each control
+                        // ListNewLineExtraCodeCodedSortedViewLiteralProperties.al (corpus pull request 1847, merged at
+                        // 53be43f8, al-runner issue 10024) measures each literal shape of the two files with the view
+                        // (:855-:897, :1891-:1933) and on the view's page with the page properties (:2591-:2647); a
+                        // related control with a literal there is the neighbor
+                        // NewLine_SortedViewPagePropertiesLaterRelationWithLiteralEditableTrueNotWritten. Each control
                         // only in a set the cells give one control (`measured_literal_set`).
                         && (!Self::carries_literal(c)
                             || (matches!(c.binding, ir::Binding::Field(_)) && !related && Self::measured_literal_set(c)))
@@ -382,14 +381,14 @@ impl Session {
         // OnPageBackgroundTaskError, which the part gate takes too but no literal cell measures (review of al-runner PR 9666,
         // 2026-12-03 12:36Z), and no action whose Visible joins two comparisons (`joined_visible`), which no literal cell has
         // either (review of al-runner PR 9666, 2026-12-03 17:39Z). Where they stand among the
-        // controls is free: ListNewLineExtraCodeCodedPagePropertiesLiteralKinds.al (corpus pull request 1871, merged at 38dee04e, not pinned yet) measures
-        // them before the landing control (:6374, :7659), right after the Value control (:6388, :7687), before it (:6416, and on
-        // each page with one property kind :1105-:1469), after the last control (:7673), split between the first and the last
-        // slot (:6402, :7701), and the Remark pair beside a TableRelation in those slots (:9213-:9243, :10253-:10281), with the
-        // reads of 1692; ListNewLineExtraCodeCodedSortedViewPagePropertiesLiteralKinds.al (corpus pull request 1872, merged at
-        // cb79aaaf, not pinned yet)
-        // measures the same slots on the sorted pages (:6423-:6465, :7728-:7784, and on each sorted page with one property kind
-        // :1115-:1479). Other compositions are the
+        // controls is free: ListNewLineExtraCodeCodedPagePropertiesLiteralKinds.al (corpus pull request 1871, merged at
+        // 38dee04e) measures them before the landing control (:6374, :7659), right after the Value control (:6388,
+        // :7687), before it (:6416, and on each page with one property kind :1105-:1469), after the last control
+        // (:7673), split between the first and the last slot (:6402, :7701), and the Remark pair beside a TableRelation
+        // in those slots (:9213-:9243, :10253-:10281), with the reads of 1692;
+        // ListNewLineExtraCodeCodedSortedViewPagePropertiesLiteralKinds.al (corpus pull request 1872, merged at
+        // cb79aaaf) measures the same slots on the sorted pages (:6423-:6465, :7728-:7784, and on each sorted page with
+        // one property kind :1115-:1479). Other compositions are the
         // neighbors NewLine_TwoLiteralControlsInAnotherPairing, NewLine_LiteralVisibleFalseAndEditableTrueAloneOnOneControl,
         // NewLine_LiteralControlBesideAnArrayElementControl, NewLine_LiteralControlBesideACueGroupPart,
         // NewLine_LiteralControlBesideAFactBoxEnqueuingThroughAProcedure, NewLine_LiteralControlBesideAFactBoxWithATaskErrorTrigger
@@ -413,7 +412,7 @@ impl Session {
                 // NewLine_LiteralControlBesideALandingFieldWithItsOwnRelation and
                 // NewLine_LiteralEditableTrueAloneBesideALandingRelation, which BC 29.1 shows and saves, 3 runs of 3). On the
                 // sorted page, with the page properties or without, ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus
-                // pull request 1901, merged at b1b2cfab, not pinned yet) measures the same pair beside 1761's and
+                // pull request 1901, merged at b1b2cfab) measures the same pair beside 1761's and
                 // 1679's landing and later relations (review of
                 // al-runner PR 10040, 2026-12-03 12:36Z), always with the controls before and after it as there, right after
                 // Note and Mark after the landing control and right before the Value control (`sorted_literal_slot_measured`),
@@ -659,23 +658,23 @@ impl Session {
     /// TableRelation and the literal pair beside it (`sorted_bare_literal` in `coded_extra_shape_as`), carry beyond the plain
     /// properties and the literals only the six facts the cells measure, in any set (review of al-runner PR 10040,
     /// 2026-12-03), and only on the page the cells measure them on: the LT NT8 landing page of
-    /// ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, merged at b1b2cfab, not pinned
-    /// yet), its controls slot by slot,
-    /// each with the plain properties and the triggers of its control there (`LANDING_LITERAL_SLOTS`,
-    /// `LandingSlot::measured_shape`). The facts are a Caption on a plain control (Note, Mark, Shown and Status); a Caption on the
-    /// first part's page; and a ToolTip on the landing control with the TableRelation. On that page every one of the 64 sets
-    /// shows and saves the row with LT NT8's readings: 1901 measures none of them, each one alone (LT NM9, LT NP9, LT NQ9,
-    /// LT NR9, LT NF9, LT NG9) and every Caption (LT NE9);
-    /// ListNewLineExtraCodeCodedSortedViewLiteralRelationCombined.al (corpus pull request 1909, open) four sets (on the pages
-    /// LT NK9 Lines :288, LT NL9 Lines :1031, LT NN9 Lines :1773 and LT NO9 Lines :2517);
-    /// ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al (corpus pull request 1915, open) the other 52 (in the test
-    /// codeunits LT QB0 Tests :2655, LT QC0 Tests :7810, LT QD0 Tests :13933 and LT QE0 Tests :20203). The controls of Rec
-    /// other than the landing one are Text fields without an OnValidate of their own in the table, and the variable is an
-    /// unbounded Text (1901 :1433-1439, :1805). Any other property, a fact on another page (the later-relation page LT NT9, a
-    /// fifth plain control, a third action, an action without its OnAction, a plain control with Editable = false or without
-    /// ApplicationArea, the variable's control without Editable = false, a plain control bound to an Integer field or to a
-    /// field with its own OnValidate in the table, a bounded Text variable), and an action group or a promoted actionref,
-    /// which no cell has, keep main's way: not measured this round; BC 29.1 shows and saves the row in each, 3 runs of 3
+    /// ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, merged at b1b2cfab), its
+    /// controls slot by slot, each with the plain properties and the triggers of its control there
+    /// (`LANDING_LITERAL_SLOTS`, `LandingSlot::measured_shape`). The facts are a Caption on a plain control (Note,
+    /// Mark, Shown and Status); a Caption on the first part's page; and a ToolTip on the landing control with the
+    /// TableRelation. On that page every one of the 64 sets shows and saves the row with LT NT8's readings: 1901
+    /// measures none of them, each one alone (LT NM9, LT NP9, LT NQ9, LT NR9, LT NF9, LT NG9) and every Caption (LT
+    /// NE9); ListNewLineExtraCodeCodedSortedViewLiteralRelationCombined.al (corpus pull request 1909, merged at
+    /// a83f4fd71d) four sets (on the pages LT NK9 Lines :288, LT NL9 Lines :1031, LT NN9 Lines :1773 and LT NO9 Lines
+    /// :2517); ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al (corpus pull request 1915, merged at
+    /// 20db7fae4d) the other 52 (in the test codeunits LT QB0 Tests :2655, LT QC0 Tests :7810, LT QD0 Tests :13933 and
+    /// LT QE0 Tests :20203). The controls of Rec other than the landing one are Text fields without an OnValidate of
+    /// their own in the table, and the variable is an unbounded Text (1901 :1433-1439, :1805). Any other property, a
+    /// fact on another page (the later-relation page LT NT9, a fifth plain control, a third action, an action without
+    /// its OnAction, a plain control with Editable = false or without ApplicationArea, the variable's control without
+    /// Editable = false, a plain control bound to an Integer field or to a field with its own OnValidate in the table,
+    /// a bounded Text variable), and an action group or a promoted actionref, which no cell has, keep main's way: not
+    /// measured this round; BC 29.1 shows and saves the row in each, 3 runs of 3
     /// (tests/neighbors/10024-sorted-literal/src/FactNeighbors.al).
     fn sorted_bare_extras_measured(
         &self,
@@ -755,13 +754,12 @@ impl Session {
 
     /// Whether the controls and parts of host `st`, a sorted page with the page properties with a control with a
     /// TableRelation and the literal pair beside it, carry only what LT NH7 Lines (:298-433) and LT NH8 Lines (:1059-1198) of
-    /// ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, merged at b1b2cfab, not pinned
-    /// yet) carry: no promoted actionref;
-    /// every control without a TableRelation with only `slot_or_literal_prop` properties, since 1901's header measures no
-    /// Caption or ToolTip there; the control with the TableRelation with ApplicationArea and the whole `RELATED_WIDE` set of
-    /// its page in their forms there, the landing control StyleExpr on a field of Rec with a literal ToolTip (NH7 :316-321)
-    /// and the later control Editable on a variable of the page (`page_variable_prop`; AL takes a Boolean only) with
-    /// Lookup = false and a literal ToolTip (NH8
+    /// ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, merged at b1b2cfab) carry: no
+    /// promoted actionref; every control without a TableRelation with only `slot_or_literal_prop` properties, since
+    /// 1901's header measures no Caption or ToolTip there; the control with the TableRelation with ApplicationArea and
+    /// the whole `RELATED_WIDE` set of its page in their forms there, the landing control StyleExpr on a field of Rec
+    /// with a literal ToolTip (NH7 :316-321) and the later control Editable on a variable of the page
+    /// (`page_variable_prop`; AL takes a Boolean only) with Lookup = false and a literal ToolTip (NH8
     /// :1092-1098), not the Editable variable alone of 1846, which the gate takes elsewhere, or another Editable form; and
     /// FactBoxes whose pages carry no other property (`PropertyKinds::Plain`). Anything else keeps main's way: not measured
     /// this round; BC 29.1 shows and saves the row, 3 runs of 3 (the tests of LT QM0 Tests and LT QN0 Tests in
@@ -1107,20 +1105,20 @@ impl Session {
     }
 
     /// Whether literal control `c` among `controls`, of a sorted page over `table` beside a TableRelation, stands where
-    /// ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, merged at b1b2cfab, not pinned
-    /// yet) measures it (:333, :482, :1091,
-    /// :1706, :1850, :2456), over the field Remark with ApplicationArea, with the controls around it there: the repeater; the
-    /// landing control, over a Text field whose OnValidate inserts (LT NT8 Line :1424-1432); the plain field controls of Note
-    /// and Mark (:1704-1705); then right before the control of Value, over a table field that does not insert; after it the
-    /// plain field controls of Shown and Status, and of Checked beside its TableRelation, the variable's control, then only
-    /// parts and actions. The TableRelation is on the landing control, beside a Value field without an OnValidate of its own
-    /// (LT NH7 Line :57, LT NT8 Line :1435), or on the Value control, beside a Value field with one (LT NH8 Line :808-815, LT
-    /// NT9 Line :2176-2183); each of the two carries an OnValidate and, of the properties the slots compare (`shape_prop`),
-    /// ApplicationArea and that TableRelation alone. Every other field
-    /// control shows the Text field of its name; a plain field control's and the literal control's field has no OnValidate
-    /// of its own, and the control no trigger and, of the properties the slots compare (`shape_prop`), ApplicationArea alone;
-    /// the variable is an unbounded Text, its control with ApplicationArea and Editable = false of those. Every other slot
-    /// keeps main's way: not measured this round; BC 29.1 shows and saves the row, 3 runs of 3
+    /// ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901, merged at b1b2cfab) measures it
+    /// (:333, :482, :1091, :1706, :1850, :2456), over the field Remark with ApplicationArea, with the controls around
+    /// it there: the repeater; the landing control, over a Text field whose OnValidate inserts (LT NT8 Line
+    /// :1424-1432); the plain field controls of Note and Mark (:1704-1705); then right before the control of Value,
+    /// over a table field that does not insert; after it the plain field controls of Shown and Status, and of Checked
+    /// beside its TableRelation, the variable's control, then only parts and actions. The TableRelation is on the
+    /// landing control, beside a Value field without an OnValidate of its own (LT NH7 Line :57, LT NT8 Line :1435), or
+    /// on the Value control, beside a Value field with one (LT NH8 Line :808-815, LT NT9 Line :2176-2183); each of the
+    /// two carries an OnValidate and, of the properties the slots compare (`shape_prop`), ApplicationArea and that
+    /// TableRelation alone. Every other field control shows the Text field of its name; a plain field control's and the
+    /// literal control's field has no OnValidate of its own, and the control no trigger and, of the properties the
+    /// slots compare (`shape_prop`), ApplicationArea alone; the variable is an unbounded Text, its control with
+    /// ApplicationArea and Editable = false of those. Every other slot keeps main's way: not measured this round; BC
+    /// 29.1 shows and saves the row, 3 runs of 3
     /// (NewLine_SortedLiteralRelationPairBeforeTheLandingControl_KeepsMainsWay,
     /// ...PairRightBeforeTheLandingControl_KeepsMainsWay, ...PairRightBeforeTheLaterLandingControl_KeepsMainsWay,
     /// ...PlainControlBeforeTheLandingControl_KeepsMainsWay, ...PairAfterOnePlainControl_KeepsMainsWay,
@@ -1543,9 +1541,9 @@ impl Session {
     }
 
     /// `coded_landing_related_field`, and when `code_ok` over a Code field too, as the cells of
-    /// ListNewLineExtraCodeCodedSortedViewLiteralRelationWideShapes.al (corpus pull request 1965, open, LT UL0, :22561) and
-    /// ListNewLineExtraCodeCodedSortedViewLiteralRelationLandingShapes.al (corpus pull request 1967, open, LT WL0, :19308)
-    /// measure it beside the literal pair (`literal_relation_walk_only`).
+    /// ListNewLineExtraCodeCodedSortedViewLiteralRelationWideShapes.al (corpus pull request 1965, merged at f29c390e43,
+    /// LT UL0, :22561) and ListNewLineExtraCodeCodedSortedViewLiteralRelationLandingShapes.al (corpus pull request
+    /// 1967, merged at da194f0c28, LT WL0, :19308) measure it beside the literal pair (`literal_relation_walk_only`).
     pub(super) fn coded_landing_related_field_as(
         engine: &crate::Engine,
         control: &ir::Control,
@@ -1625,9 +1623,10 @@ impl Session {
     /// and a Code field are other shapes. The value typed is never looked up (:430 no row, :460 the row inactive, :475
     /// another line's row, :491 the line's row in another case, :507 a row that starts with it: BC shows and saves what
     /// was typed). When `code_ok` a Code field too, as the cells of
-    /// ListNewLineExtraCodeCodedSortedViewLiteralRelationLaterShapes.al (corpus pull request 1964, open, LT TJ0, :12488)
-    /// and ListNewLineExtraCodeCodedSortedViewLiteralRelationWideLaterShapes.al (corpus pull request 1966, open, LT VJ0,
-    /// :12927) measure it beside the literal pair (`literal_relation_walk_only`).
+    /// ListNewLineExtraCodeCodedSortedViewLiteralRelationLaterShapes.al (corpus pull request 1964, merged at
+    /// 3c3398caf4, LT TJ0, :12488) and ListNewLineExtraCodeCodedSortedViewLiteralRelationWideLaterShapes.al (corpus
+    /// pull request 1966, merged at 575e992973, LT VJ0, :12927) measure it beside the literal pair
+    /// (`literal_relation_walk_only`).
     fn coded_later_related_with_code(
         engine: &crate::Engine,
         control: &ir::Control,
@@ -1947,7 +1946,7 @@ impl LandingSlot {
 }
 
 /// The controls of the LT NT8 landing page of ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request
-/// 1901, merged at b1b2cfab, not pinned yet, :1676-1806), slot by slot: the repeater (:1689), Name, Note, Mark, Remark,
+/// 1901, merged at b1b2cfab, :1676-1806), slot by slot: the repeater (:1689), Name, Note, Mark, Remark,
 /// Value, Shown, Status and Kind, the
 /// three FactBoxes (:1732-1746) and the two actions MarkLine and ClearNote (:1754-1773, in the actions at :1750-1775). Every page of 1909 and 1915 lays
 /// them out so; the six facts are measured on it only.
