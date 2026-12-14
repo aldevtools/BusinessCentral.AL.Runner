@@ -1364,3 +1364,67 @@ codeunit 50830 "RIP NC 66"
         Error(Cells.Observe('-', '', 84));
     end;
 }
+
+codeunit 50834 "RIP NC 67"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // An unrestricted start of a declaring report outside the probe's shape: main refuses the report; the head's answer waits for
+    // the unrestricted twin cells of corpus PR 2136 (no entry until they are pinned or measured).
+    [Test]
+    procedure Execute_X_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 3));
+    end;
+}
+
+codeunit 50835 "RIP NC 68"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // An unrestricted start of a declaring report outside the probe's shape: main refuses the report; the head's answer waits for
+    // the unrestricted twin cells of corpus PR 2136 (no entry until they are pinned or measured).
+    [Test]
+    procedure Run_LowerCaseX_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 21));
+    end;
+}
+
+codeunit 50836 "RIP NC 69"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // An unrestricted start of a declaring report outside the probe's shape: main refuses the report; the head's answer waits for
+    // the unrestricted twin cells of corpus PR 2136 (no entry until they are pinned or measured).
+    [Test]
+    procedure Run_InitReport_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 30));
+    end;
+}
+
+codeunit 50837 "RIP NC 70"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // An unrestricted start of a declaring report outside the probe's shape: main refuses the report; the head's answer waits for
+    // the unrestricted twin cells of corpus PR 2136 (no entry until they are pinned or measured).
+    [Test]
+    procedure Run_ProcessingOnly_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 16));
+    end;
+}

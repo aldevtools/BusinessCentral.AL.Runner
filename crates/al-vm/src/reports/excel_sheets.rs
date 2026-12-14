@@ -93,6 +93,7 @@ impl Session {
         running: super::Inst,
         fresh: bool,
     ) -> Result<Value, Signal> {
+        self.layout_use_refused(id, &receiver, args)?;
         let (on, inst) = (receiver.clone(), running.clone());
         let outer_fresh = std::mem::replace(&mut self.report.fresh_receiver, fresh);
         let r = if !ENTRIES.contains(&id) {

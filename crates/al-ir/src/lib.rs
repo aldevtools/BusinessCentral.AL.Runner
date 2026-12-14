@@ -779,6 +779,10 @@ pub struct Report {
     /// variable of it: declaring one runs no extension. [`Report::run_refusal`] reads both.
     #[serde(default)]
     pub extension_order: Option<String>,
+    /// What the VM found out once: whether the code of the report or of a reportextension of it calls a builtin that reads the
+    /// report's own schema (`ObjectId`, `SetTableView`, ...). Not part of the program; it is read from the bodies when first asked.
+    #[serde(skip)]
+    pub reads_own_schema: std::sync::OnceLock<bool>,
     /// The `Caption` property when it is a plain text literal.
     #[serde(default)]
     pub caption: Option<String>,

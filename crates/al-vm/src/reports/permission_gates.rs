@@ -84,6 +84,15 @@ fn log_insert_only(routine: &ir::Routine) -> bool {
 /// schema, which main refused for a declaring report. The report's own OnPreReport must also equal the probe's (`log_insert_only`),
 /// so no other statement of a served start is unmeasured.
 fn reads_schema_itself(engine: &crate::Engine, object: usize) -> bool {
+    let Some(report) = engine.program.objects[object].report.as_ref() else {
+        return false;
+    };
+    *report
+        .reads_own_schema
+        .get_or_init(|| scan_for_schema_reads(engine, object))
+}
+
+fn scan_for_schema_reads(engine: &crate::Engine, object: usize) -> bool {
     use al_builtins::builtin_id::ids;
     let mut found = false;
     let extensions = engine.program.objects[object]
@@ -274,6 +283,55 @@ impl Session {
         let found = self.report_by_number(id, arg)?;
         self.not_started_refused(&found.0)?;
         Ok(found)
+    }
+
+    /// The getters that read no schema of a report that declares either property (the layout getters, `DefaultLayout`,
+    /// `LayoutListExportStream`, `GetSubstituteReportId`, `Language`, `FormatRegion`), variable or static: refused with main's text in a
+    /// restricted session (main refused the report); an unrestricted session waits for its probe cells. `CurrReport` (no receiver) is the
+    /// running report, whose served start has the probe's body, so it reads none of these.
+    pub(super) fn layout_use_refused(
+        &self,
+        id: al_ir::BuiltinId,
+        receiver: &Option<Value>,
+        args: &[Value],
+    ) -> Result<(), Signal> {
+        use al_builtins::builtin_id::ids;
+        let by_id = [
+            ids::REPORT_RDLCLAYOUT_2,
+            ids::REPORT_WORDLAYOUT_2,
+            ids::REPORT_EXCELLAYOUT_2,
+            ids::REPORT_DEFAULTLAYOUT_2,
+            ids::REPORT_GETSUBSTITUTEREPORTID_1,
+        ];
+        let by_variable = [
+            ids::REPORT_RDLCLAYOUT_1,
+            ids::REPORT_WORDLAYOUT_1,
+            ids::REPORT_EXCELLAYOUT_1,
+            ids::REPORT_DEFAULTLAYOUT_1,
+            ids::REPORT_LAYOUTLISTEXPORTSTREAM_1,
+            ids::REPORT_LANGUAGE_1,
+            ids::REPORT_FORMATREGION_1,
+        ];
+        let object = if by_id.contains(&id) {
+            let Some(Value::Integer(n)) = args.first() else {
+                return Ok(());
+            };
+            let heads = self.engine.program.objects.heads();
+            heads
+                .iter()
+                .position(|o| o.is_kind(ir::ObjKind::Report) && o.id == u32::try_from(*n).ok())
+        } else if by_variable.contains(&id) {
+            match receiver {
+                Some(Value::Codeunit(inst)) if self.report_restricted(inst) => Some(inst.borrow().object as usize),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        match object {
+            Some(o) if by_variable.contains(&id) || self.permissions.is_some() => self.declaring_refused(o),
+            _ => Ok(()),
+        }
     }
 
     /// The report lookup of a static `RunRequestPage` (`number`: the report a SubstituteReport subscriber set): a report that declares

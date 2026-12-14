@@ -1234,6 +1234,7 @@ fn walk_report<V: RefVisitor>(r: &mut Report, v: &mut V) {
         output: _,
         unsupported: _,
         extension_order: _,
+        reads_own_schema: _,
         caption: _,
         caption_attributes: _,
         format_region: _,

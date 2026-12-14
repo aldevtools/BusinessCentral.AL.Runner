@@ -345,6 +345,7 @@ codeunit 51620 "RX Cell"
         EntBare: Report "RX Ent Bare";
         PageVar: Report "RX Request Page X";
         QuitVar: Report "RX Quit X";
+        Ins: InStream;
         ProcVar: Report "RX Proc X";
         Answer: Text;
     begin
@@ -386,7 +387,17 @@ codeunit 51620 "RX Cell"
             86:
                 Report.Run(Report::"RX Other Body X");
             54:
-                Result := Report.RdlcLayout(Report::"RX Request Page X", OutS);
+                Result := Report.RdlcLayout(Report::"RX Request Page X", Ins);
+            87:
+                Result := PageVar.RdlcLayout(Ins);
+            88:
+                Answer := Report.DefaultLayout(Report::"RX Request Page X");
+            89:
+                Answer := Format(Report.GetSubstituteReportId(Report::"RX Request Page X"));
+            90:
+                Answer := Format(PageVar.Language());
+            91:
+                Answer := PageVar.FormatRegion();
             1:
                 Report.Run(Report::"RX X");
             2:
@@ -547,6 +558,12 @@ codeunit 51846 "RX W76" { Subtype = Test; TestPermissions = Disabled; [Test] pro
 codeunit 51860 "RX V85" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ExtCurrReportObjectId_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 85); end; }
 codeunit 51861 "RX W85" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ExtCurrReportObjectId_Unrestricted() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(85); end; }
 codeunit 51862 "RX V86" { Subtype = Test; TestPermissions = Disabled; [Test] procedure OtherBody_X_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 86); end; }
+codeunit 51870 "RX L54" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RdlcLayoutStatic_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 54); end; }
+codeunit 51871 "RX L87" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RdlcLayoutVariable_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 87); end; }
+codeunit 51872 "RX L88" { Subtype = Test; TestPermissions = Disabled; [Test] procedure DefaultLayoutStatic_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 88); end; }
+codeunit 51873 "RX L89" { Subtype = Test; TestPermissions = Disabled; [Test] procedure GetSubstituteReportId_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 89); end; }
+codeunit 51874 "RX L90" { Subtype = Test; TestPermissions = Disabled; [Test] procedure LanguageVariable_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 90); end; }
+codeunit 51875 "RX L91" { Subtype = Test; TestPermissions = Disabled; [Test] procedure FormatRegionVariable_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 91); end; }
 codeunit 51798 "RX T98a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ObjectId_XVariable_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 53); end; }
 codeunit 51799 "RX T99a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RdlcLayout_X_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 54); end; }
 codeunit 51797 "RX T97a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunRequestPage_Ent_Denied() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 52); end; }
@@ -683,12 +700,6 @@ fn a_use_that_is_no_start_of_a_declaring_report_is_refused_as_on_main() {
         ),
         o => panic!("{o:?}"),
     }
-    // The layout getters read no schema, on main as here: the property decides nothing for them.
-    let r = result("RdlcLayout_X_Granted");
-    match &r.outcome {
-        Outcome::NotRun(why) => assert!(!why.contains("report property"), "{why}"),
-        o => assert_eq!(*o, Outcome::Pass, "RdlcLayout_X_Granted"),
-    }
 }
 
 /// Every use of a declaring report that is no start, and a start of one that reads its own schema, is refused with main's text in a
@@ -697,6 +708,7 @@ fn a_use_that_is_no_start_of_a_declaring_report_is_refused_as_on_main() {
 #[test]
 fn a_declaring_report_is_refused_for_every_use_that_is_no_start_in_any_session() {
     let page = "RX Request Page X";
+    let text_page = format!("Report \"{page}\": report property inherentpermissions is not supported yet");
     for (w, report) in [
         ("SetTableView", page),
         ("UseRequestPageGetter", page),
@@ -726,6 +738,21 @@ fn a_declaring_report_is_refused_for_every_use_that_is_no_start_in_any_session()
                 Outcome::NotRun(why) => assert_eq!(why, &text, "{test}"),
                 o => panic!("{test}: {o:?}"),
             }
+        }
+    }
+    // The getters that read no schema: refused in a restricted session as main refuses them (an unrestricted session waits for cells).
+    for w in [
+        "RdlcLayoutStatic",
+        "RdlcLayoutVariable",
+        "DefaultLayoutStatic",
+        "GetSubstituteReportId",
+        "LanguageVariable",
+        "FormatRegionVariable",
+    ] {
+        let test = format!("{w}_Restricted");
+        match &result(&test).outcome {
+            Outcome::NotRun(why) => assert_eq!(why, &text_page, "{test}"),
+            o => panic!("{test}: {o:?}"),
         }
     }
     // A start whose report reads CurrReport.ObjectId in its OnPreReport is refused at the start, not in the middle of its run.

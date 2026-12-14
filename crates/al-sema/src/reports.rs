@@ -1545,6 +1545,7 @@ pub fn build(cx: &Context, obj: &ast::Object, mut reasons: Vec<String>) -> ir::R
         output: layout.output.clone(),
         unsupported: reasons,
         extension_order: cx.extension_reasons.first().cloned(),
+        reads_own_schema: Default::default(),
         caption: layout.caption.clone(),
         caption_attributes: layout.caption_attributes,
         format_region: layout.format_region.clone(),
