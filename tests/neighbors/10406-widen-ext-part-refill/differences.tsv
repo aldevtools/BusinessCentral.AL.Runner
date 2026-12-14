@@ -105,10 +105,13 @@ NBX Effects::ExtFailedFindMinus_AtClose	ASSUMED part-refill-from-host-variable,p
 NBX Effects::ExtFailedFindPlus_AtClose	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PRs 2155 and 2185)
 NBX Effects::ExtFailedFindFirst_AtClose_ByOK	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PRs 2155 and 2185)
 NBX Effects::ExtFailedRelation_AtClose_ByCancel	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PRs 2155 and 2185)
-# Self-review of review round 8: a RecordRef's FindFirst and a relation to a non-key field raise DB:NothingInsideFilter, each
-# pinned where the call is; the close read takes the error by its code (measured at every close kind by probe PR 2185).
-NBX Effects::ExtFailedRecRefFindFirst_AtClose	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PRs 2155 and 2185, the code; the call's own pin)
-NBX Effects::ExtFailedNonKeyRelation_AtClose	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PRs 2155 and 2185, the code; the call's own pin)
+# Review round 9 of PR 10521: at the close read a measured code is served only from a call the cells raise it from. A failed
+# Get in the extension's trigger is one (the control): the head raises it wrapped in the close's error, main raised nothing.
+NBX Effects::ExtFailedGet_AtClose	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+# Self-review of review round 9: a measured code from a measured call on a record state no cell runs (a temporary record's Get,
+# a conditional relation's Validate): served as the call's own pin raises it; the head wraps it, main raised nothing.
+NBX Effects::ExtFailedTempGet_AtClose	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155, the call; the record state is the call's own pin)
+NBX Effects::ExtFailedConditionalRelation_AtClose	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PRs 2155 and 2185, the call; the relation shape is the call's own pin)
 # Review round 3 of PR 10521: a Confirm or a static Report.RunModal in the extension's OnAfterGetRecord, at the refill or at the
 # host's close read: no cell measures them yet; the head refuses, main read nothing at the SetValue.
 NBX Refused Effects::ExtConfirm_AtRefill_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord made a Confirm
@@ -116,6 +119,14 @@ NBX Refused Effects::ExtConfirm_AtClose_Refused	REFUSED the triggers of a ListPa
 # Review round 5: an action of the host after the refill: BC reads no row of the host before it (probe PR 2155, the CloseAction
 # cells); the head refuses it, main read nothing at the SetValue.
 NBX Refused Effects::ExtError_AtClose_ByCloseAction_Refused	REFUSED an action of a page whose ListPart with a page extension's OnAfterGetRecord it refilled
+# Review round 9 of PR 10521: a RecordRef's FindFirst, a relation to a non-key field (DB:NothingInsideFilter from Validate) and a
+# Find('=') of the blank key on the empty stored table (DB:RecordNotFound from Find) at the close read: no cell raises the code
+# from these calls; the head refuses, main read nothing at the SetValue. A Find('=') of a key value other than the default
+# refuses in page code before it raises (the control).
+NBX Refused Effects::ExtFailedRecRefFindFirst_AtClose_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord raised an error
+NBX Refused Effects::ExtFailedNonKeyRelation_AtClose_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord raised an error
+NBX Refused Effects::ExtFindEqualsBlankKey_AtClose_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord raised an error
+NBX Refused Effects::ExtFindEqualsKeySet_AtClose_Refused	REFUSED Find on table 'NBX Stored' in page code
 NBX Refused Effects::ExtReportRunModal_AtRefill_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord made a report run other than Report.Run(Id, false)
 NBX Refused Effects::ExtReportRunModal_AtClose_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord made a report run other than Report.Run(Id, false)
 # HIGH 2: the host's Next whose OnAfterGetCurrRecord, or whose page extension's OnAfterGetRecord, asks the part's Update(false):

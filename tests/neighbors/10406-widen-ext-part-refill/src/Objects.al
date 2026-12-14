@@ -334,6 +334,7 @@ pageextension 51505 "NBX Part Reads" extends "NBX Part"
     trigger OnAfterGetRecord()
     var
         Stored: Record "NBX Stored";
+        TempStored: Record "NBX Stored" temporary;
         StoredRef: RecordRef;
         StorageValue: Text;
     begin
@@ -461,6 +462,14 @@ pageextension 51505 "NBX Part Reads" extends "NBX Part"
                     Stored.Init();
                     Stored.Id := 7;
                     Stored.Find('=');
+                end;
+            31:
+                TempStored.Get(-7);
+            32:
+                begin
+                    Stored.Init();
+                    Stored.Id := 7;
+                    Stored.Validate("Cond Ref", 'NOPE');
                 end;
         end;
         Log.Add('XR');
@@ -1417,6 +1426,7 @@ table 51535 "NBX Stored"
         field(2; "Day No."; Integer) { }
         field(3; "Host Code"; Code[10]) { TableRelation = "NBX Host Row"; }
         field(4; "Day Ref"; Integer) { TableRelation = "NBX Stored"."Day No."; }
+        field(5; "Cond Ref"; Code[10]) { TableRelation = if (Id = const(7)) "NBX Host Row"; }
     }
 
     keys

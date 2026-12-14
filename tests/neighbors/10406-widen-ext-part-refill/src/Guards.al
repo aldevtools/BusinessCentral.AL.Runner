@@ -1305,47 +1305,27 @@ codeunit 51551 "NBX Effects"
         EffectAtCloseBy('Cancel', 21);
     end;
 
-    // Review round 9: at the close read a measured code is served only from a call the cells raise it from. A failed Get is one
-    // (the control). A RecordRef's FindFirst, a relation to a non-key field (DB:NothingInsideFilter from Validate) and a Find('=')
-    // of the blank key on the empty stored table (DB:RecordNotFound from Find) are not: they refuse. A Find('=') of a key value
-    // other than the default refuses in page code before it raises (records/op_inner.rs).
-    [Test]
-    procedure ExtFailedRecRefFindFirst_AtClose()
-    begin
-        EffectAtClose(26);
-    end;
-
-    [Test]
-    procedure ExtFailedNonKeyRelation_AtClose()
-    begin
-        EffectAtClose(27);
-    end;
-
+    // Review round 9: at the close read a measured code is served only from a call the cells raise it from. A failed Get is one,
+    // the control of the calls that are not ("NBX Refused Effects").
     [Test]
     procedure ExtFailedGet_AtClose()
     begin
         EffectAtClose(28);
     end;
 
+    // Self-review of review round 9: the gate checks the call, not the state of the record it runs on. A failed Get of a
+    // temporary record and the Validate of a conditional relation (DB:PrimRecordNotFound) raise a measured code from a measured
+    // call, on a record state no cell runs.
     [Test]
-    procedure ExtFindEqualsBlankKey_AtClose()
+    procedure ExtFailedTempGet_AtClose()
     begin
-        EmptyStored();
-        EffectAtClose(29);
+        EffectAtClose(31);
     end;
 
     [Test]
-    procedure ExtFindEqualsKeySet_AtClose()
+    procedure ExtFailedConditionalRelation_AtClose()
     begin
-        EmptyStored();
-        EffectAtClose(30);
-    end;
-
-    local procedure EmptyStored()
-    var
-        Stored: Record "NBX Stored";
-    begin
-        Stored.DeleteAll();
+        EffectAtClose(32);
     end;
 
     [Test]
@@ -1515,6 +1495,43 @@ codeunit 51553 "NBX Refused Effects"
     procedure ExtReportRunModal_AtClose_Refused()
     begin
         EffectAt(11, true);
+    end;
+
+    // Review round 9: a measured code from a call no cell raises it from at the close read refuses: a RecordRef's FindFirst and
+    // a relation to a non-key field (DB:NothingInsideFilter from Validate), and a Find('=') of the blank key on the empty stored
+    // table (DB:RecordNotFound from Find). A Find('=') of a key value other than the default refuses in page code before it
+    // raises (records/op_inner.rs), the control.
+    [Test]
+    procedure ExtFailedRecRefFindFirst_AtClose_Refused()
+    begin
+        EffectAt(26, true);
+    end;
+
+    [Test]
+    procedure ExtFailedNonKeyRelation_AtClose_Refused()
+    begin
+        EffectAt(27, true);
+    end;
+
+    [Test]
+    procedure ExtFindEqualsBlankKey_AtClose_Refused()
+    begin
+        EmptyStored();
+        EffectAt(29, true);
+    end;
+
+    [Test]
+    procedure ExtFindEqualsKeySet_AtClose_Refused()
+    begin
+        EmptyStored();
+        EffectAt(30, true);
+    end;
+
+    local procedure EmptyStored()
+    var
+        Stored: Record "NBX Stored";
+    begin
+        Stored.DeleteAll();
     end;
 
     [ConfirmHandler]
