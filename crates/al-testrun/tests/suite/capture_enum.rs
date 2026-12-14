@@ -2,6 +2,8 @@
 //! assigned field alike. The caption is what `Format` gives; a capture is for the reader of the code.
 
 use super::capture::{VALUES, run};
+use al_sema::workspace::AppSource;
+use al_testrun::runtime::{CorpusRuntime, Manifest, RunOptions, SuiteRun};
 use al_vm::Rendered;
 
 /// `EC Shade`: a member with a Caption and one without, a name that needs quotes, one that holds a quote, the blank name
@@ -148,5 +150,76 @@ fn format_of_the_captured_enum_gives_the_caption() {
     assert_eq!(
         seen("S: Enum \"EC Shade\"; T: Text;", "S := S::Red; T := Format(S);"),
         vec![(text("Red"), None), (text("Crimson"), None)]
+    );
+}
+
+/// A translated caption in force (`Format` gives it, which shows that the file is read) does not reach the capture.
+#[test]
+fn a_translated_caption_does_not_change_the_captured_name() {
+    let unit = [("Enum", "EC Shade"), ("EnumValue", "Red"), ("Property", "Caption")]
+        .map(|(kind, name)| al_ir::xliff_part(kind, name))
+        .join(" - ");
+    let manifest = Manifest {
+        publisher: "AL Harness".into(),
+        version: "1.0.0.0".into(),
+        translations: true,
+        translation_files: vec![al_ir::TranslationFile {
+            name: "Translations/a.nl-BE.xlf".into(),
+            target_language: "nl-BE".into(),
+            units: vec![(unit, "Karmozijn".into())],
+            error: None,
+            states: Vec::new(),
+        }],
+        ..Default::default()
+    };
+    let code = format!(
+        "{OBJECTS}\ncodeunit 50100 X {{ trigger OnRun() var S: Enum \"EC Shade\"; R: Record \"EC Row\"; T: Text; begin
+         GlobalLanguage(2067); S := S::Red; R.Shade := R.Shade::Red; T := Format(S); end; }}"
+    );
+    let rt = CorpusRuntime::try_run_suites_with(
+        vec![AppSource {
+            id: "a".into(),
+            name: "a".into(),
+            dependencies: vec![],
+            files: vec![("a.al".into(), code)],
+        }],
+        vec![al_sema::AppKind::Workspace],
+        &[manifest],
+        &Default::default(),
+        None,
+        Default::default(),
+        &[SuiteRun {
+            name: String::new(),
+            app: Some(0),
+            runner: None,
+            driver: None,
+        }],
+        &RunOptions {
+            execute: true,
+            capture: VALUES,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let r = &rt.results()[0];
+    assert!(matches!(r.outcome, al_testrun::Outcome::Pass), "{:?}", r.outcome);
+    let values = &r.captured.as_ref().unwrap().captured.values;
+    let got: Vec<_> = values
+        .iter()
+        .map(|v| {
+            (
+                v.variable.as_str(),
+                v.value.clone(),
+                v.field.as_ref().map(|f| f.value.clone()),
+            )
+        })
+        .collect();
+    assert_eq!(
+        got,
+        vec![
+            ("S", text("Red"), None),
+            ("R", text("1"), Some(text("Red"))),
+            ("T", text("Karmozijn"), None),
+        ]
     );
 }
