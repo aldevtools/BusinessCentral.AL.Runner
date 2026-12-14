@@ -7,7 +7,7 @@ codeunit 70407 "NXT Tests"
         Log: Codeunit "NXT Log";
 
     // A table without extensions: the rows of a DeleteAll(true) give the OnValidate the row as read with the caller's
-    // filters (corpus PR 2010 at a4033236, XRecOwnValidateTests.al TP_DeleteAll_Range_Direct :1158).
+    // filters (corpus XRecOwnValidateTests.al TP_DeleteAll_Range_Direct :1158).
     [Test]
     procedure Plain_DeleteAll_Range()
     var
@@ -27,7 +27,7 @@ codeunit 70407 "NXT Tests"
     end;
 
     // A procedure called on Rec, qualified, in the OnDelete of a DeleteAll(true) row of an app table: the row's fields (corpus
-    // PR 2010 XRecOwnValidateTests.al:803 P.D) with the caller's filters (a chain: the trigger's xRec in a row,
+    // XRecOwnValidateTests.al:803 P.D) with the caller's filters (a chain: the trigger's xRec in a row,
     // XRecPartialDepTests.al:280 DepBI_DeleteAll_True; a procedure on Rec from a trigger gets that xRec, corpus PR 1938
     // Chain_* from :2619); main's blank xRec came from no call running.
     [Test]
@@ -821,7 +821,7 @@ codeunit 70407 "NXT Tests"
     end;
 
     // Row 1 runs SetCurrentKey on the key Rec already has, which leaves its view as it was, row 2 the cells' SetFilter:
-    // row 2 enters with the caller's view and is TV_DeleteAll_SetFilterInTrigger's row (corpus PR 2010 at a4033236
+    // row 2 enters with the caller's view and is TV_DeleteAll_SetFilterInTrigger's row (corpus
     // XRecOwnValidateTests.al:1718): the row with Rec's filters.
     [Test]
     procedure View_DeleteAll_RowAfterOtherViewWrite()

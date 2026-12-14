@@ -55,8 +55,8 @@ table 70801 "NDC Row"
     end;
 }
 
-// Its own OnDelete changes Note, then validates Aux, whose OnValidate logs xRec's Note and filters (the shape of corpus PR
-// 2010 XRecOwnValidateTests.al T0_DeleteAll_Range). The Global Triggers' OnDatabaseDelete is on for it ("NDC Global").
+// Its own OnDelete changes Note, then validates Aux, whose OnValidate logs xRec's Note and filters (the shape of corpus
+// XRecOwnValidateTests.al T0_DeleteAll_Range :783). The Global Triggers' OnDatabaseDelete is on for it ("NDC Global").
 table 70802 "NDC Own"
 {
     fields

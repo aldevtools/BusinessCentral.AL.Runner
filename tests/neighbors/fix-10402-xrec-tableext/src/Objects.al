@@ -1567,7 +1567,7 @@ tableextension 70412 "NXT Own T1D Plus E2" extends "NXT Own T1D Plus"
     }
 }
 
-// The SB cells of corpus PR 2010 at a4033236 (XRecOwnValidateTests.al:2357-:2700): an OnBeforeDeleteEvent subscriber of the row's table
+// The SB cells of corpus XRecOwnValidateTests.al (:2357-:2700): an OnBeforeDeleteEvent subscriber of the row's table
 // ("NXT Sub Subs") acts on Rec before the own OnDelete of each DeleteAll(true) row, by the act a test sets ("NXT Sub Act").
 // No extension; the own OnDelete calls ReadX unqualified (P.D), then validates Aux. V5 is the subscriber's Validate, V9 the
 // trigger's; each logs xRec's fields, VF its filters. Extra's and Probe's OnValidate act on Rec for the keep-main cells (RF Rec's, in "NXT Sub One").

@@ -229,7 +229,7 @@ codeunit 70409 "NXT Delete Subs"
 {
     EventSubscriberInstance = Manual;
 
-    // The SB cells on Sales Header (corpus PR 2010 at a4033236 XRecOwnValidateTests.al:2557-:2594): a subscriber of this
+    // The SB cells on Sales Header (corpus XRecOwnValidateTests.al:2557-:2594): a subscriber of this
     // app acts on Rec before the own OnDelete of each DeleteAll(true) row, by the act a test sets ("NXT Sub Act"): ASSIGN
     // assigns Your Reference, VALIDATE validates it, READ reads Rec's No. only.
     [EventSubscriber(ObjectType::Table, Database::"Sales Header", 'OnBeforeDeleteEvent', '', false, false)]

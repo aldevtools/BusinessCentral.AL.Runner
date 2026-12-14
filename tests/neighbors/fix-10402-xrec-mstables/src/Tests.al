@@ -33,7 +33,7 @@ codeunit 70407 "NXT Tests"
         Expect('SH.INC', 'NXTAPPLY');
     end;
 
-    // A row of a DeleteAll(true): xRec is the row as DeleteAll read it, with the caller's filters (corpus PR 2010 at a4033236,
+    // A row of a DeleteAll(true): xRec is the row as DeleteAll read it, with the caller's filters (corpus
     // XRecOwnValidateTests.al SalesHeader_DeleteAll).
     [Test]
     procedure SH_DeleteAll_OneFieldExt()
@@ -109,7 +109,7 @@ codeunit 70407 "NXT Tests"
         Expect('SH.INC', 'NXTSUB');
     end;
 
-    // A temporary Sales Header: the same copy at the call (corpus PR 2010 at a4033236, XRecOwnValidateTests.al
+    // A temporary Sales Header: the same copy at the call (corpus XRecOwnValidateTests.al
     // SalesHeader_Insert_Temporary).
     [Test]
     procedure SH_Insert_Temporary()
@@ -123,7 +123,7 @@ codeunit 70407 "NXT Tests"
         Expect('SH.LOC', '');
     end;
 
-    // DeleteAll(true) without filters, on the only Sales Header: xRec is the row as read (corpus PR 2010 at a4033236,
+    // DeleteAll(true) without filters, on the only Sales Header: xRec is the row as read (corpus
     // XRecOwnValidateTests.al T1_DeleteAll_NoFilter, an app table with one field-only extension).
     [Test]
     procedure SH_DeleteAll_NoFilter()
@@ -276,8 +276,8 @@ codeunit 70407 "NXT Tests"
     end;
 
     // SB cell on Sales Header: an OnBeforeDeleteEvent subscriber of this app assigns Your Reference before the own OnDelete
-    // of a DeleteAll(true) row; the Validate there still gets the row as read with the caller's filters (corpus PR 2010 at
-    // a4033236 XRecOwnValidateTests.al:2557 SalesHeader_DeleteAll_SubscriberAssigns, `SH.INC r=XOV51| x=XOV51|XOVA1|`).
+    // of a DeleteAll(true) row; the Validate there still gets the row as read with the caller's filters (corpus
+    // XRecOwnValidateTests.al:2557 SalesHeader_DeleteAll_SubscriberAssigns, `SH.INC r=XOV51| x=XOV51|XOVA1|`).
     [Test]
     procedure SH_DeleteAll_SubscriberAssigns()
     var
