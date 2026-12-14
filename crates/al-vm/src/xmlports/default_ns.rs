@@ -121,7 +121,7 @@ impl<'a> Port<'a> {
         let mut used: Vec<&str> = [root, table]
             .into_iter()
             .chain(fields)
-            .map(|n| uri_of(n))
+            .map(uri_of)
             .collect::<Option<_>>()?;
         used.sort_unstable();
         used.dedup();
