@@ -1846,11 +1846,11 @@ impl Session {
             );
         }
         // On a stored part row Card and ListPlus hosts read as a Document host does, at open and after the part's update
-        // (corpus:"LT QJ Part Propagation Tests"/QN_Card_PartUpdate_HostRowUnchanged, corpus:"LT QJ Part Propagation Tests"/QN_CardBoth_PartUpdate_HostRowUnchanged QN_CardBoth_, corpus:"LT QJ Part Propagation Tests"/QN_ListPlus_PartUpdate_HostRowUnchanged QN_ListPlus_, corpus:"LT QJ Part Propagation Tests"/QN_ListPlusBoth_PartUpdate_HostRowUnchanged
-        // QN_ListPlusBoth_; the host's reads at open alone: corpus:"LT QJ Part Propagation Tests"/QT_HostCard_OpenEdit_GoToKey_PartUpdate `log-openedit = H.OPEN()
+        // (corpus:"LT QJ Part Propagation Tests"/QN_Card_PartUpdate_HostRowUnchanged, corpus:"LT QJ Part Propagation Tests"/QN_CardBoth_PartUpdate_HostRowUnchanged, corpus:"LT QJ Part Propagation Tests"/QN_ListPlus_PartUpdate_HostRowUnchanged, corpus:"LT QJ Part Propagation Tests"/QN_ListPlusBoth_PartUpdate_HostRowUnchanged
+        // the host's reads at open alone: corpus:"LT QJ Part Propagation Tests"/QT_HostCard_OpenEdit_GoToKey_PartUpdate `log-openedit = H.OPEN()
         // H.AGR(H1 t=1 x=) H.AGCR(H1 t=1 x=) N.AGR(10000 a=1 x.a=0) N.AGR(10000 a=1 x.a=1) N.AGCR(10000 a=1 x.a=0)`, `log-gotokey =
-        // H.AGR(H1 t=1 x=H1) H.AGCR(H1 t=1 x=H1)`, the same on corpus:"LT QJ Part Propagation Tests"/QT_HostCardBoth_OpenEdit_GoToKey_PartUpdate QT_HostCardBoth_, corpus:"LT QJ Part Propagation Tests"/QT_HostListPlus_OpenEdit_GoToKey_PartUpdate QT_HostListPlus_, corpus:"LT QJ Part Propagation Tests"/QT_HostListPlusBoth_OpenEdit_GoToKey_PartUpdate
-        // QT_HostListPlusBoth_ and corpus:"LT QJ Part Propagation Tests"/QT_HostDoc_OpenEdit_GoToKey_PartUpdate QT_HostDoc_; without the GoToKey corpus:"LT QJ Part Propagation Tests"/QT_HostCard_OpenEdit_PartUpdate_NoGoToKey, corpus:"LT QJ Part Propagation Tests"/QT_HostCardBoth_OpenEdit_PartUpdate_NoGoToKey, corpus:"LT QJ Part Propagation Tests"/QT_HostListPlus_OpenEdit_PartUpdate_NoGoToKey, corpus:"LT QJ Part Propagation Tests"/QT_HostListPlusBoth_OpenEdit_PartUpdate_NoGoToKey).
+        // H.AGR(H1 t=1 x=H1) H.AGCR(H1 t=1 x=H1)`, the same on corpus:"LT QJ Part Propagation Tests"/QT_HostCardBoth_OpenEdit_GoToKey_PartUpdate, corpus:"LT QJ Part Propagation Tests"/QT_HostListPlus_OpenEdit_GoToKey_PartUpdate, corpus:"LT QJ Part Propagation Tests"/QT_HostListPlusBoth_OpenEdit_GoToKey_PartUpdate
+        // and corpus:"LT QJ Part Propagation Tests"/QT_HostDoc_OpenEdit_GoToKey_PartUpdate; without the GoToKey corpus:"LT QJ Part Propagation Tests"/QT_HostCard_OpenEdit_PartUpdate_NoGoToKey, corpus:"LT QJ Part Propagation Tests"/QT_HostCardBoth_OpenEdit_PartUpdate_NoGoToKey, corpus:"LT QJ Part Propagation Tests"/QT_HostListPlus_OpenEdit_PartUpdate_NoGoToKey, corpus:"LT QJ Part Propagation Tests"/QT_HostListPlusBoth_OpenEdit_PartUpdate_NoGoToKey).
         if !part_stored {
             let card = page_type == Some(al_ir::PageType::Card);
             let list_plus = page_type == Some(al_ir::PageType::ListPlus);
