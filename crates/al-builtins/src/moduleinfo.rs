@@ -599,6 +599,7 @@ fn resource_matches_pinned(filter: &str, name: &str) -> bool {
 ///   `lrb/m/dup.lrb` and `lrb/m/n/dup.lrb` (Filter_CaseWild, Filter_StarSuffix: all 14 cells of such a filter read so);
 /// - a filter that ends in `*` and holds a `.` that follows a character other than `*` finds nothing (`*dup.lrb*`,
 ///   `nrs/sub/d.yaml*`, `d.yam*`, `a.*`, `d.*`, `a.yaml*`).
+///
 /// Any other filter keeps the pinned answer.
 fn resource_matches_measured(filter: &str, name: &str) -> bool {
     if !filter.contains('*') {
