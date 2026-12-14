@@ -4,7 +4,7 @@
 //! evidence measures is the append a test framework's log makes (`Seek(File.Len())` then the line, assumption
 //! `file-seek-write-lands`). A seek moves the position the file's streams share: an `OutStream` created after a
 //! `Seek(0)` writes over the start, an `OutStream` that existed before the seek keeps its own position and appends, and an
-//! `InStream` always reads from the start (measured on BC 27.6.48260.2, probe `P48FileSeekStreams` and
+//! `InStream` always reads from the start (measured on Business Central, probe `P48FileSeekStreams` and
 //! `P51FileSameOutStreamSeek`).
 
 use super::files::{refused, run_on, text};
@@ -119,15 +119,40 @@ fn a_later_seek_replaces_the_position() {
     let (r, s) = run_on(
         MemFileSystem::default(),
         "F: File;",
-        "F.TextMode := true; F.WriteMode := true; F.Create('r.txt'); F.Write('abc');
+        "F.TextMode := true; F.WriteMode := true; F.Create('r.txt'); F.Write('abc'); F.Close();
+         F.WriteMode := true; F.Open('r.txt');
          F.Seek(0); F.Seek(F.Len()); F.Write('Z'); F.Close();",
     );
     assert!(r.is_ok(), "{r:?}");
     assert_eq!(s.files().read("r.txt").unwrap(), b"abc\r\nZ\r\n");
 }
 
+/// A write on a handle that never sought lands where `main` writes: at the buffer position an `OutStream` wrote on, so the
+/// text follows the stream's bytes and terminator instead of overwriting them from zero.
+#[test]
+fn a_file_write_after_an_outstream_write_keeps_the_buffer_position() {
+    let (r, s) = run_on(
+        MemFileSystem::default(),
+        "F: File; O: OutStream;",
+        "F.TextMode := true; F.Create('h.bin'); F.CreateOutStream(O); O.Write('AB'); F.Write('Z'); F.Close();",
+    );
+    assert!(r.is_ok(), "{r:?}");
+    assert_eq!(s.files().read("h.bin").unwrap(), b"AB\0Z\r\n");
+}
+
+/// A second `OutStream` on a file a first stream wrote to keeps `main`'s guard: it refuses, leaving the first stream's
+/// position where it was, instead of rewinding the shared cursor to zero.
+#[test]
+fn a_second_outstream_after_a_write_refuses() {
+    let r = refused(
+        "F: File; O: OutStream; O2: OutStream;",
+        "F.TextMode := true; F.Create('i.bin'); F.CreateOutStream(O); O.Write('AB'); F.CreateOutStream(O2);",
+    );
+    assert!(r.contains("File.CreateOutStream after the file was written"), "{r}");
+}
+
 /// A seek moves the position a file's streams share: an `OutStream` created after a `Seek(0)` writes over the start, and
-/// `OutStream.Write(Text)` keeps its terminator there (measured on BC 27.6.48260.2, probe `P48FileSeekStreams`).
+/// `OutStream.Write(Text)` keeps its terminator there (measured on Business Central, probe `P48FileSeekStreams`).
 #[test]
 fn an_outstream_created_after_a_seek_to_the_start_writes_over_the_content() {
     let (r, s) = run_on(
@@ -140,7 +165,7 @@ fn an_outstream_created_after_a_seek_to_the_start_writes_over_the_content() {
     assert_eq!(s.files().read("a.bin").unwrap(), b"CD\0");
 }
 
-/// A `Seek(0)` before the first `OutStream` write leaves the text and its terminator alone (measured on BC 27.6.48260.2,
+/// A `Seek(0)` before the first `OutStream` write leaves the text and its terminator alone (measured on Business Central,
 /// probe `P48FileSeekStreams`).
 #[test]
 fn a_seek_to_the_start_before_the_first_outstream_write_writes_the_text_and_terminator() {
@@ -154,7 +179,7 @@ fn a_seek_to_the_start_before_the_first_outstream_write_writes_the_text_and_term
 }
 
 /// An `InStream` on a file always reads from the start, whether it was created after or before a `Seek` (measured on BC
-/// 27.6.48260.2, probe `P48FileSeekStreams`).
+/// probe `P48FileSeekStreams`).
 #[test]
 fn an_instream_created_after_a_seek_reads_from_the_start() {
     assert_eq!(
@@ -180,7 +205,7 @@ fn an_instream_created_before_a_seek_reads_from_the_start() {
 }
 
 /// The same OutStream keeps its own position across a `Seek`: it appends after its earlier write instead of writing at the
-/// start the seek set (measured on BC 27.6.48260.2, probe `P51FileSameOutStreamSeek`).
+/// start the seek set (measured on Business Central, probe `P51FileSameOutStreamSeek`).
 #[test]
 fn the_same_outstream_appends_after_a_seek_to_the_start() {
     let (r, s) = run_on(

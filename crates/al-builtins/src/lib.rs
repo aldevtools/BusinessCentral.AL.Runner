@@ -9,6 +9,7 @@ mod conv_undefined;
 mod date_difference;
 pub mod date_filter_forms;
 mod date_formula_language;
+pub mod file_streams;
 mod format_boolean;
 pub mod instance_cycles;
 pub mod library_kind;

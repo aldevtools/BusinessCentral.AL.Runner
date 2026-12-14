@@ -2,7 +2,7 @@
 Neighbors File Seek Tests::SeekAppendTextMode	ASSUMED file-seek-write-lands
 Neighbors File Seek Tests::SeekBeyondEndKeepsLength	ASSUMED file-seek-write-lands
 Neighbors File Seek Tests::SeekClosedFileError	ASSUMED file-seek-write-lands
-Neighbors File Seek Tests::SeekNegativeCode	PINNED corpus:"LT P110 File Read Seek"/P110_Seek
+Neighbors File Seek Tests::SeekNegativeCode	ASSUMED file-seek-write-lands
 Neighbors File Seek Tests::SeekThenOutStreamWritesAtStart	ASSUMED file-seek-write-lands
 Neighbors File Seek Tests::SeekThenSameOutStreamAppends	ASSUMED file-seek-write-lands
 Neighbors File Seek Tests::SeekBeforeOutStreamWritesText	ASSUMED file-seek-write-lands

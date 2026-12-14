@@ -21,6 +21,12 @@ codeunit 78610 "Neighbors File Seek Tests"
         F.Write('x');
     end;
 
+    [TryFunction]
+    local procedure TryCreateOutStream(var F: File; var O: OutStream)
+    begin
+        F.CreateOutStream(O);
+    end;
+
     local procedure FileHex(Name: Text; var H: Text)
     var
         F: File;
@@ -46,14 +52,58 @@ codeunit 78610 "Neighbors File Seek Tests"
     var
         F: File;
     begin
-        F.CreateTempFile();
+        F.Create('neighbor-seek-append.txt');
         F.TextMode(true);
         F.Write('a');
+        F.Close();
+        F.WriteMode(true);
+        F.Open('neighbor-seek-append.txt');
         F.Seek(F.Len());
         F.Write('b');
         if F.Len() <> 6 then
             Error('Len %1', F.Len());
         F.Close();
+    end;
+
+    // A write on a File that never sought lands where the buffer position is: after the OutStream's bytes and terminator,
+    // not over them from zero.
+    [Test]
+    procedure FileWriteAfterOutStreamKeepsCursor()
+    var
+        F: File;
+        O: OutStream;
+        H: Text;
+    begin
+        F.Create('neighbor-seek-h.bin');
+        F.TextMode(true);
+        F.CreateOutStream(O);
+        O.Write('AB');
+        F.Write('Z');
+        F.Close();
+        FileHex('neighbor-seek-h.bin', H);
+        if H <> '4142005A0D0A' then
+            Error('bytes %1', H);
+    end;
+
+    // A second OutStream after a write keeps the first stream's cursor: it refuses instead of rewinding the shared position.
+    [Test]
+    procedure SecondOutStreamAfterWriteKeepsFirstCursor()
+    var
+        F: File;
+        O: OutStream;
+        O2: OutStream;
+        H: Text;
+    begin
+        F.Create('neighbor-seek-g.bin');
+        F.TextMode(true);
+        F.CreateOutStream(O);
+        O.Write('AB');
+        if TryCreateOutStream(F, O2) then
+            Error('a second OutStream after a write did not fail');
+        F.Close();
+        FileHex('neighbor-seek-g.bin', H);
+        if H <> '414200' then
+            Error('bytes %1', H);
     end;
 
     [Test]
