@@ -113,7 +113,7 @@ impl Dependencies {
                 && json
                     .dependencies
                     .iter()
-                    .all(|d| d.id == SYSTEM_APPLICATION_APP_ID || ids.iter().any(|id| *id == d.id));
+                    .all(|d| d.id == SYSTEM_APPLICATION_APP_ID || ids.contains(&d.id));
             if json.platform.is_some() && json.application.is_some() && (json.dependencies.is_empty() || siblings_only)
             {
                 self.add_implied_dependencies(app, &json);
