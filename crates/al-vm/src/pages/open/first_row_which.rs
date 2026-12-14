@@ -13,6 +13,11 @@
 
 use super::*;
 use al_builtins::record_op::RecordOp;
+use al_builtins::value::RtType;
+
+/// The types of the fields the cells' inserts write.
+const CODE_10: RtType = RtType::Code(Some(10));
+const TEXT_30: RtType = RtType::Text(Some(30));
 
 impl Session {
     /// Whether the open's first OnFindRecord of `st` gets `=>` because its OnOpenPage left Rec on a stored row (see the
@@ -182,8 +187,8 @@ impl Session {
             .collect();
         let engine = self.engine();
         let schema = engine.program.objects[table.object as usize].table.as_ref();
-        // The cells' FlowField counts the rows of another table whose one field the condition ties to a primary key field
-        // of Rec (`count("LT OFX Other" where("Row No." = field("No.")))`).
+        // The cells' FlowField counts the rows of another table whose first key field the one condition ties to Rec's
+        // one-field primary key (`count("LT OFX Other" where("Row No." = field("No.")))`, Other's key "Row No.", "Line No.").
         let flow_measured = |i: usize| {
             schema.and_then(|s| s.fields.get(i)).is_some_and(|f| match &f.calc {
                 Some(c) => {
@@ -191,8 +196,8 @@ impl Session {
                         && !c.negate
                         && f.ty == al_builtins::value::RtType::Integer
                         && c.table != table.object as usize
-                        && matches!(c.conds.as_slice(), [al_ir::CalcCond { value: al_ir::CalcValue::Field(k), .. }]
-                            if table.keys[0].contains(k))
+                        && matches!(c.conds.as_slice(), [al_ir::CalcCond { field: target, value: al_ir::CalcValue::Field(k) }]
+                            if table.keys[0] == [*k] && first_key_field(&engine.program, c.table) == Some(*target))
                 }
                 None => f.flow_filter && f.ty == al_builtins::value::RtType::Date,
             })
@@ -296,7 +301,7 @@ impl Session {
     /// expression, whose reads the runner does not give yet.
     fn host_measured(&self, object: usize, control: usize, first: FirstPart) -> bool {
         use crate::pages::pinned_body::{Names, routine_text};
-        const HOST_OPEN: &str = "begin Rec.Init(); Rec.\"«F»\" := '«a»'; Rec.Insert(); end";
+        const HOST_OPEN: &str = "begin Rec.Init(); Rec.\"No.\" := '«a»'; Rec.Insert(); end";
         let Some(table) = self.object_source_table(object) else {
             return false;
         };
@@ -340,7 +345,10 @@ impl Session {
         }
         // The host's insert raises its table's events (`records.rs`), whose subscribers would run before the part's write
         // count starts: no cell has one, nor a trigger on that table.
-        triggers_measured && self.table_runs_no_trigger(table) && later_parts_measured(first.temporary, &later)
+        triggers_measured
+            && self.table_runs_no_trigger(table)
+            && self.table_declares(table, &[("No.", CODE_10)], &["No."])
+            && later_parts_measured(first.temporary, &later)
     }
 
     /// The kind of a later part's page (object `object`) when it is one the cells measured (lines of
@@ -404,6 +412,10 @@ impl Session {
             return None;
         }
         let body = self.later_part_code(object, first)?;
+        // The Insert of its own row writes "No." as the cells' tables declare it.
+        if body != Body::None && !self.table_declares(table, &[("No.", CODE_10)], &["No."]) {
+            return None;
+        }
         match (page_type("listpart"), page_type("cardpart"), temporary, body) {
             (true, _, true, Body::None) => None,
             (true, _, true, body) if repeater => Some(LaterPart::List(body)),
@@ -504,9 +516,20 @@ impl Session {
         };
         routines.extend(callees.iter().copied());
         let tables = self.record_tables(&routines)?;
+        // The tables the writes go to, declared as the cells' (LT OFX Row for R4, LT OFX Other for the other row).
         let targets = match body {
-            Body::InsertIntoFirstTable => tables.iter().all(|t| *t == first.table),
-            Body::InsertIntoOtherTable => tables.iter().all(|t| *t != first.table),
+            Body::InsertIntoFirstTable => {
+                tables.iter().all(|t| *t == first.table)
+                    && self.table_declares(first.table, &[("No.", CODE_10), ("Name", TEXT_30)], &["No."])
+            }
+            Body::InsertIntoOtherTable => tables.iter().all(|t| {
+                *t != first.table
+                    && self.table_declares(
+                        *t,
+                        &[("Row No.", CODE_10), ("Line No.", RtType::Integer)],
+                        &["Row No.", "Line No."],
+                    )
+            }),
             _ => true,
         };
         let measured = targets
@@ -514,6 +537,27 @@ impl Session {
             && callees.iter().all(|(c, _)| engine.object_facts[*c].single_instance)
             && tables.iter().all(|t| self.table_runs_no_trigger(*t));
         measured.then_some(body)
+    }
+
+    /// Table `table` declares each field of `written` (name, type) as a normal field, a primary key of exactly the fields
+    /// `key`, and no InitValue on any field: the declarations that decide what a matched Insert stores, as the cells'
+    /// tables have them (OpenFirstRowLaterParts.al LT OFX Row, LT OFX Other; review of al-runner PR 10506, round 15).
+    fn table_declares(&self, table: usize, written: &[(&str, RtType)], key: &[&str]) -> bool {
+        let engine = self.engine();
+        let Some(t) = engine.program.objects[table].table.as_ref() else {
+            return false;
+        };
+        let named = |n: &str| t.fields.iter().find(|f| f.name.eq_ignore_ascii_case(n));
+        written
+            .iter()
+            .all(|(n, ty)| named(n).is_some_and(|f| f.stored && f.ty == *ty))
+            && t.keys.first().is_some_and(|k| {
+                k.len() == key.len()
+                    && k.iter()
+                        .zip(key)
+                        .all(|(&i, n)| t.fields[i].name.eq_ignore_ascii_case(n))
+            })
+            && t.fields.iter().all(|f| f.init.is_none() && f.init_text.is_none())
     }
 
     /// Control `c` of a page over table `table` is bound to a normal field of Rec, of a type the cells bind (Code, Text,
@@ -582,13 +626,35 @@ enum LaterPart {
 /// to :878; the 2156 cells with that first part); next to one over a database table every kind but the SetFlag ones (the
 /// RealPartHost cells of 2156). How many there are is a count, never a shape (CLAUDE.md, hard rule 3): none, one, two and
 /// three read the same (:899, :1186, 2141 :900, :919), so any number of them, of any of those kinds, is served (review of
-/// al-runner PR 10506, round 14).
+/// al-runner PR 10506, round 14). Two later parts that write one shared state are not a count: the order of their writes
+/// decides what it holds (a SetFlag then an AddFlag leave `Ba`, the other order `B`), and each cell has one writer of the
+/// flag, so at most one later part writes it (round 15).
 fn later_parts_measured(first_temporary: bool, later: &[LaterPart]) -> bool {
-    later.iter().all(|k| match k {
-        LaterPart::List(Body::InsertIntoFirstTable) => !first_temporary,
-        LaterPart::List(Body::SetFlag | Body::SetFlagExtension) => first_temporary,
-        _ => true,
-    })
+    let writes_the_flag = |k: &&LaterPart| {
+        matches!(
+            k,
+            LaterPart::List(Body::SetFlag | Body::SetFlagExtension | Body::AddFlagExtensions)
+        )
+    };
+    later.iter().filter(writes_the_flag).count() <= 1
+        && later.iter().all(|k| match k {
+            LaterPart::List(Body::InsertIntoFirstTable) => !first_temporary,
+            LaterPart::List(Body::SetFlag | Body::SetFlagExtension) => first_temporary,
+            _ => true,
+        })
+}
+
+/// The first field of the primary key of table `table`.
+fn first_key_field(program: &al_ir::Program, table: usize) -> Option<usize> {
+    program
+        .objects
+        .get(table)?
+        .table
+        .as_ref()?
+        .keys
+        .first()?
+        .first()
+        .copied()
 }
 
 /// A control as every cell writes it: no trigger, and no property but a literal ApplicationArea, of its own or from an
