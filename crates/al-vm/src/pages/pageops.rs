@@ -876,8 +876,7 @@ impl Session {
                 // Also after a run: P187_SecondRun_Reassigned (corpus:"LT CapOpen Tests") assigns between two runs.
                 if !args.is_empty() && !st.borrow().open {
                     if let Some(t) = args.first().and_then(al_builtins::native::text_of) {
-                        st.borrow_mut().caption = Some(t.to_string());
-                        st.borrow_mut().caption_assigned_closed = true;
+                        st.borrow_mut().assign_caption(t.to_string(), true);
                         return Ok(Value::Null);
                     }
                 }
@@ -888,8 +887,7 @@ impl Session {
                 match args.first() {
                     Some(v) => match al_builtins::native::text_of(v) {
                         Some(t) => {
-                            st.borrow_mut().caption = Some(t.to_string());
-                            st.borrow_mut().caption_assigned_closed = false;
+                            st.borrow_mut().assign_caption(t.to_string(), false);
                             Ok(Value::Null)
                         }
                         None => unsupported(format!("CurrPage.Caption with {}", v.describe())),
