@@ -6,8 +6,12 @@
 //! (`OpenEdit_LinkedAsk_HostNextThenPrevious_ThenClose` `hostprevious` `Yes|A|15|U(G);P15;P14;P13;P12;P11;`,
 //! `OpenEdit_LinkedAsk_HostNextThenFirst_ThenClose` `hostfirst` the same), and the host's close reads that row (`close` `P15;`).
 //! The Next before reads as main reads it (`hostnext` `Yes|B|21|U(G);P21;...;P25;P21;`), and so does a Last
-//! (`OpenEdit_LinkedAsk_HostLast_ThenClose` `Yes|C||U(G);`, `close` empty). Under assumption `plain-part-get-later-row`; any other
-//! host, part or call takes main's path.
+//! (`OpenEdit_LinkedAsk_HostLast_ThenClose` `Yes|C||U(G);`, `close` empty). The same with 3 or 8 lines of each host row and the
+//! part on the second or the seventh line (probe PR 2239 pages/parts/PartOpenMovedRecPositions.al
+//! `OpenEdit_LinkedAsk_Lines3_Part2_NextThenPrevious` `hostprevious` `Yes|A|13|U(G);P13;P12;P11;`, `close` `P13;`;
+//! `..._Lines8_Part2_...` and `..._Lines8_Part7_...` `Yes|A|18|U(G);P18;...;P11;`, `close` `P18;`): the rule does not depend on
+//! the count or the line, only on the part holding all the lines of its link (nothing unread beyond its edges). Under assumption
+//! `plain-part-get-later-row`; any other host, part or call takes main's path.
 
 use super::part_refill_from_host::{HostRefill, RefillFrom};
 use super::pinned_shape::{self, TestCall};
@@ -20,9 +24,11 @@ impl Session {
     /// cell's facts all hold, told before the part reads: the rows of its link, `Some(rows)`. The part the host's read asked is the
     /// host's only one, stored, linked by fields alone, a ListPart without OnAfterGetCurrRecord that opened on a later row; the
     /// test's calls so far are the host's `Next` and this `Previous` or `First`; the link is the one it opened with, on the host's
-    /// first row (the host is back on the row the part opened on, which the cells made its first); the rows of that link are 5 lines and the part opened on the second; the Next
-    /// before landed on a row of 5 lines (the part still holds them). Probe PR 2186 `PartOpenMovedRecCodeCalls.al` cell E8: lines 11
-    /// to 15 of A, the part opened on line 12, lines 21 to 25 of B; any other count or position takes main's path.
+    /// first row (the host is back on the row the part opened on, which the cells made its first); the rows of that link are all
+    /// held in a window (at most `WINDOW`) and the part opened on one of them other than the first; the Next before landed on a
+    /// row with as many lines (the part still holds them). Probe PR 2186 `PartOpenMovedRecCodeCalls.al` cell E8: lines 11 to 15 of
+    /// A, the part opened on line 12, lines 21 to 25 of B; probe PR 2239 `PartOpenMovedRecPositions.al`: 3 and 8 lines, the part on
+    /// the second or the seventh. A link of more lines than a window, or a part that opened on the first line, takes main's path.
     pub(super) fn moved_rec_linked_return(
         &mut self,
         host: &St,
@@ -57,7 +63,6 @@ impl Session {
                 && h.hidden_parts.is_empty()
                 && !p.draft
                 && p.refresh.asked()
-                && p.window.len() == 5
                 && !self.page_rec(part).borrow().temporary
                 && !self.declares_or_ext_declares(part, "onaftergetcurrrecord")
         };
@@ -74,7 +79,8 @@ impl Session {
         let at = rows
             .iter()
             .position(|r| Self::same_key(&table.primary_key(r), &opened.key));
-        Ok((rows.len() == 5 && at == Some(1)).then_some(rows))
+        let held = part.borrow().window.len();
+        Ok((rows.len() == held && rows.len() <= Self::WINDOW && at.is_some_and(|at| at > 0)).then_some(rows))
     }
 
     /// The part control `control` of `host` is linked by fields alone: no view, no provider, every entry a field of the host.

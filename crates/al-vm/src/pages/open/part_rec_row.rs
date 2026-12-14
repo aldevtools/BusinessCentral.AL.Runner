@@ -5,9 +5,19 @@
 //! PR 10543, round 3, HIGH 6). Its second read at the open: `part_refill_at_open.rs` `reread_moved_rec_part`.
 
 use super::super::part_refill_from_host::{HostRefill, RefillFrom};
+use super::super::pinned_body::{Names, callees_deep_are, routine_text};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
+
+/// The OnOpenPage of the part whose open `part_order_reset_stays` keeps in the order the open reset to: it logs the order of Rec,
+/// fills rows 1 to Rows and finds the first one without a Get (`FindFirst` or `Find('-')` by a variable), and the procedures it calls.
+const FIND_OPEN_PAGE: &str = "begin «V».FillAndFind(Rec); end";
+const FIND_CALLEES: &[&str] = &[
+    "\"«W»\".FillAndFind: var No: Integer; begin Seen(Row, 'S'); for No := 1 to RowCount do begin Row.Init(); Row.\"No.\" := No; Row.\"Seq\" := No; Row.Insert(); end; case FindMode of 1: begin Row.FindFirst(); end; 2: begin Row.Find('-'); end; end; Add(('O' + Format(Row.\"No.\"))); Seen(Row, 'E'); end",
+    "\"«W»\".Seen: begin Add((((((Prefix + '(') + Row.CurrentKey()) + ',') + Format(Row.Ascending())) + ')')); end",
+    "\"«W»\".Add: begin Entries := (Entries + (Entry + ';')); end",
+];
 
 /// Rec of a part before its OnOpenPage: the primary key, the primary key of the row it last read, whether a row of its
 /// temporary source has that primary key, and whether Rec's order is the page's own (`own_order_before`).
@@ -176,6 +186,7 @@ impl Session {
             s.part_order_reset = host_order.filter(|_| reset);
         }
         if reset {
+            assume(Assumption::PlainPartGetLaterRow);
             let rec = self.page_rec(st);
             let mut r = rec.borrow_mut();
             r.key = 0;
@@ -251,6 +262,40 @@ impl Session {
         ))
     }
 
+    /// The open of part `st` did not take the moved-Rec open, the host's code had set the order Seq descending
+    /// (`part_order_reset`), and the OnOpenPage left Rec in the primary key ascending on the first row of the view by a find: the
+    /// page keeps the order it reset to, and reads as main's open reads a part in that order (probe PR 2239
+    /// pages/parts/PartOpenMovedRecEdges.al, the same on 27.5, 28.5 and 29.0: `OpenEdit_HostSeqDesc_PartFindFirst_NoGet` and
+    /// `OpenEdit_HostSeqDesc_PartFindMinus_NoGet` `open` `1|K;S(No.,Yes);O1;E(No.,Yes);P1;...;P7;P1;`, `close` empty). The find is
+    /// the OnOpenPage's body, told line for line (`FIND_OPEN_PAGE`, `FIND_CALLEES`): a Get of that row is no cell, and keeps the order
+    /// the host set, as main does.
+    fn part_order_reset_stays(&mut self, st: &St) -> Result<bool, Signal> {
+        if st.borrow().part_order_reset != Some((1, false)) || !self.unextended_unsubscribed(st) {
+            return Ok(false);
+        }
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let Some(r) = page_of(&engine, st)
+            .triggers
+            .iter()
+            .find(|(n, _)| n == "onopenpage")
+            .map(|(_, r)| *r)
+        else {
+            return Ok(false);
+        };
+        let mut callees = Vec::new();
+        let mut names = Names::default();
+        let finds = routine_text(&engine.program, object, r, &mut callees)
+            .is_some_and(|text| names.line_is(&text, FIND_OPEN_PAGE))
+            && callees_deep_are(&engine, &callees, FIND_CALLEES, &mut names);
+        let rec = self.page_rec(st);
+        if !finds || !Self::in_primary_key_ascending(&rec.borrow()) || !self.on_first_row_of_view(&rec)? {
+            return Ok(false);
+        }
+        assume(Assumption::PlainPartGetLaterRow);
+        Ok(true)
+    }
+
     /// The open of part `st` ended without the moved-Rec open (or its OnOpenPage moved nothing): Rec gets back the order the
     /// host's code set, which the open reset (`note_part_order_before_view`), when the OnOpenPage left it as reset.
     fn restore_part_order(&self, st: &St) {
@@ -318,7 +363,11 @@ impl Session {
     pub(super) fn open_part_on_moved_rec(&mut self, st: &St) -> Result<bool, Signal> {
         let served = self.open_part_on_moved_rec_measured(st)?;
         if !served {
-            self.restore_part_order(st);
+            if self.part_order_reset_stays(st)? {
+                st.borrow_mut().part_order_reset = None;
+            } else {
+                self.restore_part_order(st);
+            }
         }
         Ok(served)
     }
@@ -523,6 +572,13 @@ impl Session {
     /// first call after the open and after other moves of the part (probe PR 2173 `OpenEdit_NoAsk_PartNextThenLast_ThenClose`,
     /// `OpenEdit_CardPart_NoAsk_PartNextPreviousLast_ThenClose`; review of runner PR 10543, round 5, HIGH 3 and 4).
     pub(in crate::pages) fn moved_rec_part_moves_measured(&self, st: &St) -> bool {
+        self.moved_rec_part_measured_as(st, false)
+    }
+
+    /// `moved_rec_part_moves_measured`; `linked_list`: a ListPart over a stored source linked by fields on a ListPlus host is
+    /// measured too (the cells of probe PR 2239 pages/parts/PartOpenMovedRecSequences.al `OpenEdit_LinkedStoredPart_
+    /// HostNoteValidateUpdateTrue`).
+    pub(in crate::pages) fn moved_rec_part_measured_as(&self, st: &St, linked_list: bool) -> bool {
         let Some((host, control)) = (st.borrow().host.as_ref()).and_then(|(h, c)| h.upgrade().map(|h| (h, *c))) else {
             return false;
         };
@@ -536,10 +592,13 @@ impl Session {
         let source = match page_of(&self.engine(), &host).controls[control].part_link.as_ref() {
             Some(l) if l.view.is_some() || l.provider.is_some() => false,
             Some(l) if !l.entries.is_empty() => {
-                card_part
-                    && !temporary
-                    && matches!(host_type, Some(al_ir::PageType::Document))
-                    && l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..)))
+                let by_fields = l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..)));
+                let on = match (card_part, &host_type) {
+                    (true, Some(al_ir::PageType::Document)) => true,
+                    (false, Some(al_ir::PageType::ListPlus)) => linked_list,
+                    _ => false,
+                };
+                !temporary && on && by_fields
             }
             _ => temporary && matches!(host_type, Some(al_ir::PageType::ListPlus)),
         };

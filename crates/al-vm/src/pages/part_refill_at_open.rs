@@ -47,6 +47,7 @@
 //! (by `fn_controls.rs` `refresh_parts_then_fn_tail`).
 
 use super::code_close_veto::TriggerKind;
+use super::moved_rec_actions::Window;
 use super::moved_rec_parts::ask_flags;
 use super::part_open_pins::OpenRead;
 use super::part_refill_from_host::{HostRefill, RefillFrom};
@@ -88,11 +89,16 @@ pub(crate) enum WriteCode {
     Empty,
     /// An OnValidate that calls `CurrPage.Update(false)` and nothing else.
     UpdateFalse,
+    /// An OnValidate that calls `CurrPage.Update(true)` and nothing else (a host's control only, `moved_rec_validated_write`).
+    UpdateTrue,
     /// An OnValidate of a host's control that calls one procedure of its part's page, which asks the part's `Update(false)`
     /// (`moved_rec_actions.rs` `validate_part_call_code`).
     AsksPart,
     /// An OnValidate of a host's control that calls one procedure of its part's page, which moves the part's Rec by a Get.
     MovesPart,
+    /// An OnValidate of a part's control that logs a constant and a field of Rec through the log codeunit's `Add` and nothing else
+    /// (`moved_rec_actions.rs` `validate_log_code`).
+    Logs,
 }
 
 impl WriteCode {
@@ -381,7 +387,9 @@ impl Session {
                 && self.page_rec(part).borrow().temporary
                 && Self::in_primary_key_ascending(&self.page_rec(part).borrow())
                 && (asks.is_empty() || asked_once)
-                && self.moved_rec_part_kept(part)?;
+                && (self.moved_rec_part_kept(part)?
+                    || (Self::moved_rec_part_next_then_host_next(host, *idx)
+                        && self.moved_rec_part_stands(part)? == Some(false)));
             if !served {
                 part.borrow_mut().host_refill = HostRefill::None;
                 continue;
@@ -558,7 +566,9 @@ impl Session {
     pub(super) fn plain_write(&self, page: &St, idx: usize) -> bool {
         match self.write_code(page, idx) {
             Some(WriteCode::None) => true,
-            Some(WriteCode::Empty) => page.borrow().host.is_none() && self.moved_rec_served_part(page).is_some(),
+            Some(WriteCode::Empty) => {
+                page.borrow().host.is_none() && self.moved_rec_served_part(page, Window::SECOND_OF_30).is_some()
+            }
             _ => false,
         }
     }
@@ -584,7 +594,9 @@ impl Session {
             None => WriteCode::None,
             Some(r) => match Self::validate_body(engine.program.objects[object].routines.get(r)?) {
                 Some(code) => code,
-                None => self.validate_part_call_code(page, r)?,
+                None => self
+                    .validate_part_call_code(page, r)
+                    .or_else(|| self.validate_log_code(page, r))?,
             },
         };
         // The page's own parts linked on this field read the new value: no plain write. A sibling that names this part its
@@ -604,7 +616,7 @@ impl Session {
             .then_some(code)
     }
 
-    /// The statements of an OnValidate the cells measured: none, or `CurrPage.Update(false)` alone.
+    /// The statements of an OnValidate the cells measured: none, or `CurrPage.Update(false)` or `(true)` alone.
     fn validate_body(r: &ir::Routine) -> Option<WriteCode> {
         let body: Vec<&ir::Stmt> = r
             .body
@@ -614,14 +626,12 @@ impl Session {
             .collect();
         match body.as_slice() {
             [] => Some(WriteCode::Empty),
-            [ir::Stmt::Expr(ir::Expr::Builtin { id, args, .. })]
-                if Some(*id) == ir::BuiltinId::of("Page.Update#1")
-                    && matches!(
-                        args.as_slice(),
-                        [ir::Arg::Value(ir::Expr::Const(ir::Const::Boolean(false)))]
-                    ) =>
-            {
-                Some(WriteCode::UpdateFalse)
+            [ir::Stmt::Expr(ir::Expr::Builtin { id, args, .. })] if Some(*id) == ir::BuiltinId::of("Page.Update#1") => {
+                match args.as_slice() {
+                    [ir::Arg::Value(ir::Expr::Const(ir::Const::Boolean(false)))] => Some(WriteCode::UpdateFalse),
+                    [ir::Arg::Value(ir::Expr::Const(ir::Const::Boolean(true)))] => Some(WriteCode::UpdateTrue),
+                    _ => None,
+                }
             }
             _ => None,
         }

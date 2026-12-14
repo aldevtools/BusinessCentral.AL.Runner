@@ -19,7 +19,9 @@
 //!   the parts read once after the asks.
 //!
 //! Each part of a set is in the primary key ascending without marks and declares no OnAfterGetCurrRecord (none of the cells has
-//! one), and each cell closed after exactly one host Next (`moved_rec_set_calls_measured`).
+//! one), and each cell closed after exactly one host Next (`moved_rec_set_calls_measured`). One part, on a ListPlus host, also
+//! went through the part's Next that landed and then the host's Next that landed (`moved_rec_part_next_then_host_next`; probe PR
+//! 2239 pages/parts/PartOpenMovedRecSequences.al `OpenEdit_PlainHost_PartNextHostNext`, `OpenEdit_AskHost_PartNextHostNext`).
 //!
 //! One part is no row: it opens, reads again and follows its host's moves on every host the earlier probes measured it on, with
 //! the gates of those cells (`part_refill_at_open.rs`).
@@ -177,6 +179,29 @@ impl Session {
     /// that Next and at the close.
     pub(super) fn moved_rec_set_calls_measured(host: &St) -> bool {
         Self::moved_rec_one_host_move(host, PageMethod::Next)
+    }
+
+    /// The test's calls so far are the part `idx`'s Next that landed, then the host's Next that landed, between value reads and a
+    /// Close: on a plain host the host's move reads nothing and the close reads the part's row, on a host that asks the part's
+    /// `Update(false)` the part reads its row and its window again from the row it stands on (probe PR 2239
+    /// pages/parts/PartOpenMovedRecSequences.al `OpenEdit_PlainHost_PartNextHostNext` `hostnext` `Yes|B|3|`, `close` `P3;`;
+    /// `OpenEdit_AskHost_PartNextHostNext` `hostnext` `Yes|B|3|U(G);P3;P3;...;P22;P3;P2;P1;`, `close` `P3;`).
+    pub(super) fn moved_rec_part_next_then_host_next(host: &St, idx: usize) -> bool {
+        let h = host.borrow();
+        let calls: Vec<_> = (h.tree_calls.iter())
+            .filter(|c| !matches!(c.call, TestCall::Read | TestCall::Page(PageMethod::Close)))
+            .collect();
+        !h.tree_calls_unknown
+            && matches!(
+                calls.as_slice(),
+                [a, b] if a.part == Some(idx)
+                    && a.call == TestCall::Page(PageMethod::Next)
+                    && !a.no
+                    && b.part.is_none()
+                    && b.call == TestCall::Page(PageMethod::Next)
+                    && !b.no
+            )
+            && h.calls_after_open.moves().is_some_and(|m| m.only_moves(1, 1))
     }
 
     /// The test's calls so far are one move `method` of the host that landed, then value reads and a Close: nothing else

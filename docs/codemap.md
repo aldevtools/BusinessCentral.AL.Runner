@@ -400,9 +400,9 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `dispatch.rs`: Event dispatch: publishers run their subscribers. Entry: `publish`.
 - `emit_version.rs`: Emit version of the run's build… Entry: `EmitVersion`.
 - `pages/` (218 files): Test client for pages (ADR-012), page state. Entry: `page_call`. Files: see the directory.
-- `pages/moved_rec_parts.rs`: Sets of moved-Rec parts and their asks. Entry: `moved_rec_parts_measured`.
+- `pages/moved_rec_parts.rs`: Sets of moved-Rec parts. Entry: `moved_rec_parts_measured`.
 - `pages/moved_rec_actions.rs`: Actions and writes on a moved-Rec part. Entry: `moved_rec_served_part`.
-- `pages/moved_rec_linked.rs`: A linked moved-Rec part back on its row. Entry: `moved_rec_linked_return`.
+- `pages/moved_rec_linked.rs`: Linked moved-Rec part back on its row. Entry: `moved_rec_linked_return`.
 - `pages/moved_rec_walk.rs`: First and Last past a moved-Rec window. Entry: `move_after_long_moved_rec_open`.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
 - `dotnet/` (36 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`. Files: see the directory.

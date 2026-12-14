@@ -410,6 +410,7 @@ impl Session {
         self.refuse_joined_visible_true(st, call)?;
         self.refuse_rec_control_after_open(st, control)?;
         Self::refuse_ws_trigger_order_step(st, call)?;
+        self.moved_rec_before_validated_write(st, validated)?;
         // An Invoke of an action of a part that shows no row may be a read of its Rec a List-host cell measured.
         st.borrow_mut().moved_rec_write = validated;
         let r = self.reading_empty_list_rec(st, call, |s| s.test_control_op_noted(method, c, args));

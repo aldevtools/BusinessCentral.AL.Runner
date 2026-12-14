@@ -1,7 +1,9 @@
 //! A move of a plain list whose open read held more rows than a window, on the row its OnOpenPage left Rec on
 //! (`move_after_long_moved_rec_open`, called by `rows.rs`): First or Last with rows left unread behind the edge walk on from it.
 //! The First and Last of a part opened on that row (probe PRs 2164, 2173, 2186 and 2201) read the row it stands on first and walk
-//! on to the first or last row of the view; a list's walk is main's.
+//! on to the first or last row of the view, also with rows unread on both sides of the window and a First after a Last or a Last
+//! after a First (probe PR 2239 pages/parts/PartOpenMovedRecEdges.al `OpenEdit_ListPart_{First,Last,FirstThenLast,LastThenFirst}_
+//! BothEdgesUnread`); a list's walk is main's.
 
 use super::*;
 use crate::pages::state::UnreadEdges;

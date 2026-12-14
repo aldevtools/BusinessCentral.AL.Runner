@@ -72,7 +72,18 @@ impl Moves {
     /// Only the page's own moves, `n` of them, all landed: no part move or GoToKey, no value typed, no OK. The sets of parts probe
     /// PR 2186 measured went through one host Next and nothing else (`moved_rec_parts.rs`).
     pub fn only_host_moves(&self, n: u32) -> bool {
-        self.host == n && self.host_landed == n && self.part == 0 && self.without_no_writes_or_ok()
+        self.only_moves(0, n)
+    }
+
+    /// Only part moves, `part` of them that landed (no GoToKey), and the page's own moves, `host` of them, all landed: no part move
+    /// that answered No, no value typed, no OK. The part's Next and then the host's Next were measured (probe PR 2239
+    /// pages/parts/PartOpenMovedRecSequences.al `OpenEdit_PlainHost_PartNextHostNext`, `OpenEdit_AskHost_PartNextHostNext`).
+    pub fn only_moves(&self, part: u32, host: u32) -> bool {
+        self.host == host
+            && self.host_landed == host
+            && self.part == part
+            && self.part_keys == 0
+            && self.without_no_writes_or_ok()
     }
 
     /// No part move or GoToKey of the page that answered No, no value typed into the page or a part and no OK: only calls the
