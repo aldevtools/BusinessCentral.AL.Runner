@@ -21,8 +21,8 @@
 //! (chains over four tests), SeqCompanyBoundaryFunction.al and SqCommitKindFunction.al (commit kinds after the Nexts and
 //! before the first Next, [`measured_commits`]), and the Next cells of corpus PR 1749 (N1-N3, T1, C1, D1, D2; main's count
 //! of Commit() statements, [`main_count`]) and PR 1841 (SqNextThree.al T1, T4-T6). A Range, or a draw after an AL Commit()
-//! ([`statements_only`]), assumption `runner-function-range-commit`, from BC 28 on: open corpus PR 2242
-//! SeqRangeCommitFunction.al; its first-test cells R1 and E1 to E3 keep the assumption of corpus PRs 1749 and 1624 ([`cells`]). Entry points: `Log`, `left`, `TestEnd`.
+//! ([`statements_only`]), assumption `runner-function-range-commit`: open corpus PRs 2260 (SqRangeCommitFunction.al) and
+//! 2242 (SeqRangeCommitFunction.al); its first-test cells R1 and E1 to E3 keep the assumption of corpus PRs 1749 and 1624 ([`cells`]). Entry points: `Log`, `left`, `TestEnd`.
 
 use crate::sessionops::Sequence;
 use al_builtins::assumptions::Assumption;
@@ -310,8 +310,9 @@ pub(crate) struct Facts<'a> {
     pub e_cells: bool,
     pub no_commit_cells: bool,
     pub next_kept_cells: bool,
-    /// The target is a major corpus PR 2242 ran on under Function isolation (BC 28.5 and 29.0,
-    /// `runner_function_range_commit_measured`), or a later one; BC 27 does not inherit it.
+    /// The target has an answer of corpus PR 2260 (run on BC 27.5, 28.5 and 29.0, `runner_function_range_commit_measured`);
+    /// for a test with two ends of a transaction world, of corpus PR 2242's TestPage cell (BC 28.5 and 29.0,
+    /// `runner_function_range_page_measured`).
     pub range_commit_cells: bool,
     /// The key is there after the test, and was there at the checkpoint (with the sequences earlier tests kept).
     pub now_present: bool,
@@ -408,17 +409,17 @@ fn first_write_cells(f: &Facts, on_run_writes: &[&str], on_run: &Stretch, test: 
 /// Nexts in one test: corpus PR 1749 SqNextNoCommit.al N1b :137, N2b :211, N3b :286, T1b :446, D1b :732, D2b :839 and C1c
 /// :371 (a second test's Next); corpus PR 1841 SqNextThree.al T1 :97, T4 :250, T5 :301, T6 :352.
 ///
-/// Every other mix of draws, after an OnRun that made no commit of any kind: assumption `runner-function-range-commit`, on
-/// BC 28 and later, with the commits [`statements_only`] or [`measured_commits`] reads and no end of a transaction world, or
-/// with the ends [`world_ends_after_range`] reads. Another commit kind beside a Range: open corpus PR 2242 (head
-/// 1f6ca26b) SeqRangeCommitFunction.al, after the Range a Codeunit.Run that inserts a row, unguarded (U1) or guarded (U2; U4
+/// Every other mix of draws, after an OnRun that made no commit of any kind: assumption `runner-function-range-commit`,
+/// with the commits [`statements_only`] or [`measured_commits`] reads and no end of a transaction world, or
+/// with the ends [`world_ends_after_range`] reads. Another commit kind beside a Range: open corpus PR 2260 (head
+/// 3453ab26) SqRangeCommitFunction.al and 2242 (head 1f6ca26b) SeqRangeCommitFunction.al, after the Range a Codeunit.Run that inserts a row, unguarded (U1) or guarded (U2; U4
 /// in the second test; U5 with the Range in a TryFunction), a guarded run that writes nothing (U9) and an isolated event
 /// (U6); before it, in the first test, a guarded (U3) or unguarded (U8) run that inserts a row and an isolated event (U7).
 ///
 /// What the log does not record changes no draw, in the first test: the failure of a guarded run that made the draw, with a
 /// Commit() after it (V1, V5; W1, W5), with none (V2, V6; W2, W6) or with one before it (V3; W3); a report run (X1, X2; Y1,
 /// Y2), an XMLport import (X4, X5; Y4, Y5) or export (X7, X8; Y7, Y8) and a TestPage open and close (X9, X10; Y9, Y10) that
-/// begin no transaction, after the draw and before it. V and X have a Range, W and Y a Next. Not measured: a draw made by a report, an XMLport
+/// begin no transaction, after the draw and before it: corpus PRs 2260 and 2242, the TestPage in 2242 alone. V and X have a Range, W and Y a Next. Not measured: a draw made by a report, an XMLport
 /// or a page, which the log reads as a draw of the test.
 fn draws_kept(f: &Facts, on_run_writes: &[&str], on_run: &Stretch, test: &Stretch) -> Option<Left> {
     let writes = test.writes(f.kind, f.key);
@@ -440,9 +441,10 @@ fn draws_kept(f: &Facts, on_run_writes: &[&str], on_run: &Stretch, test: &Stretc
 }
 
 /// Every commit of the test is an AL Commit() statement outside an isolated event's subscriber, before, between or after
-/// its draws, or it made none: the cells of open corpus PR 2242 (SeqRangeCommitFunction.al, codeunits "SQRC <cell> <C|F>",
-/// C company-specific, F CompanySpecific false), the same on BC 28.5 and 29.0 under the TestRunnerHub with
-/// RequiredTestIsolation = Function. In each cell test A draws, and the three tests after it read Current = the last number
+/// its draws, or it made none: the cells of open corpus PR 2260 (SqRangeCommitFunction.al, codeunits "LT SQRC <cell> <C|F>", C
+/// company-specific, F CompanySpecific false), the same on BC 27.5, 28.5 and 29.0 under runner codeunit 61300 (TestIsolation =
+/// Function), and of corpus PR 2242 (SeqRangeCommitFunction.al, "SQRC <cell> <C|F>") under the TestRunnerHub with
+/// RequiredTestIsolation = Function on 28.5 and 29.0. In each cell test A draws, and the three tests after it read Current = the last number
 /// taken and continue from it, with the rows of the test before rolled back. Range: alone (R1, R5, R6; R4 in the second test;
 /// R10 in two tests in a row), beside another Range (R7) or a Next (R8, R9), with one Commit() after it (R2, R12) or before
 /// it (R3, R11). Through a TryFunction: T1, T2 with no Commit(), T3, T5 before one, T4, T6 after one, T7 between two. Commit()
@@ -452,9 +454,9 @@ fn statements_only(test: &Stretch) -> bool {
 }
 
 /// The codeunit's first test takes one Range, and its only commits are ends of a transaction world ([`Committed::World`])
-/// after it: open corpus PR 2242 SeqRangeCommitFunction.al, BC 28.5 and 29.0 under the TestRunnerHub with
-/// RequiredTestIsolation = Function. One end: a run of a report with TransactionType = Update (X3) or a guarded XMLport import
-/// (X6). Two: the open and the close of a TestPage under TransactionModel::None (X11). Test B reads Current = the last number of
+/// after it. Open corpus PR 2260, BC 27.5, 28.5 and 29.0 under runner codeunit 61300, and corpus PR 2242, BC 28.5 and 29.0
+/// under the TestRunnerHub, one end: a run of a report with TransactionType = Update (X3) or a guarded XMLport import
+/// (X6). Corpus PR 2242 alone, two: the open and the close of a TestPage under TransactionModel::None (X11). Test B reads Current = the last number of
 /// the Range and continues from it. No cell has such an end before a Range, in a later test or beside another commit.
 fn world_ends_after_range(f: &Facts, writes: &[Call], test: &Stretch) -> bool {
     let one_range = matches!(writes, [c] if c.method == "Range" && c.all_commits_before == 0);
@@ -462,8 +464,8 @@ fn world_ends_after_range(f: &Facts, writes: &[Call], test: &Stretch) -> bool {
     f.first_test && one_range && world_ends_only && matches!(test.world_commits, 1 | 2)
 }
 
-/// The commits of a test of Nexts that corpus PR 1884 measured ([`draws_kept`] reads a Range by them too, on corpus PR 2242's
-/// cells); no commit changes a Next. No AL Commit() before a Next
+/// The commits of a test of Nexts that corpus PR 1884 measured ([`draws_kept`] reads a Range by them too, on the cells of
+/// corpus PRs 2260 and 2242); no commit changes a Next. No AL Commit() before a Next
 /// (one Commit() before the Next of the codeunit's first test is the E cells', module header), none made while an isolated
 /// event's subscriber ran, and:
 /// - Any commits after the test's last Next: SeqCompanyBoundaryFunction.al, seven kinds after the Next of test a
@@ -476,7 +478,7 @@ fn world_ends_after_range(f: &Facts, writes: &[Call], test: &Stretch) -> bool {
 ///   kinds and positions under a copy of runner 61300 (TestIsolation = Function) on BC 27.5, 28.5 and 29.0,
 ///   tests/al-language-isolation-probe/src/SqCommitKindFunction.al (A and B cells :202-2069, "LT SQK <kind> <C|F> <A|B>").
 ///   A report run, an XMLport import or a TestPage operation that began a transaction world ends the run's own transaction
-///   as an unguarded Codeunit.Run does: served after the last Next too (corpus PR 2242 Y3, Y6 and Y11, BC 28.5 and 29.0).
+///   as an unguarded Codeunit.Run does: served after the last Next too (corpus PRs 2260 and 2242 Y3, Y6; 2242 alone Y11).
 /// - In the codeunit's first test, commits before its Nexts that are a guarded or unguarded Codeunit.Run or an isolated
 ///   event (not a transaction world's end, [`Committed::World`]): position P, the kind then the first Next, of
 ///   SeqCompanyBoundaryFunction.al (route F, Function isolation on 28.5 and 29.0: GE C P :4710 to UW F P :5390; route W
@@ -566,7 +568,7 @@ mod tests {
         s
     }
 
-    /// The facts of a cell on a major corpus PR 2242 did not run on (BC 27): [`newer_facts`] has its cells.
+    /// The facts of a cell on a target with no answer of corpus PR 2260 ([`Facts::range_commit_cells`]): [`newer_facts`] has them.
     fn facts<'a>(kind: Kind, k: &'a Key, end: TestEnd) -> Facts<'a> {
         Facts {
             kind,
@@ -587,7 +589,7 @@ mod tests {
         }
     }
 
-    /// [`facts`] on BC 28 and later, where the cells of corpus PR 2242 are served.
+    /// [`facts`] on a target where the cells of corpus PR 2260 are served.
     fn newer_facts<'a>(k: &'a Key, first_test: bool) -> Facts<'a> {
         Facts {
             first_test,
@@ -1218,7 +1220,7 @@ mod tests {
                 let r1 = first_test && k.0.is_empty();
                 let mixed = left(&f, &found, &beside_commit(test(1, 1), true, 0));
                 assert_eq!(mixed, if r1 { KEPT_NC } else { Left::Unmeasured }, "{k:?} {first_test}");
-                // BC 27.
+                // A target without the cells.
                 let older = Facts {
                     range_commit_cells: false,
                     ..f
@@ -1240,7 +1242,8 @@ mod tests {
             let page = || beside_commit(cell(), false, 1);
             assert_eq!(left(&f, &found, &cell()), KEPT_RC, "{k:?}");
             assert_eq!(left(&f, &found, &page()), KEPT_RC, "{k:?}");
-            // Before the Range; in a later test; with another commit of any kind; a third end; other draws; BC 27.
+            // Before the Range; in a later test; with another commit of any kind; a third end; other draws; a target without
+            // the cells (the two ends on BC 27).
             unmeasured(&f, &found, &beside_commit(range(0), true, 1));
             unmeasured(&newer_facts(k, false), &found, &cell());
             unmeasured(&f, &found, &beside_commit(range(1), false, 1));
@@ -1282,7 +1285,7 @@ mod tests {
             ..newer_facts(&all, true)
         };
         let after_initialize = |method| stretch(seq, &all, &[(method, 1)], 1);
-        // R1 of corpus PR 1749 and E1 of corpus PR 1624 on BC 27, which inherits them.
+        // R1 of corpus PR 1749 and E1 of corpus PR 1624 with and without the cells of corpus PR 2260.
         assert_eq!(left(&f(false), &found, &after_initialize("Range")), KEPT_NC);
         assert_eq!(left(&f(false), &found, &after_initialize("Next")), KEPT);
         // The same beside a run's commit, which their count of Commit() statements does not read: main's result.

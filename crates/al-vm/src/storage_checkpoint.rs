@@ -8,8 +8,8 @@
 //! `runner_rollback.rs` from the calls of OnRun and of the test (`begin_runner_log`): a measured one is kept or put back
 //! and its later readers pass through the assumption of its cell (`runner-function-storage`, corpus PR 1624;
 //! `runner-function-no-commit`, corpus PR 1749, both in the next test only; `runner-function-next-kept`, corpus PR 1884,
-//! and `runner-function-range-commit`, corpus PR 2242, in every later test of the codeunit, as are from BC 28 on the first
-//! two's Range and Next shapes that corpus PR 2242 reads); the rest is put back and refused (al-runner issue 8002). Under BC's TestRunnerHub with
+//! and `runner-function-range-commit`, corpus PRs 2260 and 2242, in every later test of the codeunit, as are the first
+//! two's Range and Next shapes that those two read); the rest is put back and refused (al-runner issue 8002). Under BC's TestRunnerHub with
 //! RequiredTestIsolation = Function the same log decides which keys the end of a test puts back (`hub_rollback.rs`, assumption
 //! `hub-function-storage`, al-runner issue 9815); every other key stays as the test left it. Entry points: `storage_checkpoint`, `begin_runner_log`, `restore_storage_checkpoint`, `restore_hub_keys`,
 //! `refuse_unmeasured_key`, `refuse_unmeasured_sequence`, `clear_unmeasured`, `mark_numbers_unmeasured`.
@@ -203,8 +203,8 @@ impl Session {
             changes.sequences = unkept(&sequences, &self.sequences);
             // corpus PR 1624 ran on BC 28.4 alone (assumption `runner-function-storage`), corpus PR 1749 on BC 28.4 and 29
             // (assumption `runner-function-no-commit`), corpus PR 1884 on BC 27.5, 28.5 and 29.0 (assumption
-            // `runner-function-next-kept`); another major inherits them (`serve_measured`). corpus PR 2242 ran on BC 28.5 and
-            // 29.0 (assumption `runner-function-range-commit`); a later major inherits it, BC 27 does not. No target: none is served.
+            // `runner-function-next-kept`), corpus PR 2260 on the same three (assumption `runner-function-range-commit`);
+            // another major inherits them (`serve_measured`). No target: none is served.
             let target = self.engine.target.as_ref();
             if let (Some(end), Some(test), true) = (end, &test, target.is_some()) {
                 served_again = self.serve_measured(&mut changes, &mut sequences, &cp.isolated, end, test);
@@ -241,6 +241,10 @@ impl Session {
             Assumption::RunnerFunctionStorage => al_version::runner_function_storage_measured(target),
             Assumption::RunnerFunctionNoCommit => al_version::runner_function_no_commit_measured(target),
             Assumption::RunnerFunctionNextKept => al_version::runner_function_next_kept_measured(target),
+            // Two ends of a transaction world: the open and the close of a TestPage (`runner_rollback::world_ends_after_range`).
+            Assumption::RunnerFunctionRangeCommit if test.world_commits == 2 => {
+                al_version::runner_function_range_page_measured(target)
+            }
             Assumption::RunnerFunctionRangeCommit => al_version::runner_function_range_commit_measured(target),
             _ => None,
         };

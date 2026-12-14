@@ -266,7 +266,7 @@ codeunit 55207 "NQ CN Next Then Commit"
     end;
 }
 
-// B commits and then takes a Next (the E cells of corpus PR 1624 are the first test only) (corpus PR 2242: kept on BC 28 and 29, refused on 27).
+// B commits and then takes a Next (the E cells of corpus PR 1624 are the first test only) (corpus PRs 2260 and 2242: kept).
 codeunit 55208 "NQ CL Commit Then Next Later"
 {
     Subtype = Test;
@@ -295,7 +295,7 @@ codeunit 55208 "NQ CL Commit Then Next Later"
     end;
 }
 
-// A takes a Next and a Range of 5 (corpus PR 2242: kept on BC 28 and 29, refused on 27).
+// A takes a Next and a Range of 5 (corpus PRs 2260 and 2242: kept).
 codeunit 55209 "NQ NR Next And Range"
 {
     Subtype = Test;

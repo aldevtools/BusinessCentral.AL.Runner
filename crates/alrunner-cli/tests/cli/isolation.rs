@@ -675,11 +675,11 @@ codeunit 50672 "SR Commit Next"
 "#;
 
 /// Corpus PR 2242 (assumption `runner-function-range-commit`, SeqRangeCommitFunction.al "SQRC R1 F" and "SQRC P4 C"): a test's
-/// Range, and its Nexts after and between `Commit()` statements, are kept for every later test on BC 28 and 29, and on a later
-/// major, which inherits the answer of 29 (flagged `version-inherits-nearest-measured`). BC 27 has no reading under Function
-/// isolation and inherits none: the later calls stay refused there.
+/// Range, and its Nexts after and between `Commit()` statements, are kept for every later test on BC 27, 28 and 29 (corpus PR
+/// 2260 reads the same cells under a test runner codeunit on each), and on a later major, which inherits the answer of 29
+/// (flagged `version-inherits-nearest-measured`).
 #[test]
-fn a_range_and_a_commit_before_a_next_are_kept_from_28_on() {
+fn a_range_and_a_commit_before_a_next_are_kept_for_every_later_test() {
     let d = tempfile::tempdir().unwrap();
     let dir = d.path().join("range");
     write(
@@ -689,12 +689,7 @@ fn a_range_and_a_commit_before_a_next_are_kept_from_28_on() {
     );
     write(&dir, "src/Tests.al", RANGE_COMMIT_APP);
     let junit = dir.join("out.xml");
-    for (bc, status) in [
-        ("28.5.0.0", "pass"),
-        ("29.0.0.0", "pass"),
-        ("30.0.0.0", "pass"),
-        ("27.5.0.0", "error"),
-    ] {
+    for bc in ["27.5.0.0", "28.5.0.0", "29.0.0.0", "30.0.0.0"] {
         let o = alrunner(&[
             "test",
             dir.to_str().unwrap(),
@@ -715,8 +710,8 @@ fn a_range_and_a_commit_before_a_next_are_kept_from_28_on() {
             "Codeunit50672.C_Reads",
         ] {
             let read = row(&doc, reader);
-            assert_eq!(read["status"], status, "{bc} {reader}: {doc}");
-            assert_eq!(read["flagged"] == true, status == "pass", "{bc} {reader}: {doc}");
+            assert_eq!(read["status"], "pass", "{bc} {reader}: {doc}");
+            assert_eq!(read["flagged"], true, "{bc} {reader}: {doc}");
         }
         let inherits = std::fs::read_to_string(&junit)
             .unwrap()
@@ -731,9 +726,9 @@ fn a_range_and_a_commit_before_a_next_are_kept_from_28_on() {
 
 /// The first-test cells R1 of corpus PR 1749 and E2 of corpus PR 1624 (one `Commit()`, then one `Range` or `Next`) keep their own
 /// assumption for the next test, as on main, and corpus PR 2242 ("SQRC R3 F", "SQRC K3 C") keeps the numbers for the test after it
-/// from BC 28 on. BC 27 refuses that test, as main does.
+/// on every version (corpus PR 2260 reads them on BC 27, 28 and 29 under a test runner codeunit).
 #[test]
-fn the_first_test_cells_keep_their_assumption_and_last_from_28_on() {
+fn the_first_test_cells_keep_their_assumption_and_last() {
     const APP: &str = r#"codeunit 50673 "SF Install"
 {
     Subtype = Install;
@@ -776,7 +771,7 @@ codeunit 50675 "SF Next"
     );
     write(&dir, "src/Tests.al", APP);
     let junit = dir.join("out.xml");
-    for (bc, third) in [("28.5.0.0", "pass"), ("29.0.0.0", "pass"), ("27.5.0.0", "error")] {
+    for bc in ["27.5.0.0", "28.5.0.0", "29.0.0.0"] {
         let o = alrunner(&[
             "test",
             dir.to_str().unwrap(),
@@ -799,7 +794,7 @@ codeunit 50675 "SF Next"
             let ids = xml.lines().find(|l| l.contains(&case)).unwrap_or_default();
             assert!(ids.contains(id) && !ids.contains("range-commit"), "{bc}: {ids}");
             let after = row(&doc, &format!("Codeunit{codeunit}.C_Reads"));
-            assert_eq!(after["status"], third, "{bc} {codeunit}: {doc}");
+            assert_eq!(after["status"], "pass", "{bc} {codeunit}: {doc}");
         }
     }
 }
