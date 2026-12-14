@@ -1,8 +1,8 @@
 //! A modal page its ModalPageHandler left open by raising an error, and a modal close the page's OnQueryClosePage refused
 //! (moved out of `rows.rs`). Owns the close the platform still asks after the handler's error (`close_modal_after_handler_error`).
 //!
-//! A modal page its ModalPageHandler left open by raising an error, and a modal close its
-//! OnQueryClosePage refused (moved out of `rows.rs`). Entry points:
+//! A modal page its ModalPageHandler left open by raising an error, and a modal close its OnQueryClosePage refused
+//! (moved out of `rows.rs`). Owns the close the platform still asks after the handler's error. Entry points:
 //! `close_modal_after_handler_error`, `refuse_unpinned_modal_veto` (both by `answer_page`).
 
 use super::*;
@@ -125,14 +125,13 @@ impl Session {
     /// LookupCancel, OnQueryClosePage and OnClosePage run, and RunModal raises the handler's error
     /// (corpus:"CEM Modal Handler Tests"/CardStaticRunModal_HandlerError_NoError `Q-card LookupCancel; C-card; ` `Dialog`, and the same for the List). A handler that
     /// caught an error first closes the page the same way (CemHandlerCaughtErrors.al:370 and :391 through the assumption
-    /// `page-handler-caught-error-close`, flagged when the count of caught errors moved). A close that fails or is refused
-    /// is not pinned here.
+    /// `page-handler-caught-error-close`, flagged when the count of caught errors moved). A close that fails or is refused,
+    /// and an error that is not an AL Error, keep main's path (`Ok(())`).
     fn close_plain_modal_after_handler_error(&mut self, st: &St, e: &Signal, caught_before: u64) -> Result<(), Signal> {
         let Signal::Error(err) = e else { return Ok(()) };
+        // Only the AL Error is measured; any other error keeps main's path (no close asked).
         if err.code != "Dialog" {
-            return unsupported(
-                "a Card or List left open by a ModalPageHandler whose error is not an AL Error (not pinned)",
-            );
+            return Ok(());
         }
         let a = self.unattended_action(st);
         match self.close_with(st, a, false, false) {
@@ -142,9 +141,8 @@ impl Session {
                 }
                 Ok(())
             }
-            Ok(_) | Err(Signal::Error(_)) => unsupported(
-                "a Card or List left open by a ModalPageHandler that raised an error, whose close then failed or was refused (not pinned)",
-            ),
+            // A close that fails or is refused is not measured: main's path (return as before, no refusal).
+            Ok(_) | Err(Signal::Error(_)) => Ok(()),
             Err(other) => Err(other),
         }
     }

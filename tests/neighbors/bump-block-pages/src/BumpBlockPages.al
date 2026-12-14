@@ -106,7 +106,44 @@ page 50304 "BBP Preview Trigger"
     end;
 }
 
+table 50310 "BBP Guid Row"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Id; Guid) { }
+        field(2; Label; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; Id) { }
+    }
+}
+
 page 50305 "BBP Temp Card"
+{
+    PageType = Card;
+    SourceTable = "BBP Guid Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Label; Rec.Label) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec.Insert();
+    end;
+}
+
+page 50311 "BBP Temp Int Card"
 {
     PageType = Card;
     SourceTable = "BBP Row";
@@ -122,7 +159,7 @@ page 50305 "BBP Temp Card"
 
     trigger OnOpenPage()
     begin
-        Rec.Init();
+        Rec.Id := 5;
         Rec.Insert();
     end;
 }
@@ -352,9 +389,22 @@ codeunit 50309 "BBP Tests"
         P: TestPage "BBP Temp Card";
     begin
         P.OpenNew();
-        P.Id.SetValue(5);
+        P.Label.SetValue('x');
         asserterror P.Close();
         if GetLastErrorCode() <> 'TestWrapped' then
+            Error('code %1', GetLastErrorCode());
+    end;
+
+    // Main kept: a conflict on a non-blank key (the pins name the blank Guid key only) keeps its code.
+    [Test]
+    procedure TempIntCard_OpenNew_NonBlankKeyClose_CodeKept()
+    var
+        P: TestPage "BBP Temp Int Card";
+    begin
+        P.OpenNew();
+        P.Id.SetValue(5);
+        asserterror P.Close();
+        if GetLastErrorCode() = 'TestWrapped' then
             Error('code %1', GetLastErrorCode());
     end;
 
