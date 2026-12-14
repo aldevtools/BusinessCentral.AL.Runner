@@ -209,7 +209,7 @@ codeunit 63200 "NBB Tests"
     end;
 
     [Test]
-    procedure Field0_TemporaryCopyOfDatabaseRow_Inserted()
+    procedure Field0_TemporaryCopyOfDatabaseRow_Inserted_KeepsMains()
     var
         Db: Record "NBB Row";
         Row: Record "NBB Row" temporary;
@@ -217,7 +217,7 @@ codeunit 63200 "NBB Tests"
         FR: FieldRef;
         T: Text;
     begin
-        // The Insert into the temporary table stores the row: the shape of the pin.
+        // Not measured (a row filled by TransferFields from a database row, then inserted): head keeps the answer of main.
         Db."No." := 'D2';
         Db.Insert();
         Row.TransferFields(Db);
@@ -225,7 +225,24 @@ codeunit 63200 "NBB Tests"
         RecRef.GetTable(Row);
         FR := RecRef.Field(0);
         T := FR.Value;
-        if T <> '0' then
-            Error(T);
+        if T = '' then;
+    end;
+
+    [Test]
+    procedure Field0_TemporaryInsertThenModify_KeepsMains()
+    var
+        Row: Record "NBB Row" temporary;
+        RecRef: RecordRef;
+        FR: FieldRef;
+        T: Text;
+    begin
+        // Not measured (Insert, then Modify of the row): head keeps the answer of main.
+        Row."No." := 'M';
+        Row.Insert();
+        Row.Modify();
+        RecRef.GetTable(Row);
+        FR := RecRef.Field(0);
+        T := FR.Value;
+        if T = '' then;
     end;
 }

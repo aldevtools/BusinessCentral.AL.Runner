@@ -579,6 +579,14 @@ impl Session {
         }
     }
 
+    /// Notes the row version an Insert of a temporary row handed out when the buffer held 0 before it: a new row, the shape of
+    /// corpus:"LT FTS Timestamp Tests"/Field0_NotInsertedAndTemporary. `bumped` is what `bump_row_version` returned.
+    pub(super) fn note_fresh_temp_insert_version(&mut self, rec: &Rec, bumped: Option<&(usize, Value)>) {
+        if rec.borrow().temporary && matches!(bumped, Some((_, Value::BigInteger(0)))) {
+            self.fresh_temp_insert_versions.insert(self.next_row_version);
+        }
+    }
+
     pub(super) fn restore_row_version(rec: &Rec, old: Option<(usize, Value)>) {
         if let Some((i, v)) = old {
             rec.borrow_mut().fields[i] = v;
