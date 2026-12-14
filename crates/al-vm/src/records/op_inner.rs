@@ -11,6 +11,12 @@ use crate::state::{UnpinnedLock, WriteOfAl};
 /// and Data Sensitivity (2000000159).
 const PINNED_DEMO_IS_EMPTY: [u32; 2] = [17, 2_000_000_159];
 
+/// The demo tables whose Count and IsEmpty other than the pinned `IsEmpty` are not refused: they keep the answer of the
+/// store (no demo rows). Data Sensitivity: only the unfiltered `IsEmpty` is measured (corpus:"LT SR System Reads OnPrem"/SR_Rows);
+/// what a filtered one or a Count gives is not, and a refusal would lose the passes of tests that read it
+/// (BG_TestPage_O365Activities_Opens).
+const DEMO_KEEPS_STORE_ANSWER: [u32; 1] = [2_000_000_159];
+
 impl Session {
     /// The record methods that read the database: a call of one on a database record starts the transaction when nothing has
     /// yet (`TxPhase::Read`).
@@ -36,6 +42,11 @@ impl Session {
         if self.table_id(t).is_some_and(|id| PINNED_DEMO_IS_EMPTY.contains(&id)) {
             self.store.note_written(t.object);
         }
+    }
+
+    /// Whether `t` is a demo table whose Count and other IsEmpty keep the store's answer ([`DEMO_KEEPS_STORE_ANSWER`]).
+    fn demo_keeps_store_answer(&self, t: &TableDef) -> bool {
+        self.table_id(t).is_some_and(|id| DEMO_KEEPS_STORE_ANSWER.contains(&id))
     }
 
     /// The `IsEmpty` of G/L Entry the corpus pins in the corpus database's company (`demo_tables` is filled only without
@@ -191,6 +202,7 @@ impl Session {
                     )))
                 && !self.demo_written.contains(t.object)
                 && !self.demo_pinned_is_empty(method, &t, rec)
+                && !self.demo_keeps_store_answer(&t)
             {
                 return unsupported(format!(
                     "{} on {} before the test wrote to it: the corpus database holds demo rows there that the runtime does not have (ADR-047 rejected)",
