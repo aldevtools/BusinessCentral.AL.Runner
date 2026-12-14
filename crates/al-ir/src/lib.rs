@@ -708,6 +708,11 @@ pub struct Object {
     /// workspace (the metadata tables report it).
     #[serde(default)]
     pub extends_id: Option<u32>,
+    /// For an extension object: the app index of the object it extends, when that object is in the
+    /// workspace. With `extends_id` it names the resolved base object, which a numeric id alone does
+    /// not when two sibling apps declare the same id.
+    #[serde(default)]
+    pub extends_app: Option<u32>,
     /// For a report: the layouts its `rendering` section declares.
     #[serde(default)]
     pub layouts: Vec<LayoutDecl>,
@@ -2761,6 +2766,7 @@ mod tests {
                 report_ext: None,
                 namespace: None,
                 extends_id: None,
+                extends_app: None,
                 layouts: Vec::new(),
                 modified_fields: Vec::new(),
                 routines: vec![Routine {

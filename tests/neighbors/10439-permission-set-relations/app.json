@@ -9,13 +9,19 @@
   "idRanges": [
     {
       "from": 54390,
-      "to": 54419
+      "to": 54429
     }
   ],
   "dependencies": [
     {
       "id": "104390a0-0000-4000-8000-0000000000c1",
       "name": "NB39 Sets App",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "104390a0-0000-4000-8000-0000000000c2",
+      "name": "NB39 Third Ext App",
       "publisher": "al-runner neighbors",
       "version": "1.0.0.0"
     }

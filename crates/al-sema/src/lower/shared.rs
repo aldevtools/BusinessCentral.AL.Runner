@@ -410,14 +410,8 @@ pub(crate) fn lower_object<'a>(
                 report_ext: None,
                 namespace: o.namespace.clone(),
                 extends_id: ws.extension_target(oi).and_then(|t| ws.objects[t].id),
-                layouts: o
-                    .scanned_layouts
-                    .iter()
-                    .map(|l| ir::LayoutDecl {
-                        name: l.name.clone(),
-                        properties: l.properties.clone(),
-                    })
-                    .collect(),
+                extends_app: ws.extension_target(oi).map(|t| ws.objects[t].app as u32),
+                layouts: layout_decls(&o.scanned_layouts),
                 modified_fields: Vec::new(),
             },
             positions: Vec::new(),
@@ -831,6 +825,7 @@ pub(crate) fn lower_object<'a>(
         report_ext: ext_irs[oi].clone(),
         namespace: o.namespace.clone(),
         extends_id: ws.extension_target(oi).and_then(|t| ws.objects[t].id),
+        extends_app: ws.extension_target(oi).map(|t| ws.objects[t].app as u32),
         layouts: if matches!(o.kind, ObjKind::Report | ObjKind::ReportExtension) {
             crate::reports::layouts_of(&obj)
         } else {
@@ -862,6 +857,17 @@ pub(crate) fn lower_object<'a>(
         sym: None,
         key_owners,
     }
+}
+
+/// The layouts a declaration scan read of an uncompiled object, as the IR reports them.
+fn layout_decls(layouts: &[al_syntax::scan::ScannedLayout]) -> Vec<ir::LayoutDecl> {
+    layouts
+        .iter()
+        .map(|l| ir::LayoutDecl {
+            name: l.name.clone(),
+            properties: l.properties.clone(),
+        })
+        .collect()
 }
 
 /// A tableextension's Caption is the caption of a table that declares none (corpus:"TableExt Field Modify"/TableExt_CaptionProperty_TableCaptionAndMetadata: TableCaption, RecordRef.Caption and AllObjWithCaption of the table). With a Caption on the table too, or on

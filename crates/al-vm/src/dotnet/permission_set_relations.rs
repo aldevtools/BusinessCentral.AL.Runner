@@ -29,16 +29,25 @@
 //! Application's, on all three majors (corpus-pr2029:"LT PS Other App Extensions").
 //!
 //! Refused, with their reasons below: Status, ExcludedByParent and PartiallyIncluded (permission math, no probe), the order of
-//! siblings whose names differ in a character the probe did not measure or whose app ids the probe did not compare, a
-//! relation to a role whose rows sit under another App ID, an extension that excludes sets (BC does not compile it), and a
-//! name twice in one list or a set included and excluded by one set (AL0261 and AL0740, corpus PR 2029 must-not-compile
-//! 4020-4027: the direct read of the table still refuses such a set, and here the walk of that set refuses). A relation row
-//! the pins do not cover refuses only the walk that reaches its set; a table the store refuses, or one the compiled program
-//! does not hold, refuses instead of answering a guessed empty array (review of PR 10443).
+//! siblings whose names differ in a character the probe did not measure, whose names share an unmeasured character before the
+//! difference, or whose app ids the probe did not compare, a relation to a role whose rows sit under another App ID, an
+//! extension that excludes sets (BC does not compile it), and a name twice in one list or a set included and excluded by one
+//! set (AL0261 and AL0740, corpus PR 2029 must-not-compile 4020-4027: the direct read of the table still refuses such a set,
+//! and here the walk of that set refuses). A relation row the pins do not cover refuses only the walk that reaches its set; a
+//! table the store refuses refuses instead of answering a guessed empty array (review of PR 10443).
+//!
+//! The Metadata rows are built from the catalog alone, so the member does not need the table's compiled definition (review of
+//! PR 10443, HIGH 1). An extension is matched by the resolved base object, id and app, not by the numeric id alone, so a
+//! sibling app's set of the same id never picks it up (HIGH 2). A restricted permission session (a mock that assigns a set
+//! lacking the grants behind these rows) refuses (HIGH 6). A Tenant row whose stored Type or Related Scope is outside the
+//! measured ordinals poisons its set (HIGH 5). A bad scope beside an empty or malformed role, or a negative maxLevel, refuses
+//! instead of raising `Scope` (the precedence was not measured, HIGH 4), and a maxLevel of -2147483648 refuses (HIGH 8). A
+//! base set extended by its own app's extension beside another app's, or by more than two, refuses (HIGH 8). These cells are
+//! named for the corpus in the review answer.
 
 use super::registry::{MemberKind, Pin, RegistryMember, RegistryType};
 use crate::Session;
-use crate::platform::permission_set_rel::{Extensions, metadata_rel_entries};
+use crate::platform::permission_set_rel::{Extensions, metadata_relations};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::dotnet_sigs::{PERMISSION_SET_RELATION, PERMISSION_SET_RELATION_ARRAY, USER_ACCOUNT_HELPER};
 use al_builtins::native::{Signal, raise, text_of, unsupported};
@@ -88,6 +97,11 @@ fn refuse<T>(why: &str) -> Result<T, Signal> {
     ))
 }
 
+const SHARED_UNMEASURED_WHY: &str =
+    "two related sets whose Role IDs share a character whose sort position was not measured, then differ";
+const UNMEASURED_DIFFERENCE_WHY: &str =
+    "two related sets whose Role IDs differ in a character whose sort position was not measured";
+
 fn text(v: &Value) -> Option<String> {
     text_of(v).map(|t| t.to_string())
 }
@@ -117,11 +131,29 @@ fn role_argument(role: &str) -> Result<(), Signal> {
     Ok(())
 }
 
-/// The rows of one relation table. The Metadata table has no Related Scope column (its related sets are System). A table the
-/// compiled program does not hold refuses: an empty array would be a guessed answer (review of PR 10443).
+/// The rows of one relation table. The Metadata rows are built from the catalog alone, so the member serves them without the
+/// table's compiled definition (review of PR 10443, HIGH 1). The Tenant table is stored (demand compiles every stored
+/// platform table) and read through its rows; a row whose stored Type or Related Scope is outside the measured ordinals
+/// poisons its set, so the walk refuses when it reaches it (review of PR 10443, HIGH 5).
 fn rel_rows(s: &mut Session, table: u32) -> Result<Vec<Rel>, Signal> {
+    if table == METADATA_REL {
+        // The Metadata rows with the includes of extensions of other apps (corpus-pr2029:"LT PS Other App Extensions"). An
+        // entry no pin covers is kept with its reason: the walk refuses when it reaches that set.
+        return Ok(metadata_relations(&s.engine, Extensions::OtherApps)
+            .into_iter()
+            .map(|r| Rel {
+                role: r.role,
+                app: r.app,
+                related_app: r.related_app,
+                related_role: r.related_role,
+                related_scope: SYSTEM,
+                kind: r.kind,
+                unserved: r.unserved,
+            })
+            .collect());
+    }
     let Some(t) = s.table_def(table) else {
-        return refuse("a permission set relation table is not compiled in this session");
+        return refuse("the Tenant Permission Set Rel. table is not compiled in this session");
     };
     let col = |t: &TableDef, n: &str| t.fields.iter().position(|f| f.name.eq_ignore_ascii_case(n));
     let (Some(app), Some(role), Some(rapp), Some(rrole), Some(kind)) = (
@@ -134,47 +166,41 @@ fn rel_rows(s: &mut Session, table: u32) -> Result<Vec<Rel>, Signal> {
         return refuse("a relation table column is missing");
     };
     let rscope = col(&t, "Related Scope");
-    let source: Vec<(Vec<Value>, Option<String>)> = if table == METADATA_REL {
-        // The Metadata rows with the includes of extensions of other apps (corpus-pr2029:"LT PS Other App Extensions"). An
-        // entry no pin covers is kept with its reason: the walk refuses when it reaches that set.
-        metadata_rel_entries(&s.engine, &t, Extensions::OtherApps)
-            .into_iter()
-            .map(|e| (e.row, e.poison))
-            .collect()
-    } else {
-        let cx = s.cx.clone();
-        s.all_rows(&cx, &t)?.into_iter().map(|r| (r, None)).collect()
+    let cx = s.cx.clone();
+    let rows = s.all_rows(&cx, &t)?;
+    let guid = |v: &Value| match v {
+        Value::Guid(g) => Some(*g),
+        _ => None,
     };
     let mut out = Vec::new();
-    for (r, unserved) in source {
-        if unserved.is_some() {
-            let Some(role) = text(&r[role]) else {
-                return refuse("a relation row has a value of an unexpected kind");
-            };
-            out.push(Rel {
-                role,
-                app: [0; 16],
-                related_app: [0; 16],
-                related_role: String::new(),
-                related_scope: SYSTEM,
-                kind: 0,
-                unserved,
-            });
-            continue;
-        }
-        let guid = |v: &Value| match v {
-            Value::Guid(g) => Some(*g),
-            _ => None,
-        };
-        let (Some(app), Some(related_app), Some(role), Some(related_role), Some(kind)) = (
-            guid(&r[app]),
-            guid(&r[rapp]),
-            text(&r[role]),
-            text(&r[rrole]),
-            ordinal(&r[kind]),
-        ) else {
+    for r in rows {
+        let Some(role) = text(&r[role]) else {
             return refuse("a relation row has a value of an unexpected kind");
         };
+        let poison = |why: String| Rel {
+            role: role.clone(),
+            app: [0; 16],
+            related_app: [0; 16],
+            related_role: String::new(),
+            related_scope: SYSTEM,
+            kind: 0,
+            unserved: Some(why),
+        };
+        let (Some(app), Some(related_app), Some(related_role), Some(kind)) =
+            (guid(&r[app]), guid(&r[rapp]), text(&r[rrole]), ordinal(&r[kind]))
+        else {
+            return refuse("a relation row has a value of an unexpected kind");
+        };
+        // Type 0 Include and 1 Exclude; Related Scope 0 System and 1 Tenant are the only ordinals the probe measured
+        // (corpus-pr2029:"LT PS Tenant Relations" T_Chain_Depths, T_Order). A row outside them is not pinned: the walk
+        // refuses when it reaches the set (review of PR 10443, HIGH 5).
+        if !matches!(kind, 0 | 1) {
+            out.push(poison(format!(
+                "Tenant Permission Set Rel.: permission set '{role}' has a relation with Type {kind}, outside Include and \
+                 Exclude (not pinned)"
+            )));
+            continue;
+        }
         let related_scope = match rscope {
             Some(c) => ordinal(&r[c]),
             None => Some(SYSTEM),
@@ -182,6 +208,13 @@ fn rel_rows(s: &mut Session, table: u32) -> Result<Vec<Rel>, Signal> {
         let Some(related_scope) = related_scope else {
             return refuse("a relation row has a Related Scope of an unexpected kind");
         };
+        if !matches!(related_scope, SYSTEM | TENANT) {
+            out.push(poison(format!(
+                "Tenant Permission Set Rel.: permission set '{role}' has a relation with Related Scope {related_scope}, \
+                 outside System and Tenant (not pinned)"
+            )));
+            continue;
+        }
         out.push(Rel {
             role,
             app,
@@ -210,24 +243,41 @@ fn rank(c: char) -> Option<u32> {
     }
 }
 
-/// The order of two sibling nodes: Role ID, then App ID (a null App ID first), then scope. Two different non-null App IDs and
-/// an unmeasured character at the first difference are refused.
+/// The order of two sibling nodes: Role ID, then App ID (a null App ID first), then scope. Two different non-null App IDs,
+/// an unmeasured character at the first difference, and a difference after a shared character whose sort position was not
+/// measured are refused (review of PR 10443, HIGH 7: the shared unmeasured character must not be skipped unranked).
 fn order(a: &Node, b: &Node) -> Result<Ordering, Signal> {
     let (mut x, mut y) = (a.role.chars(), b.role.chars());
+    let mut shared_unmeasured = false;
     loop {
         match (x.next(), y.next()) {
             (None, None) => break,
-            (None, Some(_)) => return Ok(Ordering::Less),
-            (Some(_), None) => return Ok(Ordering::Greater),
-            (Some(p), Some(q)) if p.eq_ignore_ascii_case(&q) => {}
-            (Some(p), Some(q)) => match (rank(p), rank(q)) {
-                (Some(p), Some(q)) => return Ok(p.cmp(&q)),
-                _ => {
-                    return refuse(
-                        "two related sets whose Role IDs differ in a character whose sort position was not measured",
-                    );
+            (None, Some(_)) => {
+                if shared_unmeasured {
+                    return refuse(SHARED_UNMEASURED_WHY);
                 }
-            },
+                return Ok(Ordering::Less);
+            }
+            (Some(_), None) => {
+                if shared_unmeasured {
+                    return refuse(SHARED_UNMEASURED_WHY);
+                }
+                return Ok(Ordering::Greater);
+            }
+            (Some(p), Some(q)) if p.eq_ignore_ascii_case(&q) => {
+                if rank(p).is_none() {
+                    shared_unmeasured = true;
+                }
+            }
+            (Some(p), Some(q)) => {
+                if shared_unmeasured {
+                    return refuse(SHARED_UNMEASURED_WHY);
+                }
+                match (rank(p), rank(q)) {
+                    (Some(p), Some(q)) => return Ok(p.cmp(&q)),
+                    _ => return refuse(UNMEASURED_DIFFERENCE_WHY),
+                }
+            }
         }
     }
     let null = [0u8; 16];
@@ -435,13 +485,51 @@ pub(super) fn get_permission_set_relations(
         return refuse("takes (Text or Code, Guid, Integer or Option, Integer)");
     };
     assume(Assumption::PermissionSetRelations);
+    // The member reads the Metadata and Tenant relation tables. The probe cells ran as an unrestricted user
+    // (`TestPermissions = Disabled`) and under a mock granting `All Objects` and SUPER; a session that a permission set
+    // restricts and that cannot read both tables (a user whose access the probe did not measure) refuses rather than serve
+    // the same answer (review of PR 10443, HIGH 6).
+    if let Some(p) = s.permissions.as_ref() {
+        let reads = |id: u32| {
+            p.level(crate::permissions::Access {
+                kind: 0,
+                id,
+                op: crate::permissions::Op::Read,
+            }) > 0
+        };
+        if !reads(METADATA_REL) || !reads(TENANT_REL) {
+            return refuse(
+                "a restricted permission session that cannot read the relation tables: the member's result for such a \
+                 user was not measured",
+            );
+        }
+    }
     if scope != SYSTEM && scope != TENANT {
+        // Measured with an ordinary non-empty ASCII role and a depth of 0 (corpus-pr2029 M_Scope_2, M_Scope_Minus1,
+        // T_Chain_Scope2, T_Chain_ScopeMinus1). The error's precedence over the other argument checks was not measured, so a
+        // malformed or empty role, or a negative depth, beside a bad scope refuses instead (review of PR 10443, HIGH 4).
+        if role.is_empty() {
+            return refuse(
+                "a scope other than System and Tenant beside an empty Role ID: their error precedence was not measured",
+            );
+        }
+        role_argument(&role)?;
+        if *depth < 0 {
+            return refuse(
+                "a scope other than System and Tenant beside a negative maxLevel: their error precedence was not measured",
+            );
+        }
         return raise(
             format!("A call to {USER_ACCOUNT_HELPER}.GetPermissionSetRelations failed with this message: Scope"),
             "DotNetInvoke:NotImplemented",
         );
     }
     role_argument(&role)?;
+    // A negative maxLevel answers an empty array for every measured value (-1 and -2147483647); -2147483648 itself was not
+    // run, so it refuses (review of PR 10443, HIGH 8).
+    if *depth == i32::MIN {
+        return refuse("a maxLevel of -2147483648: that boundary was not measured");
+    }
     let mut tables = Tables {
         system: None,
         tenant: None,

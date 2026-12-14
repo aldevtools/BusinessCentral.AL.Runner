@@ -193,6 +193,7 @@ pub fn walk_object<V: RefVisitor>(o: &mut Object, v: &mut V) {
         namespace: _,
         // The id of the extended object, not a position.
         extends_id: _,
+        extends_app: _,
         layouts: _,
         modified_fields: _,
     } = o;

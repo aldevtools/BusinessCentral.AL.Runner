@@ -14,6 +14,14 @@ codeunit 54410 "NB39 Other App Extensions"
         exit(Id);
     end;
 
+    local procedure Impostor(): Guid
+    var
+        Id: Guid;
+    begin
+        Evaluate(Id, '104390a0-0000-4000-8000-0000000000c2');
+        exit(Id);
+    end;
+
     local procedure Walk(Role: Text; App: Guid; Scope: Integer; Depth: Integer): Text
     var
         Arr: DotNet NB10439Relations;
@@ -63,6 +71,16 @@ codeunit 54410 "NB39 Other App Extensions"
     procedure TwoExtensionsOneInclude()
     begin
         Check('2:NBX DUP2>NBX ADD1/0/0;NBX DUP2>NBX LEAF/0/0;', Walk('NBX DUP2', Fixture(), 0, 1));
+    end;
+
+    // The sets app's "NBX DUP2" and the third app's "NBX IMPOSTOR" share numeric id 54317; the main app extends IMPOSTOR.
+    // Matching extensions by id alone would merge ADD2 into DUP2 too, which has no IMPOSTOR extension of its own (review of
+    // PR 10443, HIGH 2). The resolved base object (id and app) keeps them apart.
+    [Test]
+    procedure SameIdOtherSet()
+    begin
+        Check('2:NBX DUP2>NBX ADD1/0/0;NBX DUP2>NBX LEAF/0/0;', Walk('NBX DUP2', Fixture(), 0, 1));
+        Check('2:NBX IMPOSTOR>NBX ADD2/0/0;NBX IMPOSTOR>NBX LEAF/0/0;', Walk('NBX IMPOSTOR', Impostor(), 0, 1));
     end;
 
     [Test]
