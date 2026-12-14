@@ -1,14 +1,13 @@
 //! The placement of corpus PR 1812 XRecSameDepTests.al (assumption `table-ext-same-dependency-app`, not yet pinned): a table
 //! of a dependency app with one table extension in that same app, alone or with one more in another dependency app and one in
 //! the app under test (tables "XA XSD SameA", "SameAM", "SameAB", "SameABM" of XApp A; their extensions in XApp A, XApp B and
-//! the test app, XRecSameDepObjects.al). [`Session::same_dep_cell`] is the one predicate; two rules read it (the xRec of an `Insert(true)`,
-//! `Delete(true)` or `DeleteAll(true)` holds the record at the call in every placement, cells `Same*_Insert_True`,
-//! `Same*_Delete_True`, `Same*_DeleteAll_True`, and reads no placement):
-//! - the order of the extensions' insert, modify, delete and rename triggers (`ext_validate_order.rs` `cross_app_order`):
-//!   XApp A (the table's app), then XApp B, then the test app, although the extensions of B and the test app have lower
-//!   object ids (header "Order", cells `SameAB*` and `SameABM*`; the rename triggers only where every extension declares
-//!   all three, as in the cells `Same*_Rename` and `Sub*_Rename`);
-//! - the record of each row of a `ModifyAll` or `DeleteAll` ([`Session::same_dep_bulk_row`]): with a subscriber of the
+//! the test app, XRecSameDepObjects.al). [`Session::same_dep_cell`] is the one predicate, by facts of the table's declarations
+//! only; two rules read it (the xRec of an `Insert(true)`, `Delete(true)` or `DeleteAll(true)` holds the record at the call
+//! in every placement, cells `Same*_Insert_True`, `Same*_Delete_True`, `Same*_DeleteAll_True`, and reads no placement). The
+//! order of the extensions' triggers is not one of them: it is the general rule of `ext_validate_order.rs` `cross_app_order`
+//! (assumption `cross-app-table-ext-trigger-order`).
+//! - the record of each row of a `ModifyAll` or `DeleteAll` ([`Session::same_dep_bulk_row`], called from a test of an app that
+//!   depends on the table's app, as the cells' tests do): with a subscriber of the
 //!   statement's events, the primary key as the current key of a `ModifyAll` row (cells `Sub*_ModifyAll_*` `rk=Entry No.`)
 //!   and the caller's filters on a `DeleteAll` row (`Sub*_DeleteAll_*` `rf=`); with no subscriber of the table, only the
 //!   xRec of a `ModifyAll(.., true)` row gets the primary key (header "ModifyAll(true)", cells `Same*_ModifyAll_True`
@@ -26,43 +25,32 @@ use al_builtins::native::Signal;
 use al_builtins::value::RecordState;
 use al_data::TableDef;
 
-/// The apps beside the table's own that hold an extension or a subscriber of table object `table`, when it is placed as in the
-/// cell ([`placed_apps`]), worked out once per table; `None`: it is not. The dependencies between the apps and the app the
-/// running test is in are read at each call ([`Session::same_dep_cell`]).
-pub(crate) type SameDepCell = std::sync::OnceLock<Option<Vec<usize>>>;
+/// Whether table object `table` is placed as in the cell, worked out by [`Session::same_dep_cell`] once per table.
+pub(crate) type SameDepCell = std::sync::OnceLock<bool>;
 
 impl Session {
-    /// Whether table object `table` is placed as in the cell: the table in a known app outside Microsoft's; exactly one extension
-    /// in the table's own app and each other extension in an app of its own; the subscribers of the table's events, if any, as
-    /// in the cells of XRecSameDepSubTests.al ([`subscriber_apps`]); the apps beside the table's own among the extensions and
-    /// subscribers, none of Microsoft's, stand as in [`chain_as_measured`]. A call from a `[Test]` method or a procedure it
-    /// called adds the test's app to that chain (the cells' tests all stand in the last app of the chain); a call outside a test
-    /// (install code, an OnRun, a runner step) has no test app and is placed by the apps of the extensions and subscribers
-    /// alone, as the order of the extensions reads only those (`ext_validate_order.rs` `agreed_visit_order`). The kind of the
-    /// apps is not read: BC sees the apps alike, whether the run loads XApp A as a dependency package or as an app under
-    /// test (the corpus run loads every corpus app from source).
+    /// Whether table object `table` is placed as in the cell, by facts of its declarations only ([`placed`]): the table in
+    /// a known app outside Microsoft's; exactly one extension in that app and each other extension in an app of its own;
+    /// the subscribers of the table's events, if any, as in the cells of XRecSameDepSubTests.al ([`subscriber_apps`]); the
+    /// apps of the extensions and subscribers known, none of Microsoft's. Not read: the kind of the apps (BC sees the apps
+    /// alike, whether the run loads XApp A as a dependency package or as an app under test; the corpus run loads every
+    /// corpus app from source), the number of apps (1812 cells A, A+M, A+B and A+B+M give the same xRec and row record for
+    /// one, two and three apps), the dependencies between them and the running test.
     pub(crate) fn same_dep_cell(&self, table: usize) -> bool {
         let (program, events) = (&self.engine.program, &self.engine.events);
-        let placed = self.engine.table_facts[table].same_dep_cell.get_or_init(|| {
+        *self.engine.table_facts[table].same_dep_cell.get_or_init(|| {
             subscriber_apps(program, events, table)
-                .and_then(|subs| placed_apps(program, table, &subs, |app| self.of_microsoft_app(app)))
-        });
-        let Some(beside) = placed else {
-            return false;
-        };
-        let table_app = program.objects[table].app as usize;
-        let test_app = self.running_test_app().map(|a| a as usize);
-        events
-            .apps
-            .answer(|g| chain_as_measured(&g, table_app, beside, test_app))
+                .is_some_and(|subs| placed(program, table, &subs, |app| self.of_microsoft_app(app)))
+        })
     }
 
-    /// The app of the newest `[Test]` method frame of the call stack; `None` outside a test.
-    fn running_test_app(&self) -> Option<u32> {
-        (0..self.frames.len())
-            .rev()
-            .find(|&i| !self.call_stack[i].event && self.is_test_method(self.frames[i], self.call_stack[i].routine))
-            .map(|i| self.engine.program.objects[self.frames[i]].app)
+    /// Whether the app of the newest `[Test]` method frame depends on app `app` (the cells' tests stand in the main app,
+    /// which depends on XApp A, the app of the tables; a test in the table's own app is main's answer).
+    fn test_app_depends_on(&self, app: u32) -> bool {
+        self.test_frame(self.frames.len()).is_some_and(|i| {
+            let test_app = self.engine.program.objects[self.frames[i]].app as usize;
+            self.engine.events.apps.answer(|g| g.depends(test_app, app as usize))
+        })
     }
 
     /// What each row of the `ModifyAll` or `DeleteAll` (`bulk`) of AL code on `caller`, a Record variable of table object `t`,
@@ -101,7 +89,8 @@ impl Session {
             && record_as_measured(caller, false)
             && self.tx.try_depth == 0
             && self.no_trigger_frame()
-            && self.same_dep_cell(table);
+            && self.same_dep_cell(table)
+            && self.test_app_depends_on(self.engine.program.objects[table].app);
         if !measured {
             return Ok(BulkServe::Main);
         }
@@ -153,64 +142,21 @@ pub(crate) enum BulkRow {
     DeleteAll,
 }
 
-/// The apps beside the table's own, when table object `table` of `program` is placed as in the cell ([`Session::same_dep_cell`]
-/// adds the dependencies and the test's app); `microsoft` tells an app of Microsoft's.
-fn placed_apps(
-    program: &al_ir::Program,
-    table: usize,
-    subscriber_apps: &[u32],
-    microsoft: impl Fn(u32) -> bool,
-) -> Option<Vec<usize>> {
+/// The placement facts of [`Session::same_dep_cell`] of table object `table` of `program`; `microsoft` tells an app of
+/// Microsoft's.
+fn placed(program: &al_ir::Program, table: usize, subscriber_apps: &[u32], microsoft: impl Fn(u32) -> bool) -> bool {
     let objects = &program.objects;
-    let o = &objects[table];
+    let table_app = objects[table].app;
     let known = |a: u32| program.apps.get(a as usize).is_some() && !microsoft(a);
-    let exts = extensions_of(program, table);
-    let mut apps: Vec<u32> = exts.iter().map(|&e| objects[e].app).collect();
-    apps.sort_unstable();
-    apps.dedup();
-    let one_per_app = apps.len() == exts.len() && apps.contains(&o.app);
-    // The apps of the extensions and the subscribers: the cells measure A, A+main, A+B and A+B+main (XRecSameDepTests.al;
-    // XRecSameDepSubTests.al with subscribers in A, B and the main app).
-    apps.extend_from_slice(subscriber_apps);
-    apps.sort_unstable();
-    apps.dedup();
-    let beside: Vec<usize> = apps.iter().filter(|&&a| a != o.app).map(|&a| a as usize).collect();
-    (known(o.app) && !exts.is_empty() && one_per_app)
-        .then_some(beside)
-        .filter(|_| apps.iter().all(|&a| known(a)))
-}
-
-/// The most apps beside the table's own in the cells: two ("XApp B" and the test app of XRecSameDepTests.al). Three or more
-/// are not measured (assumption `table-ext-same-dependency-app`, probe cell needed: an extension in a third app).
-const MOST_BESIDE: usize = 2;
-
-/// Whether the apps `beside` the table's app `table_app`, with the app `test_app` of the running test (`None`: no test runs),
-/// stand as in the cells: the chain A (the table's), B, the test app of XRecSameDepTests.al (the cells `SameAM`, `SameAB`,
-/// `SameABM` and the Sub cells), each app depending on the one before it. So at most [`MOST_BESIDE`] apps beside the table's,
-/// the test's among them; each depends on the table's app; of every two one depends on the other; the test's app is not
-/// the table's and is the last of the chain (depends on every other).
-fn chain_as_measured(
-    graph: &crate::app_graph::View<'_>,
-    table_app: usize,
-    beside: &[usize],
-    test_app: Option<usize>,
-) -> bool {
-    let mut chain = beside.to_vec();
-    if let Some(t) = test_app {
-        if t == table_app || !chain.iter().all(|&a| a == t || graph.depends(t, a)) {
-            return false;
-        }
-        if !chain.contains(&t) {
-            chain.push(t);
-        }
-    }
-    chain.len() <= MOST_BESIDE
-        && chain.iter().all(|&a| graph.depends(a, table_app))
-        && chain.iter().enumerate().all(|(i, &x)| {
-            chain[i + 1..]
-                .iter()
-                .all(|&y| graph.depends(x, y) || graph.depends(y, x))
-        })
+    let ext_apps: Vec<u32> = extensions_of(program, table).iter().map(|&e| objects[e].app).collect();
+    let mut distinct = ext_apps.clone();
+    distinct.sort_unstable();
+    distinct.dedup();
+    // XRecSameDepTests.al: the table's app holds one extension, every other extension is in an app of its own.
+    known(table_app)
+        && distinct.len() == ext_apps.len()
+        && distinct.contains(&table_app)
+        && ext_apps.iter().chain(subscriber_apps).all(|&a| known(a))
 }
 
 /// The table events whose subscribers corpus PR 1812 XRecSameDepSubTests.al measures: "XA XSD Sub Subs" (XsdXaSubObjects.al),
@@ -330,73 +276,18 @@ mod tests {
     }
 
     #[test]
-    fn apps_beside_the_table_app() {
-        let beside = |ext_apps: &[u32]| placed_apps(&program(ext_apps), 0, &[], |_| false);
-        assert_eq!(beside(&[0]), Some(vec![]), "the cell SameA");
-        assert_eq!(beside(&[0, 2]), Some(vec![2]), "the cell SameAM");
-        assert_eq!(beside(&[0, 1, 2]), Some(vec![1, 2]), "the cell SameABM");
-        assert_eq!(
-            beside(&[0, 1, 2, 3]),
-            Some(vec![1, 2, 3]),
-            "a chain of three beside the table's app: no count"
-        );
-        assert_eq!(beside(&[1, 2]), None, "no extension in the table's own app");
-        assert_eq!(beside(&[0, 1, 1]), None, "two extensions in one app");
-        assert_eq!(
-            placed_apps(&program(&[0, 2]), 0, &[3, 1], |_| false),
-            Some(vec![1, 2, 3]),
-            "subscribers' apps too"
-        );
-        assert_eq!(
-            placed_apps(&program(&[0, 2]), 0, &[], |a| a == 2),
-            None,
+    fn placement_facts() {
+        let placed = |ext_apps: &[u32], subs: &[u32]| placed(&program(ext_apps), 0, subs, |_| false);
+        assert!(placed(&[0], &[]), "the cell SameA");
+        assert!(placed(&[0, 2], &[]), "the cell SameAM");
+        assert!(placed(&[0, 1, 2], &[]), "the cell SameABM");
+        assert!(placed(&[0, 1, 2, 3], &[]), "four apps: no count");
+        assert!(placed(&[0, 2], &[3, 1]), "subscribers' apps too");
+        assert!(!placed(&[1, 2], &[]), "no extension in the table's own app");
+        assert!(!placed(&[0, 1, 1], &[]), "two extensions in one app");
+        assert!(
+            !super::placed(&program(&[0, 2]), 0, &[], |a| a == 2),
             "an app of Microsoft's"
-        );
-    }
-
-    /// Apps 0 (the table's), 1, 2, 3 in a chain: each depends on the one before it; app 4 depends on app 0 only.
-    fn graph() -> crate::app_graph::AppGraph {
-        let app = |id: &str, dep: &[&str]| AppInfo {
-            id: id.into(),
-            dependencies: dep.iter().map(|d| d.to_string()).collect(),
-            ..AppInfo::default()
-        };
-        crate::app_graph::AppGraph::new(&[
-            app("a", &[]),
-            app("b", &["a"]),
-            app("c", &["b"]),
-            app("d", &["c"]),
-            app("e", &["a"]),
-        ])
-    }
-
-    #[test]
-    fn the_chain_of_the_cells() {
-        let g = graph();
-        let served = |beside: &[usize], test: Option<usize>| g.answer(|v| chain_as_measured(&v, 0, beside, test));
-        assert!(served(&[], None), "no test, no extension beside the table's");
-        assert!(served(&[1], None), "SameAB outside a test: the extension apps alone");
-        assert!(served(&[1, 2], None), "SameABM outside a test");
-        assert!(served(&[2], Some(2)), "SameAM: the test's app holds the extension");
-        assert!(
-            served(&[1], Some(2)),
-            "SameAB: the test's app, depending on B, holds none"
-        );
-        assert!(served(&[1, 2], Some(2)), "SameABM");
-        assert!(!served(&[1], Some(0)), "the test stands in the table's app");
-        assert!(!served(&[1], Some(4)), "the test's app depends on A only, not on B");
-        assert!(
-            !served(&[4], Some(2)),
-            "the test's app does not depend on every extension app"
-        );
-        assert!(
-            !served(&[1, 2, 3], None),
-            "three apps beside the table's are not measured"
-        );
-        assert!(!served(&[1, 2], Some(3)), "the test's app makes a third");
-        assert!(
-            !served(&[1, 4], None),
-            "two apps that depend on A and not on each other"
         );
     }
 }

@@ -165,12 +165,9 @@ fn run(s: Shape) -> (String, Option<Assumption>) {
     let _ = take_hits();
     let got = al_testkit::Built::new(l).run_in("XO Run", go);
     let hits = take_hits();
-    let hit = [
-        Assumption::CrossAppTableExtTriggerOrder,
-        Assumption::TableExtSameDependencyApp,
-    ]
-    .into_iter()
-    .find(|a| hits.contains(a));
+    let hit = [Assumption::CrossAppTableExtTriggerOrder, Assumption::TableExtSameDependencyApp]
+        .into_iter()
+        .find(|a| hits.contains(a));
     let outcome = match got {
         Err(Signal::Unsupported(_)) => "refused".to_string(),
         Err(Signal::Error(_)) => "error".to_string(),
@@ -198,7 +195,7 @@ fn an_extension_in_the_table_app_runs_first() {
         in_b: false,
         ..SHAPE
     };
-    assert_eq!(run(shape), ("A;W;".into(), Some(Assumption::TableExtSameDependencyApp)));
+    assert_eq!(run(shape), ("A;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder)));
 }
 
 /// A, then B, then the app under test, for Insert and Modify (corpus PR 1812 XRecSameDepTests.al `SameABM_Insert_True`,
@@ -213,20 +210,24 @@ fn the_table_app_then_its_dependents_on_insert_and_modify() {
         };
         assert_eq!(
             run(shape),
-            ("A;B;W;".into(), Some(Assumption::TableExtSameDependencyApp)),
+            ("A;B;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder)),
             "{go}"
         );
     }
 }
 
-/// A Modify across apps none of which is the table's: no cell measures it, main's id order, unflagged.
+/// A Modify across apps none of which is the table's: the same visit order as an Insert (corpus PR 2262
+/// TableExtChainTests.al `Cell_M2`, no extension in the table's app), flagged.
 #[test]
-fn a_modify_outside_the_table_app_keeps_the_id_order() {
+fn a_modify_outside_the_table_app_runs_in_the_visit_order() {
     let shape = Shape {
         go: "GoModify",
         ..SHAPE
     };
-    assert_eq!(run(shape), ("W;B;".into(), None));
+    assert_eq!(
+        run(shape),
+        ("B;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
+    );
 }
 
 /// A subscriber of the table's events in the app under test, with an extension in the table's app: the table's app, then
@@ -241,14 +242,13 @@ fn a_subscriber_with_an_extension_in_the_table_app_runs_the_table_app_first() {
     };
     assert_eq!(
         run(shape),
-        ("A;B;W;".into(), Some(Assumption::TableExtSameDependencyApp))
+        ("A;B;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
     );
 }
 
-/// A subscriber in a Microsoft app: no cell has one (XRecSameDepSubTests.al header "Not measured"), main's id order,
-/// unflagged.
+/// A subscriber in a Microsoft app: the order reads the apps of the extensions only, not the subscribers.
 #[test]
-fn a_subscriber_in_a_microsoft_app_keeps_the_id_order() {
+fn a_subscriber_in_a_microsoft_app_does_not_move_the_order() {
     let shape = Shape {
         in_a: true,
         in_b: false,
@@ -256,18 +256,24 @@ fn a_subscriber_in_a_microsoft_app_keeps_the_id_order() {
         subscriber: Sub::InB,
         ..SHAPE
     };
-    assert_eq!(run(shape), ("W;A;".into(), None));
+    assert_eq!(
+        run(shape),
+        ("A;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
+    );
 }
 
-/// A subscriber in a second app under test: the cells have one app under test, main's id order, unflagged.
+/// A subscriber in a second app under test: the order reads the apps of the extensions only, not the subscribers.
 #[test]
-fn a_subscriber_in_a_second_app_under_test_keeps_the_id_order() {
+fn a_subscriber_in_a_second_app_under_test_does_not_move_the_order() {
     let shape = Shape {
         in_a: true,
         subscriber: Sub::InSecondRoot,
         ..SHAPE
     };
-    assert_eq!(run(shape), ("W;A;B;".into(), None));
+    assert_eq!(
+        run(shape),
+        ("A;B;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
+    );
 }
 
 /// An OnAfterInsert subscriber that raises an error keeps main's answer, the error, on a table placed as in the cell (owner
@@ -282,7 +288,7 @@ fn a_subscriber_that_raises_keeps_the_error_in_the_cell() {
     };
     assert_eq!(
         run(shape),
-        ("error".into(), Some(Assumption::TableExtSameDependencyApp))
+        ("error".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
     );
     let shape = Shape {
         subscriber: Sub::RaisingInW,
@@ -323,7 +329,7 @@ fn an_order_that_moves_only_empty_bodies_keeps_the_id_order_unflagged() {
         empty_b: true,
         ..SHAPE
     };
-    assert_eq!(run(shape), ("A;W;".into(), Some(Assumption::TableExtSameDependencyApp)));
+    assert_eq!(run(shape), ("A;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder)));
 }
 
 /// Stand-in table `table_id` (36: Sales Header, 18: Customer) of the Microsoft app with app id `ms`; with `deps`, one

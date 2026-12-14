@@ -1,0 +1,185 @@
+table 51700 "NB BBR Chain"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Line No."; Integer) { }
+        field(2; Name; Text[30]) { }
+        field(3; Qty; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+        key(ByName; Name) { }
+    }
+}
+
+table 51701 "NB BBR Sib"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Line No."; Integer) { }
+        field(2; Name; Text[30]) { }
+        field(3; Qty; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+        key(ByName; Name) { }
+    }
+}
+
+table 51702 "NB BBR Own"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Line No."; Integer) { }
+        field(2; Name; Text[30]) { }
+        field(3; Qty; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+        key(ByName; Name) { }
+    }
+}
+
+table 51703 "NB BBR Partial"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Line No."; Integer) { }
+        field(2; Name; Text[30]) { }
+        field(3; Qty; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+        key(ByName; Name) { }
+    }
+}
+
+table 51704 "NB BBR Two"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Line No."; Integer) { }
+        field(2; Name; Text[30]) { }
+        field(3; Qty; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+        key(ByName; Name) { }
+    }
+}
+
+table 51705 "NB BBR Dwn"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Line No."; Integer) { }
+        field(2; Name; Text[30]) { }
+        field(3; Qty; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+        key(ByName; Name) { }
+    }
+}
+
+tableextension 51710 "NB BBR T Own Ext" extends "NB BBR Own"
+{
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('T.OnInsert');
+    end;
+
+    trigger OnModify()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('T.OnModify');
+    end;
+
+    trigger OnDelete()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('T.OnDelete');
+    end;
+
+    trigger OnBeforeRename()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('T.OnBeforeRename');
+    end;
+
+    trigger OnRename()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('T.OnRename');
+    end;
+
+    trigger OnAfterRename()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('T.OnAfterRename');
+    end;
+}
+
+tableextension 51711 "NB BBR T Dwn Ext" extends "NB BBR Dwn"
+{
+    trigger OnModify()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('T.OnModify');
+    end;
+}
+
+codeunit 51720 "NB BBR Log"
+{
+    SingleInstance = true;
+
+    var
+        Text: Text;
+
+    procedure Reset()
+    begin
+        Text := '';
+    end;
+
+    procedure Add(Entry: Text)
+    begin
+        Text += Entry + ';';
+    end;
+
+    procedure Taken(): Text
+    begin
+        exit(Text);
+    end;
+}

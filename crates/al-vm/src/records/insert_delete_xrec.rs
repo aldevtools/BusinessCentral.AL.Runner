@@ -861,13 +861,17 @@ impl Session {
         self.plain_frames_miss(end).is_ok()
     }
 
+    /// The newest `[Test]` method frame below `end`.
+    pub(super) fn test_frame(&self, end: usize) -> Option<usize> {
+        (0..end)
+            .rev()
+            .find(|&i| !self.call_stack[i].event && self.is_test_method(self.frames[i], self.call_stack[i].routine))
+    }
+
     /// [`Self::plain_frames_below`], with the first fact that does not hold: of the first frame from the test method up.
     pub(super) fn plain_frames_miss(&self, end: usize) -> Result<(), ExtXrecMiss> {
         let objects = &self.engine.program.objects;
-        let Some(test) = (0..end)
-            .rev()
-            .find(|&i| !self.call_stack[i].event && self.is_test_method(self.frames[i], self.call_stack[i].routine))
-        else {
+        let Some(test) = self.test_frame(end) else {
             return Err(ExtXrecMiss::NoTestMethod);
         };
         (test..end).try_for_each(|i| {

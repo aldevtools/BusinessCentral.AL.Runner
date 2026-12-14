@@ -1,0 +1,12 @@
+# key	entry
+# Rows: the shapes the general rule of cross-app-table-ext-trigger-order now serves. Main served the Insert and Delete triggers of a
+# chain with no extension in the table's app (Chain_Insert, Chain_Delete: the same on both) and answered the id order for the rest.
+NB BBR Tests::Chain_Modify	ASSUMED cross-app-table-ext-trigger-order (corpus PR 2262 TableExtChainTests.al Cell_M2: A, B, C in the visit order)
+NB BBR Tests::Chain_Rename	ASSUMED cross-app-table-ext-trigger-order (corpus PR 2262 TableExtChainTests.al Cell_M2; every extension declares the three rename triggers)
+NB BBR Tests::Siblings_Modify	ASSUMED cross-app-table-ext-trigger-order (corpus PR 2262 TableExtChainTests.al Cell_M3: apps that do not depend on each other, ascending app id)
+NB BBR Tests::OwnApp_Modify	ASSUMED cross-app-table-ext-trigger-order (corpus PR 1812 XRecSameDepTests.al SameABM: the table's own app first)
+NB BBR Tests::OnRun_Modify	ASSUMED cross-app-table-ext-trigger-order (the order reads no caller: a codeunit's OnRun gives the same order)
+NB BBR Tests::Install_Modify	ASSUMED cross-app-table-ext-trigger-order (the order reads no caller: install code and a test give the same order)
+# No row, same answer on main and head: Chain_Insert and Chain_Delete (main's arm of the same entry), OneNotDeclaring_Modify_MainsOrder,
+# TwoInOneApp_Modify_MainsOrder, MicrosoftTableApp_Modify_MainsOrder (main's id order), 
+# ModifyAll_TestDependsOnTableApp_RowKey (main already serves it under table-ext-same-dependency-app) and ModifyAll_TestInTableApp_MainsRow.
