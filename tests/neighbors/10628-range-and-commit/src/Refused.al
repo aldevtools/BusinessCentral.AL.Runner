@@ -1,7 +1,9 @@
 // Refused at the read, as on main: a commit of another kind before a Range in a later test, or mixed with a Commit() before a
 // draw; a commit inside an isolated subscriber; a failed test (A_Draws fails on purpose); Restart, Delete and Insert; an OnRun
 // that wrote the sequence or committed; the end of a transaction world (a report run, a TestPage operation) before a Range, in a
-// later test than the first, beside a Commit() or a second Range, and three of them after a Range.
+// later test than the first, beside a Commit() or a second Range; two or three of them after a Range, but for one TestPage's open
+// and close (served, None Range Page); an unguarded Codeunit.Run beside the draws in a later test, in OnRun, or with a transaction
+// of its own (TransactionModel::None).
 codeunit 55643 "RC Guarded Run Range Second"
 {
     Subtype = Test;
@@ -477,7 +479,184 @@ codeunit 55670 "RC Range Range Update"
     end;
 }
 
-codeunit 55671 "RC Three Update Reports"
+codeunit 55671 "RC None Three Reports"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    [TransactionModel(TransactionModel::None)]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCF None Three Reports');
+        Calls.TakeRange('RCF None Three Reports');
+        Report.Run(Report::"RC Quiet Report", false);
+        Report.Run(Report::"RC Quiet Report", false);
+        Report.Run(Report::"RC Quiet Report", false);
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCF None Three Reports');
+    end;
+}
+
+codeunit 55638 "RC None Unguarded Run"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    [TransactionModel(TransactionModel::None)]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCF None Unguarded Run');
+        Calls.TakeRange('RCF None Unguarded Run');
+        Codeunit.Run(Codeunit::"RC Quiet Run");
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCF None Unguarded Run');
+    end;
+}
+
+codeunit 55639 "RC None Run Range"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    [TransactionModel(TransactionModel::None)]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC None Run Range');
+        Codeunit.Run(Codeunit::"RC Quiet Run");
+        Calls.TakeRange('RCC None Run Range');
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCC None Run Range');
+    end;
+}
+
+codeunit 55674 "RC Range Unguarded Second"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A0_Empty()
+    begin
+    end;
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCF Range Unguarded Second');
+        Calls.TakeRange('RCF Range Unguarded Second');
+        Codeunit.Run(Codeunit::"RC Quiet Run");
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCF Range Unguarded Second');
+    end;
+}
+
+codeunit 55675 "RC Unguarded Range Second"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A0_Empty()
+    begin
+    end;
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Unguarded Range Second');
+        Codeunit.Run(Codeunit::"RC Quiet Run");
+        Calls.TakeRange('RCC Unguarded Range Second');
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCC Unguarded Range Second');
+    end;
+}
+
+codeunit 55676 "RC Commit Next Unguarded"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A0_Empty()
+    begin
+    end;
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Commit Next Unguarded');
+        Commit();
+        Calls.TakeNext('RCC Commit Next Unguarded');
+        Codeunit.Run(Codeunit::"RC Quiet Run");
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCC Commit Next Unguarded');
+    end;
+}
+
+codeunit 55677 "RC None Two Reports"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    [TransactionModel(TransactionModel::None)]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC None Two Reports');
+        Calls.TakeRange('RCC None Two Reports');
+        Report.Run(Report::"RC Quiet Report", false);
+        Report.Run(Report::"RC Quiet Report", false);
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCC None Two Reports');
+    end;
+}
+
+codeunit 55678 "RC Update Report Import"
 {
     Subtype = Test;
 
@@ -487,16 +666,88 @@ codeunit 55671 "RC Three Update Reports"
     [Test]
     procedure A_Draws()
     begin
-        Calls.Note('RCF Three Update Reports');
-        Calls.TakeRange('RCF Three Update Reports');
+        Calls.Note('RCF Update Report Import');
+        Calls.TakeRange('RCF Update Report Import');
         Report.Run(Report::"RC Update Report", false);
-        Report.Run(Report::"RC Update Report", false);
-        Report.Run(Report::"RC Update Report", false);
+        Calls.ImportGuarded();
     end;
 
     [Test]
     procedure B_Reads()
     begin
-        Calls.Read('RCF Three Update Reports');
+        Calls.Read('RCF Update Report Import');
+    end;
+}
+
+codeunit 55679 "RC Two Imports"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Two Imports');
+        Calls.TakeRange('RCC Two Imports');
+        Calls.ImportGuarded();
+        Calls.ImportGuarded();
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCC Two Imports');
+    end;
+}
+
+codeunit 55680 "RC None Page Twice"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    [TransactionModel(TransactionModel::None)]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCF None Page Twice');
+        Calls.TakeRange('RCF None Page Twice');
+        Calls.OpenAndClosePage();
+        Calls.OpenAndClosePage();
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCF None Page Twice');
+    end;
+}
+
+codeunit 55681 "RC OnRun Unguarded Run"
+{
+    Subtype = Test;
+
+    trigger OnRun()
+    begin
+        Codeunit.Run(Codeunit::"RC Quiet Run");
+    end;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC OnRun Unguarded Run');
+        Calls.TakeRange('RCC OnRun Unguarded Run');
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCC OnRun Unguarded Run');
     end;
 }

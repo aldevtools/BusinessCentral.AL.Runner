@@ -118,8 +118,8 @@ pub fn runner_function_range_commit_measured(target: Option<&Target>) -> Option<
     )
 }
 
-/// As [`runner_function_range_commit_measured`], for a TestPage that ends a transaction of its own after the Range (corpus PR
-/// 2242 "SQRC X11 C" and "SQRC X11 F"): measured under the TestRunnerHub alone, on BC 28.5 and 29.0. Corpus PR 2260 cannot
+/// As [`runner_function_range_commit_measured`], for a test that opens a TestPage beside the Range (corpus PR 2242 "SQRC X9 C"
+/// to "SQRC X11 F"): measured under the TestRunnerHub alone, on BC 28.5 and 29.0. Corpus PR 2260 cannot
 /// read it: opening a TestPage ends the test in its web service session. Another major, BC 27 too, inherits the nearest one
 /// ([`measured_on`]); no target is `None`.
 pub fn runner_function_range_page_measured(target: Option<&Target>) -> Option<Resolved<()>> {

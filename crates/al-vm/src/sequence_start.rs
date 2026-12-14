@@ -13,7 +13,7 @@
 use crate::Session;
 use crate::recmeta::{ISOLATION_READ_UNCOMMITTED, ISOLATION_UPDLOCK};
 use crate::sessionops::Sequence;
-use crate::storage_checkpoint::runner_rollback::Committed;
+use crate::storage_checkpoint::runner_rollback::{Committed, WorldEnd};
 use al_builtins::native::Signal;
 use al_builtins::value::{LibraryValue, Value};
 use std::collections::{HashMap, HashSet};
@@ -555,15 +555,16 @@ impl Session {
     pub(crate) fn commit_as(&mut self, by: CommitBy) {
         let committed = match by {
             CommitBy::Statement => Committed::Statement,
-            _ => Committed::Run,
+            CommitBy::Other => Committed::UnguardedRun,
+            CommitBy::GuardedRun | CommitBy::IsolatedEvent => Committed::Run,
         };
         self.commit_logged(by, committed);
     }
 
     /// Commits the open transaction at the end of a transaction world a report run, an XMLport import or a TestPage
-    /// operation began (`CommitBy::Other`); the runner log counts it apart ([`Committed::World`]).
-    pub(crate) fn commit_world(&mut self) {
-        self.commit_logged(CommitBy::Other, Committed::World);
+    /// operation began (`CommitBy::Other`); the runner log counts it apart, by the operation ([`Committed::World`]).
+    pub(crate) fn commit_world(&mut self, end: WorldEnd) {
+        self.commit_logged(CommitBy::Other, Committed::World(end));
     }
 
     fn commit_logged(&mut self, by: CommitBy, committed: Committed) {

@@ -1001,76 +1001,6 @@ codeunit 55637 "RC Isolated Event Range"
     end;
 }
 
-codeunit 55638 "RC None Unguarded Run"
-{
-    Subtype = Test;
-
-    var
-        Calls: Codeunit "RC Calls";
-
-    [Test]
-    [TransactionModel(TransactionModel::None)]
-    procedure A_Draws()
-    begin
-        Calls.Note('RCF None Unguarded Run');
-        Calls.TakeRange('RCF None Unguarded Run');
-        Codeunit.Run(Codeunit::"RC Quiet Run");
-    end;
-
-    [Test]
-    procedure B_ReadsNext()
-    begin
-        Calls.ExpectThenNext('RCF None Unguarded Run', 3);
-    end;
-
-    [Test]
-    procedure C_ReadsNext()
-    begin
-        Calls.ExpectThenNext('RCF None Unguarded Run', 4);
-    end;
-
-    [Test]
-    procedure D_Reads()
-    begin
-        Calls.ExpectThenNext('RCF None Unguarded Run', 5);
-    end;
-}
-
-codeunit 55639 "RC None Run Range"
-{
-    Subtype = Test;
-
-    var
-        Calls: Codeunit "RC Calls";
-
-    [Test]
-    [TransactionModel(TransactionModel::None)]
-    procedure A_Draws()
-    begin
-        Calls.Note('RCC None Run Range');
-        Codeunit.Run(Codeunit::"RC Quiet Run");
-        Calls.TakeRange('RCC None Run Range');
-    end;
-
-    [Test]
-    procedure B_ReadsNext()
-    begin
-        Calls.ExpectThenNext('RCC None Run Range', 3);
-    end;
-
-    [Test]
-    procedure C_ReadsNext()
-    begin
-        Calls.ExpectThenNext('RCC None Run Range', 4);
-    end;
-
-    [Test]
-    procedure D_Reads()
-    begin
-        Calls.ExpectThenNext('RCC None Run Range', 5);
-    end;
-}
-
 codeunit 55640 "RC Commit Next Guarded"
 {
     Subtype = Test;
@@ -1455,5 +1385,78 @@ codeunit 55665 "RC None Next Page"
     procedure D_Reads()
     begin
         Calls.ExpectThenNext('RCF None Next Page', 3);
+    end;
+}
+
+codeunit 55672 "RC Unguarded Run Range"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Unguarded Run Range');
+        Codeunit.Run(Codeunit::"RC Quiet Run");
+        Calls.TakeRange('RCC Unguarded Run Range');
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Unguarded Run Range', 3);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Unguarded Run Range', 4);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCC Unguarded Run Range', 5);
+    end;
+}
+
+codeunit 55673 "RC Next Unguarded Second"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A0_Empty()
+    begin
+    end;
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCF Next Unguarded Second');
+        Calls.TakeNext('RCF Next Unguarded Second');
+        Codeunit.Run(Codeunit::"RC Quiet Run");
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Next Unguarded Second', 1);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Next Unguarded Second', 2);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCF Next Unguarded Second', 3);
     end;
 }

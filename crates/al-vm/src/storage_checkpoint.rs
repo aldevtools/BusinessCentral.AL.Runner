@@ -172,6 +172,20 @@ impl Session {
         }
     }
 
+    /// An unguarded `Codeunit.Run` begins ([`Session::begin_runner_log`]).
+    pub(crate) fn runner_log_unguarded_run(&mut self) {
+        if let Some(log) = &mut self.unmeasured.runner_log {
+            log.unguarded_run();
+        }
+    }
+
+    /// A TestPage is opened ([`Session::begin_runner_log`]).
+    pub(crate) fn runner_log_page_open(&mut self) {
+        if let Some(log) = &mut self.unmeasured.runner_log {
+            log.page_open();
+        }
+    }
+
     /// An event subscriber begins (`begins`) or ends; `isolated`: it runs in its own transaction (an isolated event with
     /// nothing pending) ([`Session::begin_runner_log`]).
     pub(crate) fn runner_log_subscriber(&mut self, isolated: bool, begins: bool) {
@@ -241,8 +255,8 @@ impl Session {
             Assumption::RunnerFunctionStorage => al_version::runner_function_storage_measured(target),
             Assumption::RunnerFunctionNoCommit => al_version::runner_function_no_commit_measured(target),
             Assumption::RunnerFunctionNextKept => al_version::runner_function_next_kept_measured(target),
-            // Two ends of a transaction world: the open and the close of a TestPage (`runner_rollback::world_ends_after_range`).
-            Assumption::RunnerFunctionRangeCommit if test.world_commits == 2 => {
+            // A test that opens a TestPage: the cells X9 to X11 of corpus PR 2242.
+            Assumption::RunnerFunctionRangeCommit if test.page_opens > 0 => {
                 al_version::runner_function_range_page_measured(target)
             }
             Assumption::RunnerFunctionRangeCommit => al_version::runner_function_range_commit_measured(target),

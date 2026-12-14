@@ -26,6 +26,7 @@
 
 use crate::sessionops::Sequence;
 use al_builtins::assumptions::Assumption;
+use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 use std::collections::HashMap;
 
 type Key = (String, String);
@@ -56,14 +57,38 @@ pub(crate) enum Kind {
     Storage,
 }
 
-/// What committed, as the log counts it: an AL `Commit()` statement; a guarded or unguarded `Codeunit.Run` or an
-/// isolated event's subscriber (`Session::commit_as`); the end of a transaction world a report run, an XMLport import or a
-/// TestPage operation began (`Session::commit_world`).
+/// What committed, as the log counts it: an AL `Commit()` statement; a guarded `Codeunit.Run` or an isolated event's
+/// subscriber; an unguarded `Codeunit.Run` that began a transaction of its own (all three `Session::commit_as`); the end of a
+/// transaction world a report run, an XMLport import or a page operation began (`Session::commit_world`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Committed {
     Statement,
     Run,
-    World,
+    UnguardedRun,
+    World(WorldEnd),
+}
+
+/// The operation whose transaction world ended: a TestPage's `OpenView`, `OpenEdit` or `OpenNew`, its `Close`, another page
+/// operation, or a report run or XMLport import.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WorldEnd {
+    PageOpen,
+    PageClose,
+    Page,
+    Object,
+}
+
+impl WorldEnd {
+    /// The end of the transaction world of page operation `method`.
+    pub(crate) fn of_page(method: PageOp) -> WorldEnd {
+        match (method.recv(), method.method()) {
+            (PageRecv::TestPage, PageMethod::OpenView | PageMethod::OpenEdit | PageMethod::OpenNew) => {
+                WorldEnd::PageOpen
+            }
+            (PageRecv::TestPage, PageMethod::Close) => WorldEnd::PageClose,
+            _ => WorldEnd::Page,
+        }
+    }
 }
 
 /// One call on a key: the method, and how many AL `Commit()` statements (`commits_before`), commits of any kind
@@ -81,16 +106,21 @@ pub(crate) struct Call {
 /// statements (`commits`, what the cells of corpus PRs 1624 and 1749 and of `hub_rollback.rs` count) and its commits of
 /// any kind (`all_commits`): every commit its AL code reached (`Session::commit_as`: an AL Commit(), the end of a guarded
 /// or unguarded Codeunit.Run, of an isolated event's subscriber, of a report run, an XMLport import or a TestPage
-/// operation that began a transaction world), `world_commits` the last kind ([`Committed::World`]).
+/// operation that began a transaction world), `world_ends` the last kind in order ([`Committed::World`]),
+/// `unguarded_commits` those of an unguarded Codeunit.Run.
 /// `subscriber_commits`: the commits of any kind made while an isolated event's subscriber ran (its own Commit() or a run
-/// it made), before the commit of the subscriber's transaction.
+/// it made), before the commit of the subscriber's transaction. `unguarded_runs`: every unguarded Codeunit.Run its AL code
+/// began, and `page_opens`: every TestPage it opened, also those that began no transaction and so commit nothing.
 #[derive(Debug, Default)]
 pub(crate) struct Stretch {
     calls: HashMap<(Kind, Key), Vec<Call>>,
     pub(crate) commits: u32,
     pub(crate) all_commits: u32,
-    pub(crate) world_commits: u32,
+    pub(crate) world_ends: Vec<WorldEnd>,
     pub(crate) subscriber_commits: u32,
+    pub(crate) unguarded_commits: u32,
+    pub(crate) unguarded_runs: u32,
+    pub(crate) page_opens: u32,
 }
 
 impl Stretch {
@@ -101,8 +131,7 @@ impl Stretch {
             calls: HashMap::from([((kind, key), calls)]),
             commits,
             all_commits: commits,
-            world_commits: 0,
-            subscriber_commits: 0,
+            ..Stretch::default()
         }
     }
 
@@ -178,7 +207,7 @@ impl Log {
             method,
             commits_before: stretch.commits,
             all_commits_before: stretch.all_commits,
-            world_commits_before: stretch.world_commits,
+            world_commits_before: stretch.world_ends.len() as u32,
         };
         stretch.calls.entry((kind, key)).or_default().push(call);
     }
@@ -188,9 +217,22 @@ impl Log {
         let in_subscriber = self.isolated_subscribers > 0;
         let stretch = self.running();
         stretch.commits += u32::from(committed == Committed::Statement);
-        stretch.world_commits += u32::from(committed == Committed::World);
+        stretch.unguarded_commits += u32::from(committed == Committed::UnguardedRun);
+        if let Committed::World(end) = committed {
+            stretch.world_ends.push(end);
+        }
         stretch.all_commits += 1;
         stretch.subscriber_commits += u32::from(in_subscriber);
+    }
+
+    /// An unguarded Codeunit.Run begins.
+    pub(crate) fn unguarded_run(&mut self) {
+        self.running().unguarded_runs += 1;
+    }
+
+    /// A TestPage is opened.
+    pub(crate) fn page_open(&mut self) {
+        self.running().page_opens += 1;
     }
 
     /// An isolated event's subscriber begins (`begins`) or ends.
@@ -311,7 +353,7 @@ pub(crate) struct Facts<'a> {
     pub no_commit_cells: bool,
     pub next_kept_cells: bool,
     /// The target has an answer of corpus PR 2260 (run on BC 27.5, 28.5 and 29.0, `runner_function_range_commit_measured`);
-    /// for a test with two ends of a transaction world, of corpus PR 2242's TestPage cell (BC 28.5 and 29.0, which BC 27 inherits,
+    /// for a test that opens a TestPage, of corpus PR 2242's TestPage cells (BC 28.5 and 29.0, which BC 27 inherits,
     /// `runner_function_range_page_measured`).
     pub range_commit_cells: bool,
     /// The key is there after the test, and was there at the checkpoint (with the sequences earlier tests kept).
@@ -411,7 +453,7 @@ fn first_write_cells(f: &Facts, on_run_writes: &[&str], on_run: &Stretch, test: 
 ///
 /// Every other mix of draws, after an OnRun that made no commit of any kind: assumption `runner-function-range-commit`,
 /// with the commits [`statements_only`] or [`measured_commits`] reads and no end of a transaction world, or
-/// with the ends [`world_ends_after_range`] reads. Another commit kind beside a Range: open corpus PR 2260 (head
+/// with the ends [`world_ends_after_range`] reads, and the unguarded runs [`unguarded_runs_read`] reads. Another commit kind beside a Range: open corpus PR 2260 (head
 /// 3453ab26) SqRangeCommitFunction.al and 2242 (head 1f6ca26b) SeqRangeCommitFunction.al, after the Range a Codeunit.Run that inserts a row, unguarded (U1) or guarded (U2; U4
 /// in the second test; U5 with the Range in a TryFunction), a guarded run that writes nothing (U9) and an isolated event
 /// (U6); before it, in the first test, a guarded (U3) or unguarded (U8) run that inserts a row and an isolated event (U7).
@@ -432,10 +474,11 @@ fn draws_kept(f: &Facts, on_run_writes: &[&str], on_run: &Stretch, test: &Stretc
     if f.next_kept_cells && only(&["Next"]) && (measured_commits(f, &writes, test) || main_count(f, &writes, test)) {
         return Some(Left::KeptOn(Assumption::RunnerFunctionNextKept));
     }
-    let no_world = test.world_commits == 0 && (statements_only(test) || measured_commits(f, &writes, test));
+    let no_world = test.world_ends.is_empty() && (statements_only(test) || measured_commits(f, &writes, test));
     (f.range_commit_cells
         && only(&["Next", "Range"])
         && on_run.all_commits == 0
+        && unguarded_runs_read(f, on_run, test)
         && (no_world || world_ends_after_range(f, &writes, test)))
     .then_some(Left::KeptOn(Assumption::RunnerFunctionRangeCommit))
 }
@@ -457,13 +500,25 @@ fn statements_only(test: &Stretch) -> bool {
 
 /// The codeunit's first test takes one Range, and its only commits are ends of a transaction world ([`Committed::World`])
 /// after it. Open corpus PR 2260, BC 27.5, 28.5 and 29.0 under runner codeunit 61300, and corpus PR 2242, BC 28.5 and 29.0
-/// under the TestRunnerHub, one end: a run of a report with TransactionType = Update (X3) or a guarded XMLport import
-/// (X6). Corpus PR 2242 alone, two: the open and the close of a TestPage under TransactionModel::None (X11). Test B reads Current = the last number of
-/// the Range and continues from it. No cell has such an end before a Range, in a later test or beside another commit.
+/// under the TestRunnerHub: a run of a report with TransactionType = Update (X3) or a guarded XMLport import (X6). Corpus PR
+/// 2242 alone: one TestPage's open and then its close under TransactionModel::None (X11). Test B reads Current = the last
+/// number of the Range and continues from it. No cell has such an end before a Range, in a later test or beside another
+/// commit, and none has two reports or imports.
 fn world_ends_after_range(f: &Facts, writes: &[Call], test: &Stretch) -> bool {
     let one_range = matches!(writes, [c] if c.method == "Range" && c.all_commits_before == 0);
-    let world_ends_only = test.all_commits == test.world_commits && test.subscriber_commits == 0;
-    f.first_test && one_range && world_ends_only && matches!(test.world_commits, 1 | 2)
+    let world_ends_only = test.all_commits as usize == test.world_ends.len() && test.subscriber_commits == 0;
+    let measured_ends = matches!(
+        test.world_ends.as_slice(),
+        [WorldEnd::Object] | [WorldEnd::PageOpen, WorldEnd::PageClose]
+    );
+    f.first_test && one_range && world_ends_only && measured_ends
+}
+
+/// The unguarded Codeunit.Run the cells of [`draws_kept`]'s second assumption have: in the codeunit's first test, after the
+/// Range (U1) and before it (U8), of a run that begins no transaction of its own. No cell has one in a later test or in
+/// OnRun, or one that begins a transaction (TransactionModel::None).
+fn unguarded_runs_read(f: &Facts, on_run: &Stretch, test: &Stretch) -> bool {
+    on_run.unguarded_runs == 0 && test.unguarded_commits == 0 && (f.first_test || test.unguarded_runs == 0)
 }
 
 /// The commits of a test of Nexts that corpus PR 1884 measured ([`draws_kept`] reads a Range by them too, on the cells of
@@ -973,24 +1028,33 @@ mod tests {
         log.isolated_subscriber(false);
         log.commit(Committed::Run);
         // The end of a report run's transaction world.
-        log.commit(Committed::World);
+        log.commit(Committed::World(WorldEnd::Object));
+        // An unguarded run with a transaction of its own, one without, and the open of a TestPage that begins none.
+        log.unguarded_run();
+        log.commit(Committed::UnguardedRun);
+        log.unguarded_run();
+        log.page_open();
         log.call(Kind::Sequence, "Next", key("c"));
         let test = log.end_test();
         assert_eq!(
             (
                 test.commits,
                 test.all_commits,
-                test.world_commits,
+                test.world_ends.as_slice(),
                 test.subscriber_commits
             ),
-            (2, 5, 1, 1)
+            (2, 6, [WorldEnd::Object].as_slice(), 1)
+        );
+        assert_eq!(
+            (test.unguarded_commits, test.unguarded_runs, test.page_opens),
+            (1, 2, 1)
         );
         let befores: Vec<(u32, u32, u32)> = test
             .writes(Kind::Sequence, &key("c"))
             .iter()
             .map(|c| (c.commits_before, c.all_commits_before, c.world_commits_before))
             .collect();
-        assert_eq!(befores, [(0, 0, 0), (2, 5, 1)]);
+        assert_eq!(befores, [(0, 0, 0), (2, 6, 1)]);
     }
 
     #[test]
@@ -1031,7 +1095,8 @@ mod tests {
                 world_commits_before: worlds,
             };
             s.calls.insert((seq, k.clone()), vec![call; n]);
-            (s.commits, s.all_commits, s.world_commits) = (statements + after, before + after, worlds);
+            (s.commits, s.all_commits) = (statements + after, before + after);
+            s.world_ends = vec![WorldEnd::Object; worlds as usize];
             s
         };
         // Position P of corpus PR 1884 (a guarded or unguarded run, an isolated event, then the first Next of the first
@@ -1193,7 +1258,7 @@ mod tests {
     /// transaction world (`world` 1) or of a run or an isolated event (`world` 0).
     fn beside_commit(mut test: Stretch, before: bool, world: u32) -> Stretch {
         test.all_commits += 1;
-        test.world_commits += world;
+        test.world_ends.extend(vec![WorldEnd::Object; world as usize]);
         for call in test.calls.values_mut().flatten().filter(|_| before) {
             call.all_commits_before += 1;
             call.world_commits_before += world;
@@ -1239,9 +1304,14 @@ mod tests {
             let found = stretch(seq, k, &[("Exists", 0)], 0);
             let f = newer_facts(k, true);
             let range = |commits| stretch(seq, k, &[("Range", 0)], commits);
-            // X3 and X6 (one end), X11 (the open and the close of a TestPage, two).
-            let cell = || beside_commit(range(0), false, 1);
-            let page = || beside_commit(cell(), false, 1);
+            // X3 and X6 (a report run, an XMLport import), X11 (the open and the close of a TestPage).
+            let ends = |ends: &[WorldEnd]| {
+                let mut test = range(0);
+                (test.all_commits, test.world_ends) = (ends.len() as u32, ends.to_vec());
+                test
+            };
+            let cell = || ends(&[WorldEnd::Object]);
+            let page = || ends(&[WorldEnd::PageOpen, WorldEnd::PageClose]);
             assert_eq!(left(&f, &found, &cell()), KEPT_RC, "{k:?}");
             assert_eq!(left(&f, &found, &page()), KEPT_RC, "{k:?}");
             // Before the Range; in a later test; with another commit of any kind; a third end; other draws; a target without
@@ -1250,7 +1320,22 @@ mod tests {
             unmeasured(&newer_facts(k, false), &found, &cell());
             unmeasured(&f, &found, &beside_commit(range(1), false, 1));
             unmeasured(&f, &found, &beside_commit(cell(), false, 0));
-            unmeasured(&f, &found, &beside_commit(page(), false, 1));
+            use WorldEnd::{Object, Page, PageClose, PageOpen};
+            // Two report runs or imports; two ends of other page operations, or the two of X11 and one more; one page
+            // operation; an unguarded run beside the report.
+            let others: [&[WorldEnd]; 8] = [
+                &[Object, Object],
+                &[Object, PageClose],
+                &[PageOpen, Object],
+                &[PageOpen, Page],
+                &[PageClose, PageOpen],
+                &[PageOpen, PageClose, Object],
+                &[PageOpen],
+                &[Page],
+            ];
+            for other in others {
+                unmeasured(&f, &found, &ends(other));
+            }
             for draws in [
                 &[("Range", 0), ("Range", 0)],
                 &[("Next", 0), ("Range", 0)],
@@ -1266,6 +1351,40 @@ mod tests {
                 ..newer_facts(k, true)
             };
             unmeasured(&older, &found, &cell());
+        }
+    }
+
+    /// An unguarded Codeunit.Run beside the draws: the first test alone has it (U1, U8 of corpus PRs 2260 and 2242).
+    #[test]
+    fn an_unguarded_run_beside_a_range_is_kept_in_the_first_test_alone() {
+        let seq = Kind::Sequence;
+        for k in [&key(""), &key("c")] {
+            let found = || stretch(seq, k, &[("Exists", 0)], 0);
+            let beside_run = |draws: &[(&'static str, u32)], commits, own_transaction: u32| {
+                let mut test = stretch(seq, k, draws, commits);
+                (test.unguarded_runs, test.unguarded_commits) = (1, own_transaction);
+                test.all_commits += own_transaction;
+                test
+            };
+            let (first, later) = (newer_facts(k, true), newer_facts(k, false));
+            let range: &[(&'static str, u32)] = &[("Range", 0)];
+            assert_eq!(left(&first, &found(), &beside_run(range, 0, 0)), KEPT_RC, "{k:?}");
+            unmeasured(&later, &found(), &beside_run(range, 0, 0));
+            unmeasured(&later, &found(), &beside_run(range, 1, 0));
+            unmeasured(&later, &found(), &beside_run(&[("Next", 1)], 1, 0));
+            // A run with a transaction of its own (TransactionModel::None), in any test; a run inside OnRun.
+            for f in [&first, &later] {
+                unmeasured(f, &found(), &beside_run(range, 0, 1));
+                let mut on_run = found();
+                on_run.unguarded_runs = 1;
+                unmeasured(f, &on_run, &stretch(seq, k, range, 0));
+                // Nexts with no Commit() before them keep main's answer and id.
+                assert_eq!(left(f, &on_run, &stretch(seq, k, &[("Next", 0)], 0)), KEPT_NK);
+                for own_transaction in [0, 1] {
+                    let test = beside_run(&[("Next", 0)], 0, own_transaction);
+                    assert_eq!(left(f, &found(), &test), KEPT_NK, "{k:?}");
+                }
+            }
         }
     }
 

@@ -8,6 +8,7 @@
 use crate::data_file_types::guid_type;
 use crate::dataset::{self, Column, Dataset};
 use crate::pages::{ParamsCall, RequestClosed, into_st, st_of};
+use crate::storage_checkpoint::runner_rollback::WorldEnd;
 use crate::transactions::TxModel;
 use crate::ui::UiKind;
 use crate::{Session, Signal};
@@ -1427,7 +1428,7 @@ impl Session {
                     // A world that is entered commits its own writes when the run returns
                     // (corpus:"Test TxModel Report Run"/TxReportRun_Test07_TransactionTypeUpdateReportCommitsItsOwnWrites, Test07). That `RunRequestPage` does
                     // the same is docs/probes-needed.md.
-                    self.commit_world();
+                    self.commit_world(WorldEnd::Object);
                 }
                 self.settle_saved_row(false)?;
                 Ok(v)

@@ -11,6 +11,7 @@
 //! what it ends).
 
 use crate::consistent_marks::{ArgRecord, MarkerUses, RunArg, RunEnd, RunStart};
+use crate::storage_checkpoint::runner_rollback::WorldEnd;
 use crate::{AlError, Session, Signal};
 use al_builtins::builtin_id::ids;
 use al_builtins::native::unsupported;
@@ -941,6 +942,7 @@ impl Session {
     /// (docs/probes-needed.md).
     pub(crate) fn in_page_transaction<T>(
         &mut self,
+        end: WorldEnd,
         body: impl FnOnce(&mut Session) -> Result<T, Signal>,
     ) -> Result<T, Signal> {
         let began_world = self.no_transaction();
@@ -949,7 +951,7 @@ impl Session {
         self.tx.tx_world -= 1;
         if began_world && r.is_ok() {
             self.refuse_inconsistent_end("A TestPage operation")?;
-            self.commit_world();
+            self.commit_world(end);
         }
         r
     }
