@@ -44,8 +44,8 @@
 //!   OnAfterGetRecord on the row it stands on
 //!   exactly when OnAfterGetRecord ran for another row last (`unlinked_parts_read_at_end`). Previous right after the open
 //!   answers No and reads nothing (also NoRowHostCalls.al:2921). Assumption::NoRowHostUnlinkedPartClose.
-//! - Corpus PR 2231 (open, not merged; asserted at 71be826, green on every BC version of CI run 49162274772, whose lines
-//!   are cited),
+//! - Corpus PR 2231 (merged into corpus master as 27139c2, not in the pin yet; green on every BC version of CI run
+//!   49162274772 at 71be826, whose file it merged unchanged and whose lines are cited),
 //!   NoRowHostClosePartKinds.al, the parts of PR 2072 (OFR), PR 2107 (NRH), PR 2151 (NRX) and PR 2179 (NRC), each with its
 //!   log, copied line for line: on the Card host with no row, the host's Close or OK after the calls of `PARTS_CLOSE_AFTER`
 //!   reads by the same rule as PR 2182's parts (OFR :1472 - :2146, NRH :2880 - :3554, NRX :4288 - :4962, NRC :5696 -

@@ -516,7 +516,7 @@ codeunit 79670 "NB OFR Tests"
     end;
 
     // The host's filter, then reads of the host only, then Close. The filter is served (corpus PR 2179 NoRowHostCalls.al:2554);
-    // the Close after it reads nothing (corpus PR 2231, open, NoRowHostClosePartKinds.al:2062), as on main.
+    // the Close after it reads nothing (corpus PR 2231, merged as 27139c2, NoRowHostClosePartKinds.al:2062), as on main.
     [Test]
     procedure Cell_ThenHostFilter_HostReads()
     var
@@ -702,7 +702,7 @@ codeunit 79670 "NB OFR Tests"
     end;
 
     // The host's filter on the first open of the host, then reads of the host only and Close, which reads nothing (corpus
-    // PR 2179, merged as df927f4, NoRowHostCalls.al:2554 `host_no_after` ''; the first open :1887; corpus PR 2231, open,
+    // PR 2179, merged as df927f4, NoRowHostCalls.al:2554 `host_no_after` ''; the first open :1887; corpus PR 2231, merged as 27139c2,
     // NoRowHostClosePartKinds.al:2062). Served.
     [Test]
     procedure Cell_FirstOpenThenHostFilter_HostReads()
