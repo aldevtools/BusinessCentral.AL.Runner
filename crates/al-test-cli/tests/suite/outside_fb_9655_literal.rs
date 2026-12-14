@@ -281,10 +281,12 @@ fn issue_9666_literal_beside_a_joined_visible_action_keeps_main() {
 
 /// The repro page of 1692 as 1871 copies it (LT NB1) with the literal controls in a slot no pinned cell measures
 /// (SlotNeighbors.al): the pair between Name and Note, between Note and Mark, between Shown and Status and between
-/// Status and Kind, the pair split after Name and after the last control, and Editable = true alone right before Value.
-/// Each passes as on main and keeps the literal entry (al-runner issue 10348).
+/// Status and Kind, the pair split after Name and after the last control, and Editable = true alone right before Value;
+/// and one property of a kind where the cells carry the whole kind or none of it, beside a measured slot: the Usage part
+/// control without ApplicationArea, a Caption on MarkLine, a Caption on Note beside an EntryNo control. Each passes as
+/// on main and keeps the literal entry (al-runner issue 10348).
 #[test]
 fn issue_10348_unmeasured_slots_keep_the_assumption() {
     let slots = include_str!("../../../../tests/neighbors/9655-literal-properties/src/SlotNeighbors.al");
-    passes_flagged(&format!("{KINDS}\n{slots}"), "LT NA6 Nb Tests", 6);
+    passes_flagged(&format!("{KINDS}\n{slots}"), "LT NA6 Nb Tests", 9);
 }
