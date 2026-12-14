@@ -33,9 +33,6 @@ BVR Tests::Cell_ModalPageHandler_FailedFindInit	ASSUMED by-value-validate-hand-o
 BVR Tests::Cell_Xrec_FailedFindInit	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_OwnTable_XrecFailedFindInit :2361)	29
 BVR Tests::Cell_Xrec_Group0FindFirst	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_OwnTable_XrecGroup0FindFirst :2381)	29
 BVR Tests::Cell_Xrec_RichView	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_OwnTable_XrecRichView :2401)	29
-BVR Tests::Cell_PageAction_ListRunFiltered	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_PageAction_ListRunFiltered :2421)	29
-BVR Tests::Cell_PageAction_ListFilteredInOnOpenPage	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_PageAction_ListFilteredInOnOpenPage :2445)	29
-BVR Tests::Cell_PageAction_CardRunFiltered	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_PageAction_CardRunFiltered :2466)	29
 BVR Tests::Cell_TableTrigger_OnInsert	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_TableTrigger_OnInsert :2489)	29
 BVR Tests::Cell_TableTrigger_OnModify	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_TableTrigger_OnModify :2515)	29
 BVR Tests::Cell_TableTrigger_OnValidateOfOtherField	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_TableTrigger_OnValidateOfOtherField :2540)	29

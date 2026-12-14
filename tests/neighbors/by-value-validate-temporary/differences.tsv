@@ -26,4 +26,3 @@ BVT Tests::T16a_OnInsert	ASSUMED by-value-validate-hand-on (corpus PR 2060, open
 BVT Tests::T16b_OnModify	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_TempOwnTable_TableTrigger_OnModify :3727)	29
 BVT Tests::T16c_OnValidateOfOtherField	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_TempOwnTable_TableTrigger_OnValidateOfOtherField :3754)	29
 BVT Tests::T16d_TableProcedure	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_TempOwnTable_TableTrigger_TableProcedure :3780)	29
-BVT Tests::T17_PageActionSourceTableTemporary	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_TempPageAction_ListGroup0Filter :3805)	29

@@ -176,11 +176,27 @@ impl Session {
             && self.every_page_holding_rec(rec, |s| self.page_has_hand_on_cell(s, temporary))
     }
 
-    /// Whether the target's BC major has the cells of the Validate statement: BC 29 only, the legs of corpus PR 2060 on BC 27 and
-    /// 28 have not run (`al_version::by_value_validate_statement_served`); the other majors keep main's answer.
-    fn validate_statement_measured(&self) -> bool {
+    /// What the target's BC major says of the cells of the Validate statement (`al_version::by_value_validate_statement_served`):
+    /// measured on BC 29 only, the legs of corpus PR 2060 on BC 27 and 28 have not run, so those two keep main's answer and a later
+    /// major inherits BC 29's.
+    fn validate_statement_resolved(&self) -> al_version::Resolved<bool> {
         let major = self.engine.target.as_ref().map_or(29, |t| t.bc.major);
-        al_version::by_value_validate_statement_served(major).value
+        al_version::by_value_validate_statement_served(major)
+    }
+
+    /// Whether the statement path is served on the target's major (inherited answers included; the read of the copy's view marks
+    /// the inheritance, `Session::mark_hand_on_view_read`).
+    fn validate_statement_measured(&self) -> bool {
+        self.validate_statement_resolved().value
+    }
+
+    /// The read of a copy's view that marks `by-value-validate-hand-on` also marks `version-inherits-nearest-measured` when the
+    /// target's major inherits the answer (ADR-015 3.4).
+    pub(crate) fn mark_hand_on_view_read(&self, a: Assumption) {
+        assumptions::assume(a);
+        if a == Assumption::ByValueValidateHandOn {
+            assumptions::inherited_in(self.engine.target.as_ref(), self.validate_statement_resolved());
+        }
     }
 
     /// Whether corpus PRs 1604 and 1729 measure the view facts of `s` for a hand-on of `shape` [`Session::measured_callee`]

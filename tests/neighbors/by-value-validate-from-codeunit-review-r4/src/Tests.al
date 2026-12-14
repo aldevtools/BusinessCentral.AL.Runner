@@ -120,6 +120,32 @@ page 51764 "HC Card"
     {
         area(Processing)
         {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Validate(Code, 'X');
+                end;
+            }
+        }
+    }
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Status, 0);
+    end;
+}
+
+page 51789 "HC ByValue Card"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "HC Row";
+    layout { area(Content) { group(General) { field(Id; Rec.Id) { } field(Status; Rec.Status) { } } } }
+    actions
+    {
+        area(Processing)
+        {
             action(ValidateByValue)
             {
                 trigger OnAction()
@@ -127,13 +153,6 @@ page 51764 "HC Card"
                     H: Codeunit "HC Helper";
                 begin
                     H.ByValue(Rec);
-                end;
-            }
-            action(ValidateCode)
-            {
-                trigger OnAction()
-                begin
-                    Rec.Validate(Code, 'X');
                 end;
             }
         }
@@ -773,21 +792,6 @@ codeunit 51770 "HC Served Test"
         R.Validate(Code, 'X');
     end;
 
-    // The key typed once on the card of its cell (no DelayedInsert, no OnNewRecord, no OnInsertRecord): served.
-    [Test]
-    procedure PageCard_OpenNew_KeyTypedOnce_Runs()
-    var
-        P: TestPage "HC Card";
-        D: Record "HC Row";
-    begin
-        D.DeleteAll();
-        D.Id := 1;
-        D.Insert();
-        P.OpenNew();
-        P.Id.SetValue(7);
-        P.ValidateCode.Invoke();
-    end;
-
     [Test]
     procedure Caller_TableOnDelete_Runs()
     var
@@ -875,17 +879,6 @@ codeunit 51770 "HC Served Test"
         R.Rename(7);
     end;
 
-    // A page's row passed by value from a card opened by OpenEdit (no SourceTableView): the copy keeps the source of its row.
-    [Test]
-    procedure PageRowByValue_CardOpenEdit_Runs()
-    var
-        P: TestPage "HC Card";
-    begin
-        Seed();
-        P.OpenEdit();
-        P.ValidateByValue.Invoke();
-    end;
-
     // The action calls a procedure of its page that validates: the answer of the action itself (:696).
     [Test]
     procedure PageList_ActionThroughPageProcedure_Runs()
@@ -915,5 +908,31 @@ codeunit 51770 "HC Served Test"
     begin
         Seed();
         R.SetRange(Status, 0);
+    end;
+
+    // The key typed once on the card of its cell (no DelayedInsert, no OnNewRecord, no OnInsertRecord): served.
+    [Test]
+    procedure PageCard_OpenNew_KeyTypedOnce_Runs()
+    var
+        P: TestPage "HC Card";
+        D: Record "HC Row";
+    begin
+        D.DeleteAll();
+        D.Id := 1;
+        D.Insert();
+        P.OpenNew();
+        P.Id.SetValue(7);
+        P.ValidateCode.Invoke();
+    end;
+
+    // A page's row passed by value from a card opened by OpenEdit (no SourceTableView): the copy keeps the source of its row.
+    [Test]
+    procedure PageRowByValue_CardOpenEdit_Refused()
+    var
+        P: TestPage "HC ByValue Card";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateByValue.Invoke();
     end;
 }

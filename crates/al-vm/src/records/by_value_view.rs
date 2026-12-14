@@ -1667,13 +1667,13 @@ impl Session {
     /// A record method `method` on `rec`, which holds `RecordState::view_assumption` `assumed`: a method that reads the view
     /// marks `assumed` (every method but [`reads_no_view`]); `Reset`, `SetView` and `Clear` give it a view of its own, which
     /// ends the mark.
-    fn by_value_view_read(method: RecordOp, rec: &Rec, assumed: Assumption) {
+    fn by_value_view_read(&self, method: RecordOp, rec: &Rec, assumed: Assumption) {
         if matches!(method, RecordOp::Reset | RecordOp::SetView | RecordOp::Clear) {
             rec.borrow_mut().view_assumption = None;
             return;
         }
         if !reads_no_view(method) {
-            assumptions::assume(assumed);
+            self.mark_hand_on_view_read(assumed);
         }
     }
 
@@ -1701,7 +1701,7 @@ impl Session {
                     ));
                 }
                 if let Some(a) = assumed {
-                    assumptions::assume(a);
+                    self.mark_hand_on_view_read(a);
                 }
                 let mut r = rec.borrow_mut();
                 r.view_assumption = assumed;
@@ -1718,7 +1718,7 @@ impl Session {
         }
         let assumed = rec.borrow().view_assumption;
         if let Some(a) = assumed {
-            Self::by_value_view_read(method, rec, a);
+            self.by_value_view_read(method, rec, a);
         }
         Ok(())
     }
@@ -1746,7 +1746,7 @@ impl Session {
     pub(crate) fn by_value_view_into_ref(&self, rec: &Rec) {
         self.pull_xrec_view(rec);
         if let Some(a) = rec.borrow().view_assumption {
-            assumptions::assume(a);
+            self.mark_hand_on_view_read(a);
         }
     }
 

@@ -353,6 +353,7 @@ codeunit 51710 "BVT Tests"
         Check(7);
     end;
 
+
     [Test]
     procedure T17_PageActionSourceTableTemporary()
     var

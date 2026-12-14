@@ -164,39 +164,6 @@ impl Session {
         self.page_is_one_of(s, temporary, BY_VALUE_CELLS)
     }
 
-    /// Whether the page `s` declares what the pages of the cells declare and nothing else (corpus PR 2060 at c8127ce14,
-    /// ByValueHandOnTableProcedure.al :249-406, ByValueHandOnEdgeCells.al :290-700, ByValueHandOnView.al :5908-6929): the
-    /// page properties PageType, ApplicationArea, UsageCategory, SourceTable, SourceTableTemporary, SourceTableView and
-    /// DelayedInsert, the page trigger OnOpenPage, the control trigger OnAction, and no page extension. A page with a
-    /// control OnValidate, an OnAfterGetRecord that changes Rec, `Editable = false` or another property, trigger or extension
-    /// has no cell: it keeps main's answer.
-    fn page_declares_only_cell_parts(&self, s: &PageState) -> bool {
-        const PROPERTIES: [&str; 7] = [
-            "pagetype",
-            "applicationarea",
-            "usagecategory",
-            "sourcetable",
-            "sourcetabletemporary",
-            "sourcetableview",
-            "delayedinsert",
-        ];
-        let object = &self.engine.program.objects[s.object as usize];
-        let Some(page) = object.page.as_ref() else {
-            return false;
-        };
-        object
-            .properties
-            .iter()
-            .all(|(k, _)| PROPERTIES.iter().any(|p| k.eq_ignore_ascii_case(p)))
-            && page.triggers.iter().all(|(n, _)| n == "onopenpage")
-            && page.extensions.is_empty()
-            && page.ext_triggers.is_empty()
-            && page
-                .controls
-                .iter()
-                .all(|c| c.ext_triggers.is_empty() && c.triggers.iter().all(|(n, _)| n == "onaction"))
-    }
-
     fn page_is_one_of(&self, s: &PageState, temporary: bool, cells: &[Cell]) -> bool {
         let facts = &self.engine.object_facts[s.object as usize];
         let kind = match facts.page_type {
@@ -205,7 +172,7 @@ impl Session {
             Some(PageType::Worksheet) => Worksheet,
             _ => return false,
         };
-        if !self.page_declares_only_cell_parts(s) {
+        if !self.page_has_cell_shape(s.object as usize) {
             return false;
         }
         let Some(route) = s.hand_on_route() else {

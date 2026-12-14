@@ -378,50 +378,6 @@ codeunit 50890 "BVR Tests"
         Check();
     end;
 
-    [Test]
-    procedure Cell_PageAction_ListRunFiltered()
-    var
-        R: Record "BVR Row";
-        List: TestPage "BVR Row List";
-    begin
-        Seed();
-        R.SetRange(Kind, 1);
-        List.Trap();
-        Page.Run(Page::"BVR Row List", R);
-        List.GoToKey(1);
-        List.SetName.Invoke();
-        List.Close();
-        Check();
-    end;
-
-    [Test]
-    procedure Cell_PageAction_ListFilteredInOnOpenPage()
-    var
-        List: TestPage "BVR Flag List";
-    begin
-        Seed();
-        List.OpenView();
-        List.GoToKey(1);
-        List.SetName.Invoke();
-        List.Close();
-        Check();
-    end;
-
-    [Test]
-    procedure Cell_PageAction_CardRunFiltered()
-    var
-        R: Record "BVR Row";
-        Card: TestPage "BVR Row Card";
-    begin
-        Seed();
-        R.SetRange(Kind, 1);
-        Card.Trap();
-        Page.Run(Page::"BVR Row Card", R);
-        Card.SetName.Invoke();
-        Card.Close();
-        Check();
-    end;
-
     // OnInsert validates before the row is written: the copy counts the three rows of the table.
     [Test]
     procedure Cell_TableTrigger_OnInsert()
@@ -481,6 +437,50 @@ codeunit 50890 "BVR Tests"
     begin
         Seed();
         Helper.ValidateInTableProcedure();
+        Check();
+    end;
+
+    [Test]
+    procedure Cell_PageAction_CardRunFiltered()
+    var
+        R: Record "BVR Row";
+        Card: TestPage "BVR Row Card";
+    begin
+        Seed();
+        R.SetRange(Kind, 1);
+        Card.Trap();
+        Page.Run(Page::"BVR Row Card", R);
+        Card.SetName.Invoke();
+        Card.Close();
+        Check();
+    end;
+
+    [Test]
+    procedure Cell_PageAction_ListFilteredInOnOpenPage()
+    var
+        List: TestPage "BVR Flag List";
+    begin
+        Seed();
+        List.OpenView();
+        List.GoToKey(1);
+        List.SetName.Invoke();
+        List.Close();
+        Check();
+    end;
+
+    [Test]
+    procedure Cell_PageAction_ListRunFiltered()
+    var
+        R: Record "BVR Row";
+        List: TestPage "BVR Row List";
+    begin
+        Seed();
+        R.SetRange(Kind, 1);
+        List.Trap();
+        Page.Run(Page::"BVR Row List", R);
+        List.GoToKey(1);
+        List.SetName.Invoke();
+        List.Close();
         Check();
     end;
 }

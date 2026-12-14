@@ -165,7 +165,7 @@ codeunit 50312 "HR Test"
     end;
 
     [Test]
-    procedure PageOpenEdit_Runs()
+    procedure PageOpenEdit_ViewNotTheCells_Refused()
     var
         P: TestPage "HR List";
     begin
@@ -209,7 +209,7 @@ fn by_value_validate_serves_only_the_measured_reads_and_page_routes() {
         ("NextByTwo_Refused", VIEW_REFUSED, false),
         ("TransferFields_Refused", VIEW_REFUSED, false),
         ("PageOpenNew_KeyTyped_WithSourceTableView_Refused", VIEW_REFUSED, false),
-        ("PageOpenEdit_Runs", PASS, true),
+        ("PageOpenEdit_ViewNotTheCells_Refused", VIEW_REFUSED, false),
         ("PageOpenEdit_FilterOnThePage_Refused", VIEW_REFUSED, false),
         ("PageOpenEdit_Previous_Refused", VIEW_REFUSED, false),
     ];

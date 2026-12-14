@@ -230,6 +230,7 @@ mod filter_option_ne;
 mod first_last_stays;
 mod first_stay_cells;
 mod hand_on_cells;
+mod hand_on_page_shape;
 mod hand_on_route;
 mod host_moves_quiet_parts;
 mod modal_handler_error;
@@ -1046,6 +1047,12 @@ impl Session {
             (Some(_), Some(Value::Boolean(b))) => *b,
             _ => true,
         })
+    }
+
+    /// How many platform page events run now (`raise_page_event`): 0 at rest, and after a call that raised any, with or
+    /// without an error.
+    pub fn page_events_running(&self) -> u32 {
+        self.pages.page_events_running
     }
 
     /// Raises a platform event of a page whose subscribers get the page's Rec: the one place that says a page event runs

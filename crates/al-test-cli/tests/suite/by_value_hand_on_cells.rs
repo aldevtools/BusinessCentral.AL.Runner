@@ -125,6 +125,32 @@ page 50324 "HC Card"
     {
         area(Processing)
         {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Validate(Code, 'X');
+                end;
+            }
+        }
+    }
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Status, 0);
+    end;
+}
+
+page 50399 "HC ByValue Card"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "HC Row";
+    layout { area(Content) { group(General) { field(Id; Rec.Id) { } field(Status; Rec.Status) { } } } }
+    actions
+    {
+        area(Processing)
+        {
             action(ValidateByValue)
             {
                 trigger OnAction()
@@ -132,13 +158,6 @@ page 50324 "HC Card"
                     H: Codeunit "HC Helper";
                 begin
                     H.ByValue(Rec);
-                end;
-            }
-            action(ValidateCode)
-            {
-                trigger OnAction()
-                begin
-                    Rec.Validate(Code, 'X');
                 end;
             }
         }
@@ -622,11 +641,12 @@ codeunit 50329 "HC Test"
         P.ValidateCopy.Invoke();
     end;
 
-    // A page's row passed by value from a card opened by OpenEdit (no SourceTableView): the copy keeps the source of its row.
+    // A page's row passed by value to a codeunit from a card opened by OpenEdit: the action calls another object, which no cell's page does
+    // (hand_on_page_shape.rs), so main answers.
     [Test]
-    procedure PageRowByValue_CardOpenEdit_Runs()
+    procedure PageRowByValue_CardOpenEdit_Refused()
     var
-        P: TestPage "HC Card";
+        P: TestPage "HC ByValue Card";
     begin
         Seed();
         P.OpenEdit();
@@ -917,7 +937,7 @@ fn by_value_validate_keeps_main_where_no_cell_has_the_caller_page_or_row_operati
         ("PageListView_GoToKeyThenNext_Refused", VIEW_REFUSED, false),
         ("PageCard_OpenNew_KeyTypedTwice_Refused", VIEW_REFUSED, false),
         ("PageRowByValue_Refused", VIEW_REFUSED, false),
-        ("PageRowByValue_CardOpenEdit_Runs", PASS, true),
+        ("PageRowByValue_CardOpenEdit_Refused", VIEW_REFUSED, false),
         ("PageList_TrappedRun_GoToKeyNotFound_Runs", PASS, true),
         ("PageList_OpenEdit_NextOnOnlyRow_Refused", VIEW_REFUSED, false),
         ("Caller_HelperFromOnRun_Runs", PASS, true),
