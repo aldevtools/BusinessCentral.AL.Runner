@@ -10,11 +10,11 @@ codeunit 55600 "RC Install"
     var
         Name: Text;
     begin
-        foreach Name in 'RCF Range First|RCF Commit Range|RCF Range Commit Range|RCF Next Range|RCF Try Range|RCF Commit Next|RCF Two Commits Next|RCF Commits Around|RCF Try Range Commit|RCF Range Unguarded Run|RCF Range Guarded Second|RCF Isolated Event Range|RCF None Unguarded Run|RCF Commit Next Guarded|RCF Commit Range Guarded|RCF Commit Range Guarded Second|RCF Commit Event Next|RCF Failed Run Commit'.Split('|') do begin
+        foreach Name in 'RCF Range First|RCF Commit Range|RCF Range Commit Range|RCF Next Range|RCF Try Range|RCF Commit Next|RCF Two Commits Next|RCF Commits Around|RCF Try Range Commit|RCF Range Unguarded Run|RCF Range Guarded Second|RCF Isolated Event Range|RCF None Unguarded Run|RCF Commit Next Guarded|RCF Commit Range Guarded|RCF Commit Range Guarded Second|RCF Commit Event Next|RCF Failed Run Commit|RCF Range Guarded Import|RCF Range Page|RCF None Next Page|RCF None Page Range|RCF Update Report Commit|RCF Three Update Reports'.Split('|') do begin
             NumberSequence.Insert(Name, 100, 1, false);
             if NumberSequence.Next(Name, false) = 0 then;
         end;
-        foreach Name in 'RCC Range First Company|RCC Range Second Test|RCC Commit Range Second|RCC Range Commit|RCC Commit Range Commit|RCC Range Range|RCC Range Next|RCC Commit Next Company|RCC Commit Next Second|RCC Next Commit Next|RCC Five Commits|RCC Next Commit|RCC Commit Try Range Second|RCC Range Guarded Run|RCC Guarded Run Range|RCC Range Isolated Event|RCC None Run Range|RCC Range Chain|RCC Guarded Run Range Second|RCC Commit Guarded Range|RCC Range Subscriber Commit|RCC None Report Run|RCC Commit Guarded Next|RCC Commit Next Run Second|RCC Range Failed|RCC Commit Next Failed|RCC Range Restart|RCC Range Delete Insert|RCC OnRun Next|RCC OnRun Commit|RCC OnRun Guarded Run|RCC Range Report Run'.Split('|') do begin
+        foreach Name in 'RCC Range First Company|RCC Range Second Test|RCC Commit Range Second|RCC Range Commit|RCC Commit Range Commit|RCC Range Range|RCC Range Next|RCC Commit Next Company|RCC Commit Next Second|RCC Next Commit Next|RCC Five Commits|RCC Next Commit|RCC Commit Try Range Second|RCC Range Guarded Run|RCC Guarded Run Range|RCC Range Isolated Event|RCC None Run Range|RCC Range Chain|RCC Guarded Run Range Second|RCC Commit Guarded Range|RCC Range Subscriber Commit|RCC None Report Run|RCC Commit Guarded Next|RCC Commit Next Run Second|RCC Range Failed|RCC Commit Next Failed|RCC Range Restart|RCC Range Delete Insert|RCC OnRun Next|RCC OnRun Commit|RCC OnRun Guarded Run|RCC Range Report Run|RCC Range Update Report|RCC None Range Page|RCC Page Range|RCC Update Report Range|RCC Update Report Second|RCC Range Range Update'.Split('|') do begin
             NumberSequence.Insert(Name, 100, 1);
             if NumberSequence.Next(Name) = 0 then;
         end;
@@ -82,6 +82,26 @@ codeunit 55601 "RC Calls"
         OnCommitting();
     end;
 
+    procedure ImportGuarded()
+    var
+        Document: Record "RC Document" temporary;
+        OutStr: OutStream;
+        InStr: InStream;
+    begin
+        Document.Data.CreateOutStream(OutStr);
+        OutStr.WriteText('<Root><Item/></Root>');
+        Document.Data.CreateInStream(InStr);
+        if not Xmlport.Import(Xmlport::"RC Quiet XmlPort", InStr) then Error('import failed');
+    end;
+
+    procedure OpenAndClosePage()
+    var
+        QuietPage: TestPage "RC Quiet Page";
+    begin
+        QuietPage.OpenView();
+        QuietPage.Close();
+    end;
+
     local procedure Every(Name: Text): Boolean
     begin
         exit(Name.StartsWith('RCF'));
@@ -135,4 +155,58 @@ report 55605 "RC Quiet Report"
 {
     ProcessingOnly = true;
     UseRequestPage = false;
+}
+
+report 55606 "RC Update Report"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    TransactionType = Update;
+}
+
+page 55607 "RC Quiet Page"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    Editable = false;
+}
+
+xmlport 55608 "RC Quiet XmlPort"
+{
+    Direction = Both;
+    Format = Xml;
+    UseRequestPage = false;
+
+    schema
+    {
+        textelement(Root)
+        {
+            textelement(Item)
+            {
+            }
+        }
+    }
+}
+
+table 55609 "RC Document"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Code"; Code[20])
+        {
+        }
+        field(2; Data; Blob)
+        {
+        }
+    }
+
+    keys
+    {
+        key(PK; "Code")
+        {
+            Clustered = true;
+        }
+    }
 }

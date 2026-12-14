@@ -1,4 +1,6 @@
-// Served on BC 28 and 29: the cells of corpus PR 2242, and a Commit() between two Ranges.
+// Served on BC 28 and 29: the cells of corpus PR 2242, and a Commit() between two Ranges. From None Report Run on: a report run,
+// an XMLport import and a TestPage operation beside a draw (cells X1, X3, X6, X9 to X11 and Y11), and a draw inside a guarded run
+// that commits and fails (V1).
 // Refused on BC 27 as on main, but for the one test after Commit Range, Commit Next and Commit Next Company, which keep main's
 // runner-function-no-commit (R1) and runner-function-storage (E1, E2) on every version. Next Commit is
 // runner-function-next-kept's. Commit Next Guarded and Commit Range Guarded (a guarded run after the draw of the first test)
@@ -1145,5 +1147,313 @@ codeunit 55642 "RC Range Chain"
     procedure D_Reads()
     begin
         Calls.Expect('RCC Range Chain', 7);
+    end;
+}
+
+codeunit 55647 "RC None Report Run"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    [TransactionModel(TransactionModel::None)]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC None Report Run');
+        Calls.TakeRange('RCC None Report Run');
+        Report.Run(Report::"RC Quiet Report", false);
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC None Report Run', 3);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC None Report Run', 4);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCC None Report Run', 5);
+    end;
+}
+
+codeunit 55658 "RC Range Report Run"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Range Report Run');
+        Calls.TakeRange('RCC Range Report Run');
+        Report.Run(Report::"RC Quiet Report", false);
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Range Report Run', 3);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Range Report Run', 4);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCC Range Report Run', 5);
+    end;
+}
+
+codeunit 55659 "RC Failed Run Commit"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCF Failed Run Commit');
+        if Codeunit.Run(Codeunit::"RC Failing Run") then Error('run passed');
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Failed Run Commit', 3);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Failed Run Commit', 4);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCF Failed Run Commit', 5);
+    end;
+}
+
+codeunit 55660 "RC Range Update Report"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Range Update Report');
+        Calls.TakeRange('RCC Range Update Report');
+        Report.Run(Report::"RC Update Report", false);
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Range Update Report', 3);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Range Update Report', 4);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCC Range Update Report', 5);
+    end;
+}
+
+codeunit 55661 "RC Range Guarded Import"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCF Range Guarded Import');
+        Calls.TakeRange('RCF Range Guarded Import');
+        Calls.ImportGuarded();
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Range Guarded Import', 3);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Range Guarded Import', 4);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCF Range Guarded Import', 5);
+    end;
+}
+
+codeunit 55662 "RC None Range Page"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    [TransactionModel(TransactionModel::None)]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC None Range Page');
+        Calls.TakeRange('RCC None Range Page');
+        Calls.OpenAndClosePage();
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC None Range Page', 3);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC None Range Page', 4);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCC None Range Page', 5);
+    end;
+}
+
+codeunit 55663 "RC Range Page"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCF Range Page');
+        Calls.TakeRange('RCF Range Page');
+        Calls.OpenAndClosePage();
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Range Page', 3);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Range Page', 4);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCF Range Page', 5);
+    end;
+}
+
+codeunit 55664 "RC Page Range"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Page Range');
+        Calls.OpenAndClosePage();
+        Calls.TakeRange('RCC Page Range');
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Page Range', 3);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Page Range', 4);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCC Page Range', 5);
+    end;
+}
+
+codeunit 55665 "RC None Next Page"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    [TransactionModel(TransactionModel::None)]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCF None Next Page');
+        Calls.TakeNext('RCF None Next Page');
+        Calls.OpenAndClosePage();
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF None Next Page', 1);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF None Next Page', 2);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCF None Next Page', 3);
     end;
 }

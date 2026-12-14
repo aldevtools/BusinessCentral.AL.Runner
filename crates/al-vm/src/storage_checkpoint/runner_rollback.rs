@@ -409,11 +409,17 @@ fn first_write_cells(f: &Facts, on_run_writes: &[&str], on_run: &Stretch, test: 
 /// :371 (a second test's Next); corpus PR 1841 SqNextThree.al T1 :97, T4 :250, T5 :301, T6 :352.
 ///
 /// Every other mix of draws, after an OnRun that made no commit of any kind: assumption `runner-function-range-commit`, on
-/// BC 28 and later, with the commits [`statements_only`] or [`measured_commits`] reads and no end of a transaction world
-/// ([`Committed::World`]: no cell has one beside a Range). Another commit kind beside a Range: open corpus PR 2242 (head
-/// 60d57dbe) SeqRangeCommitFunction.al, after the Range a Codeunit.Run that inserts a row, unguarded (U1) or guarded (U2; U4
+/// BC 28 and later, with the commits [`statements_only`] or [`measured_commits`] reads and no end of a transaction world, or
+/// with the ends [`world_ends_after_range`] reads. Another commit kind beside a Range: open corpus PR 2242 (head
+/// 1f6ca26b) SeqRangeCommitFunction.al, after the Range a Codeunit.Run that inserts a row, unguarded (U1) or guarded (U2; U4
 /// in the second test; U5 with the Range in a TryFunction), a guarded run that writes nothing (U9) and an isolated event
 /// (U6); before it, in the first test, a guarded (U3) or unguarded (U8) run that inserts a row and an isolated event (U7).
+///
+/// What the log does not record changes no draw, in the first test: the failure of a guarded run that made the draw, with a
+/// Commit() after it (V1, V5; W1, W5), with none (V2, V6; W2, W6) or with one before it (V3; W3); a report run (X1, X2; Y1,
+/// Y2), an XMLport import (X4, X5; Y4, Y5) or export (X7, X8; Y7, Y8) and a TestPage open and close (X9, X10; Y9, Y10) that
+/// begin no transaction, after the draw and before it. V and X have a Range, W and Y a Next. Not measured: a draw made by a report, an XMLport
+/// or a page, which the log reads as a draw of the test.
 fn draws_kept(f: &Facts, on_run_writes: &[&str], on_run: &Stretch, test: &Stretch) -> Option<Left> {
     let writes = test.writes(f.kind, f.key);
     let only = |methods: &[&str]| !writes.is_empty() && writes.iter().all(|c| methods.contains(&c.method));
@@ -425,13 +431,12 @@ fn draws_kept(f: &Facts, on_run_writes: &[&str], on_run: &Stretch, test: &Stretc
     if f.next_kept_cells && only(&["Next"]) && (measured_commits(f, &writes, test) || main_count(f, &writes, test)) {
         return Some(Left::KeptOn(Assumption::RunnerFunctionNextKept));
     }
-    let commits_read = statements_only(test) || measured_commits(f, &writes, test);
+    let no_world = test.world_commits == 0 && (statements_only(test) || measured_commits(f, &writes, test));
     (f.range_commit_cells
         && only(&["Next", "Range"])
         && on_run.all_commits == 0
-        && test.world_commits == 0
-        && commits_read)
-        .then_some(Left::KeptOn(Assumption::RunnerFunctionRangeCommit))
+        && (no_world || world_ends_after_range(f, &writes, test)))
+    .then_some(Left::KeptOn(Assumption::RunnerFunctionRangeCommit))
 }
 
 /// Every commit of the test is an AL Commit() statement outside an isolated event's subscriber, before, between or after
@@ -441,10 +446,20 @@ fn draws_kept(f: &Facts, on_run_writes: &[&str], on_run: &Stretch, test: &Stretc
 /// taken and continue from it, with the rows of the test before rolled back. Range: alone (R1, R5, R6; R4 in the second test;
 /// R10 in two tests in a row), beside another Range (R7) or a Next (R8, R9), with one Commit() after it (R2, R12) or before
 /// it (R3, R11). Through a TryFunction: T1, T2 with no Commit(), T3, T5 before one, T4, T6 after one, T7 between two. Commit()
-/// before a Next: K3, P5 (one), P1 (two), P7 (five), P2 to P4 and P6 (before, between and after one or two Nexts). What the
-/// log does not say: docs/probes-needed.md row "Draws the log of a test cannot tell apart".
+/// before a Next: K3, P5 (one), P1 (two), P7 (five), P2 to P4 and P6 (before, between and after one or two Nexts).
 fn statements_only(test: &Stretch) -> bool {
     test.all_commits == test.commits && test.subscriber_commits == 0
+}
+
+/// The codeunit's first test takes one Range, and its only commits are ends of a transaction world ([`Committed::World`])
+/// after it: open corpus PR 2242 SeqRangeCommitFunction.al, BC 28.5 and 29.0 under the TestRunnerHub with
+/// RequiredTestIsolation = Function. One end: a run of a report with TransactionType = Update (X3) or a guarded XMLport import
+/// (X6). Two: the open and the close of a TestPage under TransactionModel::None (X11). Test B reads Current = the last number of
+/// the Range and continues from it. No cell has such an end before a Range, in a later test or beside another commit.
+fn world_ends_after_range(f: &Facts, writes: &[Call], test: &Stretch) -> bool {
+    let one_range = matches!(writes, [c] if c.method == "Range" && c.all_commits_before == 0);
+    let world_ends_only = test.all_commits == test.world_commits && test.subscriber_commits == 0;
+    f.first_test && one_range && world_ends_only && matches!(test.world_commits, 1 | 2)
 }
 
 /// The commits of a test of Nexts that corpus PR 1884 measured ([`draws_kept`] reads a Range by them too, on corpus PR 2242's
@@ -461,7 +476,7 @@ fn statements_only(test: &Stretch) -> bool {
 ///   kinds and positions under a copy of runner 61300 (TestIsolation = Function) on BC 27.5, 28.5 and 29.0,
 ///   tests/al-language-isolation-probe/src/SqCommitKindFunction.al (A and B cells :202-2069, "LT SQK <kind> <C|F> <A|B>").
 ///   A report run, an XMLport import or a TestPage operation that began a transaction world ends the run's own transaction
-///   as an unguarded Codeunit.Run does: served after the last Next too.
+///   as an unguarded Codeunit.Run does: served after the last Next too (corpus PR 2242 Y3, Y6 and Y11, BC 28.5 and 29.0).
 /// - In the codeunit's first test, commits before its Nexts that are a guarded or unguarded Codeunit.Run or an isolated
 ///   event (not a transaction world's end, [`Committed::World`]): position P, the kind then the first Next, of
 ///   SeqCompanyBoundaryFunction.al (route F, Function isolation on 28.5 and 29.0: GE C P :4710 to UW F P :5390; route W
@@ -1203,8 +1218,6 @@ mod tests {
                 let r1 = first_test && k.0.is_empty();
                 let mixed = left(&f, &found, &beside_commit(test(1, 1), true, 0));
                 assert_eq!(mixed, if r1 { KEPT_NC } else { Left::Unmeasured }, "{k:?} {first_test}");
-                // The end of a transaction world after the Range.
-                unmeasured(&f, &found, &beside_commit(test(0, 0), false, 1));
                 // BC 27.
                 let older = Facts {
                     range_commit_cells: false,
@@ -1212,6 +1225,42 @@ mod tests {
                 };
                 unmeasured(&older, &found, &beside_commit(test(0, 0), false, 0));
             }
+        }
+    }
+
+    #[test]
+    fn a_transaction_worlds_end_after_the_first_tests_range_is_kept() {
+        let seq = Kind::Sequence;
+        for k in [&key(""), &key("c")] {
+            let found = stretch(seq, k, &[("Exists", 0)], 0);
+            let f = newer_facts(k, true);
+            let range = |commits| stretch(seq, k, &[("Range", 0)], commits);
+            // X3 and X6 (one end), X11 (the open and the close of a TestPage, two).
+            let cell = || beside_commit(range(0), false, 1);
+            let page = || beside_commit(cell(), false, 1);
+            assert_eq!(left(&f, &found, &cell()), KEPT_RC, "{k:?}");
+            assert_eq!(left(&f, &found, &page()), KEPT_RC, "{k:?}");
+            // Before the Range; in a later test; with another commit of any kind; a third end; other draws; BC 27.
+            unmeasured(&f, &found, &beside_commit(range(0), true, 1));
+            unmeasured(&newer_facts(k, false), &found, &cell());
+            unmeasured(&f, &found, &beside_commit(range(1), false, 1));
+            unmeasured(&f, &found, &beside_commit(cell(), false, 0));
+            unmeasured(&f, &found, &beside_commit(page(), false, 1));
+            for draws in [
+                &[("Range", 0), ("Range", 0)],
+                &[("Next", 0), ("Range", 0)],
+                &[("Range", 0), ("Next", 0)],
+            ] {
+                unmeasured(&f, &found, &beside_commit(stretch(seq, k, draws, 0), false, 1));
+            }
+            let mut on_run = stretch(seq, k, &[], 0);
+            on_run.all_commits = 1;
+            unmeasured(&f, &on_run, &cell());
+            let older = Facts {
+                range_commit_cells: false,
+                ..newer_facts(k, true)
+            };
+            unmeasured(&older, &found, &cell());
         }
     }
 

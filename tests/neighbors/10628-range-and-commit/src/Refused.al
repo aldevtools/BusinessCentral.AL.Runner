@@ -1,8 +1,7 @@
 // Refused at the read, as on main: a commit of another kind before a Range in a later test, or mixed with a Commit() before a
-// draw; a commit inside an isolated subscriber; a report run that commits (TransactionModel::None); a failed test (A_Draws fails
-// on purpose); Restart, Delete and Insert; an OnRun that wrote the sequence or committed.
-// Range Report Run (it commits nothing) and Failed Run Commit: not measured and not told apart by the log
-// (docs/probes-needed.md row "Draws the log of a test cannot tell apart"); served flagged, read without an expected value.
+// draw; a commit inside an isolated subscriber; a failed test (A_Draws fails on purpose); Restart, Delete and Insert; an OnRun
+// that wrote the sequence or committed; the end of a transaction world (a report run, a TestPage operation) before a Range, in a
+// later test than the first, beside a Commit() or a second Range, and three of them after a Range.
 codeunit 55643 "RC Guarded Run Range Second"
 {
     Subtype = Test;
@@ -105,29 +104,6 @@ codeunit 55646 "RC Range Subscriber Commit"
     procedure B_Reads()
     begin
         Calls.Read('RCC Range Subscriber Commit');
-    end;
-}
-
-codeunit 55647 "RC None Report Run"
-{
-    Subtype = Test;
-
-    var
-        Calls: Codeunit "RC Calls";
-
-    [Test]
-    [TransactionModel(TransactionModel::None)]
-    procedure A_Draws()
-    begin
-        Calls.Note('RCC None Report Run');
-        Calls.TakeRange('RCC None Report Run');
-        Report.Run(Report::"RC Quiet Report", false);
-    end;
-
-    [Test]
-    procedure B_Reads()
-    begin
-        Calls.Read('RCC None Report Run');
     end;
 }
 
@@ -383,7 +359,7 @@ codeunit 55657 "RC OnRun Guarded Run"
     end;
 }
 
-codeunit 55658 "RC Range Report Run"
+codeunit 55666 "RC Update Report Range"
 {
     Subtype = Test;
 
@@ -393,19 +369,69 @@ codeunit 55658 "RC Range Report Run"
     [Test]
     procedure A_Draws()
     begin
-        Calls.Note('RCC Range Report Run');
-        Calls.TakeRange('RCC Range Report Run');
-        Report.Run(Report::"RC Quiet Report", false);
+        Calls.Note('RCC Update Report Range');
+        Report.Run(Report::"RC Update Report", false);
+        Calls.TakeRange('RCC Update Report Range');
     end;
 
     [Test]
     procedure B_Reads()
     begin
-        Calls.Read('RCC Range Report Run');
+        Calls.Read('RCC Update Report Range');
     end;
 }
 
-codeunit 55659 "RC Failed Run Commit"
+codeunit 55667 "RC None Page Range"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    [TransactionModel(TransactionModel::None)]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCF None Page Range');
+        Calls.OpenAndClosePage();
+        Calls.TakeRange('RCF None Page Range');
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCF None Page Range');
+    end;
+}
+
+codeunit 55668 "RC Update Report Second"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A0_Empty()
+    begin
+    end;
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Update Report Second');
+        Calls.TakeRange('RCC Update Report Second');
+        Report.Run(Report::"RC Update Report", false);
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCC Update Report Second');
+    end;
+}
+
+codeunit 55669 "RC Update Report Commit"
 {
     Subtype = Test;
 
@@ -415,13 +441,62 @@ codeunit 55659 "RC Failed Run Commit"
     [Test]
     procedure A_Draws()
     begin
-        Calls.Note('RCF Failed Run Commit');
-        if Codeunit.Run(Codeunit::"RC Failing Run") then Error('run passed');
+        Calls.Note('RCF Update Report Commit');
+        Calls.TakeRange('RCF Update Report Commit');
+        Report.Run(Report::"RC Update Report", false);
+        Commit();
     end;
 
     [Test]
     procedure B_Reads()
     begin
-        Calls.Read('RCF Failed Run Commit');
+        Calls.Read('RCF Update Report Commit');
+    end;
+}
+
+codeunit 55670 "RC Range Range Update"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Range Range Update');
+        Calls.TakeRange('RCC Range Range Update');
+        Calls.TakeRange('RCC Range Range Update');
+        Report.Run(Report::"RC Update Report", false);
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCC Range Range Update');
+    end;
+}
+
+codeunit 55671 "RC Three Update Reports"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCF Three Update Reports');
+        Calls.TakeRange('RCF Three Update Reports');
+        Report.Run(Report::"RC Update Report", false);
+        Report.Run(Report::"RC Update Report", false);
+        Report.Run(Report::"RC Update Report", false);
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCF Three Update Reports');
     end;
 }
