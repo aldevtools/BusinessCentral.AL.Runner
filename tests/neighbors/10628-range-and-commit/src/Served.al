@@ -1,4 +1,4 @@
-// Served on BC 27, 28 and 29: the cells of corpus PRs 2260 and 2242, and a Commit() between two Ranges (Q1 of 2242). From None Report Run on: a report run,
+// Served on BC 27, 28 and 29: the cells of corpus PRs 2260 and 2242, a Commit() between two Ranges (Q1) among them. From None Report Run on: a report run,
 // an XMLport import and a TestPage operation beside a draw (cells X1, X3, X6, X9 to X11 and Y11), and a draw inside a guarded run
 // that commits and fails (V1). BC 27 inherits None Range Page (X11) from 28.
 // The one test after Commit Range, Commit Next and Commit Next Company keeps main's runner-function-no-commit (R1) and

@@ -442,8 +442,8 @@ fn first_write_cells(f: &Facts, on_run_writes: &[&str], on_run: &Stretch, test: 
 /// cells.
 ///
 /// Nexts alone, with the commits [`measured_commits`] or else [`main_count`] reads: assumption `runner-function-next-kept`.
-/// A commit of another kind inside OnRun is not measured yet and keeps main's count of Commit() statements
-/// (docs/probes-needed.md row "Commit kinds inside OnRun before the first Next").
+/// A commit of another kind inside OnRun keeps main's count of Commit() statements: a guarded run there is measured (Q15 of
+/// corpus PRs 2260 and 2242), the other kinds are not (docs/probes-needed.md row "Commit kinds inside OnRun before the first Next").
 /// Chains: corpus PR 1884 SeqCompanyChain.al, measured on BC 27.5, 28.5 and 29.0: tests a to d each take one Next (directly
 /// or through a TryFunction, with or without a row insert beside it), seed 0 or 100, increment 1 or 10, company-specific
 /// (D cells) and CompanySpecific false (F cells), and each later test reads Current = the last number taken (D0i1N
@@ -453,10 +453,12 @@ fn first_write_cells(f: &Facts, on_run_writes: &[&str], on_run: &Stretch, test: 
 ///
 /// Every other mix of draws, after an OnRun that made no commit of any kind: assumption `runner-function-range-commit`,
 /// with the commits [`statements_only`] or [`measured_commits`] reads and no end of a transaction world, or
-/// with the ends [`world_ends_after_range`] reads, and the unguarded runs [`unguarded_runs_read`] reads. Another commit kind beside a Range: open corpus PR 2260 (head
-/// 3453ab26) SqRangeCommitFunction.al and 2242 (head 1f6ca26b) SeqRangeCommitFunction.al, after the Range a Codeunit.Run that inserts a row, unguarded (U1) or guarded (U2; U4
-/// in the second test; U5 with the Range in a TryFunction), a guarded run that writes nothing (U9) and an isolated event
-/// (U6); before it, in the first test, a guarded (U3) or unguarded (U8) run that inserts a row and an isolated event (U7).
+/// with the ends [`world_ends_after_range`] reads, and the unguarded runs [`unguarded_runs_read`] reads. Another commit kind
+/// beside a Range: open corpus PRs 2260 (head ce5d595c, SqRangeCommitFunction.al) and 2242 (head 2b5e52ba,
+/// SeqRangeCommitFunction.al), after the Range a Codeunit.Run that inserts a row, unguarded (U1) or guarded (U2; U4 in the
+/// second test; U5 with the Range in a TryFunction; Q21 between two Ranges; Q22 before a Commit()), a guarded run that writes
+/// nothing (U9) and an isolated event (U6; Q8 in the second test); before it, in the first test, a guarded (U3) or unguarded
+/// (U8) run that inserts a row and an isolated event (U7).
 ///
 /// What the log does not record changes no draw, in the first test: the failure of a guarded run that made the draw, with a
 /// Commit() after it (V1, V5; W1, W5), with none (V2, V6; W2, W6) or with one before it (V3; W3); a report run (X1, X2; Y1,
@@ -491,9 +493,8 @@ fn draws_kept(f: &Facts, on_run_writes: &[&str], on_run: &Stretch, test: &Stretc
 /// taken and continue from it, with the rows of the test before rolled back. Range: alone (R1, R5, R6; R4 in the second test;
 /// R10 in two tests in a row), beside another Range (R7) or a Next (R8, R9), with one Commit() after it (R2, R12) or before
 /// it (R3, R11). Through a TryFunction: T1, T2 with no Commit(), T3, T5 before one, T4, T6 after one, T7 between two. Commit()
-/// before a Next: K3, P5 (one), P1 (two), P7 (five), P2 to P4 and P6 (before, between and after one or two Nexts). Under the
-/// TestRunnerHub alone (corpus PR 2242, BC 28.5 and 29.0): a Commit() between two Ranges (Q1) and on both sides of a plain one
-/// (Q2), six before a Range (Q3) or a Next (Q4), and the third test (Q5 Range, Q6 Commit() then Next, Q7 Range then Commit()).
+/// before a Next: K3, P5 (one), P1 (two), P7 (five), P2 to P4 and P6 (before, between and after one or two Nexts). A Commit()
+/// between two Ranges (Q1) and on both sides of a plain one (Q2), six before a Range (Q3) or a Next (Q4), and the third test (Q5 Range, Q6 Commit() then Next, Q7 Range then Commit()).
 fn statements_only(test: &Stretch) -> bool {
     test.all_commits == test.commits && test.subscriber_commits == 0
 }
@@ -548,8 +549,10 @@ fn measured_commits(f: &Facts, writes: &[Call], test: &Stretch) -> bool {
 
 /// Main's count of the commits of a test of Nexts: AL Commit() statements only, for the shapes [`measured_commits`] does
 /// not read (a transaction world's end before a Next of the first test, a commit made inside an isolated subscriber, a
-/// commit of another kind before the Next of the second test), until docs/probes-needed.md row "Commit kinds before a Next
-/// that no cell measures" is measured. The cells of corpus PR 1749 without a Commit() in the test: in the codeunit's first
+/// commit of another kind before the Next of the second test); docs/probes-needed.md row "Commit kinds before a Next that no
+/// cell measures" has the ones still open. Open corpus PRs 2260 (BC 27.5, 28.5 and 29.0) and 2242 (28.5 and 29.0) read a
+/// report run (Q10), an XMLport import (Q11) and a subscriber's Commit() (Q12) before the Next of the first test, and a
+/// guarded run before the Next of the second (Q13, Q14): no Next undone. Q13 C and Q14 are outside this count. The cells of corpus PR 1749 without a Commit() in the test: in the codeunit's first
 /// test one to three Nexts on a sequence of every company (N1b :137, N2b :211, N3b :286, T1b :446) or one or two on the
 /// session's company (D1b :732, D2b :839); in its second test one Next on a sequence of every company that the first test
 /// kept with one Next and no Commit() (C1c :371).
