@@ -1,2 +1,5 @@
 # key	entry	version
-# No test differs from the bump head: the shapes below run alike on it and on this head (the corpus cases, LgnRunnerSessions.al, pin the Disabled one).
+# Disabled hub writer W commits a login row; runner 130450 codeunits with handlers and TestPermissions = Disabled read it.
+# Served: MessageHandler + login table. Same as main (refused): ConfirmHandler, StrMenuHandler, another table (BBL Data), TestPermissions NonRestrictive or unset, no handlers (main's carry).
+# The sibling folders bump-block-login-review-r1-<isolation>-<order> hold a hub writer under Function or Codeunit isolation (not measured): no difference.
+BBL Handler Login Read::L_Message_ReadsLoginRow	ASSUMED hub-login-later-runners (corpus PR 1657: LgnRunnerSessions.al RS_ReadH_Rows 'LOGIN rows of the hub session' 1; a MessageHandler codeunit with TestPermissions Disabled after a Disabled hub writer)

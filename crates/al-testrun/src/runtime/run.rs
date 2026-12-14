@@ -833,6 +833,7 @@ fn run_codeunit_inner(
     // The tables an earlier Disabled codeunit left rows in (`Scratch::leak`): a read of one is noted, and the codeunit
     // then runs again from what that codeunit left (`corpus.rs`).
     let leak: BTreeSet<u32> = scratch.leak.as_deref().cloned().unwrap_or_default();
+    scratch.login_tables = super::held_login::login_tables(session.login_held().as_deref());
     // The reach facts of a routine of this codeunit and the handler functions it names, for the writes of the Company
     // Triggers subscribers.
     let company_open_refuses = |r: usize| -> Option<String> {
@@ -1763,6 +1764,7 @@ fn carry_disabled(
         storage_by_reach: false,
         after_refused,
         as_started: false,
+        hub_disabled: false,
     };
     CARRIED.with(|c| *c.borrow_mut() = Some(carried));
 }
@@ -2147,6 +2149,9 @@ pub(crate) struct Carried {
     /// What its `OnRun` left is exactly the state the codeunit started from (`Session::holds_what_it_started_from`, and
     /// the same workspace installs): a session started from `baseline` starts as one started from that state.
     pub as_started: bool,
+    /// Every writer on the TestRunnerHub that the carry holds ran under RequiredTestIsolation = Disabled
+    /// (`carry_after.rs` `writer_disabled`; set by `chain_walk.rs`).
+    pub hub_disabled: bool,
 }
 
 impl Carried {
@@ -2165,6 +2170,7 @@ impl Carried {
             storage_why: None,
             after_refused: None,
             as_started: false,
+            hub_disabled: false,
         }
     }
 }

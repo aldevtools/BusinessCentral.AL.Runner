@@ -1,5 +1,5 @@
 # key	entry	version
-# The four measured shapes now run as on the base (the bump's head); the Description of an assumed logo's row is served blank.
+# The four measured shapes now run as on the base (the bump's head); the Description of an assumed logo's row is served blank. On 28 the shapes stay refused (no difference).
 # The other shapes (units 1 and 96 dpi, 300 x 300, progressive 16 x 8) stay refused on every version (no difference).
 Logo Shapes Tests::DescriptionOfAssumedLogo	ASSUMED app-logo-jpeg-sizes,ran-after-refused-step (corpus PR 1594; the blank Description is pinned by UsAppLogoJpegSizes.al "Columns (asserted)", the row stays flagged by the Mime Type)	27
 Logo Shapes Tests::DescriptionOfAssumedLogo	ASSUMED app-logo-jpeg-sizes,ran-after-refused-step (corpus PR 1594; the blank Description is pinned by UsAppLogoJpegSizes.al "Columns (asserted)", the row stays flagged by the Mime Type)	29

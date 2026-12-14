@@ -40,6 +40,7 @@ pub(super) fn onrun_left(
         unpinned: Default::default(),
         after_refused: None,
         as_started,
+        hub_disabled: false,
     }
 }
 
@@ -89,6 +90,7 @@ fn left_after_tests(
                 storage_by_reach: false,
                 after_refused: None,
                 as_started: false,
+                hub_disabled: false,
             }
         }
         None => return None,

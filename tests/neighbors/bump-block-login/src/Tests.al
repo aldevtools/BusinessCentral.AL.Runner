@@ -24,11 +24,12 @@ codeunit 52720 "BBL Handler Disabled"
     TestPermissions = Disabled;
 
     [Test]
-    [MessageHandler]
+    [HandlerFunctions('Ignore')]
     procedure H_Disabled_ReadsWriterRow()
     var
         Data: Record "BBL Data";
     begin
+        Message('x');
         if not Data.Get('A') then
             Error('row of A missing');
     end;
@@ -45,11 +46,12 @@ codeunit 52721 "BBL Handler NonRestrictive"
     TestPermissions = NonRestrictive;
 
     [Test]
-    [MessageHandler]
+    [HandlerFunctions('Ignore')]
     procedure H_NonRestrictive_ReadsWriterRow()
     var
         Data: Record "BBL Data";
     begin
+        Message('x');
         if not Data.Get('A') then
             Error('row of A missing');
     end;
@@ -65,11 +67,12 @@ codeunit 52722 "BBL Handler No Permissions"
     Subtype = Test;
 
     [Test]
-    [MessageHandler]
+    [HandlerFunctions('Ignore')]
     procedure H_NoTestPermissions_ReadsWriterRow()
     var
         Data: Record "BBL Data";
     begin
+        Message('x');
         if not Data.Get('A') then
             Error('row of A missing');
     end;
@@ -93,5 +96,92 @@ codeunit 52723 "BBL No Handlers"
     begin
         if not Data.Get('A') then
             Error('row of A missing');
+    end;
+}
+
+// Login rows. Disabled hub writer W commits a login row; handler codeunits read it. Served: MessageHandler (the measured kind).
+// Refused as on main: another handler kind (Confirm, StrMenu).
+codeunit 52711 "BBL A Login Writer"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure W_WriteLoginRow()
+    var
+        Row: Record "BBL Login Row";
+    begin
+        Row."User Logins" := 98;
+        Row.Insert();
+        Commit();
+    end;
+}
+
+codeunit 52724 "BBL Handler Login Read"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    [HandlerFunctions('Ignore')]
+    procedure L_Message_ReadsLoginRow()
+    var
+        Row: Record "BBL Login Row";
+    begin
+        Message('x');
+        if Row.IsEmpty() then
+            Error('no login row');
+    end;
+
+    [MessageHandler]
+    procedure Ignore(Msg: Text[1024])
+    begin
+    end;
+}
+
+codeunit 52725 "BBL Handler Confirm"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    [HandlerFunctions('Yes')]
+    procedure L_Confirm_ReadsLoginRow()
+    var
+        Row: Record "BBL Login Row";
+    begin
+        if Confirm('x') then;
+        if Row.IsEmpty() then
+            Error('no login row');
+    end;
+
+    [ConfirmHandler]
+    procedure Yes(Question: Text[1024]; var Reply: Boolean)
+    begin
+        Reply := true;
+    end;
+}
+
+codeunit 52726 "BBL Handler StrMenu"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    [HandlerFunctions('Pick')]
+    procedure L_StrMenu_ReadsLoginRow()
+    var
+        Row: Record "BBL Login Row";
+    begin
+        StrMenu('a,b');
+        if Row.IsEmpty() then
+            Error('no login row');
+    end;
+
+    [StrMenuHandler]
+    procedure Pick(Options: Text[1024]; var Choice: Integer; Instruction: Text[1024])
+    begin
+        Choice := 1;
     end;
 }

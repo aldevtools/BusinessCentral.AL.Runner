@@ -266,5 +266,6 @@ pub(super) fn not_run_link(
         storage_why: storage.then_some(reason),
         after_refused: None,
         as_started: false,
+        hub_disabled: false,
     }
 }

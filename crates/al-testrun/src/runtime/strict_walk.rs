@@ -211,9 +211,10 @@ pub(super) fn groups(
                     Link::Discovery(_) => false,
                 })
                 .map(|(p, item)| {
+                    // A refused writer is not measured: its isolation is not known to run.
                     let disabled = match &item.3 {
-                        Link::Run(k) => units[*k].isolation == TestIsolation::Disabled,
-                        _ => true,
+                        Link::Run(k) => super::carry_after::writer_disabled(&units[*k]),
+                        _ => false,
                     };
                     (*p, item.2, disabled)
                 })
@@ -278,7 +279,7 @@ impl StrictRun<'_> {
         // A codeunit with handlers whose place against a writer is not pinned: not the shape measured after a Disabled writer.
         let handlers = |oi: usize, writer_disabled: bool| {
             super::carry_after::has_handlers(lowered, oi)
-                && !(writer_disabled && super::carry_after::after_disabled_measured(lowered, oi))
+                && !super::carry_after::after_disabled_measured(lowered, oi, writer_disabled)
         };
         let mut groups = groups(self.walk.units, &handlers, self.place, self.suites, self.refused);
         for (g, _) in &mut groups {
