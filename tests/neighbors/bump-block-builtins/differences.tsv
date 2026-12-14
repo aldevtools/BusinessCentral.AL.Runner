@@ -10,9 +10,3 @@ NBB Tests::Field0_TemporaryRecord_Read	PINNED corpus:"LT FTS Timestamp Tests"/Fi
 NBB Tests::Field0_TemporaryRecordRef_SQLTimestampTable	PINNED corpus:"LT QR Temp Timestamp"/QR_Temp_InsertModifyGet
 NBB Tests::Field0_PersistentRecordRef	PINNED corpus:"LT FTS Timestamp Tests"/Field0_AroundModify
 NBB Tests::DataSensitivity_IsEmpty	PINNED corpus:"LT SR System Reads"/SR_Rows
-NBB Tests::DataSensitivity_Count	PINNED corpus:"LT SR System Reads"/SR_Rows
-NBB Tests::DataSensitivity_IsEmpty_Filtered_KeepsMains	PINNED corpus:"LT SR System Reads"/SR_Rows (this shape is not measured: head keeps the answer of main, the row differs only by the flag main gets from a refusal earlier in the run)
-NBB Tests::Field0_TemporaryCopyOfDatabaseRow_Inserted_KeepsMains	ASSUMED fieldref-value-exit-into-text (main's answer kept: TransferFields then Insert is not measured; cell in corpus issue 2230)
-NBB Tests::Field0_TemporaryCopyOfDatabaseRow_NotInserted_KeepsMains	ASSUMED fieldref-value-exit-into-text (main's answer kept: a copy that is not inserted is not measured; cell in corpus issue 2230)
-NBB Tests::Filter_BareNameTwoFoldersDeep_KeepsMains	PINNED corpus:"LT NRS Resource Tests"/ListResources_PathFilters_TestSession (the deeper name is not measured: head keeps the answer of main, an empty list; differs only by the flag main gets from a refusal earlier in the run)
-NBB Tests::Field0_TemporaryInsertThenModify_KeepsMains	ASSUMED fieldref-value-exit-into-text (main's answer kept: Modify after Insert is not measured; cell in corpus issue 2230)
