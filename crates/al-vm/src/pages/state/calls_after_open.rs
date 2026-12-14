@@ -35,6 +35,9 @@ pub enum AfterOpenCall {
     HostAction,
     /// A custom action of a part, in the state probe PR 2186 measured it in (`moved_rec_actions.rs`).
     PartAction,
+    /// A value typed into a control of the page itself whose OnValidate calls a procedure of its part's page, in the state probe PR 2173
+    /// measured it in (`moved_rec_actions.rs` `validate_part_call_code`): counted and ordered as an action.
+    HostPartCall,
     /// Any other call: a write, an action, a call no cell made.
     Other,
 }
@@ -117,9 +120,12 @@ impl CallsAfterOpen {
             self.unmeasured = true;
         }
         // The cells of an action made it the only call before Close (probe PR 2186 `PartOpenMovedRecCodeCalls.al`
-        // `OpenEdit_HostAction_DoesNothing_ThenClose`): no move, write or action before it, and nothing after it but value reads
-        // and Close.
-        let action = matches!(call, AfterOpenCall::HostAction | AfterOpenCall::PartAction);
+        // `OpenEdit_HostAction_DoesNothing_ThenClose`; probe PR 2173 `OpenEdit_NoAsk_HostValidateAsksPart_ThenClose` for the value
+        // typed that calls the part): no move, write or action before it, and nothing after it but value reads and Close.
+        let action = matches!(
+            call,
+            AfterOpenCall::HostAction | AfterOpenCall::PartAction | AfterOpenCall::HostPartCall
+        );
         if (action && self.moves != Moves::default())
             || (self.moves.actions > 0 && !matches!(call, AfterOpenCall::Read | AfterOpenCall::Close))
         {
@@ -170,7 +176,7 @@ impl CallsAfterOpen {
                     self.moves.host_landed += 1;
                 }
             }
-            HostAction | PartAction => self.moves.actions += 1,
+            HostAction | PartAction | HostPartCall => self.moves.actions += 1,
             Close => self.closed = true,
             HostOk => {
                 self.moves.host_ok = true;
@@ -223,7 +229,7 @@ impl CallsAfterOpen {
             }
             HostMove | HostGoToKey => moves.host += 1,
             Read | Close | HostWrite | PartWrite | HostOkAction | BuiltInInvoke | HostOk | HostAction | PartAction
-            | Other => {}
+            | HostPartCall | Other => {}
         }
     }
 }

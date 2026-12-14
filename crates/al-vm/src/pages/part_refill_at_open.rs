@@ -65,6 +65,18 @@ pub(crate) enum Served {
     Action,
     /// A call that raises and changes nothing.
     NoOp,
+    /// A value typed into a control of the host whose OnValidate calls a procedure of its part's page
+    /// (`moved_rec_actions.rs` `validate_part_call_code`).
+    PartCall,
+}
+
+/// When a part its host's read asked reads again (`reread_moved_rec_parts_pending`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Reread {
+    /// Before the host's next read of the move.
+    BeforeHostRead,
+    /// After the host's move ended, before main's refresh of the parts asked.
+    EndOfMove,
 }
 
 /// What the OnValidate of the control a value is typed into holds (`Session::write_code`).
@@ -76,6 +88,18 @@ pub(crate) enum WriteCode {
     Empty,
     /// An OnValidate that calls `CurrPage.Update(false)` and nothing else.
     UpdateFalse,
+    /// An OnValidate of a host's control that calls one procedure of its part's page, which asks the part's `Update(false)`
+    /// (`moved_rec_actions.rs` `validate_part_call_code`).
+    AsksPart,
+    /// An OnValidate of a host's control that calls one procedure of its part's page, which moves the part's Rec by a Get.
+    MovesPart,
+}
+
+impl WriteCode {
+    /// The OnValidate calls a procedure of the host's part (`AsksPart`, `MovesPart`).
+    pub(crate) fn calls_part(self) -> bool {
+        matches!(self, WriteCode::AsksPart | WriteCode::MovesPart)
+    }
 }
 
 impl Session {
@@ -214,13 +238,20 @@ impl Session {
     /// view it opened with, with no write to its table since (review of runner PR 10543, round 3, HIGH 4: a count let a second
     /// read run over other rows; round 4, MED 1: told without reading a row).
     pub(in crate::pages) fn moved_rec_part_kept(&mut self, part: &St) -> Result<bool, Signal> {
+        Ok(self.moved_rec_part_stands(part)? == Some(true))
+    }
+
+    /// Where part `part`, opened on the row its OnOpenPage left Rec on, stands now: `Some(true)` on that row, `Some(false)` on
+    /// another one (its own code moved Rec), over the view it opened with and with no write to its table since; `None` when it is
+    /// not open on a row, was edited, or its view or rows changed (`moved_rec_part_kept` is `Some(true)`).
+    pub(in crate::pages) fn moved_rec_part_stands(&mut self, part: &St) -> Result<Option<bool>, Signal> {
         let opened_on = part.borrow().part_opened_on_moved_rec.clone();
         let open = {
             let p = part.borrow();
             p.open && p.cursor == Cursor::Row && !p.draft && !p.dirty
         };
         let Some(opened) = opened_on.filter(|_| open) else {
-            return Ok(false);
+            return Ok(None);
         };
         let rec = self.page_rec(part);
         // Only the part's own table: a stored source shares its store with every other table, and a write to another one
@@ -230,9 +261,8 @@ impl Session {
             Ok(store) => store.tables_changed_since(opened.changes).contains(&table),
             Err(_) => true,
         };
-        Ok(Self::same_key(&opened.key, &self.row_key(&rec)?)
-            && !written
-            && Self::same_view(&rec.borrow(), &opened.view))
+        let stands = Self::same_key(&opened.key, &self.row_key(&rec)?);
+        Ok((!written && Self::same_view(&rec.borrow(), &opened.view)).then_some(stands))
     }
 
     /// The part that opened on the row its OnOpenPage left Rec on reads again: the row it stands on, when it read another row
@@ -331,6 +361,20 @@ impl Session {
                     asks.len() == 1 && saves.get(n) == asks.first()
                 };
             let unlinked = page_of(&self.engine(), host).controls[*idx].part_unlinked();
+            // A linked part reads again on its old rows before the host's next read of a GoToRecord, and leaves the last one to
+            // main's refresh (`moved_rec_linked_asks_between_reads`).
+            if !unlinked
+                && measured_host
+                && set_measured
+                && asked_once
+                && self.moved_rec_linked_asks_between_reads(host, *idx, part, &asks)
+                && self.moved_rec_part_kept(part)?
+            {
+                let mut p = part.borrow_mut();
+                p.moved_reread_pending = true;
+                p.host_refill = HostRefill::None;
+                continue;
+            }
             let served = measured_host
                 && set_measured
                 && unlinked
@@ -351,18 +395,58 @@ impl Session {
         Ok(())
     }
 
-    /// The move of `host` read its linked parts: each part its read of the move asked reads again as at the open, in part order
-    /// (`moved_rec_part_after_host_read`). Before main's refresh of the parts asked (`refresh_parts_asked_by_host`), which the
-    /// reread answers.
-    pub(super) fn reread_moved_rec_parts_pending(&mut self, host: &St) -> Result<(), Signal> {
+    /// Each part the host's read of the move asked (`moved_rec_part_after_host_read`) reads again as at the open, in part order, at
+    /// `when`: before the host's next read of the same move (`pages.rs` `page_trigger`), for the parts that are due then; once the
+    /// move's reads of the host's linked parts ended, before main's refresh of the parts asked (`refresh_parts_asked_by_host`),
+    /// which the reread answers.
+    pub(super) fn reread_moved_rec_parts_pending(&mut self, host: &St, when: Reread) -> Result<(), Signal> {
         let parts = host.borrow().parts.clone();
-        for (_, part) in parts {
-            let pending = std::mem::take(&mut part.borrow_mut().moved_reread_pending);
-            if pending {
+        // The cells' host: a ListPlus page the test's OpenEdit opened, with one part, and one GoToRecord or GoToKey as the only move.
+        let one_list_part_on_list_plus = parts.len() == 1
+            && {
+                let h = host.borrow();
+                h.test_open_edit()
+                    && self.engine.object_facts[h.object as usize].page_type == Some(al_ir::PageType::ListPlus)
+            }
+            && (Self::moved_rec_one_host_move(host, PageMethod::GoToRecord)
+                || Self::moved_rec_one_host_move(host, PageMethod::GoToKey));
+        // Only a move whose target the host's view holds goes on to read again: a GoToRecord of a row it does not hold reads
+        // as main reads it (probe PR 2146 `OpenEdit_HostGoToRecordMissingRow_ThenClose`: three reads, then No).
+        let lands = when == Reread::BeforeHostRead
+            && parts.iter().any(|(_, p)| p.borrow().moved_reread_pending)
+            && self.moved_rec_host_move_lands(host)?;
+        for (idx, part) in parts {
+            let linked = !page_of(&self.engine(), host).controls[idx].part_unlinked();
+            let list_part = self.engine.object_facts[part.borrow().object as usize].page_type_lower() == "listpart";
+            // A linked part leaves the last ask of the move to main's refresh; the one ListPart of a ListPlus host the test's
+            // OpenEdit opened reads before the next read of the move (probe PR 2164
+            // `OpenEdit_ListPart_UpdateFalse_HostGoToRecord_ThenClose`, probe PR 2173 `OpenEdit_UpdateFalse_HostGoToKeyC_ThenClose`:
+            // `U(G);P2;...;P1;` after each ask); any other part reads once the move ended.
+            let due = match when {
+                Reread::BeforeHostRead => lands && (linked || (one_list_part_on_list_plus && list_part)),
+                Reread::EndOfMove => !linked,
+            };
+            if due && std::mem::take(&mut part.borrow_mut().moved_reread_pending) {
                 self.reread_moved_rec_part(&part)?;
+                if linked {
+                    part.borrow_mut().host_refill = HostRefill::None;
+                }
             }
         }
         Ok(())
+    }
+
+    /// The GoToRecord or GoToKey of the test that runs on `host` goes to a row its view holds (`PageState::go_to_want`): its reads
+    /// are of the rows on the way to it (the cells of 2164 `OpenEdit_ListPart_UpdateFalse_HostGoToRecord_ThenClose` and 2173
+    /// `OpenEdit_UpdateFalse_HostGoToKeyC_ThenClose`; a target the view lacks is none of them, so it keeps the old path).
+    fn moved_rec_host_move_lands(&mut self, host: &St) -> Result<bool, Signal> {
+        let Some(want) = host.borrow().go_to_want.clone() else {
+            return Ok(false);
+        };
+        let rec = self.page_rec(host);
+        let table = self.table(&rec)?;
+        let rows = self.view_rows(&rec, Self::WINDOW + 1)?;
+        Ok(rows.iter().any(|r| Self::same_key(&table.primary_key(r), &want)))
     }
 
     /// The host asked its own `Update(false)` in the OnAfterGetRecord that asked the part's (probe PR 2071
@@ -498,7 +582,10 @@ impl Session {
         }
         let code = match c.trigger("onvalidate") {
             None => WriteCode::None,
-            Some(r) => Self::validate_body(engine.program.objects[object].routines.get(r)?)?,
+            Some(r) => match Self::validate_body(engine.program.objects[object].routines.get(r)?) {
+                Some(code) => code,
+                None => self.validate_part_call_code(page, r)?,
+            },
         };
         // The page's own parts linked on this field read the new value: no plain write. A sibling that names this part its
         // Provider and links on the field reads again as main reads it, and the close reads the part's row all the same (probe
@@ -570,6 +657,7 @@ impl Session {
             (true, TestCall::Other(Invoke)) if served == Served::Action => AfterOpenCall::PartAction,
             // The Cancel a page without that action raises for, reading and changing nothing.
             (false, TestCall::Page(PageMethod::Cancel)) if served == Served::NoOp => AfterOpenCall::Read,
+            (false, TestCall::Write(_)) if served == Served::PartCall => AfterOpenCall::HostPartCall,
             (false, TestCall::Write(_)) if plain_write => AfterOpenCall::HostWrite,
             (true, TestCall::Write(_)) if plain_write => AfterOpenCall::PartWrite,
             _ => AfterOpenCall::Other,

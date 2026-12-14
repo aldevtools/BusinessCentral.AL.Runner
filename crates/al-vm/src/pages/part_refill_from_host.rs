@@ -502,11 +502,13 @@ impl Session {
         {
             parts.reverse();
         }
-        // A Worksheet host with two such parts reads its own row after theirs at the close, and asks their Update again there
-        // (probe PR 2186 `OpenEdit_Worksheet_2ListParts_AskUpdateFalse_HostNext` `close` `Q2;P2;U(G1);U(G2);`); it asks nothing
-        // when the host asks nothing (`..._NoAsk_HostNext` `close` `Q2;P2;`, the host's read logs nothing).
-        let worksheet_reads_its_row = moved_rec_parts == 2
-            && multi_calls_measured
+        // A Worksheet host with one or two such parts reads its own row after theirs at the close, and asks their Update again
+        // there (probe PR 2186 `OpenEdit_Worksheet_2ListParts_AskUpdateFalse_HostNext` `close` `Q2;P2;U(G1);U(G2);`; probe PR 2173
+        // `OpenEdit_SheetHost_UpdateFalse_HostNext_ThenClose` `close` `P2;U(G);`); it asks nothing when the host asks nothing
+        // (`..._NoAsk_HostNext` `close` `Q2;P2;`, the host's read logs nothing), after one host Next and nothing else
+        // (`moved_rec_set_calls_measured`).
+        let worksheet_reads_its_row = matches!(moved_rec_parts, 1 | 2)
+            && Self::moved_rec_set_calls_measured(host)
             && matches!(
                 self.engine.object_facts[host.borrow().object as usize].page_type,
                 Some(al_ir::PageType::Worksheet)
@@ -527,6 +529,11 @@ impl Session {
                 return unsupported(
                     "the close of a host after the second read of its part at the open and calls of the test no cell made (not pinned)",
                 );
+            }
+            // The part the host's OnValidate moved Rec of reads the row the client stands on (`PageState::client_row`).
+            let client_row = part.borrow_mut().client_row.take();
+            if let Some(row) = client_row {
+                self.page_rec(&part).borrow_mut().fields = row.into();
             }
             let stands_on = self.row_key(&self.page_rec(&part))?;
             if part

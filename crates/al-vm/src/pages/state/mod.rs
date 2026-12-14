@@ -7,7 +7,7 @@
 //! out of a value this code owns with `into_st`, and build a value with `page_value` (one new reference, as
 //! `Value::TestPage(st.clone())` was).
 //!
-//! The test client's state of one page (`PageState`, 282 fields, `Default`; `PageState::closed` names
+//! The test client's state of one page (`PageState`, 283 fields, `Default`; `PageState::closed` names
 //! only the starting values that are not the default), its helper types (`PageMode`, `LookupKind`
 //! (what put the page into lookup mode), `WindowRow`, `Cursor`, `ReadBackwards`, `ControlRef`,
 //! `ControlTarget`) and the bridge to the handles in a `Value` (ADR-072 decision 3; moved here from
@@ -578,6 +578,10 @@ pub struct PageState {
     /// The host's read of the move running now asked this moved-Rec part's `Update`: it reads again once the move's reads of the
     /// host's linked parts ended (`part_refill_at_open.rs` `reread_moved_rec_parts_pending`).
     pub moved_reread_pending: bool,
+    /// The row the client shows of a part whose Rec the host's OnValidate moved by code, until the test's next call that is no value
+    /// read or Close: its value reads and the host's Close read it, not Rec (`moved_rec_actions.rs` `moved_rec_after_part_call`,
+    /// `pinned_shape.rs` `note_tree_call`).
+    pub client_row: Option<Vec<Value>>,
     /// The OnValidate the test's SetValue of a served moved-Rec part or host runs, while it runs (`moved_rec_actions.rs`).
     pub moved_rec_write: Option<super::part_refill_at_open::WriteCode>,
     /// With `part_rec_moved_by_onopenpage`: Rec as the part's OnOpenPage left it, when Rec was in the page's own order before

@@ -176,12 +176,18 @@ impl Session {
     /// value reads and a Close (probe PR 2186 `OpenEdit_{ListPlus,Card,Document,Worksheet}_*_HostNext`). Told at the host's read of
     /// that Next and at the close.
     pub(super) fn moved_rec_set_calls_measured(host: &St) -> bool {
+        Self::moved_rec_one_host_move(host, PageMethod::Next)
+    }
+
+    /// The test's calls so far are one move `method` of the host that landed, then value reads and a Close: nothing else
+    /// (`moved_rec_set_calls_measured` for the Next; `moved_rec_linked.rs` for the GoToRecord).
+    pub(super) fn moved_rec_one_host_move(host: &St, method: PageMethod) -> bool {
         let h = host.borrow();
         let calls: Vec<_> = (h.tree_calls.iter())
             .filter(|c| !matches!(c.call, TestCall::Read | TestCall::Page(PageMethod::Close)))
             .collect();
         !h.tree_calls_unknown
-            && matches!(calls.as_slice(), [c] if c.part.is_none() && c.call == TestCall::Page(PageMethod::Next) && !c.no)
+            && matches!(calls.as_slice(), [c] if c.part.is_none() && c.call == TestCall::Page(method) && !c.no)
             && h.calls_after_open.moves().is_some_and(|m| m.only_host_moves(1))
     }
 }

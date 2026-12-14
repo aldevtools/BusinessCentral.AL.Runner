@@ -30,19 +30,8 @@ impl Session {
         part: &St,
     ) -> Result<Option<Vec<Vec<Value>>>, Signal> {
         let engine = self.engine();
-        let linked_by_fields = page_of(&engine, host).controls[control]
-            .part_link
-            .as_ref()
-            .is_some_and(|l| {
-                l.view.is_none()
-                    && l.provider.is_none()
-                    && !l.entries.is_empty()
-                    && l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..)))
-            });
-        let list_part = matches!(
-            &engine.object_facts[part.borrow().object as usize].page_type,
-            Some(al_ir::PageType::Other(t)) if t == "listpart"
-        );
+        let linked_by_fields = self.linked_by_fields(host, control);
+        let list_part = engine.object_facts[part.borrow().object as usize].page_type_lower() == "listpart";
         let shape = {
             let h = host.borrow();
             // Value reads between the moves are no calls that change what the part reads.
@@ -86,6 +75,62 @@ impl Session {
             .iter()
             .position(|r| Self::same_key(&table.primary_key(r), &opened.key));
         Ok((rows.len() == 5 && at == Some(1)).then_some(rows))
+    }
+
+    /// The part control `control` of `host` is linked by fields alone: no view, no provider, every entry a field of the host.
+    fn linked_by_fields(&self, host: &St, control: usize) -> bool {
+        page_of(&self.engine(), host).controls[control]
+            .part_link
+            .as_ref()
+            .is_some_and(|l| {
+                l.view.is_none()
+                    && l.provider.is_none()
+                    && !l.entries.is_empty()
+                    && l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..)))
+            })
+    }
+
+    /// The host's read of a GoToRecord asked the part's `Update(false)` once (`asks`), and the part reads again on the row its
+    /// OnOpenPage left Rec on before the host's next read of that move, as at the open; the host's last read of the move leaves it
+    /// to main's refresh for the new row. Probe PR 2173 `PartOpenOnMovedRecCalls.al`, the same on each supported major:
+    /// `OpenEdit_Linked_UpdateFalse_HostGoToRecordB_ThenClose` `gotorecord`
+    /// `Yes|B|21|U(G);P12;P12;P13;P14;P15;P12;P11;U(G);P21;P22;P23;P24;P25;P21;`, `close` empty. The cell: a Document host the test's
+    /// OpenEdit opened, whose only part is a stored ListPart linked by fields alone, in the primary key ascending without
+    /// OnAfterGetCurrRecord, on the second of the 5 lines of the link it opened with (the window it holds), the GoToRecord the only
+    /// call since the open but value reads. Any other host, part, ask or call takes main's path.
+    pub(super) fn moved_rec_linked_asks_between_reads(
+        &self,
+        host: &St,
+        control: usize,
+        part: &St,
+        asks: &[bool],
+    ) -> bool {
+        let (document, one_part) = {
+            let h = host.borrow();
+            (
+                h.host.is_none()
+                    && h.test_open_edit()
+                    && self.engine.object_facts[h.object as usize].page_type == Some(al_ir::PageType::Document),
+                h.parts.len() == 1 && h.hidden_parts.is_empty(),
+            )
+        };
+        let list_part = self.engine.object_facts[part.borrow().object as usize].page_type_lower() == "listpart";
+        let second_of_five = {
+            let p = part.borrow();
+            let on = (p.part_opened_on_moved_rec.as_ref())
+                .and_then(|o| p.window.iter().position(|w| Self::same_key(&w.key, &o.key)));
+            p.window.len() == 5 && on == Some(1)
+        };
+        asks == [false]
+            && document
+            && one_part
+            && list_part
+            && self.linked_by_fields(host, control)
+            && Self::moved_rec_one_host_move(host, PageMethod::GoToRecord)
+            && !self.page_rec(part).borrow().temporary
+            && Self::in_primary_key_ascending(&self.page_rec(part).borrow())
+            && !self.declares_or_ext_declares(part, "onaftergetcurrrecord")
+            && second_of_five
     }
 
     /// The part reads the rows of its link `rows` from the last to the first and stands on the last, unread again; its host's

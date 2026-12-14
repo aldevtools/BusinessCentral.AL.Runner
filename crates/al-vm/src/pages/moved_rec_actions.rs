@@ -40,6 +40,21 @@ const HOST_UPDATE_BODIES: &[&str] = &[
     "var «V»: Codeunit \"«W»\"; begin «V».Add('«a»'); CurrPage.Update(); end",
 ];
 
+/// The OnValidate bodies of a host's control that call one procedure of its part's page (probe PR 2173
+/// pages/parts/PartOpenOnMovedRecCalls.al, codeunit 70661 in the neighbor app, the same on 27.5, 28.5 and 29.0:
+/// `OpenEdit_NoAsk_HostValidateAsksPart_ThenClose`, `OpenEdit_NoAsk_HostValidateMovesPart_ThenClose`): the part asks its `Update(false)`,
+/// or gets row 4 of its own rows.
+const VALIDATE_ASK_BODIES: &[&str] = &["begin CurrPage.«C».Ask('«a»'); end"];
+const VALIDATE_MOVE_BODIES: &[&str] = &["begin CurrPage.«C».GoToRow(4); end"];
+
+/// The procedures those bodies call, and the log codeunit's.
+const VALIDATE_CALLEES: &[&str] = &[
+    "\"«P»\".Ask: begin «V».Add((('U(' + Who) + ')')); if «V».Asks() then begin CurrPage.Update(false); end; end",
+    "\"«P»\".GoToRow: begin if Rec.Get(No) then begin «V».Add(('G' + Format(Rec.\"«N»\"))); end; end",
+    "\"«W»\".Add: begin Entries := (Entries + (Entry + ';')); end",
+    "\"«W»\".Asks: begin exit((Kind <> 0)); end",
+];
+
 /// The procedures those bodies call.
 const ACTION_CALLEES: &[&str] = &[
     "\"«W»\".Add: begin Entries := (Entries + (Entry + ';')); end",
@@ -154,8 +169,43 @@ impl Session {
         self.write_code(st, idx).filter(|c| match c {
             WriteCode::Empty => on_part,
             WriteCode::UpdateFalse => true,
+            WriteCode::AsksPart | WriteCode::MovesPart => !on_part,
             WriteCode::None => false,
         })
+    }
+
+    /// What the OnValidate routine `r` of the control of host `host` that calls one procedure of its part's page holds: one of
+    /// `VALIDATE_ASK_BODIES` or `VALIDATE_MOVE_BODIES`, with the procedures it calls the ones the cells made and all of them of the
+    /// host's only part's page or the log codeunit's. `None` for any other body.
+    pub(super) fn validate_part_call_code(&self, host: &St, r: usize) -> Option<WriteCode> {
+        let engine = self.engine();
+        let (part, control) = {
+            let h = host.borrow();
+            match h.parts.as_slice() {
+                [(i, part)] if h.host.is_none() => (
+                    part.borrow().object as usize,
+                    page_of(&engine, host).controls[*i].name.clone(),
+                ),
+                _ => return None,
+            }
+        };
+        let mut callees = Vec::new();
+        let text = routine_text(&engine.program, host.borrow().object as usize, r, &mut callees)?;
+        let mut names = Names::default();
+        // The control `«C»` names is the host's part: a name slot would take the rest of a longer body for a name.
+        let reads_as = |names: &mut Names, bodies: &[&str]| {
+            bodies.iter().any(|w| names.line_is(&text, &w.replace("«C»", &control)))
+        };
+        let code = if reads_as(&mut names, VALIDATE_ASK_BODIES) {
+            WriteCode::AsksPart
+        } else if reads_as(&mut names, VALIDATE_MOVE_BODIES) {
+            WriteCode::MovesPart
+        } else {
+            return None;
+        };
+        (callees.iter().all(|&(o, _)| o == part)
+            && callees_with_calls_are(&engine, &callees, VALIDATE_CALLEES, &mut names))
+        .then_some(code)
     }
 
     /// The write the test's call is, when it is a validated write of a served part (`moved_rec_validated_write`), told before the call
@@ -179,9 +229,55 @@ impl Session {
 
     /// The test's SetValue on a part control ended: a part whose OnValidate is empty reads its row (`moved_rec_validated_write`).
     pub(super) fn moved_rec_after_validated_write(&mut self, st: &St, code: Option<WriteCode>) -> Result<(), Signal> {
-        if code == Some(WriteCode::Empty) {
-            assume(Assumption::PlainPartGetLaterRow);
-            self.read_deferred_row(st)?;
+        match code {
+            Some(WriteCode::Empty) => {
+                assume(Assumption::PlainPartGetLaterRow);
+                self.read_deferred_row(st)?;
+            }
+            Some(code @ (WriteCode::AsksPart | WriteCode::MovesPart)) => self.moved_rec_after_part_call(st, code)?,
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// The test's SetValue on a control of the host `host` ended, whose OnValidate called a procedure of the part's page
+    /// (`validate_part_call_code`). The part's `Update(false)` it asked reads its row and its window again as at the open, after
+    /// the OnValidate (probe PR 2173 `OpenEdit_NoAsk_HostValidateAsksPart_ThenClose` `setvalue` `2|U(V);P2;P2;...;P21;P2;P1;`, `close`
+    /// `P2;`). The part's Rec the OnValidate moved by a Get shows what it showed: the client stays on the row it stood on, and
+    /// nothing is read until the test's next call that is no value read or Close, which reads the row it stands on
+    /// (`OpenEdit_NoAsk_HostValidateMovesPart_ThenClose` `setvalue` `2|G4;`, `close` `P2;`; `PageState::client_row`). When the
+    /// part did not do what the cell's did (asked once, or moved off the row it opened on, over its own rows and view), the call
+    /// is none of the cells': the part reads as on main from here.
+    fn moved_rec_after_part_call(&mut self, host: &St, code: WriteCode) -> Result<(), Signal> {
+        let part = host.borrow().parts.first().map(|(_, p)| p.clone());
+        let Some(part) = part else {
+            return Ok(());
+        };
+        let stands = self.moved_rec_part_stands(&part)?;
+        let served = match code {
+            WriteCode::AsksPart => {
+                stands == Some(true) && part.borrow().refresh.asked() && !host.borrow().refresh.asked()
+            }
+            _ => stands == Some(false) && !part.borrow().refresh.asked(),
+        };
+        if !served {
+            host.borrow_mut().calls_after_open.mark_unmeasured();
+            return Ok(());
+        }
+        assume(Assumption::PlainPartGetLaterRow);
+        if code == WriteCode::AsksPart {
+            return self.reread_moved_rec_part(&part);
+        }
+        let opened = part.borrow().part_opened_on_moved_rec.clone();
+        let row = opened.and_then(|o| {
+            let p = part.borrow();
+            (p.window.iter())
+                .find(|w| Self::same_key(&w.key, &o.key))
+                .map(|w| w.stored.clone())
+        });
+        match row {
+            Some(row) => part.borrow_mut().client_row = Some(row),
+            None => host.borrow_mut().calls_after_open.mark_unmeasured(),
         }
         Ok(())
     }

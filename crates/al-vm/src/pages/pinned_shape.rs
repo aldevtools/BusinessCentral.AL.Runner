@@ -23,9 +23,9 @@
 //! `post_left_new_line.rs`, `end_move_no_read.rs`, `hidden_part_journal.rs` and
 //! `list_factbox_new_line.rs`.
 
-use super::part_refill_at_open::Served;
+use super::part_refill_at_open::{Served, WriteCode};
 use super::*;
-use crate::pages::state::PreviousOnTopRow;
+use crate::pages::state::{AfterOpenCall, PreviousOnTopRow};
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 
 /// One call of the test client on a page (a TestPage, TestField, TestAction or TestFilter method; the page's own `CurrPage`
@@ -367,11 +367,16 @@ impl Session {
     fn note_tree_call(&self, st: &St, call: TestCall, control: Option<usize>) {
         let (root, part) = Self::tree_root(st);
         let nested = root.borrow().host.is_some();
+        let validated = match call {
+            TestCall::Write(i) => self.moved_rec_validated_write(st, i),
+            _ => None,
+        };
         let plain_write = match call {
-            TestCall::Write(i) => self.plain_write(st, i) || self.moved_rec_validated_write(st, i).is_some(),
+            TestCall::Write(i) => self.plain_write(st, i) || validated.is_some(),
             _ => false,
         };
         let served = match (call, control) {
+            (TestCall::Write(_), _) if validated.is_some_and(WriteCode::calls_part) => Served::PartCall,
             (TestCall::Other(PageMethod::Invoke), Some(i)) if self.moved_rec_action_served(st, i) => Served::Action,
             (TestCall::Page(PageMethod::Cancel), None) if self.moved_rec_cancel_no_op(st) => Served::NoOp,
             _ => Served::No,
@@ -397,10 +402,15 @@ impl Session {
         if nested || r.tree_calls.len() >= KEPT_TREE_CALLS {
             r.tree_calls_unknown = true;
         }
-        r.calls_after_open.started(
-            Self::after_open_call(part.is_some(), call, control, plain_write, served),
-            stepped_up,
-        );
+        let kind = Self::after_open_call(part.is_some(), call, control, plain_write, served);
+        // A part the host's OnValidate moved Rec of shows its client row until a call that is no value read or Close
+        // (`moved_rec_actions.rs` `moved_rec_after_part_call`).
+        if !matches!(kind, AfterOpenCall::Read | AfterOpenCall::Close) {
+            for (_, p) in &r.parts {
+                p.borrow_mut().client_row = None;
+            }
+        }
+        r.calls_after_open.started(kind, stepped_up);
         r.tree_call_running = r.tree_calls.len() < KEPT_TREE_CALLS;
         if r.tree_calls.len() < KEPT_TREE_CALLS {
             r.tree_calls.push(TreeCall {

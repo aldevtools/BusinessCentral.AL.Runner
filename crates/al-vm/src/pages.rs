@@ -521,7 +521,12 @@ impl Session {
         self.data_caption_before_trigger(st, name)?;
         self.ws_caption_before_trigger(st, name)?;
         let part_marks = match name {
-            "onaftergetrecord" => self.host_read_part_marks(st),
+            "onaftergetrecord" => {
+                // The part a host's earlier read of this move asked reads before the host reads again
+                // (`part_refill_at_open.rs` `reread_moved_rec_parts_pending`).
+                self.reread_moved_rec_parts_pending(st, part_refill_at_open::Reread::BeforeHostRead)?;
+                self.host_read_part_marks(st)
+            }
             _ => Vec::new(),
         };
         let r = self.in_page_trigger(st, name, |s| s.page_trigger_run(st, name, args));
