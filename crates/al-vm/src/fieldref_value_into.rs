@@ -190,10 +190,10 @@ impl Session {
     }
 }
 
-/// What the cells of corpus PRs 2220 (at c697211c), 2259 (at 902c51a2) and 2273 (open, at 46a8f720, read by its run 49399444724)
-/// measured for the key shape the Date field `i` of the primary key of `t` is in: the place of the field in a primary key the table
-/// itself declares, the properties of that key, the types of its other fields, and every secondary key of the table. `None` for any
-/// other shape: refused.
+/// What the cells of corpus PRs 2220 (at c697211c), 2259 (at 902c51a2), 2273 (open, at 46a8f720, asserted, green in run
+/// 49407839671) and 2276 (open, at 71073498, asserted, green in run 49417345822) measured for the key shape the Date field `i` of
+/// the primary key of `t` is in: the place of the field in a primary key the table itself declares, the properties of that key, the
+/// types of its other fields, and every secondary key of the table. `None` for any other shape: refused.
 fn primary_key_cells(t: &TableDef, schema: &al_ir::Table, i: usize) -> Option<KeyCells> {
     let own = |f: usize, ty: &RtType| own_field(t, schema, f, ty);
     let place = |k: usize| {
@@ -243,9 +243,11 @@ fn primary_key_cells(t: &TableDef, schema: &al_ir::Table, i: usize) -> Option<Ke
     match (pk, place(0)?, secondaries.as_slice()) {
         // Alone: opened (2220: FvcIntegerIntoPrimaryKeyDate.al:163-532; through the key, 2259:
         // FvcIntegerIntoPrimaryKeyDateRoutes.al:208-589 and 2273: FvcIntegerIntoPkDateOtherWrites.al:2211-2592), and in every other
-        // state (2273: FvcIntegerIntoPkDateStoredRows.al:257-3827).
+        // state (2273: FvcIntegerIntoPkDateStoredRows.al:257-3827; 2276: FvcIntegerIntoPkDateKeyRouteWrites.al:261-2103 the other
+        // six writes of each key route, and :4026-6309 `FieldIndex`, a second write and a FieldRef taken before the read).
         (PrimaryKey::Clustered, (1, 1), []) => Some(KeyCells::AloneInEveryState),
-        // Alone beside a key on an Integer (2273: the same file :3854-7762).
+        // Alone beside a key on an Integer (2273: FvcIntegerIntoPkDateStoredRows.al:3854-7762; 2276:
+        // FvcIntegerIntoPkDateKeyRouteWrites.al:2130-4023).
         (PrimaryKey::Clustered, (1, 1), [Secondary::Integer]) => Some(KeyCells::AloneBesideKey),
         // Second of two, alone in a secondary key, and beside it a key on an Integer (2259:
         // FvcIntegerIntoPrimaryKeyDateRoutes.al:1000-2749, 2273: FvcIntegerIntoPkDateOtherWrites.al:3003-4944).

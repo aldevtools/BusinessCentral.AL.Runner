@@ -223,7 +223,7 @@ pub enum WriteFrame {
 /// Which of the twelve writes (the Integers 0, 1 and 31, by `Value(X)` and by `:= X`, in both frames) were measured.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MeasuredWrites {
-    /// All twelve, as corpus PR 2220 writes each of its cells, and corpus PRs 2259 and 2273 together write theirs.
+    /// All twelve, as corpus PR 2220 writes each of its cells, and corpus PRs 2259, 2273 and 2276 together write theirs.
     All,
     /// Six: 0 by `:=` in a used TryFunction, 1 by both calls in both frames, 31 by `Value(X)` under asserterror. The control cell
     /// of corpus PR 2273 (FvcIntegerIntoPkDateStoredRows.al:7549-7762) has these only.
@@ -263,9 +263,11 @@ pub struct FieldWrite {
 ///   FvcIntegerIntoDateKeyShapes.al:3766-4879) and other current keys and stored rows (FvcIntegerIntoKeyDateStates.al:193-2160);
 ///   corpus PR 2259 (open, at 902c51a2) more shapes of both (FvcIntegerIntoDateMoreKeyShapes.al:552-4787), the routes, current keys
 ///   and record states of a primary key (FvcIntegerIntoPrimaryKeyDateRoutes.al:208-2749) and keys of another app
-///   (FvcIntegerIntoDateOtherAppKey.al:108-453); corpus PR 2273 (open, at 46a8f720, read by its run 49399444724) the other writes,
-///   record states, routes and key properties of a primary key (FvcIntegerIntoPkDateOtherWrites.al:537-4944,
-///   FvcIntegerIntoPkDateStoredRows.al:257-7762, FvcIntegerIntoPkDateKeyProperties.al:536-4749).
+///   (FvcIntegerIntoDateOtherAppKey.al:108-453); corpus PR 2273 (open, at 46a8f720, asserted, green in run 49407839671) the other
+///   writes, record states, routes and key properties of a primary key (FvcIntegerIntoPkDateOtherWrites.al:537-4944,
+///   FvcIntegerIntoPkDateStoredRows.al:257-7762, FvcIntegerIntoPkDateKeyProperties.al:536-4749); corpus
+///   PR 2276 (open, at 71073498, asserted, green in run 49417345822) the rest of its key routes, `FieldIndex`, a second write and a
+///   FieldRef taken before the read (FvcIntegerIntoPkDateKeyRouteWrites.al:261-6309).
 ///
 /// Both frames measured the same values, so one match serves both. The cells' Variant is not served (al-sema
 /// `fieldref_value_written_id` says why). Outside the primary key the record state and the steps before the write are no

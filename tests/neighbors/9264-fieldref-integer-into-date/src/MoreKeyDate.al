@@ -8,7 +8,8 @@
 // - "FND Other App Keys": keys another app declares (FvcIntegerIntoDateOtherAppKey.al:108-453), here deps/fnd-a and deps/fnd-b.
 // The cells of corpus PR 2273 (at 46a8f720), each test with all twelve writes of its cell, or of its cell there and in 2259 together:
 // - "FND PK Other Writes": the cells of 2259 again (FvcIntegerIntoPkDateOtherWrites.al:537-4944).
-// - "FND PK Stored Rows": the Date alone in the primary key, on new and stored rows (FvcIntegerIntoPkDateStoredRows.al:257-7762).
+// - "FND PK Stored Rows": the Date alone in the primary key, on new and stored rows (FvcIntegerIntoPkDateStoredRows.al:257-7762). KeyIndex
+//   and KeyRef have six of the twelve writes there, and the other six in corpus PR 2276 (FvcIntegerIntoPkDateKeyRouteWrites.al:261-4023).
 // - "FND PK Key Properties": other clustered keys, sums, no property (FvcIntegerIntoPkDateKeyProperties.al:660-4749).
 // "FND Keys Without Cell" has what no cell measured: Served_ (secondary keys) and Refused_ (the primary key), both as on
 // main. Refused_: a key shape of the primary key no cell has, and a measured one with a write, a route, a current key or a record

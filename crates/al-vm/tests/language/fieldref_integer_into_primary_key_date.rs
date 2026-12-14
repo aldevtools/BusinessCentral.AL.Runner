@@ -1,7 +1,7 @@
 //! `FieldRef.Value(X)` and `FieldRef.Value := X` with `X` the Integer 0, 1 or 31 on a Date field of the primary key (issue 9264,
 //! assumption `fieldref-value-integer-into-date`): for each key layout, the writes, routes, current keys and record states a cell
-//! of corpus PR 2220 (at c697211c), 2259 (at 902c51a2) or 2273 (open, at 46a8f720) has, and no other crossing of them. Every refusal
-//! is main's.
+//! of corpus PR 2220 (at c697211c), 2259 (at 902c51a2), 2273 (open, at 46a8f720) or 2276 (open, at 71073498) has, and no other
+//! crossing of them. Every refusal is main's.
 
 use al_builtins::native::Signal;
 use al_builtins::value::Value;

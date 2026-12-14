@@ -1,12 +1,13 @@
 //! The state of the record at a `FieldRef.Value` write into a Date field of the primary key, as the cells of corpus PRs 2220 (at
-//! c697211c), 2259 (at 902c51a2) and 2273 (open, at 46a8f720) have it.
+//! c697211c), 2259 (at 902c51a2), 2273 (open, at 46a8f720) and 2276 (open, at 71073498) have it.
 
 use al_builtins::filter::FilterExpr;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::RecordState;
 
 /// How a cell built its record. The calls are those of FvcIntegerIntoPrimaryKeyDateRoutes.al:1000-2749 (corpus PR
-/// 2259) and FvcIntegerIntoPkDateStoredRows.al:257-7762 (corpus PR 2273).
+/// 2259), FvcIntegerIntoPkDateStoredRows.al:257-7762 (corpus PR 2273) and FvcIntegerIntoPkDateKeyRouteWrites.al:261-6309 (corpus PR
+/// 2276).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Built {
     /// `RR.Open(...)` and nothing else: every field blank.
