@@ -406,15 +406,46 @@ fn applying_removals_needs_every_configured_version() {
     let args = ["--awaiting-assumptions", "--bc-version", "29", "--apply-removals"];
     let (code, out, err) = cli_with(fx.root(), &args, Some(&extra), None, Some(&file));
     assert_ne!(code, 0, "{out}{err}");
-    assert!(
-        err.contains("--apply-removals needs every configured BC version"),
-        "{out}{err}"
-    );
+    assert!(err.contains("--apply-removals needs a whole run"), "{out}{err}");
     let entry = fx
         .root()
         .join("crates/al-builtins/src/assumptions/code-coverage-snapshot-while-logging.rs");
     assert!(entry.is_file(), "the entry file was deleted");
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "# nothing yet\n");
+}
+
+/// Review of PR 10785 round 4, HIGH 1: a selector hides the awaited row real BC skipped, so no selector may apply a
+/// removal. The skipped BC 27 row and `--explain Fixture_Passes` keep the entry file and the list.
+#[test]
+fn applying_removals_needs_no_test_selector() {
+    let selectors: [&[&str]; 5] = [
+        &["--explain", "Fixture_Passes"],
+        &["--test", "Fixture_Passes"],
+        &["--codeunit", "50100"],
+        &["--area", "anything"],
+        &["--file", "anything.al"],
+    ];
+    for selector in selectors {
+        let fx = Fixture::new();
+        mark_oracle_case(&fx, 27, "skipped");
+        let extra = format!("code-coverage-snapshot-while-logging;5806;2026-10-20;{FX_PRESENT};cover-gates");
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("awaiting-pending-removal.txt");
+        std::fs::write(&file, "# nothing yet\n").unwrap();
+        let mut args = vec!["--awaiting-assumptions", "--apply-removals"];
+        args.extend(selector);
+        let (code, out, err) = cli_with(fx.root(), &args, Some(&extra), None, Some(&file));
+        assert_ne!(code, 0, "{selector:?}: {out}{err}");
+        assert!(
+            err.contains("--apply-removals needs a whole run"),
+            "{selector:?}: {out}{err}"
+        );
+        let entry = fx
+            .root()
+            .join("crates/al-builtins/src/assumptions/code-coverage-snapshot-while-logging.rs");
+        assert!(entry.is_file(), "{selector:?}: the entry file was deleted");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "# nothing yet\n");
+    }
 }
 
 /// Review of PR 10785 round 2, MED 1: the two list writes share one pin. A removal list that cannot be written leaves
@@ -427,12 +458,16 @@ fn a_failed_removal_list_write_keeps_the_pin_for_the_retry() {
     let older = dir.path().join("awaiting-pending.txt");
     let old = "corpus 0000000000000000000000000000000000000000\n";
     std::fs::write(&older, old).unwrap();
-    // A read-only file makes the second write fail.
-    let file = dir.path().join("awaiting-pending-removal.txt");
-    std::fs::write(&file, "# nothing yet\n").unwrap();
-    let mut perm = std::fs::metadata(&file).unwrap().permissions();
+    // A read-only folder makes the write of the removal list fail; the list itself stays writable, so only a write
+    // into a temporary file next to it (not into the list) can fail. Round 4, MED 1: the list is then as it was.
+    let sub = dir.path().join("removal");
+    std::fs::create_dir(&sub).unwrap();
+    let file = sub.join("awaiting-pending-removal.txt");
+    let rows = "# nothing yet\n";
+    std::fs::write(&file, rows).unwrap();
+    let mut perm = std::fs::metadata(&sub).unwrap().permissions();
     perm.set_readonly(true);
-    std::fs::set_permissions(&file, perm.clone()).unwrap();
+    std::fs::set_permissions(&sub, perm.clone()).unwrap();
     let args = ["--awaiting-assumptions", "--update-awaiting-pending"];
     let (code, out, err) = cli_with(fx.root(), &args, Some(&extra), Some(&older), Some(&file));
     assert_ne!(code, 0, "{out}{err}");
@@ -441,9 +476,14 @@ fn a_failed_removal_list_write_keeps_the_pin_for_the_retry() {
         old,
         "the pin moved: {out}{err}"
     );
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        rows,
+        "the list changed: {out}{err}"
+    );
     #[allow(clippy::permissions_set_readonly_false)]
     perm.set_readonly(false);
-    std::fs::set_permissions(&file, perm).unwrap();
+    std::fs::set_permissions(&sub, perm).unwrap();
     let (code, out, err) = cli_with(fx.root(), &args, Some(&extra), Some(&older), Some(&file));
     assert_eq!(code, 0, "{out}{err}");
     assert!(

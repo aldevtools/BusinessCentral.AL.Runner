@@ -89,6 +89,18 @@ fn write(p: &Path, s: &str) -> Result<(), String> {
     std::fs::write(p, s).map_err(|e| format!("{}: {e}", p.display()))
 }
 
+/// Replaces `p` with `s` in one step: the text goes to a temporary file in the same folder, which is then renamed over
+/// `p`. A write that fails (a full disk) leaves `p` as it was, so the saved list a retry reads is never half written.
+fn write_atomic(p: &Path, s: &str) -> Result<(), String> {
+    let name = p.file_name().ok_or_else(|| format!("{}: no file name", p.display()))?;
+    let tmp = p.with_file_name(format!(".{}.tmp{}", name.to_string_lossy(), std::process::id()));
+    let put = std::fs::write(&tmp, s).and_then(|()| std::fs::rename(&tmp, p));
+    put.map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        format!("{}: {e}", p.display())
+    })
+}
+
 fn run() -> Result<ExitCode, String> {
     let mut args = match args::parse(std::env::args().skip(1))? {
         Parsed::Help => {
@@ -309,9 +321,9 @@ fn awaiting_assumptions(
     if args.update_awaiting_pending && !complete {
         return Err("--update-awaiting-pending needs every configured BC version: leave out --bc-version".into());
     }
-    // A version a run leaves out may be the one real BC skipped a case on; only all of them decide a removal.
-    if args.apply_removals && !complete {
-        return Err("--apply-removals needs every configured BC version: leave out --bc-version".into());
+    // A version or a test a run leaves out may be the one real BC skipped a case on; only the whole run decides a removal.
+    if args.apply_removals && (!complete || args.narrows_tests()) {
+        return Err("--apply-removals needs a whole run: every configured BC version and no test selector (--bc-version, --explain, --codeunit, --test, --area, --file, --top-refusals-area)".into());
     }
     let corpus_root = root.join(&cfg.corpus_repo);
     let pin = awaiting::Pin::at_checkout(&corpus_root)?;
@@ -536,7 +548,7 @@ fn removal_list(
     }
     if args.update_awaiting_pending {
         let new = awaiting_pending_removal::update(file, listed_at, pin, removals)?;
-        std::fs::write(path, new.render()).map_err(|e| format!("{}: {e}", path.display()))?;
+        write_atomic(path, &new.render())?;
         println!(
             "{}: {} pending removal(s) at corpus pin {pin}",
             path.display(),
@@ -566,7 +578,7 @@ fn pending_ratchet(
     }
     if args.update_awaiting_pending {
         let new = awaiting_pending::update(file, pin, pending)?;
-        std::fs::write(path, new.render()).map_err(|e| format!("{}: {e}", path.display()))?;
+        write_atomic(path, &new.render())?;
         println!(
             "{}: {} serving pending at corpus pin {pin}",
             path.display(),

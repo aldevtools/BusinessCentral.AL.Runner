@@ -69,7 +69,7 @@ The owner decided on 2026-11-30 (`owner-review.md`, 09:10 entry):
    merged. A bump pull request that is closed unmerged leaves its issue bodies at its pin until the next bump rewrites
    them.
 
-3. **All awaited tests pass (REMOVE).** The bump tool removes the entry by itself (`--apply-removals` (it needs every configured BC version, as `--update-awaiting-pending`; the two list writes put the removal list first, so a failed write leaves the shared pin for the retry),
+3. **All awaited tests pass (REMOVE).** The bump tool removes the entry by itself (`--apply-removals` (it needs a whole run: every configured BC version and no test selector (`--explain`, `--codeunit`, `--test`, `--area`, `--file`), because a row real BC skipped may be in a test the run left out; the two list writes put the removal list first and each replaces its file by a rename of a temporary file, so a failed write leaves the shared pin and the old rows for the retry),
    `awaiting_remove.rs` `plan`) only when every one of these holds:
    - the entry sets `awaited_cover_gates: true`: the reviewed statement that its awaited cases measure every shape
      the code paths that mark it run. A gate may admit shapes the pin does not measure (recurring finding 24); only
@@ -122,8 +122,8 @@ How it is built, by the same pattern as the serving-pending list:
   read (a shallow checkout, a failed git read) makes `tools/pending_removal_step.sh` exit 1 and the hand bump an
   unfinished one. `tools/corpus_bump.sh` and the bot's pull request body print "pending removal: N entries (+D at this bump,
   H on main; the last bump +P)". When D and P are both above 0 they print "ASK THE OWNER before landing" (a to-do of the
-  hand bump, a "Left for a person" item of the bot). A bump that leaves the list alone is invisible in the history, so
-  it does not break a run of growth.
+  hand bump, a "Left for a person" item of the bot). A bump that moves the corpus pin and leaves the list unchanged is
+  visible to that lookup: its growth is 0, so it breaks the streak (`tools/tests/test_pending_removal.py`).
 
 ### Amendment 1, point 2 (owner, 2026-12-13): which failures block
 

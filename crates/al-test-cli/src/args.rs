@@ -169,6 +169,14 @@ pub struct Args {
     pub permission_shadow: Option<PathBuf>,
 }
 
+impl Args {
+    /// Whether the run covers fewer tests than the whole corpus: `--codeunit`, `--test`, `--area`, `--file`
+    /// (`--top-refusals-area` adds an area) or `--explain`. The one answer to "may this run decide for the others".
+    pub fn narrows_tests(&self) -> bool {
+        self.select.is_active() || self.explain.is_some()
+    }
+}
+
 /// What the command line asks for.
 pub enum Parsed {
     Help,
