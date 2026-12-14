@@ -181,7 +181,7 @@ codeunit 50492 "NXB Kept"
     var
         H: Codeunit "NXB Helper";
     begin
-        H.Check(50482, H.Root('<p:Item xmlns=''''><p:Code>A1</p:Code><p:Name>a</p:Name><p:Qty>1</p:Qty></p:Item>'), 'imported|', 1);
+        H.Check(50482, H.Root('<p:Item xmlns=''''><p:Code>A1</p:Code><p:Name>a</p:Name><p:Qty>1</p:Qty></p:Item>'), 'imported|Dialog', 1);
     end;
 
     // two field elements: not the measured layout
@@ -199,5 +199,148 @@ codeunit 50492 "NXB Kept"
         H: Codeunit "NXB Helper";
     begin
         H.Check(50483, H.Root('<p:Item><p:Code>A1</p:Code><Name xmlns=''urn:xp''>a</Name></p:Item>'), H.PrefixEmpty(), 0);
+    end;
+}
+
+// the port properties the probe port does not have: main's answer stays
+codeunit 50493 "NXB Kept Ports"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure UseLax_Item_DefaultNs()
+    var
+        H: Codeunit "NXB Helper";
+    begin
+        H.Check(50484, H.Root('<Item xmlns=''urn:xp''><Code>A1</Code><Name>a</Name><Qty>1</Qty></Item>'), H.PrefixEmpty(), 0);
+    end;
+
+    [Test]
+    procedure UseLax_Field_Second_DefaultNs()
+    var
+        H: Codeunit "NXB Helper";
+    begin
+        H.Check(50484, H.Root('<p:Item><p:Code>A1</p:Code><Name xmlns=''urn:xp''>a</Name><p:Qty>1</p:Qty></p:Item>'), H.PrefixEmpty(), 0);
+    end;
+
+    [Test]
+    procedure UseLax_AfterRow_Item_DefaultNs()
+    var
+        H: Codeunit "NXB Helper";
+    begin
+        H.Check(50484, H.Root(H.Row('R1') + '<Item xmlns=''urn:xp''><Code>Q2</Code><Name>b</Name><Qty>2</Qty></Item>'), H.PrefixEmpty(), 0);
+    end;
+
+    [Test]
+    procedure MinZeroTable_Item_DefaultNs()
+    var
+        H: Codeunit "NXB Helper";
+    begin
+        H.Check(50485, H.Root('<Item xmlns=''urn:xp''><Code>A1</Code><Name>a</Name><Qty>1</Qty></Item>'), H.PrefixEmpty(), 0);
+    end;
+
+    [Test]
+    procedure MinZeroTable_Field_Second_DefaultNs()
+    var
+        H: Codeunit "NXB Helper";
+    begin
+        H.Check(50485, H.Root('<p:Item><p:Code>A1</p:Code><Name xmlns=''urn:xp''>a</Name><p:Qty>1</p:Qty></p:Item>'), H.PrefixEmpty(), 0);
+    end;
+
+    [Test]
+    procedure MinZeroTable_AfterRow_Item_DefaultNs()
+    var
+        H: Codeunit "NXB Helper";
+    begin
+        H.Check(50485, H.Root(H.Row('R1') + '<Item xmlns=''urn:xp''><Code>Q2</Code><Name>b</Name><Qty>2</Qty></Item>'), H.PrefixEmpty(), 0);
+    end;
+
+    [Test]
+    procedure MinZeroField_Item_DefaultNs()
+    var
+        H: Codeunit "NXB Helper";
+    begin
+        H.Check(50486, H.Root('<Item xmlns=''urn:xp''><Code>A1</Code><Name>a</Name><Qty>1</Qty></Item>'), H.PrefixEmpty(), 0);
+    end;
+
+    [Test]
+    procedure MinZeroField_Field_Second_DefaultNs()
+    var
+        H: Codeunit "NXB Helper";
+    begin
+        H.Check(50486, H.Root('<p:Item><p:Code>A1</p:Code><Name xmlns=''urn:xp''>a</Name><p:Qty>1</p:Qty></p:Item>'), H.PrefixEmpty(), 0);
+    end;
+
+    [Test]
+    procedure MinZeroField_AfterRow_Item_DefaultNs()
+    var
+        H: Codeunit "NXB Helper";
+    begin
+        H.Check(50486, H.Root(H.Row('R1') + '<Item xmlns=''urn:xp''><Code>Q2</Code><Name>b</Name><Qty>2</Qty></Item>'), H.PrefixEmpty(), 0);
+    end;
+
+    [Test]
+    procedure XmlName_Item_DefaultNs()
+    var
+        H: Codeunit "NXB Helper";
+    begin
+        H.Check(50487, H.Root('<Item xmlns=''urn:xp''><Code>A1</Code><Name>a</Name><Qty>1</Qty></Item>'), H.PrefixEmpty(), 0);
+    end;
+
+    [Test]
+    procedure XmlName_Field_Second_DefaultNs()
+    var
+        H: Codeunit "NXB Helper";
+    begin
+        H.Check(50487, H.Root('<p:Item><p:Code>A1</p:Code><Name xmlns=''urn:xp''>a</Name><p:Qty>1</p:Qty></p:Item>'), H.PrefixEmpty(), 0);
+    end;
+
+    [Test]
+    procedure XmlName_AfterRow_Item_DefaultNs()
+    var
+        H: Codeunit "NXB Helper";
+    begin
+        H.Check(50487, H.Root(H.Row('R1') + '<Item xmlns=''urn:xp''><Code>Q2</Code><Name>b</Name><Qty>2</Qty></Item>'), H.PrefixEmpty(), 0);
+    end;
+
+    [Test]
+    procedure GoodRow_ThenItem_DefaultNs_PrefixedFields()
+    var
+        H: Codeunit "NXB Helper";
+    begin
+        H.Check(50482, H.Root(H.Row('R1') + '<Item xmlns=''urn:xp''><p:Code>Q2</p:Code><p:Name>b</p:Name><p:Qty>2</p:Qty></Item>'), H.PrefixEmpty(), 0);
+    end;
+
+    [Test]
+    procedure TwoGoodRows_ThenItem_DefaultNs_PlainFields()
+    var
+        H: Codeunit "NXB Helper";
+    begin
+        H.Check(50482, H.Root(H.Row('R1') + H.Row('R2') + '<Item xmlns=''urn:xp''><Code>Q3</Code><Name>c</Name><Qty>3</Qty></Item>'), H.PrefixEmpty(), 0);
+    end;
+
+    [Test]
+    procedure TwoGoodRows_ThenItem_DefaultNs_PrefixedFields()
+    var
+        H: Codeunit "NXB Helper";
+    begin
+        H.Check(50482, H.Root(H.Row('R1') + H.Row('R2') + '<Item xmlns=''urn:xp''><p:Code>Q3</p:Code><p:Name>c</p:Name><p:Qty>3</p:Qty></Item>'), H.PrefixEmpty(), 0);
+    end;
+
+    [Test]
+    procedure TwoGoodRows_ThenItem_DefaultNsOther()
+    var
+        H: Codeunit "NXB Helper";
+    begin
+        H.Check(50482, H.Root(H.Row('R1') + H.Row('R2') + '<Item xmlns=''urn:z''/>'), H.PrefixEmpty(), 0);
+    end;
+
+    // a root in no namespace the port finds, with a nested element that inherits a default namespace
+    [Test]
+    procedure OtherRoot_DefaultNs_NestedInherits()
+    var
+        H: Codeunit "NXB Helper";
+    begin
+        H.Check(50482, '<Other xmlns=''urn:xp''><Item><Code>A1</Code></Item></Other>', 'Imported XML cannot validate with the schema: The ''urn:xp:Other'' element is not declared.|XmlPortInvalidXml', 0);
     end;
 }

@@ -422,14 +422,12 @@ fn lax_tree(xp: &ir::XmlPort, top: usize, text: &str) -> Option<Elem> {
     if !leaves.iter().all(|n| n.kind == ir::XmlNodeKind::Field) {
         return None;
     }
-    let fields: Vec<&str> = leaves.iter().map(|n| n.xml_name.as_str()).collect();
-    let leaf = |e: &Elem| e.attrs.is_empty() && e.elements().next().is_none();
     let row = |e: &Elem| {
         e.attrs.is_empty()
             && e.name == table.xml_name
             && e.children.iter().all(|c| matches!(c, Node::Elem(_)))
-            && e.elements().map(|f| f.name.as_str()).eq(fields.iter().copied())
-            && e.elements().all(leaf)
+            && e.elements().all(|f| f.attrs.is_empty())
+            && holds_the_fields(xp, e, false)
     };
     let measured = tree.name == xp.nodes[top].xml_name
         && tree.attrs.is_empty()
@@ -465,10 +463,13 @@ struct At {
     row_complete: bool,
 }
 
-/// Whether the elements of `row` are the port's field elements, each once, in the port's order, with nothing below them:
-/// a prefix or none (the default namespace) is ignored.
-fn holds_the_fields(xp: &ir::XmlPort, row: &Elem) -> bool {
-    let local = |n: &str| n.split_once(':').map_or(n.to_string(), |(_, l)| l.to_string());
+/// Whether the elements of `row` are the port's field elements, each once, in the port's order, with nothing below them.
+/// With `local` a prefix is ignored (a row written with prefixed or default-namespace children).
+fn holds_the_fields(xp: &ir::XmlPort, row: &Elem, local: bool) -> bool {
+    let name = |n: &str| match local {
+        true => n.split_once(':').map_or(n, |(_, l)| l).to_string(),
+        false => n.to_string(),
+    };
     let fields = xp
         .nodes
         .iter()
@@ -476,21 +477,26 @@ fn holds_the_fields(xp: &ir::XmlPort, row: &Elem) -> bool {
     row.elements().all(|c| c.elements().next().is_none())
         && row
             .elements()
-            .map(|c| local(&c.name))
+            .map(|c| name(&c.name))
             .eq(fields.map(|f| f.xml_name.clone()))
 }
 
-/// Whether element `e` (at `at`) of a `Prefixed` port with three field elements, written without a prefix and with a
-/// default namespace, is a shape BC answers (`Sequence::accept` raises it):
-/// - the table element in the table element's uri, holding the three field elements, plain or all with a prefix
-///   (XpPrefixedImportWhole.al:1203 `default namespace on the item`, `default namespace on the item, p fields`; :1383
+/// Whether element `e` (at `at`) of a `Prefixed` port, written without a prefix and with a default namespace, is a shape
+/// BC answers (`Sequence::accept` raises it). The port is the probe's: no UseLax, no MinOccurs Zero and no XmlName on any
+/// node, and three field elements below the table element (XpPrefixedImportWhole.al:1203 and :1383 measure xmlport 74157
+/// only). The shapes:
+/// - the first table element, in the table element's uri, holding the three field elements, plain or all with a prefix
+///   (:1203 `default namespace on the item`, `default namespace on the item, p fields`);
+/// - the table element after exactly one row, in the table element's uri, holding the three field elements plain (:1383
 ///   `good row then item with default namespace urn:xp and plain children`);
-/// - the table element in a namespace the port does not have, empty and after a row (:1383 `good row then item with
-///   default namespace urn:z`);
+/// - the table element after exactly one row, in a namespace the port does not have, empty (:1383 `good row then item
+///   with default namespace urn:z`);
 /// - the second field element of the first row, which holds the three field elements, in the table element's uri (:1203
 ///   `default namespace on a field`).
 ///
-/// Any other default namespace below the root keeps main's answer.
+/// Any other default namespace below the root keeps main's answer. The shapes still to measure (assumption
+/// `xmlport-prefixed-import`): other port properties, other field counts and positions, the table element after two or
+/// more rows, prefixed field elements after a row.
 fn default_ns_measured(xp: &ir::XmlPort, e: &Elem, at: At) -> bool {
     let At {
         depth,
@@ -513,16 +519,23 @@ fn default_ns_measured(xp: &ir::XmlPort, e: &Elem, at: At) -> bool {
         .iter()
         .filter(|n| n.parent == Some(1) && n.kind == ir::XmlNodeKind::Field);
     let (second, three) = (fields.clone().nth(1), fields.count() == 3);
+    let probe_port = !xp.use_lax && xp.nodes.iter().all(|n| !n.min_zero && n.xml_name == n.name);
     let ns = e.attr("xmlns").unwrap_or_default();
     // The measured elements carry the declaration only.
-    if !three || ns.is_empty() || e.attrs.len() != 1 {
+    if !probe_port || !three || ns.is_empty() || e.attrs.len() != 1 {
         return false;
     }
+    let plain_children = e.elements().all(|c| !c.name.contains(':'));
+    let prefixed_children = e.elements().all(|c| c.name.contains(':'));
     match depth {
         1 if e.name == table.xml_name => {
             let foreign = !xp.namespaces.iter().any(|(_, u)| u == ns);
-            let uniform = e.elements().all(|c| !c.name.contains(':')) || e.elements().all(|c| c.name.contains(':'));
-            (ns == uri && holds_the_fields(xp, e) && uniform) || (foreign && index >= 1 && e.children.is_empty())
+            let own = ns == uri && holds_the_fields(xp, e, true);
+            match index {
+                0 => own && (plain_children || prefixed_children),
+                1 => (own && plain_children) || (foreign && e.children.is_empty()),
+                _ => false,
+            }
         }
         2 => {
             parent_index == 0 && row_complete && index == 1 && ns == uri && second.is_some_and(|f| f.xml_name == e.name)
@@ -613,7 +626,7 @@ fn walk_tree(xp: &ir::XmlPort, root: &Elem) -> Option<Elem> {
                         depth: depth + 1,
                         index: elements - 1,
                         parent_index: index,
-                        row_complete: depth == 1 && holds_the_fields(xp, e),
+                        row_complete: depth == 1 && holds_the_fields(xp, e, true),
                     };
                     Node::Elem(resolve(xp, c, &scope, child)?)
                 }

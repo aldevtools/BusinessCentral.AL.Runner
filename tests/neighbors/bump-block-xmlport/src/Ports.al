@@ -91,3 +91,102 @@ codeunit 50489 "NXB Insert Counter"
         Inserts += 1;
     end;
 }
+
+// the measured layout with UseLax (XpPrefixedImportWhole.al xmlport 74158 has the root found by another prefix only)
+xmlport 50484 "NXB Lax"
+{
+    Format = Xml;
+    Direction = Both;
+    Namespaces = p = 'urn:xp';
+    UseRequestPage = false;
+    UseLax = true;
+
+    schema
+    {
+        textelement(Items)
+        {
+            NamespacePrefix = 'p';
+            tableelement(Item; "NXB Item")
+            {
+                NamespacePrefix = 'p';
+                fieldelement(Code; Item.Code) { NamespacePrefix = 'p'; }
+                fieldelement(Name; Item.Name) { NamespacePrefix = 'p'; }
+                fieldelement(Qty; Item.Qty) { NamespacePrefix = 'p'; }
+            }
+        }
+    }
+}
+
+// the measured layout with MinOccurs = Zero on the table element
+xmlport 50485 "NXB Min Zero Table"
+{
+    Format = Xml;
+    Direction = Both;
+    Namespaces = p = 'urn:xp';
+    UseRequestPage = false;
+
+    schema
+    {
+        textelement(Items)
+        {
+            NamespacePrefix = 'p';
+            tableelement(Item; "NXB Item")
+            {
+                NamespacePrefix = 'p';
+                MinOccurs = Zero;
+                fieldelement(Code; Item.Code) { NamespacePrefix = 'p'; }
+                fieldelement(Name; Item.Name) { NamespacePrefix = 'p'; }
+                fieldelement(Qty; Item.Qty) { NamespacePrefix = 'p'; }
+            }
+        }
+    }
+}
+
+// the measured layout with MinOccurs = Zero on the second field element
+xmlport 50486 "NXB Min Zero Field"
+{
+    Format = Xml;
+    Direction = Both;
+    Namespaces = p = 'urn:xp';
+    UseRequestPage = false;
+
+    schema
+    {
+        textelement(Items)
+        {
+            NamespacePrefix = 'p';
+            tableelement(Item; "NXB Item")
+            {
+                NamespacePrefix = 'p';
+                fieldelement(Code; Item.Code) { NamespacePrefix = 'p'; }
+                fieldelement(Name; Item.Name) { NamespacePrefix = 'p'; MinOccurs = Zero; }
+                fieldelement(Qty; Item.Qty) { NamespacePrefix = 'p'; }
+            }
+        }
+    }
+}
+
+// the measured layout with XmlName on the table element
+xmlport 50487 "NXB Xml Name"
+{
+    Format = Xml;
+    Direction = Both;
+    Namespaces = p = 'urn:xp';
+    UseRequestPage = false;
+
+    schema
+    {
+        textelement(Items)
+        {
+            NamespacePrefix = 'p';
+            tableelement(Item; "NXB Item")
+            {
+                NamespacePrefix = 'p';
+                XmlName = 'Row';
+                fieldelement(Code; Item.Code) { NamespacePrefix = 'p'; }
+                fieldelement(Name; Item.Name) { NamespacePrefix = 'p'; }
+                fieldelement(Qty; Item.Qty) { NamespacePrefix = 'p'; }
+            }
+        }
+    }
+}

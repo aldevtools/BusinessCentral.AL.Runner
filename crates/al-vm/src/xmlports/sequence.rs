@@ -196,28 +196,32 @@ impl Sequence {
     /// `prefixed_import::default_ns_measured` lets through): the schema accepts it, the port does not find its node. A
     /// table element first in the document: `The Element <Item> is expected by Min Occurs value: Once. Element received:
     /// <Item>.` (XpPrefixedImportWhole.al:1203 `default namespace on the item`); a field element after the first:
-    /// the same (`default namespace on a field`); a table element after a row: `The Element <Item> is unexpected.`
+    /// the same (`default namespace on a field`); a table element after one row: `The Element <Item> is unexpected.`
     /// (:1383 `good row then item with default namespace urn:xp and plain children`). `None` for any other namespace.
     fn default_ns_in_port_uri(&self, schema: &Schema, ce: &Elem, ns: &str) -> Option<Signal> {
         if !self.naming.is_port_uri(ns) {
             return None;
         }
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportPrefixedImport);
         let name = &ce.name;
         let table = self
             .decl
             .get(self.pos)
             .is_some_and(|&d| schema.node(d).kind == ir::XmlNodeKind::Table);
-        Some(match table && self.seen >= 1 {
-            true => xerr(
+        let error = match (table, self.seen) {
+            (true, 1) => Some(xerr(
                 format!("The Element <{name}> is unexpected."),
                 "XmlPortUnexpectedElement",
-            ),
-            false => xerr(
+            )),
+            (false, _) | (true, 0) => Some(xerr(
                 format!("The Element <{name}> is expected by Min Occurs value: Once. Element received: <{name}>."),
                 "XmlPortMetadata",
-            ),
-        })
+            )),
+            _ => None,
+        };
+        if error.is_some() {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportPrefixedImport);
+        }
+        error
     }
 
     /// The schema node of the sequence named `name`, `None` when none may come here.
