@@ -1,5 +1,5 @@
 //! The source of the row a record variable holds (`RecordState::row_source`, [`RowSource`]) for the hand-on of assumption
-//! `by-value-validate-hand-on` (corpus PR 2060 at 101426e01: `A_Validate_TabRead_*` :923-1697, `A_Validate_HopRead_*`
+//! `by-value-validate-hand-on` (corpus PR 2060 at c8127ce14: `A_Validate_TabRead_*` :923-1697, `A_Validate_HopRead_*`
 //! :4394-5168 and the cells :1630-3868). [`after_method`] sets it after every record method AL code calls (from
 //! `insert_buffer.rs` `record_op_of_al`; the platform's own loads of a page's rows are not counted), the whole-record writers
 //! set it (`nested_validate.rs` `replace_record_fields`, the assignment in `interp.rs`) and `Record.Copy` carries it

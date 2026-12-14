@@ -1,5 +1,5 @@
 //! The callers, page types, page moves and row operations that have no cell of assumption `by-value-validate-hand-on` (corpus
-//! PR 2060 at 101426e01, ByValueHandOnTableProcedure.al and ByValueHandOnView.al, open) keep main's refusal, review round 5.
+//! PR 2060 at c8127ce14, ByValueHandOnTableProcedure.al and ByValueHandOnView.al, open) keep main's refusal, review round 5.
 //! Every refused test holds a filter the by-value copy would lose.
 
 use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};

@@ -1,5 +1,5 @@
 //! What the test did to a page since it opened, for the cells of `hand_on_cells.rs` (assumption `by-value-validate-hand-on`,
-//! corpus PR 2060 at 101426e01): GoToKey, Next, Last or the key of a new card typed is the page's one move
+//! corpus PR 2060 at c8127ce14): GoToKey, Next, Last or the key of a new card typed is the page's one move
 //! (`PageState::hand_on_move`); a second move and every other call that changes the page (First, Previous, GoToRecord, New, a
 //! filter, a write of another field, a lookup) set `HandOnMove::Off`. Reading a field, Invoke, Close, Trap and the opens are
 //! the calls every cell makes and change nothing. A GoToKey, Next or Last counts only after it returned true and the page's

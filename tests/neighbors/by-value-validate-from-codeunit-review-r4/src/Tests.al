@@ -1,5 +1,5 @@
 // Review round 5 of PR 10505 (a self-review of 2c0db415ac): callers, page types, page moves and row operations that no cell of corpus
-// PR 2060 at 101426e01 has. Head answers as main does: no row differs, no entry.
+// PR 2060 at c8127ce14 has. Head answers as main does: no row differs, no entry.
 table 51760 "HC Row"
 {
     fields

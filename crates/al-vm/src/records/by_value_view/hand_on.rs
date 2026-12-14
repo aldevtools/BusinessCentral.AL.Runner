@@ -120,9 +120,11 @@ impl Session {
         // The hand-on of a Validate statement: the row of Rec and of the record handed on came from a source the cells have, and
         // the page whose Rec it is, if any, opened on a route the cells have (`Session::validate_rec_measured`).
         let validated = || {
-            (self.validate_rec_measured(&rec) && source.borrow().row_source.is_measured())
-                .then(|| view(RowOrigin::ValidateStatement))
-                .flatten()
+            (self.validate_statement_measured()
+                && self.validate_rec_measured(&rec)
+                && source.borrow().row_source.is_measured())
+            .then(|| view(RowOrigin::ValidateStatement))
+            .flatten()
         };
         let depth = self.call_stack.len() - 1;
         let handle = Rc::as_ptr(&rec) as usize;
@@ -162,7 +164,7 @@ impl Session {
     /// Whether the Rec `rec` of the instance a `Record.Validate` statement runs on is one the cells of assumption
     /// `by-value-validate-hand-on` measure, each fact by equality: the row it holds came from a source the cells have
     /// ([`RowSource::is_measured`], `records/row_source.rs`: `A_Validate_TabRead_*` and `A_Validate_HopRead_*` of corpus PR 2060
-    /// at 101426e01 and the cells :1630-3868), and every page whose Rec it is is one of the cells of `pages/hand_on_cells.rs`
+    /// at c8127ce14 and the cells :1630-3868), and every page whose Rec it is is one of the cells of `pages/hand_on_cells.rs`
     /// (`Session::page_has_hand_on_cell`); the Rec of no page is the codeunit cells' (:1630-3780).
     fn validate_rec_measured(&self, rec: &Rec) -> bool {
         let (temporary, row) = {
@@ -172,6 +174,13 @@ impl Session {
         self.pages.page_events_running == 0
             && row.is_measured()
             && self.every_page_holding_rec(rec, |s| self.page_has_hand_on_cell(s, temporary))
+    }
+
+    /// Whether the target's BC major has the cells of the Validate statement: BC 29 only, the legs of corpus PR 2060 on BC 27 and
+    /// 28 have not run (`al_version::by_value_validate_statement_served`); the other majors keep main's answer.
+    fn validate_statement_measured(&self) -> bool {
+        let major = self.engine.target.as_ref().map_or(29, |t| t.bc.major);
+        al_version::by_value_validate_statement_served(major).value
     }
 
     /// Whether corpus PRs 1604 and 1729 measure the view facts of `s` for a hand-on of `shape` [`Session::measured_callee`]

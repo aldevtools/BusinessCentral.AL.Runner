@@ -303,7 +303,7 @@ impl Session {
     }
 
     /// Whether the moment the `Record.Validate` statement whose trigger runs in frame `depth` runs in is one the cells of
-    /// assumption `by-value-validate-hand-on` have (corpus PR 2060 at 101426e01): every frame from the test method up is the
+    /// assumption `by-value-validate-hand-on` have (corpus PR 2060 at c8127ce14): every frame from the test method up is the
     /// frame of a codeunit (a procedure, a subscriber, a TryFunction, a ModalPageHandler, OnRun: :699-1832, :2225-2266,
     /// ByValueHandOnEdgeCells.al :1379-1402), a table (a procedure, OnInsert, OnModify, OnDelete, OnRename, a field's
     /// OnValidate: :2489-2564, :1425-1494), or the OnAction of a page action (:2421-2466) and the procedures of that page it calls. The frames of the test runner below the test method
