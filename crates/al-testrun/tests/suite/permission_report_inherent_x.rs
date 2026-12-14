@@ -386,6 +386,12 @@ codeunit 51620 "RX Cell"
                 Report.Run(Report::"RX Ext Curr X");
             86:
                 Report.Run(Report::"RX Other Body X");
+            95:
+                Report.Run(Report::"RX X Ent X");
+            96:
+                Report.Execute(Report::"RX X Ent X", '');
+            97:
+                Report.Execute(Report::"RX Entitlements", '');
             54:
                 Result := Report.RdlcLayout(Report::"RX Request Page X", Ins);
             87:
@@ -564,6 +570,25 @@ codeunit 51872 "RX L88" { Subtype = Test; TestPermissions = Disabled; [Test] pro
 codeunit 51873 "RX L89" { Subtype = Test; TestPermissions = Disabled; [Test] procedure GetSubstituteReportId_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 89); end; }
 codeunit 51874 "RX L90" { Subtype = Test; TestPermissions = Disabled; [Test] procedure LanguageVariable_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 90); end; }
 codeunit 51875 "RX L91" { Subtype = Test; TestPermissions = Disabled; [Test] procedure FormatRegionVariable_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 91); end; }
+codeunit 51880 "RX X54" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RdlcLayoutStatic_Unrestricted() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(54); end; }
+codeunit 51881 "RX X87" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RdlcLayoutVariable_Unrestricted() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(87); end; }
+codeunit 51882 "RX X88" { Subtype = Test; TestPermissions = Disabled; [Test] procedure DefaultLayoutStatic_Unrestricted() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(88); end; }
+codeunit 51883 "RX X89" { Subtype = Test; TestPermissions = Disabled; [Test] procedure GetSubstituteReportId_Unrestricted() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(89); end; }
+codeunit 51884 "RX X90" { Subtype = Test; TestPermissions = Disabled; [Test] procedure LanguageVariable_Unrestricted() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(90); end; }
+codeunit 51885 "RX X91" { Subtype = Test; TestPermissions = Disabled; [Test] procedure FormatRegionVariable_Unrestricted() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(91); end; }
+codeunit 51886 "RX Y1" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(1); end; }
+codeunit 51887 "RX Y2" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunModal_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(2); end; }
+codeunit 51888 "RX Y3" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SaveAsXml_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(3); end; }
+codeunit 51889 "RX Y5" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_E_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(5); end; }
+codeunit 51890 "RX Y6" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_X_WindowArg_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(6); end; }
+codeunit 51891 "RX Y7" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Execute_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(7); end; }
+codeunit 51892 "RX Y9" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_ProcessingOnly_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(9); end; }
+codeunit 51893 "RX Y11" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SaveAs_ResultDropped_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(11); end; }
+codeunit 51894 "RX Y14" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_LowerX_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(14); end; }
+codeunit 51895 "RX Y13" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SaveAsVariable_Bare_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(13); end; }
+codeunit 51905 "RX Z95" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_B_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(95); end; }
+codeunit 51906 "RX Z96" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Execute_B_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(96); end; }
+codeunit 51907 "RX Z97" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Execute_E_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(97); end; }
 codeunit 51798 "RX T98a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ObjectId_XVariable_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 53); end; }
 codeunit 51799 "RX T99a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RdlcLayout_X_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 54); end; }
 codeunit 51797 "RX T97a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunRequestPage_Ent_Denied() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 52); end; }
@@ -702,13 +727,11 @@ fn a_use_that_is_no_start_of_a_declaring_report_is_refused_as_on_main() {
     }
 }
 
-/// Every use of a declaring report that is no start, and a start of one that reads its own schema, is refused with main's text in a
-/// restricted and in an unrestricted session, for a variable, a static call, the quit path, a procedure called on a variable and
-/// `CurrReport` in a trigger of a served start. No pin measures any of them.
+/// Restricted session: every use of a declaring report that is no start is refused with main's text (no pin or probe measured one
+/// under a set); a start of one whose code reads its own schema is refused at the start.
 #[test]
-fn a_declaring_report_is_refused_for_every_use_that_is_no_start_in_any_session() {
+fn a_declaring_report_is_refused_for_every_use_that_is_no_start_in_a_restricted_session() {
     let page = "RX Request Page X";
-    let text_page = format!("Report \"{page}\": report property inherentpermissions is not supported yet");
     for (w, report) in [
         ("SetTableView", page),
         ("UseRequestPageGetter", page),
@@ -724,38 +747,28 @@ fn a_declaring_report_is_refused_for_every_use_that_is_no_start_in_any_session()
         ("ProcObjectId", "RX Proc X"),
         ("ProcSetTableView", "RX Proc X"),
         ("ProcUseRequestPage", "RX Proc X"),
+        ("RdlcLayoutStatic", page),
+        ("RdlcLayoutVariable", page),
+        ("DefaultLayoutStatic", page),
+        ("GetSubstituteReportId", page),
+        ("LanguageVariable", page),
+        ("FormatRegionVariable", page),
     ] {
         let text = format!("Report \"{report}\": report property inherentpermissions is not supported yet");
-        for session in ["Restricted", "Unrestricted"] {
-            let test = format!("{w}_{session}");
-            match &result(&test).outcome {
-                // A restricted first use of a report with OnInitReport is refused at the admission, before OnInitReport, as every
-                // start of such a report is (`report_admission`): the use is not known there, so the reason names the start.
-                Outcome::NotRun(why) if test == "RunRequestPageQuit_Restricted" => assert!(
-                    why.starts_with("a start of report id 51631 RX Quit X that declares InherentPermissions"),
-                    "{test}: {why}"
-                ),
-                Outcome::NotRun(why) => assert_eq!(why, &text, "{test}"),
-                o => panic!("{test}: {o:?}"),
-            }
-        }
-    }
-    // The getters that read no schema: refused in a restricted session as main refuses them (an unrestricted session waits for cells).
-    for w in [
-        "RdlcLayoutStatic",
-        "RdlcLayoutVariable",
-        "DefaultLayoutStatic",
-        "GetSubstituteReportId",
-        "LanguageVariable",
-        "FormatRegionVariable",
-    ] {
         let test = format!("{w}_Restricted");
         match &result(&test).outcome {
-            Outcome::NotRun(why) => assert_eq!(why, &text_page, "{test}"),
+            // A restricted first use of a report with OnInitReport is refused at the admission, before OnInitReport, as every
+            // start of such a report is (`report_admission`): the use is not known there, so the reason names the start.
+            Outcome::NotRun(why) if test == "RunRequestPageQuit_Restricted" => assert!(
+                why.starts_with("a start of report id 51631 RX Quit X that declares InherentPermissions"),
+                "{test}: {why}"
+            ),
+            Outcome::NotRun(why) => assert_eq!(why, &text, "{test}"),
             o => panic!("{test}: {o:?}"),
         }
     }
-    // A start whose report reads CurrReport.ObjectId in its OnPreReport is refused at the start, not in the middle of its run.
+    // A start whose report reads CurrReport.ObjectId in its OnPreReport (or in a reportextension's) is refused at the start, in either
+    // session, not in the middle of its run.
     let text = "Report \"RX Curr X\": report property inherentpermissions is not supported yet";
     let ext = "Report \"RX Ext Curr X\": report property inherentpermissions is not supported yet";
     for test in [
@@ -771,6 +784,79 @@ fn a_declaring_report_is_refused_for_every_use_that_is_no_start_in_any_session()
         }
         assert_eq!(result(test).assumptions.len(), 0, "{test}: nothing is assumed");
     }
+}
+
+/// Unrestricted session: the calls corpus PR 2136 measured on a declaring report and on its twin (every cell equal) go on under the
+/// assumption; every other call keeps main's refusal.
+#[test]
+fn an_unrestricted_session_serves_the_twin_cells_and_refuses_the_rest() {
+    let page = "RX Request Page X";
+    let refused = |test: &str, report: &str| {
+        let text = format!("Report \"{report}\": report property inherentpermissions is not supported yet");
+        match &result(test).outcome {
+            Outcome::NotRun(why) => assert_eq!(why, &text, "{test}"),
+            o => panic!("{test}: {o:?}"),
+        }
+        assert!(result(test).assumptions.is_empty(), "{test}: nothing is assumed");
+    };
+    // Served: Pass under the assumption.
+    for test in [
+        "SetTableView_Unrestricted",
+        "UseRequestPageGetter_Unrestricted",
+        "UseRequestPageSetter_Unrestricted",
+        "ObjectId_Unrestricted",
+        "WordXmlPartVariable_Unrestricted",
+        "WordXmlPartStatic_Unrestricted",
+        "Run_X_Unr",
+        "RunModal_X_Unr",
+        "SaveAsXml_X_Unr",
+        "Run_E_Unr",
+        "Execute_X_Unr",
+        "Run_B_Unr",
+    ] {
+        served(test);
+    }
+    // Served, and then the test has no handler for the request page it opens (as the twin's call would not have either).
+    for test in [
+        "RunRequestPageStatic_Unrestricted",
+        "RunRequestPageVariable_Unrestricted",
+    ] {
+        match &result(test).outcome {
+            Outcome::Fail(why) => assert!(why.starts_with("Unhandled UI: RequestPage"), "{test}: {why}"),
+            o => panic!("{test}: {o:?}"),
+        }
+        assert!(
+            result(test)
+                .assumptions
+                .contains(&Assumption::ReportInherentPermissionsExecute),
+            "{test}"
+        );
+    }
+    // Refused: a call no cell measured (a Print, a procedure of the report called on a variable, a Run with a window argument, a
+    // processing-only report, a dropped SaveAs result, a property text no cell has).
+    for test in ["PrintVariable_Unrestricted", "PrintStatic_Unrestricted"] {
+        refused(test, page);
+    }
+    for test in [
+        "ProcObjectId_Unrestricted",
+        "ProcSetTableView_Unrestricted",
+        "ProcUseRequestPage_Unrestricted",
+    ] {
+        refused(test, "RX Proc X");
+    }
+    refused("Run_X_WindowArg_Unr", "RX X");
+    // Execute was measured for InherentPermissions = X alone: the other letters are refused.
+    refused("Execute_B_Unr", "RX X Ent X");
+    match &result("Execute_E_Unr").outcome {
+        Outcome::NotRun(why) => assert_eq!(
+            why,
+            "Report \"RX Entitlements\": report property inherententitlements is not supported yet"
+        ),
+        o => panic!("Execute_E_Unr: {o:?}"),
+    }
+    refused("Run_ProcessingOnly_Unr", "RX Processing Only X");
+    refused("SaveAs_ResultDropped_Unr", "RX X");
+    refused("Run_LowerX_Unr", "RX Lower X");
 }
 
 /// The report body is part of the measured cell: an OnPreReport that is not the probe's log insert is not served.

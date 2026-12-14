@@ -12,6 +12,7 @@
 //! - the columns, data items and labels of the reportextensions that change the report join the report's (WordXmlPart_OneExtension_*,
 //!   WordXmlPart_TwoExtensions_*).
 
+use super::permission_gates::Twin;
 use super::*;
 use al_builtins::library_kind::LibraryKind;
 use al_builtins::value::RtType;
@@ -217,12 +218,16 @@ impl Session {
             if let Some(refused) = self.word_xml_part_missing(args.first())? {
                 return Err(refused);
             }
-            (1, self.report_by_number_not_started(id, args.first())?.1)
+            (
+                1,
+                self.report_by_number_not_started(id, args.first(), Some(Twin::WordXmlPart))?
+                    .1,
+            )
         } else {
             let inst = self
                 .report_instance(receiver, super::quit_in_init::InitQuit::Refuses)?
                 .0;
-            (0, self.report_schema_not_started(&inst)?)
+            (0, self.report_schema_not_started(&inst, Some(Twin::WordXmlPart))?)
         };
         let extended = match args.get(flag_at) {
             None => false,

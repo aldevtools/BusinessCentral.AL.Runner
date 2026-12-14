@@ -145,7 +145,7 @@ impl Session {
                 // next run reads only the filtered rows (corpus:"LT Y36 BRM Tests"/Y36_BareSetTableView_ThenRun).
                 let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
                 let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
-                let schema = self.report_schema_not_started(&inst)?;
+                let schema = self.report_getter_schema(&inst, &report_of_running(), id)?;
                 self.report_set_view(&inst, &schema, args.first())?;
                 Ok(Value::Null)
             }
@@ -418,7 +418,7 @@ impl Session {
                 // (corpus:"PW Refused Builtins Probe"/ReportObjectId_CurrReportInCaptionedReport).
                 let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
                 let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
-                let schema = self.report_schema_not_started(&inst)?;
+                let schema = self.report_getter_schema(&inst, &report_of_running(), id)?;
                 let o = &schema.engine.program.objects[schema.object];
                 let names = match args.first() {
                     None => true,
@@ -471,7 +471,7 @@ impl Session {
                 let how = InitQuit::of_use_request_page(&receiver, args.first());
                 let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
                 let inst = self.report_instance(receiver, how)?.0;
-                let schema = self.report_schema_not_started(&inst)?;
+                let schema = self.report_getter_schema(&inst, &report_of_running(), id)?;
                 let slot = schema.report().request_flag_slot;
                 // The getter answers what the next Run does; the setter overrides the report's own
                 // property in both directions (reports/TestReportRuntimeContracts.al:416-440).
@@ -485,7 +485,7 @@ impl Session {
                 let (inst, quit) = self.report_instance(receiver, InitQuit::StopsTakingDeferred)?;
                 self.run_of_running_instance(id, &inst)?;
                 self.variable_run_again(id, &inst, &running)?;
-                let schema = self.report_schema(&inst)?;
+                let schema = self.report_variable_run_schema(&inst)?;
                 let window = self.clientless_request_page_guard(Self::report_shows_page(&inst, &schema)?, &schema)?;
                 self.request_ext_triggers_call(schema.object, window && !quit)?;
                 let result = if quit {
@@ -584,7 +584,7 @@ impl Session {
                     return Ok(Value::Null);
                 }
                 let bare = args.len() == 1 && number.is_none();
-                let run = |s: &mut Self| s.report_run(&inst, &schema, Entry::Run, window, None, bare);
+                let run = |s: &mut Self| s.report_run(&inst, &schema, Entry::Run, window, None, Call::of_run(bare));
                 self.run_started_as(id == ids::REPORT_RUNMODAL_3, args.get(2), bare, run)
                     .map(|()| Value::Null)
             }
@@ -648,15 +648,15 @@ impl Session {
                 if self.report_init(&inst)? {
                     return Ok(Value::Null);
                 }
-                self.report_run(&inst, &schema, Entry::Print, false, None, false)
+                self.report_run(&inst, &schema, Entry::Print, false, None, Call::Static)
                     .map(|()| Value::Null)
             }
             ids::REPORT_PRINT_1 | ids::REPORT_PRINT_2 => {
                 let schema = if id == ids::REPORT_PRINT_1 {
                     let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
-                    self.report_schema_not_started(&inst)?
+                    self.report_schema_not_started(&inst, None)?
                 } else {
-                    self.report_by_number_not_started(id, args.first())?.1
+                    self.report_by_number_not_started(id, args.first(), None)?.1
                 };
                 // Print never shows the request page, so only the TransactionType term applies
                 // (corpus:"Test TxModel Report Exec"/TxReportExec_Test11_PrintUpdateReportWithPendingWriteIsRefused, Test11).
@@ -1328,9 +1328,9 @@ impl Session {
         entry: Entry,
         window: bool,
         record_ref: Option<Value>,
-        static_by_id: bool,
+        how: Call,
     ) -> Result<(), Signal> {
-        self.report_run_gate(inst, schema, static_by_id)?;
+        self.report_run_gate(inst, schema, entry, how)?;
         self.report.print_only_if_detail = false;
         // `window` says whether the request page opens: the instance's UseRequestPage, which falls
         // back on the report's property (the file header of corpus:"Test TxModel Report Run", corpus:"Test TxModel Report Run"/BaseExists: a report with a
@@ -2390,8 +2390,8 @@ impl Session {
             }
             (inst, schema, false)
         };
-        let served = at != 0 && result_used && self.served_save(&format, &parameters, record_ref, &target);
-        self.report_save_gate(&inst, &schema, served)?;
+        let start = self.report_save_start(at != 0, result_used, &format, &parameters, record_ref, &target);
+        self.report_save_gate(&inst, &schema, start)?;
         let custom = if format == "Xml" {
             None
         } else {
@@ -3700,6 +3700,7 @@ mod header_tests;
 mod html_record;
 pub(crate) mod item_view;
 mod permission_gates;
+use permission_gates::Call;
 mod property_gates;
 mod quit_in_init;
 pub(crate) use excel_sheets::Admission as ExcelSheetsAdmission;

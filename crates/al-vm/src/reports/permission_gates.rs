@@ -114,6 +114,18 @@ fn scan_for_schema_reads(engine: &crate::Engine, object: usize) -> bool {
                 ids::REPORT_WORDXMLPART_2,
                 ids::REPORT_RUNREQUESTPAGE_1,
                 ids::REPORT_RUNREQUESTPAGE_2,
+                ids::REPORT_RDLCLAYOUT_1,
+                ids::REPORT_RDLCLAYOUT_2,
+                ids::REPORT_WORDLAYOUT_1,
+                ids::REPORT_WORDLAYOUT_2,
+                ids::REPORT_EXCELLAYOUT_1,
+                ids::REPORT_EXCELLAYOUT_2,
+                ids::REPORT_DEFAULTLAYOUT_1,
+                ids::REPORT_DEFAULTLAYOUT_2,
+                ids::REPORT_LAYOUTLISTEXPORTSTREAM_1,
+                ids::REPORT_GETSUBSTITUTEREPORTID_1,
+                ids::REPORT_LANGUAGE_1,
+                ids::REPORT_FORMATREGION_1,
             ].contains(id));
         });
     }
@@ -134,6 +146,67 @@ pub(crate) enum ReportInherent {
     Other,
 }
 
+/// The calls corpus PR 2136 measured in an UNRESTRICTED session on a declaring report and on its twin without the property
+/// (`corpus-pr2136:"LT RIT Twin Tests"`, tests/al-language/permissions/report-substitute/ReportInherentTwins.al; BC 29 only so far):
+/// in every cell the declaring report equals its twin. A call with `All` letters was measured for `InherentPermissions = X` (X),
+/// `InherentEntitlements = X` (E) and both (B); the others for X only.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Twin {
+    /// Run and RunModal, static (id alone, handlers) and variable (:2602-2775).
+    Run,
+    /// `Report.Execute(Id, '')` static (:2785).
+    Execute,
+    /// SaveAs to Xml or Pdf, static and variable (:2805-2915).
+    SaveXmlOrPdf,
+    /// SaveAs to Html, Word or Excel, static and variable (:2925-2975).
+    SaveOther,
+    /// `RunRequestPage` static, of a variable, of a variable with parameters (:2986-3008).
+    RunRequestPage,
+    /// `SetTableView` of a variable, alone and before a Run (:3018-3028).
+    SetTableView,
+    /// `ObjectId` of a variable (:3038).
+    ObjectId,
+    /// `UseRequestPage` read and set on a variable (:3048).
+    UseRequestPage,
+    /// `WordXmlPart`, static and variable (:3058-3068).
+    WordXmlPart,
+    /// `RdlcLayout`, `WordLayout`, `ExcelLayout`, static and variable (:3078-3128).
+    Layout,
+    /// `DefaultLayout`, static (:3138).
+    DefaultLayout,
+    /// `GetSubstituteReportId`, static (:3148).
+    GetSubstituteReportId,
+    /// `Language` and `FormatRegion` of a variable (:3158).
+    LanguageOrRegion,
+}
+
+impl Twin {
+    fn all_letters(self) -> bool {
+        matches!(self, Twin::Run | Twin::SaveXmlOrPdf)
+    }
+}
+
+/// How the start of a Run, RunModal, Execute or Print was called.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Call {
+    /// On a report variable.
+    Variable,
+    /// `Report.Execute(Id, ...)`, `Report.Run(Id, ...)` with more than the id, `Report.Print(Id, ...)`.
+    Static,
+    /// `Report.Run(Id)` or `Report.RunModal(Id)` with the id alone.
+    StaticId,
+}
+
+impl Call {
+    pub(super) fn of_run(id_alone: bool) -> Self {
+        if id_alone { Call::StaticId } else { Call::Static }
+    }
+
+    pub(super) fn of_execute(static_form: bool) -> Self {
+        if static_form { Call::Static } else { Call::Variable }
+    }
+}
+
 /// Which kind of start asks: a Run (Run, RunModal, Execute, Print) raises the denial, a SaveAs answers false from the denial of
 /// its OnPreReport call (an_save and ae_save of the probe).
 #[derive(Clone, Copy, PartialEq)]
@@ -149,22 +222,37 @@ pub(super) struct ReportStart {
     /// `Report.Run(Id)` or `Report.RunModal(Id)` with the id alone, or `Report.SaveAs(Id, '', Xml, OutStream)` with the
     /// result used.
     pub served: bool,
+    /// The measured call of an unrestricted session this start is, if it is one (`Twin`).
+    pub twin: Option<Twin>,
 }
 
 impl ReportStart {
-    pub(super) fn run(served: bool) -> Self {
+    pub(super) fn run(served: bool, twin: Option<Twin>) -> Self {
         Self {
             kind: StartKind::Run,
             served,
+            twin,
         }
     }
 
-    pub(super) fn save(served: bool) -> Self {
+    pub(super) fn save(served: bool, twin: Option<Twin>) -> Self {
         Self {
             kind: StartKind::Save,
             served,
+            twin,
         }
     }
+}
+
+/// Which of the properties a report declares, as the twin cells name them.
+#[derive(Clone, Copy, PartialEq)]
+enum Letter {
+    /// `InherentPermissions = X` alone.
+    X,
+    /// `InherentEntitlements = X` alone.
+    E,
+    /// Both, each `X`.
+    B,
 }
 
 impl Session {
@@ -203,14 +291,58 @@ impl Session {
         granted
     }
 
-    /// The start of a Run, RunModal, Execute or Print (`static_by_id`: `Report.Run(Id)` or `Report.RunModal(Id)`, the id alone).
-    pub(super) fn report_run_gate(&mut self, inst: &Inst, schema: &Schema, static_by_id: bool) -> Result<(), Signal> {
-        self.report_start_gate(inst, schema, ReportStart::run(static_by_id))
+    /// The start of a Run, RunModal, Execute or Print. Served in a restricted session: `Call::StaticId` (`Report.Run(Id)` or
+    /// `Report.RunModal(Id)`, the id alone). Measured in an unrestricted session: a Run or RunModal (`Twin::Run`) and a static Execute.
+    pub(super) fn report_run_gate(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        entry: Entry,
+        how: Call,
+    ) -> Result<(), Signal> {
+        let twin = match (entry, how) {
+            (Entry::Run, Call::StaticId) => Some(Twin::Run),
+            (Entry::Execute, Call::Static) => Some(Twin::Execute),
+            _ => None,
+        };
+        self.report_start_gate(inst, schema, ReportStart::run(how == Call::StaticId, twin))
     }
 
-    /// The start of a SaveAs (`served`: `Report.SaveAs(Id, '', Xml, OutStream)` with the result used).
-    pub(super) fn report_save_gate(&mut self, inst: &Inst, schema: &Schema, served: bool) -> Result<(), Signal> {
-        self.report_start_gate(inst, schema, ReportStart::save(served))
+    /// The start of a variable `Run` or `RunModal`: the schema of `inst`, after the start gate of a declaring report (a variable run
+    /// has no `report_run`). A report without either property is main's.
+    pub(super) fn report_variable_run_schema(&mut self, inst: &Inst) -> Result<Schema, Signal> {
+        let schema = self.report_schema(inst)?;
+        if self.report_inherent(schema.object) != ReportInherent::Absent {
+            self.report_start_gate(inst, &schema, ReportStart::run(false, Some(Twin::Run)))?;
+        }
+        Ok(schema)
+    }
+
+    /// The start of a SaveAs: `by_id` is `Report.SaveAs(Id, ...)`. Served in a restricted session: `Report.SaveAs(Id, '', Xml,
+    /// OutStream)` with the result used. Measured in an unrestricted session: the result used, no parameters, no RecordRef, to a stream,
+    /// in Xml, Pdf, Html, Word or Excel, static or on a variable.
+    pub(super) fn report_save_start(
+        &self,
+        by_id: bool,
+        result_used: bool,
+        format: &str,
+        parameters: &str,
+        record_ref: Option<&Value>,
+        target: &SaveTarget,
+    ) -> ReportStart {
+        let plain =
+            result_used && parameters.is_empty() && record_ref.is_none() && matches!(target, SaveTarget::Stream(_));
+        let twin = match format {
+            "Xml" | "Pdf" if plain => Some(Twin::SaveXmlOrPdf),
+            "Html" | "Word" | "Excel" if plain => Some(Twin::SaveOther),
+            _ => None,
+        };
+        ReportStart::save(by_id && plain && format == "Xml", twin)
+    }
+
+    /// The start gate, public to `reports.rs` for the SaveAs it describes (`report_save_start`).
+    pub(super) fn report_save_gate(&mut self, inst: &Inst, schema: &Schema, start: ReportStart) -> Result<(), Signal> {
+        self.report_start_gate(inst, schema, start)
     }
 
     /// The report a SubstituteReport subscriber set for the static call on `n` (`new`; -1 or `n` itself: none), refused as
@@ -263,13 +395,66 @@ impl Session {
     /// declares either property is refused with main's text, in any session and for any receiver, before anything of it is noted or
     /// assumed: no probe measured one. The start gate refuses a start whose report reads its own schema this way (`reads_schema_itself`),
     /// so a served start never reaches this refusal in the middle of its run.
-    fn not_started_refused(&self, inst: &Inst) -> Result<(), Signal> {
-        self.declaring_refused(inst.borrow().object as usize)
+    fn not_started_refused(&self, inst: &Inst, twin: Option<Twin>) -> Result<(), Signal> {
+        let object = inst.borrow().object as usize;
+        if self.report_restricted(inst) {
+            return self.declaring_refused(object);
+        }
+        self.twin_served(object, twin)
+    }
+
+    /// What an unrestricted session does with a declaring report: a call of the twin cells (`Twin`) goes on as on the twin, under the
+    /// assumption; every other call, and a report that is not of the twin cells' shape (a report with a layout), keeps main's refusal.
+    /// A report without either property is main's.
+    pub(super) fn twin_served(&self, object: usize, twin: Option<Twin>) -> Result<(), Signal> {
+        let Some(letter) = self.inherent_letter(object) else {
+            return self.declaring_refused(object);
+        };
+        let processing_only = self.engine.program.objects[object]
+            .report
+            .as_ref()
+            .is_none_or(|r| r.processing_only);
+        match twin {
+            Some(u) if !processing_only && (u.all_letters() || letter == Letter::X) => {
+                assume(Assumption::ReportInherentPermissionsExecute);
+                Ok(())
+            }
+            _ => self.declaring_refused(object),
+        }
+    }
+
+    /// Which property a report declares, when it is one of the twin cells' reports: `X` alone, `E` alone, or both with the text `X`.
+    fn inherent_letter(&self, object: usize) -> Option<Letter> {
+        let permissions = crate::platform::inherent_text(&self.engine, object, "InherentPermissions");
+        let entitlements = crate::platform::inherent_text(&self.engine, object, "InherentEntitlements");
+        match (permissions.as_deref(), entitlements.as_deref()) {
+            (Some("X"), None) => Some(Letter::X),
+            (None, Some("X")) => Some(Letter::E),
+            (Some("X"), Some("X")) => Some(Letter::B),
+            _ => None,
+        }
+    }
+
+    /// The schema for `SetTableView`, `ObjectId` or `UseRequestPage` (`id`) on `inst`: measured on a variable from outside the report
+    /// (`Twin`); a call on the report whose code runs (`CurrReport`, a bare call, a procedure of the variable) is not measured.
+    pub(super) fn report_getter_schema(
+        &self,
+        inst: &Inst,
+        running: &Inst,
+        id: al_ir::BuiltinId,
+    ) -> Result<Schema, Signal> {
+        use al_builtins::builtin_id::ids;
+        let twin = match id {
+            ids::REPORT_SETTABLEVIEW_1 => Twin::SetTableView,
+            ids::REPORT_OBJECTID_1 => Twin::ObjectId,
+            _ => Twin::UseRequestPage,
+        };
+        self.report_schema_not_started(inst, (!Rc::ptr_eq(inst, running)).then_some(twin))
     }
 
     /// The schema of `inst`'s report for a use that is no start (`not_started_refused`). The starts the gate serves use `report_schema`.
-    pub(super) fn report_schema_not_started(&self, inst: &Inst) -> Result<Schema, Signal> {
-        self.not_started_refused(inst)?;
+    pub(super) fn report_schema_not_started(&self, inst: &Inst, twin: Option<Twin>) -> Result<Schema, Signal> {
+        self.not_started_refused(inst, twin)?;
         self.report_schema(inst)
     }
 
@@ -279,16 +464,18 @@ impl Session {
         &mut self,
         id: al_ir::BuiltinId,
         arg: Option<&Value>,
+        twin: Option<Twin>,
     ) -> Result<(Inst, Schema), Signal> {
         let found = self.report_by_number(id, arg)?;
-        self.not_started_refused(&found.0)?;
+        self.not_started_refused(&found.0, twin)?;
         Ok(found)
     }
 
     /// The getters that read no schema of a report that declares either property (the layout getters, `DefaultLayout`,
-    /// `LayoutListExportStream`, `GetSubstituteReportId`, `Language`, `FormatRegion`), variable or static: refused with main's text in a
-    /// restricted session (main refused the report); an unrestricted session waits for its probe cells. `CurrReport` (no receiver) is the
-    /// running report, whose served start has the probe's body, so it reads none of these.
+    /// `LayoutListExportStream`, `GetSubstituteReportId`, `Language`, `FormatRegion`), variable or static. Restricted session: refused
+    /// with main's text. Unrestricted session: the calls of the twin cells go on under the assumption (`Twin`); the others (a
+    /// variable `DefaultLayout`, `LayoutListExportStream`) are refused. `CurrReport` (no receiver) is the report whose code runs: a
+    /// served start reads none of these (`reads_schema_itself`).
     pub(super) fn layout_use_refused(
         &self,
         id: al_ir::BuiltinId,
@@ -296,45 +483,42 @@ impl Session {
         args: &[Value],
     ) -> Result<(), Signal> {
         use al_builtins::builtin_id::ids;
-        let by_id = [
-            ids::REPORT_RDLCLAYOUT_2,
-            ids::REPORT_WORDLAYOUT_2,
-            ids::REPORT_EXCELLAYOUT_2,
-            ids::REPORT_DEFAULTLAYOUT_2,
-            ids::REPORT_GETSUBSTITUTEREPORTID_1,
-        ];
-        let by_variable = [
-            ids::REPORT_RDLCLAYOUT_1,
-            ids::REPORT_WORDLAYOUT_1,
-            ids::REPORT_EXCELLAYOUT_1,
-            ids::REPORT_DEFAULTLAYOUT_1,
-            ids::REPORT_LAYOUTLISTEXPORTSTREAM_1,
-            ids::REPORT_LANGUAGE_1,
-            ids::REPORT_FORMATREGION_1,
-        ];
-        let object = if by_id.contains(&id) {
+        let (twin, by_id) = match id {
+            ids::REPORT_RDLCLAYOUT_2 | ids::REPORT_WORDLAYOUT_2 | ids::REPORT_EXCELLAYOUT_2 => {
+                (Some(Twin::Layout), true)
+            }
+            ids::REPORT_DEFAULTLAYOUT_2 => (Some(Twin::DefaultLayout), true),
+            ids::REPORT_GETSUBSTITUTEREPORTID_1 => (Some(Twin::GetSubstituteReportId), true),
+            ids::REPORT_RDLCLAYOUT_1 | ids::REPORT_WORDLAYOUT_1 | ids::REPORT_EXCELLAYOUT_1 => {
+                (Some(Twin::Layout), false)
+            }
+            ids::REPORT_LANGUAGE_1 | ids::REPORT_FORMATREGION_1 => (Some(Twin::LanguageOrRegion), false),
+            ids::REPORT_DEFAULTLAYOUT_1 | ids::REPORT_LAYOUTLISTEXPORTSTREAM_1 => (None, false),
+            _ => return Ok(()),
+        };
+        let (object, restricted) = if by_id {
             let Some(Value::Integer(n)) = args.first() else {
                 return Ok(());
             };
             let heads = self.engine.program.objects.heads();
-            heads
+            let found = heads
                 .iter()
-                .position(|o| o.is_kind(ir::ObjKind::Report) && o.id == u32::try_from(*n).ok())
-        } else if by_variable.contains(&id) {
-            match receiver {
-                Some(Value::Codeunit(inst)) if self.report_restricted(inst) => Some(inst.borrow().object as usize),
-                _ => None,
-            }
+                .position(|o| o.is_kind(ir::ObjKind::Report) && o.id == u32::try_from(*n).ok());
+            (found, self.permissions.is_some())
         } else {
-            None
+            match receiver {
+                Some(Value::Codeunit(inst)) => (Some(inst.borrow().object as usize), self.report_restricted(inst)),
+                _ => (None, false),
+            }
         };
         match object {
-            Some(o) if by_variable.contains(&id) || self.permissions.is_some() => self.declaring_refused(o),
-            _ => Ok(()),
+            Some(o) if restricted => self.declaring_refused(o),
+            Some(o) => self.twin_served(o, twin),
+            None => Ok(()),
         }
     }
 
-    /// The report lookup of a static `RunRequestPage` (`number`: the report a SubstituteReport subscriber set): a report that declares
+    /// The report lookup of a static `RunRequestPage` (`number`: the report a SubstituteReport subscriber set, which no cell measured: refused): a report that declares
     /// either property is refused at the lookup (`not_started_refused`), so a step main takes before it (the SetupPrinters) comes first.
     pub(super) fn request_page_lookup(
         &mut self,
@@ -342,7 +526,7 @@ impl Session {
         number: Option<&Value>,
         arg: Option<&Value>,
     ) -> Result<(Inst, Schema), Signal> {
-        self.report_by_number_not_started(id, number.or(arg))
+        self.report_by_number_not_started(id, number.or(arg), number.is_none().then_some(Twin::RunRequestPage))
     }
 
     /// `raise_substitute_report` of an Xml SaveAs that goes on with the report a subscriber set: refused as `substituted_start_refused`.
@@ -377,11 +561,15 @@ impl Session {
         if inherent != ReportInherent::Absent && reads_schema_itself(&self.engine, object) {
             return self.declaring_refused(object);
         }
-        if !self.report_restricted(inst) {
-            return Ok(());
-        }
         if inherent == ReportInherent::Absent {
-            return self.plain_start(start.kind, object);
+            return if self.report_restricted(inst) {
+                self.plain_start(start.kind, object)
+            } else {
+                Ok(())
+            };
+        }
+        if !self.report_restricted(inst) {
+            return self.twin_served(object, start.twin);
         }
         self.admit_declaring(object)?;
         let served = start.served && measured_report(&self.engine, object);
@@ -465,16 +653,5 @@ impl Session {
             StartKind::Run => self.permission_gate_execute(object),
             StartKind::Save => Ok(()),
         }
-    }
-
-    /// The form of the served SaveAs: an Xml save with no parameters and no RecordRef to a stream.
-    pub(super) fn served_save(
-        &self,
-        format: &str,
-        parameters: &str,
-        record_ref: Option<&Value>,
-        target: &SaveTarget,
-    ) -> bool {
-        format == "Xml" && parameters.is_empty() && record_ref.is_none() && matches!(target, SaveTarget::Stream(_))
     }
 }
