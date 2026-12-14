@@ -59,7 +59,7 @@ impl Eq for RaisedBy {}
 
 impl std::fmt::Debug for RaisedBy {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "RaisedBy({:?})", self.0.map(|id| id.name()))
+        write!(f, "RaisedBy({})", self.0.map_or("none", |id| id.name()))
     }
 }
 
