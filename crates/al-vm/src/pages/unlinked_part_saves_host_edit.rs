@@ -10,7 +10,8 @@
 //!
 //! The deciding facts (`unlinked_part_call_saves`): the part has no link and stands in the content area. A part in the
 //! FactBoxes saves nothing at the call, and Close saves the edit, which is main's path (Save_*_FactBox: `read_log` = `[]`,
-//! `close_log` = `[H.OnModify:/N1//0;]`). A field-linked part keeps its own rule (`first_part_access`). The other facts the
+//! `close_log` = `[H.OnModify:/N1//0;]`). A field-linked part keeps its own rule (`linked_part_saves_host_edit.rs`, else
+//! `first_part_access`). The other facts the
 //! probes vary give the same answer, so they are not gated: the host type, the first call (Visible(), Editable(), First(),
 //! Last(), New() of the part, Visible(), Editable(), Value() of a part field), the typed field (Text, Code, Integer, two
 //! fields, the key then a field), a host read or a database write before the call, a part that shows rows, a CardPart,
@@ -23,8 +24,9 @@
 //! A save at the call that fails is swallowed (`part_save_swallowed.rs` `swallow_part_call_save`) on the route and edit
 //! the Fail_* cells measure (`failing_save_measured`), and refused on any other; one that leaves a duplicate Insert's error
 //! waiting is refused. Entry point:
-//! `save_host_edit_at_unlinked_part_call`, called by `first_part_access` (`parts.rs`). The insert of a host nothing was
-//! typed into, at a part's first call, is another rule (`new_host_on_part_access`).
+//! `save_host_edit_at_part_call`, called by `first_part_access` (`parts.rs`); it also serves the same save for a part
+//! linked to the host's key on the shape `linked_part_saves_host_edit.rs` names (corpus PR 2245). The insert of a host
+//! nothing was typed into, at a part's first call, is another rule (`new_host_on_part_access`).
 
 use super::new_host_part_access::plain_unlinked_part;
 use super::new_host_part_bodies::unlinked_controls_plain;
@@ -36,23 +38,32 @@ use al_builtins::page_op::PageMethod;
 const HOST_TRIGGERS: [&str; 1] = ["onmodifyrecord"];
 
 impl Session {
-    /// The first call `m` on part `child` of `host` (on its control `target`, or on the part itself), while `host` holds an
-    /// unsaved edit of its stored row: on the measured shape it saves the edit through assumption
-    /// `unlinked-part-call-saves-host-edit` and answers `Ok(true)` (a failed save is swallowed, `swallow_part_call_save`);
-    /// otherwise `Ok(false)` and nothing happens.
-    pub(super) fn save_host_edit_at_unlinked_part_call(
+    /// The first call `m` on part `child` of `host` (on its control `target`, or on the part itself; `field_read`: a
+    /// `Value()` read of that control), while `host` holds an unsaved edit of its stored row: on a measured shape it saves
+    /// the edit and answers `Ok(true)`, otherwise `Ok(false)` and nothing happens. A part without a link runs through
+    /// assumption `unlinked-part-call-saves-host-edit` (`unlinked_part_call_saves`; a failed save is swallowed on the shape
+    /// `failing_save_measured` names, `swallow_part_call_save`), a part linked to the host's key through
+    /// `linked-part-call-saves-host-edit` (`linked_part_saves_host_edit.rs` `linked_part_call_saves`; no cell measures a
+    /// failed save there, so it refuses).
+    pub(super) fn save_host_edit_at_part_call(
         &mut self,
         host: &St,
         child: &St,
         m: PageMethod,
         target: Option<&ControlTarget>,
+        field_read: bool,
     ) -> Result<bool, Signal> {
-        if !self.unlinked_part_call_saves(host, child, m, target)? {
+        let linked = if self.unlinked_part_call_saves(host, child, m, target)? {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::UnlinkedPartCallSavesHostEdit);
+            false
+        } else if (target.is_none() || field_read) && self.linked_part_call_saves(host, child, m, target)? {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LinkedPartCallSavesHostEdit);
+            true
+        } else {
             return Ok(false);
-        }
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::UnlinkedPartCallSavesHostEdit);
+        };
         let before = self.page_rec(host).borrow().fields.clone();
-        let failure_measured = self.failing_save_measured(host, child, m, target)?;
+        let failure_measured = !linked && self.failing_save_measured(host, child, m, target)?;
         let used = self.ret_used;
         let pending = self.tx.open.deferred_insert.is_some();
         let writes = self.write_mark();
@@ -63,10 +74,15 @@ impl Session {
         match r {
             // A duplicate Insert of the triggers, whose error waits for the next read (`records.rs`): corpus PR 2213 holds
             // that cell (Held_Fail_*_Exists, the error reached the test where no TryFunction caught it).
-            Ok(()) if !pending && self.tx.open.deferred_insert.is_some() => unsupported(
-                "a duplicate Insert whose error waits, in the save at the first call on a part without a link (not pinned)",
-            ),
+            Ok(()) if !pending && self.tx.open.deferred_insert.is_some() => unsupported(if linked {
+                "a duplicate Insert whose error waits, in the save at the first call on a part linked by SubPageLink (not pinned)"
+            } else {
+                "a duplicate Insert whose error waits, in the save at the first call on a part without a link (not pinned)"
+            }),
             Ok(()) => Ok(true),
+            Err(Signal::Error(_)) if linked => {
+                unsupported("a failing save at the first call on a part linked by SubPageLink (not pinned)")
+            }
             Err(Signal::Error(_)) if !failure_measured => unsupported(
                 "a failing save at the first call on a part without a link, on a route or an edit no cell measures (not pinned)",
             ),
@@ -111,6 +127,12 @@ impl Session {
         {
             return Ok(false);
         }
+        self.one_text_field_edited(host)
+    }
+
+    /// Whether the edit `host` holds differs from its stored row in one Text field outside the primary key, as
+    /// `P.Name.SetValue('N1')` leaves it in the Fail_* cells of corpus PR 2213 and every cell of corpus PR 2245.
+    pub(super) fn one_text_field_edited(&mut self, host: &St) -> Result<bool, Signal> {
         let hrec = self.page_rec(host);
         let Some(stored) = self.stored_row(&hrec)? else {
             return Ok(false);
