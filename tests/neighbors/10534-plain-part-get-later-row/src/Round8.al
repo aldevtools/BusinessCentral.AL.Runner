@@ -3895,7 +3895,7 @@ codeunit 70700 "NB534E Round8 Tests"
         Observer.Finish();
     end;
 
-    // HIGH 2: the host's action with the part on row 25 of 60 (the cells measured row 2 of 30): main.
+    // HIGH 2: the host's action with the part on row 25 of 60: a cell of probe PR 2239 (PartOpenMovedRecPositions.al OpenEdit_N60R25_HostAction_LogsA).
     [Test]
     procedure OpenEdit_ListHost_Rows60_Row25_HostAction_ThenClose()
     var
@@ -3904,8 +3904,8 @@ codeunit 70700 "NB534E Round8 Tests"
     begin
         Observer.Start();
         Observer.Expect('open', '25|O25;P25;P26;P27;P28;P29;P30;P31;P32;P33;P34;P35;P36;P37;P38;P39;P40;P41;P42;P43;P44;P25;P24;P23;P22;P21;P20;P19;P18;P17;P16;P15;P14;P13;P12;P11;P10;P9;P8;P7;P6;P5;');
-        Observer.Expect('action', '1|A;P1;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P1;');
-        Observer.Expect('close', '');
+        Observer.Expect('action', '25|P25;A;P25;P26;P27;P28;P29;P30;P31;P32;P33;P34;P35;P36;P37;P38;P39;P40;P41;P42;P43;P44;P25;P24;P23;P22;P21;P20;P19;P18;P17;P16;P15;P14;P13;P12;P11;P10;P9;P8;P7;P6;P5;');
+        Observer.Expect('close', 'P25;');
         InitA(60, 25, 0);
         Host.OpenEdit();
         Host.Close();
@@ -3970,7 +3970,7 @@ codeunit 70700 "NB534E Round8 Tests"
         Observer.Finish();
     end;
 
-    // HIGH 2: the host's action with the part on row 3 of 30 (the cells measured row 2 of 30): main.
+    // HIGH 2: the host's action with the part on row 3 of 30: no cell (the cells measured it on the second of 30, the second of 10, the 25th and the 58th of 60); it reads on the window state as they do.
     [Test]
     procedure OpenEdit_ListHost_Rows30_Row3_HostAction_ThenClose()
     var
@@ -3979,8 +3979,8 @@ codeunit 70700 "NB534E Round8 Tests"
     begin
         Observer.Start();
         Observer.Expect('open', '3|O3;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P22;P3;P2;P1;');
-        Observer.Expect('action', '1|A;P1;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P1;');
-        Observer.Expect('close', '');
+        Observer.Expect('action', '3|P3;A;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P22;P3;P2;P1;');
+        Observer.Expect('close', 'P3;');
         InitA(30, 3, 0);
         Host.OpenEdit();
         Host.Close();
@@ -4045,7 +4045,7 @@ codeunit 70700 "NB534E Round8 Tests"
         Observer.Finish();
     end;
 
-    // HIGH 2: the host's action with the part on row 2 of 10 (the cells measured row 2 of 30): main.
+    // HIGH 2: the host's action with the part on row 2 of 10: a cell of probe PR 2239 (PartOpenMovedRecPositions.al OpenEdit_N10R2_HostAction_LogsA).
     [Test]
     procedure OpenEdit_ListHost_Rows10_Row2_HostAction_ThenClose()
     var
@@ -4054,8 +4054,8 @@ codeunit 70700 "NB534E Round8 Tests"
     begin
         Observer.Start();
         Observer.Expect('open', '2|O2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P2;P1;');
-        Observer.Expect('action', '1|A;P1;P2;P3;P4;P5;P6;P7;P8;P9;P10;P1;');
-        Observer.Expect('close', '');
+        Observer.Expect('action', '2|P2;A;P2;P3;P4;P5;P6;P7;P8;P9;P10;P2;P1;');
+        Observer.Expect('close', 'P2;');
         InitA(10, 2, 0);
         Host.OpenEdit();
         Host.Close();
@@ -5432,7 +5432,7 @@ codeunit 70700 "NB534E Round8 Tests"
         Observer.Finish();
     end;
 
-    // HIGH 5: the stored part opened on the third line of A.
+    // HIGH 5: the stored part opened on the third line of A: the cells of probe PR 2239 held 3 and 8 lines and the part on the second and the seventh; the third of 5 reads as they do.
     [Test]
     procedure OpenEdit_LinkedThirdHost_HostNextThenPrevious()
     var
@@ -5442,8 +5442,8 @@ codeunit 70700 "NB534E Round8 Tests"
         Observer.Start();
         Observer.Expect('open', '13|O13;U(G);P13;P14;P15;P13;P12;P11;P13;P13;P14;P15;P13;P12;P11;');
         Observer.Expect('hostnext', 'Yes|B|21|U(G);P21;P22;P23;P24;P25;P21;');
-        Observer.Expect('hostprevious', 'Yes|A|11|U(G);P11;P12;P13;P14;P15;P11;');
-        Observer.Expect('close', '');
+        Observer.Expect('hostprevious', 'Yes|A|15|U(G);P15;P14;P13;P12;P11;');
+        Observer.Expect('close', 'P15;');
         InitLinked(5, 5, 5);
         Host.OpenEdit();
         Host.Close();
