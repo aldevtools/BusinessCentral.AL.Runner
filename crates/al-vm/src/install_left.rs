@@ -166,6 +166,8 @@ impl Session {
             unseeded_randomizes: _,
             // Carried: the Baseline.
             next_row_version: _,
+            // Row versions of temporary rows an install Insert handed out: a new session of the run starts with none; `restore_baseline` clears them.
+            fresh_temp_insert_versions: _,
             // Counts read only as a difference around one call (pages.rs, pages/empty_part_rec.rs).
             writes: _,
             rollbacks: _,
