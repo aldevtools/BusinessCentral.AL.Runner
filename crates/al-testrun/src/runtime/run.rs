@@ -717,8 +717,7 @@ fn run_codeunit_inner(
     execute: bool,
 ) -> Vec<(String, Outcome)> {
     let obj = &lowered.program.objects[object];
-    let perturb = scratch.perturb.clone();
-    let run_seed = scratch.run_seed;
+    let (perturb, run_seed) = (scratch.perturb.clone(), scratch.run_seed);
     let host = session_host(scratch);
     let held = baseline.and_then(|b| b.held_logins.hub.as_deref());
     let own_session = own_session_id(held, scratch.hub_leg, isolation, execute, host.identity.session_id());
