@@ -1,5 +1,7 @@
 # key	entry	version
 # Disabled hub writer W commits a login row; runner 130450 codeunits with handlers and TestPermissions = Disabled read it.
 # Served: MessageHandler + login table. Same as main (refused): ConfirmHandler, StrMenuHandler, another table (BBL Data), TestPermissions NonRestrictive or unset, no handlers (main's carry).
+# BC 27: main and head both pass this test (no difference), so the rows apply to 28 and 29 only.
 # The sibling folders bump-block-login-review-r1-<isolation>-<order> hold a hub writer under Function or Codeunit isolation (not measured): no difference.
-BBL Handler Login Read::L_Message_ReadsLoginRow	ASSUMED hub-login-later-runners (corpus PR 1657: LgnRunnerSessions.al RS_ReadH_Rows 'LOGIN rows of the hub session' 1; a MessageHandler codeunit with TestPermissions Disabled after a Disabled hub writer)
+BBL Handler Login Read::L_Message_ReadsLoginRow	ASSUMED hub-login-later-runners (corpus PR 1657: LgnRunnerSessions.al RS_ReadH_Rows 'LOGIN rows of the hub session' 1; a MessageHandler codeunit with TestPermissions Disabled after a Disabled hub writer)	28
+BBL Handler Login Read::L_Message_ReadsLoginRow	ASSUMED hub-login-later-runners (corpus PR 1657: LgnRunnerSessions.al RS_ReadH_Rows 'LOGIN rows of the hub session' 1; a MessageHandler codeunit with TestPermissions Disabled after a Disabled hub writer)	29
