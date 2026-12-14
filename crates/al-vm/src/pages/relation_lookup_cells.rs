@@ -592,7 +592,7 @@ mod tests {
                 Some(1),
                 false,
                 false,
-                false
+                &[]
             ),
             Some(GX1)
         );
@@ -612,7 +612,8 @@ mod tests {
             Some(GC1)
         );
         let again = [Page(GoToKey), Read, Page(GoToKey)];
-        assert_eq!(mode_of(&again, Some(1), true, true, &[]), Some(GR1));
+        assert_eq!(mode_of(&again, Some(1), true, true, &[1, 1]), Some(GR1));
+        assert_eq!(mode_of(&again, Some(1), true, true, &[0, 1]), None);
         assert_eq!(mode_of(&again, Some(1), true, false, &[]), None);
         // A missing key leaves the page where it was: only a return or OK is measured after it.
         let miss = [Page(GoToKey)];
