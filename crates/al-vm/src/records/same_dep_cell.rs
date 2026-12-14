@@ -206,10 +206,11 @@ fn chain_as_measured(
     }
     chain.len() <= MOST_BESIDE
         && chain.iter().all(|&a| graph.depends(a, table_app))
-        && chain
-            .iter()
-            .enumerate()
-            .all(|(i, &x)| chain[i + 1..].iter().all(|&y| graph.depends(x, y) || graph.depends(y, x)))
+        && chain.iter().enumerate().all(|(i, &x)| {
+            chain[i + 1..]
+                .iter()
+                .all(|&y| graph.depends(x, y) || graph.depends(y, x))
+        })
 }
 
 /// The table events whose subscribers corpus PR 1812 XRecSameDepSubTests.al measures: "XA XSD Sub Subs" (XsdXaSubObjects.al),
@@ -377,13 +378,25 @@ mod tests {
         assert!(served(&[1], None), "SameAB outside a test: the extension apps alone");
         assert!(served(&[1, 2], None), "SameABM outside a test");
         assert!(served(&[2], Some(2)), "SameAM: the test's app holds the extension");
-        assert!(served(&[1], Some(2)), "SameAB: the test's app, depending on B, holds none");
+        assert!(
+            served(&[1], Some(2)),
+            "SameAB: the test's app, depending on B, holds none"
+        );
         assert!(served(&[1, 2], Some(2)), "SameABM");
         assert!(!served(&[1], Some(0)), "the test stands in the table's app");
         assert!(!served(&[1], Some(4)), "the test's app depends on A only, not on B");
-        assert!(!served(&[4], Some(2)), "the test's app does not depend on every extension app");
-        assert!(!served(&[1, 2, 3], None), "three apps beside the table's are not measured");
+        assert!(
+            !served(&[4], Some(2)),
+            "the test's app does not depend on every extension app"
+        );
+        assert!(
+            !served(&[1, 2, 3], None),
+            "three apps beside the table's are not measured"
+        );
         assert!(!served(&[1, 2], Some(3)), "the test's app makes a third");
-        assert!(!served(&[1, 4], None), "two apps that depend on A and not on each other");
+        assert!(
+            !served(&[1, 4], None),
+            "two apps that depend on A and not on each other"
+        );
     }
 }
