@@ -17,11 +17,12 @@
 //! Commit() before the change ([`no_commit_cells`]), measured on BC 28.4 and BC 29 ([`Facts::no_commit_cells`]).
 //!
 //! A test whose only writes on a sequence are draws (Next, Range) keeps them, in any test of the codeunit ([`draws_kept`]).
-//! Nexts alone with no AL Commit() before them, assumption `runner-function-next-kept`: corpus PR 1884 SeqCompanyChain.al (chains over four tests), SeqCompanyBoundaryFunction.al and
-//! SqCommitKindFunction.al (commit kinds after the Nexts and before the first Next, [`measured_commits`]), and the Next cells of
-//! corpus PR 1749 (N1-N3, T1, C1, D1, D2; main's count of Commit() statements, [`main_count`]) and PR 1841 (SqNextThree.al T1,
-//! T4-T6). A Range, or a draw after an AL Commit() ([`statements_only`]), assumption `runner-function-range-commit`, on BC 28
-//! and 29 only: open corpus PR 2242 SeqRangeCommitFunction.al. Entry points: `Log`, `left`, `TestEnd`.
+//! Nexts alone with no AL Commit() before them, assumption `runner-function-next-kept`: corpus PR 1884 SeqCompanyChain.al
+//! (chains over four tests), SeqCompanyBoundaryFunction.al and SqCommitKindFunction.al (commit kinds after the Nexts and
+//! before the first Next, [`measured_commits`]), and the Next cells of corpus PR 1749 (N1-N3, T1, C1, D1, D2; main's count
+//! of Commit() statements, [`main_count`]) and PR 1841 (SqNextThree.al T1, T4-T6). A Range, or a draw after an AL Commit()
+//! ([`statements_only`]), assumption `runner-function-range-commit`, on BC 28 and 29 only: open corpus PR 2242
+//! SeqRangeCommitFunction.al. Entry points: `Log`, `left`, `TestEnd`.
 
 use crate::sessionops::Sequence;
 use al_builtins::assumptions::Assumption;
@@ -395,11 +396,10 @@ fn cells(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
 ///
 /// Every other mix of draws, after an OnRun that made no commit of any kind: assumption `runner-function-range-commit`, on
 /// BC 28 and 29, with the commits [`statements_only`] or [`measured_commits`] reads and no end of a transaction world
-/// ([`Committed::World`]: no cell has one beside a Range). A run's commit beside a Range: open corpus PR 2242
-/// SeqRangeCommitFunction.al, a Codeunit.Run that inserts a row, unguarded (U1) or guarded (U2; U4 in the second test; U5 with
-/// the Range in a TryFunction) after the Range, and guarded before it in the first test (U3). Its cells U6 (an isolated event
-/// after the Range), U7 (one before it), U8 (an unguarded run before it) and U9 (a run that writes nothing after it) have no
-/// reading yet.
+/// ([`Committed::World`]: no cell has one beside a Range). Another commit kind beside a Range: open corpus PR 2242 (head
+/// 60d57dbe) SeqRangeCommitFunction.al, after the Range a Codeunit.Run that inserts a row, unguarded (U1) or guarded (U2; U4
+/// in the second test; U5 with the Range in a TryFunction), a guarded run that writes nothing (U9) and an isolated event
+/// (U6); before it, in the first test, a guarded (U3) or unguarded (U8) run that inserts a row and an isolated event (U7).
 fn draws_kept(f: &Facts, on_run_writes: &[&str], on_run: &Stretch, test: &Stretch) -> Option<Left> {
     let writes = test.writes(f.kind, f.key);
     let only = |methods: &[&str]| !writes.is_empty() && writes.iter().all(|c| methods.contains(&c.method));

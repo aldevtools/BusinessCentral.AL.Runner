@@ -1,5 +1,4 @@
-// Served on BC 28 and 29: the cells of corpus PR 2242, and a Commit() between two Ranges. Range Isolated Event (U6), Isolated
-// Event Range (U7) and None Run Range (U8) wait for their reading.
+// Served on BC 28 and 29: the cells of corpus PR 2242, and a Commit() between two Ranges.
 // Refused on BC 27 as on main, but for the one test after Commit Range, Commit Next and Commit Next Company. Next Commit is
 // runner-function-next-kept's. Commit Next Guarded and Commit Range Guarded (a guarded run after the draw of the first test)
 // keep main's result: their older cells count Commit() statements only, and serve the next test.
