@@ -63,7 +63,8 @@ impl Session {
         record_ref: Option<&Value>,
         call: RefCall,
     ) -> Result<(), Signal> {
-        let deferred = self.report_record_ref(inst, schema, record_ref, parameters.is_some(), call)?;
+        let parameters_given = parameters.is_some();
+        let deferred = self.report_record_ref(inst, schema, record_ref, parameters_given, call)?;
         self.report.execute_parameters = parameters;
         let ran = self.report_run(
             inst,
@@ -71,7 +72,11 @@ impl Session {
             Entry::Execute,
             false,
             deferred,
-            super::permission_gates::Call::of_execute(call == RefCall::StaticExecute),
+            super::permission_gates::Call::of_execute(
+                call == RefCall::StaticExecute,
+                parameters_given,
+                record_ref.is_some(),
+            ),
         );
         self.report.execute_parameters = None;
         ran

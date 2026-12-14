@@ -145,7 +145,7 @@ impl Session {
                 // next run reads only the filtered rows (corpus:"LT Y36 BRM Tests"/Y36_BareSetTableView_ThenRun).
                 let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
                 let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
-                let schema = self.report_getter_schema(&inst, &report_of_running(), id)?;
+                let schema = self.report_getter_schema(&inst, &report_of_running(), id, args)?;
                 self.report_set_view(&inst, &schema, args.first())?;
                 Ok(Value::Null)
             }
@@ -418,7 +418,7 @@ impl Session {
                 // (corpus:"PW Refused Builtins Probe"/ReportObjectId_CurrReportInCaptionedReport).
                 let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
                 let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
-                let schema = self.report_getter_schema(&inst, &report_of_running(), id)?;
+                let schema = self.report_getter_schema(&inst, &report_of_running(), id, args)?;
                 let o = &schema.engine.program.objects[schema.object];
                 let names = match args.first() {
                     None => true,
@@ -471,7 +471,7 @@ impl Session {
                 let how = InitQuit::of_use_request_page(&receiver, args.first());
                 let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
                 let inst = self.report_instance(receiver, how)?.0;
-                let schema = self.report_getter_schema(&inst, &report_of_running(), id)?;
+                let schema = self.report_getter_schema(&inst, &report_of_running(), id, args)?;
                 let slot = schema.report().request_flag_slot;
                 // The getter answers what the next Run does; the setter overrides the report's own
                 // property in both directions (reports/TestReportRuntimeContracts.al:416-440).
@@ -584,7 +584,8 @@ impl Session {
                     return Ok(Value::Null);
                 }
                 let bare = args.len() == 1 && number.is_none();
-                let run = |s: &mut Self| s.report_run(&inst, &schema, Entry::Run, window, None, Call::of_run(bare));
+                let how = Call::of_run(args, number.is_some());
+                let run = |s: &mut Self| s.report_run(&inst, &schema, Entry::Run, window, None, how);
                 self.run_started_as(id == ids::REPORT_RUNMODAL_3, args.get(2), bare, run)
                     .map(|()| Value::Null)
             }
@@ -648,7 +649,7 @@ impl Session {
                 if self.report_init(&inst)? {
                     return Ok(Value::Null);
                 }
-                self.report_run(&inst, &schema, Entry::Print, false, None, Call::Static)
+                self.report_run(&inst, &schema, Entry::Print, false, None, Call::Other)
                     .map(|()| Value::Null)
             }
             ids::REPORT_PRINT_1 | ids::REPORT_PRINT_2 => {

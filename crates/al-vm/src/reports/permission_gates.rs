@@ -160,10 +160,13 @@ pub(super) enum Twin {
     SaveXmlOrPdf,
     /// SaveAs to Html, Word or Excel, static and variable (:2925-2975).
     SaveOther,
+    /// SaveAs by id to a stream with parameters (Pdf) or a RecordRef (Xml), X alone (:4223-4243).
+    SaveWithArgs,
+    /// `SetTableView` and `UseRequestPage(Value)` on a variable, as the steps of the cells that run the variable after them, with
+    /// every letter (:4133-4173; X alone :3018, :3028).
+    ViewChain,
     /// `RunRequestPage` static, of a variable, of a variable with parameters (:2986-3008).
     RunRequestPage,
-    /// `SetTableView` of a variable, alone and before a Run (:3018-3028).
-    SetTableView,
     /// `ObjectId` of a variable (:3038).
     ObjectId,
     /// `UseRequestPage` read and set on a variable (:3048).
@@ -182,28 +185,48 @@ pub(super) enum Twin {
 
 impl Twin {
     fn all_letters(self) -> bool {
-        matches!(self, Twin::Run | Twin::SaveXmlOrPdf)
+        matches!(self, Twin::Run | Twin::SaveXmlOrPdf | Twin::ViewChain)
     }
 }
 
 /// How the start of a Run, RunModal, Execute or Print was called.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Call {
-    /// On a report variable.
-    Variable,
-    /// `Report.Execute(Id, ...)`, `Report.Run(Id, ...)` with more than the id, `Report.Print(Id, ...)`.
-    Static,
     /// `Report.Run(Id)` or `Report.RunModal(Id)` with the id alone.
     StaticId,
+    /// A form of the twin cells beyond the id alone: static Run or RunModal with (Id, false), (Id, false, false) or
+    /// (Id, false, false, Rec) (:3953-4123), static Execute with or without parameters and Execute on a variable with parameters,
+    /// both without a RecordRef (:2785, :4183, :4193).
+    Measured,
+    /// Any other form, Print included.
+    Other,
 }
 
 impl Call {
-    pub(super) fn of_run(id_alone: bool) -> Self {
-        if id_alone { Call::StaticId } else { Call::Static }
+    /// `Report.Run` or `Report.RunModal` by id: `args` are the call's, `substituted` says a SubstituteReport subscriber chose the report.
+    pub(super) fn of_run(args: &[Value], substituted: bool) -> Self {
+        let no = |v: Option<&Value>| matches!(v, Some(Value::Boolean(false)));
+        let measured = match args.len() {
+            1 => return if substituted { Call::Other } else { Call::StaticId },
+            2 => no(args.get(1)),
+            3 => no(args.get(1)) && no(args.get(2)),
+            4 => no(args.get(1)) && no(args.get(2)) && matches!(args.get(3), Some(Value::Record(_))),
+            _ => false,
+        };
+        if measured && !substituted {
+            Call::Measured
+        } else {
+            Call::Other
+        }
     }
 
-    pub(super) fn of_execute(static_form: bool) -> Self {
-        if static_form { Call::Static } else { Call::Variable }
+    /// An Execute without a RecordRef, static, or of a variable with parameters.
+    pub(super) fn of_execute(static_form: bool, parameters: bool, record_ref: bool) -> Self {
+        if !record_ref && (static_form || parameters) {
+            Call::Measured
+        } else {
+            Call::Other
+        }
     }
 }
 
@@ -308,8 +331,8 @@ impl Session {
         how: Call,
     ) -> Result<(), Signal> {
         let twin = match (entry, how) {
-            (Entry::Run, Call::StaticId) => Some(Twin::Run),
-            (Entry::Execute, Call::Static) => Some(Twin::Execute),
+            (Entry::Run, Call::StaticId | Call::Measured) => Some(Twin::Run),
+            (Entry::Execute, Call::Measured) => Some(Twin::Execute),
             _ => None,
         };
         self.report_start_gate(inst, schema, ReportStart::run(how == Call::StaticId, twin))
@@ -337,11 +360,13 @@ impl Session {
         record_ref: Option<&Value>,
         target: &SaveTarget,
     ) -> ReportStart {
-        let plain =
-            result_used && parameters.is_empty() && record_ref.is_none() && matches!(target, SaveTarget::Stream(_));
+        let stream = result_used && matches!(target, SaveTarget::Stream(_));
+        let plain = stream && parameters.is_empty() && record_ref.is_none();
         let twin = match format {
             "Xml" | "Pdf" if plain => Some(Twin::SaveXmlOrPdf),
             "Html" | "Word" | "Excel" if plain => Some(Twin::SaveOther),
+            "Pdf" if by_id && stream && !parameters.is_empty() && record_ref.is_none() => Some(Twin::SaveWithArgs),
+            "Xml" if by_id && stream && record_ref.is_some() => Some(Twin::SaveWithArgs),
             _ => None,
         };
         ReportStart::save(by_id && plain && format == "Xml", twin)
@@ -443,12 +468,14 @@ impl Session {
         inst: &Inst,
         running: &Inst,
         id: al_ir::BuiltinId,
+        args: &[Value],
     ) -> Result<Schema, Signal> {
         use al_builtins::builtin_id::ids;
         let twin = match id {
-            ids::REPORT_SETTABLEVIEW_1 => Twin::SetTableView,
+            ids::REPORT_SETTABLEVIEW_1 => Twin::ViewChain,
             ids::REPORT_OBJECTID_1 => Twin::ObjectId,
-            _ => Twin::UseRequestPage,
+            _ if args.is_empty() => Twin::UseRequestPage,
+            _ => Twin::ViewChain,
         };
         self.report_schema_not_started(inst, (!Rc::ptr_eq(inst, running)).then_some(twin))
     }
@@ -489,12 +516,13 @@ impl Session {
                 (Some(Twin::Layout), true)
             }
             ids::REPORT_DEFAULTLAYOUT_2 => (Some(Twin::DefaultLayout), true),
+            ids::REPORT_DEFAULTLAYOUT_1 => (Some(Twin::DefaultLayout), false),
             ids::REPORT_GETSUBSTITUTEREPORTID_1 => (Some(Twin::GetSubstituteReportId), true),
             ids::REPORT_RDLCLAYOUT_1 | ids::REPORT_WORDLAYOUT_1 | ids::REPORT_EXCELLAYOUT_1 => {
                 (Some(Twin::Layout), false)
             }
             ids::REPORT_LANGUAGE_1 | ids::REPORT_FORMATREGION_1 => (Some(Twin::LanguageOrRegion), false),
-            ids::REPORT_DEFAULTLAYOUT_1 | ids::REPORT_LAYOUTLISTEXPORTSTREAM_1 => (None, false),
+            ids::REPORT_LAYOUTLISTEXPORTSTREAM_1 => (None, false),
             _ => return Ok(()),
         };
         let (object, restricted) = if by_id {
