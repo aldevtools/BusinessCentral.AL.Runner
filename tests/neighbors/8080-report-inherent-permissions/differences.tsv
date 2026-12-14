@@ -56,3 +56,4 @@ RIP Tests::Report_InherentEntitlements_Runs	ASSUMED report-inherent-permissions-
 RIP Tests::Report_Both_RunModal	ASSUMED report-inherent-permissions-execute (corpus PR 2136, ReportInherentTwins.al:5138, the shape of this test)
 # A ProcessingOnly report with a request page, unrestricted: served when the handler ends by OK or Cancel (the cells :4747-4868); a handler that only returns keeps main (both refuse, no row).
 RIP NC 82::ProcessingOnly_RequestPageOk_Unrestricted	ASSUMED report-inherent-permissions-execute,error-text-procedure-result (corpus PR 2136, ReportInherentTwins.al:4747)
+RIP NC 83::ProcessingOnly_RequestPageHandlerReturns_Unrestricted	REFUSED Report "RIP PR": report property inherentpermissions is not supported yet
