@@ -23,6 +23,8 @@ pub struct ObjectHead {
     pub properties: Vec<(String, String)>,
     pub namespace: Option<String>,
     pub extends_id: Option<u32>,
+    /// The app index of the resolved extension target (with `extends_id`, the base object's identity).
+    pub extends_app: Option<u32>,
     pub enum_values: Vec<(i32, String)>,
     /// The table of a table object, as linked (extension fields included).
     pub table: Option<Table>,
@@ -138,6 +140,7 @@ impl ObjectHead {
             properties: o.properties.clone(),
             namespace: o.namespace.clone(),
             extends_id: o.extends_id,
+            extends_app: o.extends_app,
             enum_values: o.enum_values.clone(),
             table: o.table.clone(),
             page_extensions: o.page.as_ref().map_or_else(Vec::new, |p| p.extensions.clone()),

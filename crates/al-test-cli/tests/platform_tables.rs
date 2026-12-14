@@ -3551,11 +3551,18 @@ fn get_permission_set_relations_serves_a_set_that_another_apps_extension_extends
         "ExtendedRoot",
         "IncludeNamedTwice",
         "ExcludedStays",
-        "TwoExtensionsOneInclude",
         "TenantSetIncludesExtendedSet",
     ] {
         passes(&o, t);
     }
+    // EX DUP2 is extended by EX EXT SAME DUP2 (the base's own app) and EX EXT MAIN DUP2 (another app): the probe measured
+    // two extensions of two other apps, not a base app's extension beside another app's, so the walk refuses that set
+    // (review of PR 10443, HIGH 8).
+    assert!(
+        not_run(&o, "TwoExtensionsOneInclude").contains("own app and one of another app"),
+        "{:?}",
+        o
+    );
     assert!(not_run(&o, "UnrelatedSetStillServed").contains("which is not one set"));
     assert!(not_run(&o, "DirectReadRefused").contains("has an extension in another app"));
 }
@@ -3611,9 +3618,9 @@ fn get_permission_set_relations_refuses_the_unmeasured_role_arguments() {
     }
 }
 
-// The cells of corpus PR 2029 ran under TestPermissions = Disabled. A Restrictive test codeunit and a Permissions Mock
-// session reach the member too; the runner enforces no access kind (ADR-027), so both answer as the Disabled codeunit does
-// (review of PR 10443).
+// The cells of corpus PR 2029 ran under TestPermissions = Disabled. A Restrictive test codeunit leaves the session
+// unrestricted, so it answers as the Disabled cells do; a Permissions Mock session serves only when its sets let it read the
+// relation tables, and the member refuses a restricted session whose sets cannot (review of PR 10443, HIGH 6).
 const RESTRICTIVE_SOURCE: &str = r#"dotnet { assembly("Microsoft.Dynamics.Nav.NavUserAccount") {
     type("Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper"; "NavUserAccountHelper") { }
     type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation"; "NavPermissionSetRelation") { }
@@ -3639,10 +3646,11 @@ const PERMISSIONS_MOCK_SOURCE: &str = r#"dotnet { assembly("Microsoft.Dynamics.N
       type("Microsoft.Dynamics.Nav.Runtime.PermissionTestHelper"; "PermissionTestHelper") { } } }
 permissionset 50001 "LTPS ROOT" { IncludedPermissionSets = "LTPS A"; }
 permissionset 50002 "LTPS A" { }
+permissionset 50010 "LTPS PTREAD" { Assignable = true; Permissions = tabledata "Metadata Permission Set Rel." = R, tabledata "Tenant Permission Set Rel." = R; }
 codeunit 131006 "Permissions Mock" { SingleInstance = true;
   var P: DotNet PermissionTestHelper; Started: Boolean;
   procedure Start() begin P := P.PermissionTestHelper(); Started := true; end;
-  procedure Set(RoleID: Code[30]) begin if not Started then exit; P.Clear(); P.AddEffectivePermissionSet('All Objects'); P.AddEffectivePermissionSet(RoleID); end;
+  procedure Set(RoleID: Code[30]) begin if not Started then exit; P.Clear(); P.AddEffectivePermissionSet(RoleID); end;
   procedure Stop() begin if not Started then exit; Started := false; P.Dispose(); end; }
 codeunit 50000 "T" { Subtype = Test;
   [Test] procedure ServedUnderMock()
@@ -3651,7 +3659,7 @@ codeunit 50000 "T" { Subtype = Test;
   begin
     R.SetRange("Role ID", 'LTPS NO SUCH SET'); if R.Count() < 0 then;
     Mock.Start();
-    Mock.Set('SUPER');
+    Mock.Set('LTPS PTREAD');
     Arr := H.GetPermissionSetRelations('LTPS ROOT', N, 0, 0);
     Mock.Stop();
     if Arr.Length <> 1 then Error('%1', Arr.Length);
@@ -3714,6 +3722,130 @@ fn get_permission_set_relations_refuses_a_metadata_cycle_through_an_extension() 
         "{:?}",
         o
     );
+}
+
+// A caller whose only access is the member: it never reads a Metadata Permission Set Rel. record, so demand does not compile
+// the virtual table. The member builds the rows from the catalog, so it must still answer (review of PR 10443, HIGH 1).
+const MEMBER_ONLY_SOURCE: &str = r#"dotnet { assembly("Microsoft.Dynamics.Nav.NavUserAccount") {
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper"; "NavUserAccountHelper") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation"; "NavPermissionSetRelation") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation[]"; "NavPermissionSetRelationArray") { } } }
+permissionset 50001 "LTPS ROOT" { IncludedPermissionSets = "LTPS A"; }
+permissionset 50002 "LTPS A" { }
+codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
+  [Test] procedure ServedWithoutTheTableCompiled()
+  var H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray; N: Guid;
+  begin
+    Arr := H.GetPermissionSetRelations('LTPS ROOT', N, 0, 0);
+    if Arr.Length <> 1 then Error('%1', Arr.Length);
+  end;
+}"#;
+
+#[test]
+fn get_permission_set_relations_serves_when_only_the_member_is_used() {
+    passes(&outcomes(MEMBER_ONLY_SOURCE), "ServedWithoutTheTableCompiled");
+}
+
+// The shapes the review of PR 10443 names as unmeasured: a bad scope beside another argument whose precedence was not
+// measured (HIGH 4), a stored Relation Type or Related Scope outside the measured ordinals (HIGH 5), a shared unmeasured
+// character before a sibling difference (HIGH 7), and maxLevel -2147483648 (HIGH 8). Each refuses.
+const REFUSAL_SOURCE: &str = r#"dotnet { assembly("Microsoft.Dynamics.Nav.NavUserAccount") {
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper"; "NavUserAccountHelper") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation"; "NavPermissionSetRelation") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation[]"; "NavPermissionSetRelationArray") { } } }
+permissionset 50001 "LTPS ROOT" { IncludedPermissionSets = "LTPS A"; }
+permissionset 50002 "LTPS A" { }
+codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
+  local procedure Call(Role: Text; Scope: Integer; Depth: Integer): Text
+  var H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray; N: Guid; S: Text; I: Integer;
+      Rel: DotNet NavPermissionSetRelation;
+  begin
+    Arr := H.GetPermissionSetRelations(Role, N, Scope, Depth);
+    S := 'n=' + Format(Arr.Length);
+    for I := 0 to Arr.Length - 1 do begin
+      Rel := Arr.GetValue(I); S += '|' + Rel.RoleId + '>' + Rel.RelatedRoleId;
+    end;
+    exit(S);
+  end;
+  [Test] procedure ScopeWithEmptyRoleRefuses() begin Call('', 2, 0); end;
+  [Test] procedure ScopeWithNegativeDepthRefuses() begin Call('LTPS ROOT', 2, -1); end;
+  [Test] procedure TenantBadRelatedScopeRefuses() var N: Guid; R: Record "Tenant Permission Set Rel.";
+  begin
+    R."Role ID" := 'LTPS BAD'; R."Related App ID" := N; R."Related Role ID" := 'LTPS A'; R."Related Scope" := 2; R.Type := 0; R.Insert();
+    Call('LTPS BAD', 1, 1);
+  end;
+  [Test] procedure TenantBadTypeRefuses() var N: Guid; R: Record "Tenant Permission Set Rel.";
+  begin
+    R."Role ID" := 'LTPS BAD'; R."Related App ID" := N; R."Related Role ID" := 'LTPS A'; R."Related Scope" := 1; R.Type := 2; R.Insert();
+    Call('LTPS BAD', 1, 1);
+  end;
+  [Test] procedure TenantSharedUnmeasuredPrefixRefuses() var N: Guid; R: Record "Tenant Permission Set Rel.";
+  begin
+    R."Role ID" := 'LTPS PAR'; R."Related App ID" := N; R."Related Role ID" := 'LTPS B@A'; R."Related Scope" := 1; R.Type := 0; R.Insert();
+    R.Init();
+    R."Role ID" := 'LTPS PAR'; R."Related App ID" := N; R."Related Role ID" := 'LTPS B@B'; R."Related Scope" := 1; R.Type := 0; R.Insert();
+    Call('LTPS PAR', 1, 1);
+  end;
+}"#;
+
+#[test]
+fn get_permission_set_relations_refuses_the_unmeasured_argument_and_row_shapes() {
+    let o = outcomes(REFUSAL_SOURCE);
+    assert!(
+        not_run(&o, "ScopeWithEmptyRoleRefuses").contains("empty Role ID"),
+        "{:?}",
+        o
+    );
+    assert!(
+        not_run(&o, "ScopeWithNegativeDepthRefuses").contains("negative maxLevel"),
+        "{:?}",
+        o
+    );
+    assert!(
+        not_run(&o, "TenantBadRelatedScopeRefuses").contains("Related Scope 2"),
+        "{:?}",
+        o
+    );
+    assert!(not_run(&o, "TenantBadTypeRefuses").contains("Type 2"), "{:?}", o);
+    assert!(
+        not_run(&o, "TenantSharedUnmeasuredPrefixRefuses").contains("sort position was not measured"),
+        "{:?}",
+        o
+    );
+}
+
+// The member answers the same under a mock session only when its sets grant everything (None, as `SUPER` does). A mock that
+// assigns a set lacking the metadata and tenant grants leaves a restricted session, whose result the probe did not measure:
+// the member refuses (review of PR 10443, HIGH 6).
+const RESTRICTED_MOCK_SOURCE: &str = r#"dotnet { assembly("Microsoft.Dynamics.Nav.NavUserAccount") {
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper"; "NavUserAccountHelper") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation"; "NavPermissionSetRelation") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation[]"; "NavPermissionSetRelationArray") { } }
+    assembly("Microsoft.Dynamics.Nav.PermissionTestHelper") {
+      type("Microsoft.Dynamics.Nav.Runtime.PermissionTestHelper"; "PermissionTestHelper") { } } }
+permissionset 50001 "LTPS ROOT" { IncludedPermissionSets = "LTPS A"; }
+permissionset 50002 "LTPS A" { }
+codeunit 131006 "Permissions Mock" { SingleInstance = true;
+  var P: DotNet PermissionTestHelper; Started: Boolean;
+  procedure Start() begin P := P.PermissionTestHelper(); Started := true; end;
+  procedure SetLimited(RoleID: Code[30]) begin if not Started then exit; P.Clear(); P.AddEffectivePermissionSet(RoleID); end;
+  procedure Stop() begin if not Started then exit; Started := false; P.Dispose(); end; }
+codeunit 50000 "T" { Subtype = Test;
+  [Test] procedure RefusesUnderARestrictedSession()
+  var H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray; N: Guid; Mock: Codeunit "Permissions Mock";
+  begin
+    Mock.Start();
+    Mock.SetLimited('LTPS ROOT');
+    Arr := H.GetPermissionSetRelations('LTPS ROOT', N, 0, 0);
+    Mock.Stop();
+    if Arr.Length <> 0 then Error('served');
+  end;
+}"#;
+
+#[test]
+fn get_permission_set_relations_refuses_a_restricted_mock_session() {
+    let why = not_run(&outcomes(RESTRICTED_MOCK_SOURCE), "RefusesUnderARestrictedSession");
+    assert!(why.contains("restricted"), "{why}");
 }
 
 // Page Control Field reports a Visible, Enabled or Editable expression as text: a page variable as p<id>p<id><Name>, a source
