@@ -51,6 +51,7 @@ mod after_assign;
 mod assigned;
 mod builtin_calls;
 mod container_tree;
+mod default_ns;
 mod einvoice_shapes;
 mod export_xml;
 mod import_encoding;

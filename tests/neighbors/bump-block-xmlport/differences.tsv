@@ -1,6 +1,0 @@
-# key	entry
-# Default namespace on an element below the root of an all-prefixed port: measured by corpus PR 1859, now pinned at the bump (XpPrefixedImportWhole.al:1216-1219, :1392-1393).
-NXB Served::Item_DefaultNs_PlainFields	ASSUMED xmlport-prefixed-import (corpus PR 1859)
-NXB Served::Item_DefaultNs_PrefixedFields	ASSUMED xmlport-prefixed-import (corpus PR 1859)
-NXB Served::Field_Second_DefaultNs	ASSUMED xmlport-prefixed-import (corpus PR 1859)
-NXB Served::GoodRow_ThenItem_DefaultNs_PlainFields	ASSUMED xmlport-prefixed-import (corpus PR 1859)

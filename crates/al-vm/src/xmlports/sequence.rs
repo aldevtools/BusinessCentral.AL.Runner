@@ -23,6 +23,8 @@ pub(super) struct Sequence {
     names: Vec<String>,
     /// The name as an error lists it, quoted: `'Name'`, or `'Name' in namespace 'uri'` for a prefixed element.
     shown: Vec<String>,
+    /// The namespace of each node's prefix, `None` for a node without one.
+    uris: Vec<Option<String>>,
     /// How a measured prefixed layout names the parent and an invalid child (`prefixed_import.rs`).
     naming: super::prefixed_import::Naming,
 }
@@ -58,6 +60,18 @@ impl Sequence {
             pos: 0,
             seen: 0,
             after_any: false,
+            uris: decl
+                .iter()
+                .map(|&c| {
+                    let p = schema.node(c).ns_prefix.as_deref()?;
+                    schema
+                        .xp()
+                        .namespaces
+                        .iter()
+                        .find(|(q, _)| q == p)
+                        .map(|(_, u)| u.clone())
+                })
+                .collect(),
             optional: decl.iter().map(|&c| schema.node(c).min_zero).collect(),
             repeat: decl.iter().map(|&c| repeats(schema, c)).collect(),
             names: decl.iter().map(|&c| doc_name(schema, c)).collect(),
@@ -192,36 +206,37 @@ impl Sequence {
         ))?))
     }
 
-    /// The error of an unprefixed element `ce` that declares the default namespace `ns` of a `Prefixed` port (the elements
-    /// `prefixed_import::default_ns_measured` lets through): the schema accepts it, the port does not find its node. A
-    /// table element first in the document: `The Element <Item> is expected by Min Occurs value: Once. Element received:
-    /// <Item>.` (XpPrefixedImportWhole.al:1203 `default namespace on the item`); a field element after the first:
-    /// the same (`default namespace on a field`); a table element after one row: `The Element <Item> is unexpected.`
-    /// (:1383 `good row then item with default namespace urn:xp and plain children`). `None` for any other namespace.
+    /// The error of an unprefixed element `ce` that declares the default namespace `ns` of a `Prefixed` port (the cells of
+    /// `default_ns::measured`). In the namespace of the node of that name the schema accepts it and the port does not find
+    /// it: `The Element <{expected}> is expected by Min Occurs value: Once. Element received: <{name}>.` when an element
+    /// is still required (the first one not optional from the current position, the current one only before it was read),
+    /// else `The Element <{name}> is unexpected.` (XpDefaultNsShapes.al, cells `T0_*`, `T1_*`, `F<k>_*`, `Mz*_F*`, corpus
+    /// PR 2263). In another namespace of the port it is a schema error like any other namespace (`None`). `None` for a
+    /// namespace the port does not have.
     fn default_ns_in_port_uri(&self, schema: &Schema, ce: &Elem, ns: &str) -> Option<Signal> {
         if !self.naming.is_port_uri(ns) {
             return None;
         }
         let name = &ce.name;
-        let table = self
-            .decl
-            .get(self.pos)
-            .is_some_and(|&d| schema.node(d).kind == ir::XmlNodeKind::Table);
-        let error = match (table, self.seen) {
-            (true, 1) => Some(xerr(
+        let own = self.decl.iter().position(|&d| schema.node(d).xml_name == *name)?;
+        if self.uris[own].as_deref() != Some(ns) {
+            return None;
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportPrefixedImport);
+        let required = (self.pos..self.decl.len()).find(|&j| !self.optional[j] && (j > self.pos || self.seen == 0));
+        Some(match required {
+            Some(j) => xerr(
+                format!(
+                    "The Element <{}> is expected by Min Occurs value: Once. Element received: <{name}>.",
+                    schema.node(self.decl[j]).xml_name
+                ),
+                "XmlPortMetadata",
+            ),
+            None => xerr(
                 format!("The Element <{name}> is unexpected."),
                 "XmlPortUnexpectedElement",
-            )),
-            (false, _) | (true, 0) => Some(xerr(
-                format!("The Element <{name}> is expected by Min Occurs value: Once. Element received: <{name}>."),
-                "XmlPortMetadata",
-            )),
-            _ => None,
-        };
-        if error.is_some() {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportPrefixedImport);
-        }
-        error
+            ),
+        })
     }
 
     /// The schema node of the sequence named `name`, `None` when none may come here.
