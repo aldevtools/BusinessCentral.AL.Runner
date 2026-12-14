@@ -1,10 +1,10 @@
 // The key positions of the Date field next to FieldRef.Value(X) and FieldRef.Value := X with X an Integer (al-runner issue
-// 9264). Corpus PRs 2219 (FvcIntegerIntoSecondaryKeyDate.al:117-1183 at 810bc681) and 2220 (at 0315e587:
-// FvcIntegerIntoDateKeyPositions.al:160-2246, FvcIntegerIntoDateKeyShapes.al:252-3484, FvcIntegerIntoPrimaryKeyDate.al:162-904
-// and FvcIntegerIntoKeyDateStates.al:192-2160) measured key positions and record states: every cell gives the answer of a Date
-// field in no key. "FND Key Tests", "FND Key Shapes" and "FND Key States" hold measured ones that main and head serve alike,
-// "FND Key Primary" the primary key: main refuses it from BC 28, head serves it. "FND Key Other" (main serves them) and "FND Key
-// Primary Other" (main refuses them) hold what no cell has and head serves.
+// 9264). Corpus PRs 2219 (FvcIntegerIntoSecondaryKeyDate.al:118-1183) and 2220 (FvcIntegerIntoDateKeyPositions.al:161-2246,
+// FvcIntegerIntoDateKeyShapes.al:286-4879, FvcIntegerIntoPrimaryKeyDate.al:163-904 and FvcIntegerIntoKeyDateStates.al:193-2160)
+// measured key positions and record states: every cell gives the answer of a Date field in no key. "FND Key Tests", "FND Key
+// Shapes" and "FND Key States" hold measured ones that main and head serve alike, "FND Key Primary" the primary key: main refuses
+// it from BC 28, head serves it. "FND Key Other" holds what no cell has and main and head serve. Corpus PR 2259 and the key
+// shapes no cell has: MoreKeyDate.al.
 table 50340 "FND Key Row"
 {
     fields
@@ -641,7 +641,7 @@ codeunit 50344 "FND Key Shapes"
             Error('after: got [%1]', Format(FR.Value, 0, 9));
     end;
 
-    // First, second and third in a key of three fields (FvcIntegerIntoDateKeyShapes.al:252-988).
+    // First, second and third in a key of three fields (FvcIntegerIntoDateKeyShapes.al:286-1327).
     [Test]
     procedure Key_FirstOfThree_Try_Assign()
     var
@@ -741,7 +741,7 @@ codeunit 50344 "FND Key Shapes"
             Error('after: got [%1]', Format(FR.Value, 0, 9));
     end;
 
-    // Alone in a key with one property (FvcIntegerIntoDateKeyShapes.al:990-2710).
+    // Alone in a key with one property (FvcIntegerIntoDateKeyShapes.al:1330-3763).
     [Test]
     procedure Key_Unique_Try_Assign()
     var
@@ -993,7 +993,7 @@ codeunit 50345 "FND Key States"
         FR.Value(X);
     end;
 
-    // Three stored rows, as the cells insert them (FvcIntegerIntoKeyDateStates.al:83-97 at 0315e587).
+    // Three stored rows, as the cells insert them (FvcIntegerIntoKeyDateStates.al:83-97).
     local procedure InsertRows()
     var
         Row: Record "FND Key Row";
@@ -1013,7 +1013,7 @@ codeunit 50345 "FND Key States"
         Row.Insert();
     end;
 
-    // The state SetCurrentKey (FvcIntegerIntoKeyDateStates.al:192-562).
+    // The state SetCurrentKey (FvcIntegerIntoKeyDateStates.al:193-562).
     [Test]
     procedure Key_SetCurrentKey_Try_Assign()
     var
@@ -1318,7 +1318,7 @@ codeunit 50349 "FND Key Primary"
         FR.Value(X);
     end;
 
-    // A Date field of the primary key (FvcIntegerIntoPrimaryKeyDate.al:162-532).
+    // A Date field of the primary key (FvcIntegerIntoPrimaryKeyDate.al:163-532).
     [Test]
     procedure Key_PrimaryKeyAlone_Try_Assign()
     var
@@ -1518,7 +1518,7 @@ codeunit 50349 "FND Key Primary"
             Error('after: got [%1]', Format(FR.Value, 0, 9));
     end;
 
-    // First in a primary key of two fields (FvcIntegerIntoDateKeyShapes.al:2712-2968).
+    // First in a primary key of two fields (FvcIntegerIntoDateKeyShapes.al:3766-4135).
     [Test]
     procedure Key_PrimaryKeyFirstOfTwo_Try_Assign()
     var
@@ -1552,7 +1552,7 @@ codeunit 50349 "FND Key Primary"
             Error('after: got [%1]', Format(FR.Value, 0, 9));
     end;
 
-    // Second in the primary key and alone in a secondary key (FvcIntegerIntoDateKeyShapes.al:2970-3226).
+    // Second in the primary key and alone in a secondary key (FvcIntegerIntoDateKeyShapes.al:4138-4507).
     [Test]
     procedure Key_PrimaryKeyAndSecondary_Try_Assign()
     var
@@ -1586,7 +1586,7 @@ codeunit 50349 "FND Key Primary"
             Error('after: got [%1]', Format(FR.Value, 0, 9));
     end;
 
-    // A primary key that is not clustered (FvcIntegerIntoDateKeyShapes.al:3228-3484).
+    // A primary key that is not clustered (FvcIntegerIntoDateKeyShapes.al:4510-4879).
     [Test]
     procedure Key_PrimaryKeyNotClustered_Try_Assign()
     var
@@ -1618,65 +1618,5 @@ codeunit 50349 "FND Key Primary"
         Lib.Expect(Lib.DateText('1'));
         if Format(FR.Value, 0, 9) <> '' then
             Error('after: got [%1]', Format(FR.Value, 0, 9));
-    end;
-}
-
-codeunit 50350 "FND Key Primary Other"
-{
-    Subtype = Test;
-
-    var
-        Lib: Codeunit "FND Lib";
-
-    [TryFunction]
-    local procedure TryAssign(var FR: FieldRef; X: Integer)
-    begin
-        FR.Value := X;
-    end;
-
-    [TryFunction]
-    local procedure TryValue(var FR: FieldRef; X: Integer)
-    begin
-        FR.Value(X);
-    end;
-
-    // The primary key reached through the key.
-    [Test]
-    procedure Key_PrimaryKey_KeyIndex_Assert_Value()
-    var
-        RR: RecordRef;
-        FR: FieldRef;
-        X: Integer;
-    begin
-        X := 1;
-        ClearLastError();
-        RR.Open(Database::"FND Date Key Row");
-        FR := RR.KeyIndex(1).FieldIndex(1);
-        asserterror FR.Value(X);
-        Lib.Expect(Lib.DateText('1'));
-        if Format(FR.Value, 0, 9) <> '' then
-            Error('after: got [%1]', Format(FR.Value, 0, 9));
-    end;
-
-    // A stored row of a Date primary key.
-    [Test]
-    procedure Key_PrimaryKey_StoredRow_Try_Assign()
-    var
-        RR: RecordRef;
-        FR: FieldRef;
-        X: Integer;
-        Row: Record "FND Date Key Row";
-        Ok: Boolean;
-    begin
-        X := 1;
-        ClearLastError();
-        Row.DeleteAll();
-        Row.D := 20260216D;
-        Row.Insert();
-        RR.Open(Database::"FND Date Key Row");
-        RR.FindFirst();
-        FR := RR.Field(1);
-        Ok := TryAssign(FR, X);
-        Lib.Check(Ok, Lib.DateText('1'), FR, '2026-02-16');
     end;
 }

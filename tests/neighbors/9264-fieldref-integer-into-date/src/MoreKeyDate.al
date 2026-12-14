@@ -1,0 +1,1149 @@
+// The cells of corpus PR 2259 (at 902c51a2) next to FieldRef.Value(X) and FieldRef.Value := X with X an Integer on a Date field that
+// is in a key (al-runner issue 9264). A test Key_<Cell> has the name of the tests Write_<Cell>_... of that cell:
+// - "FND More Keys": secondary keys (FvcIntegerIntoDateMoreKeyShapes.al, tables 79452 and 79459). Main and head serve them alike.
+// - "FND More Primary Keys": primary keys (the same file, tables 79453 to 79458 and 79460 to 79462) and the KeyIndex and KeyRef
+//   routes (FvcIntegerIntoPrimaryKeyDateRoutes.al:208-973). Main refuses them from BC 28, head serves them.
+// - "FND Primary Key States": the current key and the record state, the Date field in the primary key and a secondary key (the
+//   same file :1000-2749). Main refuses them from BC 28, head serves them.
+// - "FND Other App Keys": keys another app declares (FvcIntegerIntoDateOtherAppKey.al:108-453), here deps/fnd-a and deps/fnd-b.
+// "FND Keys Without Cell" has what no cell measured: Served_ as on main, Refused_ (a key shape in the primary key) as on main, and
+// Crossed_ a measured primary key in a record state another primary key was measured in, which head serves.
+table 50360 "FND More Key Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; N; Integer) { }
+        field(3; M; Integer) { }
+        field(4; K; Integer) { }
+        field(5; L; Integer) { }
+        field(6; Amount; Integer) { }
+        field(7; First4; Date) { }
+        field(8; Second4; Date) { }
+        field(9; Fourth4; Date) { }
+        field(10; First5; Date) { }
+        field(11; Third5; Date) { }
+        field(12; Fifth5; Date) { }
+        field(13; OffUnique; Date) { }
+        field(14; OffSum; Date) { }
+        field(15; OffPending; Date) { }
+        field(16; NoSqlSum; Date) { }
+        field(17; InclSum; Date) { }
+        field(18; InclNoSql; Date) { }
+        field(19; InclMulti; Date) { }
+        field(20; Third4; Date) { }
+        field(21; UniqIncl; Date) { }
+        field(22; Sum3; Date) { }
+    }
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+        key(FirstOfFour; First4, N, M, K) { }
+        key(SecondOfFour; N, Second4, M, K) { }
+        key(FourthOfFour; N, M, K, Fourth4) { }
+        key(FirstOfFive; First5, N, M, K, L) { }
+        key(ThirdOfFive; N, M, Third5, K, L) { }
+        key(FifthOfFive; N, M, K, L, Fifth5) { }
+        key(DisabledUnique; OffUnique) { Enabled = false; Unique = true; }
+        key(DisabledSum; OffSum) { Enabled = false; SumIndexFields = Amount; }
+        key(DisabledPending; OffPending) { Enabled = false; ObsoleteState = Pending; ObsoleteReason = 'test'; ObsoleteTag = '1.0'; }
+        key(NoSqlIndexSum; NoSqlSum) { SumIndexFields = Amount; MaintainSqlIndex = false; }
+        key(IncludedSum; InclSum) { IncludedFields = L; SumIndexFields = Amount; }
+        key(IncludedNoSqlIndex; InclNoSql) { IncludedFields = L; MaintainSqlIndex = false; }
+        key(IncludedSecondOfTwo; N, InclMulti) { IncludedFields = Amount; }
+        key(ThirdOfFour; N, M, Third4, K) { }
+        key(UniqueIncluded; UniqIncl) { Unique = true; IncludedFields = L; }
+        key(SumThirdOfThree; N, M, Sum3) { SumIndexFields = Amount; }
+    }
+}
+
+table 50361 "FND PK3 First Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; D2; Date) { }
+        field(3; N; Integer) { }
+        field(4; M; Integer) { }
+        field(5; K; Integer) { }
+    }
+    keys
+    {
+        key(PK; D2, Id, N) { Clustered = true; }
+    }
+}
+
+table 50362 "FND PK3 Second Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; D2; Date) { }
+        field(3; N; Integer) { }
+        field(4; M; Integer) { }
+        field(5; K; Integer) { }
+    }
+    keys
+    {
+        key(PK; Id, D2, N) { Clustered = true; }
+    }
+}
+
+table 50363 "FND PK3 Third Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; D2; Date) { }
+        field(3; N; Integer) { }
+        field(4; M; Integer) { }
+        field(5; K; Integer) { }
+    }
+    keys
+    {
+        key(PK; Id, N, D2) { Clustered = true; }
+    }
+}
+
+table 50364 "FND PK4 Third Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; D2; Date) { }
+        field(3; N; Integer) { }
+        field(4; M; Integer) { }
+        field(5; K; Integer) { }
+    }
+    keys
+    {
+        key(PK; Id, N, D2, M) { Clustered = true; }
+    }
+}
+
+table 50365 "FND PK First Key Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; D2; Date) { }
+        field(3; N; Integer) { }
+        field(4; M; Integer) { }
+        field(5; K; Integer) { }
+    }
+    keys
+    {
+        key(PK; D2, Id) { Clustered = true; }
+        key(S; D2) { }
+    }
+}
+
+table 50366 "FND PK First Long Key Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; D2; Date) { }
+        field(3; N; Integer) { }
+        field(4; M; Integer) { }
+        field(5; K; Integer) { }
+    }
+    keys
+    {
+        key(PK; D2, Id) { Clustered = true; }
+        key(S; N, D2) { }
+    }
+}
+
+table 50367 "FND Clustered Key Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; D2; Date) { }
+        field(3; N; Integer) { }
+        field(4; M; Integer) { }
+        field(5; K; Integer) { }
+    }
+    keys
+    {
+        key(PK; Id) { Clustered = false; }
+        key(S; D2) { Clustered = true; }
+    }
+}
+
+table 50368 "FND Second Unclustered Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; D2; Date) { }
+        field(3; N; Integer) { }
+        field(4; M; Integer) { }
+        field(5; K; Integer) { }
+    }
+    keys
+    {
+        key(PK; Id, D2) { Clustered = false; }
+        key(ByN; N) { Clustered = true; }
+    }
+}
+
+table 50369 "FND PK Sum Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; D2; Date) { }
+        field(3; N; Integer) { }
+        field(4; M; Integer) { }
+        field(5; K; Integer) { }
+    }
+    keys
+    {
+        key(PK; D2) { Clustered = true; SumIndexFields = N; }
+    }
+}
+
+table 50370 "FND PK No Sift Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; D2; Date) { }
+        field(3; N; Integer) { }
+        field(4; M; Integer) { }
+        field(5; K; Integer) { }
+    }
+    keys
+    {
+        key(PK; D2) { Clustered = true; MaintainSiftIndex = false; }
+    }
+}
+
+table 50372 "FND PK4 First Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; D2; Date) { }
+        field(3; N; Integer) { }
+        field(4; M; Integer) { }
+        field(5; K; Integer) { }
+    }
+    keys
+    {
+        key(PK; D2, Id, N, M) { Clustered = true; }
+    }
+}
+
+table 50373 "FND PK5 Fifth Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; D2; Date) { }
+        field(3; N; Integer) { }
+        field(4; M; Integer) { }
+        field(5; K; Integer) { }
+    }
+    keys
+    {
+        key(PK; Id, N, M, K, D2) { Clustered = true; }
+    }
+}
+
+table 50374 "FND PK Alone Key Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; D2; Date) { }
+        field(3; N; Integer) { }
+        field(4; M; Integer) { }
+        field(5; K; Integer) { }
+    }
+    keys
+    {
+        key(PK; D2) { Clustered = true; }
+        key(S; D2) { }
+    }
+}
+
+table 50375 "FND PK Unique Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; D2; Date) { }
+        field(3; N; Integer) { }
+        field(4; M; Integer) { }
+        field(5; K; Integer) { }
+    }
+    keys
+    {
+        key(PK; D2) { Clustered = true; Unique = true; }
+    }
+}
+
+table 50376 "FND PK Second Sum Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; D2; Date) { }
+        field(3; N; Integer) { }
+        field(4; M; Integer) { }
+        field(5; K; Integer) { }
+    }
+    keys
+    {
+        key(PK; Id, D2) { Clustered = true; SumIndexFields = N; }
+    }
+}
+
+table 50377 "FND PK No Property Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; D2; Date) { }
+        field(3; N; Integer) { }
+        field(4; M; Integer) { }
+        field(5; K; Integer) { }
+    }
+    keys
+    {
+        key(PK; D2) { }
+    }
+}
+
+table 50371 "FND State Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; D2; Date) { }
+        field(3; N; Integer) { }
+    }
+    keys
+    {
+        key(PK; Id, D2) { Clustered = true; }
+        key(S; D2) { }
+        key(T; N) { }
+    }
+}
+
+codeunit 50380 "FND More Keys"
+{
+    Subtype = Test;
+
+    var
+        Lib: Codeunit "FND Lib";
+
+    [TryFunction]
+    local procedure TryAssign(var FR: FieldRef; X: Integer)
+    begin
+        FR.Value := X;
+    end;
+
+    // The Integer 1 in a used TryFunction, then 31 as a lone asserterror: two of the six writes of each cell.
+    local procedure Write(var FR: FieldRef; After: Text)
+    var
+        X: Integer;
+        Ok: Boolean;
+    begin
+        X := 1;
+        ClearLastError();
+        Ok := TryAssign(FR, X);
+        Lib.Check(Ok, Lib.DateText('1'), FR, After);
+        X := 31;
+        asserterror FR.Value(X);
+        Lib.Expect(Lib.DateText('31'));
+        if Format(FR.Value, 0, 9) <> After then
+            Error('after 31: got [%1], want [%2]', Format(FR.Value, 0, 9), After);
+    end;
+
+    [Test]
+    procedure Key_FirstOfFour()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND More Key Row");
+        FR := RR.Field(7);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Key_SecondOfFour()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND More Key Row");
+        FR := RR.Field(8);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Key_FourthOfFour()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND More Key Row");
+        FR := RR.Field(9);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Key_FirstOfFive()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND More Key Row");
+        FR := RR.Field(10);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Key_ThirdOfFive()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND More Key Row");
+        FR := RR.Field(11);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Key_FifthOfFive()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND More Key Row");
+        FR := RR.Field(12);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Key_DisabledUnique()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND More Key Row");
+        FR := RR.Field(13);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Key_DisabledSum()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND More Key Row");
+        FR := RR.Field(14);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Key_DisabledPending()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND More Key Row");
+        FR := RR.Field(15);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Key_NoSqlIndexSum()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND More Key Row");
+        FR := RR.Field(16);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Key_IncludedSum()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND More Key Row");
+        FR := RR.Field(17);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Key_IncludedNoSqlIndex()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND More Key Row");
+        FR := RR.Field(18);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Key_IncludedSecondOfTwo()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND More Key Row");
+        FR := RR.Field(19);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Key_ClusteredKey()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND Clustered Key Row");
+        FR := RR.Field(2);
+        Write(FR, '');
+    end;
+}
+
+codeunit 50381 "FND More Primary Keys"
+{
+    Subtype = Test;
+
+    var
+        Lib: Codeunit "FND Lib";
+
+    [TryFunction]
+    local procedure TryAssign(var FR: FieldRef; X: Integer)
+    begin
+        FR.Value := X;
+    end;
+
+    // The Integer 1 in a used TryFunction, then 31 as a lone asserterror: two of the six writes of each cell.
+    local procedure Write(var FR: FieldRef; After: Text)
+    var
+        X: Integer;
+        Ok: Boolean;
+    begin
+        X := 1;
+        ClearLastError();
+        Ok := TryAssign(FR, X);
+        Lib.Check(Ok, Lib.DateText('1'), FR, After);
+        X := 31;
+        asserterror FR.Value(X);
+        Lib.Expect(Lib.DateText('31'));
+        if Format(FR.Value, 0, 9) <> After then
+            Error('after 31: got [%1], want [%2]', Format(FR.Value, 0, 9), After);
+    end;
+
+    [Test]
+    procedure Key_PrimaryFirstOfThree()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND PK3 First Row");
+        FR := RR.Field(2);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Key_PrimarySecondOfThree()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND PK3 Second Row");
+        FR := RR.Field(2);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Key_PrimaryThirdOfThree()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND PK3 Third Row");
+        FR := RR.Field(2);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Key_PrimaryThirdOfFour()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND PK4 Third Row");
+        FR := RR.Field(2);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Key_PrimaryFirstAndKey()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND PK First Key Row");
+        FR := RR.Field(2);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Key_PrimaryFirstAndLongKey()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND PK First Long Key Row");
+        FR := RR.Field(2);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Key_NonClusteredSecond()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND Second Unclustered Row");
+        FR := RR.Field(2);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Key_PrimarySumIndexFields()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND PK Sum Row");
+        FR := RR.Field(2);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Key_PrimaryNoSiftIndex()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND PK No Sift Row");
+        FR := RR.Field(2);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Key_PrimaryAloneKeyIndex()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND Date Key Row");
+        FR := RR.KeyIndex(1).FieldIndex(1);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Key_PrimaryAloneKeyRef()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        KR: KeyRef;
+    begin
+        RR.Open(Database::"FND Date Key Row");
+        KR := RR.KeyIndex(1);
+        FR := KR.FieldIndex(1);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Key_PrimarySecondKeyIndex()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND PK3 Second Row");
+        FR := RR.KeyIndex(1).FieldIndex(2);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Key_PrimarySecondKeyRef()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        KR: KeyRef;
+    begin
+        RR.Open(Database::"FND PK3 Second Row");
+        KR := RR.KeyIndex(1);
+        FR := KR.FieldIndex(2);
+        Write(FR, '');
+    end;
+}
+
+codeunit 50382 "FND Primary Key States"
+{
+    Subtype = Test;
+
+    var
+        Lib: Codeunit "FND Lib";
+
+    [TryFunction]
+    local procedure TryAssign(var FR: FieldRef; X: Integer)
+    begin
+        FR.Value := X;
+    end;
+
+    // The Integer 1 in a used TryFunction, then 31 as a lone asserterror: two of the six writes of each cell.
+    local procedure Write(var FR: FieldRef; After: Text)
+    var
+        X: Integer;
+        Ok: Boolean;
+    begin
+        X := 1;
+        ClearLastError();
+        Ok := TryAssign(FR, X);
+        Lib.Check(Ok, Lib.DateText('1'), FR, After);
+        X := 31;
+        asserterror FR.Value(X);
+        Lib.Expect(Lib.DateText('31'));
+        if Format(FR.Value, 0, 9) <> After then
+            Error('after 31: got [%1], want [%2]', Format(FR.Value, 0, 9), After);
+    end;
+
+    local procedure InsertRows()
+    begin
+        InsertRow(1, 20260115D, 30);
+        InsertRow(2, 20260216D, 20);
+        InsertRow(3, 20260317D, 10);
+    end;
+
+    local procedure InsertRow(Id: Integer; D2: Date; N: Integer)
+    var
+        Row: Record "FND State Row";
+    begin
+        Row.Id := Id;
+        Row.D2 := D2;
+        Row.N := N;
+        Row.Insert();
+    end;
+
+    [Test]
+    procedure Key_Key_FindFirst()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        InsertRows();
+        RR.Open(Database::"FND State Row");
+        RR.CurrentKeyIndex(2);
+        RR.Field(1).SetRange(2);
+        RR.FindFirst();
+        FR := RR.Field(2);
+        Write(FR, '2026-02-16');
+    end;
+
+    [Test]
+    procedure Key_Key_Get()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        Row: Record "FND State Row";
+    begin
+        InsertRows();
+        Row.SetCurrentKey(D2);
+        Row.Get(2, 20260216D);
+        RR.GetTable(Row);
+        FR := RR.Field(2);
+        Write(FR, '2026-02-16');
+    end;
+
+    [Test]
+    procedure Key_Key_FindSetNext()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        InsertRows();
+        RR.Open(Database::"FND State Row");
+        RR.CurrentKeyIndex(2);
+        RR.FindSet();
+        RR.Next();
+        FR := RR.Field(2);
+        Write(FR, '2026-02-16');
+    end;
+
+    [Test]
+    procedure Key_Key_NewRecord()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        InsertRows();
+        RR.Open(Database::"FND State Row");
+        RR.CurrentKeyIndex(2);
+        RR.Init();
+        RR.Field(1).Value := 9;
+        FR := RR.Field(2);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Key_Other_FindFirst()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        InsertRows();
+        RR.Open(Database::"FND State Row");
+        RR.CurrentKeyIndex(3);
+        RR.Field(1).SetRange(2);
+        RR.FindFirst();
+        FR := RR.Field(2);
+        Write(FR, '2026-02-16');
+    end;
+
+    [Test]
+    procedure Key_Other_Get()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        Row: Record "FND State Row";
+    begin
+        InsertRows();
+        Row.SetCurrentKey(N);
+        Row.Get(2, 20260216D);
+        RR.GetTable(Row);
+        FR := RR.Field(2);
+        Write(FR, '2026-02-16');
+    end;
+
+    [Test]
+    procedure Key_Other_FindSetNext()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        InsertRows();
+        RR.Open(Database::"FND State Row");
+        RR.CurrentKeyIndex(3);
+        RR.FindSet();
+        RR.Next();
+        FR := RR.Field(2);
+        Write(FR, '2026-02-16');
+    end;
+
+    [Test]
+    procedure Key_Other_NewRecord()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        InsertRows();
+        RR.Open(Database::"FND State Row");
+        RR.CurrentKeyIndex(3);
+        RR.Init();
+        RR.Field(1).Value := 9;
+        FR := RR.Field(2);
+        Write(FR, '');
+    end;
+}
+
+codeunit 50383 "FND Other App Keys"
+{
+    Subtype = Test;
+
+    var
+        Lib: Codeunit "FND Lib";
+
+    [TryFunction]
+    local procedure TryAssign(var FR: FieldRef; X: Integer)
+    begin
+        FR.Value := X;
+    end;
+
+    // The Integer 1 in a used TryFunction, then 31 as a lone asserterror: two of the six writes of each cell.
+    local procedure Write(var FR: FieldRef; After: Text)
+    var
+        X: Integer;
+        Ok: Boolean;
+    begin
+        X := 1;
+        ClearLastError();
+        Ok := TryAssign(FR, X);
+        Lib.Check(Ok, Lib.DateText('1'), FR, After);
+        X := 31;
+        asserterror FR.Value(X);
+        Lib.Expect(Lib.DateText('31'));
+        if Format(FR.Value, 0, 9) <> After then
+            Error('after 31: got [%1], want [%2]', Format(FR.Value, 0, 9), After);
+    end;
+
+    [Test]
+    procedure Key_BaseField()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND XA Date Row");
+        FR := RR.Field(2);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Key_ExtensionField()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND XA Date Row");
+        FR := RR.Field(50391);
+        Write(FR, '');
+    end;
+}
+
+codeunit 50384 "FND Keys Without Cell"
+{
+    Subtype = Test;
+
+    var
+        Lib: Codeunit "FND Lib";
+
+    [TryFunction]
+    local procedure TryAssign(var FR: FieldRef; X: Integer)
+    begin
+        FR.Value := X;
+    end;
+
+    // The Integer 1 in a used TryFunction, then 31 as a lone asserterror: two of the six writes of each cell.
+    local procedure Write(var FR: FieldRef; After: Text)
+    var
+        X: Integer;
+        Ok: Boolean;
+    begin
+        X := 1;
+        ClearLastError();
+        Ok := TryAssign(FR, X);
+        Lib.Check(Ok, Lib.DateText('1'), FR, After);
+        X := 31;
+        asserterror FR.Value(X);
+        Lib.Expect(Lib.DateText('31'));
+        if Format(FR.Value, 0, 9) <> After then
+            Error('after 31: got [%1], want [%2]', Format(FR.Value, 0, 9), After);
+    end;
+
+    local procedure InsertRows()
+    begin
+        InsertRow(1, 20260115D, 30);
+        InsertRow(2, 20260216D, 20);
+        InsertRow(3, 20260317D, 10);
+    end;
+
+    local procedure InsertRow(Id: Integer; D2: Date; N: Integer)
+    var
+        Row: Record "FND State Row";
+    begin
+        Row.Id := Id;
+        Row.D2 := D2;
+        Row.N := N;
+        Row.Insert();
+    end;
+
+    [Test]
+    procedure Served_ThirdOfFour()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND More Key Row");
+        FR := RR.Field(20);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Served_UniqueIncluded()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND More Key Row");
+        FR := RR.Field(21);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Served_SumThirdOfThree()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND More Key Row");
+        FR := RR.Field(22);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Crossed_PrimaryCurrent_FindFirst()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        InsertRows();
+        RR.Open(Database::"FND State Row");
+        RR.Field(1).SetRange(2);
+        RR.FindFirst();
+        FR := RR.Field(2);
+        Write(FR, '2026-02-16');
+    end;
+
+    [Test]
+    procedure Crossed_PrimaryCurrent_Get()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        Row: Record "FND State Row";
+    begin
+        InsertRows();
+        Row.Get(2, 20260216D);
+        RR.GetTable(Row);
+        FR := RR.Field(2);
+        Write(FR, '2026-02-16');
+    end;
+
+    [Test]
+    procedure Crossed_PrimaryCurrent_FindSetNext()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        InsertRows();
+        RR.Open(Database::"FND State Row");
+        RR.FindSet();
+        RR.Next();
+        FR := RR.Field(2);
+        Write(FR, '2026-02-16');
+    end;
+
+    [Test]
+    procedure Crossed_PrimaryCurrent_NewRecord()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        InsertRows();
+        RR.Open(Database::"FND State Row");
+        RR.Init();
+        RR.Field(1).Value := 9;
+        FR := RR.Field(2);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Crossed_PrimaryAloneStored()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        Row: Record "FND Date Key Row";
+    begin
+        Row.DeleteAll();
+        Row.D := 20260216D;
+        Row.Insert();
+        RR.Open(Database::"FND Date Key Row");
+        RR.FindFirst();
+        FR := RR.Field(1);
+        Write(FR, '2026-02-16');
+    end;
+
+    [Test]
+    procedure Refused_PrimaryFirstOfFour()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND PK4 First Row");
+        FR := RR.Field(2);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Refused_PrimaryFifthOfFive()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND PK5 Fifth Row");
+        FR := RR.Field(2);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Refused_PrimaryAloneAndKey()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND PK Alone Key Row");
+        FR := RR.Field(2);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Refused_PrimaryUnique()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND PK Unique Row");
+        FR := RR.Field(2);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Refused_PrimarySecondSum()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND PK Second Sum Row");
+        FR := RR.Field(2);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Refused_PrimaryNoClusteredProperty()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND PK No Property Row");
+        FR := RR.Field(2);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Refused_SystemTable()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"Date");
+        FR := RR.Field(2);
+        Write(FR, '');
+    end;
+}

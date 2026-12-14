@@ -1,6 +1,6 @@
 //! `FieldRef.Value(X)` and `FieldRef.Value := X` with `X` an Integer on a Date field (issue 9264, assumption
 //! `fieldref-value-integer-into-date`), served by the facts at the write: `X` a local variable or by-value parameter of
-//! static type Integer or Variant holding the Integer 0, 1 or 31, a Normal Date field, in whatever key,
+//! static type Integer or Variant holding the Integer 0, 1 or 31, a Normal Date field (in the primary key: the measured shapes),
 //! of a non-temporary record of the session's company, the write run directly in a used TryFunction or
 //! as the one statement of an `asserterror`, from BC 28 in an en-US session. Corpus PR 1979 (FvcIntegerIntoDateRecordStates.al:152-374) measured
 //! the Integer 1 in nine record states and corpus PR 2084 six RecordRef states in a used TryFunction, corpus PR 1629
@@ -41,7 +41,7 @@ table 50721 IntoDateTextRow
 table 50719 DateKeyRow
 {
     fields { field(1; D; Date) { } field(2; N; Integer) { } }
-    keys { key(PK; D) { } }
+    keys { key(PK; D) { Clustered = true; } }
 }
 table 50720 TriggerRow
 {
@@ -354,10 +354,10 @@ codeunit 50773 AssertT
         exit(GetLastErrorText());
     end;
 }
-// One Date field per key position. Corpus PR 2219 measured `Alone` (FvcIntegerIntoSecondaryKeyDate.al:40-56 at 810bc681),
-// corpus PR 2220 at 0315e587 the other fields (FvcIntegerIntoDateKeyPositions.al:160-2246, FvcIntegerIntoDateKeyShapes.al:252-2710)
-// and the primary keys of DateKeyRow, DateSecondInKeyRow, DateFirstInKeyRow, DateInBothRow and UnclusteredRow
-// (FvcIntegerIntoPrimaryKeyDate.al:162-904, FvcIntegerIntoDateKeyShapes.al:2712-3484).
+// One Date field per key position. Corpus PR 2219 measured `Alone` (FvcIntegerIntoSecondaryKeyDate.al:40-56), corpus PR 2220
+// the other fields (FvcIntegerIntoDateKeyPositions.al:161-2246, FvcIntegerIntoDateKeyShapes.al:286-3763) and the primary keys of
+// DateKeyRow, DateSecondInKeyRow, DateFirstInKeyRow, DateInBothRow and UnclusteredRow (FvcIntegerIntoPrimaryKeyDate.al:163-904,
+// FvcIntegerIntoDateKeyShapes.al:3766-4879).
 table 50731 KeyPositionRow
 {
     fields
@@ -386,17 +386,17 @@ tableextension 50732 KeyPositionExt extends KeyPositionRow
 table 50733 DateSecondInKeyRow
 {
     fields { field(1; K; Integer) { } field(2; D; Date) { } }
-    keys { key(PK; K, D) { } }
+    keys { key(PK; K, D) { Clustered = true; } }
 }
 table 50734 DateFirstInKeyRow
 {
     fields { field(1; D; Date) { } field(2; K; Integer) { } }
-    keys { key(PK; D, K) { } }
+    keys { key(PK; D, K) { Clustered = true; } }
 }
 table 50736 DateInBothRow
 {
-    fields { field(1; K; Integer) { } field(2; D; Date) { } }
-    keys { key(PK; K, D) { } key(S; D) { } }
+    fields { field(1; K; Integer) { } field(2; D; Date) { } field(3; N; Integer) { } }
+    keys { key(PK; K, D) { Clustered = true; } key(S; D) { } key(T; N) { } }
 }
 table 50735 UnclusteredRow
 {
@@ -1476,10 +1476,10 @@ fn key_position(table: i32, route: &str, field: i32, current: i32) -> Result<Val
     al_testkit::run_with(SRC, "C", "KeyPosition", args).map(|r| r.0)
 }
 
-/// The keys that hold the Date field and the current key are no fact of the rule: every position corpus PRs 2219 and 2220
-/// measured gives the answer of a Date field in no key.
+/// Outside the primary key no key is a fact of the rule: main serves them all. In the primary key the shapes corpus PRs 2219, 2220
+/// and 2259 measured are served ([`PRIMARY_KEYS`] has those of corpus PR 2259).
 #[test]
-fn a_date_field_is_served_in_every_key_position_and_with_every_current_key() {
+fn a_date_field_is_served_in_every_measured_key_position_and_with_every_current_key() {
     const ROW: i32 = 50731;
     let mut wrong = Vec::new();
     for (table, route, field, current) in [
@@ -1515,7 +1515,10 @@ fn a_date_field_is_served_in_every_key_position_and_with_every_current_key() {
         (50734, "field", 1, 0),
         (50736, "field", 2, 0),
         (50735, "field", 1, 0),
-        // Still to measure (the entry): a current key without the field, and another current key for a field in no key.
+        // In the primary key (K, D) and a secondary key: the current key holds the field, or it does not (2259).
+        (50736, "field", 2, 2),
+        (50736, "field", 2, 3),
+        // No cell, served as on main: a current key without the field for a field in a secondary key, and in no key.
         (ROW, "field", 2, 3),
         (ROW, "field", 3, 2),
     ] {
@@ -1525,6 +1528,112 @@ fn a_date_field_is_served_in_every_key_position_and_with_every_current_key() {
         );
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Runs `KeyPosition` on a table of its own: the Date field `D` (number 1) in the keys `keys`.
+fn date_keys(keys: &str) -> Result<Value, al_builtins::native::Signal> {
+    let table = format!(
+        "table 50737 KeyRow {{ fields {{ field(1; D; Date) {{ }} field(2; A; Integer) {{ }} field(3; B; Integer) {{ }} \
+         field(4; C; Integer) {{ }} field(5; E; Integer) {{ }} }} keys {{ {keys} }} }}"
+    );
+    let args = vec![
+        Value::Integer(50737),
+        Value::Text("field".into()),
+        Value::Integer(1),
+        Value::Integer(0),
+    ];
+    al_testkit::run_with(&format!("{SRC}\n{table}"), "C", "KeyPosition", args).map(|r| r.0)
+}
+
+/// The primary keys of corpus PR 2259 (FvcIntegerIntoDateMoreKeyShapes.al, the tables :108-277 at 902c51a2).
+const PRIMARY_KEYS: [&str; 9] = [
+    "key(PK; D, A, B) { Clustered = true; }",
+    "key(PK; A, D, B) { Clustered = true; }",
+    "key(PK; A, B, D) { Clustered = true; }",
+    "key(PK; A, B, D, C) { Clustered = true; }",
+    "key(PK; D, A) { Clustered = true; } key(S; D) { }",
+    "key(PK; D, A) { Clustered = true; } key(S; B, D) { }",
+    "key(PK; A, D) { Clustered = false; } key(S; B) { Clustered = true; }",
+    "key(PK; D) { Clustered = true; SumIndexFields = A; }",
+    "key(PK; D) { Clustered = true; MaintainSiftIndex = false; }",
+];
+
+/// Primary keys no cell has: each keeps main's refusal.
+const UNMEASURED_PRIMARY_KEYS: [&str; 22] = [
+    // Another place or length.
+    "key(PK; D, A, B, C) { Clustered = true; }",
+    "key(PK; A, D, B, C) { Clustered = true; }",
+    "key(PK; A, B, C, D) { Clustered = true; }",
+    "key(PK; A, B, D, C, E) { Clustered = true; }",
+    // Other secondary keys that hold the field.
+    "key(PK; D) { Clustered = true; } key(S; D) { }",
+    "key(PK; D, A) { Clustered = true; } key(S; D, B) { }",
+    "key(PK; D, A) { Clustered = true; } key(S; B, D, C) { }",
+    "key(PK; A, D) { Clustered = true; } key(S; B, D) { }",
+    "key(PK; D, A) { Clustered = true; } key(S; D) { } key(T; B, D) { }",
+    "key(PK; D, A) { Clustered = true; } key(S; D) { Enabled = false; }",
+    "key(PK; D, A, B) { Clustered = true; } key(S; D) { }",
+    // Properties of the primary key: none written, another one, two, one on a key of two fields, not clustered otherwise.
+    "key(PK; D) { }",
+    "key(PK; D) { Clustered = true; Unique = true; }",
+    "key(PK; D) { Clustered = true; MaintainSqlIndex = false; }",
+    "key(PK; D) { Clustered = true; MaintainSiftIndex = true; }",
+    "key(PK; D) { Clustered = true; SumIndexFields = A; MaintainSiftIndex = false; }",
+    "key(PK; D, A) { Clustered = true; SumIndexFields = B; }",
+    "key(PK; D, A) { Clustered = true; MaintainSiftIndex = false; }",
+    "key(PK; D) { Clustered = false; }",
+    "key(PK; D, A) { Clustered = false; } key(S; B) { Clustered = true; }",
+    "key(PK; D) { Clustered = false; SumIndexFields = A; } key(S; B) { Clustered = true; }",
+    "key(PK; A, D) { Clustered = false; } key(S; D) { Clustered = true; }",
+];
+
+#[test]
+fn a_date_field_of_the_primary_key_is_served_in_the_measured_shapes_only() {
+    let mut wrong = Vec::new();
+    for keys in PRIMARY_KEYS {
+        wrong.extend(served_1(|| date_keys(keys)).map(|w| format!("served: {keys}: {w}")));
+    }
+    for keys in UNMEASURED_PRIMARY_KEYS {
+        wrong.extend(refused(|| date_keys(keys)).map(|w| format!("refused: {keys}: {w}")));
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A field of secondary keys only is served as on main, also in the shapes no cell has (a clustered key of two fields, two
+/// properties, the third of four).
+#[test]
+fn a_date_field_of_secondary_keys_keeps_mains_answer() {
+    for keys in [
+        "key(PK; A) { Clustered = false; } key(S; D) { Clustered = true; }",
+        "key(PK; A) { Clustered = false; } key(S; D, B) { Clustered = true; }",
+        "key(PK; A) { Clustered = true; } key(S; D) { Unique = true; IncludedFields = B; }",
+        "key(PK; A) { Clustered = true; } key(S; B, C, D, E) { }",
+        "key(PK; A) { } key(S; D) { } key(T; B, D) { Enabled = false; }",
+    ] {
+        assert_eq!(served_1(|| date_keys(keys)), None, "{keys}");
+    }
+}
+
+/// An extension's key on a field of the primary key, which no cell has, and the primary key the compiler adds to a table without a
+/// keys section: main's refusal.
+#[test]
+fn a_date_field_of_the_primary_key_with_a_key_of_an_extension_or_without_a_keys_section_is_refused() {
+    let row = "table 50737 KeyRow { fields { field(1; D; Date) { } field(2; A; Integer) { } }";
+    for table in [
+        format!(
+            "{row} keys {{ key(PK; D, A) {{ Clustered = true; }} }} }} tableextension 50738 KeyExt extends KeyRow {{ keys {{ key(S; D) {{ }} }} }}"
+        ),
+        format!("{row} }}"),
+    ] {
+        let args = vec![
+            Value::Integer(50737),
+            Value::Text("field".into()),
+            Value::Integer(1),
+            Value::Integer(0),
+        ];
+        let run = || al_testkit::run_with(&format!("{SRC}\n{table}"), "C", "KeyPosition", args).map(|r| r.0);
+        assert_eq!(refused(run), None, "{table}");
+    }
 }
 
 /// The steps between the Open and the write that corpus PR 2021 measures (FvcIntegerIntoDateSteps.al:65-430 at
