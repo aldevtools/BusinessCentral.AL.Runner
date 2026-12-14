@@ -19,6 +19,8 @@
 //!   of the four states (`OpenEdit_N{10R2,60R25,60R58}_*`); a part's logging write in three of them (`..._PartField_ValidatedWrite`);
 //!   `Update(true)` and `Update()` of an asking host (`OpenEdit_AskHost_Action_UpdateTrue`, `..._UpdateNoArgument`) and `Update(false)`
 //!   twice (`OpenEdit_MovingPart_HostActionUpdateFalseTwice`), each in the one window its cell measured.
+//! - the part's own field whose OnValidate logs and calls `CurrPage.Update(true)`, `(false)` or `()` (`WriteCode::LogsUpdate`): the row, the
+//!   log, then the window again, in three of the states (probe PR 2248 `PartOpenMovedRecPartValidateUpdate.al` `OpenEdit_N{10R2,30R2,60R25}_Update*`).
 //!
 //! Served for a host and part `moved_rec_action_served` names: one ListPart over a temporary source without a link on a ListPlus
 //! host the test's OpenEdit opened, only value reads before the action. Under assumption `plain-part-get-later-row`; any other
@@ -67,6 +69,12 @@ impl Window {
     /// `OpenEdit_N60R25_`, `OpenEdit_N60R58_PartField_ValidatedWrite`).
     const WRITE: Window = Window {
         edges: &[NO_EDGE, BOTH, ABOVE],
+        second_only: false,
+    };
+    /// The edge states the cells of probe PR 2248 measured a part's logging OnValidate that calls `CurrPage.Update` in, on any row of the
+    /// window (`OpenEdit_N10R2_`, `OpenEdit_N30R2_`, `OpenEdit_N60R25_`).
+    const LOG_UPDATE: Window = Window {
+        edges: &[NO_EDGE, BELOW, BOTH],
         second_only: false,
     };
     /// The second of 30 rows: rows below the window unread (probes 2173, 2186 and 2201).
@@ -148,6 +156,17 @@ const VALIDATE_CALLEES: &[&str] = &[
 /// `OpenEdit_N10R2_PartField_ValidatedWrite`: `Walker.Add('V' + Format(Rec."No."))`), and the procedure it calls.
 const VALIDATE_LOG_BODIES: &[&str] = &["begin «V».Add(('V' + Format(Rec.\"«N»\"))); end"];
 const VALIDATE_LOG_CALLEES: &[&str] = &["\"«W»\".Add: begin Entries := (Entries + (Entry + ';')); end"];
+
+/// The OnValidate body of a part's control that logs the row it stands on and then calls `CurrPage.Update` with `true`, `false` or
+/// nothing, by the log codeunit's `Mode` (probe PR 2248 pages/parts/PartOpenMovedRecPartValidateUpdate.al, the `OnValidate` of
+/// `LT PVU Moving Part`: `call` `2|P2;V2;` then the window again, `close` `P2;`), and the procedures it calls.
+const VALIDATE_LOG_UPDATE_BODIES: &[&str] = &[
+    "begin «V».Add(('V' + Format(Rec.\"«N»\"))); case «V».Mode() of 0: begin CurrPage.Update(true); end; 1: begin CurrPage.Update(false); end; 2: begin CurrPage.Update(); end; end; end",
+];
+const VALIDATE_LOG_UPDATE_CALLEES: &[&str] = &[
+    "\"«W»\".Add: begin Entries := (Entries + (Entry + ';')); end",
+    "\"«W»\".Mode: begin exit(UpdateMode); end",
+];
 
 /// The procedures those bodies call.
 const ACTION_CALLEES: &[&str] = &[
@@ -282,11 +301,12 @@ impl Session {
         let (linked_list, window) = match code {
             WriteCode::UpdateTrue => (true, Window::SECOND_OF_10),
             WriteCode::Logs => (false, Window::WRITE),
+            WriteCode::LogsUpdate => (false, Window::LOG_UPDATE),
             _ => (false, Window::SECOND_OF_30),
         };
         self.moved_rec_served_part_as(st, linked_list, window)?;
         match code {
-            WriteCode::Empty | WriteCode::Logs => on_part,
+            WriteCode::Empty | WriteCode::Logs | WriteCode::LogsUpdate => on_part,
             WriteCode::UpdateFalse => true,
             WriteCode::AsksPart | WriteCode::MovesPart | WriteCode::UpdateTrue => !on_part,
             WriteCode::None => false,
@@ -321,15 +341,21 @@ impl Session {
     }
 
     /// What the OnValidate routine `r` of a control of `page` holds when it is one of `VALIDATE_LOG_BODIES` and calls the log
-    /// codeunit's `Add` alone: `Some(WriteCode::Logs)`; `None` for any other body.
+    /// codeunit's `Add` alone (`Some(WriteCode::Logs)`), or one of `VALIDATE_LOG_UPDATE_BODIES` (`Some(WriteCode::LogsUpdate)`);
+    /// `None` for any other body.
     pub(super) fn validate_log_code(&self, page: &St, r: usize) -> Option<WriteCode> {
         let engine = self.engine();
         let mut callees = Vec::new();
         let text = routine_text(&engine.program, page.borrow().object as usize, r, &mut callees)?;
         let mut names = Names::default();
-        (VALIDATE_LOG_BODIES.iter().any(|w| names.line_is(&text, w))
-            && callees_with_calls_are(&engine, &callees, VALIDATE_LOG_CALLEES, &mut names))
-        .then_some(WriteCode::Logs)
+        if VALIDATE_LOG_BODIES.iter().any(|w| names.line_is(&text, w))
+            && callees_with_calls_are(&engine, &callees, VALIDATE_LOG_CALLEES, &mut names)
+        {
+            return Some(WriteCode::Logs);
+        }
+        (VALIDATE_LOG_UPDATE_BODIES.iter().any(|w| names.line_is(&text, w))
+            && callees_with_calls_are(&engine, &callees, VALIDATE_LOG_UPDATE_CALLEES, &mut names))
+        .then_some(WriteCode::LogsUpdate)
     }
 
     /// The write the test's call is, when it is a validated write of a served part (`moved_rec_validated_write`), told before the call
@@ -355,7 +381,7 @@ impl Session {
     /// for later first, then the OnValidate runs (probe PR 2239 pages/parts/PartOpenMovedRecPositions.al `OpenEdit_N10R2_PartField_
     /// ValidatedWrite` `call` `2|P2;V2;`, `OpenEdit_N60R25_...` `25|P25;V25;`, `OpenEdit_N60R58_...` `58|P58;V58;`, `close` empty).
     pub(super) fn moved_rec_before_validated_write(&mut self, st: &St, code: Option<WriteCode>) -> Result<(), Signal> {
-        if code == Some(WriteCode::Logs) {
+        if matches!(code, Some(WriteCode::Logs | WriteCode::LogsUpdate)) {
             assume(Assumption::PlainPartGetLaterRow);
             self.read_deferred_row(st)?;
         }
@@ -420,11 +446,15 @@ impl Session {
     /// The part `st` asked `CurrPage.Update(false)` from its control's OnValidate that the test's SetValue runs and its refresh comes
     /// (`parts.rs` `part_update_host_unchanged`): the row, then the window as at the open. True when it did.
     pub(super) fn moved_rec_validate_update(&mut self, st: &St) -> Result<bool, Signal> {
-        if st.borrow().moved_rec_write != Some(WriteCode::UpdateFalse) {
+        let code = st.borrow().moved_rec_write;
+        if !matches!(code, Some(WriteCode::UpdateFalse | WriteCode::LogsUpdate)) {
             return Ok(false);
         }
         assume(Assumption::PlainPartGetLaterRow);
-        self.page_trigger(st, "onaftergetrecord", vec![])?;
+        // A logging OnValidate read the row before it ran (`moved_rec_before_validated_write`); the OnValidate that is the Update alone has not.
+        if code == Some(WriteCode::UpdateFalse) {
+            self.page_trigger(st, "onaftergetrecord", vec![])?;
+        }
         self.reread_moved_rec_part(st)?;
         Ok(true)
     }

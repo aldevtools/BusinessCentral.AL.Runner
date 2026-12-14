@@ -449,3 +449,14 @@ NB534R Flip Tests::OpenEdit_HostSeqDesc_PartFindFirstThenLog	ASSUMED plain-part-
 # The order the open resets the part's Rec to (probe PR 2186) is an assumed behavior: a run that resets it is flagged since round 10; the answers are main's.
 NB534E Round8 Tests::OpenEdit_OpenFirstHost_HostOrderKind2	ASSUMED plain-part-get-later-row (the order the open starts in as the cells of probe PR 2186; the Get of the first row and the read after the open as main)
 NB534E Round8 Tests::OpenEdit_DeleteRowHost_HostOrderKind2	ASSUMED plain-part-get-later-row (the order the open starts in as the cells of probe PR 2186; the delete of the row and the read after the open as main)
+# Round 10b: the 8 cells of probe PR 2248 (Round10bPartValidate.al, a copy line for line) and the shapes one fact away (Round10bN.al).
+NB534V Part Validate Tests::OpenEdit_N10R2_UpdateTrue	ASSUMED plain-part-get-later-row (probe PR 2248 OpenEdit_N10R2_UpdateTrue)
+NB534V Part Validate Tests::OpenEdit_N10R2_UpdateFalse	ASSUMED plain-part-get-later-row (probe PR 2248 OpenEdit_N10R2_UpdateFalse)
+NB534V Part Validate Tests::OpenEdit_N10R2_UpdateDefault	ASSUMED plain-part-get-later-row (probe PR 2248 OpenEdit_N10R2_UpdateDefault)
+NB534V Part Validate Tests::OpenEdit_N30R2_UpdateTrue	ASSUMED plain-part-get-later-row (probe PR 2248 OpenEdit_N30R2_UpdateTrue)
+NB534V Part Validate Tests::OpenEdit_N30R2_UpdateFalse	ASSUMED plain-part-get-later-row (probe PR 2248 OpenEdit_N30R2_UpdateFalse)
+NB534V Part Validate Tests::OpenEdit_N60R25_UpdateTrue	ASSUMED plain-part-get-later-row (probe PR 2248 OpenEdit_N60R25_UpdateTrue)
+NB534W Flip Tests::OpenEdit_N10R2_UpdateBeforeLog	ASSUMED plain-part-get-later-row (the open as the cells of probe PR 2239; the part's OnValidate is none of the cells of probe PR 2248: it takes the path of a part on its first row, as before)
+NB534W Flip Tests::OpenEdit_N10R2_LogThenUpdateNoCase	ASSUMED plain-part-get-later-row (the open as the cells of probe PR 2239; the part's OnValidate is none of the cells of probe PR 2248: it takes the path of a part on its first row, as before)
+NB534W Flip Tests::OpenEdit_N60R58_CellBody_UpdateTrue	ASSUMED plain-part-get-later-row (the open as the cells of probe PR 2239; the part's OnValidate is none of the cells of probe PR 2248: it takes the path of a part on its first row, as before)
+NB534W Flip Tests::OpenEdit_N60R58_CellBody_UpdateFalse	ASSUMED plain-part-get-later-row (the open as the cells of probe PR 2239; the part's OnValidate is none of the cells of probe PR 2248: it takes the path of a part on its first row, as before)

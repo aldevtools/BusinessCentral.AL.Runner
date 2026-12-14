@@ -99,6 +99,9 @@ pub(crate) enum WriteCode {
     /// An OnValidate of a part's control that logs a constant and a field of Rec through the log codeunit's `Add` and nothing else
     /// (`moved_rec_actions.rs` `validate_log_code`).
     Logs,
+    /// An OnValidate of a part's control that logs as `Logs` and then calls `CurrPage.Update` (`true`, `false` or none) by the log
+    /// codeunit's `Mode` (probe PR 2248 `PartOpenMovedRecPartValidateUpdate.al`).
+    LogsUpdate,
 }
 
 impl WriteCode {
