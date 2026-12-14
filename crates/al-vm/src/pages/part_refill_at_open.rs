@@ -247,6 +247,20 @@ impl Session {
         Ok(self.moved_rec_part_stands(part)? == Some(true))
     }
 
+    /// Part `part`, opened on the row its OnOpenPage left Rec on, still has Rec on that row of the view it opened with, whatever
+    /// was written to its table since (a value typed into it is such a write): the row main's part stands on as its first row.
+    pub(in crate::pages) fn moved_rec_part_on_opened_row(&mut self, part: &St) -> Result<bool, Signal> {
+        let Some(opened) = part.borrow().part_opened_on_moved_rec.clone() else {
+            return Ok(false);
+        };
+        if !part.borrow().open {
+            return Ok(false);
+        }
+        let rec = self.page_rec(part);
+        let stands = Self::same_key(&opened.key, &self.row_key(&rec)?);
+        Ok(stands && Self::same_view(&rec.borrow(), &opened.view))
+    }
+
     /// Where part `part`, opened on the row its OnOpenPage left Rec on, stands now: `Some(true)` on that row, `Some(false)` on
     /// another one (its own code moved Rec), over the view it opened with and with no write to its table since; `None` when it is
     /// not open on a row, was edited, or its view or rows changed (`moved_rec_part_kept` is `Some(true)`).

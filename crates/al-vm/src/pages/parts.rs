@@ -1882,7 +1882,13 @@ impl Session {
             if self.part_refresh_find_forward(host, c, st)? {
                 return Ok(true);
             }
-            if !self.moved_rec_validate_update(st)? && !self.part_keeps_later_row(st)? {
+            // A part that opened on the row its OnOpenPage left Rec on and stands there still is on its first row for main (main reads
+            // it from row 1): it takes main's path, no refusal and no keep (review of runner PR 10543, round 10; as round 8c for the
+            // host's Update, `part_on_later_row`).
+            if !self.moved_rec_validate_update(st)?
+                && !self.moved_rec_part_on_opened_row(st)?
+                && !self.part_keeps_later_row(st)?
+            {
                 self.sync_part(host, c, st)?;
             }
             return Ok(true);

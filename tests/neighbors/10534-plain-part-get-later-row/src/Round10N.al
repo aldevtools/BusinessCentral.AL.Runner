@@ -1066,6 +1066,9 @@ codeunit 70960 "NB534R Flip Tests"
         Host.Close();
         Observer.Observe('close', WalkerP.Take());
         CleanupP();
-        Observer.Finish();
+        Observer.Expect('open', '2|O2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P2;P1;');
+        Observer.Expect('call', '2|');
+        Observer.Expect('close', '');
+        Observer.Verify();
     end;
 }
