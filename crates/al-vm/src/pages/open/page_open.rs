@@ -124,7 +124,8 @@ impl Session {
 
     /// Runs the page's OnInit and notes whether it wrote Rec's filters (`init_wrote_filters`): OnInit runs before the open's end,
     /// so what it set is not a measured writer and the page keeps main's text (`filter_reading_opened`).
-    fn run_oninit(&mut self, st: &St, inst: &Rc<RefCell<al_builtins::value::Instance>>) -> Result<(), Signal> {
+    fn run_oninit(&mut self, st: &St) -> Result<(), Signal> {
+        let inst = self.page_instance(st)?;
         let object = st.borrow().object as usize;
         let rec_slot = self.engine.program.objects[object].rec_slot;
         let generation = || {
@@ -150,7 +151,7 @@ impl Session {
             // testpage/PnD13_PageEditableViewMode.al:181 ViewModePage_GivenEditableTrue `onInit = No` with SetRecord
             // after the Editable call).
             let preset = st.borrow_mut().editable_preset.take();
-            let r = self.run_oninit(st, &inst);
+            let r = self.run_oninit(st);
             let mut s = st.borrow_mut();
             if s.editable_preset.is_none() {
                 s.editable_preset = preset;
@@ -550,8 +551,7 @@ impl Session {
             // A second run of the same variable does not run OnInit again (corpus:"W2 Init Tests":
             // PageVariable_RunModalTwice, BC 27.5 and 29.0); a reopened TestPage is a fresh page (`page_open`).
             if !std::mem::replace(&mut st.borrow_mut().inited, true) {
-                let inst = self.page_instance(st)?;
-                self.run_oninit(st, &inst)?;
+                self.run_oninit(st)?;
             }
             // `Editable(false)` on the variable before it runs applies after OnInit: OnInit still
             // reads Yes (corpus pages/PWPageVariableEditable.al:221-240).
