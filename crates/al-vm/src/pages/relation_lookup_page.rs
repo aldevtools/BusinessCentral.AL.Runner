@@ -344,6 +344,9 @@ impl Session {
         let mut s = st.borrow_mut();
         // On the plain page a key that is no row leaves the page where it was (corpus-pr2114:"CEM Lookup Read Matrix Tests"
         // `ListField_Lookup_Rows2HandlerGoTo{C1,C2,Miss}ThenGoTo{C1,C2,Miss}_Ok_NoError`).
+        if let Some(row) = at {
+            s.relation_hits.push(row);
+        }
         if !(plain && at.is_none()) {
             s.relation_goto = at;
             s.relation_changed_at_goto = changed;

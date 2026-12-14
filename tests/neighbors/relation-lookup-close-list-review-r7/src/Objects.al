@@ -1387,6 +1387,64 @@ codeunit 53099 "NB7 Help"
                             Error('NB handler error');
                     end;
                 end;
+            56:
+                begin
+                    P.GoToKey('C1');
+                    P.GoToKey('C1');
+                    Error('NB handler error');
+                end;
+            57:
+                begin
+                    P.GoToKey('C1');
+                    P.GoToKey('C1');
+                end;
+            62:
+                begin
+                    if P.GoToKey('C1') then;
+                    if P.GoToKey('C2') then;
+                    P.Close();
+                end;
+            63:
+                begin
+                    if P.GoToKey('C2') then;
+                    if P.GoToKey('C1') then;
+                    P.Cancel().Invoke();
+                end;
+            64:
+                begin
+                    if P.GoToKey('C2') then;
+                    if P.GoToKey('C9') then;
+                    P.Close();
+                end;
+            65:
+                begin
+                    if P.GoToKey('C2') then;
+                    if P.GoToKey('C9') then;
+                    P.Cancel().Invoke();
+                end;
+            66:
+                begin
+                    if P.GoToKey('C1') then;
+                    if P.GoToKey('C2') then;
+                    if P.GoToKey('C1') then;
+                    P.OK().Invoke();
+                end;
+            67:
+                begin
+                    if P.GoToKey('C1') then;
+                    if P.GoToKey('C2') then;
+                    if P.GoToKey('C1') then;
+                    P.Close();
+                end;
+            68:
+                begin
+                    P.GoToKey('C2');
+                    Rl.Get('C2');
+                    Rl.Description := 'changed';
+                    Rl.Modify();
+                    P.GoToKey('C2');
+                    P.Cancel().Invoke();
+                end;
             55:
                 begin
                     if P.GoToKey('C9') then;
