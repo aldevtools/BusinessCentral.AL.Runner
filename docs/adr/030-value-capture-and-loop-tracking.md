@@ -69,9 +69,27 @@ call of a test method, the ones a handler takes and the ones that fail as Unhand
 `iterationTracking` only (without it nothing shows them, and they would count toward the bound of decision 8). `execute`
 takes `"coverage": "hit"` as `runTests` does (issue 9983).
 
+## Amendment 2026-12-13: the field an assignment assigned
+
+Additive, tooling only (ADR-009). The value of a captured record is its primary key (decision 4), so `L.Amount := 20`
+showed the key and nothing of what it assigned. When a statement assigns one field of a record local, its value record
+also carries that field (`al_vm::AssignedField`), on the wire `field` `{id, name}` and `fieldValue`; `value` does not change.
+
+- **Which statements.** An assignment (`:=`, `+=`, `-=`, `*=`, `/=`) to a field of a record local or parameter, or to a
+  character of its text field, and `Validate` of a field of one, called as a statement. Read from the shape of the
+  statement when the captured form of a routine is compiled, beside the locals it writes. Every other write of a field
+  (a method of the record, a whole record, an element of an array of records, a `var` argument, `Clear`, `Evaluate`, a
+  `FieldRef`, the variable of a `for`) names no field. A global record and the `Rec` of a trigger are not captured at all (decision 4).
+- **Which value.** The one the field has after the statement, rendered as `value` is for a variable of the field's type:
+  after `Validate` what the triggers left, not the argument. A FlowField or FlowFilter gives what the record variable holds; nothing is calculated.
+- **No content.** A Blob, Media or MediaSet field gives a marker, not its content and not its id. A field the record does
+  not hold after the statement (partial records: a read would load it) is left out: the capture loads nothing.
+- **Cost.** Nothing with capture off: the field is worked out only for the captured form. On, one more value is rendered
+  per statement that assigns a field.
+
 ## Conformance
 
 `crates/al-testrun/tests/suite/capture.rs` (values, parameters, callee scopes, loop passes and tags, nesting across calls and
-`closedBy`, an error through a loop, each flag alone, the bound); `crates/alrunner-cli/src/capture.rs` (the JSON shapes);
+`closedBy`, an error through a loop, each flag alone, the bound) and `capture_assigned_field.rs` beside it (the assigned field); `crates/alrunner-cli/src/capture.rs` (the JSON shapes);
 `crates/alrunner-cli/tests/serve.rs` (`execute` with both flags against the example of v2's documentation, and `runTests`
 lines).
