@@ -548,3 +548,13 @@ fn issue_10040_factboxes_before_the_content_keep_mains_way() {
         refused(&source, codeunit, 1, MAIN_REFUSAL);
     }
 }
+
+/// The sorted page without a property kind of 1968 (LT SB0 N) with the Remark and Hint controls split over two middle
+/// slots or before Value and after the last control, which corpus pull request 1981 (merged at c8f0f8f666, not pinned
+/// yet) measures, and Editable = true alone before Status, which no cell measures (SlotNeighbors.al). Each passes as on
+/// main and keeps the literal entry (al-runner issue 10348).
+#[test]
+fn issue_10348_unmeasured_sorted_slots_keep_the_assumption() {
+    let slots = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/SlotNeighbors.al");
+    passes_flagged(&format!("{KIND_SETS_SLOTS}\n{slots}"), "LT SE9 Nb Tests", 3);
+}
