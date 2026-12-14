@@ -94,7 +94,8 @@ const PROTOCOL_VERSION: u32 = 2;
 /// `absoluteCompilationErrorFiles`: `file` in `compilationErrors` is absolute (issue 10251);
 /// `compileErrorsBeforeNoTest`: exit 6 is decided after the setup and the compile, so a setup error or exit 3 wins over it
 /// (issue 10252); `testLineFrames`: `frames` on the `test` line of a failed test of `runTests`, and on a failed test
-/// of `execute` (issue 9985).
+/// of `execute` (issue 9985); `capturedAssignedField`: `field` and `fieldValue` on a `capturedValues` record of a
+/// statement that assigns one field of a record (ADR-030, amendment 2026-12-13).
 const CAPABILITIES: &[&str] = &[
     "testLineMessages",
     "executeCodeWithSourcePaths",
@@ -106,6 +107,7 @@ const CAPABILITIES: &[&str] = &[
     "absoluteCompilationErrorFiles",
     "compileErrorsBeforeNoTest",
     "testLineFrames",
+    "capturedAssignedField",
 ];
 
 fn out(v: &Value) {
