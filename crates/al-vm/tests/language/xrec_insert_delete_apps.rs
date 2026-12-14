@@ -165,9 +165,12 @@ fn run(s: Shape) -> (String, Option<Assumption>) {
     let _ = take_hits();
     let got = al_testkit::Built::new(l).run_in("XO Run", go);
     let hits = take_hits();
-    let hit = [Assumption::CrossAppTableExtTriggerOrder, Assumption::TableExtSameDependencyApp]
-        .into_iter()
-        .find(|a| hits.contains(a));
+    let hit = [
+        Assumption::CrossAppTableExtTriggerOrder,
+        Assumption::TableExtSameDependencyApp,
+    ]
+    .into_iter()
+    .find(|a| hits.contains(a));
     let outcome = match got {
         Err(Signal::Unsupported(_)) => "refused".to_string(),
         Err(Signal::Error(_)) => "error".to_string(),
@@ -195,7 +198,10 @@ fn an_extension_in_the_table_app_runs_first() {
         in_b: false,
         ..SHAPE
     };
-    assert_eq!(run(shape), ("A;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder)));
+    assert_eq!(
+        run(shape),
+        ("A;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
+    );
 }
 
 /// A, then B, then the app under test, for Insert and Modify (corpus PR 1812 XRecSameDepTests.al `SameABM_Insert_True`,
@@ -329,7 +335,10 @@ fn an_order_that_moves_only_empty_bodies_keeps_the_id_order_unflagged() {
         empty_b: true,
         ..SHAPE
     };
-    assert_eq!(run(shape), ("A;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder)));
+    assert_eq!(
+        run(shape),
+        ("A;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
+    );
 }
 
 /// Stand-in table `table_id` (36: Sales Header, 18: Customer) of the Microsoft app with app id `ms`; with `deps`, one
