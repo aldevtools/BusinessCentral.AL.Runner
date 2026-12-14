@@ -33,6 +33,9 @@ RC Next Commit Next::D_Reads	ASSUMED runner-function-next-kept,runner-function-r
 RC Next Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
 RC Next Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
 RC Next Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
+RC None Range Page::B_ReadsNext	ASSUMED runner-function-range-commit,version-inherits-nearest-measured (corpus PRs 2260 and 2242)	27
+RC None Range Page::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit,version-inherits-nearest-measured (corpus PRs 2260 and 2242)	27
+RC None Range Page::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit,version-inherits-nearest-measured (corpus PRs 2260 and 2242)	27
 RC None Report Run::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
 RC None Report Run::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
 RC None Report Run::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27

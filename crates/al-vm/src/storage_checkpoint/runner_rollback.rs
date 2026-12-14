@@ -311,7 +311,7 @@ pub(crate) struct Facts<'a> {
     pub no_commit_cells: bool,
     pub next_kept_cells: bool,
     /// The target has an answer of corpus PR 2260 (run on BC 27.5, 28.5 and 29.0, `runner_function_range_commit_measured`);
-    /// for a test with two ends of a transaction world, of corpus PR 2242's TestPage cell (BC 28.5 and 29.0,
+    /// for a test with two ends of a transaction world, of corpus PR 2242's TestPage cell (BC 28.5 and 29.0, which BC 27 inherits,
     /// `runner_function_range_page_measured`).
     pub range_commit_cells: bool,
     /// The key is there after the test, and was there at the checkpoint (with the sequences earlier tests kept).
@@ -1243,7 +1243,7 @@ mod tests {
             assert_eq!(left(&f, &found, &cell()), KEPT_RC, "{k:?}");
             assert_eq!(left(&f, &found, &page()), KEPT_RC, "{k:?}");
             // Before the Range; in a later test; with another commit of any kind; a third end; other draws; a target without
-            // the cells (the two ends on BC 27).
+            // the cells.
             unmeasured(&f, &found, &beside_commit(range(0), true, 1));
             unmeasured(&newer_facts(k, false), &found, &cell());
             unmeasured(&f, &found, &beside_commit(range(1), false, 1));
