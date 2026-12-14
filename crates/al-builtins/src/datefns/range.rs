@@ -6,7 +6,7 @@
 //!
 //! CalcDate at the ends of the date range: the cells that raise DateInvalid (bases 0001-01-01 and
 //! 0001-01-02, a term out of range) and the closing results from C9999-12-31; every other
-//! shape there refuses. Entry points: `low_base`, `term_out_of_range`, `out_of_range`, `first_day_result`, `closing_result`.
+//! shape there refuses. Entry points: `low_base`, `term_out_of_range`, `out_of_range`, `checked_result`, `closing_result`.
 
 use super::{LAST_DAY, Term, Unit};
 use crate::assumptions::Assumption;
@@ -145,11 +145,15 @@ fn pinned(terms: &[Term], base: Base, overload: Overload) -> bool {
     }
 }
 
-/// A result of 0001-01-01 of a letter-first term (a step, an edge and a weekday term raise in [`term_out_of_range`]) is not measured:
-/// refused. Every other result in range is kept.
-pub(super) fn first_day_result(day: i32) -> Result<(), Signal> {
+/// A result in range. From the plain date 0001-01-02 the result is served through the assumption (corpus PR 2234,
+/// `FirstDays_InRangeByDays`: `<1D>` and `<0D>` from 0001-01-02 return the date). A result of 0001-01-01 of a letter-first term
+/// (a step, an edge and a weekday term raise in [`term_out_of_range`]) is not measured: refused.
+pub(super) fn checked_result(day: i32, base: Base) -> Result<(), Signal> {
     if day == FIRST_DAY {
         return unsupported("CalcDate result 0001-01-01 from a later base (not measured)");
+    }
+    if base.day == SECOND_DAY {
+        crate::assumptions::assume(Assumption::CalcDateFormulaCalendarEnds);
     }
     Ok(())
 }
@@ -349,12 +353,20 @@ mod tests {
         // corpus PR 2234: <WD5> from Friday 9999-12-24 is 9999-12-31, <-WD5> from 9999-12-31 is 9999-12-24, <-1M> from
         // 0001-02-02 is 0001-01-02, <-1D+1D> from 0001-01-03 is 0001-01-03, <+0D> from 0001-01-02 is 0001-01-02.
         let at = |y, m, d| day_from_civil(y, m, d);
+        // From 0001-01-02 the result is flagged.
+        assert!(matches!(
+            calc("<+0D>", date(1, 1, 2)),
+            (Ok(Value::Date(2, false)), true)
+        ));
+        assert!(matches!(
+            calc_formula("<1D>", date(1, 1, 2)),
+            (Ok(Value::Date(3, false)), true)
+        ));
         for (f, base, to) in [
             ("<WD5>", date(9999, 12, 24), at(9999, 12, 31)),
             ("<-WD5>", date(9999, 12, 31), at(9999, 12, 24)),
             ("<-1M>", date(1, 2, 2), at(1, 1, 2)),
             ("<-1D+1D>", date(1, 1, 3), at(1, 1, 3)),
-            ("<+0D>", date(1, 1, 2), at(1, 1, 2)),
         ] {
             assert!(
                 matches!(calc(f, base.clone()), (Ok(Value::Date(d, false)), false) if d == to),

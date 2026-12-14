@@ -1288,7 +1288,7 @@ fn calcdate(ctx: &dyn Ctx, formula: &str, base: Option<&Value>, overload: range:
     match apply(&terms, base.day)? {
         Applied::OutOfRange => range::out_of_range(&terms, base, overload),
         Applied::Day(day) => {
-            range::first_day_result(day)?;
+            range::checked_result(day, base)?;
             Ok(Value::Date(day, range::closing_result(&terms, base, overload)))
         }
     }

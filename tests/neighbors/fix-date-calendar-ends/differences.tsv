@@ -24,5 +24,4 @@ DCE Rule::Formula_StartOfYear_ToFirstDay	ASSUMED calcdate-formula-calendar-ends 
 DCE Rule::Formula_PreviousWeekday_ToFirstDay	ASSUMED calcdate-formula-calendar-ends (corpus PR 2234 observe-only; issue 8084)
 DCE Rule::Formula_MinusMonth_ToFirstDay	ASSUMED calcdate-formula-calendar-ends (corpus PR 2234 observe-only; issue 8084)
 DCE Rule::Text_Quarter_PastLastDay	ASSUMED calcdate-formula-calendar-ends (corpus PR 2234 observe-only; issue 8084)
-DCE Rule::Formula_Weekday_InRange_ReturnsTheDate	ASSUMED calcdate-formula-calendar-ends (corpus PR 2234, Weekday_NearLastDay and LaterBase_OntoFirstDays; issue 8084)
 DCE Rule::Formula_PlusDay_From00010102	ASSUMED calcdate-formula-calendar-ends (corpus PR 2234, FirstDays_InRangeByDays; issue 8084)

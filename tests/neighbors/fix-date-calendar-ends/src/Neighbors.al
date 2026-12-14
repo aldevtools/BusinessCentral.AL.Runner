@@ -98,6 +98,15 @@ codeunit 50490 "DCE Same"
     end;
 
     [Test]
+    procedure Formula_Weekday_AndBack_InRange_ReturnsTheDate()
+    begin
+        Check(Format(Formula('<WD5>', DMY2Date(24, 12, 9999)), 0, 9), '9999-12-31');
+        Check(Format(Formula('<-WD5>', DMY2Date(31, 12, 9999)), 0, 9), '9999-12-24');
+        Check(Format(Formula('<-1M>', DMY2Date(2, 2, 1)), 0, 9), '0001-01-02');
+        Check(Format(Formula('<-1D+1D>', DMY2Date(3, 1, 1)), 0, 9), '0001-01-03');
+    end;
+
+    [Test]
     procedure Formula_MinusDay_From00010103_InRange()
     begin
         Check(Format(Formula('<-1D>', DMY2Date(3, 1, 1)), 0, 9), '0001-01-02');
@@ -398,15 +407,6 @@ codeunit 50493 "DCE Rule"
     begin
         asserterror D := CalcDate('<1Q>', DMY2Date(31, 12, 9999));
         ExpectDateInvalid();
-    end;
-
-    [Test]
-    procedure Formula_Weekday_InRange_ReturnsTheDate()
-    begin
-        Check(Format(Formula('<WD5>', DMY2Date(24, 12, 9999)), 0, 9), '9999-12-31');
-        Check(Format(Formula('<-WD5>', DMY2Date(31, 12, 9999)), 0, 9), '9999-12-24');
-        Check(Format(Formula('<-1M>', DMY2Date(2, 2, 1)), 0, 9), '0001-01-02');
-        Check(Format(Formula('<-1D+1D>', DMY2Date(3, 1, 1)), 0, 9), '0001-01-03');
     end;
 
     [Test]
