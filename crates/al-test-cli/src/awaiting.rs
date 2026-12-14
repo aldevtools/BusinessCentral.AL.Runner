@@ -17,9 +17,10 @@
 //! is a warning, and so are landed test codeunits, tests or must-not-compile cases that no oracle or case header of the
 //! selected versions covers (the entry stays). `--summary` prints one line for a
 //! status report, the oldest entry first. `tools/corpus_bump.sh` prints it after the baselines;
-//! `tests/awaiting_assumptions.rs` runs it in the normal suite (`AL_AWAITING_EXTRA` injects entries for its tests).
+//! `tests/suite/awaiting_assumptions.rs` checks its mechanics on entries it injects (`AL_AWAITING_EXTRA` replaces the
+//! registry); `tests/awaiting_registry.rs` runs the real registry once, over the real pin, against the release binary.
 //! A BLOCK message ends with `contradicted-by-pin <id>`; `contradicted` reads those ids back for the pass-loss table.
-//! Entry points: `with_extra`, `Pin`, `presence`, `keys`, `compiled`, `verdict`, `message`, `contradicted`, `summary`.
+//! Entry points: `entries_or_injected`, `Pin`, `presence`, `keys`, `compiled`, `verdict`, `message`, `contradicted`, `summary`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -57,11 +58,16 @@ pub fn entries() -> Vec<Entry> {
     )
 }
 
-/// [`entries`] plus the entries of `extra` (the value of `AL_AWAITING_EXTRA`, for the tests of this check):
-/// `id;issue,issue;since;case,case`, entries joined by `|`.
-pub fn with_extra(extra: Option<&str>) -> Result<Vec<Entry>, String> {
-    let mut v = entries();
-    for e in extra.unwrap_or("").split('|').filter(|e| !e.is_empty()) {
+/// The entries to check: [`entries`] (the registry), or when `injected` is set (the value of `AL_AWAITING_EXTRA`, for
+/// the tests of this check) only its entries, `id;issue,issue;since;case,case` joined by `|`; an empty value injects
+/// none. The registry stays out of an injecting test: its landed entries would run on every call, and its result
+/// would change with every corpus pin.
+pub fn entries_or_injected(injected: Option<&str>) -> Result<Vec<Entry>, String> {
+    let Some(extra) = injected else {
+        return Ok(entries());
+    };
+    let mut v = Vec::new();
+    for e in extra.split('|').filter(|e| !e.is_empty()) {
         let bad = || format!("AL_AWAITING_EXTRA: `{e}` is not `id;issue,issue;since;case,case`");
         let [id, issues, since, cases] = e.split(';').collect::<Vec<_>>()[..] else {
             return Err(bad());

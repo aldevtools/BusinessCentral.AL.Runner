@@ -1,0 +1,1 @@
+Refactor only: one helper for the var-section slot check and one test helper for refusal texts; no behavior change, baseline-diff 27/28/29 unchanged.

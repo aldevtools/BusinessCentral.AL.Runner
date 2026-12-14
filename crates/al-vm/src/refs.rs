@@ -285,8 +285,13 @@ impl Session {
     /// A field with `ObsoleteState = Removed`: RecordRef does not count it, list it or find it
     /// (corpus:"PW Record Misc Probe"/RemovedField_FieldCountExistAndIndex, corpus:"PW Record Misc Probe"/RemovedField_FieldNError, corpus:"PW Record Misc Probe"/RemovedField_RecordFieldNoAndFieldActive, corpus:"PW Record Misc Probe"/GeneralLedgerSetup_Field110_RecordRef, BC 27.5).
     pub(crate) fn field_removed(&self, t: &TableDef, pos: usize) -> bool {
+        self.field_obsolete_state_is(t, pos, "Removed")
+    }
+
+    /// Whether the field at `pos` declares `ObsoleteState = state` (a field declared Pending is live).
+    pub(crate) fn field_obsolete_state_is(&self, t: &TableDef, pos: usize, state: &str) -> bool {
         self.field_property(t, pos, "ObsoleteState")
-            .is_some_and(|v| v.trim().eq_ignore_ascii_case("Removed"))
+            .is_some_and(|v| v.trim().eq_ignore_ascii_case(state))
     }
 
     pub(crate) fn field_enabled(&self, t: &TableDef, pos: usize) -> bool {
