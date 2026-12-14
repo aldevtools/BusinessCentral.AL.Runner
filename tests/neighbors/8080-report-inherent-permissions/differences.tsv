@@ -44,5 +44,5 @@ RIP NC 72::Run_IdFalseFalseRecord_Unrestricted	ASSUMED report-inherent-permissio
 RIP NC 73::Run_IdTrue_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet
 RIP NC 74::Execute_Parameters_Unrestricted	ASSUMED report-inherent-permissions-execute,report-run-without-output,error-text-procedure-result (corpus PR 2136, ReportInherentTwins.al:4183)
 RIP NC 75::Execute_VariableEmpty_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet
-RIP NC 76::SaveAsPdf_Parameters_Unrestricted	ASSUMED report-inherent-permissions-execute,error-text-procedure-result (corpus PR 2136, ReportInherentTwins.al:4223)
+RIP NC 76::SaveAsPdf_Parameters_Unrestricted	ASSUMED report-inherent-permissions-execute,report-pdf-placeholder,error-text-procedure-result (corpus PR 2136, ReportInherentTwins.al:4223)
 RIP NC 77::DefaultLayout_Variable_Unrestricted	ASSUMED report-inherent-permissions-execute,error-text-procedure-result (corpus PR 2136, ReportInherentTwins.al:4253)
