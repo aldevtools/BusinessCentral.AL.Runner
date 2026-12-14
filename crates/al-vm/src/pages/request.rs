@@ -564,7 +564,7 @@ impl Session {
         let (parameters_file, data_file) = (parameters_file.clone(), data_file.clone());
         let object = st.borrow().object as usize;
         let inst = st.borrow().instance.clone().expect("open page");
-        let schema = self.report_schema_of(&inst)?;
+        let schema = self.report_schema(&inst)?;
         if let Some(why) = schema.report().dataset_unsupported.first() {
             return unsupported(format!("SaveAsXml of \"{}\": {why}", schema.name()));
         }
@@ -611,7 +611,7 @@ impl Session {
         };
         let object = st.borrow().object as usize;
         let inst = st.borrow().instance.clone().expect("open page");
-        let schema = self.report_schema_of(&inst)?;
+        let schema = self.report_schema(&inst)?;
         // ADR-040 amendments of 2026-11-08 and 2026-11-11: a format the default layout gives writes a placeholder
         // (`report_save`).
         let target = crate::reports::SaveTarget::File(name);

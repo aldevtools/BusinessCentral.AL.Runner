@@ -197,6 +197,16 @@ reportextension 51634 "RX Ext Curr" extends "RX Ext Curr X"
     trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := CopyStr(CurrReport.ObjectId(false), 1, 50); Log.Insert(); end;
 }
 
+report 51635 "RX Other Body X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); CurrReport.Skip(); end;
+}
+
 report 51623 "RX Init X"
 {
     UseRequestPage = false;
@@ -373,6 +383,8 @@ codeunit 51620 "RX Cell"
                 Report.Run(Report::"RX Curr X");
             85:
                 Report.Run(Report::"RX Ext Curr X");
+            86:
+                Report.Run(Report::"RX Other Body X");
             54:
                 Result := Report.RdlcLayout(Report::"RX Request Page X", OutS);
             1:
@@ -534,6 +546,7 @@ codeunit 51845 "RX W81" { Subtype = Test; TestPermissions = Disabled; [Test] pro
 codeunit 51846 "RX W76" { Subtype = Test; TestPermissions = Disabled; [Test] procedure CurrReportObjectId_Unrestricted() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(76); end; }
 codeunit 51860 "RX V85" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ExtCurrReportObjectId_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 85); end; }
 codeunit 51861 "RX W85" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ExtCurrReportObjectId_Unrestricted() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(85); end; }
+codeunit 51862 "RX V86" { Subtype = Test; TestPermissions = Disabled; [Test] procedure OtherBody_X_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 86); end; }
 codeunit 51798 "RX T98a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ObjectId_XVariable_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 53); end; }
 codeunit 51799 "RX T99a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RdlcLayout_X_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 54); end; }
 codeunit 51797 "RX T97a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunRequestPage_Ent_Denied() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 52); end; }
@@ -731,6 +744,12 @@ fn a_declaring_report_is_refused_for_every_use_that_is_no_start_in_any_session()
         }
         assert_eq!(result(test).assumptions.len(), 0, "{test}: nothing is assumed");
     }
+}
+
+/// The report body is part of the measured cell: an OnPreReport that is not the probe's log insert is not served.
+#[test]
+fn a_report_whose_body_differs_from_the_probes_is_not_served() {
+    refused_granted("OtherBody_X_Granted");
 }
 
 #[test]

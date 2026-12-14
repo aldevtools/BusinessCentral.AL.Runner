@@ -51,13 +51,38 @@ fn measured_report(engine: &crate::Engine, object: usize) -> bool {
             .iter()
             .all(|i| i.on_pre.is_none() && i.on_after_get.is_none() && i.on_post.is_none())
         && o.routines.len() == 1 + column_routines
+        && report.on_pre.is_some_and(|r| log_insert_only(&o.routines[r]))
+}
+
+/// The OnPreReport of the probe: it assigns a text to the first field of a local record and inserts the record, nothing else
+/// (ReportInherentObjects.al, corpus PR 2075). A body that differs in any statement is not the measured cell.
+fn log_insert_only(routine: &ir::Routine) -> bool {
+    use al_builtins::builtin_id::ids;
+    use ir::{Expr, Place, Stmt};
+    let body: Vec<&Stmt> = routine
+        .body
+        .stmts()
+        .iter()
+        .filter(|s| !matches!(s, Stmt::Pos(_)))
+        .collect();
+    matches!(
+        body.as_slice(),
+        [
+            Stmt::Assign(Place::Field(rec, 0), Expr::Convert(_, text)),
+            Stmt::Expr(Expr::Builtin { id, receiver: Some(recv), args, ret_used: false }),
+        ] if matches!(**rec, Place::Local(0))
+            && matches!(**text, Expr::Const(_))
+            && *id == ids::RECORD_INSERT_1
+            && matches!(**recv, ir::Arg::Ref(Place::Local(0)))
+            && args.is_empty()
+    )
 }
 
 /// Whether a routine of the report or of one of its reportextensions calls a use that is no start on its own report
 /// (`CurrReport.ObjectId`, a bare `SetTableView`, `UseRequestPage`, `Print`, `WordXmlPart`, `RunRequestPage`): the bodies are read, so
 /// a start never reaches `not_started_refused` in the middle of its run. The nine builtins are refused because they read the report's
-/// schema, which main refused for a declaring report; every other statement of the body runs as in a report without the property,
-/// which only adds permissions and changes nothing a statement computes. No allow-list.
+/// schema, which main refused for a declaring report. The report's own OnPreReport must also equal the probe's (`log_insert_only`),
+/// so no other statement of a served start is unmeasured.
 fn reads_schema_itself(engine: &crate::Engine, object: usize) -> bool {
     use al_builtins::builtin_id::ids;
     let mut found = false;
@@ -177,6 +202,18 @@ impl Session {
     /// The start of a SaveAs (`served`: `Report.SaveAs(Id, '', Xml, OutStream)` with the result used).
     pub(super) fn report_save_gate(&mut self, inst: &Inst, schema: &Schema, served: bool) -> Result<(), Signal> {
         self.report_start_gate(inst, schema, ReportStart::save(served))
+    }
+
+    /// The report a SubstituteReport subscriber set for the static call on `n` (`new`; -1 or `n` itself: none), refused as
+    /// `substituted_start_refused` says for every run mode but ParametersOnly (1); a SaveAs (4) also names the original.
+    pub(super) fn substituted_choice(&self, n: i32, new: i32, run_mode: i32) -> Result<Option<Value>, Signal> {
+        if new == -1 || new == n {
+            return Ok(None);
+        }
+        if run_mode != 1 {
+            self.substituted_start_refused((run_mode == 4).then_some(n), new)?;
+        }
+        Ok(Some(Value::Integer(new)))
     }
 
     /// A start after a SubstituteReport that selected another report keeps main's answer, whichever start (Run, RunModal, Execute,
