@@ -14,7 +14,8 @@ impl Session {
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let page = page_of(&engine, st);
-        let pinned_shape = engine.object_facts[object].page_type == Some(al_ir::PageType::Other("reportpreview".into()))
+        let pinned_shape = engine.object_facts[object].page_type
+            == Some(al_ir::PageType::Other("reportpreview".into()))
             && self.has_source(st)
             && page.triggers.is_empty()
             && page.extensions.is_empty()
