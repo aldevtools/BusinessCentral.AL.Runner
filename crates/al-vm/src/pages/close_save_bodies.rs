@@ -307,11 +307,11 @@ impl Session {
         }
     }
 
-    /// The second field outside the primary key: `Note`, which G1 assigns.
+    /// The second field outside the primary key when it is a Text field: `Note`, which G1 assigns.
     fn second_outside_key(&self, table: usize) -> Option<usize> {
         let t = self.engine.program.objects[table].table.as_ref()?;
-        let first = self.first_outside_key(table)?;
-        (first + 1..t.fields.len()).find(|p| !t.keys[0].contains(p) && matches!(t.fields[*p].ty, RtType::Text(_)))
+        let p = (0..t.fields.len()).filter(|p| !t.keys[0].contains(p)).nth(1)?;
+        matches!(t.fields[p].ty, RtType::Text(_)).then_some(p)
     }
 
     /// The call `e` is `Instance.Proc(args)` of the helper `which`: a codeunit variable of the routine, a callee whose body is

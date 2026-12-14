@@ -114,13 +114,12 @@ impl Session {
             .collect();
         let table_names: Vec<&str> = table_names.iter().map(String::as_str).collect();
         page_ok
-            && table_names.iter().all(|n| {
-                if wide {
-                    *n == "onmodify"
-                } else {
-                    TABLE_TRIGGERS.contains(n)
-                }
-            })
+            && if wide {
+                // The cells' table has its OnModify and no other trigger: with none, only an extension or a subscriber raises.
+                table_names == ["onmodify"]
+            } else {
+                table_names.iter().all(|n| TABLE_TRIGGERS.contains(n))
+            }
             && if wide {
                 self.table_code_with_cell_extras(table, &table_names)
             } else {
