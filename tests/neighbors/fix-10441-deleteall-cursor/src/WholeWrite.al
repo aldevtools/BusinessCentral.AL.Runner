@@ -2,8 +2,8 @@
 // rows after it: the cursor reads each row from the table when the loop reaches it (corpus PR 2032 at 6acb0cd2
 // DeleteAllRowViewTests.al:571 DeleteAllTrue_ModifyNextRowInFirst_NextRowReadsNewValue, :1385
 // DeleteAllTrue_ModifyRecInFirst_DeletesAllRows), so row 1's write does not carry into them, and a freshly read row's own
-// OnDelete Validate gets the copy (corpus PR 2010 at a4033236 XRecOwnValidateTests.al T0_DeleteAll_Range :783,
-// T1D_DeleteAll_Range :857): a chain of measured shapes, flagged xrec-copy-at-call.
+// OnDelete Validate gets the copy (corpus XRecOwnValidateTests.al T0_DeleteAll_Range :783,
+// T1D_DeleteAll_Range :857): a chain of measured shapes, pinned (no xrec-copy-at-call).
 
 // The log of these neighbors, a List as the T1D cells' log holds it (XRecOwnValidateObjects.al:452-467).
 codeunit 70813 "NDC WW Log"
