@@ -258,7 +258,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 ### al-test-cli
 
 - `args.rs`: Command-line parsing and the --help text. Entry: `parse`.
-- `awaiting.rs`: `--awaiting-assumptions [--summary]`. Entry: `with_extra`.
+- `awaiting.rs`: `--awaiting-assumptions [--summary]`. Entry: `entries_or_injected`.
 - `awaiting_pending.rs`: the `metrics/awaiting-pending.txt` ratchet (ADR-081; `--list-changes` checks it against the base file). Entry: `check`.
 - `awaiting_remove.rs`: Removing a landed assumption (ADR-081). Entry: `plan`.
 - `pass_loss.rs`: Passes a corpus bump loses, blocking unless the pin contradicts their assumption (ADR-081). Entry: `table`.

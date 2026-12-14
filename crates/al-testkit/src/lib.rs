@@ -315,6 +315,14 @@ pub fn boolean(r: Result<Value, Signal>) -> bool {
     }
 }
 
+/// The text of the refusal a call raised, or the test fails with what it was.
+pub fn refusal(r: Result<Value, Signal>) -> String {
+    match r {
+        Err(Signal::Unsupported(why)) => why.into_reason(),
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+}
+
 /// The message of the AL error a call raised, or the test fails with what it was.
 pub fn error_message(r: Result<Value, Signal>) -> String {
     match r {

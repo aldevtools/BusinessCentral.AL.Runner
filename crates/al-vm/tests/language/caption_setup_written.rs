@@ -7,6 +7,7 @@
 
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
+use al_testkit::refusal as refused;
 use al_testkit::text;
 
 const OBJECTS: &str = r#"
@@ -84,13 +85,6 @@ codeunit 50412 Setup
 fn run(body: &str) -> Result<Value, Signal> {
     let src = format!("{OBJECTS}\ncodeunit 50419 T\n{{\n{body}\n}}\n");
     al_testkit::run_in(&src, "T", "F")
-}
-
-fn refused(r: Result<Value, Signal>) -> String {
-    match r {
-        Err(Signal::Unsupported(m)) => m.to_string(),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
 }
 
 #[test]
