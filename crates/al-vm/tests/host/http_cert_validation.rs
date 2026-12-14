@@ -6,16 +6,8 @@
 //! What is not pinned is refused: a setting call on a client cleared after its rebuild, and a request of such a client that
 //! no handler answers outside BlockOutboundRequests.
 
-use al_builtins::native::Signal;
-use al_builtins::value::Value;
+use al_testkit::refusal as refused;
 use al_testkit::{run, text};
-
-fn refused(r: Result<Value, Signal>) -> String {
-    match r {
-        Err(Signal::Unsupported(m)) => m.into_reason(),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
-}
 
 const SRC: &str = r#"
 codeunit 50191 C

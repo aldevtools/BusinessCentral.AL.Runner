@@ -312,7 +312,7 @@ fn awaiting_assumptions(
     let corpus_root = root.join(&cfg.corpus_repo);
     let pin = awaiting::Pin::at_checkout(&corpus_root)?;
     let mut list: Vec<(awaiting::Entry, Presence)> = Vec::new();
-    for e in awaiting::with_extra(std::env::var("AL_AWAITING_EXTRA").ok().as_deref())? {
+    for e in awaiting::entries_or_injected(std::env::var("AL_AWAITING_EXTRA").ok().as_deref())? {
         let p = awaiting::presence(&pin, &e.awaiting).map_err(|r| format!("assumption `{}`: {r}", e.id))?;
         list.push((e, p));
     }
