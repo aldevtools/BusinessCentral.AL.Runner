@@ -449,6 +449,10 @@ pub(crate) enum Op {
         a: u16,
         h: ir::OperandUse,
     },
+    /// The statement that follows names `xRec` in a table or a table extension (`records/var_param_xrec.rs`).
+    XrecNamed {
+        how: crate::records::var_param_xrec::XrecUse,
+    },
     /// An assumption of an unprobed behavior ran (`Stmt::Assume`).
     Assume {
         a: al_builtins::assumptions::Assumption,

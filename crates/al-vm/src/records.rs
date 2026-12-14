@@ -53,7 +53,7 @@ mod running_call_xrec;
 pub(crate) mod same_dep_cell;
 pub(crate) mod transfer_removed;
 pub(crate) mod validate_event_xrec;
-mod var_param_xrec;
+pub(crate) mod var_param_xrec;
 pub(crate) mod whole_write_cells;
 pub(crate) mod write_call_xrec;
 pub(crate) mod xrec_operation;
@@ -177,6 +177,20 @@ pub(crate) const XP_NESTED_ROW_AFTER_ONCE: &str =
 /// (`al_builtins::stream_cleared::UNCREATED_IMPORT_BUFFER`).
 pub(crate) fn copy_refused_mark(rec: &Rec) -> Option<&'static str> {
     write_call_xrec::note_buffer_read(rec);
+    copy_refusal(rec)
+}
+
+/// [`copy_refused_mark`] for the assignment of one record variable to another: the copy reads every mark of the source's
+/// buffer except `xrec-var-param-alias`, which goes to the target unread (`var_param_xrec.rs`
+/// `Session::assigned_buffer_marks`).
+pub(crate) fn assign_refused_mark(rec: &Rec) -> Option<&'static str> {
+    let carried = al_builtins::assumptions::HitBits::of(al_builtins::assumptions::Assumption::XrecVarParamAlias);
+    let read = rec.borrow().buffer_assumptions.without(carried);
+    al_builtins::assumptions::add_hit_bits(read);
+    copy_refusal(rec)
+}
+
+fn copy_refusal(rec: &Rec) -> Option<&'static str> {
     rec.borrow().unpinned_buffer.filter(|w| {
         *w == XP_VIEW_AFTER_EXPORT
             || *w == XP_BUFFER_AFTER_EXPORT

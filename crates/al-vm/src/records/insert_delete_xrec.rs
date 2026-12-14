@@ -1214,7 +1214,8 @@ impl Session {
             };
             x.borrow_mut().unpinned_buffer = Some(miss.map_or_else(ExtXrecMiss::mark, |()| XREC_OF_INSERT_DELETE_CALL));
             if measured && order_on_read {
-                x.borrow_mut().buffer_assumptions = al_builtins::assumptions::HitBits::of(Assumption::SameAppTableExtOrderById);
+                x.borrow_mut().buffer_assumptions =
+                    al_builtins::assumptions::HitBits::of(Assumption::SameAppTableExtOrderById);
             }
             if measured && !live.statement {
                 self.xrec_operation.note_delete_all_row_xrec();

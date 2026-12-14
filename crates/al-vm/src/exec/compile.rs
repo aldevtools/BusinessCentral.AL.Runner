@@ -85,6 +85,10 @@ fn compile_form(
         },
         program,
         object: o,
+        xrec: match kind {
+            ir::ObjKind::Table | ir::ObjKind::TableExtension => program.objects[o].xrec_slot,
+            _ => None,
+        },
         measured: Vec::new(),
     };
     c.block(&r.body).ok()?;
@@ -144,6 +148,8 @@ struct Compiler<'a> {
     program: &'a ir::Program,
     /// The object of the routine compiled.
     object: usize,
+    /// The `xRec` global of a table or a table extension (`records/var_param_xrec.rs`).
+    xrec: Option<usize>,
     /// The `FieldRef.Value()` conversions that sit in a place the probes measured (`FieldValueSite::Measured`).
     measured: Vec<&'a ir::Expr>,
 }
@@ -1148,6 +1154,12 @@ impl<'a> Compiler<'a> {
 
     fn stmt(&mut self, s: &'a ir::Stmt) -> R<()> {
         use ir::Stmt as S;
+        if let Some(how) = self
+            .xrec
+            .and_then(|slot| crate::records::var_param_xrec::stmt_xrec_use(s, slot))
+        {
+            self.emit(Op::XrecNamed { how });
+        }
         match s {
             S::Pos(p) => {
                 self.emit(Op::Pos { p: *p });

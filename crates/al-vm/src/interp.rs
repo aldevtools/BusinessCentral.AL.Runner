@@ -830,6 +830,9 @@ impl Session {
                     // The caller's xRec the procedure shares (`table_proc_xrec`: the page's, the field trigger's or the running
                     // call's), else none.
                     let proc_xrec = self.table_proc_xrec(object, &rc, f);
+                    // A trigger's xRec bound to a `var` parameter is the procedure's own xRec (`records/var_param_xrec.rs`).
+                    let (proc_xrec, _shared) =
+                        self.write_call_var_param_xrec(proc_xrec, (object, routine), &rc, &values, f);
                     let caller_xrec = match &proc_xrec {
                         crate::records::ProcXrec::Shared(x) | crate::records::ProcXrec::SharedReadOnly(x) => {
                             Some(x.clone())
@@ -1999,7 +2002,7 @@ impl Session {
                         }
                         self.note_write_after_consistent(&dst, crate::consistent_marks::BufferWrite::RecordAssign);
                         // A source whose buffer is not pinned and must not be copied (records.rs `copy_refused_mark`).
-                        if let Some(why) = crate::records::copy_refused_mark(src) {
+                        if let Some(why) = crate::records::assign_refused_mark(src) {
                             return Err(Signal::unsupported(format!("an assignment from a record: {why}")));
                         }
                         // A copied record holds copies of its Blobs (value semantics). The corpus
@@ -2046,6 +2049,7 @@ impl Session {
                             })
                             .collect();
                         let load = src.borrow().load.clone();
+                        let marks = self.assigned_buffer_marks(src, &dst);
                         // `:=` copies what Record.IsDirty compares with (corpus:"LT AC Record Is Dirty"/AC_IsDirty_Lifecycle `copy_dirty`).
                         let dirty_base = src.borrow().is_dirty_base.copy();
                         // The row version comes over with the fields, and where it came from (record/crud/
@@ -2074,9 +2078,9 @@ impl Session {
                         d.own_read = Default::default();
                         d.rolled_read = Default::default();
                         d.probed_source = crate::blob_transfer::assigned(&d, &src.borrow(), self.commits);
-                        // An assignment ends the marks of the buffer; an xRec a procedure still shares keeps its own
+                        // An assignment ends the marks of the buffer, except `xrec-var-param-alias`
                         // (`records/var_param_xrec.rs`).
-                        d.buffer_assumptions = self.kept_buffer_marks(&dst);
+                        d.buffer_assumptions = marks;
                         d.is_dirty_base = dirty_base;
                         // The copy holds what the source's buffer held, if that is known.
                         d.load.buffer = load.buffer;

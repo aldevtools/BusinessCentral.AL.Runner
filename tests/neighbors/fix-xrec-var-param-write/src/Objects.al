@@ -76,6 +76,28 @@ table 51780 "NXV Row"
                 Rec.PPageRunOut(xRec);
             'ignore':
                 Rec.PIgnore(xRec);
+            'paramread':
+                Rec.PParamRead(xRec);
+            'readonly':
+                Rec.PReadOnly(xRec);
+            'writexrec':
+                Rec.PWriteXRecReadParam(xRec);
+            'twoparams':
+                Rec.PTwo(xRec, xRec);
+            'writeafter':
+                Rec.PWriteXRec(xRec);
+            'deadbranch':
+                Rec.PDeadBranch(xRec);
+            'assignunread':
+                Rec.PAssignOut(xRec, false);
+            'assignread':
+                Rec.PAssignOut(xRec, true);
+            'clearread':
+                Rec.PClear(xRec);
+            'fpb':
+                Rec.PFpbOut(xRec);
+            'nestshare':
+                Rec.PNestShare(xRec);
         end;
         Log.Add('T! x=' + xRec.V);
     end;
@@ -181,6 +203,75 @@ table 51780 "NXV Row"
     begin
         X.V := 'xch';
         Cu.Ignore(xRec);
+    end;
+
+    // Never names xRec: the parameter is the trigger's xRec as every var parameter is.
+    procedure PParamRead(var X: Record "NXV Row")
+    begin
+        X.V := 'xch';
+        Log.Add('p X=' + X.V);
+    end;
+
+    procedure PReadOnly(var X: Record "NXV Row")
+    begin
+        Log.Add('p x=' + xRec.V);
+    end;
+
+    procedure PWriteXRecReadParam(var X: Record "NXV Row")
+    begin
+        xRec.V := 'xw';
+        Log.Add('p X=' + X.V);
+    end;
+
+    procedure PTwo(var X: Record "NXV Row"; Y: Record "NXV Row")
+    begin
+        X.V := 'xch';
+    end;
+
+    procedure PWriteXRec(var X: Record "NXV Row")
+    begin
+        xRec.V := 'xw';
+    end;
+
+    // xRec is named only in a branch that does not run.
+    procedure PDeadBranch(var X: Record "NXV Row")
+    begin
+        X.V := 'xch';
+        if Log.Mode() = 'never' then
+            Log.Add('dead x=' + xRec.V);
+        Log.Add('p X=' + X.V);
+    end;
+
+    procedure PAssignOut(var X: Record "NXV Row"; ReadIt: Boolean)
+    var
+        Y: Record "NXV Row";
+    begin
+        X.V := 'xch';
+        Y := xRec;
+        if ReadIt then
+            Log.Add('y=' + Y.V);
+    end;
+
+    procedure PClear(var X: Record "NXV Row")
+    begin
+        Clear(xRec);
+        Log.Add('p X=' + X.V);
+    end;
+
+    procedure PFpbOut(var X: Record "NXV Row")
+    var
+        Fpb: FilterPageBuilder;
+    begin
+        X.SetRange(V, 'xch');
+        Fpb.AddRecord('Row', xRec);
+        Log.Add('f=' + Fpb.GetView('Row', false));
+    end;
+
+    // A procedure that shares the xRec hands it on by var to another procedure on Rec, which names xRec.
+    procedure PNestShare(var X: Record "NXV Row")
+    begin
+        Rec.PVar(xRec);
+        Log.Add('n X=' + X.V);
     end;
 }
 
@@ -339,4 +430,59 @@ tableextension 51787 "NXV Five D" extends "NXV Five"
 tableextension 51788 "NXV Five E" extends "NXV Five"
 {
     fields { field(51788; E; Integer) { } }
+}
+
+// A table procedure called on Rec from a table extension's OnBeforeModify with the trigger's xRec by var: on main the
+// procedure gets a copy of the trigger's xRec values (pinned chain without the parameter: corpus
+// XRecTableProcThroughCodeunit.al ExtOnBeforeModify_RecProc).
+table 51791 "NXV Ext Row"
+{
+    fields
+    {
+        field(1; K; Code[20]) { }
+        field(2; V; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; K) { Clustered = true; }
+    }
+
+    var
+        Log: Codeunit "NXV Log";
+
+    procedure TP(var X: Record "NXV Ext Row")
+    var
+        Y: Record "NXV Ext Row";
+    begin
+        case Log.Mode() of
+            'var':
+                begin
+                    X.V := 'xch';
+                    Log.Add('p x=' + xRec.V);
+                end;
+            'assignunread':
+                begin
+                    X.V := 'xch';
+                    Y := xRec;
+                end;
+            'readonly':
+                Log.Add('p x=' + xRec.V);
+            'paramonly':
+                begin
+                    X.V := 'xch';
+                    Log.Add('p X=' + X.V);
+                end;
+        end;
+    end;
+}
+
+tableextension 51791 "NXV Ext Row A" extends "NXV Ext Row"
+{
+    trigger OnBeforeModify()
+    var
+        Log: Codeunit "NXV Log";
+    begin
+        Rec.TP(xRec);
+        Log.Add('E! x=' + xRec.V);
+    end;
 }

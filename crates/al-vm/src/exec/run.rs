@@ -437,6 +437,7 @@ impl Session {
                     set(&mut f.locals[d as usize], v);
                 }
                 Op::Assume { a } => al_builtins::assumptions::assume(a),
+                Op::XrecNamed { how } => self.xrec_named(&f.instance, how),
                 Op::Jump { t } => pc = t as usize,
                 Op::JumpIfNot { a, t } => {
                     let c = ops::truthy(&f.locals[a as usize])?;
@@ -1209,6 +1210,7 @@ impl Session {
         crate::assigned_audit::own_read_end_for_operands(site.id, values);
         crate::records::rolled_read_end_for_operands(values);
         crate::blob_transfer::records_into_builtin(self.blob_sources, site.id, recv, values);
+        Self::note_builtin_operands(recv, values);
         text_constant_arguments(site, values)
     }
 

@@ -142,9 +142,9 @@ pub(crate) struct WriteCall {
     cell_touched: Cell<bool>,
     /// What the `OnBeforeDeleteEvent` subscribers of a row did to Rec before the row's triggers ([`RowSubscribers`]).
     row_subscribers: Cell<RowSubscribers>,
-    /// The trigger xRecs of the call that a running procedure on Rec shares and names, innermost last
+    /// The trigger xRecs of the call that a running procedure on Rec shares as its own xRec, innermost last
     /// (`var_param_xrec.rs`).
-    pub(super) aliases: RefCell<Vec<Rec>>,
+    pub(super) aliases: RefCell<Vec<super::var_param_xrec::SharedXrec>>,
 }
 
 /// The record methods on Rec of a row of a `DeleteAll(true)` that the `OnBeforeDeleteEvent` subscribers of the SB cells
@@ -421,6 +421,9 @@ struct HandedXrec {
     /// For the xRec of the table's own trigger that holds the row as read in place of main's fields
     /// ([`WriteCall::row_as_read`]): main's.
     main: Option<MainXrec>,
+    /// It is the xRec of a trigger of the call ([`WriteCall::hand_out`]), not a copy given to a procedure or an
+    /// OnValidate ([`WriteCall::give_copy`]).
+    of_trigger: bool,
 }
 
 /// Who reads the copy of a call through an xRec the call handed out ([`XrecReaders::serves`]).
@@ -492,6 +495,21 @@ impl WriteCall {
     fn hand_out_holding(&self, x: &Rec, rec: &Rec, main: Option<MainXrec>) {
         let rec = matches!(self.scope, CallScope::Statement).then_some(rec);
         self.register_as(x, rec, XrecReaders::Every, false, main);
+        if let Some(h) = self.xrecs.borrow_mut().last_mut() {
+            h.of_trigger = true;
+        }
+    }
+
+    /// Whether `x` is the xRec of a trigger of this call, one statement, that serves every reader with its own fields
+    /// (`var_param_xrec.rs` `Session::write_call_var_param_xrec`).
+    pub(super) fn trigger_xrec_of_statement(&self, x: &Rec) -> bool {
+        matches!(self.scope, CallScope::Statement)
+            && self.xrecs.borrow().iter().any(|h| {
+                std::ptr::eq(h.x.as_ptr(), Rc::as_ptr(x))
+                    && h.of_trigger
+                    && h.readers == XrecReaders::Every
+                    && matches!((h.row_copy, &h.main), (false, None))
+            })
     }
 
     /// Hands out `x`, the xRec of the table's own `OnInsert` or `OnDelete` on `rec`, to the readers of
@@ -659,6 +677,7 @@ impl WriteCall {
             row_copy,
             readers,
             main,
+            of_trigger: false,
         };
         if h.follows
             && let Some(rec) = rec
