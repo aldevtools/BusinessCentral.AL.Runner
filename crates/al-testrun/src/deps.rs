@@ -10,7 +10,7 @@
 use al_deps::artifact::{ArtifactUse, Fetch, HttpCdn, load_with_artifacts, pick_build};
 use al_deps::build::BuildQuery;
 use al_deps::load::{AppJson, Request, WorkspaceApp, load_dependencies, parse_app_json};
-use al_deps::select::{MissingPolicy, SelectError, SYSTEM_APPLICATION_APP_ID};
+use al_deps::select::{MissingPolicy, SYSTEM_APPLICATION_APP_ID, SelectError};
 use al_sema::workspace::AppSource;
 use std::path::{Path, PathBuf};
 
@@ -114,7 +114,8 @@ impl Dependencies {
                     .dependencies
                     .iter()
                     .all(|d| d.id == SYSTEM_APPLICATION_APP_ID || ids.iter().any(|id| *id == d.id));
-            if json.platform.is_some() && json.application.is_some() && (json.dependencies.is_empty() || siblings_only) {
+            if json.platform.is_some() && json.application.is_some() && (json.dependencies.is_empty() || siblings_only)
+            {
                 self.add_implied_dependencies(app, &json);
             }
             implied.push(app.dependencies[declared..].to_vec());
@@ -889,9 +890,17 @@ mod tests {
         assert_eq!(implied[0], [app, "sysapp", "base", sys]);
         // "siblings": System Application and an app of the workspace (login-session LoginC.al:330, LoginE.al:360).
         assert_eq!(implied[2], [app, "sysapp", "base", sys]);
-        assert!(implied[1].is_empty() && implied[3..].iter().all(Vec::is_empty), "{implied:?}");
+        assert!(
+            implied[1].is_empty() && implied[3..].iter().all(Vec::is_empty),
+            "{implied:?}"
+        );
         assert_eq!(apps[0].dependencies, [app, "sysapp", "base", sys]);
-        for (head, main) in apps.iter().zip(&main).enumerate().filter_map(|(i, p)| (i != 0 && i != 2).then_some(p)) {
+        for (head, main) in apps
+            .iter()
+            .zip(&main)
+            .enumerate()
+            .filter_map(|(i, p)| (i != 0 && i != 2).then_some(p))
+        {
             assert_eq!(head.dependencies, main.dependencies, "{}", head.id);
         }
         // al-runner's own apps: every form, as on main (no id: only the corpus run names the implied ids).
