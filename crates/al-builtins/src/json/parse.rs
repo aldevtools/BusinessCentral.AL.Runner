@@ -441,7 +441,11 @@ pub(super) fn parse_at(text: &str, reader: Reader, into: Option<ReadInto>) -> Re
 pub fn object_from_text(text: &str) -> Result<Option<Value>, Signal> {
     match read_object(text)? {
         ObjectRead::Object(v) => Ok(Some(v)),
-        ObjectRead::Array | ObjectRead::Number | ObjectRead::OtherKind | ObjectRead::NotJson => Ok(None),
+        ObjectRead::Array
+        | ObjectRead::Number
+        | ObjectRead::BomObject
+        | ObjectRead::OtherKind
+        | ObjectRead::NotJson => Ok(None),
     }
 }
 
@@ -449,10 +453,12 @@ pub fn object_from_text(text: &str) -> Result<Option<Value>, Signal> {
 pub(crate) enum ObjectRead {
     /// A JSON object, as a `JsonObject` value.
     Object(Value),
-    /// Valid JSON of the kind of an array.
+    /// A whole text that is one JSON array, no text after it.
     Array,
-    /// Valid JSON of the kind of a number.
+    /// A whole text that is one JSON number, no text after it.
     Number,
+    /// A UTF-8 byte order mark, then a whole JSON object (the pinned BOM resource).
+    BomObject,
     /// Valid JSON of another kind (a string, a boolean, `null`).
     OtherKind,
     /// No JSON at all.
@@ -465,9 +471,24 @@ fn read_object(text: &str) -> Result<ObjectRead, Signal> {
 
 /// The text of a package resource as `NavApp.GetResourceAsJson` reads it: a key repeated right after itself keeps the
 /// later value at its first position (corpus:"LT NRS Resource Tests"/GetResourceAsJson_Values_TestSession `json(nrs/dup.json)`);
-/// no other shape outside strict JSON is tolerated.
+/// no other shape outside strict JSON is tolerated. An array or a number is [`ObjectRead::Array`] or [`ObjectRead::Number`]
+/// only when it is the whole text (`arr.json` is `[1,2,{"a":1}]`, `scalar.json` is `42`); with text after it the read is
+/// [`ObjectRead::OtherKind`], as main read it. A byte order mark is [`ObjectRead::BomObject`] only before a whole object
+/// (`bom.json`); before anything else it is [`ObjectRead::NotJson`], as main read it.
 pub(crate) fn read_resource_object(text: &str) -> Result<ObjectRead, Signal> {
-    Ok(object_read(parse_by(text, Reader::Resource, Some(ReadInto::Object))?))
+    let (body, bom) = match text.strip_prefix('\u{FEFF}') {
+        Some(body) => (body, true),
+        None => (text, false),
+    };
+    let Some((h, whole)) = parse_at(body, Reader::Resource, Some(ReadInto::Object))? else {
+        return Ok(ObjectRead::NotJson);
+    };
+    Ok(match (object_read(Some(h)), whole, bom) {
+        (ObjectRead::Object(_), true, true) => ObjectRead::BomObject,
+        (_, _, true) => ObjectRead::NotJson,
+        (ObjectRead::Array | ObjectRead::Number, false, false) => ObjectRead::OtherKind,
+        (read, _, false) => read,
+    })
 }
 
 fn object_read(parsed: Option<Handle>) -> ObjectRead {

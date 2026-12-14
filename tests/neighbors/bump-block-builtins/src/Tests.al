@@ -183,4 +183,59 @@ codeunit 63201 "NBB Json Tests"
     begin
         J := NavApp.GetResourceAsJson('nrs/obj.json');
     end;
+
+    // Not measured (corpus PR 2271 does not cover it): keeps main's answer, a refusal.
+    [Test]
+    procedure Json_Array_TextAfter_KeepsMains()
+    var
+        J: JsonObject;
+    begin
+        asserterror J := NavApp.GetResourceAsJson('nrs/arr-trailing.json');
+        if GetLastErrorText() <> 'The data does not represent a valid JSON token.' then
+            Error(GetLastErrorText());
+    end;
+
+    // Not measured (corpus PR 2271 does not cover it): keeps main's answer, a refusal.
+    [Test]
+    procedure Json_Scalar_TextAfter_KeepsMains()
+    var
+        J: JsonObject;
+    begin
+        asserterror J := NavApp.GetResourceAsJson('nrs/scalar-trailing.json');
+        if GetLastErrorText() <> 'The data does not represent a valid JSON token.' then
+            Error(GetLastErrorText());
+    end;
+
+    // Not measured (corpus PR 2271 does not cover it): keeps main's answer, a refusal.
+    [Test]
+    procedure Json_Bom_Array_KeepsMains()
+    var
+        J: JsonObject;
+    begin
+        asserterror J := NavApp.GetResourceAsJson('nrs/bom-array.json');
+        if GetLastErrorText() <> 'The data does not represent a valid JSON token.' then
+            Error(GetLastErrorText());
+    end;
+
+    // Not measured (corpus PR 2271 does not cover it): keeps main's answer, a refusal.
+    [Test]
+    procedure Json_Bom_ObjectTextAfter_KeepsMains()
+    var
+        J: JsonObject;
+    begin
+        asserterror J := NavApp.GetResourceAsJson('nrs/bom-object-trailing.json');
+        if GetLastErrorText() <> 'The data does not represent a valid JSON token.' then
+            Error(GetLastErrorText());
+    end;
+
+    // Not measured (corpus PR 2271 does not cover it): keeps main's answer, a refusal.
+    [Test]
+    procedure Json_Bom_NotJson_KeepsMains()
+    var
+        J: JsonObject;
+    begin
+        asserterror J := NavApp.GetResourceAsJson('nrs/bom-text.json');
+        if GetLastErrorText() <> 'The data does not represent a valid JSON token.' then
+            Error(GetLastErrorText());
+    end;
 }

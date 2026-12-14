@@ -547,16 +547,17 @@ fn get_resource_as_json(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value])
             crate::assumptions::assume(crate::assumptions::Assumption::GetResourceAsJsonObjectValue);
             Ok(v)
         }
-        // A text that is no JSON, a JSON array or a number, and a file that starts with a byte order mark (also read as
-        // UTF8) raise `The data does not represent a valid JSON token.` (corpus:"W5 NavApp Resource Tests"/GetResourceAsJson_NotJson,
+        // An ASCII text that is no JSON, a whole JSON array or number, and a byte order mark before a whole object (UTF8 is
+        // the only encoding that reaches it) raise `The data does not represent a valid JSON token.` (corpus:"W5 NavApp Resource Tests"/GetResourceAsJson_NotJson,
         // corpus:"LT NRS Resource Tests"/GetResourceAsJson_Values_TestSession: `nrs/a.yaml`, `nrs/arr.json`, `nrs/scalar.json`, `nrs/bom.json`).
-        ObjectRead::Array | ObjectRead::Number => Err(crate::json::invalid_json()),
-        ObjectRead::NotJson if bytes.is_ascii() || text.starts_with('\u{FEFF}') => Err(crate::json::invalid_json()),
+        // An array or number with text after it, and a byte order mark before anything else, keep main's refusal.
+        ObjectRead::Array | ObjectRead::Number | ObjectRead::BomObject => Err(crate::json::invalid_json()),
+        ObjectRead::NotJson if bytes.is_ascii() => Err(crate::json::invalid_json()),
         ObjectRead::NotJson => unsupported(format!(
             "resource `{name}` holds bytes that are not ASCII and do not read as JSON (not pinned)"
         )),
         ObjectRead::OtherKind => unsupported(format!(
-            "resource `{name}` is JSON but not a JSON object, an array or a number (error text not pinned)"
+            "resource `{name}` is JSON but not a JSON object, a whole array or a whole number (error text not pinned)"
         )),
     }
 }
