@@ -560,7 +560,7 @@ impl Session {
     /// Modify and Rename (0 for a new row, the database row's values for a copy of one, a value code assigned to the field), and
     /// Init keeps them. Pinned for a table with an SQLTimestamp field (corpus:"LT QR Temp Timestamp"/QR_Temp_InsertModifyGet,
     /// corpus:"LT QR Temp Timestamp"/QR_Temp_AssignStamp, corpus:"LT QR Temp Timestamp"/QR_Temp_CopyOfDatabaseRow,
-    /// corpus:"LT QR Temp Timestamp"/QR_Temp_ModifyAllStamp); for a table without one by assumption `temp-row-field0-keeps-buffer`
+    /// corpus:"LT QR Temp Timestamp"/QR_Temp_ModifyAllStamp); for a table without one by assumption `temp-row-system-version-keeps-buffer`
     /// (marked where field 0 is read, `fieldref_value_get`).
     pub(super) fn temp_never_stamps(&self, _t: &TableDef, rec: &Rec) -> bool {
         rec.borrow().temporary

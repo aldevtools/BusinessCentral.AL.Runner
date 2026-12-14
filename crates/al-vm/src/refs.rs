@@ -1721,7 +1721,7 @@ impl Session {
             && rec.borrow().temporary
             && self.engine.table_facts[t.object as usize].sql_timestamp.is_empty()
         {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempRowField0KeepsBuffer);
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempRowSystemVersionKeepsBuffer);
         }
         // A coverage Test ID read by number: no pinned shape (platform::coverage_test_id_refusal).
         if !rec.borrow().temporary && self.is_coverage_test_id(t, field.id) {
