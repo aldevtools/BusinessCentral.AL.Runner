@@ -1106,7 +1106,7 @@ fn step(day: i32, unit: Unit, n: i32) -> Option<i32> {
 
 fn apply(terms: &[Term], from: i32) -> Result<Applied, Signal> {
     let mut day = from;
-    for (i, term) in terms.iter().enumerate() {
+    for term in terms {
         let (y, m, d) = civil_from_day(day);
         day = match *term {
             Term::Step(unit, n) => match step(day, unit, n) {
@@ -1216,9 +1216,7 @@ fn apply(terms: &[Term], from: i32) -> Result<Applied, Signal> {
                 }
             }
         };
-        // Each step, edge and weekday term must give a day from 0001-01-02 to 9999-12-31 (range::out_of_range). The other terms
-        // keep their refusal outside 0001-01-01..9999-12-31.
-        if matches!(term, Term::Step(..) | Term::Edge { .. } | Term::WeekDay { .. }) && !range::valid_day(day) {
+        if range::term_out_of_range(term, day) {
             return Ok(Applied::OutOfRange);
         }
         if !(1..=LAST_DAY).contains(&day) {
@@ -1256,6 +1254,7 @@ fn calcdate(ctx: &dyn Ctx, formula: &str, base: Option<&Value>, overload: range:
     let terms = parsed?;
     // Without a date the calculation counts from TODAY, not from WorkDate (types/
     // corpus:"Probe DateTime Int CalcDate"/CalcDateWithoutADate_UsesToday_NotWorkDate).
+    let from_today = base.is_none();
     let today = base
         .is_none()
         .then(|| ctx.today_day())
@@ -1280,6 +1279,7 @@ fn calcdate(ctx: &dyn Ctx, formula: &str, base: Option<&Value>, overload: range:
         Value::Date(n, closing) if *n > 0 => range::Base {
             day: *n,
             closing: *closing,
+            given: !from_today,
         },
         other => return plain_date(other, "CalcDate").map(|_| unreachable!()),
     };

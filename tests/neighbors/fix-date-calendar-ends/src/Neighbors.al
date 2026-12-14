@@ -245,21 +245,9 @@ codeunit 50492 "DCE Refused"
     end;
 
     [Test]
-    procedure Formula_StepOfTwo_PastLastDay_StillRefused()
+    procedure Formula_ThreeTerms_PastLastDay_StillRefused()
     begin
-        PastEnd('<2D>', DMY2Date(30, 12, 9999));
-    end;
-
-    [Test]
-    procedure Formula_Weekday_PastLastDay_StillRefused()
-    begin
-        PastEnd('<WD1>', DMY2Date(31, 12, 9999));
-    end;
-
-    [Test]
-    procedure Formula_TwoTerms_PastLastDay_StillRefused()
-    begin
-        PastEnd('<1D+1D>', DMY2Date(31, 12, 9999));
+        PastEnd('<1D-1D+1D>', DMY2Date(31, 12, 9999));
     end;
 
     [Test]
@@ -269,7 +257,142 @@ codeunit 50492 "DCE Refused"
     end;
 
     [Test]
-    procedure Text_Quarter_PastLastDay_StillRefused()
+    procedure Formula_EndOfWeek_PastLastDay_StillRefused()
+    begin
+        PastEnd('<CW>', DMY2Date(31, 12, 9999));
+    end;
+
+    [Test]
+    procedure Formula_StepAbove9999_StillRefused()
+    begin
+        PastEnd('<+10001Y>', DMY2Date(1, 6, 2026));
+    end;
+
+    [Test]
+    procedure Formula_FromClosingDate_00010102_StillRefused()
+    begin
+        PastEnd('<-1D>', ClosingDate(DMY2Date(2, 1, 1)));
+    end;
+}
+
+codeunit 50493 "DCE Rule"
+{
+    Subtype = Test;
+
+    local procedure Check(Got: Text; Want: Text)
+    begin
+        if Got <> Want then
+            Error('got [%1], want [%2]', Got, Want);
+    end;
+
+    local procedure ExpectDateInvalid()
+    begin
+        Check(GetLastErrorCode(), 'DateInvalid');
+        Check(GetLastErrorText(), 'The date is not valid.');
+    end;
+
+    local procedure Formula(Text: Text; Base: Date): Date
+    var
+        DF: DateFormula;
+    begin
+        Evaluate(DF, Text);
+        exit(CalcDate(DF, Base));
+    end;
+
+    local procedure PastEnd(Text: Text; Base: Date)
+    var
+        D: Date;
+    begin
+        asserterror D := Formula(Text, Base);
+        ExpectDateInvalid();
+    end;
+
+    [Test]
+    procedure Formula_StepOfTwo_PastLastDay()
+    begin
+        PastEnd('<2D>', DMY2Date(30, 12, 9999));
+    end;
+
+    [Test]
+    procedure Formula_Weekday_PastLastDay()
+    begin
+        PastEnd('<WD1>', DMY2Date(31, 12, 9999));
+    end;
+
+    [Test]
+    procedure Formula_WeekdayFriday_FromLastDay()
+    begin
+        PastEnd('<WD5>', DMY2Date(31, 12, 9999));
+    end;
+
+    [Test]
+    procedure Formula_TwoTerms_PastLastDay()
+    begin
+        PastEnd('<1D+1D>', DMY2Date(31, 12, 9999));
+    end;
+
+    [Test]
+    procedure Formula_PastLastDay_AndBack()
+    begin
+        PastEnd('<1D-1D>', DMY2Date(31, 12, 9999));
+    end;
+
+    [Test]
+    procedure Formula_MonthPastLastDay_AndBack()
+    begin
+        PastEnd('<1M-1M>', DMY2Date(31, 12, 9999));
+    end;
+
+    [Test]
+    procedure Formula_MinusTwoDays_From00010102()
+    begin
+        PastEnd('<-2D>', DMY2Date(2, 1, 1));
+    end;
+
+    [Test]
+    procedure Formula_BeforeFirstDay_AndBack()
+    begin
+        PastEnd('<-1D+1D>', DMY2Date(2, 1, 1));
+    end;
+
+    [Test]
+    procedure Formula_StartOfWeek_BeforeFirstDay()
+    begin
+        PastEnd('<-CW>', DMY2Date(3, 1, 1));
+    end;
+
+    [Test]
+    procedure Formula_StartOfMonth_ToFirstDay()
+    begin
+        PastEnd('<-CM>', DMY2Date(15, 1, 1));
+    end;
+
+    [Test]
+    procedure Formula_StartOfQuarter_ToFirstDay()
+    begin
+        PastEnd('<-CQ>', DMY2Date(3, 1, 1));
+    end;
+
+    [Test]
+    procedure Formula_StartOfYear_ToFirstDay()
+    begin
+        PastEnd('<-CY>', DMY2Date(3, 1, 1));
+    end;
+
+    [Test]
+    procedure Formula_PreviousWeekday_ToFirstDay()
+    begin
+        PastEnd('<-WD1>', DMY2Date(3, 1, 1));
+    end;
+
+    [Test]
+    procedure Formula_MinusMonth_ToFirstDay()
+    begin
+        PastEnd('<-1M>', DMY2Date(1, 2, 1));
+    end;
+
+    [Test]
+    procedure Text_Quarter_PastLastDay()
     var
         D: Date;
     begin
@@ -278,13 +401,16 @@ codeunit 50492 "DCE Refused"
     end;
 
     [Test]
-    procedure Formula_MinusTwoDays_From00010102_StillRefused()
+    procedure Formula_Weekday_InRange_ReturnsTheDate()
     begin
-        PastEnd('<-2D>', DMY2Date(2, 1, 1));
+        Check(Format(Formula('<WD5>', DMY2Date(24, 12, 9999)), 0, 9), '9999-12-31');
+        Check(Format(Formula('<-WD5>', DMY2Date(31, 12, 9999)), 0, 9), '9999-12-24');
+        Check(Format(Formula('<-1M>', DMY2Date(2, 2, 1)), 0, 9), '0001-01-02');
+        Check(Format(Formula('<-1D+1D>', DMY2Date(3, 1, 1)), 0, 9), '0001-01-03');
     end;
 
     [Test]
-    procedure Formula_PlusDay_From00010102_StillRefused()
+    procedure Formula_PlusDay_From00010102()
     begin
         Check(Format(Formula('<1D>', DMY2Date(2, 1, 1)), 0, 9), '0001-01-03');
     end;
