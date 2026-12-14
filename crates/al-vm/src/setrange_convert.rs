@@ -223,6 +223,8 @@ enum Filter {
     Greater,
     /// `%1|%2`
     Or,
+    /// `<>%1&<>%2`
+    NotAnd,
     Other,
     /// Not read: no row of a number into a Code or Text field applies to the call.
     NotRead,
@@ -236,6 +238,7 @@ impl Filter {
             "<>%1" => Filter::NotEqual,
             ">%1" => Filter::Greater,
             "%1|%2" => Filter::Or,
+            "<>%1&<>%2" => Filter::NotAnd,
             _ => Filter::Other,
         }
     }
@@ -823,7 +826,7 @@ struct CellAt {
     filter: Filter,
     /// For a Guid field and a call whose values lowering names by their source: its cell of `guid_setfilter`, `Some(None)`
     /// where no cell measures it. `None` for every other call.
-    sourced: Option<Option<guid_setfilter::Outcome>>,
+    sourced: Option<Option<(guid_setfilter::Outcome, Assumption)>>,
 }
 
 /// `FieldRef.SetRange(V)`: one value, written as a Variant.
@@ -840,13 +843,11 @@ fn variant_setrange(at: CellAt) -> bool {
 /// corpus:"XP TSDC Tests"/TSDC_DeleteAllOtherApp, a Label in
 /// corpus:"LT Y35 Tenant Profile Setting"/C303_TenantProfileSetting_RowsAndWrites.
 fn guid_cell(s: &str, at: CellAt, from28: bool) -> Cell {
-    const ENTRY_1985: Assumption = Assumption::SetRangeGuidTextSetFilter;
     match (guid_main_cell(s, at, from28), at.sourced) {
-        (Cell::Unmeasured, Some(Some(guid_setfilter::Outcome::Guids))) => Cell::Main(ENTRY_1985),
-        (Cell::Unmeasured, Some(Some(guid_setfilter::Outcome::InvalidGuid))) => Cell::Raise(
-            ENTRY_1985,
-            al_builtins::native::invalid_guid_format::<()>().unwrap_err(),
-        ),
+        (Cell::Unmeasured, Some(Some((guid_setfilter::Outcome::Guids, entry)))) => Cell::Main(entry),
+        (Cell::Unmeasured, Some(Some((guid_setfilter::Outcome::InvalidGuid, entry)))) => {
+            Cell::Raise(entry, al_builtins::native::invalid_guid_format::<()>().unwrap_err())
+        }
         (cell, _) => cell,
     }
 }

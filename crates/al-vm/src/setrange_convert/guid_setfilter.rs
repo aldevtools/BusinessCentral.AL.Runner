@@ -3,9 +3,11 @@
 //! GuidSetFilterMixedCells.al and GuidSetFilterShapeCells.al). One table: a call is served when its filter text, the source of
 //! each value (al-builtins `builtin_id::Src`, named by lowering), the run-time type of each value and the class of its text are
 //! those of a cell, by equality. Every other call misses and keeps main's result. Record and FieldRef give the same result in
-//! every cell (each `Rec_*` cell has its `Fr_*` twin), so the table has no receiver. Entry point: `cell`.
+//! every cell (each `Rec_*` cell has its `Fr_*` twin), so the table has no receiver. The filter text `<>%1&<>%2` is the
+//! entry set-filter-guid-not-and-texts (corpus PR 2257, GuidSetFilterAndCells.al), `and_pair`. Entry point: `cell`.
 
 use super::{Filter, Value};
+use al_builtins::assumptions::Assumption;
 use al_builtins::builtin_id::Src;
 
 /// What Business Central does with a measured call.
@@ -99,15 +101,17 @@ const NO_GUID_TEXTS: &[&str] = &[
     "1F2E3D4C5B6A49788695A4B3C2D1E0F",
 ];
 
-/// The cell of the call with the filter text `filter`, the values `values` and their sources `sources`; `None` for a call no
-/// cell measures.
-pub(super) fn cell(filter: Filter, sources: &[Src], values: &[Value]) -> Option<Outcome> {
+/// The cell of the call with the filter text `filter`, the values `values` and their sources `sources`, and the entry that
+/// serves it; `None` for a call no cell measures.
+pub(super) fn cell(filter: Filter, sources: &[Src], values: &[Value]) -> Option<(Outcome, Assumption)> {
     let slot = |i: usize| -> Option<(Kind, Class)> {
         let kind = kind(*sources.get(i)?, values.get(i)?)?;
         Some((kind, class(values.get(i)?)?))
     };
+    let corpus_1985 = Assumption::SetRangeGuidTextSetFilter;
     match (filter, sources.len(), values.len()) {
-        (Filter::Pct1 | Filter::NotEqual, 1, 1) => single(slot(0)?),
+        (Filter::Pct1 | Filter::NotEqual, 1, 1) => Some((single(slot(0)?)?, corpus_1985)),
+        (Filter::NotAnd, 2, 2) => Some((and_pair(slot(0)?, slot(1)?, values)?, Assumption::SetFilterGuidNotAndTexts)),
         (Filter::Or, 2, 2) => {
             let outcome = pair(slot(0)?, slot(1)?)?;
             // Every pair cell that filters holds two different Guids (the null Guid, then another).
@@ -115,7 +119,7 @@ pub(super) fn cell(filter: Filter, sources: &[Src], values: &[Value]) -> Option<
                 (Some(a), Some(b)) => a != b,
                 _ => false,
             };
-            (outcome == Outcome::InvalidGuid || distinct()).then_some(outcome)
+            (outcome == Outcome::InvalidGuid || distinct()).then_some((outcome, corpus_1985))
         }
         _ => None,
     }
@@ -187,6 +191,39 @@ fn pair(a: (Kind, Class), b: (Kind, Class)) -> Option<Outcome> {
         | ((Txt, P), (Lbl, Class::Guid(B11))) => Some(Outcome::Guids),
         _ => None,
     }
+}
+
+/// Two texts in `<>%1&<>%2`, each a Text or Code variable or a literal (GuidSetFilterAndCells.al, corpus PR 2257). The cells
+/// write the two texts in one spelling and one source kind: two literals, two Text variables, two Code variables, a literal then
+/// a Text variable or a Text variable then a literal. A Code variable keeps no lower case. Two Guid variables are no sourced
+/// call (lowering names no id for them: main's result).
+fn and_pair(a: (Kind, Class), b: (Kind, Class), values: &[Value]) -> Option<Outcome> {
+    use Kind::*;
+    let sources = matches!((a.0, b.0), (Txt, Txt) | (Code, Code) | (Lit, Lit) | (Lit, Txt) | (Txt, Lit));
+    let code = a.0 == Code;
+    // A is in lower case without braces (`LN`) for a Text or a literal, in upper case (`NB`) for a Code variable
+    // (the `Null`, `Xy` and `SameTwice` cells). The null Guid has no letter: `NB`.
+    let a_text = if code { NB } else { LN };
+    let (Some(ga), Some(gb)) = (guid_of(&values[0]), guid_of(&values[1])) else {
+        // A text that is no Guid: `XY` beside A (XyFirst, XySecond).
+        return match (a.1, b.1) {
+            (Class::Xy, Class::Guid(s)) | (Class::Guid(s), Class::Xy) if sources && s == a_text => Some(Outcome::InvalidGuid),
+            _ => None,
+        };
+    };
+    let null = [0u8; 16];
+    let (Class::Guid(sa), Class::Guid(sb)) = (a.1, b.1) else { return None };
+    let guids = match (ga == gb, ga == null || gb == null) {
+        // BracesUpper, NoBracesUpper, NoBracesLower: A and B in one spelling.
+        (false, false) => sa == sb && [PLAIN, NB, LN].contains(&sa) && !(code && sa == LN),
+        // NullFirst, NullSecond: the null Guid (`NB`) and A.
+        (false, true) => [(NB, a_text), (a_text, NB)].contains(&(sa, sb)),
+        // SameTwice: A and A.
+        (true, false) => sa == a_text && sb == a_text,
+        // The null Guid twice: no cell.
+        (true, true) => false,
+    };
+    (sources && guids).then_some(Outcome::Guids)
 }
 
 /// The kind of a value of source `src`; `None` for a run-time type the cells do not hold for that source.

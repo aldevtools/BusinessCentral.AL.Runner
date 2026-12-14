@@ -87,7 +87,10 @@ impl Lowerer<'_> {
     /// - `B`: a Label (`V2` of TryRecP4_Txt_LblB11).
     ///
     /// `None` for every other value: a global, a `var` parameter, a field, a call, an array element and an expression.
-    fn value_source(&self, arg: &SyntaxNode) -> Option<(char, bool)> {
+    ///
+    /// `locals_only`: a Text or Code that is a by-value parameter is no source (the filter text `<>%1&<>%2`, corpus PR 2257,
+    /// whose cells hold their values in local variables).
+    fn value_source(&self, arg: &SyntaxNode, locals_only: bool) -> Option<(char, bool)> {
         let declared = |n: &String| self.local_var_section_names.contains(n.as_str());
         let by_value = |n: &String| {
             self.locals
@@ -101,7 +104,7 @@ impl Lowerer<'_> {
         match self.ty_of(arg) {
             Ty::Label if named => Some(('B', false)),
             Ty::Text(_) | Ty::Char if arg.kind() == SyntaxKind::Literal => Some(('L', false)),
-            Ty::Text(_) | Ty::Code(_) if local(true) => Some(('V', false)),
+            Ty::Text(_) | Ty::Code(_) if local(!locals_only) => Some(('V', false)),
             Ty::Guid if local(false) => Some(('V', true)),
             _ => None,
         }
@@ -114,14 +117,19 @@ impl Lowerer<'_> {
     /// One Label of `FieldRef.SetFilter` keeps `FieldRef.SetFilterLabel#1`, which names its source already. A pair of a
     /// literal and a Label has no cell and no id.
     fn setfilter_source_id(&self, id: &str, args: &[SyntaxNode]) -> Option<&'static str> {
-        let (record, values) = match (id, args.len()) {
-            ("Record.SetFilter#1", 3 | 4) => (true, &args[2..]),
-            ("FieldRef.SetFilter#1", 2 | 3) => (false, &args[1..]),
+        let (record, filter, values) = match (id, args.len()) {
+            ("Record.SetFilter#1", 3 | 4) => (true, &args[1], &args[2..]),
+            ("FieldRef.SetFilter#1", 2 | 3) => (false, &args[0], &args[1..]),
             _ => return None,
         };
+        // Two values are measured with a filter text literal alone (corpus PR 1985 `%1|%2`, corpus PR 2257 `<>%1&<>%2`).
+        if values.len() == 2 && filter.kind() != SyntaxKind::Literal {
+            return None;
+        }
+        let locals_only = filter.text().to_string() == "'<>%1&<>%2'";
         let sources = values
             .iter()
-            .map(|a| self.value_source(a))
+            .map(|a| self.value_source(a, locals_only))
             .collect::<Option<Vec<_>>>()?;
         if sources.iter().all(|&(_, guid)| guid) {
             return None;
