@@ -17,7 +17,7 @@ table 50360 "FND More Key Row"
         field(3; M; Integer) { }
         field(4; K; Integer) { }
         field(5; L; Integer) { }
-        field(6; Amount; Integer) { }
+        field(6; Amount; Decimal) { }
         field(7; First4; Date) { }
         field(8; Second4; Date) { }
         field(9; Fourth4; Date) { }
@@ -198,10 +198,11 @@ table 50369 "FND PK Sum Row"
         field(3; N; Integer) { }
         field(4; M; Integer) { }
         field(5; K; Integer) { }
+        field(6; Amount; Decimal) { }
     }
     keys
     {
-        key(PK; D2) { Clustered = true; SumIndexFields = N; }
+        key(PK; D2) { Clustered = true; SumIndexFields = Amount; }
     }
 }
 
@@ -295,10 +296,11 @@ table 50376 "FND PK Second Sum Row"
         field(3; N; Integer) { }
         field(4; M; Integer) { }
         field(5; K; Integer) { }
+        field(6; Amount; Decimal) { }
     }
     keys
     {
-        key(PK; Id, D2) { Clustered = true; SumIndexFields = N; }
+        key(PK; Id, D2) { Clustered = true; SumIndexFields = Amount; }
     }
 }
 
@@ -316,6 +318,167 @@ table 50377 "FND PK No Property Row"
     {
         key(PK; D2) { }
     }
+}
+
+table 50378 "FND PK Integer Sum Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; D2; Date) { }
+        field(3; N; Integer) { }
+        field(4; M; Integer) { }
+        field(5; K; Integer) { }
+    }
+    keys
+    {
+        key(PK; D2) { Clustered = true; SumIndexFields = N; }
+    }
+}
+
+table 50379 "FND PK Two Sums Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; D2; Date) { }
+        field(3; N; Integer) { }
+        field(4; M; Integer) { }
+        field(5; K; Integer) { }
+        field(6; Amount; Decimal) { }
+        field(7; Amount2; Decimal) { }
+    }
+    keys
+    {
+        key(PK; D2) { Clustered = true; SumIndexFields = Amount, Amount2; }
+    }
+}
+
+table 50352 "FND PK Three Sums Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; D2; Date) { }
+        field(3; N; Integer) { }
+        field(4; M; Integer) { }
+        field(5; K; Integer) { }
+        field(6; Amount; Decimal) { }
+        field(7; Amount2; Decimal) { }
+        field(8; Amount3; Decimal) { }
+    }
+    keys
+    {
+        key(PK; D2) { Clustered = true; SumIndexFields = Amount, Amount2, Amount3; }
+    }
+}
+
+table 50353 "FND Companion Of Two Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; D2; Date) { }
+        field(3; N; Integer) { }
+        field(4; M; Integer) { }
+        field(5; K; Integer) { }
+    }
+    keys
+    {
+        key(PK; Id, D2) { Clustered = false; }
+        key(ByN; N, M) { Clustered = true; }
+    }
+}
+
+table 50354 "FND Companion Sum Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; D2; Date) { }
+        field(3; N; Integer) { }
+        field(4; M; Integer) { }
+        field(5; K; Integer) { }
+        field(6; Amount; Decimal) { }
+    }
+    keys
+    {
+        key(PK; Id, D2) { Clustered = false; }
+        key(ByN; N) { Clustered = true; SumIndexFields = Amount; }
+    }
+}
+
+table 50355 "FND Companion Extension Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; D2; Date) { }
+        field(3; N; Integer) { }
+        field(4; M; Integer) { }
+        field(5; K; Integer) { }
+    }
+    keys
+    {
+        key(PK; Id, D2) { Clustered = false; }
+    }
+}
+
+table 50357 "FND Companion Third Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; D2; Date) { }
+        field(3; N; Integer) { }
+        field(4; M; Integer) { }
+        field(5; K; Integer) { }
+    }
+    keys
+    {
+        key(PK; Id, D2) { Clustered = false; }
+        key(ByN; N) { Clustered = true; }
+        key(ByM; M) { }
+    }
+}
+
+table 50358 "FND PK Code Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; D2; Date) { }
+        field(3; N; Integer) { }
+        field(4; M; Integer) { }
+        field(5; K; Integer) { }
+        field(6; Code; Code[20]) { }
+    }
+    keys
+    {
+        key(PK; Code, D2) { Clustered = true; }
+    }
+}
+
+table 50359 "FND PK Other Key Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; D2; Date) { }
+        field(3; N; Integer) { }
+        field(4; M; Integer) { }
+        field(5; K; Integer) { }
+    }
+    keys
+    {
+        key(PK; D2) { Clustered = true; }
+        key(ByN; N) { }
+    }
+}
+
+tableextension 50356 "FND Companion Extension Ext" extends "FND Companion Extension Row"
+{
+    keys { key(ByN; N) { Clustered = true; } }
 }
 
 table 50371 "FND State Row"
@@ -1132,6 +1295,105 @@ codeunit 50384 "FND Keys Without Cell"
         FR: FieldRef;
     begin
         RR.Open(Database::"FND PK No Property Row");
+        FR := RR.Field(2);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Refused_PrimaryOneIntegerSum()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND PK Integer Sum Row");
+        FR := RR.Field(2);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Refused_PrimaryTwoSums()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND PK Two Sums Row");
+        FR := RR.Field(2);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Refused_PrimaryThreeSums()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND PK Three Sums Row");
+        FR := RR.Field(2);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Refused_NonClusteredCompanionOfTwo()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND Companion Of Two Row");
+        FR := RR.Field(2);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Refused_NonClusteredCompanionSum()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND Companion Sum Row");
+        FR := RR.Field(2);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Refused_NonClusteredCompanionOfExtension()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND Companion Extension Row");
+        FR := RR.Field(2);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Refused_NonClusteredThirdKey()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND Companion Third Row");
+        FR := RR.Field(2);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Refused_PrimarySecondAfterCode()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND PK Code Row");
+        FR := RR.Field(2);
+        Write(FR, '');
+    end;
+
+    [Test]
+    procedure Refused_PrimaryAloneOtherKey()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND PK Other Key Row");
         FR := RR.Field(2);
         Write(FR, '');
     end;

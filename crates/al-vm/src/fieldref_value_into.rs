@@ -181,52 +181,69 @@ impl Session {
 }
 
 /// Whether the Date field `i` of the primary key of `t` is in a key shape a cell of corpus PR 2220 or 2259 (at 902c51a2) has: the
-/// place of the field in a primary key the table itself declares, the properties of that key, and the one other key that holds
-/// the field. The current key, the record state and the route to the field are no facts: corpus PR 2259 measured four record states
-/// under two current keys, and `KeyIndex` and a KeyRef next to `Field` (FvcIntegerIntoPrimaryKeyDateRoutes.al).
+/// place of the field in a primary key the table itself declares, the properties of that key, the types of its other fields, and
+/// every secondary key of the table. The current key, the record state and the route to the field are no facts: corpus PR 2259
+/// measured four record states under two current keys, and `KeyIndex` and a KeyRef next to `Field`
+/// (FvcIntegerIntoPrimaryKeyDateRoutes.al).
+///
+/// Every other shape is refused. Corpus PR 2273 (open, at b49a3a0e, no readings yet) probes some of them
+/// (FvcIntegerIntoPkDateKeyProperties.al); the entry's `probe` text says which.
 fn measured_primary_key(t: &TableDef, schema: &al_ir::Table, i: usize) -> bool {
     let place = |k: usize| {
-        schema.keys[k]
-            .iter()
-            .position(|&f| f == i)
-            .map(|at| (at + 1, schema.keys[k].len()))
+        let key = &schema.keys[k];
+        let integers = (key.iter()).all(|&f| f == i || own_field(t, schema, f, &RtType::Integer));
+        (key.iter().position(|&f| f == i).filter(|_| integers)).map(|at| (at + 1, key.len()))
     };
-    let clustered_secondary = (schema.key_props.iter().skip(1)).any(|p| has_key_prop(p, "Clustered", Some("true")));
     let pk = match schema.key_props.first().map_or(&[][..], Vec::as_slice) {
-        p @ [_] if has_key_prop(p, "Clustered", Some("true")) => PrimaryKey::Clustered,
-        p @ [_] if has_key_prop(p, "Clustered", Some("false")) && clustered_secondary => PrimaryKey::NotClustered,
-        p @ [_, _] if has_key_prop(p, "Clustered", Some("true")) && has_key_prop(p, "SumIndexFields", None) => {
+        p @ [_] if has_key_prop(p, "Clustered", "true") => PrimaryKey::Clustered,
+        p @ [_] if has_key_prop(p, "Clustered", "false") => PrimaryKey::NotClustered,
+        p @ [_, _] if has_key_prop(p, "Clustered", "true") && one_decimal_sum_field(t, schema, p) => {
             PrimaryKey::OneProperty
         }
-        p @ [_, _]
-            if has_key_prop(p, "Clustered", Some("true")) && has_key_prop(p, "MaintainSiftIndex", Some("false")) =>
-        {
+        p @ [_, _] if has_key_prop(p, "Clustered", "true") && has_key_prop(p, "MaintainSiftIndex", "false") => {
             PrimaryKey::OneProperty
         }
         _ => return false,
     };
-    let holding: Vec<usize> = (1..schema.keys.len()).filter(|&k| place(k).is_some()).collect();
-    let secondary = match holding.as_slice() {
-        [] => None,
-        [k] if crate::decimal_column::plain_secondary_key(t, schema, *k) => place(*k),
-        _ => return false,
+    // A secondary key: its fields other than the Date are outside the primary key, as `N` of every cell is.
+    let secondary = |k: usize| {
+        let key = schema.keys[k].as_slice();
+        if key.iter().any(|f| *f != i && schema.keys[0].contains(f)) {
+            return Secondary::Other;
+        }
+        let plain = crate::decimal_column::plain_secondary_key(t, schema, k);
+        let one_integer = matches!(key, [f] if own_field(t, schema, *f, &RtType::Integer));
+        let own = schema.key_declared_in.get(k) == Some(&Some(t.object));
+        let props = schema.key_props.get(k).map_or(&[][..], Vec::as_slice);
+        match (place(k), props) {
+            (Some(at), _) if plain => Secondary::Date(at),
+            (None, _) if plain && one_integer => Secondary::Integer,
+            (None, [_]) if own && one_integer && has_key_prop(props, "Clustered", "true") => {
+                Secondary::ClusteredInteger
+            }
+            _ => Secondary::Other,
+        }
     };
+    let secondaries: Vec<Secondary> = (1..schema.keys.len()).map(secondary).collect();
     let declared = (schema.key_declared_in.first(), t.keys[0] == schema.keys[0]) == (Some(&Some(t.object)), true);
     declared
         && matches!(
-            (pk, place(0), secondary),
+            (pk, place(0), secondaries.as_slice()),
             // Alone, second and first of two (2220: FvcIntegerIntoPrimaryKeyDate.al:163-904, FvcIntegerIntoDateKeyShapes.al:3766-4135).
-            (PrimaryKey::Clustered, Some((1, 1) | (2, 2) | (1, 2)), None)
+            (PrimaryKey::Clustered, Some((1, 1) | (2, 2) | (1, 2)), [])
             // Each place of three, third of four (2259: FvcIntegerIntoDateMoreKeyShapes.al:552-1293).
-            | (PrimaryKey::Clustered, Some((1..=3, 3) | (3, 4)), None)
-            // Of two, and alone in a secondary key (2220: FvcIntegerIntoDateKeyShapes.al:4138-4507; 2259: the file above :1296-1479)
-            // or second in one of two (2259: :1482-1665).
-            | (PrimaryKey::Clustered, Some((2, 2)), Some((1, 1)))
-            | (PrimaryKey::Clustered, Some((1, 2)), Some((1, 1) | (2, 2)))
-            // Alone (2220: FvcIntegerIntoDateKeyShapes.al:4510-4879) and second of two (2259: :1854-2037).
-            | (PrimaryKey::NotClustered, Some((1, 1) | (2, 2)), None)
-            // Alone (2259: :2040-2409).
-            | (PrimaryKey::OneProperty, Some((1, 1)), None)
+            | (PrimaryKey::Clustered, Some((1..=3, 3) | (3, 4)), [])
+            // Second of two, and alone in a secondary key (2220: FvcIntegerIntoDateKeyShapes.al:4138-4507), also with a key on an
+            // Integer beside it (2259: the state cells, FvcIntegerIntoPrimaryKeyDateRoutes.al:63-80, :1000-2749).
+            | (PrimaryKey::Clustered, Some((2, 2)), [Secondary::Date((1, 1))] | [Secondary::Date((1, 1)), Secondary::Integer])
+            // First of two, and alone in a secondary key (2259: FvcIntegerIntoDateMoreKeyShapes.al:1296-1479) or second in one of two
+            // (:1482-1665).
+            | (PrimaryKey::Clustered, Some((1, 2)), [Secondary::Date((1, 1) | (2, 2))])
+            // Beside a clustered key on an Integer: alone (2220: FvcIntegerIntoDateKeyShapes.al:4510-4879) and second of two (2259:
+            // FvcIntegerIntoDateMoreKeyShapes.al:1854-2037).
+            | (PrimaryKey::NotClustered, Some((1, 1) | (2, 2)), [Secondary::ClusteredInteger])
+            // Alone (2259: the same file :2040-2409).
+            | (PrimaryKey::OneProperty, Some((1, 1)), [])
         )
 }
 
@@ -234,16 +251,44 @@ fn measured_primary_key(t: &TableDef, schema: &al_ir::Table, i: usize) -> bool {
 enum PrimaryKey {
     /// `Clustered = true` and nothing else.
     Clustered,
-    /// `Clustered = false` and nothing else, next to a clustered secondary key.
+    /// `Clustered = false` and nothing else.
     NotClustered,
-    /// `Clustered = true` with `SumIndexFields`, or with `MaintainSiftIndex = false`.
+    /// `Clustered = true` with `SumIndexFields` of one Decimal field, or with `MaintainSiftIndex = false`.
     OneProperty,
 }
 
-/// Whether the key properties `props` hold `name`, with `value` when one is given.
-fn has_key_prop(props: &[(String, String)], name: &str, value: Option<&str>) -> bool {
-    (props.iter())
-        .any(|(n, v)| n.eq_ignore_ascii_case(name) && value.is_none_or(|want| v.trim().eq_ignore_ascii_case(want)))
+/// A secondary key of a table of [`measured_primary_key`].
+enum Secondary {
+    /// It holds the Date field, at this place of this many fields, and has no properties.
+    Date((usize, usize)),
+    /// One Integer field and no properties.
+    Integer,
+    /// One Integer field, `Clustered = true` and nothing else.
+    ClusteredInteger,
+    /// A key no cell has.
+    Other,
+}
+
+/// Whether field `f` is one of type `ty` that the table `t` itself declares.
+fn own_field(t: &TableDef, schema: &al_ir::Table, f: usize, ty: &RtType) -> bool {
+    (schema.fields.get(f)).is_some_and(|x| x.ty == *ty && x.declared_in == Some(t.object))
+}
+
+/// Whether the key properties `props` hold `SumIndexFields` with one Decimal field of the table, as `Amount` of
+/// FvcIntegerIntoDateMoreKeyShapes.al:247-261 (corpus PR 2259 at 902c51a2).
+fn one_decimal_sum_field(t: &TableDef, schema: &al_ir::Table, props: &[(String, String)]) -> bool {
+    let Some((_, sum)) = props.iter().find(|(n, _)| n.eq_ignore_ascii_case("SumIndexFields")) else {
+        return false;
+    };
+    // The text of two fields, joined by a comma, is no field's name.
+    let name = sum.trim().trim_matches('"');
+    let field = schema.fields.iter().position(|f| f.name.eq_ignore_ascii_case(name));
+    field.is_some_and(|f| own_field(t, schema, f, &RtType::Decimal))
+}
+
+/// Whether the key properties `props` hold `name` with the value `value`.
+fn has_key_prop(props: &[(String, String)], name: &str, value: &str) -> bool {
+    (props.iter()).any(|(n, v)| n.eq_ignore_ascii_case(name) && v.trim().eq_ignore_ascii_case(value))
 }
 
 /// An `asserterror` body that is one `FieldRef.Value` write and nothing else, as each cell of corpus PR 1984 writes it

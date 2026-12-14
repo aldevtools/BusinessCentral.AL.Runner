@@ -1534,7 +1534,8 @@ fn a_date_field_is_served_in_every_measured_key_position_and_with_every_current_
 fn date_keys(keys: &str) -> Result<Value, al_builtins::native::Signal> {
     let table = format!(
         "table 50737 KeyRow {{ fields {{ field(1; D; Date) {{ }} field(2; A; Integer) {{ }} field(3; B; Integer) {{ }} \
-         field(4; C; Integer) {{ }} field(5; E; Integer) {{ }} }} keys {{ {keys} }} }}"
+         field(4; C; Integer) {{ }} field(5; E; Integer) {{ }} field(6; F; Decimal) {{ }} field(7; G; BigInteger) {{ }} \
+         field(8; H; Code[20]) {{ }} field(9; I; Decimal) {{ }} }} keys {{ {keys} }} }}"
     );
     let args = vec![
         Value::Integer(50737),
@@ -1554,12 +1555,12 @@ const PRIMARY_KEYS: [&str; 9] = [
     "key(PK; D, A) { Clustered = true; } key(S; D) { }",
     "key(PK; D, A) { Clustered = true; } key(S; B, D) { }",
     "key(PK; A, D) { Clustered = false; } key(S; B) { Clustered = true; }",
-    "key(PK; D) { Clustered = true; SumIndexFields = A; }",
+    "key(PK; D) { Clustered = true; SumIndexFields = F; }",
     "key(PK; D) { Clustered = true; MaintainSiftIndex = false; }",
 ];
 
 /// Primary keys no cell has: each keeps main's refusal.
-const UNMEASURED_PRIMARY_KEYS: [&str; 22] = [
+const UNMEASURED_PRIMARY_KEYS: [&str; 48] = [
     // Another place or length.
     "key(PK; D, A, B, C) { Clustered = true; }",
     "key(PK; A, D, B, C) { Clustered = true; }",
@@ -1573,18 +1574,48 @@ const UNMEASURED_PRIMARY_KEYS: [&str; 22] = [
     "key(PK; D, A) { Clustered = true; } key(S; D) { } key(T; B, D) { }",
     "key(PK; D, A) { Clustered = true; } key(S; D) { Enabled = false; }",
     "key(PK; D, A, B) { Clustered = true; } key(S; D) { }",
+    "key(PK; D, A) { Clustered = true; } key(S; A, D) { }",
     // Properties of the primary key: none written, another one, two, one on a key of two fields, not clustered otherwise.
     "key(PK; D) { }",
     "key(PK; D) { Clustered = true; Unique = true; }",
     "key(PK; D) { Clustered = true; MaintainSqlIndex = false; }",
     "key(PK; D) { Clustered = true; MaintainSiftIndex = true; }",
-    "key(PK; D) { Clustered = true; SumIndexFields = A; MaintainSiftIndex = false; }",
-    "key(PK; D, A) { Clustered = true; SumIndexFields = B; }",
+    "key(PK; D) { Clustered = true; SumIndexFields = F; MaintainSiftIndex = false; }",
+    "key(PK; D, A) { Clustered = true; SumIndexFields = F; }",
     "key(PK; D, A) { Clustered = true; MaintainSiftIndex = false; }",
     "key(PK; D) { Clustered = false; }",
     "key(PK; D, A) { Clustered = false; } key(S; B) { Clustered = true; }",
-    "key(PK; D) { Clustered = false; SumIndexFields = A; } key(S; B) { Clustered = true; }",
+    "key(PK; D) { Clustered = false; SumIndexFields = F; } key(S; B) { Clustered = true; }",
     "key(PK; A, D) { Clustered = false; } key(S; D) { Clustered = true; }",
+    // Not clustered, the clustered key another one than of one Integer outside the primary key, or beside a third key.
+    "key(PK; A, D) { Clustered = false; } key(S; B, C) { Clustered = true; }",
+    "key(PK; D) { Clustered = false; } key(S; B, C) { Clustered = true; }",
+    "key(PK; A, D) { Clustered = false; } key(S; B) { Clustered = true; SumIndexFields = F; }",
+    "key(PK; D) { Clustered = false; } key(S; B) { Clustered = true; Unique = true; }",
+    "key(PK; D) { Clustered = false; } key(S; F) { Clustered = true; }",
+    "key(PK; D) { Clustered = false; } key(S; G) { Clustered = true; }",
+    "key(PK; A, D) { Clustered = false; } key(S; A) { Clustered = true; }",
+    "key(PK; D) { Clustered = false; } key(S; B) { Clustered = true; } key(T; C) { }",
+    // SumIndexFields of other fields than one Decimal.
+    "key(PK; D) { Clustered = true; SumIndexFields = F, I; }",
+    "key(PK; D) { Clustered = true; SumIndexFields = F, I, A; }",
+    "key(PK; D) { Clustered = true; SumIndexFields = A; }",
+    "key(PK; D) { Clustered = true; SumIndexFields = G; }",
+    // Another field of the primary key, or of the secondary key that holds the Date, than an Integer.
+    "key(PK; H, D) { Clustered = true; }",
+    "key(PK; D, F) { Clustered = true; }",
+    "key(PK; A, H, D) { Clustered = true; }",
+    "key(PK; D, A) { Clustered = true; } key(S; H, D) { }",
+    "key(PK; H, D) { Clustered = false; } key(S; A) { Clustered = true; }",
+    // A secondary key that does not hold the Date, where the cells have none, or another one than the cells'.
+    "key(PK; D) { Clustered = true; } key(S; A) { }",
+    "key(PK; D, A) { Clustered = true; } key(S; D) { } key(T; B) { }",
+    "key(PK; D) { Clustered = true; SumIndexFields = F; } key(S; A) { }",
+    "key(PK; A, D) { Clustered = true; } key(T; B) { }",
+    "key(PK; A, D) { Clustered = true; } key(S; D) { } key(T; B, C) { }",
+    "key(PK; A, D) { Clustered = true; } key(S; D) { } key(T; H) { }",
+    "key(PK; A, D) { Clustered = true; } key(S; D) { } key(T; B) { Unique = true; }",
+    "key(PK; A, D) { Clustered = true; } key(S; D) { } key(T; B) { } key(U; C) { }",
 ];
 
 #[test]
@@ -1622,6 +1653,10 @@ fn a_date_field_of_the_primary_key_with_a_key_of_an_extension_or_without_a_keys_
     for table in [
         format!(
             "{row} keys {{ key(PK; D, A) {{ Clustered = true; }} }} }} tableextension 50738 KeyExt extends KeyRow {{ keys {{ key(S; D) {{ }} }} }}"
+        ),
+        // The clustered key beside a primary key that is not clustered, in an extension.
+        format!(
+            "{row} keys {{ key(PK; D) {{ Clustered = false; }} }} }} tableextension 50738 KeyExt extends KeyRow {{ keys {{ key(S; A) {{ Clustered = true; }} }} }}"
         ),
         format!("{row} }}"),
     ] {
