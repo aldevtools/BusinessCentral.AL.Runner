@@ -172,15 +172,10 @@ fn pair(a: (Kind, Class), b: (Kind, Class)) -> Option<Outcome> {
         | ((Txt, P), (Txt, Class::Guid(B01))) => Some(Outcome::Guids),
         // P3, no braces, lower case, both: both values, the first only, the second only, of one source
         // (Rec_P3_TxtNb_TxtNb, Rec_P3_PlainTxt_TxtNb, Rec_P3_TxtNb_PlainTxt, the Lo and Ln ones, Code and Lit).
-        ((_, Class::Guid(NB)), (_, Class::Guid(NB | PLAIN))) | ((_, P), (_, Class::Guid(NB))) if same_text_source => {
+        ((_, Class::Guid(x @ (NB | LO | LN))), (_, Class::Guid(y))) if same_text_source && (y == x || y == PLAIN) => {
             Some(Outcome::Guids)
         }
-        ((_, Class::Guid(LO)), (_, Class::Guid(LO | PLAIN))) | ((_, P), (_, Class::Guid(LO))) if same_text_source => {
-            Some(Outcome::Guids)
-        }
-        ((_, Class::Guid(LN)), (_, Class::Guid(LN | PLAIN))) | ((_, P), (_, Class::Guid(LN))) if same_text_source => {
-            Some(Outcome::Guids)
-        }
+        ((_, P), (_, Class::Guid(NB | LO | LN))) if same_text_source => Some(Outcome::Guids),
         // Rec_P3_TxtLn_TxtLn, Rec_P3_CodeLn_CodeLn, Rec_P3_LitLn_LitLn: the first value is the null Guid without braces, which has
         // no letter, so its spelling is `NB`.
         ((_, Class::Guid(NB)), (_, Class::Guid(LN))) if same_text_source => Some(Outcome::Guids),

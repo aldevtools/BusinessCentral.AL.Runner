@@ -425,16 +425,25 @@ codeunit 50291 T
     procedure GuidRecFilterPairPadded(): Text
     var R: Record SRC; T: Text; G1: Guid;
     begin
-        T := ' {1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}';
+        T := '  {1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}  ';
         Evaluate(G1, '{00000000-0000-0000-0000-000000000000}');
         R.SetFilter(G, '%1|%2', G1, T);
         exit(R.GetFilter(G));
     end;
 
     procedure GuidRecFilterPairLowerNoBraces(): Text
-    var R: Record SRC; T: Text; G1: Guid;
+    var R: Record SRC; T: Text; T2: Text;
     begin
         T := '1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9';
+        T2 := '{00000000-0000-0000-0000-000000000000}';
+        R.SetFilter(G, '%1|%2', T2, T);
+        exit(R.GetFilter(G));
+    end;
+
+    procedure GuidRecFilterPairPaddedBesideNull(): Text
+    var R: Record SRC; T: Text; G1: Guid;
+    begin
+        T := ' {1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}';
         Evaluate(G1, '{00000000-0000-0000-0000-000000000000}');
         R.SetFilter(G, '%1|%2', G1, T);
         exit(R.GetFilter(G));
@@ -861,6 +870,8 @@ fn a_value_no_cell_of_corpus_pr_1985_measures_is_refused() {
         "GuidRecFilterLowerLetters",
         "GuidRecFilterLabelLetters",
         "GuidRecFilterPairPaddedXy",
+        // B10 beside a Guid variable: only B22 is measured there (P2).
+        "GuidRecFilterPairPaddedBesideNull",
     ] {
         refused(routine);
     }
