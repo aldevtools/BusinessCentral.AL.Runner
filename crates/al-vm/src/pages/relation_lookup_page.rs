@@ -9,6 +9,7 @@
 //! The close, the write-back and the errors are `relation_lookup_close.rs`.
 
 use super::pinned_body::{Callees, Names, callees_with_calls_are, routine_text};
+use super::pinned_shape::TestCall;
 use super::relation_lookup_cells::{CellOrigin, CodePage, GotoAfterChange, MAX_ROWS};
 use super::relation_lookup_close::{RelationClose, RelationOrigin};
 use super::*;
@@ -338,9 +339,35 @@ impl Session {
         if st.borrow().relation_cell.is_none() {
             return Ok(());
         }
+        let cell = st.borrow().relation_cell;
+        let plain = cell.is_some_and(|c| c.is_plain_blank_view());
+        // Each GoToKey call of the handler counts once, a miss of any kind too (`go_to_key_miss` notes the early returns, and a
+        // miss of the walk notes twice). Only one call is measured on the plain cells but the two-row OpenEdit one (`Cell::repeats_goto`),
+        // and its pair only with the related table unchanged between the two calls: the call refuses at once, as the navigation of the
+        // cells' snapshot has run and the earlier path is no longer reachable (corpus-pr2114:"CEM Lookup Read Matrix Tests").
+        let calls = Self::test_calls(st).map_or(usize::MAX, |c| {
+            c.iter().filter(|x| **x == TestCall::Page(PageMethod::GoToKey)).count()
+        });
+        if st.borrow().relation_call_counters.len() < calls {
+            let rec = self.page_rec(st);
+            let counter = self.store_changes(&rec);
+            let first = st.borrow().relation_call_counters.first().copied();
+            if let (Some(cell), Some(first)) = (cell, first) {
+                if cell.is_plain_blank_view() && !cell.repeats_goto() {
+                    return unsupported(
+                        "a second GoToKey on a TableRelation lookup page of a cell that measures one call (not measured)",
+                    );
+                }
+                if cell.repeats_goto() && counter != first {
+                    return unsupported(
+                        "a TableRelation lookup from a List whose related table changed between two GoToKey calls (not measured)",
+                    );
+                }
+            }
+            st.borrow_mut().relation_call_counters.push(counter);
+        }
         let at = st.borrow().window.iter().position(|w| Self::same_key(&w.key, want));
         let changed = !self.relation_store_is_snapshot(st)?;
-        let plain = st.borrow().relation_cell.is_some_and(|c| c.is_plain_blank_view());
         let mut s = st.borrow_mut();
         // On the plain page a key that is no row leaves the page where it was (corpus-pr2114:"CEM Lookup Read Matrix Tests"
         // `ListField_Lookup_Rows2HandlerGoTo{C1,C2,Miss}ThenGoTo{C1,C2,Miss}_Ok_NoError`).
@@ -352,6 +379,22 @@ impl Session {
             s.relation_changed_at_goto = changed;
         }
         s.relation_read_raised = false;
+        Ok(())
+    }
+
+    /// Two GoToKey calls of the handler are measured with the related table unchanged between them and until the close: the
+    /// close, and an error of the handler, refuse when the store changed after the last call (`relation_call_counters`).
+    pub(super) fn relation_refuse_changed_after_gotos(&mut self, st: &St) -> Result<(), Signal> {
+        let counters = st.borrow().relation_call_counters.clone();
+        if counters.len() < 2 {
+            return Ok(());
+        }
+        let rec = self.page_rec(st);
+        if self.store_changes(&rec) != counters[counters.len() - 1] {
+            return unsupported(
+                "a TableRelation lookup from a List whose related table changed after two GoToKey calls (not measured)",
+            );
+        }
         Ok(())
     }
 
@@ -516,6 +559,7 @@ impl Session {
     /// a Cancel reads it again with OnAfterGetCurrRecord (corpus-pr2059:"CEM Lookup Trigger Tests":227-483). A call the
     /// table of cells does not list for the page refuses (the open already left out its reads).
     pub(super) fn relation_current_read_at_close(&mut self, st: &St) -> Result<(), Signal> {
+        self.relation_refuse_changed_after_gotos(st)?;
         // One policy for a handler mode outside the row of a List or OpenView lookup, after the open of the cells: the close refuses
         // (the first ask, the write and the reads of the earlier paths answer another open). A row whose page opens as the
         // earlier path does (`Cell::main_open`) keeps that path for its other modes.

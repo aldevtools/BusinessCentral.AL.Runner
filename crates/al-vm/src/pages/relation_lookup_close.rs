@@ -536,6 +536,7 @@ impl Session {
     ///   wrapped stays (OnClosePage at Close(), CardField_Lookup_HandlerClose_ClosePageError `TestWrapped`). Another code has no
     ///   pinned wrapped form: it becomes the unpinned mark.
     pub(super) fn relation_lookup_error(&mut self, related: &St, e: Signal) -> Result<Value, Signal> {
+        self.relation_refuse_changed_after_gotos(related)?;
         let how = related.borrow().relation_close;
         // An error out of the close itself is served where the cells raise one (CemLookupPageCodeTests.al `*_QueryCloseError`,
         // `*_ClosePageError`, `*_ExtClosePageError`, `*_SubscriberClosePageError`); the handler's own error where its cells do.

@@ -18,7 +18,7 @@ use super::relation_lookup_page::LookupStart;
 use al_builtins::page_op::PageMethod;
 
 /// A set of handler modes, one bit per mode.
-pub(crate) type Modes = u16;
+pub(crate) type Modes = u32;
 const R: Modes = 1;
 const OK: Modes = 2;
 const CANCEL: Modes = 4;
@@ -38,6 +38,14 @@ const GX1: Modes = 4096;
 /// corpus-pr2114:"CEM Lookup Read Matrix Tests" `ListField_Lookup_Rows2HandlerGoToC{1,2}Twice_{Error,Returns_Veto}_NoError`.
 const TW0: Modes = 8192;
 const TW1: Modes = 16384;
+/// Two GoToKey calls (any pair of C1, C2 and a missing key) then a return (`PR`), OK (`PO`); two calls to one row then Close()
+/// (`PC`) or Cancel invoked (`PX`): corpus-pr2114:"CEM Lookup Read Matrix Tests" `ListField_Lookup_Rows2HandlerGoTo*ThenGoTo*_{Ok,Returns}_NoError`,
+/// `*GoToC{1,2}Twice_{Ok,Close,Cancel}_NoError`. Only the normal completion is measured: none of them is in an error, veto or
+/// write-before-error set, whatever a single GoToKey does there.
+const PR: Modes = 32768;
+pub(super) const PO: Modes = 65536;
+const PC: Modes = 131072;
+const PX: Modes = 262144;
 const NONE: Modes = 0;
 /// The four modes without GoToKey.
 const BASIC: Modes = R | OK | CANCEL | CLOSE;
@@ -233,7 +241,7 @@ const CELLS: &[Cell] = &[
         read_error: GR0 | GR1,
         writes_before_error: GO1,
         goto: GotoAfterChange::Snapshot,
-        ..cell(Plain, List, 2, BLANK, BASIC | ALL_GOTO | TW0 | TW1)
+        ..cell(Plain, List, 2, BLANK, BASIC | ALL_GOTO | TW0 | TW1 | PR | PO | PC | PX)
     },
     // BM ListField_Lookup_HandlerPicksC2Ok_{RowChanged,RowDeleted,RowInserted,FirstRowDeleted}: three rows (C3 added), blank, the
     // handler changes the code table, then GoToKey C2 and OK. NR ListField_Lookup_Rows3HandlerPicksC2{Ok,Returns,Close}_NoError:
@@ -432,24 +440,27 @@ pub(super) fn mode_of(
                 _ => break,
             }
         }
-        // The cells measured one GoToKey (every plain cell), and two (`Cell::repeats_goto`): any pair of hits or misses ended with
-        // a return or OK; two calls that both hit one row also with Close(), Cancel, an error or a veto, and with a read. Every
-        // other sequence of two, and every count above two, is no cell.
-        let same_row = !hits.is_empty() && hits.len() == gotos && hits.windows(2).all(|w| w[0] == w[1]);
-        let closing = matches!(rest, [Page(Close)] | [Page(Cancel), Other(Invoke)]);
-        if gotos > 2 || (gotos == 2 && (!many || ((closing || read) && !same_row))) {
+        // The cells measured one GoToKey (every plain cell, reads between and after) and two (`Cell::repeats_goto`) with no read: a
+        // pair has the modes of its own (`PR`, `PO`, `PC`, `PX`, `TW0`, `TW1`), never those of one GoToKey, so what is measured after
+        // one move (an error after OK, an uncaught read) is not served after two. Three or more calls are no cell.
+        if gotos > 2 || (gotos == 2 && (!many || read)) {
             return None;
         }
-        // Two calls to one row, no read, ended with a return: its own mode (an error or a veto is measured there).
-        if gotos == 2 && same_row && !read {
-            if let ([] | [Page(Ok)] | [Page(Cancel)], Some(i @ 0..=1)) = (rest, goto) {
-                return Some(if i == 0 { TW0 } else { TW1 });
-            }
+        if gotos == 2 {
+            let same_row = hits.len() == 2 && hits[0] == hits[1];
+            return match (rest, goto, same_row) {
+                ([] | [Page(Ok)] | [Page(Cancel)], Some(i @ 0..=1), true) => Some(if i == 0 { TW0 } else { TW1 }),
+                ([] | [Page(Ok)] | [Page(Cancel)], _, _) => Some(PR),
+                ([Page(Ok), Other(Invoke)], _, _) => Some(PO),
+                ([Page(Close)], _, true) => Some(PC),
+                ([Page(Cancel), Other(Invoke)], _, true) => Some(PX),
+                _ => None,
+            };
         }
         match (gotos, goto) {
             (0, _) => (None, rest, false),
             (_, Some(i)) if i < 2 => (Some(i), rest, false),
-            // Every GoToKey missed: the page stays on the first row (measured on the cells that take many calls).
+            // The one GoToKey missed: the page stays on the first row.
             (_, None) if many => (None, rest, true),
             _ => return None,
         }
@@ -541,7 +552,7 @@ impl Cell {
     /// after a GoToKey is measured with the table unchanged only (corpus-pr2114:"CEM Lookup Matrix NewRow Tests":1061-1112).
     pub(super) fn refuses_changed_table(&self, mode: Modes) -> bool {
         match self.goto {
-            GotoAfterChange::Snapshot => has(GX0 | GX1, mode),
+            GotoAfterChange::Snapshot => has(GX0 | GX1 | PX, mode),
             GotoAfterChange::Refuse => true,
             GotoAfterChange::SnapshotOk => !has(GO0 | GO1, mode),
             GotoAfterChange::Earlier => false,
@@ -611,18 +622,17 @@ mod tests {
             mode_of(&[Page(GoToKey), Read, Page(Close)], Some(1), true, false, &[]),
             Some(GC1)
         );
-        let again = [Page(GoToKey), Read, Page(GoToKey)];
-        assert_eq!(mode_of(&again, Some(1), true, true, &[1, 1]), Some(GR1));
-        assert_eq!(mode_of(&again, Some(1), true, true, &[0, 1]), None);
-        assert_eq!(mode_of(&again, Some(1), true, false, &[]), None);
-        // A missing key leaves the page where it was: only a return or OK is measured after it.
         let miss = [Page(GoToKey)];
+        // Two calls have modes of their own: a read between them, an error after OK and the single-hit modes are no cell.
+        let again = [Page(GoToKey), Read, Page(GoToKey)];
+        assert_eq!(mode_of(&again, Some(1), true, true, &[1, 1]), None);
         let twice = [Page(GoToKey), Page(GoToKey)];
         assert_eq!(mode_of(&twice, Some(1), true, true, &[1, 1]), Some(TW1));
-        assert_eq!(mode_of(&twice, Some(1), true, true, &[0, 1]), Some(GR1));
-        // Different rows, or a miss after a hit, then Close() or Cancel, and three calls, are no cell.
+        assert_eq!(mode_of(&twice, Some(1), true, true, &[0, 1]), Some(PR));
+        let pair_ok = [Page(GoToKey), Page(GoToKey), Page(Ok), Other(Invoke)];
+        assert_eq!(mode_of(&pair_ok, Some(1), true, true, &[0, 1]), Some(PO));
         let close = [Page(GoToKey), Page(GoToKey), Page(Close)];
-        assert_eq!(mode_of(&close, Some(1), true, true, &[1, 1]), Some(GC1));
+        assert_eq!(mode_of(&close, Some(1), true, true, &[1, 1]), Some(PC));
         assert_eq!(mode_of(&close, Some(1), true, true, &[0, 1]), None);
         assert_eq!(mode_of(&close, Some(1), true, true, &[1]), None);
         let three = [Page(GoToKey), Page(GoToKey), Page(GoToKey)];

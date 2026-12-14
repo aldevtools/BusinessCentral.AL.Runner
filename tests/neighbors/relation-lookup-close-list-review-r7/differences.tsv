@@ -210,19 +210,31 @@ NB7 T216::P_Edit2_UncaughtRead_NoGoTo	REFUSED an error of a TableRelation lookup
 NB7 T225::P_Edit2_GoToSecondTwice_Error	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerGoToC2Twice_Error_NoError)
 NB7 T226::P_Edit2_GoToSecondTwice_Returns_Veto	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerGoToC2Twice_Returns_Veto_NoError)
 NB7 T227::P_Edit3_GoToSecondTwice_Close	REFUSED a TestPage.Close() in a ModalPageHandler of a page type
-NB7 T231::P_Edit3_GoToFirstTwice_Ok	ASSUMED relation-lookup-close-list (two GoToKey calls on the 3-row OpenEdit cell are not measured: the answer is the earlier path's, the corpus pairs are of the 2-row cell, corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerGoToC1Twice_Ok_NoError)
-NB7 T234::P_Edit3_GoToSecondTwice_Cancel	ASSUMED relation-lookup-close-list (the same: the earlier path's answer, not measured on 3 rows, corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerGoToC2Twice_Cancel_NoError)
-NB7 T237::P_Edit3_GoToSecondTwice_Error	ASSUMED relation-lookup-close-list (the same: the earlier path's answer, not measured on 3 rows, corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerGoToC2Twice_Error_NoError)
+NB7 T231::P_Edit3_GoToFirstTwice_Ok	REFUSED a second GoToKey on a TableRelation lookup page of a cell that measures one call
+NB7 T234::P_Edit3_GoToSecondTwice_Cancel	REFUSED a second GoToKey on a TableRelation lookup page of a cell that measures one call
+NB7 T237::P_Edit3_GoToSecondTwice_Error	REFUSED a second GoToKey on a TableRelation lookup page of a cell that measures one call
 NB7 T238::P_Edit2_GoToFirstTwice_Error	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerGoToC1Twice_Error_NoError)
 NB7 T239::P_Edit2_GoToFirstTwice_Returns_Veto	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerGoToC1Twice_Returns_Veto_NoError)
-NB7 T232::P_View2_GoToFirstTwice_Ok	REFUSED a TableRelation lookup from a List, closed after a call the cells do not make
-NB7 T233::P_View3_GoToFirstTwice_Ok	REFUSED a TableRelation lookup from a List, closed after a call the cells do not make
-NB7 T235::P_View2_GoToSecondTwice_Error	REFUSED an error of a TableRelation lookup from a List in a handler mode
-NB7 T236::P_View3_GoToSecondTwice_Returns_Veto	REFUSED a TableRelation lookup from a List, closed after a call the cells do not make
+NB7 T232::P_View2_GoToFirstTwice_Ok	REFUSED a second GoToKey on a TableRelation lookup page of a cell that measures one call
+NB7 T233::P_View3_GoToFirstTwice_Ok	REFUSED a second GoToKey on a TableRelation lookup page of a cell that measures one call
+NB7 T235::P_View2_GoToSecondTwice_Error	REFUSED a second GoToKey on a TableRelation lookup page of a cell that measures one call
+NB7 T236::P_View3_GoToSecondTwice_Returns_Veto	REFUSED a second GoToKey on a TableRelation lookup page of a cell that measures one call
 NB7 T240::P_Edit2_GoToC1ThenC2_Close	REFUSED a TableRelation lookup from a List, closed after a call the cells do not make
 NB7 T241::P_Edit2_GoToC2ThenC1_Cancel	REFUSED a TableRelation lookup from a List, closed after a call the cells do not make
 NB7 T242::P_Edit2_GoToC2ThenMiss_Close	REFUSED a TableRelation lookup from a List, closed after a call the cells do not make
 NB7 T243::P_Edit2_GoToC2ThenMiss_Cancel	REFUSED a TableRelation lookup from a List, closed after a call the cells do not make
 NB7 T244::P_Edit2_GoToThree_Ok	REFUSED a TableRelation lookup from a List, closed after a call the cells do not make
 NB7 T245::P_Edit2_GoToThree_Close	REFUSED a TableRelation lookup from a List, closed after a call the cells do not make
-NB7 T246::P_Edit2_GoToC2_ModifyC2_GoToC2_Cancel	REFUSED a TableRelation lookup from a List closed after the handler changed a related row
+NB7 T246::P_Edit2_GoToC2_ModifyC2_GoToC2_Cancel	REFUSED a TableRelation lookup from a List whose related table changed between two GoToKey calls
+NB7 T255::P_Edit3_GoToC2_Unchanged_GoToC2_Ok	REFUSED a second GoToKey on a TableRelation lookup page of a cell that measures one call
+NB7 T256::P_Edit3_GoToC2_ModifyC2_GoToC2_Ok	REFUSED a second GoToKey on a TableRelation lookup page of a cell that measures one call
+NB7 T257::P_Edit3_GoToC2_DeleteC2_GoToC2_Ok	REFUSED a second GoToKey on a TableRelation lookup page of a cell that measures one call
+NB7 T247::P_Edit2_GoToC1ThenC2_Ok_ThenError	REFUSED an error of a TableRelation lookup from a List in a handler mode
+NB7 T248::P_Edit2_GoToC2Twice_Ok_ThenError	REFUSED an error of a TableRelation lookup from a List in a handler mode
+NB7 T249::P_Edit2_GoToC2Twice_UncaughtCode	REFUSED an error of a TableRelation lookup from a List in a handler mode
+NB7 T250::P_Edit2_GoToC2Twice_UncaughtDescription	REFUSED an error of a TableRelation lookup from a List in a handler mode
+NB7 T251::P_Edit2_GoToC2_DeleteC2_GoToC2_Error	REFUSED a TableRelation lookup from a List whose related table changed between two GoToKey calls
+NB7 T252::P_Edit2_GoToC2_DeleteC2_GoToC2_Veto	REFUSED a TableRelation lookup from a List whose related table changed between two GoToKey calls
+NB7 T253::P_Edit2_GoToC2_ModifyC2_GoToC2_Error	REFUSED a TableRelation lookup from a List whose related table changed between two GoToKey calls
+NB7 T258::P_Edit2_GoToC2_ModifyC2_GoToC2_Veto	REFUSED a TableRelation lookup from a List whose related table changed between two GoToKey calls
+NB7 T254::P_Edit2_GoToC2Twice_Error_Control	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerGoToC2Twice_Error_NoError)

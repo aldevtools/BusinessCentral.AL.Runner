@@ -11,7 +11,7 @@
 //! (`relation_cancel_stores_draft`) and the error codes of the two stores (`relation_draft_save_error`). The close action, the
 //! write-back of an existing row and the errors are `relation_lookup_close.rs`.
 
-use super::relation_lookup_cells::{Cell, CodePage, GO1};
+use super::relation_lookup_cells::{Cell, CodePage, GO1, PO};
 use super::relation_lookup_close::RelationClose;
 use super::relation_lookup_page::bodies_are;
 use super::state::FailedStore;
@@ -349,7 +349,11 @@ impl Session {
             let picked = self.page_rec(related);
             self.stored_row(&picked).is_ok_and(|r| r.is_none())
         };
-        let went_ok = matches!(Self::served_mode(related), Some((_, Some((_, GO1)))));
+        // GoToKey to C2 and OK, or a missed GoToKey then GoToKey to C2 and OK (corpus-pr2114:"CEM Lookup Read Matrix Tests"
+        // `ListField_Lookup_Rows2HandlerMissThenGoToC2DeletedC2_Ok_NoError`): the pair has one hit.
+        let one_hit = related.borrow().relation_hits.len() == 1;
+        let went_ok =
+            matches!(Self::served_mode(related), Some((_, Some((_, mode)))) if mode == GO1 || (mode == PO && one_hit));
         let gone_at_ok = !related.borrow().relation_pick_present;
         if cell.is_plain_blank_view() && went_ok && gone && gone_at_ok {
             st.borrow_mut().relation_failed_store = Some(FailedStore::Silent { field: idx, also: None });

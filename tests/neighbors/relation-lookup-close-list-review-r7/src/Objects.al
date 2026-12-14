@@ -1445,6 +1445,93 @@ codeunit 53099 "NB7 Help"
                     P.GoToKey('C2');
                     P.Cancel().Invoke();
                 end;
+            70:
+                begin
+                    if P.GoToKey('C1') then;
+                    if P.GoToKey('C2') then;
+                    P.OK().Invoke();
+                    Error('NB handler error');
+                end;
+            71:
+                begin
+                    if P.GoToKey('C2') then;
+                    if P.GoToKey('C2') then;
+                    P.OK().Invoke();
+                    Error('NB handler error');
+                end;
+            72:
+                begin
+                    if P.GoToKey('C2') then;
+                    if P.GoToKey('C2') then;
+                    Cfg.Add('uncaught=' + P."Code".Value());
+                end;
+            73:
+                begin
+                    if P.GoToKey('C2') then;
+                    if P.GoToKey('C2') then;
+                    Cfg.Add('uncaught=' + P.Description.Value());
+                end;
+            74:
+                begin
+                    if P.GoToKey('C2') then;
+                    Rl.Get('C2');
+                    Rl.Delete();
+                    if P.GoToKey('C2') then;
+                    Error('NB handler error');
+                end;
+            75:
+                begin
+                    if P.GoToKey('C2') then;
+                    Rl.Get('C2');
+                    Rl.Delete();
+                    if P.GoToKey('C2') then;
+                end;
+            76:
+                begin
+                    if P.GoToKey('C2') then;
+                    Rl.Get('C2');
+                    Rl.Description := 'changed';
+                    Rl.Modify();
+                    if P.GoToKey('C2') then;
+                    Error('NB handler error');
+                end;
+            77:
+                begin
+                    if P.GoToKey('C2') then;
+                    if P.GoToKey('C2') then;
+                    Error('NB handler error');
+                end;
+            78:
+                begin
+                    if P.GoToKey('C2') then;
+                    Cfg.Add('second=' + Format(P.GoToKey('C2')));
+                    P.OK().Invoke();
+                end;
+            79:
+                begin
+                    if P.GoToKey('C2') then;
+                    Rl.Get('C2');
+                    Rl.Description := 'changed';
+                    Rl.Modify();
+                    Cfg.Add('second=' + Format(P.GoToKey('C2')));
+                    P.OK().Invoke();
+                end;
+            80:
+                begin
+                    if P.GoToKey('C2') then;
+                    Rl.Get('C2');
+                    Rl.Delete();
+                    Cfg.Add('second=' + Format(P.GoToKey('C2')));
+                    P.OK().Invoke();
+                end;
+            81:
+                begin
+                    if P.GoToKey('C2') then;
+                    Rl.Get('C2');
+                    Rl.Description := 'changed';
+                    Rl.Modify();
+                    if P.GoToKey('C2') then;
+                end;
             55:
                 begin
                     if P.GoToKey('C9') then;
