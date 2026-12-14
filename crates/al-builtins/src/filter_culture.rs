@@ -26,6 +26,35 @@ fn digits(s: &str) -> Option<i64> {
         .flatten()
 }
 
+/// A two-digit clock part: the measured clock cells carry `HH:MM` and `HH:MM:SS` with two digits each.
+fn two_digits(s: &str) -> Option<i64> {
+    (s.len() == 2 && s.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| s.parse().ok())
+        .flatten()
+}
+
+/// The dotted `DD.MM.YYYY` shape (two, two and four digits), without the calendar check: a text of this shape whose
+/// day the calendar lacks is the measured invalid-date error; any other shape is a grammar error.
+pub(crate) fn de_date_shape(t: &str) -> bool {
+    let p: Vec<&str> = t.split('.').collect();
+    matches!(p.as_slice(), [d, m, y]
+        if d.len() == 2 && m.len() == 2 && y.len() == 4
+            && d.bytes().all(|b| b.is_ascii_digit())
+            && m.bytes().all(|b| b.is_ascii_digit())
+            && y.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Whether `c` is a clock of the measured shape (`HH:MM` or `HH:MM:SS`, two digits each), ignoring the component
+/// ranges: an invalid date followed by this shape keeps the measured date error, followed by any other text is a
+/// grammar error.
+pub(crate) fn clock_shape(c: &str) -> bool {
+    match c.split(':').collect::<Vec<&str>>().as_slice() {
+        [h, m] => two_digits(h).is_some() && two_digits(m).is_some(),
+        [h, m, s] => two_digits(h).is_some() && two_digits(m).is_some() && two_digits(s).is_some(),
+        _ => false,
+    }
+}
+
 /// The day a de-DE DateTime filter text names: `DD.MM.YYYY` (measured 2026-12-09). `None` for any other text, and for
 /// a day the month does not have (31 February, 29 February in a common year).
 pub(crate) fn de_date_day(t: &str) -> Option<i32> {
@@ -46,13 +75,13 @@ pub(crate) fn de_date_day(t: &str) -> Option<i32> {
 }
 
 /// A de-DE DateTime filter text with a clock: `DD.MM.YYYY HH:MM` or `DD.MM.YYYY HH:MM:SS` (measured 2026-12-09). Every
-/// clock part is digits only; a sign is no part.
+/// clock part is two digits (the measured widths); a sign, a one-digit part or any other shape is no such text.
 pub(crate) fn de_datetime_filter_text(t: &str) -> Option<Value> {
     let (date, clock) = t.split_once(' ')?;
     let day = de_date_day(date)?;
     let (h, m, s) = match clock.split(':').collect::<Vec<&str>>().as_slice() {
-        [h, m] => (digits(h)?, digits(m)?, 0),
-        [h, m, s] => (digits(h)?, digits(m)?, digits(s)?),
+        [h, m] => (two_digits(h)?, two_digits(m)?, 0),
+        [h, m, s] => (two_digits(h)?, two_digits(m)?, two_digits(s)?),
         _ => return None,
     };
     if h >= 24 || m >= 60 || s >= 60 {
@@ -93,10 +122,13 @@ mod tests {
         assert!(datetime_filter_day("29.02.2024").is_some());
         assert!(de_datetime_filter_text("29.02.2024 12:00").is_some());
         assert!(datetime_filter_day("28.02.2026").is_some());
-        // A clock part is digits only.
+        // A clock part is digits only, two digits wide (the measured widths); a sign, a one-digit part or extra text
+        // is no clock.
         assert!(de_datetime_filter_text("01.04.2026 -1:00").is_none());
         assert!(de_datetime_filter_text("01.04.2026 +5:00").is_none());
         assert!(de_datetime_filter_text("01.04.2026 12:+5").is_none());
+        assert!(de_datetime_filter_text("01.04.2026 1:2:3").is_none());
+        assert!(de_datetime_filter_text("01.04.2026 12:0").is_none());
         DATE_CONTEXT.with(|c| c.set(old));
     }
 

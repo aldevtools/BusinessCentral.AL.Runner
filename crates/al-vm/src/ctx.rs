@@ -1104,11 +1104,13 @@ impl Session {
             return None;
         }
         // A filter method names one field. Its text is culture-dependent for a Decimal, a Date and a DateTime, which
-        // the culture owner serves only in a culture a probe measured. A Text, Code, Guid, Option, Integer or Enum
+        // the culture owner serves only in a culture a probe measured. A Text, Code, Guid, Option or Integer
         // filter text has no culture effect (measured in a de-DE session on 2026-12-09): SetFilter `ABC|DE` and
         // SetRange `ABC` read back as written, a Guid filter as its canonical `{...}` text and an Option or Integer
-        // filter as its name or digits. Every other field type's filter text is culture-dependent and unmeasured, and so
-        // is every operation that lists several fields.
+        // filter as its name or digits. A Boolean filter reads the language's word and an Enum filter the current
+        // language's captions before the names, so both are served only in a culture a probe measured. Every other
+        // field type's filter text is culture-dependent and unmeasured, and so is every operation that lists several
+        // fields.
         if matches!(method, RecordOp::SetFilter | RecordOp::SetRange | RecordOp::GetFilter)
             && let Ok(table) = self.table(rec)
             && let Some(field) = match args.first() {
@@ -1121,8 +1123,15 @@ impl Session {
         {
             use al_builtins::value::RtType;
             // A Boolean filter text is the session language's word (`Ja`/`Nein` in German, measured 2026-12-09); the
-            // words of every other language the corpus does not pin refuse.
+            // words are language-dependent, so only a culture a probe measured is served, even when AL set a measured
+            // language in another culture (review round 4).
             if matches!(field.ty, RtType::Boolean) {
+                if !al_builtins::culture::measured(al_builtins::culture::CultureBuiltin::FilterText, culture) {
+                    return Some(al_builtins::culture::refusal(
+                        al_builtins::culture::CultureBuiltin::FilterText,
+                        culture,
+                    ));
+                }
                 if !al_builtins::filter_boolean_words::words_pinned(Some(self.global_language())) {
                     return Some(al_builtins::culture::refusal_named(
                         &format!("a filter on a Boolean field in language {}", self.global_language()),
@@ -1142,14 +1151,18 @@ impl Session {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SessionCultureDeFilterTexts);
                 return None;
             }
+            // An Enum filter reads the current language's captions before the member names (al-builtins
+            // `filter.rs` `parse_filter`, al-vm `views.rs` `enum_filter_members`); no probe measured that ordering in a
+            // culture session, so every Enum filter refuses there (review round 4, rule 3).
+            if matches!(field.ty, RtType::Enum(_)) {
+                return Some(al_builtins::culture::refusal(
+                    al_builtins::culture::CultureBuiltin::FilterText,
+                    culture,
+                ));
+            }
             if matches!(
                 field.ty,
-                RtType::Text(_)
-                    | RtType::Code(_)
-                    | RtType::Guid
-                    | RtType::Option(_)
-                    | RtType::Integer
-                    | RtType::Enum(_)
+                RtType::Text(_) | RtType::Code(_) | RtType::Guid | RtType::Option(_) | RtType::Integer
             ) {
                 // The same text in every culture: the de-DE measurement pins that, and another culture records no
                 // de-DE assumption.

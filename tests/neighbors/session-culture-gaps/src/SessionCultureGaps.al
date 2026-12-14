@@ -326,6 +326,25 @@ codeunit 50753 "NSCG DateTime Invalid Day"
             Error('the error text does not name the value: %1', GetLastErrorText());
         Check(R.GetFilter(WorkDate), '01.04.26');
     end;
+
+    // A text with two dots but no dotted date is a wrong grammar, not an impossible calendar day: the head refuses it
+    // instead of raising the date-format error (review round 4).
+    [Test]
+    procedure SetFilter_NonNumeric_GrammarError()
+    var
+        R: Record "NSCG Entry";
+    begin
+        R.SetFilter(WorkStamp, 'aa.bb.cc');
+    end;
+
+    // A clock part of one digit is not the measured two-digit width: the head refuses the text (review round 4).
+    [Test]
+    procedure SetFilter_ShortWidthClock_Refused()
+    var
+        R: Record "NSCG Entry";
+    begin
+        R.SetFilter(WorkStamp, '01.04.2026 1:2:3');
+    end;
 }
 
 // A clock part with a sign is no clock part: the head refuses the text.
@@ -515,6 +534,25 @@ codeunit 50747 "NSCG Eval Decimal Malformed"
             Error('the statement form changed the variable to %1', D);
         if GetLastErrorText() <> 'Der Wert „1,5.5“ kann nicht in Typ Decimal ausgewertet werden.' then
             Error('the statement form raised [%1]', GetLastErrorText());
+    end;
+
+    // A fractional part with two misplaced separators is outside the measured malformed shape; the head refuses it
+    // instead of raising the German text (review round 4).
+    [Test]
+    procedure Evaluate_Decimal_DoublePoint()
+    var
+        D: Decimal;
+    begin
+        Evaluate(D, '1,5..5');
+    end;
+
+    // A currency-prefixed mantissa is no numeric mantissa; the head refuses it instead of raising the German text.
+    [Test]
+    procedure Evaluate_Decimal_DollarComma()
+    var
+        D: Decimal;
+    begin
+        Evaluate(D, '$5,0.0');
     end;
 }
 

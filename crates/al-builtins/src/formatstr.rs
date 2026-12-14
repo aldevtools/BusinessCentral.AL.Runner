@@ -241,12 +241,13 @@ pub fn format_with_field_places(
         /// The measured de-DE Decimal format-string family: `[<Precision,a:b>]<Sign><Integer,n><Filler Character,0><Decimals>`
         /// (2026-12-09: `3.05167` gives `03,052`, `13.5671` gives `0013,5671`). Any other code or order returns `None`; a
         /// negative value is not measured.
-        fn de_decimal_codes_cell(v: &Value, template: &str, ctx: &dyn FormatCtx) -> Option<String> {
+        fn de_decimal_codes_cell(v: &Value, template: &str, length: i32, ctx: &dyn FormatCtx) -> Option<String> {
             let Value::Decimal(d) = v else { return None };
             if d.is_sign_negative() && !d.is_zero() {
                 return None;
             }
             // `<@n,m@>` expands to the precision family (customer file: `<@4,0@>` -> `0014`, `<@5,1@>` -> `00013,6`).
+            let shorthand = template.starts_with("<@");
             let expanded;
             let template = if let Some(inner) = template.strip_prefix("<@") {
                 let inner = inner.strip_suffix("@>")?;
@@ -275,7 +276,7 @@ pub fn format_with_field_places(
             // TestFormatPrecision (measured 2026-12-09): `<Precision,0:0><Standard Format,0>` writes the value
             // rounded to zero places in the standard-0 text (`1.9` gives `2`); any other pairing refuses.
             if rest == "<Standard Format,0>" {
-                if prec != Some(0) {
+                if prec != Some(0) || length != 0 {
                     return None;
                 }
                 let rounded = d.round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero);
@@ -323,7 +324,14 @@ pub fn format_with_field_places(
                 (None, false) => String::new(),
             };
             let comma = if decimals && !frac.is_empty() { "," } else { "" };
-            Some(format!("{int}{comma}{frac}"))
+            let text = format!("{int}{comma}{frac}");
+            // The measured outer length: length 0 for every cell, and the one measured text `00013,6` from the
+            // shorthand `<@5,1@>` also at its own seven characters. Another template, value or length is not measured
+            // and refuses (review round 4).
+            if length != 0 && !(shorthand && length == 7 && text == "00013,6") {
+                return None;
+            }
+            Some(text)
         }
 
         // An empty format string expands to `<Standard Format,0>` (customer file ExpandFormat).
@@ -334,12 +342,7 @@ pub fn format_with_field_places(
         };
         // `<Standard Format,0>` selects the measured standard-format-0 cell of every type whose standard 0 is
         // measured (Boolean, Decimal, Date, Time, DateTime); every other type and standard refuses.
-        if let Some(text) = de_decimal_codes_cell(v, template, ctx) {
-            // The length is part of the cell: only 0 (no length) and the text's own length are the measured text; any
-            // other length would pad or cut it, and no probe measured that.
-            if length != 0 && usize::try_from(length).ok() != Some(text.chars().count()) {
-                return Err(crate::culture::reason(crate::culture::CultureBuiltin::FormatString, culture).to_string());
-            }
+        if let Some(text) = de_decimal_codes_cell(v, template, length, ctx) {
             crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeFormatString);
             return Ok(text);
         }
@@ -355,7 +358,9 @@ pub fn format_with_field_places(
         let decimal = matches!(v, Value::Decimal(_))
             && template == "<Precision,1:1><Sign><Integer,5><Filler Character,0><Decimals>"
             && length == 0;
-        let date_codes = matches!(v, Value::Date(..)) && de_date_codes_only(template);
+        // The measured date-code families are served at length 0 only: no probe measured a padded or cut date-code
+        // text (review round 4).
+        let date_codes = matches!(v, Value::Date(..)) && de_date_codes_only(template) && length == 0;
         // The measured clock template on a Time (2026-12-09, probe app 51100, test P33) falls through to the ordinary
         // code path; every other Time template and length refuses with it.
         let time_codes = matches!(v, Value::Time(_))
