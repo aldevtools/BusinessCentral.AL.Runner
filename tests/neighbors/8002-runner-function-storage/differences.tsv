@@ -1,6 +1,26 @@
 # key	entry	version
-# Main serves the cells of corpus PR 1624, so they no longer differ; corpus PR 1749 serves these two on 28 and 29.
-Nb8002 Next Without Commit::B_Reads	ASSUMED runner-function-no-commit (corpus PR 1749)	28
-Nb8002 Key Company Scope::B_Reads	ASSUMED runner-function-no-commit (corpus PR 1749)	28
-Nb8002 Next Without Commit::B_Reads	ASSUMED runner-function-no-commit (corpus PR 1749)	29
-Nb8002 Key Company Scope::B_Reads	ASSUMED runner-function-no-commit (corpus PR 1749)	29
+# The shapes of corpus PR 2242 (a Range, a Commit() before a Next), served on BC 28 and 29 (al-runner issue 10628). BC 27: no row.
+Nb8002 Chain Second Next::B_Reads	ASSUMED runner-function-range-commit (corpus PR 2242)	28
+Nb8002 Chain Second Next::C_ReadsAfterSecondNext	ASSUMED runner-function-range-commit (corpus PR 2242)	28
+Nb8002 E1 Next Kept::B_Reads	ASSUMED runner-function-range-commit (corpus PR 2242)	28
+Nb8002 E1 Third Test Reads::C_Reads	ASSUMED runner-function-range-commit (corpus PR 2242)	28
+Nb8002 E2 CompanyWide Kept::B_Reads	ASSUMED runner-function-range-commit (corpus PR 2242)	28
+Nb8002 E3 Next Commit Kept::B_Reads	ASSUMED runner-function-range-commit (corpus PR 2242)	28
+Nb8002 Next Commit Company::B_Reads	ASSUMED runner-function-range-commit (corpus PR 2242)	28
+Nb8002 Range::B_Reads	ASSUMED runner-function-range-commit (corpus PR 2242)	28
+Nb8002 Read Before E1::C_Reads	ASSUMED runner-function-range-commit (corpus PR 2242)	28
+Nb8002 Restart Then Next::C_Reads	ASSUMED runner-function-range-commit,runner-function-storage (corpus PR 2242)	28
+Nb8002 Two Commits Before::B_Reads	ASSUMED runner-function-range-commit (corpus PR 2242)	28
+Nb8002 Two Nexts::B_Reads	ASSUMED runner-function-range-commit (corpus PR 2242)	28
+Nb8002 Chain Second Next::B_Reads	ASSUMED runner-function-range-commit (corpus PR 2242)	29
+Nb8002 Chain Second Next::C_ReadsAfterSecondNext	ASSUMED runner-function-range-commit (corpus PR 2242)	29
+Nb8002 E1 Next Kept::B_Reads	ASSUMED runner-function-range-commit (corpus PR 2242)	29
+Nb8002 E1 Third Test Reads::C_Reads	ASSUMED runner-function-range-commit (corpus PR 2242)	29
+Nb8002 E2 CompanyWide Kept::B_Reads	ASSUMED runner-function-range-commit (corpus PR 2242)	29
+Nb8002 E3 Next Commit Kept::B_Reads	ASSUMED runner-function-range-commit (corpus PR 2242)	29
+Nb8002 Next Commit Company::B_Reads	ASSUMED runner-function-range-commit (corpus PR 2242)	29
+Nb8002 Range::B_Reads	ASSUMED runner-function-range-commit (corpus PR 2242)	29
+Nb8002 Read Before E1::C_Reads	ASSUMED runner-function-range-commit (corpus PR 2242)	29
+Nb8002 Restart Then Next::C_Reads	ASSUMED runner-function-range-commit,runner-function-storage,version-inherits-nearest-measured (corpus PR 2242)	29
+Nb8002 Two Commits Before::B_Reads	ASSUMED runner-function-range-commit (corpus PR 2242)	29
+Nb8002 Two Nexts::B_Reads	ASSUMED runner-function-range-commit (corpus PR 2242)	29

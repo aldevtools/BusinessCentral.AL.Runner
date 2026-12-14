@@ -7,8 +7,8 @@
 //! What the rollback of a runner codeunit's Function isolation leaves of a key or sequence the test changed is decided by
 //! `runner_rollback.rs` from the calls of OnRun and of the test (`begin_runner_log`): a measured one is kept or put back
 //! and its later readers pass through the assumption of its cell (`runner-function-storage`, corpus PR 1624;
-//! `runner-function-no-commit`, corpus PR 1749, both in the next test only; `runner-function-next-kept`, corpus PR 1884, in
-//! every later test of the codeunit); the rest is put back and refused (al-runner issue 8002). Under BC's TestRunnerHub with
+//! `runner-function-no-commit`, corpus PR 1749, both in the next test only; `runner-function-next-kept`, corpus PR 1884,
+//! and `runner-function-range-commit`, corpus PR 2242, in every later test of the codeunit); the rest is put back and refused (al-runner issue 8002). Under BC's TestRunnerHub with
 //! RequiredTestIsolation = Function the same log decides which keys the end of a test puts back (`hub_rollback.rs`, assumption
 //! `hub-function-storage`, al-runner issue 9815); every other key stays as the test left it. Entry points: `storage_checkpoint`, `begin_runner_log`, `restore_storage_checkpoint`, `restore_hub_keys`,
 //! `refuse_unmeasured_key`, `refuse_unmeasured_sequence`, `clear_unmeasured`, `mark_numbers_unmeasured`.
@@ -202,7 +202,8 @@ impl Session {
             changes.sequences = unkept(&sequences, &self.sequences);
             // corpus PR 1624 ran on BC 28.4 alone (assumption `runner-function-storage`), corpus PR 1749 on BC 28.4 and 29
             // (assumption `runner-function-no-commit`), corpus PR 1884 on BC 27.5, 28.5 and 29.0 (assumption
-            // `runner-function-next-kept`); another major inherits them (`serve_measured`). No target: none is served.
+            // `runner-function-next-kept`); another major inherits them (`serve_measured`). corpus PR 2242 ran on BC 28.5 and
+            // 29.0 (assumption `runner-function-range-commit`); no major inherits it. No target: none is served.
             let target = self.engine.target.as_ref();
             if let (Some(end), Some(test), true) = (end, &test, target.is_some()) {
                 served_again = self.serve_measured(&mut changes, &mut sequences, &cp.isolated, end, test);
@@ -222,7 +223,8 @@ impl Session {
     /// Moves out of `changes` what the corpus PRs of `runner_rollback::left` measure: a kept sequence goes into `sequences`
     /// as the test left it, and every served key and sequence gets the assumption of its cell. Those of
     /// `runner-function-storage` and `runner-function-no-commit` go into the `served_*` lists (read in the next test only);
-    /// those of `runner-function-next-kept` keep their marks until the codeunit ends, and are returned. `checkpoint`: the
+    /// those of `runner-function-next-kept` and `runner-function-range-commit` keep their marks until the codeunit ends, and
+    /// are returned. `checkpoint`: the
     /// slots at the checkpoint. On a major that inherits a probe's answer, a served cell's reader takes the inherited mark too.
     fn serve_measured(
         &mut self,
@@ -239,12 +241,14 @@ impl Session {
             Assumption::RunnerFunctionStorage => al_version::runner_function_storage_measured(target),
             Assumption::RunnerFunctionNoCommit => al_version::runner_function_no_commit_measured(target),
             Assumption::RunnerFunctionNextKept => al_version::runner_function_next_kept_measured(target),
+            Assumption::RunnerFunctionRangeCommit => al_version::runner_function_range_commit_measured(target),
             _ => None,
         };
-        let (e_cells, no_commit_cells, next_kept_cells) = (
+        let (e_cells, no_commit_cells, next_kept_cells, range_commit_cells) = (
             measured(Assumption::RunnerFunctionStorage).is_some(),
             measured(Assumption::RunnerFunctionNoCommit).is_some(),
             measured(Assumption::RunnerFunctionNextKept).is_some(),
+            measured(Assumption::RunnerFunctionRangeCommit).is_some(),
         );
         let company = self.cx.company.to_string();
         let Some(log) = &mut self.unmeasured.runner_log else {
@@ -266,6 +270,7 @@ impl Session {
                 e_cells,
                 no_commit_cells,
                 next_kept_cells,
+                range_commit_cells,
                 now_present: present.0,
                 then_present: present.1,
             };
@@ -328,7 +333,7 @@ impl Session {
         }
         let (lasting, next_test): (Vec<_>, Vec<_>) = served_sequences
             .into_iter()
-            .partition(|(_, a)| *a == Assumption::RunnerFunctionNextKept);
+            .partition(|(_, a)| !runner_rollback::NEXT_TEST_MARKS.contains(a));
         changes.served_sequences = next_test.into_iter().map(|(k, _)| k).collect();
         changes.served_isolated = served_slots.into_iter().map(|(k, _)| k).collect();
         lasting.into_iter().map(|(k, _)| k).collect()

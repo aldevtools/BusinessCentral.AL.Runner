@@ -104,6 +104,15 @@ pub fn runner_function_next_kept_measured(target: Option<&Target>) -> Option<Res
     )
 }
 
+/// Whether the target's major is one of the two on which open corpus PR 2242 (tests/al-language/codeunits/run-onrun/
+/// SeqRangeCommitFunction.al, al-runner issue 10628) ran under Function isolation: what the end of a test leaves of a number
+/// sequence after a NumberSequence.Range, or after AL Commit() statements before, between and after its draws, the same on
+/// BC 28.5 and 29.0. Its BC 27.5 run had Codeunit isolation, so no major inherits: `None` outside 28 and 29, and with no
+/// target (assumption `runner-function-range-commit`, al-vm `storage_checkpoint/runner_rollback.rs`).
+pub fn runner_function_range_commit_measured(target: Option<&Target>) -> Option<Resolved<()>> {
+    measured_on(&[(Span::major(28), ()), (Span::major(29), ())], target).filter(|r| !r.source.is_inherited())
+}
+
 /// The measured versions of the client type of the test session under `al-runner test --no-client`: the probe of al-runner issue
 /// 9707 (corpus PR 1718, tests/al-language-webservice-geturl/src/WsGetUrlCurrentTests.al) read CurrentClientType and
 /// GetUrl(ClientType::Current, ...) in a web-service action on local 27.5, 28.5 and 29.0, the same cells on each. Measured on 27,
@@ -400,6 +409,18 @@ mod tests {
             assert_eq!(at(v), Some(true), "{v}");
         }
         assert_eq!(is(runner_function_next_kept_measured(None)), None);
+    }
+
+    #[test]
+    fn the_range_and_commit_cells_are_measured_on_28_and_29_and_no_major_inherits() {
+        let at = |v: &str| is(runner_function_range_commit_measured(Some(&target(v))));
+        for v in ["28.4", "28.5", "29.0", "29.1"] {
+            assert_eq!(at(v), Some(false), "{v}");
+        }
+        for v in ["26.5", "27.5", "30.0"] {
+            assert_eq!(at(v), None, "{v}");
+        }
+        assert_eq!(is(runner_function_range_commit_measured(None)), None);
     }
 
     #[test]

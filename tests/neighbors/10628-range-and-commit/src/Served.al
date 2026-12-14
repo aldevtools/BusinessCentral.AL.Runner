@@ -1,0 +1,1149 @@
+// Served on BC 28 and 29: the cells of corpus PR 2242, and a Commit() between two Ranges. Range Isolated Event (U6), Isolated
+// Event Range (U7) and None Run Range (U8) wait for their reading.
+// Refused on BC 27 as on main, but for the one test after Commit Range, Commit Next and Commit Next Company. Next Commit is
+// runner-function-next-kept's. Commit Next Guarded and Commit Range Guarded (a guarded run after the draw of the first test)
+// keep main's result: their older cells count Commit() statements only, and serve the next test.
+codeunit 55610 "RC Range First"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCF Range First');
+        Calls.TakeRange('RCF Range First');
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Range First', 3);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Range First', 4);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCF Range First', 5);
+    end;
+}
+
+codeunit 55611 "RC Range First Company"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Range First Company');
+        Calls.TakeRange('RCC Range First Company');
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Range First Company', 3);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Range First Company', 4);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCC Range First Company', 5);
+    end;
+}
+
+codeunit 55612 "RC Range Second Test"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A0_Empty()
+    begin
+    end;
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Range Second Test');
+        Calls.TakeRange('RCC Range Second Test');
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Range Second Test', 3);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Range Second Test', 4);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCC Range Second Test', 5);
+    end;
+}
+
+codeunit 55613 "RC Commit Range"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCF Commit Range');
+        Commit();
+        Calls.TakeRange('RCF Commit Range');
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Commit Range', 3);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Commit Range', 4);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCF Commit Range', 5);
+    end;
+}
+
+codeunit 55614 "RC Commit Range Second"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A0_Empty()
+    begin
+    end;
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Commit Range Second');
+        Commit();
+        Calls.TakeRange('RCC Commit Range Second');
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Commit Range Second', 3);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Commit Range Second', 4);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCC Commit Range Second', 5);
+    end;
+}
+
+codeunit 55615 "RC Range Commit"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Range Commit');
+        Calls.TakeRange('RCC Range Commit');
+        Commit();
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Range Commit', 3);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Range Commit', 4);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCC Range Commit', 5);
+    end;
+}
+
+codeunit 55616 "RC Commit Range Commit"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Commit Range Commit');
+        Commit();
+        Calls.TakeRange('RCC Commit Range Commit');
+        Commit();
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Commit Range Commit', 3);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Commit Range Commit', 4);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCC Commit Range Commit', 5);
+    end;
+}
+
+codeunit 55617 "RC Range Commit Range"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCF Range Commit Range');
+        Calls.TakeRange('RCF Range Commit Range');
+        Commit();
+        Calls.TakeRange('RCF Range Commit Range');
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Range Commit Range', 6);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Range Commit Range', 7);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCF Range Commit Range', 8);
+    end;
+}
+
+codeunit 55618 "RC Range Range"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Range Range');
+        Calls.TakeRange('RCC Range Range');
+        Calls.TakeRange('RCC Range Range');
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Range Range', 6);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Range Range', 7);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCC Range Range', 8);
+    end;
+}
+
+codeunit 55619 "RC Range Next"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Range Next');
+        Calls.TakeRange('RCC Range Next');
+        Calls.TakeNext('RCC Range Next');
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Range Next', 4);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Range Next', 5);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCC Range Next', 6);
+    end;
+}
+
+codeunit 55620 "RC Next Range"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCF Next Range');
+        Calls.TakeNext('RCF Next Range');
+        Calls.TakeRange('RCF Next Range');
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Next Range', 4);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Next Range', 5);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCF Next Range', 6);
+    end;
+}
+
+codeunit 55621 "RC Try Range"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCF Try Range');
+        if not Calls.TryRange('RCF Try Range') then Error('range failed');
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Try Range', 3);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Try Range', 4);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCF Try Range', 5);
+    end;
+}
+
+codeunit 55622 "RC Commit Next"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCF Commit Next');
+        Commit();
+        Calls.TakeNext('RCF Commit Next');
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Commit Next', 1);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Commit Next', 2);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCF Commit Next', 3);
+    end;
+}
+
+codeunit 55623 "RC Commit Next Company"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Commit Next Company');
+        Commit();
+        Calls.TakeNext('RCC Commit Next Company');
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Commit Next Company', 1);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Commit Next Company', 2);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCC Commit Next Company', 3);
+    end;
+}
+
+codeunit 55624 "RC Commit Next Second"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A0_Empty()
+    begin
+    end;
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Commit Next Second');
+        Commit();
+        Calls.TakeNext('RCC Commit Next Second');
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Commit Next Second', 1);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Commit Next Second', 2);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCC Commit Next Second', 3);
+    end;
+}
+
+codeunit 55625 "RC Two Commits Next"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCF Two Commits Next');
+        Commit();
+        Commit();
+        Calls.TakeNext('RCF Two Commits Next');
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Two Commits Next', 1);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Two Commits Next', 2);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCF Two Commits Next', 3);
+    end;
+}
+
+codeunit 55626 "RC Next Commit Next"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Next Commit Next');
+        Calls.TakeNext('RCC Next Commit Next');
+        Commit();
+        Calls.TakeNext('RCC Next Commit Next');
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Next Commit Next', 2);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Next Commit Next', 3);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCC Next Commit Next', 4);
+    end;
+}
+
+codeunit 55627 "RC Commits Around"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A0_Empty()
+    begin
+    end;
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCF Commits Around');
+        Commit();
+        Calls.TakeNext('RCF Commits Around');
+        Commit();
+        Calls.TakeNext('RCF Commits Around');
+        Commit();
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Commits Around', 2);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Commits Around', 3);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCF Commits Around', 4);
+    end;
+}
+
+codeunit 55628 "RC Five Commits"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A0_Empty()
+    begin
+    end;
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Five Commits');
+        Commit();
+        Commit();
+        Commit();
+        Commit();
+        Commit();
+        Calls.TakeNext('RCC Five Commits');
+        Calls.TakeNext('RCC Five Commits');
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Five Commits', 2);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Five Commits', 3);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCC Five Commits', 4);
+    end;
+}
+
+codeunit 55629 "RC Next Commit"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Next Commit');
+        Calls.TakeNext('RCC Next Commit');
+        Commit();
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Next Commit', 1);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Next Commit', 2);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCC Next Commit', 3);
+    end;
+}
+
+codeunit 55630 "RC Try Range Commit"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCF Try Range Commit');
+        if not Calls.TryRange('RCF Try Range Commit') then Error('range failed');
+        Commit();
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Try Range Commit', 3);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Try Range Commit', 4);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCF Try Range Commit', 5);
+    end;
+}
+
+codeunit 55631 "RC Commit Try Range Second"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A0_Empty()
+    begin
+    end;
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Commit Try Range Second');
+        Commit();
+        if not Calls.TryRange('RCC Commit Try Range Second') then Error('range failed');
+        Commit();
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Commit Try Range Second', 3);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Commit Try Range Second', 4);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCC Commit Try Range Second', 5);
+    end;
+}
+
+codeunit 55632 "RC Range Unguarded Run"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCF Range Unguarded Run');
+        Calls.TakeRange('RCF Range Unguarded Run');
+        Codeunit.Run(Codeunit::"RC Quiet Run");
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Range Unguarded Run', 3);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Range Unguarded Run', 4);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCF Range Unguarded Run', 5);
+    end;
+}
+
+codeunit 55633 "RC Range Guarded Run"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Range Guarded Run');
+        Calls.TakeRange('RCC Range Guarded Run');
+        if not Codeunit.Run(Codeunit::"RC Quiet Run") then Error('run failed');
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Range Guarded Run', 3);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Range Guarded Run', 4);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCC Range Guarded Run', 5);
+    end;
+}
+
+codeunit 55634 "RC Range Guarded Second"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A0_Empty()
+    begin
+    end;
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCF Range Guarded Second');
+        Calls.TakeRange('RCF Range Guarded Second');
+        if not Codeunit.Run(Codeunit::"RC Quiet Run") then Error('run failed');
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Range Guarded Second', 3);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Range Guarded Second', 4);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCF Range Guarded Second', 5);
+    end;
+}
+
+codeunit 55635 "RC Guarded Run Range"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Guarded Run Range');
+        if not Codeunit.Run(Codeunit::"RC Quiet Run") then Error('run failed');
+        Calls.TakeRange('RCC Guarded Run Range');
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Guarded Run Range', 3);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Guarded Run Range', 4);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCC Guarded Run Range', 5);
+    end;
+}
+
+codeunit 55636 "RC Range Isolated Event"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Range Isolated Event');
+        Calls.TakeRange('RCC Range Isolated Event');
+        Calls.RaiseQuiet();
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Range Isolated Event', 3);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Range Isolated Event', 4);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCC Range Isolated Event', 5);
+    end;
+}
+
+codeunit 55637 "RC Isolated Event Range"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCF Isolated Event Range');
+        Calls.RaiseQuiet();
+        Calls.TakeRange('RCF Isolated Event Range');
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Isolated Event Range', 3);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Isolated Event Range', 4);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCF Isolated Event Range', 5);
+    end;
+}
+
+codeunit 55638 "RC None Unguarded Run"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    [TransactionModel(TransactionModel::None)]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCF None Unguarded Run');
+        Calls.TakeRange('RCF None Unguarded Run');
+        Codeunit.Run(Codeunit::"RC Quiet Run");
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF None Unguarded Run', 3);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF None Unguarded Run', 4);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCF None Unguarded Run', 5);
+    end;
+}
+
+codeunit 55639 "RC None Run Range"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    [TransactionModel(TransactionModel::None)]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC None Run Range');
+        Codeunit.Run(Codeunit::"RC Quiet Run");
+        Calls.TakeRange('RCC None Run Range');
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC None Run Range', 3);
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC None Run Range', 4);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.ExpectThenNext('RCC None Run Range', 5);
+    end;
+}
+
+codeunit 55640 "RC Commit Next Guarded"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCF Commit Next Guarded');
+        Commit();
+        Calls.TakeNext('RCF Commit Next Guarded');
+        if not Codeunit.Run(Codeunit::"RC Quiet Run") then Error('run failed');
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Commit Next Guarded', 1);
+    end;
+}
+
+codeunit 55641 "RC Commit Range Guarded"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCF Commit Range Guarded');
+        Commit();
+        Calls.TakeRange('RCF Commit Range Guarded');
+        if not Codeunit.Run(Codeunit::"RC Quiet Run") then Error('run failed');
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCF Commit Range Guarded', 3);
+    end;
+}
+
+codeunit 55642 "RC Range Chain"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Range Chain');
+        Calls.TakeRange('RCC Range Chain');
+    end;
+
+    [Test]
+    procedure B_ReadsRange()
+    begin
+        Calls.Expect('RCC Range Chain', 3); Calls.TakeRange('RCC Range Chain');
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.ExpectThenNext('RCC Range Chain', 6);
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.Expect('RCC Range Chain', 7);
+    end;
+}

@@ -1,0 +1,138 @@
+// Neighbors of runner_rollback.rs `draws_kept` (assumption runner-function-range-commit, corpus PR 2242
+// SeqRangeCommitFunction.al): what later tests read from a number sequence after a test's Range, or its Nexts after a Commit().
+// Every sequence is made by the install codeunit. "RCF" names are of every company (CompanySpecific false), "RCC" names of the
+// company. Test A_Draws draws; every later test reads Current and, in the served shapes, takes one Next.
+codeunit 55600 "RC Install"
+{
+    Subtype = Install;
+
+    trigger OnInstallAppPerCompany()
+    var
+        Name: Text;
+    begin
+        foreach Name in 'RCF Range First|RCF Commit Range|RCF Range Commit Range|RCF Next Range|RCF Try Range|RCF Commit Next|RCF Two Commits Next|RCF Commits Around|RCF Try Range Commit|RCF Range Unguarded Run|RCF Range Guarded Second|RCF Isolated Event Range|RCF None Unguarded Run|RCF Commit Next Guarded|RCF Commit Range Guarded|RCF Commit Range Guarded Second|RCF Commit Event Next|RCF Failed Run Commit'.Split('|') do begin
+            NumberSequence.Insert(Name, 100, 1, false);
+            if NumberSequence.Next(Name, false) = 0 then;
+        end;
+        foreach Name in 'RCC Range First Company|RCC Range Second Test|RCC Commit Range Second|RCC Range Commit|RCC Commit Range Commit|RCC Range Range|RCC Range Next|RCC Commit Next Company|RCC Commit Next Second|RCC Next Commit Next|RCC Five Commits|RCC Next Commit|RCC Commit Try Range Second|RCC Range Guarded Run|RCC Guarded Run Range|RCC Range Isolated Event|RCC None Run Range|RCC Range Chain|RCC Guarded Run Range Second|RCC Commit Guarded Range|RCC Range Subscriber Commit|RCC None Report Run|RCC Commit Guarded Next|RCC Commit Next Run Second|RCC Range Failed|RCC Commit Next Failed|RCC Range Restart|RCC Range Delete Insert|RCC OnRun Next|RCC OnRun Commit|RCC OnRun Guarded Run|RCC Range Report Run'.Split('|') do begin
+            NumberSequence.Insert(Name, 100, 1);
+            if NumberSequence.Next(Name) = 0 then;
+        end;
+    end;
+}
+
+codeunit 55601 "RC Calls"
+{
+    var
+        Bases: Dictionary of [Text, BigInteger];
+
+    procedure Note(Name: Text)
+    begin
+        Bases.Set(Name, Read(Name));
+    end;
+
+    procedure Read(Name: Text): BigInteger
+    begin
+        if Every(Name) then
+            exit(NumberSequence.Current(Name, false));
+        exit(NumberSequence.Current(Name));
+    end;
+
+    procedure TakeNext(Name: Text)
+    begin
+        if Every(Name) then begin
+            if NumberSequence.Next(Name, false) = 0 then;
+        end else
+            if NumberSequence.Next(Name) = 0 then;
+    end;
+
+    procedure TakeRange(Name: Text)
+    begin
+        if Every(Name) then begin
+            if NumberSequence.Range(Name, 3, false) = 0 then;
+        end else
+            if NumberSequence.Range(Name, 3) = 0 then;
+    end;
+
+    [TryFunction]
+    procedure TryRange(Name: Text)
+    begin
+        TakeRange(Name);
+    end;
+
+    procedure Expect(Name: Text; Expected: BigInteger)
+    begin
+        if Read(Name) <> Bases.Get(Name) + Expected then
+            Error('%1: expected Base+%2, got Base+%3', Name, Expected, Read(Name) - Bases.Get(Name));
+    end;
+
+    procedure ExpectThenNext(Name: Text; Expected: BigInteger)
+    begin
+        Expect(Name, Expected);
+        TakeNext(Name);
+    end;
+
+    procedure RaiseQuiet()
+    begin
+        OnQuiet();
+    end;
+
+    procedure RaiseCommit()
+    begin
+        OnCommitting();
+    end;
+
+    local procedure Every(Name: Text): Boolean
+    begin
+        exit(Name.StartsWith('RCF'));
+    end;
+
+    [IntegrationEvent(false, false, true)]
+    local procedure OnQuiet()
+    begin
+    end;
+
+    [IntegrationEvent(false, false, true)]
+    local procedure OnCommitting()
+    begin
+    end;
+}
+
+codeunit 55602 "RC Subscribers"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"RC Calls", 'OnQuiet', '', false, false)]
+    local procedure Quiet()
+    begin
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"RC Calls", 'OnCommitting', '', false, false)]
+    local procedure Committing()
+    begin
+        Commit();
+    end;
+}
+
+codeunit 55603 "RC Quiet Run"
+{
+    trigger OnRun()
+    begin
+    end;
+}
+
+codeunit 55604 "RC Failing Run"
+{
+    trigger OnRun()
+    var
+        Calls: Codeunit "RC Calls";
+    begin
+        Calls.TakeRange('RCF Failed Run Commit');
+        Commit();
+        Error('RC expected');
+    end;
+}
+
+report 55605 "RC Quiet Report"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+}

@@ -621,6 +621,101 @@ fn an_unmeasured_major_inherits_the_no_commit_runner_cells_flagged() {
     }
 }
 
+/// Two test codeunits for [`a_range_and_a_commit_before_a_next_are_kept_on_28_and_29_only`]: `SR1` is of every company,
+/// `SR2` of the company. Test A draws, B and C each read Current and take one Next.
+const RANGE_COMMIT_APP: &str = r#"codeunit 50670 "SR Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    begin
+        NumberSequence.Insert('SR1', 100, 1, false);
+        NumberSequence.Insert('SR2', 100, 1);
+        if NumberSequence.Next('SR1', false) + NumberSequence.Next('SR2') = 0 then;
+    end;
+}
+codeunit 50671 "SR Range"
+{
+    Subtype = Test;
+    var Base: BigInteger;
+    local procedure ReadThenNext(Expected: BigInteger)
+    begin
+        if NumberSequence.Current('SR1', false) <> Base + Expected then
+            Error('current %1, base %2', NumberSequence.Current('SR1', false), Base);
+        if NumberSequence.Next('SR1', false) = 0 then;
+    end;
+    [Test] procedure A_Range()
+    begin
+        Base := NumberSequence.Current('SR1', false);
+        if NumberSequence.Range('SR1', 3, false) = 0 then;
+    end;
+    [Test] procedure B_Reads() begin ReadThenNext(3); end;
+    [Test] procedure C_Reads() begin ReadThenNext(4); end;
+}
+codeunit 50672 "SR Commit Next"
+{
+    Subtype = Test;
+    var Base: BigInteger;
+    local procedure ReadThenNext(Expected: BigInteger)
+    begin
+        if NumberSequence.Current('SR2') <> Base + Expected then
+            Error('current %1, base %2', NumberSequence.Current('SR2'), Base);
+        if NumberSequence.Next('SR2') = 0 then;
+    end;
+    [Test] procedure A_CommitNextCommitNext()
+    begin
+        Base := NumberSequence.Current('SR2');
+        Commit();
+        if NumberSequence.Next('SR2') = 0 then;
+        Commit();
+        if NumberSequence.Next('SR2') = 0 then;
+    end;
+    [Test] procedure B_Reads() begin ReadThenNext(2); end;
+    [Test] procedure C_Reads() begin ReadThenNext(3); end;
+}
+"#;
+
+/// Corpus PR 2242 (assumption `runner-function-range-commit`, SeqRangeCommitFunction.al "SQRC R1 F" and "SQRC P4 C"): a test's
+/// Range, and its Nexts after and between `Commit()` statements, are kept for every later test on BC 28 and 29. BC 27 has no
+/// reading under Function isolation and inherits none: the later calls stay refused there.
+#[test]
+fn a_range_and_a_commit_before_a_next_are_kept_on_28_and_29_only() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("range");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010628", "Range", &[]),
+    );
+    write(&dir, "src/Tests.al", RANGE_COMMIT_APP);
+    for (bc, status) in [("28.5.0.0", "pass"), ("29.0.0.0", "pass"), ("27.5.0.0", "error")] {
+        let o = alrunner(&[
+            "test",
+            dir.to_str().unwrap(),
+            "--no-download",
+            "--output-json",
+            "--isolation",
+            "test",
+            "--bc-version",
+            bc,
+        ]);
+        let doc = json_of(&o);
+        for reader in [
+            "Codeunit50671.B_Reads",
+            "Codeunit50671.C_Reads",
+            "Codeunit50672.B_Reads",
+            "Codeunit50672.C_Reads",
+        ] {
+            let read = row(&doc, reader);
+            assert_eq!(read["status"], status, "{bc} {reader}: {doc}");
+            assert_eq!(read["flagged"] == true, status == "pass", "{bc} {reader}: {doc}");
+        }
+        for draws in ["Codeunit50671.A_Range", "Codeunit50672.A_CommitNextCommitNext"] {
+            assert_eq!(row(&doc, draws)["status"], "pass", "{bc} {draws}: {doc}");
+            assert_ne!(row(&doc, draws)["flagged"], true, "{bc} {draws}: {doc}");
+        }
+    }
+}
+
 /// Issue 9941: a test that `--exclude-test-exact` or `--exclude-test` leaves out does not run, also when the rest of
 /// its codeunit runs whole (no `--run-selected-only`): it costs no time, and its global does not reach the later tests,
 /// as BC's test tool skips a test method that is not enabled (issue 5611). The siblings no option names still run.
