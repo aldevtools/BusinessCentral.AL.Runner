@@ -30,17 +30,24 @@ table 79600 "NB OFR Row"
             FieldClass = FlowField;
             CalcFormula = exist("NB OFR Row");
         }
-        // Review round 14 (H4): a count of the kind corpus PR 2156 measures, of another table tied to the primary key.
+        // Review round 14 (H4): a count of the kind corpus PR 2156 measures, of another table tied to the primary key; that
+        // table keyed as the cells' (review round 16, H1: a Code[10] and an Integer field).
         field(8; Lines; Integer)
         {
             FieldClass = FlowField;
-            CalcFormula = count("NB OFR Row Two" where("No." = field("No.")));
+            CalcFormula = count("NB OFR Line" where("Row No." = field("No.")));
         }
-        // Review round 15 (H3): the same count with another target column than the counted table's key.
+        // Review round 15 (H3): the same count with a Text target column (Name) instead of the key's Code one.
         field(9; LinesByName; Integer)
         {
             FieldClass = FlowField;
-            CalcFormula = count("NB OFR Row Two" where(Name = field("No.")));
+            CalcFormula = count("NB OFR Line" where(Name = field("No.")));
+        }
+        // Review round 16 (H1): the same count of a table keyed by the Code[10] field alone, not measured.
+        field(10; LinesOneKey; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = count("NB OFR Row Two" where("No." = field("No.")));
         }
     }
     keys
@@ -60,9 +67,9 @@ codeunit 79601 "NB OFR Log"
         Flag: Text;
         SharedRows: Record "NB OFR Row" temporary;
         Later: Option Plain,DbWrite,Update,Commit,Message,NumberSequence,SharedInsert;
-        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields,AssignTwoFields,AssignName,AssignCodeFlowFilter,AssignExistFlowField,AssignUnfilteredCount,AssignCountOtherColumn;
+        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields,AssignTwoFields,AssignName,AssignCodeFlowFilter,AssignExistFlowField,AssignUnfilteredCount,AssignCountOtherColumn,AssignCountOneFieldKey,CalcCountOneFieldKey,CalcCountTwoLines;
 
-    procedure SetMode(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields,AssignTwoFields,AssignName,AssignCodeFlowFilter,AssignExistFlowField,AssignUnfilteredCount,AssignCountOtherColumn)
+    procedure SetMode(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields,AssignTwoFields,AssignName,AssignCodeFlowFilter,AssignExistFlowField,AssignUnfilteredCount,AssignCountOtherColumn,AssignCountOneFieldKey,CalcCountOneFieldKey,CalcCountTwoLines)
     begin
         Mode := NewMode;
     end;
@@ -256,6 +263,23 @@ codeunit 79601 "NB OFR Log"
                 begin
                     Row.FindFirst();
                     Row.LinesByName := 7;
+                end;
+            // Review round 16 (H1): the count of a table keyed by one field, assigned or calculated, and the measured count
+            // calculated with two rows (corpus PR 2156 List_OpenView_FirstRowCalcFields).
+            Mode::AssignCountOneFieldKey:
+                begin
+                    Row.FindFirst();
+                    Row.LinesOneKey := 7;
+                end;
+            Mode::CalcCountOneFieldKey:
+                begin
+                    Row.FindFirst();
+                    Row.CalcFields(LinesOneKey);
+                end;
+            Mode::CalcCountTwoLines:
+                begin
+                    Row.FindFirst();
+                    Row.CalcFields(Lines);
                 end;
             Mode::AssignFlowFilter:
                 begin
@@ -2818,6 +2842,164 @@ page 79691 "NB OFR Init Host"
             field(HostNo; Rec."No.") { ApplicationArea = All; }
             part(Lines; "NB OFR Real Part") { ApplicationArea = All; }
             part(LinesB; "NB OFR Part B") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+// Review round 16 (H1): the counted table of the count FlowFields, keyed as the cells' (LT OFX Other: a Code[10] and an Integer
+// field), with a Text column for the count of another target column.
+table 79692 "NB OFR Line"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Row No."; Code[10]) { }
+        field(2; "Line No."; Integer) { }
+        field(3; Name; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; "Row No.", "Line No.") { Clustered = true; }
+    }
+}
+
+// Review round 16 (H2): the first part over the cells' table with an AutoIncrement field added, and the R4 later part writing
+// it: the database Insert numbers the field, not measured, main's `=><`.
+table 79693 "NB OFR Auto Row"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+        field(2; Name; Text[30]) { }
+        field(3; Sequence; Integer) { AutoIncrement = true; }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+}
+
+codeunit 79694 "NB OFR Auto Writer"
+{
+    SingleInstance = true;
+
+    procedure Insert(var Row: Record "NB OFR Auto Row"; No: Code[10]; RowName: Text[30])
+    begin
+        Row.Init();
+        Row."No." := No;
+        Row.Name := RowName;
+        Row.Insert();
+    end;
+}
+
+page 79695 "NB OFR Auto Real Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB OFR Auto Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.FindFirst();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB OFR Log";
+        Found: Boolean;
+    begin
+        Found := Rec.Find(Which);
+        Log.Add('F:' + Which + '=' + Format(Found));
+        exit(Found);
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Log: Codeunit "NB OFR Log";
+        Moved: Integer;
+    begin
+        Moved := Rec.Next(Steps);
+        Log.Add('N:' + Format(Steps) + '=' + Format(Moved));
+        exit(Moved);
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+page 79696 "NB OFR Part Auto R4"
+{
+    PageType = ListPart;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Own: Record "NB OFR Auto Row";
+        Writer: Codeunit "NB OFR Auto Writer";
+    begin
+        Rec.Init();
+        Rec."No." := 'B1';
+        Rec.Insert();
+        Writer.Insert(Own, 'R4', 'delta');
+    end;
+}
+
+// The first part over 79693 and the R4 later part writing it.
+page 79697 "NB OFR Auto R4 Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Auto Real Part") { ApplicationArea = All; }
+            part(LinesR4; "NB OFR Part Auto R4") { ApplicationArea = All; }
         }
     }
 

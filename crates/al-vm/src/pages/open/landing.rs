@@ -1,3 +1,4 @@
+use super::first_row_which::Forward;
 use super::*;
 use al_builtins::record_op::RecordOp;
 
@@ -186,11 +187,13 @@ impl Session {
                 "=>"
             } else if lookup && asks_forward && self.is_list(st) {
                 "=>"
-            } else if self.onopenpage_row_asks_forward(st)? {
-                // A list whose OnOpenPage left Rec on a stored row of its view, in the pinned shapes (`first_row_which.rs`).
-                "=>"
             } else {
-                "=><"
+                // A list whose OnOpenPage left Rec on a stored row of its view, in the pinned shapes (`first_row_which.rs`).
+                match self.onopenpage_row_asks_forward(st)? {
+                    Forward::No => "=><",
+                    Forward::PastTheFirstRow => "=>",
+                    Forward::OnTheFirstRow => return self.page_first_row_asking(st, "=>", false, true),
+                }
             }
         } else {
             "-"
@@ -201,6 +204,11 @@ impl Session {
     /// `page_first_row`, finding the first row with `which`. With `handed` (a `=><` from a handed record) a row other than the
     /// first of the view starts a window that does not begin at the view's start.
     pub(in crate::pages) fn page_first_row_from(&mut self, st: &St, which: &str, handed: bool) -> Result<(), Signal> {
+        self.page_first_row_asking(st, which, handed, false)
+    }
+
+    /// `page_first_row_from`; with `again`, a first find that finds nothing is asked again (`Session::open_find`).
+    fn page_first_row_asking(&mut self, st: &St, which: &str, handed: bool, again: bool) -> Result<(), Signal> {
         st.borrow_mut().find_window_at_view_start = false;
         self.end_empty_list_landing(st);
         self.clear_served_part(st);
@@ -261,7 +269,7 @@ impl Session {
         };
         let edit_host_no_row = host_shows_no_row_as(false);
         let host_shows_no_row = host_shows_no_row_as(true) || edit_host_no_row;
-        if !host_shows_no_row && self.nav_find(st, which)? {
+        if !host_shows_no_row && self.open_find(st, which, again)? {
             // A part linked by a field that shows rows of a host that is a new, unsaved record: BC inserts the host at Close although
             // nothing was typed (PartLineBeforeHostKey.al:1057 PYB_OpenNew_LinkedPart_BlankKeyRowsExist `close =
             // [HP.OnInsertRecord: | H.OnInsert:]`). Not modelled: refused.

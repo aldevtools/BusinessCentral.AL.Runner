@@ -8,8 +8,9 @@
 //!   (merged as 342302b) are in the corpus pin (`onopenpage-first-row-find-forward`): Rec on the first row of its view,
 //!   in the cells those probes measured (`onopenpage_left_rec_on_the_first_row`).
 //!
-//! Every other shape with Rec on the first row keeps `=><`, main's answer, until a probe measures it. Entry point:
-//! `Session::onopenpage_row_asks_forward`.
+//! Every other shape with Rec on the first row keeps `=><`, main's answer, until a probe measures it. On the first row, a
+//! `=>` that finds nothing is asked again with `=><` (`open_find`). Entry points: `Session::onopenpage_row_asks_forward`,
+//! `Session::open_find`.
 
 use super::*;
 use al_builtins::record_op::RecordOp;
@@ -19,14 +20,50 @@ use al_builtins::value::RtType;
 const CODE_10: RtType = RtType::Code(Some(10));
 const TEXT_30: RtType = RtType::Text(Some(30));
 
+/// Which rule of this module, if any, asks the open's first OnFindRecord `=>`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::pages) enum Forward {
+    No,
+    PastTheFirstRow,
+    OnTheFirstRow,
+}
+
 impl Session {
     /// Whether the open's first OnFindRecord of `st` gets `=>` because its OnOpenPage left Rec on a stored row (see the
-    /// module header). Not in lookup mode; the caller asks only for a page that declares OnFindRecord.
-    pub(super) fn onopenpage_row_asks_forward(&mut self, st: &St) -> Result<bool, Signal> {
+    /// module header), and by which rule. Not in lookup mode; the caller asks only for a page that declares OnFindRecord.
+    pub(super) fn onopenpage_row_asks_forward(&mut self, st: &St) -> Result<Forward, Signal> {
         if st.borrow().lookup || !self.is_list(st) {
+            return Ok(Forward::No);
+        }
+        Ok(if self.onopenpage_left_rec_past_the_first_row(st)? {
+            Forward::PastTheFirstRow
+        } else if self.onopenpage_left_rec_on_the_first_row(st)? {
+            Forward::OnTheFirstRow
+        } else {
+            Forward::No
+        })
+    }
+
+    /// The open's first find with `which`. When the first-row rule asked `=>` (`again`) and OnFindRecord found nothing, it is
+    /// asked again with `=><` (corpus PR 2249, an OnFindRecord that answers false to `=>`: `List_OpenView_SetSystemId` and the
+    /// other three `*_OpenView_SetSystemId` with an assigned SystemId, `F:=>=No:R1;V:0/0/assigned;F:=><=Yes:R1;R:R1;...`;
+    /// `ListB_OpenView_CalcLines` and the other `*B_OpenView_CalcLines` and `*B_OpenView_SetLines` with a count,
+    /// `F:=>=No:R1;V:1/0/other;F:=><=Yes:R1;...`). That `=><` finding nothing too is not measured: refused.
+    pub(in crate::pages) fn open_find(&mut self, st: &St, which: &str, again: bool) -> Result<bool, Signal> {
+        if self.nav_find(st, which)? {
+            return Ok(true);
+        }
+        if !again {
             return Ok(false);
         }
-        Ok(self.onopenpage_left_rec_past_the_first_row(st)? || self.onopenpage_left_rec_on_the_first_row(st)?)
+        // Not pinned yet: corpus PR 2249 (`onopenpage-first-row-forward-miss-asks-again`).
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OnopenpageFirstRowForwardMissAsksAgain);
+        if self.nav_find(st, "=><")? {
+            return Ok(true);
+        }
+        unsupported(
+            "an open's first OnFindRecord that found nothing for `=>` and then for `=><` on the first row of its view (not pinned)",
+        )
     }
 
     /// Whether the OnOpenPage of a page of its own left Rec on a row of its view, with a primary key that is not blank, other than
@@ -187,8 +224,10 @@ impl Session {
             .collect();
         let engine = self.engine();
         let schema = engine.program.objects[table.object as usize].table.as_ref();
-        // The cells' FlowField counts the rows of another table whose first key field the one condition ties to Rec's
-        // one-field primary key (`count("LT OFX Other" where("Row No." = field("No.")))`, Other's key "Row No.", "Line No.").
+        // The cells' FlowField counts the rows of another table keyed by a Code[10] and an Integer field, whose Code[10]
+        // field the one condition ties to Rec's one-field Code[10] primary key: its first key field (`count("LT OFX Other"
+        // where("Row No." = field("No.")))`, #2156 :1562, :1585) or a field outside its key (`count("LT OFY Other"
+        // where("Alt No." = field("No.")))`, corpus PR 2249 `*_OpenView_CalcAlt`, `*_OpenView_SetAlt`).
         let flow_measured = |i: usize| {
             schema.and_then(|s| s.fields.get(i)).is_some_and(|f| match &f.calc {
                 Some(c) => {
@@ -197,7 +236,10 @@ impl Session {
                         && f.ty == al_builtins::value::RtType::Integer
                         && c.table != table.object as usize
                         && matches!(c.conds.as_slice(), [al_ir::CalcCond { field: target, value: al_ir::CalcValue::Field(k) }]
-                            if table.keys[0] == [*k] && first_key_field(&engine.program, c.table) == Some(*target))
+                            if table.keys[0] == [*k]
+                                && stored_field_is(&engine.program, table.object as usize, *k, &CODE_10)
+                                && stored_field_is(&engine.program, c.table, *target, &CODE_10)
+                                && keyed_as_counted(&engine.program, c.table))
                 }
                 None => f.flow_filter && f.ty == al_builtins::value::RtType::Date,
             })
@@ -540,8 +582,9 @@ impl Session {
     }
 
     /// Table `table` declares each field of `written` (name, type) as a normal field, a primary key of exactly the fields
-    /// `key`, and no InitValue on any field: the declarations that decide what a matched Insert stores, as the cells'
-    /// tables have them (OpenFirstRowLaterParts.al LT OFX Row, LT OFX Other; review of al-runner PR 10506, round 15).
+    /// `key`, and no InitValue or AutoIncrement on any field: the declarations that decide what a matched Insert stores, as
+    /// the cells' tables have them (OpenFirstRowLaterParts.al LT OFX Row, LT OFX Other; review of al-runner PR 10506, rounds
+    /// 15 and 16).
     fn table_declares(&self, table: usize, written: &[(&str, RtType)], key: &[&str]) -> bool {
         let engine = self.engine();
         let Some(t) = engine.program.objects[table].table.as_ref() else {
@@ -557,7 +600,9 @@ impl Session {
                         .zip(key)
                         .all(|(&i, n)| t.fields[i].name.eq_ignore_ascii_case(n))
             })
-            && t.fields.iter().all(|f| f.init.is_none() && f.init_text.is_none())
+            && t.fields
+                .iter()
+                .all(|f| f.init.is_none() && f.init_text.is_none() && !f.auto_increment)
     }
 
     /// Control `c` of a page over table `table` is bound to a normal field of Rec, of a type the cells bind (Code, Text,
@@ -644,17 +689,26 @@ fn later_parts_measured(first_temporary: bool, later: &[LaterPart]) -> bool {
         })
 }
 
-/// The first field of the primary key of table `table`.
-fn first_key_field(program: &al_ir::Program, table: usize) -> Option<usize> {
+/// Table `table` has the primary key of the cells' counted tables: a Code[10] field and an Integer field (LT OFX Other,
+/// LT OFY Other: `key(PK; "Row No.", "Line No.")`; review of al-runner PR 10506, round 16).
+fn keyed_as_counted(program: &al_ir::Program, table: usize) -> bool {
+    let key = program
+        .objects
+        .get(table)
+        .and_then(|o| o.table.as_ref())
+        .and_then(|t| t.keys.first());
+    matches!(key.map(Vec::as_slice), Some(&[code, integer])
+        if stored_field_is(program, table, code, &CODE_10) && stored_field_is(program, table, integer, &RtType::Integer))
+}
+
+/// Field `field` of table `table` is a normal field of type `ty`.
+fn stored_field_is(program: &al_ir::Program, table: usize, field: usize, ty: &RtType) -> bool {
     program
         .objects
-        .get(table)?
-        .table
-        .as_ref()?
-        .keys
-        .first()?
-        .first()
-        .copied()
+        .get(table)
+        .and_then(|o| o.table.as_ref())
+        .and_then(|t| t.fields.get(field))
+        .is_some_and(|f| f.stored && f.ty == *ty)
 }
 
 /// A control as every cell writes it: no trigger, and no property but a literal ApplicationArea, of its own or from an
