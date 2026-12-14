@@ -56,68 +56,69 @@ codeunit 50150 "NBK RFN Tests"
     end;
 
     [Test]
-    procedure Neighbor_IntKeyToKeyOne()
+    procedure Rule_IntKeyToKeyOne()
     begin
         Check(Database::"NBK IntPK KeyOne", Database::"NBK Key One");
     end;
 
     [Test]
-    procedure Neighbor_IntKeyNotBlankToKeyFive()
+    procedure Rule_IntKeyNotBlankToKeyFive()
     begin
         Check(Database::"NBK IntPK KeyFive NB", Database::"NBK Key Five");
     end;
 
     [Test]
-    procedure Neighbor_BigIntKeyToIntCode()
-    begin
-        Check(Database::"NBK BigIntPK IntCode", Database::"NBK Int Code");
-    end;
-
-    [Test]
-    procedure Neighbor_Code10KeyToIntCode()
+    procedure Rule_Code10KeyToIntCode()
     begin
         Check(Database::"NBK Code10PK IntCode", Database::"NBK Int Code");
     end;
 
     [Test]
-    procedure Neighbor_TextKeyToIntCode()
+    procedure Rule_TextKeyToIntCode()
     begin
         Check(Database::"NBK TextPK IntCode", Database::"NBK Int Code");
     end;
 
     [Test]
-    procedure Neighbor_CodeKeyNotBlankToIntCode()
+    procedure Rule_CodeKeyNotBlankToIntCode()
     begin
         Check(Database::"NBK CodePK IntCode NB", Database::"NBK Int Code");
     end;
 
     [Test]
-    procedure Neighbor_IntKeyConstWhereToIntCode()
+    procedure Rule_IntKeyConstWhereToIntCode()
     begin
         Check(Database::"NBK IntPK IntCode Where", Database::"NBK Int Code");
     end;
 
     [Test]
-    procedure Neighbor_IntKeyToIntCode10()
+    procedure Rule_IntKeyToIntCode10()
     begin
         Check(Database::"NBK IntPK IntCode10", Database::"NBK Int Code10");
     end;
 
     [Test]
-    procedure Neighbor_CodeKeyToCodeCode()
+    procedure Rule_CodeKeyToCodeCode()
     begin
         Check(Database::"NBK CodePK CodeCode", Database::"NBK Code Code");
     end;
 
     [Test]
-    procedure Neighbor_FirstOfIntCodeKeyToIntCode()
+    procedure Rule_FirstOfIntCodeKeyToIntCode()
     begin
         Check(Database::"NBK IntCodePK First", Database::"NBK Int Code");
     end;
 
     [Test]
-    procedure Neighbor_FirstOfIntIntKeyToIntCode()
+    procedure Rule_FirstOfIntIntKeyToIntCode()
     begin
         Check(Database::"NBK IntIntPK First", Database::"NBK Int Code");
+    end;
+
+    // Not measured: refused on both, last so that no test runs after it.
+    [Test]
+    procedure Refused_BigIntKeyToIntCode()
+    begin
+        Check(Database::"NBK BigIntPK IntCode", Database::"NBK Int Code");
     end;
 }

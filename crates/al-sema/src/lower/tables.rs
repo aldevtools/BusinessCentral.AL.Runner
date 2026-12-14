@@ -970,6 +970,7 @@ impl Lowerer<'_> {
                     relation_runtime: runtime_arms,
                     relation_meta: meta,
                     relation_texts: Vec::new(),
+                    relation_modified: false,
                     on_validate: match (f.declared_in, f.on_validate) {
                         (Some(o), Some(off)) => routine_at.get(&(o, off)).map(|r| (o, r)),
                         _ => None,

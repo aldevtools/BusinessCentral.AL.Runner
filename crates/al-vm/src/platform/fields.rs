@@ -262,7 +262,7 @@ fn table_entries(
         match field_row(c, o, f, t, blank, row_packages, &mut r) {
             // RelationTableNo and RelationFieldNo of a relation whose condition rests on an assumption carry its flag
             // (corpus PR 1437, merged, not pinned yet: table-objects/extensions/ExtRelationEnumNamespace_Tests.al:353), and
-            // so do those of a relation without a field of a shape `field_relation` assumes (issue 8592).
+            // so do those of a relation without a field that `field_relation` assumes (issue 10396).
             Ok(relation) => out.push(match f.relation_condition_assumption().or(relation) {
                 Some(a) => Entry::ok(r).assuming_in(a, vec![pos(t, 21), pos(t, 22)]),
                 None => Entry::ok(r),

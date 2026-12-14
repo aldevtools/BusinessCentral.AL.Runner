@@ -1,0 +1,11 @@
+# key	entry
+# Main refused RelationFieldNo of these relations; head answers 0 by one rule, through the assumption. The Refused_ shapes are refused on both.
+NB RWF Tests::Report_CodeToVendor	ASSUMED relation-field-no-without-field (corpus PR 2274)
+NB RWF Tests::Report_Code10ToCurrency	ASSUMED relation-field-no-without-field (corpus PR 2274)
+NB RWF Tests::Report_IntegerToDimensionSetEntry	ASSUMED relation-field-no-without-field (corpus PR 2274)
+NB RWF Tests::BaseApp_DimensionValueDimensionCode	ASSUMED relation-field-no-without-field (corpus PR 2274 and corpus PR 1999)
+NB RWF Tests::BaseApp_SalesInvoiceHeaderDimensionSetID	ASSUMED relation-field-no-without-field (corpus PR 2274 and corpus PR 1999)
+NB RWF Tests::BaseApp_SalesInvoiceHeaderShipToPostCode	ASSUMED relation-field-no-without-field (corpus PR 2274 and corpus PR 1999)
+NB RWF Tests::Rule_ExtensionFieldOnOtherAppsTable	ASSUMED relation-field-no-without-field (corpus PR 2274; taken from the rule)
+NB RWF Tests::Rule_ExtensionFieldOntoTheOtherApp	ASSUMED relation-field-no-without-field (corpus PR 2274; taken from the rule)
+NB RWF Tests::Rule_FlowFilterFieldWhereTwoKeys	ASSUMED relation-field-no-without-field (corpus PR 2274; taken from the rule)
