@@ -256,10 +256,17 @@ enum Letter {
 }
 
 impl Session {
+    /// The texts of InherentPermissions and InherentEntitlements of a report (the one place both are read).
+    fn inherent_texts(&self, object: usize) -> (Option<String>, Option<String>) {
+        (
+            crate::platform::inherent_text(&self.engine, object, "InherentPermissions"),
+            crate::platform::inherent_text(&self.engine, object, "InherentEntitlements"),
+        )
+    }
+
     /// The properties of the report (`ReportInherent`).
     pub(crate) fn report_inherent(&self, object: usize) -> ReportInherent {
-        let permissions = crate::platform::inherent_text(&self.engine, object, "InherentPermissions");
-        let entitlements = crate::platform::inherent_text(&self.engine, object, "InherentEntitlements");
+        let (permissions, entitlements) = self.inherent_texts(object);
         match (permissions.as_deref(), entitlements.as_deref()) {
             (None, None) => ReportInherent::Absent,
             (None, Some("X")) => ReportInherent::Entitlements,
@@ -338,11 +345,6 @@ impl Session {
             _ => None,
         };
         ReportStart::save(by_id && plain && format == "Xml", twin)
-    }
-
-    /// The start gate, public to `reports.rs` for the SaveAs it describes (`report_save_start`).
-    pub(super) fn report_save_gate(&mut self, inst: &Inst, schema: &Schema, start: ReportStart) -> Result<(), Signal> {
-        self.report_start_gate(inst, schema, start)
     }
 
     /// The report a SubstituteReport subscriber set for the static call on `n` (`new`; -1 or `n` itself: none), refused as
@@ -425,8 +427,7 @@ impl Session {
 
     /// Which property a report declares, when it is one of the twin cells' reports: `X` alone, `E` alone, or both with the text `X`.
     fn inherent_letter(&self, object: usize) -> Option<Letter> {
-        let permissions = crate::platform::inherent_text(&self.engine, object, "InherentPermissions");
-        let entitlements = crate::platform::inherent_text(&self.engine, object, "InherentEntitlements");
+        let (permissions, entitlements) = self.inherent_texts(object);
         match (permissions.as_deref(), entitlements.as_deref()) {
             (Some("X"), None) => Some(Letter::X),
             (None, Some("X")) => Some(Letter::E),
@@ -553,7 +554,7 @@ impl Session {
     ///   composed) refuses, whichever arm, before the verdict is read;
     /// - every other start refuses: another start form, another value of either property, a report outside the probe's
     ///   shape, and a start after a SubstituteReport that selected another report is refused for a declaring report (`substituted_start_refused`).
-    fn report_start_gate(&mut self, inst: &Inst, schema: &Schema, start: ReportStart) -> Result<(), Signal> {
+    pub(super) fn report_start_gate(&mut self, inst: &Inst, schema: &Schema, start: ReportStart) -> Result<(), Signal> {
         let object = schema.object;
         let inherent = self.report_inherent(object);
         // A report that reads its own schema in its code (`ObjectId`, `SetTableView`, ...) is refused here, as main refuses it, before

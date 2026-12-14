@@ -2391,7 +2391,7 @@ impl Session {
             (inst, schema, false)
         };
         let start = self.report_save_start(at != 0, result_used, &format, &parameters, record_ref, &target);
-        self.report_save_gate(&inst, &schema, start)?;
+        self.report_start_gate(&inst, &schema, start)?;
         let custom = if format == "Xml" {
             None
         } else {
