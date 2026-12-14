@@ -387,6 +387,7 @@ impl Session {
         self.report.request_only_page = outer;
         self.ui_state.page_handler_depth -= 1;
         if let Err(e) = handled {
+            self.po_handler_end(object, false)?;
             let open = st.borrow().open;
             if let (Signal::Error(err), true) = (&e, open) {
                 let closed = self.close_after_handler_error(&st, err);
@@ -396,6 +397,7 @@ impl Session {
             self.mark_closed(&st);
             return Err(e);
         }
+        let by_action = !st.borrow().open && st.borrow().closed_by == Some(ClosedBy::Action);
         if st.borrow().open {
             if let Err(e) = self.close_left_open_request_page(&st) {
                 if st.borrow().open {
@@ -405,6 +407,7 @@ impl Session {
             }
         }
         let result = st.borrow().result.clone();
+        self.po_handler_end(object, by_action && matches!(result.as_deref(), Some("OK" | "Cancel")))?;
         match result.as_deref() {
             Some("OK") => {
                 self.refuse_ext_save_values_close(&st, "OK")?;

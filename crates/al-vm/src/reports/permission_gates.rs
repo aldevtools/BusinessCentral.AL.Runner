@@ -708,13 +708,35 @@ impl Session {
         }
     }
 
-    /// A ProcessingOnly report that declares either property is measured with a request page closed by OK or Cancel only
-    /// (:4747-4868): any other close (Preview, Print, SaveAsXml) refuses as main.
-    pub(crate) fn po_closed_refused(&self, schema: &Schema, closed: RequestClosed) -> Result<(), Signal> {
-        if schema.report().processing_only && !matches!(closed, RequestClosed::Ok | RequestClosed::Cancel) {
-            return self.declaring_refused(schema.object);
+    /// The end of a request page handler for a ProcessingOnly report that declares either property (called by `open_request_page`
+    /// for every handler end, an error included). Measured only when the handler ended by invoking OK or Cancel (`by_action`: the
+    /// page was not left open, no `Close()`) on the cells' request page: one Text field, no trigger (:4747-4868, handlers
+    /// `PoOk*` set the field to a text and invoke OK, `PoCan*` invoke Cancel). Every other ending refuses as main.
+    pub(crate) fn po_handler_end(&self, object: usize, by_action: bool) -> Result<(), Signal> {
+        let engine = &self.engine;
+        let o = &engine.program.objects[object];
+        if !o.report.as_ref().is_some_and(|r| r.processing_only) {
+            return Ok(());
         }
-        Ok(())
+        // The data items' own controls (their filter tabs) stand beside the one field.
+        let page_measured = o.page.as_ref().is_some_and(|p| {
+            let fields: Vec<_> = p
+                .controls
+                .iter()
+                .filter(|c| c.kind != ir::ControlKind::DataItem)
+                .collect();
+            p.triggers.is_empty()
+                && p.extensions.is_empty()
+                && fields.len() == 1
+                && fields[0].kind == ir::ControlKind::Field
+                && fields[0].triggers.is_empty()
+                && matches!(fields[0].binding, ir::Binding::Var(slot)
+                    if matches!(o.globals.get(slot).map(|g| &g.ty), Some(al_builtins::value::RtType::Text(_))))
+        });
+        if by_action && page_measured {
+            return Ok(());
+        }
+        self.declaring_refused(object)
     }
 
     /// A [ReportHandler] for a ProcessingOnly report that declares either property is not measured (the cells use request page

@@ -229,6 +229,35 @@ report 50824 "RIP PN"
     end;
 }
 
+report 50852 "RIP PR"
+{
+    // ProcessingOnly with a request page: InherentPermissions = X.
+    ProcessingOnly = true;
+    InherentPermissions = X;
+
+    requestpage
+    {
+        layout
+        {
+            area(Content)
+            {
+                field(ReqText; ReqText) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        ReqText: Text;
+
+    trigger OnPreReport()
+    var
+        Log: Record "RIP Log";
+    begin
+        Log.Name := 'RIP PR';
+        Log.Insert();
+    end;
+}
+
 report 50825 "RIP PP"
 {
     ProcessingOnly = true;

@@ -780,6 +780,7 @@ codeunit 51945 "RX P137" { Subtype = Test; TestPermissions = Disabled; [Test] pr
 codeunit 51946 "RX P135" { Subtype = Test; TestPermissions = Disabled; [Test] [HandlerFunctions('OkX')] procedure PoRequestPageOk_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(135); end; [RequestPageHandler] procedure OkX(var R: TestRequestPage "RX PO X") begin R.OK().Invoke(); end; }
 codeunit 51947 "RX P136" { Subtype = Test; TestPermissions = Disabled; [Test] [HandlerFunctions('CancelE')] procedure PoRunModalRequestPageCancel_E_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(136); end; [RequestPageHandler] procedure CancelE(var R: TestRequestPage "RX PO E") begin R.Cancel().Invoke(); end; }
 codeunit 51948 "RX P138" { Subtype = Test; TestPermissions = Disabled; [Test] [HandlerFunctions('PreviewB')] procedure PoRequestPagePreview_B_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(138); end; [RequestPageHandler] procedure PreviewB(var R: TestRequestPage "RX PO B") begin R.Preview().Invoke(); end; }
+codeunit 51960 "RX P139" { Subtype = Test; TestPermissions = Disabled; [Test] [HandlerFunctions('Returns')] procedure PoHandlerReturns_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(135); end; [RequestPageHandler] procedure Returns(var R: TestRequestPage "RX PO X") begin end; }
 codeunit 51798 "RX T98a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ObjectId_XVariable_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 53); end; }
 codeunit 51799 "RX T99a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RdlcLayout_X_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 54); end; }
 codeunit 51797 "RX T97a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunRequestPage_Ent_Denied() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 52); end; }
@@ -1082,9 +1083,20 @@ fn an_unrestricted_session_serves_the_twin_cells_and_refuses_the_rest() {
         ),
         o => panic!("PinRunBare_E_Unr: {o:?}"),
     }
-    match &result("PoRequestPagePreview_B_Unr").outcome {
-        Outcome::NotRun(why) => assert!(why.starts_with("the Preview action on the request page"), "{why}"),
-        o => panic!("PoRequestPagePreview_B_Unr: {o:?}"),
+    // A request page not closed by OK or Cancel (Preview, a handler that only returns; TestRequestPage has no Close): the start was
+    // admitted, and the end of the handler refuses as main (nothing ran after it).
+    for (test, report, property) in [
+        ("PoRequestPagePreview_B_Unr", "RX PO B", "inherentpermissions"),
+        ("PoHandlerReturns_X_Unr", "RX PO X", "inherentpermissions"),
+    ] {
+        match &result(test).outcome {
+            Outcome::NotRun(why) => assert_eq!(
+                why,
+                &format!("Report \"{report}\": report property {property} is not supported yet"),
+                "{test}"
+            ),
+            o => panic!("{test}: {o:?}"),
+        }
     }
     // :4243 passes the declaring gate; the runner's own refusal of a RecordRef next to parameters (a view it does not pin) answers.
     match &result("SaveAsXmlParamsRecRef_X_Unr").outcome {

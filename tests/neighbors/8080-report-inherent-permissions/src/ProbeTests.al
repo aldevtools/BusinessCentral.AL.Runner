@@ -335,6 +335,8 @@ codeunit 50851 "RIP Cells X"
                 Report.Execute(Report::"RIP PP", '<?xml version="1.0" standalone="yes"?><ReportParameters name="RIP PP" id="50825"><Options /><DataItems /></ReportParameters>');
             99:
                 Report.RunModal(Report::"RIP PP", false);
+            100:
+                Report.Run(Report::"RIP PR");
             3:
                 Report.Execute(Report::"RIP AP", '');
             4:
@@ -1622,5 +1624,50 @@ codeunit 50849 "RIP NC 81"
         Cells: Codeunit "RIP Cells X";
     begin
         Error(Cells.Observe('-', '', 99));
+    end;
+}
+
+codeunit 50901 "RIP NC 82"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // A ProcessingOnly report with a request page, unrestricted: a handler that sets the field and invokes OK is the measured cell
+    // (corpus PR 2136, ReportInherentTwins.al:4747).
+    [Test]
+    [HandlerFunctions('SetAndOk')]
+    procedure ProcessingOnly_RequestPageOk_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 100));
+    end;
+
+    [RequestPageHandler]
+    procedure SetAndOk(var Req: TestRequestPage "RIP PR")
+    begin
+        Req.ReqText.SetValue('H');
+        Req.OK().Invoke();
+    end;
+}
+
+codeunit 50902 "RIP NC 83"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // The same report, a handler that only returns: not closed by OK or Cancel, kept as main.
+    [Test]
+    [HandlerFunctions('Returns')]
+    procedure ProcessingOnly_RequestPageHandlerReturns_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 100));
+    end;
+
+    [RequestPageHandler]
+    procedure Returns(var Req: TestRequestPage "RIP PR")
+    begin
     end;
 }

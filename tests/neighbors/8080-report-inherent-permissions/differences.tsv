@@ -54,3 +54,5 @@ RIP NC 81::ProcessingOnly_RunModalIdFalse_Unrestricted	ASSUMED report-inherent-p
 RIP Tests::Report_InherentPermissions_Runs	ASSUMED report-inherent-permissions-execute (corpus PR 2136, ReportInherentTwins.al:5088, the shape of this test)
 RIP Tests::Report_InherentEntitlements_Runs	ASSUMED report-inherent-permissions-execute (corpus PR 2136, ReportInherentTwins.al:5098, the shape of this test)
 RIP Tests::Report_Both_RunModal	ASSUMED report-inherent-permissions-execute (corpus PR 2136, ReportInherentTwins.al:5138, the shape of this test)
+# A ProcessingOnly report with a request page, unrestricted: served when the handler ends by OK or Cancel (the cells :4747-4868); a handler that only returns keeps main (both refuse, no row).
+RIP NC 82::ProcessingOnly_RequestPageOk_Unrestricted	ASSUMED report-inherent-permissions-execute,error-text-procedure-result (corpus PR 2136, ReportInherentTwins.al:4747)

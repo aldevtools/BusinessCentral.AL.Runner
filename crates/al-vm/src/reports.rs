@@ -1619,9 +1619,7 @@ impl Session {
         if shows_page {
             self.hide_procedure_filters(&run)?;
             let ext: Vec<(usize, Inst)> = run.exts.iter().map(|(i, e)| (*e, i.clone())).collect();
-            let closed = self.run_request_page(inst, schema.object, None, ext, false)?.0;
-            self.po_closed_refused(schema, closed)?;
-            match closed {
+            match self.run_request_page(inst, schema.object, None, ext, false)?.0 {
                 RequestClosed::Cancel => return Ok(false),
                 // The handler's `SaveAsXml` ran the report there and then
                 // (corpus:"Probe RP SaveAsXml":
