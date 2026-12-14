@@ -179,10 +179,10 @@ impl Session {
         }
     }
 
-    /// A TestPage is opened ([`Session::begin_runner_log`]).
-    pub(crate) fn runner_log_page_open(&mut self) {
+    /// An operation begins ([`Session::begin_runner_log`]).
+    pub(crate) fn runner_log_operation(&mut self, operation: runner_rollback::Operation) {
         if let Some(log) = &mut self.unmeasured.runner_log {
-            log.page_open();
+            log.operation(operation);
         }
     }
 
@@ -256,7 +256,9 @@ impl Session {
             Assumption::RunnerFunctionNoCommit => al_version::runner_function_no_commit_measured(target),
             Assumption::RunnerFunctionNextKept => al_version::runner_function_next_kept_measured(target),
             // A test that opens a TestPage: the cells X9 to X11 of corpus PR 2242.
-            Assumption::RunnerFunctionRangeCommit if test.page_opens > 0 => {
+            Assumption::RunnerFunctionRangeCommit
+                if test.operations.contains(&runner_rollback::Operation::TestPage) =>
+            {
                 al_version::runner_function_range_page_measured(target)
             }
             Assumption::RunnerFunctionRangeCommit => al_version::runner_function_range_commit_measured(target),

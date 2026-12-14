@@ -8,7 +8,7 @@
 use crate::data_file_types::guid_type;
 use crate::dataset::{self, Column, Dataset};
 use crate::pages::{ParamsCall, RequestClosed, into_st, st_of};
-use crate::storage_checkpoint::runner_rollback::WorldEnd;
+use crate::storage_checkpoint::runner_rollback::Operation;
 use crate::transactions::TxModel;
 use crate::ui::UiKind;
 use crate::{Session, Signal};
@@ -1373,8 +1373,7 @@ impl Session {
         let outer_property = std::mem::take(&mut self.report.region_property);
         let outer_language = self.report.curr_report_language.take();
         // A report without output (a processing-only one) with `FormatRegion = 'de-DE'` formats in that region in its triggers when
-        // Run, RunModal or Execute starts it, as a SaveAs does (corpus:"BD Region Tests"/BdProperty_De_RunRunModalExecute, corpus:"BD Region Tests"/BdProperty_De_SaveAsPdfWord
-        // BdProperty_De_RunRunModalExecute); no other region is pinned for a run.
+        // Run, RunModal or Execute starts it, as a SaveAs does (corpus:"BD Region Tests"/BdProperty_De_RunRunModalExecute, corpus:"BD Region Tests"/BdProperty_De_SaveAsPdfWord); no other region is pinned for a run.
         if let Some(r) = schema
             .report()
             .format_region
@@ -1394,6 +1393,7 @@ impl Session {
             page_triggers: self.pages.trigger_kinds.len(),
             update_world: enters && schema.report().transaction_type.as_deref() == Some("update"),
         });
+        self.runner_log_operation(Operation::of_report(entry == Entry::Run));
         let ran = self.report_in_world(enters, |s| s.report_body(inst, schema, shows_page, None, record_ref));
         self.report.report_running.pop();
         self.report.format_region = outer_region;
@@ -1427,7 +1427,7 @@ impl Session {
                     self.settle_saved_row(true)?;
                     // A world that is entered commits its own writes when the run returns (corpus:"Test TxModel Report Run"/TxReportRun_Test07_TransactionTypeUpdateReportCommitsItsOwnWrites,
                     // Test07). That `RunRequestPage` does the same is docs/probes-needed.md.
-                    self.commit_world(WorldEnd::Object);
+                    self.commit_world(self.report_world_end(began_world));
                 }
                 self.settle_saved_row(false)?;
                 Ok(v)

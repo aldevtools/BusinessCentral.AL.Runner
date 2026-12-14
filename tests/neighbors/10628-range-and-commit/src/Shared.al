@@ -10,11 +10,11 @@ codeunit 55600 "RC Install"
     var
         Name: Text;
     begin
-        foreach Name in 'RCF Range First|RCF Commit Range|RCF Range Commit Range|RCF Next Range|RCF Try Range|RCF Commit Next|RCF Two Commits Next|RCF Commits Around|RCF Try Range Commit|RCF Range Unguarded Run|RCF Range Guarded Second|RCF Isolated Event Range|RCF None Unguarded Run|RCF Commit Next Guarded|RCF Commit Range Guarded|RCF Commit Range Guarded Second|RCF Commit Event Next|RCF Failed Run Commit|RCF Range Guarded Import|RCF Range Page|RCF None Next Page|RCF None Page Range|RCF Update Report Commit|RCF None Three Reports|RCF Next Unguarded Second|RCF Range Unguarded Second|RCF Update Report Import|RCF None Page Twice'.Split('|') do begin
+        foreach Name in 'RCF Range First|RCF Commit Range|RCF Range Commit Range|RCF Try Range|RCF Commit Next|RCF Two Commits Next|RCF Commits Around|RCF Try Range Commit|RCF Range Guarded Second|RCF None Unguarded Run|RCF Commit Next Guarded|RCF Commit Range Guarded|RCF Commit Range Guarded Second|RCF Commit Event Next|RCF Failed Run Commit|RCF Range Guarded Import|RCF Range Page|RCF None Next Page|RCF None Page Range|RCF Update Report Commit|RCF None Three Reports|RCF Next Unguarded Second|RCF Range Unguarded Second|RCF Update Report Import|RCF None Page Twice|RCF Every Unguarded Range|RCF Every Event Range|RCF Every Next Range|RCF Import Range|RCF Report Range|RCF Range Guarded Range|RCF Range Third Test|RCF Next Report Import Second'.Split('|') do begin
             NumberSequence.Insert(Name, 100, 1, false);
             if NumberSequence.Next(Name, false) = 0 then;
         end;
-        foreach Name in 'RCC Range First Company|RCC Range Second Test|RCC Commit Range Second|RCC Range Commit|RCC Commit Range Commit|RCC Range Range|RCC Range Next|RCC Commit Next Company|RCC Commit Next Second|RCC Next Commit Next|RCC Five Commits|RCC Next Commit|RCC Commit Try Range Second|RCC Range Guarded Run|RCC Guarded Run Range|RCC Range Isolated Event|RCC None Run Range|RCC Range Chain|RCC Guarded Run Range Second|RCC Commit Guarded Range|RCC Range Subscriber Commit|RCC None Report Run|RCC Commit Guarded Next|RCC Commit Next Run Second|RCC Range Failed|RCC Commit Next Failed|RCC Range Restart|RCC Range Delete Insert|RCC OnRun Next|RCC OnRun Commit|RCC OnRun Guarded Run|RCC Range Report Run|RCC Range Update Report|RCC None Range Page|RCC Page Range|RCC Update Report Range|RCC Update Report Second|RCC Range Range Update|RCC Unguarded Run Range|RCC Unguarded Range Second|RCC Commit Next Unguarded|RCC None Two Reports|RCC Two Imports|RCC OnRun Unguarded Run'.Split('|') do begin
+        foreach Name in 'RCC Range First Company|RCC Range Second Test|RCC Commit Range Second|RCC Range Commit|RCC Commit Range Commit|RCC Range Range|RCC Range Next|RCC Commit Next Company|RCC Commit Next Second|RCC Next Commit Next|RCC Five Commits|RCC Next Commit|RCC Commit Try Range Second|RCC Range Guarded Run|RCC Guarded Run Range|RCC Range Isolated Event|RCC None Run Range|RCC Range Chain|RCC Guarded Run Range Second|RCC Commit Guarded Range|RCC Range Subscriber Commit|RCC None Report Run|RCC Commit Guarded Next|RCC Commit Next Run Second|RCC Range Failed|RCC Commit Next Failed|RCC Range Restart|RCC Range Delete Insert|RCC OnRun Next|RCC OnRun Commit|RCC OnRun Guarded Run|RCC Range Report Run|RCC Range Update Report|RCC None Range Page|RCC Page Range|RCC Update Report Range|RCC Update Report Second|RCC Range Range Update|RCC Unguarded Run Range|RCC Unguarded Range Second|RCC Commit Next Unguarded|RCC None Two Reports|RCC Two Imports|RCC OnRun Unguarded Run|RCC Range Unguarded Run|RCC Next Range|RCC Isolated Event Range|RCC Range Two Pages|RCC Range Page Second|RCC OnRun Page|RCC Range Two Quiet Reports|RCC Range Report Second|RCC Report Range Second|RCC Range Import Export|RCC Range Import Second|RCC Range Export Second|RCC None Range Import|RCC Range Commit Report|RCC Range Range Report|RCC Range Page Run|RCC Next Range Second|RCC Range Next Commit|RCC Range Two Guarded Runs|RCC Range Guarded Third|RCC Range Guarded Commit Second|RCC Range Two Unguarded Runs|RCC Range Commit Unguarded|RCC Range Range Guarded|RCC Commit Next Chain|RCC Range Commit Chain|RCC Range Import|RCC Range Export|RCC Range Guarded Commit|RCC Next Two Pages Second'.Split('|') do begin
             NumberSequence.Insert(Name, 100, 1);
             if NumberSequence.Next(Name) = 0 then;
         end;
@@ -92,6 +92,27 @@ codeunit 55601 "RC Calls"
         OutStr.WriteText('<Root><Item/></Root>');
         Document.Data.CreateInStream(InStr);
         if not Xmlport.Import(Xmlport::"RC Quiet XmlPort", InStr) then Error('import failed');
+    end;
+
+    procedure Import()
+    var
+        Document: Record "RC Document" temporary;
+        OutStr: OutStream;
+        InStr: InStream;
+    begin
+        Document.Data.CreateOutStream(OutStr);
+        OutStr.WriteText('<Root><Item/></Root>');
+        Document.Data.CreateInStream(InStr);
+        Xmlport.Import(Xmlport::"RC Quiet XmlPort", InStr);
+    end;
+
+    procedure Export()
+    var
+        Document: Record "RC Document" temporary;
+        OutStr: OutStream;
+    begin
+        Document.Data.CreateOutStream(OutStr);
+        Xmlport.Export(Xmlport::"RC Quiet XmlPort", OutStr);
     end;
 
     procedure OpenAndClosePage()

@@ -1,9 +1,10 @@
-// Refused at the read, as on main: a commit of another kind before a Range in a later test, or mixed with a Commit() before a
-// draw; a commit inside an isolated subscriber; a failed test (A_Draws fails on purpose); Restart, Delete and Insert; an OnRun
-// that wrote the sequence or committed; the end of a transaction world (a report run, a TestPage operation) before a Range, in a
-// later test than the first, beside a Commit() or a second Range; two or three of them after a Range, but for one TestPage's open
-// and close (served, None Range Page); an unguarded Codeunit.Run beside the draws in a later test, in OnRun, or with a transaction
-// of its own (TransactionModel::None).
+// Refused at the read, as on main: shapes beside a Range, or beside a Next after a Commit(), that no cell of corpus PRs 2260 and
+// 2242 has. A run, an isolated event, a report, an XMLport or a TestPage in a later test than its cells, in OnRun, twice, two
+// kinds of them, or beside a Commit() or a second draw no cell has; before a Range with a transaction of its own; under
+// TransactionModel::None, but for one TestPage's open and close after a Range (served, None Range Page); a page the test runs.
+// On a sequence of every company: a run or an event before a Range, an unguarded run, a Next beside a Range. A Next beside a
+// Range in a later test or with a Commit(). A Commit() in a test after one that drew. A commit inside an isolated subscriber; a
+// failed test (A_Draws fails on purpose); Restart, Delete and Insert; an OnRun that wrote the sequence or committed.
 codeunit 55643 "RC Guarded Run Range Second"
 {
     Subtype = Test;
@@ -749,5 +750,681 @@ codeunit 55681 "RC OnRun Unguarded Run"
     procedure B_Reads()
     begin
         Calls.Read('RCC OnRun Unguarded Run');
+    end;
+}
+
+codeunit 55647 "RC None Report Run"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    [TransactionModel(TransactionModel::None)]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC None Report Run');
+        Calls.TakeRange('RCC None Report Run');
+        Report.Run(Report::"RC Quiet Report", false);
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCC None Report Run');
+    end;
+}
+
+codeunit 55682 "RC Range Two Pages"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Range Two Pages');
+        Calls.TakeRange('RCC Range Two Pages');
+        Calls.OpenAndClosePage();
+        Calls.OpenAndClosePage();
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCC Range Two Pages');
+    end;
+}
+
+codeunit 55683 "RC Range Page Second"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A0_Empty()
+    begin
+    end;
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Range Page Second');
+        Calls.TakeRange('RCC Range Page Second');
+        Calls.OpenAndClosePage();
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCC Range Page Second');
+    end;
+}
+
+codeunit 55684 "RC OnRun Page"
+{
+    Subtype = Test;
+
+    trigger OnRun()
+    begin
+        Calls.OpenAndClosePage();
+    end;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC OnRun Page');
+        Calls.TakeRange('RCC OnRun Page');
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCC OnRun Page');
+    end;
+}
+
+codeunit 55685 "RC Range Two Quiet Reports"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Range Two Quiet Reports');
+        Calls.TakeRange('RCC Range Two Quiet Reports');
+        Report.Run(Report::"RC Quiet Report", false);
+        Report.Run(Report::"RC Quiet Report", false);
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCC Range Two Quiet Reports');
+    end;
+}
+
+codeunit 55686 "RC Range Report Second"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A0_Empty()
+    begin
+    end;
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Range Report Second');
+        Calls.TakeRange('RCC Range Report Second');
+        Report.Run(Report::"RC Quiet Report", false);
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCC Range Report Second');
+    end;
+}
+
+codeunit 55687 "RC Report Range Second"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A0_Empty()
+    begin
+    end;
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Report Range Second');
+        Report.Run(Report::"RC Quiet Report", false);
+        Calls.TakeRange('RCC Report Range Second');
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCC Report Range Second');
+    end;
+}
+
+codeunit 55688 "RC Range Import Export"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Range Import Export');
+        Calls.TakeRange('RCC Range Import Export');
+        Calls.Import();
+        Calls.Export();
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCC Range Import Export');
+    end;
+}
+
+codeunit 55689 "RC Range Import Second"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A0_Empty()
+    begin
+    end;
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Range Import Second');
+        Calls.TakeRange('RCC Range Import Second');
+        Calls.Import();
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCC Range Import Second');
+    end;
+}
+
+codeunit 55690 "RC Range Export Second"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A0_Empty()
+    begin
+    end;
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Range Export Second');
+        Calls.TakeRange('RCC Range Export Second');
+        Calls.Export();
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCC Range Export Second');
+    end;
+}
+
+codeunit 55691 "RC None Range Import"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    [TransactionModel(TransactionModel::None)]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC None Range Import');
+        Calls.TakeRange('RCC None Range Import');
+        Calls.Import();
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCC None Range Import');
+    end;
+}
+
+codeunit 55692 "RC Range Commit Report"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Range Commit Report');
+        Calls.TakeRange('RCC Range Commit Report');
+        Commit();
+        Report.Run(Report::"RC Quiet Report", false);
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCC Range Commit Report');
+    end;
+}
+
+codeunit 55693 "RC Range Range Report"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Range Range Report');
+        Calls.TakeRange('RCC Range Range Report');
+        Calls.TakeRange('RCC Range Range Report');
+        Report.Run(Report::"RC Quiet Report", false);
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCC Range Range Report');
+    end;
+}
+
+codeunit 55694 "RC Range Page Run"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [PageHandler]
+    procedure Shown(var QuietPage: TestPage "RC Quiet Page")
+    begin
+        QuietPage.Close();
+    end;
+
+    [Test]
+    [HandlerFunctions('Shown')]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Range Page Run');
+        Calls.TakeRange('RCC Range Page Run');
+        Page.Run(Page::"RC Quiet Page");
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCC Range Page Run');
+    end;
+}
+
+codeunit 55695 "RC Every Unguarded Range"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCF Every Unguarded Range');
+        Codeunit.Run(Codeunit::"RC Quiet Run");
+        Calls.TakeRange('RCF Every Unguarded Range');
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCF Every Unguarded Range');
+    end;
+}
+
+codeunit 55696 "RC Every Event Range"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCF Every Event Range');
+        Calls.RaiseQuiet();
+        Calls.TakeRange('RCF Every Event Range');
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCF Every Event Range');
+    end;
+}
+
+codeunit 55697 "RC Every Next Range"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCF Every Next Range');
+        Calls.TakeNext('RCF Every Next Range');
+        Calls.TakeRange('RCF Every Next Range');
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCF Every Next Range');
+    end;
+}
+
+codeunit 55698 "RC Next Range Second"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A0_Empty()
+    begin
+    end;
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Next Range Second');
+        Calls.TakeNext('RCC Next Range Second');
+        Calls.TakeRange('RCC Next Range Second');
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCC Next Range Second');
+    end;
+}
+
+codeunit 55699 "RC Range Next Commit"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Range Next Commit');
+        Calls.TakeRange('RCC Range Next Commit');
+        Calls.TakeNext('RCC Range Next Commit');
+        Commit();
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCC Range Next Commit');
+    end;
+}
+
+codeunit 55700 "RC Range Two Guarded Runs"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Range Two Guarded Runs');
+        Calls.TakeRange('RCC Range Two Guarded Runs');
+        if not Codeunit.Run(Codeunit::"RC Quiet Run") then Error('run failed');
+        if not Codeunit.Run(Codeunit::"RC Quiet Run") then Error('run failed');
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCC Range Two Guarded Runs');
+    end;
+}
+
+codeunit 55701 "RC Range Guarded Third"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A0_Empty()
+    begin
+    end;
+
+    [Test]
+    procedure A1_Empty()
+    begin
+    end;
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Range Guarded Third');
+        Calls.TakeRange('RCC Range Guarded Third');
+        if not Codeunit.Run(Codeunit::"RC Quiet Run") then Error('run failed');
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCC Range Guarded Third');
+    end;
+}
+
+codeunit 55702 "RC Range Guarded Commit Second"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A0_Empty()
+    begin
+    end;
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Range Guarded Commit Second');
+        Calls.TakeRange('RCC Range Guarded Commit Second');
+        if not Codeunit.Run(Codeunit::"RC Quiet Run") then Error('run failed');
+        Commit();
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCC Range Guarded Commit Second');
+    end;
+}
+
+codeunit 55703 "RC Range Two Unguarded Runs"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Range Two Unguarded Runs');
+        Calls.TakeRange('RCC Range Two Unguarded Runs');
+        Codeunit.Run(Codeunit::"RC Quiet Run");
+        Codeunit.Run(Codeunit::"RC Quiet Run");
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCC Range Two Unguarded Runs');
+    end;
+}
+
+codeunit 55704 "RC Range Commit Unguarded"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Range Commit Unguarded');
+        Calls.TakeRange('RCC Range Commit Unguarded');
+        Commit();
+        Codeunit.Run(Codeunit::"RC Quiet Run");
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCC Range Commit Unguarded');
+    end;
+}
+
+codeunit 55705 "RC Range Range Guarded"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Range Range Guarded');
+        Calls.TakeRange('RCC Range Range Guarded');
+        Calls.TakeRange('RCC Range Range Guarded');
+        if not Codeunit.Run(Codeunit::"RC Quiet Run") then Error('run failed');
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Read('RCC Range Range Guarded');
+    end;
+}
+
+codeunit 55706 "RC Commit Next Chain"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Commit Next Chain');
+        Commit();
+        Calls.TakeNext('RCC Commit Next Chain');
+    end;
+
+    [Test]
+    procedure B_Draws()
+    begin
+        Commit();
+        Calls.TakeNext('RCC Commit Next Chain');
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Calls.Read('RCC Commit Next Chain');
+    end;
+}
+
+codeunit 55707 "RC Range Commit Chain"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Note('RCC Range Commit Chain');
+        Calls.TakeRange('RCC Range Commit Chain');
+    end;
+
+    [Test]
+    procedure B_Draws()
+    begin
+        Calls.TakeRange('RCC Range Commit Chain');
+        Commit();
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Calls.Read('RCC Range Commit Chain');
     end;
 }

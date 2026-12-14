@@ -31,6 +31,7 @@
 //! `text_attr_export`).
 
 use crate::records::Rec;
+use crate::storage_checkpoint::runner_rollback::Operation;
 use crate::transactions::TxModel;
 use crate::{AlError, Session, Signal};
 use al_builtins::builtin_id::ids;
@@ -384,6 +385,11 @@ impl Session {
         if self.permission_checks() {
             self.permission_run_object = self.xp_schema(inst).ok().map(|s| s.object);
         }
+        self.runner_log_operation(match (static_form, dir) {
+            (true, Dir::Import) => Operation::XmlImport,
+            (true, Dir::Export) => Operation::XmlExport,
+            (false, _) => Operation::Other,
+        });
         let r = self.xp_run_tx(inst, dir, ret_used, static_form);
         self.permission_run_object = saved;
         // The direction ImportFile() reads holds only while the port runs (see XMLPORT_IMPORTFILE_1).

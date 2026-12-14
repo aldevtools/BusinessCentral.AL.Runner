@@ -10,6 +10,7 @@
 //! `transaction_type.rs`.
 
 use super::Schema;
+use crate::storage_checkpoint::runner_rollback::WorldEnd;
 use crate::transaction_type::TRANSACTION_TYPE_UPDATE_NO_LOCKS as UPDATE_NO_LOCKS;
 use crate::transactions::{TxModel, TxPhase};
 use crate::{Session, Signal};
@@ -203,6 +204,17 @@ impl Session {
             }
             _ => None,
         };
+    }
+
+    /// The end of the running report's transaction world, for the runner log: a run with TransactionType = Update, but not one
+    /// that began its world because the test has none (`began_world`, TransactionModel::None).
+    pub(super) fn report_world_end(&self, began_world: bool) -> WorldEnd {
+        let update = self.report.report_running.last().is_some_and(|r| r.update_world);
+        if update && !began_world {
+            WorldEnd::Object
+        } else {
+            WorldEnd::Other
+        }
     }
 
     /// The platform's decision, made before the request page is shown: a run enters a transaction world when it shows the

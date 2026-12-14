@@ -283,7 +283,7 @@ codeunit 50808 "Nb8002 O1 OnRun Fresh Back"
 }
 
 
-// Neighbor: test b reads the kept value (served) and takes one more Next after a Commit(); test c reads it (corpus PRs 2260 and 2242: kept).
+// Neighbor: test b reads the kept value (served) and takes one more Next after a Commit(); test c reads it: refused, no cell has a Commit() in a test after one that drew (main's result).
 codeunit 50809 "Nb8002 Chain Second Next"
 {
     Subtype = Test;
