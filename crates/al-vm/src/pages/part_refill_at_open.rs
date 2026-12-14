@@ -3,7 +3,7 @@
 //! OnFindRecord reads as after a host control's OnValidate asked the same (`part_refill_from_host.rs` `refill_part`); a part
 //! without reads again as it opened. Al-runner issue 10489: the runner read the part once.
 //!
-//! Measured by corpus PR 2007 (pages/parts/PartRefillFromHostVariable.al, codeunit 69434 "PAG RH Refill Tests", the same
+//! Measured by corpus PR 2007 (corpus-pr2007:"PAG RH Refill Tests", codeunit 69434, the same
 //! on each supported major): `OpenEdit_Open_PartReadsTwice` logs the host's call (`U(G/0):0`), the part's open read
 //! (`F(=><)=Y:30;R30;N(1)=1:31;...;R49;R30;N(-1)=-1:29;...;R10;`), then the row it stands on, `OnFindRecord('=>')` and the
 //! same window again (`R30;F(=>)=Y:30;R30;...;R49;R30;...;R10;`). The controls read once, as main does:
@@ -11,8 +11,7 @@
 //! that also declares OnAfterGetCurrRecord (`OpenEdit_CurrHost_Open_PartReadsOnce` `U(G/0):0;HC;F(=><)=Y:30;...;R10;`) and a
 //! host without OnAfterGetRecord (`RunModal_PlainHost_LengthTenOnDayThirty`).
 //!
-//! The shapes next to it, measured by probe PR 2050 (pages/parts/PartOpenReadsTwiceShapes.al, codeunit 69909 "PAG OR Open
-//! Read Tests", the same on each supported major): the same second read on OpenView, on a Card host, with `Update(true)`
+//! The shapes next to it, measured by probe PR 2050 (corpus-pr2050:"PAG OR Open Read Tests", codeunit 69909, the same on each supported major): the same second read on OpenView, on a Card host, with `Update(true)`
 //! or two `Update(false)`, with the rows kept and with two host rows (`OpenEdit_Open_PartReadsTwice`,
 //! `OpenView_Open_PartReadsTwice`, `OpenEdit_CardHost_PartReadsTwice`, `OpenView_CardHost_PartReadsTwice`,
 //! `OpenEdit_UpdateTrue_PartReadsTwice`, `OpenEdit_TwoUpdates_PartReadsTwice`, `OpenEdit_RowsKept_PartReadsTwice`,
@@ -155,14 +154,14 @@ impl Session {
     ///   the same on each supported major: `<cell>_PartNext_ThenClose` `Yes|31|` and `close` `R31;`, `_PartNextTwice_ThenClose`
     ///   `Yes|32|` and `R32;`, `_PartPrevious_ThenClose` `Yes|29|` and `R29;`, `_PartFirst_ThenClose` and `_PartLast_ThenClose`
     ///   whose own reads end on the row they land on and an empty `close`, for the cells `OpenView_ListPlus`, `OpenEdit_UpdateTrue`,
-    ///   `OpenEdit_TwoUpdates`, `OpenEdit_CardHost`, `OpenView_CardHost` (pages/parts/PartOpenReadsTwiceShapes.al),
+    ///   `OpenEdit_TwoUpdates`, `OpenEdit_CardHost`, `OpenView_CardHost` (corpus-pr2050:"PAG OR Open Read Tests"),
     ///   `OpenEdit_EmptyPart`, `OpenEdit_HostOwnUpdateAfterPart`, `OpenEdit_HostOwnUpdateBeforePart`
-    ///   (PartOpenReadsTwiceOpenPage.al) and `OpenEdit_Open` (PartRefillFromHostVariable.al); review of runner PR 10509, third
+    ///   (corpus-pr2071:"PAG OP Open Page Tests") and `OpenEdit_Open` (corpus-pr2007:"PAG RH Refill Tests"); review of runner PR 10509, third
     ///   pass, round 2, HIGH 3).
     /// - On the cell whose host's moves were measured, the part's Next, Previous and First after a host Next or GoToRecord to
     ///   the second row whose read asked no `Update`, with the part's rows emptied or kept: they read as before the host move,
     ///   on each supported major, whether that read refilled the part or read nothing of it (probe PR 2158
-    ///   pages/parts/PartOpenReadsTwiceAfterCalls.al `OpenEdit_HostNext_AsksNoUpdate_ThenPartNext_ThenClose` `Lines.Next`
+    ///   corpus-pr2158:"PAG OC After Open Tests" `OpenEdit_HostNext_AsksNoUpdate_ThenPartNext_ThenClose` `Lines.Next`
     ///   `1|31|`, `close` `R31;`; `.._ThenPartPrevious_..` `1|29|`, `R29;`; `.._ThenPartFirst_..`
     ///   `1|1|R30;R10;N(-1)=-1:9;R9;...;N(-1)=0:1;`, an empty `close`; `.._ThenPartNext19Times_..` `19|49|R48;R49;...`,
     ///   `R49;`; `.._ThenPartPrevious21Times_..` `20|10|N(-1)=-1:9;...`, `R10;`; their `_KeepsRows_` twins and the same for

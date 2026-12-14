@@ -7,8 +7,8 @@
 //! - a part without a link (no SubPageLink entry and no Provider), on the row OpenNew opened or one New() started:
 //!   `Visible()`, `Editable()`, `First()` or `Last()` of the part, or `Visible()`, `Editable()`, `Value()` or `AsInteger()` of
 //!   one of its columns, on a ListPlus, a Card or a Document host, and nothing at `Visible()` of a part in the FactBoxes
-//!   (corpus PR 2042, pages/parts/NewHostUnlinkedPartRead.al; corpus PR 2048, pages/parts/NewHostUnlinkedPartShapes.al;
-//!   corpus PR 2062, pages/parts/NewHostUnlinkedPartRoutes.al; `unlinked_insert_call`, `unlinked_first_call_measured`).
+//!   (corpus PR 2042, corpus-pr2042:"LT NU Tests"; corpus PR 2048, corpus-pr2048:"LT NX Tests";
+//!   corpus PR 2062, corpus-pr2062:"LT NHR Route Tests"; `unlinked_insert_call`, `unlinked_first_call_measured`).
 //!   At `Visible()` of the part, a vetoed insert and an Error() raised in the body of the table's OnInsert, the page's
 //!   OnInsertRecord or an OnBeforeInsertEvent subscriber store nothing (`insert_error_from_measured_hook`), and a part row
 //!   the OnInsert inserted is shown (`show_seeded_part_row`); the insert writes what the cells write and nothing else
@@ -34,9 +34,9 @@ impl Session {
     /// A call reaches part `child` of a host that is a new, unsaved record.
     /// - A part linked by a field, on a Document or a Card host: a read of a part field, the part's First, Visible() or
     ///   Editable() inserts the host (page OnInsertRecord and table OnInsert, nothing typed), and the parts link to it and read
-    ///   their rows again, with or without rows of the blank key (pages/parts/PartLineBeforeHostKey.al:1967
-    ///   QH_BlankRows_ReadPart_Stored, :2032 QH_NoRows_ReadPartControl, :2057 QH_OtherKeyRows_ReadPartControl, :2083
-    ///   QH_BlankRows_PartFirst, :2142 QH_BlankRows_ReadPartControlTwice_TraceHost). Pinned for a host nothing was typed into,
+    ///   their rows again, with or without rows of the blank key (corpus:"LT DL Tests"/QH_BlankRows_ReadPart_Stored,
+    ///   corpus:"LT DL Tests"/QH_NoRows_ReadPartControl, corpus:"LT DL Tests"/QH_OtherKeyRows_ReadPartControl,
+    ///   corpus:"LT DL Tests"/QH_BlankRows_PartFirst, corpus:"LT DL Tests"/QH_BlankRows_ReadPartControlTwice_TraceHost). Pinned for a host nothing was typed into,
     ///   reached the first time; any other call on such a part while it shows rows of the blank key is refused.
     /// - A part without a link, on a ListPlus, a Card or a Document host: `unlinked_insert_call`, `unlinked_part_first_call`.
     ///
@@ -84,8 +84,8 @@ impl Session {
             return self.unlinked_part_first_call(host, child, m, target.is_none());
         }
         // Visible() and Editable() of the part insert the host as a first field read does, with or without rows of the blank
-        // key, on a Document and on a Card host (pages/parts/PartLineBeforeHostKey.al:3726 R6920_CardIssue_BlankRows_OpenNew_VisibleFirst,
-        // :2696 R6920_DocAfterGet_BlankRows_OpenNew_EditableFirst, :2768 R6920_DocAfterGet_NoRows_OpenNew_VisibleFirst and the other
+        // key, on a Document and on a Card host (corpus:"LT DL Tests"/R6920_CardIssue_BlankRows_OpenNew_VisibleFirst,
+        // corpus:"LT DL Tests"/R6920_DocAfterGet_BlankRows_OpenNew_EditableFirst, corpus:"LT DL Tests"/R6920_DocAfterGet_NoRows_OpenNew_VisibleFirst and the other
         // R6920_*_OpenNew_* tests: `visible_log` / `editable_log` = `[H.OnInsert:]`).
         let pinned_call = field_read || matches!(m, PageMethod::First | PageMethod::Visible | PageMethod::Editable);
         let host_type = self.engine.object_facts[o].page_type.clone();
@@ -210,8 +210,8 @@ impl Session {
 
     /// Whether `m` (on the part itself when `target` is `None`, else on its control `target`) is a first call on a part without
     /// a link at which BC inserts the new host: `Visible()`, `Editable()`, `First()` and `Last()` of the part, `Visible()`,
-    /// `Editable()` and `Value()` of a column (corpus PR 2042 NewHostUnlinkedPartRead.al :204 _ListPlus_PartVisible, :221
-    /// _ListPlus_PartEditable, :274 _Card_PartVisible, :310 _Document_PartVisible; corpus PR 2048 NewHostUnlinkedPartShapes.al
+    /// `Editable()` and `Value()` of a column (corpus PR 2042 corpus-pr2042:"LT NU Tests" _ListPlus_PartVisible,
+    /// _ListPlus_PartEditable, _Card_PartVisible, _Document_PartVisible; corpus PR 2048 corpus-pr2048:"LT NX Tests"
     /// _Card_PartEditable, _Document_PartEditable, _{ListPlus,Card,Document}_ColumnVisible, _ColumnValue, _ColumnEditable,
     /// _PartFirst and _PartLast: `[H.OnInsert:/;]` and 1 host row right after the call). Kept as on main, not pinned: any
     /// other first call inserts nothing (a SetValue saves the host on its own write path, `save_unsaved_host_first`;
@@ -242,8 +242,8 @@ impl Session {
         on_part: bool,
     ) -> Result<bool, Signal> {
         // A part page without a SourceTable: the call goes on as on main, outside the assumption. On the pages corpus PR 2162
-        // measures, no first call inserts the host and Close stores nothing (NewHostNoSourcePart.al Content_*, FactBox_*;
-        // NewHostNoSourcePartCalls.al, NewHostNoSourcePartFields.al, NewHostNoSourcePartSiblings.al LinesInfo_*,
+        // measures, no first call inserts the host and Close stores nothing (corpus-pr2162:"LT NNS Tests" Content_*, FactBox_*;
+        // corpus-pr2162:"LT NNC Call Tests", corpus-pr2162:"LT NNC Field Tests", corpus-pr2162:"LT NNC Sibling Tests" LinesInfo_*,
         // LinesEmpty_*: every call this path knows, on a ListPlus, a Card and a Document host with no trigger, in the
         // content and the FactBoxes, on every route, a CardPart without a trigger whose fields are Text, Integer, Boolean or
         // Date page variables and a ListPart with no control; `read_log` and `close_log` `[]`). Every other such page keeps
@@ -386,7 +386,7 @@ impl Session {
     /// How the new row the host stands on was started, for a page the test opened itself (not modal, not a part, its mode
     /// not switched since): `None` for any other row.
     /// - The row OpenNew opened, and a row New() started after OpenEdit (with a stored host or on an empty table) or after
-    ///   OpenNew: the first call inserts it (corpus PR 2062 NewHostUnlinkedPartRoutes.al
+    ///   OpenNew: the first call inserts it (corpus PR 2062 corpus-pr2062:"LT NHR Route Tests"
     ///   Route_{ListPlus,Card,Document}_OpenEdit_HostRow_New, _OpenEdit_Empty_New and _OpenNew_New_PartVisible: `read_log` =
     ///   `[H.OnInsert:/;]`, one more host row), and so do the other inserting calls on the ListPlus host
     ///   (RouteCall_ListPlus_{OpenNew_New,OpenEdit_HostRow_New,OpenEdit_Empty_New}_*: `read_log` = `[H.OnInsert:/;]`, the
@@ -427,9 +427,8 @@ impl Session {
         Ok(true)
     }
 
-    /// What the first call on part `child` does on the pages corpus PR 2042 (pages/parts/NewHostUnlinkedPartRead.al, codeunit
-    /// "LT NU Tests"), corpus PR 2048 (pages/parts/NewHostUnlinkedPartShapes.al, codeunit "LT NX Tests") and corpus PR 2062
-    /// (pages/parts/NewHostUnlinkedPartRoutes.al, codeunit "LT NHR Route Tests") measure, the same on every supported major,
+    /// What the first call on part `child` does on the pages corpus PR 2042 (corpus-pr2042:"LT NU Tests"), corpus PR 2048 (corpus-pr2048:"LT NX Tests") and corpus PR 2062
+    /// (corpus-pr2062:"LT NHR Route Tests") measure, the same on every supported major,
     /// every fact required:
     /// - a ListPlus, a Card or a Document host, and the pages (`part_pages_are`): the host declares no trigger and no property
     ///   but the plain ones, and its controls are groups, fields of Rec without a trigger and this one part, none of them
@@ -583,7 +582,7 @@ impl Session {
     /// measures it beside the line part (`no_source_sibling_is`), in the content or the FactBoxes. Beside any number of
     /// either kind, in any mix, declared before or after the line part and read in any order, the line part's first
     /// Visible() inserts the host (`[H.OnInsert:/;]`) and every other part's Visible() then runs nothing
-    /// (NewHostNoSourcePart.al TwoParts_*; NewHostNoSourcePartSiblings.al Multi_*: one to five and twelve such parts,
+    /// (corpus-pr2162:"LT NNS Tests" TwoParts_*; corpus-pr2162:"LT NNC Sibling Tests" Multi_*: one to five and twelve such parts,
     /// Multi_LinesMix_* a second line part beside one, Multi_LinesFB_* one in the FactBoxes).
     fn sibling_parts_are(&self, host: &St, child: &St, pin: &PinnedPart) -> Result<bool, Signal> {
         let h = host.borrow();
@@ -633,7 +632,7 @@ impl Session {
     /// Visible() then inserts the host as it does alone: a CardPart whose controls, one or more, are fields bound to page
     /// variables of type Text, Integer, Boolean, Date or Decimal, without a trigger, or a ListPart with no control; the page
     /// declares no trigger and no property but the plain ones, and its controls none but ApplicationArea
-    /// (NewHostNoSourcePart.al TwoParts_Info_*, TwoParts_Empty_*; NewHostNoSourcePartSiblings.al Multi_LinesTwo_*,
+    /// (corpus-pr2162:"LT NNS Tests" TwoParts_Info_*, TwoParts_Empty_*; corpus-pr2162:"LT NNC Sibling Tests" Multi_LinesTwo_*,
     /// Multi_LinesTen_*, Multi_LinesEleven_*, Multi_LinesF25_*: two, ten, eleven and twenty-five Text fields;
     /// Multi_LinesTyped_*, Multi_LinesDecimal_*, Multi_MixTenLines_*: Integer, Boolean, Date and Decimal fields, alone and
     /// mixed; `[H.OnInsert:/;]` at the line part's first Visible()).

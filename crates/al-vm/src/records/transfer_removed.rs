@@ -139,12 +139,12 @@ impl Rows {
     }
 
     /// The state of a source of the facts `of` reads: temporary, its origin and its method trail. Each state of corpus
-    /// PR 2067 (TransferFieldsRemovedText.al at 2f22132d17): built in memory (no origin, no method: :267); a temporary source
-    /// never inserted (:2549, no method), after its Insert (:467), Insert and Modify (:2735, a Modify of a temporary record
-    /// leaves no mark on the origin) or Insert, Clear and Get (:2936, the origin of a Get in the open transaction); a stored
-    /// source Insert, Clear and Get (:1885, :1575) or Insert, Clear, SetRange and FindFirst (:1715), the origin of a read in the
-    /// open transaction; a source whose row another variable inserted, `Get` (:3604-:3708) or `SetRange, FindFirst` (:3759-:3867)
-    /// in the open transaction, or `Get` after a Commit (:3920, :3948), each the origin flags the read gave it. A source a TransferFields filled (`lock_only`), read by another method or after which a method ran
+    /// PR 2067 (at 2f22132d17): built in memory (no origin, no method: corpus-pr2067:"TFX TransferFields Text Code"/TransferFields_RemovedTextCodeIntoCode5_Default); a temporary source
+    /// never inserted (corpus-pr2067:"TFX TransferFields Buffers"/TransferFields_RemovedTextCodeIntoCode5_TempNeverInserted, no method), after its Insert (corpus-pr2067:"TFX TransferFields Text Code"/TransferFields_RemovedTextCodeIntoCode5_TemporarySource), Insert and Modify (corpus-pr2067:"TFX TransferFields Buffers"/TransferFields_RemovedTextCodeIntoCode5_TempInsertModify, a Modify of a temporary record
+    /// leaves no mark on the origin) or Insert, Clear and Get (corpus-pr2067:"TFX TransferFields Buffers"/TransferFields_RemovedTextCodeIntoCode5_TempInsertGet, the origin of a Get in the open transaction); a stored
+    /// source Insert, Clear and Get (corpus-pr2067:"TFX TransferFields Db Source"/TransferFields_RemovedCode10IntoDbCode20_Default, corpus-pr2067:"TFX TransferFields Db Source"/TransferFields_RemovedExtensionCodeIntoContact_Get_Default) or Insert, Clear, SetRange and FindFirst (corpus-pr2067:"TFX TransferFields Db Source"/TransferFields_RemovedExtensionCodeIntoContact_FindFirst_Default), the origin of a read in the
+    /// open transaction; a source whose row another variable inserted, `Get` (corpus-pr2067:"TFX TransferFields Other Var"/TransferFields_RemovedCode10IntoDbCode20_OtherVarGet to corpus-pr2067:"TFX TransferFields Other Var"/TransferFields_RemovedExtensionCodeIntoContact_OtherVarGet) or `SetRange, FindFirst` (corpus-pr2067:"TFX TransferFields Other Var"/TransferFields_RemovedCode10IntoDbCode20_OtherVarFindFirst to corpus-pr2067:"TFX TransferFields Other Var"/TransferFields_RemovedExtensionCodeIntoContact_OtherVarFindFirst)
+    /// in the open transaction, or `Get` after a Commit (corpus-pr2067:"TFX TransferFields Other Var"/TransferFields_RemovedCode10IntoDbCode5_OtherVarCommitGet, corpus-pr2067:"TFX TransferFields Other Var"/TransferFields_RemovedExtensionCodeIntoContact_OtherVarCommitGet), each the origin flags the read gave it. A source a TransferFields filled (`lock_only`), read by another method or after which a method ran
     /// is `Other`, as is every trail the cells did not run.
     fn source(temporary: bool, origin: Option<&RowOrigin>, trail: &MethodTrail) -> Rows {
         use RecordOp::{Clear, FindFirst, Get, Insert, Modify, SetRange};
@@ -324,7 +324,7 @@ fn removed_source_types(from: &RtType, to: &RtType, apps: TransferApps<'_>, enum
     }
 }
 
-/// The cells of corpus PR 2067 (record/crud/TransferFieldsRemovedText.al at 2f22132d17, assumption
+/// The cells of corpus PR 2067 (corpus-pr2067:"TFX TransferFields Text Code" at 2f22132d17, assumption
 /// transferfields-removed-text-code): a removed Code or Text source field and a live target field of the same number. The
 /// arguments are not read except where the cell says so. `Rows` and Pending are read as each cell had them.
 fn removed_text_code(from: &RtType, to: &RtType, args: (bool, bool), state: MoveState, apps: TransferApps<'_>) -> bool {
@@ -334,11 +334,10 @@ fn removed_text_code(from: &RtType, to: &RtType, args: (bool, bool), state: Move
     let (rows, pending) = (state.rows, state.target_pending);
     match (from, to) {
         // Tables and fields of one app, six source fields into each of four target types, built in memory in every form (per
-        // target table five tests, the first at :267, :507, :747 and :987) or a temporary source after Insert, default form
-        // (:467, :707, :947, :1187), a temporary source never inserted (:2549, :2589, :2629, :2669), after Insert and Modify (:2735,
-        // :2778, :2821, :2864) or after Insert and Get (:2936, :2979, :3022, :3065), default form. A source a TransferFields
-        // filled (:3137-:3272) is not served: the origin does not say how the second record was read. The Text[2048] target fields of the removed Code[10] and Text[30] sources are declared
-        // Pending (:117, :119), the others live.
+        // target table five tests, the first corpus-pr2067:"TFX TransferFields Text Code"/TransferFields_RemovedTextCodeIntoCode5_Default, corpus-pr2067:"TFX TransferFields Text Code"/TransferFields_RemovedTextCodeIntoCode250_Default, corpus-pr2067:"TFX TransferFields Text Code"/TransferFields_RemovedTextCodeIntoText5_Default and corpus-pr2067:"TFX TransferFields Text Code"/TransferFields_RemovedTextCodeIntoText2048_Default) or a temporary source after Insert, default form
+        // (the _TemporarySource tests of the same four targets, corpus-pr2067:"TFX TransferFields Text Code"/TransferFields_RemovedTextCodeIntoCode5_TemporarySource to corpus-pr2067:"TFX TransferFields Text Code"/TransferFields_RemovedTextCodeIntoText2048_TemporarySource), a temporary source never inserted (corpus-pr2067:"TFX TransferFields Buffers"/TransferFields_RemovedTextCodeIntoCode5_TempNeverInserted to corpus-pr2067:"TFX TransferFields Buffers"/TransferFields_RemovedTextCodeIntoText2048_TempNeverInserted), after Insert and Modify (corpus-pr2067:"TFX TransferFields Buffers"/TransferFields_RemovedTextCodeIntoCode5_TempInsertModify to corpus-pr2067:"TFX TransferFields Buffers"/TransferFields_RemovedTextCodeIntoText2048_TempInsertModify) or after Insert and Get (corpus-pr2067:"TFX TransferFields Buffers"/TransferFields_RemovedTextCodeIntoCode5_TempInsertGet to corpus-pr2067:"TFX TransferFields Buffers"/TransferFields_RemovedTextCodeIntoText2048_TempInsertGet), default form. A source a TransferFields
+        // filled (corpus-pr2067:"TFX TransferFields Buffers"/TransferFields_RemovedTextCodeIntoCode5_StoredFromTransfer to corpus-pr2067:"TFX TransferFields Buffers"/TransferFields_RemovedTextCodeIntoText2048_StoredFromTransfer) is not served: the origin does not say how the second record was read. The Text[2048] target fields of the removed Code[10] and Text[30] sources are declared
+        // Pending (in the table objects of the file), the others live.
         (
             T::Code(Some(10 | 20 | 100)) | T::Text(Some(30 | 140 | 2048)),
             T::Code(Some(5 | 250)) | T::Text(Some(5 | 2048)),
@@ -348,13 +347,13 @@ fn removed_text_code(from: &RtType, to: &RtType, args: (bool, bool), state: Move
         {
             (apps.layout)() == ONE_APP
         }
-        // Code[20] table extension fields of one app on Sales Invoice Header and Sales Header, in memory (:1228-:1349).
+        // Code[20] table extension fields of one app on Sales Invoice Header and Sales Header, in memory (corpus-pr2067:"TFX TransferFields Text Code"/TransferFields_RemovedExtensionCodeIntoSalesHeader_Default to corpus-pr2067:"TFX TransferFields Text Code"/TransferFields_RemovedExtensionCodeIntoSalesHeader_InitPkFalseSkipMismatch).
         (T::Code(Some(20)), T::Code(Some(20))) => {
             rows == Rows::InMemory && !pending && (apps.layout)() == ONE_APP_EXT_FIELDS
         }
         // A removed Code[10] field of an own table, read by Get from the database, into a live Code[20], Code[10], Code[5] or
-        // Text[30] field, every form (:1885-:2436); a row another variable inserted, read by Get (:3604, :3630, :3656, :3682) or
-        // SetRange and FindFirst (:3759, :3786, :3813, :3840), default form; read by Get after a Commit into a Code[5] only (:3920).
+        // Text[30] field, every form (corpus-pr2067:"TFX TransferFields Db Source"/TransferFields_RemovedCode10IntoDbCode20_Default to corpus-pr2067:"TFX TransferFields Db Source"/TransferFields_RemovedCode10IntoDbText30_InitPkFalseSkipMismatch); a row another variable inserted, read by Get (corpus-pr2067:"TFX TransferFields Other Var"/TransferFields_RemovedCode10IntoDbCode20_OtherVarGet to corpus-pr2067:"TFX TransferFields Other Var"/TransferFields_RemovedCode10IntoDbText30_OtherVarGet) or
+        // SetRange and FindFirst (corpus-pr2067:"TFX TransferFields Other Var"/TransferFields_RemovedCode10IntoDbCode20_OtherVarFindFirst to corpus-pr2067:"TFX TransferFields Other Var"/TransferFields_RemovedCode10IntoDbText30_OtherVarFindFirst), default form; read by Get after a Commit into a Code[5] only (corpus-pr2067:"TFX TransferFields Other Var"/TransferFields_RemovedCode10IntoDbCode5_OtherVarCommitGet).
         (T::Code(Some(10)), T::Code(Some(5 | 10 | 20)) | T::Text(Some(30)))
             if (rows == Rows::StoredByGet
                 || (default && matches!(rows, Rows::OtherVarGet | Rows::OtherVarFindFirst))
@@ -365,8 +364,8 @@ fn removed_text_code(from: &RtType, to: &RtType, args: (bool, bool), state: Move
             true
         }
         // A removed Code[10] table extension field on Customer into the live Code[20] one on Contact (extension fields of one
-        // app on two tables of another): the Customer read by Get (:1575-:1687) or FindFirst (:1715-:1831), every form, or
-        // built in memory, default form (:1860).
+        // app on two tables of another): the Customer read by Get (corpus-pr2067:"TFX TransferFields Db Source"/TransferFields_RemovedExtensionCodeIntoContact_Get_Default to corpus-pr2067:"TFX TransferFields Db Source"/TransferFields_RemovedExtensionCodeIntoContact_Get_InitPkFalseSkipMismatch) or FindFirst (corpus-pr2067:"TFX TransferFields Db Source"/TransferFields_RemovedExtensionCodeIntoContact_FindFirst_Default to corpus-pr2067:"TFX TransferFields Db Source"/TransferFields_RemovedExtensionCodeIntoContact_FindFirst_InitPkFalseSkipMismatch), every form, or
+        // built in memory, default form (corpus-pr2067:"TFX TransferFields Db Source"/TransferFields_RemovedExtensionCodeIntoContact_InMemory_Default).
         (T::Code(Some(10)), T::Code(Some(20))) => {
             (matches!(rows, Rows::StoredByGet | Rows::StoredByFindFirst)
                 || (default

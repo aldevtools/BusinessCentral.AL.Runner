@@ -13,8 +13,8 @@
 //!   (corpus:"LT BE Part Editable Tests"/PartEditableExpr_FlagFalse_ControlStates,
 //!   corpus:"LT BE Part Editable Tests"/PartEditableExpr_FlagTrue_ControlStates,
 //!   corpus:"LT BE Part Editable Tests"/PartEditableExpr_HostMoves_ControlStatesFollow).
-//! - **Assumed** (assumption part-field-under-part-control-property; corpus PR 2143 `pages/parts/PartEditableExprSources.al`,
-//!   corpus PR 2161 `pages/parts/PartEditableMatrix.al`, corpus PR 2166 `pages/parts/PartEditableFlips.al`): every host of
+//! - **Assumed** (assumption part-field-under-part-control-property; corpus PR 2143 corpus-pr2143:"LT PEX Part Editable Tests",
+//!   corpus PR 2161 corpus-pr2161:"LT PEM Part Editable Matrix", corpus PR 2166 corpus-pr2166:"LT PEF Part Editable Flips"): every host of
 //!   the matrix (a Card or a Document, with a ListPart or a CardPart, without a source table, with one and unlinked parts,
 //!   with one and parts linked by `field(...)`), opened by the test's OpenEdit or OpenView, behind any mix of an Editable or
 //!   Enabled expression, the literal `Editable = false`, `Editable = true` or `Enabled = false`; `Enabled()` of an action of
@@ -24,9 +24,9 @@
 //!   for edit with no other flip, read through a part control that does not already answer No (BC answers No:
 //!   `GrpEdOff_Action`, `GrpEnOff_Action`, corpus PR 2163; al-runner issue 10734); Editable() of an
 //!   editable field through a part control whose Editable is true on a page without a source table that the test opened for
-//!   view (BC answers Yes: PartEditableMatrix.al `CardNoSrcLP_View` `EdLitTrue` `YY..`, corpus PR 2153); Editable() of a
+//!   view (BC answers Yes: corpus-pr2161:"LT PEM Part Editable Matrix"/CardNoSrcLP_View `EdLitTrue` `YY..`, corpus PR 2153); Editable() of a
 //!   field of a CardPart that shows no row through a part control whose Editable is true, where the runner's own answer is
-//!   Yes (BC answers No, also without the property: PartEditableFlips.al `CardLnkCP_Base_EmptyPart`, corpus PR 2169).
+//!   Yes (BC answers No, also without the property: corpus-pr2166:"LT PEF Part Editable Flips"/CardLnkCP_Base_EmptyPart, corpus PR 2169).
 //! - **Every other shape answers as before** (`part_field_gate_unmeasured`): a part further down a chain of parts, a host
 //!   that is no Card or Document, a part that is no ListPart or CardPart, a link other than `field(...)` entries, a literal
 //!   `Enabled = true`, a host the test did not open with its own OpenEdit or OpenView, and a state of the host that
@@ -41,7 +41,7 @@ struct Layout {
     pinned: bool,
     /// The part is linked by `field(...)` entries: it shows the rows of the host's row.
     linked: bool,
-    /// A host PartEditableFlips.al flips the state of: the pinned layout, a Document with a source table and a linked
+    /// A host corpus-pr2166:"LT PEF Part Editable Flips" flips the state of: the pinned layout, a Document with a source table and a linked
     /// ListPart, a Card with a source table and a linked CardPart, a Card or a Document without a source table with a ListPart.
     flipped: bool,
     /// A Card with a source table and a ListPart, linked or not: a host on no row is measured there.
@@ -130,8 +130,8 @@ impl Session {
         }
         if !field {
             // An action of the part: Enabled() Yes behind every part control and flip the probes measure, a group that says
-            // `Enabled = false` among them (the fifth letter of every read of PartEditableMatrix.al and
-            // PartEditableFlips.al).
+            // `Enabled = false` among them (the fifth letter of every read of corpus-pr2161:"LT PEM Part Editable Matrix" and
+            // corpus-pr2166:"LT PEF Part Editable Flips").
             assume(Assumption::PartFieldUnderPartControlProperty);
             return Ok(None);
         }
@@ -210,7 +210,7 @@ impl Session {
             let engine = self.engine();
             let own_read_only = literal_false(page_of(&engine, st).controls[read].prop("editable"));
             drop(engine);
-            // PartEditableMatrix.al `CardNoSrcLP_View` `EdLitTrue` `..N.` measures a field with its own literal
+            // corpus-pr2161:"LT PEM Part Editable Matrix"/CardNoSrcLP_View `EdLitTrue` `..N.` measures a field with its own literal
             // `Editable = false`; any other read-only field answers as before.
             if !own_read_only {
                 if self.part_read_control_read_only(st, read)? {
@@ -222,7 +222,7 @@ impl Session {
                 );
             }
         }
-        // PartEditableFlips.al `CardLnkCP_Base_EmptyPart`, `CardLnkCP_Base_HostNoRow`: every field of a CardPart that shows no
+        // corpus-pr2166:"LT PEF Part Editable Flips"/CardLnkCP_Base_EmptyPart, corpus-pr2166:"LT PEF Part Editable Flips"/CardLnkCP_Base_HostNoRow: every field of a CardPart that shows no
         // row reads Editable() No, also behind no property (corpus PR 2169). Refused where the runner's own answer is Yes.
         if editable
             && value
@@ -261,7 +261,7 @@ impl Session {
     /// Editable() (`editable`) or Enabled().
     fn part_flips(&self, st: &St, host: &St, idx: usize, editable: bool, layout: &Layout) -> Result<Vec<Flip>, Signal> {
         let asked = if editable { "editable" } else { "enabled" };
-        // The probes measure a group's literal only (PartEditableMatrix.al `GrpEdOff`, PartEditableFlips.al `GrpEdOn`).
+        // The probes measure a group's literal only (corpus-pr2161:"LT PEM Part Editable Matrix" `GrpEdOff`, corpus-pr2166:"LT PEF Part Editable Flips" `GrpEdOn`).
         let (mut group_true, mut group_false, mut group_other_false, mut group_expression) =
             (false, false, false, false);
         let engine = self.engine();
@@ -293,7 +293,7 @@ impl Session {
         Ok([
             (Flip::ModeSwitched, h.mode_switched_since_open),
             // A page's Editable takes no expression (the file header of corpus:"LT BE Part Editable Tests"); `Editable = true` is measured as no flip
-            // (PartEditableFlips.al `HostEdOn`).
+            // (corpus-pr2166:"LT PEF Part Editable Flips" `HostEdOn`).
             (
                 Flip::HostNotEditable,
                 flag_denied(&engine, object, "Editable").unwrap_or(true),
@@ -442,15 +442,15 @@ fn literal_false(p: Option<&ir::PropVal>) -> bool {
     matches!(p, Some(ir::PropVal::Lit(v)) if !is_true(v))
 }
 
-/// Whether the probes measure `flips` on `layout`. None on every layout, in either mode (PartEditableMatrix.al). On the
+/// Whether the probes measure `flips` on `layout`. None on every layout, in either mode (corpus-pr2161:"LT PEM Part Editable Matrix"). On the
 /// pinned layout opened for edit: a part control a page extension adds, a group that says the literal false for either
 /// property (`Extension_Actions`, `GrpEdOff_Action`, `GrpEnOff_Action`); a host on no row also on a Card with an
-/// unlinked ListPart whose table has rows (`Unlinked_HostOnNoRow`). On the hosts of PartEditableFlips.al
+/// unlinked ListPart whose table has rows (`Unlinked_HostOnNoRow`). On the hosts of corpus-pr2166:"LT PEF Part Editable Flips"
 /// (`Layout::flipped`): the Edit or View action alone or with one other flip, in either mode; else one or two of a page
 /// that says `Editable = false`, a group that says the literal true, a host on no row and a part on no row, opened for
 /// edit. A group that says Editable or Enabled by an expression is measured nowhere. The Edit action of a page without
-/// a source table or with `Editable = false` is no cell: BC has no such action and raises (PartEditableFlips.al,
-/// header).
+/// a source table or with `Editable = false` is no cell: BC has no such action and raises (corpus-pr2166:"LT PEF Part Editable Flips",
+/// file header).
 fn flips_measured(layout: &Layout, flips: &[Flip]) -> bool {
     use Flip::*;
     let edit = !layout.view;

@@ -1,4 +1,4 @@
-//! Host and part moves on the cells' hosts (al-runner issue 10448; probe testpage/parts/FirstStayParts.al, corpus pull
+//! Host and part moves on the cells' hosts (al-runner issue 10448; probe corpus-pr2005:"TP FSP First Stay Tests", corpus pull
 //! request 2005, merged, not pinned yet; through the assumption `host-move-unlinked-parts-keep`). Each rule serves only its
 //! cells' pages, line for line, and their rows (`first_stay_cells.rs`), on the calls and rows the cells measure:
 //! - the host's GoToKey and Filter.SetFilter on the List or Card host opened with OpenView: a part without a link keeps its

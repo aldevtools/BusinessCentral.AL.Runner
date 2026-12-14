@@ -1,10 +1,10 @@
-//! The pages, tables and stored rows of the cells of probe testpage/parts/FirstStayParts.al (corpus pull request 2005,
+//! The pages, tables and stored rows of the cells of probe corpus-pr2005:"TP FSP First Stay Tests" (corpus pull request 2005,
 //! merged, not pinned yet; al-runner issue 10448) that `host_moves_quiet_parts.rs` serves (and the First
 //! `first_last_stays.rs` serves between its moves), line for line as `pinned_body.rs` renders them (al-runner PR 10684
 //! review: a rule that checks names or a subset also runs on pages the cells do not show). The hosts are "TP FSP List Host",
-//! "TP FSP Card Host" and "TP FSP Wks Host" (FirstStayPartsPages.al:127-272, :385-439) over ALT Parent. Their parts are "TP FSP Info Part" with its one
-//! subscriber "TP FSP Info Sub", "TP FSP Linked Part" over ALT Child and "TP FSP Free Part" (:14-125, :726). The log
-//! codeunit is "TP FSP Log" (:698), and the rows are those `Seed(3)` stores (FirstStayParts.al:107). Any other page, table
+//! "TP FSP Card Host" and "TP FSP Wks Host" (corpus-pr2005:page:"TP FSP List Host", corpus-pr2005:page:"TP FSP Card Host", corpus-pr2005:page:"TP FSP Wks Host") over ALT Parent. Their parts are "TP FSP Info Part" with its one
+//! subscriber "TP FSP Info Sub", "TP FSP Linked Part" over ALT Child and "TP FSP Free Part" (corpus-pr2005:page:"TP FSP Info Part", corpus-pr2005:page:"TP FSP Linked Part", corpus-pr2005:page:"TP FSP Free Part", corpus-pr2005:"TP FSP Info Sub"). The log
+//! codeunit is "TP FSP Log" (corpus-pr2005:"TP FSP Log"), and the rows are those `Seed(3)` stores (corpus-pr2005:"TP FSP First Stay Tests"/Seed). Any other page, table
 //! or row keeps main's answer.
 //!
 //! Name slots: `«T»` the host's table, `«C»` the linked part's, `«U»` the free part's, `«I»`, `«K»` and `«F»` the part
@@ -83,7 +83,7 @@ const HOST_TRIGGERS: [&str; 2] = [
 /// The code of every page of the cells but the Info part.
 const LOG_VAR: &[&str] = &["var Log: Codeunit \"«L»\""];
 
-/// "TP FSP Info Part" (FirstStayPartsPages.al:14).
+/// "TP FSP Info Part" (corpus-pr2005:page:"TP FSP Info Part").
 const INFO_PART: [&str; 7] = [
     "PageType = CardPart",
     "Editable = false",
@@ -96,10 +96,10 @@ const INFO_PART: [&str; 7] = [
 
 const INFO_CODE: &[&str] = &["var Log: Codeunit \"«L»\"", "var InfoText: Text"];
 
-/// The body of "TP FSP Info Sub" (FirstStayPartsPages.al:726), on the Info part's OnAfterGetCurrRecordEvent.
+/// The body of "TP FSP Info Sub" (corpus-pr2005:"TP FSP Info Sub"), on the Info part's OnAfterGetCurrRecordEvent.
 const INFO_SUB: &str = "var Log: Codeunit \"«L»\"; begin Log.Add('S.Sub'); end";
 
-/// "TP FSP Linked Part" (FirstStayPartsPages.al:49).
+/// "TP FSP Linked Part" (corpus-pr2005:page:"TP FSP Linked Part").
 const LINKED_PART: [&str; 10] = [
     "PageType = ListPart",
     "SourceTable = \"«C»\"",
@@ -113,7 +113,7 @@ const LINKED_PART: [&str; 10] = [
     "trigger onaftergetcurrrecord: begin Log.Add(('L.AGCR' + Format(Rec.\"Entry No.\"))); end",
 ];
 
-/// "TP FSP Free Part" (FirstStayPartsPages.al:90).
+/// "TP FSP Free Part" (corpus-pr2005:page:"TP FSP Free Part").
 const FREE_PART: [&str; 9] = [
     "PageType = ListPart",
     "SourceTable = \"«U»\"",
@@ -126,7 +126,7 @@ const FREE_PART: [&str; 9] = [
     "trigger onaftergetcurrrecord: begin Log.Add(('U.AGCR' + Format(Rec.\"Entry No.\"))); end",
 ];
 
-/// "TP FSP Log" (FirstStayPartsPages.al:698) and the one procedure of it the pages call.
+/// "TP FSP Log" (corpus-pr2005:"TP FSP Log") and the one procedure of it the pages call.
 const LOG_CODE: &[&str] = &[
     "SingleInstance = true",
     "var Entries: Text",
@@ -154,7 +154,7 @@ const CHILD: &[&str] = &[
     "key \"Entry No.\" {Clustered=true}",
 ];
 
-/// The rows `Seed(3)` stores (FirstStayParts.al:107): parents 1 to 3, each with children 10 * parent + 1 and + 2, and the
+/// The rows `Seed(3)` stores (corpus-pr2005:"TP FSP First Stay Tests"/Seed): parents 1 to 3, each with children 10 * parent + 1 and + 2, and the
 /// free rows 1 and 2.
 const PARENTS: i32 = 3;
 const FREE_ROWS: [i32; 2] = [1, 2];

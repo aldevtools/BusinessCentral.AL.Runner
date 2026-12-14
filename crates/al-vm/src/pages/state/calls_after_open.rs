@@ -72,7 +72,7 @@ impl CallsAfterOpen {
     /// stepped up (`stepped_up` now, not at its start) is the part's Previous on the top row its window held, which steps
     /// up over the rows above (`held_above.rs` `previous_on_top_row_held`). That one answers No and is measured: Close then
     /// reads the row it stands on, as after the part's moves that land (probe PR 2146
-    /// pages/parts/PartOpenReadsTwiceShapes.al, the same on each supported major:
+    /// corpus-pr2146:"PAG OR Open Read Tests", the same on each supported major:
     /// `OpenView_ListPlus_PartPrevious21Times_ThenClose` `Lines.Previous x21` `20|10|` and its log up to day 1, `close`
     /// `R10;`; `..._PartPrevious22Times_ThenClose` `21|9|`, `close` `R9;`; and on the other cells).
     pub fn ended(&mut self, no: bool, failed: bool, stepped_up: bool) {

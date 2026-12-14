@@ -272,7 +272,7 @@ impl Session {
 
     /// The host's OnAfterGetRecord, run by a move of the test after the second read at the open, asked the part's `Update`
     /// again: the part reads the row it stands on, asks OnFindRecord(`=>`) and reads its window as after the open, before
-    /// anything else of the move (probe PR 2118 pages/parts/PartOpenReadsTwiceAfterCalls.al, the same on each supported
+    /// anything else of the move (probe PR 2118 corpus-pr2118:"PAG OC After Open Tests", the same on each supported
     /// major: `OpenEdit_HostNextTwice_ThenClose` `Next` `Yes|B|30|U(G);R30;F(=>)=Y:30;W30;` and again to C,
     /// `OpenEdit_HostFirst_ThenClose`, `OpenEdit_HostLast_ThenClose`, `OpenEdit_HostGoToRecordSameRow_ThenClose`,
     /// `OpenEdit_HostNextThenGoToRecord_ThenClose` `GoToRecord(A)` the same once; a GoToRecord to the next row reads the host
@@ -301,10 +301,10 @@ impl Session {
             // The asks of the move's own read, on the part as the cells left it: one `Update(false)`
             // (`OpenEdit_HostNextTwice_ThenClose`); one, two or three `Update(false)` or `Update(true)`, with the
             // part's rows emptied or kept and the part on its open row or moved by its Next, refill once per host read
-            // on each move the cells made (probe PR 2126 pages/parts/PartOpenReadsTwiceShapes.al
+            // on each move the cells made (probe PR 2126 corpus-pr2126:"PAG OR Open Read Tests"
             // `OpenEdit_TwoHostRows_HostNextAsksUpdateTrue`, `..AsksTwoUpdates`, `..KeepsRows` `Next`
             // `Yes|B|30|U(G);R30;F(=>)=Y:30;W30;`, `close` `R30;`; probe PR 2146
-            // pages/parts/PartOpenReadsTwiceAfterCalls.al, the same on each supported major,
+            // corpus-pr2146:"PAG OC After Open Tests", the same on each supported major,
             // `OpenEdit_<move>_Asks<asks>_ThenClose` and their `_KeepsRows` and `OpenEdit_PartNextThen<move>_` cells:
             // `OpenEdit_HostGoToRecordSecondRow_AsksThreeUpdateTrue_ThenClose` `GoToRecord(B)`
             // `Yes|B|30|U(G);R30;F(=>)=Y:30;W30;U(G);R30;F(=>)=Y:30;W30;`,

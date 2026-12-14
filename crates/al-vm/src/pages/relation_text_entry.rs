@@ -21,7 +21,7 @@
 //!   way (:606, :1196; More :662, :676, :704, :746); its exact key, no-row error, blank entry, filtered relation and captions
 //!   were main's answer already (:580, :619, :1101, :1170, :1183, :1227; More :690, :758).
 //!
-//! Corpus PR 2041 (tests/al-language/testpage/SetValueTableRelationDialogs.al, assumption
+//! Corpus PR 2041 (corpus-pr2041:"LT SVD Tests", assumption
 //! `test-page-set-value-table-relation-dialogs`, local BC 27.5, 28.5 and 29.0) measures the same entry on a Text variable of
 //! a ConfirmationDialog, StandardDialog or NavigatePage without a source table (RunModal with a handler, Page.Run with a
 //! PageHandler, OpenEdit, OpenView, and OpenNew of a ConfirmationDialog, StandardDialog or NavigatePage, which opens as OpenView
@@ -232,14 +232,14 @@ impl Session {
             );
             return Err(self.relation_entry_error(st, idx, msg)?);
         }
-        // A blank entry is taken and OnValidate runs (TextVar_Blank :1070), as on main. A text of spaces only, into a Text
+        // A blank entry is taken and OnValidate runs (corpus-pr1646:"LT TSV SetValue Tests"/TextVar_Blank), as on main. A text of spaces only, into a Text
         // variable of a page that is no request page, is no blank entry but one that finds no row: the does-not-exist error
         // with Code='' (dialogs probe, _Spaces and _Project2 Blank, SpaceOne).
         let spaces = blank && text_variable && !request && !typed.is_empty();
         if blank && !spaces {
             return Ok(());
         }
-        // A text longer than the variable gives the control's length error (Edges :570), as on main. On a dialog page the
+        // A text longer than the variable gives the control's length error (corpus-pr1668:"LT TSG SetValue Tests"/TextVar_LongerThanKey), as on main. On a dialog page the
         // dialogs probe measures it on the bare relation only (_ShortVar TypedLonger).
         if !fits(typed, control_length) {
             if self.dialog_page(st) {
@@ -305,7 +305,7 @@ impl Session {
             "the TableRelation completion of a TestPage entry",
         )?;
         let first = if padded {
-            // A text with a leading or trailing space completes nothing (Edges :682, :693); beside an exact key (inside the
+            // A text with a leading or trailing space completes nothing (corpus-pr1668:"LT TSG SetValue Tests"/TextVar_LeadingSpace, corpus-pr1668:"LT TSG SetValue Tests"/TextVar_TrailingSpace); beside an exact key (inside the
             // filter) it takes the stored key when the trimmed text is that key in upper case (dialogs probe, _Project2
             // PadLead, _PaddedShapes, _IntKeyPadded, _CaptionMLPadded); with no such key it fails with the does-not-exist
             // error of the trimmed text, measured on the bare relation (_Project2, _IntKeyPadded, _CaptionMLPadded) and, for
@@ -332,7 +332,7 @@ impl Session {
             // The first key in key order inside the filter that starts with the text, case ignored, gives its stored key
             // (:408, :457, :958, :971, :1010, :1248, :1269; More :377, :422, :504, :547, :628, :785; Edges :439), also
             // beside an exact key outside the filter (More :797, Edges :629) and as the exact key inside it beside a longer
-            // one outside (Edges :617). A lower-case exact key inside a filter gives the stored key too (dialogs probe), not
+            // one outside (corpus-pr1668:"LT TSG SetValue Tests"/Filtered_ExactInsideLongerOutside). A lower-case exact key inside a filter gives the stored key too (dialogs probe), not
             // measured on a request page.
             Some(found) => {
                 if filter.is_some() && typed != upper && found == upper {
@@ -346,7 +346,7 @@ impl Session {
                 if self.dialog_page(st) && !empty && typed != found && held == found {
                     return outside();
                 }
-                // A key longer than the control: the length error (Edges :641), measured on a Code variable and, on the
+                // A key longer than the control: the length error (corpus-pr1668:"LT TSG SetValue Tests"/ShortVar_CompletedLonger), measured on a Code variable and, on the
                 // bare relation of a Text variable that is no request page's, empty or holding a value (_ShortVar KeyLonger,
                 // _HeldMore2 ShortKeyLonger: the control keeps its value).
                 if !fits(&found, control_length) {
@@ -428,8 +428,8 @@ impl Session {
     /// captions its names, and the bare table with one `where(Field = const(x))` on a stored Boolean or Text field outside
     /// the key, `x` a plain value. The table is one of the workspace whose primary key is one Code field stored as text, with
     /// no CaptionML on the table or that field; for a Code variable, and for a Text variable of a Card or dialog page, the bare
-    /// table may store that key as an Integer (Edges :439; dialogs probe _IntegerKey), and for a Text variable the table or its
-    /// key field may declare a CaptionML (Edges :417; dialogs probe _CaptionML, _KeyCaptionML).
+    /// table may store that key as an Integer (corpus-pr1668:"LT TSG SetValue Tests"/SqlDataType_Cells; dialogs probe _IntegerKey), and for a Text variable the table or its
+    /// key field may declare a CaptionML (corpus-pr1668:"LT TSG SetValue Tests"/CaptionML_LowerCaseAndNoRow; dialogs probe _CaptionML, _KeyCaptionML).
     fn measured_relation(&self, text: &str, text_variable: bool, request: bool) -> Result<Option<Related>, Signal> {
         let head = before_where(text);
         let Some((table_name, field_name)) = simple_relation(head) else {
@@ -447,8 +447,8 @@ impl Session {
             Some([k]) if matches!(table.fields[*k].ty, RtType::Code(_)) => *k,
             _ => return Ok(None),
         };
-        // A key stored as an Integer is measured on a Code variable (Edges :439) and on a Text variable of a Card or dialog page
-        // (dialogs probe), CaptionML on a Text variable (Edges :417).
+        // A key stored as an Integer is measured on a Code variable (corpus-pr1668:"LT TSG SetValue Tests"/SqlDataType_Cells) and on a Text variable of a Card or dialog page
+        // (dialogs probe), CaptionML on a Text variable (corpus-pr1668:"LT TSG SetValue Tests"/CaptionML_LowerCaseAndNoRow).
         let storage = match table.fields[key].code_storage {
             CodeStorage::Text => true,
             CodeStorage::Integer => !text_variable || !request,
