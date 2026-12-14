@@ -111,7 +111,10 @@ pub(super) fn cell(filter: Filter, sources: &[Src], values: &[Value]) -> Option<
     let corpus_1985 = Assumption::SetRangeGuidTextSetFilter;
     match (filter, sources.len(), values.len()) {
         (Filter::Pct1 | Filter::NotEqual, 1, 1) => Some((single(slot(0)?)?, corpus_1985)),
-        (Filter::NotAnd, 2, 2) => Some((and_pair(slot(0)?, slot(1)?, values)?, Assumption::SetFilterGuidNotAndTexts)),
+        (Filter::NotAnd, 2, 2) => Some((
+            and_pair(slot(0)?, slot(1)?, values)?,
+            Assumption::SetFilterGuidNotAndTexts,
+        )),
         (Filter::Or, 2, 2) => {
             let outcome = pair(slot(0)?, slot(1)?)?;
             // Every pair cell that filters holds two different Guids (the null Guid, then another).
@@ -199,7 +202,10 @@ fn pair(a: (Kind, Class), b: (Kind, Class)) -> Option<Outcome> {
 /// call (lowering names no id for them: main's result).
 fn and_pair(a: (Kind, Class), b: (Kind, Class), values: &[Value]) -> Option<Outcome> {
     use Kind::*;
-    let sources = matches!((a.0, b.0), (Txt, Txt) | (Code, Code) | (Lit, Lit) | (Lit, Txt) | (Txt, Lit));
+    let sources = matches!(
+        (a.0, b.0),
+        (Txt, Txt) | (Code, Code) | (Lit, Lit) | (Lit, Txt) | (Txt, Lit)
+    );
     let code = a.0 == Code;
     // A is in lower case without braces (`LN`) for a Text or a literal, in upper case (`NB`) for a Code variable
     // (the `Null`, `Xy` and `SameTwice` cells). The null Guid has no letter: `NB`.
@@ -207,12 +213,16 @@ fn and_pair(a: (Kind, Class), b: (Kind, Class), values: &[Value]) -> Option<Outc
     let (Some(ga), Some(gb)) = (guid_of(&values[0]), guid_of(&values[1])) else {
         // A text that is no Guid: `XY` beside A (XyFirst, XySecond).
         return match (a.1, b.1) {
-            (Class::Xy, Class::Guid(s)) | (Class::Guid(s), Class::Xy) if sources && s == a_text => Some(Outcome::InvalidGuid),
+            (Class::Xy, Class::Guid(s)) | (Class::Guid(s), Class::Xy) if sources && s == a_text => {
+                Some(Outcome::InvalidGuid)
+            }
             _ => None,
         };
     };
     let null = [0u8; 16];
-    let (Class::Guid(sa), Class::Guid(sb)) = (a.1, b.1) else { return None };
+    let (Class::Guid(sa), Class::Guid(sb)) = (a.1, b.1) else {
+        return None;
+    };
     let guids = match (ga == gb, ga == null || gb == null) {
         // BracesUpper, NoBracesUpper, NoBracesLower: A and B in one spelling.
         (false, false) => sa == sb && [PLAIN, NB, LN].contains(&sa) && !(code && sa == LN),
