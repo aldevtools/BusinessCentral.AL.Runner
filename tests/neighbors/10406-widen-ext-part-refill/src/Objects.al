@@ -449,6 +449,19 @@ pageextension 51505 "NBX Part Reads" extends "NBX Part"
                     Stored.Id := 7;
                     Stored.Validate("Day Ref", 999);
                 end;
+            28:
+                Stored.Get(-7);
+            29:
+                begin
+                    Stored.Init();
+                    Stored.Find('=');
+                end;
+            30:
+                begin
+                    Stored.Init();
+                    Stored.Id := 7;
+                    Stored.Find('=');
+                end;
         end;
         Log.Add('XR');
     end;

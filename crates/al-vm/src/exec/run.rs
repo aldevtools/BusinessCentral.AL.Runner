@@ -1428,16 +1428,20 @@ impl Session {
         Ok(())
     }
 
-    /// `Op::Builtin`: runs the builtin on its short or full path, then lets the profiler book a pending tick to it.
+    /// `Op::Builtin`: runs the builtin on its short or full path, notes it on an error it raised (`AlError::note_raised_by`),
+    /// then lets the profiler book a pending tick to it.
     #[inline(always)]
     fn op_builtin(&mut self, site: &BuiltinSite, f: &mut Frame, nl: u16) -> Result<Value, Signal> {
-        let v = match (site.plain, site.native, site.stream_local) {
+        let mut v = match (site.plain, site.native, site.stream_local) {
             (true, Some(native), _) => self.run_plain_builtin(site, native, f, nl),
             (_, Some(native), Some(i)) if holds_stream(&f.locals[i as usize]) => {
                 self.run_stream_builtin(site, native, i as usize, f, nl)
             }
             _ => self.run_builtin(site, f, nl),
         };
+        if let Err(Signal::Error(e)) = &mut v {
+            e.note_raised_by(site.id);
+        }
         if let Some(g) = site.single_write {
             self.single_written(&f.instance, g as usize);
         }

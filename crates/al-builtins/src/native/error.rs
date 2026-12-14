@@ -37,6 +37,30 @@ pub struct AlError {
     /// line ([`AlError::push_frame`]). AL code cannot read it; tools get each frame's file, line and column from it
     /// (issue 9985).
     pub frames: ErrorFrames,
+    /// The builtin call that raised the error itself ([`AlError::note_raised_by`]). AL code cannot read it; al-vm
+    /// `pages/part_refill_from_host.rs` `measured_error` serves an error at a refilled part's close read only from a call the
+    /// cells measure.
+    pub raised_by: RaisedBy,
+}
+
+/// The builtin call that raised an error ([`AlError::raised_by`]): `None` while no builtin returned it, and for an error AL
+/// code raised other than by a builtin call (it left a routine before a builtin returned it). Like [`ErrorFrames`] it takes no
+/// part in the error's equality.
+#[derive(Clone, Copy, Default)]
+pub struct RaisedBy(pub Option<crate::builtin_id::BuiltinId>);
+
+impl PartialEq for RaisedBy {
+    fn eq(&self, _: &RaisedBy) -> bool {
+        true
+    }
+}
+
+impl Eq for RaisedBy {}
+
+impl std::fmt::Debug for RaisedBy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "RaisedBy({:?})", self.0.map(|id| id.name()))
+    }
 }
 
 /// The frames of an error ([`AlError::frames`]), innermost first: boxed, and nothing until the first frame, so an error
@@ -83,6 +107,16 @@ impl AlError {
     /// Adds the next frame, outward, of the error's call stack.
     pub fn push_frame(&mut self, frame: ErrorFrame) {
         self.frames.0.get_or_insert_with(Default::default).push(frame);
+    }
+
+    /// Notes `id` as the call that raised the error, as builtin call `id` returns it (al-vm `exec/run.rs` `op_builtin`): only
+    /// the first builtin, and only while the error has no frame, so a builtin that ran AL code (a trigger, a codeunit) keeps
+    /// the call inside it that raised the error, and an error AL code raised otherwise keeps `None`.
+    #[cold]
+    pub fn note_raised_by(&mut self, id: crate::builtin_id::BuiltinId) {
+        if self.raised_by.0.is_none() && self.frames().is_empty() {
+            self.raised_by = RaisedBy(Some(id));
+        }
     }
 
     /// Marks the assumptions of `read_hits`: every reader of the last error (`GetLastErrorText`, `GetLastErrorCode`,

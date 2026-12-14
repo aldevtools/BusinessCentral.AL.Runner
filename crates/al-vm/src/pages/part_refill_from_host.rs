@@ -58,6 +58,7 @@
 use super::pinned_shape::TestCall;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::builtin_id::BuiltinId;
 use al_builtins::page_op::PageMethod;
 
 const ENTRY: Assumption = Assumption::PartRefillFromHostVariable;
@@ -100,9 +101,9 @@ pub struct AsksInHostCall {
     others: u8,
 }
 
-/// Whether an AL error of code `code` that the part's triggers raised at `at` is served as the cells measure it
-/// (`error_out_of_reads`). What decides BC's answer is where the read is, and at the refill also the code; which call raised
-/// the error, and in which trigger, does not.
+/// Whether an AL error `e` that the part's triggers raised at `at` is served as the cells measure it (`error_out_of_reads`):
+/// its code and the builtin call that raised it (`AlError::raised_by`) are a pair the cells raise there. In which trigger of
+/// the part, and how deep in the code it calls, does not decide BC's answer.
 ///
 /// - At the refill and at the host's Next: `Error` (`Dialog`), a `TestField` and a `FieldError` (`NCLCSRTS:TableErrorStr`)
 ///   close the host alike at every read position and in every trigger of the part (probe PR 2155
@@ -117,24 +118,66 @@ pub struct AsksInHostCall {
 ///   and own error (2155 and 2185 `..._{Error,TestField,FieldError,FailedGet}Once_AtClose_*`; 2185
 ///   `..._Failed{FindFirst,Relation}Once_AtClose_By{OK,Cancel,Close,Return}` and the round-6 `..._Failed{FindFirst,Relation}
 ///   Once_AtClose_*`), and each gives the same answer from the extension's trigger and the part's own OnAfterGetRecord
-///   (2185 `..._{TestField,FieldError,FailedGet,Error}AtPartRead_AtClose_*`). Each source measured gives its code's answer:
+///   (2185 `..._{TestField,FieldError,FailedGet,Error}AtPartRead_AtClose_*`). Each call measured gives its code's answer:
 ///   `DB:RecordNotFound` from `Get`, `Modify`, `Delete`, `Rename`, `GetBySystemId`, `ChangeCompany`, `Database.CopyCompany`,
-///   `IsolatedStorage.Delete`, `IsolatedStorage.Get`, a relation to the Field table and one whose where() names the whole key;
-///   `DB:NothingInsideFilter` from `FindFirst`, `FindLast`, `FindSet`, `Find('-')` and `Find('+')`; `DB:PrimRecordNotFound`
-///   from a plain relation (2155 `..._Failed*Once_AtClose_*`; 2185 `..._FailedIsolatedStorageGetOnce_AtClose_*`,
-///   `..._Failed*Once_AtClose_ByCancel`, `..._Failed{FindLast,FindSet,FindMinus,FindPlus}Once_AtClose_*`). Another call that
-///   raises one of these codes is a chain of measured steps: its own error is pinned where the call is
-///   (`records/op_inner.rs`, `relations.rs` `relation_error_code`), and the close read takes the error by its code. A code no
-///   cell shows refuses. A `Find('=')` that misses in page code refuses before it (`records/op_inner.rs`).
-fn measured_error(code: &str, at: ReadsAt) -> bool {
-    match code {
-        "Dialog" | "TestField" | "NCLCSRTS:TableErrorStr" => true,
-        "DB:RecordNotFound" | "DB:NothingInsideFilter" | "DB:PrimRecordNotFound" => {
-            matches!(at, ReadsAt::CloseRead | ReadsAt::AfterHandlerError)
-        }
-        _ => false,
-    }
+///   `IsolatedStorage.Delete`, `IsolatedStorage.Get`, and the `Validate` of a relation to the Field table and of one whose
+///   where() names the whole key; `DB:NothingInsideFilter` from `FindFirst`, `FindLast`, `FindSet`, `Find('-')` and
+///   `Find('+')`; `DB:PrimRecordNotFound` from the `Validate` of a plain relation (2155 `..._Failed*Once_AtClose_*`; 2185
+///   `..._FailedIsolatedStorageGetOnce_AtClose_*`, `..._Failed*Once_AtClose_ByCancel`,
+///   `..._Failed{FindLast,FindSet,FindMinus,FindPlus}Once_AtClose_*`).
+///
+/// Any other pair refuses, also a measured code from a call no cell raises it from (review round 9 of al-runner PR 10521): a
+/// `Find('=')` of a blank key on an empty table (`DB:RecordNotFound` from `Find`), a `RecordRef` find, the `Validate` of a
+/// relation to a field outside the key (`DB:NothingInsideFilter`), an error AL code raised other than by a builtin call.
+fn measured_error(e: &al_builtins::native::AlError, at: ReadsAt) -> bool {
+    let Some(call) = e.raised_by.0 else {
+        return false;
+    };
+    let close = matches!(at, ReadsAt::CloseRead | ReadsAt::AfterHandlerError);
+    MEASURED_ERRORS
+        .iter()
+        .any(|&(code, calls, at_refill)| e.code == code && (close || at_refill) && calls.contains(&call))
 }
+
+/// The pairs `measured_error` serves: a code, the builtin calls the cells raise it from, and whether it is served at the refill
+/// and the host's Next too (else at the close reads only).
+const MEASURED_ERRORS: &[(&str, &[BuiltinId], bool)] = &[
+    ("Dialog", &[BuiltinId::must("Dialog.Error#2")], true),
+    ("TestField", &[BuiltinId::must("Record.TestField#1")], true),
+    (
+        "NCLCSRTS:TableErrorStr",
+        &[BuiltinId::must("Record.FieldErrorComputed#1")],
+        true,
+    ),
+    (
+        "DB:RecordNotFound",
+        &[
+            BuiltinId::must("Record.Get#1"),
+            BuiltinId::must("Record.Modify#1"),
+            BuiltinId::must("Record.Delete#1"),
+            BuiltinId::must("Record.Rename#1"),
+            BuiltinId::must("Record.GetBySystemId#1"),
+            BuiltinId::must("Record.ChangeCompany#1"),
+            BuiltinId::must("Record.Validate#1"),
+            BuiltinId::must("Database.CopyCompany#1"),
+            BuiltinId::must("IsolatedStorage.Delete#1"),
+            BuiltinId::must("IsolatedStorage.Get#4"),
+        ],
+        false,
+    ),
+    (
+        "DB:NothingInsideFilter",
+        &[
+            BuiltinId::must("Record.FindFirst#1"),
+            BuiltinId::must("Record.FindLast#1"),
+            BuiltinId::must("Record.FindSet#1"),
+            // `Find('-')` and `Find('+')`: a `Find` raises this code for no other search (`records/op_inner.rs`).
+            BuiltinId::must("Record.Find#1"),
+        ],
+        false,
+    ),
+    ("DB:PrimRecordNotFound", &[BuiltinId::must("Record.Validate#1")], false),
+];
 
 /// Where a part with an extension's OnAfterGetRecord reads again (`extension_reads_watched`).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -726,7 +769,7 @@ impl Session {
         let did = match (r, unmeasured) {
             (r @ Err(Signal::Unsupported(_)), _) => return r,
             (_, Some(call)) => format!("made {call}"),
-            (Err(Signal::Error(e)), None) if measured_error(&e.code, at) => {
+            (Err(Signal::Error(e)), None) if measured_error(&e, at) => {
                 return self.error_out_of_reads(part, at, e);
             }
             (Err(Signal::Error(_)), None) => "raised an error".to_string(),

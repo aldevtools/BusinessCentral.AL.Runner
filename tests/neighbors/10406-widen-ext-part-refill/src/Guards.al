@@ -1305,9 +1305,10 @@ codeunit 51551 "NBX Effects"
         EffectAtCloseBy('Cancel', 21);
     end;
 
-    // Self-review of review round 8: calls no cell runs that raise a measured code, each its own pinned step (a chain of measured
-    // steps, CLAUDE.md rule 3): a RecordRef's FindFirst (corpus:"LT Y81 Empty Set Finds"/Y81_RecRef_FilteredOut_Unused) and a
-    // relation to a non-key field (DB:NothingInsideFilter, corpus:"LT Relation Where Multi"/RelationToNonKeyField_Validate).
+    // Review round 9: at the close read a measured code is served only from a call the cells raise it from. A failed Get is one
+    // (the control). A RecordRef's FindFirst, a relation to a non-key field (DB:NothingInsideFilter from Validate) and a Find('=')
+    // of the blank key on the empty stored table (DB:RecordNotFound from Find) are not: they refuse. A Find('=') of a key value
+    // other than the default refuses in page code before it raises (records/op_inner.rs).
     [Test]
     procedure ExtFailedRecRefFindFirst_AtClose()
     begin
@@ -1318,6 +1319,33 @@ codeunit 51551 "NBX Effects"
     procedure ExtFailedNonKeyRelation_AtClose()
     begin
         EffectAtClose(27);
+    end;
+
+    [Test]
+    procedure ExtFailedGet_AtClose()
+    begin
+        EffectAtClose(28);
+    end;
+
+    [Test]
+    procedure ExtFindEqualsBlankKey_AtClose()
+    begin
+        EmptyStored();
+        EffectAtClose(29);
+    end;
+
+    [Test]
+    procedure ExtFindEqualsKeySet_AtClose()
+    begin
+        EmptyStored();
+        EffectAtClose(30);
+    end;
+
+    local procedure EmptyStored()
+    var
+        Stored: Record "NBX Stored";
+    begin
+        Stored.DeleteAll();
     end;
 
     [Test]
