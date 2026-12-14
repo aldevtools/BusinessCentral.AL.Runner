@@ -539,6 +539,7 @@ impl Session {
         // A Cancel after C2 was modified before the GoToKey is measured on the plain cells (`Cell::cancel_after_modified_c2_measured`).
         let c2_modified = served.is_some_and(|(c, mode)| c.cancel_after_modified_c2_measured(mode))
             && st.borrow().relation_changed_at_goto
+            && st.borrow().relation_hits.len() == 1
             && self.relation_only_second_row_modified(st)?;
         let refused_change = served.is_some_and(|(c, mode)| c.refuses_changed_table(mode)) && !c2_modified;
         let measured_change = match served {

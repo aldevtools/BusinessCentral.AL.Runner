@@ -544,6 +544,7 @@ impl Session {
         // A new line is not a row `start_draft` started: no typed key is told from it (`PageState::draft_start`).
         st.borrow_mut().draft_start = None;
         st.borrow_mut().draft_from_open = false;
+        st.borrow_mut().draft_from_new = false;
         st.borrow_mut().blank_after_empty_last = false;
         let rec = self.page_rec(st);
         let table = rec.borrow().table as usize;
@@ -556,6 +557,7 @@ impl Session {
             s.split_burned = false;
             s.cursor = Cursor::NewLine;
             s.begin_draft();
+            s.new_line_entry = NewLineEntry::Moved;
             s.typed_before_key = false;
         }
         self.failed_step_arrives_on_new_line(st)?;

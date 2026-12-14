@@ -419,7 +419,7 @@ pub(super) fn mode_of(
     goto: Option<usize>,
     plain: bool,
     many: bool,
-    twice_same: bool,
+    hits: &[usize],
 ) -> Option<Modes> {
     use PageMethod::{Cancel, Close, GoToKey, Invoke, OK as Ok};
     use TestCall::{Other, Page, Read};
@@ -432,11 +432,16 @@ pub(super) fn mode_of(
                 _ => break,
             }
         }
-        if gotos > 1 && !many {
+        // The cells measured one GoToKey (every plain cell), and two (`Cell::repeats_goto`): any pair of hits or misses ended with
+        // a return or OK; two calls that both hit one row also with Close(), Cancel, an error or a veto, and with a read. Every
+        // other sequence of two, and every count above two, is no cell.
+        let same_row = !hits.is_empty() && hits.len() == gotos && hits.windows(2).all(|w| w[0] == w[1]);
+        let closing = matches!(rest, [Page(Close)] | [Page(Cancel), Other(Invoke)]);
+        if gotos > 2 || (gotos == 2 && (!many || ((closing || read) && !same_row))) {
             return None;
         }
         // Two calls to one row, no read, ended with a return: its own mode (an error or a veto is measured there).
-        if gotos == 2 && twice_same && many && !read {
+        if gotos == 2 && same_row && !read {
             if let ([] | [Page(Ok)] | [Page(Cancel)], Some(i @ 0..=1)) = (rest, goto) {
                 return Some(if i == 0 { TW0 } else { TW1 });
             }
@@ -566,19 +571,19 @@ mod tests {
     fn an_action_without_invoke_is_a_return() {
         use PageMethod::{Cancel, Close, GoToKey, Invoke, OK as Ok};
         use TestCall::Read;
-        assert_eq!(mode_of(&[Page(Ok)], None, false, false, false), Some(R));
-        assert_eq!(mode_of(&[Page(Cancel)], None, false, false, false), Some(R));
-        assert_eq!(mode_of(&[Page(Ok), Other(Invoke)], None, false, false, false), Some(OK));
+        assert_eq!(mode_of(&[Page(Ok)], None, false, false, &[]), Some(R));
+        assert_eq!(mode_of(&[Page(Cancel)], None, false, false, &[]), Some(R));
+        assert_eq!(mode_of(&[Page(Ok), Other(Invoke)], None, false, false, &[]), Some(OK));
         assert_eq!(
-            mode_of(&[Page(Cancel), Other(Invoke)], None, false, false, false),
+            mode_of(&[Page(Cancel), Other(Invoke)], None, false, false, &[]),
             Some(CANCEL)
         );
         assert_eq!(
-            mode_of(&[Page(GoToKey), Page(Ok)], Some(1), false, false, false),
+            mode_of(&[Page(GoToKey), Page(Ok)], Some(1), false, false, &[]),
             Some(GR1)
         );
         assert_eq!(
-            mode_of(&[Page(GoToKey), Page(Ok), Other(Invoke)], Some(1), false, false, false),
+            mode_of(&[Page(GoToKey), Page(Ok), Other(Invoke)], Some(1), false, false, &[]),
             Some(GO1)
         );
         assert_eq!(
@@ -592,30 +597,37 @@ mod tests {
             Some(GX1)
         );
         // A GoToKey to a missing key is its own mode, and nothing may follow it.
-        assert_eq!(mode_of(&[Page(GoToKey)], None, false, false, false), Some(MISS));
+        assert_eq!(mode_of(&[Page(GoToKey)], None, false, false, &[]), Some(MISS));
         // On the plain page reads and one GoToKey are part of the measured sequence; a second GoToKey only where the cell says so.
         let read = [Page(GoToKey), Read, Page(Ok), Other(Invoke)];
-        assert_eq!(mode_of(&read, Some(1), true, false, false), Some(GO1));
-        assert_eq!(mode_of(&read, Some(1), false, false, false), None);
-        assert_eq!(mode_of(&read, Some(0), true, false, false), Some(GO0));
+        assert_eq!(mode_of(&read, Some(1), true, false, &[]), Some(GO1));
+        assert_eq!(mode_of(&read, Some(1), false, false, &[]), None);
+        assert_eq!(mode_of(&read, Some(0), true, false, &[]), Some(GO0));
         assert_eq!(
-            mode_of(&[Read, Page(Ok), Other(Invoke)], None, true, false, false),
+            mode_of(&[Read, Page(Ok), Other(Invoke)], None, true, false, &[]),
             Some(OK)
         );
         assert_eq!(
-            mode_of(&[Page(GoToKey), Read, Page(Close)], Some(1), true, false, false),
+            mode_of(&[Page(GoToKey), Read, Page(Close)], Some(1), true, false, &[]),
             Some(GC1)
         );
         let again = [Page(GoToKey), Read, Page(GoToKey)];
-        assert_eq!(mode_of(&again, Some(1), true, true, false), Some(GR1));
-        assert_eq!(mode_of(&again, Some(1), true, false, false), None);
+        assert_eq!(mode_of(&again, Some(1), true, true, &[]), Some(GR1));
+        assert_eq!(mode_of(&again, Some(1), true, false, &[]), None);
         // A missing key leaves the page where it was: only a return or OK is measured after it.
         let miss = [Page(GoToKey)];
         let twice = [Page(GoToKey), Page(GoToKey)];
-        assert_eq!(mode_of(&twice, Some(1), true, true, true), Some(TW1));
-        assert_eq!(mode_of(&twice, Some(1), true, true, false), Some(GR1));
-        assert_eq!(mode_of(&miss, None, true, true, false), Some(R));
-        assert_eq!(mode_of(&miss, None, true, false, false), None);
-        assert_eq!(mode_of(&[Page(GoToKey), Page(Close)], None, true, true, false), None);
+        assert_eq!(mode_of(&twice, Some(1), true, true, &[1, 1]), Some(TW1));
+        assert_eq!(mode_of(&twice, Some(1), true, true, &[0, 1]), Some(GR1));
+        // Different rows, or a miss after a hit, then Close() or Cancel, and three calls, are no cell.
+        let close = [Page(GoToKey), Page(GoToKey), Page(Close)];
+        assert_eq!(mode_of(&close, Some(1), true, true, &[1, 1]), Some(GC1));
+        assert_eq!(mode_of(&close, Some(1), true, true, &[0, 1]), None);
+        assert_eq!(mode_of(&close, Some(1), true, true, &[1]), None);
+        let three = [Page(GoToKey), Page(GoToKey), Page(GoToKey)];
+        assert_eq!(mode_of(&three, Some(1), true, true, &[1, 1, 1]), None);
+        assert_eq!(mode_of(&miss, None, true, true, &[]), Some(R));
+        assert_eq!(mode_of(&miss, None, true, false, &[]), None);
+        assert_eq!(mode_of(&[Page(GoToKey), Page(Close)], None, true, true, &[]), None);
     }
 }
