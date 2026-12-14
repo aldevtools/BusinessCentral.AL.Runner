@@ -4,8 +4,9 @@
 //! `Visible = Rec."Exit" > 0` reads Yes after `OpenEdit` and `GoToRecord` of a row whose `Exit` is 1
 //! (corpus:"PGC Keyword Member Tests"/KeywordMemberExpressions_TestPage_ReadsVisibleStatesOfQuotedKeywordMembers,
 //! KeywordMemberExpressions.al:139-142, also `Rec.Opt = Rec.Opt::"Do"`; the file header :8-9 gives the false row No).
-//! Main froze the state at open, before any row, and read No. BC 27 and 28 were not measured on a CardPart (their Card
-//! shape raises, :11-13): they keep the frozen state (gate `ProbedValuesDifferFrom29`). Entry point: `cue_part_field_visible`
+//! Main froze the state at open, before any row, and read No. BC 27 and 28 keep main's open-time value (gate
+//! `ProbedValuesDifferFrom29`); that value is not BC's: a probe measured the per-row value there too (runner issue 10839
+//! tracks serving it). Entry point: `cue_part_field_visible`
 //! (by `control_visible`).
 
 use super::*;
