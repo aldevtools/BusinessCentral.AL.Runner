@@ -348,9 +348,9 @@ impl Session {
     }
 
     /// Only Close, OK and Cancel are pinned on a request page after New() (`request_new_blank_row`), and only Close and a part's
-    /// Visible() and Editable() after a swallowed insert of a new host (`refuse_after_swallowed_part_insert`).
+    /// Visible() and Editable() after a swallowed insert of a new host (`refuse_after_part_insert`).
     fn refuse_after_request_new(&self, st: &St, name: PageMethod) -> Result<PageMethod, Signal> {
-        self.refuse_after_swallowed_part_insert(st, Some(name))?;
+        self.refuse_after_part_insert(st, Some(name), false)?;
         if st.borrow().request_new_blank && !matches!(name, PageMethod::Close | PageMethod::OK | PageMethod::Cancel) {
             return unsupported(format!(
                 "TestPage.{name} on a request page after New() (only Close, OK and Cancel are pinned)"
@@ -955,11 +955,7 @@ impl Session {
                         // corpus:"PW Page Editable Probe"/ViewPage_EditableTrueBeforeRunModal, corpus:"PW Page Editable Probe"/EditablePage_CurrPageEditableInTriggers: a page with `Editable = false`
                         // reads No before it runs).
                         None => {
-                            let engine = self.engine();
-                            let object = st.borrow().object as usize;
-                            let own = !engine.program.objects[object].properties.iter().any(|(k, v)| {
-                                k.eq_ignore_ascii_case("Editable") && v.trim().eq_ignore_ascii_case("false")
-                            });
+                            let own = !self.says_editable_false(st);
                             Ok(Value::Boolean(st.borrow().editable_preset.unwrap_or(own)))
                         }
                     };
@@ -982,8 +978,12 @@ impl Session {
                                 }
                                 s.editable_off = true;
                             }
-                        } else if st.borrow().running_action.is_some() {
-                            st.borrow_mut().editable_set_later = Some(on);
+                        } else {
+                            let mut s = st.borrow_mut();
+                            s.editable_set_after_open = true;
+                            if s.running_action.is_some() {
+                                s.editable_set_later = Some(on);
+                            }
                         }
                         Ok(Value::Null)
                     }
