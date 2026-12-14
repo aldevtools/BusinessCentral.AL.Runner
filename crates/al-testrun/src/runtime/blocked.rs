@@ -138,7 +138,7 @@ pub(crate) fn tables_touched(lowered: &Lowered, object: usize, routine: usize) -
 /// [`tables_touched`] without the records declared temporary: a record declared temporary reads only its own rows, and its
 /// Insert and Modify leave the stored table as it was (corpus:"LT QD Stored To Temp Param"/StoredRecord_ToTemporaryParameter). A record
 /// variable not declared temporary counts, also when it is handed a temporary record. For install code that did not run to
-/// its end (`install::touched`).
+/// its end (`install::written_over`).
 pub(crate) fn tables_touched_not_temporary(lowered: &Lowered, object: usize, routine: usize) -> BTreeSet<u32> {
     record_tables_reached(lowered, object, routine, false)
 }
@@ -167,6 +167,24 @@ fn record_tables_reached(lowered: &Lowered, object: usize, routine: usize, tempo
         lowered.calls_into(o, r, &mut stack);
     }
     out
+}
+
+/// Whether a routine that anything in `roots` calls (`Lowered::calls_into`, the roots included) does something whose
+/// write target its static reach does not name (`written::ReachIndex::writes_unresolved`): then it may write any table.
+pub(crate) fn writes_unresolved_in(engine: &Engine, lowered: &Lowered, roots: &[(usize, usize)]) -> bool {
+    let index = engine.derived(|| super::written::ReachIndex::new(&engine.events, lowered));
+    let mut seen = BTreeSet::new();
+    let mut stack = roots.to_vec();
+    while let Some((o, r)) = stack.pop() {
+        if !seen.insert((o, r)) {
+            continue;
+        }
+        if index.writes_unresolved(&engine.events, lowered, o, r) {
+            return true;
+        }
+        lowered.calls_into(o, r, &mut stack);
+    }
+    false
 }
 
 /// Subscriber routines (object, routine) that `routine` of `object` can set off
