@@ -43,11 +43,39 @@ pub struct AlError {
     pub raised_by: RaisedBy,
 }
 
-/// The builtin call that raised an error ([`AlError::raised_by`]): `None` while no builtin returned it, and for an error AL
-/// code raised other than by a builtin call (it left a routine before a builtin returned it). Like [`ErrorFrames`] it takes no
-/// part in the error's equality.
+/// Where an error was raised ([`AlError::raised_by`]), each part noted by the innermost call while the error has no frame:
+/// `call` and `record` stay `None` for an error AL code raised other than by a builtin call (it left a routine first). Like
+/// [`ErrorFrames`] it takes no part in the error's equality.
 #[derive(Clone, Copy, Default)]
-pub struct RaisedBy(pub Option<crate::builtin_id::BuiltinId>);
+pub struct RaisedBy {
+    /// The builtin call that raised it (al-vm `exec/run.rs` `op_builtin`).
+    pub call: Option<crate::builtin_id::BuiltinId>,
+    /// The record the raising record method ran on (al-vm `records.rs` `record_op`).
+    pub record: Option<RaisedOnRecord>,
+    /// The shape of the TableRelation whose check raised it (al-vm `relations.rs`).
+    pub relation: Option<RelationShape>,
+}
+
+/// The state of the record a record method that raised an error ran on ([`RaisedBy::record`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RaisedOnRecord {
+    pub temporary: bool,
+    /// Moved to another company by `ChangeCompany`.
+    pub other_company: bool,
+}
+
+/// The shape of a TableRelation whose check raised an error ([`RaisedBy::relation`]); every relation is one arm without a
+/// condition unless `Other`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RelationShape {
+    /// No where(): the related field is the related table's one-field primary key.
+    ToOneFieldKey,
+    /// To the Field table, with one const() where().
+    ToFieldTableByOneConst,
+    /// One const() where() on the related table's one-field primary key, the related field outside the key.
+    ByOneConstOnOneFieldKey,
+    Other,
+}
 
 impl PartialEq for RaisedBy {
     fn eq(&self, _: &RaisedBy) -> bool {
@@ -59,7 +87,12 @@ impl Eq for RaisedBy {}
 
 impl std::fmt::Debug for RaisedBy {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "RaisedBy({})", self.0.map_or("none", |id| id.name()))
+        let call = self.call.map_or("none", |id| id.name());
+        f.debug_struct("RaisedBy")
+            .field("call", &call)
+            .field("record", &self.record)
+            .field("relation", &self.relation)
+            .finish()
     }
 }
 
@@ -114,8 +147,20 @@ impl AlError {
     /// the call inside it that raised the error, and an error AL code raised otherwise keeps `None`.
     #[cold]
     pub fn note_raised_by(&mut self, id: crate::builtin_id::BuiltinId) {
-        if self.raised_by.0.is_none() && self.frames().is_empty() {
-            self.raised_by = RaisedBy(Some(id));
+        if self.raised_by.call.is_none() && self.frames().is_empty() {
+            self.raised_by.call = Some(id);
+        }
+    }
+
+    /// Notes the state of `rec`, as a record method on it returns the error (al-vm `records.rs` `record_op`), on the same terms
+    /// as [`AlError::note_raised_by`].
+    #[cold]
+    pub fn note_raised_on(&mut self, rec: &crate::value::RecordState) {
+        if self.raised_by.record.is_none() && self.frames().is_empty() {
+            self.raised_by.record = Some(RaisedOnRecord {
+                temporary: rec.temporary,
+                other_company: rec.company.is_some(),
+            });
         }
     }
 

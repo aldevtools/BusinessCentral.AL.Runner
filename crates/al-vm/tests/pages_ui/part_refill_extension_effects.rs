@@ -9,7 +9,8 @@ use al_builtins::value::Value;
 use al_testkit::{Built, error_message, text};
 
 const EFFECTS: &str = r##"
-// A stored table left empty, for the failed calls of modes 10 to 13; Ref relates to Name, a field outside the key.
+// A stored table left empty, for the failed calls of modes 10 to 15; Ref relates to Name, a field outside the key, CondRef to
+// the key under a condition.
 table 50175 "Wide Day Empty"
 {
     fields
@@ -17,6 +18,7 @@ table 50175 "Wide Day Empty"
         field(1; Id; Integer) { }
         field(2; Name; Integer) { }
         field(3; Ref; Integer) { TableRelation = "Wide Day Empty".Name; }
+        field(4; CondRef; Integer) { TableRelation = if (Id = const(7)) "Wide Day Empty"; }
     }
     keys
     {
@@ -148,10 +150,11 @@ codeunit 50169 T6
 /// `XG1`), 6 runs `Report.Run(Id, false)`, 7 runs `Report.RunModal(Id, false)`, 8 reads `CurrPage.ObjectId(false)`, 9 runs
 /// `Report.Run(Id, false)` of a report with a TransactionType, and on the empty table "Wide Day Empty" 10 a failed `Get`, 11 a
 /// `Find('=')` of the blank key, 12 a failed `RecordRef.FindFirst`, 13 a failed `Validate` of a relation to a field outside
-/// the key.
+/// the key, 14 a failed `Get` of a temporary record, 15 a failed `Validate` of a conditional relation.
 const EFFECT_TRIGGER: &str = r##"    trigger OnAfterGetRecord()
     var
         Empty: Record "Wide Day Empty";
+        TempEmpty: Record "Wide Day Empty" temporary;
         EmptyRef: RecordRef;
         Mode: Integer;
     begin
@@ -199,6 +202,14 @@ const EFFECT_TRIGGER: &str = r##"    trigger OnAfterGetRecord()
                         Empty.Init();
                         Empty.Id := 7;
                         Empty.Validate(Ref, 999);
+                    end;
+                14:
+                    TempEmpty.Get(-7);
+                15:
+                    begin
+                        Empty.Init();
+                        Empty.Id := 7;
+                        Empty.Validate(CondRef, 999);
                     end;
             end;
             Log.Add('XE');
@@ -310,14 +321,16 @@ fn an_extension_trigger_with_an_unmeasured_call_refuses_at_the_refill_and_at_the
 // Review round 9 of al-runner PR 10521: at the close read an error is served by its code only from a call the cells raise it
 // from. A failed `Get` is one: the Close raises it wrapped (probe PR 2155 `WD_DayEffectHost_Trap_FailedGetOnce_AtClose_Close`).
 // The same code from a `Find('=')` of a blank key on an empty table, and `DB:NothingInsideFilter` from a `RecordRef.FindFirst`
-// and from the `Validate` of a relation to a field outside the key, are raised by calls no cell measures there: they refuse.
+// and from the `Validate` of a relation to a field outside the key, are raised by calls no cell measures there; a failed `Get` of
+// a temporary record and the `Validate` of a conditional relation raise a measured code from a measured call on a record state
+// or relation shape no cell runs: they all refuse.
 #[test]
 fn an_error_at_the_close_read_is_served_only_from_a_call_the_cells_raise_it_from() {
     assert_eq!(
         error_message(refill_effect(10, true)),
         "One or more errors occurred while closing the page.\\\\The Wide Day Empty does not exist. Identification fields and values: Id='-7'"
     );
-    for mode in [11, 12, 13] {
+    for mode in [11, 12, 13, 14, 15] {
         match refill_effect(mode, true) {
             Err(Signal::Unsupported(why)) => {
                 let why = why.to_string();

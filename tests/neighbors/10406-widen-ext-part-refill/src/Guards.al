@@ -1313,21 +1313,6 @@ codeunit 51551 "NBX Effects"
         EffectAtClose(28);
     end;
 
-    // Self-review of review round 9: the gate checks the call, not the state of the record it runs on. A failed Get of a
-    // temporary record and the Validate of a conditional relation (DB:PrimRecordNotFound) raise a measured code from a measured
-    // call, on a record state no cell runs.
-    [Test]
-    procedure ExtFailedTempGet_AtClose()
-    begin
-        EffectAtClose(31);
-    end;
-
-    [Test]
-    procedure ExtFailedConditionalRelation_AtClose()
-    begin
-        EffectAtClose(32);
-    end;
-
     [Test]
     procedure ExtFailedRelation_AtClose_ByOK()
     begin
@@ -1525,6 +1510,20 @@ codeunit 51553 "NBX Refused Effects"
     begin
         EmptyStored();
         EffectAt(30, true);
+    end;
+
+    // A measured code from a measured call on a record state or relation shape no cell runs: a failed Get of a temporary record
+    // and the Validate of a conditional relation (DB:PrimRecordNotFound).
+    [Test]
+    procedure ExtFailedTempGet_AtClose_Refused()
+    begin
+        EffectAt(31, true);
+    end;
+
+    [Test]
+    procedure ExtFailedConditionalRelation_AtClose_Refused()
+    begin
+        EffectAt(32, true);
     end;
 
     local procedure EmptyStored()

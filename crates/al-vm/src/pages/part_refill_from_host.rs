@@ -59,6 +59,7 @@ use super::pinned_shape::TestCall;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::builtin_id::BuiltinId;
+use al_builtins::native::{RaisedBy, RelationShape};
 use al_builtins::page_op::PageMethod;
 
 const ENTRY: Assumption = Assumption::PartRefillFromHostVariable;
@@ -102,7 +103,7 @@ pub struct AsksInHostCall {
 }
 
 /// Whether an AL error `e` that the part's triggers raised at `at` is served as the cells measure it (`error_out_of_reads`):
-/// its code and the builtin call that raised it (`AlError::raised_by`) are a pair the cells raise there. In which trigger of
+/// its code and the builtin call that raised it (`AlError::raised_by`) are a pair the cells raise there, on the state they run. In which trigger of
 /// the part, and how deep in the code it calls, does not decide BC's answer.
 ///
 /// - At the refill and at the host's Next: `Error` (`Dialog`), a `TestField` and a `FieldError` (`NCLCSRTS:TableErrorStr`)
@@ -126,17 +127,43 @@ pub struct AsksInHostCall {
 ///   `..._FailedIsolatedStorageGetOnce_AtClose_*`, `..._Failed*Once_AtClose_ByCancel`,
 ///   `..._Failed{FindLast,FindSet,FindMinus,FindPlus}Once_AtClose_*`).
 ///
-/// Any other pair refuses, also a measured code from a call no cell raises it from (review round 9 of al-runner PR 10521): a
-/// `Find('=')` of a blank key on an empty table (`DB:RecordNotFound` from `Find`), a `RecordRef` find, the `Validate` of a
-/// relation to a field outside the key (`DB:NothingInsideFilter`), an error AL code raised other than by a builtin call.
+/// The cells' record methods run on a record of a stored table in the session's company, and their relations are one arm
+/// without a condition: to a one-field key (`DB:PrimRecordNotFound`), to the Field table by one const() and by one const() on a
+/// one-field key (`DB:RecordNotFound`) (`AlError::raised_by`, the probe file's table 73870 "LT PnF FL Row").
+///
+/// Any other pair or state refuses, also a measured code from a call no cell raises it from (review round 9 of al-runner PR
+/// 10521): a `Find('=')` of a blank key on an empty table (`DB:RecordNotFound` from `Find`), a `RecordRef` find, the `Validate`
+/// of a relation to a field outside the key (`DB:NothingInsideFilter`) or of a conditional relation, a failed `Get` of a
+/// temporary record or of one in another company, an error AL code raised other than by a builtin call.
 fn measured_error(e: &al_builtins::native::AlError, at: ReadsAt) -> bool {
-    let Some(call) = e.raised_by.0 else {
+    let RaisedBy {
+        call: Some(call),
+        record,
+        relation,
+    } = e.raised_by
+    else {
         return false;
     };
+    // The cells' record methods run on a record of a stored table in the session's company.
+    let on_record = call.name().starts_with("Record.");
+    let record_measured = match record {
+        Some(r) => on_record && !r.temporary && !r.other_company,
+        None => !on_record,
+    };
+    let relation_measured = match (e.code.as_str(), relation) {
+        (_, None) => call != BuiltinId::must("Record.Validate#1"),
+        ("DB:PrimRecordNotFound", Some(RelationShape::ToOneFieldKey)) => true,
+        ("DB:RecordNotFound", Some(RelationShape::ToFieldTableByOneConst | RelationShape::ByOneConstOnOneFieldKey)) => {
+            true
+        }
+        _ => false,
+    };
     let close = matches!(at, ReadsAt::CloseRead | ReadsAt::AfterHandlerError);
-    MEASURED_ERRORS
-        .iter()
-        .any(|&(code, calls, at_refill)| e.code == code && (close || at_refill) && calls.contains(&call))
+    record_measured
+        && relation_measured
+        && MEASURED_ERRORS
+            .iter()
+            .any(|&(code, calls, at_refill)| e.code == code && (close || at_refill) && calls.contains(&call))
 }
 
 /// The pairs `measured_error` serves: a code, the builtin calls the cells raise it from, and whether it is served at the refill
