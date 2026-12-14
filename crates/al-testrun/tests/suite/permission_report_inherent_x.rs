@@ -99,6 +99,52 @@ report 51613 "RX Processing Only X"
     trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'po'; Log.Insert(); end;
 }
 
+report 51640 "RX PO X"
+{
+    ProcessingOnly = true;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { } }
+    requestpage { layout { area(Content) { field(ReqText; ReqText) { ApplicationArea = All; } } } }
+    var ReqText: Text;
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'po'; Log.Insert(); end;
+}
+
+report 51641 "RX PO E"
+{
+    ProcessingOnly = true;
+    InherentEntitlements = X;
+    dataset { dataitem(Row; "RX Row") { } }
+    requestpage { layout { area(Content) { field(ReqText; ReqText) { ApplicationArea = All; } } } }
+    var ReqText: Text;
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'po'; Log.Insert(); end;
+}
+
+report 51642 "RX PO B"
+{
+    ProcessingOnly = true;
+    InherentPermissions = X; InherentEntitlements = X;
+    dataset { dataitem(Row; "RX Row") { } }
+    requestpage { layout { area(Content) { field(ReqText; ReqText) { ApplicationArea = All; } } } }
+    var ReqText: Text;
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'po'; Log.Insert(); end;
+}
+
+report 51643 "RX Pin E"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    InherentEntitlements = X;
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'po'; Log.Insert(); end;
+}
+
+report 51644 "RX Pin B"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    InherentPermissions = X; InherentEntitlements = X;
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'po'; Log.Insert(); end;
+}
+
 report 51789 "RX Request Page Ent"
 {
     UseRequestPage = true;
@@ -345,6 +391,8 @@ codeunit 51620 "RX Cell"
         EntBare: Report "RX Ent Bare";
         PageVar: Report "RX Request Page X";
         XVar: Report "RX X";
+        POVar: Report "RX PO X";
+        POBVar: Report "RX PO B";
         EVar: Report "RX Entitlements";
         BVar: Report "RX X Ent X";
         Ref: RecordRef;
@@ -444,6 +492,52 @@ codeunit 51620 "RX Cell"
                 Report.Run(Report::"RX X", false, true);
             117:
                 Report.Run(Report::"RX Entitlements", false, false, Row);
+            120:
+                Report.Run(Report::"RX Processing Only X", false);
+            121:
+                Report.RunModal(Report::"RX Processing Only X", false);
+            122:
+                Report.Run(Report::"RX Pin E", false);
+            123:
+                Report.RunModal(Report::"RX Pin B", false);
+            124:
+                Report.Execute(Report::"RX PO X", '<?xml version="1.0" standalone="yes"?><ReportParameters name="RX PO X" id="51640"><Options /><DataItems /></ReportParameters>');
+            125:
+                Report.Execute(Report::"RX PO E", '<?xml version="1.0" standalone="yes"?><ReportParameters name="RX PO E" id="51641"><Options /><DataItems /></ReportParameters>');
+            126:
+                Report.Execute(Report::"RX PO B", '<?xml version="1.0" standalone="yes"?><ReportParameters name="RX PO B" id="51642"><Options /><DataItems /></ReportParameters>');
+            127:
+                Report.Execute(Report::"RX PO X", '');
+            128:
+                POVar.Execute('<?xml version="1.0" standalone="yes"?><ReportParameters name="RX PO X" id="51640"><Options /><DataItems /></ReportParameters>');
+            129:
+                Result := Report.SaveAs(Report::"RX PO X", '', ReportFormat::Xml, OutS);
+            130:
+                Report.Run(Report::"RX PO X", false);
+            131:
+                Report.Run(Report::"RX PO E", false, false, Row);
+            132:
+                begin
+                    POVar.SetTableView(Row);
+                    POVar.UseRequestPage(false);
+                    POVar.Run();
+                end;
+            133:
+                begin
+                    POBVar.SetTableView(Row);
+                    POBVar.UseRequestPage(false);
+                    POBVar.RunModal();
+                end;
+            134:
+                POVar.Run();
+            135:
+                Report.Run(Report::"RX PO X");
+            136:
+                Report.RunModal(Report::"RX PO E");
+            137:
+                Report.Run(Report::"RX Pin E");
+            138:
+                Report.Run(Report::"RX PO B");
             95:
                 Report.Run(Report::"RX X Ent X");
             96:
@@ -667,6 +761,25 @@ codeunit 51926 "RX W114" { Subtype = Test; TestPermissions = Disabled; [Test] pr
 codeunit 51927 "RX W115" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ViewChainRunModal_B_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(115); end; }
 codeunit 51928 "RX W116" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunSystemPrinterTrue_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(116); end; }
 codeunit 51929 "RX W117" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunIdFalseFalseRec_E_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(117); end; }
+codeunit 51930 "RX P120" { Subtype = Test; TestPermissions = Disabled; [Test] procedure PinRunIdFalse_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(120); end; }
+codeunit 51931 "RX P121" { Subtype = Test; TestPermissions = Disabled; [Test] procedure PinRunModalIdFalse_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(121); end; }
+codeunit 51932 "RX P122" { Subtype = Test; TestPermissions = Disabled; [Test] procedure PinRunIdFalse_E_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(122); end; }
+codeunit 51933 "RX P123" { Subtype = Test; TestPermissions = Disabled; [Test] procedure PinRunModalIdFalse_B_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(123); end; }
+codeunit 51934 "RX P124" { Subtype = Test; TestPermissions = Disabled; [Test] procedure PoExecuteParams_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(124); end; }
+codeunit 51935 "RX P125" { Subtype = Test; TestPermissions = Disabled; [Test] procedure PoExecuteParams_E_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(125); end; }
+codeunit 51936 "RX P126" { Subtype = Test; TestPermissions = Disabled; [Test] procedure PoExecuteParams_B_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(126); end; }
+codeunit 51937 "RX P127" { Subtype = Test; TestPermissions = Disabled; [Test] procedure PoExecuteEmpty_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(127); end; }
+codeunit 51938 "RX P128" { Subtype = Test; TestPermissions = Disabled; [Test] procedure PoExecuteVarParams_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(128); end; }
+codeunit 51939 "RX P129" { Subtype = Test; TestPermissions = Disabled; [Test] procedure PoSaveAsXml_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(129); end; }
+codeunit 51940 "RX P130" { Subtype = Test; TestPermissions = Disabled; [Test] procedure PoRunIdFalse_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(130); end; }
+codeunit 51941 "RX P131" { Subtype = Test; TestPermissions = Disabled; [Test] procedure PoRunIdFalseFalseRec_E_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(131); end; }
+codeunit 51942 "RX P132" { Subtype = Test; TestPermissions = Disabled; [Test] procedure PoViewChainRun_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(132); end; }
+codeunit 51943 "RX P133" { Subtype = Test; TestPermissions = Disabled; [Test] procedure PoViewChainRunModal_B_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(133); end; }
+codeunit 51944 "RX P134" { Subtype = Test; TestPermissions = Disabled; [Test] procedure PoVarRunPageShown_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(134); end; }
+codeunit 51945 "RX P137" { Subtype = Test; TestPermissions = Disabled; [Test] procedure PinRunBare_E_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(137); end; }
+codeunit 51946 "RX P135" { Subtype = Test; TestPermissions = Disabled; [Test] [HandlerFunctions('OkX')] procedure PoRequestPageOk_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(135); end; [RequestPageHandler] procedure OkX(var R: TestRequestPage "RX PO X") begin R.OK().Invoke(); end; }
+codeunit 51947 "RX P136" { Subtype = Test; TestPermissions = Disabled; [Test] [HandlerFunctions('CancelE')] procedure PoRunModalRequestPageCancel_E_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(136); end; [RequestPageHandler] procedure CancelE(var R: TestRequestPage "RX PO E") begin R.Cancel().Invoke(); end; }
+codeunit 51948 "RX P138" { Subtype = Test; TestPermissions = Disabled; [Test] [HandlerFunctions('PreviewB')] procedure PoRequestPagePreview_B_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(138); end; [RequestPageHandler] procedure PreviewB(var R: TestRequestPage "RX PO B") begin R.Preview().Invoke(); end; }
 codeunit 51798 "RX T98a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ObjectId_XVariable_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 53); end; }
 codeunit 51799 "RX T99a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RdlcLayout_X_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 54); end; }
 codeunit 51797 "RX T97a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunRequestPage_Ent_Denied() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 52); end; }
@@ -937,6 +1050,41 @@ fn an_unrestricted_session_serves_the_twin_cells_and_refuses_the_rest() {
         "ProcUseRequestPage_Unrestricted",
     ] {
         refused(test, "RX Proc X");
+    }
+    // ProcessingOnly reports (:4747-5138): served for every letter.
+    for test in [
+        "PinRunIdFalse_X_Unr",
+        "PinRunModalIdFalse_X_Unr",
+        "PinRunIdFalse_E_Unr",
+        "PinRunModalIdFalse_B_Unr",
+        "PoExecuteParams_X_Unr",
+        "PoExecuteParams_E_Unr",
+        "PoExecuteParams_B_Unr",
+        "PoRunIdFalse_X_Unr",
+        "PoRunIdFalseFalseRec_E_Unr",
+        "PoViewChainRun_X_Unr",
+        "PoViewChainRunModal_B_Unr",
+        "PoRequestPageOk_X_Unr",
+        "PoRunModalRequestPageCancel_E_Unr",
+    ] {
+        served(test);
+    }
+    // ProcessingOnly, not measured: Execute without parameters, Execute on a variable, SaveAs, a variable Run that shows its page,
+    // the id alone for a report without a request page, a request page closed by Preview.
+    refused("PoExecuteEmpty_X_Unr", "RX PO X");
+    refused("PoExecuteVarParams_X_Unr", "RX PO X");
+    refused("PoSaveAsXml_X_Unr", "RX PO X");
+    refused("PoVarRunPageShown_X_Unr", "RX PO X");
+    match &result("PinRunBare_E_Unr").outcome {
+        Outcome::NotRun(why) => assert_eq!(
+            why,
+            "Report \"RX Pin E\": report property inherententitlements is not supported yet"
+        ),
+        o => panic!("PinRunBare_E_Unr: {o:?}"),
+    }
+    match &result("PoRequestPagePreview_B_Unr").outcome {
+        Outcome::NotRun(why) => assert!(why.starts_with("the Preview action on the request page"), "{why}"),
+        o => panic!("PoRequestPagePreview_B_Unr: {o:?}"),
     }
     // :4243 passes the declaring gate; the runner's own refusal of a RecordRef next to parameters (a view it does not pin) answers.
     match &result("SaveAsXmlParamsRecRef_X_Unr").outcome {

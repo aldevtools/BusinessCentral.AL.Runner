@@ -46,3 +46,11 @@ RIP NC 74::Execute_Parameters_Unrestricted	ASSUMED report-inherent-permissions-e
 RIP NC 75::Execute_VariableEmpty_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet
 RIP NC 76::SaveAsPdf_Parameters_Unrestricted	ASSUMED report-inherent-permissions-execute,report-pdf-placeholder,error-text-procedure-result (corpus PR 2136, ReportInherentTwins.al:4223)
 RIP NC 77::DefaultLayout_Variable_Unrestricted	ASSUMED report-inherent-permissions-execute,error-text-procedure-result (corpus PR 2136, ReportInherentTwins.al:4253)
+# ProcessingOnly reports, unrestricted (corpus PR 2136, ReportInherentTwins.al:4747-5138).
+RIP NC 78::ProcessingOnly_SaveAs_Unrestricted	REFUSED Report "RIP PP": report property inherentpermissions is not supported yet
+RIP NC 79::ProcessingOnly_ExecuteEmpty_Unrestricted	REFUSED Report "RIP PP": report property inherentpermissions is not supported yet
+RIP NC 80::ProcessingOnly_ExecuteParameters_Unrestricted	ASSUMED report-inherent-permissions-execute,report-run-without-output,error-text-procedure-result (corpus PR 2136, ReportInherentTwins.al:5058)
+RIP NC 81::ProcessingOnly_RunModalIdFalse_Unrestricted	ASSUMED report-inherent-permissions-execute,report-run-without-output,error-text-procedure-result (corpus PR 2136, ReportInherentTwins.al:5118)
+RIP Tests::Report_InherentPermissions_Runs	ASSUMED report-inherent-permissions-execute,report-run-without-output (corpus PR 2136, ReportInherentTwins.al:5088, the shape of this test)
+RIP Tests::Report_InherentEntitlements_Runs	ASSUMED report-inherent-permissions-execute,report-run-without-output (corpus PR 2136, ReportInherentTwins.al:5098, the shape of this test)
+RIP Tests::Report_Both_RunModal	ASSUMED report-inherent-permissions-execute,report-run-without-output (corpus PR 2136, ReportInherentTwins.al:5138, the shape of this test)

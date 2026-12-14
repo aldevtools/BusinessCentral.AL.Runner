@@ -156,6 +156,10 @@ pub(super) enum Twin {
     Run,
     /// `Report.Execute(Id, '')` static (:2785).
     Execute,
+    /// `Report.Execute(Id, Params)` static (:4183; ProcessingOnly :5058-5078, every letter).
+    ExecuteParams,
+    /// `Execute(Params)` on a variable (:4193).
+    ExecuteVariable,
     /// SaveAs to Xml or Pdf, static and variable (:2805-2915).
     SaveXmlOrPdf,
     /// SaveAs to Html, Word or Excel, static and variable (:2925-2975).
@@ -194,10 +198,14 @@ impl Twin {
 pub(super) enum Call {
     /// `Report.Run(Id)` or `Report.RunModal(Id)` with the id alone.
     StaticId,
-    /// A form of the twin cells beyond the id alone: static Run or RunModal with (Id, false), (Id, false, false) or
-    /// (Id, false, false, Rec) (:3953-4123), static Execute with or without parameters and Execute on a variable with parameters,
-    /// both without a RecordRef (:2785, :4183, :4193).
+    /// A static Run or RunModal with (Id, false), (Id, false, false) or (Id, false, false, Rec) (:3953-4123).
     Measured,
+    /// A static `Execute(Id, '')` without a RecordRef (:2785).
+    ExecuteStatic,
+    /// A static `Execute(Id, Params)` without a RecordRef (:4183).
+    ExecuteStaticParams,
+    /// `Execute(Params)` on a variable (:4193).
+    ExecuteVariable,
     /// Any other form, Print included.
     Other,
 }
@@ -222,10 +230,11 @@ impl Call {
 
     /// An Execute without a RecordRef, static, or of a variable with parameters.
     pub(super) fn of_execute(static_form: bool, parameters: bool, record_ref: bool) -> Self {
-        if !record_ref && (static_form || parameters) {
-            Call::Measured
-        } else {
-            Call::Other
+        match (record_ref, static_form, parameters) {
+            (true, ..) | (false, false, false) => Call::Other,
+            (false, true, false) => Call::ExecuteStatic,
+            (false, true, true) => Call::ExecuteStaticParams,
+            (false, false, true) => Call::ExecuteVariable,
         }
     }
 }
@@ -330,9 +339,14 @@ impl Session {
         entry: Entry,
         how: Call,
     ) -> Result<(), Signal> {
+        // A ProcessingOnly report started with the id alone shows its request page: measured with a request page only (:4747-4868).
+        let page_less = how == Call::StaticId && schema.report().processing_only && !schema.report().has_request_page;
         let twin = match (entry, how) {
+            (Entry::Run, Call::StaticId) if page_less => None,
             (Entry::Run, Call::StaticId | Call::Measured) => Some(Twin::Run),
-            (Entry::Execute, Call::Measured) => Some(Twin::Execute),
+            (Entry::Execute, Call::ExecuteStatic) => Some(Twin::Execute),
+            (Entry::Execute, Call::ExecuteStaticParams) => Some(Twin::ExecuteParams),
+            (Entry::Execute, Call::ExecuteVariable) => Some(Twin::ExecuteVariable),
             _ => None,
         };
         self.report_start_gate(inst, schema, ReportStart::run(how == Call::StaticId, twin))
@@ -343,6 +357,10 @@ impl Session {
     pub(super) fn report_variable_run_schema(&mut self, inst: &Inst) -> Result<Schema, Signal> {
         let schema = self.report_schema(inst)?;
         if self.report_inherent(schema.object) != ReportInherent::Absent {
+            // A ProcessingOnly report is measured on a variable with its request page off (:4998-5048).
+            if schema.report().processing_only && Self::report_shows_page(inst, &schema)? {
+                return self.declaring_refused(schema.object).map(|()| schema);
+            }
             self.report_start_gate(inst, &schema, ReportStart::run(false, Some(Twin::Run)))?;
         }
         Ok(schema)
@@ -441,8 +459,14 @@ impl Session {
             .report
             .as_ref()
             .is_none_or(|r| r.processing_only);
+        // ProcessingOnly reports: only the starts of the cells :4747-5138, every letter; no getter, SaveAs, Print or variable Execute.
+        let measured = match twin {
+            Some(u) if processing_only => matches!(u, Twin::Run | Twin::ViewChain | Twin::ExecuteParams),
+            Some(u) => u.all_letters() || letter == Letter::X,
+            None => false,
+        };
         match twin {
-            Some(u) if !processing_only && (u.all_letters() || letter == Letter::X) => {
+            Some(_) if measured => {
                 assume(Assumption::ReportInherentPermissionsExecute);
                 Ok(())
             }
@@ -682,5 +706,23 @@ impl Session {
             StartKind::Run => self.permission_gate_execute(object),
             StartKind::Save => Ok(()),
         }
+    }
+
+    /// A ProcessingOnly report that declares either property is measured with a request page closed by OK or Cancel only
+    /// (:4747-4868): any other close (Preview, Print, SaveAsXml) refuses as main.
+    pub(crate) fn po_closed_refused(&self, schema: &Schema, closed: RequestClosed) -> Result<(), Signal> {
+        if schema.report().processing_only && !matches!(closed, RequestClosed::Ok | RequestClosed::Cancel) {
+            return self.declaring_refused(schema.object);
+        }
+        Ok(())
+    }
+
+    /// A [ReportHandler] for a ProcessingOnly report that declares either property is not measured (the cells use request page
+    /// handlers): refused as main.
+    pub(crate) fn po_report_handler_refused(&self, schema: &Schema) -> Result<(), Signal> {
+        if schema.report().processing_only {
+            return self.declaring_refused(schema.object);
+        }
+        Ok(())
     }
 }

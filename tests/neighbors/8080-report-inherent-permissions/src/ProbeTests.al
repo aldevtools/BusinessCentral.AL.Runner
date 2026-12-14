@@ -327,6 +327,14 @@ codeunit 50851 "RIP Cells X"
                 Result := Report.SaveAs(Report::"RIP AP", '<?xml version="1.0" standalone="yes"?><ReportParameters name="RIP AP" id="50821"><Options /><DataItems /></ReportParameters>', ReportFormat::Pdf, OutS);
             95:
                 Answer := Format(RunReport.DefaultLayout());
+            96:
+                Result := Report.SaveAs(Report::"RIP PP", '', ReportFormat::Xml, OutS);
+            97:
+                Report.Execute(Report::"RIP PP", '');
+            98:
+                Report.Execute(Report::"RIP PP", '<?xml version="1.0" standalone="yes"?><ReportParameters name="RIP PP" id="50825"><Options /><DataItems /></ReportParameters>');
+            99:
+                Report.RunModal(Report::"RIP PP", false);
             3:
                 Report.Execute(Report::"RIP AP", '');
             4:
@@ -1550,5 +1558,69 @@ codeunit 50844 "RIP NC 77"
         Cells: Codeunit "RIP Cells X";
     begin
         Error(Cells.Observe('-', '', 95));
+    end;
+}
+
+codeunit 50845 "RIP NC 78"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // A ProcessingOnly report, unrestricted: the cells of corpus PR 2136 (:4747-5138) are served; SaveAs, Print and Execute
+    // without parameters or of a variable keep main's refusal.
+    [Test]
+    procedure ProcessingOnly_SaveAs_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 96));
+    end;
+}
+
+codeunit 50847 "RIP NC 79"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // A ProcessingOnly report, unrestricted: the cells of corpus PR 2136 (:4747-5138) are served; SaveAs, Print and Execute
+    // without parameters or of a variable keep main's refusal.
+    [Test]
+    procedure ProcessingOnly_ExecuteEmpty_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 97));
+    end;
+}
+
+codeunit 50848 "RIP NC 80"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // A ProcessingOnly report, unrestricted: the cells of corpus PR 2136 (:4747-5138) are served; SaveAs, Print and Execute
+    // without parameters or of a variable keep main's refusal.
+    [Test]
+    procedure ProcessingOnly_ExecuteParameters_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 98));
+    end;
+}
+
+codeunit 50849 "RIP NC 81"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // A ProcessingOnly report, unrestricted: the cells of corpus PR 2136 (:4747-5138) are served; SaveAs, Print and Execute
+    // without parameters or of a variable keep main's refusal.
+    [Test]
+    procedure ProcessingOnly_RunModalIdFalse_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 99));
     end;
 }

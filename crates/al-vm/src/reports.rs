@@ -1619,7 +1619,9 @@ impl Session {
         if shows_page {
             self.hide_procedure_filters(&run)?;
             let ext: Vec<(usize, Inst)> = run.exts.iter().map(|(i, e)| (*e, i.clone())).collect();
-            match self.run_request_page(inst, schema.object, None, ext, false)?.0 {
+            let closed = self.run_request_page(inst, schema.object, None, ext, false)?.0;
+            self.po_closed_refused(schema, closed)?;
+            match closed {
                 RequestClosed::Cancel => return Ok(false),
                 // The handler's `SaveAsXml` ran the report there and then
                 // (corpus:"Probe RP SaveAsXml":
@@ -1675,6 +1677,7 @@ impl Session {
         if !self.has_page_handler(UiKind::Report, object) {
             return Ok(false);
         }
+        self.po_report_handler_refused(schema)?;
         if self.has_page_handler(UiKind::RequestPage, object) {
             return unsupported(format!(
                 "a [ReportHandler] and a [RequestPageHandler] for report \"{}\" in one test (which one answers is not pinned)",
