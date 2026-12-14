@@ -209,7 +209,7 @@ NB7 T230::P_Swap_ReadCode_GoToSecond_Ok	ASSUMED relation-lookup-close-list (corp
 NB7 T216::P_Edit2_UncaughtRead_NoGoTo	REFUSED an error of a TableRelation lookup from a List in a handler mode
 NB7 T225::P_Edit2_GoToSecondTwice_Error	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerGoToC2Twice_Error_NoError)
 NB7 T226::P_Edit2_GoToSecondTwice_Returns_Veto	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerGoToC2Twice_Returns_Veto_NoError)
-NB7 T227::P_Edit3_GoToSecondTwice_Close	REFUSED a TestPage.Close() in a ModalPageHandler of a page type
+NB7 T227::P_Edit3_GoToSecondTwice_Close	REFUSED a second GoToKey on a TableRelation lookup page of a cell that measures one call
 NB7 T231::P_Edit3_GoToFirstTwice_Ok	REFUSED a second GoToKey on a TableRelation lookup page of a cell that measures one call
 NB7 T234::P_Edit3_GoToSecondTwice_Cancel	REFUSED a second GoToKey on a TableRelation lookup page of a cell that measures one call
 NB7 T237::P_Edit3_GoToSecondTwice_Error	REFUSED a second GoToKey on a TableRelation lookup page of a cell that measures one call
