@@ -1083,9 +1083,18 @@ fn clean_inputs() -> tempfile::TempDir {
 }
 
 fn report(dir: &Path) -> String {
+    // A repository with its own full history: the pending-removal count refuses a shallow checkout (CI's).
+    let repo = tempfile::tempdir().unwrap();
+    git(repo.path(), &["init", "-q", "-b", "main"]);
+    put(repo.path(), "metrics/awaiting-pending-removal.txt", "");
+    git(repo.path(), &["add", "."]);
+    git(repo.path(), &["commit", "-qm", "start"]);
     let o = run(|| {
         let mut cmd = Command::new("python3");
-        cmd.arg("-I").arg(root().join("tools/corpus_bump_report.py")).arg(dir);
+        cmd.arg("-I")
+            .arg(root().join("tools/corpus_bump_report.py"))
+            .arg(dir)
+            .env("CORPUS_BUMP_REPORT_REPO", repo.path());
         cmd
     });
     assert!(o.status.success(), "{}", text(&o));

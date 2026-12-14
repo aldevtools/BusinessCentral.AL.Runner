@@ -24,7 +24,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I drop
 import pass_loss_gate  # noqa: E402
 import pending_removal  # noqa: E402
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# The repository whose history the pending-removal count reads; the tests give a small one of their own.
+REPO = os.environ.get("CORPUS_BUMP_REPORT_REPO") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIST_CAP = 60  # lines per list
 TEXT_CAP = 4000  # characters per quoted output
 
