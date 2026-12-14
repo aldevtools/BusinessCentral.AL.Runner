@@ -10,3 +10,16 @@
 # This app runs the measured de-DE cells on the head. The length of a format string is part of its cell (ADR-012
 # amendment 2026-12-08): the head refuses the length 10 the old code ignored.
 NSCD Format String Length 10::Format_String_Length_Ten	REFUSED Format with a format string in session culture de-DE
+#
+# Round 4: the Option gate serves only the measured cells (format 0, startup language 1031, a field without an
+# OptionCaption); these refuse:
+#   NSCD Option Eval::Option_Field_Direct_Format9	Evaluate into an Option in session culture de-DE
+#   NSCD Option Eval::Option_Field_PastEnd_Ordinal	Evaluate into an Option in session culture de-DE
+#   NSCD Option Eval::Option_Field_WithCaption	Evaluate into an Option field with an OptionCaption in session culture de-DE
+#   NSCD Option Eval::Option_ChangedLanguage	Evaluate into an Option in session culture de-DE
+#   NSCD Format And Placeholder::StrSubstNo_Hash_BigInteger	a placeholder of type BigInteger in session culture de-DE
+#   NSCD Format And Placeholder::StrSubstNo_Hash_Char	a placeholder of type Char in session culture de-DE
+# and these are served, passing:
+#   NSCD Option Eval::Option_Variable, Option_Field_Direct, Option_FieldRef
+#   NSCD Format And Placeholder::Format_String_Initialized_Date, Format_String_Closing_Date, Format_String_Expanded_Decimal
+

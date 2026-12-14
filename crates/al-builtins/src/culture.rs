@@ -27,6 +27,8 @@ pub enum CultureBuiltin {
     EvaluateTime,
     /// `Evaluate` into a DateTime.
     EvaluateDateTime,
+    /// `Evaluate` into an Option (variable, direct field or FieldRef).
+    EvaluateOption,
     /// `Format` of a Decimal.
     FormatDecimal,
     /// `Format` of a Date.
@@ -61,6 +63,7 @@ impl CultureBuiltin {
             CultureBuiltin::EvaluateDate => "Evaluate into a Date",
             CultureBuiltin::EvaluateTime => "Evaluate into a Time",
             CultureBuiltin::EvaluateDateTime => "Evaluate into a DateTime",
+            CultureBuiltin::EvaluateOption => "Evaluate into an Option",
             CultureBuiltin::FormatDecimal => "Format of a Decimal",
             CultureBuiltin::FormatDate => "Format of a Date",
             CultureBuiltin::FormatTime => "Format of a Time",
@@ -85,6 +88,7 @@ const MEASURED: &[(&str, &[CultureBuiltin])] = &[(
         CultureBuiltin::EvaluateDate,
         CultureBuiltin::EvaluateTime,
         CultureBuiltin::EvaluateDateTime,
+        CultureBuiltin::EvaluateOption,
         CultureBuiltin::FormatDecimal,
         CultureBuiltin::FormatDate,
         CultureBuiltin::FormatTime,

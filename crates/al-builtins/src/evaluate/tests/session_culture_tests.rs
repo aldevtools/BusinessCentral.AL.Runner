@@ -123,18 +123,16 @@ fn a_de_de_session_reads_the_measured_date_time_and_datetime_forms() {
             "{text}"
         );
     }
-    // The dotted two-digit-year forms (measured 2026-12-12): the year pivots at 50, and the one-digit day, month and
-    // year cells read the same date. The dash (`01-10-22`) and slash (`01/10/22`) two-digit-year forms were measured
-    // accepted too but are not served, and a three-digit year (`01.10.022`) is not served.
+    // The dotted two-digit-year forms the assumption names: the year pivots at 50, a two-digit year takes a one- or
+    // two-digit day and month, and a one-digit year only the measured two-digit day and month (`01.10.2`). The dash
+    // (`01-10-22`) and slash (`01/10/22`) two-digit-year forms, a three-digit year (`01.10.022`) and the
+    // year-one-digit forms the assumption does not name (`1.10.2`, `1.1.2`, `01.1.2`, `0.0.2`) refuse (review round 4).
     for (text, y, m, d) in [
         ("01.10.22", 2022, 10, 1),
         ("1.10.22", 2022, 10, 1),
         ("1.1.22", 2022, 1, 1),
         ("01.1.22", 2022, 1, 1),
         ("01.10.2", 2002, 10, 1),
-        ("1.10.2", 2002, 10, 1),
-        ("1.1.2", 2002, 1, 1),
-        ("01.1.2", 2002, 1, 1),
         ("01.10.49", 2049, 10, 1),
         ("01.10.50", 1950, 10, 1),
         ("01.10.99", 1999, 10, 1),
@@ -164,6 +162,10 @@ fn a_de_de_session_reads_the_measured_date_time_and_datetime_forms() {
         "01.10.022",
         "01-10-22",
         "01/10/22",
+        "1.10.2",
+        "1.1.2",
+        "01.1.2",
+        "0.0.2",
         "",
     ] {
         assert!(

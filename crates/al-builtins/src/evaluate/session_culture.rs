@@ -15,6 +15,7 @@ use rust_decimal::Decimal;
 /// refuses the rest.
 pub(super) fn read(
     culture: &str,
+    language: i32,
     text: &str,
     number: i64,
     target: &Value,
@@ -33,8 +34,13 @@ pub(super) fn read(
         return None;
     }
     // The Option cells a de-DE session measured (2026-12-12) keep the Option readers; every other Option cell and
-    // every platform option refuses (`session_culture_option`).
+    // every platform option refuses (`session_culture_option`). The culture owner decides which cultures and the
+    // session language decides which word list a probe measured: the cells were read with GlobalLanguage 1031 at
+    // session start, so a changed language or another culture refuses before the Option reader runs (review round 4).
     if let Value::Option(_, members) = target {
+        if !measured(CultureBuiltin::EvaluateOption, culture) || language != 1031 {
+            return Some(culture::refuse(CultureBuiltin::EvaluateOption, culture));
+        }
         if super::session_culture_option::measured_cell(text, members, number, ret_used, variable_option) {
             crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeEvaluateOption);
             return None;
@@ -139,19 +145,31 @@ pub(crate) fn de_decimal_value(text: &str) -> Option<Result<Decimal, ()>> {
         Some((i, f)) => (i, Some(f)),
         None => (body, None),
     };
-    // `1,5.5`: the measured error.
-    if frac.is_some_and(|f| f.contains('.')) {
-        return Some(Err(()));
-    }
-    if let Some(f) = frac
-        && (f.is_empty() || !f.bytes().all(|b| b.is_ascii_digit()))
-    {
+    // The integer part must be a numeric mantissa first (digits joined by the group point). A currency prefix or any
+    // other character is no mantissa, so the text refuses instead of taking the measured malformed-number error
+    // (review round 4).
+    let int_digits: String = int.chars().filter(|c| *c != '.').collect();
+    if int_digits.is_empty() || !int_digits.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
-    let int: String = int.chars().filter(|c| *c != '.').collect();
-    if int.is_empty() || !int.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
+    if let Some(f) = frac {
+        // `1,5.5`: the measured error, a numeric mantissa and a fractional part that holds a misplaced separator in
+        // the measured shape (digits, a point, digits). Any other fractional shape refuses (unmeasured).
+        if let Some((a, b)) = f.split_once('.') {
+            if !a.is_empty()
+                && a.bytes().all(|b| b.is_ascii_digit())
+                && !b.is_empty()
+                && b.bytes().all(|b| b.is_ascii_digit())
+            {
+                return Some(Err(()));
+            }
+            return None;
+        }
+        if f.is_empty() || !f.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
     }
+    let int = int_digits;
     let mut s = format!("{sign}{int}");
     if let Some(f) = frac {
         s.push('.');
@@ -252,16 +270,24 @@ fn year4(s: &str) -> bool {
 
 /// A measured dotted date with a one- or two-digit year (`01.10.22`, `1.10.22`, `1.1.22`, `01.10.2`): day, month and
 /// year with the year pivoting at 50 (`00` is 2000, `49` is 2049, `50` is 1950, `99` is 1999). A dotted date with an
-/// invalid value (`31.02.22`) is read by the caller as the measured error. Only the dotted form is served; the measured
-/// two-digit-year dash and slash forms (`01-10-22`, `01/10/22`) refuse, and so does a three-digit year (`01.10.022`).
+/// invalid value (`31.02.22`) is read by the caller as the measured error. The width combinations are those the
+/// assumption names: a two-digit year with a one- or two-digit day and month, and a one-digit year only with a
+/// two-digit day and month (`01.10.2`); any other width refuses (review round 4). The measured two-digit-year dash and
+/// slash forms (`01-10-22`, `01/10/22`) refuse, and so does a three-digit year (`01.10.022`).
 fn dotted_two_digit_year(text: &str) -> Option<(i32, u32, u32)> {
     let [d, m, y]: [&str; 3] = text.split('.').collect::<Vec<_>>().try_into().ok()?;
-    let num = |s: &str| {
-        (!s.is_empty() && s.len() <= 2 && s.bytes().all(|b| b.is_ascii_digit()))
+    let num = |s: &str, lo: usize, hi: usize| {
+        (s.len() >= lo && s.len() <= hi && s.bytes().all(|b| b.is_ascii_digit()))
             .then(|| s.parse::<u32>().ok())
             .flatten()
     };
-    let (d, m, y) = (num(d)?, num(m)?, num(y)?);
+    let (d, m, y) = if y.len() == 2 {
+        (num(d, 1, 2)?, num(m, 1, 2)?, num(y, 2, 2)?)
+    } else if y.len() == 1 {
+        (num(d, 2, 2)?, num(m, 2, 2)?, num(y, 1, 1)?)
+    } else {
+        return None;
+    };
     let year = (if y < 50 { 2000 + y } else { 1900 + y }) as i32;
     Some((year, m, d))
 }

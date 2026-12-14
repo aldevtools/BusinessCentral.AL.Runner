@@ -47,7 +47,10 @@ pub(super) fn measured_cell(
         // The reader trims the text; the measured cells are the bare names, so a padded one keeps the refusal.
         return text == t;
     }
-    let ordinal = !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());
+    // The ordinal classification is the variable reader's (`evaluate/option_text.rs` `ordinal`): digits after an
+    // optional `+`. A `+1`, `+3` or `01` is such an ordinal and only the bare measured spelling (`1`, `2`) is served;
+    // every other ordinal spelling refuses instead of falling through to the unknown-name arm (review round 4).
+    let ordinal = t.starts_with(|ch: char| ch.is_ascii_digit() || ch == '+') && t.parse::<u64>().is_ok();
     if ordinal {
         return text == t
             && t.parse::<usize>()
@@ -78,6 +81,7 @@ mod tests {
         }
         assert!(measured_cell("1", &m, 0, false, false));
         assert!(!measured_cell("+1", &m, 0, false, false));
+        assert!(!measured_cell("+3", &m, 0, false, false));
         assert!(!measured_cell("01", &m, 0, false, false));
         assert!(measured_cell("2", &m, 0, false, false));
         assert!(measured_cell("Nope", &m, 0, true, true));

@@ -8,3 +8,8 @@ NSCF Neighbors::Record_SetView	REFUSED a filter text in session culture fr-FR
 NSCF Neighbors::RecordRef_SetView	REFUSED a filter text in session culture fr-FR
 NSCF Neighbors::FieldRef_SetFilter	REFUSED a filter text in session culture fr-FR
 NSCF Neighbors::Format_String	REFUSED Format with a format string in session culture fr-FR
+NSCF Neighbors::SetFilter_Decimal_Comma	REFUSED a filter text in session culture fr-FR
+NSCF Neighbors::SetFilter_Decimal_Point	REFUSED a filter text in session culture fr-FR
+NSCF Neighbors::Enum_Filter_FrenchCaption	REFUSED a filter text in session culture fr-FR
+NSCF Neighbors::Boolean_Filter_StartupLanguage	REFUSED a filter text in session culture fr-FR
+NSCF Neighbors::Boolean_Filter_Language1031	REFUSED a filter text in session culture fr-FR

@@ -1609,8 +1609,45 @@ pub fn evaluate_option_field(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Va
     option_field(c, a, true)
 }
 
+/// The refusal of `Evaluate` into an Option field in a session culture (review round 4): only the de-DE cells a probe
+/// measured are served, namely a field without an OptionCaption, format 0, the startup language 1031 and a text the
+/// Option readers measured (`session_culture_option::measured_cell`); every other field, caption set, format number,
+/// language and culture refuses. `None` lets the ordinary field reader run and records the assumption.
+fn culture_option_field_refusal(c: &dyn Ctx, a: &[Value]) -> Option<Signal> {
+    use crate::culture::{CultureBuiltin as B, refusal, refusal_named};
+    let culture = c.session_culture()?;
+    if !crate::culture::measured(B::EvaluateOption, culture) || c.language() != 1031 {
+        return Some(refusal(B::EvaluateOption, culture));
+    }
+    if !matches!(a.get(4), Some(Value::Integer(k)) if *k == option_captions::NONE) {
+        return Some(refusal_named(
+            "Evaluate into an Option field with an OptionCaption",
+            culture,
+        ));
+    }
+    if !matches!(a.get(2), Some(Value::Integer(0))) {
+        return Some(refusal(B::EvaluateOption, culture));
+    }
+    let Value::Option(_, members) = &a[0] else {
+        return Some(Signal::unsupported("Evaluate into an Option field without its members"));
+    };
+    let Some(text) = crate::native::text_of(&a[1]) else {
+        return Some(Signal::unsupported("Evaluate into an Option field without its text"));
+    };
+    if session_culture_option::measured_cell(text.as_str(), members, 0, c.ret_used(), false) {
+        crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeEvaluateOption);
+        return None;
+    }
+    Some(refusal_named("Evaluate into an Option field", culture))
+}
+
 /// [`evaluate_option_field`] of a field named directly (`direct`) or through a FieldRef.
 fn option_field(c: &mut dyn Ctx, a: &mut [Value], direct: bool) -> Result<Value, Signal> {
+    if c.session_culture().is_some()
+        && let Some(refusal) = culture_option_field_refusal(c, a)
+    {
+        return Err(refusal);
+    }
     if matches!(a.get(4), Some(Value::Integer(option_captions::TRANSLATABLE))) {
         return translated_caption::field(c, a, direct);
     }
@@ -2150,7 +2187,17 @@ fn culture_read(
     target: &Value,
     variable_option: bool,
 ) -> Option<Result<Parsed, Signal>> {
-    culture.and_then(|culture| session_culture::read(culture, text, number, target, c.ret_used(), variable_option))
+    culture.and_then(|culture| {
+        session_culture::read(
+            culture,
+            c.language(),
+            text,
+            number,
+            target,
+            c.ret_used(),
+            variable_option,
+        )
+    })
 }
 
 /// `place`: the target the lowering chose the id for.

@@ -239,3 +239,135 @@ codeunit 50515 "NSCD Format String Length 10"
         Format(13.5671, 10, '<@5,1@>');
     end;
 }
+
+// An Option field with and without an OptionCaption, read by `Evaluate` directly and through a FieldRef (review
+// round 4). The field without a caption serves the measured cells at format 0 in the startup language; format 9, an
+// ordinal past the members, an OptionCaption and a changed language refuse.
+table 50517 "NSCD Opt"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; No; Integer) { }
+        field(2; Status; Option) { OptionMembers = Draft,Active; }
+        field(3; Capped; Option) { OptionMembers = Red,Green; OptionCaption = 'Rouge,Vert'; }
+    }
+
+    keys
+    {
+        key(PK; No) { Clustered = true; }
+    }
+}
+
+codeunit 50518 "NSCD Option Eval"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Option_Variable()
+    var
+        O: Option Draft,Active;
+    begin
+        Evaluate(O, 'Draft');
+    end;
+
+    [Test]
+    procedure Option_Field_Direct()
+    var
+        Rec: Record "NSCD Opt";
+    begin
+        Evaluate(Rec.Status, 'Draft');
+    end;
+
+    [Test]
+    procedure Option_Field_Direct_Format9()
+    var
+        Rec: Record "NSCD Opt";
+    begin
+        Evaluate(Rec.Status, '1', 9);
+    end;
+
+    [Test]
+    procedure Option_Field_PastEnd_Ordinal()
+    var
+        Rec: Record "NSCD Opt";
+    begin
+        Evaluate(Rec.Status, '3');
+    end;
+
+    [Test]
+    procedure Option_Field_WithCaption()
+    var
+        Rec: Record "NSCD Opt";
+    begin
+        Evaluate(Rec.Capped, 'Red');
+    end;
+
+    [Test]
+    procedure Option_FieldRef()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"NSCD Opt");
+        FR := RR.Field(2);
+        Evaluate(FR, 'Draft');
+    end;
+
+    [Test]
+    procedure Option_ChangedLanguage()
+    var
+        Rec: Record "NSCD Opt";
+    begin
+        GlobalLanguage(1033);
+        Evaluate(Rec.Status, 'Draft');
+    end;
+}
+
+// The measured format-string lengths and the placeholder substitution routes (review round 4): an initialized Date and
+// a closing Date take the measured date-code cell at length 0; the expanded Decimal template serves at length 0; a
+// hash placeholder of a BigInteger and of a Char was not measured and refuses.
+codeunit 50519 "NSCD Format And Placeholder"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Format_String_Initialized_Date()
+    begin
+        Format(20240305D, 0, '<Day,2><Month,2><Year><Closing>');
+    end;
+
+    [Test]
+    procedure Format_String_Closing_Date()
+    var
+        D: Date;
+    begin
+        D := ClosingDate(20240305D);
+        Format(D, 0, '<Day,2><Month,2><Year><Closing>');
+    end;
+
+    [Test]
+    procedure Format_String_Expanded_Decimal()
+    begin
+        Format(13.5671, 0, '<Precision,1:1><Sign><Integer,5><Filler Character,0><Decimals>');
+    end;
+
+    [Test]
+    procedure StrSubstNo_Hash_BigInteger()
+    var
+        BI: BigInteger;
+    begin
+        BI := 10000;
+        StrSubstNo('#1', BI);
+    end;
+
+    [Test]
+    procedure StrSubstNo_Hash_Char()
+    var
+        C: Char;
+    begin
+        C := 65;
+        StrSubstNo('##1##', C);
+    end;
+}
