@@ -21,8 +21,9 @@
 //! - ListNewLineExtraCodeCodedSortedViewLiteralRelationWideLaterShapes.al (corpus pull request 1966, merged at
 //!   575e992973; "1966"), LT VF0 (:8405) to LT VL0 and LT VF0 B (:13744) on LT NH8.
 //!
-//! 1964 to 1967 are green on a local Business Central 29.1 container, 3 runs of 3, and run under the assumption
-//! `list-new-line-extra-code-coded-literal-properties`. BC shows and saves each cell as its base cell of 1901; where a change
+//! All of them are in the pinned corpus; their pages run clean (`literal_relation_page_pinned`), and every other page
+//! main's gate serves here under the assumption `list-new-line-extra-code-coded-literal-properties`
+//! (`code_inserted_literal_slots.rs`). BC shows and saves each cell as its base cell of 1901; where a change
 //! binds a control to another field, the readings follow that field.
 //!
 //! Two or more changes on one page are not measured (1923 :39, 1964 :30, 1965 :38, 1966 :31, 1967 :35) and are refused here
@@ -297,7 +298,8 @@ enum Change {
     Caption(&'static str),
     /// A literal ToolTip on Note (1923 :1562, 1967 :1254, 1964 :847, 1965 :1309, 1966 :873), Kind (:8408, :11102, :5659,
     /// :12093, :6256) or Value where it has none (1923 :8119, 1967 :10524, 1965 :11495, 1923 LT RG0). The one on the landing
-    /// Name of LT NT8 (1901 LT NG9 :4522) is main's gate's, alone and in the sets of 1909 and 1915.
+    /// Name of LT NT8 (1901 LT NG9 :4522) is main's gate's, alone and in the sets of 1909 and 1915: the walk records it
+    /// for `nt8_fact_set` only.
     ToolTip(&'static str),
     /// No ApplicationArea on a control of `AREA_FREE`.
     NoArea(&'static str),
@@ -436,15 +438,38 @@ impl Session {
     /// `later_relation_exact_as` as `KeyLinks`). The literal pair on Remark and its table field without a relation of its
     /// own are `control_changes`' and `table_changes`'.
     pub(super) fn sorted_literal_relation_page_served(&self, st: &St) -> Result<bool, Signal> {
+        Ok(self
+            .literal_relation_changes(st)?
+            .is_some_and(|(changes, base)| measured_together(changes, base)))
+    }
+
+    /// Whether host `st`, a sorted page with a TableRelation and the literal pair, is a page a pinned cell measures, so
+    /// its literal controls run clean (`literal_layout_pinned`): a page `sorted_literal_relation_page_served` takes,
+    /// whose cells (1901, 1923 and 1964 to 1967) are all in the pinned corpus, or LT NT8 with a set of the six facts of
+    /// 1901 (`nt8_fact_set`), which main's gate serves (`sorted_bare_extras_measured`). Every other page main's gate
+    /// serves there differs from these by a fact the walk compares and main's gate does not (a Remark of another
+    /// length, the Info part without ApplicationArea, ApplicationArea = Basic, a table field the page does not show, an
+    /// InitValue on a table field, a StyleExpr on another field of Rec, MainParityNeighbors.al and corpus pull request
+    /// 1981), and keeps the assumption.
+    pub(super) fn literal_relation_page_pinned(&self, st: &St) -> Result<bool, Signal> {
+        Ok(self
+            .literal_relation_changes(st)?
+            .is_some_and(|(changes, base)| nt8_fact_set(&changes, base) || measured_together(changes, base)))
+    }
+
+    /// The changes host `st` carries from the base page of 1901 it is, with that base, when it is a
+    /// `literal_relation_page` in the frame of `sorted_literal_relation_page_served` whose every difference is a
+    /// `Change`; `None` otherwise.
+    fn literal_relation_changes(&self, st: &St) -> Result<Option<(Vec<Change>, Base)>, Signal> {
         let object = st.borrow().object as usize;
         if self.has_bound_subscriber(object) || !(self.is_list_page(st) && self.no_save_trigger(st)) {
-            return Ok(false);
+            return Ok(None);
         }
         let table = self.table(&self.page_rec(st))?;
         let engine = self.engine();
         let page = page_of(&engine, st);
         if !(Self::literal_relation_page(&engine, st, &table) && page.extensions.is_empty()) {
-            return Ok(false);
+            return Ok(None);
         }
         let declared = Self::declared_table(&engine, &table);
         let properties = &engine.program.objects[object].properties;
@@ -476,13 +501,13 @@ impl Session {
             {
                 false
             }
-            _ => return Ok(false),
+            _ => return Ok(None),
         };
         let beside = Self::coded_beside_unmeasured(&engine, st)
             || Self::coded_task_error_part(&engine, st)
             || Self::coded_joined_visible_page(&engine, st);
         if !(pinned && split && triggers == ["onaftergetrecord", "ondeleterecord", "onopenpage"] && own) || beside {
-            return Ok(false);
+            return Ok(None);
         }
         let base = Base {
             landing,
@@ -494,7 +519,7 @@ impl Session {
             && action_changes(page, &mut changes)
             && controls_in_base_order(page);
         if !(shaped && self.coded_extra_parts(st, PropertyKinds::Plain, PartsFit::PageCaption)?) {
-            return Ok(false);
+            return Ok(None);
         }
         let parts = st.borrow().parts.clone();
         for (i, (idx, part)) in parts.iter().enumerate() {
@@ -507,10 +532,10 @@ impl Session {
             if page.controls[*idx].prop("applicationarea").is_none()
                 || !part_controls_as_base(&engine, part_object, &part_table, i)
             {
-                return Ok(false);
+                return Ok(None);
             }
         }
-        Ok(measured_together(changes, base))
+        Ok(Some((changes, base)))
     }
 }
 
@@ -587,6 +612,11 @@ fn part_controls_as_base(engine: &crate::Engine, part_object: usize, table: &al_
 fn measured_together(mut changes: Vec<Change>, base: Base) -> bool {
     changes.sort_unstable();
     let nt8 = base.landing && !base.wide;
+    // The ToolTip on the landing Name of LT NT8 is main's gate's alone and in its sets (`nt8_fact_set`); the walk never
+    // takes it.
+    if changes.contains(&Change::ToolTip("Name")) {
+        return false;
+    }
     match changes.as_slice() {
         [] => true,
         [Change::NoArea("Note") | Change::SortBare] => false,
@@ -597,6 +627,35 @@ fn measured_together(mut changes: Vec<Change>, base: Base) -> bool {
         [Change::SortBare, Change::PartCaption(0)] => nt8,
         _ => false,
     }
+}
+
+/// The six facts of 1901 (ListNewLineExtraCodeCodedSortedViewLiteralRelation.al) on LT NT8: a Caption on Note (LT NM9
+/// Lines :5266), Mark (LT NP9 Lines :6008), Shown (LT NQ9 Lines :6750) or Status (LT NR9 Lines :7492), the ToolTip on
+/// the landing control Name (LT NG9 Lines :4522) and a Caption on the Info part page (LT NF9 Lines :3780).
+const NT8_FACTS: [Change; 6] = [
+    Change::Caption("Note"),
+    Change::Caption("Mark"),
+    Change::Caption("Shown"),
+    Change::Caption("Status"),
+    Change::ToolTip("Name"),
+    Change::PartCaption(0),
+];
+
+/// Whether `changes` are a set of `NT8_FACTS` on LT NT8: one fact alone (1901), every Caption (1901 LT NE9 Lines
+/// :3038), and every other set (ListNewLineExtraCodeCodedSortedViewLiteralRelationCombined.al, corpus pull request
+/// 1909, merged at a83f4fd71d, LT NK9 to LT NO9 Lines :288-:2517;
+/// ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al, corpus pull request 1915, merged at 20db7fae4d, LT QB0
+/// Tests :2655, LT QC0 Tests :7810, LT QD0 Tests :13933, LT QE0 Tests :20203). Main's gate serves them
+/// (`sorted_bare_extras_measured`).
+fn nt8_fact_set(changes: &[Change], base: Base) -> bool {
+    let mut set = changes.to_vec();
+    set.sort_unstable();
+    set.dedup();
+    base.landing
+        && !base.wide
+        && !changes.is_empty()
+        && set.len() == changes.len()
+        && changes.iter().all(|c| NT8_FACTS.contains(c))
 }
 
 /// Whether the name of a control or a field, quotes trimmed, is `want` in any case.
@@ -790,7 +849,8 @@ fn control_changes(
         }
         "tooltip" if styled || later_wide => matches!(v, ir::PropVal::Lit(_)),
         "tooltip" => {
-            let measured = matches!(col, "Note" | "Kind" | "Value");
+            // On LT NT8 the ToolTip on Name is a fact of 1901 (`NT8_FACTS`), which `measured_together` never takes.
+            let measured = matches!(col, "Note" | "Kind" | "Value") || (col == "Name" && base.landing && !base.wide);
             matches!(v, ir::PropVal::Lit(_)) && measured && push(changes, Change::ToolTip(col))
         }
         "editable" => match col {

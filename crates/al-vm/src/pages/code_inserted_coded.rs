@@ -373,26 +373,27 @@ impl Session {
             || (page_set.is_empty() && (!related_page || sorted_bare_literal));
         // The literal controls (`carries_literal`) only in the compositions their cells measure (review of al-runner PR 9666,
         // 2026-12-02): one such control with Editable = true, Style = None, both, or Visible = false alone (:840, :854, :868,
-        // and 1852 :559-:615), or the two of ListNewLineExtraCodeCodedLiteralProperties.al :826 (Editable = true with Style =
-        // None, and Visible = false with Editable = true; 1852 :629); beside a control with a TableRelation only Editable =
-        // true with Style = None (ListNewLineExtraCodeCodedLiteralPropertiesBesideRelation.al, corpus pull request 1857,
-        // :577-:651 and :1176-:1253); beside none of `coded_beside_unmeasured` (an array-element control, a cue-group part, a
-        // FactBox that enqueues its task through a procedure, corpus pull request 1695), no FactBox with an
-        // OnPageBackgroundTaskError, which the part gate takes too but no literal cell measures (review of al-runner PR 9666,
-        // 2026-12-03 12:36Z), and no action whose Visible joins two comparisons (`joined_visible`), which no literal cell has
-        // either (review of al-runner PR 9666, 2026-12-03 17:39Z). Where they stand among the
-        // controls is free: ListNewLineExtraCodeCodedPagePropertiesLiteralKinds.al (corpus pull request 1871, merged at
-        // 38dee04e) measures them before the landing control (:6374, :7659), right after the Value control (:6388,
-        // :7687), before it (:6416, and on each page with one property kind :1105-:1469), after the last control
-        // (:7673), split between the first and the last slot (:6402, :7701), and the Remark pair beside a TableRelation
-        // in those slots (:9213-:9243, :10253-:10281), with the reads of 1692;
-        // ListNewLineExtraCodeCodedSortedViewPagePropertiesLiteralKinds.al (corpus pull request 1872, merged at
-        // cb79aaaf) measures the same slots on the sorted pages (:6423-:6465, :7728-:7784, and on each sorted page with
-        // one property kind :1115-:1479). Other compositions are the
-        // neighbors NewLine_TwoLiteralControlsInAnotherPairing, NewLine_LiteralVisibleFalseAndEditableTrueAloneOnOneControl,
+        // and ListNewLineExtraCodeCodedPagePropertiesLiteralProperties.al, corpus pull request 1852, merged at
+        // 7d1cc8e3, :558-:614), or the two of ListNewLineExtraCodeCodedLiteralProperties.al :826 (Editable = true with
+        // Style = None, and Visible = false with Editable = true; 1852 :628); beside a control with a TableRelation
+        // only Editable = true with Style = None (ListNewLineExtraCodeCodedLiteralPropertiesBesideRelation.al, corpus
+        // pull request 1857, merged at 124f9d16, :577-:651 and :1176-:1253); beside none of `coded_beside_unmeasured`
+        // (an array-element control, a cue-group part, a FactBox that enqueues its task through a procedure, corpus
+        // pull request 1695), no FactBox with an OnPageBackgroundTaskError, which the part gate takes too but no
+        // literal cell measures (review of al-runner PR 9666, 2026-12-03 12:36Z), and no action whose Visible joins two
+        // comparisons (`joined_visible`), which no literal cell has either (review of al-runner PR 9666, 2026-12-03
+        // 17:39Z). Where they stand among the controls this gate does not read: the slots the pinned cells measure run
+        // clean, any other slot under the assumption `list-new-line-extra-code-coded-literal-properties`
+        // (`literal_layout_pinned`, code_inserted_literal_slots.rs, which cites them:
+        // ListNewLineExtraCodeCodedPagePropertiesLiteralKinds.al, corpus pull request 1871, merged at 38dee04e,
+        // :1093-:1415, :6254-:6310, :7553-:7595, :9107-:9137, :10147-:10175, and
+        // ListNewLineExtraCodeCodedSortedViewPagePropertiesLiteralKinds.al, corpus pull request 1872, merged at
+        // cb79aaaf, :1103-:1425, :6303-:6359, :7622-:7678, among them). Other compositions are the neighbors
+        // NewLine_TwoLiteralControlsInAnotherPairing, NewLine_LiteralVisibleFalseAndEditableTrueAloneOnOneControl,
         // NewLine_LiteralControlBesideAnArrayElementControl, NewLine_LiteralControlBesideACueGroupPart,
-        // NewLine_LiteralControlBesideAFactBoxEnqueuingThroughAProcedure, NewLine_LiteralControlBesideAFactBoxWithATaskErrorTrigger
-        // and NewLine_LiteralControlBesideAJoinedVisibleAction.
+        // NewLine_LiteralControlBesideAFactBoxEnqueuingThroughAProcedure,
+        // NewLine_LiteralControlBesideAFactBoxWithATaskErrorTrigger and
+        // NewLine_LiteralControlBesideAJoinedVisibleAction.
         let beside_unmeasured = Self::coded_beside_unmeasured(&engine, st);
         let joined_page = Self::coded_joined_visible_page(&engine, st);
         let literal_controls: Vec<&ir::Control> = Self::literal_controls(page).collect();
@@ -894,7 +895,12 @@ impl Session {
         if extra && cue_part {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedCueGroupPart);
         }
-        if extra && Self::coded_literal_control_props(page_of(&self.engine(), st)) {
+        // A page with literal controls runs under their assumption only where no pinned cell has its literal controls
+        // (`literal_layout_pinned`, code_inserted_literal_slots.rs); an error there keeps the assumption.
+        if extra
+            && Self::coded_literal_control_props(page_of(&self.engine(), st))
+            && !self.literal_layout_pinned(st).unwrap_or(false)
+        {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedLiteralProperties);
         }
         let array_element = Self::coded_array_element_page(&self.engine(), st);
@@ -2006,8 +2012,9 @@ pub(super) fn text_global(program: &ir::Program, object: usize, g: usize) -> boo
 // control of the page (`al-sema` pages.rs). A field control of the host may also carry Editable = true, Visible = false and
 // Style = None as literals (ListNewLineExtraCodeCodedLiteralProperties.al, corpus pull request 1692, merged at 7a22983b, al-runner issue
 // 9655: the repro :826 and one literal each :840, :854, :868); a page that does runs under
-// `list-new-line-extra-code-coded-literal-properties` from its open on (`coded_literal_control_props`). A control whose
-// Visible is the literal false is not on the test page: a read of it raises BC's error (`controls.rs`,
+// `list-new-line-extra-code-coded-literal-properties` from its open on (`coded_literal_control_props`) unless its
+// literal controls stand as a pinned cell has them (`literal_layout_pinned`, code_inserted_literal_slots.rs). A control
+// whose Visible is the literal false is not on the test page: a read of it raises BC's error (`controls.rs`,
 // corpus:"Test Page Field Visible Tests"/FieldWithOwnLiteralFalseVisible_IsNotOnThePageEvenInsideAVisibleGroup).
 /// Which properties `coded_extra_shape` takes: the cells' plain ones, or also those of ListNewLineExtraCodeCodedPageProperties.al.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -2047,7 +2054,7 @@ const EVERY_KIND: [&str; 7] = [
 /// Lookup and ToolTip on the later control over a table field with code (`coded_later_related_with_code`, :1164-1241).
 /// A Caption there is the neighbor (RelationNeighbors.al), and an Editable expression false at the SetValue is refused
 /// there as on any control (`coded_expressions_true`).
-const RELATED_WIDE: (&[&str], &[&str]) = (&["styleexpr", "tooltip"], &["editable", "lookup", "tooltip"]);
+pub(super) const RELATED_WIDE: (&[&str], &[&str]) = (&["styleexpr", "tooltip"], &["editable", "lookup", "tooltip"]);
 
 /// An element of an array of the page that a field control shows (`Session::coded_array_element`): the array's global slot,
 /// the index and the array's size.
@@ -2090,7 +2097,7 @@ pub(super) fn global_type<'a>(globals: &'a [ir::Slot], name: &str) -> Option<&'a
 
 /// A set of the literals of `literal_prop` that a control of the cells carries (`Session::literal_set`).
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum LiteralSet {
+pub(super) enum LiteralSet {
     /// Editable = true and Style = None (ListNewLineExtraCodeCodedLiteralProperties.al:296).
     EditableStyle,
     /// Visible = false and Editable = true (:297).
@@ -2206,7 +2213,7 @@ impl Session {
     /// The set of literals of `literal_prop` field control `c` carries, when it is a set the cells give one control:
     /// ListNewLineExtraCodeCodedLiteralProperties.al :296 (Editable = true and Style = None), :297 (Visible = false and
     /// Editable = true), :439, :581 and :723 (each alone). Visible = false with Style = None, and all three, are none.
-    fn literal_set(c: &ir::Control) -> Option<LiteralSet> {
+    pub(super) fn literal_set(c: &ir::Control) -> Option<LiteralSet> {
         let has = |k: &str| c.prop(k).is_some_and(|v| literal_prop(k, v));
         match (has("editable"), has("visible"), has("style")) {
             (true, false, true) => Some(LiteralSet::EditableStyle),
