@@ -11,6 +11,7 @@
 use super::mat::Entry;
 use super::objects::{Catalog, ident, prop, string_lit, truthy};
 use super::{Blank, Providers, blank, pos};
+use al_builtins::assumptions::Assumption;
 use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
 use al_ir::{Field, ObjectHead as Object};
@@ -707,6 +708,37 @@ fn field_row(
     super::field_relation::relation_columns(c, table, f, t, r)
 }
 
+/// The rows of the Key table for the table's own Removed keys declared right before its kept key `n` (corpus PR 2224
+/// KeyTable_OwnTables, assumption `key-table-removed-key-row`). The key itself is not in `KeyCount` and `KeyIndex`; its row
+/// sits in declaration order, so its No. is the kept keys and the Removed keys declared before it, plus one.
+fn removed_key_rows(blank: &Blank, t: &TableDef, tid: u32, o: &Object, schema: &al_ir::Table, n: usize) -> Vec<Entry> {
+    let mut rows = Vec::new();
+    for (j, rk) in schema
+        .removed_keys
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r.before as usize == n)
+    {
+        let mut r = blank.row();
+        r[pos(t, 1)] = Value::Integer(tid as i32);
+        r[pos(t, 2)] = Value::Integer((n + j + 1) as i32);
+        r[pos(t, 4)] = Value::Text(rk.fields.join(",").into());
+        r[pos(t, 7)] = Value::Boolean(true);
+        r[pos(t, 11)] = blank.option(t, 11, 2);
+        rows.push(if n == 0 {
+            let why = format!(
+                "key {} of table '{}': a Removed key declared first is not measured",
+                j + 1,
+                o.name
+            );
+            Entry::poisoned(r, why)
+        } else {
+            Entry::ok(r).assuming(Assumption::KeyTableRemovedKeyRow)
+        });
+    }
+    rows
+}
+
 pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
     let engine = p.engine();
     let c = Catalog::new(&engine);
@@ -723,6 +755,7 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             continue;
         };
         for (n, key) in schema.keys.iter().enumerate() {
+            out.extend(removed_key_rows(&blank, t, tid, o, schema, n));
             let props = schema.key_props.get(n).map_or(&[][..], Vec::as_slice);
             let kprop = |name: &str| {
                 props
@@ -730,9 +763,11 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
                     .find(|(k, _)| k.eq_ignore_ascii_case(name))
                     .map(|(_, v)| v.trim())
             };
+            // The Removed keys declared before it count in its No. (assumption key-table-removed-key-row).
+            let key_no = (n + schema.removed_keys.iter().filter(|r| r.before as usize <= n).count() + 1) as i32;
             let mut r = blank.row();
             r[pos(t, 1)] = Value::Integer(tid as i32);
-            r[pos(t, 2)] = Value::Integer(n as i32 + 1);
+            r[pos(t, 2)] = Value::Integer(key_no);
             // The fields, comma-separated in declaration order (corpus:"Test Key Virtual Table"/Record_Key_OnTheProbeTable_ReturnsOneRowPerDeclaredKey).
             r[pos(t, 4)] = Value::Text(
                 key.iter()
@@ -765,7 +800,7 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
                             {
                                 let mut k = blank.row();
                                 k[pos(t, 1)] = Value::Integer(tid as i32);
-                                k[pos(t, 2)] = Value::Integer(n as i32 + 1);
+                                k[pos(t, 2)] = Value::Integer(key_no);
                                 k
                             },
                             format!(
@@ -782,10 +817,11 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             r[pos(t, 13)] = Value::Boolean(schema.unique_keys.get(n).copied().unwrap_or(false));
             out.push(Entry::ok(r));
         }
+        out.extend(removed_key_rows(&blank, t, tid, o, schema, schema.keys.len()));
         // BC adds a unique key on the SystemId after the declared ones (TestKeyVirtualTable.al:50-56).
         let mut r = blank.row();
         r[pos(t, 1)] = Value::Integer(tid as i32);
-        r[pos(t, 2)] = Value::Integer(schema.keys.len() as i32 + 1);
+        r[pos(t, 2)] = Value::Integer((schema.keys.len() + schema.removed_keys.len()) as i32 + 1);
         r[pos(t, 4)] = Value::Text("$systemId".into());
         r[pos(t, 7)] = Value::Boolean(true);
         r[pos(t, 13)] = Value::Boolean(true);

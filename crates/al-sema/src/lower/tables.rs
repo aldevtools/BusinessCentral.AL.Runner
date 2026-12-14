@@ -996,6 +996,7 @@ impl Lowerer<'_> {
         let mut keys = Vec::new();
         let mut unique_keys = Vec::new();
         let mut key_props: Vec<Vec<(String, String)>> = Vec::new();
+        let mut removed_keys: Vec<ir::RemovedKey> = Vec::new();
         // The object that declares each key (the table or one of its extensions).
         let mut key_owners: Vec<usize> = Vec::new();
         for o in std::iter::once(oi).chain(extensions.iter().copied()) {
@@ -1008,17 +1009,25 @@ impl Lowerer<'_> {
                 for k in sec.sections().filter(|k| k.name().eq_ignore_ascii_case("key")) {
                     // A Removed key is gone: it takes no index position
                     // (corpus the file header of corpus:"Test Key RowVersion Removed", corpus:"Test Key RowVersion Removed"/TableKey_OnSystemModifiedAt_IsEnumerated, corpus:"Test Key RowVersion Removed"/TableKey_OnSystemModifiedAt_TableWithModifyExtension_IsEnumerated, corpus:"Test Key RowVersion Removed"/TableExtensionKey_OnSystemRowVersion_OverBaseAppTable_IsEnumerated).
-                    if k.properties().any(|p| {
-                        p.name().eq_ignore_ascii_case("ObsoleteState")
-                            && p.value_text().trim().eq_ignore_ascii_case("Removed")
-                    }) {
-                        continue;
-                    }
                     let names: Vec<String> = k
                         .args()
                         .get(1)
                         .map(|a| a.split(',').map(|n| n.trim().trim_matches('"').to_string()).collect())
                         .unwrap_or_default();
+                    if k.properties().any(|p| {
+                        p.name().eq_ignore_ascii_case("ObsoleteState")
+                            && p.value_text().trim().eq_ignore_ascii_case("Removed")
+                    }) {
+                        // The table's own Removed key keeps a row of the Key virtual table at its declared place
+                        // (corpus PR 2224 KeyTable_OwnTables, assumption key-table-removed-key-row); one of an extension has none.
+                        if o == oi {
+                            removed_keys.push(ir::RemovedKey {
+                                before: keys.len() as u32,
+                                fields: names,
+                            });
+                        }
+                        continue;
+                    }
                     let pos: Vec<usize> = names
                         .iter()
                         .filter_map(|n| m.fields.iter().position(|f| f.name.eq_ignore_ascii_case(n)))
@@ -1055,6 +1064,7 @@ impl Lowerer<'_> {
                 unique_keys,
                 key_props,
                 key_declared_in,
+                removed_keys,
                 per_company,
                 extensions,
                 unsupported: super::shared::over_max_length_of(self.ws, oi),
