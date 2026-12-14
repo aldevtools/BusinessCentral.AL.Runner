@@ -45,7 +45,8 @@ fn place(m: &mut Map<String, Value>, c: &CapturedAt, statement: u32, files: &dyn
 }
 
 /// The capture of one test as v2 puts it into a test result: `capturedValues` with `captureValues`, `loops` with
-/// `iterationTracking`, and (with `iterationTracking`) `messages`, the tagged `Message` calls. Each value and message has
+/// `iterationTracking`, and (with `iterationTracking`) `messages`, the tagged `Message` calls. The value of a statement that
+/// assigned one field of a record has `field` and `fieldValue` too. Each value and message has
 /// the place of its statement, as a loop has. Loop ids are `base` and above, so the ids of a response do not repeat.
 /// `files` names the files (`coverage::AppFiles::absolute`); `None` leaves a place out.
 pub fn json(c: &CapturedAt, cfg: CaptureConfig, base: u32, files: &dyn Fn(usize, &str) -> Option<String>) -> Value {
@@ -68,6 +69,14 @@ pub fn json(c: &CapturedAt, cfg: CaptureConfig, base: u32, files: &dyn Fn(usize,
                 place(&mut m, c, v.statement, files);
                 if let Some(e) = error {
                     m.insert("captureError".into(), json!(e));
+                }
+                if let Some(field) = &v.field {
+                    let (value, error) = rendered(&field.value);
+                    m.insert("field".into(), json!({"id": field.id, "name": field.name}));
+                    m.insert("fieldValue".into(), value);
+                    if let Some(e) = error {
+                        m.insert("fieldCaptureError".into(), json!(e));
+                    }
                 }
                 tag(&mut m, base, v.loop_id, v.iteration);
                 Value::Object(m)
@@ -188,6 +197,7 @@ mod tests {
                         scope: "OnRun".into(),
                         variable: "x".into(),
                         value: Rendered::Num("1.5".into()),
+                        field: None,
                         statement: 11,
                         loop_id: Some(0),
                         iteration: Some(2),
@@ -196,6 +206,7 @@ mod tests {
                         scope: "OnRun".into(),
                         variable: "l".into(),
                         value: Rendered::Unrendered("a List is not rendered yet".into()),
+                        field: None,
                         statement: 12,
                         loop_id: None,
                         iteration: None,
