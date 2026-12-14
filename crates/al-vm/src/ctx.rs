@@ -121,7 +121,7 @@ impl al_builtins::format::FormatCtx for Session {
     /// The caption a value declares, else its name (corpus:"Test Enum Caption"); in another language the caption the app's
     /// translation file gives (ADR-053 step 2).
     fn enum_name(&self, id: u32, value: i32) -> String {
-        self.note_enum(id);
+        let o = self.read_enum(id);
         if let Ok(Some(t)) = self.enum_caption_translated(id, value) {
             return t;
         }
@@ -130,11 +130,10 @@ impl al_builtins::format::FormatCtx for Session {
                 return c;
             }
         }
-        let o = &self.engine.program.objects[id as usize];
         if let Some((_, c)) = o.enum_captions.iter().find(|(v, _)| *v == value) {
             return c.clone();
         }
-        self.enum_member_name(id, value)
+        declared_name(o, value)
     }
 }
 
@@ -142,13 +141,22 @@ impl Session {
     /// The name the member of enum `id` with ordinal `value` is declared with, not its caption; the ordinal when no member
     /// has it (corpus:"LT OB Enum"/EnumBlank_FS_Format `f3`).
     pub(crate) fn enum_member_name(&self, id: u32, value: i32) -> String {
-        self.note_enum(id);
-        self.engine.program.objects[id as usize]
-            .enum_values
-            .iter()
-            .find(|(v, _)| *v == value)
-            .map_or_else(|| value.to_string(), |(_, n)| n.clone())
+        declared_name(self.read_enum(id), value)
     }
+
+    /// Enum `id`, for a read of its values: the one place this file notes such a read for the impact index.
+    fn read_enum(&self, id: u32) -> &al_ir::Object {
+        self.note_enum(id);
+        &self.engine.program.objects[id as usize]
+    }
+}
+
+/// The declared name of the value of enum `o` with ordinal `value`, else the ordinal.
+fn declared_name(o: &al_ir::Object, value: i32) -> String {
+    o.enum_values
+        .iter()
+        .find(|(v, _)| *v == value)
+        .map_or_else(|| value.to_string(), |(_, n)| n.clone())
 }
 
 impl al_builtins::native::Ctx for Session {
@@ -704,8 +712,7 @@ impl al_builtins::native::Ctx for Session {
         Session::start_background_session(self, codeunit, company, record, Some(timeout_ms))
     }
     fn enum_members(&self, id: u32) -> Option<Vec<(i32, String)>> {
-        self.note_enum(id);
-        Some(self.engine.program.objects[id as usize].enum_values.clone())
+        Some(self.read_enum(id).enum_values.clone())
     }
     fn evaluate_record_id(
         &mut self,
@@ -844,11 +851,11 @@ impl al_builtins::native::Ctx for Session {
         }))
     }
     fn enum_captions(&self, id: u32) -> Vec<(i32, String)> {
-        self.note_enum(id);
+        let o = self.read_enum(id);
         if let Ok(Some(t)) = self.enum_captions_translated(id) {
             return t;
         }
-        let mut captions = self.engine.program.objects[id as usize].enum_captions.clone();
+        let mut captions = o.enum_captions.clone();
         for (v, c) in self.enum_ml_captions(id, None).unwrap_or_default() {
             captions.retain(|(w, _)| *w != v);
             captions.push((v, c));
