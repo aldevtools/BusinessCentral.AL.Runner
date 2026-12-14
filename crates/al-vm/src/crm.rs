@@ -1,13 +1,13 @@
 //! A `TableType = CRM` table through the platform's CRM test connection (`@@test@@`, the only connection string the
 //! runtime registers, ADR-027 section 3 row 15). BC serves the table through the session's default CRM table connection,
 //! never through SQL; each registered connection name has rows of its own (corpus
-//! tests/al-language-onprem/session-system/Y16CrmTableConnectionOps.al:143-318, BC 27.5/28.5/29.0 OnPrem):
+//! corpus:"LT Y16 CRM Connection Ops", BC 27.5/28.5/29.0 OnPrem):
 //!
 //! - FindSet runs in primary key order, SetRange, SetFilter, Reset, Ascending(false), FindFirst, FindLast and IsEmpty act as
-//!   on any table (:154-182);
-//! - Modify, Delete and Rename change the rows (:184-222); a missing key raises `DB:RecordNotFound` and a duplicate Insert
-//!   `DB:RecordExists` with the table's usual texts (:224-251);
-//! - a registered connection that is not the default is not used: the "must be registered" error (:253-279);
+//!   on any table (corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_FindSetOrderAndFilters);
+//! - Modify, Delete and Rename change the rows (corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_FindSetOrderAndFilters, corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_ModifyDeleteRename); a missing key raises `DB:RecordNotFound` and a duplicate Insert
+//!   `DB:RecordExists` with the table's usual texts (corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_ModifyDeleteRename, corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_ErrorsWithConnection);
+//! - a registered connection that is not the default is not used: the "must be registered" error (corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_ErrorsWithConnection, corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_RegisteredButNotDefault);
 //! - UnregisterTableConnection drops the connection's rows, and a second connection starts empty (:281-310);
 //! - Insert gives a null Guid primary key a fresh Guid and keeps a preset one (session-system/TestDatabaseTableConnectionCrm.al:128-170).
 //!
@@ -29,7 +29,7 @@ use al_builtins::value::Value;
 use al_data::TableDef;
 use al_data::memory::MemStore;
 
-/// The ordinal of `TableConnectionType::CRM` (format-evaluate/W5TableConnections.al:117-136).
+/// The ordinal of `TableConnectionType::CRM` (corpus:"W5 TableConn Tests"/TableConnectionType_Members).
 pub(crate) const CRM_KIND: i32 = 0;
 
 /// The rows of one registered CRM table connection.
@@ -62,7 +62,7 @@ impl Session {
         self.default_table_connection.get(&CRM_KIND).map(|n| n.to_lowercase())
     }
 
-    /// `RegisterTableConnection(CRM, name, '@@test@@')`: the connection starts with no rows (Y16CrmTableConnectionOps.al:281-310,
+    /// `RegisterTableConnection(CRM, name, '@@test@@')`: the connection starts with no rows (corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_RegisteredButNotDefault, corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_RowsAfterUnregisterAndSecondConnection,
     /// `count on second connection` 0).
     pub(crate) fn crm_registered(&mut self, name: &str) {
         self.crm_stores.insert(name.to_string(), CrmStore::default());
@@ -86,7 +86,7 @@ impl Session {
         crate::state_render::content(&stores)
     }
 
-    /// `UnregisterTableConnection(CRM, name)` drops its rows (Y16CrmTableConnectionOps.al:281-310, `count after re-register` 0).
+    /// `UnregisterTableConnection(CRM, name)` drops its rows (corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_RegisteredButNotDefault, corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_RowsAfterUnregisterAndSecondConnection, `count after re-register` 0).
     pub(crate) fn crm_unregistered(&mut self, name: &str) {
         self.crm_stores.remove(name);
     }
@@ -133,7 +133,7 @@ impl Session {
     }
 
     /// A record method on a record of a CRM table through its connection: the pinned ones run, the rest is refused (module
-    /// doc). Insert gives a null Guid primary key a fresh Guid (session-system/TestDatabaseTableConnectionCrm.al:128-170).
+    /// doc). Insert gives a null Guid primary key a fresh Guid (corpus:"Test Database TableConn CRM"/Record_Insert_CrmTable_TestConnection_AssignsGuidPk).
     pub(crate) fn crm_method_check(
         &mut self,
         t: &TableDef,

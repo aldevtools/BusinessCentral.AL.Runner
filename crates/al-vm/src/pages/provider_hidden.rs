@@ -1,10 +1,10 @@
-//! Parts a Visible expression hid as the host opened. Inside a Provider chain (testpage/parts/ProviderLinkedPartsMatrix.al) what
+//! Parts a Visible expression hid as the host opened. Inside a Provider chain (corpus:"LT PV Provider Matrix") what
 //! the runner reads is derived from that file's expectations; the shapes it does not pin are refused as the page opens. Outside
 //! every chain: the turns to visible (`read_hidden_parts_the_action_showed`, which runs one pinned shape and refuses the
 //! rest, and `note_hidden_part_found_visible`).
 //!
 //! Parts a Visible expression hid: the Provider-chain shapes of
-//! testpage/parts/ProviderLinkedPartsMatrix.al, and outside every chain the turns to visible: one
+//! corpus:"LT PV Provider Matrix", and outside every chain the turns to visible: one
 //! pinned turn by an action's body, an extra read (`read_hidden_parts_the_action_showed`;
 //! `first_turn_as_pinned` lists the conditions, every other turn in an action body is refused); a
 //! turn by the host's trigger or an OnValidate, flagged `hidden-part-shown-outside-action`
@@ -45,7 +45,7 @@ impl Session {
     }
 
     /// Whether `st` is a part declared in the host's `area(FactBoxes)` that is in a Provider chain: its blank line reads once, not
-    /// three times (testpage/parts/ProviderLinkedPartsMatrix.al Provider_PartsAddedByPageExtensionInFactBoxes_OpenNew
+    /// three times (corpus:"LT PV Provider Matrix" Provider_PartsAddedByPageExtensionInFactBoxes_OpenNew
     /// `lines-row(0) | detail-row()`, against three for a part of the Content area, Provider_BothVisible_OpenNewSetKeyClose).
     pub(super) fn chain_part_in_factbox(&self, st: &St) -> bool {
         let Some((host, idx)) = st
@@ -87,7 +87,7 @@ impl Session {
     }
 
     /// Whether the SubPageLink of part `i` has only `field` terms: a `field(filter(...))` or `const` term with a blank value sets no
-    /// filter, and the part reads again whatever the Provider's row was (pages/link-filter/Y37LinkFilterTests.al:316
+    /// filter, and the part reads again whatever the Provider's row was (corpus:"LT Y37 LF Tests"/LT_C311_Provider_RecordIdFilter_Blank
     /// LT_C311_Provider_RecordIdFilter_Blank `EP.c 1` twice).
     pub(super) fn link_by_fields_only(&self, st: &St, i: usize) -> bool {
         let engine = self.engine();
@@ -100,7 +100,7 @@ impl Session {
     /// A Provider part declared in the FactBoxes area of the host page itself, and a chain part a page extension added outside
     /// FactBoxes, on a new host. On a stored host these chains read as the pinned ones: the same rows and part triggers after
     /// OpenView, OpenEdit, GoToRecord, GoToKey, host Next and the Provider's Next and First (testpage/parts/
-    /// ProviderPartOutsideFactBoxes.al ExtContent_*, BaseFactBoxes_*, BothExt_* `open`, `h1`, `h2`, `next`, `first`, `next-host`,
+    /// corpus:"LT PX Provider Outside FB" ExtContent_*, BaseFactBoxes_*, BothExt_* `open`, `h1`, `h2`, `next`, `first`, `next-host`,
     /// BC 27.5, 28.5 and 29.0; corpus pull request 1324, al-runner issue 7748). On OpenNew the blank line reads follow the FactBoxes
     /// area and a Content chain does not insert on the typed key (`new`, `keyed`, `inserted`), which the runner does not model for
     /// these shapes, so a new host is refused as the page opens.
@@ -113,8 +113,8 @@ impl Session {
         Ok(())
     }
 
-    /// Whether host `st` has a Provider chain of the shapes ProviderPartOutsideFactBoxes.al measures beyond
-    /// ProviderLinkedPartsMatrix.al: a Provider part declared in the FactBoxes area of the host page itself (host `LT PX Host Base
+    /// Whether host `st` has a Provider chain of the shapes corpus:"LT PX Provider Outside FB" measures beyond
+    /// corpus:"LT PV Provider Matrix": a Provider part declared in the FactBoxes area of the host page itself (host `LT PX Host Base
     /// FB`), or a chain part a page extension added outside FactBoxes (hosts `LT PX Host Ext Content`, `LT PX Host Both Ext`).
     pub(super) fn chain_outside_pinned_areas(&self, st: &St) -> bool {
         let (parts, object) = {
@@ -150,7 +150,7 @@ impl Session {
     /// Parts of a Provider chain that a Visible expression hid as the host opened and that show after its first row. When the
     /// Provider part turns visible too, BC reads blank before it reads the rows: the Provider part its blank line twice on an
     /// editable host (three times on a new host), then each linked part that turns visible one blank row
-    /// (ProviderLinkedPartsMatrix.al Provider_BothVisible_OpenViewAndGoToKey `host-row(H1) | detail-row() | lines-row(10)`,
+    /// (corpus:"LT PV Provider Matrix" Provider_BothVisible_OpenViewAndGoToKey `host-row(H1) | detail-row() | lines-row(10)`,
     /// Provider_BothVisible_OpenEditNextPreviousGoToRecord `lines-row(0) | lines-row(0) | detail-row() | lines-row(10)`,
     /// Provider_OnlyLinkedHidden_OpenEditNextPreviousGoToRecord `lines-row(0) | lines-row(0) | lines-row(10)`,
     /// Provider_TwoLinkedParts_OpenViewAndEmptyProvider `detail-row() | detail-row() | lines-row(10)`,
@@ -231,7 +231,7 @@ impl Session {
     }
 
     /// A Provider part that showed no row and is read again after the host moved onto a row: BC reads its rows last to first, so
-    /// it stands on its last row, and the linked parts follow (ProviderLinkedPartsMatrix.al Provider_BothHidden_OpenViewAndGoToKey
+    /// it stands on its last row, and the linked parts follow (corpus:"LT PV Provider Matrix" Provider_BothHidden_OpenViewAndGoToKey
     /// `h1_again` `lines-row(20) | detail-row(twenty) | lines-row(10)`, Provider_BothVisible_OpenEditNextPreviousGoToRecord
     /// `previous`).
     pub(super) fn chain_part_back_walk(&self, st: &St, i: usize, child: &St) -> bool {
@@ -312,7 +312,7 @@ impl Session {
 
     /// A part that the action's body made visible (its Visible expression false before the body, true after it). One shape is
     /// pinned, and only that shape runs (`first_turn_as_pinned`): the part reads its row once more before the host's refresh
-    /// (testpage/parts/HiddenPartExtensionVariable.al:632 Hidden_OpenEdit_FlipTheVariable_ThenActions `flip` `act-flip(Yes)
+    /// (corpus:"TP HX Hidden Ext Part"/Hidden_OpenEdit_FlipTheVariable_ThenActions#'flip' Hidden_OpenEdit_FlipTheVariable_ThenActions `flip` `act-flip(Yes)
     /// fb-agr(H1) fb-agcr(H1) host-agcr(H1) ext-agcr(H1) fb-agr(H1) fb-agcr(H1)`). Every other turn by an action body is refused.
     /// A Visible value the host's own triggers change is `note_hidden_part_found_visible`.
     pub(super) fn read_hidden_parts_the_action_showed(
@@ -345,7 +345,7 @@ impl Session {
         Ok(())
     }
 
-    /// The part of control `i` when its turn to visible has every condition of the pin (HiddenPartExtensionVariable.al:632), else
+    /// The part of control `i` when its turn to visible has every condition of the pin (corpus:"TP HX Hidden Ext Part"/Hidden_OpenEdit_FlipTheVariable_ThenActions), else
     /// `None`:
     /// - the host is a top-level Document page the test opened with OpenEdit, on a stored row, and neither it nor a part held
     ///   an unsaved edit when the action was invoked (`before_action_body`);
@@ -355,7 +355,7 @@ impl Session {
     ///   the open on (`PageState::seen_visible`).
     ///
     /// On the journal shape's host (`BeforeActionBody::journal`) the host facts are `journal_turn_host_miss`, and the part is
-    /// `journal_part_miss`'s (unlinked, with a repeater) instead of the linked part without one (HiddenPartJournalShape.al:540);
+    /// `journal_part_miss`'s (unlinked, with a repeater) instead of the linked part without one (corpus:"PG6 HJ Journal Shape"/Worksheet_OpenViewGoToRecord_SendByValueThenNextClose);
     /// `journal_turn` then checks the part's rows, the body's commits and the tables the body changed.
     ///
     /// `Err` names the first condition that does not hold, for the refusal.

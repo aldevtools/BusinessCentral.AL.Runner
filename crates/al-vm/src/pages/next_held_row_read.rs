@@ -1,7 +1,7 @@
 //! A SetValue on a Worksheet row that `TestPage.Next()` moved onto without reading it (al-runner issue 7783).
 //!
 //! A `Next` onto a row the list already holds runs no read trigger on a page whose only read trigger is OnAfterGetRecord
-//! (`server_lag`, events/extension-events/PageExtensionSender.al:643). A SetValue on such a row of a Worksheet, on a repeater
+//! (`server_lag`, corpus:"LT PES Page Extension Sender"/List_SenderPerRow). A SetValue on such a row of a Worksheet, on a repeater
 //! control bound to a page variable with an OnValidate, first reads the row: OnAfterGetRecord runs for it, so the per-line
 //! variables it loads belong to that row when OnValidate runs. Not pinned by the corpus: Microsoft's Subscription Billing test
 //! `Contract Renewal Test.RenewalTermEnteredValueIsRetainedOnPage` needs it (assumption `next-held-row-read-before-set-value`).

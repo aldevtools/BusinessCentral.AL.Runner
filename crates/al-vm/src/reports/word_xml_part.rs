@@ -1,6 +1,6 @@
 //! `Report.WordXmlPart([Number,] [ExtendedFormat])`: the custom XML part a Word layout binds to, built from the report's data
-//! items, columns and labels alone (nothing runs). Pinned by the corpus probe reports/WordXmlPartNames.al (al-runner issues 6993
-//! and 6994, BC 27.5, 28.5 and 29.0) and reports/AqTests.al:244-264:
+//! items, columns and labels alone (nothing runs). Pinned by the corpus probe corpus:"LT WXP Tests" (al-runner issues 6993
+//! and 6994, BC 27.5, 28.5 and 29.0) and corpus:"LT AQ Report Tests"/WordXmlPart_NestedSpecialNames, corpus:"LT AQ Report Tests"/WordXmlPart_ReportExtension:
 //! - `<?xml version="1.0" encoding="utf-16"?>`, then the root `NavWordReportXmlPart` whose namespace is
 //!   `urn:microsoft-dynamics-nav/reports/<name>/<id>/`, or with the flag
 //!   `urn:microsoft-dynamics-businesscentral/internal/extended/reports/<name>/<id>/`; lines end in CR LF, two spaces indent;
@@ -50,7 +50,7 @@ fn encoded(c: char) -> bool {
     matches!(c, '&' | '#' | ',' | '+' | ';' | '\'' | '*')
 }
 
-/// The XML tag of a report, data item, column or label name. Pinned (WordXmlPartNames.al): letters, also non-ASCII ones, digits
+/// The XML tag of a report, data item, column or label name. Pinned (corpus:"LT WXP Tests"): letters, also non-ASCII ones, digits
 /// and underscores stay (`Digit_Under__x`, `Ümlaut_Bericht_é_ß`); a run of separators is one underscore and one trailing dot is
 /// dropped (`Order Conf.` is `Order_Conf`); `%` is `Percent`; the characters of `encoded` and a leading digit are `_xHHHH_`
 /// (`1LT` is `_x0031_LT`, `2nd_Item` is `_x0032_nd_Item`). Any other character, a leading or trailing separator other than one
@@ -136,7 +136,7 @@ fn field_data_type(ty: &RtType) -> Option<&'static str> {
 }
 
 /// The `DataType` of a column bound to an element of a global array of type `ty`: the name of the type as for a field
-/// (corpus PR 1336, reports/layouts-saveas/WordXmlPartEmptyItemsOrderArrays.al WordXmlPart_Shape_ArraysA_Extended and
+/// (corpus PR 1336, corpus:"RPT WXP2 Tests" WordXmlPart_Shape_ArraysA_Extended and
 /// _ArraysB_Extended, al-runner issue 7381: Text, Text[30], Code, Integer, Decimal, Boolean, Date, Time, DateTime, BigInteger,
 /// Duration, Guid `GUID`, Option and Enum `Option`, a two-dimensional Text array and an index held in a variable `Text`).
 /// Arrays of other types give `None`.
@@ -176,7 +176,7 @@ struct PartLabel {
 
 /// Sorts `v` by tag, the order BC lists columns and labels in: case-insensitive, an underscore before a digit, a digit before
 /// a letter, a name before the longer names it starts (WordXmlPart_Order_Plain: `A_B`, `AB`, `Alpha`, `beta`, `Zed`, `zed2`;
-/// labels `A_Label`, `bLow`, `Bz`, `zed2Caption`; corpus PR 1336, WordXmlPartEmptyItemsOrderArrays.al
+/// labels `A_Label`, `bLow`, `Bz`, `zed2Caption`; corpus PR 1336, corpus:"RPT WXP2 Tests"
 /// WordXmlPart_Shape_NameOrder_Plain, al-runner issue 7367: `A_ A1 AA aB`, `ShipTo_Address ShipTo8Address ShipToAddress
 /// ShipToAddress_ ShipToAddress_Lbl ShipToAddress1 ShipToAddress10 ShipToAddress2 SHIPTOADDRESS3`, labels `Lbl_Text Lbl8Text
 /// lbl9Text LblAText`). Two names that first differ in a character that is not ASCII are refused: their order is not pinned.
@@ -236,8 +236,8 @@ impl Session {
 
     /// The data set part the compiler writes into a Word layout file of report `report_id`, plain or `extended`: the text of
     /// `Report.WordXmlPart` with the `BCReportInformation` of BC 29 on every major, since the compiler writes it, not the
-    /// server, and with LF line ends. Both as in the file alc wrote for reports/layouts-saveas/Y17LayoutExportTests.al:105-124
-    /// (Y17LayR2.docx, its SHA-256 at :9): it holds `ReportCaption` and `CompanyMetadata`, its lines end in LF, and the export
+    /// server, and with LF line ends. Both as in the file alc wrote for corpus:"LT Y17 Layout Export Tests"/Export_LegacyProperties
+    /// (Y17LayR2.docx, its SHA-256 at the file header of corpus:"LT Y17 Layout Export Tests"): it holds `ReportCaption` and `CompanyMetadata`, its lines end in LF, and the export
     /// of its bytes passes on BC 27, 28 and 29. A part with CRLF line ends is not pinned. Refused for a report that a
     /// reportextension changes: the part then holds the extension's columns, which the compiler of the report's own app does
     /// not see.
@@ -252,7 +252,7 @@ impl Session {
     }
 
     /// The error of the static form for an id no report has: AL:MetadataNotFound from a try function
-    /// (reports/request-page/P91Static.al:167-168, ids 0 and 71999); elsewhere which object the text names is not pinned.
+    /// (corpus:"LT P91 Static Tests"/WordXmlPart_Reports, ids 0 and 71999); elsewhere which object the text names is not pinned.
     fn word_xml_part_missing(&mut self, arg: Option<&Value>) -> Result<Option<Signal>, Signal> {
         let known = match arg {
             Some(Value::Integer(n)) => self.engine.program.objects.heads().iter().any(|o| {
@@ -409,7 +409,7 @@ impl Session {
                 String::new()
             };
             // A data item with no column and no nested item is an empty element where the report has it (corpus PR 1336,
-            // WordXmlPartEmptyItemsOrderArrays.al WordXmlPart_Shape_EmptyAlone_*, _EmptyAfter_*, _EmptyMixed_*: alone, after
+            // corpus:"RPT WXP2 Tests" WordXmlPart_Shape_EmptyAlone_*, _EmptyAfter_*, _EmptyMixed_*: alone, after
             // and before items with columns, nested, and the only child of an item; al-runner issue 7383).
             if columns.is_empty() && children.is_empty() {
                 out.push_str(&format!("{pad}<{tag}{attrs} />\r\n"));

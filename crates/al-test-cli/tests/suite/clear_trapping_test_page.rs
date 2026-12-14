@@ -1,4 +1,4 @@
-//! `Clear` of a TestPage variable that waits for `Trap()`: pages/controls/W2PageVariableInit.al:266-291 (codeunit 68675)
+//! `Clear` of a TestPage variable that waits for `Trap()`: corpus:"W2 Init Tests"/Clear_OpenTestPage, corpus:"W2 Init Tests"/Clear_TrappingTestPage (codeunit 68675)
 //! Clear_TrappingTestPage. The next Page.Run is not trapped, so with no PageHandler it raises MissingUIHandler after OnInit.
 
 use al_testkit::outcomes_in;

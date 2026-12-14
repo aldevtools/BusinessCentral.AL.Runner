@@ -412,7 +412,7 @@ impl crate::Session {
     /// run). Runs, through assumption var-option-carried-members, when both routines are a codeunit's or a table's with no
     /// attribute and the callee only formats the parameter (`format_only`: OptionVarMembersCallee.al `ConfirmOp` op 6 to
     /// `HandOnMemberless`, `m Fifth|4`): the usual binding keeps the value's list (`var_option::var_binding`). Any other such
-    /// callee refuses: after such a hop a rejected Evaluate leaves the first member (OptionVarMemberlessWrites.al:387).
+    /// callee refuses: after such a hop a rejected Evaluate leaves the first member (corpus:"OVN Memberless Writes Tests"/MembersVar_HandOnToMemberless_OtherMembersEvaluate).
     pub(crate) fn hand_on_args(
         &self,
         object: usize,
@@ -446,7 +446,7 @@ impl crate::Session {
     /// its `var` Option parameter declared with members is bound to a value whose hand-on to a memberless `var` parameter the
     /// cells measure (`hand_on_args`): a variable of the `var` section of a codeunit procedure (no attribute, or `Test`), with
     /// any list or none (OptionVarMembersCallee.al CalleeOps_MemberlessLocal `hand on var inside` `m Skip|1>Skip|1`;
-    /// OptionVarMemberlessWrites.al:372 with another list, and its header: with the same list), or a memberless `var`
+    /// corpus:"OVN Memberless Writes Tests"/MembersVar_HandOnToMemberless_OtherMembers with another list, and its header: with the same list), or a memberless `var`
     /// parameter of the caller whose value `carried_args` let through (it refuses every other: CalleeOps_VarHop_Same,
     /// CalleeOps_VarHop_Other `hand on var`). Any other binding (a field, a global, a parameter passed by value, a `var`
     /// parameter with members) is not measured.

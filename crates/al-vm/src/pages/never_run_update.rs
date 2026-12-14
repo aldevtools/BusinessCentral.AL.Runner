@@ -9,9 +9,9 @@ use al_builtins::record_op::RecordOp;
 impl Session {
     /// Never ran, `Update(true)` or `Update()` after the page's code set fields of a new record of its source table: BC inserts
     /// the record, through OnInsertRecord and the table's OnInsert, numbered by AutoSplitKey (corpus PR 1133, in the pin since c9aac994,
-    /// format-evaluate/tablefilter-neutral/TableFilterEnumForms.al:419 UpdateNeverRunPage_NewRecord_UpdateTrue, :443
+    /// corpus:"LT R6951 Tests"/UpdateNeverRunPage_NewRecord_UpdateTrue, corpus:"LT R6951 Tests"/UpdateNeverRunPage_NewRecord_UpdateNoArgument
     /// _UpdateNoArgument; issue 6951; the Base Application "Table Filter" page fills its lines this way). Update(false) inserts
-    /// nothing (:431 _UpdateFalse). With the blank record it does nothing (pages/currpage/UnopenedCurrPage.al
+    /// nothing (corpus:"LT R6951 Tests"/UpdateNeverRunPage_NewRecord_UpdateFalse _UpdateFalse). With the blank record it does nothing (corpus:"LT BL Unopened CurrPage"
     /// Direct_Part_UpdateTrue), and so does `SaveRecord`.
     pub(super) fn never_run_update(&mut self, method: PageOp, st: &St, args: &[Value]) -> Result<Value, Signal> {
         let saves = method != PageOp::PageSaveRecord && !matches!(args.first(), Some(Value::Boolean(false)));
@@ -19,7 +19,7 @@ impl Session {
             let rec = self.page_rec(st);
             let table = rec.borrow().table as usize;
             let fresh = self.initial_fields(table);
-            // A stored record handed over with SetRecord is no new record (UnopenedCurrPage.al:299
+            // A stored record handed over with SetRecord is no new record (corpus:"LT BL Unopened CurrPage"/Update_Then_RunModal_Card_HandlerReads
             // Update_Then_RunModal_Card_HandlerReads `update-true` = `start end`).
             if !Self::same_values(&rec.borrow().fields, &fresh) && !self.row_exists(&rec)? {
                 self.never_run_insert(st, &rec, &fresh)?;

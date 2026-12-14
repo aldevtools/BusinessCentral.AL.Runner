@@ -6,12 +6,13 @@
 //!
 //! Only these two shapes are reported; other malformed values are left to the parser.
 
-use super::{offset_of, push};
+use super::{member_order::Unread, offset_of, push};
 use crate::workspace::{Diagnostic, ObjKind, Workspace};
 use al_syntax::ast;
 
-/// AL0107 and AL0104 for the `Permissions` property of object `oi` (see the module).
-pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnostic>) {
+/// AL0107 and AL0104 for the `Permissions` property of object `oi` (see the module); a property alc does not read as
+/// one (`unread`) is not judged.
+pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, unread: &Unread, out: &mut Vec<Diagnostic>) {
     // A permission set (and an entitlement, an object of kind Other here) declares its grants in the same property, wildcards
     // and every object kind included.
     if matches!(
@@ -23,7 +24,7 @@ pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<
     let file = ws.objects[oi].file;
     for p in obj
         .properties()
-        .filter(|p| p.name().eq_ignore_ascii_case("Permissions"))
+        .filter(|p| p.name().eq_ignore_ascii_case("Permissions") && !unread.covers(p.syntax()))
     {
         let at = offset_of(p.syntax());
         for entry in entries(&p.value_text()) {

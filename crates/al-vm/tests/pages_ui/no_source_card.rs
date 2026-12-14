@@ -1,5 +1,5 @@
 //! A card without a source table (pages/open.rs, pages/actions.rs). Each test names the corpus test of
-//! testpage/P146PageExprSetValue.al that pins what BC does.
+//! corpus:"LT P146 Page Expr SetValue" that pins what BC does.
 
 const SRC: &str = r#"
 codeunit 69970 "NS Log"
@@ -58,8 +58,8 @@ codeunit 69972 C
 }
 "#;
 
-/// P146PageExprSetValue.al:420 QG_NoSource_OpenEdit_StepLog (open `qg open;qg agcr;`, a read nothing, each action and an action
-/// with CurrPage.Update(false) end with one OnAfterGetCurrRecord, Close `qg close;`) and :478 QG_NoSource_SetValue_ThenAction.
+/// corpus:"LT P146 Page Expr SetValue"/QG_NoSource_OpenEdit_StepLog QG_NoSource_OpenEdit_StepLog (open `qg open;qg agcr;`, a read nothing, each action and an action
+/// with CurrPage.Update(false) end with one OnAfterGetCurrRecord, Close `qg close;`) and corpus:"LT P146 Page Expr SetValue"/QG_NoSource_SetValue_ThenAction QG_NoSource_SetValue_ThenAction.
 #[test]
 fn a_card_without_a_source_runs_only_on_after_get_curr_record_after_open_and_each_action() {
     assert_eq!(

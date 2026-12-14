@@ -1,7 +1,7 @@
 //! `System.Collections.Generic.Dictionary`2` as Base Application's ODataUtility.GenerateFilterText uses it: a new
 //! dictionary of the open generic type, filled by GetNAVFilters only from Tenant Web Service Filter rows, then walked by
 //! `foreach` in CombineFiltersFromTables. With no filter rows the walk finds nothing and the filter text is ''
-//! (tests/al-language-onprem-dotnet/dotnet/dotnet/QxDotNetDemoShapes.al:473, al-language-onprem/metadata/PtWebServiceRows.al:326).
+//! (tests/al-language-onprem-dotnet/dotnet/dotnet/QxDotNetDemoShapes.al:473, corpus:"LT PT Web Service Rows"/RJ_CreateJobWebServices_PageFilterTexts).
 //! The AL below is my own minimal version of that sequence.
 
 use al_builtins::native::Signal;
@@ -97,7 +97,7 @@ fn a_duplicate_add_raises_and_keeps_the_entries() {
 
 #[test]
 fn item_of_a_missing_key_raises() {
-    // Y17DotNetDictionary.al:138 DnDict_Item_Missing.
+    // corpus:"LT Y17 DotNet Dictionary"/DnDict_Item_Missing DnDict_Item_Missing.
     let r = run(&format!(
         "{FILL} asserterror T := Format(D.Item(99)); exit(GetLastErrorText() + '|' + GetLastErrorCode());"
     ));
@@ -110,7 +110,7 @@ fn item_of_a_missing_key_raises() {
 
 #[test]
 fn a_negative_capacity_raises() {
-    // Y17DotNetDictionary.al:154 DnDict_Capacity_Negative.
+    // corpus:"LT Y17 DotNet Dictionary"/DnDict_Capacity_Negative DnDict_Capacity_Negative.
     let r = run("asserterror D := D.Dictionary(-1); exit(GetLastErrorText() + '|' + GetLastErrorCode());");
     assert_eq!(
         text(r),
@@ -121,7 +121,7 @@ fn a_negative_capacity_raises() {
 
 #[test]
 fn a_key_that_is_not_an_integer_or_a_text_is_refused() {
-    // Only boxed Int32 and String keys are pinned (Y51DotNetDictNoCap.al): how other kinds compare is not.
+    // Only boxed Int32 and String keys are pinned (corpus:"LT Y51 DotNet Dict NoCap"): how other kinds compare is not.
     let r = run("D := D.Dictionary(1); D.Add(1.5, 'x'); exit('');");
     assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
 }
@@ -134,7 +134,7 @@ fn a_value_that_is_not_a_text_is_refused() {
 
 #[test]
 fn a_dictionary_without_a_capacity_fills_the_same() {
-    // Y51DotNetDictNoCap.al:DnDictNoCap_IntegerKeys.
+    // corpus:"LT Y51 DotNet Dict NoCap"/DnDictNoCap_IntegerKeys.
     let r = run("D := D.Dictionary(); D.Add(1, 'x'); exit(Format(D.Count));");
     assert_eq!(text(r), "1");
 }

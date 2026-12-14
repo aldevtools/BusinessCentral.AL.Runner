@@ -1,6 +1,6 @@
-//! E-invoice export shapes (streams/Y72XpEInvoiceShapes.al): an attributed leaf with Skip two containers
+//! E-invoice export shapes (corpus:"LT Y72 XP EInvoice Shapes"): an attributed leaf with Skip two containers
 //! below a table element (EndpointID), a container right below a table element that holds an inner table element (TaxTotal), and
-//! a blank attribute imported into an Enum field with OnValidate (Y72XpTextTypeBlankEnum.al).
+//! a blank attribute imported into an Enum field with OnValidate (corpus:"LT Y72 XP TextType Enum").
 
 use al_testkit::{run, text};
 
@@ -122,6 +122,6 @@ fn an_attributed_leaf_below_two_containers_and_a_container_with_an_inner_table_e
 
 #[test]
 fn a_blank_attribute_into_an_enum_field_with_onvalidate_is_not_validated() {
-    // Y72XpTextTypeBlankEnum.al:847 BlankAttribute_Import_Literal.
+    // corpus:"LT Y72 XP TextType Enum"/BlankAttribute_Import_Literal BlankAttribute_Import_Literal.
     assert_eq!(text(run(SRC, "BlankEnum")), "validate 1;5=0;6=0;7=1;");
 }

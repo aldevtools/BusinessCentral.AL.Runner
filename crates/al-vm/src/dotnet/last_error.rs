@@ -1,19 +1,19 @@
 //! The .NET exception `GetLastErrorObject` answers, and the `System.Type` its `GetType()` gives. The runtime
 //! provides them itself (ADR-014 section 1, ADR-038), so a run needs no .NET host.
 //!
-//! Pinned by tests/al-language-onprem-dotnet/dotnet/dotnet-interop/GetLastErrorObject.al (BC 27, 28, 29):
-//! - `Message` is the text `GetLastErrorText` answers (:80), `InnerException` is null for a dialog and a
-//!   record-not-found exception and not null for a `NavALException` (:83, :155, :251, :275);
-//! - `GetType().FullName` is the exception class (:81-82);
-//! - `Format(Exc)` is `Exc.ToString()` (:85); its first line is `<class>: <message>` and the text has `   at `
-//!   stack frames (:86-87).
+//! Pinned by corpus:"LT LEO Tests" (BC 27, 28, 29):
+//! - `Message` is the text `GetLastErrorText` answers (corpus:"LT LEO Tests"/Describe), `InnerException` is null for a dialog and a
+//!   record-not-found exception and not null for a `NavALException` (corpus:"LT LEO Tests"/Describe, corpus:"LT LEO Tests"/GetLastErrorObject_AfterErrorInCodeunitRun, corpus:"LT LEO Tests"/GetLastErrorObject_AfterGetWithoutRow, corpus:"LT LEO Tests"/GetLastErrorObject_AfterDivisionByZero);
+//! - `GetType().FullName` is the exception class (corpus:"LT LEO Tests"/Describe);
+//! - `Format(Exc)` is `Exc.ToString()` (corpus:"LT LEO Tests"/Describe); its first line is `<class>: <message>` and the text has `   at `
+//!   stack frames (corpus:"LT LEO Tests"/Describe).
 //!
 //! Not pinned, so refused (a registry type refuses every member it does not list): `Name`, `Equals`,
 //! `StackTrace`, `Source`, `Data`, `HResult`, the members of the inner exception, `GetBaseException`.
 //! The stack frames are .NET's, which AL code can read: only the shapes the corpus pins are written (see `exception_text`);
 //! any other trace makes the text unreadable.
 //!
-//! The exception `GetLastErrorObject` answers and its `GetType()` (GetLastErrorObject.al). Entry
+//! The exception `GetLastErrorObject` answers and its `GetType()` (corpus:"LT LEO Tests"). Entry
 //! points: `types`, `exception_text`.
 
 use super::registry::{MemberKind, Pin, RegistryMember, RegistryType};
@@ -59,7 +59,7 @@ pub(crate) fn is_exception(type_name: &str) -> bool {
 
 /// `GetBaseException()`: the exception itself, except for a `NavALException`, whose base is the .NET exception it wraps. The only
 /// wrapped one pinned is a division by zero, `System.DivideByZeroException` with the same message
-/// (GetLastErrorObjectKinds.al:Kind_DivisionByZero, and the other kinds `baseTypeFullName`).
+/// (corpus:"LT LEK Tests"/Kind_DivisionByZero, and the other kinds `baseTypeFullName`).
 fn get_base_exception(_: &mut Session, this: Option<&Rc<DotNetObject>>, _: &[Value]) -> Result<Value, Signal> {
     let (type_name, msg, stack) = parts(this)?;
     if type_name != AL_EXCEPTION {
@@ -74,7 +74,7 @@ fn get_base_exception(_: &mut Session, this: Option<&Rc<DotNetObject>>, _: &[Val
     }))))
 }
 
-/// `Equals` on an exception is the identity of the object (GetLastErrorObjectKinds.al:Type_Equals_SameKinds `dialog_dialog_sameObject`
+/// `Equals` on an exception is the identity of the object (corpus:"LT LEK Member Tests"/Type_Equals_SameKinds `dialog_dialog_sameObject`
 /// No for two errors of one kind, `dialog_self_sameObject` Yes), and on a `System.Type` the identity of the type, which is its name
 /// (`dialog_dialog` Yes, `dialog_notFound` No).
 fn equals(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: &[Value]) -> Result<Value, Signal> {
@@ -138,16 +138,16 @@ const DO_RUN_ASYNC: &str =
 
 /// `<class>: <message>`, then the .NET frames BC writes. Pinned only for a dialog exception (Error()) caught by the Codeunit.Run
 /// that started the codeunit (the trace ends at that run, whatever calls it):
-/// - raised in the OnRun itself: GetLastErrorObjectKinds.al:384 ToString_DialogException_Lines (the NavDialog.ALError frame, then
+/// - raised in the OnRun itself: corpus:"LT LEK Member Tests"/ToString_DialogException_Lines (the NavDialog.ALError frame, then
 ///   OnRunAsync and DoRunAsync);
-/// - raised in a procedure without parameters or return value of the same codeunit that the OnRun calls: AzLastErrorObject.al:180
+/// - raised in a procedure without parameters or return value of the same codeunit that the OnRun calls: corpus:"LT AZ Lek Tests"/ToString_NestedProcedure
 ///   ToString_NestedProcedure (`Codeunit99472.Nested()`, no ALError frame);
-/// - raised in such a procedure of another codeunit that the OnRun calls: AzLastErrorObject.al:199 ToString_OtherCodeunit
+/// - raised in such a procedure of another codeunit that the OnRun calls: corpus:"LT AZ Lek Tests"/ToString_OtherCodeunit
 ///   (`Codeunit99471.Raise()`, from BC 29 a ValueTaskExtensions frame after it).
 ///
 /// Any other trace is not pinned, and BC's frames are .NET's, not AL's. Refusing those reads would lose four baseline cases that
-/// read only the first line and look for `   at ` (GetLastErrorObject.al:188 _AfterErrorInTryFunction, :212 _AfterErrorInAsserterror,
-/// :233 _AfterGetWithoutRow, :258 _AfterDivisionByZero), so the text keeps one AL frame per line there under the registered
+/// read only the first line and look for `   at ` (corpus:"LT LEO Tests"/GetLastErrorObject_AfterErrorInTryFunction _AfterErrorInTryFunction, corpus:"LT LEO Tests"/GetLastErrorObject_AfterErrorInAsserterror _AfterErrorInAsserterror,
+/// corpus:"LT LEO Tests"/GetLastErrorObject_AfterGetWithoutRow _AfterGetWithoutRow, corpus:"LT LEO Tests"/GetLastErrorObject_AfterDivisionByZero _AfterDivisionByZero), so the text keeps one AL frame per line there under the registered
 /// assumption `exception-tostring-stack-frames`; a trace with a frame the runtime does not track carries the untracked call-stack
 /// mark instead, so every read of it is refused.
 pub(crate) fn exception_text(session: &Session, this: &Rc<DotNetObject>) -> Result<String, Signal> {
@@ -328,7 +328,7 @@ fn al_exception_type(_: &mut Session, _: Option<&Rc<DotNetObject>>, _: &[Value])
 }
 
 /// A member of the "no last error" object: the error of an unassigned DotNet variable, naming the declared
-/// type System.Exception (GetLastErrorObject.al:296-299, `Message`, `GetType` and `ToString`).
+/// type System.Exception (corpus:"LT LEO Tests"/GetLastErrorObject_AfterClearLastError_EachFieldGuarded, `Message`, `GetType` and `ToString`).
 fn not_instantiated(s: &mut Session, member: &str) -> Result<Value, Signal> {
     let Some((&object, &frame)) = s.frames.last().zip(s.call_stack.last()) else {
         return unsupported(format!(

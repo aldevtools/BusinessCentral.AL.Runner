@@ -443,7 +443,7 @@ fn a_table_nothing_wrote_to_reads_the_backing_rows() {
 }
 
 // al-runner issue 6507: a copy of the backed company holds the backing's rows of the tables nothing wrote to
-// (session-system/company/Y22CopyCompany.al:Y22_CopyCompany_CopiesCompanyAndRows), apart from the source's.
+// (corpus:"LT Y22 Copy Company Tests"/Y22_CopyCompany_CopiesCompanyAndRows), apart from the source's.
 #[test]
 fn a_copy_of_the_backed_company_reads_the_backing_rows() {
     let (mut s, _) = backed();

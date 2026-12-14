@@ -138,7 +138,7 @@ codeunit 69977 C
 
 #[test]
 fn a_parent_without_auto_replace_is_modified_again_after_its_child_rows() {
-    // NoAutoReplace_NewParentTwoChildren (XmlPortTriggerFlow.al:452, trace :462): P.bm, table OnModify, P.am after the child
+    // NoAutoReplace_NewParentTwoChildren (corpus:"LT XmlPort Trigger Flow"/NoAutoReplace_NewParentTwoChildren, trace corpus:"LT XmlPort Trigger Flow"/NoAutoReplace_NewParentTwoChildren): P.bm, table OnModify, P.am after the child
     // rows; the second child gets ParentId 0; a parent without child rows is not modified again; OnAfterGetRecord never runs.
     assert_eq!(
         al_testkit::text(run(SRC, "NewParents")),

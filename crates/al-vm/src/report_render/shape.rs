@@ -5,9 +5,9 @@
 //! `report_save::html_cell`. The cells are the evidence that BC's own merger and converter, run by the runner on the
 //! build's own assemblies, give BC's bytes; the pinned corpus holds them.
 //!
-//! The cells (pinned corpus, reports/html-email-body/RxHtmlHashTests.al):
-//! Hash_WordAlpha_TwoRows (:192, report `RX Word Alpha`, RxHtmlBodyFixtures.al:53) and Hash_WordRgba_TwoRows (:218, report
-//! `RX Word Rgba`, RxLayoutSelFixtures.al:73). Each report has one data item over `RX Row` (RxHtmlBodyFixtures.al:12) with
+//! The cells (pinned corpus, corpus:"RX Html Hash Tests"):
+//! Hash_WordAlpha_TwoRows (corpus:"RX Html Hash Tests"/Hash_WordAlpha_TwoRows, report `RX Word Alpha`, RxHtmlBodyFixtures.al:53) and Hash_WordRgba_TwoRows (:218, report
+//! `RX Word Rgba`, corpus:report:"RX Word Rgba"). Each report has one data item over `RX Row` (RxHtmlBodyFixtures.al:12) with
 //! the field columns RowId (Integer) and RowTxt (Text), and a hand-built layout named by DefaultRenderingLayout; each save
 //! has two rows. Bound_OneRow (:395), Bound_ThreeRows (:433) and Bound_RowCountChangesHash (:471) save report
 //! `RX Hash Bound` (:50), whose hand-built RxHashBound.docx binds the two field columns and the expressions `Id * 1234.5`
@@ -24,13 +24,13 @@ use al_builtins::value::RtType;
 use al_ir as ir;
 
 /// A report column by its source: a normal table field of the data item, by the field's type and properties, or an
-/// expression of the measured syntax, value kind and format properties (RxHtmlHashTests.al:62-63). Any other source has no
+/// expression of the measured syntax, value kind and format properties (corpus:report:"RX Hash Bound"). Any other source has no
 /// kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum ColumnKind {
-    /// An Integer field that states no property (`RX Row`.Id, RxHtmlBodyFixtures.al:18).
+    /// An Integer field that states no property (`RX Row`.Id, corpus:table:"RX Row").
     IntegerField,
-    /// A Text field that states no property (`RX Row`.Txt, RxHtmlBodyFixtures.al:19).
+    /// A Text field that states no property (`RX Row`.Txt, corpus:table:"RX Row").
     TextField,
     /// An expression that held a Decimal on every row, with `AutoFormatType = 1`, no `AutoFormatExpression` and no
     /// `DecimalPlaces`.
@@ -64,7 +64,7 @@ pub(crate) const SHAPES: &[MeasuredShape] = &[
         rows: &[2],
     },
     // Bound_OneRow and Bound_ThreeRows: RowId, RowTxt, Amount and Day, one or three rows; two rows in the cells of
-    // RxHtmlWidenTests.al (Html.Rows(2), :403, :445, :487, :573, :619).
+    // corpus:"RX Html Widen Tests" (Html.Rows(2), corpus:"RX Html Widen Tests"/Plain_TwoRows, corpus:"RX Html Widen Tests"/Styles_ArialParagraphStyle, corpus:"RX Html Widen Tests"/Theme_FontScheme, corpus:"RX Html Widen Tests"/Header_FromSectPr, corpus:"RX Html Widen Tests"/Caption_RxCap_PlainBoundLayout).
     MeasuredShape {
         columns: &[
             ColumnKind::IntegerField,
@@ -104,8 +104,8 @@ pub(crate) const BUILDS: &[MeasuredBuild] = &[
 ];
 
 /// The parts of the measured layout files: those of RxWordAlpha.docx, RxWordRgba.docx and RxHashBound.docx (corpus pull
-/// request 1415), and the one part each layout of reports/html-email-body/RxHtmlWidenTests.al adds to them: a styles part (RxWdStyles.docx, Styles_ArialParagraphStyle
-/// :440), a theme part (RxWdTheme.docx, Theme_FontScheme :482) and a header part (RxWdHeader.docx, Header_FromSectPr :568).
+/// request 1415), and the one part each layout of corpus:"RX Html Widen Tests" adds to them: a styles part (RxWdStyles.docx, Styles_ArialParagraphStyle
+/// corpus:"RX Html Widen Tests"/Styles_ArialParagraphStyle), a theme part (RxWdTheme.docx, Theme_FontScheme corpus:"RX Html Widen Tests"/Theme_FontScheme) and a header part (RxWdHeader.docx, Header_FromSectPr corpus:"RX Html Widen Tests"/Header_FromSectPr).
 const PARTS: &[&str] = &[
     "[Content_Types].xml",
     "_rels/.rels",
@@ -133,7 +133,7 @@ const RELATIONSHIPS: &[&str] = &[
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/header",
 ];
 
-/// The element names of the measured layouts' `word/document.xml` (all of them together). Of RxHtmlWidenTests.al's
+/// The element names of the measured layouts' `word/document.xml` (all of them together). Of corpus:"RX Html Widen Tests"'s
 /// layouts: `w:pStyle` (RxWdStyles.docx), `w:rFonts` with theme font attributes (RxWdTheme.docx), `w:headerReference` in
 /// `w:sectPr` (RxWdHeader.docx).
 const DOCUMENT_ELEMENTS: &[&str] = &[
@@ -184,8 +184,8 @@ const DOCUMENT_ELEMENTS: &[&str] = &[
 const SETTINGS_ELEMENTS: &[&str] = &["w:compat", "w:compatSetting", "w:settings", "w:useFELayout"];
 
 /// The element names of RxWdStyles.docx's `word/styles.xml`: document defaults with a font size, and paragraph styles with a
-/// name, a base style, `w:qFormat` and run properties of font, bold and size (RxHtmlWidenTests.al:440; the
-/// `font-family` values BC writes are the style's font and `'Times New Roman'`, RxHtmlWidenTests.al:473).
+/// name, a base style, `w:qFormat` and run properties of font, bold and size (corpus:"RX Html Widen Tests"/Styles_ArialParagraphStyle; the
+/// `font-family` values BC writes are the style's font and `'Times New Roman'`, corpus:"RX Html Widen Tests"/Styles_ArialParagraphStyle#'font-family').
 const STYLES_ELEMENTS: &[&str] = &[
     "w:b",
     "w:basedOn",
@@ -201,8 +201,8 @@ const STYLES_ELEMENTS: &[&str] = &[
 ];
 
 /// The element names of RxWdTheme.docx's `word/theme/theme1.xml`: a color scheme, a font scheme and a format scheme
-/// (RxHtmlWidenTests.al:482; the theme fonts the document names resolve to the scheme's typefaces,
-/// RxHtmlWidenTests.al:515).
+/// (corpus:"RX Html Widen Tests"/Theme_FontScheme; the theme fonts the document names resolve to the scheme's typefaces,
+/// corpus:"RX Html Widen Tests"/Theme_FontScheme).
 const THEME_ELEMENTS: &[&str] = &[
     "a:accent1",
     "a:accent2",
@@ -239,7 +239,7 @@ const THEME_ELEMENTS: &[&str] = &[
     "a:themeElements",
 ];
 
-/// The element names of RxWdHeader.docx's `word/header1.xml`: paragraphs of plain runs of text (RxHtmlWidenTests.al:568; BC writes them in a `-aw-headerfooter-type:header-primary` div before the body, RxHtmlWidenTests.al:609).
+/// The element names of RxWdHeader.docx's `word/header1.xml`: paragraphs of plain runs of text (corpus:"RX Html Widen Tests"/Header_FromSectPr; BC writes them in a `-aw-headerfooter-type:header-primary` div before the body, corpus:"RX Html Widen Tests"/Header_FromSectPr).
 const HEADER_ELEMENTS: &[&str] = &["w:hdr", "w:p", "w:r", "w:t"];
 
 /// Each XML part under `word/` with the element names the measured layouts use in it.
@@ -305,7 +305,7 @@ const NAMESPACES: &[(&str, &str)] = &[
 /// INCLUDEPICTURE, INCLUDETEXT, LINK), `w:altChunk` and `w:subDoc`, embedded fonts and the font table part, tabs (`w:tab`,
 /// `w:tabs`, `w:ptab`), and list labels (the numbering part, its relationship, `w:numPr`). Tabs and list labels take their
 /// widths from the font metrics of the host the converter runs on: the converter pads a label to the indent by the label's
-/// width in its font, so Numbering_BulletList_NoTabs (RxHtmlWidenTests.al:524) gives other bytes on a host without a Times
+/// width in its font, so Numbering_BulletList_NoTabs (corpus:"RX Html Widen Tests"/Numbering_BulletList_NoTabs) gives other bytes on a host without a Times
 /// New Roman metric font. BC's converter saves with `HtmlSaveOptions(SaveFormat.Html) { ExportImagesAsBase64 = true }`:
 /// `ResolveFontNames` and `ExportFontResources` stay false, so font names go into the CSS as written.
 pub(crate) fn content_is_measured(f: &LayoutFacts) -> bool {
@@ -360,13 +360,13 @@ fn generator(html: &[u8]) -> Option<&str> {
 }
 
 /// The title BC hands the merger for report `o` (its caption, ADR-040 amendment 2026-11-15, context step 3), when the
-/// report's object properties are those of a measured report, by name and value (RxHtmlBodyFixtures.al:55-57,
-/// RxLayoutSelFixtures.al:75-77, RxHtmlHashTests.al:52-54): `UsageCategory = None`, `UseRequestPage = false` and
+/// report's object properties are those of a measured report, by name and value (corpus:report:"RX Word Alpha",
+/// corpus:report:"RX Word Rgba", corpus:report:"RX Hash Bound"): `UsageCategory = None`, `UseRequestPage = false` and
 /// `DefaultRenderingLayout` naming its one layout; the title is then the report name (Plain_TwoRows,
-/// RxHtmlWidenTests.al:431 with :53). Or those three and `Caption` with a value that is exactly one text literal that is not
+/// corpus:"RX Html Widen Tests"/Plain_TwoRows with corpus:report:"RX Wd Plain"). Or those three and `Caption` with a value that is exactly one text literal that is not
 /// empty and states no label attribute (`Comment`, `Locked`, `MaxLength`: no cell measured one;
-/// `ir::Report::caption_attributes`): the title is that text (`RX Wd Caption`, RxHtmlWidenTests.al:190;
-/// Caption_RxCap_PlainBoundLayout :648). No translation applies: the call is in session language 1033
+/// `ir::Report::caption_attributes`): the title is that text (`RX Wd Caption`, corpus:report:"RX Wd Caption";
+/// Caption_RxCap_PlainBoundLayout corpus:"RX Html Widen Tests"/Caption_RxCap_PlainBoundLayout). No translation applies: the call is in session language 1033
 /// (`super::call::MEASURED_CALL`) and the gate in `super` requires that the report's app ships no translation file of that
 /// language. `None` for every other set (`CaptionML` among them).
 fn measured_title(o: &ir::Object, r: &ir::Report, layout: &str) -> Option<Title> {

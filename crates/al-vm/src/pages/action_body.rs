@@ -1,5 +1,5 @@
 //! The body of an action with an OnAction trigger, between what the client saves before it and the refresh after it: the
-//! action's events and extension triggers around OnAction (events/platform-triggers/P114PageActionEvents.al), and the read of a
+//! action's events and extension triggers around OnAction (corpus:"LT P114 Page Events"), and the read of a
 //! part a Visible expression hid that the body made visible (`provider_hidden.rs`).
 //!
 //! The body of an action with OnAction: its events and extension triggers around the trigger, then

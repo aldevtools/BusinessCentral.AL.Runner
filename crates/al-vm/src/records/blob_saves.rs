@@ -2,8 +2,8 @@
 //! the rule that a Blob the record never loaded is not written (issue 9286).
 //!
 //! A Blob whose stored content the record never loaded (a read without CalcFields, or a copy of such a record) shows
-//! HasValue true and empty text in BC (streams/BlobCopyStates.al:1216 by value, :1332 Copy, :34 a temporary row;
-//! record/PnABlobAssignRename.al:93 an assignment). The corpus probe of pull request 1631 (merged, not pinned yet:
+//! HasValue true and empty text in BC (corpus:"LT BC3 Record Moves"/ByValue_Get by value, corpus:"LT BC3 Record Moves"/Copy_Get Copy, the file header of corpus:"LT BC3 FieldRef Into" a temporary row;
+//! corpus:"LT PnA Blob AssignRename"/Assign_Stored an assignment). The corpus probe of pull request 1631 (merged, not pinned yet:
 //! record/lt-blob-field-assign/BlobInsertUnloaded.al, 31 tests, measured on a local Business Central and on every
 //! supported major by the corpus CI) measured that Insert and Modify never write such a Blob. Until it is pinned the
 //! rule runs through the assumption `blob-never-loaded-not-stored`, marked only where it changes what is stored or
@@ -108,7 +108,7 @@ impl Session {
     /// another row; codeunit 73782 M1 the key it was read under, M2 a stale buffer whose row another variable changed,
     /// M3 Insert then Modify of the same variable, R1 a row another variable cleared; codeunit 73783 M4 Modify(true),
     /// M5 RecordRef.Modify, M6 a by-value copy modified in the callee). The row as it was read holds the same bytes
-    /// (streams/BlobCopyStates.al:1219 `bv get row`). A temporary record, and one that called ChangeCompany (M7), are
+    /// (corpus:"LT BC3 Record Moves"/ByValue_Get#'bv get row' `bv get row`). A temporary record, and one that called ChangeCompany (M7), are
     /// not served and store as before. A database row's Blob that the Modify leaves as it was keeps the row's
     /// `never_loaded_insert` ([`Session::keep_row_mark`]). Then the Blobs are marked as not an Insert's.
     pub(crate) fn blobs_to_modify(&self, rec: &Rec, stored: &mut [Value], old: Option<&[Value]>) {

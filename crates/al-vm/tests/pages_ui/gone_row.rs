@@ -1,6 +1,6 @@
 //! A list whose only row an action deleted, with or without CurrPage.Update. Opened for editing it shows its blank line:
-//! OnNewRecord and OnAfterGetCurrRecord three times (corpus pages/currpage/TestPageUpdateGoneRow.al:List_DeletedByAction_OnlyRow_ShowsNoStoredRow,
-//! testpage/PnGRefresh.al:120, :142). Opened for viewing it raises nothing (pages/W1Update.al:534, :556).
+//! OnNewRecord and OnAfterGetCurrRecord three times (corpus:"ALT Page Update Gone Test"/List_DeletedByAction_OnlyRow_ShowsNoStoredRow,
+//! corpus:"LT PnG Refresh"/ListLosesOnlyRowDeleteNoUpdate, corpus:"LT PnG Refresh"/ListLosesOnlyRowDeleteWithUpdate). Opened for viewing it raises nothing (corpus:"W1 Update Tests"/List_ActionDeletesTheOnlyRow_WithoutUpdate, corpus:"W1 Update Tests"/List_ActionDeletesTheOnlyRow_ThenUpdates).
 
 use al_testkit::text;
 

@@ -1,8 +1,8 @@
 //! Every Variant.IsXxx method asked of a Variant that holds a value of each kind (al-runner issue 7963;
-//! tests/al-language/types/variant/VariantIsMatrix.al:135-493, the probe's codeunit with its Observer calls turned into a returned text). The
+//! corpus:"LT VaM Is Matrix", the probe's codeunit with its Observer calls turned into a returned text). The
 //! methods the registry did not have (IsTransactionType, IsDataClassificationType, IsSecurityFiltering) and IsOption of a
 //! TransactionType run unmarked; kinds outside the probe refuse in the three new methods. The probe's Label
-//! and TextConst cells (:186, both IsTextConstant only) are left out: a TextConst into a Variant stays refused, and a Label in a
+//! and TextConst cells (corpus:"LT VaM Is Matrix"/Simple_Kinds, both IsTextConstant only) are left out: a TextConst into a Variant stays refused, and a Label in a
 //! Variant is still a Text (not changed here).
 
 use al_builtins::assumptions::take_hits;
@@ -673,7 +673,7 @@ fn is_transaction_type_of_an_option_with_the_members_refuses() {
     }
 }
 
-/// A TransactionType literal in a Variant is no Option (VariantIsMatrix.al:148, `literal=TransactionType,`).
+/// A TransactionType literal in a Variant is no Option (corpus:"LT VaM Is Matrix"/TransactionType_AllValues, `literal=TransactionType,`).
 #[test]
 fn a_transaction_type_literal_is_no_option() {
     take_hits();
@@ -685,8 +685,8 @@ fn a_transaction_type_literal_is_no_option() {
     assert!(take_hits().is_empty());
 }
 
-/// IsFile of a Variant that holds a File is not measured (VariantIsMatrix.al:5-6 holds no File): refused. Of a Variant that holds
-/// another kind it keeps main's false (VariantIsMatrix.al:83).
+/// IsFile of a Variant that holds a File is not measured (the file header of corpus:"LT VaM Is Matrix" holds no File): refused. Of a Variant that holds
+/// another kind it keeps main's false (corpus:"LT VaM Is Matrix"/FlagsB).
 #[test]
 fn is_file_of_a_variant_holding_a_file_refuses() {
     let r = al_testkit::run_in(NEIGHBORS, "LT VaM Neighbors", "HoldsFile");

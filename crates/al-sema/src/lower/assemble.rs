@@ -296,7 +296,7 @@ pub(crate) fn build_shared<'a>(
             }
         }
         // A reportextension that extends the request page merges into it the way a page extension
-        // merges into its page (corpus reports/TestRequestPageControlErrorName.al).
+        // merges into its page (corpus:"RPN Request Page Control Name").
         if o.kind == ObjKind::ReportExtension && active(oi) {
             let ext = ws.object_ast(oi);
             if ext.sections().any(|s| s.name().eq_ignore_ascii_case("requestpage")) {
@@ -433,7 +433,7 @@ pub(crate) fn build_shared<'a>(
         }
         page_temporary[oi] = prop("SourceTableTemporary").is_some_and(|v| v.trim().eq_ignore_ascii_case("true"));
         // A SaveValues page stores the variables its page extensions bind as well as its own
-        // (pages/PnF02SaveValuesExt.al; the VM's `var_slots`).
+        // (corpus:"LT PnF SV Test"; the VM's `var_slots`).
     }
     // A page extension shares the page's `Rec`.
     for (&p, list) in &page_extensions {
@@ -475,7 +475,7 @@ pub(crate) fn build_shared<'a>(
                 }
             }
             // `Rec` of an xmlport whose request page states `SourceTable`: a record of that table in the xmlport's code, temporary
-            // with `SourceTableTemporary = true` (xmlports/shapes-properties/YXmlPortProps.al:861-923, al-runner issue 5756).
+            // with `SourceTableTemporary = true` (corpus:"LT Y XmlPort Tests"/RS_XmlPortRequestPageRec_Export, corpus:"LT Y XmlPort Tests"/RS_XmlPortRequestPageRec_Import, corpus:"LT Y XmlPort Tests"/RS_XmlPortTemporaryRequestPageRec_Export, al-runner issue 5756).
             ObjKind::XmlPort if active(oi) => {
                 let obj = ws.object_ast(oi);
                 if let Some(rp) = obj.sections().find(|s| s.name().eq_ignore_ascii_case("requestpage")) {
@@ -619,7 +619,7 @@ pub(crate) fn build_shared<'a>(
         let (request, request_section) = crate::reports::request_layout(&obj, &l.items, &exts);
         page_reasons[oi].extend(request.reasons.iter().cloned());
         // A request page that declares `SourceTable` has a `Rec` of that table (corpus
-        // reports/TestReportRequestPageSourceTableCompiledContracts.al).
+        // corpus:"Probe RPS Source Table").
         if let Some(t) = request_section
             .as_ref()
             .and_then(|s| s.properties().find(|p| p.name().eq_ignore_ascii_case("SourceTable")))
@@ -631,7 +631,7 @@ pub(crate) fn build_shared<'a>(
             }
         }
         // `SourceTableTemporary = true` gives the request page a temporary `Rec`: empty at OnOpenPage, and what it inserts stays out
-        // of the table (reports/request-page/YRequestPageTests.al:99-113).
+        // of the table (corpus:"LT Y Request Page Tests"/SourceTableTemporary_RequestPageRecords_AreNotStored).
         page_temporary[oi] = request_section.as_ref().is_some_and(source_table_temporary);
         // Triggers on the run-changing extensions' request pages in a shape pinned for one app (`ext_request_triggers`).
         let ext_triggers = pinned.is_none()
@@ -1726,7 +1726,7 @@ fn split_tables(
         touched.sort_unstable();
         touched.dedup();
         for e in touched {
-            // The table properties an extension may set (record/table-properties/XTablePropsTests.al:585-587, :609).
+            // The table properties an extension may set (corpus:"LT X Table Props Tests"/TableProperties_Metadata_LookupDrillDownDataCaption, corpus:"LT X Table Props Tests"/TableExt_DataCaptionFields_TestPageCaption).
             let ext_props: Vec<(String, String)> = staged[e]
                 .object
                 .properties

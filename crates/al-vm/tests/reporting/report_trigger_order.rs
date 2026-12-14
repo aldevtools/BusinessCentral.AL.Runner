@@ -279,7 +279,7 @@ codeunit 50953 "RTO Tests"
 }
 "#;
 
-/// reports/request-page/RptTriggerOrder.al:308,:324 (SaveAs_NestedItems_Order, SaveAs_Siblings_Order) and
+/// corpus:"LT RpT Trigger Order"/SaveAs_NestedItems_Order, corpus:"LT RpT Trigger Order"/SaveAs_Siblings_Order (SaveAs_NestedItems_Order, SaveAs_Siblings_Order) and
 /// reports/PnH5aExt.al:380: a SaveAs of a processing-only report runs OnInitReport, then answers false.
 #[test]
 fn saveas_of_a_processing_only_report_runs_oninitreport_then_answers_false() {
@@ -289,7 +289,7 @@ fn saveas_of_a_processing_only_report_runs_oninitreport_then_answers_false() {
     );
 }
 
-/// reports/request-page/RptTriggerOrder.al:353 (VariableRun_Twice_InitReportEachTime) and
+/// corpus:"LT RpT Trigger Order"/VariableRun_Twice_InitReportEachTime (VariableRun_Twice_InitReportEachTime) and
 /// reports/PnH5aExt.al:396: a second Run on one variable runs OnInitReport again.
 #[test]
 fn a_second_run_on_one_variable_runs_oninitreport_again() {
@@ -299,7 +299,7 @@ fn a_second_run_on_one_variable_runs_oninitreport_again() {
     );
 }
 
-/// reports/request-page/P147UseRequestPagePreGet.al:79: `Report.Run(id, false, false)`
+/// corpus:"LT P147 Urp PreGet Test"/P147_Urp_PreGet_RunWithoutRequestPage: `Report.Run(id, false, false)`
 /// runs without the page and `CurrReport.UseRequestPage()` then answers false.
 #[test]
 fn static_run_with_requestwindow_false_answers_false_to_userequestpage() {
@@ -309,7 +309,7 @@ fn static_run_with_requestwindow_false_answers_false_to_userequestpage() {
     );
 }
 
-/// reports/PnH2UseRp.al:347-355: `Report.Run(id, true)` on a report declaring `UseRequestPage = false`
+/// corpus:"LT PnH UseRp Tests"/NoRP_Static_Run_RunModal_ShowNoPage: `Report.Run(id, true)` on a report declaring `UseRequestPage = false`
 /// shows the request page (with no handler: the error, after OnInitReport only).
 #[test]
 fn static_run_with_requestwindow_true_shows_the_page_of_a_report_that_declares_none() {
@@ -323,7 +323,7 @@ fn static_run_with_requestwindow_true_shows_the_page_of_a_report_that_declares_n
     );
 }
 
-/// reports/PnH2UseRp.al:388 (WithRP_UseFalse_Run_RunModal_Execute): a RunModal whose request page cannot
+/// corpus:"LT PnH UseRp Tests"/WithRP_UseFalse_Run_RunModal_Execute (WithRP_UseFalse_Run_RunModal_Execute): a RunModal whose request page cannot
 /// open (a write is pending) leaves the variable reset, so the Execute that follows runs OnInitReport again.
 #[test]
 fn a_runmodal_refused_at_its_request_page_resets_the_variable() {
@@ -333,7 +333,7 @@ fn a_runmodal_refused_at_its_request_page_resets_the_variable() {
     );
 }
 
-/// reports/PnH2UseRp.al:389 (WithRP_UseFalse_Run_RunModal_Execute, `getter`): after an Execute on a variable
+/// corpus:"LT PnH UseRp Tests"/WithRP_UseFalse_Run_RunModal_Execute#'getter' (WithRP_UseFalse_Run_RunModal_Execute, `getter`): after an Execute on a variable
 /// whose UseRequestPage was never set, the getter answers false, although the report shows its page by default.
 #[test]
 fn userequestpage_answers_false_after_an_execute() {
@@ -344,8 +344,8 @@ fn userequestpage_answers_false_after_an_execute() {
 }
 
 /// The request page's OnInit runs although the page is not shown, after OnInitReport and before OnPreReport; OnOpenPage does
-/// not run: SaveAs (text/PnBReportSaveAs.al:348 TriggerOrder, :262 Rows_SkipAndBreak), Execute and Run
-/// with UseRequestPage(false) (reports/reporthandler/AeReportHandler.al:85, :121).
+/// not run: SaveAs (corpus:"LT PnB SaveAs Xml"/TriggerOrder TriggerOrder, corpus:"LT PnB SaveAs Xml"/Rows_SkipAndBreak Rows_SkipAndBreak), Execute and Run
+/// with UseRequestPage(false) (corpus:"LT AE Report Handler"/Run_UseRequestPageFalse, corpus:"LT AE Report Handler"/Execute_WithReportHandler).
 #[test]
 fn the_request_page_oninit_runs_when_the_page_is_not_shown() {
     assert_eq!(
@@ -354,7 +354,7 @@ fn the_request_page_oninit_runs_when_the_page_is_not_shown() {
     );
 }
 
-/// text/PnBReportSaveAs.al:412-413 (TriggerError_InPreReport): an error in OnPreReport of a report without
+/// corpus:"LT PnB SaveAs Xml"/TriggerError_InPreReport (TriggerError_InPreReport): an error in OnPreReport of a report without
 /// a layout makes a SaveAs whose answer is used answer false, and nothing is raised.
 #[test]
 fn an_error_in_onprereport_makes_a_used_saveas_answer_false() {
@@ -364,7 +364,7 @@ fn an_error_in_onprereport_makes_a_used_saveas_answer_false() {
     );
 }
 
-/// text/PnBReportSaveAs.al:387-391 (OtherFormats_NoLayout): after a SaveAs that stopped at the missing
+/// corpus:"LT PnB SaveAs Xml"/OtherFormats_NoLayout (OtherFormats_NoLayout): after a SaveAs that stopped at the missing
 /// layout, a second SaveAs on the variable answers false with "The object has been run".
 #[test]
 fn a_second_saveas_on_one_variable_answers_false_with_the_object_has_been_run() {
@@ -381,7 +381,7 @@ fn assert_refused(r: Result<al_builtins::value::Value, al_builtins::native::Sign
     }
 }
 
-/// Only `Report.Run(id, true)` is pinned on a report declaring `UseRequestPage = false` (PnH2UseRp.al:347); the static
+/// Only `Report.Run(id, true)` is pinned on a report declaring `UseRequestPage = false` (corpus:"LT PnH UseRp Tests"/NoRP_Static_Run_RunModal_ShowNoPage); the static
 /// RunModal form is refused.
 #[test]
 fn static_runmodal_with_requestwindow_true_on_a_report_that_declares_none_is_refused() {
@@ -391,7 +391,7 @@ fn static_runmodal_with_requestwindow_true_on_a_report_that_declares_none_is_ref
     );
 }
 
-/// PnH2UseRp.al:389 pins the getter after an Execute only for a variable whose UseRequestPage was never set.
+/// corpus:"LT PnH UseRp Tests"/WithRP_UseFalse_Run_RunModal_Execute pins the getter after an Execute only for a variable whose UseRequestPage was never set.
 #[test]
 fn the_getter_after_an_execute_of_a_set_variable_is_refused() {
     assert_refused(
@@ -400,7 +400,7 @@ fn the_getter_after_an_execute_of_a_set_variable_is_refused() {
     );
 }
 
-/// text/PnBReportSaveAs.al:698 (PW_TriggerError_InPreReport_LastError) pins the last error after a used variable SaveAs as
+/// corpus:"LT PnB SaveAs Xml"/PW_TriggerError_InPreReport_LastError (PW_TriggerError_InPreReport_LastError) pins the last error after a used variable SaveAs as
 /// Xml for the data items of "LT PnB Rep" (two top-level, one inside the first); this report has one data item, so what
 /// GetLastErrorText then holds stays refused.
 #[test]
@@ -420,7 +420,7 @@ fn the_last_error_after_a_failed_used_static_saveas_without_layout_is_refused() 
     );
 }
 
-/// The code of the second SaveAs's error (corpus text/PnBReportSaveAs.al:749-756 PW_SecondSaveAs_LastErrorCode).
+/// The code of the second SaveAs's error (corpus:"LT PnB SaveAs Xml"/PW_SecondSaveAs_LastErrorCode PW_SecondSaveAs_LastErrorCode).
 #[test]
 fn the_error_code_of_a_second_saveas() {
     assert_eq!(

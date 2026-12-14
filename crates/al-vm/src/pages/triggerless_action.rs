@@ -1,5 +1,5 @@
 //! An action with no `OnAction` trigger and no `RunObject`: what Invoke raises for the subscribers of its events and the
-//! page extensions' triggers (events/page-events/PageActionEventsWithoutTrigger.al).
+//! page extensions' triggers (corpus:"LT PAN Action Events").
 
 use super::actions::action_error_code;
 use super::*;

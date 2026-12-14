@@ -3,7 +3,7 @@
 //! dependency's own dependencies.
 //!
 //! Pinned for the app under test with a `platform` and an `application` floor and declared dependencies
-//! (session-system/TestProbeSessionMiscContracts.al:507-517 ModuleInfo_CurrentModule: the eight declared apps and
+//! (corpus:"PA Misc Contracts"/ModuleInfo_CurrentModule: the eight declared apps and
 //! Application). The other cells with a `platform` floor run under assumption `module-dependencies-declared-and-application`
 //! (corpus PR 1947, tests/al-language-implied-app/ImpliedAppTests.al:101 both floors and nothing declared, :373 `platform`
 //! only and nothing declared). An app without a `platform` floor, and an app whose manifest was not read, keep the list

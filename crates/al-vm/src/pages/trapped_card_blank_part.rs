@@ -5,7 +5,7 @@
 //! on the blank-key draft may change only the typed field. Saving the draft must assign a nonblank key.
 //!
 //! The single-part case has no page or control triggers. A host field read and Close can follow SetValue
-//! (pages/parts/TestTrappedCardBlankPart.al:11-34). The two-part case declares OnNewRecord and OnAfterGetCurrRecord on
+//! (corpus:"PAG TrappedCardBlankP Tests"/SetValueOnNewCardWithBlankLinkedRows). The two-part case declares OnNewRecord and OnAfterGetCurrRecord on
 //! the Card and OnAfterGetCurrRecord on the parts. A second non-key edit that moves focus saves the draft and relinks
 //! both parts before that edit is validated (corpus PR 1797, TestField_SetValue_SavedCardWithRelinkedParts).
 

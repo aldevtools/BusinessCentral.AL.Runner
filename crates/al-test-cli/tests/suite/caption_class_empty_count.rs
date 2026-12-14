@@ -1,7 +1,7 @@
 //! How many times a page open runs the CaptionClass expressions of its source table with an empty record (al-runner issue
 //! 5870, assumption page-open-caption-class-empty-record-count). BC gives no stable number: the corpus saw 240, 480 and 492
-//! calls for the same Card open (record/captions/QdCaptionClassAreas.al:657) and asserts only that such runs
-//! happen and give the same count per field and per open (:1227 SF_Count_CardOpenViewFiveTimes); the issue's reporter saw 8
+//! calls for the same Card open (corpus:"LT QD CaptionClass Areas"/QfSummarize) and asserts only that such runs
+//! happen and give the same count per field and per open (corpus:"LT QD CaptionClass Areas"/SF_Count_CardOpenViewFiveTimes SF_Count_CardOpenViewFiveTimes); the issue's reporter saw 8
 //! per open on one BC 29 container where al-runner ran 20. Writer SX pinned the count for a Card or List with one or two
 //! expression fields (the last test here). For any other shape the number can only matter when the expression leaves something
 //! behind (the tables here have three expression fields). A page open whose expression writes the database (also through an event subscriber) is refused. An expression
@@ -270,13 +270,13 @@ fn a_page_open_whose_caption_expression_leaves_nothing_behind_still_runs() {
 #[test]
 fn a_count_in_a_single_instance_codeunit_still_runs() {
     // A Card with one expression field: the count is the pinned one (see the last test). In other shapes such a count is kept,
-    // not pinned: the corpus keeps its count in a SingleInstance log (QdCaptionClassAreas.al:1227).
+    // not pinned: the corpus keeps its count in a SingleInstance log (corpus:"LT QD CaptionClass Areas"/SF_Count_CardOpenViewFiveTimes).
     let outs = run(SRC, "Caption Count Tests");
     assert_eq!(outcome(&outs, "CountsInASingleInstanceCodeunit"), &Outcome::Pass);
 }
 
 /// The shapes writer SX pinned (corpus branch al-runtime-rs-staging-sx, tests/al-language/record/captions/
-/// SxCaptionClassCount.al:190-369, not on master yet): a Card or List opened with OpenView or OpenEdit over a table with one
+/// corpus:"LT SX CaptionClass Count", not on master yet): a Card or List opened with OpenView or OpenEdit over a table with one
 /// or two CaptionClass expression fields (the same expression), three cycles of open, GoToRecord and Close.
 const SX: &str = r#"
 table 50200 "Sx One"
@@ -495,7 +495,7 @@ fn a_caption_expression_that_only_fills_a_local_list_still_runs() {
     }
 }
 
-/// al-runner issues 7424, 7467 and 7391 (record/captions/CaptionClassStateFreeCalls.al): an expression that calls
+/// al-runner issues 7424, 7467 and 7391 (corpus:"CCF State Free Tests"): an expression that calls
 /// UserSecurityId, RecordRef.GetTable on a local RecordRef, or reaches Message or Error without taking that branch with the
 /// empty record runs in an open whose count is not pinned (a List with three expression fields). A Message that a run of that
 /// open raises (an empty-record run or the row run) refuses; an error of an empty-record run fails the open; a GetTable on a
@@ -753,11 +753,11 @@ fn state_free_calls_in_a_caption_expression_run_and_any_raised_dialog_or_error_r
     }
 }
 
-/// The six-field table of record/captions/CaptionClassStateFreeCalls.al:218-232 (four expression fields of different texts).
-/// The Card the probe opened with OpenEdit (page 62415 at :444-461) runs each expression 11 times with the empty record, the
-/// CardPart opened alone with OpenView (page 62416 at :463-478) 6 times (:907, :1013). A neighbor of either takes the path of
+/// The six-field table of corpus:table:"CCF Count Row" (four expression fields of different texts).
+/// The Card the probe opened with OpenEdit (page 62415 at corpus:page:"CCF Count Card") runs each expression 11 times with the empty record, the
+/// CardPart opened alone with OpenView (page 62416 at corpus:page:"CCF Count Cues") 6 times (corpus:"CCF State Free Tests"/StateFree_BranchTaken_Card_RowTakesMessageBranch, corpus:"CCF State Free Tests"/StateFree_CountCuePart_ThreeCycles_RunsPerField). A neighbor of either takes the path of
 /// every unpinned count: 20 runs each, flagged. A dialog in a run of the pinned Card other than the Message and the Error of the open's row
-/// run (:891-936) refuses.
+/// run (corpus:"CCF State Free Tests"/StateFree_BranchTaken_Card_RowTakesMessageBranch, corpus:"CCF State Free Tests"/StateFree_BranchTaken_Card_RowTakesErrorBranch) refuses.
 const SIX: &str = r#"
 table 50300 "Six Row"
 {
@@ -972,7 +972,7 @@ fn the_six_field_cells_run_their_pinned_counts_and_their_neighbors_keep_main() {
 #[test]
 fn a_dialog_in_the_pinned_six_field_card_runs_only_where_the_probe_measured_it() {
     let outs = run(SIX, "Six Tests");
-    // The Message and the Error of the open's row run (CaptionClassStateFreeCalls.al:891-936).
+    // The Message and the Error of the open's row run (corpus:"CCF State Free Tests"/StateFree_BranchTaken_Card_RowTakesMessageBranch, corpus:"CCF State Free Tests"/StateFree_BranchTaken_Card_RowTakesErrorBranch).
     assert_eq!(outcome(&outs, "PinnedCardRowMessage"), &Outcome::Pass);
     assert_eq!(outcome(&outs, "PinnedCardRowError"), &Outcome::Pass);
     // A Confirm in that run, and a Message in the row run of a later move, are not measured.

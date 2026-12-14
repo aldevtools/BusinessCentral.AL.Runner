@@ -12,10 +12,16 @@
 //! - corpus pull request 1909, open: ListNewLineExtraCodeCodedSortedViewLiteralRelationCombined.al, 1901's landing page without
 //!   the page properties with those facts together, 24 of 24 green on BC 29.1 in 3 runs;
 //! - corpus pull request 1915, open: ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al, the same page with the other 52
-//!   sets of the six facts, 312 of 312 green on BC 29.1 in 3 runs.
+//!   sets of the six facts, 312 of 312 green on BC 29.1 in 3 runs;
+//! - corpus pull request 1923, merged at 8a836467, not pinned yet: ListNewLineExtraCodeCodedSortedViewLiteralRelationShapes.al, the shapes beside the
+//!   literal pair and a relation on the sorted pages, 119 of 119 green on BC 29.1 in 3 runs and on BC 27.5, 28.5 and 29.0;
+//! - corpus pull requests 1964, 1965, 1966 and 1967, open: ListNewLineExtraCodeCodedSortedViewLiteralRelation{LaterShapes,
+//!   WideShapes,WideLaterShapes,LandingShapes}.al, 1923's single changes on each of 1901's four pages, and corpus pull
+//!   request 1968, open: ListNewLineExtraCodeCodedSortedViewLiteralKindSetsSlots.al, the pair and Hint in the other slots of
+//!   1923's kind-set pages; green on a local Business Central 29.1 container, 3 runs of 3.
 //!
-//! The probes and the neighbor files (Neighbors.al, FactNeighbors.al) are read from the neighbor app. Delete this file
-//! when the pins are in the corpus.
+//! The probes and the neighbor files (Neighbors.al, FactNeighbors.al, ShapeNeighbors.al) are read from the neighbor app.
+//! Delete this file when the pins are in the corpus.
 
 use super::outside_fb_9655_literal::{MAIN_REFUSAL, keeps_main_refusal, passes_flagged, refused};
 use al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedLiteralProperties;
@@ -121,49 +127,425 @@ fn issue_10040_facts_in_any_set_beside_a_relation_on_a_sorted_page_cells() {
     }
 }
 
-/// The shapes beside the six facts no cell measures (FactNeighbors.al): not measured this round; BC 29.1 shows and saves the
-/// row in each (3 runs of 3), and the head keeps main's refusal at the landing's refresh. Each test of LT QF0 is the first
-/// cell of LT NT8 on its page: a fifth plain control with a Caption, an action group, a promoted actionref, a ToolTip on a
-/// plain control, a Caption on the landing control, a Caption on the second FactBox's page, the captioned first FactBox's
-/// page beside a fifth plain control, a Caption on a plain control beside a third action, a Caption on a plain control beside
-/// an action without its OnAction, a Caption on a plain control with Editable = false, a Caption on a plain control without
-/// its ApplicationArea, a Caption on a plain control beside the variable's control without Editable = false, a Caption on a
-/// plain control beside the Status control bound to an Integer field and beside the Mark control bound to a field with its own
-/// OnValidate (both with the readings BC gives) and beside the variable declared as Text[10], and the literal pair
-/// before the landing control (right after the repeater, and after the Note control), before a second control with an
-/// OnValidate of its own ahead of the Value control, right after the Value control and after the last control, the Note
-/// control before the landing control, the Note control after the Status control (only Mark between the landing control
-/// and the pair), the Shown control with an OnValidate of its own after the Value control, a second control of the Note
-/// field after the Status control, an OnValidate on the Kind control, the Kind control without Editable = false, and the
-/// Kind control right after the Value control, and with no fact: the Status control bound to an Integer field, the Mark
-/// control bound to a field with its own OnValidate or to the Note field (each with the reading BC gives), the variable
-/// declared as Text[10], a second control of the variable after the Kind control, the Note control with Editable = false,
-/// the Shown control and the Kind control without ApplicationArea, the Note and Shown controls swapped, the Remark control
-/// over Note, over Sort No. or without ApplicationArea, the Value control over Mark (with the readings BC gives), and the
-/// landing control or the Value control without ApplicationArea. The tests of LT QG0 are the first cell of LT NT9 with a Caption on a plain control of the later-relation page,
-/// and with the Note control and the literal pair right before its landing control. The tests of LT QM0 are the first cell
-/// of LT NH7 on its page with the page properties with a ToolTip on a plain control, a Caption on an action, a promoted
-/// actionref, a Caption on the first FactBox's page, or the landing control's StyleExpr on a page variable; the tests of
-/// LT QN0 the first cell of LT NH8 on its page with the page properties with the Value control's Editable variable alone
-/// (without Lookup and its ToolTip) or its Editable a comparison of a field of Rec. LT QH0 to LT QK0 copy the fixtures of LT QA0 and
-/// the bare landing page with one table field changed, each with the first cell of LT NT8: the Remark field a Code, the
-/// Remark field with an OnValidate of its own, the Value field a Code, and the Value field with an OnValidate of its own;
-/// LT QL0 copies the fixtures and the page of LT NT9 with the Name field a Code, with the first cell of LT NT9. The test of
-/// LT QP0 is the first cell of LT NT9 on its page with the relation of two key links and no const (2/0), a count 1722
-/// measures without the literal pair only.
+/// The probe of corpus pull request 1923 (merged at 8a836467, not pinned yet), whole: the shapes beside the literal pair and a relation on the sorted pages.
+const SHAPES: &str =
+    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelationShapes.al");
+
+/// The cells of corpus pull request 1923 pass, flagged with the literal entry: 1901's landing page without the page
+/// properties with one change each (LT RF0), its later-relation page with one change each (LT RG0), the Remark or Value field
+/// a Code or with an OnValidate of its own (LT RH0 to LT RK0), the Name field a Code beside the later relation (LT RL0), and
+/// 1901's pages with the page properties with one change each (LT RM0 beside the landing relation, LT RN0 beside the later
+/// one).
 #[test]
-fn issue_10040_facts_off_the_measured_landing_page_keep_main() {
-    let source = format!("{SETS}\n{RELATION}\n{FACTS}");
-    refused(&source, "LT QF0 Nb Tests", 42, MAIN_REFUSAL);
-    refused(&source, "LT QG0 Nb Tests", 2, MAIN_REFUSAL);
-    refused(&source, "LT QM0 Tests", 5, MAIN_REFUSAL);
-    refused(&source, "LT QN0 Tests", 2, MAIN_REFUSAL);
-    refused(&source, "LT QP0 Tests", 1, MAIN_REFUSAL);
-    for prefix in ["QH0", "QI0", "QJ0", "QK0", "QL0"] {
-        refused(&source, &format!("LT {prefix} Tests"), 1, MAIN_REFUSAL);
+fn issue_10040_shapes_beside_a_literal_and_a_relation_on_a_sorted_page_cells() {
+    for (prefix, count) in [
+        ("RF0", 61),
+        ("RG0", 19),
+        ("RH0", 1),
+        ("RI0", 1),
+        ("RJ0", 1),
+        ("RK0", 6),
+        ("RL0", 6),
+        ("RM0", 12),
+        ("RN0", 12),
+    ] {
+        passes_flagged(SHAPES, &format!("LT {prefix} Tests"), count);
     }
 }
 
-/// The neighbors of the six facts, with BC's answer (BC 29.1); they use the fixtures of 1915 (LT QA0) and of 1901 (LT NH7, LT
-/// NT9).
+/// The neighbors that no cell measures (FactNeighbors.al), with BC's answer (BC 29.1, 3 runs of 3); the head keeps main's
+/// refusal at the landing's refresh. The test of LT QP0 is the first cell of LT NT9 on its page with the relation of two key
+/// links and no const (2/0), a count 1722 measures without the literal pair only; the test of LT QQ0 is the same cell on
+/// LT NT9's own page with Style = Strong on the Note control, a literal property 1923 does not measure beside the relation.
+#[test]
+fn issue_10040_shapes_off_the_measured_pages_keep_main() {
+    let source = format!("{RELATION}\n{FACTS}");
+    refused(&source, "LT QP0 Tests", 1, MAIN_REFUSAL);
+    refused(&source, "LT QQ0 Tests", 1, MAIN_REFUSAL);
+}
+
+/// The neighbors of the shapes, with BC's answer (BC 29.1); they use the fixtures of 1901 (LT NT9).
 const FACTS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/FactNeighbors.al");
+
+/// The probe of corpus pull request 1964 (open), whole: 1923's single changes on 1901's later page without the page
+/// properties (LT NT9), with 1923's fixtures.
+const LATER_SHAPES: &str =
+    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelationLaterShapes.al");
+
+/// The probe of corpus pull request 1965 (open), whole: the same changes on 1901's landing page with the page properties (LT NH7).
+const WIDE_SHAPES: &str =
+    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelationWideShapes.al");
+
+/// The probe of corpus pull request 1966 (open), whole: the same changes on 1901's later page with the page properties (LT NH8).
+const WIDE_LATER_SHAPES: &str =
+    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelationWideLaterShapes.al");
+
+/// The probe of corpus pull request 1967 (open), whole: the same changes on cells 2 to 6 of 1901's landing page without the
+/// page properties (LT NT8).
+const LANDING_SHAPES: &str =
+    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelationLandingShapes.al");
+
+/// The probe of corpus pull request 1968 (open), whole: the literal pair and Hint in the slots 1923 and 1872 leave on 1923's
+/// kind-set pages.
+const KIND_SETS_SLOTS: &str =
+    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralKindSetsSlots.al");
+
+/// Each `(codeunit, served, refused)` of `units` in `probe`, compiled once: `served` tests pass, flagged with the literal
+/// entry, and `refused` tests, each a cell of the Value control on the Mark field, keep main's refusal at the landing's
+/// refresh.
+fn cells(probe: &str, units: &[(&str, usize, usize)]) {
+    let names: Vec<&str> = units.iter().map(|u| u.0).collect();
+    let all = super::outside_fb_8712::outcomes_each(probe, &names);
+    for ((codeunit, served, refused), o) in units.iter().zip(all) {
+        assert_eq!(o.len(), served + refused, "{codeunit}");
+        let mut not_run = 0;
+        for (name, r, marks) in &o {
+            if let Outcome::NotRun(why) = r {
+                assert!(
+                    why.starts_with(MAIN_REFUSAL) && name.contains("ValueControlOnMarkField"),
+                    "{name}: {why}"
+                );
+                not_run += 1;
+                continue;
+            }
+            assert_eq!(*r, Outcome::Pass, "{name}");
+            assert!(
+                marks.contains(&ListNewLineExtraCodeCodedLiteralProperties),
+                "{name}: {marks:?}"
+            );
+        }
+        assert_eq!(not_run, *refused, "{codeunit}");
+    }
+}
+
+/// The cells of corpus pull request 1964 pass, flagged with the literal entry; the Value control on the Mark field keeps
+/// main's refusal (six cells of LT TF0 Tests B).
+#[test]
+fn issue_10040_single_changes_on_the_later_page_cells() {
+    cells(
+        LATER_SHAPES,
+        &[
+            ("LT TF0 Tests", 156, 0),
+            ("LT TH0 Tests", 6, 0),
+            ("LT TI0 Tests", 6, 0),
+            ("LT TJ0 Tests", 6, 0),
+            ("LT TF0 Tests B", 149, 6),
+        ],
+    );
+}
+
+/// The cells of corpus pull request 1965 pass, flagged with the literal entry.
+#[test]
+fn issue_10040_single_changes_on_the_wide_landing_page_cells() {
+    cells(
+        WIDE_SHAPES,
+        &[
+            ("LT UF0 Tests", 153, 0),
+            ("LT UH0 Tests", 6, 0),
+            ("LT UI0 Tests", 6, 0),
+            ("LT UJ0 Tests", 6, 0),
+            ("LT UK0 Tests", 6, 0),
+            ("LT UL0 Tests", 6, 0),
+            ("LT UF0 Tests B", 153, 0),
+        ],
+    );
+}
+
+/// The cells of corpus pull request 1966 pass, flagged with the literal entry; the Value control on the Mark field keeps
+/// main's refusal (six cells of LT VF0 Tests B).
+#[test]
+fn issue_10040_single_changes_on_the_wide_later_page_cells() {
+    cells(
+        WIDE_LATER_SHAPES,
+        &[
+            ("LT VF0 Tests", 156, 0),
+            ("LT VH0 Tests", 6, 0),
+            ("LT VI0 Tests", 6, 0),
+            ("LT VJ0 Tests", 6, 0),
+            ("LT VL0 Tests", 6, 0),
+            ("LT VF0 Tests B", 150, 6),
+        ],
+    );
+}
+
+/// The cells of corpus pull request 1967 pass, flagged with the literal entry.
+#[test]
+fn issue_10040_single_changes_on_the_landing_page_cells() {
+    cells(
+        LANDING_SHAPES,
+        &[
+            ("LT WF0 Tests", 125, 0),
+            ("LT WH0 Tests", 5, 0),
+            ("LT WI0 Tests", 5, 0),
+            ("LT WJ0 Tests", 5, 0),
+            ("LT WL0 Tests", 6, 0),
+            ("LT WF0 Tests B", 117, 0),
+        ],
+    );
+}
+
+/// The cells of corpus pull request 1968 pass, flagged with the literal entry.
+#[test]
+fn issue_10040_literal_slots_on_the_kind_set_pages_cells() {
+    let units: Vec<(String, usize)> = KIND_SET_UNITS
+        .iter()
+        .map(|(k, n)| (format!("LT SB0 {k} Tests"), *n))
+        .collect();
+    let units: Vec<(&str, usize, usize)> = units.iter().map(|(c, n)| (c.as_str(), *n, 0)).collect();
+    cells(KIND_SETS_SLOTS, &units);
+}
+
+/// The test codeunits of corpus pull request 1968 and their test counts.
+const KIND_SET_UNITS: [(&str, usize); 12] = [
+    ("PC", 4),
+    ("PA", 3),
+    ("PF", 3),
+    ("CA", 4),
+    ("CF", 4),
+    ("AF", 3),
+    ("PCA", 4),
+    ("PCF", 4),
+    ("PAF", 3),
+    ("CAF", 4),
+    ("One Kind", 13),
+    ("No Or Every", 7),
+];
+
+/// Two measured single changes on one page, and the refused boundaries of the single changes (ShapeNeighbors.al,
+/// TypeNeighbors.al), with BC's answer (BC 29.1, 3 runs of 3: each shows and saves the row as the first cell of LT NT9 or
+/// LT NH8, the Kind variable a Code in capitals, Remark a Decimal as 0.00); the head keeps main's refusal at the landing's
+/// refresh: a Caption on Mark with a StyleExpr on Name (LT QR0), an action group with a Caption (LT QS0), Lookup = false on
+/// the later control (LT QT0), a StyleExpr on the Note control (LT QU0), the later control's Editable as an `=` comparison
+/// (LT QV0), the Mark control without ApplicationArea (LT QW0), the Note control without it alone (LT QX0), the Sort No.
+/// control without a Caption alone (LT QY0), a ToolTip on Mark (LT QZ0) and on the later page's Name (LT XA0), StyleExpr
+/// = Rec.Note (LT XB0), the Kind variable a Code (LT XD0), Rec.Mark compared with another constant (LT XF0), Remark a
+/// Code[20] (LT XG0) or a Decimal (LT XJ0), and the two shapes main serves alone, each beside a Caption on Mark
+/// (PairNeighbors.al): the Info part without ApplicationArea (LT XO0) and Remark a Text[50] (LT XP0); and the changes
+/// main checks nowhere, beside a Caption on Mark: Remark a Text[30] with an InitValue on the table field Note (LT XT0),
+/// and an Info part page that shows Status as well (LT XU0); and on LT NT8, where main measures a Caption on Mark, the
+/// Info part without ApplicationArea beside it (LT XV0), which leaves main no landing page to take the fact on.
+#[test]
+fn issue_10040_shape_neighbors_keep_main() {
+    let source = format!("{RELATION}\n{SHAPE_NEIGHBORS}\n{TYPE_NEIGHBORS}\n{PAIR_NEIGHBORS}");
+    let codeunits = [
+        "LT QR0 Tests",
+        "LT QS0 Tests",
+        "LT QT0 Tests",
+        "LT QU0 Tests",
+        "LT QV0 Tests",
+        "LT QW0 Tests",
+        "LT QX0 Tests",
+        "LT QY0 Tests",
+        "LT QZ0 Tests",
+        "LT XA0 Tests",
+        "LT XB0 Tests",
+        "LT XD0 Tests",
+        "LT XF0 Tests",
+        "LT XG0 Tests",
+        "LT XJ0 Tests",
+        "LT XO0 Tests",
+        "LT XP0 Tests",
+        "LT XT0 Tests",
+        "LT XU0 Tests",
+        "LT XV0 Tests",
+    ];
+    for (codeunit, o) in codeunits
+        .iter()
+        .zip(super::outside_fb_8712::outcomes_each(&source, &codeunits))
+    {
+        assert_eq!(o.len(), 1, "{codeunit}");
+        assert!(
+            matches!(&o[0].1, Outcome::NotRun(w) if w.starts_with(MAIN_REFUSAL)),
+            "{codeunit}: {:?}",
+            o[0].1
+        );
+    }
+}
+
+/// The Value control's Editable a Boolean variable with another write than the one `:= true` at the top level of
+/// OnOpenPage, or an exit before it, on LT NH8: set false there (LT XE0), set true there and then false again inside an if
+/// (LT XK0), set true after an exit (LT XL0), cleared by a ClearAll in OnAfterGetRecord (LT XM0), passed by var to a
+/// procedure that sets it false (LT XN0), with BC's answer (BC 29.1, 3 runs of 3: the first cell of LT NH8, the SetValue
+/// accepted; LT XM0 with Kind blank). Main takes any page variable as the Editable of Value on its later wide page,
+/// runs the page and refuses the call on the Value control whose Editable is false; the head keeps main's way (review
+/// of al-runner PR 10341, 2026-12-05 07:48Z).
+#[test]
+fn issue_10040_editable_variable_false_at_the_call_is_refused_at_the_call() {
+    let source = format!("{RELATION}\n{SHAPE_NEIGHBORS}");
+    for codeunit in [
+        "LT XE0 Tests",
+        "LT XK0 Tests",
+        "LT XL0 Tests",
+        "LT XM0 Tests",
+        "LT XN0 Tests",
+    ] {
+        refused(&source, codeunit, 1, FALSE_AT_THE_CALL);
+    }
+}
+
+/// The runtime's refusal of a call on a control whose Editable is false at the call, as on main.
+const FALSE_AT_THE_CALL: &str = "a call on a control of a List page of the shape of the page with code whose Visible, \
+                                 Editable or Enabled expression is false at the call";
+
+/// The Value control's Editable a page variable other than 1901's on LT NH8 (EditableNeighbors.al), with BC's answer (BC
+/// 29.1, 3 runs of 3: the row shown and saved, LT XR0 with Kind blank). Without a call on Value: the variable set false in
+/// OnOpenPage (LT XQ0) and cleared by a ClearAll in OnAfterGetRecord (LT XR0). Main runs the page and refuses the steps,
+/// which are not measured without the Value SetValue; the head keeps main's way. The variable set true in
+/// OnAfterGetRecord only, with the full cell (LT XS0), passes as on main; beside a Caption on Note (LT YD0), which 1966
+/// measures beside 1901's variable only, main refuses the landing's refresh and the head keeps main's way (BC 29.1, 3 runs
+/// of 3: as LT XS0).
+#[test]
+fn issue_10040_other_editable_variable_on_the_wide_later_page_keeps_main() {
+    let source = format!("{RELATION}\n{SHAPE_NEIGHBORS}\n{EDITABLE_NEIGHBORS}");
+    refused(&source, "LT XQ0 Tests", 1, CARD_PART_STEPS);
+    refused(&source, "LT XR0 Tests", 1, CARD_PART_STEPS);
+    passes_flagged(&source, "LT XS0 Tests", 1);
+    refused(&source, "LT YD0 Tests", 1, MAIN_REFUSAL);
+}
+
+/// Main's refusal of the steps on a List page with a CardPart FactBox other than the measured ones.
+const CARD_PART_STEPS: &str = "a call on a List page with a CardPart FactBox, on the row its new line became";
+
+/// The five forms of LT XE0 to LT XN0 on LT NT9 (EditableNeighbors.al), where the Value control's Editable variable is a
+/// change of its own and the cells measure it set true once at the top level of OnOpenPage, with BC's answer (BC 29.1,
+/// 3 runs of 3: the first cell of LT NT9; LT YB0 with Kind blank): the variable set false (LT XY0), set true and then
+/// false again (LT XZ0), set true after an exit (LT YA0), cleared by a ClearAll (LT YB0) or set false through a var
+/// parameter (LT YC0). Main takes no Editable on that Value control and refuses each at the landing's refresh; the head
+/// keeps main's way (`variable_set_true_on_open`).
+#[test]
+fn issue_10040_editable_variable_off_the_measured_form_keeps_main_on_the_later_page() {
+    let source = format!("{RELATION}\n{SHAPE_NEIGHBORS}\n{EDITABLE_NEIGHBORS}");
+    for codeunit in [
+        "LT XY0 Tests",
+        "LT XZ0 Tests",
+        "LT YA0 Tests",
+        "LT YB0 Tests",
+        "LT YC0 Tests",
+    ] {
+        refused(&source, codeunit, 1, MAIN_REFUSAL);
+    }
+}
+
+/// The Value control's Editable variable on LT NH8, with and without the Value call, and on LT NT9 off the measured
+/// form; they use 1901's and LT XE0's fixtures.
+const EDITABLE_NEIGHBORS: &str =
+    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/EditableNeighbors.al");
+
+/// The neighbors of the single changes, with BC's answer (BC 29.1); they use the fixtures of 1901 (LT NT9, LT NH8).
+const SHAPE_NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ShapeNeighbors.al");
+
+/// Remark of another type, each with its own copy of 1901's LT NT9 fixtures.
+const TYPE_NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/TypeNeighbors.al");
+
+/// LT XC0 and LT XH0 (above), each with a Caption on Mark as well, and the changes main checks nowhere, alone and beside
+/// a Caption on Mark; they use the fixtures of 1901, of LT XH0 and of LT XT0.
+const PAIR_NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/PairNeighbors.al");
+
+/// What main serves beside the literal pair and the later relation, and the head serves as main does, with BC's answer
+/// (BC 29.1, 3 runs of 3: the first cell of LT NT9): the Info part without ApplicationArea (LT XC0), Remark a Text[50]
+/// (LT XH0), an InitValue on the table field Note (LT XW0) and an Info part page that shows Status as well (LT XX0).
+#[test]
+fn issue_10040_shapes_main_serves_stay_served() {
+    let source = format!("{RELATION}\n{SHAPE_NEIGHBORS}\n{TYPE_NEIGHBORS}\n{PAIR_NEIGHBORS}");
+    passes_flagged(&source, "LT XC0 Tests", 1);
+    passes_flagged(&source, "LT XH0 Tests", 1);
+    passes_flagged(&source, "LT XW0 Tests", 1);
+    passes_flagged(&source, "LT XX0 Tests", 1);
+}
+
+/// The actions main takes and no cell measures, with BC's answer (BC 29.1, 3 runs of 3: the base cell's readings): LT
+/// XS0's Editable variable beside a third action (LT YE0), a third action beside ClearNote without ApplicationArea (LT
+/// YF0), a fourth action (LT YG0) and MarkLine without its OnAction (LT YH0) pass as on main; a third action beside a
+/// Caption on Mark (LT YI0) leaves main no landing page for the fact, and main and the head refuse the landing's refresh;
+/// ClearNote renamed (LT YJ0) or MarkLine with ApplicationArea = Basic (LT YK0) keeps the landing page, and the Caption on
+/// Mark beside it passes as on main.
+const ACTION_NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ActionNeighbors.al");
+
+#[test]
+fn issue_10040_action_shapes_answer_as_main() {
+    let source = format!("{RELATION}\n{SHAPE_NEIGHBORS}\n{EDITABLE_NEIGHBORS}\n{ACTION_NEIGHBORS}");
+    for codeunit in [
+        "LT YE0 Tests",
+        "LT YF0 Tests",
+        "LT YG0 Tests",
+        "LT YH0 Tests",
+        "LT YJ0 Tests",
+        "LT YK0 Tests",
+    ] {
+        passes_flagged(&source, codeunit, 1);
+    }
+    refused(&source, "LT YI0 Tests", 1, MAIN_REFUSAL);
+}
+
+/// One fact main's gate does not compare on each of 1901's four pages, and on LT NT8 beside a Caption on Mark and LT NT9
+/// beside a Caption on Remark (MainParityNeighbors.al:1-14973, review of al-runner PR 10341, 2026-12-05 15:30Z), with BC's
+/// answer (BC 29.1, 3 runs of 3, read in each neighbor's Check lines): ApplicationArea = Basic on Note, the related control
+/// or Remark, Basic, Suite on Kind, LT NH7's Name StyleExpr on Rec.Note or Rec.Mark, a table field the page does not show, a
+/// Code[20] field, Remark declared before Sort No., and the Name control's field named Title. Each answers as main at
+/// 2a234052c4: BC's row, flagged, but LT NT9 beside a Caption on Remark with ApplicationArea = Basic on Note (LT YK1) or the
+/// extra field (LT ZG1), which main refuses at the landing's refresh. Typing into Shown with its own OnValidate, after Name,
+/// on the SC and the CA layout of each page (LT ZT1 to LT ZW1, :14974-15539), and into a control without code, Note (LT ZX1,
+/// :15541) and the literal control Remark (LT ZY1, :15673), on the SC layout of the later and the landing page, is refused at
+/// that SetValue, as main refuses the test (BC shows the row with Shown, Note or Remark typed and Value blank, 3 runs of 3;
+/// no cell types into them).
+const MAIN_PARITY_NEIGHBORS: &str =
+    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/MainParityNeighbors.al");
+
+#[test]
+fn issue_10040_facts_main_does_not_compare_answer_as_main() {
+    let source = format!(
+        "{RELATION}\n{COMBINED}\n{LATER_SHAPES}\n{WIDE_SHAPES}\n{WIDE_LATER_SHAPES}\n{LANDING_SHAPES}\n{MAIN_PARITY_NEIGHBORS}"
+    );
+    let refused_at_the_refresh = ["LT YK1 Tests", "LT ZG1 Tests"];
+    let typing = [
+        "LT ZT1 Tests",
+        "LT ZU1 Tests",
+        "LT ZV1 Tests",
+        "LT ZW1 Tests",
+        "LT ZX1 Tests",
+        "LT ZY1 Tests",
+    ];
+    let names: Vec<&str> = MAIN_PARITY_NEIGHBORS
+        .lines()
+        .filter(|l| l.starts_with("codeunit ") && l.ends_with(" Tests\""))
+        .filter_map(|l| l.split('"').nth(1))
+        .collect();
+    assert_eq!(names.len(), 46);
+    let all = super::outside_fb_8712::outcomes_each(&source, &names);
+    for (codeunit, o) in names.iter().zip(all) {
+        let count = if typing.contains(codeunit) { 2 } else { 1 };
+        assert_eq!(o.len(), count, "{codeunit}");
+        for (name, r, marks) in &o {
+            match r {
+                Outcome::NotRun(why) if refused_at_the_refresh.contains(codeunit) => {
+                    assert!(why.starts_with(MAIN_REFUSAL), "{name}: {why}")
+                }
+                Outcome::NotRun(why) if typing.contains(codeunit) => {
+                    assert!(why.starts_with(TYPING_REFUSAL), "{name}: {why}")
+                }
+                _ => {
+                    assert_eq!(*r, Outcome::Pass, "{name}");
+                    assert!(
+                        marks.contains(&ListNewLineExtraCodeCodedLiteralProperties),
+                        "{name}: {marks:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// The runtime's refusal of a step after the landing that is no measured later SetValue: on the measured sorted literal
+/// pages only the Value control takes it (`literal_relation_write_into`).
+const TYPING_REFUSAL: &str = "a call on a List page with a CardPart FactBox, on the row its new line became";
+
+const AREA_ORDER_NEIGHBORS: &str =
+    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/AreaOrderNeighbors.al");
+
+#[test]
+fn issue_10040_factboxes_before_the_content_keep_mains_way() {
+    let source = format!("{RELATION}\n{AREA_ORDER_NEIGHBORS}");
+    for codeunit in ["LT YL0 Tests", "LT YM0 Tests"] {
+        refused(&source, codeunit, 1, MAIN_REFUSAL);
+    }
+}

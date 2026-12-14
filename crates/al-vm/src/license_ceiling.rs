@@ -10,8 +10,8 @@
 //! `Permissions` property fails with `Sorry, the current permissions prevented the action. (TableData <id> <table name>
 //! Insert: <app name>)`, code `DB:ClientInsertDenied`; from a codeunit whose `Permissions` grants the table it works; a
 //! direct read works. Modify, Delete and Read at a license level of Indirect raise the denial the corpus pins for the same
-//! access under a user-level indirect grant (`permissions/testpermissions/CpPermLeads.al:91-103` Insert, Modify and
-//! Read; `record/Y19PermWrites.al:172` Delete), through the same paths (`write_denied`, `read_denied`), which refuse every
+//! access under a user-level indirect grant (`corpus:"LT CP Permission Leads"/Indirect_DirectInsert, corpus:"LT CP Permission Leads"/Indirect_DirectModify, corpus:"LT CP Permission Leads"/Indirect_DirectCount` Insert, Modify and
+//! Read; `corpus:"LT Y19 Perm Writes"/Y19_P4_IndirectDeleteAndModify` Delete), through the same paths (`write_denied`, `read_denied`), which refuse every
 //! shape they do not pin.
 //!
 //! Not served, so refused when the license decides: a blank license level (BC denies; the error of a license denial is
@@ -61,7 +61,7 @@ impl Session {
 
     /// The license's part of the decision for an access the permission sets allow (see the module text). `target` is the
     /// accessed table's object index; `flowfield`: a FlowField calculation, which counts as an object grant
-    /// (CpPermLeads.al:29-63).
+    /// (corpus:"LT CP Permission Leads"/CalcField_FieldRefIf_NoRead, corpus:"LT CP Permission Leads"/CalcField_RecordIf_NoRead, corpus:"LT CP Permission Leads"/CalcField_TryFunction_NoRead, corpus:"LT CP Permission Leads"/CalcField_RecordIf_NoRead_EmptyTable, corpus:"LT CP Permission Leads"/CalcField_IndirectRead, corpus:"LT CP Permission Leads"/CalcField_NoMock).
     pub(crate) fn license_verdict(&mut self, access: Access, target: Option<usize>, flowfield: bool) -> Verdict {
         if access.kind != 0 || access.id >= SYSTEM_FIRST {
             return Verdict::Allow;

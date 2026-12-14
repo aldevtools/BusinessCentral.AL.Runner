@@ -172,7 +172,7 @@ pub fn compile_loaded_growable(
     catalog: &al_builtins::catalog::Catalog,
     roots: crate::check::Roots,
 ) -> (Workspace, Lowered, Option<Growable>) {
-    ws.set_user_name_fields_for(catalog.bc_major());
+    ws.set_bc_major(catalog.bc_major());
     let growable = roots.only_tests.is_none()
         && !roots.lean
         && !roots.reach_only

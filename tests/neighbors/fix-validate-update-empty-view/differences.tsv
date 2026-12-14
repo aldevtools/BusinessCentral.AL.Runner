@@ -1,0 +1,9 @@
+# key	entry
+NB EV Tests::Served_Curr_Two	ASSUMED empty-view-header-validate-update (corpus PR 1962)
+NB EV Tests::Served_Curr_One	ASSUMED empty-view-header-validate-update (corpus PR 1962)
+NB EV Tests::Served_Curr_Four_Group2	ASSUMED empty-view-header-validate-update (corpus PR 1962)
+NB EV Tests::Unread_OnInit_Curr_Two	ASSUMED empty-view-header-validate-update (corpus PR 1962)
+NB EV Tests::Unread_ViewOfThree	ASSUMED empty-view-header-validate-update (corpus PR 1962)
+NB EV Tests::Served_ViewOfTwentyFive	ASSUMED empty-view-header-validate-update (corpus PR 1962, 1972)
+NB EV Tests::Served_StoredRowsSameFilter	ASSUMED empty-view-header-validate-update (corpus PR 1962, 1972)
+NB EV Tests::Served_ExtensionDeclaresCurr	ASSUMED empty-view-header-validate-update (corpus PR 1962, 1972)

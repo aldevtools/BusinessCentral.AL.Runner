@@ -2,8 +2,8 @@
 //! table-objects/extensions/xrec-insert-delete/XRecMsTablesTests.al, codeunit "LT XSM Tests") that the gate of
 //! `insert_delete_xrec.rs` reads, one predicate per fact:
 //! - [`MEASURED_1829_TABLES`] (`Session::of_1829`) and [`layout_measured`]: the tables and the layouts of their table
-//!   extensions the cells measure, with at most one declaring extension per app and insert or delete trigger (main's
-//!   placement answer, read where `ext_validate_order.rs` does not measure the trigger order: `Session::ext_order_miss`);
+//!   extensions the cells measure, with at most one declaring extension per app and insert or delete trigger on a 1829 table
+//!   (`Session::placement_pinned`: outside them the extensions' order of a call whose table code names xRec is assumed);
 //! - [`CellReads::measured`]: the record methods on Rec that leave the call measured, by where they run: the reads of Rec's
 //!   identity that Base Application's own subscribers run, and the methods the table's own
 //!   `OnInsert` or `OnDelete` may run for a single `Insert(true)` or `Delete(true)`;
@@ -63,10 +63,11 @@ impl ExtLayout {
 /// the cells one main-app extension declares them (54210-54216), and no cell on those tables has two declaring extensions
 /// in one app (review of PR 9995 r1, H1).
 ///
-/// Every other layout is refused here. `insert_delete_xrec.rs` `Session::ext_order_miss`, the one owner of the wider
-/// layouts, serves such a call where `ext_validate_order.rs` measures the order of every insert and delete trigger:
-/// "XA XSM Many8" and "XA XSM Many10" (:637-738) on a table outside Microsoft's apps, and more than four extensions on a
-/// Microsoft table (corpus PR 1928, XRecExtOrderTests.al Territory :255, two in each of four apps).
+/// Every other layout is outside main's placement (`insert_delete_xrec.rs` `Session::placement_pinned`): "XA XSM Many8"
+/// and "XA XSM Many10" (:637-738) on a table outside Microsoft's apps, and more than four extensions on a Microsoft table
+/// (corpus PR 1928, XRecExtOrderTests.al Territory :255, two in each of four apps). Where an extension declares an insert
+/// or delete trigger, the call still serves the copy at the call there, and the extensions' order of a call whose table
+/// code names xRec is assumed.
 pub(super) fn layout_measured(layout: &ExtLayout, microsoft_1829: bool, depends: impl Fn(u32, u32) -> bool) -> bool {
     let apps = &layout.exts;
     let up_to_four = (1..=4).contains(&apps.iter().map(|(_, n)| n).sum::<usize>());
@@ -123,7 +124,9 @@ impl CellReads {
     /// apart) keeps the call unmeasured.
     pub(crate) fn measured(self, method: Option<RecordOp>) -> bool {
         let identity = matches!(method, Some(RecordOp::IsTemporary | RecordOp::RecordId));
-        identity || (self.own_trigger && self.own_trigger_method(method))
+        identity
+            || super::write_call_xrec::measured_act(method)
+            || (self.own_trigger && self.own_trigger_method(method))
     }
 
     fn own_trigger_method(self, method: Option<RecordOp>) -> bool {
@@ -145,13 +148,21 @@ impl CellReads {
 }
 
 impl Session {
-    /// Table object `table` is one of [`MEASURED_1829_TABLES`] in Microsoft's Base Application, by app id (the cells run
-    /// Base Application's own tables; a table of the same id in another app is not one, recurring-findings item 25).
-    pub(super) fn of_1829(&self, table: usize) -> bool {
+    /// The id of table object `table` when it is a table of Microsoft's Base Application, by app id (the cells of corpus PRs
+    /// 1829 and 2010 run Base Application's own tables; a table of the same id in another app is not one, recurring-findings
+    /// item 25).
+    pub(super) fn base_application_table_id(&self, table: usize) -> Option<u32> {
         let o = &self.engine.program.objects[table];
-        self.of_microsoft_app(o.app)
-            && self.of_base_application(o.app)
-            && o.id.is_some_and(|id| MEASURED_1829_TABLES.contains(&id))
+        (self.of_microsoft_app(o.app) && self.of_base_application(o.app))
+            .then_some(o.id)
+            .flatten()
+    }
+
+    /// Table object `table` is one of [`MEASURED_1829_TABLES`] in Microsoft's Base Application
+    /// ([`Self::base_application_table_id`]).
+    pub(super) fn of_1829(&self, table: usize) -> bool {
+        self.base_application_table_id(table)
+            .is_some_and(|id| MEASURED_1829_TABLES.contains(&id))
     }
 
     /// The call of `kind` on table object `table` stands where a measured cell's statement stands: in a `[Test]` method or a
@@ -185,6 +196,8 @@ impl Session {
         let trigger = match kind {
             CallKind::Insert => "OnInsert",
             CallKind::Delete => "OnDelete",
+            // No cell starts a Modify or a Rename from another table's trigger or a subscriber (corpus PR 1912).
+            CallKind::Modify | CallKind::Rename => return direct,
         };
         let other_table_trigger = objects[o].kind == ObjKind::Table
             && o != table
@@ -243,7 +256,7 @@ mod tests {
         assert!(!layout_measured(&layout([1, 1, 1, 5]), true, cell_apps));
         assert!(!layout_measured(&layout([2, 1, 1, 1]), true, cell_apps));
         // Many8 and Many10: more than four extensions on a table outside the 1829 tables, outside these layouts
-        // (`Session::ext_order_miss` serves them where the order is measured).
+        // (`Session::placement_pinned` is false for them).
         assert!(!layout_measured(&layout([2, 2, 2, 2]), false, cell_apps));
         assert!(!layout_measured(&layout([3, 2, 2, 3]), false, cell_apps));
         // Two extensions of one app declare the same trigger (review of PR 9995 r1, H1): on a 1829 table in no layout; on

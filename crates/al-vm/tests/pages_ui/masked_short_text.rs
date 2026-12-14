@@ -1,5 +1,5 @@
 //! A Masked control shows ten bullets for any non-empty text, whatever its length, on a field and on a page variable
-//! (corpus testpage/Y72MaskedShortText.al).
+//! (corpus:"LT Y72 Masked Short Text").
 
 use al_testkit::text;
 
@@ -33,7 +33,7 @@ codeunit 69962 C
 
 #[test]
 fn a_masked_control_shows_ten_bullets_for_a_short_text() {
-    // Y72MaskedShortText.al Masked_LengthSweep_Field (length 1) and Masked_PageVariable_Short ('***').
+    // corpus:"LT Y72 Masked Short Text" Masked_LengthSweep_Field (length 1) and Masked_PageVariable_Short ('***').
     let ten = "\u{2022}".repeat(10);
     assert_eq!(text(al_testkit::run_in(SRC, "C", "Short")), format!("{ten}|{ten}|10"));
 }

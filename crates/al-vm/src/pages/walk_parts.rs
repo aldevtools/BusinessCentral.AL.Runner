@@ -3,7 +3,7 @@
 //! their rows again in two shapes. Every other host keeps the reads it had: its parts read only at the row the walk finds.
 //!
 //! what a host's parts read at each row a GoToKey or GoToRecord walk passes: a Document host's parts
-//! (QjPartPropagation.al), and the empty part of a List host in a cell of corpus pull request 1378
+//! (corpus:"LT QJ Part Propagation Tests"), and the empty part of a List host in a cell of corpus pull request 1378
 //! (`WalkParts`, the passed row as `HostMove::passing`). Entry points: `walk_reads_parts`,
 //! `sync_parts_passed` (by `rows.rs` `page_go_to_key`), `sync_parts_stepped` (by `gotokey_find.rs`
 //! `go_to_key_current_only`).

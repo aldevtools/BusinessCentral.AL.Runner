@@ -1,4 +1,4 @@
-//! Writer TH (al-runner issue 6038), pages/parts/ThPartUpdateCursor.al on branch al-runtime-rs-staging-pub-th:
+//! Writer TH (al-runner issue 6038), corpus:"LT TH Part Update Cursor" on branch al-runtime-rs-staging-pub-th:
 //! a ListPart of a Document page whose control's OnValidate runs CurrPage.Update(true) or CurrPage.Update(false) stays on its row,
 //! and the usual First/SetValue/Next walk visits every line once. The objects are copied from the probe; the procedures return
 //! what the probe observes, and each Rust test compares it with the values the probe asserts on real BC.
@@ -317,7 +317,7 @@ fn run(call: &str) -> String {
     al_testkit::text(al_testkit::run_in(&src, "LT TH Probe", "Probe"))
 }
 
-// ThPartUpdateCursor.al:357 TH_Line2_UpdateTrue, :373 TH_Line2_UpdateFalse, :437 TH_Line3_UpdateFalse.
+// corpus:"LT TH Part Update Cursor"/TH_Line2_UpdateTrue TH_Line2_UpdateTrue, corpus:"LT TH Part Update Cursor"/TH_Line2_UpdateFalse TH_Line2_UpdateFalse, corpus:"LT TH Part Update Cursor"/TH_Line3_UpdateFalse TH_Line3_UpdateFalse.
 #[test]
 fn a_part_keeps_a_later_row_after_curr_page_update_in_on_validate() {
     clear_hits();
@@ -336,7 +336,7 @@ fn a_part_keeps_a_later_row_after_curr_page_update_in_on_validate() {
     assert!(take_hits().is_empty());
 }
 
-// ThPartUpdateCursor.al:421 TH_Line1_UpdateTrue: on the first row the part reads as with its host (pinned before).
+// corpus:"LT TH Part Update Cursor"/TH_Line1_UpdateTrue TH_Line1_UpdateTrue: on the first row the part reads as with its host (pinned before).
 #[test]
 fn a_part_on_its_first_row_reads_from_the_first_row() {
     assert_eq!(
@@ -345,7 +345,7 @@ fn a_part_on_its_first_row_reads_from_the_first_row() {
     );
 }
 
-// ThPartUpdateCursor.al:453 TH_Walk_UpdateTrue, :469 TH_Walk_UpdateFalse, :485 TH_Walk_NoTrigger, :517-546 TH_WalkSorted_*.
+// corpus:"LT TH Part Update Cursor"/TH_Walk_UpdateTrue TH_Walk_UpdateTrue, corpus:"LT TH Part Update Cursor"/TH_Walk_UpdateFalse TH_Walk_UpdateFalse, corpus:"LT TH Part Update Cursor"/TH_Walk_NoTrigger TH_Walk_NoTrigger, corpus:"LT TH Part Update Cursor"/TH_WalkSorted_UpdateTrue, corpus:"LT TH Part Update Cursor"/TH_WalkSorted_UpdateFalse, corpus:"LT TH Part Update Cursor"/TH_WalkSorted_NoTrigger TH_WalkSorted_*.
 #[test]
 fn the_first_set_value_next_walk_visits_every_line_once() {
     assert_eq!(

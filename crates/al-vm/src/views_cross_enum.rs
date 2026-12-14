@@ -39,7 +39,7 @@ impl Session {
     /// The filter value of a view property whose operands are qualified constants, with each operand resolved: a member of the
     /// field's own enum (quoted, as the filter parser reads a member name) or, on an Integer field, `Database::"Table"` and
     /// `Page::"Page"` as the object's number. The shapes and their pins: `al_builtins::enum_qualifier::resolve_qualified_operands`
-    /// (pages/link-filter/LinkEnumQualifiedAndObjectConstants.al, al-runner issues 7405, 7411). `None` keeps the caller's
+    /// (corpus:"PG LV Link Value Forms", al-runner issues 7405, 7411). `None` keeps the caller's
     /// behavior for every other value.
     ///
     /// A view property is text at run time, so the lowering's resolver (`resolve_obj_in`, which `link_qualified_operands` in

@@ -1,6 +1,6 @@
 //! `TestField` on a by-value copy of Rec, in a field's OnValidate on a new row of a list an action opened through RunPageLink
-//! (al-runner issue 7444). The copy holds Rec's fields (testpage/TestActionRunPageLinkFilterGroup.al:292-369,
-//! testpage/R7138RunPageLinkCopyGet.al), and TestField reads only the copy's own field, so it runs as on any record.
+//! (al-runner issue 7444). The copy holds Rec's fields (corpus:"ARLG Tests",
+//! corpus:"TP R7138 Probe"), and TestField reads only the copy's own field, so it runs as on any record.
 
 const SRC: &str = r#"
 codeunit 69960 "RT Log"

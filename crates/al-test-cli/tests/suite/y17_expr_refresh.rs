@@ -1,4 +1,4 @@
-//! Pins of pages/expression-refresh/Y17ExprRefresh.al (corpus writer Y17): what an expression control over a field of a
+//! Pins of corpus:"LT Y17 RF Tests" (corpus writer Y17): what an expression control over a field of a
 //! page-global record shows in a linked ListPart after TestField.Visible, TestAction.Visible, TestPage.GoToKey, TestPart.Last,
 //! Next and First, and an action of the Document host that calls a procedure of the part.
 
@@ -241,8 +241,8 @@ codeunit 69745 T
 }
 "#;
 
-/// Y17ExprRefresh.al:517 (Visible of a part control), :549 (of a card control and an action), :583 (part Last and Next to a
-/// new row that Next saves), :626 (part Next over stored rows), :711 (part First on the current row), :653 and :682 (an
+/// corpus:"LT Y17 RF Tests"/RF_Visible_PartControl (Visible of a part control), corpus:"LT Y17 RF Tests"/RF_Visible_CardControl (of a card control and an action), corpus:"LT Y17 RF Tests"/RF_PartNext_NewLineSaved (part Last and Next to a
+/// new row that Next saves), corpus:"LT Y17 RF Tests"/RF_PartNext_ExistingRows (part Next over stored rows), corpus:"LT Y17 RF Tests"/RF_PartFirst_Linked (part First on the current row), corpus:"LT Y17 RF Tests"/RF_CardAction_CallsPartProcedure, corpus:"LT Y17 RF Tests"/RF_CardAction_CallsPartProcedure_Update (an
 /// action of the host that calls a procedure of the part, without and with CurrPage.Update(false)).
 #[test]
 fn y17_expression_control_refresh() {

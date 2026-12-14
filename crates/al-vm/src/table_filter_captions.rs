@@ -46,7 +46,7 @@ pub(crate) fn table(s: &Session, t: &TableDef) -> Option<String> {
 /// The caption of field `pos` of `t`, with the assumption it is served under (marked by the caller when the field is found):
 /// - under language 1031, a field that declares a CaptionML and no Caption or CaptionClass, with no translation file of the
 ///   session language reaching its table: its DEU entry (tablefilter-name-forms; under 1033 `Session::field_caption_written`
-///   already gives the ENU entry, record/crud/RcBInit.al Props_BlankZero_Option_Caption);
+///   already gives the ENU entry, corpus:"LT RcB Init" Props_BlankZero_Option_Caption);
 /// - a field whose CaptionClass the runner reads as a text and that declares no CaptionML: its Caption, else its name, never
 ///   the CaptionClass text (R1.al:574 CaptionClass_Prefix `pre`, `four_name`, `class_text`; tablefilter-name-forms);
 /// - else `Session::field_caption_written`.

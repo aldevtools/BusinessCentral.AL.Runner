@@ -321,7 +321,7 @@ fn passes(tests: &str) {
 
 const HELPERS: &str = "procedure Check(Expected: Text; Actual: Text) begin if Expected <> Actual then Error('expected <%1> got <%2>', Expected, Actual); end;";
 
-// testpage/TestPageOnInit_Tests.al:188 POI_SetterBeforeRunModal_RunsAfterOnInitAndSurvives
+// corpus:"POI Tests"/POI_SetterBeforeRunModal_RunsAfterOnInitAndSurvives POI_SetterBeforeRunModal_RunsAfterOnInitAndSurvives
 #[test]
 fn a_procedure_on_a_page_variable_runs_after_on_init_and_before_the_open() {
     passes(&format!(
@@ -334,7 +334,7 @@ fn a_procedure_on_a_page_variable_runs_after_on_init_and_before_the_open() {
     ));
 }
 
-// testpage/TestPageOnInit_Tests.al:206 POI_SetterBeforeRun_RunsAfterOnInitAndSurvives
+// corpus:"POI Tests"/POI_SetterBeforeRun_RunsAfterOnInitAndSurvives POI_SetterBeforeRun_RunsAfterOnInitAndSurvives
 #[test]
 fn the_non_modal_run_of_a_page_variable_keeps_what_the_setter_chose() {
     passes(&format!(
@@ -347,7 +347,7 @@ fn the_non_modal_run_of_a_page_variable_keeps_what_the_setter_chose() {
     ));
 }
 
-// testpage/TestPageOnInit_Tests.al:223 POI_SetterBeforeTrappedRun_RunsAfterOnInitAndSurvives
+// corpus:"POI Tests"/POI_SetterBeforeTrappedRun_RunsAfterOnInitAndSurvives POI_SetterBeforeTrappedRun_RunsAfterOnInitAndSurvives
 #[test]
 fn a_trapped_run_receives_the_page_variables_instance() {
     passes(&format!(
@@ -374,7 +374,7 @@ fn two_traps_wait_at_once_one_per_page() {
     ));
 }
 
-// testpage/TestPageOnInit_Tests.al GetSelectedKindOrdinal_WithoutRunModal_ReadsTheDeclaredDefault (handlers/TestPageEnumGlobal*)
+// corpus:"POI Tests" GetSelectedKindOrdinal_WithoutRunModal_ReadsTheDeclaredDefault (handlers/TestPageEnumGlobal*)
 #[test]
 fn a_getter_on_a_page_variable_that_never_ran_reads_the_declared_default() {
     passes(&format!(
@@ -385,7 +385,7 @@ fn a_getter_on_a_page_variable_that_never_ran_reads_the_declared_default() {
     ));
 }
 
-// ui-handlers/TestPageModalQueryClose_Tests.al:186 PersistInQueryClosePage_HandlerOk_WriteReachesTheTable
+// corpus:"MQC Tests"/PersistInQueryClosePage_HandlerOk_WriteReachesTheTable PersistInQueryClosePage_HandlerOk_WriteReachesTheTable
 #[test]
 fn a_page_variable_handed_a_record_writes_it_back_in_on_query_close_page() {
     passes(&format!(
@@ -399,7 +399,7 @@ fn a_page_variable_handed_a_record_writes_it_back_in_on_query_close_page() {
     ));
 }
 
-// testpage/TestPageEditable_Tests.al:93 EditableBoundToPageVariable_FollowsTheRow
+// corpus:"Test Page Editable Tests"/EditableBoundToPageVariable_FollowsTheRow EditableBoundToPageVariable_FollowsTheRow
 #[test]
 fn clear_of_a_closed_test_page_gives_a_fresh_variable() {
     passes(&format!(
@@ -418,8 +418,8 @@ const EIGHT: &str = "procedure Seed(Alternate: Boolean) var R: Record \"PM Row\"
     for I := 1 to 8 do begin R.Init(); R.\"No.\" := 'L000' + Format(I); R.Descr := 'Row'; if Alternate then if I mod 2 = 1 then R.Descr := 'Included' else R.Descr := 'Excluded'; R.Insert(); end;
 end;";
 
-// pages/triggers/TestPageFindRecord.al:112 OnFindRecord_FirstAnswersTheFirstRowOfTheTriggerRowset,
-// :129 OnNextRecord_NextWalksTheTriggerRowsetAndStopsAtItsEnd
+// corpus:"ALT Page Find Record Tests"/OnFindRecord_FirstAnswersTheFirstRowOfTheTriggerRowset OnFindRecord_FirstAnswersTheFirstRowOfTheTriggerRowset,
+// corpus:"ALT Page Find Record Tests"/OnNextRecord_NextWalksTheTriggerRowsetAndStopsAtItsEnd OnNextRecord_NextWalksTheTriggerRowsetAndStopsAtItsEnd
 #[test]
 fn first_and_next_walk_the_rows_the_triggers_serve() {
     passes(&format!(
@@ -477,7 +477,7 @@ fn a_manual_filter_narrows_the_trigger_rowset_and_both_triggers_are_reached() {
 }
 
 // A control read straight after a refresh of a rowset page shows a row the re-anchoring picks, which
-// the corpus does not pin beyond the Which strings of a deleted row (pages/currpage/TestPageUpdateGoneRow.al).
+// the corpus does not pin beyond the Which strings of a deleted row (corpus:"ALT Page Update Gone Test").
 #[test]
 fn reading_a_rec_bound_control_after_a_refresh_of_a_rowset_page_is_refused() {
     let o = outcomes(&format!(
@@ -499,8 +499,8 @@ const LOOK: &str = "procedure OpenOn(var C: TestPage \"PM Look Card\") var L: Re
     X.DeleteAll(); X.Code := 'PL-A'; X.Insert();
     C.OpenEdit(); C.GoToRecord(L); end;";
 
-// testpage/TestPageFieldTableLookup.al:55 Lookup_ControlWithoutTrigger_RunsTheTableFieldsOnLookup,
-// :72 Lookup_ControlWithTrigger_WinsOverTheTableFieldsOnLookup
+// corpus:"TFL Tests"/Lookup_ControlWithoutTrigger_RunsTheTableFieldsOnLookup Lookup_ControlWithoutTrigger_RunsTheTableFieldsOnLookup,
+// corpus:"TFL Tests"/Lookup_ControlWithTrigger_WinsOverTheTableFieldsOnLookup Lookup_ControlWithTrigger_WinsOverTheTableFieldsOnLookup
 #[test]
 fn lookup_runs_the_controls_trigger_else_the_table_fields() {
     passes(&format!(
@@ -615,7 +615,7 @@ fn run_page_background_task_returns_the_result_and_the_worker_cannot_write() {
     ));
 }
 
-// session-system/CnIsolatedStorageLeads.al:104-134: IsolatedStorage.Set and Delete in a worker are refused like a
+// corpus:"LT CN BgTask Iso"/BgTask_IsolatedStorageSet, corpus:"LT CN BgTask Iso"/BgTask_IsolatedStorageDelete: IsolatedStorage.Set and Delete in a worker are refused like a
 // table write, on table 2000000107.
 #[test]
 fn a_worker_cannot_write_to_isolated_storage() {
@@ -681,7 +681,7 @@ fn a_commit_in_a_worker_is_refused() {
     );
 }
 
-// record/TestValidateRaisesAndHandlerAsserterrorContracts.al:122-143
+// corpus:"Probe Validate Rollback Tests"/Asserterror_InAModalHandler_RollsBackToTheLastCommit
 // (Asserterror_InAModalHandler_RollsBackToTheLastCommit). An asserterror inside a
 // modal handler rolls back everything since the last Commit: the write pending before the page
 // opened, the handler's own earlier write and the write inside the asserterror.
@@ -702,8 +702,8 @@ fn an_asserterror_in_a_modal_handler_rolls_back_to_the_last_commit() {
     ));
 }
 
-// testpage/TestPagePlatformPageSourceTable_Tests.al:77, reports/TestReportRunFromPrecompiledCaller.al:31,
-// reports/TestPrecompiledOptionCaption.al:81, pages/extensions/TestPageExtensionModifyPrecompiled_Tests.al:69:
+// corpus:"Test Page Platform Src Tests"/ReadsTheWholePositionedRow, corpus:"Rpt Run Precompiled Caller"/ReportRun_FromBaseAppPageAction_HandlerCancelsTheRequestPage,
+// corpus:"Precompiled Option Caption"/Page_ValueReadsTheOptionCaption, corpus:"PXCM Tests"/PrecompiledPageExtModifyAction_ResetStatusWithoutApproval_IsDisabledAndHidden:
 // a page with a systempart, a label and a customaction opens, and its other controls work.
 #[test]
 fn a_page_with_a_systempart_a_label_and_a_customaction_opens() {
@@ -740,7 +740,7 @@ fn naming_a_systempart_on_a_test_page_is_refused() {
     assert!(matches!(&o[0].1, Outcome::NotRun(_)), "{o:?}");
 }
 
-// reports/TestPrecompiledOptionCaption.al:81: a page whose action names a report with AllowScheduling opens.
+// corpus:"Precompiled Option Caption"/Page_ValueReadsTheOptionCaption: a page whose action names a report with AllowScheduling opens.
 #[test]
 fn a_page_naming_a_report_with_allow_scheduling_opens() {
     passes(&format!(
@@ -751,7 +751,7 @@ fn a_page_naming_a_report_with_allow_scheduling_opens() {
     ));
 }
 
-// Running a processing-only report with AllowScheduling is an ordinary run (reports/TestProbeReportContracts.al:
+// Running a processing-only report with AllowScheduling is an ordinary run (corpus:"PA Report Contracts":
 // AllowScheduling_TrueAndFalse_Run).
 #[test]
 fn running_a_report_with_allow_scheduling_runs_it() {
@@ -763,8 +763,8 @@ fn running_a_report_with_allow_scheduling_runs_it() {
 }
 
 // SetSelectionFilter and GetRecord are in no corpus test: a page that declares a routine calling them
-// opens (reports/TestPrecompiledOptionCaption.al:81 over Base App's Item Tracing, pageapplicationarea/
-// TestPageApplicationAreaPrecompiledActionRemoval.al:39 over Package No. Information List), reaching them is refused.
+// opens (corpus:"Precompiled Option Caption"/Page_ValueReadsTheOptionCaption over Base App's Item Tracing, pageapplicationarea/
+// corpus:"PAA Precompiled Action Tests"/OwnArea_Enabled_IsFound_PageAreaAction_IsNotFound over Package No. Information List), reaching them is refused.
 #[test]
 fn a_page_declaring_selection_routines_opens() {
     passes(&format!(
@@ -783,8 +783,8 @@ fn set_selection_filter_of_a_page_that_never_ran_runs_and_get_record_is_refused(
         [Test]
         procedure Gets() var P: Page \"PM Selection\"; R: Record \"PM Row\"; begin P.Picked(R); end;"
     ));
-    // A Page variable that never ran and has no OnInit filters the record on its blank key (pages/run-modal/P82PageVar.al:86,
-    // pages/currpage/UnopenedCurrPage.al:159).
+    // A Page variable that never ran and has no OnInit filters the record on its blank key (corpus:"LT P82 Page Var"/BeforeRun_Members,
+    // corpus:"LT BL Unopened CurrPage"/Never_Opened_List_TryFunction).
     assert!(matches!(&o[0].1, Outcome::Pass), "{o:?}");
     assert!(
         matches!(&o[1].1, Outcome::NotRun(why) if why.contains("GetRecord")),
@@ -793,7 +793,7 @@ fn set_selection_filter_of_a_page_that_never_ran_runs_and_get_record_is_refused(
 }
 
 // `P.Editable := false` and `P.Editable(false)` on a Page variable that has not run are accepted without an error; the
-// variable reads what it was set to, and true before (pages/run-modal/TestPageVariableEditableContracts.al:
+// variable reads what it was set to, and true before (corpus:"Probe Page Variable Editable":
 // EditableBeforeRun_IsTrue_AndAssignmentIsAccepted).
 #[test]
 fn editable_on_a_page_variable_that_has_not_run_is_accepted_and_read_back() {
@@ -806,7 +806,7 @@ fn editable_on_a_page_variable_that_has_not_run_is_accepted_and_read_back() {
     ));
 }
 
-// The value set before the run is what the page opens with, for RunModal (pages/run-modal/TestPageVariableEditableContracts.al:
+// The value set before the run is what the page opens with, for RunModal (corpus:"Probe Page Variable Editable":
 // RunModal_AfterEditableFalse_OpensANonEditablePage, :RunModal_AfterAssigningEditableTrue_OpensAnEditablePage).
 #[test]
 fn a_page_variable_set_non_editable_opens_the_page_non_editable() {
@@ -825,7 +825,7 @@ fn a_page_variable_set_non_editable_opens_the_page_non_editable() {
 }
 
 // A control bound to a variable with its own MinValue/MaxValue: a value inside the bounds is written, one outside raises
-// the TestValidation error with the pinned text and keeps the old value (errors/TestPageVariableMinMaxContracts.al:
+// the TestValidation error with the pinned text and keeps the old value (corpus:"Probe Page Variable MinMax":
 // IntegerVariable_OutsideTheBounds_RaisesATestValidationError, DecimalVariable_OutsideTheBounds_...).
 #[test]
 fn a_variable_control_with_bounds_takes_inside_values_and_raises_a_validation_error_for_the_others() {
@@ -844,7 +844,7 @@ fn a_variable_control_with_bounds_takes_inside_values_and_raises_a_validation_er
     ));
 }
 
-// testpage/TestPageCloseActionByPageTypeContracts.al:TestPageClose_IsOk_ForEveryPageType: TestPage.Close() reports OK to
+// corpus:"Probe Close Action Types"/TestPageClose_IsOk_ForEveryPageType: TestPage.Close() reports OK to
 // OnQueryClosePage for a list and a document, not only a card; a dialog still reports Cancel.
 #[test]
 fn test_page_close_reports_ok_for_list_and_document_pages() {
@@ -861,7 +861,7 @@ fn test_page_close_reports_ok_for_list_and_document_pages() {
 // Response: Action)` (22 tests). No corpus test has a handler whose parameter is a Page rather than a
 // TestPage, and none has a page with triggers. Microsoft's `PaymentToleranceWarning` handler (page 591, whose OnOpenPage and
 // OnQueryClosePage overwrite what `InitializeOption` sets) needs the page's triggers not to run: pinned by
-// ui-handlers/P136PageTyped.al (OnInit runs before the handler, nothing else does).
+// corpus:"LT P136 TP Tests" (OnInit runs before the handler, nothing else does).
 #[test]
 fn a_modal_page_handler_with_a_page_parameter_stands_in_for_the_page_and_runs_only_its_oninit() {
     passes(&format!(
@@ -874,7 +874,7 @@ fn a_modal_page_handler_with_a_page_parameter_stands_in_for_the_page_and_runs_on
 
 // Base Application's Financial Report sets `RequestOptionsPage.Caption := Description` while its request page opens
 // (86 Tests-ERM tests were refused with "is not assignable"). The corpus pins `CurrPage.Caption := x` on a page
-// (testpage/TestPageCaption_Page.al:44); for a request page the assignment is accepted and not shown to the handler
+// (corpus:page:"TP Dynamic Caption Card"/OnOpenPage); for a request page the assignment is accepted and not shown to the handler
 // (request-page-caption-set, docs/probes-needed.md).
 #[test]
 fn a_request_page_caption_can_be_set_from_the_code_of_the_report() {
@@ -904,7 +904,7 @@ codeunit 62201 T {{ Subtype = Test;
 }
 
 // Base Application's document pages declare OnFindRecord and OnAfterGetCurrRecord and call CurrPage.Update (88 Tests-ERM tests
-// were refused). The corpus pins the Which strings only for a deleted row (pages/currpage/TestPageUpdateGoneRow.al:390); that
+// were refused). The corpus pins the Which strings only for a deleted row (corpus:"ALT Page Update Gone Test"/List_DeletedByAction_OnFindRecord_PicksTheRow); that
 // the refresh asks OnFindRecord for the current row with `=` and then raises the row triggers is assumed
 // (update-refresh-onfindrecord, docs/probes-needed.md).
 #[test]
@@ -919,7 +919,7 @@ fn current_page_update_on_a_page_with_on_find_record_and_row_triggers_finds_the_
     ));
 }
 
-// record/load-fields/P81PageValidateEvents.al: SetValue on a control raises the page's
+// corpus:"LT P81 Page Validate": SetValue on a control raises the page's
 // OnBeforeValidateEvent and OnAfterValidateEvent for that control around the control's own OnValidate (80 Tests-ERM tests
 // were refused).
 #[test]
@@ -937,7 +937,7 @@ fn set_value_raises_the_page_validate_events_around_the_control_trigger() {
 // Base Application's VendEntry-Apply Posted Entries hands "Apply Vendor Entries" `SetRecord(Entry)` and then `SetTableView(Entry)`;
 // the page reads `Rec."Vendor No."` in OnOpenPage (39 Tests-ERM tests failed with "The Vendor does not exist ... No.=''").
 // SetRecord gives the position and SetTableView the filters, so the second does not blank the record of the first
-// (ui-handlers/TestPageModalNewRowLine_Tests.al pins SetTableView alone: no position; docs/probes-needed.md for the pair).
+// (corpus:"Test Modal New Row Line" pins SetTableView alone: no position; docs/probes-needed.md for the pair).
 #[test]
 fn set_table_view_after_set_record_keeps_the_record_the_page_opens_on() {
     passes(&format!(
@@ -969,7 +969,7 @@ fn a_part_linked_to_a_new_unsaved_host_links_to_a_blank_value_when_the_key_is_ty
 
 // Base Application's lookups run `Page.RunModal(0, Rec) = Action::LookupOK` and read the record afterwards (Gen. Journal
 // Management's template selection: 10 Tests-ERM tests failed with an empty template name). On LookupOK the record holds
-// the row the page was left on. Pinned by pages/run-modal/PageRunModalRecAfterClose.al.
+// the row the page was left on. Pinned by corpus:"LT Page RunModal Rec Close".
 #[test]
 fn page_run_modal_with_a_record_hands_back_the_selected_row_on_lookup_ok() {
     passes(&format!(
@@ -984,9 +984,9 @@ fn page_run_modal_with_a_record_hands_back_the_selected_row_on_lookup_ok() {
 
 // Microsoft's "Item Vendor Catalog" tests open a list with OpenNew, set a filter on the first key field and type the other key
 // field: the list shows the blank line and the filter value is on it (2 Tests-ERM tests failed with "The row does not exist on the
-// TestPage"). The corpus pins the blank line of an editable list (testpage/TestPageNewRowLine_Tests.al) and that a new row takes
-// a single-valued filter (testpage/TestPageNewRowFilters_Tests.al); that a filter change brings the blank line back is pinned by
-// pages/triggers/FilterChangeNewLine.al.
+// TestPage"). The corpus pins the blank line of an editable list (corpus:"Test Page New Row Line Tests") and that a new row takes
+// a single-valued filter (corpus:"Test Page New Row Flt Tests"); that a filter change brings the blank line back is pinned by
+// corpus:"LT FltNew Lands On New Line".
 #[test]
 fn a_filter_that_leaves_an_editable_list_empty_lands_on_the_blank_line_carrying_the_filter_value() {
     passes(&format!(
@@ -1016,7 +1016,7 @@ fn a_page_procedure_named_like_a_platform_method_leaves_the_other_overload_to_th
 
 // Base Application's Sales Invoice calls `CurrPage.ApprovalFactBox.PAGE.UpdateApprovalEntriesFromSourceRecord(Rec.RecordId)` in OnAfterGetCurrRecord
 // behind `Visible = false`; that procedure ends in `CurrPage.Update(false)` on the part page, which is created and not opened. 926 Tests-ERM
-// tests failed with "The TestPage is not open." CurrPage.Update on such a part does nothing (pages/parts/HiddenPartCurrPageUpdateFalse.al:UpdateFalse_LiteralInvisible_OpenEdit).
+// tests failed with "The TestPage is not open." CurrPage.Update on such a part does nothing (corpus:"LT HP UpdateFalse Tests"/UpdateFalse_LiteralInvisible_OpenEdit).
 #[test]
 fn current_page_update_inside_a_procedure_of_a_hidden_part_does_nothing() {
     passes(&format!(
@@ -1030,8 +1030,8 @@ fn current_page_update_inside_a_procedure_of_a_hidden_part_does_nothing() {
 
 // A procedure of a `Page` variable that uses `CurrPage` after the page closed with OK does nothing and raises no error
 // (Posted Sales Document Lines.CopyLineToDoc after RunModal: 35 Tests-ERM, SCM and SMB tests). `Update(false)` is pinned by
-// pages/currpage/ClosedPageVariableCurrPageUpdate.al:55, `Update(true)` by
-// pages/parts/Y37PartAfterClose.al:416-441 (LT_C314_AfterRunModalOK_UpdateAndSave).
+// corpus:"LT Closed Update Tests"/Update_AfterModalClosed, `Update(true)` by
+// corpus:"LT Y37 PC Tests"/LT_C314_AfterRunModalOK_UpdateAndSave (LT_C314_AfterRunModalOK_UpdateAndSave).
 #[test]
 fn a_page_variable_procedure_using_curr_page_after_the_page_closed_with_ok_does_nothing() {
     let o = outcomes(&format!(
@@ -1055,8 +1055,8 @@ fn a_control_editable_expression_follows_a_variable_set_by_another_controls_on_v
     ));
 }
 
-// testpage/TestPageCreateModeNewRecordArgs.al:OpenNew_TableWithRows pins xRec `B` in OnNewRecord; a table procedure the page's code calls
-// on Rec sees that xRec (Sales Invoice Subform.OnNewRecord -> Rec.InitType; pinned by pages/xrec-in-table-procedure/XRecTableProcedure.al).
+// corpus:"ARPX Tests"/OpenNew_TableWithRows pins xRec `B` in OnNewRecord; a table procedure the page's code calls
+// on Rec sees that xRec (Sales Invoice Subform.OnNewRecord -> Rec.InitType; pinned by corpus:"LT XRP Tests").
 #[test]
 fn a_table_procedure_called_on_rec_in_a_page_trigger_sees_the_pages_xrec() {
     passes(&format!(
@@ -1068,12 +1068,12 @@ fn a_table_procedure_called_on_rec_in_a_page_trigger_sees_the_pages_xrec() {
     ));
 }
 
-// testpage/W2FindRecordUpdate.al:Update_False_OnOpenedPage, Update_True_OnOpenedPage (3 rows, the cursor on the middle one): a list refresh
+// corpus:"W2 Update Tests"/Update_False_OnOpenedPage, Update_True_OnOpenedPage (3 rows, the cursor on the middle one): a list refresh
 // re-reads the row, asks `=>`, reads on to the end, steps back to the start and asks `=` (Base Application's sales subforms have
 // OnFindRecord alone; there Next moves the record: assumption update-refresh-list-onfindrecord, docs/probes-needed.md).
 // Without OnAfterGetCurrRecord the refresh ends after the step back and `=` is not asked (pages/list-order/
-// AiListOrderTests.al:301 DropCurrent_RowsAfter_FindOnly, :467 DropCurrent_NoRowsAfter_FindOnly); the row is read twice before
-// the action after a GoToKey (:39).
+// corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_FindOnly DropCurrent_RowsAfter_FindOnly, corpus:"LT AI List Update Order"/DropCurrent_NoRowsAfter_FindOnly DropCurrent_NoRowsAfter_FindOnly); the row is read twice before
+// the action after a GoToKey (corpus:"LT AI List Update Order"/Keep_Nav).
 #[test]
 fn current_page_update_on_a_list_with_on_find_record_alone_refreshes_it_instead_of_being_refused() {
     passes(&format!(
@@ -1088,7 +1088,7 @@ fn current_page_update_on_a_list_with_on_find_record_alone_refreshes_it_instead_
 }
 
 // A CaptionClass of '3,' with nothing after the comma (a matrix column nobody captioned) raises no event, so the page opens;
-// reading that caption stays refused (P84Captions.al Page_NoSubscriber c06 shows the caption is not the field's own).
+// reading that caption stays refused (corpus:"LT P84 Cap Tests" Page_NoSubscriber c06 shows the caption is not the field's own).
 #[test]
 fn an_empty_caption_class_of_area_3_does_not_stop_the_page_from_opening() {
     passes(&format!(
@@ -1111,7 +1111,7 @@ fn a_page_variable_reads_its_caption_before_it_runs() {
 }
 
 // Check Credit Limit.PopulateDataOnNotification reaches `CurrPage.CreditLimitDetails.PAGE` on a Page variable that never ran
-// (pages/parts/NeverRanReadRec.al); after the page ran and closed, the same reach stays refused.
+// (corpus:"LT NeverRan ReadRec"); after the page ran and closed, the same reach stays refused.
 #[test]
 fn a_page_variable_reaches_the_part_of_a_page_that_never_ran() {
     passes(&format!(
@@ -1122,7 +1122,7 @@ fn a_page_variable_reaches_the_part_of_a_page_that_never_ran() {
 }
 
 // Posted Purchase Document Lines.CopyLineToDoc reads a part after RunModal returned: the page's code reaches the part of its
-// last run (pages/parts/WdPartAfterRunModal.al, al-runner issue 6321).
+// last run (corpus:"LT WD Part After RunModal", al-runner issue 6321).
 #[test]
 fn a_page_variable_reaching_a_part_after_run_modal_returned_reads_it() {
     let o = outcomes(&format!(
@@ -1255,7 +1255,7 @@ fn a_new_document_with_a_part_linked_on_its_number_opens_activates_a_field_and_c
 
 // Microsoft's Service Credit Memo, Invoice and Order pages declare OnFindRecord, and their tests open them with OpenNew
 // (Tests-SCM-Service ServiceCreditMemoByPage and about 30 more were refused). The page is opened as one without the trigger.
-// Pinned by pages/opennew-findrecord/OpenNewFindRecord.al:150-230.
+// Pinned by corpus:"LT OpenNew FindRecord".
 #[test]
 fn open_new_on_a_page_with_on_find_record_gets_to_the_new_row() {
     passes(&format!(
@@ -1268,7 +1268,7 @@ fn open_new_on_a_page_with_on_find_record_gets_to_the_new_row() {
     ));
 }
 
-// testpage/TestPageAssertEqualsOption.al:AssertEquals_TextControl_NumbersAndText,
+// corpus:"LT TAO Tests"/AssertEquals_TextControl_NumbersAndText,
 // AssertEquals_CodeControl_NumbersAndText: an Integer, a BigInteger and a Decimal compare with the control's text.
 #[test]
 fn assert_equals_of_numbers_on_a_code_control() {
@@ -1284,7 +1284,7 @@ fn assert_equals_of_numbers_on_a_code_control() {
     ));
 }
 
-// testpage/TestPageAssertEqualsOption.al:SetValue_BlankOption_AsSpaceText: a text of spaces selects the
+// corpus:"LT TAO Tests"/SetValue_BlankOption_AsSpaceText: a text of spaces selects the
 // blank member of an option control with an OptionCaption.
 #[test]
 fn set_value_of_a_space_on_an_option_control_selects_the_blank_member() {

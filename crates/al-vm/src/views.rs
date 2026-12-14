@@ -1,17 +1,17 @@
 //! Filter and view text: `GetFilter`, `GetFilters`, `GetView`, `SetView`.
 //!
 //! The corpus pins how a filter reads back for the simple shapes
-//! (`'10..20'`, `'30'`, `'A'`: testpage/filters/TestTestFilter.al:227-350) and the view
+//! (`'10..20'`, `'30'`, `'A'`: corpus:"Test TestFilter"/TestFilter_SetFilter_And_GetFilter_RoundTripAFilterExpression, corpus:"Test TestFilter"/TestFilter_SetFilter_RestrictsTheRowsetAndNotJustTheReportedFilter, corpus:"Test TestFilter"/TestFilter_SetFilter_AppliesToAFieldWithNoControlOnThePage, corpus:"Test TestFilter"/TestFilter_SetFilter_OnOneFieldReplacesRatherThanAccumulates, corpus:"Test TestFilter"/TestFilter_SetFilter_OnDifferentFieldsCombines) and the view
 //! grammar through the strings it feeds to `SetView`
 //! (`'SORTING(Entry No.) WHERE(Entry No.=FILTER(1..3))'`:
-//! recordref-fieldref/recordref/TestRecordRefFilter.al:23). Anything else is refused.
+//! corpus:"Test RecordRef Filter"/RecordRef_SetView_FiltersRecords). Anything else is refused.
 //!
 //! Filter and view text: SetView, GetFilters, filter group text, AL property views (`property_view`),
 //! the one reader of a view's parts (`view_parts`, `view_clauses`: which of SORTING, ORDER, WHERE a
 //! view has). Entry points: `parse_filter_text`, `filter_text`, `get_filters`, `property_view`,
 //! `view_clauses`. `get_filters_order`: the order of a FlowField filter and a FlowFilter filter in
 //! GetFilters, RecordRef.GetFilters and a Find error text (the one shape
-//! record/filters/ByValueRecordView.al:575-582 pins; every shape outside it refuses).
+//! corpus:"BVV By Value View Tests"/ByValue_FlowFieldFilter_Codeunit pins; every shape outside it refuses).
 
 use crate::Session;
 use al_builtins::describe::Describe;
@@ -79,18 +79,18 @@ impl Session {
     /// GetView_Field_Types `date`).
     fn filter_value_with(&self, v: &Value, iso: bool) -> Result<String, Signal> {
         // An enum value with a `CaptionML` shows its caption in the session language, as Format does
-        // (format-evaluate/EnumCaptionReaders.al ECR_FilterTexts_1033, _2067), when the filter was set under that language
+        // (corpus:"LT ECR Enum Readers" ECR_FilterTexts_1033, _2067), when the filter was set under that language
         // (`Session::enum_ml_filter_check`, called by the readers of a filter entry).
         // A blank date shows as two single quotes, like a blank text (record/crud/RcAMisc.al:
         // SetRecFilter_Composite_And_Text_Keys `dateBlank`).
-        // A blank DateTime too, in a view and in GetFilters (record/views/Y71SetViewDateTime.al:105-134
+        // A blank DateTime too, in a view and in GetFilters (corpus:"LT Y71 SetView DateTime"/SetView_EmptyConstantAnd_DateTime_DefaultDateText
         // `>''&..2025-11-01T23:59:59Z`, `''..''|...`, `Dt: >''&..11/01/25 11:59:59 PM`).
         if matches!(v, Value::Date(0, false) | Value::DateTime(0)) {
             return Ok("''".into());
         }
         // An empty DateFormula and an empty RecordId show as two single quotes in GetFilter(s), set by SetRange or by a filter
-        // text (recordref-fieldref/fieldref/FieldRefFilterEmptyText.al:139-150, :172-189; record/filters/
-        // FilterEmptyDateFormula.al:109-118; al-runner issue 7437). In a view they are written as before.
+        // text (corpus:"LT FRF Filter Empty Text"/FieldRef_SetRange_EmptyDateFormula_GetFilterText, corpus:"LT FRF Filter Empty Text"/FieldRef_SetRange_EmptyRecordId_GetFilterText; record/filters/
+        // corpus:"LT Filter Empty DateFormula"/DateFormula_SetFilter_EmptyText; al-runner issue 7437). In a view they are written as before.
         if !iso {
             let empty = match v {
                 Value::DateFormula(f) => f.is_empty(),
@@ -103,7 +103,7 @@ impl Session {
                 return Ok("''".into());
             }
         }
-        // The zero Duration in GetFilter(s) (recordref-fieldref/fieldref/TestFieldRefFilter.al FieldRef_SetFilter_Zero_Duration, corpus
+        // The zero Duration in GetFilter(s) (corpus:"Test FieldRef Filter" FieldRef_SetFilter_Zero_Duration, corpus
         // PR 1248: `''`, `<>''`, `''..41 days 16 hours`); in a view it is not pinned.
         if matches!(v, Value::Duration(0)) {
             if iso {
@@ -122,7 +122,7 @@ impl Session {
             }
         }
         // A view writes a DateTime in UTC as `yyyy-mm-ddThh:mm:ssZ`, with the milliseconds after a dot without trailing zeros
-        // (`2025-01-15T17:45:10.5Z`) (P136Filter.al UN_DateTimeFilter_* `view=` types/P136Filter.al:447-586).
+        // (`2025-01-15T17:45:10.5Z`) (corpus:"LT P136 Filter" UN_DateTimeFilter_* `view=` types/P136Filter.al:447-586).
         if let (true, Value::DateTime(d)) = (iso, v) {
             if *d != 0 {
                 let t = d - 1;
@@ -138,7 +138,7 @@ impl Session {
             }
         }
         // A date filter writes a two-digit year for 2031 to 2038 too, where Format(Date) writes four digits
-        // (record/lt-date-text-forms/DateFilterTextForms.al:GetRange_DateTextForms_English `filter 02/01/31`,
+        // (corpus:"LT DTF Tests"/GetRange_DateTextForms_English `filter 02/01/31`,
         // GetRange_FourDigits_OtherWorkDate `filter 02/01/38`). The years 2039 to 2049 are not pinned.
         if let Value::Date(d, false) = v {
             let (y, m, day) = al_builtins::format::civil_from_day(*d);
@@ -150,32 +150,32 @@ impl Session {
             }
         }
         if let Value::Text(s) | Value::Code(s) = v {
-            // A blank text shows as two single quotes (corpus record/PWFilterGroupOr.al: `A: ''`).
+            // A blank text shows as two single quotes (corpus:"PW FilterGroup Or Probe": `A: ''`).
             if s.is_empty() {
                 return Ok("''".into());
             }
             if needs_quotes(s) {
-                // `*` and `?` stay in a quoted value (W4Filters.al SetFilterPercent1_WildcardTogetherWithOperators); a double quote
+                // `*` and `?` stay in a quoted value (corpus:"W4 Filter Tests" SetFilterPercent1_WildcardTogetherWithOperators); a double quote
                 // next to an operator is not pinned.
                 if s.contains('"') || s.starts_with('@') {
                     return unsupported("a filter value that needs quoting and holds more filter characters");
                 }
-                // record/TestFilterQuotedLiterals.al:95-105: an apostrophe in a quoted value is doubled.
+                // corpus:"Test Filter Quoted Literals"/SetFilter_QuotedDoubledSingleQuote_MatchesLiterally: an apostrophe in a quoted value is doubled.
                 return Ok(format!("'{}'", s.replace('\'', "''")));
             }
-            // The text `@` alone, from `SetFilter(F, '%1', '@')`, reads back quoted (format-evaluate/Y14Small.al:309, corpus
+            // The text `@` alone, from `SetFilter(F, '%1', '@')`, reads back quoted (corpus:"LT Y14 SM Tests"/SetFilter_Percent_GreaterAndAt, corpus
             // master).
             if &**s == "@" {
                 return Ok("'@'".into());
             }
-            // A double quote is shown as it is (W4Filters.al SetFilterPercent1_GreaterThanAndDoubleQuote `x"y`, `"y`, `"`,
+            // A double quote is shown as it is (corpus:"W4 Filter Tests" SetFilterPercent1_GreaterThanAndDoubleQuote `x"y`, `"y`, `"`,
             // SetFilterPercent1_WildcardTogetherWithOperators `*"*`).
             if s.starts_with('@') {
                 return unsupported("a filter value that needs quoting");
             }
             // A literal text with `*` or `?` (from `=%1`, `>%1`, `<=%1`, a range end, SetRange, or `*` and `?` alone) is shown in
             // single quotes (record/filters/PlaceholderWildcardValue.al:249-298, :300-325 `'A*B'..AXB`, :401-419; al-runner issue
-            // 7460; `*` alone: WildcardGetFilter.al:196, W4Filters.al `star_alone`). With an apostrophe it is not pinned.
+            // 7460; `*` alone: corpus:"LT BL Wildcard GetFilter"/Placeholders, corpus:"W4 Filter Tests" `star_alone`). With an apostrophe it is not pinned.
             if s.contains(['*', '?']) && !s.contains('"') {
                 // In a view the text is not pinned (except `*` alone, as before).
                 if iso && &**s != "*" {
@@ -187,7 +187,7 @@ impl Session {
                 return Ok(format!("'{s}'"));
             }
         }
-        // A Time reads as Format gives it (events/platform-triggers/PtObserve.al:Filter_DateTime_Time `>=12:00:00 PM`, Bad_Time m3);
+        // A Time reads as Format gives it (corpus:"LT W Pt Observe"/Filter_DateTime_Time `>=12:00:00 PM`, Bad_Time m3);
         // a time with milliseconds is not pinned.
         if let Value::Time(t) = v {
             if *t != 0 && (t - 1) % 1000 == 0 {
@@ -195,25 +195,25 @@ impl Session {
             }
             // A time with milliseconds shows them as standard format 1 writes it (`12:00:00.123 PM`, `>= 9:05:07.5 AM`), and a
             // view writes it on a 24-hour clock as format 9 does (`T=FILTER(23:59:59.999)`) (events/table-events/
-            // BdFilterEvents.al:BdFilter_TimeMilliseconds, BdFilter_TimeMillisecondsView).
+            // corpus:"BD Filter Event Tests"/BdFilter_TimeMilliseconds, BdFilter_TimeMillisecondsView).
             if *t != 0 {
                 let standard = if iso { 9 } else { 1 };
                 return al_builtins::format::try_format(v, 0, standard, self).map_err(Signal::unsupported);
             }
             // The undefined Time shows as `''` in GetFilter(s), given as `''`, as `%1` or by SetRange (corpus
-            // master 3eb812ed, record/filters/TimeFilterEmptyText.al:113-126). In a view it is not pinned.
+            // master 3eb812ed, corpus:"REC Time Filter Empty Tests"/SetFilter_TimeField_QuotedEmptyText). In a view it is not pinned.
             if !iso {
                 return Ok("''".into());
             }
             return unsupported("the view text of an undefined Time (not pinned)");
         }
         // A DateTime with milliseconds shows its seconds and milliseconds, as standard format 1 writes them
-        // (record/filters/P130DateFilters.al:211, `03/24/24 11:59:59.999 PM`; a whole minute stays `12:00 AM`).
+        // (corpus:"LT P130 Date Filters"/BT_DateTimeFilter_999Milliseconds, `03/24/24 11:59:59.999 PM`; a whole minute stays `12:00 AM`).
         if let Value::DateTime(d) = v {
             if *d != 0 && (d - 1) % 1000 != 0 {
                 return al_builtins::format::try_format(v, 0, 1, self).map_err(Signal::unsupported);
             }
-            // The last second of a day, the end of a date-alone filter, shows its seconds (`01/15/25 11:59:59 PM`, P136Filter.al
+            // The last second of a day, the end of a date-alone filter, shows its seconds (`01/15/25 11:59:59 PM`, corpus:"LT P136 Filter"
             // UN_DateTimeFilter_DateAlone types/P136Filter.al:447-586).
             if *d != 0 && (d - 1) % 86_400_000 == 86_399_000 {
                 return al_builtins::format::try_format(v, 0, 1, self).map_err(Signal::unsupported);
@@ -224,8 +224,8 @@ impl Session {
             }
         }
         // A closing date under another language than English: Format marks it with the letter of the language
-        // (localization/global-language/GlobalLanguageClosingDate.al:155, :264). GetFilter of it is pinned
-        // (record/filters/FilterGlobalLanguageDateBool.al:271, :325) but not answered here; GetFilters and GetView are not measured.
+        // (corpus:"LT GL Closing Date"/ClosingDate_FormatEvaluate_Danish1030, corpus:"LT GL Closing Date"/ClosingDate_FormatEvaluate_Swedish1053). GetFilter of it is pinned
+        // (corpus:"LT GL Filter Language"/DateFilter_RegionForms_French1036, corpus:"LT GL Filter Language"/DateFilter_ClosingLetters_Danish1030) but not answered here; GetFilters and GetView are not measured.
         if let Value::Date(_, true) = v
             && self.global_language() != 1033
         {
@@ -236,9 +236,9 @@ impl Session {
         }
         let text = self.message_value(v)?;
         // A value that is only blank space is shown in single quotes (corpus
-        // record/TestRecordRuntimeTextsAndViews.al:Record_GetView_And_GetFilters_Texts, the blank
+        // corpus:"Probe Record Texts"/Record_GetView_And_GetFilters_Texts, the blank
         // option member: `Status: <>' '`).
-        // A value with a leading space too (record/filters/W4Filters.al:BlankOnlyFilterValues_MatchOnlyBlankRows:
+        // A value with a leading space too (corpus:"W4 Filter Tests"/BlankOnlyFilterValues_MatchOnlyBlankRows:
         // `SetRange(Txt, ' a')` shows `Txt: ' a'`).
         if !text.is_empty() && (text.trim().is_empty() || text.starts_with(' ')) {
             return Ok(format!("'{text}'"));
@@ -255,7 +255,7 @@ impl Session {
         Ok(match e {
             FilterExpr::Range(Some(a), Some(b)) => {
                 if al_builtins::ops::compare(a, b).ok() == Some(std::cmp::Ordering::Equal) {
-                    // SetRange of one wildcard text reads back as `='A*B'` (PlaceholderWildcardValue.al:413-417, :622-626).
+                    // SetRange of one wildcard text reads back as `='A*B'` (corpus:"REC PhWild Tests"/Text_SetRange_WildcardValues, corpus:"REC PhWild Tests"/Code_SetRange_WildcardValues).
                     format!("{}{}", equal_sign(a), self.filter_value_with(a, iso)?)
                 } else {
                     format!(
@@ -269,24 +269,24 @@ impl Session {
             FilterExpr::Range(None, Some(b)) => format!("..{}", self.filter_value_with(b, iso)?),
             FilterExpr::Range(None, None) => return unsupported("an unbounded range filter"),
             // A literal wildcard text is shown after `=`: the text `*` from `SetFilter(F, '%1', '*')` as `='*'` (record/filters/
-            // W4Filters.al SetFilterPercent1_WildcardTogetherWithOperators `star_alone`), `?` and `=%1` with `A*B` as `='?'` and
-            // `='A*B'` (PlaceholderWildcardValue.al:236, :249-262).
+            // corpus:"W4 Filter Tests" SetFilterPercent1_WildcardTogetherWithOperators `star_alone`), `?` and `=%1` with `A*B` as `='?'` and
+            // `='A*B'` (corpus:"REC PhWild Tests"/Text_PlainPlaceholder_WildcardValues, corpus:"REC PhWild Tests"/Text_EqualSignPlaceholder_WildcardValues).
             FilterExpr::Eq(v) => format!("{}{}", equal_sign(v), self.filter_value_with(v, iso)?),
             // The blank DateTime of a quoted empty text alone (see the parser) shows `''..''` in GetFilter(s) and in a view
-            // (record/filters/TimeFilterEmptyText.al:161 `empty`; record/views/Y71SetViewDateTime.al:125-127 dt_empty_or).
+            // (corpus:"REC Time Filter Empty Tests"/SetFilter_DateTimeField_QuotedEmptyText#'empty' `empty`; corpus:"LT Y71 SetView DateTime"/SetView_EmptyConstantAnd_DateTime_DefaultDateText dt_empty_or).
             FilterExpr::RangeSame(Value::DateTime(0)) => "''..''".to_string(),
             FilterExpr::RangeSame(v) => {
                 let t = self.filter_value_with(v, iso)?;
                 format!("{t}..{t}")
             }
-            // `<>%1` with the text `*` or `?` reads back quoted (record/filters/WildcardGetFilter.al:196, :199;
-            // PlaceholderWildcardValue.al:226), as `filter_value_with` writes a literal wildcard text.
+            // `<>%1` with the text `*` or `?` reads back quoted (corpus:"LT BL Wildcard GetFilter"/Placeholders;
+            // corpus:"REC PhWild Tests"/Text_NotEqualPlaceholder_WildcardValues), as `filter_value_with` writes a literal wildcard text.
             FilterExpr::Ne(v) => format!("<>{}", self.filter_value_with(v, iso)?),
             FilterExpr::Lt(v) => format!("<{}", self.filter_value_with(v, iso)?),
             FilterExpr::Le(v) => format!("<={}", self.filter_value_with(v, iso)?),
             FilterExpr::Gt(v) => format!(">{}", self.filter_value_with(v, iso)?),
             FilterExpr::Ge(v) => format!(">={}", self.filter_value_with(v, iso)?),
-            // With `>` too: `'@a>b@x.com'` (format-evaluate/Y14Small.al:309, corpus master).
+            // With `>` too: `'@a>b@x.com'` (corpus:"LT Y14 SM Tests"/SetFilter_Percent_GreaterAndAt, corpus master).
             FilterExpr::Like(p, ci) if needs_quotes(p) && !p.contains('\'') => {
                 format!("'{}{p}'", if *ci { "@" } else { "" })
             }
@@ -300,9 +300,9 @@ impl Session {
                     "a read of the filter `<>%1` with the wildcard text `{p}` with a blank at one end other than GetFilter of the field (not measured)"
                 ));
             }
-            // record/filters/WildcardGetFilter.al:125-171: `<>*`, `<>A*`, `<>@a*` read back as written.
+            // corpus:"LT BL Wildcard GetFilter"/Forms_CodeField, corpus:"LT BL Wildcard GetFilter"/Forms_TextField: `<>*`, `<>A*`, `<>@a*` read back as written.
             FilterExpr::NotLike(p, ci) => format!("<>{}{p}", if *ci { "@" } else { "" }),
-            // record/filters/WcInvalidFilterExpr.al:84-111: `@` and `<>@` read back as written.
+            // corpus:"LT WC Invalid Filter Expr"/WC_InvalidFilter_Malformed, corpus:"LT WC Invalid Filter Expr"/WC_InvalidFilter_NotEqualCaseInsensitive: `@` and `<>@` read back as written.
             FilterExpr::AtSignAlone(negated) => if *negated { "<>@" } else { "@" }.to_string(),
             // GetFilter, GetFilters and GetView write `@` and `<>@` alone on a Code field as written (AtSignAloneReads.al:823).
             FilterExpr::AtSignAloneCode(negated) => {
@@ -318,8 +318,8 @@ impl Session {
             }
             FilterExpr::NumCode(inner) => self.filter_text_with(inner, iso)?,
             // The parts of an OR list each show as alone: a quoted empty text on a DateTime field as `''..''` (record/views/
-            // Y71SetViewDateTime.al:125-127 dt_empty_or, :207-209 sca_empty_or), the blank DateTime given as %1 as `''`
-            // (record/filters/TimeFilterEmptyText.al:169 `empty or arg`); a Date stays `''` (Y71SetViewDateTime.al:289-291).
+            // corpus:"LT Y71 SetView DateTime"/SetView_EmptyConstantAnd_DateTime_DefaultDateText dt_empty_or, corpus:"LT Y71 SetView DateTime"/SetView_EmptyConstantAnd_SystemCreatedAt sca_empty_or), the blank DateTime given as %1 as `''`
+            // (corpus:"REC Time Filter Empty Tests"/SetFilter_DateTimeField_QuotedEmptyText#'empty or arg' `empty or arg`); a Date stays `''` (corpus:"LT Y71 SetView DateTime"/SetView_EmptyConstantAnd_DateField).
             FilterExpr::Or(xs) => xs
                 .iter()
                 .map(|x| self.filter_text_with(x, iso))
@@ -338,7 +338,7 @@ impl Session {
     }
 
     /// `e` with the Option values of field `pos` carrying the field's OptionCaption entries: `GetFilter` and `GetFilters`
-    /// show the caption (record/TestProbeRecordRefContracts.al:Filters_GetFiltersText, `option_filter` is `Second`).
+    /// show the caption (corpus:"PA RecordRef Contracts"/Filters_GetFiltersText, `option_filter` is `Second`).
     pub(crate) fn with_option_captions(&self, t: &TableDef, pos: usize, e: &FilterExpr) -> FilterExpr {
         let Ok(Some((false, members))) = self.members_of_field(t, pos) else {
             return e.clone();
@@ -398,7 +398,7 @@ impl Session {
     }
 
     /// The end of `CopyFilter(FromField, Target.ToField)`: `copied` (already moved to the target's group) replace the target field's
-    /// filters, and the target forgets the row it holds (record/views/R6807ViewFind.al, Rec_copyFilterFieldStored,
+    /// filters, and the target forgets the row it holds (corpus:"LT R6807 View Find", Rec_copyFilterFieldStored,
     /// Rec_copyFilterFieldFlowZero).
     pub(crate) fn put_copied_filters(dst: &Rec, to: usize, to_group: i32, copied: Vec<FieldFilter>) {
         let mut d = dst.borrow_mut();
@@ -412,7 +412,7 @@ impl Session {
     }
 
     /// `Target.CopyFilters(Source)`: the source's filters replace the target's; the target forgets the row it holds, so the next
-    /// Find tests it against them like after SetRange (record/views/R6807ViewFind.al, Rec_copyStored, Rec_copyFlowZero).
+    /// Find tests it against them like after SetRange (corpus:"LT R6807 View Find", Rec_copyStored, Rec_copyFlowZero).
     pub(crate) fn copy_filters(rec: &Rec, args: &[Value]) -> Result<Value, Signal> {
         let Some(Value::Record(src)) = args.first() else {
             return unsupported(format!("CopyFilters from {}", args.first().describe()));
@@ -432,8 +432,8 @@ impl Session {
         let mut r = rec.borrow_mut();
         if let Some(v) = args.first() {
             r.filter_group = match v {
-                // The OR group: filters on different fields are alternatives (corpus record/PWFilterGroupOr.al). Another negative
-                // group is set and read back like any other (record/filters/P68F_FilterGroup.al
+                // The OR group: filters on different fields are alternatives (corpus:"PW FilterGroup Or Probe"). Another negative
+                // group is set and read back like any other (corpus:"LT P68 FilterGroup Set"
                 // RecordRef_Setter_Negative_And_Large: -100 and -2147483647); a filter set in it is refused in `record_op_inner`.
                 Value::Integer(n) => *n,
                 other => return unsupported(format!("FilterGroup({})", other.describe())),
@@ -451,8 +451,8 @@ impl Session {
     /// (`record`: the record method GetFilters, not RecordRef.GetFilters or the text of a Find error).
     pub(crate) fn get_filters(&self, rec: &Rec, t: &TableDef, record: bool) -> Result<String, Signal> {
         let mut parts = Vec::new();
-        // A record on MarkedOnly names it first (testpage/P128SelectionFilter.al `marked A only`,
-        // lt-ms-refusals-135/P135SelectionFilter.al:357 `filters=[Marked: Yes]` with no other filter).
+        // A record on MarkedOnly names it first (corpus:"LT P128 Sel Tests" `marked A only`,
+        // corpus:"LT P135 Sel Filter Tests"/P135_SelFilter_GroupMarkedPresetTwice `filters=[Marked: Yes]` with no other filter).
         if rec.borrow().marked_only {
             parts.push("Marked: Yes".to_string());
         }
@@ -469,7 +469,7 @@ impl Session {
 
     /// The filters `get_filters` lists, in declaration order, except where a filter on a FlowField and a filter on a FlowFilter
     /// field form a pair: the FlowField comes first by declaration position or by field number. BC lists the FlowFilter first in
-    /// the one shape pinned (record/filters/ByValueRecordView.al:575-576 with :582, :593-594 with :598):
+    /// the one shape pinned (corpus:"BVV By Value View Tests"/ByValue_FlowFieldFilter_Codeunit with corpus:"BVV By Value View Tests"/ByValue_FlowFieldFilter_Codeunit, corpus:"BVV By Value View Tests"/ByValue_FlowFieldFilter_LocalProcedure with corpus:"BVV By Value View Tests"/ByValue_FlowFieldFilter_LocalProcedure):
     /// `Record.GetFilters`, filter group 0, no MarkedOnly, exactly those two filters, both fields declared by the table itself,
     /// the FlowField before the FlowFilter by position and by number alike, the FlowFilter's set first. Every other shape with
     /// such a pair refuses, also RecordRef.GetFilters and the filter list of a Find error: the order over field classes is not
@@ -515,7 +515,7 @@ impl Session {
 
     /// `GetView(UseNames)`: `SORTING(keyfields) [ORDER(Descending)] [WHERE(f=FILTER(x),...)]`.
     /// Record and RecordRef views start with `VERSION(1) ` (corpus
-    /// record/TestRecordRuntimeTextsAndViews.al:Record_GetView_And_GetFilters_Texts).
+    /// corpus:"Probe Record Texts"/Record_GetView_And_GetFilters_Texts).
     pub(crate) fn get_view(&self, rec: &Rec, t: &TableDef, use_names: bool) -> Result<String, Signal> {
         Ok(format!(
             "VERSION(1) {}",
@@ -525,7 +525,7 @@ impl Session {
 
     /// `get_view`; with `option_ordinals` an Option or Enum filter value is written as its
     /// ordinal (a FilterPageBuilder's `GetView(Name, false)`, corpus
-    /// pages/filterpagebuilder/TestFilterPageBuilder.al:FilterPageBuilder_GetView_CaptionsFlag_RendersAnOptionFilterDifferently).
+    /// corpus:"Test Filter Page Builder"/FilterPageBuilder_GetView_CaptionsFlag_RendersAnOptionFilterDifferently).
     pub(crate) fn get_view_with(
         &self,
         rec: &Rec,
@@ -536,7 +536,7 @@ impl Session {
     ) -> Result<String, Signal> {
         let name = |pos: usize| {
             if use_names {
-                // The caption stands for the name (record/TestProbeRecordRefContracts.al:GetTable_CopiesBufferFiltersKeyDirection:
+                // The caption stands for the name (corpus:"PA RecordRef Contracts"/GetTable_CopiesBufferFiltersKeyDirection:
                 // `Identifier=FILTER(1..5)` for field Id with Caption 'Identifier').
                 self.field_caption(t, pos)
             } else {
@@ -554,7 +554,7 @@ impl Session {
         let fields = t.keys[key].len();
         // Only the key's own fields show in the view. When just the primary key fields after the key run descending
         // (`Ascending(false)`, then `SetAscending(Field, true)`), the view is the plain ascending sorting
-        // (record/keys-sorting/RecordSortAscendingViews.al:P161_SetAscending_Single_AscendingMethodAndTies `back.view`).
+        // (corpus:"LT P161 Sort Views"/P161_SetAscending_Single_AscendingMethodAndTies `back.view`).
         let key_bits = if fields >= 32 { u32::MAX } else { (1u32 << fields) - 1 };
         let mask_all = mask;
         let mask = mask & key_bits;
@@ -564,14 +564,14 @@ impl Session {
             // SetAscending_TwoFieldKey_OneFieldAtATime). Every field descending, a field of the primary key's part, or the
             // numeric form is not pinned.
             if mask == key_bits {
-                // Every field descending reads as the one direction (SetAscendingEdges.al:GetView_AllKeyFieldsDescending).
+                // Every field descending reads as the one direction (corpus:"LT SA Edges"/GetView_AllKeyFieldsDescending).
                 out.push_str(if use_names || !record_form {
                     " ORDER(Descending)"
                 } else {
                     " ORDER(1)"
                 });
             } else {
-                // The numeric form of a record: 1 descending, 0 ascending (SetAscendingEdges.al:GetView_MixedDirections).
+                // The numeric form of a record: 1 descending, 0 ascending (corpus:"LT SA Edges"/GetView_MixedDirections).
                 let dirs: Vec<&str> = (0..fields)
                     .map(|i| match (mask & (1 << i) != 0, use_names || !record_form) {
                         (true, true) => "Descending",
@@ -594,12 +594,12 @@ impl Session {
             let mut items = Vec::new();
             for f in &filters {
                 // The numeric form of a record writes an Option filter as its ordinal (record/keys-sorting/
-                // Y43SetAscendingFlowField.al:234 `WHERE(Field1=1(1))`), and an Enum filter too, from a Record and a RecordRef
+                // corpus:"LT Y43 SA FlowField Tests"/Y43_G415_SetAscendingFalse_FindSetOrder `WHERE(Field1=1(1))`), and an Enum filter too, from a Record and a RecordRef
                 // (corpus master format-evaluate/EnumCaptionReaders.al:1530-1551, ECR_RecordRefSetViewEnumName_GetViewFalseWritesTheOrdinal).
                 let numeric_option =
                     !use_names && record_form && matches!(t.fields[f.field].ty, RtType::Option(_) | RtType::Enum(_));
                 let text = if option_ordinals || numeric_option {
-                    // A Date or DateTime value takes the XML form here too (events/platform-triggers/PtObserve.al:600
+                    // A Date or DateTime value takes the XML form here too (corpus:"LT W Pt Observe"/FilterPageBuilder_Run
                     // `WHERE(Field5=1(2020-01-01..))`). A Boolean filter of a FilterPageBuilder's GetView(Name, false) is not
                     // pinned (al-runner issue 7632).
                     if matches!(t.fields[f.field].ty, RtType::Boolean) {
@@ -626,7 +626,7 @@ impl Session {
     }
 
     /// The field a view names: by name or `Field<n>`; failing that by caption, which is what
-    /// `GetView` writes; a name wins over a caption (record/views/SetViewByCaption.al: SetView_CaptionInWhere
+    /// `GetView` writes; a name wins over a caption (corpus:"LT SV Caption Tests": SetView_CaptionInWhere
     /// `name_beta_is_also_a_caption`, SetView_CaptionInSorting).
     pub(crate) fn view_field(&self, t: &TableDef, name: &str) -> Result<usize, Signal> {
         if let Some(p) = field_by_name(t, name) {
@@ -647,9 +647,9 @@ impl Session {
     /// `set_view`, writing the filters of the view to filter group `group` (default: the current
     /// one). With `keep_unnamed`, a view that names no SORTING keeps the record's key and one that
     /// names no ORDER keeps its direction (a part page's SourceTableView after the part control's
-    /// SubPageView, corpus testpage/TestPartOwnSortVsSubPageView.al:1-45). With `order_needs_key`,
+    /// SubPageView, corpus the file header of corpus:"SPO Tests"). With `order_needs_key`,
     /// an ORDER without a SORTING is ignored (a part's SubPageView, corpus
-    /// testpage/TestPartSubPageViewSorting.al:SubPageViewOrderOnly_KeepsPrimaryKeyOrder). `runtime` is a
+    /// corpus:"SPS Tests"/SubPageViewOrderOnly_KeepsPrimaryKeyOrder). `runtime` is a
     /// view given to SetView at run time; otherwise it is an object property (SourceTableView, SubPageView, ...),
     /// which reads a quoted Text/Code operator differently (see the WHERE arm).
     #[allow(clippy::too_many_arguments)]
@@ -745,8 +745,8 @@ impl Session {
                             _ => std::borrow::Cow::Borrowed(value),
                         };
                         // `<> "Enum"::Member`, `Database::"Table"`, `Page::"Page"` and two of them joined by `|` in an object
-                        // property (pages/link-filter/LinkEnumQualifiedAndObjectConstants.al, al-runner issues 7405, 7411; a page's
-                        // SourceTableView: pages/view-filters/ViewConstBlankCode.al:719, :755).
+                        // property (corpus:"PG LV Link Value Forms", al-runner issues 7405, 7411; a page's
+                        // SourceTableView: corpus:"PG VwBlank Tests"/SourceTableView_TableConst_RowsAndFilters, corpus:"PG VwBlank Tests"/SourceTableView_TableList_RowsAndFilters).
                         let stripped = match (!runtime && stripped.contains("::"))
                             .then(|| self.view_qualified_operands(&stripped, &ty))
                             .flatten()
@@ -756,15 +756,15 @@ impl Session {
                         };
                         let value: &str = &stripped;
                         // `filter('>10')` is an AL text literal: the filter is what it holds, operators included
-                        // (testpage/PnGFixtures.al:666 `SubPageView = where("Line No." = filter('>10'))`, opened by
-                        // PnGPartTriggers.al:DisabledPartControlEnabled). A literal with a quote inside is not stripped.
+                        // (corpus:page:"LT PnG Doc Parts" `SubPageView = where("Line No." = filter('>10'))`, opened by
+                        // corpus:"LT PnG Part Triggers"/DisabledPartControlEnabled). A literal with a quote inside is not stripped.
                         let value = value
                             .trim()
                             .strip_prefix('\'')
                             .and_then(|v| v.strip_suffix('\''))
                             // In a view given to SetView, a quoted value of a Text/Code field is the literal value (as
                             // GetView writes it): FILTER('>B') selects `>B`, FILTER(>B) compares. In an object property
-                            // it compares, as above (record/filters/UcQuotedValues.al: SetView_FilterGreaterB,
+                            // it compares, as above (corpus:"LT UC Quoted Values": SetView_FilterGreaterB,
                             // PageAndQuery_FilterGreaterB, BC 27.5-29.0).
                             .filter(|_| {
                                 !runtime
@@ -777,8 +777,8 @@ impl Session {
                             // member with parentheses keeps its quotes (record/TestCalcFormulaQuotedFilterTests.Codeunit.al:60308).
                             .filter(|v| !v.contains('\'') && !v.contains('"') && v.starts_with(['<', '>']))
                             .unwrap_or(value);
-                        // `const(0D)` on a Date field is the blank date, in every view (Y76ViewBlankDate.al:280
-                        // Y76_Action_RunPageView_Const0D, :293 Y76_Part_SubPageView `const part`).
+                        // `const(0D)` on a Date field is the blank date, in every view (corpus:"LT Y76 VB Tests"/Y76_Action_RunPageView_Const0D
+                        // Y76_Action_RunPageView_Const0D, corpus:"LT Y76 VB Tests"/Y76_Part_SubPageView `const part`).
                         let const_blank_date = !runtime
                             && kind == "CONST"
                             && matches!(ty, al_builtins::value::RtType::Date)
@@ -793,7 +793,7 @@ impl Session {
                         // (`''` here) does, in a top-level page's SourceTableView (testpage/CdTestPageLeads.al:842
                         // SH_SourceTableView_DateFilterBlank_Rows; Item58_SourceTableView_Filter0D at :521 for filter(0D)) and in an
                         // action's RunPageView, a part's SubPageView, a report's, XMLport's and query's view (pages/view-filters/
-                        // Y76ViewBlankDate.al:252 Y76_Action_RunPageView_Blank, :293 Y76_Part_SubPageView, :325, :346, :368).
+                        // corpus:"LT Y76 VB Tests"/Y76_Action_RunPageView_Blank, corpus:"LT Y76 VB Tests"/Y76_Part_SubPageView, corpus:"LT Y76 VB Tests"/Y76_Report_DataItemTableView, corpus:"LT Y76 VB Tests"/Y76_Xmlport_SourceTableView, corpus:"LT Y76 VB Tests"/Y76_Query_DataItemTableFilter).
                         let value = if empty.is_none()
                             && kind == "FILTER"
                             && matches!(ty, al_builtins::value::RtType::Date)
@@ -804,7 +804,7 @@ impl Session {
                             value
                         };
                         // A Date text reads as SetFilter reads it in the session's language: `010120..` is 01/01/20..
-                        // (events/platform-triggers/PtObserve.al:Filter_View).
+                        // (corpus:"LT W Pt Observe"/Filter_View).
                         let date_ctx = self.date_filter_context_for(value);
                         let expr = match empty {
                             Some(e) => e,
@@ -833,7 +833,7 @@ impl Session {
                 other => return unsupported(format!("view part {other}")),
             }
         }
-        // One direction, or one per SORTING field (SetAscendingEdges.al:SetView_OrderClauses); any other count is an error.
+        // One direction, or one per SORTING field (corpus:"LT SA Edges"/SetView_OrderClauses); any other count is an error.
         let mut field_mask = 0u32;
         if let Some(dirs) = &order_dirs {
             if dirs.len() > 1 {
@@ -843,7 +843,7 @@ impl Session {
                         "DB:Ok",
                     ));
                 }
-                // Every field the same way is one direction (SetAscendingEdges.al:`sorting_order_desc_desc`). Mixed
+                // Every field the same way is one direction (corpus:"LT SA Edges":`sorting_order_desc_desc`). Mixed
                 // directions are pinned only for a SORTING that is a whole key.
                 if dirs.iter().all(|d| *d) {
                     ascending = Some(false);
@@ -866,7 +866,7 @@ impl Session {
         let mut r = rec.borrow_mut();
         // A view set after a Get or a Find makes the record forget that it holds its row, as SetRange and SetFilter do: Find()
         // then tests the row against the new filters, on a stored field and on a FlowField, Record and RecordRef alike
-        // (record/views/R6807ViewFind.al, Rec_svStored, Rec_svFlowZero, Ref_svStored, Ref_svFlowZero,
+        // (corpus:"LT R6807 View Find", Rec_svStored, Rec_svFlowZero, Ref_svStored, Ref_svFlowZero,
         // Ref_viewRoundTripFlowZero).
         r.position = None;
         if order_dirs.is_some() {
@@ -882,14 +882,14 @@ impl Session {
             r.key = key.unwrap_or(0);
         }
         // A view that names no ORDER keeps the direction
-        // (record/TestRecordViewCopyMarkContracts.al:130, SetView_ReplacesTheFilters_KeepsTheDirection_AndRejectsGarbage).
+        // (corpus:"Probe Record View Copy Mark"/SetView_ReplacesTheFilters_KeepsTheDirection_AndRejectsGarbage, SetView_ReplacesTheFilters_KeepsTheDirection_AndRejectsGarbage).
         if let Some(a) = ascending {
             r.ascending = a;
         }
         drop(r);
         if let Some(wanted) = adhoc {
             // SORTING(...) that no key starts with orders by those fields, then by the primary key, as SetCurrentKey does
-            // (record/keys-sorting/SetViewSortingNonKey.al:SetView_SortingNonKeyField_Descending, SetView_SortingFieldLists).
+            // (corpus:"LT SetView Sorting NonKey"/SetView_SortingNonKeyField_Descending, SetView_SortingFieldLists).
             self.ret_used = false;
             let mut args: Vec<Value> = wanted.iter().map(|p| Value::Integer(*p as i32)).collect();
             self.record_op(al_builtins::record_op::RecordOp::SetCurrentKey, rec, &mut args)?;
@@ -1010,7 +1010,7 @@ pub(crate) fn view_clauses(view: &str) -> ViewClauses {
 }
 
 /// BC's error for a view that does not parse: a carriage return and a backslash join the
-/// sentence to the view text (record/TestRecordViewCopyMarkContracts.al:130,
+/// sentence to the view text (corpus:"Probe Record View Copy Mark"/SetView_ReplacesTheFilters_KeepsTheDirection_AndRejectsGarbage,
 /// SetView_ReplacesTheFilters_KeepsTheDirection_AndRejectsGarbage).
 pub(crate) fn invalid_view(view: &str) -> Signal {
     Signal::Error(Box::new(al_builtins::native::AlError {
@@ -1053,7 +1053,7 @@ fn ordinals(e: &FilterExpr) -> FilterExpr {
 /// identifier, which the filter grammar writes with single quotes. Corpus
 /// record/TestCalcFormulaQuotedFilterTests.Codeunit.al:189-215 (the oracle passes a DataItemTableView
 /// `filter(<> "Initial Entry")` and `filter("Payment Discount (VAT Excl.)")`) and
-/// testpage/TestPageSourceTableView.al:169-190 (a SourceTableView `const("G/L")`). Field names keep their
+/// corpus:"Test Page Source Table View"/TestPage_SourceTableView_OnAPageFromAnotherApp_FiltersRows (a SourceTableView `const("G/L")`). Field names keep their
 /// quotes (`field_by_name` takes either).
 pub(crate) fn property_view(raw: &str) -> String {
     property_view_with(raw, true)
@@ -1071,7 +1071,7 @@ pub(crate) struct PageSourceView {
     pub number_fields: Vec<usize>,
 }
 
-/// A member name alone, as ViewConstBlankCode.al:490 writes it (`Order`, `Item`): no filter operator, quote or qualifier, and not
+/// A member name alone, as corpus:"PG VwBlank Tests"/SourceTableView_Reported_RowsAndFilters writes it (`Order`, `Item`): no filter operator, quote or qualifier, and not
 /// a number (`const(1)` is not pinned).
 fn is_plain_member(value: &str) -> bool {
     value.starts_with(|c: char| c.is_alphabetic()) && value.chars().all(|c| c.is_alphanumeric() || c == '_')
@@ -1079,11 +1079,11 @@ fn is_plain_member(value: &str) -> bool {
 
 /// A page's `SourceTableView` (already through [`property_view`]) as the page applies it, and the fields it names with a
 /// `const` on an Enum field (the page holds those as typed values: a TestPage's `Filter.GetFilter` reads the ordinal, pages/
-/// lt-ce-page-run/CePageRun.al SetTableView_FilterOnAnotherField `Kind=0`).
+/// corpus:"LT CE Page Run Tests" SetTableView_FilterOnAnotherField `Kind=0`).
 /// - `const(0D)` and `filter(0D)` on a Date field filter on the blank date (the third list: how the filter reads back is not
-///   pinned, so the page refuses every read of it) (testpage/CdTestPageLeads.al:508
-///   Item58_SourceTableView_Const0D, :521 Item58_SourceTableView_Filter0D: the rows with 0D show).
-/// - `const('')` on a Text field sets no filter (CdTestPageLeads.al:539 Item58_SourceTableView_ConstEmptyTextAndEnum: a row
+///   pinned, so the page refuses every read of it) (corpus:"LT CD TestPage Leads"/Item58_SourceTableView_Const0D
+///   Item58_SourceTableView_Const0D, corpus:"LT CD TestPage Leads"/Item58_SourceTableView_Filter0D: the rows with 0D show).
+/// - `const('')` on a Text field sets no filter (corpus:"LT CD TestPage Leads"/Item58_SourceTableView_ConstEmptyTextAndEnum: a row
 ///   whose field is `x` shows), and on a Code field too (al-runner issue 7371). On a field of another type nothing pins it, so
 ///   it is refused.
 pub(crate) fn page_source_view(t: &TableDef, view: &str) -> Result<PageSourceView, Signal> {
@@ -1124,12 +1124,12 @@ pub(crate) fn page_source_view(t: &TableDef, view: &str) -> Result<PageSourceVie
                         items.push(format!("{field}={kind}(''){tail}"));
                     }
                     // `filter('')` (written `FILTER()` here) on a Code field selects the blank value, and `Filter.GetFilter` reads `''`
-                    // (pages/view-filters/ViewConstBlankCode.al:559 SourceTableView_C20Filter_RowsAndFilters).
+                    // (corpus:"PG VwBlank Tests"/SourceTableView_C20Filter_RowsAndFilters).
                     RtType::Code(_) if kind == "FILTER" && value.is_empty() => {
                         items.push(format!("{field}={kind}(''){tail}"));
                     }
                     // `const('')` on a Code[20] or Code[10] field sets no filter either, alone, twice, next to a value const, an
-                    // enum const, an Option const or a sorting() (ViewConstBlankCode.al:454, :524, :629, :699, :804, :489, :839).
+                    // enum const, an Option const or a sorting() (corpus:"PG VwBlank Tests"/SourceTableView_C20Const_RowsAndFilters, corpus:"PG VwBlank Tests"/SourceTableView_C10Const_RowsAndFilters, corpus:"PG VwBlank Tests"/SourceTableView_TwoConst_RowsAndFilters, corpus:"PG VwBlank Tests"/SourceTableView_BlankAndValue_RowsAndFilters, corpus:"PG VwBlank Tests"/SourceTableView_EnumAndBlank_RowsAndFilters, corpus:"PG VwBlank Tests"/SourceTableView_Reported_RowsAndFilters, corpus:"PG VwBlank Tests"/SourceTableView_SortedBlank_RowsAndFilters).
                     _ if kind == "CONST" && value == "''" => {
                         if !matches!(ty, RtType::Text(_) | RtType::Code(_)) {
                             return unsupported(format!(
@@ -1143,7 +1143,7 @@ pub(crate) fn page_source_view(t: &TableDef, view: &str) -> Result<PageSourceVie
                         items.push(item.to_string());
                     }
                     // `filter(Order)` of one Enum member and `const(Item)` of an Option member read back as the member's number
-                    // in `Filter.GetFilter` (pages/view-filters/ViewConstBlankCode.al:490 SourceTableView_Reported_RowsAndFilters
+                    // in `Filter.GetFilter` (corpus:"PG VwBlank Tests"/SourceTableView_Reported_RowsAndFilters
                     // `Doc Type=[1]`, `Kind=[1]`). Other filter texts keep main's reading.
                     RtType::Enum(_) if kind == "FILTER" && is_plain_member(value) => {
                         number_fields.push(pos);
@@ -1222,7 +1222,7 @@ fn property_view_with(raw: &str, unquote_filter: bool) -> String {
                     Some((field, cond)) => match (cond.find('('), cond.find('(').and_then(|o| balanced(&cond[o..]))) {
                         (Some(o), Some((value, tail))) => {
                             // The AL string of `filter('>10')` is the filter text `>10`; in a `const` it stays a quoted
-                            // literal (testpage/TestPageSourceTableView.al, testpage/PnGFixtures.al:666, 1036).
+                            // literal (corpus:"Test Page Source Table View", testpage/PnGFixtures.al:666, 1036).
                             let value = value.trim();
                             let is_filter = unquote_filter && cond[..o].trim().eq_ignore_ascii_case("filter");
                             let whole = value.len() >= 2
@@ -1290,7 +1290,7 @@ fn rewrite_al_quotes(raw: &str) -> String {
 }
 
 /// `(a(b)c)rest` → (`a(b)c`, `rest`). Parentheses inside a quoted value or name do not count: GetView quotes
-/// a value such as `Diana's (Meals` as `'Diana''s (Meals'` (apostrophes doubled, record/TestFilterQuotedLiterals.al:95-105),
+/// a value such as `Diana's (Meals` as `'Diana''s (Meals'` (apostrophes doubled, corpus:"Test Filter Quoted Literals"/SetFilter_QuotedDoubledSingleQuote_MatchesLiterally),
 /// and SetView must read it back. A view whose quotes do not pair is scanned as before, quotes ignored.
 fn balanced(s: &str) -> Option<(&str, &str)> {
     balanced_with(s, true).or_else(|| balanced_with(s, false))
@@ -1344,7 +1344,7 @@ fn split_top_with(s: &str, sep: char, quotes: bool) -> Option<Vec<&str>> {
 }
 
 /// A view names a field by its name or, in the numeric form, as `Field<n>` in any case (`field2`, `fIeLd4`:
-/// record/views/Y51SetViewShapes.al:118-131, SetView_LowercaseFieldN).
+/// corpus:"LT Y51 SetView Shapes"/SetView_LowercaseFieldN, SetView_LowercaseFieldN).
 fn field_by_name(t: &TableDef, name: &str) -> Option<usize> {
     let name = name.trim_matches('"');
     if let Some(p) = t.fields.iter().position(|f| f.name.eq_ignore_ascii_case(name)) {
@@ -1355,7 +1355,7 @@ fn field_by_name(t: &TableDef, name: &str) -> Option<usize> {
 
 /// The members of an enum for a text filter: the captions first, then the names (see `filter::parse_filter_with`). A value
 /// with a `CaptionML` is matched by its caption in the session language `language`, not by another language's caption
-/// (format-evaluate/EnumCaptionReaders.al ECR_FilterWordsStatus_1033, _2067, ECR_FilterWordsMixed_*, ECR_ViewWords_*).
+/// (corpus:"LT ECR Enum Readers" ECR_FilterWordsStatus_1033, _2067, ECR_FilterWordsMixed_*, ECR_ViewWords_*).
 pub(crate) fn enum_filter_members(o: &al_ir::Object, language: i32) -> Result<Vec<(i32, String)>, String> {
     let mut out: Vec<(i32, String)> = o.enum_captions.iter().filter(|(_, c)| !c.is_empty()).cloned().collect();
     for (v, ml) in &o.enum_captions_ml {
@@ -1411,8 +1411,8 @@ mod tests {
 
     #[test]
     fn a_property_view_reads_al_quoted_names_in_values_as_filter_literals() {
-        // corpus record/TestCalcFormulaQuotedFilterNegatedView.Report.al:18 and
-        // TestCalcFormulaQuotedFilterParenView.Report.al:17 (the oracle passes
+        // corpus:report:"CFQ Negated View Report" and
+        // corpus:report:"CFQ Paren View Report" (the oracle passes
         // record/TestCalcFormulaQuotedFilterTests.Codeunit.al:189-215).
         assert_eq!(
             property_view("sorting(\"Entry No.\") where(\"Entry Type\" = filter(<> \"Initial Entry\"))"),

@@ -583,7 +583,7 @@ mod tests {
     /// The marks next to U+FDD0 refuse for the mark, not for another reason (review round 2 of PR 8881).
     #[test]
     fn the_other_marks_refuse_as_marks() {
-        for text in ["q: \"\\uFDD1\"", "q: \"\\uFDD3\""] {
+        for text in ["q: \"\\uFDD1\"", "q: \"\\uFDD3\"", "q: \"\\uFDD5\""] {
             let got = format!("{:?}", read(text, true).0);
             assert!(
                 got.contains("ReadFromYaml of a text that reads as a noncharacter this runtime uses as a mark"),

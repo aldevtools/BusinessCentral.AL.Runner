@@ -1,5 +1,5 @@
 //! Record.Get with the RecordId of another table (al-runner issue 5795): false with the result used, an error otherwise
-//! (record/crud/GetRecordId.al:123-164).
+//! (corpus:"LT P98 GetRecordId"/P98_Get_RecordId_OtherTable, corpus:"LT P98 GetRecordId"/P98_Get_RecordId_OtherTable_ResultUsed).
 
 use al_testkit::{run_in, text};
 
@@ -79,26 +79,26 @@ const TEXT: &str = "A RecordID from table 'LT P98 GetOther' cannot be used with 
 
 #[test]
 fn a_used_get_answers_false() {
-    // GetRecordId.al:147-164 (P98_Get_RecordId_OtherTable_ResultUsed).
+    // corpus:"LT P98 GetRecordId"/P98_Get_RecordId_OtherTable_ResultUsed (P98_Get_RecordId_OtherTable_ResultUsed).
     assert_eq!(text(run_in(SRC, "C", "Used")), "No");
 }
 
 #[test]
 fn an_unused_get_raises_the_pinned_error() {
-    // GetRecordId.al:122-145 (P98_Get_RecordId_OtherTable).
+    // corpus:"LT P98 GetRecordId"/P98_Get_RecordId_OtherTable (P98_Get_RecordId_OtherTable).
     assert_eq!(text(run_in(SRC, "C", "Unused")), format!("{TEXT}|DB:Ok"));
     assert_eq!(text(run_in(SRC, "C", "InTry")), format!("No|{TEXT}|DB:Ok"));
 }
 
 #[test]
 fn a_used_get_sets_no_last_error() {
-    // record/crud/Y8GetRecordIdCaption.al:65-86 Y8_Get_OtherTable_Used_LastError.
+    // corpus:"LT Y8 Get RecordId Caption"/Y8_Get_OtherTable_Used_LastError Y8_Get_OtherTable_Used_LastError.
     assert_eq!(text(run_in(SRC, "C", "UsedThenLastErrorText")), "|#earlier|Dialog");
 }
 
 #[test]
 fn the_error_names_the_tables_by_their_captions() {
-    // Y8GetRecordIdCaption.al:48-63 Y8_Get_OtherTable_Unused_WithCaptions.
+    // corpus:"LT Y8 Get RecordId Caption"/Y8_Get_OtherTable_Unused_WithCaptions Y8_Get_OtherTable_Unused_WithCaptions.
     assert_eq!(
         text(run_in(SRC, "C", "UnusedCaptioned")),
         "A RecordID from table 'Some Caption' cannot be used with a record from table 'LT P98 GetRow'."

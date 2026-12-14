@@ -1,17 +1,17 @@
 //! A List that stood on its new-row line over an empty view, after an action stored one row through another record variable (a
 //! processing report the action ran): the list is back on its new-row line with the row behind it (`empty_page_after_action`,
 //! `PageState::empty_list_row_behind`). The calls that follow (al-runner issue 7478;
-//! pages/actions/ActionReportInsertsOneRowOnEmptyList.al, BC 27.5, 28.5 and 29.0):
-//! - OK closes the page and inserts nothing; the row stays (:98 OneRow_DelayedInsertList_ReportWithRequestPage_Ok, :204
+//! corpus:"PAG OneRow Tests", BC 27.5, 28.5 and 29.0):
+//! - OK closes the page and inserts nothing; the row stays (corpus:"PAG OneRow Tests"/OneRow_DelayedInsertList_ReportWithRequestPage_Ok, corpus:"PAG OneRow Tests"/OneRow_PlainList_ReportWithRequestPage_Ok
 //!   OneRow_PlainList_ReportWithRequestPage_Ok);
-//! - on the DelayedInsert list, Next answers No and the line stays (:128); Previous, Last and GoToKey of the row answer Yes and
-//!   show the row (:147, :166, :185); the test then reads the controls and OK closes the page, inserting nothing (:87-:90).
+//! - on the DelayedInsert list, Next answers No and the line stays (corpus:"PAG OneRow Tests"/OneRow_DelayedInsertList_ReportWithRequestPage_Next); Previous, Last and GoToKey of the row answer Yes and
+//!   show the row (corpus:"PAG OneRow Tests"/OneRow_DelayedInsertList_ReportWithRequestPage_Previous, corpus:"PAG OneRow Tests"/OneRow_DelayedInsertList_ReportWithRequestPage_Last, corpus:"PAG OneRow Tests"/OneRow_DelayedInsertList_ReportWithRequestPage_GoToKey); the test then reads the controls and OK closes the page, inserting nothing (corpus:"PAG OneRow Tests"/RunDelayed).
 //!
 //! Those are the answers of the ordinary calls on such a page, so a pinned call goes on as usual; after it only the calls the
 //! pin makes next are let through (`PinnedEnd`). Close stays as before (`pageops.rs`).
 //!
 //! The calls after an action left a List without row triggers on its new-row line with one stored row
-//! behind it (al-runner issue 7478, ActionReportInsertsOneRowOnEmptyList.al): OK, and on a
+//! behind it (al-runner issue 7478, corpus:"PAG OneRow Tests"): OK, and on a
 //! DelayedInsert list also Next, Previous, Last and GoToKey of the row, after only the test's filter,
 //! the action and value reads, with Rec untouched, and only when the action itself did what the pin's
 //! did (`one_row_action_pinned`, set at the flag site in `actions.rs`: one report with its request
@@ -244,7 +244,7 @@ impl Session {
             }];
             s.window_from_start = true;
             // With more rows the client holds them all and walks them as on a list it opened, then onto its new-row line
-            // (RmWorksheetGoneRow.al SH_WsWithNew_EmptyOpen_FillThenWalk `walk log = R:10000;R:10000;C:10000;R:20000;R:20000;
+            // (corpus:"LT RM Ws Gone Row Tests" SH_WsWithNew_EmptyOpen_FillThenWalk `walk log = R:10000;R:10000;C:10000;R:20000;R:20000;
             // C:20000;N:0;C:0;`; registered assumption `empty-worksheet-filled-by-action`).
             if !rest.is_empty() {
                 s.window.extend(rest);

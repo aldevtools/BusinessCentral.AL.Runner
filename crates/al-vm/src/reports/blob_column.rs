@@ -36,7 +36,7 @@ fn global_field(c: &ir::ReportColumn, own: bool) -> bool {
 
 /// Whether `buf` is the Blob of such a field that a stream wrote into while it held nothing, of a global record of the report
 /// (`owner`'s globals) that is not temporary and was never read, inserted or given another record's buffer: the shape of
-/// `InMemory` of DatasetBlobColumnOfGlobalRecord.al:84-86 (Init, a stream, a write). A write after a Get (also of an empty row,
+/// `InMemory` of corpus:report:"RPT BlobCol Global"/OnPreReport (Init, a stream, a write). A write after a Get (also of an empty row,
 /// also after Clear of the field) and a write into a temporary record are not pinned.
 fn global_written_empty(c: &ir::ReportColumn, owner: &Inst, own: bool, b: &al_builtins::stream::BlobRef) -> bool {
     let buf = b.borrow();
@@ -62,14 +62,14 @@ fn global_written_empty(c: &ir::ReportColumn, owner: &Inst, own: bool, b: &al_bu
 
 impl Session {
     /// The text of a Blob column: the Base64 text of the content, an empty element when there is none (reports/layouts-saveas/
-    /// BcXmlBlob.al:93-154, `Hello BC` is `SGVsbG8gQkM=`, the bytes 0, 255, 65 are `AP9B`). A field of the data item that the report
-    /// did not calculate shows what the row stores (:102, report 80976 has no CalcFields).
+    /// corpus:"BC Xml Blob"/Xml_BlobMediaColumns_EmptyAndText, corpus:"BC Xml Blob"/Xml_BlobColumn_CalcFieldsInTrigger, corpus:"BC Xml Blob"/Xml_BlobColumn_BinaryBytes, `Hello BC` is `SGVsbG8gQkM=`, the bytes 0, 255, 65 are `AP9B`). A field of the data item that the report
+    /// did not calculate shows what the row stores (corpus:"BC Xml Blob"/Xml_BlobMediaColumns_EmptyAndText, report 80976 has no CalcFields).
     ///
     /// A field of a global record variable of the report (`GetOnlyRow.Data`, also a temporary record, a second variable of the
     /// data item's table and Company Information.Picture) that was read and not calculated is an empty element, whatever the row
-    /// holds (reports/dataset/DatasetBlobColumnOfGlobalRecord.al:231 `GetOnly`, `FindOnly`, `LoadFields`, `EmptyGet`, `TempGet`,
-    /// :251 `OtherData`, :281 and :317 `Get only`; BC 27, 28 and 29; al-runner issue 7399). One a stream wrote into while it was
-    /// empty and never stored shows what was written (:231 `InMemory`, `global_written_empty`). Other Blobs a stream wrote after a
+    /// holds (corpus:"RPT BlobCol Tests"/Dataset_BlobOfGlobalRecord_ByHowTheRecordWasRead `GetOnly`, `FindOnly`, `LoadFields`, `EmptyGet`, `TempGet`,
+    /// corpus:"RPT BlobCol Tests"/Dataset_BlobOfSecondVariableOfTheDataItemTable `OtherData`, corpus:"RPT BlobCol Tests"/Dataset_CompanyPicture_GetOnlyAndCalculated#'Get only', corpus:"RPT BlobCol Tests"/Dataset_CompanyPicture_StoredByTheTest_GetOnlyAndCalculated#'Get only' `Get only`; BC 27, 28 and 29; al-runner issue 7399). One a stream wrote into while it was
+    /// empty and never stored shows what was written (corpus:"RPT BlobCol Tests"/Dataset_BlobOfGlobalRecord_ByHowTheRecordWasRead `InMemory`, `global_written_empty`). Other Blobs a stream wrote after a
     /// read, and a column a reportextension adds, are not pinned.
     pub(super) fn blob_column_text(
         &mut self,
@@ -132,7 +132,7 @@ impl Session {
 
     /// Whether column `c` is a Media or MediaSet field of the data item's table, or a Media field of a global record variable
     /// of the report in a column of the report itself (`own`; an empty one is an empty element: reports/dataset/
-    /// DatasetBlobColumnOfGlobalRecord.al:231 `MediaGetOnly`, `MediaNeverRead`; al-runner issue 7399). A MediaSet of a global
+    /// corpus:"RPT BlobCol Tests"/Dataset_BlobOfGlobalRecord_ByHowTheRecordWasRead `MediaGetOnly`, `MediaNeverRead`; al-runner issue 7399). A MediaSet of a global
     /// record and a column a reportextension adds are not pinned and keep the Guid text.
     pub(super) fn media_field(&self, t: &Option<Arc<al_data::TableDef>>, c: &ir::ReportColumn, own: bool) -> bool {
         use al_builtins::library_kind::LibraryKind as L;

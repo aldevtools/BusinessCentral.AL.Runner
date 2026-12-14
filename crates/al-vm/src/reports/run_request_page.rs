@@ -20,7 +20,7 @@ impl Session {
                 return self.request_page_after_quit(&self.report_schema(&inst)?, false, args);
             }
             // After a RunModal of the variable: the error, and no page opens
-            // (reports/request-page/RptRequestPage.al:990-1009 UseRequestPageFalse_RunModalAndRunRequestPage).
+            // (corpus:"LT RpT Request Page"/UseRequestPageFalse_RunModalAndRunRequestPage).
             if self.report_run_modal_done_on(&inst) {
                 return Err(running::already_run());
             }
@@ -28,14 +28,14 @@ impl Session {
             (inst, schema, args.first(), false)
         } else {
             // The static form raises SubstituteReport with RunMode ParametersOnly first, once, with an empty
-            // RequestPageXml also when old parameters are given (events/platform-triggers/PeVTests.al:465, :660:
-            // `SubstituteReport(69860,ParametersOnly,in=-1)`; reports/Y14ReportSubstitute.al:276, :447).
+            // RequestPageXml also when old parameters are given (corpus:"LT V Platform Event Tests"/RunRequestPage_RaisedEvents, corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RequestPage:
+            // `SubstituteReport(69860,ParametersOnly,in=-1)`; corpus:"LT Y14 Rep Tests"/RunRequestPage_Swap_After_HandlerB, corpus:"LT Y14 Rep Tests"/RunRequestPage_Old_Swap_HandlerA).
             // A subscriber that sets another report swaps it: that report's request page opens, its handler runs and
             // the parameters are that report's (Y14ReportSubstitute.al:225 platform event, :261 OnAfterSubstituteReport,
             // :447 with old parameters; corpus master).
             let number = self.substitute_static(args.first(), 1, "")?;
-            // SetupPrinters follows, once, with an empty Printers (events/platform-triggers/PeVTests.al:450
-            // RunRequestPage_RaisedEvents `SubstituteReport(69860,ParametersOnly,in=-1);SetupPrinters(in=0);`, :651).
+            // SetupPrinters follows, once, with an empty Printers (corpus:"LT V Platform Event Tests"/RunRequestPage_RaisedEvents
+            // RunRequestPage_RaisedEvents `SubstituteReport(69860,ParametersOnly,in=-1);SetupPrinters(in=0);`, corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RequestPage).
             // In the shape corpus pull request 1687 measures, an error of a subscriber does not stop the call: the request
             // page still opens and its handler runs, and the error comes out when the page closes (`request_page_closed`).
             // In any other shape the error comes out at once, as before (`printers_error_held`).
@@ -53,7 +53,7 @@ impl Session {
                 printers_error = Some(self.printers_error_held(e, args.len() == 1 && number.is_none(), &schema)?);
             }
             // OnInitReport runs first, so the views the data items get next are what the handler sees
-            // (reports/W3ReportRequestPageRun.al:280, RunRequestPage_OrderOfReportAndRequestPageTriggers: `view=[1..3]`).
+            // (corpus:"W3 Order Probe"/RunRequestPage_OrderOfReportAndRequestPageTriggers, RunRequestPage_OrderOfReportAndRequestPageTriggers: `view=[1..3]`).
             if self.report_init(&inst)? {
                 return self.request_page_after_quit(&schema, true, args);
             }
@@ -70,7 +70,7 @@ impl Session {
             Some(other) => return unsupported(format!("{id} seeded with {}", other.describe())),
         };
         // RunRequestPage always shows the page, so it always enters a transaction world
-        // (record/TestTxModelReportExec.al:77-102, Test02 and Test03).
+        // (corpus:"Test TxModel Report Exec"/TxReportExec_Test02_RunRequestPageWithPendingWriteIsRefused, corpus:"Test TxModel Report Exec"/TxReportExec_Test03_StaticRunRequestPageWithPendingWriteIsRefused, Test02 and Test03).
         let enters = self.report_enter_world(&schema, true, super::ReportCall::Other)?;
         let call = PageCall {
             seed,
@@ -86,12 +86,12 @@ impl Session {
     }
 
     /// `RunRequestPage`: the request page and nothing else. A cancelled page returns no parameters
-    /// (reports/TestReportRunRequestPage.al:TestReport_RunRequestPage_CancelledHandlerReturnsNoParameters);
+    /// (corpus:"Test Report RunRequestPage"/TestReport_RunRequestPage_CancelledHandlerReturnsNoParameters);
     /// confirming it is not a run, so a `SaveValues` page does not remember what was confirmed
-    /// (reports/TestReportRequestPageSaveValues.al:SourceReport_SaveValues_RunRequestPageReturnsTheValueWithoutSavingIt).
+    /// (corpus:"Rpt RequestPage SaveValues"/SourceReport_SaveValues_RunRequestPageReturnsTheValueWithoutSavingIt).
     fn report_request_only(&mut self, inst: &Inst, schema: &Schema, mut call: PageCall) -> Result<String, Signal> {
         // A [ReportHandler] answers RunRequestPage as well, and the parameters are empty
-        // (reports/reporthandler/AeReportHandler.al:146-158 RunRequestPage_WithReportHandler).
+        // (corpus:"LT AE Report Handler"/RunRequestPage_WithReportHandler).
         if self.request_page_only_starts(inst, schema, &call)? {
             return Ok(String::new());
         }

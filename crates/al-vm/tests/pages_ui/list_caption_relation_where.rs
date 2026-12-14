@@ -1,6 +1,6 @@
 //! The caption of a list whose DataCaptionFields field relates with where(field()) to a table with a two-field key: the first
 //! related row with that name, whatever the template; a blank description is left out
-//! (corpus testpage/Y72CaptionRelationWhere.al).
+//! (corpus:"LT Y72 Caption Relation Where").
 
 use al_testkit::text;
 
@@ -59,7 +59,7 @@ codeunit 69973 C
 
 #[test]
 fn a_where_field_relation_to_a_two_field_key_takes_the_first_row_with_the_name() {
-    // Y72CaptionRelationWhere.al Caption_WhereField_OtherTemplate, Caption_WhereField_NoDescription,
+    // corpus:"LT Y72 Caption Relation Where" Caption_WhereField_OtherTemplate, Caption_WhereField_NoDescription,
     // Caption_WhereField_FilterGroupZeroFromCaller.
     assert_eq!(
         text(al_testkit::run_in(SRC, "C", "Captions")),

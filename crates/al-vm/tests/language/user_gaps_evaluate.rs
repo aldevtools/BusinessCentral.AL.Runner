@@ -1,4 +1,4 @@
-//! Evaluate of a list of numbers (AL Runner issue 5579), pinned by format-evaluate/EvaluateLists.al.
+//! Evaluate of a list of numbers (AL Runner issue 5579), pinned by corpus:"LT BL Evaluate Lists".
 
 fn text(vars: &str, body: &str) -> String {
     let src = format!("codeunit 50100 C {{ procedure F(): Text var {vars} begin {body} end; }}");
@@ -14,7 +14,7 @@ const INPUTS: [&str; 14] = [
     "1;5;10", "1;5", "1;", ";1", ";", "1|5|10", "1:5", "1/5", "1..10", "1 5 10", "1-5", "1&5", "1;5.5", " 1 ; 5 ",
 ];
 
-/// EvaluateLists.al:33 (Repro_SemicolonList_Decimal): the result used in an if is false and the variable stays 0.
+/// corpus:"LT BL Evaluate Lists"/Repro_SemicolonList_Decimal (Repro_SemicolonList_Decimal): the result used in an if is false and the variable stays 0.
 #[test]
 fn a_semicolon_list_is_no_decimal() {
     assert_eq!(
@@ -26,7 +26,7 @@ fn a_semicolon_list_is_no_decimal() {
     );
 }
 
-/// EvaluateLists.al:48-142 (Separators_Decimal, _Integer, _BigInteger): every list is rejected and the variable keeps -1.
+/// corpus:"LT BL Evaluate Lists"/Separators_Decimal, corpus:"LT BL Evaluate Lists"/Separators_Integer, corpus:"LT BL Evaluate Lists"/Separators_BigInteger (Separators_Decimal, _Integer, _BigInteger): every list is rejected and the variable keeps -1.
 #[test]
 fn lists_of_numbers_are_rejected_for_every_number_type() {
     for ty in ["Decimal", "Integer", "BigInteger"] {
@@ -40,7 +40,7 @@ fn lists_of_numbers_are_rejected_for_every_number_type() {
     }
 }
 
-/// EvaluateLists.al:145-172 (ResultNotUsed_Errors): the error text and code when the result is not used.
+/// corpus:"LT BL Evaluate Lists"/ResultNotUsed_Errors (ResultNotUsed_Errors): the error text and code when the result is not used.
 #[test]
 fn a_list_raises_the_evaluate_error_when_the_result_is_not_used() {
     assert_eq!(

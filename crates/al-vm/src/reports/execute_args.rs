@@ -17,7 +17,7 @@ pub(super) enum RefCall {
 
 impl Session {
     /// `Execute(Parameters, ?RecordRef)`: only the empty parameter string is pinned
-    /// (record/TestTxModelReportExec.al:138-211).
+    /// (corpus:"Test TxModel Report Exec"/TxReportExec_Test06_ExecuteUpdateReportWithPendingWriteIsRefused, corpus:"Test TxModel Report Exec"/TxReportExec_Test07_ExecuteUpdateReportCommitsItsOwnWrites, corpus:"Test TxModel Report Exec"/TxReportExec_Test08_ExecutePlainReportWithPendingWriteRunsAndIsNotACommit, corpus:"Test TxModel Report Exec"/TxReportExec_Test09_ExecuteRequestPageReportWithPendingWriteRunsAndIsNotACommit).
     pub(super) fn report_execute_args(
         &self,
         id: al_ir::BuiltinId,
@@ -25,14 +25,14 @@ impl Session {
         record_ref: Option<&Value>,
     ) -> Result<Option<String>, Signal> {
         // A parameters string with `<Options><Field name=..>` sets the request page's Text, Boolean and Integer variables
-        // before OnPreReport, and a field name no control has is skipped (reports/WdReportExecuteParams.al:50-77, corpus
+        // before OnPreReport, and a field name no control has is skipped (corpus:"LT WD Report Execute Params"/Params, corpus:"LT WD Report Execute Params"/WD_ReportExecute_OptionsFields, corpus
         // branch al-runtime-rs-staging-1030c, al-runner issue 6306). Only the form `RunRequestPage` writes is read
         // (`apply_request_parameters`).
         let parameters = match parameters {
             Some(Value::Text(s)) if s.is_empty() => None,
             // A `<DataItem name="..">VIEW</DataItem>` replaces the item's view for this run only, over a SetTableView; an
             // unknown item name is skipped and an empty view clears it (corpus master, corpus PR 886:
-            // reports/request-page/ExecuteParamsTwiceAndViews.al:185-235; `apply_request_parameters`).
+            // corpus:"LT Y7 Exec Params Twice Views"; `apply_request_parameters`).
             Some(Value::Text(s)) => Some(s.to_string()),
             other => {
                 return unsupported(format!(
@@ -42,7 +42,7 @@ impl Session {
             }
         };
         // A RecordRef with an empty parameters string is pinned for the static form only: the report runs over the
-        // RecordRef's filters (reports/W3ReportSaveAsExecute.al:446-459 Execute_WithRecordRef). With parameters both forms
+        // RecordRef's filters (corpus:"W3 SaveRun Probe"/Execute_WithRecordRef). With parameters both forms
         // are pinned (`record_ref_with_parameters`).
         if record_ref.is_some() && parameters.is_none() && id != ids::REPORT_EXECUTE_3 {
             return unsupported(format!(
@@ -71,8 +71,8 @@ impl Session {
     }
 
     /// The RecordRef of an Execute or a SaveAs. Without parameters it filters the data item over its table as a view does,
-    /// before the run (reports/W3ReportSaveAsExecute.al:446-459 Execute_WithRecordRef: `pre filter=[5..6];row 5;row 6`;
-    /// streams/TestReportSaveAsRecordRefFilter.al). With parameters see `record_ref_with_parameters`: the RecordRef it returns
+    /// before the run (corpus:"W3 SaveRun Probe"/Execute_WithRecordRef: `pre filter=[5..6];row 5;row 6`;
+    /// corpus:"Test Report SaveAs RecRef Flt"). With parameters see `record_ref_with_parameters`: the RecordRef it returns
     /// goes to the run it belongs to (`report_body`), never into session state, so a report that runs inside this one does
     /// not take it or drop it.
     pub(super) fn report_record_ref(
@@ -92,11 +92,11 @@ impl Session {
 
     /// A RecordRef next to a parameters string: the parameters set the options and the data item views, then the RecordRef's
     /// view replaces the whole view of the data item over its table, filters, key and direction, also one the parameters or a
-    /// SetTableView gave; the other items keep the parameters' views (reports/runtime/ExecuteParametersWithRecordRef.al,
-    /// BC 27, 28 and 29: :294-313 parameters without a filter, :315-334 a RecordRef without a filter clears the parameters'
-    /// filter, :336-376 a filter on the same and on another field, :378-401 another key descending, :403-447 over the second
-    /// item's table, :535-554 after SetTableView). Checked before the run: over a table no data item reads it raises before any
-    /// trigger (:449-470). A RecordRef that is not open leaves the parameters alone (:472-489). The view is applied in
+    /// SetTableView gave; the other items keep the parameters' views (corpus:"RPT ExecRef Tests",
+    /// BC 27, 28 and 29: corpus:"RPT ExecRef Tests"/Execute_ParametersWithoutFilter_RecordRefFiltered, corpus:"RPT ExecRef Tests"/Execute_ParametersWithFilter_RecordRefWithoutFilter parameters without a filter, corpus:"RPT ExecRef Tests"/Execute_ParametersWithFilter_RecordRefWithoutFilter, corpus:"RPT ExecRef Tests"/Execute_ParametersWithFilter_RecordRefFilterOnSameField a RecordRef without a filter clears the parameters'
+    /// filter, corpus:"RPT ExecRef Tests"/Execute_ParametersWithFilter_RecordRefFilterOnSameField, corpus:"RPT ExecRef Tests"/Execute_ParametersWithFilter_RecordRefFilterOnOtherField, corpus:"RPT ExecRef Tests"/Execute_ParametersWithFilter_RecordRefOtherKeyDescending a filter on the same and on another field, corpus:"RPT ExecRef Tests"/Execute_ParametersWithFilter_RecordRefOtherKeyDescending, corpus:"RPT ExecRef Tests"/Execute_ParametersWithFilter_RecordRefOnSecondDataItemTable another key descending, corpus:"RPT ExecRef Tests"/Execute_ParametersWithFilter_RecordRefOnSecondDataItemTable, corpus:"RPT ExecRef Tests"/Execute_ParametersFilterBothItems_RecordRefOnSecondDataItemTable, corpus:"RPT ExecRef Tests"/Execute_ParametersWithFilter_RecordRefOnTableTheReportDoesNotRead over the second
+    /// item's table, corpus:"RPT ExecRef Tests"/ExecuteOnVariable_SetTableView_ParametersWithFilter_RecordRefFiltered, corpus:"RPT ExecRef Tests"/SaveAs_ParametersWithFilter_RecordRefFiltered after SetTableView). Checked before the run: over a table no data item reads it raises before any
+    /// trigger (corpus:"RPT ExecRef Tests"/Execute_ParametersWithFilter_RecordRefOnTableTheReportDoesNotRead, corpus:"RPT ExecRef Tests"/Execute_ParametersWithFilter_RecordRefNotOpened). A RecordRef that is not open leaves the parameters alone (corpus:"RPT ExecRef Tests"/Execute_ParametersWithFilter_RecordRefNotOpened). The view is applied in
     /// `apply_run_parameters`.
     ///
     /// Pinned for the static Execute in every shape above; for the static SaveAs a filter on the first item's table and the
@@ -118,7 +118,7 @@ impl Session {
         };
         let table = match &*h.borrow() {
             al_builtins::value::LibraryValue::RecordRef(rec) => {
-                Self::by_value_view_handed(rec, || "a report run on a RecordRef".into())?;
+                self.by_value_view_handed(rec, || "a report run on a RecordRef".into())?;
                 let r = rec.borrow();
                 let filter_shape = r.key == 0
                     && r.adhoc.is_none()

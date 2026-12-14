@@ -5,13 +5,13 @@
 //! `pages/request_ok_only.rs`), and the triggers of extensions of the report's own app (`ext_request_triggers::admitted`).
 //! Every other shape with triggers on the extensions' request pages stays refused.
 //!
-//! A field of such an extension bound to its own variable reaches the run (reports/WdReportExtRequestPage.al:98
+//! A field of such an extension bound to its own variable reaches the run (corpus:"LT WD Report Ext Request Page"/WD_ReportExt_RequestPageFieldsReachTheRun
 //! WD_ReportExt_RequestPageFieldsReachTheRun, al-runner issue 6302), as does one bound to a field of a data item or of its own
-//! record variable (reports/extensions/W3RpExtRequestPage.al:325-490, :1250). A field bound to a variable of the report reads
-//! apart from the report's own control (W3RpExtRequestPage.al:214 `after ext after=6: main=[5]`) and SaveValues keeps the
+//! record variable (corpus:"W3 RpExt Probe"/BindSeed, corpus:"W3 RpExt Probe"/BindControls, corpus:"W3 RpExt Probe"/Bind_ExtControlOnBaseVariable_SetAlone_ReachesTheRun, corpus:"W3 RpExt Probe"/BindExtOnlyHandler, corpus:"W3 RpExt Probe"/Bind_ExtControlThenBaseControl_SameVariable_ReachesTheRun, corpus:"W3 RpExt Probe"/BindExtThenBaseHandler, corpus:"W3 RpExt Probe"/Bind_BaseControlThenExtControl_SameVariable_ReachesTheRun, corpus:"W3 RpExt Probe"/BindBaseThenExtHandler, corpus:"W3 RpExt Probe"/Bind_ExtControlOnDataItemField_ReachesTheRun, corpus:"W3 RpExt Probe"/BindRowFieldHandler, corpus:"W3 RpExt Probe"/Bind_ExtControlOnOwnVariable_ReachesTheRun, corpus:"W3 RpExt Probe"/BindOwnHandler, corpus:"W3 RpExt Probe"/Bind_RunRequestPage_ParametersText_AllBindings, corpus:"W3 RpExt Probe"/BindAllHandler, corpus:"LT OR RpExt Own Record"/Run_OwnRecordControls_ReachOnBeforePreDataItemAndPreReport). A field bound to a variable of the report reads
+//! apart from the report's own control (corpus:"W3 RpExt Probe"/Seed `after ext after=6: main=[5]`) and SaveValues keeps the
 //! extension's variables (reports/AqTests.al:479 SavedExt_2_NextRunShows): neither is built, so both stay refused, as does a
 //! field bound to anything else. SaveValues: the SaveAsXml and Cancel closes are pinned (al-language-onprem/reports/
-//! layouts-saveas/Y60ReportExtSaveAsXml.al); the VM refuses the other closes (`refuse_ext_save_values_close`).
+//! corpus:"LT Y60 OP Ext SaveAsXml"); the VM refuses the other closes (`refuse_ext_save_values_close`).
 //!
 //! Entry points: `pinned_request_page`, `reasons`.
 
@@ -23,16 +23,16 @@ use std::collections::HashSet;
 
 /// `Some(order)` only for the request page of report `oi` that the corpus pins with triggers on its extensions' request
 /// pages; each fact is required by equality:
-/// - the report's request page is the measured one (`base_anchor`; R7358XaIndependentReports.al:88-111);
+/// - the report's request page is the measured one (`base_anchor`; corpus:report:"RPT XA Indep One");
 /// - its request page extensions `request_exts` are its run-changing extensions `changing`, and there are two
-///   (R7358XbIndependentReportExts.al:3, R7358XdIndependentReportExts.al:3);
+///   (corpus:reportextension:"RPT Indep One Zulu", corpus:reportextension:"RPT Indep One Alpha");
 /// - they are of two apps with no dependency path between them (`ExtOrder::independent_pair`; xapp-b and xapp-d app.json);
 /// - each extension's request page is the measured one (`extension_anchor`), and both add after the one field of the
-///   report's request page (R7358XaIndependentReports.al:94, R7358XbIndependentReportExts.al:105, R7358XdIndependentReportExts.al:105).
+///   report's request page (corpus:report:"RPT XA Indep One", corpus:reportextension:"RPT Indep One Zulu", corpus:reportextension:"RPT Indep One Alpha").
 ///
 /// `order` is the order the extensions apply to the request page: the run order (`ext_order`), app B before app D. Their
-/// triggers run in it after the report's own (IndependentAppsReportExtensions.al:108, :138 `A:rp open;B:rp open;D:rp open;
-/// A:rp close;B:rp close;D:rp close;`), and the parameters text lists their fields in it after the report's (:109, :139:
+/// triggers run in it after the report's own (corpus:"RPT Indep Ext Tests"/IndependentApps_ReportOne_RequestPageOrder, corpus:"RPT Indep Ext Tests"/IndependentApps_ReportTwo_RequestPageOrder `A:rp open;B:rp open;D:rp open;
+/// A:rp close;B:rp close;D:rp close;`), and the parameters text lists their fields in it after the report's (corpus:"RPT Indep Ext Tests"/IndependentApps_ReportOne_RequestPageOrder, corpus:"RPT Indep Ext Tests"/IndependentApps_ReportTwo_RequestPageOrder:
 /// BaseOptionValue, BFieldValue, DFieldValue; `request_parameters` writes the base's controls, then each extension's in this
 /// order). Both extensions add after the same field, so the later one lands next to it (controls: base, D, B): no pinned
 /// call reads that order, and the VM lets the handler touch no control of this page (al-vm `pages/request_ok_only.rs`).
@@ -64,10 +64,10 @@ pub(crate) fn pinned_request_page(
 }
 
 /// The name (lower case) of the one field of report `oi`'s request page when that page is exactly the measured one
-/// (R7358XaIndependentReports.al:88-111): no property and no variable; the triggers OnOpenPage and OnClosePage and no other
+/// (corpus:report:"RPT XA Indep One"): no property and no variable; the triggers OnOpenPage and OnClosePage and no other
 /// routine, each only calling a procedure of a SingleInstance codeunit variable of the report with one text literal
 /// (`calls_single_instance_codeunit`); a `layout` that holds one `area(Content)` that holds one field, bound to a Boolean
-/// variable of the report (:135), stating ApplicationArea and Caption and nothing else, with no trigger.
+/// variable of the report (corpus:report:"RPT XA Indep One"), stating ApplicationArea and Caption and nothing else, with no trigger.
 fn base_anchor(ws: &Workspace, oi: usize) -> Option<String> {
     let report = ws.object_ast(oi);
     let rp = only_request_page(&report)?;
@@ -84,10 +84,10 @@ fn base_anchor(ws: &Workspace, oi: usize) -> Option<String> {
 }
 
 /// The anchor (lower case) of reportextension `e`'s request page when it is exactly the measured one
-/// (R7358XbIndependentReportExts.al:101-124): no property and no variable; the triggers OnOpenPage and OnClosePage and no
+/// (corpus:reportextension:"RPT Indep One Zulu"): no property and no variable; the triggers OnOpenPage and OnClosePage and no
 /// other routine, each only calling a procedure of a SingleInstance codeunit variable of the extension with one text
 /// literal (`calls_single_instance_codeunit`); a `layout` with one `addafter(<field>)` that adds one field, bound to a
-/// Boolean variable of the extension (R7358XbIndependentReportExts.al:144), stating ApplicationArea and Caption and nothing
+/// Boolean variable of the extension (corpus:reportextension:"RPT Indep One Zulu"), stating ApplicationArea and Caption and nothing
 /// else, with no trigger.
 fn extension_anchor(ws: &Workspace, e: usize) -> Option<String> {
     let ext = ws.object_ast(e);
@@ -114,8 +114,8 @@ fn only_request_page(object: &ast::Object) -> Option<ast::Section> {
 }
 
 /// The request page `rp` of object `o` declares exactly the triggers OnOpenPage and OnClosePage, each calling a procedure
-/// of a SingleInstance codeunit with one text literal (R7358XaIndependentReports.al:102-110,
-/// R7358XbIndependentReportExts.al:115-123).
+/// of a SingleInstance codeunit with one text literal (corpus:report:"RPT XA Indep One",
+/// corpus:reportextension:"RPT Indep One Zulu").
 fn logging_open_and_close(ws: &Workspace, o: usize, object: &ast::Object, rp: &ast::Section) -> Option<()> {
     let routines: Vec<ast::Routine> = rp.triggers().collect();
     let mut names: Vec<String> = routines.iter().map(|r| r.name().to_ascii_lowercase()).collect();
@@ -128,7 +128,7 @@ fn logging_open_and_close(ws: &Workspace, o: usize, object: &ast::Object, rp: &a
 }
 
 /// The name (lower case) of `field` when it is bound to a Boolean variable of `object` and states ApplicationArea and
-/// Caption and nothing else (R7358XaIndependentReports.al:94-98, R7358XbIndependentReportExts.al:107-111).
+/// Caption and nothing else (corpus:report:"RPT XA Indep One", corpus:reportextension:"RPT Indep One Zulu").
 fn pinned_field(object: &ast::Object, field: &ast::Section) -> Option<String> {
     let [name, source]: [String; 2] = field.args_raw().try_into().ok()?;
     let source = crate::pages::plain_name(&source)?;
@@ -159,9 +159,9 @@ fn no_properties(s: &ast::Section) -> Option<()> {
 
 /// Whether trigger `r` of object `e` (a report or a reportextension) has no parameter and no local variable, and its body is
 /// one statement that calls a procedure of a global variable of the object whose type is a SingleInstance codeunit, with one
-/// text literal (R7358XbIndependentReportExts.al:115-123 `Log.Add('B:rp open');`, R7358XaIndependentReports.al:102-110),
+/// text literal (corpus:reportextension:"RPT Indep One Zulu" `Log.Add('B:rp open');`, corpus:report:"RPT XA Indep One"),
 /// and that procedure is the only one of its name in the codeunit, has no attribute and takes one Text by value
-/// (R7358XaIndependentReports.al:14-24). What the procedure's body does is not checked here: an error it raises on the page
+/// (corpus:"RPT XA Indep Log"). What the procedure's body does is not checked here: an error it raises on the page
 /// is refused at run time (al-vm `pages/request_ok_only.rs`).
 fn calls_single_instance_codeunit(ws: &Workspace, e: usize, ext: &ast::Object, r: &ast::Routine) -> bool {
     if r.params().next().is_some() || r.local_var_decls().next().is_some() {
@@ -285,8 +285,8 @@ pub(crate) fn reasons(
 }
 
 /// The first field control of reportextension `e`'s request page that is bound to none of what a reportextension that changes
-/// the run may bind (reports/extensions/W3RpExtRequestPage.al:325-490): its own variable (`own`), a variable of the base report
-/// `base`, a field of one of the report's data items `items`, or a field of its own record variable (W3RpExtRequestPage.al:1250
+/// the run may bind (corpus:"W3 RpExt Probe"/BindSeed, corpus:"W3 RpExt Probe"/BindControls, corpus:"W3 RpExt Probe"/Bind_ExtControlOnBaseVariable_SetAlone_ReachesTheRun, corpus:"W3 RpExt Probe"/BindExtOnlyHandler, corpus:"W3 RpExt Probe"/Bind_ExtControlThenBaseControl_SameVariable_ReachesTheRun, corpus:"W3 RpExt Probe"/BindExtThenBaseHandler, corpus:"W3 RpExt Probe"/Bind_BaseControlThenExtControl_SameVariable_ReachesTheRun, corpus:"W3 RpExt Probe"/BindBaseThenExtHandler, corpus:"W3 RpExt Probe"/Bind_ExtControlOnDataItemField_ReachesTheRun, corpus:"W3 RpExt Probe"/BindRowFieldHandler, corpus:"W3 RpExt Probe"/Bind_ExtControlOnOwnVariable_ReachesTheRun, corpus:"W3 RpExt Probe"/BindOwnHandler, corpus:"W3 RpExt Probe"/Bind_RunRequestPage_ParametersText_AllBindings, corpus:"W3 RpExt Probe"/BindAllHandler): its own variable (`own`), a variable of the base report
+/// `base`, a field of one of the report's data items `items`, or a field of its own record variable (corpus:"LT OR RpExt Own Record"/Run_OwnRecordControls_ReachOnBeforePreDataItemAndPreReport
 /// Run_OwnRecordControls_ReachOnBeforePreDataItemAndPreReport, corpus PR 1202, al-runner issue 6924).
 fn foreign_request_control<'a>(
     request: &'a crate::pages::Layout,

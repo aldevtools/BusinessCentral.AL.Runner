@@ -30,8 +30,9 @@ use crate::Session;
 /// One posting entry point of the Microsoft tests (`Session::posting_entry`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum PostingEntry {
-    /// Codeunit 7323 "Whse.-Act.-Post (Yes/No)" runs itself (codeunit 134779, three inventory put-away
-    /// previews): ThreeKey with Invt. Put-away (ordinal 4) only.
+    /// Codeunit 7323 "Whse.-Act.-Post (Yes/No)" runs itself (codeunit 134779, three inventory put-away previews; codeunit
+    /// 134778, two inventory pick previews): ThreeKey with Source Type 39 and Invt. Put-away (ordinal 4), or Source Type 37
+    /// and Invt. Pick (ordinal 5), only.
     WhseActivity,
     /// Codeunit 5764 "Whse.-Post Shipment (Yes/No)" runs codeunit 5763 "Whse.-Post Shipment" (codeunit 137108,
     /// PreviewPostingWhseShipmentDirectTransferNoFalseDeletionMessage): CodeKeyFirst.

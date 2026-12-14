@@ -53,6 +53,14 @@ pub(crate) fn implied_dependencies(apps: &[AppSource], manifests: &[Manifest]) -
         .collect()
 }
 
+/// Per app whose manifest says it, its id and `propagateDependencies` (al-sema `Workspace::set_propagate_dependencies`).
+pub(crate) fn propagate_dependencies(apps: &[AppSource], manifests: &[Manifest]) -> Vec<(String, bool)> {
+    apps.iter()
+        .zip(manifests)
+        .filter_map(|(a, m)| Some((a.id.clone(), m.propagate_dependencies?)))
+        .collect()
+}
+
 /// [`al_sema::Workspace::load_apps_symbols`] with the platform package's grants set (see [`granted_app_ids`]).
 pub(crate) fn load_workspace(
     apps: Vec<AppSource>,
@@ -64,8 +72,10 @@ pub(crate) fn load_workspace(
 ) -> al_sema::Workspace {
     let granted = granted_app_ids(&apps, manifests);
     let implied = implied_dependencies(&apps, manifests);
+    let propagate = propagate_dependencies(&apps, manifests);
     let mut ws = al_sema::Workspace::load_apps_implied(apps, kinds, symbols, dep_symbols, lazy, implied);
     ws.set_internals_granted(granted);
+    ws.set_propagate_dependencies(propagate);
     ws
 }
 
@@ -82,8 +92,10 @@ pub(crate) fn load_stored(
     let dep_symbols = dependency_symbols(&kinds, manifests);
     let granted = granted_app_ids(&apps, manifests);
     let implied = implied_dependencies(&apps, manifests);
+    let propagate = propagate_dependencies(&apps, manifests);
     let mut ws = al_sema::Workspace::load_stored(apps, kinds, symbols, &dep_symbols, lazy, stored)?;
     ws.set_internals_granted(granted);
+    ws.set_propagate_dependencies(propagate);
     ws.set_implied_dependencies(implied);
     Ok(ws)
 }

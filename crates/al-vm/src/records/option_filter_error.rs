@@ -1,8 +1,8 @@
 //! The errors of an Option filter value that is no member: a word (al-runner issue 8197, shape 1) and the negative number `-1`.
 //!
 //! the errors of an Option filter value that is no member, only in the measured shape: a word
-//! (FilterNonMemberOptionEnum.al:137-140, :172-173, entry `option_non_member_error`) and the negative number `-1`
-//! (:143, entry `option_negative_error`, raised at the `filter::OPTION_NEGATIVE` refusal); every
+//! (corpus:"LT GL Filter NonMember"/Option_NonMember_English1033, corpus:"LT GL Filter NonMember"/OptionCaption_NonMember_English1033, entry `option_non_member_error`) and the negative number `-1`
+//! (corpus:"LT GL Filter NonMember"/Option_NonMember_English1033, entry `option_negative_error`, raised at the `filter::OPTION_NEGATIVE` refusal); every
 //! other shape refuses. Both are called by the SetFilter arm of `records/op_inner.rs`.
 
 use super::*;
@@ -13,8 +13,8 @@ impl Session {
     /// measured Record.SetFilter shape, `fieldref`: the call is FieldRef.SetFilter without a placeholder argument, of the filter
     /// `text`. Raises BC's
     /// error, which lists the members, or the captions of a field with an OptionCaption, in the pinned shapes: the word alone,
-    /// after `<>`, after a member and `|`, and before `..` and a member (record/filters/FilterNonMemberOptionEnum.al:51,
-    /// :137-140 members, :172-173 captions), GlobalLanguage 1033. The word alone on a field with a blank first member (with
+    /// after `<>`, after a member and `|`, and before `..` and a member (corpus:"LT GL Filter NonMember"/TrySetFilter,
+    /// corpus:"LT GL Filter NonMember"/Option_NonMember_English1033 members, corpus:"LT GL Filter NonMember"/OptionCaption_NonMember_English1033 captions), GlobalLanguage 1033. The word alone on a field with a blank first member (with
     /// a blank caption, or without OptionCaption, where the word may be words of letters) and through FieldRef.SetFilter rests
     /// on assumption `option-caption-filter` (corpus PR 1861, format-evaluate/OptionEnumTextConversion.al:969, :991, :1016).
     /// Every other text, caller, field and language keeps main's refusal (the Danish cells :154-157 are pinned and not
@@ -97,10 +97,10 @@ impl Session {
     }
 
     /// `SetFilter` on field `pos`, whose parse gave `e` (`filter::OPTION_NEGATIVE` and the value); `shape`: the call is the
-    /// measured Record.SetFilter shape. Only the pinned cell raises BC's error (record/filters/FilterNonMemberOptionEnum.al:51,
-    /// :143): the pinned shape, the filter text as written `-1`, an
+    /// measured Record.SetFilter shape. Only the pinned cell raises BC's error (corpus:"LT GL Filter NonMember"/TrySetFilter,
+    /// corpus:"LT GL Filter NonMember"/Option_NonMember_English1033): the pinned shape, the filter text as written `-1`, an
     /// Option field whose members are all non-blank and that has no OptionCaption or OptionCaptionML, GlobalLanguage 1033. Every
-    /// other number, text, caller, field and language refuses (the Danish text of 1030, :160, is pinned and not answered).
+    /// other number, text, caller, field and language refuses (the Danish text of 1030, corpus:"LT GL Filter NonMember"/Option_NonMember_Danish1030, is pinned and not answered).
     pub(crate) fn option_negative_error(
         &self,
         shape: Option<&super::measured_setfilter::MeasuredSetFilter>,

@@ -7,7 +7,7 @@ use super::*;
 impl Lowerer<'_> {
     /// The binding of a control over `Rec.<name>`: the field of that name, else, in an extension, the source routine
     /// (`pages::needed` made it) when `name` is a parameterless procedure of the table: the control shows its value as the call
-    /// does (pages/record-method-controls/TestRecordMethodControls.al:39 PageExtension_RecordMethod_NoParentheses_ReadsCalculatedValue,
+    /// does (corpus:"PAG Record Method Tests"/PageExtension_RecordMethod_NoParentheses_ReadsCalculatedValue PageExtension_RecordMethod_NoParentheses_ReadsCalculatedValue,
     /// corpus pull request 1152, al-runner issue 7133).
     fn rec_name_binding(
         &self,
@@ -137,7 +137,7 @@ impl Lowerer<'_> {
             let off = usize::from(p.syntax().text_range().start()) - ow.base;
             // An action's Visible or Enabled, or an action group's Visible, bound to a call of one of the page's own
             // procedures with no arguments compiles with warning AL0573 and reads No whatever the procedure returns; the
-            // procedure never runs (pages/actions/QqBoundProps.al:29, :77-211, QQ_ProcBound_VisibleEnabled
+            // procedure never runs (corpus:"LT QQ Bound Props"/QQ_ProcBound_VisibleEnabled, corpus:"LT QQ Bound Props", QQ_ProcBound_VisibleEnabled
             // and QQ_ProcBound_EditMode, on BC 27, 28 and 29). Only `kind` of the page's own controls is passed. A call with
             // arguments, inside a larger expression or of anything else is not pinned and stays refused below.
             let procedure_bound = crate::pages::bound_to_procedure_call(kind.as_ref(), &name)
@@ -355,10 +355,10 @@ impl Lowerer<'_> {
                         }
                     }
                     // A bare name of a field of the source table (no `Rec.`, warning AL0604) is that field: the control shows
-                    // the field's caption and value (pages/controls/AaControls.al:684-692, `SystemId`). Pinned only where
+                    // the field's caption and value (corpus:"LT AA Controls Tests"/AA_BP_Page_BareSystemIdField, `SystemId`). Pinned only where
                     // nothing else in scope has the name; with a procedure of the page or the table or a page variable of that
                     // name, which one BC binds is not pinned: refused. Another CONTROL of that name does not change the binding: both
-                    // read and write the field (testpage/R6858ControlNamedLikeField.al, al-runner issue 6858).
+                    // read and write the field (corpus:"LT R6858 Control Names", al-runner issue 6858).
                     Some(crate::pages::Source::Expr)
                         if let Some((n, p)) = crate::pages::plain_name(raw_args.get(1).map_or("", |a| a.as_str()))
                             .and_then(|n| {
@@ -389,7 +389,7 @@ impl Lowerer<'_> {
                         } else {
                             binding = ir::Binding::Field(p);
                             // In a page extension, a bare quoted name of a table extension's field: a TestPage cannot read the
-                            // control from BC 28 (testpage/WdBareQuotedField.al:185, al-runner issue 6314).
+                            // control from BC 28 (corpus:"LT WD Bare Quoted Field"/WD_BareNameExt_ValueReadError, al-runner issue 6314).
                             let declared_in_ext =
                                 table.is_some_and(|t| self.members[t].fields[p].declared_in.is_some_and(|d| d != t));
                             bare_quoted_ext_source = raw.owner.is_some()
@@ -417,7 +417,7 @@ impl Lowerer<'_> {
                                     });
                                     // An element of a one-dimensional page array with a number index in its bounds
                                     // (`ElementText[2]`): shown as a plain page variable is (al-runner issue 6379; corpus
-                                    // branch al-runtime-rs-staging-y5, testpage/Y5PartArrayElementControl.al). Only a
+                                    // branch al-runtime-rs-staging-y5, corpus:"LT Y5 AE Tests"). Only a
                                     // page's own control (owner None, this block): `globals` are the page's variables, not
                                     // those of a pageextension that adds the control.
                                     array_element = args.get(1).and_then(|a| page_array_element(a, globals));
@@ -426,7 +426,7 @@ impl Lowerer<'_> {
                                 }
                                 // An expression of a pinned shape, on a page or added by a page extension: the row names the
                                 // source as written and an undeclared Editable is `False` (`pages::expression_source_pinned`,
-                                // pages/controls/PageControlFieldExpressionShapes.al:211-301; al-runner issue 7442). Where BC
+                                // corpus:"PG PcfExpr Tests"; al-runner issue 7442). Where BC
                                 // lists the row among the page's other rows is not pinned (`Control::expr_row_unordered`).
                                 if expr_source.is_none() {
                                     expr_source = raw_args
@@ -492,7 +492,7 @@ impl Lowerer<'_> {
             };
             let action_ref = action_ref(sec, layout);
             // An action that declares both RunObject and OnAction runs only the RunObject
-            // (testpage/TestPageRunObjectContracts.al:371-390).
+            // (corpus:"Probe RunObject Contracts"/RunObject_ActionWithBothRunObjectAndOnAction_OnlyTheTargetRuns, corpus:"Probe RunObject Contracts"/PlainHandler, corpus:"Probe RunObject Contracts"/RunObject_Actionref_InvokeRunsTheAction_VisibleAndEnabledAnswerYes).
             let run_object = self.run_object(oi, file, sec);
             // Which control of a reportextension writes a variable of the base report: `ext_mirror` owns the rule.
             let (mirror, assumed) = self.ext_mirror(&binding, raw.owner, (layout, sec), (globals, request_section));
@@ -707,7 +707,7 @@ impl Lowerer<'_> {
         for (left, rhs) in crate::pages::parse_run_page_link(text).map_err(|e| e.replace("RunPageLink", what))? {
             let pf = field_pos(target_table, &left)?;
             // `filter(<> "Enum"::Member)`, `filter("Enum"::A | "Enum"::B)` and the like: each operand is resolved first
-            // (`link_qualified_operands`, pages/link-filter/LinkEnumQualifiedAndObjectConstants.al, al-runner issue 7405).
+            // (`link_qualified_operands`, corpus:"PG LV Link Value Forms", al-runner issue 7405).
             let rhs = match rhs {
                 LinkRhs::Filter(t) if t.contains("::") => {
                     LinkRhs::Filter(self.link_qualified_operands(file, target_table, pf, &t).unwrap_or(t))
@@ -721,7 +721,7 @@ impl Lowerer<'_> {
                     ir::LinkEntry::Field(pf, field_pos(ht, &f)?)
                 }
                 // The host field's value is a filter text: pinned for a Normal Text or Code host field and a FlowFilter host
-                // field (pages/link-filter/Y37LinkFilterTests.al:183-202, :386-416).
+                // field (corpus:"LT Y37 LF Tests"/LT_C311_Link_FilterValue, corpus:"LT Y37 LF Tests"/LT_C311_Link_HostFlowFilter).
                 LinkRhs::FieldFilter(f) => {
                     let ht = host_table
                         .ok_or_else(|| format!("{what} reads a host field, but the host has no source table"))?;
@@ -736,11 +736,11 @@ impl Lowerer<'_> {
                     ir::LinkEntry::FieldFilter(pf, hf)
                 }
                 // An empty `const('')` selects the blank value, as in a where() (corpus record/table-relation/
-                // RelationWhereEmptyTerm.al); Production BOM's `"Version Code" = const('')` (Tests-SCM-Manufacturing).
+                // corpus:"LT Relation Where Empty"); Production BOM's `"Version Code" = const('')` (Tests-SCM-Manufacturing).
                 LinkRhs::Filter(t) if t.is_empty() => ir::LinkEntry::Filter(pf, "''".to_string()),
                 // A member name in AL's identifier quotes is the member, as in a TableRelation filter (`rewrite_quotes`): `filter(Open | "Bank
-                // Acc. Entry Applied")` on an Option or Enum field (pages/lt-y42-link-quoted-member/Y42LinkQuotedMember.al:318
-                // Lq_Option_FilterQuoted, :386 Lq_Option_ConstQuoted, :408 Lq_Option_NotEqualQuoted; AL Runner issue 6915).
+                // Acc. Entry Applied")` on an Option or Enum field (corpus:"LT Y42 Lq Link Quoted"/Lq_Option_FilterQuoted
+                // Lq_Option_FilterQuoted, corpus:"LT Y42 Lq Link Quoted"/Lq_Option_ConstQuoted Lq_Option_ConstQuoted, corpus:"LT Y42 Lq Link Quoted"/Lq_Option_NotEqualQuoted Lq_Option_NotEqualQuoted; AL Runner issue 6915).
                 LinkRhs::Filter(t)
                     if t.contains('"')
                         && matches!(self.members[target_table].fields[pf].ty, Ty::Option(_) | Ty::Enum(_)) =>
@@ -759,7 +759,7 @@ impl Lowerer<'_> {
                         ir::LinkEntry::Filter(pf, t)
                     }
                 }
-                // A qualified enum value is the member of the field's enum (testpage/UjSubPageLink.al
+                // A qualified enum value is the member of the field's enum (corpus:"LT UJ SubPageLink Tests"
                 // UJ_SubPageLink_ConstEnum_Rows, corpus branch al-runtime-rs-staging-uj 1dc037a8: the field may share the enum's
                 // name). The checker rejects a member the enum lacks (AL0132, must-not-compile 2276); an enum other than the
                 // field's is not pinned.
@@ -955,9 +955,9 @@ impl Lowerer<'_> {
 /// The source of a page's or report's own control, or of a control of a reportextension that changes the run (`listed`), bound to an
 /// expression, as written and trimmed (`ir::Control::source_text`).
 /// The Page Control Field source of a page's own control bound to `text`, and whether its undeclared Editable is `True`. A call as
-/// written, Editable False (record/X3PageControlCalls.al:142-147, `pages::call_source_pinned`). Otherwise only text with no quote and
+/// written, Editable False (corpus:"LT X3 PCF Call Controls"/ApiPage_CallControlRows, `pages::call_source_pinned`). Otherwise only text with no quote and
 /// single spaces (how BC writes other text is not pinned): an element of a page array or a field of a page record variable
-/// (`var_field`), Editable True, or an arithmetic expression, Editable False (record/TestPageControlFieldArraySource.al).
+/// (`var_field`), Editable True, or an arithmetic expression, Editable False (corpus:"LT SC Control Field Arr Tests").
 fn own_expr_source(text: &str, globals: &[ir::Slot], var_field: bool) -> Option<(String, bool)> {
     let written = text.trim().to_string();
     if crate::pages::call_source_pinned(text) {
@@ -1038,7 +1038,7 @@ fn data_item_control(name: &str, binding: ir::Binding) -> ir::Control {
 }
 
 /// The variable names a control's source of this owner can name: its globals, and for an extension the variables of its request
-/// page too (corpus reports/request-page/Y80ReportExtRequestPage.al, `ExtNum`).
+/// page too (corpus:"LT Y80 RX Tests", `ExtNum`).
 fn owner_names(obj: &ast::Object, is_extension: bool) -> std::collections::BTreeSet<String> {
     let mut names = crate::pages::global_names(obj);
     if is_extension {
@@ -1052,7 +1052,7 @@ fn owner_names(obj: &ast::Object, is_extension: bool) -> std::collections::BTree
 }
 
 /// The slot of the page array and the 0-based position of `ElementText[2]`, an element of a one-dimensional array with a number
-/// index in its bounds (al-runner issue 6379; testpage/Y5PartArrayElementControl.al).
+/// index in its bounds (al-runner issue 6379; corpus:"LT Y5 AE Tests").
 fn page_array_element(src: &str, globals: &[ir::Slot]) -> Option<(usize, usize)> {
     let (v, text) = crate::pages::array_element(src)?;
     let index: usize = text.split_once('[')?.1.strip_suffix(']')?.trim().parse().ok()?;

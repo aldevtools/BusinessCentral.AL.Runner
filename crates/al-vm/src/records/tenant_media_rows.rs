@@ -1,5 +1,5 @@
 //! Tenant Media rows that an AL `Insert(false)` stores in the record store, next to the rows the media store computes.
-//! Pinned by corpus streams/media/Y48TenantMediaRows.al:634-649 (Record_Insert_TenantMediaDescriptionOnly_ReadsBack):
+//! Pinned by corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack (Record_Insert_TenantMediaDescriptionOnly_ReadsBack):
 //! `Init`, an `ID` and a `Description`, `Insert(false)`, then `Get`, `TestField(Description)` and `Delete()` of that row.
 //! The provider refuses a scan while such a row is there (`platform::Providers::tenant_media_scan`) and the store refuses
 //! its Modify (`VirtualTables::modifies_stored_rows`); this module checks the Record calls that name one row, and owns the
@@ -15,7 +15,7 @@ impl Session {
     }
 
     /// `RecordRef.Get(RecordId)` of Tenant Media while a row an AL Insert stored is there: the case reads that row with a
-    /// Record `Get` (Y48TenantMediaRows.al:646) only. Every other table and a temporary record keep their path.
+    /// Record `Get` (corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack) only. Every other table and a temporary record keep their path.
     pub(crate) fn tenant_media_recordref_get_check(&self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
         if !rec.borrow().temporary && self.is_tenant_media(t) && self.tenant_media_has_stored_rows(t, rec)? {
             return tenant_media_read_refusal();
@@ -41,7 +41,7 @@ impl Session {
     }
 
     /// Whether `id` is the ID of a Tenant Media row an AL Insert stored. The media store does not hold such a row, so what a
-    /// Media or MediaSet field that holds its ID does with it is not pinned (Y48TenantMediaRows.al:634-649 sets no field).
+    /// Media or MediaSet field that holds its ID does with it is not pinned (corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack sets no field).
     pub(crate) fn is_stored_tenant_media_id(&self, id: [u8; 16]) -> bool {
         let Some(t) = self.table_def(crate::permissions::TENANT_MEDIA) else {
             return false;
@@ -82,10 +82,10 @@ impl Session {
         }
     }
 
-    /// `Insert(false)` (Y48TenantMediaRows.al:644), a Record statement, of a row whose `ID` is a GUID no row has (:642, a fixed GUID that
-    /// Initialize, :650-656, removed first), with a `Description` (:643) and every other field as `Init` left it (:641).
+    /// `Insert(false)` (corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack), a Record statement, of a row whose `ID` is a GUID no row has (corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack, a fixed GUID that
+    /// Initialize, corpus:"LT Y48 Tenant Media Rows"/Initialize, removed first), with a `Description` (corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack) and every other field as `Init` left it (corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack).
     /// Any non-null ID and any non-empty Description are accepted on purpose: they are data the row stores as given and the
-    /// Get reads back (BC keeps an AL-inserted row as inserted, :469 and :475), not a shape of the call.
+    /// Get reads back (BC keeps an AL-inserted row as inserted, corpus:"LT Y48 Tenant Media Rows"/TM_InsertByCode_ThenUseAsMediaId), not a shape of the call.
     /// No insert subscriber or global insert trigger: the case has none.
     fn tenant_media_insert_check(&mut self, t: &TableDef, rec: &Rec, args: &[Value]) -> Result<(), Signal> {
         let measured_call = args.len() == 1
@@ -133,7 +133,7 @@ impl Session {
         Ok(())
     }
 
-    /// `Delete()` without an argument (Y48TenantMediaRows.al:648), a Record statement, and no delete subscriber or global delete trigger.
+    /// `Delete()` without an argument (corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack), a Record statement, and no delete subscriber or global delete trigger.
     fn tenant_media_delete_check(&mut self, t: &TableDef, args: &[Value]) -> Result<(), Signal> {
         if args.is_empty()
             && !self.through_recordref

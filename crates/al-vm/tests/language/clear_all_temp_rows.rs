@@ -1,7 +1,7 @@
 //! ClearAll leaves the rows of a global temporary record alone, as Clear does
-//! (types/ProbeTypeFormsAndFilters.al:Clear_TemporaryRecordWithRows_ThenCount). Base Application's Purch.-Post
+//! (corpus:"Probe Type Forms"/Clear_TemporaryRecordWithRows_ThenCount). Base Application's Purch.-Post
 //! `ClearAllVariables` runs ClearAll and then relies on TempWhseRcptHeader, which SetWhseRcptHeader filled before
-//! (record/PriorityAssumptions.al:247-281 pins it; Tests-SCM OverReceiptQtyPreservedAfterPartialWhseReceiptPost).
+//! (corpus:"LT Priority Assumptions"/ClearAll_TemporaryGlobalRecord_DirectCall, corpus:"LT Priority Assumptions"/ClearAll_TemporaryGlobalRecord_ThroughCodeunitRun pins it; Tests-SCM OverReceiptQtyPreservedAfterPartialWhseReceiptPost).
 
 use al_testkit::text;
 

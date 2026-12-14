@@ -474,8 +474,8 @@ pub(crate) fn lower_object<'a>(
     if let Some(l) = seq.xml(oi) {
         for n in &l.nodes {
             let (ty, table) = match n.kind {
-                // xmlports/shapes-properties/XmlPortBigText.al:54: `TextType = BigText` makes the variable a BigText; on a
-                // text attribute too (reports/runtime/UPropertyTests.al:311-330).
+                // corpus:xmlport:"LT XB Export": `TextType = BigText` makes the variable a BigText; on a
+                // text attribute too (corpus:"LT U Property Tests"/XmlPort_Import_Occurrence_Validation_TextType).
                 ir::XmlNodeKind::Text | ir::XmlNodeKind::TextAttr
                     if n.section.properties().any(|p| {
                         p.name().eq_ignore_ascii_case("TextType")
@@ -556,9 +556,9 @@ pub(crate) fn lower_object<'a>(
         let label = v.type_ref().as_ref().and_then(label_text);
         let refusal = v.type_ref().as_ref().and_then(textconst_refusal);
         let attrs = var_attribute_names(&v);
-        // A global record of a codeunit keeps its declared SecurityFiltering value (al-language/reports/runtime/ACAttributes.al:
+        // A global record of a codeunit keeps its declared SecurityFiltering value (corpus:"LT AC Attributes":
         // 427-480), and so does one of a table, a page and a report, also through ClearAll after a SecurityFiltering(x) call
-        // (al-language/reports/runtime/SFSecurityFilteringFlow.al:406-424). A global of any other object is not pinned.
+        // (corpus:"LT SF Flow"/SF_ObjectGlobals). A global of any other object is not pinned.
         let declared = declared_security_filtering(&v, &attrs, || {
             matches!(
                 o.kind,
@@ -602,7 +602,7 @@ pub(crate) fn lower_object<'a>(
         }
     }
     // The variables of the request page (`var` in a `requestpage` section) are slots of their own, seen by the
-    // triggers of that request page only (corpus reports/request-page/ABRequestPageExt.al:63).
+    // triggers of that request page only (corpus:reportextension:"LT AB RP Report Ext").
     for v in obj.request_page_var_decls() {
         let ty = v.type_ref().map(|t| Ty::from_type_ref(&t)).unwrap_or(Ty::Unknown);
         for n in v.names() {
@@ -636,7 +636,7 @@ pub(crate) fn lower_object<'a>(
     if o.kind == ObjKind::Query {
         rec_slot = Some(globals.len());
         // `CurrQuery` in the query's triggers and procedures
-        // (queries/TestQueryOnBeforeOpenVariablesContracts.al:75-77).
+        // (corpus:query:"Probe Query Open"/OnBeforeOpen).
         lw.globals.insert("currquery".into(), globals.len());
         globals.push(ir::Slot::new("__query", RtType::Query(oi as u32)));
     }
@@ -793,7 +793,7 @@ pub(crate) fn lower_object<'a>(
         .map(|l| lw.page(oi, (&obj, request_section.as_ref()), l, &globals, &page_reasons[oi]));
     // A report's request page properties (`SaveValues`, `Caption`) read like a page's: the
     // report's own `Caption` wins over the request page's
-    // (corpus reports/TestReportRequestPageCaption.al).
+    // (corpus:"Rpt RequestPage Caption").
     let mut properties = with_profile_target(ws, oi, object_properties(&obj, request_section.as_ref()));
     let handler_props = super::test_handlers::properties(ws, members, oi, &properties);
     properties.extend(handler_props);
@@ -869,11 +869,11 @@ pub(crate) fn lower_object<'a>(
     }
 }
 
-/// A tableextension's Caption is the caption of a table that declares none (table-objects/extensions/TestTableExtFieldModify.al:
+/// A tableextension's Caption is the caption of a table that declares none (corpus:"TableExt Field Modify":
 /// 168-178: TableCaption, RecordRef.Caption and AllObjWithCaption of the table). With a Caption on the table too, or on
 /// two extensions, which one wins is not pinned: the reads of the caption refuse (`CAPTION_REFUSED`). One extension's Caption
 /// over the table's own is the caption the runtime reads (`EXT_CAPTION_OVER_OWN`; corpus writer Y5, branch
-/// al-runtime-rs-staging-y5, recordref-fieldref/Y5TestFieldExtCaption.al); AllObjWithCaption of it stays refused.
+/// al-runtime-rs-staging-y5, corpus:"LT Y5 MC Caption Tests"); AllObjWithCaption of it stays refused.
 fn ext_caption_properties(ws: &Workspace, exts: &[usize], name: &str, properties: &mut Vec<(String, String)>) {
     if exts.is_empty() {
         return;
@@ -930,7 +930,7 @@ pub(crate) const EXTENSION_PAGE_TRIGGERS: &[&str] = &[
     "onaftergetcurrrecord",
     "onnewrecord",
     // Both the page's and the extensions' answers count, and both must be true to close
-    // (testpage/TestPageCloseTriggersSelectionCardPageContracts.al:
+    // (corpus:"Probe Page Close Selection":
     // OnQueryClosePage_PageAndExtension_BothRun_AndBothMustAgreeToClose).
     "onqueryclosepage",
     // The test client has no delete operation, and a page action's `Rec.Delete(true)` runs neither the page's nor the
@@ -938,11 +938,11 @@ pub(crate) const EXTENSION_PAGE_TRIGGERS: &[&str] = &[
     // combinations). A client delete is not available, so the trigger never runs here.
     "ondeleterecord",
     // All of them run, the page's first, and an extension's false answer vetoes the insert or the modify (pageext/
-    // lt-ue-pageext-leads/UeTriggerTests.al, al-runner issue 6149; assumption pageext-record-trigger-answers until the pin lands).
+    // corpus:"LT UE Trigger Tests", al-runner issue 6149; assumption pageext-record-trigger-answers until the pin lands).
     "oninsertrecord",
     "onmodifyrecord",
     // The page's trigger runs first, then the extension's, for every task, whoever enqueued it; the error trigger hands its
-    // IsHandled on to the next one (collections/UjPageExtBgTask.al, corpus branch al-runtime-rs-staging-uj
+    // IsHandled on to the next one (corpus:"LT UJ Page Ext Bg Tests", corpus branch al-runtime-rs-staging-uj
     // 1dc037a8, al-runner issue 6182; assumption pageext-background-task-triggers until the pin lands).
     "onpagebackgroundtaskcompleted",
     "onpagebackgroundtaskerror",
@@ -979,7 +979,7 @@ pub(crate) fn extension_reasons(exts: &[(usize, ast::Object)]) -> Vec<String> {
             }
             for t in sec.triggers() {
                 // OnAfterAction of a modified action runs after its OnAction, OnBeforeAction before it (pages/extensions/
-                // PageExtensionActionOnAfterAction.al; OnBeforeAction: testpage/ABTests.al:979-1018 and UQ_* on the corpus
+                // corpus:"LT PgExtAct"; OnBeforeAction: corpus:"LT AB Tests"/ActionAddInErrorInBeforeActionStopsOnAction, corpus:"LT AB Tests"/ActionAddInBeforeActionRunsBeforeOnAction and UQ_* on the corpus
                 // branch al-runtime-rs-staging-uq at d651ec93; the VM refuses the shapes that file does not pin when the action is invoked).
                 let name = t.name().to_ascii_lowercase();
                 if !MODIFY_TRIGGERS.contains(&name.as_str()) && name != "onafteraction" && name != "onbeforeaction" {
@@ -1026,7 +1026,7 @@ pub(crate) fn init_const(text: &str, ty: &Ty) -> Option<ir::Const> {
         )?),
         Ty::Date => ir::Const::Date(date_literal(t)?),
         Ty::Time => ir::Const::Time(time_literal(t)?),
-        // The same reading as `Evaluate` into a DateFormula (types/TestBlankEnumInitTests.Codeunit.al:88-95
+        // The same reading as `Evaluate` into a DateFormula (corpus:"BEI Blank Enum Init Tests"/EvaluateMatchesBlankMemberAndRejectsNonMember
         // says InitValue and Evaluate share one evaluator): a calculable formula is kept as written.
         // Blank, garbled and not-yet-supported formulas stay refused (the field is not initialised).
         Ty::DateFormula => {
@@ -1065,7 +1065,7 @@ pub(crate) fn calc_const(
 ) -> Result<ir::Const, String> {
     let raw = raw.trim();
     // `Database::"X"` / `Report::"X"`: the object's id (corpus
-    // record/TestCalcFormulaDatabaseConst.Codeunit.al:7).
+    // the file header of corpus:"CDC Tests").
     if let Some((kind, name)) = raw.split_once("::") {
         let kind = match kind.trim().to_ascii_lowercase().as_str() {
             "database" => Some(ObjKind::Table),
@@ -1182,7 +1182,7 @@ pub(crate) fn time_literal(text: &str) -> Option<i64> {
 
 /// The text of a `Label '...'` declaration, read as the same literal in an expression ([`ast::string_lit_text`], so
 /// `Label @'...'` too); of a `TextConst ENU = '...', DEU = '...'` declaration, the text of the language `ENU`
-/// (types/variant/VaTTextConst.al:TextConst_To_Text_Basics: `multi` with DEU, ENU and FRA reads as the ENU text), else
+/// (corpus:"LT VaT TextConst"/TextConst_To_Text_Basics: `multi` with DEU, ENU and FRA reads as the ENU text), else
 /// its first text.
 pub(crate) fn label_text(t: &ast::TypeRef) -> Option<String> {
     let kind = t.type_name();
@@ -1193,7 +1193,7 @@ pub(crate) fn label_text(t: &ast::TypeRef) -> Option<String> {
             .filter_map(|e| e.into_token())
             .find(|k| k.kind() == SyntaxKind::StringLit)?;
         let text = ast::string_lit_text(tok.text());
-        // `MaxLength = n` cuts the text to n characters (text/textbuilder-bigtext/TxCLabel.al:Label_MaxLength).
+        // `MaxLength = n` cuts the text to n characters (corpus:"LT TxC Label Attributes"/Label_MaxLength).
         let toks: Vec<_> = t
             .syntax()
             .descendants_with_tokens()
@@ -1238,8 +1238,8 @@ fn textconst_entries(t: &ast::TypeRef) -> Vec<(String, String)> {
 
 /// The texts of a `TextConst` whose read depends on the language in force (several languages, or none of them ENU), by
 /// language code in declaration order; `None` for a Label or a TextConst with only an ENU text. A read lowers to
-/// `System.TextConstText#1`, which picks the text when it runs (text/textconst-label/P140TextConstLang.al,
-/// P140TextConstNoEnu.al).
+/// `System.TextConstText#1`, which picks the text when it runs (corpus:"LT P140 TextConst Lang",
+/// corpus:"LT P140 TextConst NoEnu").
 pub(crate) fn textconst_languages(t: &ast::TypeRef) -> Option<Vec<(String, String)>> {
     if !t.type_name().eq_ignore_ascii_case("textconst") {
         return None;
@@ -1384,7 +1384,7 @@ pub(crate) fn textconst_refusal(t: &ast::TypeRef) -> Option<&'static str> {
 /// A filter expression written in AL, with double-quoted names turned into
 /// the single-quoted literals the filter grammar understands. AL quotes an
 /// identifier with `"`; the filter grammar treats `"` as an ordinary
-/// character (corpus record/TestCalcFormulaQuotedFilterTests.Codeunit.al:9).
+/// character (corpus the file header of corpus:"CFQ Quoted Filter Tests").
 pub(crate) fn rewrite_quotes(raw: &str) -> String {
     let mut out = String::new();
     let mut chars = raw.chars().peekable();
@@ -1506,7 +1506,7 @@ pub(crate) fn over_max_length_with(ws: &crate::workspace::Workspace, oi: usize, 
 
 /// The text properties of `obj` (its controls, fields, columns and actions included) whose text is longer than their
 /// `MaxLength`, as refusal reasons. Only a `Caption` and a Label are pinned (they are cut: record/table-properties/
-/// UTableTextSearch.al:41-44, text/textbuilder-bigtext/TxCLabel.al:282); on any other property whether BC cuts the text is
+/// corpus:"LT U Text Search Tests"/MaxLength_CaptionLongerThanLimit, corpus:"LT TxC Label Attributes"/Label_MaxLength); on any other property whether BC cuts the text is
 /// not pinned, so the object that holds it is refused where it is used.
 pub(crate) fn over_max_length(obj: &ast::Object) -> Vec<String> {
     obj.syntax()
@@ -1554,13 +1554,13 @@ fn object_properties(obj: &ast::Object, request_section: Option<&ast::Section>) 
 }
 
 /// Why a restricted session (permission sets a test lowered) refuses to open the page of `obj`. A field, action or part of the page's
-/// own layout with an AccessByPermission property is decided when it is used (Y24PermExecute.al Y24_P21_*, Y84PermAbp.al: BC leaves
+/// own layout with an AccessByPermission property is decided when it is used (corpus:"LT Y24 Perm Execute" Y24_P21_*, corpus:"LT Y84 Perm Abp": BC leaves
 /// it off the page when the sets do not grant the permission; `Session::access_by_permission_hidden_decided` reads the guards). So
 /// is a control over a table field that carries the property (the control takes the field's guard, see `inherited`), and the
 /// property on the page or report object itself, which has no effect on a run (Y84_Abp_PageAndReportLevel). An actionref to a guarded
 /// action (in area(Promoted) or any other area, in a group, added by a page extension) changes nothing a test sees: the action is
-/// decided by its own guard (Y90PermActionRef.al:31-53, Y94AbpActionRef.al:23-110 for every guard kind, Y94AbpList.al:19-41,
-/// Y94AbpPageLevel.al), and a TestPage call on the actionref itself is decided at run time (`Session::access_by_permission_check`).
+/// decided by its own guard (corpus:"LT Y90 Perm ActionRef"/Y90_ActionRef_NoSetAndNone, corpus:"LT Y90 Perm ActionRef"/Y90_ActionRef_RimdIndirectCodeunit, corpus:"LT Y94 Abp Action Ref"/Y94_Ref_GrantsA, corpus:"LT Y94 Abp Action Ref"/Y94_Ref_GrantsB for every guard kind, corpus:"LT Y94 Abp List"/Y94_List_GrantsA,
+/// corpus:"LT Y94 Abp Page Level"), and a TestPage call on the actionref itself is decided at run time (`Session::access_by_permission_check`).
 /// Any other mention is not pinned and refuses: a group (it does not compile), an actionref that states a guard of its own, a control
 /// with a guard of its own over a guarded field. Read from the object's text, so a mention in a comment refuses too: only a
 /// restricted session is affected.
@@ -1638,7 +1638,7 @@ const FIELD_GUARD: &str = "__abp_from_field";
 const FIELD_GUARD_CONFLICT: &str = "__abp_conflict";
 
 /// The properties of a page control bound to a field of the source table: a field with an AccessByPermission property gives its guard
-/// to the control (Y84PermAbp.al Y84_Abp_LettersA `TF`: every control over the field is left off the page when the sets do not
+/// to the control (corpus:"LT Y84 Perm Abp" Y84_Abp_LettersA `TF`: every control over the field is left off the page when the sets do not
 /// grant it). A control that states a guard of its own over such a field is marked for refusal: which one BC applies is not pinned.
 pub(crate) fn with_field_guard(
     members: &crate::members::MemberTable<'_>,

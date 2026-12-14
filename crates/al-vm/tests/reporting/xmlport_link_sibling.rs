@@ -115,7 +115,7 @@ codeunit 69994 C
 }
 "#;
 
-// R6924eLinkSibling.al:224 LinkSibling_Export_TwoHeaders.
+// corpus:"LT R6924e Link Sibling Tests"/LinkSibling_Export_TwoHeaders LinkSibling_Export_TwoHeaders.
 #[test]
 fn export_writes_only_the_lines_of_the_last_header() {
     let out = text(run(SRC, "ExportTwoHeaders"));
@@ -125,7 +125,7 @@ fn export_writes_only_the_lines_of_the_last_header() {
     );
 }
 
-// R6924eLinkSibling.al:240 LinkSibling_Export_NoHeader.
+// corpus:"LT R6924e Link Sibling Tests"/LinkSibling_Export_NoHeader LinkSibling_Export_NoHeader.
 #[test]
 fn export_without_a_header_row_writes_no_line() {
     let out = text(run(SRC, "ExportNoHeader"));
@@ -143,7 +143,7 @@ fn export_without_a_header_row_and_a_line_with_a_blank_link_is_refused() {
     assert!(format!("{r:?}").contains("not pinned"), "{r:?}");
 }
 
-// R6924eLinkSibling.al:251 LinkSibling_Import_HeadersFirst.
+// corpus:"LT R6924e Link Sibling Tests"/LinkSibling_Import_HeadersFirst LinkSibling_Import_HeadersFirst.
 #[test]
 fn import_leaves_the_link_field_blank() {
     let out = text(run(SRC, "ImportHeadersFirst"));
@@ -153,7 +153,7 @@ fn import_leaves_the_link_field_blank() {
     );
 }
 
-// R6924eLinkSibling.al:261 LinkSibling_Import_LineWithDoc.
+// corpus:"LT R6924e Link Sibling Tests"/LinkSibling_Import_LineWithDoc LinkSibling_Import_LineWithDoc.
 #[test]
 fn import_of_a_line_with_its_own_link_value_conflicts() {
     let msg = error_message(run(SRC, "ImportLineWithDoc"));
@@ -163,7 +163,7 @@ fn import_of_a_line_with_its_own_link_value_conflicts() {
     );
 }
 
-// R6924eLinkSibling.al:271 LinkSibling_Import_Interleaved.
+// corpus:"LT R6924e Link Sibling Tests"/LinkSibling_Import_Interleaved LinkSibling_Import_Interleaved.
 #[test]
 fn import_of_a_header_after_a_line_fails_the_schema_check() {
     let msg = error_message(run(SRC, "ImportInterleaved"));

@@ -168,7 +168,7 @@ fn fresh_view(rec: &Rec) -> bool {
         && r.adhoc.is_none()
         && r.ascending
         && r.field_descending == 0
-        && r.load.request.is_none()
+        && r.load.list.request().is_none()
         && r.auto_calc.is_empty()
         && r.security_filtering == 0
         && r.read_isolation == 0

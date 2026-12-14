@@ -1,6 +1,6 @@
 //! `Report.Execute(Number, '', RecordRef)`: the report runs over the RecordRef's filters, which reach the data item over its
-//! table as a view does (reports/W3ReportSaveAsExecute.al:446-459 `Execute_WithRecordRef`: `pre filter=[5..6];row 5;row 6`;
-//! al-runner issue 7446). With a parameters string the shapes reports/runtime/ExecuteParametersWithRecordRef.al pins run, and
+//! table as a view does (corpus:"W3 SaveRun Probe"/Execute_WithRecordRef `Execute_WithRecordRef`: `pre filter=[5..6];row 5;row 6`;
+//! al-runner issue 7446). With a parameters string the shapes corpus:"RPT ExecRef Tests" pins run, and
 //! the others are refused before the run (`reports/execute_args.rs`, `record_ref_with_parameters`).
 
 use al_builtins::native::Signal;
@@ -400,7 +400,7 @@ fn a_nested_execute_with_parameters_does_not_take_the_recordref_of_the_outer_run
 }
 
 /// A SaveAs with parameters and no RecordRef runs no request page trigger (only the form with a RecordRef runs OnOpenPage,
-/// ExecuteParametersWithRecordRef.al:556-617); with a RecordRef it does.
+/// corpus:"RPT ExecRef Tests"/SaveAs_ParametersWithFilter_RecordRefFiltered, corpus:"RPT ExecRef Tests"/SaveAsOnVariable_ParametersWithFilter_RecordRefFiltered, corpus:"RPT ExecRef Tests"/SaveAs_ParametersWithFilter_RecordRefOnSecondDataItemTable); with a RecordRef it does.
 #[test]
 fn a_saveas_with_parameters_runs_on_open_page_only_with_a_recordref() {
     assert_eq!(text(run_in(SRC, "T", "SaveAsWithoutRecordRef")), "");

@@ -1,18 +1,23 @@
 //! The objects of the cells that measured a part's calls after the test's own filter read its refilled rows (al-runner issue
 //! 8537, `part_update_left_view.rs`), line for line as `pinned_body.rs` renders them: the probe's (pages/parts/
-//! PartRefillTestFilter.al, corpus PRs 1474 and 1475, merged, not pinned yet, and the styled part of corpus PR 1534, open) and
+//! PartRefillTestFilter.al, corpus PRs 1474 and 1475, merged, not pinned yet, and the styled part of corpus PR 1534, merged) and
 //! the reporters' repros in issues 8537 and 8704; and the Card cells of al-runner issue 10256 (pages/parts/PartRefillCardAction.al,
-//! corpus PR 1918, open, and that reporter's repro), whose part fills itself and filters its own Rec, and whose host the test
-//! opened itself. Name slots: `«T»` the host's table, `«P»` the part page, `«L»` the part's table, `«C»` the
-//! codeunit that calculates the rows, `«B»` the table it reads, `«K»` the id of the background task's codeunit.
+//! corpus PR 1918, merged, and that reporter's repro), whose part fills itself and filters its own Rec, and whose host the test
+//! opened itself; and the routes and header card of al-runner issue 10407 (pages/parts/PartRefillTrappedRun.al, corpus PR
+//! 2008, merged, not pinned yet): the Card and the Select Card opened by a trapped Page variable Run() or static Page.Run
+//! (`Route`), and a Card whose header fields' OnValidate and actions fill the part; each route with the host steps measured
+//! asking the part's Update (`AskedBy`; pages/parts/PartRefillHostStep.al, corpus PR 2031, merged). Name slots: `«T»` the
+//! host's table, `«P»` the part page, `«L»` the part's table, `«C»` the codeunit that calculates the rows, `«B»` the table it reads, `«K»` the id of the
+//! background task's codeunit.
 //!
 //! A cell is one host with one part, as measured: another combination of a host and a part from different cells is no cell.
 //!
 //! The objects of the cells of `part-left-view-test-filter` (al-runner issue 8537), line for line
 //! through `pinned_body.rs`: the probe's hosts with their parts, tables, part procedures, calculation
-//! and background task, and the reporter's repro; the Card cells of issue 10256. Entry points: `refill_cell` (by
+//! and background task, and the reporter's repro; the Card cells of issues 10256 and 10407. Entry points: `refill_cell` (by
 //! `part_update_left_view.rs` `measured_reread`).
 
+use super::part_update_left_view::HostStep;
 use super::pinned_body::{Callees, Names, callees_with_calls_are, page_is, routine_text, table_is};
 use super::*;
 use al_builtins::page_op::PageMethod;
@@ -31,12 +36,13 @@ pub(crate) struct Cell {
     /// The `OnRun` of the background task's codeunit, for the host that fills the part from a page background task.
     task: Option<&'static str>,
     pub(super) filter_field: usize,
-    /// The field of the part's table its own code filters with `Rec.SetRange` on one value, in group 0 next to the test's filter
-    /// (the Card cells of al-runner issue 10256); `None`: the part's code leaves no filter.
-    pub(super) code_filter: Option<usize>,
-    /// The host must be open as the test's own OpenEdit or OpenView opened it (the routes the cell measured); `false` for the
-    /// cells of issue 8537, whose gate never read the route.
-    test_opens_only: bool,
+    /// The filters the part's own code left on its Rec when the test's filter read the rows again, one entry per measured
+    /// shape: `Some(field)`, that field of the part's table filtered with `Rec.SetRange` on one value, in group 0 next to the
+    /// test's filter (the Card cells of al-runner issues 10256 and 10407); `None`, no filter.
+    pub(super) code_filters: &'static [Option<usize>],
+    /// The routes the cell's tests opened the host on, each with the host steps that asked the part's Update on it; `None` for
+    /// the cells of issue 8537, whose gate never read the route or the step.
+    routes: Option<&'static [(Route, AskedBy)]>,
     /// `Last()` right after the filter.
     pub(super) last: bool,
     /// `Next()` after `First()`, then `Previous()`.
@@ -50,6 +56,74 @@ pub(crate) struct Cell {
     /// The writes the cell's tests made on the part before the action, one entry per measured shape: `None`, no write.
     pub(super) writes: &'static [Option<MeasuredWrite>],
 }
+
+/// How a cell's tests opened the host. On every route the host is still as it opened (`PageState::still_as_opened`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Route {
+    /// The test's own `TestPage.OpenEdit` (`PageState::test_open_edit`).
+    OpenEdit,
+    /// The test's own `TestPage.OpenView` (`PageState::test_open_view`).
+    OpenView,
+    /// A Page variable's `SetTableView` and `SetRecord`, then `Run()`, caught by `TestPage.Trap`
+    /// (`PageState::trapped_run_after_view_and_record`).
+    TrappedVariableRun,
+    /// The static `Page.Run(Id, Rec)` caught by `TestPage.Trap` (`PageState::trapped_static_run_with_record`).
+    TrappedStaticRun,
+}
+
+impl Route {
+    fn opened(self, host: &PageState) -> bool {
+        host.still_as_opened()
+            && match self {
+                Self::OpenEdit => host.test_open_edit(),
+                Self::OpenView => host.test_open_view(),
+                Self::TrappedVariableRun => host.trapped_run_after_view_and_record(),
+                Self::TrappedStaticRun => host.trapped_static_run_with_record(),
+            }
+    }
+}
+
+/// The host steps a cell serves on one route after they asked the part's Update that left its view
+/// (`part_update_left_view.rs` `HostStep`, `PageState::left_view_asked_by`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AskedBy {
+    /// Only these.
+    Steps(&'static [MeasuredStep]),
+    /// Any host step: main's path on the routes the Card cells of al-runner issue 10256 served before the gate read the step
+    /// (OpenEdit and OpenView), kept so no pass of main is taken away. Measured there: the action (corpus PR 1918) and, on the
+    /// Card, a host GoToRecord in place of the action (corpus PR 2008); any other host step is not measured.
+    AnyStep,
+}
+
+/// A host step a cell's tests measured asking the part's Update.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MeasuredStep {
+    /// An action of the host.
+    Action,
+    /// The test's `SetValue` on the host control of this name.
+    SetValue(&'static str),
+}
+
+impl AskedBy {
+    fn admits(self, step: HostStep, host_controls: &[ir::Control]) -> bool {
+        let Self::Steps(steps) = self else {
+            return true;
+        };
+        steps.iter().any(|m| match (*m, step) {
+            (MeasuredStep::Action, HostStep::Action) => true,
+            (MeasuredStep::SetValue(name), HostStep::SetValue(i)) => {
+                host_controls.get(i).is_some_and(|c| c.name.eq_ignore_ascii_case(name))
+            }
+            _ => false,
+        })
+    }
+}
+
+/// Only the action was measured asking the Update (the trapped routes of the Card and the Select Card, corpus PR 2008).
+const BY_ACTION: AskedBy = AskedBy::Steps(&[MeasuredStep::Action]);
+
+/// The header card's action, and a second Demand Date `SetValue` in place of it (corpus PR 2008).
+const BY_ACTION_OR_DEMAND_DATE: AskedBy = AskedBy::Steps(&[MeasuredStep::Action, MeasuredStep::SetValue("DemandDate")]);
 
 /// A test's `SetValue` on a control of the held row, the one write a cell measured before the action (`part_update_left_view.rs`
 /// `writes_measured`).
@@ -440,6 +514,43 @@ const ROUND_CARD_CALLEES: &[&str] = &[
      ComponentNo; Rec.\"Round\" := NewRound; Rec.Insert(); end",
 ];
 
+/// The header cells of al-runner issue 10407 (pages/parts/PartRefillTrappedRun.al, corpus PR 2008, merged, not pinned yet):
+/// :156 "LT PFT Card", whose part is empty at the open and fills itself only from the host: the Demand field's OnValidate calls `SetDemand`, the
+/// Demand Date field's `SetDemandDate` and `ShowData`; Propose calls `SetDemand` and `ShowData` and the host's Update of the
+/// part, Propose Host Update `SetDemand` and only the host's Update. Its part :72 "LT PFT Lines" reads as `SELECT_CARD_PART`
+/// over a table that reads as `SELECT_LINE_TABLE`.
+const HEADER_CARD_HOST: &[&str] = &[
+    "PageType = Card",
+    "SourceTable = \"«T»\"",
+    "ApplicationArea = All",
+    "UsageCategory = Administration",
+    "group General in - {}",
+    "field No. in General = No. {applicationarea=All}",
+    "field DemandQty in General = var DemandQty: Decimal {applicationarea=All; caption='Demand'}",
+    "  trigger onvalidate: begin CurrPage.Lines.SetDemand(Rec.\"No.\", DemandQty); end",
+    "field DemandDate in General = var DemandDate: Date {applicationarea=All; caption='Demand Date'}",
+    "  trigger onvalidate: begin CurrPage.Lines.SetDemandDate(DemandDate); CurrPage.Lines.ShowData(); end",
+    "part Lines in - page «P» {applicationarea=All}",
+    "action Propose in - {applicationarea=All; caption='Propose'}",
+    "  trigger onaction: begin CurrPage.Lines.SetDemand(Rec.\"No.\", DemandQty); CurrPage.Lines.ShowData(); \
+     CurrPage.Lines.Update(false); end",
+    "action ProposeHostUpdate in - {applicationarea=All; caption='Propose Host Update'}",
+    "  trigger onaction: begin CurrPage.Lines.SetDemand(Rec.\"No.\", DemandQty); CurrPage.Lines.Update(false); end",
+    "area Processing: Propose, ProposeHostUpdate",
+];
+/// The part's procedures the header card calls, and the `KeepLine` they call: each fill resets Rec and keeps a row it finds
+/// again (Round only), `ShowData` filters Rec on the item and asks the part's own Update.
+const HEADER_CARD_CALLEES: &[&str] = &[
+    "\"«P»\".SetDemand: begin ItemNo := NewItemNo; Demand := NewDemand; Rounds := (Rounds + 1); Rec.Reset(); \
+     KeepLine(10000, 'WHEEL'); KeepLine(20000, 'SADDLE'); end",
+    "\"«P»\".SetDemandDate: begin DemandDate := NewDemandDate; Rounds := (Rounds + 1); Rec.Reset(); KeepLine(10000, \
+     'WHEEL'); KeepLine(20000, 'SADDLE'); end",
+    "\"«P»\".ShowData: begin Rec.SetRange(field#0, ItemNo); CurrPage.Update(false); end",
+    "\"«P»\".KeepLine: begin if Rec.Get(ItemNo, LineNo) then begin Rec.\"Round\" := Rounds; Rec.Modify(); exit; end; \
+     Rec.Init(); Rec.\"Item No.\" := ItemNo; Rec.\"Line No.\" := LineNo; Rec.\"Component No.\" := ComponentNo; Rec.\"Round\" := \
+     Rounds; Rec.Insert(); end",
+];
+
 /// The measured cells, with the corpus lines of the tests that ran them.
 const CELLS: &[Cell] = &[
     // :512, :537 (a read right after the filter), :561 (First, Next, Previous), :590 (Last) (and :615, :643, which never
@@ -453,8 +564,8 @@ const CELLS: &[Cell] = &[
         callees: PART_CALLEES,
         task: None,
         filter_field: 0,
-        code_filter: None,
-        test_opens_only: false,
+        code_filters: &[None],
+        routes: None,
         last: true,
         next_previous: true,
         value_reads: &[],
@@ -472,8 +583,8 @@ const CELLS: &[Cell] = &[
         callees: PART_CALLEES,
         task: None,
         filter_field: 0,
-        code_filter: None,
-        test_opens_only: false,
+        code_filters: &[None],
+        routes: None,
         last: false,
         next_previous: false,
         value_reads: &[],
@@ -491,8 +602,8 @@ const CELLS: &[Cell] = &[
         callees: PART_CALLEES,
         task: Some(BACKGROUND_TASK),
         filter_field: 0,
-        code_filter: None,
-        test_opens_only: false,
+        code_filters: &[None],
+        routes: None,
         last: false,
         next_previous: false,
         value_reads: &[],
@@ -510,8 +621,8 @@ const CELLS: &[Cell] = &[
         callees: PART_CALLEES,
         task: None,
         filter_field: 0,
-        code_filter: None,
-        test_opens_only: false,
+        code_filters: &[None],
+        routes: None,
         last: false,
         next_previous: false,
         value_reads: &["QtyText", "Scope"],
@@ -530,8 +641,8 @@ const CELLS: &[Cell] = &[
         callees: TYPED_PART_CALLEES,
         task: None,
         filter_field: 1,
-        code_filter: None,
-        test_opens_only: false,
+        code_filters: &[None],
+        routes: None,
         last: false,
         next_previous: false,
         value_reads: &["QtyText", "Scope"],
@@ -549,8 +660,8 @@ const CELLS: &[Cell] = &[
         callees: PART_CALLEES,
         task: None,
         filter_field: 0,
-        code_filter: None,
-        test_opens_only: false,
+        code_filters: &[None],
+        routes: None,
         last: false,
         next_previous: false,
         value_reads: &[],
@@ -568,8 +679,8 @@ const CELLS: &[Cell] = &[
         callees: PART_CALLEES,
         task: None,
         filter_field: 0,
-        code_filter: None,
-        test_opens_only: false,
+        code_filters: &[None],
+        routes: None,
         last: false,
         next_previous: false,
         value_reads: &[],
@@ -587,8 +698,8 @@ const CELLS: &[Cell] = &[
         callees: PART_CALLEES,
         task: None,
         filter_field: 0,
-        code_filter: None,
-        test_opens_only: false,
+        code_filters: &[None],
+        routes: None,
         last: false,
         next_previous: false,
         value_reads: &[],
@@ -598,7 +709,11 @@ const CELLS: &[Cell] = &[
     },
     // Corpus PR 1918 (al-runner issue 10256): the Card host opened with OpenEdit (:488) and OpenView (:511), and the
     // reporter's repro: a Value read of Component No. after First; also when the filtered row is the first of the refilled
-    // view (:761), and after the test's SetValue on the held row before the action (:784, :809).
+    // view (:761), and after the test's SetValue on the held row before the action (:784, :809). Corpus PR 2008
+    // (PartRefillTrappedRun.al, al-runner issue 10407): the trapped Page variable Run() (:287, :347 with the other component's
+    // filter after it, :414 with the write) and the trapped static Page.Run (:307, :435 with the write), the host's action
+    // asking the part's Update. Corpus PR 2031 (PartRefillHostStep.al): on OpenEdit (:85) and OpenView (:108) a host
+    // GoToRecord in place of the action.
     Cell {
         host: CARD_HOST,
         host_table: CARD_HOST_TABLE,
@@ -608,8 +723,13 @@ const CELLS: &[Cell] = &[
         callees: CARD_CALLEES,
         task: None,
         filter_field: 2,
-        code_filter: Some(0),
-        test_opens_only: true,
+        code_filters: &[Some(0)],
+        routes: Some(&[
+            (Route::OpenEdit, AskedBy::AnyStep),
+            (Route::OpenView, AskedBy::AnyStep),
+            (Route::TrappedVariableRun, BY_ACTION),
+            (Route::TrappedStaticRun, BY_ACTION),
+        ]),
         last: false,
         next_previous: false,
         value_reads: &["Component No."],
@@ -628,8 +748,8 @@ const CELLS: &[Cell] = &[
         callees: ROUND_CARD_CALLEES,
         task: None,
         filter_field: 2,
-        code_filter: Some(0),
-        test_opens_only: true,
+        code_filters: &[Some(0)],
+        routes: Some(&[(Route::OpenEdit, AskedBy::AnyStep), (Route::OpenView, AskedBy::AnyStep)]),
         last: false,
         next_previous: false,
         value_reads: &["Component No.", "Round"],
@@ -638,8 +758,9 @@ const CELLS: &[Cell] = &[
         writes: &[None],
     },
     // Corpus PR 1918: the Select Card (the Round Card's host over a part with an editable Selected that the test sets on the
-    // held row before the action), opened with OpenEdit (:713) and OpenView (:738): Value reads of Component No., Round and Selected after
-    // First.
+    // held row before the action), opened with OpenEdit (:713) and OpenView (:738), and in corpus PR 2008 (PartRefillTrappedRun.al)
+    // by the trapped Page variable Run() (:370) and the trapped static Page.Run (:391): Value reads of Component No., Round and
+    // Selected after First.
     Cell {
         host: ROUND_CARD_HOST,
         host_table: CARD_HOST_TABLE,
@@ -649,8 +770,13 @@ const CELLS: &[Cell] = &[
         callees: ROUND_CARD_CALLEES,
         task: None,
         filter_field: 2,
-        code_filter: Some(0),
-        test_opens_only: true,
+        code_filters: &[Some(0)],
+        routes: Some(&[
+            (Route::OpenEdit, AskedBy::AnyStep),
+            (Route::OpenView, AskedBy::AnyStep),
+            (Route::TrappedVariableRun, BY_ACTION),
+            (Route::TrappedStaticRun, BY_ACTION),
+        ]),
         last: false,
         next_previous: false,
         value_reads: &["Component No.", "Round", "Selected"],
@@ -658,12 +784,39 @@ const CELLS: &[Cell] = &[
         read_without_move: false,
         writes: &[Some(MeasuredWrite::True("Selected"))],
     },
+    // Corpus PR 2008 (al-runner issue 10407): the header card opened with OpenEdit and by a trapped Page variable Run(), the
+    // header's two SetValues before the test's filter, Propose (the part's code filter left) or Propose Host Update (none),
+    // without a write or with `true` into Selected on the held row: Value reads of Component No., Round and Selected after First.
+    // Propose: OpenEdit :514, :556 (Selected); trapped :535, :581 (Selected). Propose Host Update: OpenEdit :689, :667
+    // (Selected); trapped :646, :624 (Selected). Corpus PR 2031 (PartRefillHostStep.al): a second Demand Date SetValue
+    // in place of the action, OpenEdit :131, :173 (Selected); trapped :152, :198 (Selected).
+    Cell {
+        host: HEADER_CARD_HOST,
+        host_table: CARD_HOST_TABLE,
+        part: SELECT_CARD_PART,
+        part_table: SELECT_LINE_TABLE,
+        booking_table: None,
+        callees: HEADER_CARD_CALLEES,
+        task: None,
+        filter_field: 2,
+        code_filters: &[Some(0), None],
+        routes: Some(&[
+            (Route::OpenEdit, BY_ACTION_OR_DEMAND_DATE),
+            (Route::TrappedVariableRun, BY_ACTION_OR_DEMAND_DATE),
+        ]),
+        last: false,
+        next_previous: false,
+        value_reads: &["Component No.", "Round", "Selected"],
+        fact_reads: &[],
+        read_without_move: false,
+        writes: &[None, Some(MeasuredWrite::True("Selected"))],
+    },
 ];
 
 impl Session {
     /// The cell of `CELLS` host `host`, part `part`, their tables, the table the calculation reads (when the cell has one) and
     /// every procedure their code calls (and the procedures those call: the Card cells' `Refill` calls `AddLine`) read as, the
-    /// host open on a route the cell measured (`Cell::test_opens_only`); `None` otherwise.
+    /// host open on a route the cell measured (`Cell::routes`); `None` otherwise.
     pub(super) fn refill_cell(&self, host: &St, part: &St) -> Option<&'static Cell> {
         let engine = self.engine();
         let host_object = host.borrow().object as usize;
@@ -677,14 +830,19 @@ impl Session {
         if !one_part {
             return None;
         }
-        let opened_by_test = {
+        let asked_by = part.borrow().left_view_asked_by;
+        let route_measured = |cell: &Cell| {
             let h = host.borrow();
-            (h.test_open_edit() || h.test_open_view()) && h.still_as_opened()
+            cell.routes.is_none_or(|routes| {
+                routes
+                    .iter()
+                    .any(|(r, asked)| r.opened(&h) && asked.admits(asked_by, &page.controls))
+            })
         };
         CELLS.iter().find(|cell| {
             let mut callees = Callees::new();
             let names = &mut Names::default();
-            let read = (opened_by_test || !cell.test_opens_only)
+            let read = route_measured(cell)
                 && page_is(&engine, host_object, cell.host, &mut callees, names)
                 && page_is(&engine, part_object, cell.part, &mut callees, names)
                 && names.bound('P') == Some(engine.program.objects[part_object].name.as_str())

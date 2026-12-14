@@ -1,0 +1,9 @@
+# key	entry
+NOE Tests::EnumIntoEnum_Default	ASSUMED transferfields-removed-source-types (corpus PR 2026 TransferFieldsRemovedOptionEnum.al)
+NOE Tests::EnumIntoEnum_SkipTrue	ASSUMED transferfields-removed-source-types (corpus PR 2026 TransferFieldsRemovedOptionEnum.al)
+NOE Tests::EnumIntoOption_Default	ASSUMED transferfields-removed-source-types (corpus PR 2026 TransferFieldsRemovedOptionEnum.al)
+NOE Tests::EnumIntoOption_SkipTrue	ASSUMED transferfields-removed-source-types (corpus PR 2026 TransferFieldsRemovedOptionEnum.al)
+NOE Tests::OptionIntoEnum_Default	ASSUMED transferfields-removed-source-types (corpus PR 2026 TransferFieldsRemovedOptionEnum.al)
+NOE Tests::OptionIntoEnum_SkipTrue	ASSUMED transferfields-removed-source-types (corpus PR 2026 TransferFieldsRemovedOptionEnum.al)
+NOE Tests::OptionIntoOption_Default	ASSUMED transferfields-removed-source (corpus PR 1743; the same cell of corpus PR 2026 TransferFieldsRemovedOptionEnum.al, main's result also carried ran-after-refused-step)
+NOE Tests::OptionIntoOption_SkipTrue	ASSUMED transferfields-removed-source (corpus PR 1743; the same cell of corpus PR 2026 TransferFieldsRemovedOptionEnum.al, main's result also carried ran-after-refused-step)

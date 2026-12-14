@@ -1,7 +1,7 @@
 //! A stale buffer from the variable's own Insert and Modify, made stale before two Commits, is written whole once the
 //! transaction after the second Commit inserted another row of the table (al-runner issue 5954, the reporter's repro on
 //! real BC; pinned by record/crud/SbStaleOwnModify.al:666-745 and :2484-2580). Without that Insert BC
-//! refuses it. Other writes beside the Insert follow the same rule, table contact (record/crud/StaleRuleMatrix.al TableContact_*).
+//! refuses it. Other writes beside the Insert follow the same rule, table contact (corpus:"REC StaleMx Probe" TableContact_*).
 
 use al_builtins::assumptions::{clear_hits, take_hits};
 
@@ -64,7 +64,7 @@ fn the_stale_buffer_is_written_after_an_insert_of_another_row() {
     assert!(take_hits().is_empty());
 }
 
-/// A Delete of another row beside the Insert is pinned (Y76StaleBuffers.al Y76_Part2_*): the same verdict, no assumption.
+/// A Delete of another row beside the Insert is pinned (corpus:"LT Y76 Stale Buffers" Y76_Part2_*): the same verdict, no assumption.
 #[test]
 fn a_delete_beside_the_insert_is_pinned() {
     clear_hits();

@@ -1,5 +1,5 @@
 //! Filter members of a FieldRef that holds no field (al-runner issue 7964 item 2; recordref-fieldref/fieldref/
-//! FieldRefUnassignedFilters.al:88, :106, :127). The members measured only on a FieldRef never
+//! corpus:"LT FrU Unassigned Filters"/Unassigned_SetRange_Forms, corpus:"LT FrU Unassigned Filters"/Unassigned_SetFilter_GetFilter_Range, corpus:"LT FrU Unassigned Filters"/Cleared_Filter_Members). The members measured only on a FieldRef never
 //! assigned keep the refusal: the runtime cannot tell it from a cleared one.
 
 use al_builtins::assumptions::take_hits;

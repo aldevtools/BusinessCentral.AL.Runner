@@ -1,6 +1,6 @@
 //! The shapes tests/al-language/types/enum-option/ does not pin for a `var` Option parameter with another member list than
 //! the value: they refuse. Their neighbors keep running: the pinned ones, and the ones main answers as main does, with no
-//! assumption. OVMC = OptionVarMemberlessCallers.al, OVMW = OptionVarMemberlessWrites.al.
+//! assumption. OVMC = corpus:"OVN Memberless Callers Tests", OVMW = corpus:"OVN Memberless Writes Tests".
 
 use al_builtins::assumptions;
 use al_builtins::native::Signal;
@@ -756,7 +756,7 @@ const UNHEARD: &str = "which no subscriber hears, from a place the probe does no
 
 // A memberless subscriber under a publisher with members runs only through the measured hop: a procedure's `var` parameter
 // with the publisher's members, handed a local or a field without OptionCaption of a local record
-// (OptionVarMemberLists.al:531; OVMC:311).
+// (corpus:"OVM Member Lists Tests"/Event_MembersPublisher_MemberlessSubscriber; OVMC:311).
 #[test]
 fn the_measured_hop_to_a_memberless_subscriber_runs() {
     assert_eq!(clean("LocalHop"), "Second|1");
@@ -784,10 +784,10 @@ fn unmeasured_callers_of_a_memberless_subscriber_refuse() {
 
 // A publisher called directly with a variable of another member list refuses when a subscriber hears it, unless the event
 // and the caller are those of OptionVarMemberlessHeard.al (corpus PR 1453, merged, not pinned yet; a subscriber with the publisher's members);
-// OptionVarMemberlessDirectCallers.al `Direct_*_BothPublishers` pins memberless subscribers, not run yet. One no subscriber
+// corpus:"OVN Direct Callers Tests" `Direct_*_BothPublishers` pins memberless subscribers, not run yet. One no subscriber
 // hears changes nothing: the caller's variable keeps its value and members, also an
-// element of a `var` memberless array that holds its caller's members (OptionVarMemberlessUnheard.al:115,
-// :281, :327, :347).
+// element of a `var` memberless array that holds its caller's members (corpus:"OVU Unheard Callers Tests"/Local_UnheardPublishers_CallerAfter,
+// corpus:"OVU Unheard Callers Tests"/ArrayParameters_UnheardPublishers, corpus:"OVU Unheard Callers Tests"/MemberlessLocal_UnheardPublisher, corpus:"OVU Unheard Callers Tests"/VarParameters_UnheardPublishers).
 #[test]
 fn a_publisher_called_directly_refuses_only_when_a_subscriber_hears_it() {
     refused("DirectLocalToMemberlessPublisher", PUBLISHER);
@@ -802,8 +802,8 @@ fn a_publisher_called_directly_refuses_only_when_a_subscriber_hears_it() {
 }
 
 // No later read meets a member list an unheard publisher left: a memberless `var` parameter reads the caller's own members
-// (OptionVarMemberlessUnheard.al:555), Evaluate takes the caller's member names (:635), and an element store from a
-// variable declared with the held members keeps them with the ordinal (:1020).
+// (corpus:"OVU Unheard Hand On Tests"/Local_AfterUnheard_ToMemberlessVar), Evaluate takes the caller's member names (corpus:"OVU Unheard Hand On Tests"/Local_AfterUnheard_EvaluateInMemberlessVar), and an element store from a
+// variable declared with the held members keeps them with the ordinal (corpus:"OVU Unheard Elem Store Tests"/LocalAfterUnheard_ToVarMemberlessElement).
 #[test]
 fn no_read_after_an_unheard_publisher_sees_its_member_list() {
     assert_eq!(clean("UnheardThenMemberlessVarParam"), "B|1");
@@ -843,9 +843,9 @@ fn unmeasured_pairs_of_call_and_caller_refuse() {
     assert_eq!((out.unwrap(), flagged), ("Second@Second".to_string(), true));
 }
 
-// Neighbors: an element of a local array to a procedure is measured (OptionVarMemberLists.al:491); a field to a parameter
+// Neighbors: an element of a local array to a procedure is measured (corpus:"OVM Member Lists Tests"/MemberlessVar_ArrayElementCaller); a field to a parameter
 // with other members converts as on main; a global with members to a procedure's parameter with other members keeps its
-// own (OptionVarMemberlessUnheard.al:415, :423).
+// own (corpus:"OVU Unheard Callers Tests"/OtherMembersParameter_HandsOnToUnheard).
 #[test]
 fn measured_and_main_neighbors_keep_running() {
     assert_eq!(clean("ProcedureLocalArrayElement"), "Second@Second");
@@ -858,7 +858,7 @@ fn measured_and_main_neighbors_keep_running() {
 }
 
 // `A[1] := A[2]` and `A[2] := A[2]` in a `var` array parameter of memberless Options keep the held members
-// (OptionVarMemberlessElementStores.al:133, :135). An element is no variable of the `var` section: still refused.
+// (corpus:"OVN Element Stores Tests"/VarMemberlessArray_ElementFromElement). An element is no variable of the `var` section: still refused.
 #[test]
 fn an_element_assigned_from_an_element_refuses() {
     refused("VarArrayAssignOtherElement", ELEMENT);

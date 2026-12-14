@@ -1,5 +1,5 @@
 //! `ReadPermission` and `WritePermission` of a system table under a set that does not name it: false for Company and Tenant
-//! Media (metadata/Y19PermSystemTables.al:36-40, :58-63, crates/al-vm/src/permissions.rs `permission_query`). Every other system
+//! Media (corpus:"LT Y19 Perm System Tables"/Y19_P13_SystemTablesNarrowSet, crates/al-vm/src/permissions.rs `permission_query`). Every other system
 //! table keeps main's refusal (al-runner issue 7819).
 
 use super::y48_platform_probes::outcomes;

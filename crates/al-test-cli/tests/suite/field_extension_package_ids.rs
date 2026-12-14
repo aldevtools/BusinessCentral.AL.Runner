@@ -140,7 +140,7 @@ codeunit 50101 "Repro Field Lister"
 
 /// The reporter's repro (issue 8051, two apps under test): the field the test app's table extension adds carries the test
 /// app's package ids after Get, FindFirst on the key and a scan; a Get of the table's own field still gives null ids
-/// (PlatformMetadataColumnValues.al:287-311); a read filtered on the owner's package id keeps only the extension field.
+/// (corpus:"LT PM Values Tests"/BrObservePackageIds, corpus:"LT PM Values Tests"/FieldTable_AppPackageIds_AfterGetFindAndNext); a read filtered on the owner's package id keeps only the extension field.
 #[test]
 fn issue_8051_extension_field_carries_its_apps_package_ids() {
     let test = r#"
@@ -268,7 +268,7 @@ codeunit 50120 T
     assert!(o[0].2.is_empty(), "{:?}", o[0].2);
 }
 
-/// A filter on the package that leaves the extension field's row out (PlatformMetadataColumnValues.al:388-405) marks nothing.
+/// A filter on the package that leaves the extension field's row out (corpus:"LT PM Values Tests"/FieldTable_FilterAppPackageIdNotTheTables_KeepsOnlyExtensionFields) marks nothing.
 #[test]
 fn issue_8051_a_package_filter_that_drops_the_extension_field_is_unmarked() {
     let test = r#"
@@ -934,9 +934,9 @@ fn assert_refused(o: &[(String, Outcome, Vec<Assumption>)], names: &[&str], need
 
 /// A read of one key in a form no probe measured, of a row a Get gives null ids and a scan the table's (a dependency table no
 /// extension of its own app extends): a read of the package ids is refused. Measured are the forms of
-/// PlatformMetadataColumnValues.al:569-605 and :753-772; here a third filter on another column than Class, No. in filter group 2
+/// corpus:"LT PM Values Tests"/FieldTable_AppPackageIds_KeyLookupOfOwnField_NullUnlessSameAppTableExtension, corpus:"LT PM Values Tests"/FieldTable_AppPackageIds_OtherKeyReadForms_AnswerAsGet; here a third filter on another column than Class, No. in filter group 2
 /// with TableNo in 0, the Class filter and group 2 with FindLast, Find(), Find('=<') and RecordRef.Get(RecordId) on an open and a
-/// never opened ref. A filter on a range of No. keeps the table's ids (:569-605, main's result).
+/// never opened ref. A filter on a range of No. keeps the table's ids (corpus:"LT PM Values Tests"/FieldTable_AppPackageIds_KeyLookupOfOwnField_NullUnlessSameAppTableExtension, main's result).
 #[test]
 fn issue_8051_unmeasured_key_read_forms_of_a_null_row_are_refused() {
     let test = r#"
@@ -1079,7 +1079,7 @@ codeunit 50120 T
 }
 
 /// A table extension of the table's own app of a kind no probe measured: the measured kinds declare a field without an
-/// ObsoleteState (PlatformMetadataColumnValues.al:934) or declare no field and only modify a Caption (:1011). Here one whose only
+/// ObsoleteState (corpus:tableextension:"LT PM Values Self Ext") or declare no field and only modify a Caption (corpus:tableextension:"LT PM Values Modify Ext"). Here one whose only
 /// field is Removed, one with neither a field nor a modify, and one whose modify sets ToolTip: a Get's package ids are refused.
 #[test]
 fn issue_8051_unmeasured_same_app_extension_kinds_are_refused() {

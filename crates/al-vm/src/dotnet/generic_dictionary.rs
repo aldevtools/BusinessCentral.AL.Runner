@@ -2,18 +2,18 @@
 //! the .NET host cannot create. Base Application's ODataUtility.GenerateFilterText creates one, fills it in GetNAVFilters
 //! from Tenant Web Service Filter rows only, and walks it with `foreach` in CombineFiltersFromTables. With no filter rows
 //! the dictionary stays empty, the walk finds nothing and the V3 and V4 filter texts are '' (tests/al-language-onprem-dotnet/
-//! dotnet/dotnet/QxDotNetDemoShapes.al:473, a query service; al-language-onprem/metadata/PtWebServiceRows.al:326, a page
+//! dotnet/dotnet/QxDotNetDemoShapes.al:473, a query service; corpus:"LT PT Web Service Rows"/RJ_CreateJobWebServices_PageFilterTexts, a page
 //! service; Microsoft's DemoTool, Create Web Services).
 //!
 //! Base Application's RequestPageParametersHelper.GetViewFromDynamicRequestPage makes one with the Int32 capacity
 //! constructor, fills it with `ContainsKey`/`Add` (Integer keys, Text values) and walks it with `foreach` into a
 //! `KeyValuePair`2` (ConvertFiltersToParameters). That shape is pinned by tests/al-language-onprem-dotnet/
-//! dotnet/dotnet-dictionary/Y17DotNetDictionary.al (walk order, `Count`, `Item`, `ContainsKey`, and the errors of a duplicate
+//! corpus:"LT Y17 DotNet Dictionary" (walk order, `Count`, `Item`, `ContainsKey`, and the errors of a duplicate
 //! `Add`, `Item` of a missing key and a negative capacity).
 //!
 //! System Application's Edit in Excel filters make one with the parameterless constructor and fill it with Text keys and .NET
 //! object values (`ContainsKey`, `Add`, `TryGetValue`, `Remove`, `.Values`). That shape is pinned by tests/
-//! al-language-onprem-dotnet/dotnet/dotnet-dictionary/Y51DotNetDictNoCap.al: Text keys compare as .NET strings, exactly
+//! corpus:"LT Y51 DotNet Dict NoCap": Text keys compare as .NET strings, exactly
 //! (`NAME` and `Name ` are other keys), an object value is held by reference, `.Values` walks in insertion order, and the
 //! constructor does not change any of it (DnDictNoCap_IntegerKeys).
 //!
@@ -40,20 +40,20 @@ const PIN: &str = "tests/al-language-onprem-dotnet/dotnet/dotnet/QxDotNetDemoSha
 
 pub(super) const FILL_PIN: &str = "tests/al-language-onprem-dotnet/dotnet/dotnet-dictionary/Y17DotNetDictionary.al:56";
 
-/// What BC names the closed type in the message of a failed member call (Y17DotNetDictionary.al:126, :147).
+/// What BC names the closed type in the message of a failed member call (corpus:"LT Y17 DotNet Dictionary"/DnDict_DuplicateAdd, corpus:"LT Y17 DotNet Dictionary"/DnDict_Item_Missing).
 const CLOSED: &str = "System.Collections.Generic.Dictionary`2[System.Object,System.Object]";
 
 fn new_dictionary(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: &[Value]) -> Result<Value, Signal> {
     match args {
         [] => Ok(object(GENERIC_DICTIONARY, vec![Value::Boolean(false)])),
-        // Y17DotNetDictionary.al:159 DnDict_Capacity_Negative.
+        // corpus:"LT Y17 DotNet Dictionary"/DnDict_Capacity_Negative.
         [Value::Integer(c)] if *c < 0 => al_builtins::native::raise(
             format!(
                 "A call to {GENERIC_DICTIONARY} failed with this message: Specified argument was out of the range of valid values. (Parameter 'capacity')"
             ),
             "DotNetInvoke:ArgumentOutOfRange",
         ),
-        // Y17DotNetDictionary.al:36 (capacity 3), :89 (capacity 0, empty).
+        // corpus:"LT Y17 DotNet Dictionary"/Fill (capacity 3), corpus:"LT Y17 DotNet Dictionary"/DnDict_Capacity_Zero_Empty (capacity 0, empty).
         [Value::Integer(_)] => Ok(object(GENERIC_DICTIONARY, vec![Value::Boolean(true)])),
         _ => unsupported(format!(
             "DotNet new {GENERIC_DICTIONARY} with arguments other than an Integer capacity (not pinned)"
@@ -77,12 +77,12 @@ fn this_state<'a>(this: Option<&'a Rc<DotNetObject>>, type_name: &str) -> Result
     }
 }
 
-/// The entries of a dictionary, made with a capacity or without (Y51DotNetDictNoCap.al:DnDictNoCap_IntegerKeys).
+/// The entries of a dictionary, made with a capacity or without (corpus:"LT Y51 DotNet Dict NoCap"/DnDictNoCap_IntegerKeys).
 pub(super) fn filled<'a>(this: Option<&'a Rc<DotNetObject>>, _member: &str) -> Result<&'a RefCell<Vec<Value>>, Signal> {
     this_state(this, GENERIC_DICTIONARY)
 }
 
-/// A dictionary key: a boxed Int32 (Y17DotNetDictionary.al:36) or a String (Y51DotNetDictNoCap.al:DnDictNoCap_TextKeys_ContainsAdd).
+/// A dictionary key: a boxed Int32 (corpus:"LT Y17 DotNet Dictionary"/Fill) or a String (corpus:"LT Y51 DotNet Dict NoCap"/DnDictNoCap_TextKeys_ContainsAdd).
 #[derive(PartialEq)]
 pub(super) enum Key {
     Int(i32),
@@ -129,7 +129,7 @@ fn add(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: &[Value]) -> Resu
     let key = key_of(args, "Add")?;
     let value = match args {
         [_, Value::Text(t) | Value::Code(t)] => Value::Text(t.clone()),
-        // A .NET object is held by reference (Y51DotNetDictNoCap.al:DnDictNoCap_ObjectValues `tryget_a_value_after_append`).
+        // A .NET object is held by reference (corpus:"LT Y51 DotNet Dict NoCap"/DnDictNoCap_ObjectValues `tryget_a_value_after_append`).
         [_, v @ Value::DotNet(_)] => v.clone(),
         _ => {
             return unsupported(format!(
@@ -138,7 +138,7 @@ fn add(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: &[Value]) -> Resu
         }
     };
     if position(state, &key).is_some() {
-        // Y17DotNetDictionary.al:126 DnDict_DuplicateAdd: the entries stay as they were.
+        // corpus:"LT Y17 DotNet Dictionary"/DnDict_DuplicateAdd: the entries stay as they were.
         return al_builtins::native::raise(
             format!(
                 "A call to {CLOSED}.Add failed with this message: An item with the same key has already been added. Key: {key}"
@@ -178,7 +178,7 @@ fn item(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: &[Value]) -> Res
     let key = key_of(args, "Item")?;
     match position(state, &key) {
         Some(i) => Ok(state.borrow()[2 + 2 * i].clone()),
-        // Y17DotNetDictionary.al:147 DnDict_Item_Missing.
+        // corpus:"LT Y17 DotNet Dictionary"/DnDict_Item_Missing.
         None => al_builtins::native::raise(
             format!(
                 "A call to {CLOSED}.Item failed with this message: The given key '{key}' was not present in the dictionary."
@@ -195,7 +195,7 @@ fn pair_part(this: Option<&Rc<DotNetObject>>, args: &[Value], at: usize, member:
     Ok(this_state(this, GENERIC_KEY_VALUE_PAIR)?.borrow()[at].clone())
 }
 
-/// `Kvp.Key`: the Integer key, which StrSubstNo and Format show as a number (Y17DotNetDictionary.al:66-67).
+/// `Kvp.Key`: the Integer key, which StrSubstNo and Format show as a number (corpus:"LT Y17 DotNet Dictionary"/DnDict_Capacity_AddContainsForeach).
 fn pair_key(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: &[Value]) -> Result<Value, Signal> {
     pair_part(this, args, 0, "Key")
 }
@@ -205,7 +205,7 @@ fn pair_value(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: &[Value]) 
 }
 
 /// The enumerator `foreach` steps over a dictionary the runtime made, if `o` is one: a snapshot of its pairs in insertion
-/// order (Y17DotNetDictionary.al:64, `Table18=view18;Table36=view36;Table5=view5;`; the dictionary is not changed inside
+/// order (corpus:"LT Y17 DotNet Dictionary"/DnDict_Capacity_AddContainsForeach, `Table18=view18;Table36=view36;Table5=view5;`; the dictionary is not changed inside
 /// the walk there).
 pub(crate) fn foreach_start(o: &DotNetObject) -> Option<Value> {
     let DotNetKind::Internal { type_name, state } = &o.kind else {

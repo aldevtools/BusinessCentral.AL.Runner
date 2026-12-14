@@ -1,5 +1,5 @@
-//! `CurrReport.Quit` in OnInitReport of the report reports/runtime/ReportQuitInOnInit.al:34-102 measures, for the ways to
-//! start it that a quit stopped only by refusing before (al-runner issue 7964 item 3; ReportQuitInOnInit.al:235-355):
+//! `CurrReport.Quit` in OnInitReport of the report corpus:report:"LT RqI Quit Proc" measures, for the ways to
+//! start it that a quit stopped only by refusing before (al-runner issue 7964 item 3; corpus:"LT RqI Quit OnInit"):
 //! RunRequestPage on a variable with no argument and the static one with the id alone or the id and '' answer '' and open
 //! no page, an Xml SaveAs to a stream answers false and writes nothing, and `UseRequestPage(false)` as the first use of a variable quits so that its next Run or RunModal runs
 //! nothing (a Clear gives the variable a new instance, which does not hold it). A Run, RunModal or Execute that runs
@@ -23,7 +23,7 @@ pub(super) enum InitQuit {
 
 impl InitQuit {
     /// How `UseRequestPage` on `receiver` with argument `arg` takes a quit: `UseRequestPage(false)` on a variable as its first
-    /// use keeps it (ReportQuitInOnInit.al:265); every other form refuses it.
+    /// use keeps it (corpus:"LT RqI Quit OnInit"/Quit_ThenUseRequestPageFalseRun); every other form refuses it.
     pub(super) fn of_use_request_page(receiver: &Option<Value>, arg: Option<&Value>) -> Self {
         if receiver.is_some() && matches!(arg, Some(Value::Boolean(false))) {
             InitQuit::Defers
@@ -39,7 +39,7 @@ const QUIT_BEFORE_NON_RUN: &str =
 
 impl Session {
     /// The report instance behind a receiver, initialised: the first use of a report variable
-    /// runs `OnInitReport` (reports/TestReportOnInitReportTiming.al:50-60).
+    /// runs `OnInitReport` (corpus:"Test OnInitReport Timing"/ReportVarFirstUse_RunsOnInitReport_BeforeRunIsCalled).
     /// Returns whether that trigger quit the report; `how` says what a quit does ([`InitQuit`]).
     pub(super) fn report_instance(&mut self, receiver: Option<Value>, how: InitQuit) -> Result<(Inst, bool), Signal> {
         match receiver {
@@ -52,8 +52,8 @@ impl Session {
                 }
                 self.refuse_after_kept_quit(&rc)?;
                 // Used again after a Run, it is a new instance: OnInitReport runs.
-                // A second Run on one variable runs OnInitReport again (reports/request-page/RptTriggerOrder.al:353
-                // VariableRun_Twice_InitReportEachTime; reports/PnH5aExt.al:396).
+                // A second Run on one variable runs OnInitReport again (corpus:"LT RpT Trigger Order"/VariableRun_Twice_InitReportEachTime
+                // VariableRun_Twice_InitReportEachTime; corpus:"LT PnH Ext Tests"/One_Extension_Variable_RunTwice_ExtensionGlobals).
                 if std::mem::take(&mut rc.borrow_mut().rerun) {
                     rc.borrow_mut().initialized = false;
                 }
@@ -68,7 +68,7 @@ impl Session {
         }
     }
 
-    /// The report the probe measured (ReportQuitInOnInit.al:34-102): ProcessingOnly (:36), a request page (:57-80) without
+    /// The report the probe measured (corpus:report:"LT RqI Quit Proc"): ProcessingOnly (corpus:report:"LT RqI Quit Proc"), a request page (corpus:report:"LT RqI Quit Proc") without
     /// an OnInit trigger, no UseRequestPage property, no report extension.
     pub(super) fn quit_in_init_measured(&self, schema: &Schema) -> bool {
         let r = schema.report();

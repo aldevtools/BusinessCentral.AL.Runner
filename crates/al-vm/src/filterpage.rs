@@ -1,6 +1,6 @@
 //! `FilterPageBuilder`: an ordered, keyed set of filter controls, each holding a record buffer.
 //! Everything up to `RunModal` is an object-graph operation (corpus
-//! pages/filterpagebuilder/TestFilterPageBuilder.al); `RunModal` goes to a bound `[FilterPageHandler]`
+//! corpus:"Test Filter Page Builder"); `RunModal` goes to a bound `[FilterPageHandler]`
 //! (`Session::ui_filter_page`).
 //!
 //! Entry points: `filter_page_builder_op`.
@@ -17,7 +17,7 @@ use std::rc::Rc;
 
 type Lib = Rc<RefCell<LibraryValue>>;
 
-/// An argument error: code `Argument` (pages/filterpagebuilder/W3FilterPageBuilder.al, BC 27.5 and 29.0).
+/// An argument error: code `Argument` (corpus:"W3 FilterPage Probe", BC 27.5 and 29.0).
 fn arg_error(message: String) -> Signal {
     Signal::Error(Box::new(AlError {
         message,
@@ -27,7 +27,7 @@ fn arg_error(message: String) -> Signal {
     }))
 }
 
-/// The index error of `Name`, code ArgumentOutOfRange (metadata/platform-tables/PlTFilterPageBuilder.al:130-137).
+/// The index error of `Name`, code ArgumentOutOfRange (corpus:"LT PlT FilterPageBuilder"/Name_IndexErrors).
 fn al_error(message: String) -> Signal {
     Signal::Error(Box::new(AlError {
         message,
@@ -38,7 +38,7 @@ fn al_error(message: String) -> Signal {
 }
 
 /// The caption of a builder nobody assigned one to: the platform's localized default, which the
-/// corpus only knows to be non-empty (pages/filterpagebuilder/TestFilterPageBuilder.al:
+/// corpus only knows to be non-empty (corpus:"Test Filter Page Builder":
 /// FilterPageBuilder_PageCaption_FreshBuilder_IsNonEmptyDefault). docs/probes-needed.md.
 const DEFAULT_CAPTION: &str = "Filter Page";
 
@@ -84,7 +84,7 @@ impl Session {
             return unsupported(format!("{id} without a FilterPageBuilder"));
         };
         // The calls that fail answer `fallback` when their result is used and raise otherwise
-        // (pages/filterpagebuilder/TestFilterPageBuilder.al: the trappable-return convention, header item 4).
+        // (corpus:"Test Filter Page Builder": the trappable-return convention, header item 4).
         let fail = |message: String, fallback: Value| {
             if ret_used {
                 Ok(fallback)
@@ -110,7 +110,7 @@ impl Session {
             }
             ids::FILTERPAGEBUILDER_PAGECAPTION_1 => match args.first() {
                 Some(v) => {
-                    // The empty caption reads as the default again (PlTFilterPageBuilder.al:149-150,156 `empty`).
+                    // The empty caption reads as the default again (corpus:"LT PlT FilterPageBuilder"/PageCaption_SetAndRead `empty`).
                     let caption = text(std::slice::from_ref(v), 0)?;
                     state_of(&cell)?.caption = (!caption.is_empty()).then_some(caption);
                     Ok(Value::Null)
@@ -140,7 +140,7 @@ impl Session {
                             );
                         }
                         let Some(table) = self.table_object(i64::from(*no)) else {
-                            // The missing-object error (metadata/platform-tables/PlTFilterPageBuilder.al:101-110
+                            // The missing-object error (corpus:"LT PlT FilterPageBuilder"/AddTable_Errors
                             // AddTable_Errors, the caller scrubbed).
                             return Err(self.missing_object("Table", i64::from(*no)));
                         };
@@ -151,7 +151,7 @@ impl Session {
                     }
                     ids::FILTERPAGEBUILDER_ADDRECORD_1 => match args.get(1) {
                         Some(Value::Record(r)) => {
-                            Self::by_value_view_handed(r, || "FilterPageBuilder.AddRecord of a record".into())?;
+                            self.by_value_view_handed(r, || "FilterPageBuilder.AddRecord of a record".into())?;
                             (r.borrow().table, Rc::new(RefCell::new(r.borrow().clone())))
                         }
                         other => return unsupported(format!("FilterPageBuilder.AddRecord with {}", other.describe())),
@@ -159,10 +159,10 @@ impl Session {
                     _ => match args.get(1) {
                         Some(Value::Library(_, l)) => match &*l.borrow() {
                             // The builder keeps the RecordRef's own buffer: a filter set on the RecordRef afterwards shows in the
-                            // builder's view, where AddRecord copies a Record (pages/filterpagebuilder/W3FilterPageBuilder.al:
+                            // builder's view, where AddRecord copies a Record (corpus:"W3 FilterPage Probe":
                             // AddRecord_CopiesTheFiltersOfTheRecord, BC 27.5 and 29.0).
                             LibraryValue::RecordRef(r) => {
-                                Self::by_value_view_handed(r, || {
+                                self.by_value_view_handed(r, || {
                                     "FilterPageBuilder.AddRecordRef of a RecordRef".into()
                                 })?;
                                 (r.borrow().table, r.clone())
@@ -202,7 +202,7 @@ impl Session {
                     }
                 }
             }
-            // AddFieldNo: the field by its number, as AddField with that field (PlTFilterPageBuilder.al:242-260
+            // AddFieldNo: the field by its number, as AddField with that field (corpus:"LT PlT FilterPageBuilder"/AddFieldNo_Variants
             // AddFieldNo_Variants: without a filter, with a filter, the view after). An unknown control or field number
             // is not pinned.
             ids::FILTERPAGEBUILDER_ADDFIELDNO_1 => {
@@ -273,11 +273,11 @@ impl Session {
                     Some(c) => {
                         let t = self.table(&c.record)?;
                         // :GetView_CaptionsFlag_RendersAnOptionFilterDifferently
-                        // The view starts with `VERSION(1) ` like a Record's (pages/filterpagebuilder/W3FilterPageBuilder.al:
+                        // The view starts with `VERSION(1) ` like a Record's (corpus:"W3 FilterPage Probe":
                         // AddRecord_CopiesTheFiltersOfTheRecord, BC 27.5 and 29.0).
                         // Without names the view takes the numeric form of a record's: `Field1=1(1..3)`, `ORDER(1)`
-                        // (metadata/platform-tables/PlTFilterPageBuilder.al:177-180 GetSetView_RoundTrip, :199
-                        // AddRecord_WithFilters; ui-handlers/AzHandlerTests.al:269).
+                        // (corpus:"LT PlT FilterPageBuilder"/GetSetView_RoundTrip, corpus:"LT PlT FilterPageBuilder"/AddRecord_WithFilters
+                        // AddRecord_WithFilters; corpus:"LT AZ Handler Tests"/FilterPageBuilder_NoHandler).
                         self.get_view_with(&c.record, &t, use_names, !use_names, true)
                             .map(|v| Value::Text(format!("VERSION(1) {v}").into()))
                     }

@@ -1,5 +1,5 @@
 //! `JsonObject.Remove` of a missing key in statement form raises nothing and leaves the object as it was
-//! (json/JsonObjectBasics.al:398 QV_RemoveMissingKey_StatementForm; AL Runner issue 5680).
+//! (corpus:"LT JsT Object Basics"/QV_RemoveMissingKey_StatementForm QV_RemoveMissingKey_StatementForm; AL Runner issue 5680).
 
 #[test]
 fn remove_of_a_missing_key_as_a_statement_changes_nothing() {
@@ -7,7 +7,7 @@ fn remove_of_a_missing_key_as_a_statement_changes_nothing() {
     assert_eq!(al_testkit::text(al_testkit::run_in(src, "C", "F")), "{\"a\":1}");
 }
 
-/// The SelectToken path forms json/JsonObjectBasics.al:293-382 pins (PathAndSelect, SelectTokenErrors): the tests before
+/// The SelectToken path forms corpus:"LT JsT Object Basics"/PathAndSelect, corpus:"LT JsT Object Basics"/SelectTokenErrors pins (PathAndSelect, SelectTokenErrors): the tests before
 /// QV_RemoveMissingKey_StatementForm in its codeunit.
 #[test]
 fn select_token_path_forms_with_the_result_used() {

@@ -2,8 +2,8 @@
 //!
 //! A buffer is stale when the last Commit left its row newer than the buffer. Measured on BC 27.5, 28.5 and 29.0
 //! (record/crud/StaleRuleMatrix.al, 133 cells, the same on all three) together with the earlier pins
-//! (record/TestRecordStaleBufferWrite.al, record/crud/SbStaleOwnModify.al, Y27StaleOtherVarTests.al, Y27StaleOwnInsertMore.al,
-//! Y76StaleBuffers.al, StaleTwoCommitsOtherVars.al, record/stale-find/Y89StaleFind.al):
+//! (corpus:"Test Record Stale Buffer Write", corpus:"LT SB Stale Own Modify", corpus:"LT Y27 Stale Other Var", corpus:"LT Y27B Stale Insert More",
+//! corpus:"LT Y76 Stale Buffers", corpus:"REC Stale2C Probe", record/stale-find/Y89StaleFind.al):
 //! 1. A buffer that read an already committed version is refused, whatever the open transaction did.
 //! 2. The open transaction starts at the last Commit, the last return of `if Codeunit.Run` (which commits) or the last rollback;
 //!    only what happened after that point counts. The number of Commits since the buffer's write does not matter.
@@ -18,7 +18,7 @@
 //! measured shapes are single cells (`locking_read_cells.rs`).
 //!
 //! the one rule for a write through a stale buffer (al-runner issue 7657;
-//! record/crud/StaleRuleMatrix.al): committed-read refused, row contact or table contact written,
+//! corpus:"REC StaleMx Probe"): committed-read refused, row contact or table contact written,
 //! otherwise DB:RecordChanged; every input no cell measured refused. Also the rollback note it reads.
 //! Entry points: `stale_verdict`, `open_tx_contact`, `trapped_error_rollback`.
 
@@ -37,9 +37,9 @@ pub(crate) fn same_key(a: &[Value], b: &[Value]) -> bool {
 /// What trapped an error whose rollback the rule knows (`Session::trapped_error_rollback`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TrappedRollback {
-    /// `asserterror` (StaleRuleMatrix.al:206 Rollback).
+    /// `asserterror` (corpus:"REC StaleMx Ops"/Step Rollback).
     AssertError,
-    /// A failed `if Codeunit.Run` whose rollback undid no write (record/crud/CodeunitRunTableNoWrites.al:205, :267).
+    /// A failed `if Codeunit.Run` whose rollback undid no write (corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenHandler, corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenModify).
     GuardedRun,
 }
 
@@ -57,7 +57,7 @@ pub(crate) enum Contact {
 impl Session {
     /// Whether the Modify or Delete `write` through `rec` of the stored row `pk` (whose row version is now `theirs`) may write. See the
     /// module comment for the rule. A buffer newer than the row (a rollback to the last Commit after the buffer's own Modify, as an
-    /// asserterror does) is not stale (record/StaleBuffer.al P98_Stale_AfterAsserterror_SameBuffer,
+    /// asserterror does) is not stale (corpus:"LT P98 StaleBuffer" P98_Stale_AfterAsserterror_SameBuffer,
     /// P98_Stale_CommitThenErrorThenModify_Rec).
     pub(crate) fn stale_verdict(
         &mut self,
@@ -91,7 +91,7 @@ impl Session {
             return Ok(StaleVerdict::Fresh);
         }
         match origin.filter(|o| o.version == mine) {
-            // A buffer that only got TransferFields from a record (Y76StaleBuffers.al Y76_Part1_Copy_TransferFromRecord).
+            // A buffer that only got TransferFields from a record (corpus:"LT Y76 Stale Buffers" Y76_Part1_Copy_TransferFromRecord).
             Some(o) if o.own_write && o.lock_only => {
                 let touched = self.row_touched(t, &company, pk);
                 let contact = touched
@@ -102,7 +102,7 @@ impl Session {
             }
             // Rule steps 2 to 5: the variable's own Insert, its own Modify or Rename after its Insert or Get in that transaction
             // (SbStaleOwnModify.al:132-448), or a Get or Find of a row written in the transaction then open
-            // (SbStaleOwnModify.al:467-640; StaleRuleMatrix.al GetUncommitted_2C, GetThenOwnModify_2C).
+            // (SbStaleOwnModify.al:467-640; corpus:"REC StaleMx Probe" GetUncommitted_2C, GetThenOwnModify_2C).
             Some(o) if o.own_write => match self.open_tx_contact(t, &company, pk, o, theirs, write) {
                 Ok(Contact::Row | Contact::Table) => Ok(StaleVerdict::Written),
                 Ok(Contact::Nothing) => Ok(StaleVerdict::Refused),
@@ -111,13 +111,13 @@ impl Session {
                     t.name
                 )),
             },
-            // Rule step 1 is measured without a rollback since the last Commit only (StaleRuleMatrix.al Rollback has own-write
+            // Rule step 1 is measured without a rollback since the last Commit only (corpus:"REC StaleMx Probe" Rollback has own-write
             // buffers only).
             Some(_) if self.tx.rolled_back => unsupported(format!(
                 "a stale committed-read {} buffer after a rollback (not pinned)",
                 t.name
             )),
-            // Rule step 1 (TestRecordStaleBufferWrite.al:604, :623, :642; StaleRuleMatrix.al CommittedRead_1C, _2C, _More).
+            // Rule step 1 (corpus:"Test Record Stale Buffer Write"/RU_Stale_GetBuffer_OtherGetModifyUnchanged, corpus:"Test Record Stale Buffer Write"/RU_Stale_GetBuffer_OtherLockTableGet, corpus:"Test Record Stale Buffer Write"/RU_Stale_GetBuffer_OtherGetChangeModify; corpus:"REC StaleMx Probe" CommittedRead_1C, _2C, _More).
             Some(_) => Ok(StaleVerdict::Refused),
             // Not pinned; Microsoft's tests need it (assumption stale-buffer-other-origin-written): the last writer wins, as
             // before any of this was probed.
@@ -187,8 +187,8 @@ impl Session {
             .iter()
             .any(|(ob, c)| *ob == t.object && c == company);
         // Rule step 3, beside any other write or LockTable, also beside a ReadIsolation UpdLock read of another table
-        // (StaleRuleMatrix.al RowContact_*, Beside_InsertModify_*, Beside_InsertOnly_* (rm_kr), RowReadUnderLock lg_*;
-        // StaleTwoCommitsOtherVars.al:332, :395, :441; Y27StaleOtherVarTests.al Y27_2C_*, Y27_3C_*). Row contact beside a locking
+        // (corpus:"REC StaleMx Probe" RowContact_*, Beside_InsertModify_*, Beside_InsertOnly_* (rm_kr), RowReadUnderLock lg_*;
+        // corpus:"REC Stale2C Probe"/Stale2C_Full_Plain, corpus:"REC Stale2C Probe"/Stale2C_InlineCommitB_Plain, corpus:"REC Stale2C Probe"/Stale2C_FinalModifyFalse_Plain; corpus:"LT Y27 Stale Other Var" Y27_2C_*, Y27_3C_*). Row contact beside a locking
         // ReadIsolation read of its own table is not measured.
         if row_touched {
             if read_lock_on_table {
@@ -197,26 +197,26 @@ impl Session {
             return Ok(Contact::Row);
         }
         // Without row contact a locking read is measured four Commits after the buffer's own write, as a read of another table
-        // beside writes of other tables: it changes nothing and steps 4 and 5 decide (WbStaleUpdLockTests.al:16-25, al-runner
+        // beside writes of other tables: it changes nothing and steps 4 and 5 decide (corpus:"LT WB P4 Stale Buffer"/UpdLockReadOfAnotherTableFourCommitsLaterRecordChanged, al-runner
         // issue 6287). Else only the single cells of `locking_read_cells.rs`, each with its own result.
         if read_lock && (read_lock_on_table || !self.read_of_others_only(t, o)) {
             return self
                 .locking_read_cell(t, company, pk, o, write)
                 .ok_or("after a ReadIsolation read that locks, beside a read, write or lock no measured cell covers");
         }
-        // Rule step 4 (StaleRuleMatrix.al TableContact_*, BulkSameTable_*, RowReadUnderLock lf_2c; SbStaleOwnModify.al TE_*,
-        // TH_*, Y2_*; Y76StaleBuffers.al Y76_Part2_*; Y89StaleFind.al Y89_Part2_*).
+        // Rule step 4 (corpus:"REC StaleMx Probe" TableContact_*, BulkSameTable_*, RowReadUnderLock lf_2c; corpus:"LT SB Stale Own Modify" TE_*,
+        // TH_*, Y2_*; corpus:"LT Y76 Stale Buffers" Y76_Part2_*; Y89StaleFind.al Y89_Part2_*).
         if tx.open.locked_tables.contains(&t.object) || table_written {
             return Ok(Contact::Table);
         }
-        // Rule step 5: writes and LockTable of other tables only, reads, nothing (StaleRuleMatrix.al NoContact_*,
-        // GuardedRun_*, RunStatement_*; TestRecordStaleBufferWrite.al:481, :551, :586; Y27StaleOwnInsertMore.al:650).
+        // Rule step 5: writes and LockTable of other tables only, reads, nothing (corpus:"REC StaleMx Probe" NoContact_*,
+        // GuardedRun_*, RunStatement_*; corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_NothingAfterCommit, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetOnly, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetModifyUnchanged_ThenCommit; Y27StaleOwnInsertMore.al:650).
         Ok(Contact::Nothing)
     }
 
     /// Four Commits after the buffer's own write, a read under ReadIsolation UpdLock (Find, as No. Series takes a number) of
     /// another table only, beside writes of other tables only, decides as the same writes after a plain Get: DB:RecordChanged
-    /// (record/WbStaleUpdLockTests.al:16-25 UpdLockReadOfAnotherTableFourCommitsLaterRecordChanged, contrast :29-38; al-runner
+    /// (corpus:"LT WB P4 Stale Buffer"/UpdLockReadOfAnotherTableFourCommitsLaterRecordChanged, contrast corpus:"LT WB P4 Stale Buffer"/PlainWritesOfAnotherTableFourCommitsLaterRecordChanged; al-runner
     /// issue 6287). The lock then comes from ReadIsolation alone (no LockTable), on other tables only (the caller checks that).
     fn read_of_others_only(&self, t: &TableDef, o: RowOrigin) -> bool {
         let tx = &self.tx;
@@ -227,7 +227,7 @@ impl Session {
 
     /// Whether the open transaction wrote another row of `t` by a write the rule knows. `Err` for a write it does not know: one
     /// the runtime did not note, a Truncate, a Rename that rewrote related rows, an Insert, Delete or Rename of the row itself, a
-    /// ModifyAll or DeleteAll of `t` that stopped, matched no row or included the row (TestRecordStaleBufferWrite.al:17 notes a
+    /// ModifyAll or DeleteAll of `t` that stopped, matched no row or included the row (the file header of corpus:"Test Record Stale Buffer Write" notes a
     /// Windows and Linux difference for a ModifyAll of the row itself).
     fn table_writes_known(&self, t: &TableDef, company: &Option<String>, pk: &[Value]) -> Result<bool, &'static str> {
         if !self.stale_writes_noted() {
@@ -254,7 +254,7 @@ impl Session {
                     if rows.iter().any(|r| of_table(r) && same_key(&r.pk, pk)) {
                         return Err("after a ModifyAll or DeleteAll that included its row");
                     }
-                    // StaleRuleMatrix.al BulkSameTable_1C, BulkSameTable_2C (Linux CI).
+                    // corpus:"REC StaleMx Probe" BulkSameTable_1C, BulkSameTable_2C (Linux CI).
                     table_written = true;
                 }
                 TxWriteKind::Insert | TxWriteKind::Delete | TxWriteKind::Rename
@@ -287,11 +287,11 @@ impl Session {
 
     /// The open transaction began at a rollback of `Error('literal')` in a transaction that held no lock; `row` is the buffer's
     /// table, company and key. Measured:
-    /// - after `asserterror` (StaleRuleMatrix.al:206 Rollback): nothing after it refuses (rm_rb_1c, rm_rb_2c, om_rb_2c: contact
+    /// - after `asserterror` (corpus:"REC StaleMx Ops"/Step Rollback): nothing after it refuses (rm_rb_1c, rm_rb_2c, om_rb_2c: contact
     ///   before the rollback does not count), a Get and Modify of the row after it writes (rm_rb_rm_2c);
     /// - after a failed guarded `Codeunit.Run` whose rollback undid no write, for the buffer's `Modify()` only: nothing after it
-    ///   refuses (record/crud/CodeunitRunTableNoWrites.al:267 Guarded_ModifyCommitError_ThenModify), and so does one Get of the
-    ///   row through another variable (:205 Guarded_ModifyCommitError_ThenHandler: `stored after run` reads the row, then the
+    ///   refuses (corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenModify), and so does one Get of the
+    ///   row through another variable (corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenHandler: `stored after run` reads the row, then the
     ///   handler codeunit's `Rec.Modify()`).
     ///
     /// Any other rollback or anything else after it (a Get alone after an asserterror; after a guarded run a Delete, a
@@ -351,9 +351,9 @@ impl Session {
 
     /// The rollback of an `asserterror` whose body raised `e`, or of a failed `if Codeunit.Run` whose run raised `e`. An `Error`
     /// statement written with a literal (`ExceptionKind::Dialog`) in a transaction that held no lock is the rollback the corpus
-    /// measures: after an asserterror (StaleRuleMatrix.al:206 `rb`), and after a guarded run that did Modify, Commit and
+    /// measures: after an asserterror (corpus:"REC StaleMx Ops"/Step `rb`), and after a guarded run that did Modify, Commit and
     /// `Error('literal')`, where a later Modify through the caller's stale buffer raises DB:RecordChanged
-    /// (record/crud/CodeunitRunTableNoWrites.al:205 Guarded_ModifyCommitError_ThenHandler, :267 _ThenModify; al-runner issue 7795).
+    /// (corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenHandler, corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenModify _ThenModify; al-runner issue 7795).
     /// An `Error` with a Label, a variable or StrSubstNo (`DialogComputed`) or another error is not measured (docs/probes-needed.md).
     /// A guarded run whose rollback undid a write, and rollbacks of both kinds in one transaction, are not measured.
     /// A guarded run comes here through `guarded_run_rollback` (`guarded_run_body.rs`), which knows only the run with the pinned body.
@@ -421,7 +421,7 @@ impl Session {
     }
 
     /// Whether the open transaction's only writes are Modifies of the row `pk` of `t`, with no rollback and no lock of any kind
-    /// (the Delete path, record/crud/Y32StaleDeleteTests.al).
+    /// (the Delete path, corpus:"LT Y32 Stale Delete").
     pub(super) fn stale_row_modified_only(&self, t: &TableDef, company: &Option<String>, pk: &[Value]) -> bool {
         let tx = &self.tx;
         self.no_lock_no_rollback()
@@ -433,7 +433,7 @@ impl Session {
 
     /// Whether the open transaction's only writes are Deletes of other rows of `t`, with no rollback and no lock of any kind: a
     /// Delete through the stale buffer then runs its triggers and events as for a fresh buffer
-    /// (al-language-testlibraries/test-framework/stale-delete-triggers/WbStaleDeleteTests.al:13-53, al-runner issue 6286).
+    /// (corpus:"LT WB P5 Stale Delete"/DatabaseTriggerDeleteFalseDeleted, corpus:"LT WB P5 Stale Delete"/OnDeleteTriggerDeleteTrueDeleted, corpus:"LT WB P5 Stale Delete"/DeleteEventsDeleteFalseDeleted, al-runner issue 6286).
     pub(super) fn stale_after_other_deletes_only(&self, t: &TableDef, company: &Option<String>, pk: &[Value]) -> bool {
         let tx = &self.tx;
         self.no_lock_no_rollback()

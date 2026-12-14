@@ -73,7 +73,7 @@ impl MemStore {
 
     /// The committed companies deleted with their rows ([`MemStore::drop_company`]), sorted. The test data's rows of such a
     /// company are gone with it: a company inserted again under its name starts empty
-    /// (record/TestChangeCompanyFiltersCopyDeleteContracts.al:352, :356, :449, :456), so every copy of the store carries
+    /// (corpus:"Probe Chg Company Rename"/Rename_TakesTheData_AndDeleteDropsIt, corpus:"Probe Chg Company Delete False"/DeleteWithoutTriggers_OfACompanyWithRows_RemovesTheCompany_AndANewOneStartsEmpty), so every copy of the store carries
     /// the list (issue 9233): the export ([`MemStore::from_exported`]) and the frozen store (`frozen.rs`).
     pub fn committed_deleted_companies(&self) -> Vec<String> {
         let mut deleted: Vec<String> = (self.committed_dropped_backed_companies.keys())

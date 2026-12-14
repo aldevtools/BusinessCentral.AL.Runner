@@ -331,7 +331,7 @@ fn a_shared_instance_in_a_shape_the_probe_does_not_measure_refuses() {
 // unused: Clear takes main's arm for a used X, with no mark.
 // A var parameter handed on as a var parameter keeps one more copy of the caller's variable, which is not another holder: a
 // Clear nothing else shares keeps main's answer with no mark, as Microsoft's facades hand a var parameter to their
-// implementation (Data Compression to Data Compression Impl., corpus streams/blob-tempblob/ZipBlobFieldUpdate.al); one
+// implementation (Data Compression to Data Compression Impl., corpus:"GZZ Zip Blob Update"); one
 // another holder shares gets the measured fresh instance.
 #[test]
 fn a_var_parameter_handed_on_counts_only_other_holders() {
@@ -759,7 +759,7 @@ fn clear_all_of_a_store_with_no_rows_now_keeps_main() {
 }
 
 // A temporary table that a record outside an unshared codeunit instance shares (`Copy(x, true)`, record/
-// TestTempTableContracts.al:101-112): no probe measures what that record sees after ClearAll of that instance, so
+// corpus:"Test Temp Table Contracts"/TempVar_Copy_ShareTrue_SharedBuffer): no probe measures what that record sees after ClearAll of that instance, so
 // ClearAll refuses, with rows or without, in a measured store too. Main gave a fresh table and left the sharer on the old
 // one. An array of temporary records of the owner itself keeps the shared table (ClearSharedCodeunitTempArrayShare.al
 // ArrNever_SharedByCopy_ClearAll :519, SIArrNever_SharedByCopy_ClearAll :736): the record outside sees its insert.

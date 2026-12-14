@@ -67,11 +67,11 @@ impl Session {
             ))));
         }
         match args {
-            // Wait = false, with or without VersionCheck: record/crud/RcBMeta.al:415-419 (`LockTable(false)`),
-            // record/TestRecordLock.al:38 (`(false, true)`), session-system/TestBCLockingContracts.al:124
-            // (`(false, false)`); the RecordRef forms recordref-fieldref/recordref/RfTViews.al:326-361.
+            // Wait = false, with or without VersionCheck: corpus:"LT RcB Meta Test"/LockTable_Variants (`LockTable(false)`),
+            // corpus:"Test Record Lock"/Record_LockTable_WaitFalse_CloudSandbox_Throws (`(false, true)`), corpus:"Test BC Locking Contracts"/LockTable_WithWaitFalse_CloudSandbox_Throws
+            // (`(false, false)`); the RecordRef forms corpus:"LT RfT Views"/LockTable_WaitFalse_OneArgument, corpus:"LT RfT Views"/LockTable_WaitFalse_VersionCheckTrue, corpus:"LT RfT Views"/LockTable_WaitFalse_VersionCheckFalse.
             [Value::Boolean(false), ..] => Err(lock_table_bad_parm(t)),
-            // RecordRef.LockTable(true, true) raises the same error (recordref-fieldref/recordref/RfTViews.al:314-322).
+            // RecordRef.LockTable(true, true) raises the same error (corpus:"LT RfT Views"/LockTable_WaitArgument_Overloads).
             [Value::Boolean(true), Value::Boolean(true)] if matches!(via, LockVia::RecordRef { .. }) => {
                 Err(lock_table_bad_parm(t))
             }
@@ -141,7 +141,7 @@ fn measured_try_var(via: LockVia) -> bool {
     matches!(via, LockVia::Record | LockVia::RecordRef { read_isolation: 0 })
 }
 
-/// The error of `LockTable` with Wait = false (record/crud/RcBMeta.al:418-419).
+/// The error of `LockTable` with Wait = false (corpus:"LT RcB Meta Test"/LockTable_Variants).
 fn lock_table_bad_parm(t: &TableDef) -> Signal {
     let text = format!(
         "The request to lock the {} table with a Wait parameter of FALSE is not supported.",

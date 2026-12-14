@@ -1,5 +1,5 @@
 //! `Report.WordXmlPart` (al-runner issues 6993, 6994). Every expected text is what BC produced for the same report in the corpus
-//! probe reports/WordXmlPartNames.al (staging branch al-runtime-rs-staging-r6993, BC 29.0) and reports/AqTests.al:244-264. The
+//! probe corpus:"LT WXP Tests" (staging branch al-runtime-rs-staging-r6993, BC 29.0) and corpus:"LT AQ Report Tests"/WordXmlPart_NestedSpecialNames, corpus:"LT AQ Report Tests"/WordXmlPart_ReportExtension. The
 //! content of `BCReportInformation` is shown as `x`, as the corpus Probe Observer shows it.
 
 use al_testkit::{run, text};
@@ -56,7 +56,7 @@ fn lines(parts: &[&str]) -> String {
 
 const HEAD_PLAIN: &str = r#"<?xml version="1.0" encoding="utf-16"?>"#;
 
-// WordXmlPartNames.al: WordXmlPart_SpacesDashDot_Plain. A run of spaces, dots, dashes and slashes is one underscore; one
+// corpus:"LT WXP Tests": WordXmlPart_SpacesDashDot_Plain. A run of spaces, dots, dashes and slashes is one underscore; one
 // trailing dot is dropped.
 #[test]
 fn spaces_dashes_dots_and_slashes_are_one_underscore() {
@@ -88,7 +88,7 @@ fn spaces_dashes_dots_and_slashes_are_one_underscore() {
     );
 }
 
-// WordXmlPartNames.al: WordXmlPart_SpacesDashDot_Extended. The ElementId is the FNV-1a hash of the AL name, as a positive number.
+// corpus:"LT WXP Tests": WordXmlPart_SpacesDashDot_Extended. The ElementId is the FNV-1a hash of the AL name, as a positive number.
 #[test]
 fn the_extended_form_names_element_types_ids_and_data_types() {
     let objects = r#"report 95740 "LT WXP Std - Order Conf."
@@ -120,7 +120,7 @@ fn the_extended_form_names_element_types_ids_and_data_types() {
     );
 }
 
-// WordXmlPartNames.al: WordXmlPart_DigitUnderscore_Plain, WordXmlPart_Punctuation_Plain, WordXmlPart_NonAscii_Plain.
+// corpus:"LT WXP Tests": WordXmlPart_DigitUnderscore_Plain, WordXmlPart_Punctuation_Plain, WordXmlPart_NonAscii_Plain.
 #[test]
 fn a_leading_digit_and_punctuation_are_encoded_and_percent_is_spelled_out() {
     let objects = r#"report 95741 "1LT WXP Digit_Under__x"
@@ -175,7 +175,7 @@ report 95742 "LT WXP Ümlaut Bericht é ß"
     );
 }
 
-// WordXmlPartNames.al: WordXmlPart_TypesA_Extended, WordXmlPart_TypesB_Extended. Columns are sorted by name; a Blob column is an
+// corpus:"LT WXP Tests": WordXmlPart_TypesA_Extended, WordXmlPart_TypesB_Extended. Columns are sorted by name; a Blob column is an
 // empty element.
 #[test]
 fn columns_are_sorted_and_carry_the_data_type_of_their_source() {
@@ -265,7 +265,7 @@ const LABELS: &str = r#"report 95747 "LT WXP Labels"
     labels { ZLabel = 'Last label'; ALabel = 'First label', Comment = 'a comment'; }
 }"#;
 
-// WordXmlPartNames.al: WordXmlPart_Labels_Plain, WordXmlPart_Labels_Extended. The labels and a <Column>Caption for every
+// corpus:"LT WXP Tests": WordXmlPart_Labels_Plain, WordXmlPart_Labels_Extended. The labels and a <Column>Caption for every
 // IncludeCaption column, sorted; a caption has the ElementId of its column.
 #[test]
 fn labels_and_captions_come_first_sorted() {
@@ -349,7 +349,7 @@ reportextension 95752 "LT WXP Two Ext B" extends "LT WXP Two Ext Base"
     }
 }"#;
 
-// WordXmlPartNames.al: WordXmlPart_TwoExtensions_Plain and _Extended (al-runner issue 6994). The columns, data items and labels
+// corpus:"LT WXP Tests": WordXmlPart_TwoExtensions_Plain and _Extended (al-runner issue 6994). The columns, data items and labels
 // of every extension join the report's.
 #[test]
 fn report_extensions_add_their_columns_data_items_and_labels() {
@@ -391,7 +391,7 @@ fn report_extensions_add_their_columns_data_items_and_labels() {
     ));
 }
 
-// WordXmlPartNames.al: WordXmlPart_Order_Plain (BC 27.5, 28.5, 29.0). Sibling data items keep the report's order; columns and
+// corpus:"LT WXP Tests": WordXmlPart_Order_Plain (BC 27.5, 28.5, 29.0). Sibling data items keep the report's order; columns and
 // labels sort case-insensitively, an underscore before a letter.
 #[test]
 fn sibling_items_keep_their_order_and_names_sort_case_insensitively() {
@@ -444,7 +444,7 @@ fn sibling_items_keep_their_order_and_names_sort_case_insensitively() {
     );
 }
 
-// WordXmlPartNames.al: WordXmlPart_TypesC_Extended (BC 27.5, 28.5, 29.0). The DataType of expression columns.
+// corpus:"LT WXP Tests": WordXmlPart_TypesC_Extended (BC 27.5, 28.5, 29.0). The DataType of expression columns.
 #[test]
 fn expression_columns_carry_the_data_type_of_their_expression() {
     let objects = r#"table 95743 "LT WXP Ref" { fields { field(1; "Code"; Code[20]) { } field(17; Ref; RecordId) { } } keys { key(PK; "Code") { } } }
@@ -481,7 +481,7 @@ report 95754 "LT WXP Types C"
     }
 }
 
-// An underscore sorts before a digit (corpus PR 1336, reports/layouts-saveas/WordXmlPartEmptyItemsOrderArrays.al
+// An underscore sorts before a digit (corpus PR 1336, corpus:"RPT WXP2 Tests"
 // WordXmlPart_Shape_NameOrder_Plain: `A_ A1 AA aB`; al-runner issue 7367). This test refused the pair before that probe.
 #[test]
 fn an_underscore_sorts_before_a_digit() {
@@ -498,7 +498,7 @@ fn an_underscore_sorts_before_a_digit() {
     );
 }
 
-// WordXmlPartNames.al: WordXmlPart_ReportInformation_Plain, _ReportInformationTail_Plain, _ReportInformationTail2_Plain (BC 29.0,
+// corpus:"LT WXP Tests": WordXmlPart_ReportInformation_Plain, _ReportInformationTail_Plain, _ReportInformationTail2_Plain (BC 29.0,
 // observed with < written as [). Each element's text is its display name.
 #[test]
 fn the_report_information_lists_display_names() {

@@ -1,5 +1,5 @@
 //! SetView texts of the Retention Policy code (gap G5-14): a `field<n>` in any case, a `Field<n>` with no such field, and an
-//! empty value in `1()` / `FILTER()` / `CONST()` (record/views/Y51SetViewShapes.al).
+//! empty value in `1()` / `FILTER()` / `CONST()` (corpus:"LT Y51 SetView Shapes").
 
 use al_builtins::native::Signal;
 use al_testkit::text;
@@ -35,7 +35,7 @@ codeunit 69991 C
 
 #[test]
 fn a_field_number_form_reads_in_any_case() {
-    // Y51SetViewShapes.al:118-131 (SetView_LowercaseFieldN).
+    // corpus:"LT Y51 SetView Shapes"/SetView_LowercaseFieldN (SetView_LowercaseFieldN).
     assert_eq!(
         text(run("sorting (field2) where(field2=1(<>''''))")),
         "VERSION(1) SORTING(Field2) WHERE(Field2=1(<>''))|VERSION(1) SORTING(Date Field) WHERE(Date Field=FILTER(<>''))|Date Field: <>''|2|1,3,"
@@ -52,7 +52,7 @@ fn a_field_number_form_reads_in_any_case() {
 
 #[test]
 fn an_empty_one_or_filter_value_is_a_filter_that_keeps_every_row() {
-    // Y51SetViewShapes.al:141-154 (SetView_EmptyFilterValue).
+    // corpus:"LT Y51 SetView Shapes"/SetView_EmptyFilterValue (SetView_EmptyFilterValue).
     assert_eq!(
         text(run("WHERE(Field4=1())")),
         "VERSION(1) SORTING(Field1) WHERE(Field4=1(==))|VERSION(1) SORTING(Entry No.) WHERE(Description=FILTER(==))|Description: ==|3|1,2,3,"
@@ -82,7 +82,7 @@ fn an_empty_const_on_text_selects_the_blank_value() {
 
 #[test]
 fn a_field_number_with_no_such_field_is_ignored() {
-    // Y51SetViewShapes.al:166-167, :171-172 (`field99_x`, `sorting_field99`).
+    // corpus:"LT Y51 SetView Shapes"/SetView_FieldZeroAndMissingId (`field99_x`, `sorting_field99`).
     let none = "VERSION(1) SORTING(Field1)|VERSION(1) SORTING(Entry No.)||3|1,2,3,";
     assert_eq!(text(run("WHERE(Field99=1(x))")), none);
     assert_eq!(text(run("SORTING(Field99)")), none);
@@ -90,7 +90,7 @@ fn a_field_number_with_no_such_field_is_ignored() {
 
 #[test]
 fn field_zero_stays_refused() {
-    // Y51SetViewShapes.al:164-173: Field0 is the timestamp column, which the runtime does not model as a field.
+    // corpus:"LT Y51 SetView Shapes"/SetView_FieldZeroAndMissingId: Field0 is the timestamp column, which the runtime does not model as a field.
     assert!(matches!(run("WHERE(Field0=1())"), Err(Signal::Unsupported(_))));
 }
 

@@ -1,5 +1,5 @@
 //! `Report.Execute(Parameters)` with a Date option: the `yyyy-MM-dd` text `RunRequestPage` writes lands in the variable the
-//! control shows (reports/request-page/RptRequestPage.al:878-893 RunRequestPage_ThenExecute_AppliesValues:
+//! control shows (corpus:"LT RpT Request Page"/RunRequestPage_ThenExecute_AppliesValues RunRequestPage_ThenExecute_AppliesValues:
 //! `<Field name="DateVal">2021-06-05</Field>` gives `date=2021-06-05` in OnPreReport). Other texts are not pinned.
 
 use al_builtins::native::Signal;

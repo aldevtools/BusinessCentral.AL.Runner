@@ -41,8 +41,8 @@ pub(crate) fn save_record_names_platform(
 }
 
 /// The lowering of builtin `id` called in the code of object `code_obj`: `CurrPage.SaveRecord()` beside the internal
-/// procedure calls the platform method on a ListPart (pages/lifecycle/TestCurrPageSaveRecordName.al:13-37, page
-/// TestCurrPageSaveRecordName1Fixture51744.al:9,28,53). Other page types are not measured: refused.
+/// procedure calls the platform method on a ListPart (corpus:"PAG CurrPageSaveRecor Tests"/SaveRecordPublishesAutoSplitKeyToBoundSubscriber, page
+/// corpus:page:"Probe Auto Split Lines", corpus:page:"Probe Auto Split Lines"/SaveRecord). Other page types are not measured: refused.
 pub(crate) fn save_record_refusal(
     ws: &Workspace,
     code_obj: usize,
@@ -137,7 +137,7 @@ pub(crate) fn caption_names_platform(
 }
 
 /// Whether code of `code_obj` naming `Caption` through `receiver` sees procedure `o`: a bare name sees the procedures
-/// of its own object and, in a page extension, of the extended page (CurrPageCaptionOwnExtension.al:176-219: the base
+/// of its own object and, in a page extension, of the extended page (corpus:"CPC Own Caption Ext Tests"/OwnInBaseCodeInExtension_AssignAndRead_Observed, corpus:"CPC Own Caption Ext Tests"/CodeInBaseOwnInExtension_AssignAndRead_Observed: the base
 /// page's bare `Caption()` reads the platform caption beside a procedure only its extension declares).
 fn sees(ws: &Workspace, receiver: CaptionReceiver, code_obj: usize, o: &OwnCaption) -> bool {
     match receiver {
@@ -166,7 +166,7 @@ pub(crate) fn call_args(node: &SyntaxNode) -> Option<usize> {
 pub(crate) enum CaptionGate {
     /// The resolution main gave: no procedure named Caption, or a parameterless own procedure named by a bare name or
     /// a page variable without arguments (`Caption()`, `Caption`, `P.Caption()`, `P.Caption`), the forms BC calls it
-    /// in (CurrPageCaptionOwnPublic.al:385, CurrPageCaptionOwnAccess.al:390, CurrPageCaptionOwnExtension.al:176,222).
+    /// in (corpus:"CPC Own Public Tests"/OwnPublic_PageVariableCalls_Observed, corpus:"CPC Own Access Tests"/OwnInternal_PageVariableCall_Observed, corpus:"CPC Own Caption Ext Tests"/OwnInBaseCodeInExtension_AssignAndRead_Observed, corpus:"CPC Own Caption Ext Tests"/OwnAndCodeInExtension_AssignAndRead_Observed).
     Keep,
     /// A pinned form of the platform method beside the own procedure ([`measured`]): the checker's resolution runs.
     Platform,
@@ -213,7 +213,7 @@ pub(crate) fn caption_gate(
 
 /// Whether `proc` is a parameterless procedure of `own` and the site at `node` passes no argument: a call without
 /// arguments, or a name read without parentheses that is not the target of an assignment (which alc reads as a call
-/// with one argument, record/ProbePropertyAssignmentForms.al:375-377).
+/// with one argument, corpus:"Probe Property Assign Forms"/Y29_HttpClient_AssignForms).
 fn names_parameterless_own_without_argument(
     own: &[OwnCaption],
     proc: Option<(usize, usize)>,
@@ -241,8 +241,8 @@ fn refusal(node: &SyntaxNode) -> String {
     )
 }
 
-/// The signatures of the own procedure the probe measured (CurrPageCaptionOwnPublic.al:176,256,
-/// CurrPageCaptionOwnAccess.al:101,181,261, CurrPageCaptionOwnSignature.al:101,181,260).
+/// The signatures of the own procedure the probe measured (corpus:page:"CPC Own Public Text"/Caption, corpus:page:"CPC Own Integer"/Caption,
+/// corpus:page:"CPC Own Local Text"/Caption, corpus:page:"CPC Own Protected Text"/Caption, corpus:page:"CPC Own Internal Text"/Caption, corpus:page:"CPC Own No Return"/Caption, corpus:page:"CPC Own Local No Return"/Caption, corpus:page:"CPC Own Text Parameter"/Caption).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum OwnShape {
     PublicText,
@@ -363,13 +363,13 @@ fn page_type(ws: &Workspace, page: usize) -> String {
 
 /// The pinned cells (pages/lifecycle/CurrPageCaptionOwn*.al, the same on every supported major). Card pages, code in the page and the procedure in the page: the
 /// reads in OnOpenPage (both forms) and OnAction (without parentheses), `:=` in OnOpenPage, `CurrPage.Caption('X')` and
-/// the bare `Caption('X')` in OnAction, for every measured signature (CurrPageCaptionOwnPublic.al:307,346,
-/// CurrPageCaptionOwnAccess.al:273,312,351, CurrPageCaptionOwnSignature.al:272,311,350). A public `Caption(): Text`
+/// the bare `Caption('X')` in OnAction, for every measured signature (corpus:"CPC Own Public Tests"/OwnPublicText_AssignAndRead_Observed, corpus:"CPC Own Public Tests"/OwnInteger_AssignAndRead_Observed,
+/// corpus:"CPC Own Access Tests"/OwnLocalText_AssignAndRead_Observed, corpus:"CPC Own Access Tests"/OwnProtectedText_AssignAndRead_Observed, corpus:"CPC Own Access Tests"/OwnInternalText_AssignAndRead_Observed, corpus:"CPC Own Signature Tests"/OwnNoReturn_AssignAndRead_Observed, corpus:"CPC Own Signature Tests"/OwnLocalNoReturn_AssignAndRead_Observed, corpus:"CPC Own Signature Tests"/OwnTextParameter_AssignAndRead_Observed). A public `Caption(): Text`
 /// split between the page and an extension: the reads and `:=` in OnOpenPage, and the base page's bare `Caption()`
-/// in OnOpenPage beside the extension's procedure (CurrPageCaptionOwnExtension.al:176,199,222). A List page with a
+/// in OnOpenPage beside the extension's procedure (corpus:"CPC Own Caption Ext Tests"/OwnInBaseCodeInExtension_AssignAndRead_Observed, corpus:"CPC Own Caption Ext Tests"/CodeInBaseOwnInExtension_AssignAndRead_Observed, corpus:"CPC Own Caption Ext Tests"/OwnAndCodeInExtension_AssignAndRead_Observed). A List page with a
 /// public `Caption(): Text`: the reads in OnOpenPage, `:=` in OnAfterGetCurrRecord (CurrPageCaptionOwnList.al:74).
 /// A page variable in a test method: `P.Caption('X')` beside a public `Caption(): Text` or `Caption(Text)`,
-/// `P.Caption()` beside `Caption(Text)` (CurrPageCaptionOwnPublic.al:385, CurrPageCaptionOwnSignature.al:389).
+/// `P.Caption()` beside `Caption(Text)` (corpus:"CPC Own Public Tests"/OwnPublic_PageVariableCalls_Observed, corpus:"CPC Own Signature Tests"/OwnSignature_PageVariableCalls_Observed).
 fn measured(
     ws: &Workspace,
     code_obj: usize,

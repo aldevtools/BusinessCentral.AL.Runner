@@ -1509,8 +1509,8 @@ fn test_inner(
     }
     // `--isolation required` follows BC's TestRunnerHub, which takes the isolation from RequiredTestIsolation on BC 28 and
     // later. On BC 27 the corpus CI runs every test codeunit under runner 130450 (TestIsolation = Codeunit), whatever the
-    // property says (corpus codeunits/run-onrun/QuCommitIsolation.al:36-40, the BC28PLUS guards at :443,
-    // :531 and :724); AL Runner runs it that way.
+    // property says (corpus the file header of corpus:"LT QU Codeunit A", the BC28PLUS guards at corpus:"LT QU Function A"/QU_F04_NextTestSees,
+    // corpus:"LT QU Function A"/QU_F09_LaterTestSeesCommittedRows, corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees); AL Runner runs it that way.
     let hub = a.required_isolation
         && chosen
             .target
@@ -1749,7 +1749,7 @@ fn test_inner(
         isolation: a.isolation,
         // By default AL Runner runs every test codeunit as Microsoft's runner 130450 does (TestIsolation = Codeunit unless
         // --isolation says otherwise); RequiredTestIsolation on a codeunit has no effect there, as on BC. `--isolation
-        // required` runs each one under its RequiredTestIsolation, as BC 28's TestRunnerHub does (QuCommitIsolation.al:10-16).
+        // required` runs each one under its RequiredTestIsolation, as BC 28's TestRunnerHub does (the file header of corpus:"LT QU Codeunit A").
         required_isolation: hub,
         coverage: a.coverage,
         execute: a.execute,

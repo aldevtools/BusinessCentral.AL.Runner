@@ -1,6 +1,6 @@
 //! Attribute edits unmasked by the pinned XML name cells. XmlAttribute.ReplaceWith on an attribute of an element by new attributes
-//! (xml/XmlAttributes.al:463, xml/xml/P97AttrEdit.al:249 `t6`, :294 `t11`): the shapes the pins measured replace in place; their
-//! neighbors keep main's refusal. XmlElement.AddFirst of a new attribute (xml/XmlElement.al:384). XmlAttribute.Remove of an
+//! (corpus:"LT XmT Attributes"/Attribute_ReplaceWith, corpus:"LT P97 Attr Edit"/ApplyTyped `t6`, corpus:"LT P97 Attr Edit"/ApplyTyped `t11`): the shapes the pins measured replace in place; their
+//! neighbors keep main's refusal. XmlElement.AddFirst of a new attribute (corpus:"LT XmT Element"/Add_Basic). XmlAttribute.Remove of an
 //! attribute whose element variable is gone removes it from that element.
 
 use al_builtins::native::Signal;
@@ -184,7 +184,7 @@ codeunit 69980 D
 "#;
 
 /// AddFirst of a new attribute to an element without a parent, with child nodes and an attribute, raises the Argument error
-/// and leaves the element (xml/XmlElement.al:384 `af296`, `addfirstattr`).
+/// and leaves the element (corpus:"LT XmT Element"/Add_Basic `af296`, `addfirstattr`).
 #[test]
 fn add_first_of_an_attribute_to_a_lone_element_raises() {
     assert_eq!(
@@ -257,15 +257,15 @@ codeunit 69981 G
 "#;
 
 /// An attribute keeps its element alive after the element's variable is gone (a node holds its parent, as
-/// xml/XmlElement.al:349 Navigation_Parent_Document pins), so its Remove is the Remove of an attached attribute
-/// (xml/xml/P97AttrMisc.al:98 Remove_Attached `remove`): no error.
+/// corpus:"LT XmT Element"/Navigation_Parent_Document Navigation_Parent_Document pins), so its Remove is the Remove of an attached attribute
+/// (corpus:"LT P97 Attr Misc"/Remove_Attached Remove_Attached `remove`): no error.
 #[test]
 fn remove_of_an_attribute_whose_element_variable_is_gone_removes_it() {
     let r = al_testkit::run_in(DROPPED, "G", "RemoveDropped");
     assert!(r.is_ok(), "{r:?}");
 }
 
-/// Every pin of Remove on a lone attribute has a plain one (xml/xml/P97AttrMisc.al:98, :125; xml/XmlAttributes.al:422): an
+/// Every pin of Remove on a lone attribute has a plain one (corpus:"LT P97 Attr Misc"/Remove_Attached, corpus:"LT P97 Attr Misc"/Remove_Detached; corpus:"LT XmT Attributes"/Attribute_Parent_Remove): an
 /// attribute in a namespace and a namespace declaration keep main's refusal.
 #[test]
 fn remove_of_a_lone_namespaced_attribute_keeps_the_refusal() {

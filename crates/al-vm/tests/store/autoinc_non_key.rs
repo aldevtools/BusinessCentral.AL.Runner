@@ -1,4 +1,4 @@
-//! An AutoIncrement field outside the primary key (record/TestAutoIncrementEdges.al:552-600).
+//! An AutoIncrement field outside the primary key (corpus:"Test AutoInc Counter Edge"/AutoInc_NonKeyField_ModifyChangedValue_BQ, corpus:"Test AutoInc Counter Edge"/AutoInc_NonKeyField_ModifyAll_BQ, corpus:"Test AutoInc Counter Edge"/AutoInc_NonKeyField_TransferFieldsFromAnotherRow_BQ).
 
 use al_testkit::{run_in, text};
 
@@ -92,7 +92,7 @@ codeunit 50323 T
 }
 "#;
 
-// record/crud/TruncateGuards.al:P163_Truncate_Temporary_ReturnValueUsed_BQ.
+// corpus:"LT P163 Truncate Guards"/P163_Truncate_Temporary_ReturnValueUsed_BQ.
 #[test]
 fn truncate_of_a_temporary_record_with_the_result_used_answers_false() {
     assert_eq!(

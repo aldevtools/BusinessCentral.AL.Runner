@@ -21,7 +21,7 @@
 //!
 //! A move off the new-row line `New()` started on a List or ListPlus with OnAfterGetRecord and
 //! OnAfterGetCurrRecord: First, Previous, Last and GoToKey read the row they land on twice, then
-//! OnAfterGetCurrRecord (al-runner issue 7452, testpage/NewRowThenMove.al); Previous off the line of
+//! OnAfterGetCurrRecord (al-runner issue 7452, corpus:"PNL New Row Then Move"); Previous off the line of
 //! a list opened on a moved Rec. Entry points: `off_new_line_pinned`, `move_off_untouched_new_line`
 //! (by `page_move`), `go_to_key_off_untouched_new_line` (by `page_go_to_key`),
 //! `previous_off_new_line_onto_held_row` (by `page_move_inner`).
@@ -34,7 +34,7 @@ impl Session {
     /// Whether `how` from where `st` stands leaves the line `New()` started, on a list whose reads are seen (OnAfterGetRecord or
     /// OnAfterGetCurrRecord, no OnFindRecord or OnNextRecord, not a part or a tree): `Some(true)` for a pinned move (the module
     /// comment), `Some(false)` for any other move of that kind, which the caller refuses before it changes anything; `None` when
-    /// `st` is not on such a line or `how` is Next (Next keeps the moves of `rows.rs`, testpage/NewRowThenMove.al:498).
+    /// `st` is not on such a line or `how` is Next (Next keeps the moves of `rows.rs`, corpus:"PNL New Row Then Move"/List_TypedRow_New_Next).
     pub(super) fn off_new_line_pinned(&mut self, st: &St, how: PageMethod) -> Result<Option<bool>, Signal> {
         let (untouched, saved, mode, anchor, by_update) = {
             let s = st.borrow();

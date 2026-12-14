@@ -143,7 +143,7 @@ fn delete_all_true_of_two_rows_on_a_descending_record_runs_in_scan_order() {
 }
 
 // Neighbor: with one matching row there is no order, and main's per-row delete stands (OnDelete and the delete event
-// once, record/TestTriggerContracts.al:DeleteAll_WithTrigger_FiresForEachFilteredRecord).
+// once, corpus:"Test Trigger Contracts"/DeleteAll_WithTrigger_FiresForEachFilteredRecord).
 #[test]
 fn delete_all_of_one_row_on_a_descending_record_keeps_mains_answer() {
     assert_eq!(text(al_testkit::run_in(DELETE, "C", "DescendingOneRow")), "2;2");
@@ -152,7 +152,7 @@ fn delete_all_of_one_row_on_a_descending_record_keeps_mains_answer() {
 }
 
 // Neighbors: ascending DeleteAll(true) runs OnDelete per row in key order
-// (record/TestTriggerContracts.al:DeleteAll_WithTrigger_FiresForEachFilteredRecord); a descending DeleteAll() without
+// (corpus:"Test Trigger Contracts"/DeleteAll_WithTrigger_FiresForEachFilteredRecord); a descending DeleteAll() without
 // triggers or events runs no row code and keeps main's bulk delete.
 #[test]
 fn delete_all_true_ascending_and_descending_bulk_keep_mains_answer() {
@@ -202,7 +202,7 @@ codeunit 50100 C
 }
 "#;
 
-// OnAfterMakeDateFilter is pinned for an English session without placeholders (events/platform-triggers/PtObserve.al:227-231);
+// OnAfterMakeDateFilter is pinned for an English session without placeholders (corpus:"LT W Pt Observe"/Bad_Date);
 // a filter with placeholders is not.
 #[test]
 fn make_date_filter_outside_the_pinned_shape_refuses() {
@@ -314,7 +314,7 @@ codeunit 50100 C
 "#;
 
 // After Get and Clear, AreFieldsLoaded is No, for a whole row (record/load-fields/Y87RecordRefLoadFields.al codeunit
-// 94656 Rec_AfterClearOfFetched) and a partial one (errors/PnBErrorsCollections.al:658-659 `afterClear.name`). Any write
+// 94656 Rec_AfterClearOfFetched) and a partial one (corpus:"LT PnB Partial Load"/SetLoadFields_ThenRead_AndClear `afterClear.name`). Any write
 // after that Clear is not pinned: an assignment, a Validate, on a whole or a partial buffer.
 #[test]
 fn are_fields_loaded_after_get_clear_and_a_write_refuses() {

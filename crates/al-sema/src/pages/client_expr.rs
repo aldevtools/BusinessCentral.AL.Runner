@@ -12,26 +12,26 @@ pub enum ClientExpr {
     /// The client compile fails on every measured BC version: the page is refused.
     Refused(String),
     /// A BigInteger literal (`0L`): the client compile fails on BC 27 (`Not a valid number`) and runs from BC 28
-    /// (testpage/CcPageLeads.al:801-808, Expr_BigIntegerLiteral_Enabled, `#if BC28PLUS`).
+    /// (corpus:"LT CC Page Leads"/Expr_BigIntegerLiteral_Enabled, Expr_BigIntegerLiteral_Enabled, `#if BC28PLUS`).
     BigIntegerLiteral(String),
     /// A qualified value through a member of a variable (`E.Mode::Beta`): BC replaces it by its constant before the client
-    /// compile when `E` is a global Record variable and `Mode` an Enum field (testpage/CcPageLeads.al:1051, :1118, :1185,
-    /// :1386). It runs only where the lowering confirms those types; the text is the refusal reason for when it cannot.
+    /// compile when `E` is a global Record variable and `Mode` an Enum field (corpus:"LT CC Page Leads"/VisibleExpr_V1_MemberEnumValue, corpus:"LT CC Page Leads"/VisibleExpr_V2_MemberEnumValue, corpus:"LT CC Page Leads"/VisibleExpr_V3_MemberEnumValue,
+    /// corpus:"LT CC Page Leads"/VisibleExpr_V6_MemberEnumValue). It runs only where the lowering confirms those types; the text is the refusal reason for when it cannot.
     QualifiedThroughMember(String),
 }
 
 /// What the client compile of Boolean control expression `value` does that the runtime cannot follow, or `None`.
 ///
-/// Pinned failures (testpage/CcPageLeads.al): a member of a procedure's result (`GetRow().Flag`, :764,
-/// "The type of function 'GetRow' is unknown."), a date literal (`Rec.D = 0D`, :846, "Not a valid number."), a member of a
-/// global record (`GlobalRow.Grp = 2`, :880, "The identifier 'GlobalRow.Grp' could not be found."). The error texts carry an
+/// Pinned failures (corpus:"LT CC Page Leads"): a member of a procedure's result (`GetRow().Flag`, corpus:"LT CC Page Leads"/Expr_RecordReturningProcedure_Editable,
+/// "The type of function 'GetRow' is unknown."), a date literal (`Rec.D = 0D`, corpus:"LT CC Page Leads"/Expr_DateEqualsZeroDate_Editable, "Not a valid number."), a member of a
+/// global record (`GlobalRow.Grp = 2`, corpus:"LT CC Page Leads"/Expr_GlobalRecord_ActionEnabled, "The identifier 'GlobalRow.Grp' could not be found."). The error texts carry an
 /// index and a rewritten expression whose rule is not pinned, so these are refused, not raised. A call, a time or datetime
 /// literal and a member of anything but `Rec`, `xRec` or `this` are refused with them: their client compile is not pinned
 /// (Base Application and the System Application use none of them).
 ///
 /// One member of something else passes the scan: a qualified value through one member of a variable (`E.Mode::Beta`,
 /// `E."Mode Two"::"Gamma Delta"`), as [`ClientExpr::QualifiedThroughMember`]. BC compiles and runs it for an Enum field of
-/// a global Record variable (testpage/CcPageLeads.al:1051, :1118, :1185, :1386, VisibleExpr_V1 to V6); the lowering checks
+/// a global Record variable (corpus:"LT CC Page Leads"/VisibleExpr_V1_MemberEnumValue, corpus:"LT CC Page Leads"/VisibleExpr_V2_MemberEnumValue, corpus:"LT CC Page Leads"/VisibleExpr_V3_MemberEnumValue, corpus:"LT CC Page Leads"/VisibleExpr_V6_MemberEnumValue, VisibleExpr_V1 to V6); the lowering checks
 /// those types (`lower/page_client_expr.rs`) and refuses every other case.
 pub fn client_expression(value: &str) -> Option<ClientExpr> {
     scan(value).0
@@ -244,7 +244,7 @@ mod tests {
     fn client_compiled_control_expressions_that_bc_fails_on_are_named() {
         use super::{ClientExpr, client_expression};
         let refused = |e: &str| matches!(client_expression(e), Some(ClientExpr::Refused(_)));
-        // testpage/CcPageLeads.al:764, :846, :880.
+        // corpus:"LT CC Page Leads"/Expr_RecordReturningProcedure_Editable, corpus:"LT CC Page Leads"/Expr_DateEqualsZeroDate_Editable, corpus:"LT CC Page Leads"/Expr_GlobalRecord_ActionEnabled.
         assert!(refused("GetRow().Flag"));
         assert!(refused("Rec.D = 0D"));
         assert!(refused("GlobalRow.Grp = 2"));
@@ -272,7 +272,7 @@ mod tests {
             assert_eq!(client_expression(ok), None, "{ok}");
         }
         // A qualified value through a member of a variable: runs only where the lowering confirms an Enum field of a global
-        // Record (testpage/CcPageLeads.al:1051, :1118, :1185, :1386).
+        // Record (corpus:"LT CC Page Leads"/VisibleExpr_V1_MemberEnumValue, corpus:"LT CC Page Leads"/VisibleExpr_V2_MemberEnumValue, corpus:"LT CC Page Leads"/VisibleExpr_V3_MemberEnumValue, corpus:"LT CC Page Leads"/VisibleExpr_V6_MemberEnumValue).
         for through in [
             "Dir = E.Mode::Beta",
             "Rec.Kind = E.Mode::Beta",

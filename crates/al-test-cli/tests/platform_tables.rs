@@ -267,8 +267,8 @@ fn a_platform_table_with_no_provider_is_refused_where_code_uses_it_and_names_tab
 }
 
 /// Signup Context and Document Service are empty on a fresh tenant and take Insert, Modify, Delete and DeleteAll without
-/// triggers (onprem session-system/PZPlatformSurvey.al:142-145, :166-169; record/W4PlatformAndMeta.al:123, count 0). Document
-/// Service's Insert with triggers raises the TestField error of an empty Folder (onprem metadata/PtOnPremTables.al:103-123);
+/// triggers (onprem corpus:"PZ Platform Survey"/PlatformTable_DocumentService, corpus:"PZ Platform Survey"/PlatformTable_SignupContext; corpus:"W4 Platform Tests"/PlatformTablesWithoutProvider_ReadCounts, count 0). Document
+/// Service's Insert with triggers raises the TestField error of an empty Folder (onprem corpus:"LT PT OnPrem Tables"/DocumentService_InsertModifyDelete);
 /// with a Folder, and Modify or Delete with triggers, it is not pinned: refused.
 #[test]
 fn signup_context_and_document_service_are_stored_tables() {
@@ -332,10 +332,10 @@ fn webhook_tables_are_stored_tables() {
     assert!(!flagged("Temporary"), "a temporary record relies on nothing");
 }
 
-/// Tenant Profile Page Metadata is an ordinary table, empty on a fresh tenant (onprem metadata/PtOnPremTables.al:214-236;
-/// session-system/PZPlatformSurvey.al:172-175). A rename of a tenant profile in All Profile carries its rows to the new Profile ID and
-/// leaves the rows of another profile (onprem profiles/TestTenantProfileRenameCascade.al:83-118). An Insert with an empty Profile
-/// ID crashes the tier (PZPlatformSurvey.al:12): refused; so is a Delete of an All Profile row that still has page metadata.
+/// Tenant Profile Page Metadata is an ordinary table, empty on a fresh tenant (onprem corpus:"LT PT OnPrem Tables"/TenantProfilePageMetadata_InsertModifyDelete;
+/// corpus:"PZ Platform Survey"/PlatformTable_TenantProfilePageMetadata). A rename of a tenant profile in All Profile carries its rows to the new Profile ID and
+/// leaves the rows of another profile (onprem corpus:"Test Tenant Profile Rename"/AllProfileRename_TenantProfile_CarriesTenantProfilePageMetadataWithIt). An Insert with an empty Profile
+/// ID crashes the tier (the file header of corpus:"PZ Platform Survey"): refused; so is a Delete of an All Profile row that still has page metadata.
 #[test]
 fn tenant_profile_page_metadata_follows_the_rename_of_its_profile() {
     let o = outcomes(
@@ -393,7 +393,7 @@ fn a_virtual_platform_table_is_read_but_cannot_be_written() {
 // Microsoft's Tests-ERM `Initialize` sets Feature Key ReminderTermsCommunicationTexts to None and calls Modify (243 tests were
 // refused with "Modify on virtual table 'Feature Key'"). Enabled is the only writable column; a change stays for later reads
 // (assumed, docs/probes-needed.md). A change to one read-only column raises the error naming its caption, code DB:Ok
-// (record/load-fields/P81FeatureKeyModify.al:51-63); a change to two of them is not pinned: refused.
+// (corpus:"LT P81 Feature Key Modify"/FeatureKey_Modify_ReadOnlyColumns); a change to two of them is not pinned: refused.
 #[test]
 fn a_feature_key_enabled_can_be_modified_and_reads_back_and_another_column_raises() {
     let o = outcomes(
@@ -418,7 +418,7 @@ fn a_feature_key_enabled_can_be_modified_and_reads_back_and_another_column_raise
     assert!(why.contains("Feature Key"), "{why}");
 }
 
-/// Feature Key Description, "Learn More Link" and "Description In English" of the keys metadata/platform-tables/BaFeatureKeyTexts.al
+/// Feature Key Description, "Learn More Link" and "Description In English" of the keys corpus:"LT BA Feature Key Texts"
 /// pins (the same on 27.5, 28.5 and 29.0); of another key they are unknown, so a read is refused.
 #[test]
 fn feature_key_texts_are_pinned_for_five_keys() {
@@ -436,8 +436,8 @@ fn feature_key_texts_are_pinned_for_five_keys() {
 }
 
 /// Truncate of the computed tables Integer and AllObj raises "The table does not support truncation." and, with the result used,
-/// answers false and keeps the rows (record/TestCalcFieldsTruncateUniqueContracts.al:311-312; record/crud/
-/// TruncateGuards.al:206-221).
+/// answers false and keeps the rows (corpus:"Probe CalcFields Truncate"/Truncate_Refusals_Texts; record/crud/
+/// corpus:"LT P163 Truncate Guards"/P163_Truncate_VirtualTable_BQ).
 #[test]
 fn truncate_of_a_computed_table_raises_the_pinned_error() {
     let o = outcomes(
@@ -454,7 +454,7 @@ fn truncate_of_a_computed_table_raises_the_pinned_error() {
 
 /// Windows Language and Language Selection are read-only: Insert (with and without triggers), Modify and Delete of a row that
 /// exists and DeleteAll raise "The <table> table is read-only." with code DB:Ok, and change nothing (metadata/platform-tables/
-/// AgPlatformReadOnly.al:14-55; metadata/platform-tables/PtCloudTables.al:46-56). A Modify of a row that does not exist is
+/// AgPlatformReadOnly.al:14-55; corpus:"LT PT Cloud Tables"/LanguageSelection_InsertModifyDelete). A Modify of a row that does not exist is
 /// not pinned: refused.
 #[test]
 fn writes_to_a_read_only_computed_table_raise_the_pinned_error() {
@@ -504,7 +504,7 @@ fn a_column_nothing_pins_is_refused_where_code_reads_it() {
   [Test] procedure ReadsAPinnedColumn() var F: Record Field; begin F.SetRange(TableNo, 50000); if F.IsEmpty() then; end;
   [Test] procedure ReadsAnUnpinnedColumn() var R: Record "Report Metadata"; L: Integer; begin L := R.MaxRows; end; }"#,
     );
-    // The corpus pins every Field column up to 28 (record/PZFieldObsoleteRows.al:39-58); Report Metadata
+    // The corpus pins every Field column up to 28 (corpus:"PZ Field Obsolete Rows"/FieldRows_AllColumns_OfLivePendingAndRemovedField); Report Metadata
     // MaxRows (19) is read by no corpus test.
     let why = not_run(&o, "ReadsAnUnpinnedColumn");
     assert!(why.contains("column 19 of platform table 'Report Metadata'"), "{why}");
@@ -516,7 +516,7 @@ fn a_column_nothing_pins_is_refused_where_code_reads_it() {
 
 // Business Foundation's table extensions on "Source Code" declare fields with `ObsoleteState = Moved`; Base
 // Application's Dimension Management scans the Field table for all tables. A moved field has no row in the Field
-// table, a pending one has (types/PWMisc.al:FieldTable_MovedAndPendingField, BC 27.5 and 29.0).
+// table, a pending one has (corpus:"PX2 Misc Probe"/FieldTable_MovedAndPendingField, BC 27.5 and 29.0).
 #[test]
 fn a_moved_field_has_no_row_in_the_field_table_and_a_scan_of_all_fields_runs() {
     let o = outcomes(
@@ -561,9 +561,9 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 // The Field table answers the rowversion row (No. 0, `timestamp`, BigInteger, Normal, Len 8, Enabled) only to a FieldName
-// filter, on a table with a key over SystemRowVersion and on one without (types/AjMisc.al:510-521, helper
-// QtFieldTableAnswers :414-429). Get(table, 0), a No. = 0 filter, a Type filter, a FieldName filter on another name and a
-// TableNo-only scan do not see it (same helper; RaFieldScan :613-641; metadata/W6FieldKeyRows.al:263-270). Only the shape
+// filter, on a table with a key over SystemRowVersion and on one without (corpus:"LT AJ Misc"/QT_FieldTable_NoKeyOnRowVersion_Control, helper
+// QtFieldTableAnswers corpus:"LT AJ Misc"/QtFieldTableAnswers). Get(table, 0), a No. = 0 filter, a Type filter, a FieldName filter on another name and a
+// TableNo-only scan do not see it (same helper; RaFieldScan corpus:"LT AJ Misc"/RA_FieldTable_ScanByTableNo_OwnKeyOnRowVersion, corpus:"LT AJ Misc"/RA_FieldTable_ScanByTableNo_KeyOnRowVersionFromTableExtension, corpus:"LT AJ Misc"/RA_FieldTable_ScanByTableNo_NoKeyOnRowVersion_Control; metadata/W6FieldKeyRows.al:263-270). Only the shape
 // TableNo plus FieldName = 'timestamp' (:405-406) is pinned: another filter next to them, or a pattern, is refused.
 #[test]
 fn the_rowversion_row_of_the_field_table_answers_only_a_fieldname_filter() {
@@ -589,17 +589,17 @@ codeunit 50000 "T" { Subtype = Test;
   [Test] procedure UnpinnedColumn() var F: Record Field; begin F.SetRange(TableNo, 50004); F.SetRange(FieldName, 'timestamp'); F.FindFirst(); if IsNullGuid(F."App Package ID") then; end; }"#,
     );
     // A wildcard filter on the name does not see the row, and a Class filter next to the name keeps it
-    // (types/AjMisc.al:702-703 and :712-713, expected at :723 and :725).
+    // (corpus:"LT AJ Misc"/SG_FieldTable_RowVersion_NameWithOtherFilters, expected at corpus:"LT AJ Misc"/SG_FieldTable_RowVersion_NameWithOtherFilters).
     for t in ["WithKey", "WithoutKey", "OtherName", "Pattern", "ExtraFilter"] {
         passes(&o, t);
     }
-    // Field Caption of the row is pinned (AjMisc.al:656-657, :683-684); App Package ID is not.
+    // Field Caption of the row is pinned (corpus:"LT AJ Misc"/SgAllColumns, corpus:"LT AJ Misc"/SG_FieldTable_RowVersion_AllColumns); App Package ID is not.
     let why = not_run(&o, "UnpinnedColumn");
     assert!(why.contains("timestamp"), "UnpinnedColumn: {why}");
 }
 
-// An alternative of names does not see the rowversion row (metadata/platform-tables/FieldTimestampRowTableTypes.al:103 with
-// :164, `timestamp|Id`), nor does one wildcard (:101 with :163) or one case-insensitive name (types/AjMisc.al:712-717). An
+// An alternative of names does not see the rowversion row (corpus:"LT FTS Timestamp Row Types"/ObserveTable with
+// corpus:"LT FTS Timestamp Row Types"/FieldTable_TimestampRow_OwnTemporaryTypeTable, `timestamp|Id`), nor does one wildcard (corpus:"LT FTS Timestamp Row Types"/ObserveTable with corpus:"LT FTS Timestamp Row Types"/FieldTable_TimestampRow_OwnTemporaryTypeTable) or one case-insensitive name (corpus:"LT AJ Misc"/SG_FieldTable_RowVersion_NameWithOtherFilters). An
 // alternative with a wildcard or a case-insensitive part is not pinned and refuses (review of pull request 7828).
 #[test]
 fn an_alternative_with_a_wildcard_or_a_case_insensitive_name_refuses_on_the_rowversion_row() {
@@ -660,7 +660,7 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 // The rowversion row is pinned for TableType Normal, Temporary and CRM and for the platform tables User, Field, Integer and Date
-// (metadata/platform-tables/FieldTimestampRowTableTypes.al:153-369); another TableType and another platform table refuse.
+// (corpus:"LT FTS Timestamp Row Types"); another TableType and another platform table refuse.
 #[test]
 fn the_rowversion_row_of_an_unpinned_table_type_refuses() {
     let o = outcomes(
@@ -763,12 +763,12 @@ fn date_and_time_zone_and_windows_language_answer_from_their_pins() {
 /// runtime keeps its older rows for it, and the tests of those rows run on it (`al_test_cli::windows_language`).
 const FALLBACK_BC: &str = "30.0.0.0";
 
-// Windows Language: record/TestWindowsLanguageTable.al:9-13 pins the columns of the culture (Language ID, Primary Language
-// ID, Name, Abbreviated Name, Primary CodePage, Language Tag). metadata/platform-tables/AgWindowsLanguage.al pins more: the row
+// Windows Language: the file header of corpus:"Test Windows Language Table" pins the columns of the culture (Language ID, Primary Language
+// ID, Name, Abbreviated Name, Primary CodePage, Language Tag). corpus:"LT AG Win Lang" pins more: the row
 // of each of the DemoTool's 54 codes, found by Abbreviated Name with a count of 1 (QX_WindowsLanguage_ByAbbreviatedName_Part1-3),
-// "Globally Enabled" true on every row (its count is the table's, :116-118) and "STX File Exist" true for 1030, 1031, 1033,
-// 1036 and 2057 (:110-114), "Localization Exist" true for 1031, 1033, 1036, 1040 and 2057
-// (record/P128WindowsLanguage.al:46-50). Any other column, and "STX File Exist" of any other row, is refused, not answered with a blank
+// "Globally Enabled" true on every row (its count is the table's, corpus:"LT AG Win Lang"/QX_WindowsLanguage_GloballyEnabledAndStxFileExist) and "STX File Exist" true for 1030, 1031, 1033,
+// 1036 and 2057 (corpus:"LT AG Win Lang"/QX_WindowsLanguage_GloballyEnabledAndStxFileExist), "Localization Exist" true for 1031, 1033, 1036, 1040 and 2057
+// (corpus:"LT P128 Win Lang"/P128_WindowsLanguage_FlagsPerRow). Any other column, and "STX File Exist" of any other row, is refused, not answered with a blank
 // (the DemoTool's Demo Data Setup."Data Language ID" TableRelation filters on both).
 #[test]
 fn windows_language_answers_the_pinned_columns_and_refuses_the_rest() {
@@ -832,7 +832,7 @@ fn windows_language_get_of_a_pinned_absent_id_is_false() {
 }
 
 // Windows Language 12297 (English (Zimbabwe)): one row, Abbreviated Name ENW, Globally Enabled, no STX file
-// (errors/WcUnpinnedSingles.al:148-173, al-runner issue 6322). Its code page and tag are not pinned: a read of one is refused.
+// (corpus:"LT WC Unpinned Singles"/WC_WindowsLanguage_12297, al-runner issue 6322). Its code page and tag are not pinned: a read of one is refused.
 #[test]
 fn windows_language_12297_is_a_pinned_row() {
     let o = outcomes_bc(
@@ -871,8 +871,8 @@ fn windows_language_2107_and_9225_are_rows() {
     }
 }
 
-// License Permission: the two rows metadata/platform-tables/PtCloudTables.al:60-76 pins, and the rows
-// metadata/platform-tables/AgLicensePermission.al:43-67 reads by key (Codeunit 410 'Update Analysis View', which Cash Flow
+// License Permission: the two rows corpus:"LT PT Cloud Tables"/LicensePermission_InsertModifyDelete pins, and the rows
+// corpus:"LT AG License Permission"/LicensePermission_CodeunitRows_ByKey reads by key (Codeunit 410 'Update Analysis View', which Cash Flow
 // Wksh.-Register Batch reads while the Contoso company is built). Any other object is refused, because the table lists
 // the permissions of the license and nothing pins them.
 #[test]
@@ -934,7 +934,7 @@ codeunit 50000 "T" { Subtype = Test;
 
 /// Gap cycle G9: "Security Filter" (14) of the Metadata Permission rows of an app permission set is blank, plain and with
 /// format 9, and Permission Manager's GenerateHashForPermissionSet text is composed from it (permissions/
-/// W6PermissionColumns.al Y17_MetadataPermission_SecurityFilter_OwnSet, _AllSets, corpus master 97c29f86). Table Metadata
+/// corpus:"W6 Permission Columns" Y17_MetadataPermission_SecurityFilter_OwnSet, _AllSets, corpus master 97c29f86). Table Metadata
 /// InherentPermissions (19) is `X` for a table that declares X and blank for one that declares none
 /// (Y17_TableMetadata_InherentPermissions); any other value is not pinned.
 #[test]
@@ -976,7 +976,7 @@ codeunit 50000 "T" { Subtype = Test;
 /// Compiling every table of the System app (eager) must not make the Key table panic on a platform
 /// table that has no provider: it has no usable members, so it has no fields and no keys, and its
 /// Key rows are refused like those of any table nothing compiled. The tables with a real
-/// declaration still answer (corpus record/TestKeyVirtualTable.al:67-80).
+/// declaration still answer (corpus:"Test Key Virtual Table"/Initialize, corpus:"Test Key Virtual Table"/Record_Key_OnTheProbeTable_ReturnsOneRowPerDeclaredKey).
 #[test]
 fn the_key_table_survives_an_eager_compile_of_platform_tables_without_a_provider() {
     let o = outcomes_with(
@@ -996,8 +996,8 @@ codeunit 50000 "T" { Subtype = Test;
 
 /// Change Log Management assigns `xRecRef.ReadIsolation` on a RecordRef parameter (Base
 /// Application, ChangeLogManagement.Codeunit.al). Assigning it compiles and runs on a parameter
-/// and on a local RecordRef, as the corpus pins for a plain one (record/TestRecordLock.al:86,
-/// session-system/TestBCLockingContracts.al:14, both `*_IsCallable`).
+/// and on a local RecordRef, as the corpus pins for a plain one (corpus:"Test Record Lock"/Record_ReadIsolation_Set_IsCallable,
+/// corpus:"Test BC Locking Contracts"/ReadIsolation_Default_IsCallable, both `*_IsCallable`).
 #[test]
 fn read_isolation_is_assignable_on_a_recordref_parameter_and_a_local_one() {
     let o = outcomes(
@@ -1029,7 +1029,7 @@ fn the_id_of_a_platform_table_with_no_provider_can_be_named() {
 }
 
 /// Report Layout List CaptionML (4) is blank for an RDLC, Word or Excel layout that declares none, with or without a Caption
-/// (metadata/platform-tables/AwTests.al:222-260; metadata/platform-tables/UgReportLayoutList.al:103, :137); a
+/// (corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsTrue, corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsFalse, corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsOmittedNoCaption; metadata/platform-tables/UgReportLayoutList.al:103, :137); a
 /// declared CaptionML is pinned by no corpus test: refused.
 #[test]
 fn report_layout_list_caption_ml_is_blank_when_not_declared() {
@@ -1051,8 +1051,8 @@ codeunit 50000 "T" { Subtype = Test;
 
 /// Report Layout List of an RDLC, Word or Excel layout of a report of the app under test: Custom Type (8) the null Guid, MIME Type
 /// (9) blank, Layout Publisher (13) `<app name> by <publisher>`, ReportIsInstalled (15) Yes (metadata/platform-tables/
-/// UgReportLayoutList.al:106-113, :140-147; metadata/platform-tables/AwTests.al:222-260); User Defined (14) No for an Excel
-/// layout too (AwTests.al:226).
+/// UgReportLayoutList.al:106-113, :140-147; corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsTrue, corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsFalse, corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsOmittedNoCaption); User Defined (14) No for an Excel
+/// layout too (corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsTrue).
 #[test]
 fn report_layout_list_columns_of_an_own_layout() {
     let o = outcomes_app(
@@ -1072,8 +1072,8 @@ codeunit 50000 "T" { Subtype = Test;
     passes(&o, "Columns");
 }
 
-/// Report Layout List, Report Metadata and Report Data Items (permissions/TestSourceReportLayoutFlags.al,
-/// TestPrecompiledReportLayouts.al, TestReportMetadataColumns.al).
+/// Report Layout List, Report Metadata and Report Data Items (corpus:"Test Source Rpt Layout Flags",
+/// corpus:"Test Precompiled Rpt Layouts", corpus:"Test Report Metadata Columns").
 #[test]
 fn a_report_is_listed_with_its_layouts_metadata_and_data_items() {
     let o = outcomes(
@@ -1103,7 +1103,7 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// Report Metadata TransactionType (11) is UpdateNoLocks for a report that declares none
-/// (metadata/platform-tables/ReportMetadata.al:210, :236, :262). A declared one is pinned by no
+/// (corpus:"LT P175 Report Metadata"/P175_Meta_ProcessingOnly_Part1, corpus:"LT P175 Report Metadata"/P175_Meta_Rdlc_Part1, corpus:"LT P175 Report Metadata"/P175_Meta_Multi_Part1). A declared one is pinned by no
 /// corpus test: reading it is refused.
 #[test]
 fn report_metadata_transaction_type_is_update_no_locks_when_not_declared() {
@@ -1120,7 +1120,7 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// Report Metadata EnableExternalAssemblies (8) is No for a report that declares none (reports/runtime/
-/// YReportPropsTests.al:45); a declared one is pinned by no corpus test, so reading it is refused.
+/// corpus:"LT Y Report Props Tests"/FormatRegion_DeDE_XmlAndFormat); a declared one is pinned by no corpus test, so reading it is refused.
 #[test]
 fn report_metadata_enable_external_assemblies_is_refused_when_declared() {
     let o = outcomes(
@@ -1136,7 +1136,7 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// Report Metadata EnableHyperLinks (7), ShowPrintStatus (10) and PreviewMode (15) of a report that declares none of
-/// them read No, Yes and Normal (metadata/platform-tables/ReportMetadata.al:206, :209, :214); a declared one
+/// them read No, Yes and Normal (corpus:"LT P175 Report Metadata"/P175_Meta_ProcessingOnly_Part1); a declared one
 /// is pinned by no corpus test: refused.
 #[test]
 fn report_metadata_hyperlinks_print_status_preview_mode_defaults() {
@@ -1155,8 +1155,8 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// Report Metadata UseSystemPrinter (5) is the property as declared: Yes for true, No for false (misc/lt-y13-triage/
-/// Y13ReportSystemPrinter.al:530-543, corpus master). A report that does not declare it reads No (metadata/
-/// lt-report-metadata-columns/ReportMetadata.al:204, :230).
+/// corpus:"LT Y13 SP Tests"/Y13_SP_Metadata, corpus master). A report that does not declare it reads No (metadata/
+/// corpus:"LT P175 Report Metadata"/P175_Meta_ProcessingOnly_Part1, corpus:"LT P175 Report Metadata"/P175_Meta_Rdlc_Part1).
 #[test]
 fn report_metadata_use_system_printer_is_the_declared_value() {
     let o = outcomes(
@@ -1172,7 +1172,7 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// Field ExternalName (10) is blank and SQLDataType (23) Varchar for a Text field that declares neither
-/// (record/PZFieldObsoleteRows.al:48, :52). A declared ExternalName and the SQLDataType of any other type are
+/// (corpus:"PZ Field Obsolete Rows"/FieldRows_AllColumns_OfLivePendingAndRemovedField). A declared ExternalName and the SQLDataType of any other type are
 /// pinned by no corpus test: reading them is refused.
 #[test]
 fn field_external_name_and_sql_data_type_are_answered_only_where_pinned() {
@@ -1191,8 +1191,8 @@ codeunit 50000 "T" { Subtype = Test;
     assert!(why.contains("SQLDataType"), "{why}");
 }
 
-/// XmlPort Metadata and Query Metadata (xmlports/TestXmlPortMetadataVirtualTable.al,
-/// queries/TestQueryMetadataVirtualTable.al).
+/// XmlPort Metadata and Query Metadata (corpus:"Test XmlPort Metadata VT",
+/// corpus:"Test Query Metadata VT").
 #[test]
 fn xmlports_and_queries_are_listed_from_their_declarations() {
     let o = outcomes(
@@ -1237,7 +1237,7 @@ codeunit 50000 "T" { Subtype = Test;
     passes(&o, "QueryName");
 }
 
-/// An xmlport that leaves `Encoding` out reads UTF16 (xmlports/TestPlatformMetadataDefaultsContracts.al:93),
+/// An xmlport that leaves `Encoding` out reads UTF16 (corpus:"Probe Metadata Defaults"/XmlPortMetadata_PropertiesLeftOut_HaveTheirDefaults),
 /// not UTF8; one that declares it is not pinned and its row is refused.
 #[test]
 fn an_xmlport_without_an_encoding_property_reads_utf16() {
@@ -1251,7 +1251,7 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// "Page Metadata"."CardPageID" is the id of the page named in CardPageId and 0 when the page states none
-/// (testpage/TestPageCloseTriggersSelectionCardPageContracts.al:305-315).
+/// (corpus:"Probe Page Close Selection"/PageMetadata_CardPageId_IsTheStatedPageOrZero).
 #[test]
 fn a_pages_card_page_id_is_the_stated_page_or_zero() {
     let o = outcomes(
@@ -1296,7 +1296,7 @@ codeunit 50000 "T" { Subtype = Test;
     assert!(why.contains("2 page extensions set ModifyAllowed"), "{why}");
 }
 
-/// Page Action (record/TestPageActionVirtualTable.al): the area is a container row, a group and its
+/// Page Action (corpus:"Test Page Action Virtual Table"): the area is a container row, a group and its
 /// actions nest under it.
 #[test]
 fn a_pages_actions_are_rows_nested_under_their_area_and_group() {
@@ -1317,7 +1317,7 @@ codeunit 50000 "T" { Subtype = Test;
     passes(&o, "Nesting");
 }
 
-/// Page Action of a page with area(Promoted) (record/Y72PageActionControlRows.al
+/// Page Action of a page with area(Promoted) (corpus:"LT Y72 Action Control Rows"
 /// PageAction_FilterByName_ActionRef): no row is named after an actionref or an area, the referenced action has its one row, and
 /// a read that may see the area's other rows refuses.
 #[test]
@@ -1338,7 +1338,7 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// Page Control Field of a control bound to a quoted field of a record variable: FieldNo 0, the source expression as written
-/// (record/Y72PageActionControlRows.al PageControl_RecVarQuotedSpacedField).
+/// (corpus:"LT Y72 Action Control Rows" PageControl_RecVarQuotedSpacedField).
 #[test]
 fn a_record_variable_field_with_a_quoted_name_is_named_as_written() {
     let o = outcomes(
@@ -1355,7 +1355,7 @@ codeunit 50000 "T" { Subtype = Test;
     passes(&o, "Row");
 }
 
-/// Event Subscription (record/TestEventSubscriptionVirtualTable.al): rows of compiled subscribers.
+/// Event Subscription (corpus:"Test Event Subscription VT"): rows of compiled subscribers.
 #[test]
 fn event_subscribers_are_rows_keyed_by_codeunit_and_function() {
     let o = outcomes(
@@ -1375,7 +1375,7 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// A table trigger event bound to a field is published as `<event> - <field>`
-/// (xmlports/TestPlatformMetadataDefaultsContracts.al:113-124).
+/// (corpus:"Probe Metadata Defaults"/EventSubscription_TableEvents_AreTriggerEventsNamedAsWritten).
 #[test]
 fn a_validate_subscription_on_a_field_names_the_field_in_the_published_function() {
     let o = outcomes(
@@ -1392,7 +1392,7 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// Table Relations Metadata "Table Name" (12), "Field Name" (13), "Related Table Name" (14) and "Related Field Name" (15) are
-/// the declared names of the own table and field and of the related ones (json/PnE09Platform.al:122-125).
+/// the declared names of the own table and field and of the related ones (corpus:"LT PnE Platform Probes"/TableRelations_FilterConditions).
 /// Of the rows of SystemCreatedBy and SystemModifiedBy they are not pinned: refused.
 #[test]
 fn table_relations_metadata_names_the_tables_and_fields() {
@@ -1412,7 +1412,7 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// Table Relations Metadata "Condition Value" of a `filter(...)` condition on an enum field is the members' values joined by `|`,
-/// and on an Integer field the alternatives joined by `|` without the spaces (json/PnE09Platform.al:122-123,
+/// and on an Integer field the alternatives joined by `|` without the spaces (corpus:"LT PnE Platform Probes"/TableRelations_FilterConditions,
 /// `filter(Alpha | Beta)` reads `0|1`, `filter(5 | 7)` reads `5|7`, `filter('A' | 'B')` reads `A|B`); one quoted literal keeps
 /// its bars (`filter('X|Y')` is `X|Y`).
 #[test]
@@ -1435,7 +1435,7 @@ codeunit 50000 "T" { Subtype = Test;
     passes(&o, "Values");
 }
 
-/// Table Relations Metadata (record/TestTableRelationsMetadataVirtualTable.al), including a
+/// Table Relations Metadata (corpus:"Test Table Relations Metadata"), including a
 /// condition that is a `filter(...)`, which the runtime's own relation check does not understand.
 #[test]
 fn table_relations_are_rows_per_arm_and_condition() {
@@ -1459,13 +1459,13 @@ codeunit 50000 "T" { Subtype = Test;
     );
     passes(&o, "FieldRelation");
     // A relation without a field that the runtime keeps only as Table Relations Metadata: metadata/platform-tables/
-    // FieldRelationFieldNo.al does not measure its RelationFieldNo, so a read refuses.
+    // corpus:"RFN Relation Field No Tests" does not measure its RelationFieldNo, so a read refuses.
     assert!(
         not_run(&o, "FieldRelationFieldNo").contains("RelationFieldNo"),
         "{:?}",
         not_run(&o, "FieldRelationFieldNo")
     );
-    // record/TestPlatformMetadataDeclarationContracts.al:262-264.
+    // corpus:"Probe Metadata Declaration"/Field_RelationTableAndField_PlainAndConditional, corpus:"Probe Metadata Declaration"/Key_MaintainSIFTIndexAndObsoleteState_FromTheDeclaration.
     passes(&o, "ConditionalRelation");
     passes(&o, "Rows");
 }
@@ -1500,9 +1500,9 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// A tableextension `modify(..) { TableRelation }` on a field whose base relation is unconditional: the Field row keeps
-/// the base's table when the extension adds an unconditional relation (table-objects/extensions/TestTableExtFieldTableRelation.al:266)
-/// or a conditional one with an else arm (:532). An extension relation without an else arm is not pinned: refused.
-/// A conditional base relation reads 0 (:368, :409, :450, :491).
+/// the base's table when the extension adds an unconditional relation (corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Unconditional_ValidateUsesWhichTable)
+/// or a conditional one with an else arm (corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseUnconditional_ExtElseArm_XY). An extension relation without an else arm is not pinned: refused.
+/// A conditional base relation reads 0 (corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseConditional_ExtUnconditional_XY, corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseElseArm_ExtConditional_XY, corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_TwoExtensions_Conditional_XY, corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_TwoExtensions_Unconditional_XY).
 #[test]
 fn field_row_of_an_unconditional_base_relation_modified_by_an_extension() {
     let o = outcomes(
@@ -1523,7 +1523,7 @@ codeunit 50000 "T" { Subtype = Test;
     );
     passes(&o, "Uncond");
     // The RelationFieldNo of a modify-extended relation without a field is not measured (metadata/platform-tables/
-    // FieldRelationFieldNo.al): a read refuses.
+    // corpus:"RFN Relation Field No Tests"): a read refuses.
     assert!(
         not_run(&o, "UncondFieldNo").contains("RelationFieldNo"),
         "{:?}",
@@ -1540,7 +1540,7 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// The code coverage tables hold nothing until a recording starts; after one they hold what ran
-/// (codeunits/TestCodeCoverageTable.al, TestCodeCoveragePerTest.al). `Line No.` is a source line.
+/// (corpus:"Test Code Coverage Table", corpus:"Test Code Coverage Per Test"). `Line No.` is a source line.
 #[test]
 fn code_coverage_tables_hold_what_was_recorded_and_delete_all_empties_them() {
     let o = outcomes(
@@ -1590,7 +1590,7 @@ fn code_coverage_tables_hold_what_was_recorded_and_delete_all_empties_them() {
     passes(&o, "ARecordingAfterDeleteAllStartsFromNothing");
 }
 
-/// codeunits/TestCodeCoverageLineTextContracts.al: the `begin` and `end` lines have `Empty` rows, every row's `Line` holds the
+/// corpus:"Probe Coverage Line Text": the `begin` and `end` lines have `Empty` rows, every row's `Line` holds the
 /// platform's text for an app without source, and the status is Covered, Not Covered or Non Applicable.
 #[test]
 fn code_coverage_rows_of_an_app_without_source_hold_the_platform_text_and_a_status() {
@@ -1621,7 +1621,7 @@ fn code_coverage_rows_of_an_app_without_source_hold_the_platform_text_and_a_stat
 
 /// A `[Test]` procedure that starts while recording has a Tests Run row, and the methods that run
 /// inside it a Test Lookup row each; a call outside any test leaves none
-/// (codeunits/TestCodeCoveragePerTest.al).
+/// (corpus:"Test Code Coverage Per Test").
 #[test]
 fn code_coverage_notes_the_tests_that_start_while_recording() {
     let o = outcomes(
@@ -1653,7 +1653,7 @@ fn code_coverage_notes_the_tests_that_start_while_recording() {
     passes(&o, "ACallOutsideAnyTest");
 }
 
-/// All Profile (profiles/TestAllProfileTable.al): stored and seeded from the profile objects. The delete
+/// All Profile (corpus:"Test All Profile Table"): stored and seeded from the profile objects. The delete
 /// rule for an installed app's row needs an app with a GUID id: the corpus pins it.
 #[test]
 fn a_profile_object_is_a_row_and_a_tenant_row_can_be_added_and_removed() {
@@ -1685,7 +1685,7 @@ codeunit 50000 "T" { Subtype = Test;
 /// AL inserts, a variable that is declared and never read does not stop the code that has it, and
 /// only a read or write of its persistent rows is refused, naming table and id. The corpus pins that
 /// `temporary` borrows the shape of a platform table and the provider never sees the record
-/// (record/TestTemporaryVirtualTableRecord.al, for Field, Date and Aggregate Permission Set);
+/// (corpus:"Test Temporary Virtual Tbl Rec", for Field, Date and Aggregate Permission Set);
 /// WMS Management keeps its error log in `Record "License Information" temporary`.
 #[test]
 fn a_platform_table_without_provider_works_as_a_temporary_record_and_is_refused_otherwise() {
@@ -1756,10 +1756,10 @@ codeunit 50000 "T" { Subtype = Test;
 
 #[test]
 fn a_published_application_row_passes_the_tenant_filter_of_the_retention_policy_module() {
-    // install-upgrade/TestRetenPolAllowedTables_Tests.al: Base Application registers table 405 only when
+    // corpus:"Test Reten Pol Allowed Tables": Base Application registers table 405 only when
     // System Application finds its Published Application row through
     // SetFilter("Tenant ID", '%1|%2', '', TenantId). The row must therefore satisfy that filter. The row of an app
-    // under test carries TenantId() (onprem session-system/PZPublishedApplicationColumns.al:106), so the filter names
+    // under test carries TenantId() (onprem corpus:"PZ Published App Columns"/TenantId_OfCorpusAndMicrosoftApps), so the filter names
     // it as Microsoft's code does.
     let o = outcomes_app(
         "5d86850b-0d76-4eca-bd7b-951ad998e997",
@@ -1774,7 +1774,7 @@ fn a_published_application_row_passes_the_tenant_filter_of_the_retention_policy_
 }
 
 /// A relation whose condition is `Kind = filter(A | B)` lists one row with Condition Type FILTER and the member
-/// ordinals joined by `|` (session-system/PWPlatformTables.al:109-123, BC 27.5).
+/// ordinals joined by `|` (corpus:"PW Platform Tables Probe"/TableRelationsMetadata_FilterCondition, BC 27.5).
 #[test]
 fn a_filter_condition_of_option_members_lists_the_ordinals() {
     let o = outcomes(
@@ -1792,7 +1792,7 @@ codeunit 50000 "T" { Subtype = Test;
     passes(&o, "Rows");
 }
 
-/// types/ProbeTypeFormsAndFilters.al:FormatRecord_AssignmentCopiesBlobBytes (BC 27.5): a record assigned from one that
+/// corpus:"Probe Type Forms"/FormatRecord_AssignmentCopiesBlobBytes (BC 27.5): a record assigned from one that
 /// was never inserted shows its Blob as filled, and CalcFields then reads the Blob back empty (no stored row).
 #[test]
 fn calc_fields_of_a_blob_whose_row_is_not_stored_leaves_it_empty() {
@@ -1808,7 +1808,7 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// A filter on "Number of Calls" or "Active Manual Instances" is answered from the session's counts
-/// (session-system/PWPlatformTables.al:EventSubscription_FilterOnNumberOfCalls, BC 27.5 observes it).
+/// (corpus:"PW Platform Tables Probe"/EventSubscription_FilterOnNumberOfCalls, BC 27.5 observes it).
 #[test]
 fn event_subscriptions_can_be_filtered_on_the_session_counts() {
     let o = outcomes(
@@ -1825,8 +1825,8 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// Tenant Web Service and Web Service take Insert, Modify and Delete from AL
-/// (corpus tests/al-language-onprem/session-system/PZPlatformSurvey.al:178-187). A fresh tenant holds 64 Tenant Web Service rows, every
-/// column pinned (metadata/platform-tables/PlatformRowsWebService.al:66-199, count :215). Microsoft's DemoTool (Create
+/// (corpus:"PZ Platform Survey"/PlatformTable_TenantWebService, corpus:"PZ Platform Survey"/PlatformTable_WebService). A fresh tenant holds 64 Tenant Web Service rows, every
+/// column pinned (corpus:"LT AD Plat Rows WebSvc", count corpus:"LT AD Plat Rows WebSvc"/Count_TenantWebService). Microsoft's DemoTool (Create
 /// Web Services) calls CreateTenantWebService for page 89, which finds 'Job List' (onprem metadata/PtWebServiceRows.al:229).
 #[test]
 fn tenant_web_service_holds_the_rows_of_a_fresh_tenant_and_takes_writes() {
@@ -1867,7 +1867,7 @@ codeunit 50000 "T" { Subtype = Test;
     }
 }
 
-// Web Service on a fresh tenant: 17 rows, every column (tests/al-language-onprem/metadata/PtWebServiceRows.al:39-73,
+// Web Service on a fresh tenant: 17 rows, every column (corpus:"LT PT Web Service Rows"/WebService_Content,
 // WebService_Content). Microsoft's DemoTool (Create Web Services) calls CreateWebService for page 42, which finds SalesOrder.
 #[test]
 fn web_service_holds_the_rows_of_a_fresh_tenant() {
@@ -1883,7 +1883,7 @@ fn web_service_holds_the_rows_of_a_fresh_tenant() {
 }
 
 // Tenant Report Layout Selection on a fresh tenant: four rows, blank company and user, the layout names, the Base Application's
-// App ID (metadata/platform-tables/PtCloudTables.al:378-432, QX_TenantReportLayoutSelection_RowsAndDemoShape).
+// App ID (corpus:"LT PT Cloud Tables"/QX_TenantReportLayoutSelection_RowsAndDemoShape, QX_TenantReportLayoutSelection_RowsAndDemoShape).
 // Insert(true) of an existing key answers false, Modify(true) true: Microsoft's DemoTool (Create Custom Report Layout) does that.
 #[test]
 fn tenant_report_layout_selection_holds_the_rows_of_a_fresh_tenant() {
@@ -1897,7 +1897,7 @@ fn tenant_report_layout_selection_holds_the_rows_of_a_fresh_tenant() {
     S.Get(1306, '', B); if S."Layout Name" <> 'X.docx' then Error('modified'); end; }"#,
     );
     passes(&o, "Rows");
-    // metadata/platform-tables/PlatformRowsLayoutSelection.al:82-85: the Base Application's id on every row.
+    // corpus:"LT AD Plat Rows Layout"/Rows_TenantReportLayoutSelection_01: the Base Application's id on every row.
     passes(&o, "AppId");
 }
 
@@ -1922,7 +1922,7 @@ fn odata_edm_type_holds_the_keys_of_a_fresh_tenant() {
 }
 
 /// Field.IsPartOfPrimaryKey (column 28) is read in AL code: true for a field of the primary key
-/// (corpus metadata/platform-tables/PlatformMetadataColumnValues.al:237-268).
+/// (corpus:"LT PM Values Tests"/FieldTable_IsPartOfPrimaryKey_OwnTable, corpus:"LT PM Values Tests"/FieldTable_IsPartOfPrimaryKey_BaseApp).
 #[test]
 fn is_part_of_primary_key_is_read_from_the_primary_key() {
     let o = outcomes(
@@ -1937,7 +1937,7 @@ codeunit 50000 "T" { Subtype = Test;
 
 /// Page Metadata InsertAllowed, ModifyAllowed and DeleteAllowed (columns 16 to 18): Yes unless the page
 /// declares false; a page extension's literal wins over the base page's
-/// (corpus pages/extensions/ZPageExtProps.al:685-1110, ZDeleteAllowed_1 to ZModifyAllowed_4).
+/// (corpus:"LT Z Page Ext Props Tests"/ZDeleteAllowed_1, corpus:"LT Z Page Ext Props Tests"/TryD2, corpus:"LT Z Page Ext Props Tests"/ZDeleteAllowed_2, corpus:"LT Z Page Ext Props Tests"/TryD3, corpus:"LT Z Page Ext Props Tests"/ZDeleteAllowed_3, corpus:"LT Z Page Ext Props Tests"/TryD4, corpus:"LT Z Page Ext Props Tests"/ZDeleteAllowed_4, corpus:"LT Z Page Ext Props Tests"/TryI1, corpus:"LT Z Page Ext Props Tests"/ZInsertAllowed_1, corpus:"LT Z Page Ext Props Tests"/TryI2, corpus:"LT Z Page Ext Props Tests"/ZInsertAllowed_2, corpus:"LT Z Page Ext Props Tests"/TryI3, corpus:"LT Z Page Ext Props Tests"/ZInsertAllowed_3, corpus:"LT Z Page Ext Props Tests"/TryI4, corpus:"LT Z Page Ext Props Tests"/ZInsertAllowed_4, corpus:"LT Z Page Ext Props Tests"/TryM1, corpus:"LT Z Page Ext Props Tests"/TryCloseM1, corpus:"LT Z Page Ext Props Tests"/ZModifyAllowed_1, corpus:"LT Z Page Ext Props Tests"/TryM2, corpus:"LT Z Page Ext Props Tests"/TryCloseM2, corpus:"LT Z Page Ext Props Tests"/ZModifyAllowed_2, corpus:"LT Z Page Ext Props Tests"/TryM3, corpus:"LT Z Page Ext Props Tests"/TryCloseM3, corpus:"LT Z Page Ext Props Tests"/ZModifyAllowed_3, corpus:"LT Z Page Ext Props Tests"/TryM4, corpus:"LT Z Page Ext Props Tests"/TryCloseM4, corpus:"LT Z Page Ext Props Tests"/ZModifyAllowed_4, ZDeleteAllowed_1 to ZModifyAllowed_4).
 /// Two extensions that set the same property are not pinned and are refused.
 #[test]
 fn page_metadata_allowed_columns_follow_the_page_and_its_extension() {
@@ -1970,7 +1970,7 @@ codeunit 50000 "T" { Subtype = Test;
 /// it, TransferFields into another type, a read or a filter on a copy) is refused and names the table and the field, while
 /// the other columns, FindSet and Count of the same rows run, a copy can be stored, and a value written into the buffer
 /// reads back. ExternalName (10) of the Field table is pinned blank for a field that declares none
-/// (record/PZFieldObsoleteRows.al:48); for the field that declares one it is unknown.
+/// (corpus:"PZ Field Obsolete Rows"/FieldRows_AllColumns_OfLivePendingAndRemovedField); for the field that declares one it is unknown.
 #[test]
 fn an_unknown_column_of_a_platform_row_is_refused_where_it_is_read_dynamically() {
     let o = outcomes(
@@ -2030,7 +2030,7 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// "Type Name" of the Field table is the type's name, with the length of a Text or Code, for every type a table field can
-/// have (metadata/platform-tables/BaFieldTypeName.al:52-69; an enum reads `Option`). OptimizeForTextSearch declared on a Code
+/// have (corpus:"LT BA Field Type Name"/BaFieldTypeName_Scalars, corpus:"LT BA Field Type Name"/BaFieldTypeName_Others; an enum reads `Option`). OptimizeForTextSearch declared on a Code
 /// field reads as declared (record/LtAkFulltext.al:141-170).
 #[test]
 fn field_type_name_is_pinned_for_every_type() {
@@ -2059,7 +2059,7 @@ codeunit 50000 "T" { Subtype = Test;
 
 /// A column of a table of `PINNED_COLUMNS` that the list does not name is unknown in every row the provider lists
 /// (`platform::mark_unpinned`): a dynamic read of it is refused, the pinned columns of the same row read as before.
-/// Column 14 of Table Metadata is not pinned (column 7 is since corpus bump 27); ID (1) and Name (3) are (record/TestTableMetadataVirtualTable.al).
+/// Column 14 of Table Metadata is not pinned (column 7 is since corpus bump 27); ID (1) and Name (3) are (corpus:"Test Table Metadata Virt Tbl").
 #[test]
 fn an_unpinned_column_of_a_listed_platform_table_is_unknown_in_every_row() {
     let o = outcomes(
@@ -2080,7 +2080,7 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// CodeUnit Metadata TestType (9) and RequiredTestIsolation (10) read the codeunit's declared properties; a test
-/// codeunit without them reads UnitTest and None (codeunits/procedures/XObjectProps.al:255-256, :267-268, :279).
+/// codeunit without them reads UnitTest and None (corpus:"LT X Object Props Tests"/TestCodeunits_TestTypeAndRequiredTestIsolation_InMetadata, corpus:"LT X Object Props Tests"/TestCodeunits_TestTypeAndRequiredTestIsolation_InMetadata2, corpus:"LT X Object Props Tests"/TestCodeunits_TestTypeAndRequiredTestIsolation_InMetadata3).
 #[test]
 fn codeunit_metadata_reads_the_declared_test_type_and_isolation() {
     let o = outcomes(
@@ -2120,7 +2120,7 @@ codeunit 50000 "T" { Subtype = Test;
     assert!(why.contains("OptimizeForTextSearch"), "{why}");
 }
 
-/// AllObj holds a TableData row next to every Table row (metadata/session-system/AllObjNamespace.al:190-192:
+/// AllObj holds a TableData row next to every Table row (corpus:"LT P163 AllObj Namespace"/PW_AllObj_RowsOfTheNamespace:
 /// the rows with a table's id are its TableData and its Table row), so a read over every object type counts both.
 #[test]
 fn an_all_obj_read_over_every_object_type_counts_the_table_data_row() {
@@ -2135,8 +2135,8 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// The test session's own Session row: Login Type "Username and Password" (ordinal 2), and "Application Name" the
-/// Active Session "Client Type" of the web client (session-system/W6SessionTimeZone.al:22-23, session-system/W5SessionFacts.al:135,
-/// session-system/TestSessionVirtualTable.al:166).
+/// Active Session "Client Type" of the web client (corpus:"W6 Session TimeZone"/Session_OwnRow_HostColumns, corpus:"W5 Session Facts Tests"/ClientType_CurrentAndDefault,
+/// corpus:"Test Session Virtual Table"/SessionTable_MySessionRow_ApplicationNameIsActiveSessionsClientType).
 #[test]
 fn the_session_row_is_a_web_client_session_logged_in_by_user_name_and_password() {
     let o = outcomes(
@@ -2152,7 +2152,7 @@ fn the_session_row_is_a_web_client_session_logged_in_by_user_name_and_password()
 }
 
 /// Code Coverage Tests Run "Method ID" is one number for every test procedure, not below 1000: 469735107
-/// (codeunits/PWCodeCoverageRows.al:308; test-framework/code-coverage/W6CodeCoverageIds.al:105-107, :139, :168). Only comparisons of it run; a read
+/// (corpus:"PW Code Coverage Rows Probe"/NestedTest_TestsRunAndLookupRows; corpus:"W6 Code Coverage Ids"/MethodId_SameBody_DifferentNames_TestsRunRows, corpus:"W6 Code Coverage Ids"/MethodId_TestsRunVersusTestLookup, corpus:"W6 Code Coverage Ids"/MethodId_SameProcedure_TwoRecordings). Only comparisons of it run; a read
 /// that shows it is refused (see a_tests_run_method_id_is_refused_where_its_number_would_show).
 #[test]
 fn code_coverage_tests_run_method_id_is_the_one_number_of_a_test_procedure() {
@@ -2176,7 +2176,7 @@ fn code_coverage_tests_run_method_id_is_the_one_number_of_a_test_procedure() {
 }
 
 /// Published Application.Description (15) holds the manifest's description as UTF-8 text (onprem
-/// session-system/PZPublishedApplicationColumns.al:55, :59). An app whose manifest description is not known (here the System app,
+/// corpus:"PZ Published App Columns"/TenantVisible_Installed_AndDescription_OfWellKnownApps). An app whose manifest description is not known (here the System app,
 /// whose source carries no manifest) is refused rather than answered blank, and so is the Description of the row of the
 /// Application aggregate, which the program has no app for.
 #[test]
@@ -2202,7 +2202,7 @@ fn published_application_description_is_the_manifest_text() {
     passes(&o, "Description");
     let why = not_run(&o, "NotKnown");
     assert!(why.contains("Description"), "{why}");
-    // The Application aggregate has no app in the program; a tier always publishes it (PZPublishedApplicationColumns.al:58).
+    // The Application aggregate has no app in the program; a tier always publishes it (corpus:"PZ Published App Columns"/TenantVisible_Installed_AndDescription_OfWellKnownApps).
     // Its row is listed, but the content of its Description is not pinned (application_row.rs).
     let why = not_run(&o, "ApplicationRow");
     assert!(why.contains("Description") && why.contains("Application app"), "{why}");
@@ -2210,10 +2210,10 @@ fn published_application_description_is_the_manifest_text() {
 }
 
 /// AllObjWithCaption: a table whose TableType the runtime has no pinned Object Subtype for (CDS) still lists its
-/// other columns, so a count over them is answered (metadata/CmInstallObjects.al:73-79 counts
+/// other columns, so a count over them is answered (corpus:"LT CM Install"/CountOwnObjects counts
 /// the app's objects, record/table-properties/UTableCdsOrdinals.al:9 declares a CDS table); a read of the
 /// Object Subtype itself is refused. The name matches the Table row and its TableData row
-/// (metadata/session-system/AllObjNamespace.al:156-218).
+/// (corpus:"LT P163 AllObj Namespace"/PwTableData, corpus:"LT P163 AllObj Namespace"/PW_AllObj_RowsOfTheNamespace, corpus:"LT P163 AllObj Namespace"/PW_AllObj_TableDataRowPerTableKind).
 #[test]
 fn an_object_subtype_nothing_pins_is_refused_and_the_other_columns_of_the_row_read() {
     let o = outcomes(
@@ -2231,7 +2231,7 @@ codeunit 50000 "T" { Subtype = Test;
 /// An install codeunit that cannot run (here: Confirm, which raises CallbackNotAllowed in install code) is a refused step
 /// (ADR-083): a test that touches the tables it could have written runs after it, flagged `ran-after-refused-step`.
 /// AllObj and AllObjWithCaption are listed from the compiled objects only, so an install that reads them changes nothing
-/// a test reads there: a test that reads them runs unflagged (metadata/CmInstallObjects.al:73-79 reads AllObjWithCaption
+/// a test reads there: a test that reads them runs unflagged (corpus:"LT CM Install"/CountOwnObjects reads AllObjWithCaption
 /// and then calls Confirm).
 #[test]
 fn an_install_that_cannot_run_flags_the_tests_after_it_and_not_the_object_listings() {
@@ -2258,7 +2258,7 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// Table Metadata DataCaptionFields lists the ids of the fields named, a table extension's included; LinkedObject reads the
-/// property (record/table-properties/XTablePropsTests.al:570-591).
+/// property (corpus:"LT X Table Props Tests"/TableProperties_Metadata_LookupDrillDownDataCaption).
 #[test]
 fn table_metadata_reads_data_caption_fields_of_an_extension_and_linked_object() {
     let o = outcomes(
@@ -2273,7 +2273,7 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// The session reads the database of the oracle: `CRONUS`, in the Session and the Active Session
-/// row (metadata/platform-tables/AwTests.al:49 and :71).
+/// row (corpus:"LT AW Session Tests"/Session_OwnRow_HostColumnValues, corpus:"LT AW Session Tests"/ActiveSession_OwnRow_HostColumnValues).
 #[test]
 fn the_session_rows_name_the_cronus_database() {
     let o = outcomes(
@@ -2287,7 +2287,7 @@ fn the_session_rows_name_the_cronus_database() {
 
 /// A table the app declares with `ObsoleteState = Moved` is not in the runtime app: AllObj has no row for it and
 /// `RecordRef.Open` fails with AL:MetadataNotFound (metadata/platform-tables/AwTests.al:413-442). Issued by the test
-/// method itself, the text names the test runner (AwTests.al:434-438, corpus bump 34;
+/// method itself, the text names the test runner (corpus:"LT AW Moved Tests"/MovedTable_OwnApp_ReadAndWrite, corpus bump 34;
 /// `the_missing_object_text_carries_the_emit_version_of_the_build`); issued from a helper it is not pinned and a read of
 /// it is refused. A record operation on the table is not pinned and is refused.
 #[test]
@@ -2353,11 +2353,11 @@ codeunit 50000 "T" {{ Subtype = Test;
 
 /// BC 29 adds four FlowFields to every table, listed in the Field table after SystemModifiedBy: 2000000005
 /// SystemCreatedByUserName and 2000000007 SystemModifiedByUserName (Text 50), 2000000006 SystemCreatedByFullName and
-/// 2000000008 SystemModifiedByFullName (Text 80) (record/system-fields/W6SystemFieldStamps.al:239-246; metadata/W6FieldKeyRows.al:
-/// 167-168, :267-268). Their other columns: Enabled, Type Name Text50/Text80, Field Caption 'Created By (User Name)' and so on,
+/// 2000000008 SystemModifiedByFullName (Text 80) (corpus:"W6 System Field Stamps"/UserNameSystemFields_NormalAndTemporaryRecord; corpus:"W6 Field Key Rows":
+/// 167-168, corpus:"W6 Field Key Rows"/Field_And_Key_Rows_OfATableNothingReaches). Their other columns: Enabled, Type Name Text50/Text80, Field Caption 'Created By (User Name)' and so on,
 /// DataClassification SystemMetadata, all others blank or zero (Access and IsAllowedInCustomizations count as pinned once the
 /// corpus bump regenerates `pinned_columns.rs`) (corpus master
-/// metadata/platform-tables/Y35UserNameFieldRows.al C305_UserNameFieldRows_OwnTable). Their package ids differ
+/// corpus:"LT Y35 UN Field Rows" C305_UserNameFieldRows_OwnTable). Their package ids differ
 /// from field 1's for a table of the app under test, and what they are is not pinned: refused. A FieldRef to one reads its
 /// value only after CalcField (the value before it is not pinned and is refused; refs.rs `user_name_fieldref_op`).
 #[test]
@@ -2385,7 +2385,7 @@ codeunit 50000 "T" { Subtype = Test;
     passes(&o, "AllColumns");
     assert!(not_run(&o, "Package").contains("not known"), "{o:?}");
     assert!(not_run(&o, "FieldRef").contains("before CalcField"));
-    // BC 27 has none of them (W6FieldKeyRows.al:169-170).
+    // BC 27 has none of them (corpus:"W6 Field Key Rows"/Field_Type_ComparedWithMembers).
     let o = outcomes(&src.replace("<> 5", "<> 1"));
     passes(&o, "TextCount");
 }
@@ -2394,7 +2394,7 @@ codeunit 50000 "T" { Subtype = Test;
 /// (CustomerContent, ToBeClassified or nothing): EndUserPseudonymousIdentifiers (4) for SystemId (2000000000), SystemCreatedBy
 /// (2000000002) and SystemModifiedBy (2000000004); SystemMetadata (6) for SystemCreatedAt (2000000001) and SystemModifiedAt
 /// (2000000003), by `Get` and in a `SetRange(TableNo)` walk, on BC 27.5, 28.5 and 29.0 alike (corpus
-/// metadata/platform-tables/R6890SystemFieldClassification.al:97-157, al-runner issue 6890).
+/// corpus:"LT R6890 System Field Class"/R6890_SystemFieldRows_CustomerContentTable, corpus:"LT R6890 System Field Class"/R6890_SystemFieldRows_NoClassificationTable, corpus:"LT R6890 System Field Class"/R6890_SystemFieldRows_ToBeClassifiedTable, al-runner issue 6890).
 #[test]
 fn system_field_rows_carry_the_platforms_data_classification() {
     let src = r#"table 50001 "RCC" { DataClassification = CustomerContent; fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
@@ -2426,9 +2426,9 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// The SystemId of a Field row is not the null Guid: the Field table's number, the table's number and the field's number as
-/// little-endian bytes, then four zero bytes (metadata/WcFieldRowCopy.al:48, :60-63 on BC 29, al-runner issue 6313).
-/// A copy of the row of a user-name system field into a temporary Field record inserts with it (:53-65) and so does every
-/// row of a table (:67-85).
+/// little-endian bytes, then four zero bytes (corpus:"LT WC Field Row Copy"/WC_FieldRow_Copy_Ordinary, corpus:"LT WC Field Row Copy"/WC_FieldRow_Copy_UserNameSystemFields on BC 29, al-runner issue 6313).
+/// A copy of the row of a user-name system field into a temporary Field record inserts with it (corpus:"LT WC Field Row Copy"/WC_FieldRow_Copy_UserNameSystemFields) and so does every
+/// row of a table (corpus:"LT WC Field Row Copy"/WC_FieldRow_Copy_AllFieldsOfTable).
 #[test]
 fn a_field_row_has_its_system_id_and_its_temporary_copy_inserts() {
     let src = r#"table 90646 "R" { fields { field(1; "No."; Code[20]) { } field(2; Description; Text[50]) { } } keys { key(PK; "No.") { } } }
@@ -2444,8 +2444,8 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// The Field SystemId rule is measured on BC 28 and 29 for tables below and above 65536, fields 2000000000-2 and, on 29,
-/// fields 2000000005-8 (metadata/platform-tables/FieldRowSystemId.al:49-170, WcFieldRowCopy.al:48, :60-63), and for
-/// fields 2000000003-4 (record/Y70Probes.al:780-837): every read is a clean pass. On BC 27 every Field row's SystemId is the null Guid (FieldRowSystemId.al, the `#else` branches).
+/// fields 2000000005-8 (corpus:"LT Y2 Field Row SystemId", corpus:"LT WC Field Row Copy"/WC_FieldRow_Copy_Ordinary, corpus:"LT WC Field Row Copy"/WC_FieldRow_Copy_UserNameSystemFields), and for
+/// fields 2000000003-4 (corpus:"LT Y70 Probes"/FieldRow_PendingMove, corpus:"LT Y70 Probes"/FieldCount, corpus:"LT Y70 Probes"/FieldRow_SystemFieldSystemId, corpus:"LT Y70 Probes"/ObserveFieldRow, corpus:"LT Y70 Probes"/ReadUncommitted_NoWriteTransaction): every read is a clean pass. On BC 27 every Field row's SystemId is the null Guid (corpus:"LT Y2 Field Row SystemId", the `#else` branches).
 #[test]
 fn every_field_row_system_id_read_is_a_clean_pass() {
     let src = r#"table 90646 "R" { fields { field(1; "No."; Code[20]) { } field(2; Description; Text[50]) { } } keys { key(PK; "No.") { } } }
@@ -2513,7 +2513,7 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// A Tests Run row's `Test ID` is the same in two recordings of one test and is not 1
-/// (test-framework/code-coverage/W6CodeCoverageIds.al:144-171); four tests recorded together share one Test ID (:96-97, :111-112), which
+/// (corpus:"W6 Code Coverage Ids"/MethodId_SameProcedure_TwoRecordings); four tests recorded together share one Test ID (corpus:"W6 Code Coverage Ids"/MethodId_SameBody_DifferentNames_TestsRunRows), which
 /// the runtime's Tests Run table, keyed by Test ID alone, cannot hold: a read of the per-test tables is refused then.
 #[test]
 fn a_tests_run_row_keeps_its_test_id_across_recordings_and_several_recorded_tests_are_refused() {
@@ -2545,8 +2545,8 @@ fn a_tests_run_row_keeps_its_test_id_across_recordings_and_several_recorded_test
     passes(&o, "TwoTestsCodeCoverageRows");
 }
 
-/// The corpus pins only shapes of the Test ID: equal between recordings and rows, and not 1 (test-framework/code-coverage/W6CodeCoverageIds.al:
-/// 111-112, :167-168; codeunits/TestCodeCoveragePerTest.al:116 filters the lookup rows by it). Any other read of its value
+/// The corpus pins only shapes of the Test ID: equal between recordings and rows, and not 1 (corpus:"W6 Code Coverage Ids":
+/// 111-112, corpus:"W6 Code Coverage Ids"/MethodId_SameProcedure_TwoRecordings; corpus:"Test Code Coverage Per Test"/TestLookup_TestStartedWhileRecording_HasTheMethodItRan filters the lookup rows by it). Any other read of its value
 /// (formatted, compared with another number, a filter or a key of a literal, a FieldRef) would show the runtime's own
 /// number: refused.
 #[test]
@@ -2591,7 +2591,7 @@ fn a_read_of_the_exact_test_id_value_is_refused_and_the_pinned_shapes_run() {
     passes(&o, "PinnedShapes");
 }
 
-/// BC's test environment has the Test Runner app's codeunits 130450-130455 (permissions/testpermissions/BaTpEnv.al:
+/// BC's test environment has the Test Runner app's codeunits 130450-130455 (corpus:"LT BA TP Env":
 /// 26-28). A run that finds no package of that app (this one has no dependency apps) refuses an AllObj read that may land
 /// on one of them; ids BC's test environment lacks (130301 there) still answer.
 #[test]
@@ -2606,7 +2606,7 @@ fn all_obj_refuses_the_test_runner_codeunits_it_does_not_load() {
 }
 
 /// A tableextension's Caption is the table's Object Caption in AllObjWithCaption and its Table Metadata Caption; the row of the
-/// tableextension itself names it by its name (table-objects/extensions/TestTableExtFieldModify.al:172-179).
+/// tableextension itself names it by its name (corpus:"TableExt Field Modify"/TableExt_CaptionProperty_TableCaptionAndMetadata).
 #[test]
 fn a_table_extension_caption_is_the_object_caption_of_the_table() {
     let o = outcomes(
@@ -2621,7 +2621,7 @@ codeunit 50000 "T" { Subtype = Test;
     passes(&o, "Captions");
 }
 
-/// Table Metadata.Caption (a Text[80] field) holds a 120-character caption whole (metadata/session-system/CyLongCaption.al:
+/// Table Metadata.Caption (a Text[80] field) holds a 120-character caption whole (corpus:"LT CY Long Caption Probe":
 /// 47-58); a longer caption is not pinned and its read is refused.
 #[test]
 fn table_metadata_holds_a_caption_of_120_characters_whole() {
@@ -2640,7 +2640,7 @@ codeunit 50000 "T" {{ Subtype = Test;
 }
 
 /// The Field table's FieldName is cut to its 30 characters; FieldName() and FieldRef.Name give the whole name
-/// (table-objects/extensions/TestTableExtFieldModify.al:200-216).
+/// (corpus:"TableExt Field Modify"/TableExt_FieldNameLongerThan30_NameAndValue).
 #[test]
 fn the_field_table_cuts_a_field_name_to_30_characters() {
     let o = outcomes(
@@ -2656,7 +2656,7 @@ codeunit 50000 "T" { Subtype = Test;
 
 /// The Field table's App Package ID and App Runtime Package ID are the table's AllObj ones after FindFirst and Next; a Get gives
 /// them for a Base Application table but leaves them null for a table of the app under test
-/// (metadata/platform-tables/PlatformMetadataColumnValues.al:283-311).
+/// (corpus:"LT PM Values Tests"/BrObservePackageIds, corpus:"LT PM Values Tests"/FieldTable_AppPackageIds_AfterGetFindAndNext).
 #[test]
 fn field_table_package_ids_follow_allobj_except_get_on_an_own_table() {
     let o = outcomes_app(
@@ -2679,7 +2679,7 @@ codeunit 50000 "T" { Subtype = Test;
 
 /// ADR-046 decision 4a: in the default mode (one company), a read of the Company table that could list a company the
 /// runtime does not know is refused; a read filtered to one known name is answered. The corpus database holds a second
-/// company (record/BfInstallTests.al:60-62), which this runtime does not have.
+/// company (corpus:"LT BF Install Tests"/Companies_OfTheDatabase_NamesInKeyOrder), which this runtime does not have.
 #[test]
 fn company_table_reads_that_could_list_another_company_are_refused() {
     let o = outcomes(
@@ -2689,7 +2689,7 @@ fn company_table_reads_that_could_list_another_company_are_refused() {
   [Test] procedure FilteredToSession() var C: Record Company; begin C.SetRange(Name, CompanyName()); if not C.FindFirst() then Error('none'); if C.Count() <> 1 then Error('count'); end;
   [Test] procedure GetSession() var C: Record Company; begin if not C.Get(CompanyName()) then Error('no row'); end; }"#,
     );
-    // Count stays answered: refusing it loses the baseline case session-system/TestProbeSessionMiscContracts.al:Company_Names.
+    // Count stays answered: refusing it loses the baseline case corpus:"PA Misc Contracts"/Company_Names.
     passes(&o, "CountAll");
     assert!(
         not_run(&o, "FindSetAll").contains("ADR-046"),
@@ -2700,9 +2700,9 @@ fn company_table_reads_that_could_list_another_company_are_refused() {
     passes(&o, "GetSession");
 }
 
-// codeunits/PWCodeCoverageRows.al:303,309: BC's Test Lookup "Method ID" is a compiler-assigned id (31658110 for
+// corpus:"PW Code Coverage Rows Probe"/NestedTest_TestsRunAndLookupRows: BC's Test Lookup "Method ID" is a compiler-assigned id (31658110 for
 // `RecordedInner`) whose rule is not known, so a read that shows it is refused; comparing it with another id is kept
-// (codeunits/TestCodeCoveragePerTest.al:121, test-framework/code-coverage/W6CodeCoverageIds.al:133-134).
+// (corpus:"Test Code Coverage Per Test"/TestLookup_TestStartedWhileRecording_HasTheMethodItRan, corpus:"W6 Code Coverage Ids"/MethodId_TestsRunVersusTestLookup).
 #[test]
 fn a_test_lookup_method_id_is_refused_where_its_number_would_show() {
     let o = outcomes(
@@ -2721,9 +2721,9 @@ fn a_test_lookup_method_id_is_refused_where_its_number_would_show() {
     );
 }
 
-// codeunits/PWCodeCoverageRows.al:299,308 and test-framework/code-coverage/PxCodeCoverageIds.al:186: BC's Tests Run "Method ID" is a number per test
+// corpus:"PW Code Coverage Rows Probe"/NestedTest_TestsRunAndLookupRows and test-framework/code-coverage/PxCodeCoverageIds.al:186: BC's Tests Run "Method ID" is a number per test
 // whose rule is not known; the runtime's constant would show. A comparison, also through an Integer local that is only compared,
-// is kept (test-framework/code-coverage/W6CodeCoverageIds.al:83-98, :129-139, :156-164).
+// is kept (corpus:"W6 Code Coverage Ids"/MethodId_SameBody_DifferentNames_TestsRunRows, corpus:"W6 Code Coverage Ids"/MethodId_TestsRunVersusTestLookup, corpus:"W6 Code Coverage Ids"/MethodId_SameProcedure_TwoRecordings).
 #[test]
 fn a_tests_run_method_id_is_refused_where_its_number_would_show() {
     let o = outcomes(
@@ -2747,7 +2747,7 @@ fn a_tests_run_method_id_is_refused_where_its_number_would_show() {
 
 // "Agent Task".TaskExists (System Application, through "Agent Task Impl.".TaskExists): IsEmpty on the virtual table Agent Task
 // after two SetRange calls and ReadIsolation fails with the agent service's error, code DB:Ok (metadata/session-system/
-// RhAgentSession.al:74-88 RH_AgentTask_TaskExistsUnknownAgent), from a partner app too. An operation no probe covers
+// corpus:"LT RH Agent Session"/RH_AgentTask_TaskExistsUnknownAgent RH_AgentTask_TaskExistsUnknownAgent), from a partner app too. An operation no probe covers
 // (Modify) stays refused.
 #[test]
 fn agent_task_is_empty_from_microsoft_code_reports_agents_unavailable() {
@@ -2773,14 +2773,14 @@ fn agent_task_is_empty_from_microsoft_code_reports_agents_unavailable() {
         "{o:?}"
     );
     assert!(not_run(&o, "TaskModify").contains("has no provider"));
-    // The same from this app (metadata/session-system/Y35AgentApi.al C302_AgentTaskDirect_Reads).
+    // The same from this app (corpus:"LT Y35 Agent Api" C302_AgentTaskDirect_Reads).
     passes(&outcomes(src), "TaskExists");
 }
 
 // Application Object Metadata of a query and Microsoft's QueryMetadataReader over its Metadata Blob (ODataUtility.
 // GetTenantWebServiceMetadata): one entry per column in query order, FieldNo the source field (0 for Method = Count),
 // TableNo the data item's table, FieldName the column name (corpus tests/al-language-onprem-dotnet/dotnet/dotnet/
-// ReQueryMetadataShapes.al:99-145, dotnet/dotnet/QxDotNetDemoShapes.al:150-182). The Blob's bytes are not pinned: a read
+// corpus:"LT RE Query Metadata Shapes"/RE_QueryMetadataReader_FlowFieldNestedCount, dotnet/dotnet/QxDotNetDemoShapes.al:150-182). The Blob's bytes are not pinned: a read
 // of them is refused, as is the Metadata of another object type.
 const QUERY_METADATA_SRC: &str = r#"
 dotnet { assembly("Microsoft.Dynamics.Nav.Client.BusinessChart") {
@@ -2848,7 +2848,7 @@ fn application_object_metadata_of_a_query_feeds_the_query_metadata_reader_and_it
 }
 
 // A dependency app's query that the test names only by its id, read through Application Object Metadata and the
-// QueryMetadataReader (corpus tests/al-language-onprem-dotnet/dotnet/dotnet/ReQueryMetadataShapes.al:171, Base
+// QueryMetadataReader (corpus:"LT RE Query Metadata Shapes"/RJ_QueryMetadataReader_AggregateMethods, Base
 // Application's query 51 read by ODataUtility.GetTenantWebServiceMetadata). The demand-driven compile must hold the
 // query as the complete compile does (ADR-013 decision 6): the Application Object Metadata row of every query exists in
 // both, so its Metadata must read alike.
@@ -2901,8 +2901,8 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// "Page Metadata".SourceTableView for a view with sorting, order and several conditions, as BC formats it (corpus
-/// pages/W2PageMetadata.al:384 SourceTableView_Shapes, :461 RP_LookupPageSortedBySecondaryKey_CardPageId; al-runner issue
-/// 5758). `order(ascending)` adds nothing (metadata/platform-tables/AwTests.al:116); a const of a lower-case Code value is
+/// corpus:"W2 Meta Tests"/SourceTableView_Shapes SourceTableView_Shapes, corpus:"W2 Meta Tests"/RP_LookupPageSortedBySecondaryKey_CardPageId RP_LookupPageSortedBySecondaryKey_CardPageId; al-runner issue
+/// 5758). `order(ascending)` adds nothing (corpus:"LT AW Page Meta Tests"/PageMetadata_SourceTableView_SortingOrderTwoConditions); a const of a lower-case Code value is
 /// not pinned and stays refused.
 #[test]
 fn a_source_table_view_with_sorting_order_and_conditions_reads_as_bc_formats_it() {
@@ -2944,7 +2944,7 @@ fn a_source_table_view_with_sorting_order_and_conditions_reads_as_bc_formats_it(
     assert!(matches!(got, Some(Outcome::NotRun(_))), "CodeConst: {got:?}");
 }
 
-/// "Page Metadata".Editable is the page's declared Editable, Yes when it declares none (pages/W2PageMetadata.al:461
+/// "Page Metadata".Editable is the page's declared Editable, Yes when it declares none (corpus:"W2 Meta Tests"/RP_LookupPageSortedBySecondaryKey_CardPageId
 /// RP_LookupPageSortedBySecondaryKey_CardPageId: `one_editable` No for a List with Editable = false, `card_editable` Yes).
 #[test]
 fn a_pages_editable_column_is_its_declared_editable() {
@@ -2960,7 +2960,7 @@ codeunit 50000 "T" { Subtype = Test;
     passes(&o, "Editable");
 }
 
-// al-runner issue 5790: Feature Key rows per minor (record/PFFeatureKeyColumns.al:41-94). 28.1 to 28.5 have one list,
+// al-runner issue 5790: Feature Key rows per minor (corpus:"PF Feature Key Probe"/ExpectedRows). 28.1 to 28.5 have one list,
 // 28.0 another (SemanticMetadataSearch All Users); 27.0 differs from 27.3 and 27.5 in the same row; a minor the corpus
 // did not measure (27.1, 29.2) inherits the nearest measured minor at or below it (owner 2026-12-01, ADR-015 amendment).
 #[test]
@@ -3009,7 +3009,7 @@ fn feature_key_rows_follow_the_measured_minors() {
 // 29.0 rows and NewNotificationBar on the assumption feature-key-rows-container-measured (corpus PR 1484,
 // record/FeatureKeyRowsReads291.al): every read of the table marks it, also one that finds no row, and the Description
 // columns of FEATURE_KEY_TEXTS are served, and the Description of all 14 keys (FeatureKeyRowsReads291.al:81). Application 29.0 on any other platform keeps main's 13 rows unflagged
-// (record/PFFeatureKeyColumns.al RowsE, measured on platform 29.0.55782); application 29.1 on any other platform build
+// (corpus:"PF Feature Key Probe" RowsE, measured on platform 29.0.55782); application 29.1 on any other platform build
 // inherits the nearest measured (minor, build) at or below it (see below).
 #[test]
 fn feature_key_rows_follow_the_platform_build() {
@@ -3097,7 +3097,7 @@ fn feature_key_rows_follow_the_platform_build() {
         for (n, o) in &out {
             let ok = match n.as_str() {
                 "Bar" | "BarTexts" | "RowCount" | "Order" => matches!(o, Outcome::Fail(_)),
-                // The Description of a key BaFeatureKeyTexts.al does not pin stays refused on the 13-row list.
+                // The Description of a key corpus:"LT BA Feature Key Texts" does not pin stays refused on the 13-row list.
                 "AllDescriptions" => matches!(o, Outcome::NotRun(_) | Outcome::Fail(_)),
                 _ => *o == Outcome::Pass,
             };
@@ -3134,8 +3134,61 @@ fn feature_key_rows_follow_the_platform_build() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+// al-runner issue 9942: `--bc-version 29.1` resolves to build 29.1.57326.59053, platform 29.0.59011, which no corpus case
+// measured. Company-Initialize reads the Feature Key table (`Feature Management Impl.`.IsEnabled, al-runner issue 8192),
+// so on main that install root stopped ("18 of 19 install roots") and every test reading the table was not run. The
+// platform build inherits the nearest measured one below it, 29.0.58337 (owner 2026-12-01, assumption
+// version-inherits-nearest-measured): the install root runs to its end and the test passes, both flagged.
+#[test]
+fn an_unmeasured_platform_build_runs_company_initialize_and_feature_key_reads_flagged() {
+    let dep = r#"table 50001 "Init Marker" { fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { } } }
+codeunit 2 "Company-Initialize" { trigger OnRun() var K: Record "Feature Key"; M: Record "Init Marker"; begin
+    if K.IsEmpty() then Error('no feature keys');
+    M.Code := 'DONE'; M.Insert(); end; }"#;
+    let src = r#"codeunit 50000 "T" { Subtype = Test;
+  [Test] procedure Bar() var K: Record "Feature Key"; begin
+    if not K.Get('NewNotificationBar') then Error('no row'); end; }"#;
+    let inherits = "version-inherits-nearest-measured";
+    let roots = al_sema::check::Roots {
+        baseline: true,
+        ..Default::default()
+    };
+    let (engine, l) = engine_on_platform(
+        "main",
+        src,
+        Some(dep),
+        roots,
+        "29.1.0.0",
+        Vec::new(),
+        None,
+        "29.0.59011.0",
+    );
+    let run = al_testrun::baseline::run(&engine, &l, None, al_testrun::host::RunClock::begin()).expect("baseline");
+    assert_eq!((run.ran, run.total), (1, 1), "{:?}", run.notes);
+    let ids = al_testrun::baseline::assumption_ids(&run.notes);
+    assert!(ids.iter().any(|i| i == inherits), "{:?}", run.notes);
+    let oi = l.program.objects.iter().position(|o| o.name == "T").expect("T");
+    let mut hits = Vec::new();
+    let out = al_testrun::runtime::run_codeunit_full(
+        &engine,
+        &l,
+        oi,
+        None,
+        al_testrun::isolation::TestIsolation::Disabled,
+        None,
+        &mut Vec::new(),
+        &mut Vec::new(),
+        &mut hits,
+        None,
+        al_testrun::host::RunClock::begin(),
+    );
+    assert_eq!(out, vec![("Bar".to_string(), Outcome::Pass)]);
+    let marks: Vec<&str> = hits.iter().flat_map(|(_, m)| m.iter().map(|a| a.info().id)).collect();
+    assert!(marks.contains(&inherits), "{marks:?}");
+}
+
 // al-runner issue 5786: a control with `Editable = Rec."Allow Edit"`: its row and its Visible column are served, and the
-// Editable column reads `"Allow Edit"` (pages/controls/P132PageControlVisible.al:232-264).
+// Editable column reads `"Allow Edit"` (corpus:"LT P132 Ctl Tests"/P132_RV_RecFieldExpressions).
 #[test]
 fn page_control_field_serves_the_row_of_a_control_with_an_editable_expression() {
     let o = outcomes(
@@ -3219,7 +3272,7 @@ codeunit 50001 H { procedure InsertFail() var A: Record "Active Session"; begin 
 
 // Agent.GetDisplayName, GetUserName and IsActive (System Application, through "Agent Impl.".GetAgent): Get on the platform table
 // Agent fails with the agent service's error, code DB:Ok, for a new and for a null id, also inside a TryFunction
-// (metadata/session-system/RhAgentSession.al:101-145, AL Runner issue 5787), from a partner app too. An operation no
+// (corpus:"LT RH Agent Session"/RV_Agent_GetDisplayNameUnknownAgent, corpus:"LT RH Agent Session"/RV_Agent_UnknownAgentTryAndOtherReads, AL Runner issue 5787), from a partner app too. An operation no
 // probe covers (Delete) stays refused.
 #[test]
 fn agent_get_from_microsoft_code_reports_agents_unavailable() {
@@ -3242,13 +3295,13 @@ fn agent_get_from_microsoft_code_reports_agents_unavailable() {
         "{o:?}"
     );
     assert!(not_run(&o, "AgentDelete").contains("has no provider"));
-    // The same from this app (onprem metadata/session-system/Y35AgentDirect.al C302_AgentDirect_Reads).
+    // The same from this app (onprem corpus:"LT Y35 Agent Direct" C302_AgentDirect_Reads).
     passes(&outcomes(src), "GetAgent");
 }
 
 // NavUserAccountHelper.IsPermissionSetAssigned(user, company, role, app id, scope), which "User Permissions".
 // HasUserPermissionSetAssigned asks when no Access Control row of company '' or the given company matches: false for a set not
-// held, a row for another company and a row with another app id (session-system/RvPermissionSetAssigned.al:74-200,
+// held, a row for another company and a row with another app id (corpus:"LT RV Permission Set Assigned",
 // AL Runner issue 5796). A row that would match is found by "User Permissions" first: what the member answers then is not pinned.
 #[test]
 fn is_permission_set_assigned_answers_false_where_no_row_assigns_the_set() {
@@ -3283,7 +3336,7 @@ codeunit 50000 "T" { Subtype = Test; var H: Codeunit "H"; N: Guid;
 
 // Page Control Field reports a Visible, Enabled or Editable expression as text: a page variable as p<id>p<id><Name>, a source
 // table field as its name (quoted only when it needs quotes), with `not`, `and` and a comparison with a number written out
-// (pages/controls/P132PageControlVisible.al:134-264, AL Runner issue 5786). Other expression shapes are not pinned.
+// (corpus:"LT P132 Ctl Tests"/P132_VisibleExpressions, corpus:"LT P132 Ctl Tests"/P132_EnabledEditableExpressions, corpus:"LT P132 Ctl Tests"/P132_GroupWithVisibleExpression, corpus:"LT P132 Ctl Tests"/ReadRvControl, corpus:"LT P132 Ctl Tests"/P132_RV_RecFieldExpressions, AL Runner issue 5786). Other expression shapes are not pinned.
 #[test]
 fn page_control_field_reports_expressions_as_bc_writes_them() {
     let src = r#"table 50001 "Line" { fields { field(1; "No."; Integer) { } field(2; "Allow Edit"; Boolean) { } field(3; Flag; Boolean) { } field(4; Quantity; Decimal) { } } keys { key(PK; "No.") { } } }
@@ -3311,20 +3364,20 @@ codeunit 50000 "T" { Subtype = Test;
     let o = outcomes(src);
     passes(&o, "Pinned");
     not_run(&o, "NotPinned");
-    // The rows of one page come in ControlId order, an id the compiler derives (record/TestPageControlFieldPageExtension.al:148):
+    // The rows of one page come in ControlId order, an id the compiler derives (corpus:"Test Page Control Fld PageExt"/QZ_PageExtMoves_PageControlFieldRows):
     // a walk in key order over two controls of a page is not pinned and stays as it was before (a baseline case walks so), but
     // the expression columns of its rows are refused; one in Sequence order is pinned
-    // (record/TestTableRelationsSequenceMetadataContracts.al:107-122).
+    // (corpus:"Probe Relations Sequence"/PageControlField_Sequence_FollowsDeclarationOrderFromZero).
     passes(&o, "WalkInKeyOrder");
     assert!(not_run(&o, "WalkInKeyOrderReadsExpression").contains("ControlId"));
     passes(&o, "WalkBySequence");
 }
 
 // The row of a control bound to an expression shape of al-runner issue 7442 is served when a read picks it alone
-// (pages/controls/PageControlFieldExpressionShapes.al:211-219), but BC lists a page's rows in ControlId order, which the runtime
-// does not follow (:323-332): a walk in key order over two controls of the page may count the rows and read FieldNo, and a read
+// (corpus:"PG PcfExpr Tests"/Card_NotAndComparisonControls_Rows, corpus:"PG PcfExpr Tests"/Card_ArithmeticAndTextControls_Rows), but BC lists a page's rows in ControlId order, which the runtime
+// does not follow (corpus:"PG PcfExpr Tests"/FilterOnFieldNoZero_PageWithExpressionControls_ControlNames): a walk in key order over two controls of the page may count the rows and read FieldNo, and a read
 // of the ControlName, SourceExpression or Sequence of such a row is refused. A field-bound row keeps its name in that walk
-// (record/TestPageControlFieldPageExtension.al:58-85).
+// (corpus:"Test Page Control Fld PageExt"/Record_PageControlField_PageExtensionControls_AreMergedWithTheBasePages).
 #[test]
 fn a_walk_in_key_order_refuses_the_name_of_an_expression_shape_row() {
     let src = r#"table 50001 "Line" { fields { field(1; "No."; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; "No.") { } } }
@@ -3355,7 +3408,7 @@ codeunit 50000 "T" { Subtype = Test;
 
 // al-runner issue 5842 (the reporter's run on real BC 29.0.54011.55407, 2/2 tests): the row of a control bound to an element
 // of a page array (`Costs[1]`) has no source field and reports the expression as written; the other rows of the page are
-// served beside it. Pinned by record/TestPageControlFieldArraySource.al (also run below). A call expression is not pinned and stays refused.
+// served beside it. Pinned by corpus:"LT SC Control Field Arr Tests" (also run below). A call expression is not pinned and stays refused.
 #[test]
 fn page_control_field_serves_the_row_of_an_array_element_control() {
     let o = outcomes(
@@ -3417,7 +3470,7 @@ codeunit 50000 "T" { Subtype = Test;
 
 // al-runner issue 6284: the row of a control bound to a built-in call (`field(companyName; CompanyName)`) is served with
 // FieldNo 0, so a walk over the page's controls or a filter on FieldNo finds the two table-bound controls
-// (record/WbPageControlBuiltIn.al:46-70, corpus branch al-runtime-rs-staging-wb at a07787b2, not yet on master).
+// (corpus:"LT WB PX Tests"/FieldNumbersOfAnApiPageWithABuiltInControl, corpus:"LT WB PX Tests"/FilterToTableBoundControlsOnly, corpus branch al-runtime-rs-staging-wb at a07787b2, not yet on master).
 // What BC stores in SourceExpression for a call is not pinned: a read of it is refused, as is an undeclared Editable.
 #[test]
 fn page_control_field_serves_the_row_of_a_control_bound_to_a_built_in_call() {
@@ -3469,8 +3522,8 @@ codeunit 50101 "T" { Subtype = Test;
 
 // al-runner issue 6368: the rows of controls bound to a procedure call (a source-table method `Rec.DisplayCode()`, a codeunit
 // variable's method with and without an argument) and to a built-in call with an argument list: FieldNo 0, Editable False,
-// SourceExpression the call as written with `Rec.` kept; a field control drops `Rec.` (record/X3PageControlCalls.al:142-147,
-// :182-183, corpus PR 874, branch al-runtime-rs-staging-x3 at 83d0857d, not yet on master). A call written with a space or a
+// SourceExpression the call as written with `Rec.` kept; a field control drops `Rec.` (corpus:"LT X3 PCF Call Controls"/ApiPage_CallControlRows,
+// corpus:"LT X3 PCF Call Controls"/ApiPage_FilterToTableBoundControls, corpus PR 874, branch al-runtime-rs-staging-x3 at 83d0857d, not yet on master). A call written with a space or a
 // single quote, and a bare name such as `CompanyName`, still refuse SourceExpression and Editable (how BC writes them is not pinned).
 #[test]
 fn page_control_field_serves_rows_of_controls_bound_to_procedure_calls() {
@@ -3639,7 +3692,7 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// "Page Metadata".SourceTableView of a page whose view is `where(<Decimal field> = const(0))` is returned and names the field
-/// (al-runner issue 6030; corpus CdTestPageLeads.al TD_SourceTableView_Const_Decimal). A fractional value
+/// (al-runner issue 6030; corpus:"LT CD TestPage Leads" TD_SourceTableView_Const_Decimal). A fractional value
 /// is not built yet and refused.
 #[test]
 fn a_decimal_const_view_is_in_page_metadata() {
@@ -3660,7 +3713,7 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// order(ascending) adds nothing, a Code const reads without its quotes and a Decimal `filter(> 0)` reads `FILTER(>0)`
-/// (metadata/platform-tables/AwTests.al:116-117 PageMetadata_SourceTableView_SortingOrderTwoConditions).
+/// (corpus:"LT AW Page Meta Tests"/PageMetadata_SourceTableView_SortingOrderTwoConditions PageMetadata_SourceTableView_SortingOrderTwoConditions).
 #[test]
 fn ascending_code_const_and_decimal_greater_filter_are_in_page_metadata() {
     let o = outcomes(
@@ -3679,7 +3732,7 @@ codeunit 50000 "T" { Subtype = Test;
 
 // Outside issues (al-runner), kept as regression tests.
 /// Issue 6214: `License Permission.Get` of an object number answers what the corpus pins, read by key:
-/// - metadata/platform-tables/AgLicensePermission.al LicensePermission_ByKey_CustomerAndIsvRanges (corpus PR 809): Codeunit
+/// - corpus:"LT AG License Permission" LicensePermission_ByKey_CustomerAndIsvRanges (corpus PR 809): Codeunit
 ///   50000, 70000123, 2000000000 and Table 70000123 every permission `Yes`, Codeunit 0 every permission blank.
 /// - permissions/permission-sets/SsLicensePermissionObjects.al (corpus branch al-runtime-rs-staging-ss1030 at c36d14ea, not yet on master):
 ///   TableData, Table, Report, Codeunit, XMLport, Page and Query at 50123, 99999 and 70000456 every permission `Yes` and
@@ -3853,9 +3906,9 @@ fn issue_6214_license_permission_of_any_object_number() {
 }
 
 /// Issue 6218: a lookup by `ID` of a Windows time zone finds one row; an id that is no Windows zone finds none
-/// (record/AtTimeZoneNumbering.al UQ_TimeZone_LookupById). Since corpus PR 829 the whole table is pinned
-/// (record/table-properties/UvTimeZoneRows.al: 144 rows, `Arabian Standard Time` = No. 83 at :154, `W. Europe Standard
-/// Time` = No. 55 at :116), so the `No.` of every zone is served.
+/// (corpus:"LT AT Time Zone Numbering" UQ_TimeZone_LookupById). Since corpus PR 829 the whole table is pinned
+/// (corpus:"LT UV Time Zone Rows": 144 rows, `Arabian Standard Time` = No. 83 at corpus:"LT UV Time Zone Rows"/TimeZone_Rows073To084, `W. Europe Standard
+/// Time` = No. 55 at corpus:"LT UV Time Zone Rows"/TimeZone_Rows049To060), so the `No.` of every zone is served.
 const ISSUE_6218_OBJECTS: &str = "
 codeunit 50000 \"T\" {
     Subtype = Test;
@@ -3926,7 +3979,7 @@ fn issue_6218_time_zone_lookup_by_windows_id() {
 /// al-runner issue 6251: a page whose SourceTableView has a shape that is not pinned (here three Option members) leaves only its
 /// SourceTableView column unknown. A filtered read that leaves the page out, and a Get of it that reads other columns, are
 /// served; a read of its SourceTableView is still refused. `filter(<option name>)` reads `FILTER(<ordinal>)`
-/// (pages/SsPageMetaFilterView.al:97-113).
+/// (corpus:"LT SS Page Meta Filter View"/PageMetadata_SourceTableView_FilterShapes).
 #[test]
 fn page_metadata_serves_the_rows_beside_a_page_whose_view_is_not_pinned() {
     let o = outcomes(
@@ -4422,7 +4475,7 @@ fn license_permission_answers_the_shapes_corpus_pr_900_pins() {
         let why = not_run(&o, t);
         assert!(why.contains(why_has), "{t}: {why}");
     }
-    // BC 27: Page 2000000002 and 2000000004 are all Yes, 2000000100 Execute only (LicensePermissionRows.al:438-468).
+    // BC 27: Page 2000000002 and 2000000004 are all Yes, 2000000100 Execute only (corpus:"LT Y4 LicPerm System"/SystemRange_Page).
     let o27 = outcomes_licensed(
         r#"codeunit 50000 "T" { Subtype = Test;
   [Test] procedure Pages() var L: Record "License Permission"; begin
@@ -4488,7 +4541,7 @@ fn the_artifact_license_gives_every_pinned_row() {
                     other => panic!("{} on {bc}: {t} got {other:?}", f.display()),
                 }
             }
-            // A negative number has no row (corpus PR 900, LicensePermissionRows.al:164-190).
+            // A negative number has no row (corpus PR 900, corpus:"LT Y4 LicPerm Rows"/LicensePermission_NegativeNumbers).
             passes(&o, "NegativeNumber");
             let first = outcomes_licensed(
                 r#"codeunit 50000 "T" { Subtype = Test;
@@ -4507,7 +4560,7 @@ fn the_artifact_license_gives_every_pinned_row() {
 
 /// The Published Function of a page action event is `<event> - <control id of the action>`, the id of the declaring object (a
 /// page extension for an action it adds) and the action name (corpus master, corpus PR 886:
-/// events/platform-triggers/ActionEventPublishedFunction.al:244-257; the ids there are those of objects
+/// corpus:"LT Y7 Action Published Fn"/Y7_ActionEvent_PublishedFunction_PerAction; the ids there are those of objects
 /// 91355 and 91357, so the test uses the same ids).
 #[test]
 fn a_page_action_event_names_the_control_id_of_the_action() {
@@ -4537,9 +4590,9 @@ codeunit 50000 "T" { Subtype = Test;
 
 /// The Published Function of a page field's validate event is `<event> - <control id of the field>`, the id of the declaring
 /// object (a page extension for a field it adds) and the control name, the same number for Before and After
-/// (events/platform-triggers/PageTriggerEventRows.al:241-259; events/page-events/PageEventNumbers.al;
+/// (corpus:"LT Y11 PTE Rows"/PageTriggerRows_FieldValidateCard, corpus:"LT Y11 PTE Rows"/PageTriggerRows_FieldValidateGroupExtAndList; corpus:"LT PEN Tests";
 /// the ids are those of objects 91511, 91512 and 91513, so the test uses the same ids). "Originating Package ID" is a Guid that
-/// changes with every publish (the Probe Observer scrubs it, PnE11EventSub.al:99): the subscriber app's package id.
+/// changes with every publish (the Probe Observer scrubs it, corpus:"LT PnE Event Sub Rows"/EventSubscription_PageFieldSubscriber): the subscriber app's package id.
 #[test]
 fn a_page_field_event_names_the_control_id_of_the_field() {
     let o = outcomes_app(
@@ -4592,7 +4645,7 @@ codeunit 50100 T { Subtype = Test;
 }
 
 /// al-runner #6410: Windows Language."Primary Language ID" is the LCID of the primary culture, measured on the reporter's
-/// real-BC run and by writer Y11 (corpus branch al-runtime-rs-staging-y11, Y11WindowsLanguagePrimary.al), which is not in
+/// real-BC run and by writer Y11 (corpus branch al-runtime-rs-staging-y11, corpus:"LT Y11 WinLang Primary"), which is not in
 /// the pinned corpus yet: the values run on assumption windows-language-primary-language-id. A row not measured (9226)
 /// leaves the column unknown.
 #[test]
@@ -4630,8 +4683,8 @@ fn windows_language_primary_language_id_is_the_primary_culture_lcid_on_an_assump
 }
 
 /// al-runner #6411: the Event Subscription row of a subscriber to a page trigger event. A page field's OnAfterValidateEvent
-/// and OnOpenPageEvent (recordref-fieldref/PnE11EventSub.al:99, :130), OnBeforeValidateEvent and OnAfterGetCurrRecordEvent
-/// (events/platform-triggers/PageTriggerEventRows.al:241-273) are pinned: no row runs on an assumption. The
+/// and OnOpenPageEvent (corpus:"LT PnE Event Sub Rows"/EventSubscription_PageFieldSubscriber, corpus:"LT PnE Event Sub Rows"/EventSubscription_TableFieldAndPageOpenSubscriber), OnBeforeValidateEvent and OnAfterGetCurrRecordEvent
+/// (corpus:"LT Y11 PTE Rows"/PageTriggerRows_FieldValidateCard, corpus:"LT Y11 PTE Rows"/PageTriggerRows_FieldValidateGroupExtAndList, corpus:"LT Y11 PTE Rows"/PageTriggerRows_RecordTriggers) are pinned: no row runs on an assumption. The
 /// number in a field event's Published Function is the field's control id (`a_page_field_event_names_the_control_id_of_the_field`).
 #[test]
 fn page_trigger_event_subscription_rows_are_pinned() {
@@ -4746,7 +4799,7 @@ fn assert_tests_misc_cell(out: &[(String, Outcome, Vec<&'static str>)]) {
 }
 
 /// The test procedure `name` that checks the row of subscriber `routine` of codeunit `id` against `want` (the columns of
-/// ExtensionEventSubscriptionRows.al:159-168 but the app name) and, when `count` is given, how many rows the codeunit has.
+/// corpus:"LT EER Rows"/Dump but the app name) and, when `count` is given, how many rows the codeunit has.
 fn ext_event_row_test(name: &str, id: u32, routine: &str, want: &str, count: Option<u32>) -> String {
     let count = count.map_or(String::new(), |n| {
         format!("E.Reset(); E.SetRange(\"Subscriber Codeunit ID\", {id}); if E.Count() <> {n} then Error('count %1', E.Count());")
@@ -4773,11 +4826,11 @@ fn assert_refused(out: &[(String, Outcome, bool)]) {
     }
 }
 
-/// al-runner #8060, the cells of one app that corpus PR 1412 measures (pinned; ExtensionEventSubscriptionRows.al
-/// :178-252, identical on BC 27.5, 28.5 and 29.0): the whole row of a subscriber to an event that a table, page or report
+/// al-runner #8060, the cells of one app that corpus PR 1412 measures (pinned; corpus:"LT EER Rows"
+/// corpus:"LT EER Rows", identical on BC 27.5, 28.5 and 29.0): the whole row of a subscriber to an event that a table, page or report
 /// extension declares, an integration event with and without IncludeSender, a business event, a subscriber with both Skip flags
 /// true, and a manual subscriber; Count of a codeunit's rows; Active = No and a non-blank Error Information count no row
-/// (:266-281). Each passes without an assumption: the cells are pinned.
+/// (corpus:"LT EER Rows"/EER_InactiveAndErrorFilters). Each passes without an assumption: the cells are pinned.
 #[test]
 fn extension_event_subscription_rows_of_one_app() {
     let subs = r#"
@@ -4811,7 +4864,7 @@ codeunit 50104 "EE Manual Sub" { EventSubscriberInstance = Manual;
 }
 
 /// al-runner #8060, the columns the session changes. Corpus PR 1412 reads "Active Manual Instances" 0 of the manual subscriber
-/// with no instance bound (ExtensionEventSubscriptionRows.al:244-252) and never reads "Number of Calls". On the row a read
+/// with no instance bound (corpus:"LT EER Rows"/EER_TableExtIntegration_ManualSubscriber) and never reads "Number of Calls". On the row a read
 /// of "Active Manual Instances" while an instance of the subscriber codeunit is bound refuses (the rest of the row answers, and
 /// after the unbind the column reads 0 again), and so do a read of and a filter on "Number of Calls". A codeunit event's
 /// subscriber keeps main's answer.
@@ -4905,7 +4958,7 @@ codeunit 50207 "EE Case Sub" {
     assert_refused(&out);
 }
 
-/// al-runner #8060, the reporter's shape (ExtensionEventSubscriptionRows.al:254-264): a table extension of a table of another
+/// al-runner #8060, the reporter's shape (corpus:"LT EER Rows"/EER_TableExtIntegration_BaseTableInOtherApp): a table extension of a table of another
 /// app declares an integration event, a subscriber of the extension's app binds to the base table. Pinned, no assumption.
 #[test]
 fn extension_event_subscription_row_of_a_table_in_another_app() {
@@ -5071,7 +5124,7 @@ codeunit 50000 "T" { Subtype = Test;
     let o = run_codeunit(&engine, &l, oi);
     passes(&o, "Fresh");
     passes(&o, "Insert");
-    // reports/runtime/TrlResourceRows.al:84-97: a fresh tenant holds no row, filtered or not.
+    // corpus:"LT TRL Resource Rows"/FreshTenant_AllRows: a fresh tenant holds no row, filtered or not.
     passes(&o, "Unfiltered");
     assert!(not_run(&o, "OtherLayout").contains("Tenant Report Layout"));
     // The refusal names which part of the row is not pinned (al-runner issue 6924: waldo's 173 tests insert Word rows).
@@ -5087,10 +5140,10 @@ codeunit 50000 "T" { Subtype = Test;
     );
 }
 
-// reports/runtime/TrlResourceRows.al (corpus master, al-runner issue 6924, waldo): Insert of a Tenant Report Layout row with a
+// corpus:"LT TRL Resource Rows" (corpus master, al-runner issue 6924, waldo): Insert of a Tenant Report Layout row with a
 // Word or Custom layout takes the row, reads back its pinned fields (Custom as External), Get and SetRange find it by name,
 // Delete removes it; the stored bytes of a Word row are rewritten by BC (not pinned), so a look at them is refused, while a
-// Custom row gives its bytes back unchanged (:360-388).
+// Custom row gives its bytes back unchanged (corpus:"LT TRL Resource Rows"/Insert_Custom_NoType_MsReport, corpus:"LT TRL Resource Rows"/Insert_Custom_UnknownType_MsReport).
 #[test]
 fn tenant_report_layout_takes_word_and_custom_rows() {
     let main = r#"
@@ -5148,7 +5201,7 @@ codeunit 50000 "T" { Subtype = Test;
 
 // Gap cycle G9: a user-defined layout (a Tenant Report Layout row) is a row of Report Layout List: Caption the layout's name,
 // Runtime Package ID and Application ID the null guid, Description as stored, Report Name the report's Caption, Layout
-// Publisher blank, User Defined Yes, ReportIsInstalled Yes (metadata/platform-tables/UgReportLayoutList.al
+// Publisher blank, User Defined Yes, ReportIsInstalled Yes (corpus:"LT UG Report Layout List"
 // Y17_ReportLayoutList_UserDefinedRow, corpus master 97c29f86).
 #[test]
 fn a_tenant_report_layout_row_is_a_user_defined_row_of_report_layout_list() {
@@ -5193,8 +5246,8 @@ codeunit 50000 "T" { Subtype = Test;
 // On the corpus containers every read and every insert of the agent tables fails with the agent service's error, code DB:Ok,
 // and leaves no write transaction, from this app as from the System Application's Agent API: Agent (FindSet with a filter,
 // FindFirst, IsEmpty, Count, FindLast, Get, Insert(true), Insert()), Agent Task (FindSet, Count, Get, Insert), Agent Task
-// Message (FindSet, Insert) and Agent Access Control (FindSet) (onprem metadata/session-system/Y35AgentDirect.al
-// C302_AgentDirect_FindSetFiltered, _Reads, _Inserts; metadata/session-system/Y35AgentApi.al C302_AgentTaskDirect_Reads,
+// Message (FindSet, Insert) and Agent Access Control (FindSet) (onprem corpus:"LT Y35 Agent Direct"
+// C302_AgentDirect_FindSetFiltered, _Reads, _Inserts; corpus:"LT Y35 Agent Api" C302_AgentTaskDirect_Reads,
 // _Inserts, C302_AgentApi_Create). A temporary record is an ordinary temporary table. Other operations stay refused.
 #[test]
 fn every_read_and_insert_of_the_agent_tables_reports_agents_unavailable() {
@@ -5245,7 +5298,7 @@ fn every_read_and_insert_of_the_agent_tables_reports_agents_unavailable() {
 
 // Webhook Subscription, Webhook Notification, MCP Configuration Tool and Privacy Notice Approval are ordinary stored tables,
 // empty on the corpus containers (corpus master onprem metadata/platform-tables/Y35StoredTables.al, main
-// metadata/platform-tables/Y35PrivacyApproval.al). The platform fills a blank "Application ID" of a webhook
+// corpus:"LT Y35 Privacy Approval"). The platform fills a blank "Application ID" of a webhook
 // subscription with 'NAV' (C303_Webhook_RowsAndWrites); one AL sets is not pinned. A Delete of an MCP Configuration that has
 // tools deletes them on BC 27.5 and keeps them from BC 28 (C303_McpTool_ParentChecks): on the BC 27 table set (the tool table
 // has no "API Version") it is refused. Privacy Notice's FlowFields read the approvals per exact User SID (C303_PrivacyNotice_
@@ -5294,7 +5347,7 @@ fn the_webhook_mcp_tool_and_privacy_approval_tables_are_stored() {
 
 /// al-runner issue 6716: a page whose source table BC 29 ships twice under one id (Base Application's `ObsoleteState =
 /// Moved` copy and its Business Foundation target) reads its view against the target. The moved copy is not in the
-/// runtime app (metadata/platform-tables/AwTests.al:426-442), so its fields never stand in for the target's.
+/// runtime app (corpus:"LT AW Moved Tests"/MovedTable_OwnApp_ReadAndWrite, corpus:"LT AW Moved Tests"/MovedTable_BaseApp_NoSeries_AllObjRows), so its fields never stand in for the target's.
 #[test]
 fn page_metadata_reads_the_source_table_view_against_the_table_a_moved_copy_points_to() {
     let o = outcomes_over(
@@ -5318,7 +5371,7 @@ codeunit 50000 "T" { Subtype = Test;
 
 /// al-runner issue 6662: a User whose "Authentication Email" is a formatted Guid ('{...}@EXAMPLE.COM') was refused as not
 /// pinned. Corpus writer Y66 measured it on real BC 27.5, 28.5 and 29.0: the insert succeeds and the address is kept as given
-/// (al-language-onprem/permissions/access-control/Y66AuthEmailLocalPart.al:25-42, corpus branch
+/// (corpus:"LT Y66 Auth Email Local Part"/Y66_AuthEmail_ReporterShape, corpus branch
 /// pinned since corpus master 34ca226f). The reporter's snippet, plus a read
 /// back, on BC 29 and 27.
 #[test]
@@ -5381,7 +5434,7 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 // A not-equal filter on FieldName, an `&` of them, a comparison and a range leave out the timestamp row, with or without the
-// Class, Enabled and ObsoleteState filters (al-runner issue 6995; metadata/FieldNameNotEqualFilter.al:57-120, staging r6980). The rows
+// Class, Enabled and ObsoleteState filters (al-runner issue 6995; corpus:"LT R6 Field Name Filter"/NotEqual_FourAuditNames, corpus:"LT R6 Field Name Filter"/NotEqual_OneName, corpus:"LT R6 Field Name Filter"/OtherOperators, staging r6980). The rows
 // from 2000000005 on (SystemCreatedByUserName and the like, which BC 29 adds) are left out, as in the probe.
 #[test]
 fn not_equal_filters_on_the_field_name_leave_out_the_rowversion_row() {
@@ -5414,7 +5467,7 @@ codeunit 50000 "T" { Subtype = Test;
 
 // The platform renders the layout Tenant Report Layout Selection names for the report. A Pdf save writes a placeholder only
 // while that layout is an RDLC or Word layout of the report (ADR-040 amendment "A placeholder PDF"); an Excel layout writes no
-// output on BC (reports/layouts-saveas/AMReportOutputTests.al:257 ExcelLayout_SaveAsPdf), so a selection of one refuses.
+// output on BC (corpus:"LT AM Report Output Tests"/ExcelLayout_SaveAsPdf ExcelLayout_SaveAsPdf), so a selection of one refuses.
 // The report writes one dataset row: a save of a Word report with no row is a separate rule (`report_save` rows with no dataset row, refused but for
 // the pinned Html-to-stream shape), and this test is about the layout selection.
 #[test]
@@ -5474,7 +5527,7 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// Server Instance (2000000112) is an OnPrem-scope table: `RecordRef.Open` of it from an app that is not OnPrem is not pinned
-/// (a sibling OnPrem table fails for a Cloud app from BC 28 on, al-language-onprem metadata/PtOnPremTables.al:467-490), so it
+/// (a sibling OnPrem table fails for a Cloud app from BC 28 on, al-language-onprem corpus:"LT PT Cloud Runner OnPrem"/CloudRunner_RefusesOnPremTables), so it
 /// is refused and its row is not read (`Reaches` makes the table part of the program, as in an app that also reads it by
 /// name). The OnPrem read is the corpus case Y21_ServerInstance_OwnRow
 /// (al-language-onprem metadata/platform-tables/Y21EnvColumnsOnPrem.al:276-301).
@@ -5493,7 +5546,7 @@ fn recordref_open_of_server_instance_from_an_app_that_is_not_onprem_is_refused()
 }
 
 // A Tenant Media row an AL Insert(false) stored: Get, TestField and Delete() of it are pinned (streams/media/
-// Y48TenantMediaRows.al:634-649); every other write and every read of the table while it is there is refused, as is
+// corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack); every other write and every read of the table while it is there is refused, as is
 // any other insert shape. A table without such a row keeps main's result.
 #[test]
 fn a_stored_tenant_media_row_allows_only_the_measured_calls() {
@@ -5598,7 +5651,7 @@ codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
     .filter(|t| !refused(t))
     .collect();
     assert!(ran.is_empty(), "must be refused: {ran:?}\n{o:?}");
-    // Main's results without a stored row: an empty filtered read and DeleteAll (Y48TenantMediaRows.al:654-655).
+    // Main's results without a stored row: an empty filtered read and DeleteAll (corpus:"LT Y48 Tenant Media Rows"/Initialize).
     passes(&o, "CountWithoutInsert");
     passes(&o, "DeleteAllWithoutInsert");
 }

@@ -1,5 +1,5 @@
 //! A field element with an empty value and a text element below it writes no text of its own: the child is indented as element
-//! content (corpus streams/AtXmlPortFieldElementEdges.al:162 AT_EmptyFieldElement_ChildText_Export, :178
+//! content (corpus:"LT AT XmlPort FieldElem Edges"/AT_EmptyFieldElement_ChildText_Export AT_EmptyFieldElement_ChildText_Export, corpus:"LT AT XmlPort FieldElem Edges"/AT_EmptyFieldElement_EmptyChild_Export
 //! AT_EmptyFieldElement_EmptyChild_Export).
 
 use al_testkit::{run, text};

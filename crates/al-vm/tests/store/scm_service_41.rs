@@ -60,7 +60,7 @@ fn test_field_with_an_error_info_that_holds_does_nothing() {
 
 #[test]
 fn test_field_with_an_error_info_that_fails_raises_the_plain_test_field_error() {
-    // types/PUTestFieldErrorInfo.al (BC 27.5 and 29.0): the same text and code as the form without an ErrorInfo,
+    // corpus:"PU TestField Probe" (BC 27.5 and 29.0): the same text and code as the form without an ErrorInfo,
     // whatever Message the ErrorInfo carries.
     for (body, text_start) in [
         (

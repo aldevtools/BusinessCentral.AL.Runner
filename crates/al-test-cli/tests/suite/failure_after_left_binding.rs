@@ -1,5 +1,5 @@
 //! A failed test that did not reach its `UnbindSubscription` of a global leaves the binding for the next test of the codeunit
-//! (codeunits/TestEventManualBinding.al:161-200, Contract 9). The next test's `BindSubscription` of that global fails with
+//! (corpus:"Test Event Manual Binding"/ManualSubscriber_Test09a_BindsAndDeliberatelyNeverUnbinds, corpus:"Test Event Manual Binding"/ManualSubscriber_Test09b_RebindOnSameInstanceAfterPriorTestNeverUnbound, Contract 9). The next test's `BindSubscription` of that global fails with
 //! "already been bound", and a later failure while the binding is still live is trusted (corpus PR 1465,
 //! tests/al-language-isolation-probe/src/SqBindFailed.al P5a :36, SqReader.al:257; assumption binding-after-failed-test,
 //! al-runner issues 6924 and 8337). Under TestIsolation = Function the later failure is still not trusted

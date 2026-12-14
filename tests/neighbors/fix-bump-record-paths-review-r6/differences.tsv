@@ -1,0 +1,4 @@
+# key	entry
+NR6 SetTable Function Forms::ST6_HandedOnNoList_AddLoadFieldsFunction	ASSUMED load-fields-set-table-list (corpus PR 1951 SetTable_*; Y67AddLoadFlow.al answer without a request)
+NR6 SetTable Function Forms::ST6_HandedOnKind_SetLoadFieldsFunction	ASSUMED load-fields-set-table-list (corpus PR 1951 SetTable_*; Y67AddLoadFlow.al answer after SetLoadFields(Name))
+NR6 SetTable Function Forms::ST6_HandedOnNoList_SetBaseLoadFieldsFunction	ASSUMED load-fields-set-table-list (corpus PR 1951 SetTable_*; TestRecordExtended.al:71-80 full-load answer)

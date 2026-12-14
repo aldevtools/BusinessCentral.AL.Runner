@@ -4,7 +4,7 @@
 //! 778b8fc1, recordref-fieldref/fieldref-value-convert/FvcTimestampField.al:443, :466, :485 ExitValue_* and :214
 //! Field0_InsertedRow; corpus PR 1641, FvcExitValueMore.al:142-282 ExitValue_*). Outside an en-US session a
 //! number or an Enum refuses. A Variant variable exited into a Code keeps its TypeConversion error
-//! (types/variant/VaTCompare.al:Concat_After_Conversion), and the exit into a number checks the lowered value, so a
+//! (corpus:"LT VaT Compare"/Concat_After_Conversion), and the exit into a number checks the lowered value, so a
 //! parenthesized `exit((FR.Value()))` meets the conversion error of a Date (issue 9305).
 
 const SRC: &str = r#"

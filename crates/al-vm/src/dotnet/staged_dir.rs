@@ -6,7 +6,7 @@
 //! The rule is the one of the staged-folder `Directory.GetFiles` (router step 1c, `mod.rs`): which files a staged folder
 //! holds is a detail of the host's set-up that no test sees, so the listing is answered from the staged folder as
 //! Windows BC answers it. `Exists` of a folder that exists is Yes (corpus
-//! tests/al-language-onprem-dotnet/dotnet/dotnet/QxDotNetDemoShapes.al:97, :127). Windows lists '*.xml' without case, in
+//! corpus:"LT QX DotNet Demo Shapes"/QX_DirectoryInfo_GetFiles). Windows lists '*.xml' without case, in
 //! name order, and leaves out `e.xml.bak` and `d.txt`; FullName joins folder and name with a backslash
 //! (windows-check-results 2026-10-22, QX 14, the same test). Linux BC lists nothing there (bc-linux draft E).
 //!
@@ -78,7 +78,7 @@ fn new_directory_info(s: &mut Session, _: Option<&Rc<DotNetObject>>, args: &[Val
 fn exists(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: &[Value]) -> Result<Value, Signal> {
     no_args(args, &format!("{DIRECTORY_INFO}.Exists"))?;
     this_state(this, DIRECTORY_INFO)?;
-    // Only a staged folder makes a DirectoryInfo, and it exists (QxDotNetDemoShapes.al:97).
+    // Only a staged folder makes a DirectoryInfo, and it exists (corpus:"LT QX DotNet Demo Shapes"/QX_DirectoryInfo_GetFiles).
     Ok(Value::Boolean(true))
 }
 

@@ -1076,6 +1076,46 @@ fn execute_runs_inline_code_against_the_apps_under_source_paths() {
     s.line();
 }
 
+/// Issue 10210: a statement list whose wrapper keeps its id (the app under `sourcePaths` has no codeunit 50100) runs
+/// its `OnRun` each time it is sent, the same request twice in a row first. The path is also spelled several ways (a
+/// trailing separator, `.` and `..` segments, and on Windows a `\\?\` prefix), as the maintainer's comment on the
+/// issue asked: the answer does not depend on the spelling.
+#[test]
+fn a_statement_list_whose_wrapper_keeps_its_id_runs_each_time_it_is_sent() {
+    let d = tempfile::tempdir().unwrap();
+    let lib = app(
+        d.path(),
+        "lib",
+        "codeunit 50300 Lib { procedure Two(): Integer begin exit(2); end; }",
+    );
+    let sep = std::path::MAIN_SEPARATOR;
+    let mut spellings = vec![
+        lib.display().to_string(),
+        lib.display().to_string(),
+        format!("{}{sep}", lib.display()),
+        format!("{}{sep}.{sep}lib", d.path().display()),
+        format!("{}{sep}lib{sep}..{sep}lib", d.path().display()),
+    ];
+    if cfg!(windows) {
+        spellings.push(format!(r"\\?\{}", lib.display()));
+    }
+    let mut s = started();
+    for (round, path) in spellings.iter().chain(spellings.iter()).enumerate() {
+        s.send(json!({"command": "execute", "sourcePaths": [path], "code": "Message('hi');"}));
+        let r = s.line();
+        assert_eq!(r["exitCode"], 0, "round {round}, {path}: {r}");
+        let tests = r["tests"].as_array().unwrap();
+        assert_eq!(tests.len(), 1, "round {round}, {path}: {r}");
+        assert_eq!(
+            (tests[0]["name"].as_str(), tests[0]["messages"].clone()),
+            (Some("AL Runner Inline Execute.OnRun"), json!(["hi"])),
+            "round {round}, {path}: {r}"
+        );
+    }
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
 /// Issue 9987, review: the codeunit a statement list is wrapped in takes an id no codeunit of the compiled workspace
 /// has, those of a dependency package of an app under `sourcePaths` included (here one in the app's `.alpackages`).
 #[test]

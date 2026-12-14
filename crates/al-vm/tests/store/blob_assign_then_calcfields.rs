@@ -1,6 +1,6 @@
 //! A Blob assigned from another record's Blob, then `CalcFields` on the target with no Modify in between (al-runner issue
 //! 7961, the reporter's repro, measured by the reporter on real BC): the target keeps the assigned value, as it keeps one a
-//! stream wrote: tests/al-language/streams/BlobAssignThenCalcFields.al:244-256 (Assign_Ins_FromTmpIns).
+//! stream wrote: corpus:"LT BACF Matrix"/Assign_Ins_FromTmpIns (Assign_Ins_FromTmpIns).
 
 use al_builtins::assumptions::{clear_hits, take_hits};
 

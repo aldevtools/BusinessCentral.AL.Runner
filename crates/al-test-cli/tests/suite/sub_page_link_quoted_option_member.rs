@@ -1,5 +1,5 @@
 //! A SubPageLink `filter()` or `const()` on an Option field takes a quoted member (`"Raw material"`) as the member, not as
-//! text with quotes (AL Runner issue 6915). The part's TestPage Filter reads the member numbers (`0|1`, `1`, `<>1`). Pinned by corpus pages/lt-y42-link-quoted-member/Y42LinkQuotedMember.al:
+//! text with quotes (AL Runner issue 6915). The part's TestPage Filter reads the member numbers (`0|1`, `1`, `<>1`). Pinned by corpus:"LT Y42 Lq Link Quoted":
 //! Lq_Option_FilterQuoted (rows `1,2,3,7,8,`), Lq_Option_ConstQuoted, Lq_Option_NotEqualQuoted (`tp filter status` `0|1|2`, `2`, `<>1`).
 
 use al_test_cli::report::Outcome;

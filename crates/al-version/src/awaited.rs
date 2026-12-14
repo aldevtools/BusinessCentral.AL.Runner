@@ -1,8 +1,11 @@
 //! Behavior that differs between BC versions in an open corpus probe, before a corpus bump pins it. Not a [`crate::Gate`]: a gate
-//! needs its `#if BCnnPLUS` guard in the pinned corpus (`tests/gate_completeness.rs`). When the bump pins the probe's file, that
+//! needs its `#if BCnnPLUS` guard in the pinned corpus (al-test-cli `tests/gate_completeness.rs`). When the bump pins the probe's file, that
 //! test fails until the function here becomes a gate. A version the probe did not measure inherits the nearest measured one
 //! ([`resolve_for`], owner decision 2026-12-01). No target means the newest behavior, as [`crate::has`] does; a probe measured
 //! on some versions alone gives `None` there, as main refused it ([`measured_on`]).
+//!
+//! A must-not-compile difference is the exception: its cases carry `@from`/`@until`, not `#if` guards, so no gate can
+//! hold it and its function stays here after the bump, citing the pinned cases (`section_order_al0926`).
 //!
 //! Entry points: one function per probe, e.g. `journal_temp_part_reads_after_refresh`, `http_probe_1424_measured`.
 
@@ -18,8 +21,8 @@ fn measured_on(spans: &[(Span, ())], target: Option<&Target>) -> Option<Resolved
 
 /// Whether a temporary part that a Visible expression hid, on the Worksheet or List host of the journal shape, reads its rows
 /// once more after the host's refresh that follows an action, and runs OnAfterGetCurrRecord on its blank row when a host move
-/// emptied it and left it hidden (testpage/parts/HiddenPartJournalShape.al, the `#if BC29PLUS` guards of :540, :574, :608,
-/// :642 and :677): `false` on 27 and 28, `true` on 29.
+/// emptied it and left it hidden (corpus:"PG6 HJ Journal Shape", the `#if BC29PLUS` guards of corpus:"PG6 HJ Journal Shape"/Worksheet_OpenViewGoToRecord_SendByValueThenNextClose, corpus:"PG6 HJ Journal Shape"/Worksheet_OpenViewGoToRecord_SendByVarThenNextClose, corpus:"PG6 HJ Journal Shape"/List_OpenViewGoToRecord_SendByValueThenNextClose,
+/// corpus:"PG6 HJ Journal Shape"/List_OpenViewGoToRecord_SendByVarThenNextClose, corpus:"PG6 HJ Journal Shape"/Worksheet_RequestBeforeOpen_OpenViewGoToRecordNextClose): `false` on 27 and 28, `true` on 29.
 pub fn journal_temp_part_reads_after_refresh(target: Option<&Target>) -> Resolved<bool> {
     const TABLE: &[(Span, bool)] = &[
         (Span::major(27), false),
@@ -75,6 +78,32 @@ pub fn runner_function_no_commit_measured(target: Option<&Target>) -> Option<Res
     measured_on(&[(Span::major(28), ()), (Span::major(29), ())], target)
 }
 
+/// Where the target stands to the majors on which the cells of corpus PR 2030 ran (al-runner issue 10450): what the end of a
+/// test under TestIsolation = Function leaves of the values a SaveValues page stored, the same in every cell on local 27.5,
+/// 28.5 and 29.0 under a runner codeunit with TestIsolation = Function, and (`hub`) on local 28.5 and 29.0 under the
+/// TestRunnerHub with RequiredTestIsolation = Function, which the test route does not use on BC 27 (`TestRunnerHubRequiredIsolationFrom28`). Another major inherits the nearest
+/// one ([`measured_on`]); no target is `None` (assumption `page-save-values-function-isolation`, al-vm
+/// `pages/open/values_test_end.rs`).
+pub fn page_save_values_function_measured(target: Option<&Target>, hub: bool) -> Option<Resolved<()>> {
+    const RUNNER: &[(Span, ())] = &[(Span::major(27), ()), (Span::major(28), ()), (Span::major(29), ())];
+    measured_on(if hub { &RUNNER[1..] } else { RUNNER }, target)
+}
+
+/// Whether the NumberSequence.Next chains of open corpus PR 1884 (tests/al-language/codeunits/run-onrun/SeqCompanyChain.al,
+/// al-runner issue 10157) are measured on the target's major: a Next on a sequence there before the codeunit is never undone
+/// by the end of a test, the same on BC 27.5, 28.5 and 29.0 (the probe's file header). With a commit in the test, under a
+/// copy of runner 61300 (TestIsolation = Function): tests/al-language-isolation-probe/src/SqCommitKindFunction.al, seven
+/// commit kinds after the Next (positions A, B) and before the first Next (P), identical on 27.5, 28.5 and 29.0 (cells
+/// "LT SQK <kind> <C|F> <A|B|P>" :202-2116, file header). Measured on 27, 28 and 29; another
+/// major inherits the nearest one ([`measured_on`]); no target is `None` (assumption `runner-function-next-kept`, al-vm
+/// `storage_checkpoint/runner_rollback.rs`).
+pub fn runner_function_next_kept_measured(target: Option<&Target>) -> Option<Resolved<()>> {
+    measured_on(
+        &[(Span::major(27), ()), (Span::major(28), ()), (Span::major(29), ())],
+        target,
+    )
+}
+
 /// The measured versions of the client type of the test session under `al-runner test --no-client`: the probe of al-runner issue
 /// 9707 (corpus PR 1718, tests/al-language-webservice-geturl/src/WsGetUrlCurrentTests.al) read CurrentClientType and
 /// GetUrl(ClientType::Current, ...) in a web-service action on local 27.5, 28.5 and 29.0, the same cells on each. Measured on 27,
@@ -87,7 +116,7 @@ pub fn web_service_client_type_measured(target: Option<&Target>) -> Resolved<()>
 
 /// Whether `Base64Convert.ToBase64(InStream, true)` of a temporary table's own Blob field is measured on the target's major:
 /// the reporter of al-runner issue 9322 ran the repro on BC 28.4 (a CR LF at position 77, 138 characters, as the Temp Blob
-/// stream of tests/al-language/streams/Base64LineBreaks.al:120-134 gives). Measured on 28; another major inherits it
+/// stream of corpus:"B64 LineBreaks InStream"/ToBase64_InStream100Bytes_TwoLines gives). Measured on 28; another major inherits it
 /// ([`measured_on`]); no target is `None`. The probe that measures 27, 28 and 29 is still to come (assumption
 /// `base-convert-line-breaks-temporary-table-blob`, al-builtins `stream_line_breaks`).
 pub fn temporary_table_blob_line_breaks_measured(target: Option<&Target>) -> Option<Resolved<()>> {
@@ -142,6 +171,41 @@ pub fn visible_names_row_field_reads_yes(target: Option<&Target>) -> Resolved<bo
         (Span::major(29), true),
     ];
     resolve_for(TABLE, target, 0)
+}
+
+/// Whether the compiler of BC `major` gives AL0926 for a metadata section out of its place: `true` on 29 (AL 18.0);
+/// `false` on 27 and 28 (AL 16.4, AL 17.0), whose compilers end the object at the first such section with AL0104 and
+/// AL0198 (open corpus PR 1982, must-not-compile cases 4200-4310 `@from 29` and their twins 4780-4887 `@until 28`; open
+/// corpus PR 1992, cases 4381-4395 and 4408 and their twins 4900-4915). Another major inherits the nearest measured
+/// one; with no major it is the newest, 29 (al-sema `alcodes/member_order.rs`). A must-not-compile case holds no `#if`
+/// guard, so this one stays here after the bump (see the module header).
+pub fn section_order_al0926(major: Option<u16>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), false),
+        (Span::major(29), true),
+    ];
+    match major {
+        Some(m) => resolve(TABLE, Key::new(m, 0, 0)),
+        None => resolve_for(TABLE, None, 0),
+    }
+}
+
+/// Whether the compiler of BC `major` knows the page `analysisviews` section: `true` from 28 (AL 17.0); `false` on 27
+/// (AL 16.4), which reads it as a property (open corpus PR 1982, must-not-compile cases 4255, 4256, 4311-4320, 5014 and
+/// 5047-5049 `@until 27`, beside 4783, 4784, 4835, 4836, 4840-4843, 4847, 4850-4852 and 5015 `@from 28 @until 28`).
+/// Another major inherits the nearest measured one; with no major it is the newest, 29 (al-sema
+/// `alcodes/member_order.rs`). It stays here after the bump, as [`section_order_al0926`] does.
+pub fn analysisviews_is_a_section(major: Option<u16>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), true),
+        (Span::major(29), true),
+    ];
+    match major {
+        Some(m) => resolve(TABLE, Key::new(m, 0, 0)),
+        None => resolve_for(TABLE, None, 0),
+    }
 }
 
 /// What open corpus PR 1706 (tests/al-language/pages/controls/ControlExpressionArithmetic.al, al-runner issues 9694 and 9695)
@@ -309,6 +373,33 @@ mod tests {
         assert_eq!(at("26.0"), (true, true));
         let none = app_logo_jpeg_sizes_measured(None);
         assert_eq!((none.value, none.source), (true, Source::Measured));
+    }
+
+    #[test]
+    fn the_save_values_test_end_cells_are_measured_per_runner_and_others_inherit() {
+        let at = |v: &str, hub: bool| is(page_save_values_function_measured(Some(&target(v)), hub));
+        for v in ["27.5", "28.5", "29.0", "29.1"] {
+            assert_eq!(at(v, false), Some(false), "{v}");
+        }
+        for v in ["28.5", "29.0"] {
+            assert_eq!(at(v, true), Some(false), "{v}");
+        }
+        assert_eq!((at("26.0", false), at("30.0", false)), (Some(true), Some(true)));
+        assert_eq!((at("27.5", true), at("30.0", true)), (Some(true), Some(true)));
+        assert_eq!(is(page_save_values_function_measured(None, false)), None);
+        assert_eq!(is(page_save_values_function_measured(None, true)), None);
+    }
+
+    #[test]
+    fn the_next_chains_are_measured_on_27_28_and_29_and_others_inherit() {
+        let at = |v: &str| is(runner_function_next_kept_measured(Some(&target(v))));
+        for v in ["27.0", "27.5", "28.5", "29.0", "29.1"] {
+            assert_eq!(at(v), Some(false), "{v}");
+        }
+        for v in ["26.5", "30.0"] {
+            assert_eq!(at(v), Some(true), "{v}");
+        }
+        assert_eq!(is(runner_function_next_kept_measured(None)), None);
     }
 
     #[test]

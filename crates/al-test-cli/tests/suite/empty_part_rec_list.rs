@@ -1,7 +1,7 @@
 //! al-runner issue 6924 on a List host: what Rec holds in the action of a ListPart that shows no row, when the host is a
-//! PageType = List page. The objects and tests are the corpus probe's (pages/parts/EmptyPartRecLinkList.al), each test raising
+//! PageType = List page. The objects and tests are the corpus probe's (corpus:"PG EPL Tests"), each test raising
 //! what it observed in place of the Probe Observer. The expected values are the probe's local observation on BC 28.5 (corpus
-//! pull request 1339); the probe is pinned (tests/al-language/pages/parts/EmptyPartRecLinkList.al), so no cell goes through an
+//! pull request 1339); the probe is pinned (corpus:"PG EPL Tests"), so no cell goes through an
 //! assumption.
 
 use al_builtins::assumptions::Assumption;
@@ -2288,7 +2288,7 @@ const CELLS: &[(&str, &str, bool)] = &[
         true,
     ),
     // The cells of page 76854 "PG EPL List DocBoth" and of the reporter's host form (pages 76855-76859), measured on BC 27.5,
-    // 28.5 and 29.0 alike (corpus pull request 1339, commit 831ae544, EmptyPartRecLinkList.al:1800-2031).
+    // 28.5 and 29.0 alike (corpus pull request 1339, commit 831ae544, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_PartDocBoth_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToRecord_PartDocBoth_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_OneHead_GoToSameRow_PartDocBoth_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_OneHead_GoToSameRow_PartDocBoth_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_Reporter_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_Reporter_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToLastRow_Reporter_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_GoToLastRow_Reporter_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToLastRow_ReporterCaptionOnly_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_GoToLastRow_ReporterCaptionOnly_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToLastRow_ReporterNotEditable_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_GoToLastRow_ReporterNotEditable_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToLastRow_ReporterCardPage_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_GoToLastRow_ReporterCardPage_FactBox_ActionReadsRec).
     (
         "EmptyPart_ListOpenEdit_PartDocBoth_FactBox_ActionReadsRec",
         "action=act=76840/A/0/;",
@@ -2427,7 +2427,7 @@ fn raised(outcome: &Outcome, want: &str) -> bool {
 /// List-host shapes probe 1339 does not measure: a `field(filter(..))` link, a SubPageView, a part with an OnNewRecord, a part a
 /// page extension adds, a host
 /// moved by Previous, Last or GoToKey, the new row of OpenNew, a property of a part's field control other than ApplicationArea
-/// and Editable = false (the probe parts' only ones, EmptyPartRecLinkList.al:75-76, :300-313), and a field link whose host value
+/// and Editable = false (the probe parts' only ones, corpus:page:"PG EPL Part", corpus:page:"PG EPL Part Doc"), and a field link whose host value
 /// is blank (no probe cell that runs has one). The runtime gave the blank Rec in the first eight before (`act=0//0`), a
 /// guess (al-runner issue 6924); now the read of the part's Rec is refused. The static shapes sit on Lists of their own; the
 /// moves use a List whose part takes the assumed path as the host opens, and the read after the move is refused.
@@ -2888,7 +2888,7 @@ fn empty_list_part_rec_reporter_shape_unmeasured_refuses() {
 }
 
 /// Neighbors of the cells of page 76854 "PG EPL List DocBoth" and of the reporter's host form (corpus pull request 1339, commit
-/// 831ae544, EmptyPartRecLinkList.al:1800-2031) that differ from each in one fact no probe cell of that form holds: Next, a
+/// 831ae544, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_PartDocBoth_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToRecord_PartDocBoth_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_OneHead_GoToSameRow_PartDocBoth_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_OneHead_GoToSameRow_PartDocBoth_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_Reporter_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_Reporter_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToLastRow_Reporter_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_GoToLastRow_Reporter_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToLastRow_ReporterCaptionOnly_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_GoToLastRow_ReporterCaptionOnly_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToLastRow_ReporterNotEditable_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_GoToLastRow_ReporterNotEditable_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToLastRow_ReporterCardPage_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_GoToLastRow_ReporterCardPage_FactBox_ActionReadsRec) that differ from each in one fact no probe cell of that form holds: Next, a
 /// GoToRecord to a middle row or to the first of several rows, an open form or a landing the form was not measured in, a part
 /// control with UpdatePropagation = SubPart, a host with Editable = false whose part control has only a SubPageLink, a host with
 /// two of the new properties, a part without page 1178's triggers, a link without its const, and a CardPart. Each refuses the
@@ -3080,7 +3080,7 @@ fn empty_list_part_rec_widened_cells_neighbors_refuse() {
 }
 
 /// Neighbors of the measured cells of the reporter's host form and of page 76854 "PG EPL List DocBoth" (corpus pull request 1339,
-/// commit 831ae544, EmptyPartRecLinkList.al:1800-2031) that review round 1 of al-runner PR 7932 found answering:
+/// commit 831ae544, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_PartDocBoth_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToRecord_PartDocBoth_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_OneHead_GoToSameRow_PartDocBoth_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_OneHead_GoToSameRow_PartDocBoth_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_Reporter_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_Reporter_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToLastRow_Reporter_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_GoToLastRow_Reporter_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToLastRow_ReporterCaptionOnly_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_GoToLastRow_ReporterCaptionOnly_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToLastRow_ReporterNotEditable_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_GoToLastRow_ReporterNotEditable_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToLastRow_ReporterCardPage_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_GoToLastRow_ReporterCardPage_FactBox_ActionReadsRec) that review round 1 of al-runner PR 7932 found answering:
 /// - a fact every cell holds and the allowlist did not require: the part in the content area, host triggers, a `filter(..)` of
 ///   one value in place of the `const(..)`, a part without the field's OnDrillDown;
 /// - a call sequence before the landing no cell has: Next, three moves, a host filter (on the reporter's form, on DocBoth and on a
@@ -3098,9 +3098,9 @@ fn empty_list_part_rec_widened_cells_neighbors_refuse() {
 ///   that raises, caught by asserterror or by a TryFunction, before the read.
 ///
 /// Each refuses the read of the part's Rec. The measured landings stay flagged passes with BC's values, on the reporter's form, on
-/// DocBoth and on a probe's first host (`Base_*`, two reads after a GoToRecord as EmptyPartRecLinkList.al:1370 measures), and on
+/// DocBoth and on a probe's first host (`Base_*`, two reads after a GoToRecord as corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToRecord_FactBoxConstField_ActionTwice measures), and on
 /// the hosts whose field has an OnValidate that the test does not run (`*_Val_GoToLast`); a Card
-/// host keeps main's result for a second read and for the test's filter on the part (EmptyPartRecLink.al:634 pins the second
+/// host keeps main's result for a second read and for the test's filter on the part (corpus:"PG EPR Tests"/EmptyPart_CardOpenView_FactBoxConstField_ActionTwice pins the second
 /// action on a Card).
 const TIED_SRC: &str = r#"
 table 76930 "PG EPLT Head"

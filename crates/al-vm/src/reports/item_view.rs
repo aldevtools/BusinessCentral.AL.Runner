@@ -56,8 +56,8 @@ impl Session {
         let blank_dates = crate::views::blank_date_conditions(&t, &view);
         if !blank_dates.is_empty() {
             // `where(Date field = const(0D))` compiles, but the run fails before OnPreReport and before any data item
-            // trigger: Evaluate of the date '' (streams/CjDataset.al:190-211,
-            // ZeroDateView_ConstZeroDate_SaveAsXml; record/P136Report.al:331-351,
+            // trigger: Evaluate of the date '' (corpus:"LT CJ Dataset Tests"/ZeroDateView_ConstZeroDate_SaveAsXml,
+            // ZeroDateView_ConstZeroDate_SaveAsXml; corpus:"LT P136 Report Tests"/BN3_Report_DataItemTableViewConstZeroDate,
             // BN3_Report_DataItemTableViewConstZeroDate). Pinned for a report with no request page and no
             // OnInitReport; where the error falls against those, and `filter(0D)`, are not pinned.
             if blank_dates.iter().any(|(_, kind)| kind != "CONST") {
@@ -80,13 +80,13 @@ impl Session {
         let kept = Some(rec.borrow().filters.clone());
         let clauses = crate::views::view_clauses(&view);
         // A view that only filters keeps the key and direction a SetTableView gave the item (corpus
-        // reports/dataset/ReportSetTableViewOverWhere.al:P163_SetTableView_OverWhere_KeyOfTheView: key Txt, 4|3|2).
+        // corpus:"LT P163 Report View"/P163_SetTableView_OverWhere_KeyOfTheView: key Txt, 4|3|2).
         let kept_order = {
             let r = rec.borrow();
             (r.key, r.adhoc.clone(), r.ascending, r.field_descending)
         };
         // The filters of a DataItemTableView are the report's, not the record's: GetFilters does not show them, in
-        // OnPostReport either (reports/TestProbeReportContracts.al:TriggerOrder_NestedAndSecondItem).
+        // OnPostReport either (corpus:"PA Report Contracts"/TriggerOrder_NestedAndSecondItem).
         self.set_view_in(&rec, &t, &view, Some(ITEM_VIEW_GROUP), false, false, false)?;
         if !clauses.sorting {
             let mut r = rec.borrow_mut();

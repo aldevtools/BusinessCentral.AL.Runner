@@ -97,7 +97,7 @@ pub enum PlatformPublisher {
 
 /// The events of the `Caption Class` codeunit (42) the runtime raises for a caption class translation: `OnResolveCaptionClass`
 /// for an area no built-in resolver claims, then `OnAfterCaptionClassResolve` with the caption the translation gave
-/// (types/caption-class-events/Y71CaptionClassEvents.al:235-246).
+/// (corpus:"LT Y71 Caption Class Events"/CaptionClassTranslate_Statement_AfterLanguageChange).
 pub const RAISED_CAPTION_CLASS_EVENTS: [&str; 2] = ["OnResolveCaptionClass", "OnAfterCaptionClassResolve"];
 
 /// Whether `event` (any case) is one of [`RAISED_CAPTION_CLASS_EVENTS`].
@@ -121,8 +121,8 @@ pub fn is_raised_caption_class_event(event: &str) -> bool {
 }
 
 /// The events of `Reporting Triggers` the runtime raises: `CustomDocumentMergerEx` for a custom layout, and
-/// `SubstituteReport` and `OnDocumentReady` around an Xml `SaveAs` (events/platform-triggers/PeVTests.al:432), and
-/// `SetupPrinters` for the static `Report.RunRequestPage` (PeVTests.al:450).
+/// `SubstituteReport` and `OnDocumentReady` around an Xml `SaveAs` (corpus:"LT V Platform Event Tests"/SaveAs_Xml_RaisedEvents), and
+/// `SetupPrinters` for the static `Report.RunRequestPage` (corpus:"LT V Platform Event Tests"/RunRequestPage_RaisedEvents).
 pub const RAISED_REPORTING_EVENTS: [&str; 4] = [
     "CustomDocumentMergerEx",
     "SubstituteReport",
@@ -136,7 +136,7 @@ pub const REPORT_MANAGEMENT_LAYOUT_EVENTS: [&str; 2] = ["SelectReportLayoutCode"
 
 /// The publishers of the login events an app under test can subscribe to: (codeunit id, name, event in lower case), in
 /// the order the login raises them: "Guided Experience".`OnRegisterAssistedSetup` before "System Initialization".
-/// `OnAfterLogin` (LgnLoginChecklistTests.al:140, the expected entries).
+/// `OnAfterLogin` (corpus:"LGN Login Checklist Tests"/LoginChecklist_FirstTest_WhatTheSessionSaw, the expected entries).
 /// `OnRegisterManualSetup` and `OnRegisterGuidedExperienceItem` follow the first in Microsoft's
 /// `Checklist.InitializeGuidedExperienceItems`; the pin covers only the first (al-testrun `login::RAISE_ONLY`).
 pub const LOGIN_EVENTS: &[(u32, &str, &str)] = &[
@@ -172,7 +172,7 @@ pub fn is_report_management(id: Option<u32>, name: &str, app_id: &str) -> bool {
 }
 
 /// The events of `Filter Helper Triggers` the runtime raises (MakeDateFilter, MakeIntFilter and MakeTimeFilter:
-/// events/platform-triggers/PtObserve.al) or refuses to raise (MakeDateTimeFilter).
+/// corpus:"LT W Pt Observe") or refuses to raise (MakeDateTimeFilter).
 pub const RAISED_FILTER_EVENTS: [&str; 4] = [
     "MakeDateFilter",
     "MakeIntFilter",
@@ -187,7 +187,7 @@ pub const UI_HELPER_CODEUNIT: (u32, &str) = (2_000_000_004, "UI Helper Triggers"
 pub const REPORTING_CODEUNIT: (u32, &str) = (2_000_000_005, "Reporting Triggers");
 
 /// The event of `UI Helper Triggers` the runtime raises: `CaptionClassTranslate`, from the `CaptionClassTranslate` statement
-/// (events/platform-triggers/P114GlobalTriggerEvents.al:309-330).
+/// (corpus:"LT P114 Global Events"/P114_CaptionClassTranslateCall).
 pub const CAPTION_CLASS_TRANSLATE: &str = "CaptionClassTranslate";
 
 /// The System Application's app id.
@@ -210,7 +210,7 @@ pub fn is_system_application_codeunit(stand_in: &str, name: &str, app_id: &str) 
 /// event of a page is refused when the page opens.
 pub const RAISED_PAGE_EVENTS: [&str; 10] = [
     "onopenpageevent",
-    // After the page's OnAfterGetRecord and the extensions' (events/ClEventLeads.al:530); only on a page that declares the
+    // After the page's OnAfterGetRecord and the extensions' (corpus:"LT CL Event Leads"/PageTriggers_ExtensionsAndSubscribers_Order); only on a page that declares the
     // trigger (`check_page_events` refuses the others).
     "onaftergetrecordevent",
     "onqueryclosepageevent",
@@ -219,7 +219,7 @@ pub const RAISED_PAGE_EVENTS: [&str; 10] = [
     "onnewrecordevent",
     "oninsertrecordevent",
     "onmodifyrecordevent",
-    // Around the OnAction trigger of an action a TestPage invokes (corpus events/platform-triggers/P114PageActionEvents.al).
+    // Around the OnAction trigger of an action a TestPage invokes (corpus:"LT P114 Page Events").
     "onbeforeactionevent",
     "onafteractionevent",
 ];
@@ -746,7 +746,7 @@ pub struct Report {
     pub request_flag_slot: usize,
     /// Procedures of the report whose body names `Rec` or `xRec` of a request page that states `SourceTable`: one called
     /// while OnInitReport runs is refused (Rec read in OnInitReport itself raises `ReportRequestPageNotInitialized`,
-    /// reports/request-page/YRequestPageTests.al:551; through a procedure it is not pinned).
+    /// corpus:"LT Y Request Page Tests"/RS_RequestPageRec_ReadInOnInitReport_Raises; through a procedure it is not pinned).
     #[serde(default)]
     pub request_rec_routines: Vec<usize>,
     /// The request page is the one al-sema `lower/ext_request_page.rs` admits with triggers on the request pages of two
@@ -889,20 +889,20 @@ pub struct ReportColumn {
     pub stated_properties: Vec<String>,
     /// The table (object index) and the field position whose Caption an `IncludeCaption` label shows: the field the source names,
     /// bare or written with the name of the own, the parent, a child or an earlier top-level data item
-    /// (streams/P138ColCaptionQualified.al, QS_* tests). `None` for any other source.
+    /// (corpus:"LT P138 Col Caption Tests", QS_* tests). `None` for any other source.
     #[serde(default)]
     pub caption_table: Option<usize>,
     #[serde(default)]
     pub caption_field: Option<usize>,
     /// Why writing a value of this column is refused although its label is known: a field of a data item nested below the
-    /// column's own, which BC reads after that item's first row (P138ColCaptionQualified.al:QS_Columns_DataItemNamedLikeTable).
+    /// column's own, which BC reads after that item's first row (corpus:"LT P138 Col Caption Tests"/QS_Columns_DataItemNamedLikeTable).
     #[serde(default)]
     pub value_unsupported: Option<String>,
     /// The `DecimalPlaces` property as written (`1 : 1`); it decides the `decimalformatter`.
     #[serde(default)]
     pub decimal_places: Option<String>,
     /// The `OptionCaptionML` property as written (`ENU = '..', DEU = '..'`): an Option value shows the caption of the session
-    /// language (record/table-properties/XTablePropsTests.al:741-785).
+    /// language (corpus:"LT X Table Props Tests"/ReportColumn_OptionCaptionML_CaptionPerLanguage).
     #[serde(default)]
     pub option_caption_ml: Option<String>,
     /// The `AutoFormatType` and `AutoFormatExpression` properties of the column as written; with `decimal_places` they decide
@@ -912,7 +912,7 @@ pub struct ReportColumn {
     #[serde(default)]
     pub auto_format_expression: Option<String>,
     /// The syntax of the source expression. No runtime path reads it since every dataset Decimal shape is pinned
-    /// (reports/dataset/DatasetDecimalRoundScaleSources.al); kept until it is removed from the IR.
+    /// (corpus:"RPT DecRound Source Tests"); kept until it is removed from the IR.
     #[serde(default)]
     pub source_syntax: SourceSyntax,
     /// The table (object index) and field position whose `DecimalPlaces` decide the `decimalformatter` when the column states
@@ -994,7 +994,7 @@ pub struct ReportExtAdd {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReportExtModify {
     pub item: ItemAnchor,
-    /// `RequestFilterFields` as written, from the block's property (reports/runtime/YReportExt.al:231).
+    /// `RequestFilterFields` as written, from the block's property (corpus:"LT Y Report Ext Tests"/ReportExtension_ModifyRequestFilterFields_AddsTheFieldToTheDataItem).
     #[serde(default)]
     pub request_filter_fields: Option<String>,
     /// `OnBeforeAfterGetRecord` and `OnAfterAfterGetRecord` as routine indices.
@@ -1045,7 +1045,7 @@ pub struct ForeignReportItem {
 }
 
 /// `addfirst`, `addlast`, `addbefore` and `addafter`
-/// (reports/extensions/TestReportExtensionDataItemPlacementContracts.al).
+/// (corpus:"Probe Report Ext Placement").
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AddedPlace {
     #[default]
@@ -1147,7 +1147,7 @@ pub struct XmlPort {
     #[serde(default)]
     pub utf8: bool,
     /// `Encoding = UTF8` on a Format = Xml port: the export declares UTF-8 and writes UTF-8 bytes with no byte order mark
-    /// (corpus xmlports/shapes-properties/AfXmlPortEncoding.al:AF_Encoding_Export). `Encoding = UTF16` is the default.
+    /// (corpus:"LT AF XmlPort Encoding"/AF_Encoding_Export). `Encoding = UTF16` is the default.
     #[serde(default)]
     pub xml_utf8: bool,
     /// `InlineSchema = true`: the export writes an XSD inside the root element.
@@ -1163,14 +1163,14 @@ pub struct XmlPort {
     #[serde(default)]
     pub namespaces: Vec<(String, String)>,
     /// `UseDefaultNamespace = true` without `DefaultNamespace`: every element is in BC's own namespace
-    /// `urn:microsoft-dynamics-nav/xmlports/x<id>` (corpus xmlports/shapes-properties/BdXmlPort.al:499).
+    /// `urn:microsoft-dynamics-nav/xmlports/x<id>` (corpus:"BD XmlPort Tests"/SqUseDefaultNamespace_NoDefaultNamespace).
     #[serde(default)]
     pub default_ns: Option<String>,
     /// `UseDefaultNamespace = true` with `Namespaces` (`default_ns` is the `DefaultNamespace`, else BC's namespace of the port):
     /// the export writes the root without its prefix, with the uri of that prefix as the default namespace, and an element without
     /// a prefix declares the port's namespace where the namespace in scope differs (corpus
-    /// xmlports/shapes-properties/XpUseDefaultNsPrefixes.al; with DefaultNamespace: corpus PR 1158,
-    /// XpUseDefaultNsWithDefault.al). Its import is refused.
+    /// corpus:"LT XUD Namespace Tests"; with DefaultNamespace: corpus PR 1158,
+    /// corpus:"LT XDN Namespace Tests"). Its import is refused.
     #[serde(default)]
     pub udn_root_prefix: bool,
     /// A `TextEncoding` property other than UTF8 was declared (its value is not kept).
@@ -1180,11 +1180,11 @@ pub struct XmlPort {
     #[serde(default)]
     pub text_encoding: Option<String>,
     /// `FormatEvaluate = Xml`: values export and import in their XML forms. The default and
-    /// `Legacy` use the display text (xmlports/TestXmlPortFormatEvaluateContracts.al).
+    /// `Legacy` use the display text (corpus:"Probe XmlPort FormatEvaluate").
     #[serde(default)]
     pub format_evaluate_xml: bool,
     /// The port declares `FormatEvaluate`. Without it an import reads the display text and, when that fails, the XML form
-    /// (xmlports/import/XpTImportBasic.al:Import_OneItem; an export writes the display text).
+    /// (corpus:"LT XpT Import Basic"/Import_OneItem; an export writes the display text).
     #[serde(default)]
     pub format_evaluate_declared: bool,
     /// `DefaultFieldsValidation = false`: an import validates only the field elements that say `FieldValidate = Yes`
@@ -1249,6 +1249,9 @@ pub struct XmlNode {
     /// `MinOccurs = Zero`: the element may be missing from an imported document.
     #[serde(default)]
     pub min_zero: bool,
+    /// An explicit `MinOccurs = Once`: told apart from no `MinOccurs` (the default), which `min_zero = false` alone does not.
+    #[serde(default)]
+    pub min_once: bool,
     /// A declared `MaxOccurs`: `Some(true)` for `Unbounded`, `Some(false)` for `Once`; `None` when the node does not declare it.
     #[serde(default)]
     pub max_unbounded: Option<bool>,
@@ -1256,7 +1259,7 @@ pub struct XmlNode {
     #[serde(default)]
     pub width: Option<usize>,
     /// `NamespacePrefix` of a field node: the prefix the port declares in `Namespaces`. A field element is written
-    /// `prefix:Name`; a field attribute is written without it (corpus xmlports/shapes-properties/YXmlPortProps.al:
+    /// `prefix:Name`; a field attribute is written without it (corpus:"LT Y XmlPort Tests":
     /// NodeProperties_Export_NamesPrefixesAutoCalc).
     #[serde(default)]
     pub ns_prefix: Option<String>,
@@ -1265,7 +1268,7 @@ pub struct XmlNode {
     pub auto_calc: Option<bool>,
     /// `Unbound = true` on a field element or a leaf text element: a field element imports as without it, its export is not
     /// pinned (YXmlPortProps.al:712, BC's export of such a port does not end). A text element imports as without it in an Xml
-    /// port and takes every further column on a VariableText import (Y60XpUnboundText.al); its export does not end either.
+    /// port and takes every further column on a VariableText import (corpus:"LT Y60 UT Tests"); its export does not end either.
     #[serde(default)]
     pub unbound: bool,
     /// `Occurrence` of a text or field attribute as declared: `Some(true)` Required, `Some(false)` Optional, `None` not declared
@@ -1283,21 +1286,21 @@ pub struct XmlNode {
     #[serde(default)]
     pub source_view: Option<String>,
     /// `CalcFields` of a table element: the positions of the FlowFields an export calculates on each row before its
-    /// OnAfterGetRecord (xmlports/shapes-properties/Y68XmlPortShapes.al:567-621).
+    /// OnAfterGetRecord (corpus:"LT Y68 XP Tests"/Q4_CalcFields_Export_RealTable, corpus:"LT Y68 XP Tests"/Q4_CalcFields_Export_NestedLinkedTableElement, corpus:"LT Y68 XP Tests"/Q4_CalcFields_Export_TemporaryTableElement, corpus:"LT Y68 XP Tests"/Q4_CalcFields_Export_TemporaryTableElement_NoProperty).
     #[serde(default)]
     pub calc_fields: Vec<usize>,
     /// A field node in the import layout of al-sema `xmlports/measured_shapes.rs` `after_assign_layout`
-    /// (XpAfterAssignTableRelation.al): al-vm `xmlports/after_assign.rs` checks the field and the record, then runs
+    /// (corpus:"XP AAR Tests"): al-vm `xmlports/after_assign.rs` checks the field and the record, then runs
     /// OnAfterAssignField before the validation.
     #[serde(default)]
     pub after_assign_layout: bool,
     /// A field node in the import layout without triggers of al-sema `xmlports/measured_shapes.rs` `plain_import_layout`
-    /// (XpAfterAssignTableRelation.al): al-vm `xmlports/after_assign.rs` checks the field and the record and
+    /// (corpus:"XP AAR Tests"): al-vm `xmlports/after_assign.rs` checks the field and the record and
     /// validates nothing on a temporary table element.
     #[serde(default)]
     pub plain_import_layout: bool,
     /// A text element in the export shape of al-sema `xmlports/measured_shapes.rs` `text_attr_export`
-    /// (XpTextElemFieldAttrExport.al): al-vm `xmlports/text_attr_export.rs` writes it.
+    /// (corpus:"XP TEA Tests"): al-vm `xmlports/text_attr_export.rs` writes it.
     #[serde(default)]
     pub text_attr_export: bool,
     /// Triggers by lower-case name (`onbeforepassvariable`, ...) to routine index.
@@ -1422,7 +1425,7 @@ pub struct Page {
     #[serde(default)]
     pub big_integer_expressions: Vec<String>,
     /// Why a restricted session (permission sets a test lowered) refuses to open the page: a control guarded by
-    /// AccessByPermission is left off the page by BC when the set does not grant it (ADR-062 stage 3, Y24PermExecute.al
+    /// AccessByPermission is left off the page by BC when the set does not grant it (ADR-062 stage 3, corpus:"LT Y24 Perm Execute"
     /// Y24_P21_*), which is not built. Empty = nothing guarded.
     #[serde(default)]
     pub restricted_refusals: Vec<String>,
@@ -1446,7 +1449,7 @@ pub enum ControlKind {
     SystemAction,
     ActionGroup,
     /// A `cuegroup`: a group whose fields take `SetValue` without effect
-    /// (corpus testpage/TestPageCueGroupFixedGridContracts.al).
+    /// (corpus:"Probe Cue Fixed Grid").
     CueGroup,
     Part,
     /// A data item of a report's request page: its `binding` is the global slot of the item's
@@ -1468,7 +1471,7 @@ pub enum Binding {
     /// A read-only expression: a routine returning the value.
     Expr(usize),
     /// A `label` control: its value is its caption and it is not editable
-    /// (corpus testpage/TestPageLabelControlContracts.al).
+    /// (corpus:"Probe Page Label Control").
     Caption,
 }
 
@@ -1616,19 +1619,19 @@ pub struct Control {
     /// For a page's own control bound to an expression of a form Page Control Field serves (an element of a page array with a
     /// number index `Costs[1]`, a field of a page record variable `OtherLine.Amount`, an arithmetic expression `Costs[1] +
     /// Costs[2]`): the source as written, its SourceExpression, and whether the default of its Editable column is `True`
-    /// (record/TestPageControlFieldArraySource.al).
+    /// (corpus:"LT SC Control Field Arr Tests").
     #[serde(default)]
     pub expr_source: Option<(String, bool)>,
-    /// Set when `expr_source` comes from one of the expression shapes of pages/controls/PageControlFieldExpressionShapes.al
+    /// Set when `expr_source` comes from one of the expression shapes of corpus:"PG PcfExpr Tests"
     /// (al-runner issue 7442). BC lists a page's rows in ControlId order, an id the compiler derives, and the order of these rows
-    /// is not pinned (FilterOnFieldNoZero_PageWithExpressionControls_ControlNames, :323-332): a read in key order that chooses
+    /// is not pinned (FilterOnFieldNoZero_PageWithExpressionControls_ControlNames, corpus:"PG PcfExpr Tests"/FilterOnFieldNoZero_PageWithExpressionControls_ControlNames): a read in key order that chooses
     /// between two controls of a page leaves the columns that tell this row apart unknown.
     #[serde(default)]
     pub expr_row_unordered: bool,
     /// For a page's own control bound to an expression that is a single call written as a name with or without an argument
     /// list (`CompanyName`, `Format(Costs[1])`), or a member call (`Rec.DisplayCode()`, `Names.NameOf(Rec."No.")`): Page
-    /// Control Field serves its row with no source field (record/WbPageControlBuiltIn.al, al-runner issue 6284;
-    /// record/X3PageControlCalls.al, al-runner issue 6368).
+    /// Control Field serves its row with no source field (corpus:"LT WB PX Tests", al-runner issue 6284;
+    /// corpus:"LT X3 PCF Call Controls", al-runner issue 6368).
     #[serde(default)]
     pub expr_call: bool,
     /// For a page's own control whose source is a Record method written without parentheses (`Rec.Count`): the methods
@@ -1637,12 +1640,12 @@ pub struct Control {
     pub rec_method_source: bool,
     /// For a page's own control bound to an element of a one-dimensional page array variable with a number index
     /// (`ElementText[2]`): the slot of the array among the page's globals and the element's 0-based position. It shows
-    /// what a control bound to a plain page variable shows (testpage/Y5PartArrayElementControl.al on corpus branch
+    /// what a control bound to a plain page variable shows (corpus:"LT Y5 AE Tests" on corpus branch
     /// al-runtime-rs-staging-y5, al-runner issue 6379).
     #[serde(default)]
     pub array_element: Option<(usize, usize)>,
     /// A page extension's control whose source is a bare quoted name (no `Rec.`, warning AL0604) of a table extension's field
-    /// (`field("LT WD Profile"; "LT WD Profile Code")`): from BC 28 a TestPage cannot read it (testpage/WdBareQuotedField.al:185).
+    /// (`field("LT WD Profile"; "LT WD Profile Code")`): from BC 28 a TestPage cannot read it (corpus:"LT WD Bare Quoted Field"/WD_BareNameExt_ValueReadError).
     #[serde(default)]
     pub bare_quoted_ext_source: bool,
     /// For a page's own field control whose source is no field of the source table (a page variable, or an arithmetic or
@@ -1658,7 +1661,7 @@ pub struct Control {
     #[serde(default)]
     pub client_arithmetic: Vec<ClientArithmetic>,
     /// For a report's own request page control bound to an expression: the source as written, trimmed (`BufArr[1].Name`).
-    /// `Report.RunRequestPage` names the control's parameter by it (reports/request-page/R6960RequestParamBindings.al).
+    /// `Report.RunRequestPage` names the control's parameter by it (corpus:"R6960 Param Bindings").
     #[serde(default)]
     pub source_text: Option<String>,
     /// Declared in the layout's `area(FactBoxes)`.
@@ -1820,7 +1823,7 @@ pub struct Table {
 /// The field number AL code sees for the schema id `id` of a user-name system FlowField (SystemCreatedByUserName and the
 /// three others, BC 29), or `None` when `id` is not one. The schema keeps them at 2000001005 to 2000001008 because
 /// 2000000005 is SystemRowVersion's id there; AL code sees 2000000005 to 2000000008
-/// (metadata/platform-tables/Y35UserNameFieldRows.al:88-90).
+/// (corpus:"LT Y35 UN Field Rows"/C305_UserNameFieldRows_OwnTable).
 pub fn user_name_field_no(id: u32) -> Option<u32> {
     (2_000_001_005..=2_000_001_008).contains(&id).then(|| id - 1_000)
 }
@@ -2271,7 +2274,7 @@ pub enum PublisherRef {
     /// The one object visible from the subscriber's app that has the kind and name (or id).
     Only(u32),
     /// Several visible objects have the kind and name (`twins`, `object` among them); the subscriber's file names `object`
-    /// (events/subscriber-namespace/SnUsingTests.al, SnOwnNamespaceTests.al, SnOwnOverUsingTests.al).
+    /// (corpus:"LT SN Using Tests", corpus:"LT SN Own Ns Tests", corpus:"LT SN Own Using Tests").
     Picked { object: u32, twins: Vec<u32> },
     /// Several visible objects have the kind and name, and the file names none of them by a measured rule: raising the event
     /// of any of them is refused.
@@ -2340,7 +2343,7 @@ pub enum BinOp {
     Gt,
     Ge,
     /// `=` and `<>` with a `DotNet` operand (ADR-024): a CLR string compares case sensitively
-    /// (tests/al-language-onprem-dotnet/TestDotNetValueKindsContracts.al, codeunit 61400,
+    /// (corpus:"Test DotNet Value Kinds", codeunit 61400,
     /// `IntegerProperties_TakePartInIntegerExpressions_AndStringCompareIsCaseSensitive`);
     /// any other pair of kinds compares as `Eq` and `Ne` do.
     DotNetEq,

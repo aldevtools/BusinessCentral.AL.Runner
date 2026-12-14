@@ -1,5 +1,5 @@
 //! `CurrReport.FormatRegion := r` after `CurrReport.Language := l` in a trigger, in a report run by `SaveAs` and by `Run`
-//! (reports/runtime/BdRegionTests.al:1346-1480 BdSetterLanguage_*, :1712-1912 Y89_Lang_*): Format follows the region, the long
+//! (corpus:"BD Region Tests"/BdSetterLanguage_1034_EsEsTradnl, corpus:"BD Region Tests"/BdSetterLanguage_1034_EsEsTradnl_Run, corpus:"BD Region Tests"/BdSetterLanguage_2057_EnGB, corpus:"BD Region Tests"/BdSetterLanguage_2057_EnGB_Run, corpus:"BD Region Tests"/BdSetterLanguage_1043_NlNL, corpus:"BD Region Tests"/BdSetterLanguage_1043_NlNL_Run, corpus:"BD Region Tests"/BdSetterLanguage_1030_DaDK, corpus:"BD Region Tests"/BdSetterLanguage_1030_DaDK_Run BdSetterLanguage_*, corpus:"BD Region Tests"/Y89_Lang_DaDK_1030_D, corpus:"BD Region Tests"/Y89_Lang_DaDK_1030_R, corpus:"BD Region Tests"/Y89_Lang_NlNL_1043_D, corpus:"BD Region Tests"/Y89_Lang_NlNL_1043_R, corpus:"BD Region Tests"/Y89_Lang_EsES_1034_D, corpus:"BD Region Tests"/Y89_Lang_EsES_1034_R, corpus:"BD Region Tests"/Y89_Lang_SvSE_1053_D, corpus:"BD Region Tests"/Y89_Lang_SvSE_1053_R, corpus:"BD Region Tests"/Y89_Lang_NbNO_1044_D, corpus:"BD Region Tests"/Y89_Lang_NbNO_1044_R, corpus:"BD Region Tests"/Y89_Lang_EnGB_2057_D, corpus:"BD Region Tests"/Y89_Lang_EnGB_2057_R, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_D, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_R Y89_Lang_*): Format follows the region, the long
 //! date takes the month name of the language, and the dataset names the language's culture and the region.
 
 use al_builtins::native::Signal;
@@ -135,7 +135,7 @@ fn call(routine: &str, region: &str, lang: i32) -> Result<Value, Signal> {
     .map(|(v, _)| v)
 }
 
-/// BdRegionTests.al:1350 BdSetterLanguage_1034_EsEsTradnl and :1774 Y89_Lang_EsES_1034_D: Spanish month, the region's order and
+/// corpus:"BD Region Tests"/BdSetterLanguage_1034_EsEsTradnl BdSetterLanguage_1034_EsEsTradnl and corpus:"BD Region Tests"/Y89_Lang_EsES_1034_D Y89_Lang_EsES_1034_D: Spanish month, the region's order and
 /// separators, the header names `es-ES` (the culture of 1034) and the region as typed.
 #[test]
 fn a_saveas_in_a_language_and_its_region() {
@@ -154,7 +154,7 @@ fn a_saveas_in_a_language_and_its_region() {
     );
 }
 
-/// BdRegionTests.al:1082 BdSetterLanguage_1030_FrFR: Danish month in the order of fr-FR, the header names `da-DK`.
+/// corpus:"BD Region Tests"/BdSetterLanguage_1030_FrFR BdSetterLanguage_1030_FrFR: Danish month in the order of fr-FR, the header names `da-DK`.
 #[test]
 fn a_saveas_in_a_language_and_another_region() {
     assert_eq!(
@@ -165,7 +165,7 @@ fn a_saveas_in_a_language_and_another_region() {
     );
 }
 
-/// BdRegionTests.al:1819 Y89_Lang_SvSE_1053_R, :1848 Y89_Lang_NbNO_1044_R, :1761 Y89_Lang_NlNL_1043_R: the same texts in a
+/// corpus:"BD Region Tests"/Y89_Lang_SvSE_1053_R Y89_Lang_SvSE_1053_R, corpus:"BD Region Tests"/Y89_Lang_NbNO_1044_R Y89_Lang_NbNO_1044_R, corpus:"BD Region Tests"/Y89_Lang_NlNL_1043_R Y89_Lang_NlNL_1043_R: the same texts in a
 /// report started by Run.
 #[test]
 fn a_run_in_a_language_and_its_region() {

@@ -82,7 +82,7 @@ fn truth(vars: &str, body: &str) -> bool {
 
 #[test]
 fn today_time_and_current_datetime_come_from_one_instant() {
-    // session-system/TestSessionEvaluateRegionalPatterns.al:52-67, session-system/TestDateTimeContracts.al:19-21:
+    // corpus:"Test Session Evaluate Regional"/TestSession_EvaluateIntoDateTime_UsesSessionRegionalPatterns, corpus:"Test Session Evaluate Regional"/TestSession_EvaluateIntoDateAndTime_Succeed, corpus:"Test DateTime Contracts"/CalcDate_CM_ReturnsEndOfCurrentMonth:
     // the three views of the clock agree.
     assert!(truth("D: DateTime;", "DT2Date(CurrentDateTime()) = Today()"));
     assert!(truth("", "CurrentDateTime() <> 0DT"));
@@ -102,7 +102,7 @@ fn the_default_host_clock_is_frozen_at_a_known_instant() {
 
 #[test]
 fn sleep_moves_the_clock_by_the_time_waited() {
-    // record/TestRecordSystemId.al:588 and others call Sleep(200) between two writes and expect
+    // corpus:"Test Record SystemId"/Record_Rename_MovesSystemModifiedAtPastItsPreRenameValue and others call Sleep(200) between two writes and expect
     // the second stamp to be later.
     assert_eq!(
         text(
@@ -116,9 +116,9 @@ fn sleep_moves_the_clock_by_the_time_waited() {
 #[test]
 fn the_clock_never_reads_earlier_than_the_last_stamp() {
     // ADR-045 item 4 and its 2026-10-27 amendment: a stamp written between two reads of the clock lies between them. Stamps are strictly increasing
-    // (record/TestRecordSystemId.al:598, TestXRecStampFields.al:179), so many writes between two reads move the stamps past
+    // (corpus:"Test Record SystemId"/Record_Rename_MovesSystemModifiedAtPastItsPreRenameValue, corpus:"Test xRec Stamp Fields"/XRecStamp_Modify_RecModifiedAtNotYetRestampedInOnModify), so many writes between two reads move the stamps past
     // the clock; the clock then answers the last stamp. SystemCreatedAt is the current time
-    // (record/TestSystemFieldStampsContracts.al:67, within 5 seconds of a read before the insert).
+    // (corpus:"Probe System Field Stamps"/Insert_StampsBothFieldsWithTheUtcClock_SystemIdIsSetBeforeOnInsert, within 5 seconds of a read before the insert).
     assert_eq!(
         text(
             "R: Record \"ALT T\"; I: Integer; Last: DateTime;",
@@ -131,7 +131,7 @@ fn the_clock_never_reads_earlier_than_the_last_stamp() {
 
 #[test]
 fn a_stamp_is_a_value_the_datetime_column_holds() {
-    // A DateTime field keeps 1/300 s (record/filters/P130DateFilters.al:162-183). Whether a record's buffer holds
+    // A DateTime field keeps 1/300 s (corpus:"LT P130 Date Filters"/BT_DateTimeAndTime_MillisecondsAfterWrite, corpus:"LT P130 Date Filters"/BT_DateTimeFilter_999Milliseconds). Whether a record's buffer holds
     // a stamp rounded is not pinned (sqltime.rs `store`), so a stamp is always a value the column holds as it is: copied into
     // a DateTime field and read back, it is still equal.
     assert_eq!(
@@ -147,7 +147,7 @@ fn a_stamp_is_a_value_the_datetime_column_holds() {
 #[test]
 fn a_time_read_from_the_clock_right_after_a_write_is_not_always_a_value_the_column_holds() {
     // al-runner issue 6524: BC's clock is the wall clock, so a Time read right after a write comes back from the column
-    // (1/300 s, P130DateFilters.al:162-183) changed in 11 and 16 of 20 samples. Here the clock catches up with the stamp
+    // (1/300 s, corpus:"LT P130 Date Filters"/BT_DateTimeAndTime_MillisecondsAfterWrite, corpus:"LT P130 Date Filters"/BT_DateTimeFilter_999Milliseconds) changed in 11 and 16 of 20 samples. Here the clock catches up with the stamp
     // (ADR-045 amendment 2026-10-27) and lands 0 to 2 ms past it, two times in three off the column's grid (amendment
     // 2026-10-31).
     assert_eq!(
@@ -164,8 +164,8 @@ fn a_time_read_from_the_clock_right_after_a_write_is_not_always_a_value_the_colu
 
 #[test]
 fn every_read_of_the_clock_is_one_millisecond_later_than_the_last() {
-    // ADR-045: a read moves the clock on by one step. W5SessionFacts.al:37-40 and
-    // TestProbeSessionMiscContracts.al:784-786 only rely on "later".
+    // ADR-045: a read moves the clock on by one step. corpus:"W5 Session Facts Tests"/Clock_ReadingsAgree and
+    // corpus:"PA Misc Contracts"/Clock_TodayTimeNow_Consistency only rely on "later".
     assert_eq!(
         text(
             "A: DateTime; B: DateTime;",
@@ -193,8 +193,8 @@ fn every_read_of_the_clock_is_one_millisecond_later_than_the_last() {
 
 #[test]
 fn work_date_defaults_to_today_and_can_be_set() {
-    // session-system/TestSessionFunctions.al:53 (non-zero), :62-65 (set and read back),
-    // testpage/TestPageTemporalSetValue_Tests.al:285 (WorkDate is the working date shorthand).
+    // corpus:"Test Session Functions"/Session_WorkDate_ReturnsDate (non-zero), corpus:"Test Session Functions"/Session_SetWorkDate_ChangesWorkDate (set and read back),
+    // corpus:"Test TestPage Temporal Value"/TemporalSetValue_PageVariableDateControlTakesTheWorkingDateShorthand (WorkDate is the working date shorthand).
     assert!(truth("", "WorkDate() = Today()"));
     assert!(truth("", "WorkDate() <> 0D"));
     assert_eq!(
@@ -208,7 +208,7 @@ fn work_date_defaults_to_today_and_can_be_set() {
 
 #[test]
 fn work_date_of_the_undefined_date_resets_to_today() {
-    // session-system/TestProbeSessionMiscContracts.al:WorkDate_SetUndefined (`after_set_0D_minus_today` is 0).
+    // corpus:"PA Misc Contracts"/WorkDate_SetUndefined (`after_set_0D_minus_today` is 0).
     assert_eq!(text("", "WorkDate(0D); exit(Format(WorkDate() - Today()));"), "0");
 }
 
@@ -216,13 +216,13 @@ fn work_date_of_the_undefined_date_resets_to_today() {
 
 #[test]
 fn user_id_is_the_fixed_test_user() {
-    // session-system/TestSessionFunctions.al:18,75-77: not empty and stable (ADR-013 decision 9).
+    // corpus:"Test Session Functions"/Session_UserId_ReturnsNonEmpty, corpus:"Test Session Functions"/Session_UserIdConsistent_ReturnsSameValue: not empty and stable (ADR-013 decision 9).
     assert_eq!(text("", "exit(UserId());"), "TESTUSER");
 }
 
 #[test]
 fn user_security_id_is_the_fixed_guid() {
-    // session-system/TestUserSecurityId.al:34-58: not empty and stable (ADR-013 decision 9).
+    // corpus:"USI Tests"/UserSecurityId_IsNotTheEmptyGuid, corpus:"USI Tests"/UserSecurityId_IsStableAcrossCallsAndObjects: not empty and stable (ADR-013 decision 9).
     assert_eq!(
         text("", "exit(Format(UserSecurityId(), 0, 9));"),
         "{C0A1BDFA-0000-0000-0000-545553545553}"
@@ -233,7 +233,7 @@ fn user_security_id_is_the_fixed_guid() {
 
 #[test]
 fn session_and_service_instance_ids_are_positive() {
-    // session-system/TestSessionIdentityValues.al:24-59.
+    // corpus:"Test Session Identity Values".
     assert!(truth("", "ServiceInstanceId() > 0"));
     assert!(truth("", "Database.ServiceInstanceId() = ServiceInstanceId()"));
     assert!(truth("", "SessionId() > 0"));
@@ -242,13 +242,13 @@ fn session_and_service_instance_ids_are_positive() {
 
 #[test]
 fn tenant_id_is_not_empty() {
-    // session-system/TestDatabaseExtended.al:63-70.
+    // corpus:"Test Database Extended"/Database_TenantId_NotThrow.
     assert!(truth("", "Database.TenantId() <> ''"));
 }
 
 #[test]
 fn serial_number_is_stable_not_blank_and_at_most_250_long() {
-    // metadata/platform-tables/DbSerialNumber.al:33-41 (al-runner issue 6055).
+    // corpus:"LT P95 Db SerialNumber"/DbSerialNumber (al-runner issue 6055).
     assert!(truth("S: Text;", "Database.SerialNumber() = Database.SerialNumber()"));
     assert!(truth("", "Database.SerialNumber() <> ''"));
     assert!(truth("", "StrLen(Database.SerialNumber()) <= 250"));
@@ -256,7 +256,7 @@ fn serial_number_is_stable_not_blank_and_at_most_250_long() {
 
 #[test]
 fn platform_answers_of_a_test_session() {
-    // session-system/TestBCPlatformContracts.al:27-42,205-211, session-system/TestFinalCoverage.al:62-73.
+    // corpus:"Test BC Platform Contracts"/GuiAllowed_InTestContext_ReturnsTrue, corpus:"Test BC Platform Contracts"/IsServiceTier_InTestContext_ReturnsTrue, corpus:"Test BC Platform Contracts"/WindowsLanguage_ReturnsPositiveId, corpus:"Test Final Coverage"/WindowsLanguage_WithSystemPrefix_ReturnsNonNegative, corpus:"Test Final Coverage"/WindowsLanguage_WithoutSystemPrefix_ReturnsNonNegative.
     assert!(truth("", "GuiAllowed()"));
     assert!(truth("", "IsServiceTier()"));
     assert!(truth("", "WindowsLanguage() > 0"));
@@ -265,7 +265,7 @@ fn platform_answers_of_a_test_session() {
 
 #[test]
 fn global_language_can_be_set() {
-    // session-system/TestSessionSettings.al:534 reads it; setting it is the other form of the builtin.
+    // corpus:"Test SessionSettings"/SessionSettings_RequestSessionUpdate_DoesNotChangeTheRunningSessionLanguage reads it; setting it is the other form of the builtin.
     assert_eq!(
         text("", "GlobalLanguage(1031); exit(Format(GlobalLanguage()));"),
         "1031"
@@ -276,7 +276,7 @@ fn global_language_can_be_set() {
 fn global_language_can_be_assigned_like_a_property() {
     // `GlobalLanguage := Id` is the other spelling of `GlobalLanguage(Id)`; System Application's
     // "Reten. Pol. Telemetry Impl." sets and restores it that way. The setter itself is pinned by
-    // session-system/TestSessionSettings.al:534.
+    // corpus:"Test SessionSettings"/SessionSettings_RequestSessionUpdate_DoesNotChangeTheRunningSessionLanguage.
     assert_eq!(
         text(
             "Saved: Integer;",
@@ -289,7 +289,7 @@ fn global_language_can_be_assigned_like_a_property() {
 #[test]
 fn client_types_are_callable() {
     // The test session is a web client session whose default client type is Windows
-    // (session-system/W5SessionFacts.al:135-138; callable: session-system/TestSessionExtended.al:21,31).
+    // (corpus:"W5 Session Facts Tests"/ClientType_CurrentAndDefault; callable: corpus:"Test Session Extended"/Session_CurrentClientType_ReturnsEnum, corpus:"Test Session Extended"/Session_DefaultClientType_ReturnsEnum).
     assert!(truth("C: ClientType;", "Session.CurrentClientType() = ClientType::Web"));
     assert!(truth(
         "C: ClientType;",
@@ -311,7 +311,7 @@ end;
 
 #[test]
 fn insert_stamps_all_four_fields() {
-    // session-system/TestTransactionContracts.al:131-170, record/TestBCSystemFieldContracts.al:78-102:
+    // corpus:"Test Transaction Contracts"/SystemModifiedAt_Set_On_Insert, corpus:"Test Transaction Contracts"/SystemModifiedAt_Changes_On_Modify, corpus:"Test Transaction Contracts"/SystemCreatedAt_Set_On_Insert, corpus:"Test BC System Field Contracts"/SystemCreatedBy_AfterInsert_IsUserSecurityId, corpus:"Test BC System Field Contracts"/SystemModifiedBy_AfterInsert_IsUserSecurityId:
     // the stamps are the clock and UserSecurityId().
     let (engine, oi) = compile(STAMPS);
     let v = call(&mut Session::new(engine), oi, "Stamps").unwrap();
@@ -324,7 +324,7 @@ fn insert_stamps_all_four_fields() {
 
 #[test]
 fn a_changing_modify_moves_modified_and_keeps_created() {
-    // record/TestRecordSystemId.al:726-750, session-system/TestTransactionContracts.al:172-190.
+    // corpus:"Test Record SystemId"/Record_Modify_WithAChangedField_MovesSystemModifiedAt, corpus:"Test Transaction Contracts"/SystemCreatedAt_Does_Not_Change_On_Modify.
     let t = text(
         "R: Record \"ALT T\"; C0: DateTime; M0: DateTime;",
         "R.\"No.\" := 1; R.Insert(); R.Get(1); C0 := R.SystemCreatedAt; M0 := R.SystemModifiedAt; \
@@ -336,7 +336,7 @@ fn a_changing_modify_moves_modified_and_keeps_created() {
 
 #[test]
 fn a_modify_that_changes_nothing_does_not_stamp() {
-    // record/TestRecordSystemId.al:677-722.
+    // corpus:"Test Record SystemId"/Record_Modify_WithNoFieldChanged_LeavesSystemModifiedAt, corpus:"Test Record SystemId"/Record_Modify_FieldAssignedItsCurrentValue_LeavesSystemModifiedAt.
     let t = text(
         "R: Record \"ALT T\"; M0: DateTime;",
         "R.\"No.\" := 1; R.Amount := 7; R.Insert(); R.Get(1); M0 := R.SystemModifiedAt; \
@@ -353,7 +353,7 @@ fn a_modify_that_changes_nothing_does_not_stamp() {
 
 #[test]
 fn rename_stamps_modified_even_to_the_same_key_and_keeps_created() {
-    // record/TestRecordSystemId.al:580-648,752-775.
+    // corpus:"Test Record SystemId"/Record_Rename_MovesSystemModifiedAtPastItsPreRenameValue, corpus:"Test Record SystemId"/Record_Rename_StampsSystemModifiedByWithUserSecurityId, corpus:"Test Record SystemId"/Record_Rename_KeepsSystemCreatedAtAndSystemId, corpus:"Test Record SystemId"/Record_Rename_ToTheSameKey_MovesSystemModifiedAt, corpus:"Test Record SystemId"/Initialize.
     let t = text(
         "R: Record \"ALT T\"; C0: DateTime; M0: DateTime; B0: Guid;",
         "R.\"No.\" := 504; R.Insert(); R.Get(504); C0 := R.SystemCreatedAt; M0 := R.SystemModifiedAt; B0 := R.SystemCreatedBy; \
@@ -365,7 +365,7 @@ fn rename_stamps_modified_even_to_the_same_key_and_keeps_created() {
 
 #[test]
 fn two_writes_in_one_millisecond_still_get_distinct_increasing_stamps() {
-    // record/TestRecordSystemId.al:449 and TestXRecStampFields.al:179 need strictly later stamps.
+    // corpus:"Test Record SystemId"/Record_Modify_AfterKeySetToAnotherRow_TargetKeepsItsOwnSystemCreatedAt and corpus:"Test xRec Stamp Fields"/XRecStamp_Modify_RecModifiedAtNotYetRestampedInOnModify need strictly later stamps.
     // With a frozen clock the second write is within the same instant.
     let t = text(
         "R: Record \"ALT T\"; A: DateTime; B: DateTime;",
@@ -376,7 +376,7 @@ fn two_writes_in_one_millisecond_still_get_distinct_increasing_stamps() {
 
 #[test]
 fn the_insert_trigger_and_before_event_see_default_stamps_the_buffer_has_them_after() {
-    // record/TestXRecStampFields.al:75-99: Rec carries no stamp inside OnInsert; the stamps are
+    // corpus:"Test xRec Stamp Fields"/XRecStamp_Insert_XRecAutoIncrementKeyIsZeroInOnInsert, corpus:"Test xRec Stamp Fields"/XRecStamp_Insert_RecSystemStampsNotYetWrittenInOnInsert: Rec carries no stamp inside OnInsert; the stamps are
     // written below the trigger and the buffer has them when Insert returns.
     let t = text(
         "R: Record \"ALT T\";",
@@ -400,7 +400,7 @@ fn temporary_records_are_not_stamped() {
 
 #[test]
 fn session_settings_init_reads_language_locale_and_time_zone_from_the_host() {
-    // session-system/TestSessionSettings.al:371-455: Init populates a positive language id and a
+    // corpus:"Test SessionSettings"/SessionSettings_Init_ChangesAPristineInstance, corpus:"Test SessionSettings"/SessionSettings_Init_IsRepeatableWithinOneSession, corpus:"Test SessionSettings"/SessionSettings_Init_PopulatesAPositiveLanguageId, corpus:"Test SessionSettings"/SessionSettings_Init_PopulatesANonEmptyTimeZone, corpus:"Test SessionSettings"/SessionSettings_Init_OverwritesValuesAssignedBeforehand: Init populates a positive language id and a
     // non-empty time zone, overwrites what was set before, and is repeatable. The values are the
     // host's (en-US, UTC), the zone the runtime models (docs/probes-needed.md "Dates").
     assert_eq!(
@@ -422,8 +422,8 @@ fn session_settings_init_reads_language_locale_and_time_zone_from_the_host() {
 
 #[test]
 fn company_name_is_the_hosts_company() {
-    // session-system/TestSessionFunctions.al:25 (not empty), session-system/TestDatabase.al:74 (equals
-    // CurrentCompany); the name is the oracle's (session-system/TestEnvironmentUserTenantContracts.al:235).
+    // corpus:"Test Session Functions"/Session_CompanyName_ReturnsNonEmpty (not empty), corpus:"Test Database"/Database_CurrentCompany_MatchesCompanyName (equals
+    // CurrentCompany); the name is the oracle's (corpus:"Probe Environment Contracts"/UserPermissions_And_AzureAdUserManagement_Answers).
     assert_eq!(text("", "exit(CompanyName());"), "CRONUS International Ltd.");
     assert!(truth("R: Record \"ALT T\";", "R.CurrentCompany() = CompanyName()"));
 }
@@ -455,8 +455,8 @@ fn sleep_of_zero_is_allowed_and_a_negative_wait_is_refused() {
     }
 }
 
-// metadata/platform-tables/PlTSession.al:245-266 (GlobalLanguage_InvalidIds): 0, -1 and 99999 raise NotSupportedLanguage and
-// leave the language unchanged, and so do 1000, 4096, 8192, 9999, 32767 and 65535 (:326-360, GlobalLanguage_PositiveIds); other ids
+// corpus:"LT PlT Session"/GlobalLanguage_InvalidIds (GlobalLanguage_InvalidIds): 0, -1 and 99999 raise NotSupportedLanguage and
+// leave the language unchanged, and so do 1000, 4096, 8192, 9999, 32767 and 65535 (corpus:"LT PlT Session"/GlobalLanguage_PositiveIds, GlobalLanguage_PositiveIds); other ids
 // that are not positive are not pinned.
 #[test]
 fn global_language_raises_for_the_pinned_invalid_ids() {
@@ -484,7 +484,7 @@ fn global_language_raises_for_the_pinned_invalid_ids() {
     }
 }
 
-// session-system/TestSessionComplete.al:45-52: an id no session has is not active; metadata/platform-tables/PlTSession.al:294
+// corpus:"Test Session Complete"/Session_IsSessionActive_InvalidSession_ReturnsFalse: an id no session has is not active; corpus:"LT PlT Session"/SessionId_Relations
 // (SessionId_Relations): the running session is.
 #[test]
 fn is_session_active_is_false_for_an_unknown_id_and_true_for_the_running_session() {
@@ -496,7 +496,7 @@ fn is_session_active_is_false_for_an_unknown_id_and_true_for_the_running_session
 
 // ------------------------------------------------------------------ the transaction type
 
-// session-system/TestClearAllTransactionTypeContracts.al:224-238 and session-system/ProbeSystemEnumMembers.al:78-92 (BC 27.5): a
+// corpus:"Probe ClearAll TxType"/ClearAll_InASingleInstanceCodeunit_ResetsItsGlobals, corpus:"Probe ClearAll TxType"/ClearAll_InATable_ResetsGlobalsAndKeepsTheFields, corpus:"Probe ClearAll TxType"/ClearAll_InAPage_ResetsGlobalsAndKeepsRec and corpus:"Probe System Enum Members"/CurrentTransactionType_DefaultSetBeforeAnyCall (BC 27.5): a
 // test starts as UpdateNoLocks (not Update), and a set before any database call takes effect.
 #[test]
 fn the_transaction_type_starts_as_update_no_locks_and_a_set_before_any_call_takes_effect() {
@@ -517,7 +517,7 @@ fn the_transaction_type_starts_as_update_no_locks_and_a_set_before_any_call_take
     );
 }
 
-// The ordinals: UpdateNoLocks 0, Update 1, Snapshot 2, Browse 3, Report 4 (ProbeSystemEnumMembers.al:60-76).
+// The ordinals: UpdateNoLocks 0, Update 1, Snapshot 2, Browse 3, Report 4 (corpus:"Probe System Enum Members"/TransactionType_MembersAndOrdinals).
 #[test]
 fn the_transaction_type_members_have_the_platforms_ordinals() {
     assert_eq!(
@@ -529,7 +529,7 @@ fn the_transaction_type_members_have_the_platforms_ordinals() {
     );
 }
 
-// ProbeSystemEnumMembers.al:8-41: ClientType ordinals, with gaps.
+// corpus:"Probe System Enum Members"/ClientType_MembersAndOrdinals: ClientType ordinals, with gaps.
 #[test]
 fn the_client_type_members_have_the_platforms_ordinals() {
     let body = [
@@ -554,7 +554,7 @@ fn the_client_type_members_have_the_platforms_ordinals() {
     assert_eq!(text("", &format!("exit({body});")), "1,2,4,5,14,7,8,3,9,10,11,15,13,");
 }
 
-// ProbeSystemEnumMembers.al:94-112, which runs at the Update the test before it left: after a read at Update a set of
+// corpus:"Probe System Enum Members"/CurrentTransactionType_SetAfterReadOnlyAndAfterCommit, which runs at the Update the test before it left: after a read at Update a set of
 // Report reads as Update, and the Commit leaves Update as the type of the next transaction, which a set changes again. A
 // Report set before the read is kept by the Commit as well (corpus pull request 1488, record/TxTypeUpdateReport.al:610-620
 // TxU25).
@@ -604,7 +604,7 @@ fn after_a_write_a_set_is_ignored_or_refused() {
         "UpdateNoLocks|UpdateNoLocks|DB:CannotChangeTransactionType|The transaction type cannot be changed after a transaction has started.\\\\A transaction starts when the first database operation, such as FIND, NEXT, INSERT, DELETE, MODIFY, SUM, or COUNT, is run.\\\\The error occurred because the transaction type was changed from UpdateNoLocks to Update.|UpdateNoLocks"
     );
     // A DeleteAll of no row starts it as well; a Commit keeps Update (the test before that test left it), and a set to
-    // Snapshot after the write is ignored (TestClearAllTransactionTypeContracts.al:257-286).
+    // Snapshot after the write is ignored (corpus:"Probe ClearAll TxType"/CurrentTransactionType_StartsAsUpdateNoLocks_WithTheDocumentedMembers, corpus:"Probe ClearAll TxType"/CurrentTransactionType_AfterAWrite_IsUpdate_AndASetIsIgnored).
     let out = text(
         "R: Record \"ALT T\";",
         "R.SetRange(\"No.\", -77); R.DeleteAll(); Database.CurrentTransactionType(TransactionType::Report); \
@@ -621,7 +621,7 @@ fn after_a_write_a_set_is_ignored_or_refused() {
 
 #[test]
 fn hyperlink_raises_unhandled_ui_when_it_runs() {
-    // record/ProbeClearAllSetKeyHyperlink.al:322-338 (BC 27.5): there is no handler for a Hyperlink, so a
+    // corpus:"Probe ClearAll Key Hyperlink"/Hyperlink_InTestRun_Outcome, corpus:"Probe ClearAll Key Hyperlink"/TryHyperlink (BC 27.5): there is no handler for a Hyperlink, so a
     // call raises `Unhandled UI: Hyperlink <url>` with the code MissingUIHandler; a routine that only
     // mentions it runs.
     assert_eq!(
@@ -714,7 +714,7 @@ fn zero_and_negative_bounds_follow_the_service_tier() {
     );
 }
 
-// types/TestRandomSeededContracts.al:84-92 (BC 27.5): the bound -2147483648 has no absolute value.
+// corpus:"Probe Random Seeded"/Random_SmallestInteger_Overflows (BC 27.5): the bound -2147483648 has no absolute value.
 #[test]
 fn random_of_the_smallest_integer_overflows() {
     let r = run("procedure F() var N: Integer; begin N := Random(-2147483647 - 1); end;");
@@ -726,7 +726,7 @@ fn random_of_the_smallest_integer_overflows() {
 }
 
 // ---------------------------------------------------------------- Guids
-// The corpus pins that CreateGuid is not null and differs on each call (types/TestGuid.al:12-45).
+// The corpus pins that CreateGuid is not null and differs on each call (corpus:"Test Guid"/Guid_CreateGuid_ReturnsNonEmpty, corpus:"Test Guid"/Guid_CreateGuid_UniqueEachCall, corpus:"Test Guid"/Guid_EmptyGuid_IsEmpty).
 // Microsoft's Tests-ERM take the first 20 characters of `Format(CreateGuid())` as a key
 // (Pos. Pay Test Unit, ERM Delete Documents), so the first bytes must differ too. The version and
 // variant bits are an assumption (docs/probes-needed.md, "Probe batch 6"): BC's CreateGuid is
@@ -760,7 +760,7 @@ fn create_sequential_guid_has_the_same_form() {
 
 #[test]
 fn the_system_id_of_an_inserted_row_is_random_looking_but_not_version_4() {
-    // types/TestGuidFormContracts.al:SystemId_OfNewRows_IsNotVersion4:
+    // corpus:"Probe Guid Form"/SystemId_OfNewRows_IsNotVersion4:
     // the version and variant positions vary, and the first 20 characters never repeat.
     let r = text(
         "I: Integer; T: Record \"ALT T\"; Seen: List of [Text]; Bad: Integer; Dup: Integer; G: Text;",
@@ -822,7 +822,7 @@ fn format_of_a_value_without_a_text_form_names_its_type_not_its_contents() {
 
 #[test]
 fn format_of_a_record_joins_the_formats_of_its_fields_by_tab() {
-    // record/TestFormatRecordContracts.al:111-145.
+    // corpus:"Probe Format Record"/FormatRecord_IsTheFieldsJoinedByTab_FlowFieldsLast, corpus:"Probe Format Record"/TabText, corpus:"Probe Format Record"/FormatRecord_ClearedRecord_ShowsInitialValues, corpus:"Probe Format Record"/FormatRecord_DiffersWithAnyOneField_AndNotForCopies.
     let t = text(
         "R: Record \"ALT T\"; Ref: RecordRef;",
         "R.\"No.\" := 5; R.Amount := 2; R.Note := 'x'; Ref.GetTable(R); \
@@ -831,7 +831,7 @@ fn format_of_a_record_joins_the_formats_of_its_fields_by_tab() {
     assert_eq!(t, "5\t2\tx");
 }
 
-// types/ProbeTypeFormsAndFilters.al:FormatRecord_WithFlowFilter_BeforeAndAfterSetRange (BC 27.5): a FlowFilter field is
+// corpus:"Probe Type Forms"/FormatRecord_WithFlowFilter_BeforeAndAfterSetRange (BC 27.5): a FlowFilter field is
 // the last of the text, with the value it holds (0), whatever filter was set on it.
 #[test]
 fn format_of_a_record_ends_with_its_flow_filter_fields_at_their_value() {
@@ -845,7 +845,7 @@ fn format_of_a_record_ends_with_its_flow_filter_fields_at_their_value() {
     );
 }
 
-// recordref-fieldref/PnE08RecordMisc.al:FormatRecord_FlowFilterPlacement `afterCalc`: after the stored fields come all
+// corpus:"LT PnE Record Misc"/FormatRecord_FlowFilterPlacement `afterCalc`: after the stored fields come all
 // FlowFilter fields, then the FlowFields, whatever their field numbers.
 #[test]
 fn format_of_a_record_puts_flow_filter_fields_before_flow_fields() {
@@ -858,7 +858,7 @@ fn format_of_a_record_puts_flow_filter_fields_before_flow_fields() {
     );
 }
 
-// metadata/session-system/P94Session.al: StopSession of an id no session has answers false; the running
+// corpus:"LT P94 Session Start": StopSession of an id no session has answers false; the running
 // session's own id is refused.
 #[test]
 fn stop_session_is_false_for_an_unknown_id_and_refused_for_the_running_session() {
@@ -897,7 +897,7 @@ fn geturl_web_is_the_host_server_address_without_an_assumption_mark() {
     );
 }
 
-// metadata/platform-tables/GetUrlCompany.al:67-77, session-system/session/GetUrlShape.al:121-130: the query after
+// corpus:"LT P95 GetUrl Company"/GetUrl_Company_Variants, corpus:"LT GetUrl Shape"/GetUrl_Web_CurrentCompanyShape: the query after
 // the host's address, with the company encoded.
 #[test]
 fn geturl_with_a_company_or_an_object_builds_the_pinned_query() {
@@ -927,7 +927,7 @@ fn geturl_with_a_company_or_an_object_builds_the_pinned_query() {
     }
 }
 
-// session-system/session/GetUrlShape.al:270 (QA_GetUrl_Web_NoArgument_Whole `default alone`): GetUrl(ClientType::Default)
+// corpus:"LT GetUrl Shape"/QA_GetUrl_Web_NoArgument_Whole (QA_GetUrl_Web_NoArgument_Whole `default alone`): GetUrl(ClientType::Default)
 // alone is the web address with the scheme dynamicsnav and the path followed by `//`. Only an http address and only the
 // form without arguments are pinned; the rest is refused.
 #[test]
@@ -966,7 +966,7 @@ fn geturl_default_alone_is_the_dynamicsnav_form_of_the_address() {
     }
 }
 
-// metadata/session-system/TGetUrl.al:203-210 (GetUrl_ClientDefault): the Default forms with a company and a page or report are
+// corpus:"LT T GetUrl Tests"/GetUrl_ClientDefault (GetUrl_ClientDefault): the Default forms with a company and a page or report are
 // `dynamicsnav://<address>/<company>/` followed by `runpage?page=N` or `runreport?report=N`; the company is percent-encoded
 // (only the space is pinned).
 #[test]
@@ -1067,7 +1067,7 @@ fn geturl_of_another_client_type_or_an_unpinned_character_is_refused() {
     }
 }
 
-// text/text-methods/ForeachText.al:Foreach_Text_Char_Order: a Text visits its characters in order, a Code in upper case.
+// corpus:"LT Foreach Text"/Foreach_Text_Char_Order: a Text visits its characters in order, a Code in upper case.
 #[test]
 fn foreach_over_a_text_visits_each_character() {
     let r = run(
@@ -1076,7 +1076,7 @@ fn foreach_over_a_text_visits_each_character() {
     assert!(matches!(&r, Ok(Value::Text(t)) if &**t == "a,+,b,"), "{r:?}");
 }
 
-// format-evaluate/EvaluateWideDecimal.al:Evaluate_Decimal_IntegerDigits: 15 digits before the point read, 16 do not.
+// corpus:"LT Evaluate Wide Decimal"/Evaluate_Decimal_IntegerDigits: 15 digits before the point read, 16 do not.
 #[test]
 fn evaluate_decimal_takes_fifteen_integer_digits_and_not_sixteen() {
     let r = run(
@@ -1094,7 +1094,7 @@ fn page_style_members_and_default() {
     assert!(matches!(&r, Ok(Value::Text(t)) if &**t == "11None0"), "{r:?}");
 }
 
-// types/text-code-char/SecretTextFromText.al:SecretStrSubstNo_TextArgument `text_var_in_template`.
+// corpus:"LT SecretText From Text"/SecretStrSubstNo_TextArgument `text_var_in_template`.
 #[test]
 fn secret_str_subst_no_takes_a_text_variable() {
     let r = run(
@@ -1103,7 +1103,7 @@ fn secret_str_subst_no_takes_a_text_variable() {
     assert!(matches!(r, Ok(Value::Boolean(false))), "{r:?}");
 }
 
-// metadata/session-system/TGetUrl.al:383-388 GetUrl_Web_ReportQueryCodeunitWithRecord: a report, a query or a codeunit
+// corpus:"LT T GetUrl Tests"/GetUrl_Web_ReportQueryCodeunitWithRecord GetUrl_Web_ReportQueryCodeunitWithRecord: a report, a query or a codeunit
 // with a record and UseFilters false has no address, the empty text. A query with UseFilters true is not pinned.
 #[test]
 fn geturl_of_report_query_or_codeunit_with_a_record_is_empty_and_a_query_with_filters_is_refused() {
@@ -1125,7 +1125,7 @@ fn geturl_of_report_query_or_codeunit_with_a_record_is_empty_and_a_query_with_fi
     );
 }
 
-// recordref-fieldref/PnE08RecordMisc.al:TestField_Blob `af219`: an error inside ASSERTERROR rolls the Insert back, and a
+// corpus:"LT PnE Record Misc"/TestField_Blob `af219`: an error inside ASSERTERROR rolls the Insert back, and a
 // later CalcFields of the Blob finds no row, so the content a stream wrote is gone.
 #[test]
 fn calcfields_of_a_blob_of_a_rolled_back_row_empties_the_blob() {
@@ -1141,7 +1141,7 @@ fn calcfields_of_a_blob_of_a_rolled_back_row_empties_the_blob() {
 
 #[test]
 fn random_of_a_decimal() {
-    // format-evaluate/AjScalars.al:375-433: a whole Decimal draws as that Integer, a fraction is the conversion error.
+    // corpus:"LT AJ Scalars"/Random_Decimal_0_4, corpus:"LT AJ Scalars"/Random_Decimal_1_0, corpus:"LT AJ Scalars"/Random_Decimal_1_5, corpus:"LT AJ Scalars"/Random_Decimal_2_5, corpus:"LT AJ Scalars"/Random_Decimal_2_9, corpus:"LT AJ Scalars"/Random_Decimal_3_0, corpus:"LT AJ Scalars"/QrNn: a whole Decimal draws as that Integer, a fraction is the conversion error.
     assert_eq!(text("D: Decimal;", "D := 1.0; exit(Format(Random(D)));"), "1");
     match run("procedure F(): Text var D: Decimal; I: Integer; begin D := 2.5; I := Random(D); exit(''); end;") {
         Err(Signal::Error(e)) => {
@@ -1155,9 +1155,9 @@ fn random_of_a_decimal() {
     }
 }
 
-// metadata/session-system/TGetUrl.al:248-285 (GetUrl_ClientPhone, Tablet, Desktop): `ms-dynamicsnav://` and the address, then the
-// web query without a `/`; TGetUrl.al:233-240 (GetUrl_ClientWindows): the Default text; GetUrlCtBackground.al,
-// GetUrlCtManagement.al, GetUrlCtNAS.al:69-73: the empty text.
+// corpus:"LT T GetUrl Tests"/GetUrl_ClientPhone, corpus:"LT T GetUrl Tests"/GetUrl_ClientTablet, corpus:"LT T GetUrl Tests"/GetUrl_ClientDesktop (GetUrl_ClientPhone, Tablet, Desktop): `ms-dynamicsnav://` and the address, then the
+// web query without a `/`; corpus:"LT T GetUrl Tests"/GetUrl_ClientWindows (GetUrl_ClientWindows): the Default text; corpus:"LT P95 GetUrl CT Background",
+// corpus:"LT P95 GetUrl CT Management", corpus:"LT P95 GetUrl CT NAS"/GetUrl_NAS: the empty text.
 #[test]
 fn geturl_of_the_other_client_types_builds_the_pinned_text() {
     for (body, want) in [
@@ -1187,7 +1187,7 @@ fn geturl_of_the_other_client_types_builds_the_pinned_text() {
     }
 }
 
-// metadata/session-system/TGetUrl.al:310-329 (GetUrl_Web_CompanyCharacters): only letters, digits and - . _ ~ stay unencoded.
+// corpus:"LT T GetUrl Tests"/GetUrl_Web_CompanyCharacters (GetUrl_Web_CompanyCharacters): only letters, digits and - . _ ~ stay unencoded.
 #[test]
 fn geturl_web_encodes_every_other_printable_character() {
     for (company, want) in [
@@ -1272,7 +1272,7 @@ fn geturl_of_the_service_client_types_builds_the_pinned_addresses() {
 }
 
 /// al-runner issue 6301: `Sleep(D)` with a Duration waits D's milliseconds, the Integer the Duration converts to
-/// (types/duration/D_Duration.al:DateTimeMinusDateTime_To_Integer).
+/// (corpus:"LT P85 Duration Convert"/DateTimeMinusDateTime_To_Integer).
 #[test]
 fn sleep_takes_a_duration_as_its_milliseconds() {
     assert_eq!(
@@ -1371,7 +1371,7 @@ fn randomize_without_a_seed_reseeds_from_the_tests_derived_seed() {
     assert_ne!(draw(&mut seeded_session(&engine, 10), oi, "A", "Unseeded"), a);
 }
 
-/// types/TestRandomSeededContracts.al:111-131: after `Randomize(7)` in one test, `Random` in the next test of the
+/// corpus:"Probe Random Seeded"/RJ_Randomize_Seed7_InOneTest, corpus:"Probe Random Seeded"/RJ_Randomize_Seed7_RandomInTheNextTest: after `Randomize(7)` in one test, `Random` in the next test of the
 /// codeunit goes on with seed 7's sequence, whatever the run seed.
 #[test]
 fn randomize_with_a_seed_carries_over_to_the_next_test_for_every_run_seed() {
@@ -1386,7 +1386,7 @@ fn randomize_with_a_seed_carries_over_to_the_next_test_for_every_run_seed() {
     }
 }
 
-// metadata/platform-tables/GetUrlBookmarkEnumKey.al:80-170: the bookmark of a key of an Enum or Option field and a
+// corpus:"LT SC GetUrl Enum Key": the bookmark of a key of an Enum or Option field and a
 // Code[20] field: the first field as 0x00 0x8b and the enum's value (the option's ordinal) in four bytes, an empty Code after it
 // as nothing.
 #[test]
@@ -1438,11 +1438,11 @@ codeunit 50100 C
         al_testkit::text(al_testkit::run(src, "O")),
         "bookmark=21%3bfmQBAACLAgAAAAJ7%2f0EAMQ%3d%3d"
     );
-    // An enum as the only key field: GetUrlBookmarkDigitCode.al:166-184 (`geturl_bookmarks_a_digit_code_key_and_an_enum_only_key`).
+    // An enum as the only key field: corpus:"LT Y6 GetUrl Digit Code"/EnumOnlyKey (`geturl_bookmarks_a_digit_code_key_and_an_enum_only_key`).
     assert_eq!(al_testkit::text(al_testkit::run(src, "Only")), "bookmark=12%3bgWQBAACL");
 }
 
-// metadata/platform-tables/GetUrlBookmarkEnumKey.al:175-206 (Purchase Header, enum + Code key): a Code of seven digits
+// corpus:"LT SC GetUrl Enum Key"/GetUrl_PurchaseHeader_SevenDigits_UsesCompositeBookmark, corpus:"LT SC GetUrl Enum Key"/GetUrl_PurchaseHeader_DigitThenLetter_UsesCompositeBookmark (Purchase Header, enum + Code key): a Code of seven digits
 // is marked 0x07 (`1234567`), a digit followed by a letter 0xff (`1A`). Other digit-leading forms stay refused.
 #[test]
 fn geturl_composite_enum_code_key_marks_seven_digits_and_digit_then_letter() {
@@ -1468,14 +1468,14 @@ codeunit 50100 C
         al_testkit::text(al_testkit::run(src, "Pinned")),
         "bookmark=31%3br2QBAACLAQAAAAJ7BzEAMgAzADQANQA2ADc%3d bookmark=21%3br2QBAACLAQAAAAJ7%2fzEAQQ%3d%3d"
     );
-    // GetUrlBookmarkEnumKey.al:228 and :230, :239-240: eight digits are marked 0x08, `1A2` 0xff.
+    // corpus:"LT SC GetUrl Enum Key"/EnumAndCodeKey_OwnTable_NumericAndMixedCodes: eight digits are marked 0x08, `1A2` 0xff.
     assert!(al_testkit::text(al_testkit::run(src, "Seven")).ends_with("AAJ7CDEAMgAzADQANQA2ADcAOA%3d%3d"));
     assert!(al_testkit::text(al_testkit::run(src, "Mixed")).ends_with("AAJ7%2fzEAQQAy"));
     // A digit then a character that is no letter or digit is not pinned in a composite key.
     assert!(matches!(al_testkit::run(src, "Dash"), Err(Signal::Unsupported(_))));
 }
 
-// metadata/platform-tables/GetUrlBookmarkDigitCode.al:117-184 (corpus master): the bookmark of a key of one Code[20]
+// corpus:"LT Y6 GetUrl Digit Code" (corpus master): the bookmark of a key of one Code[20]
 // field that starts with a digit. All digits: the marker byte is the digit count (`1` 01, `12345` 05, `007` 03), then the UTF-16
 // text. Digits followed by other characters: 0xff, as for a Code that starts with a letter. An Enum as the only key field: the
 // value's number with its zero bytes dropped (`pWQBAACL` for 0). An Option as the only key field is not pinned.
@@ -1570,9 +1570,9 @@ fn about_two_thirds_of_clock_reads_right_after_a_write_are_off_the_grid_and_the_
     assert_ne!(reads(4271834), one, "another seed gives other clock values");
 }
 
-// Corpus branch al-runtime-rs-staging-r6985, session-system/session/R7002GetUrlDefaultCompany.al (al-runner issue 7002): the Default
+// Corpus branch al-runtime-rs-staging-r6985, corpus:"R7002 GetUrl Default Company" (al-runner issue 7002): the Default
 // form writes the company percent-encoded as the Web form does ('CRONUS International Ltd.' keeps its dot), and a page with a record
-// and UseFilters true adds `&$filter=` with the encoded filter text, or nothing without a filter. Windows is probed apart (GetUrlObjects.al).
+// and UseFilters true adds `&$filter=` with the encoded filter text, or nothing without a filter. Windows is probed apart (corpus:"LT P95 GetUrl Objects").
 #[test]
 fn geturl_default_encodes_any_company_and_writes_the_filter_of_a_record() {
     let src = r#"
@@ -1601,7 +1601,7 @@ codeunit 50100 C
          |dynamicsnav://localhost:7085/BC/CRONUS%20International%20Ltd./runpage?page=21\
          |dynamicsnav://localhost:7085/BC//runpage?page=21&$filter=%27Name%27%20IS%20%27Alpha%27"
     );
-    // Windows is probed for letters, digits, space and the dot only (GetUrlObjects.al, al-runner issue 7370); a comma is refused.
+    // Windows is probed for letters, digits, space and the dot only (corpus:"LT P95 GetUrl Objects", al-runner issue 7370); a comma is refused.
     let r = al_testkit::run(src, "WindowsCompany");
     assert!(
         matches!(&r, Err(Signal::Unsupported(w)) if w.contains("Windows")),
@@ -1609,7 +1609,7 @@ codeunit 50100 C
     );
 }
 
-// metadata/platform-tables/GetUrlObjects.al (corpus PR 1248; al-runner issues 7370 and 7429):
+// corpus:"LT P95 GetUrl Objects" (corpus PR 1248; al-runner issues 7370 and 7429):
 // GetUrl_DefaultClientTypeFunction_PageRecord_1-3 (Windows, the company of the corpus, a page with a record and UseFilters true;
 // a report with a record) and GetUrl_ObjectIdZero_Record_1-2 (page 0 or less with a record), CY_GetUrl_ServiceClients_UseFilters_
 // And_TypeWithoutId (a service type with UseFilters true, an object type without an id).

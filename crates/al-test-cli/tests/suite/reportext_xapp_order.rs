@@ -1,9 +1,9 @@
 //! Report extensions of different apps that change the run, when a dependency path orders the apps (al-runner issue 6653): the
 //! base report's triggers, then the extensions' in dependency order (corpus writer Y64, branch al-runtime-rs-staging-y64 85d86e7b,
-//! reports/extensions/Y64XappRunOrder.al with the fixtures in al-language-xapp-a, -b and -c: apps A <- B <- C <- the
+//! corpus:"LT Y64 Xapp Run Order" with the fixtures in al-language-xapp-a, -b and -c: apps A <- B <- C <- the
 //! test app, extension ids rising along the chain). Pinned only where the dependency order and the object id order agree. Two
 //! apps with no dependency path between them: by app id where the app name sorts the same way (al-runner issue 7358,
-//! reports/extensions/IndependentAppsReportExtensions.al), a flagged pass (assumption `report-ext-independent-app-order`); otherwise, and with ids against the dependency order, refused.
+//! corpus:"RPT Indep Ext Tests"), a flagged pass (assumption `report-ext-independent-app-order`); otherwise, and with ids against the dependency order, refused.
 
 use al_builtins::assumptions::Assumption;
 use al_sema::workspace::{AppKind, AppSource};
@@ -356,7 +356,7 @@ codeunit 62990 T
 }"#;
 
 /// The request page's OnInit runs when a procedure first uses the report (reports/request-page/
-/// RequestPageOnInitFirstUse.al:104-185). When and in which order an OnInit a reportextension adds runs there is not pinned,
+/// corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_ProcedureThenRunWithoutPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_ProcedureThenRunWithPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_NoProcedureRunWithoutPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_NoProcedureRunWithPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_TwoProceduresThenRun, corpus:"LT Y2 RP OnInit First Use"/OkHandler). When and in which order an OnInit a reportextension adds runs there is not pinned,
 /// so the call is refused, also where no run follows that would refuse it: here with a refused order of the extensions.
 #[test]
 fn a_procedure_call_refuses_the_request_page_oninit_extensions_add_in_a_refused_order() {

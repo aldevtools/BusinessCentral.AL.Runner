@@ -50,7 +50,7 @@ impl Session {
     }
 
     /// TestPage.Editable(): the page's own editability, except that a Worksheet whose repeater says Editable = false answers
-    /// Yes when it is opened with OpenView (pages/readonly-repeater/Y65ReadOnlyRepeater.al:423 `view two rows`
+    /// Yes when it is opened with OpenView (corpus:"LT Y65 RO Tests"/WalkWorksheet `view two rows`
     /// `editable=No/Yes`). A Worksheet opened for view with an editable repeater is not pinned and keeps the earlier answer.
     pub(in crate::pages) fn test_page_editable(&mut self, st: &St) -> Result<bool, Signal> {
         self.refuse_unpinned_lookup_editable(st)?;
@@ -72,7 +72,7 @@ impl Session {
 
     /// A List opened for edit over an empty view whose repeater's Editable is false, the literal or a page variable that is
     /// false, runs OnNewRecord and OnAfterGetCurrRecord once on a blank record at the open, as a Card does, and shows no row
-    /// (pages/triggers/Y42RepeaterNewLine.al:350 NrEd_ListRepeaterFalse_Empty `log open` = `new;agcr ;`, :453
+    /// (corpus:"LT Y42 Nr Repeater Editable"/NrEd_ListRepeaterFalse_Empty `log open` = `new;agcr ;`, corpus:"LT Y42 Nr Repeater Editable"/NrEd_ListRepeaterVarFalse_Empty
     /// NrEd_ListRepeaterVarFalse_Empty `open editable=No;new;agcr ;`). A Worksheet or a ListPart with such a repeater is not
     /// pinned and opens as before.
     pub(in crate::pages) fn list_without_line_on_empty_view(&mut self, st: &St) -> Result<bool, Signal> {

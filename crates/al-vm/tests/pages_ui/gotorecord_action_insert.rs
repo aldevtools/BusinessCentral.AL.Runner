@@ -1,5 +1,5 @@
 //! GoToRecord of a row inserted while a list is open on row B (corpus branch al-runtime-rs-staging-y65 eefaf01b,
-//! pages/actions/Y65GoToRecordActionInsert.al:593-657, al-runner issue 6671):
+//! corpus:"LT Y65 GTR Tests", al-runner issue 6671):
 //! - a row an action inserted, before the current row (A) or after it (C), with `CurrPage.Update()`, `Update(false)` or no
 //!   update: GoToRecord finds it on a Worksheet with both row triggers, with neither, with only one of them, and on a List with
 //!   both;
@@ -137,13 +137,13 @@ fn expect(name: &str, test_insert: &str) {
 
 #[test]
 fn a_worksheet_with_both_row_triggers() {
-    // Y65GoToRecordActionInsert.al:593.
+    // corpus:"LT Y65 GTR Tests"/Y65_GoToRecord_Both.
     expect("Both", TEST_INSERT_NOT_FOUND);
 }
 
 #[test]
 fn a_worksheet_without_row_triggers() {
-    // :609.
+    // corpus:"LT Y65 GTR Tests"/Y65_GoToRecord_None.
     expect("None", TEST_INSERT_FOUND);
 }
 

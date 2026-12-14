@@ -1,6 +1,6 @@
 //! SetFilter with an empty side of `|` on a Text, Code or Integer field raises Filter:CSide with the filter as written; an empty
-//! substituted value is a valid term (tests/al-language/record/filters/SetFilterEmptyTerm.al:123-222;
-//! record/crud/RcAFilters.al:376, :378, :648 pin `|10`, `10|` and `||`). Neighbors keep main's
+//! substituted value is a valid term (corpus:"LT SfE Empty Term"/Text_SubstitutedEmptyTerm, corpus:"LT SfE Empty Term"/Text_LiteralEmptyTerm, corpus:"LT SfE Empty Term"/Code_SubstitutedEmptyTerm, corpus:"LT SfE Empty Term"/Code_LiteralEmptyTerm, corpus:"LT SfE Empty Term"/Integer_SubstitutedEmptyTerm, corpus:"LT SfE Empty Term"/TryIssueShape, corpus:"LT SfE Empty Term"/Text_IssueShape_LiteralArguments;
+//! corpus:"LT RcA SetFilter"/SetFilter_Integer_Invalid, corpus:"LT RcA SetFilter"/SetFilter_Text_Invalid pin `|10`, `10|` and `||`). Neighbors keep main's
 //! outcome: `&` sides, shapes with more terms, a blank, an empty substituted value next to a `|` and other field types.
 
 use al_builtins::assumptions::take_hits;
@@ -226,7 +226,7 @@ fn an_integer_literal_out_of_range_keeps_mains_evaluate_error() {
     }
 }
 
-/// The pins and the probe set the filter on a record that held no filter (RcAFilters.al:361-378, SetFilterEmptyTerm.al:98-104):
+/// The pins and the probe set the filter on a record that held no filter (corpus:"LT RcA SetFilter"/SetFilter_Integer_Invalid, corpus:"LT SfE Empty Term"/Check):
 /// a record with a filter keeps main's refusal (round-1 review of al-runner PR 7985, cells S900, S901).
 #[test]
 fn a_record_that_holds_a_filter_keeps_mains_refusal() {
@@ -237,7 +237,7 @@ fn a_record_that_holds_a_filter_keeps_mains_refusal() {
     }
 }
 
-/// `|%1` on a Code field was not measured (SetFilterEmptyTerm.al:161 has only `%1|`): main's refusal.
+/// `|%1` on a Code field was not measured (corpus:"LT SfE Empty Term"/Code_SubstitutedEmptyTerm has only `%1|`): main's refusal.
 #[test]
 fn a_leading_pipe_placeholder_on_code_keeps_mains_refusal() {
     let r = call(32);

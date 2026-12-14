@@ -39,7 +39,7 @@ fn unsupported(vars: &str, body: &str) -> bool {
 
 #[test]
 fn json_object_add_get_as_value() {
-    // json/TestJsonObject.al: JsonObject_Add_Get_TextValue / IntegerValue / BooleanValue.
+    // corpus:"Test JsonObject": JsonObject_Add_Get_TextValue / IntegerValue / BooleanValue.
     let t = text_of(
         "J: JsonObject; T: JsonToken;",
         "J.Add('key', 'hello'); J.Add('num', 42); J.Add('flag', true);
@@ -60,7 +60,7 @@ fn json_object_add_get_as_value() {
 
 #[test]
 fn json_object_contains_get_remove() {
-    // TestJsonObject.al: Contains_ExistingKey / MissingKey, Get_MissingKey_ReturnsFalse, Remove_DeletesKey.
+    // corpus:"Test JsonObject": Contains_ExistingKey / MissingKey, Get_MissingKey_ReturnsFalse, Remove_DeletesKey.
     let t = text_of(
         "J: JsonObject; T: JsonToken; Ok: Boolean;",
         "J.Add('x', 1); Ok := J.Get('nothere', T);
@@ -76,7 +76,7 @@ fn json_object_contains_get_remove() {
 
 #[test]
 fn json_object_keys_are_case_sensitive() {
-    // json/TestJsonXmlDeepContracts.al: JsonObject_Keys_AreCaseSensitive.
+    // corpus:"Test Json Xml Deep Contracts": JsonObject_Keys_AreCaseSensitive.
     let t = text_of(
         "J: JsonObject; T: JsonToken;",
         "J.Add('key', 'lower'); J.Add('KEY', 'upper');
@@ -87,10 +87,10 @@ fn json_object_keys_are_case_sensitive() {
 
 #[test]
 fn json_write_to_and_read_from() {
-    // TestJsonXmlDeepContracts.al: empty object/array serialise to {} and [].
+    // corpus:"Test Json Xml Deep Contracts": empty object/array serialise to {} and [].
     assert_eq!(text_of("J: JsonObject; S: Text;", "J.WriteTo(S); exit(S);"), "{}");
     assert_eq!(text_of("J: JsonArray; S: Text;", "J.WriteTo(S); exit(S);"), "[]");
-    // TestJsonObject.al: WriteTo contains "k"; ReadFrom parses.
+    // corpus:"Test JsonObject": WriteTo contains "k"; ReadFrom parses.
     let t = text_of("J: JsonObject; S: Text;", "J.Add('k', 'v'); J.WriteTo(S); exit(S);");
     assert!(t.contains("\"k\""), "{t}");
     let t = text_of(
@@ -102,7 +102,7 @@ fn json_write_to_and_read_from() {
 
 #[test]
 fn json_array_basics() {
-    // json/TestJsonArray.al: Count, Get by zero-based index, ReadFrom, nested object.
+    // corpus:"Test JsonArray": Count, Get by zero-based index, ReadFrom, nested object.
     let t = text_of(
         "A: JsonArray; T: JsonToken;",
         "A.Add(10); A.Add(20); A.Get(1, T); exit(Format(A.Count()) + Format(T.AsValue().AsInteger()));",
@@ -122,7 +122,7 @@ fn json_array_basics() {
 
 #[test]
 fn json_tokens_share_and_classify() {
-    // json/TestJsonToken.al + TestJsonTypedGetters.al: AsToken/AsObject/AsArray, Is*, nested Get.
+    // corpus:"Test JsonToken" + corpus:"Test Json Typed Getters": AsToken/AsObject/AsArray, Is*, nested Get.
     let t = text_of(
         "J: JsonObject; T: JsonToken; O: JsonObject; X: JsonToken;",
         "J.ReadFrom('{\"a\":1}'); T := J.AsToken(); O := T.AsObject(); O.Get('a', X);
@@ -144,7 +144,7 @@ fn json_tokens_share_and_classify() {
 
 #[test]
 fn json_typed_getters() {
-    // json/TestJsonTypedGetters.al and TestJsonComplete.al.
+    // corpus:"Test Json Typed Getters" and corpus:"Test Json Complete".
     let t = text_of(
         "J: JsonObject;",
         "J.ReadFrom('{\"t\":true,\"f\":false,\"n\":42,\"d\":2.5,\"s\":\"hello\",\"b\":1000000,\"o\":2}');
@@ -168,7 +168,7 @@ fn json_typed_getters() {
 
 #[test]
 fn json_missing_key_throws_with_the_pinned_text_and_code() {
-    // json/TestJsonRuntimeContracts.al:JsonObject_Errors_TextAndCode
+    // corpus:"Probe Json Contracts"/JsonObject_Errors_TextAndCode
     let t = text_of(
         "J: JsonObject; R: Integer;",
         "J.ReadFrom('{\"other\":5}'); asserterror R := J.GetInteger('missing'); exit(GetLastErrorText() + '|' + GetLastErrorCode());",
@@ -186,7 +186,7 @@ fn json_missing_key_throws_with_the_pinned_text_and_code() {
 
 #[test]
 fn json_object_get_missing_key_as_statement_throws_property_not_found() {
-    // format-evaluate/Y14Small.al:389 (corpus master): JsonObject.Get of a missing name whose
+    // corpus:"LT Y14 SM Tests"/JsonObject_Get_MissingNameResultNotUsed (corpus master): JsonObject.Get of a missing name whose
     // result is not used raises JsonPropertyNotFound; the token keeps its value.
     let t = text_of(
         "J: JsonObject; T: JsonToken;",
@@ -201,7 +201,7 @@ fn json_object_get_missing_key_as_statement_throws_property_not_found() {
 
 #[test]
 fn json_value_set_and_read() {
-    // json/TestJsonValue.al and TestJsonComplete.al.
+    // corpus:"Test JsonValue" and corpus:"Test Json Complete".
     let t = text_of("V: JsonValue;", "V.SetValue('hello'); exit(V.AsText());");
     assert_eq!(t, "hello");
     let t = text_of(
@@ -238,8 +238,8 @@ fn json_value_set_and_read() {
 
 #[test]
 fn json_null_is_distinct_from_a_missing_key_and_round_trips() {
-    // TestJsonXmlDeepContracts.al JsonObject_NullValue_vs_MissingKey_Distinct;
-    // TestRoundtripContracts.al JsonObject_WriteTo_ReadFrom_PreservesNull.
+    // corpus:"Test Json Xml Deep Contracts" JsonObject_NullValue_vs_MissingKey_Distinct;
+    // corpus:"Test Roundtrip Contracts" JsonObject_WriteTo_ReadFrom_PreservesNull.
     let t = text_of(
         "J: JsonObject; J2: JsonObject; V: JsonValue; T: JsonToken; S: Text;",
         "V.SetValueToNull(); J.Add('nullkey', V); J.WriteTo(S); J2.ReadFrom(S); J2.Get('nullkey', T);
@@ -250,7 +250,7 @@ fn json_null_is_distinct_from_a_missing_key_and_round_trips() {
 
 #[test]
 fn json_round_trips_text_numbers_booleans_and_structure() {
-    // TestRoundtripContracts.al and TestJsonXmlDeepContracts.al.
+    // corpus:"Test Roundtrip Contracts" and corpus:"Test Json Xml Deep Contracts".
     let t = text_of(
         "J: JsonObject; J2: JsonObject; T: JsonToken; S: Text;",
         "J.Add('text', 'Ünïcödé'); J.Add('big', 2000000000); J.Add('active', true); J.Add('deleted', false);
@@ -276,8 +276,8 @@ fn json_round_trips_text_numbers_booleans_and_structure() {
 
 #[test]
 fn json_select_token_by_path() {
-    // TestJsonComplete.al JsonToken_SelectToken_ViaPath; TestJsonTypedGetters.al
-    // JsonToken_SelectToken_FindsNestedValue / FindsArrayElement; TestJsonXmlDeepContracts.al ReturnsCorrectType.
+    // corpus:"Test Json Complete" JsonToken_SelectToken_ViaPath; corpus:"Test Json Typed Getters"
+    // JsonToken_SelectToken_FindsNestedValue / FindsArrayElement; corpus:"Test Json Xml Deep Contracts" ReturnsCorrectType.
     let t = text_of(
         "J: JsonObject; T: JsonToken; S: JsonToken;",
         "J.ReadFrom('{\"a\":{\"b\":{\"c\":42}},\"items\":[100,200],\"arr\":[1],\"obj\":{\"k\":\"v\"}}'); T := J.AsToken();
@@ -299,13 +299,13 @@ fn json_select_token_by_path() {
 
 #[test]
 fn json_token_path_and_clone() {
-    // TestJsonTypedGetters.al JsonToken_Path_ReturnsPath: the path contains "nested".
+    // corpus:"Test Json Typed Getters" JsonToken_Path_ReturnsPath: the path contains "nested".
     let t = text_of(
         "J: JsonObject; I: JsonObject; T: JsonToken;",
         "I.Add('id', 1); J.Add('nested', I); J.Get('nested', T); exit(T.Path());",
     );
     assert_eq!(t, "nested");
-    // TestJsonToken.al JsonToken_Clone_CreatesIndependentCopy.
+    // corpus:"Test JsonToken" JsonToken_Clone_CreatesIndependentCopy.
     let t = text_of(
         "J: JsonObject; T: JsonToken; C: JsonToken;",
         "J.Add('v', 42); J.Get('v', T); C := T.Clone(); exit(Format(C.AsValue().AsInteger()));",
@@ -315,7 +315,7 @@ fn json_token_path_and_clone() {
 
 #[test]
 fn json_dates_and_durations() {
-    // TestJsonComplete.al: GetDate/GetDateTime/GetTime parse ISO text; GetDuration reads a number;
+    // corpus:"Test Json Complete": GetDate/GetDateTime/GetTime parse ISO text; GetDuration reads a number;
     // JsonArray.Add(Date) then GetDate returns the date.
     let t = text_of(
         "J: JsonObject; D: Date; DT: DateTime; T: Time; Dur: Duration;",
@@ -333,7 +333,7 @@ fn json_dates_and_durations() {
 
 #[test]
 fn json_yaml_reads_and_writes_the_flat_form() {
-    // json/TestJsonRuntimeContracts.al:JsonObject_Yaml_RoundTripsOnThisTier; a nested value is refused.
+    // corpus:"Probe Json Contracts"/JsonObject_Yaml_RoundTripsOnThisTier; a nested value is refused.
     let t = text_of(
         "J: JsonObject; Y: Text;",
         "J.ReadFromYaml('key: value'); J.WriteTo(Y); exit(Y);",
@@ -356,8 +356,8 @@ fn json_yaml_reads_and_writes_the_flat_form() {
 
 #[test]
 fn evaluate_numbers() {
-    // text/TestEvaluate.al: Evaluate(I, '42') = 42; Evaluate(D, '3.14') > 3.0;
-    // testpage/TestPageFieldFormats_Tests.al:753 Evaluate(BigInteger, '9000000000').
+    // corpus:"Test Evaluate": Evaluate(I, '42') = 42; Evaluate(D, '3.14') > 3.0;
+    // corpus:"TPF Tests"/AssertEquals_Big_9000000000 Evaluate(BigInteger, '9000000000').
     let t = text_of(
         "I: Integer; D: Decimal; B: BigInteger;",
         "Evaluate(I, '42'); Evaluate(D, '3.14'); Evaluate(B, '9000000000'); exit(Format(I) + '|' + Format(D = 3.14) + '|' + Format(B));",
@@ -367,7 +367,7 @@ fn evaluate_numbers() {
     assert_eq!(t, "-7");
 }
 
-// recordref-fieldref/P128EvalBasic.al:P128_Evaluate_IntoText, P128_Evaluate_IntoCode (`lower`, `padded`,
+// corpus:"LT P128 Eval Basic"/P128_Evaluate_IntoText, P128_Evaluate_IntoCode (`lower`, `padded`,
 // `one too long`), P128_Evaluate_IntoCode_ResultUnused and P128_Evaluate_IntoShortText_ResultUnused (`too long`).
 #[test]
 fn evaluate_into_text_and_code() {
@@ -391,8 +391,8 @@ fn evaluate_into_text_and_code() {
 
 #[test]
 fn evaluate_reports_failure_through_its_result() {
-    // text/TestEvaluate.al: Evaluate_InvalidInteger_ReturnsFalse and Evaluate_EmptyString_ReturnsFalse;
-    // json/TestRoundtripContracts.al Evaluate_InvalidText_ReturnsFalse (the variable is not asserted).
+    // corpus:"Test Evaluate": Evaluate_InvalidInteger_ReturnsFalse and Evaluate_EmptyString_ReturnsFalse;
+    // corpus:"Test Roundtrip Contracts" Evaluate_InvalidText_ReturnsFalse (the variable is not asserted).
     let t = text_of(
         "I: Integer; R: Boolean; E: Boolean;",
         "R := Evaluate(I, 'notanumber'); E := Evaluate(I, ''); exit(Format(R) + Format(E));",
@@ -407,8 +407,8 @@ fn evaluate_reports_failure_through_its_result() {
 
 #[test]
 fn evaluate_failure_without_using_the_result_raises_the_pinned_error() {
-    // session-system/TestProbeSessionMiscContracts.al:Arithmetic_ErrorTexts, `evaluate_int_overflow_statement`;
-    // types/TestProbeScalarContracts.al:Evaluate_BooleanFailureError.
+    // corpus:"PA Misc Contracts"/Arithmetic_ErrorTexts, `evaluate_int_overflow_statement`;
+    // corpus:"PA Scalar Contracts"/Evaluate_BooleanFailureError.
     assert_eq!(
         raised("I: Integer;", "Evaluate(I, 'notanumber'); exit('');"),
         (
@@ -420,7 +420,7 @@ fn evaluate_failure_without_using_the_result_raises_the_pinned_error() {
 
 #[test]
 fn evaluate_booleans() {
-    // text/TestEvaluate.al 'true' / 'false'; types/TestFormatBooleanContracts.al:112 evaluates Format(true) = 'Yes'.
+    // corpus:"Test Evaluate" 'true' / 'false'; corpus:"Test Format Boolean Contracts"/Format_Boolean_Evaluate_Roundtrip evaluates Format(true) = 'Yes'.
     let t = text_of(
         "A: Boolean; B: Boolean; C: Boolean; D: Boolean;",
         "Evaluate(A, 'true'); Evaluate(B, 'false'); Evaluate(C, Format(true)); Evaluate(D, Format(false));
@@ -431,7 +431,7 @@ fn evaluate_booleans() {
 
 #[test]
 fn evaluate_dates_round_trip_through_format() {
-    // text/TestEvaluate.al Evaluate_Date_ParsesDate; json/TestRoundtripContracts.al:408 (20240315D).
+    // corpus:"Test Evaluate" Evaluate_Date_ParsesDate; corpus:"Test Roundtrip Contracts"/Format_Evaluate_DecimalRoundtrip (20240315D).
     let t = text_of(
         "D: Date; D2: Date; S: Text;",
         "D := 20240315D; S := Format(D); Evaluate(D2, S); exit(Format(D = D2) + S);",
@@ -444,8 +444,8 @@ fn evaluate_dates_round_trip_through_format() {
 
 #[test]
 fn evaluate_guid_and_datetime_xml_form() {
-    // types/TestGuid.al:78 round trip; testpage/TestPageFieldFormats_Tests.al:1401 braces literal;
-    // session-system/TestSessionEvaluateRegionalPatterns.al:38 DateTime with format number 9.
+    // corpus:"Test Guid"/Guid_Evaluate_ParsesGuidString round trip; corpus:"TPF Tests"/AssertEquals_Gd_Guid braces literal;
+    // corpus:"Test Session Evaluate Regional"/TestSession_EvaluateIntoDateTime_XmlFormatLiteral_Succeeds DateTime with format number 9.
     let t = text_of(
         "G: Guid; G2: Guid;",
         "Evaluate(G, '{11111111-2222-3333-4444-555555555555}'); G2 := G; Evaluate(G2, Format(G)); exit(Format(G) + Format(G = G2));",
@@ -460,7 +460,7 @@ fn evaluate_guid_and_datetime_xml_form() {
 
 #[test]
 fn evaluate_of_forms_the_corpus_does_not_pin_is_refused() {
-    // Grouped thousands are read (P86Eval.al); `1,00` is 100 (types/P129Evaluate.al:420).
+    // Grouped thousands are read (P86Eval.al); `1,00` is 100 (corpus:"LT P129 Evaluate"/P129_Evaluate_IntegerAndBigInteger_BlanksAndOddForms).
     assert_eq!(text_of("I: Integer;", "Evaluate(I, '1,00'); exit(Format(I));"), "100");
     assert_eq!(
         raised("B: Boolean;", "Evaluate(B, 'maybe'); exit('');"),
@@ -475,7 +475,7 @@ fn evaluate_of_forms_the_corpus_does_not_pin_is_refused() {
 
 #[test]
 fn xml_read_from_and_get_root() {
-    // xml/TestXmlDocument.al: ReadFrom parses, GetRoot returns the root element, invalid XML returns false.
+    // corpus:"Test XmlDocument": ReadFrom parses, GetRoot returns the root element, invalid XML returns false.
     let t = text_of(
         "D: XmlDocument; E: XmlElement; Ok: Boolean;",
         "Ok := XmlDocument.ReadFrom('<r><c>hello</c></r>', D); D.GetRoot(E); exit(Format(Ok) + E.Name());",
@@ -486,7 +486,7 @@ fn xml_read_from_and_get_root() {
         "Ok := XmlDocument.ReadFrom('not xml', D); exit(Format(Ok));",
     );
     assert_eq!(t, "No");
-    // The statement form raises (xml/TestProbeXmlContracts.al:ReadFrom_Invalid_Statement, `text only`).
+    // The statement form raises (corpus:"PA Xml Contracts"/ReadFrom_Invalid_Statement, `text only`).
     assert_eq!(
         raised("D: XmlDocument;", "XmlDocument.ReadFrom('not xml', D); exit('');"),
         (
@@ -498,7 +498,7 @@ fn xml_read_from_and_get_root() {
 
 #[test]
 fn xml_inner_text_and_cdata() {
-    // xml/TestXmlDocument.al, TestXmlElement.al, json/TestJsonXmlDeepContracts.al.
+    // corpus:"Test XmlDocument", corpus:"Test XmlElement", corpus:"Test Json Xml Deep Contracts".
     let t = text_of(
         "D: XmlDocument; E: XmlElement;",
         "XmlDocument.ReadFrom('<r>content</r>', D); D.GetRoot(E); exit(E.InnerText());",
@@ -523,7 +523,7 @@ fn xml_inner_text_and_cdata() {
 
 #[test]
 fn xml_names_and_namespaces() {
-    // xml/TestXmlNamespace.al and TestXmlNamespaceManager.al.
+    // corpus:"Test XmlNamespace" and corpus:"Test Xml NamespaceManager".
     let t = text_of(
         "D: XmlDocument; E: XmlElement; P: Text; Ns: Text; A: Boolean; B: Boolean;",
         "XmlDocument.ReadFrom('<ns:root xmlns:ns=\"http://test.com\"/>', D); D.GetRoot(E);
@@ -550,7 +550,7 @@ fn xml_names_and_namespaces() {
 
 #[test]
 fn xml_build_and_write() {
-    // xml/TestXmlDocument.al XmlDocument_WriteTo_SerializesXml; json/TestJsonXmlDeepContracts.al
+    // corpus:"Test XmlDocument" XmlDocument_WriteTo_SerializesXml; corpus:"Test Json Xml Deep Contracts"
     // XmlElement_TextContent_SpecialChars_EscapedOnWrite and _SpecialChars_RoundTrip.
     let t = text_of(
         "D: XmlDocument; E: XmlElement; S: Text;",
@@ -579,7 +579,7 @@ fn xml_build_and_write() {
 
 #[test]
 fn xml_element_children_and_attributes() {
-    // xml/TestXmlElement.al, TestXmlExtended.al, TestXmlDeep.al, TestXmlComplete.al.
+    // corpus:"Test XmlElement", corpus:"Test XmlElement Extended", corpus:"Test Xml Deep", corpus:"Test Xml Complete".
     let t = text_of(
         "E: XmlElement; C: XmlElement; N: XmlNode; F: Boolean;",
         "E := XmlElement.Create('parent'); C := XmlElement.Create('child'); E.Add(C); F := E.SelectSingleNode('child', N); exit(Format(F) + N.AsXmlElement().Name());",
@@ -606,7 +606,7 @@ fn xml_element_children_and_attributes() {
 
 #[test]
 fn xml_node_lists_and_node_kinds() {
-    // xml/TestXmlComplete.al: GetChildNodes indexes from 1 and includes text, CDATA and comments.
+    // corpus:"Test Xml Complete": GetChildNodes indexes from 1 and includes text, CDATA and comments.
     let t = text_of(
         "D: XmlDocument; E: XmlElement; L: XmlNodeList; N: XmlNode;",
         "XmlDocument.ReadFrom('<r>hello</r>', D); D.GetRoot(E); L := E.GetChildNodes(); L.Get(1, N); exit(Format(N.IsXmlText()) + Format(N.IsXmlElement()) + Format(N.IsXmlCData()));",
@@ -631,7 +631,7 @@ fn xml_node_lists_and_node_kinds() {
 
 #[test]
 fn xml_mutation_through_nodes() {
-    // xml/TestXmlDeep.al Remove/ReplaceWith; TestXmlExtended.al AddAfterSelf/AddBeforeSelf/AddFirst;
+    // corpus:"Test Xml Deep" Remove/ReplaceWith; corpus:"Test XmlElement Extended" AddAfterSelf/AddBeforeSelf/AddFirst;
     // elements are reference types, so edits through a node are visible in the document.
     let t = text_of(
         "D: XmlDocument; E: XmlElement; N: XmlNode;",
@@ -663,7 +663,7 @@ fn xml_mutation_through_nodes() {
 
 #[test]
 fn xml_select_nodes_by_xpath() {
-    // xml/TestXmlDocument.al XmlDocument_SelectSingleNode_FindsNode ('//child'); TestXmlExtended.al SelectNodes.
+    // corpus:"Test XmlDocument" XmlDocument_SelectSingleNode_FindsNode ('//child'); corpus:"Test XmlElement Extended" SelectNodes.
     let t = text_of(
         "D: XmlDocument; N: XmlNode;",
         "XmlDocument.ReadFrom('<root><child id=\"1\"/></root>', D); D.SelectSingleNode('//child', N); exit(N.AsXmlElement().Name());",
@@ -674,7 +674,7 @@ fn xml_select_nodes_by_xpath() {
         "XmlDocument.ReadFrom('<r><a/><a/><a/></r>', D); D.GetRoot(E); E.SelectNodes('a', L); exit(Format(L.Count()));",
     );
     assert_eq!(t, "3");
-    // A prefixed name without a namespace manager raises (xml/XmlXPathNamespaces.al:314 `prefix_without_manager`).
+    // A prefixed name without a namespace manager raises (corpus:"LT XmT XPath Namespaces"/SelectNodes_Namespaces_NoManager `prefix_without_manager`).
     let t = text_of(
         "D: XmlDocument; N: XmlNode;",
         "XmlDocument.ReadFrom('<a:r xmlns:a=\"u\"/>', D); asserterror D.SelectSingleNode('/a:r', N); exit(GetLastErrorCode());",
@@ -684,7 +684,7 @@ fn xml_select_nodes_by_xpath() {
 
 #[test]
 fn xml_declarations_attributes_and_processing_instructions() {
-    // xml/TestXmlComplete.al and TestXmlDeep.al.
+    // corpus:"Test Xml Complete" and corpus:"Test Xml Deep".
     let t = text_of(
         "X: XmlDeclaration;",
         "X := XmlDeclaration.Create('1.0', 'UTF-8', ''); exit(X.Encoding());",
@@ -719,7 +719,7 @@ fn xml_declarations_attributes_and_processing_instructions() {
 
 #[test]
 fn xml_get_document_type_without_a_doctype() {
-    // xml/TestXmlRuntimeContracts.al:XmlDocument_GetDocumentType_WithoutDoctype
+    // corpus:"Probe Xml Contracts"/XmlDocument_GetDocumentType_WithoutDoctype
     let t = text_of(
         "D: XmlDocument; T: XmlDocumentType;",
         "XmlDocument.ReadFrom('<root/>', D); asserterror D.GetDocumentType(T); exit(GetLastErrorText() + '|' + GetLastErrorCode() + '|' + Format(D.GetDocumentType(T)));",
@@ -729,7 +729,7 @@ fn xml_get_document_type_without_a_doctype() {
 
 #[test]
 fn variants_report_json_and_xml_handles() {
-    // types/TestVariantComplete.al: IsJsonArray/IsJsonObject/IsJsonToken/IsJsonValue/IsXmlElement.
+    // corpus:"Test Variant Complete": IsJsonArray/IsJsonObject/IsJsonToken/IsJsonValue/IsXmlElement.
     let t = text_of(
         "V: Variant; A: JsonArray; O: JsonObject; T: JsonToken; X: JsonValue; D: XmlDocument; E: XmlElement; S: Text;",
         "V := A; S := Format(V.IsJsonArray()) + Format(V.IsJsonObject());
@@ -747,7 +747,7 @@ fn variants_report_json_and_xml_handles() {
 
 #[test]
 fn text_search_methods() {
-    // text/TestStringMethodContracts.al, TestTextExtended.al, TestTextProcessingContracts.al.
+    // corpus:"Test String Method Contracts", corpus:"Test Text Extended", corpus:"Test Text Processing Contracts".
     let t = text_of(
         "S: Text;",
         "S := 'Hello World';
@@ -766,7 +766,7 @@ fn text_search_methods() {
         "S := 'hello'; Chars.Add('e'); Chars.Add('o'); Other.Add('x'); Other.Add('y'); exit(Format(S.IndexOfAny(Chars)) + Format(S.IndexOfAny(Other)));",
     );
     assert_eq!(t, "20");
-    // text/TestTextProcessingContracts.al StrPos_EmptySubstring_ReturnsZero.
+    // corpus:"Test Text Processing Contracts" StrPos_EmptySubstring_ReturnsZero.
     let t = text_of(
         "",
         "exit(Format(StrPos('hello', 'h')) + Format(StrPos('hello', 'z')) + Format(StrPos('hello', '')));",
@@ -776,7 +776,7 @@ fn text_search_methods() {
 
 #[test]
 fn text_transforming_methods() {
-    // text/TestStringMethodContracts.al and TestTextExtended.al.
+    // corpus:"Test String Method Contracts" and corpus:"Test Text Extended".
     let t = text_of(
         "S: Text;",
         "S := 'Hello World 123'; exit(S.ToUpper() + '|' + S.ToLower());",
@@ -808,7 +808,7 @@ fn text_transforming_methods() {
 
 #[test]
 fn text_functions() {
-    // text/TestTextExtended.al, TestTextOperations.al, TestTextProcessingContracts.al.
+    // corpus:"Test Text Extended", corpus:"Test Text Operations", corpus:"Test Text Processing Contracts".
     let t = text_of(
         "",
         "exit(ConvertStr('hello', 'eo', '--') + ConvertStr('hello', 'helo', 'HELO') + ConvertStr('ab', 'ab', 'ba'));",
@@ -819,7 +819,7 @@ fn text_functions() {
         "exit(DelChr('hello', '=', 'e') + '|' + DelChr('  hello  ', '<>') + '|' + DelChr('h e l l o', '=', ' ') + '|' + DelChr('  hello  ', '<>', ' ') + '|' + DelChr('   ', '<>', ' ') + '|');",
     );
     assert_eq!(t, "hllo|hello|hello|hello||");
-    // text/text-methods/P136Text.al:P136_DelChr_ThreeCharWhere, P136_DelChr_DoubledAndOddWhere.
+    // corpus:"LT P136 DelChr"/P136_DelChr_ThreeCharWhere, P136_DelChr_DoubledAndOddWhere.
     let t = text_of(
         "",
         "exit(DelChr('xxaxbxx', '=<>', 'x') + '|' + DelChr('xxaxbxx', '<=>', 'x') + '|' + DelChr('xxaxbxx', '=>', 'x') + '|' + DelChr('xxaxbxx', '<<', 'x') + '|' + DelChr('xxaxbxx', '>>', 'x') + '|' + DelChr('xxaxbxx', '<>>', 'x') + '|' + DelChr('xxaxbxx', '><', 'x') + '|' + DelChr('xxaxbxx', '', 'x') + '|');",
@@ -845,7 +845,7 @@ fn text_functions() {
         "exit(DelStr('Hello', 2, 1) + '|' + InsStr('Hello', 'x', 2) + '|' + SelectStr(2, 'A,B,C'));",
     );
     assert_eq!(t, "Hllo|Hxello|B");
-    // SelectStr with an index outside the list throws (types/TestFormatEvaluateTextContracts.al:SelectStr_IndexOutsideTheList_Throws).
+    // SelectStr with an index outside the list throws (corpus:"Probe Format Eval Text"/SelectStr_IndexOutsideTheList_Throws).
     let t = text_of(
         "",
         "asserterror exit(SelectStr(5, 'A,B,C')); exit(GetLastErrorText() + '|' + GetLastErrorCode());",
@@ -858,7 +858,7 @@ fn text_functions() {
 
 #[test]
 fn text_split() {
-    // text/TestTextExtended.al TextSplit_*.
+    // corpus:"Test Text Extended" TextSplit_*.
     let t = text_of(
         "P: List of [Text];",
         "P := 'a,b,c'.Split(','); exit(Format(P.Count()) + P.Get(1) + P.Get(3));",
@@ -903,7 +903,7 @@ fn text_split() {
 
 #[test]
 fn text_builder() {
-    // text/TestTextBuilder.al and TestTextProcessingContracts.al TextBuilder_Insert_AtOne_Prepends.
+    // corpus:"Test TextBuilder" and corpus:"Test Text Processing Contracts" TextBuilder_Insert_AtOne_Prepends.
     let t = text_of(
         "B: TextBuilder;",
         "B.Append('foo'); B.Append('bar'); exit(B.ToText() + Format(B.Length()));",
@@ -944,7 +944,7 @@ fn text_builder() {
 
 #[test]
 fn big_text() {
-    // text/TestBigText.al.
+    // corpus:"Test BigText".
     let t = text_of(
         "B: BigText; S: Text;",
         "B.AddText('Hello World'); B.GetSubText(S, 1, 5); exit(S + Format(B.Length()));",
@@ -955,13 +955,13 @@ fn big_text() {
         "B.AddText('foo'); B.AddText('bar'); B.GetSubText(S, 1, 6); exit(S + Format(B.Length()));",
     );
     assert_eq!(t, "foobar6");
-    // session-system/TestSystemExtended.al BigTextTextPos_*: 1-based, 0 when absent.
+    // corpus:"Test System Extended" BigTextTextPos_*: 1-based, 0 when absent.
     let t = text_of(
         "B: BigText;",
         "B.AddText('Hello World'); exit(Format(B.TextPos('World')) + Format(B.TextPos('Hello')) + Format(B.TextPos('xyz')));",
     );
     assert_eq!(t, "7".to_string() + "10");
-    // A position in AddText inserts before that character (format-evaluate/P93BigText.al:95-160).
+    // A position in AddText inserts before that character (corpus:"LT P93 BigText"/Mk, corpus:"LT P93 BigText"/AddText_Position_Text).
     assert_eq!(
         text_of(
             "B: BigText; S: Text;",
@@ -971,9 +971,9 @@ fn big_text() {
     );
 }
 
-// streams/StTBigText.al:120 GetSubTextForms and :157 GetSubTextErrors: a length past the end gives the rest; a start one past
+// corpus:"LT StT BigText"/GetSubTextForms GetSubTextForms and corpus:"LT StT BigText"/GetSubTextErrors GetSubTextErrors: a length past the end gives the rest; a start one past
 // the end or further gives nothing; a start below 1 or a negative length raise CopyStr's range errors.
-// streams/StTBigText.al:240 ConvertTextAndBack: Format gives the whole text.
+// corpus:"LT StT BigText"/ConvertTextAndBack ConvertTextAndBack: Format gives the whole text.
 #[test]
 fn big_text_get_sub_text_clips_at_the_end() {
     let v = "B: BigText; S: Text; N: Integer;";
@@ -999,7 +999,7 @@ fn big_text_get_sub_text_clips_at_the_end() {
     );
     let (m, _) = raised(v, "B.AddText('0123456789'); N := B.GetSubText(S, 1, -1); exit('');");
     assert!(m.starts_with("The value of COPYSTR parameter 3 is outside of the permitted range. The current value is: -1. The permitted range is: from 0"), "{m}");
-    // A start further out gives nothing too (corpus StTBigText.al:169 GetSubTextErrors and the cases of main that pass on it).
+    // A start further out gives nothing too (corpus:"LT StT BigText"/GetSubTextErrors GetSubTextErrors and the cases of main that pass on it).
     let t = text_of(
         v,
         "B.AddText('0123456789'); N := B.GetSubText(S, 20); exit(S + '/' + Format(N));",
@@ -1009,7 +1009,7 @@ fn big_text_get_sub_text_clips_at_the_end() {
 
 #[test]
 fn max_str_len_reads_the_declared_length() {
-    // text/TestTextExtended.al MaxStrLen_*; also record fields (testpage/OngCard.Page.al).
+    // corpus:"Test Text Extended" MaxStrLen_*; also record fields (corpus:page:"ONG Card").
     let t = text_of(
         "T50: Text[50]; U: Text; C: Code[10];",
         "exit(Format(MaxStrLen(T50)) + '|' + Format(MaxStrLen(U)) + '|' + Format(MaxStrLen(C)));",
@@ -1021,7 +1021,7 @@ fn max_str_len_reads_the_declared_length() {
 
 #[test]
 fn secret_text_is_observable_only_through_is_empty() {
-    // types/TestSecretText.al: construction, emptiness, composition, copying and containers.
+    // corpus:"Test SecretText": construction, emptiness, composition, copying and containers.
     let t = text_of(
         "S: SecretText; E: SecretText; P: Text; C: SecretText; D: SecretText;",
         "S := SecretStrSubstNo('a-constant-template'); P := ''; C := P;
@@ -1089,7 +1089,7 @@ fn json_parser_edge_cases() {
         "Ok := A.ReadFrom('{}'); exit(Format(Ok));",
     );
     assert_eq!(t, "No");
-    // A key repeated as the last member: the later value wins (json/JsonReadFrom.al:131, :142).
+    // A key repeated as the last member: the later value wins (corpus:"LT JsT ReadFrom"/ObjectDuplicateAndOrder).
     let t = text_of(
         "J: JsonObject; S: Text; Ok: Boolean;",
         "Ok := J.ReadFrom('{\"a\":1,\"a\":2}'); J.WriteTo(S); exit(Format(Ok) + ' ' + S);",
@@ -1184,7 +1184,7 @@ fn xml_parser_edge_cases() {
         "E: XmlElement; C: XmlElement; S: Text;",
         "E := XmlElement.Create('root', 'urn:x'); C := XmlElement.Create('child', 'urn:x'); E.Add(C); E.SetAttribute('a', 'v\"&<'); E.WriteTo(S); exit(S);",
     );
-    // The element's own default namespace is written after its attributes (xml/xml/XmlNsPrefixes.al:Decl7208_OtherNamespace
+    // The element's own default namespace is written after its attributes (corpus:"LT TF Xml Ns Prefixes"/Decl7208_OtherNamespace
     // `other_txt`, Attribute_PrefixNumbering `element_ns_same`).
     assert_eq!(
         t,
@@ -1194,7 +1194,7 @@ fn xml_parser_edge_cases() {
 
 // Evaluate into an enum: Format(Enum, 0, 9) gives the ordinal in this runtime, and System
 // Application's "Reten. Pol. Allowed Tbl. Impl." reads it back with Evaluate(Enum, Text, 9). The
-// member names are pinned by types/TestBlankEnumInitTests.Codeunit.al:92 (a named InitValue is read
+// member names are pinned by corpus:"BEI Blank Enum Init Tests"/EvaluateMatchesBlankMemberAndRejectsNonMember (a named InitValue is read
 // by the same evaluator); the text of a failed statement form is not pinned and stays refused.
 fn enum_text_of(vars: &str, body: &str) -> Result<Value, Signal> {
     let src = format!(
@@ -1217,7 +1217,7 @@ fn evaluate_into_an_enum_reads_the_xml_ordinal_and_member_names() {
     assert_eq!(t("R := Evaluate(E, '1', 9); exit(Format(R) + Format(E));"), "YesBee");
     assert_eq!(t("R := Evaluate(E, 'Zed'); exit(Format(R) + Format(E));"), "YesZed");
     // A name that is none makes Evaluate return false. A number that is no member is accepted with
-    // format 0 (types/ProbeTypeFormsAndFilters.al:Enum_Evaluate_Forms) and with format 9 (P86Eval.al, codeunit "LT P86 Eval Enum").
+    // format 0 (corpus:"Probe Type Forms"/Enum_Evaluate_Forms) and with format 9 (P86Eval.al, codeunit "LT P86 Eval Enum").
     assert_eq!(
         t("E := E::Bee; R := Evaluate(E, '2'); exit(Format(R) + Format(E, 0, 2));"),
         "Yes2"
@@ -1246,7 +1246,7 @@ fn evaluate_into_an_enum_reads_the_xml_ordinal_and_member_names() {
 fn evaluate_a_date_formula_with_format_number_2() {
     // System Application stores `Format(DateFormula, 0, 2)` and reads it back with `Evaluate(.., 2)`
     // ("Reten. Pol. Allowed Tbl. Impl."). Format 2 shows the formula in angle brackets
-    // (format-evaluate/Y62DateFormulaFormat.al:DateFormulaFormat_Std2_English).
+    // (corpus:"LT Y62 DateFormula Format"/DateFormulaFormat_Std2_English).
     let t = text_of(
         "F: DateFormula; G: DateFormula; R: Boolean;",
         "Evaluate(F, '<-1Y>', 2); R := Evaluate(G, Format(F, 0, 2), 2); exit(Format(R) + Format(G, 0, 2) + Format(F, 0, 2));",
@@ -1257,7 +1257,7 @@ fn evaluate_a_date_formula_with_format_number_2() {
 #[test]
 fn clearing_a_json_variable_gives_a_fresh_empty_one() {
     // Clear resets a variable to its default, which for JsonArray and JsonObject is the empty one
-    // (the fresh variable of json/TestJsonArray.al:90 and TestJsonObject.al:114 writes `[]` / `{}`).
+    // (the fresh variable of corpus:"Test JsonArray"/JsonArray_WriteTo_ProducesArray and corpus:"Test JsonObject"/JsonObject_WriteTo_SerializesJSON writes `[]` / `{}`).
     // System Application's `Clear(TableFilters)` relies on it.
     let t = text_of(
         "A: JsonArray; J: JsonObject; S: Text; U: Text; V: Text;",
@@ -1269,7 +1269,7 @@ fn clearing_a_json_variable_gives_a_fresh_empty_one() {
 #[test]
 fn clearing_an_array_resets_every_element() {
     // Doc (Clear): a variable goes back to its initial value, an array element by element. The
-    // oracle runs pages/currpage/PageUpdateFacts.Page.al:58 (`Clear(Derived)`, an array of Decimal).
+    // oracle runs corpus:page:"ALT Page Update Facts"/SetHeader (`Clear(Derived)`, an array of Decimal).
     let t = text_of(
         "D: array[3] of Decimal; S: array[2] of Text; I: Integer;",
         "D[1] := 5; D[3] := 7; S[2] := 'x'; Clear(D); Clear(S); exit(Format(D[1]) + Format(D[3]) + '|' + S[2] + '|' + Format(StrLen(S[1])));",

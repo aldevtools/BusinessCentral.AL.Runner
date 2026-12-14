@@ -189,7 +189,7 @@ impl<'g> View<'g> {
         let mut deps: Vec<[u8; 16]> = self.ids(a).iter().filter_map(|d| crate::ops::parse_guid(d)).collect();
         deps.sort();
         if under_test {
-            // session-system/TestProbeSessionMiscContracts.al:ModuleInfo_CurrentModule: 6 dependencies, the Application one last.
+            // corpus:"PA Misc Contracts"/ModuleInfo_CurrentModule: 6 dependencies, the Application one last.
             if let Some(application) = crate::ops::parse_guid(al_builtins::moduleinfo::APPLICATION_APP_ID) {
                 if !deps.contains(&application) {
                     deps.push(application);

@@ -14,7 +14,9 @@
 #      (junit.xml, junit-onprem.xml, ...);
 #   5. write the new pin, run and artifact ids into oracle/oracle.toml and oracle/README.md;
 #   6. build release, rewrite the citations by name of crates/, docs/ and metrics/strict-order-codeunits.txt to the
-#      new pin (al-test-cli --rewrite-citations OLD), then update the not-passing lists (ADR-065): lines for the new
+#      new pin (al-test-cli --rewrite-citations OLD), regenerate the tables derived from corpus files
+#      (tools/corpus_tables.sh regenerate: catalog/signatures.txt, builtin_ids.rs, windows_language_rows.rs,
+#      conv/rows.rs; also with CORPUS_BUMP_LISTS=0) and rebuild, then update the not-passing lists (ADR-065): lines for the new
 #      oracle cases that do not pass (--list-new-cases HEAD), stale lines deleted (--prune-not-passing); al-test-cli
 #      exits 1 on a regression and on a case the corpus rename map renamed that passed and does not pass now (ADR-065
 #      amendment 1). Before the list passes: the assumptions whose awaited corpus pin is now in the corpus
@@ -137,6 +139,13 @@ cargo build --release -q
 echo "citations by name:"
 ./target/release/al-test-cli --root . --rewrite-citations "$old" 2>&1 | sed 's/^/  /' \
   || echo "  WARNING: the citation rewrite failed (lines above)"
+# 6e. The tables the runtime derives from corpus files (tools/corpus_tables.sh: the builtin catalog and its ids, the
+# Windows language rows, the conversion matrix), written for the new pin and rebuilt, in both modes and for the bump
+# bot too (CORPUS_BUMP_LISTS=0): the awaiting check and every list pass after this read the new pin's values. After
+# the citation rewrite, so the rewrite cannot change a generated file. They belong in the bump commit.
+echo "the tables derived from corpus files:"
+bash "$here/corpus_tables.sh" regenerate "$root" || die "regenerating the tables derived from corpus files failed (output above)"
+cargo build --release -q
 # Problems that need a person are collected and printed at the end as a to-do list; the script exits 1 after the
 # last step then, never in the middle (a bump that stops at the first one leaves the rest undone).
 todo=()
@@ -192,8 +201,9 @@ list_pass() {
     fi
   done
 }
-# CORPUS_BUMP_LISTS=0 leaves the lists, the golden files and the gate check alone: the bump bot
-# (tools/corpus_bump_bot.sh) does them in its own run.
+# CORPUS_BUMP_LISTS=0 leaves the lists, the golden files of corpus_resolve_deps and the gate check alone: the bump bot
+# (tools/corpus_bump_bot.sh) does them in its own run. The tables derived from corpus files are written above (6e) for
+# both.
 if [ "${CORPUS_BUMP_LISTS:-1}" != 0 ]; then
   # Microsoft's apps come only from the builds oracle/oracle.toml pins, read from the artifact cache (ADR-013 amendment
   # of 2026-11-10: the corpus tree holds none and its .alpackages is not searched). Fill the cache before the lists and
@@ -209,8 +219,9 @@ if [ "${CORPUS_BUMP_LISTS:-1}" != 0 ]; then
   # below change what the runtime compiles, so the lists are pruned again after them.
   list_pass --list-new-cases HEAD --prune-not-passing
 
-  # 6a. The golden files that depend on the corpus (pinned_columns.rs, expected-unresolved.txt): regenerated here, so
-  # the pull request does not fail on stale ones. They belong in the bump commit.
+  # 6a. The golden files of corpus_resolve_deps (pinned_columns.rs, expected-unresolved.txt), which need Microsoft's
+  # apps: regenerated here, so the pull request does not fail on stale ones. They belong in the bump commit. (The
+  # tables derived from corpus files alone were written in 6e, before the first list pass.)
   # The tests read Microsoft's apps of the pinned BC 27 build from the cache and fail before they write when the
   # System app or Base Application is not loaded: a golden file written without them would list every Microsoft
   # reference as unresolved and then agree with itself.

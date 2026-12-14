@@ -1,6 +1,6 @@
 //! An action that changes nothing on a list with ModifyAllowed = false, over a table with a Blob field, also after a
 //! CalcFields of a Blob that holds a value: the action runs, no modify trigger runs and the row is unchanged (corpus
-//! testpage/RmReadOnlyBlob.al:316-:470, al-runner issue 5781). An action that writes the Blob through a
+//! corpus:"LT RM Read Only Blob Tests"/RM_Blob_OpenView_Open, corpus:"LT RM Read Only Blob Tests"/RM_Plain_OpenView_Open, corpus:"LT RM Read Only Blob Tests"/RM_Blob_OpenEdit_Open, corpus:"LT RM Read Only Blob Tests"/RM_Blob_OpenView_OnlyMessage, corpus:"LT RM Read Only Blob Tests"/RM_Blob_WithValue_OpenView_ReadStack, corpus:"LT RM Read Only Blob Tests"/RM_Blob_WithValue_OpenEdit_ReadStack, corpus:"LT RM Read Only Blob Tests"/KeepMessageHandler, al-runner issue 5781). An action that writes the Blob through a
 //! stream is not pinned.
 
 use al_testkit::{run_in, text};

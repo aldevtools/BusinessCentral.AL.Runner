@@ -56,7 +56,7 @@ fn agree(rt: &CorpusRuntime, suite: &str, file: &str) {
     // Writes_AfterOnRun, RaisesDiscovery_AfterOnRun and the reader tests OnRunWrites_DiscoveryRowAndRollback and
     // OnRunRaisesInDiscovery_Rows); BC's isolation oracle covers the eleven of the first probe codeunits. Under
     // BcContainerHelper (ADR-074) RaisesDiscovery_AfterOnRun gets no row: its OnRun raised in the discovery pass
-    // (SwOnRunRunner.al:24-26), so 100 report.
+    // (the file header of corpus:"LT SW OnRun Writes"), so 100 report.
     assert_eq!(
         rt.cases_in(suite),
         100,
@@ -90,7 +90,7 @@ fn agree(rt: &CorpusRuntime, suite: &str, file: &str) {
 #[test]
 fn under_function_isolation_every_method_ends_as_in_bc() {
     // T8 and T10 fail with the deferred duplicate-key error, the rest pass
-    // (IsolProbeFixture.Codeunit.al:118-160).
+    // (corpus:"Isol Probe Fixture"/T8_EndsWithDeferredDuplicateInsert, corpus:"Isol Probe Fixture"/T9_RowOfT8IsGoneAfterItsDeferredDuplicate, corpus:"Isol Probe Fixture"/T10_EndsWithDeferredDuplicateInsertAfterCommit, corpus:"Isol Probe Fixture"/T11_CommittedRowOfT10IsGone).
     agree(&run(), "function", "xunit-isolation-function.xml");
 }
 
@@ -143,7 +143,7 @@ fn the_onrun_writes_reader_passes_under_bccontainerhelper_only() {
     assert!(matches!(outcome(runtime::TestDriver::BcLinux), Outcome::Fail(ref m) if m.contains("OnRun calls 1")));
 }
 
-/// StartSession under the runners' TestIsolation (SdIsolStartSession.Codeunit.al:22-30, measured on BC 27.5, 28.5 and
+/// StartSession under the runners' TestIsolation (corpus:"LT SD Isol StartSession"/S1_RemovesTheSessionRow, measured on BC 27.5, 28.5 and
 /// 29.0): under Disabled (61304) and no property (61305) S1-S3 pass; under Function (61300) and Codeunit (61301) S2 and S3
 /// fail. Al-runner issue 5609.
 #[test]

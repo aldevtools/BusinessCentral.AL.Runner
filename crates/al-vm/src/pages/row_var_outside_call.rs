@@ -1,8 +1,8 @@
 //! A page-variable control of a repeater after code of another page changed the variable through a procedure of the page:
 //! the client still shows what the variable held at the row's last read. Pinned for a ListPart without a link whose host
 //! hands it a value in the host's OnAfterGetRecord (`CurrPage.<part>.Page.Initialize`): the host moves, the part reads no
-//! row, and the part's control shows the value of its last read (testpage/parts/PartFilterExpressionControl.al:392
-//! Periods_ReadBeforeFilter_ThenFilter_ThenFirst `before` `item=I1` after the host moved to I2, :450
+//! row, and the part's control shows the value of its last read (corpus:"TP PF Part Filter Expression"/Periods_ReadBeforeFilter_ThenFilter_ThenFirst
+//! Periods_ReadBeforeFilter_ThenFilter_ThenFirst `before` `item=I1` after the host moved to I2, corpus:"TP PF Part Filter Expression"/Periods_FilterOneDay_HostMovesToNextItem
 //! Periods_FilterOneDay_HostMovesToNextItem `I3 no move` `item=I2` after the host moved to I3).
 //!
 //! A repeater's page-variable control after another page's code called a procedure of the page

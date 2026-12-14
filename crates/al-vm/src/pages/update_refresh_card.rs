@@ -28,7 +28,7 @@ impl Session {
         self.run_refresh(st)
     }
 
-    /// pages/currpage/TestCardAssistEditSavedRefresh.al:11-35 (card TestCardAssistEditSavedRefresh1Fixture51717.al:7-50):
+    /// corpus:"PAG CardAssistEditSav Tests"/AssistEditRefreshesAfterSyncStoredTheEditedRow (card corpus:page:"Next Refresh Card"):
     /// AssistEdit stores and reloads the edited row before Update(false). The old client
     /// edit is no longer pending. BC shows the returned Rec and refreshes the linked part without raising the card's
     /// current-record trigger. Measured: a Card the test opened with its own OpenEdit (`test_open_edit`; a trapped Page.Run keeps main), whose own triggers are exactly OnNextRecord and

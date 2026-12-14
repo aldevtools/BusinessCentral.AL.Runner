@@ -1,9 +1,9 @@
 //! A TestPage local to the test method that is still open when the test method returns closes then, as `Close()` closes
 //! it: OnQueryClosePage with the action OK, then OnClosePage; an unsaved SetValue is saved first; a Confirm in the trigger
 //! goes to the test's ConfirmHandler; a veto (the trigger answers false) leaves the test passing. OpenEdit and OpenView are
-//! measured for a page with OnQueryClosePage; a global TestPage is not closed (testpage/lifecycle/Y47CloseAtTestEnd.al:127-321;
+//! measured for a page with OnQueryClosePage; a global TestPage is not closed (corpus:"LT Y47 QC Left Open"/Y47_T01_LeftOpen_Enabled_NoHandler, corpus:"LT Y47 QC Left Open"/Y47_T02_Read, corpus:"LT Y47 QC Left Open"/Y47_T03_LeftOpen_NotEnabled_ConfirmYes, corpus:"LT Y47 QC Left Open"/Y47_T04_Read, corpus:"LT Y47 QC Left Open"/Y47_T05_LeftOpen_NotEnabled_ConfirmNo, corpus:"LT Y47 QC Left Open"/Y47_T06_Read, corpus:"LT Y47 QC Left Open"/Y47_T07_LeftOpen_Edited_NoHandler, corpus:"LT Y47 QC Left Open"/Y47_T08_Read, corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler, corpus:"LT Y47 QC Left Open"/Y47_T10_Read, corpus:"LT Y47 QC Left Open"/Y47_T11_GlobalVariable_LeftOpen, corpus:"LT Y47 QC Left Open"/Y47_T12_GlobalVariable_NextTest, corpus:"LT Y47 QC Left Open"/TryReadGlobal, corpus:"LT Y47 QC Left Open"/TryCloseGlobal, corpus:"LT Y47 QC Left Open"/Y47_T13_ExplicitClose_NotEnabled_ConfirmYes;
 //! al-runner issue 6587). Two or more close in reverse order of their declaration, whatever order they were opened in
-//! (testpageclose/lt-y86-close-order/Y86CloseOrderAtTestEnd.al).
+//! (corpus:"LT Y86 Close Order").
 
 use super::*;
 
@@ -64,14 +64,14 @@ impl Session {
     }
 
     /// Whether an open TestPage closes at the end of the test. A page that declares a close trigger and was opened with
-    /// OpenEdit or OpenView does (Y47CloseAtTestEnd.al). A Card does too, with or without OnQueryClosePage, opened with
+    /// OpenEdit or OpenView does (corpus:"LT Y47 QC Left Open"). A Card does too, with or without OnQueryClosePage, opened with
     /// OpenEdit or OpenNew (on a new key, or then moved to a stored row with GoToRecord): the value set on it is saved as
     /// `Close()` saves it, and OnQueryClosePage runs with CloseAction OK after the value is set (corpus
-    /// pages/lifecycle/Y7345SaveOnLeftOpen.al:153 Y7345_Write1_EditValid_NoQuery, :172 _Write2_EditValid_Query, :217
-    /// _Write6_OpenNewNewKey_NoQuery, :227 _Write7, :237 _Write8_OpenNewGoToExisting_NoQuery, :248 _Write9, read by :291
+    /// corpus:"LT SC Tests"/Y7345_Write1_EditValid_NoQuery, corpus:"LT SC Tests"/Y7345_Write2_EditValid_Query _Write2_EditValid_Query, corpus:"LT SC Tests"/Y7345_Write6_OpenNewNewKey_NoQuery
+    /// _Write6_OpenNewNewKey_NoQuery, corpus:"LT SC Tests"/Y7345_Write7_OpenNewNewKey_Query _Write7, corpus:"LT SC Tests"/Y7345_Write8_OpenNewGoToExisting_NoQuery _Write8_OpenNewGoToExisting_NoQuery, corpus:"LT SC Tests"/Y7345_Write9_OpenNewGoToExisting_Query _Write9, read by corpus:"LT SC Tests"/Y7345_Read2_RowsAfterAllCards
     /// Y7345_Read2_RowsAfterAllCards; al-runner issue 7345). A Card whose last SetValue failed in OnValidate does not close:
-    /// nothing is saved, a valid value set before the failed one neither, and OnQueryClosePage does not run (:183
-    /// _Write3_EditInvalid_NoQuery, :194 _Write4, :205 _Write5_EditValidThenInvalid_Query, :271 _Write11, :281 _Write12).
+    /// nothing is saved, a valid value set before the failed one neither, and OnQueryClosePage does not run (corpus:"LT SC Tests"/Y7345_Write3_EditInvalid_NoQuery
+    /// _Write3_EditInvalid_NoQuery, corpus:"LT SC Tests"/Y7345_Write4_EditInvalid_Query _Write4, corpus:"LT SC Tests"/Y7345_Write5_EditValidThenInvalid_Query _Write5_EditValidThenInvalid_Query, corpus:"LT SC Tests"/Y7345_Write11_OpenNewNewKeyInvalid_NoQuery _Write11, corpus:"LT SC Tests"/Y7345_Write12_OpenNewNewKeyInvalid_Query _Write12).
     ///
     /// The probe measured a Card that stands on a stored row and may modify it. A Card without a close trigger, or opened with
     /// OpenNew, in another state (its row is no longer stored or changed its key, ModifyAllowed is false, a save already

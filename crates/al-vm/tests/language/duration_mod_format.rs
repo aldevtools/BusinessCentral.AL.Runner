@@ -1,5 +1,5 @@
 //! `Duration mod Integer` formats as a plain whole number: `3600000 mod 1000000` is '600000', while `div` formats as a
-//! Decimal ('1,800,000') (types/date-time/Arithmetic.al:Duration_Arithmetic, :373, :386, :393).
+//! Decimal ('1,800,000') (corpus:"LT DtT Arithmetic"/Duration_Arithmetic, corpus:"LT DtT Arithmetic"/Duration_Arithmetic).
 
 use al_testkit::text;
 

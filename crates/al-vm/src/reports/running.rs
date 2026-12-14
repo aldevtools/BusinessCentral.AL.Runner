@@ -7,7 +7,7 @@ impl Session {
     /// already ran.
     pub(super) fn variable_run_again(&mut self, id: BuiltinId, inst: &Inst, running: &Inst) -> Result<(), Signal> {
         // An instance that already ran (one a variable gave up after its Run) cannot run again, and the attempt resets it
-        // (reports/runtime/P141ThisStored.al:P141_StoredAfterRun_RunAgain: the error, then a blank marker).
+        // (corpus:"LT P141 S Tests"/P141_StoredAfterRun_RunAgain: the error, then a blank marker).
         if id == ids::REPORT_RUN_1
             && self
                 .report
@@ -19,13 +19,13 @@ impl Session {
             return Err(already_run());
         }
         // A variable whose RunModal ran to its end cannot RunModal again: the error, and nothing runs
-        // (reports/request-page/P105TotArray.al:97-105). A Run after it is not pinned.
+        // (corpus:"LT P105 TotArr Tests"/P105_CreateTotals_Array_RunTwice). A Run after it is not pinned.
         // The refused RunModal resets the instance: its globals and data item filters read as fresh
-        // (reports/layouts-saveas/TnSaveValuesBodyFilters.al:251-272, `ran=No parent=[] child=[]`).
+        // (corpus:"LT TN SV Body Filter Tests"/RunModalTwice_SameVariable_SecondIsRefused, `ran=No parent=[] child=[]`).
         if self.report_run_modal_done_on(inst) {
             if id == ids::REPORT_RUNMODAL_1 {
                 // The bare `RunModal()` in a procedure of the instance leaves it as it is: its globals read back
-                // after the error (reports/runtime/Y40BareReportRun.al:252,
+                // after the error (corpus:"LT Y40 BRR Tests"/Y40_BareRunModal_SecondCallOnSameVariable,
                 // Y40_BareRunModal_SecondCallOnSameVariable, corpus master ac3499d6: `found=Yes visited=2`).
                 if !Rc::ptr_eq(running, inst) {
                     self.report_clear(inst);
@@ -38,7 +38,7 @@ impl Session {
     }
 
     /// A RunModal of the instance that is running now (the bare `RunModal()` in a procedure its OnPreReport calls) raises the
-    /// error and runs nothing; the run goes on (reports/runtime/Y40BareReportRun.al:362,
+    /// error and runs nothing; the run goes on (corpus:"LT Y40 BRR Tests"/Y40_BareRequestOptionsPage_Caption,
     /// Y40_BareRunModal_InsidePreReport, corpus master ac3499d6). A Run there is not pinned.
     pub(super) fn run_of_running_instance(&self, id: al_ir::BuiltinId, inst: &Inst) -> Result<(), Signal> {
         if !self
@@ -70,19 +70,19 @@ impl Session {
     /// The `UseRequestPage()` getter. In a trigger of the run that is running now (Run, RunModal or Execute), read in the
     /// report's own code through `CurrReport.` or bare, with or without parentheses, it answers whether this run showed its
     /// request page: OnPreReport, OnPreDataItem, OnAfterGetRecord, OnPostDataItem, OnPostReport and the request page's
-    /// OnOpenPage (reports/bare-report-member/UseRequestPageReadInTriggers.al:244-460, BC 27, 28 and 29; al-runner issues
+    /// OnOpenPage (corpus:"RPT UseRp Read Tests", BC 27, 28 and 29; al-runner issues
     /// 7413, 7414):
     /// - a variable's `UseRequestPage(false)` with Run and RunModal, static Run and RunModal with RequestWindow false, and
-    ///   `Execute` with empty parameters answer false (:244-305, :396-410); so does a report declaring `UseRequestPage = false`
-    ///   run by a variable never set (:432-445);
-    /// - a run that showed its page answers true, also the variable's `UseRequestPage(true)` on such a report (:307-394, :464-475);
-    /// - `Execute` with the parameters RunRequestPage returned answers false in OnOpenPage, which it runs (:412-430).
+    ///   `Execute` with empty parameters answer false (corpus:"RPT UseRp Read Tests"/UseRp_Read_VariableSetFalse_Run, corpus:"RPT UseRp Read Tests"/UseRp_Read_VariableSetFalse_RunModal, corpus:"RPT UseRp Read Tests"/UseRp_Read_StaticRunFalse, corpus:"RPT UseRp Read Tests"/UseRp_Read_StaticRunModalFalse, corpus:"RPT UseRp Read Tests"/UseRp_Read_VariableDefault_Run_RequestPageOk, corpus:"RPT UseRp Read Tests"/UseRp_Read_RunRequestPageThenExecute); so does a report declaring `UseRequestPage = false`
+    ///   run by a variable never set (corpus:"RPT UseRp Read Tests"/UseRp_Read_PropertyFalse_VariableDefault_RunModal, corpus:"RPT UseRp Read Tests"/UseRp_Read_PropertyFalse_StaticRunTrue);
+    /// - a run that showed its page answers true, also the variable's `UseRequestPage(true)` on such a report (corpus:"RPT UseRp Read Tests"/UseRp_Read_VariableDefault_Run_RequestPageOk, corpus:"RPT UseRp Read Tests"/UseRp_Read_VariableDefault_RunModal_RequestPageOk, corpus:"RPT UseRp Read Tests"/UseRp_Read_VariableSetTrue_RunModal_RequestPageOk, corpus:"RPT UseRp Read Tests"/UseRp_Read_StaticRunTrue_RequestPageOk, corpus:"RPT UseRp Read Tests"/UseRp_Read_StaticRunModalTrue_RequestPageOk, corpus:"RPT UseRp Read Tests"/UseRp_Read_VariableDefault_RunModal_RequestPageCancel, corpus:"RPT UseRp Read Tests"/UseRp_Read_ExecuteEmptyParameters, corpus:"RPT UseRp Read Tests"/UseRp_Read_PropertyFalse_VariableSetTrue_RunModal_RequestPageOk, corpus:"RPT UseRp Read Tests"/OkHandlerA, corpus:"RPT UseRp Read Tests"/CancelHandlerA);
+    /// - `Execute` with the parameters RunRequestPage returned answers false in OnOpenPage, which it runs (corpus:"RPT UseRp Read Tests"/UseRp_Read_RunRequestPageThenExecute, corpus:"RPT UseRp Read Tests"/UseRp_Read_PropertyFalse_VariableDefault_RunModal).
     ///
     /// Anywhere else it answers what the next Run does (`report_shows_page`): OnInitReport (it reads the property:
-    /// reports/request-page/P147UseRequestPageInitGet.al:79, the probe above `init Yes/Yes/Yes`), a report variable that is
+    /// corpus:"LT P147 Urp InitGet Test"/P147_Urp_InitGet_RunWithoutRequestPage, the probe above `init Yes/Yes/Yes`), a report variable that is
     /// not running, the other request page triggers, a reportextension's triggers, a trigger of another report the run
     /// started from, and a Print run as an Execute (none of them pinned). A static `RunModal(id, false)` keeps its
-    /// OnPreReport answer false there (reports/request-page/P147UseRequestPagePreGet.al:93-131).
+    /// OnPreReport answer false there (corpus:"LT P147 Urp PreGet Test"/PwTryRunVarNoRp, corpus:"LT P147 Urp PreGet Test"/PW_Urp_PreGet_RunModalWithoutRequestPage).
     pub(super) fn use_request_page_getter(
         &self,
         inst: &Inst,
@@ -128,8 +128,8 @@ impl Session {
     }
 }
 
-/// The error of a report variable that already ran (reports/request-page/P105TotArray.al:97-105; the code:
-/// reports/runtime/Y40BareReportRun.al:252, text/PnBReportSaveAs.al:749-750).
+/// The error of a report variable that already ran (corpus:"LT P105 TotArr Tests"/P105_CreateTotals_Array_RunTwice; the code:
+/// corpus:"LT Y40 BRR Tests"/Y40_BareRunModal_SecondCallOnSameVariable, corpus:"LT PnB SaveAs Xml"/PW_SecondSaveAs_LastErrorCode).
 pub(super) fn already_run_error() -> al_builtins::native::AlError {
     al_builtins::native::AlError {
         message: "The object has been run. Use the function CLEAR(Report).".into(),

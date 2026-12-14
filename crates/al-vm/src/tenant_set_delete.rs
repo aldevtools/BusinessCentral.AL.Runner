@@ -1,6 +1,6 @@
 //! The delete of a stored Tenant Permission Set row (2000000165) whose App ID is zero, while Tenant Permission rows (2000000166)
 //! or Tenant Permission Set Rel. rows (2000000253) name it: BC deletes those rows with the set (pinned:
-//! tests/al-language/permissions/permission-sets/TenantSetDeleteCascade.al; al-runner issue 7854). The runner deletes them for
+//! corpus:"XP TSDC Tests"; al-runner issue 7854). The runner deletes them for
 //! the shapes the probe has only (`Session::tenant_set_cascade`). Every other shape where rows name the set is refused; a delete
 //! where no row names the set keeps its result. With Microsoft's apps loaded (the corpus run), the delete of the set row is not
 //! known to raise no event or database trigger; what BC raises for the rows the cascade takes is not pinned, so there the
@@ -8,7 +8,7 @@
 //!
 //! the Delete or DeleteAll of a stored Tenant Permission Set row with App ID zero deletes the Tenant
 //! Permission and Tenant Permission Set Rel. rows that name it, for the shapes the pinned
-//! permissions/permission-sets/TenantSetDeleteCascade.al measured (al-runner issue 7854; with
+//! corpus:"XP TSDC Tests" measured (al-runner issue 7854; with
 //! Microsoft's apps loaded the delete refuses, `tenant_set_cascade_hooks_off`); other shapes where
 //! such rows exist refuse. Called from the Delete arm of `records/op_inner.rs` and
 //! `records/delete_all.rs` (plan before the delete, apply after). Entry points:
@@ -234,8 +234,8 @@ impl Session {
             .map_err(|e| Signal::unsupported(format!("{e}")))
     }
 
-    /// Deletes what `c` names once its set row is gone (the delete that planned it ran; TenantSetDeleteCascade.al:121, :135,
-    /// :149, :163, :179, :195). A set row still stored (the delete did not delete it) takes nothing with it.
+    /// Deletes what `c` names once its set row is gone (the delete that planned it ran; corpus:"XP TSDC Tests"/TSDC_Delete, corpus:"XP TSDC Tests"/TSDC_DeleteTrue,
+    /// corpus:"XP TSDC Tests"/TSDC_DeleteAll, corpus:"XP TSDC Tests"/TSDC_DeleteAllTrue, corpus:"XP TSDC Tests"/TSDC_RecRefDelete, corpus:"XP TSDC Tests"/TSDC_RecRefDeleteAll). A set row still stored (the delete did not delete it) takes nothing with it.
     pub(crate) fn tenant_set_cascade_apply(
         &mut self,
         cx: &AccessContext,
@@ -284,7 +284,7 @@ impl Session {
     }
 
     /// For a DeleteAll of `rec`: what the rows its filters select take with them. The probe filters its DeleteAll to one set
-    /// (TenantSetDeleteCascade.al:145, :159, :190): a selection with more than one row that takes rows with it is refused.
+    /// (corpus:"XP TSDC Tests"/TSDC_DeleteAll, corpus:"XP TSDC Tests"/TSDC_DeleteAllTrue, corpus:"XP TSDC Tests"/TSDC_RecRefDeleteAll): a selection with more than one row that takes rows with it is refused.
     pub(crate) fn tenant_set_delete_all(
         &mut self,
         cx: &AccessContext,

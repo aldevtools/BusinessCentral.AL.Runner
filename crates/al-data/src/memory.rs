@@ -190,8 +190,8 @@ pub struct MemStore {
     committed_emptied: crate::pmap::PMap<Slot, ()>,
     /// The tables (object index, in any company) the runtime marked as written ([`MemStore::note_written`]). It follows
     /// `tables` through commit and rollback, so a rolled-back write leaves no mark (al-runner issue 9277; asserterror undoes
-    /// the writes since the last Commit, codeunits/run-onrun/QuCommitIsolation.al:332 QU_C07_AssertErrorAroundCommit, body
-    /// :176-190), and every copy of the store (a clone, a snapshot, a frozen store, the bytes of a baseline) keeps the
+    /// the writes since the last Commit, corpus:"LT QU Codeunit A"/QU_C07_AssertErrorAroundCommit QU_C07_AssertErrorAroundCommit, body
+    /// corpus:"LT QU Probe"/ObserveAssertErrorCommit), and every copy of the store (a clone, a snapshot, a frozen store, the bytes of a baseline) keeps the
     /// committed mark with the committed rows.
     written: std::collections::BTreeSet<u32>,
     committed_written: std::collections::BTreeSet<u32>,
@@ -599,8 +599,8 @@ impl MemStore {
     }
 
     /// This store as the database: a row it keeps holds each Decimal without trailing zeros, as BC reads a row back from
-    /// SQL (reports/dataset/DatasetDecimalPlacesValueOrigins.al:495-510: the stored `1.50` read by `Get` is `1.5`, times
-    /// two `3.0`; :535-550: a FlowField summed over the rows `1` and `1.50` is `2.5`; :241-247: a data item's row read
+    /// SQL (corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_RecordReadByGet_Field, corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_RecordReadByGet_FieldTimesTwo: the stored `1.50` read by `Get` is `1.5`, times
+    /// two `3.0`; corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_FlowFieldAfterCalcFields, corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_FlowFieldAfterCalcFieldsTimesOne: a FlowField summed over the rows `1` and `1.50` is `2.5`; corpus:"RPT DecCol Tests"/Dataset_Decimal_StoredField_RoundOf1: a data item's row read
     /// back from `1.00000` gives `D05 * 1` = `1`). A temporary table stays in memory and keeps the values as written.
     pub fn as_database(mut self) -> MemStore {
         self.database = true;
@@ -1321,7 +1321,7 @@ impl MemStore {
     }
 
     /// A number that changes whenever the rows of table `t` change (a rollback included). Queries
-    /// compare it to tell whether their result set is stale (corpus queries/TestQueryReadAfterWrite.al).
+    /// compare it to tell whether their result set is stale (corpus:"QRW Query Read After Write").
     pub fn table_stamp(&self, cx: &AccessContext, t: &TableDef) -> u64 {
         if self.virtual_of(t).is_some() {
             return 0;
@@ -1530,7 +1530,7 @@ impl Store for MemStore {
                         self.virtual_write_pending = true;
                         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FeatureKeyEnabledModify);
                     }
-                    // A Modify that changes nothing succeeds and changes nothing (record/Y70Probes.al:868-922).
+                    // A Modify that changes nothing succeeds and changes nothing (corpus:"LT Y70 Probes"/FeatureKey_Modify, corpus:"LT Y70 Probes"/Suspect_IsolatedStorage_EncryptedOverwrite).
                     return Ok(WriteOutcome::Done);
                 }
             }

@@ -1,17 +1,17 @@
 //! The DataCaptionExpression of a Worksheet that AL code opened with `Page.Run(Id, Rec)` and a PageHandler, `Page.RunModal(Id,
 //! Rec)` as a statement and a ModalPageHandler, or `Page.Run(Id, Rec)` after a TestPage Trap, over a view of up to three stored
-//! rows (al-runner issue 6924). Measured by pages/properties/DataCaptionGetOpen.al (the cells below cite its lines). The cells of
-//! DataCaptionExprWorksheet.al (`data_caption_open.rs`) are tried first; a page in neither family keeps the refusal or main's
+//! rows (al-runner issue 6924). Measured by corpus:"DCG Tests" (the cells below cite its lines). The cells of
+//! corpus:"DCW Tests" (`data_caption_open.rs`) are tried first; a page in neither family keeps the refusal or main's
 //! path there.
 //!
-//! The second family of cells of that open (DataCaptionGetOpen.al): a Worksheet with OnOpenPage only
+//! The second family of cells of that open (corpus:"DCG Tests"): a Worksheet with OnOpenPage only
 //! whose expression can raise or leave something behind and does only what the measured bodies do
 //! (`data_caption_get_body.rs`: a guarded Get of a local record keyed by a constant or by Rec's key
 //! on its own table, assignments, List.Add), opened by a static Page.Run or RunModal(Id, Rec) with a
 //! handler or after a Trap, a handed record whose filters and row count match one cell: the
 //! expression runs twice on an empty view and once per row (Rec on that row, page globals held back)
 //! otherwise; a run that raises refuses. Entry points: `data_caption_get_open` (by
-//! `data_caption_at_handled_open`, after the cells of DataCaptionExprWorksheet.al miss).
+//! `data_caption_at_handled_open`, after the cells of corpus:"DCW Tests" miss).
 
 use super::data_caption_open::{HandedRecord, Shape};
 use super::pinned_shape::{NextEnd, PinnedEnd, Reads};
@@ -20,11 +20,11 @@ use crate::ui::UiKind;
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::record_op::RecordOp;
 
-/// The most rows a measured view had: None, rows A B C (DataCaptionGetOpen.al:9, :338 `runs` 3).
+/// The most rows a measured view had: None, rows A B C (the file header of corpus:"DCG Tests", corpus:"DCG Tests"/Get_None_Run#'runs' `runs` 3).
 const MOST_ROWS: usize = 3;
 
-/// What the handler or the Trap may do after the open: read the caption and the controls, and close (DataCaptionGetOpen.al:1192-1193
-/// in the handler, :376-378 after the Trap).
+/// What the handler or the Trap may do after the open: read the caption and the controls, and close (corpus:"DCG Tests"/HGet
+/// in the handler, corpus:"DCG Tests"/Get_None_Trap after the Trap).
 const GET_OPENED_END: PinnedEnd = PinnedEnd {
     reason: "a call of the test on a page whose DataCaptionExpression ran at the open as DataCaptionGetOpen.al measured, other \
              than Caption, a control's value read or Close (not pinned)",
@@ -91,9 +91,9 @@ fn measured_rows(filters: &[FieldFilter]) -> Option<usize> {
 
 impl Session {
     /// The page `st` that AL code opened with `bind`'s handler bound, or that a Trap caught (`bind` empty), and the record
-    /// `handed`, in a cell of DataCaptionGetOpen.al (`data_caption_get_rows`): the expression runs as the probe saw it before the
+    /// `handed`, in a cell of corpus:"DCG Tests" (`data_caption_get_rows`): the expression runs as the probe saw it before the
     /// handler, and only the caption and control reads and the close follow (`GET_OPENED_END`). `false`: not in a cell, the caller
-    /// goes on. The expression's run raising an error refuses: BC raised the error at the open as a wrapped error (:653-654), which
+    /// goes on. The expression's run raising an error refuses: BC raised the error at the open as a wrapped error (corpus:"DCG Tests"/Miss_None_Run), which
     /// is not modelled.
     pub(super) fn data_caption_get_open(
         &mut self,
@@ -121,10 +121,10 @@ impl Session {
         Ok(true)
     }
 
-    /// The runs of the expression before the handler (DataCaptionGetOpen.al): on an empty view twice, and the handler reads the
-    /// globals it assigned (:526 `runs` 2, `g=cap-ran`; :1109 `DC=none` twice); on a view of rows once per row in key order with
-    /// Rec on that row, and the handler reads the globals as they were before (:337-338 three runs, `g=`; :977 `DC=Alpha`, `DC=Beta`,
-    /// `DC=Gamma`; :463 two; :589 one). The caption shows the value of the run on the first row (:977 `cap=DCG WS Own - Alpha`).
+    /// The runs of the expression before the handler (corpus:"DCG Tests"): on an empty view twice, and the handler reads the
+    /// globals it assigned (corpus:"DCG Tests"/Get_EmptyCode_Run `runs` 2, `g=cap-ran`; corpus:"DCG Tests"/Own_EmptyCode_Run `DC=none` twice); on a view of rows once per row in key order with
+    /// Rec on that row, and the handler reads the globals as they were before (corpus:"DCG Tests"/Get_None_Run three runs, `g=`; corpus:"DCG Tests"/Own_None_Run `DC=Alpha`, `DC=Beta`,
+    /// `DC=Gamma`; corpus:"DCG Tests"/Get_Range_Run two; corpus:"DCG Tests"/Get_IntRange_Run one). The caption shows the value of the run on the first row (corpus:"DCG Tests"/Own_None_Run `cap=DCG WS Own - Alpha`).
     fn data_caption_get_runs(&mut self, st: &St, rows: &[Vec<Value>]) -> Result<(), Signal> {
         if rows.is_empty() {
             self.data_caption_expression_value(st)?;
@@ -152,13 +152,13 @@ impl Session {
         Ok(())
     }
 
-    /// The rows of the view when page `st` is in a measured cell of DataCaptionGetOpen.al, every fact required as it has them:
+    /// The rows of the view when page `st` is in a measured cell of corpus:"DCG Tests", every fact required as it has them:
     /// - the page is one main refused at the open: its expression can raise an error or leave something behind
     ///   (`data_caption_expression_risk`); a page whose expression can do neither keeps main's open;
-    /// - the run: a PageHandler bound to AL code's static `Page.Run(Id, Rec)` (:334), a ModalPageHandler to `Page.RunModal(Id,
-    ///   Rec)` with the page's id, as a statement (:353), or `Page.Run(Id, Rec)` after the test's `Trap` (:373-374); a top-level
+    /// - the run: a PageHandler bound to AL code's static `Page.Run(Id, Rec)` (corpus:"DCG Tests"/Get_None_Run), a ModalPageHandler to `Page.RunModal(Id,
+    ///   Rec)` with the page's id, as a statement (corpus:"DCG Tests"/Get_None_RunModal), or `Page.Run(Id, Rec)` after the test's `Trap` (corpus:"DCG Tests"/Get_None_Trap); a top-level
     ///   page, open, not opened by the test; the record as `data_caption_handed` requires;
-    /// - the page: a Worksheet without DelayedInsert (:56, :108, :157), its own DataCaptionExpression calling a procedure of the
+    /// - the page: a Worksheet without DelayedInsert (corpus:page:"DCG WS Get", corpus:page:"DCG WS Miss", corpus:page:"DCG WS Own"), its own DataCaptionExpression calling a procedure of the
     ///   page with no argument (:59), no property but the plain ones and DataCaptionExpression, the trigger OnOpenPage and no other
     ///   (:100), no extension, no subscriber; controls bound to fields of Rec or to page variables, no control trigger (:64-75);
     /// - the expression and what it calls do only what the measured bodies do, and under RunModal do not read Rec

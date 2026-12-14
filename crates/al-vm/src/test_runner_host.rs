@@ -113,7 +113,7 @@ impl Session {
         let runner = self.runner_host.runners.last().cloned()?;
         let ptr = self.runner_host.host.take()?;
         // Every probe runner commits before its `Ok := Codeunit.Run(...)` (corpus
-        // tests/al-language-isolation-probe/src/RpRunnerLogic.Codeunit.al:28-30): the guarded form inside a write
+        // corpus:"LT RP Runner Logic"/RunTestCodeunit): the guarded form inside a write
         // transaction is not probed.
         let open = match guarded {
             true => self.in_write_transaction(),
@@ -130,7 +130,7 @@ impl Session {
         } else {
             // The test codeunit starts as the platform starts it, not as code inside the runner's `Codeunit.Run`: at the
             // recursion depth and with the transaction state of al-runner's own runner, which the corpus oracle pins
-            // (codeunits/TestCodeunitRecursionDepth.al, codeunits/TestWriteTxTestBoundary.al: a TransactionModel None
+            // (corpus:"Test Codeunit Recursion Depth", corpus:"Test Write Tx Test Boundary": a TransactionModel None
             // test has no transaction of a surrounding `Codeunit.Run`).
             let depth = std::mem::take(&mut self.depth);
             let world = std::mem::take(&mut self.tx.tx_world);

@@ -1,4 +1,4 @@
-//! The page client's rename at close of a StandardDialog in lookup mode (pages/save-deleted-row/Y17SaveRowGone.al:551, a
+//! The page client's rename at close of a StandardDialog in lookup mode (corpus:"LT Y17 SR Tests"/PgSave_StoredKeyChangedByValidate_LookupOK, a
 //! database source) from a blank key while another table relates to the key: the measured cells of
 //! record/table-relation/RenameBlankKeyRelation.al are Renames that AL code calls (al-runner issue 7937), so this one is refused.
 

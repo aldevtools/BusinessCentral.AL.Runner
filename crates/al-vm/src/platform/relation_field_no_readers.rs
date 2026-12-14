@@ -1,10 +1,10 @@
 //! Readers of the Field table's RelationFieldNo (column 22) other than a Record variable, for a row whose relation names no
 //! field (`field_relation::relation_columns` writes 0 there, pinned for Record reads by
-//! metadata/platform-tables/FieldRelationFieldNo.al:161-260).
+//! corpus:"RFN Relation Field No Tests").
 //!
 //! The readers corpus PR 1477 measured (FieldRelationFieldNoReaders.al, not yet pinned) run under the assumption
 //! `relation-field-no-readers`; every other reader of that 0 is refused. A temporary Field record keeps what AL wrote into
-//! it; a Record variable's reads are not touched here (pinned by FieldRelationFieldNo.al:161-260).
+//! it; a Record variable's reads are not touched here (pinned by corpus:"RFN Relation Field No Tests").
 //!
 //! the readers of that RelationFieldNo 0 other than a Record variable. `relation_field_no_read` is
 //! the allowlist of the readers corpus PR 1477 measured (assumption `relation-field-no-readers`);
@@ -197,7 +197,7 @@ pub(crate) fn relation_field_no_pos(t: &TableDef) -> usize {
 
 /// Whether Field row `row` holds the RelationFieldNo 0 that `relation_columns` writes for a relation that names a table and
 /// no field: RelationTableNo a table number, RelationFieldNo 0, No. a field below the system fields (SystemCreatedBy and
-/// SystemModifiedBy relate to the User table's field 0 too, pinned by record/TestPlatformMetadataDeclarationContracts.al:240-241).
+/// SystemModifiedBy relate to the User table's field 0 too, pinned by corpus:"Probe Metadata Declaration"/Field_TableNameClassEnabledCaption_FromTheDeclaration).
 pub(crate) fn no_field_zero(t: &TableDef, row: &[Value]) -> bool {
     matches!(row[pos(t, RELATION_TABLE_NO)], Value::Integer(n) if n > 0)
         && matches!(row[pos(t, RELATION_FIELD_NO)], Value::Integer(0))

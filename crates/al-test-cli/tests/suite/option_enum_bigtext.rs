@@ -32,8 +32,8 @@ fn all_pass(tests: &str) {
     }
 }
 
-// PEOptionEnumBigText.al:68-97 (OptionToEnum_ByOrdinal), :100-122 (the ordinal the enum lacks), :125-141 (blank member),
-// :171-184 (without AssignmentCompatibility).
+// corpus:"PE Option Enum Probe"/OptionToEnum_ByOrdinal (OptionToEnum_ByOrdinal), corpus:"PE Option Enum Probe"/OptionToEnum_OrdinalTheEnumLacks (the ordinal the enum lacks), corpus:"PE Option Enum Probe"/OptionToEnum_BlankMember (blank member),
+// corpus:"PE Option Enum Probe"/OptionToEnum_PlainEnumWithoutAssignmentCompatibility (without AssignmentCompatibility).
 #[test]
 fn an_option_converts_to_an_enum_by_its_ordinal() {
     all_pass(
@@ -62,7 +62,7 @@ fn an_option_converts_to_an_enum_by_its_ordinal() {
     );
 }
 
-// PEOptionEnumBigText.al:144-168 (Evaluate), :187-205 (field assignment, Validate), :208-222 (argument).
+// corpus:"PE Option Enum Probe"/OptionToEnum_ValueTextForms (Evaluate), corpus:"PE Option Enum Probe"/OptionToEnum_FieldAssignmentAndValidate (field assignment, Validate), corpus:"PE Option Enum Probe"/OptionToEnum_ProcedureArgument, corpus:"PE Option Enum Probe"/TakeEnum (argument).
 #[test]
 fn an_option_reaches_an_enum_through_evaluate_a_field_and_an_argument() {
     all_pass(
@@ -85,8 +85,8 @@ fn an_option_reaches_an_enum_through_evaluate_a_field_and_an_argument() {
     );
 }
 
-// PEOptionEnumBigText.al:225-259 (Get with an Option on an Enum key), :262-282 (SetRange, SetFilter),
-// :285-305 (FieldRef.Value).
+// corpus:"PE Option Enum Probe"/OptionToEnum_InPrimaryKeyGet (Get with an Option on an Enum key), corpus:"PE Option Enum Probe"/OptionToEnum_SetRangeAndFilter (SetRange, SetFilter),
+// corpus:"PE Option Enum Probe"/OptionToEnum_FieldRefValue (FieldRef.Value).
 #[test]
 fn an_option_works_as_a_key_a_filter_and_a_field_ref_value() {
     all_pass(
@@ -137,8 +137,8 @@ fn read_case(name: &str, bs: &[i32], enc: &str, length: i32, codes: &str) -> Str
     )
 }
 
-// PEOptionEnumBigText.al:336-357 (UTF8), :360-381 (UTF8 with a byte order mark), :384-403 (default stream reads
-// code page 437), :406-440 (UTF16 with and without a mark), :443-460 (Windows), :499-515 (CR LF kept).
+// corpus:"PE BigText Probe"/Read_Utf8_NoBom_NonAscii (UTF8), corpus:"PE BigText Probe"/Read_Utf8_WithBom (UTF8 with a byte order mark), corpus:"PE BigText Probe"/Read_DefaultEncodingStream_Utf8Bytes (default stream reads
+// code page 437), corpus:"PE BigText Probe"/Read_Utf16_NoBom_AndWithBom (UTF16 with and without a mark), corpus:"PE BigText Probe"/Read_Utf8BytesAsWindows1252 (Windows), corpus:"PE BigText Probe"/Read_EmptyStream_AndTwice (CR LF kept).
 #[test]
 fn big_text_read_decodes_by_the_encoding_of_the_stream() {
     let t = [
@@ -172,7 +172,7 @@ fn big_text_read_decodes_by_the_encoding_of_the_stream() {
     all_pass(&t);
 }
 
-// PEOptionEnumBigText.al:463-481 (replaces the text), :484-512 (empty stream; a second Read of the drained stream).
+// corpus:"PE BigText Probe"/Read_Utf8BytesAsWindows1252, corpus:"PE BigText Probe"/Read_IntoBigTextThatHasText_ReplaceOrAppend (replaces the text), corpus:"PE BigText Probe"/Read_IntoBigTextThatHasText_ReplaceOrAppend, corpus:"PE BigText Probe"/Read_EmptyStream_AndTwice (empty stream; a second Read of the drained stream).
 #[test]
 fn big_text_read_replaces_the_text_and_a_drained_stream_gives_an_empty_one() {
     all_pass(

@@ -116,7 +116,7 @@ fn message(r: Result<Value, Signal>) -> String {
     }
 }
 
-// corpus record/TestCalcFormulaValidationTests.Codeunit.al:205,227 (#if BC29PLUS): BC 27 and 28
+// corpus:"CFM Validation Tests"/Record_CalcFields_Sum_IntegerSourceIntoBigInteger_Throws (#if BC29PLUS): BC 27 and 28
 // refuse a sum of an Integer source into a BigInteger FlowField; BC 29 accepts it.
 #[test]
 fn integer_sum_into_a_biginteger_flowfield_is_refused_before_bc_29_and_calculated_from_it() {
@@ -134,7 +134,7 @@ fn integer_sum_into_a_biginteger_flowfield_is_refused_before_bc_29_and_calculate
     }
 }
 
-// corpus record/flowfields/BmFlowFieldConversions.al:166-186 (#if BC29PLUS): a count FlowField
+// corpus:"LT BM FlowField Conversions"/BM_CalcFormula_BigIntegerFilterFromInteger (#if BC29PLUS): a count FlowField
 // whose filter links a BigInteger source field to an Integer field (`Big = field(Id)`) is refused when calculated on
 // BC 27 and 28 (DB:TypeMisMatch, source first); BC 29 counts.
 #[test]
@@ -153,7 +153,7 @@ fn a_count_filter_biginteger_from_integer_is_refused_before_bc_29_and_counted_fr
     }
 }
 
-// corpus record/TestCalcFormulaSystemFieldsTests.Codeunit.al:298,306,353 (#if BC29PLUS): min and
+// corpus:"CFSF Tests"/Record_CalcFields_AggregatesSystemRowVersion, corpus:"CFSF Tests"/Record_CalcFields_SystemRowVersionNarrowedBySystemIdArm (#if BC29PLUS): min and
 // max over SystemRowVersion calculate on BC 27 and 28 and are refused on BC 29. The message is the
 // pinned fragments (lines 311-317, 358-360) joined by newlines; the glue is recorded in
 // docs/probes-needed.md.
@@ -180,7 +180,7 @@ fn min_and_max_over_systemrowversion_calculate_before_bc_29_and_are_refused_from
     }
 }
 
-// corpus record/flowfields/W4CalcFields.al:134-135 and types/PnACalcFieldsBC29.al:225-243
+// corpus:"W4 CalcFields Tests"/SystemRowVersion_MinMax and corpus:"LT PnA CF Tests"/SystemRowVersion_Aggregates_FullText
 // (#if BC29PLUS) pin the whole text, with BC's backslash line breaks, and the code NDBCS:IncompatibleSqlType.
 #[test]
 fn min_and_max_over_systemrowversion_refusal_has_the_pinned_text_and_code_on_bc_29() {
@@ -199,7 +199,7 @@ fn min_and_max_over_systemrowversion_refusal_has_the_pinned_text_and_code_on_bc_
     }
 }
 
-// corpus record/TestCalcFormulaSystemFieldsTests.Codeunit.al:300-303: lookup() of the same field
+// corpus:"CFSF Tests"/Record_CalcFields_AggregatesSystemRowVersion: lookup() of the same field
 // still calculates on BC 29 (Record_CalcFields_LooksUpSystemRowVersion).
 #[test]
 fn lookup_of_systemrowversion_calculates_on_every_version() {
@@ -208,8 +208,8 @@ fn lookup_of_systemrowversion_calculates_on_every_version() {
     }
 }
 
-// corpus recordref-fieldref/recordref/P92Fields.al:72 (#if BC29PLUS): on BC 29 RecordRef.FieldExist(2000000005),
-// the rowversion's number, is true. Before 29 it is false (recordref-fieldref/fieldref/Y80UserNameFieldExist.al:55-57).
+// corpus:"LT P92 Fields"/FieldExist_ByNumber (#if BC29PLUS): on BC 29 RecordRef.FieldExist(2000000005),
+// the rowversion's number, is true. Before 29 it is false (corpus:"LT Y80 UN Tests"/Y80_FieldExist_OwnTable).
 #[test]
 fn field_exist_of_the_rowversion_number_is_true_on_bc_29_and_false_before() {
     assert!(matches!(
@@ -224,7 +224,7 @@ fn field_exist_of_the_rowversion_number_is_true_on_bc_29_and_false_before() {
     }
 }
 
-// recordref-fieldref/fieldref/Y80UserNameFieldExist.al:55-57 (own table): 2000000005 to 2000000008 exist on BC 29 only,
+// corpus:"LT Y80 UN Tests"/Y80_FieldExist_OwnTable (own table): 2000000005 to 2000000008 exist on BC 29 only,
 // 2000000004 on every version, 2000000009 never.
 #[test]
 fn field_exist_of_the_user_name_system_fields_is_true_on_bc_29_and_false_before() {

@@ -4,22 +4,22 @@
 //! Pinned by the OnPrem corpus app (the topology that asks for unique authentication emails):
 //! - Insert and Modify normalise "Authentication Email" after the table's OnBefore events and
 //!   triggers, so a subscriber reads the raw text and the text it assigns is the one normalised and
-//!   checked (permissions/access-control/TestUserAuthEmailTriggerOrder.al:38-143, :146-164).
+//!   checked (corpus:"Test User Auth Email Order", corpus:"Test User Auth Email Order"/AuthEmailOrder_EmailSetByOnBeforeModifySubscriberIsCheckedForUniqueness).
 //! - A normalised address another ENABLED user carries is refused; a disabled user neither holds
 //!   its address exclusively nor is refused (TestUserAuthEmailTrigger.al:162-204, :207-220,
-//!   :275-319).
-//! - Modify refuses a user name another user carries (TestUserAuthEmailTrigger.al:321-351).
+//!   corpus:"Test User Auth Email Trigger"/AuthEmail_Insert_DisabledUserWithAnEnabledUsersEmailIsAccepted, corpus:"Test User Auth Email Trigger"/AuthEmail_Modify_DisabledUserToAnEnabledUsersEmailIsAccepted).
+//! - Modify refuses a user name another user carries (corpus:"Test User Auth Email Trigger"/UserName_Modify_ToAnotherUsersNameIsRefused, corpus:"Test User Auth Email Trigger"/UserName_Modify_ToAFreshNameIsAccepted).
 //! - Modify that changes the email clears the user's "Authentication Object ID"
-//!   (TestUserAuthEmailTrigger.al:241-272).
-//! - Every User has a "User Property" row, whichever way it is written (TestUserPropertyPageInsert.al:
+//!   (corpus:"Test User Auth Email Trigger"/AuthEmail_Modify_ChangingTheEmailClearsTheAuthenticationObjectId, corpus:"Test User Auth Email Trigger"/AuthEmail_Modify_KeepingTheEmailKeepsTheAuthenticationObjectId).
+//! - Every User has a "User Property" row, whichever way it is written (corpus:"Test User Property Page Insert":
 //!   185-237), the session user included (TestUserPropertySessionUser.al:312-330). Deleting the User
 //!   deletes it, after the OnBeforeDelete subscribers and before the OnAfterDelete ones, for Delete
-//!   and DeleteAll alike (TestUserDeleteCascadeOrder.al:26-84).
+//!   and DeleteAll alike (corpus:"Test User Delete Cascade Order"/UserDeleteOrder_OnBeforeDeleteSubscriberStillSeesUserProperty, corpus:"Test User Delete Cascade Order"/UserDeleteOrder_OnAfterDeleteSubscriberNoLongerSeesUserProperty, corpus:"Test User Delete Cascade Order"/UserDeleteOrder_DeleteAllOnBeforeDeleteSubscriberStillSeesUserProperty).
 //!
 //! Everything else the server does on a User write is not pinned and is refused when it could matter
 //! (hard rule 4): a Windows Security ID or Application ID on the row, an address form the corpus
 //! does not show, rows in the tables a delete cascades to, and ModifyAll, Rename and Truncate.
-//! The full error texts and codes are pinned for the forms permissions/access-control/AvUserInsertErrors.al shows;
+//! The full error texts and codes are pinned for the forms corpus:"LT AV User Insert Errors" shows;
 //! the other forms keep the fragments the older tests match (`user_checks`).
 
 use crate::Session;
@@ -182,10 +182,10 @@ impl Session {
             .filter(|r| insert || guid(&r[pos(t, F_SID)]) != guid(&own))
             .collect();
 
-        // User name: one user per name (TestUserAuthEmailTrigger.al:321-333). The Insert trigger is
-        // said to do the same by the corpus header (TestUserAuthEmailTrigger.al:17-18).
+        // User name: one user per name (corpus:"Test User Auth Email Trigger"/UserName_Modify_ToAnotherUsersNameIsRefused). The Insert trigger is
+        // said to do the same by the corpus header (the file header of corpus:"Test User Auth Email Trigger").
         let name = text_of(&row[pos(t, F_NAME)]).to_string();
-        // Full text and code, Insert and Modify alike (permissions/access-control/AvUserInsertErrors.al:79-120).
+        // Full text and code, Insert and Modify alike (corpus:"LT AV User Insert Errors"/Modify_UserNameOfAnotherUser, corpus:"LT AV User Insert Errors"/Insert_UserNameOfAnotherUser).
         if others.iter().any(|r| text_of(&r[pos(t, F_NAME)]) == name) {
             return refuse_code(&format!("{NAME_TAKEN}."), "UserTableUserNameMustBeUnique");
         }
@@ -194,7 +194,7 @@ impl Session {
         let raw = text_of(&row[pos(t, F_EMAIL)]).to_string();
         let email = match normalise_email(&raw, self.has(al_version::Gate::ProbedValuesDifferFrom29)) {
             Ok(e) => e,
-            // Full text and code of an Insert (AvUserInsertErrors.al:45-57). A Modify's are not pinned.
+            // Full text and code of an Insert (corpus:"LT AV User Insert Errors"/Insert_AuthenticationEmailWithoutAt). A Modify's are not pinned.
             Err(EmailProblem::Invalid) if insert => {
                 return refuse_code(&format!("{INVALID_EMAIL}."), "CannotSpecifyAuthenticationEmail");
             }
@@ -212,9 +212,9 @@ impl Session {
             for r in others.iter().filter(|r| enabled(r)) {
                 let theirs = text_of(&r[pos(t, F_EMAIL)]);
                 if theirs == email {
-                    // Full text and code of an Insert whose address needed no normalising (AvUserInsertErrors.al:59-77).
+                    // Full text and code of an Insert whose address needed no normalising (corpus:"LT AV User Insert Errors"/Insert_EmailOfAnotherEnabledUser).
                     // Which form a normalised address takes in the text, and a Modify's text and code, are not pinned:
-                    // they keep the fragment TestUserAuthEmailTrigger.al:182 and :219 match.
+                    // they keep the fragment corpus:"Test User Auth Email Trigger"/AuthEmail_Insert_EmailOfAnotherEnabledUserIsRefused, corpus:"Test User Auth Email Trigger"/AuthEmail_Modify_EmailOfAnotherEnabledUserIsRefused match.
                     if insert && raw == email {
                         return refuse_code(
                             &format!(
@@ -271,7 +271,7 @@ impl Session {
         let email = text_of(&row[pos(t, F_EMAIL)]).to_string();
         let stored_email = before.as_ref().map(|r| text_of(&r[pos(t, F_EMAIL)]).to_string());
         rec.borrow_mut().fields = row.into();
-        // A changed email clears the user's Authentication Object ID (TestUserAuthEmailTrigger.al:241-272).
+        // A changed email clears the user's Authentication Object ID (corpus:"Test User Auth Email Trigger"/AuthEmail_Modify_ChangingTheEmailClearsTheAuthenticationObjectId, corpus:"Test User Auth Email Trigger"/AuthEmail_Modify_KeepingTheEmailKeepsTheAuthenticationObjectId).
         let changed = stored_email.as_deref().is_some_and(|s| s != email);
         let up = self.table_def(USER_PROPERTY);
         if let Some(up) = up {
@@ -304,7 +304,7 @@ impl Session {
     }
 
     /// Before a Delete stores. With IsSaaS true (the default environment) the only enabled user holding
-    /// the SUPER role cannot go (staging tests/al-language-onprem/session-system/PZUserDelete.al:
+    /// the SUPER role cannot go (staging corpus:"PZ User Delete":
     /// DeleteAllUsers_AsTheOnlySuperUser_IsRefused, BC 29.0: the text and the code Dialog). The IsSaaS false
     /// side is not reachable on that tier, so on-prem it stays allowed (unprobed, docs/probes-needed.md).
     pub(crate) fn user_before_delete(&mut self, t: &TableDef, rec: &crate::records::Rec) -> Result<(), Signal> {
@@ -347,8 +347,8 @@ impl Session {
         })))
     }
 
-    /// After the User row is deleted: its User Property row goes (TestUserDeleteCascadeOrder.al:26-84),
-    /// and so do its Access Control rows (staging tests/al-language-onprem/session-system/PZUserDelete.al, BC 29.0, with and
+    /// After the User row is deleted: its User Property row goes (corpus:"Test User Delete Cascade Order"/UserDeleteOrder_OnBeforeDeleteSubscriberStillSeesUserProperty, corpus:"Test User Delete Cascade Order"/UserDeleteOrder_OnAfterDeleteSubscriberNoLongerSeesUserProperty, corpus:"Test User Delete Cascade Order"/UserDeleteOrder_DeleteAllOnBeforeDeleteSubscriberStillSeesUserProperty),
+    /// and so do its Access Control rows (staging corpus:"PZ User Delete", BC 29.0, with and
     /// without RunTrigger).
     pub(crate) fn user_after_delete(&mut self, t: &TableDef, rec: &crate::records::Rec) -> Result<(), Signal> {
         let sid = rec.borrow().fields[pos(t, F_SID)].clone();

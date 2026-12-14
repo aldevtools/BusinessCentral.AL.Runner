@@ -353,7 +353,7 @@ fn a_save_that_differs_in_one_fact_keeps_the_opaque_value_and_asks_no_renderer()
 }
 
 /// A report `Caption` that is one text literal is the title BC hands the merger (corpus pull request 1419,
-/// Caption_RxCap_PlainBoundLayout, RxHtmlWidenTests.al:614); without one the title is the report name.
+/// Caption_RxCap_PlainBoundLayout, corpus:"RX Html Widen Tests"/Caption_RxCap_PlainBoundLayout); without one the title is the report name.
 #[test]
 fn a_plain_report_caption_renders_with_the_caption_as_the_title() {
     let caption = SRC.replace(
@@ -397,7 +397,7 @@ fn layout_binding(columns: &[&str]) -> Vec<u8> {
     ])
 }
 
-/// `SRC` with the columns of RX Hash Bound (corpus pull request 1415, RxHtmlHashTests.al:50): a Decimal expression with
+/// `SRC` with the columns of RX Hash Bound (corpus pull request 1415, corpus:report:"RX Hash Bound"): a Decimal expression with
 /// `AutoFormatType = 1` and a Date expression after the two field columns; `amount` replaces the Decimal column's text.
 fn bound_src(amount: &str) -> String {
     SRC.replace(
@@ -518,8 +518,8 @@ fn with(renderer: &Arc<Recording>) -> DotNetConfig {
     }
 }
 
-/// H1, M1, M4 of the review of round 1: a report that differs from the measured reports (RxHtmlBodyFixtures.al:53,
-/// RxLayoutSelFixtures.al:73) in one stated property, trigger, section or extension keeps Part A.
+/// H1, M1, M4 of the review of round 1: a report that differs from the measured reports (corpus:report:"RX Word Alpha",
+/// corpus:report:"RX Word Rgba") in one stated property, trigger, section or extension keeps Part A.
 #[test]
 fn a_report_that_differs_from_the_measured_reports_in_one_fact_keeps_the_opaque_value() {
     let item = "column(Id; Id) { } column(Txt; Txt) { } } }";
@@ -577,7 +577,7 @@ fn a_report_that_differs_from_the_measured_reports_in_one_fact_keeps_the_opaque_
     }
 }
 
-/// M1 of the review of round 1: a call that differs from the measured call (RxHtmlBodyFixtures.al:120-126: by number, no
+/// M1 of the review of round 1: a call that differs from the measured call (corpus:"RX Html Body"/TrySave: by number, no
 /// parameters, no RecordRef, a new UTF-8 stream) in one fact, or a dataset that holds `rgba(`, keeps Part A.
 #[test]
 fn a_call_that_differs_from_the_measured_call_in_one_fact_keeps_the_opaque_value() {
@@ -600,7 +600,7 @@ fn a_call_that_differs_from_the_measured_call_in_one_fact_keeps_the_opaque_value
 }
 
 /// M3 of the review of round 1: a Decimal expression that is a variable or another record's field (not the measured
-/// `Id * 1234.5`, RxHtmlHashTests.al:62) keeps Part A.
+/// `Id * 1234.5`, corpus:report:"RX Hash Bound") keeps Part A.
 #[test]
 fn a_decimal_column_that_names_a_variable_or_another_records_field_keeps_the_opaque_value() {
     let globals = "    var Amt: Decimal; Other: Record \"HR Dec\";\n    rendering {";

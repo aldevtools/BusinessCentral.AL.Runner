@@ -192,6 +192,7 @@ fn write_node_to_outstream(
         },
     };
     let is_doc = with(&h, |d| matches!(d, XData::Document { .. }));
+    let resets_shared = resets_shared_position(&h, options.is_none());
     let (mut utf16, mut latin1, mut pi_first) = (false, false, false);
     text = if is_doc && !text.starts_with("<?xml version=\"1.0\" encoding=\"utf-8\"") {
         let decl = outstream_declaration(&h, options);
@@ -283,12 +284,39 @@ fn write_node_to_outstream(
         crate::stream::write_raw_bytes_rewinding(&mut a[stream], &bytes)?;
     } else {
         super::write_to_position::refuse_append_after_position_write(&a[stream])?;
-        crate::stream::write_raw_bytes(&mut a[stream], &bytes)?;
+        let (b, _) = crate::stream::out_buf(Some(&mut a[stream]))?;
+        let at_start = b.borrow().write_pos == 0;
+        if (
+            resets_shared,
+            bad.is_none(),
+            keep == Keep::Whole,
+            appends,
+            utf16,
+            at_start,
+        ) == (true, true, true, false, false, true)
+        {
+            crate::stream_self_copy::carry(&b, crate::stream_self_copy::After::Start, || {
+                crate::stream::write_raw_bytes(&mut a[stream], &bytes)
+            })?;
+        } else {
+            crate::stream::write_raw_bytes(&mut a[stream], &bytes)?;
+        }
     }
     match bad {
         Some(bad) => Err(unwritable(&h, &bad)),
         None => Ok(Value::Boolean(true)),
     }
+}
+
+/// A document whose `WriteTo(OutStream)`, written whole with a byte order mark from the start of the stream, puts the position
+/// the streams of a Blob share back to 0 (`stream_self_copy`; assumed `copystream-same-blob-doubles`, corpus PR 1978
+/// ImageHandlerSelfCopy.al OutXmlWriteTo_ThenCopy: `XmlDocument.ReadFrom('<a/>')` without XmlWriteOptions, then a same-Blob
+/// copy holds the 48 bytes twice). An element, a document with its own declaration or other children, and a write with
+/// options keep main's result.
+fn resets_shared_position(h: &Handle, no_options: bool) -> bool {
+    let no_decl = with(h, |d| matches!(d, XData::Document { decl: None, .. }));
+    let shape: Vec<&str> = children_of(h).iter().map(kind).collect();
+    (no_decl, shape.as_slice(), no_options) == (true, &["XmlElement"][..], true)
 }
 
 /// How much of the text `WriteTo(OutStream)` writes before it raises.

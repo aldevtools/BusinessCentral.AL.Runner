@@ -20,7 +20,7 @@ pub(crate) enum KeyText {
     AfterQuote,
 }
 
-/// Splits the key text `k` (format-evaluate/EvaluateRecordIdComposite.al:Evaluate_WrongNumberOfValues,
+/// Splits the key text `k` (corpus:"LT EVR Tests"/Evaluate_WrongNumberOfValues,
 /// RoundTrip_KeyValueWithComma). A quote inside a value that does not start with one is a character (`A"B` reads `A"B`,
 /// EvaluateRecordIdKeyErrors.al:567).
 pub(crate) fn split_key_text(k: &str) -> KeyText {
@@ -278,7 +278,7 @@ impl Session {
     /// The key values of `parts` (the trailing empty value dropped) for `measured_key_values`
     /// (EvaluateRecordIdValueForms.al:145-1935, the same with format number 9 in its `xml` column; EvaluateRecordIdFormat9.al):
     /// - more values than fields: `Ok(None)`;
-    /// - a key of a Code and a Text field: the pinned reader of that key (errors/Y68Small.al:65-180);
+    /// - a key of a Code and a Text field: the pinned reader of that key (corpus:"LT Y68 Small Tests"/Q5_Evaluate_RecordId_CodeAndText_Forms, corpus:"LT Y68 Small Tests"/Q5_Format_RecordId_CodeAndText_Rows, corpus:"LT Y68 Small Tests"/AddKey, corpus:"LT Y68 Small Tests"/Rows);
     /// - an empty value (not quoted, `""`, or `" "` but for a Text field) of a Code, Text, Date, Time or DateTime field is the
     ///   empty value of its type, a Text `" "` keeps its blank (EvaluateRecordIdEmptyKeyValues.al:536);
     /// - an Option field reads its value with `option_key_part` (measured): a member name in any case, a caption, an ordinal

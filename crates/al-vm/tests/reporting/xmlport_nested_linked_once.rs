@@ -1,10 +1,10 @@
 //! A table element nested in another one, linked with LinkTable and LinkFields, with MaxOccurs = Once and no MinOccurs (al-runner
-//! issue 7090; corpus xmlports/shapes-properties/XpNestedLinkedOnce.al): no MinOccurs is
+//! issue 7090; corpus:"LT XOM Nested Once Tests"): no MinOccurs is
 //! MinOccurs = Once. The reporter's shape has a temporary child the parent's OnAfterGetRecord fills.
 
 use al_testkit::{run_in, text};
 
-/// The ports of XpNestedLinkedOnce.al (an export port, or an import port): `parent_occurs` on the parent, `temp` makes the child temporary and filled by the parent's
+/// The ports of corpus:"LT XOM Nested Once Tests" (an export port, or an import port): `parent_occurs` on the parent, `temp` makes the child temporary and filled by the parent's
 /// OnAfterGetRecord. `call` is what `Go()` gives; `Export(A, B, C)` seeds parents P1, P2, P3 (a negative count leaves one out) with that many children and gives
 /// the lines joined by | and the row the child record holds after it.
 fn src(direction: &str, parent_occurs: &str, temp: bool, call: &str) -> String {
@@ -119,7 +119,7 @@ fn element(no: &str, name: &str) -> String {
     format!("  <Transport no=\"{no}\">|    <MainInfo>|{name}    </MainInfo>|  </Transport>|")
 }
 
-// XpNestedLinkedOnce.al XOM_TempOnce_OneParent_ZeroChildren, _OneChild, _TwoChildren, _TwoParents.
+// corpus:"LT XOM Nested Once Tests" XOM_TempOnce_OneParent_ZeroChildren, _OneChild, _TwoChildren, _TwoParents.
 #[test]
 fn the_reporters_shape_writes_the_first_temporary_child_and_holds_the_last() {
     let once = "MaxOccurs = Once;";
@@ -150,7 +150,7 @@ fn the_reporters_shape_writes_the_first_temporary_child_and_holds_the_last() {
     );
 }
 
-// XpNestedLinkedOnce.al XOM_TempOnceUnbounded_ZeroOneTwoChildren, _TwoOneZeroChildren: a pass whose trigger inserts no row writes
+// corpus:"LT XOM Nested Once Tests" XOM_TempOnceUnbounded_ZeroOneTwoChildren, _TwoOneZeroChildren: a pass whose trigger inserts no row writes
 // the row the record held before the DeleteAll.
 #[test]
 fn a_temporary_child_below_an_unbounded_parent_writes_one_row_per_pass() {
@@ -174,7 +174,7 @@ fn a_temporary_child_below_an_unbounded_parent_writes_one_row_per_pass() {
     );
 }
 
-// XpNestedLinkedOnce.al XOM_RealOnce_ZeroOneTwoChildren, _TwoOneZeroChildren (a real child table; the corpus port also writes the
+// corpus:"LT XOM Nested Once Tests" XOM_RealOnce_ZeroOneTwoChildren, _TwoOneZeroChildren (a real child table; the corpus port also writes the
 // line as an attribute, the held text has no count).
 #[test]
 fn a_real_child_without_min_occurs_writes_one_row_per_pass() {
@@ -198,7 +198,7 @@ fn a_real_child_without_min_occurs_writes_one_row_per_pass() {
     );
 }
 
-// XpNestedLinkedOnce.al XOM_ImportOnce_OneChild, _NoChild, _TwoChildren.
+// corpus:"LT XOM Nested Once Tests" XOM_ImportOnce_OneChild, _NoChild, _TwoChildren.
 #[test]
 fn import_takes_one_child_element_per_parent() {
     let import = |doc: &str| {

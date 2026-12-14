@@ -71,8 +71,8 @@ impl Session {
 
     /// The error of a Get or Delete of a missing key as a statement, in the main session and in a page background task:
     /// DB:RecordNotFound with the app, the scope, the company of the Company scope and the null user id
-    /// (session-system/P107IsoStorage.al:41-44 and errors/errorinfo/EnTSecret.al:127-128, :215-218 for Module;
-    /// session-system/isolated-storage/IsolatedStorageInBackgroundTask.al:226-240 for Company). The user scopes are not pinned.
+    /// (corpus:"LT P107 IsoStorage"/P107_ContainsIsSecret and corpus:"LT EnT Isolated Storage"/Get_Missing, corpus:"LT EnT Isolated Storage"/Key_Empty for Module;
+    /// corpus:"LT ISB No Write"/NoWrite_StatementForm_MissingKey_Company for Company). The user scopes are not pinned.
     pub(crate) fn isolated_storage_missing(
         &self,
         method: &str,
@@ -120,7 +120,7 @@ impl Session {
 }
 
 /// A key of more than 200 characters (or 200 UTF-16 units): `Set` and `Contains` of an ASCII key without trailing spaces in the
-/// default scope raise "Key must not be longer than 200." with code AL (errors/errorinfo/EnTSecret.al:250-283, af207 to af223);
+/// default scope raise "Key must not be longer than 200." with code AL (corpus:"LT EnT Isolated Storage"/Key_Length_201, corpus:"LT EnT Isolated Storage"/Key_Length_1000, af207 to af223);
 /// every other method, scope and key form is not pinned and refuses. `None` for a key of at most 200.
 pub(crate) fn isolated_long_key(method: &str, key: &str, scope_given: bool) -> Option<Result<Value, Signal>> {
     if key.chars().count() <= 200 && key.encode_utf16().count() <= 200 {
@@ -137,7 +137,7 @@ pub(crate) fn isolated_long_key(method: &str, key: &str, scope_given: bool) -> O
 }
 
 /// The missing-key error of a Get or Delete as a statement is pinned for a Text key and a Text target only
-/// (errors/errorinfo/EnTSecret.al:127-128, :215-218; session-system/isolated-storage/IsolatedStorageInBackgroundTask.al:226-240).
+/// (corpus:"LT EnT Isolated Storage"/Get_Missing, corpus:"LT EnT Isolated Storage"/Key_Empty; corpus:"LT ISB No Write"/NoWrite_StatementForm_MissingKey_Company).
 pub(crate) fn refuse_missing_key_form(method: &str, key: &Value, secret_target: bool) -> Result<(), Signal> {
     if matches!(key, Value::Guid(_)) {
         return unsupported(format!(
@@ -155,8 +155,8 @@ pub(crate) fn refuse_missing_key_form(method: &str, key: &Value, secret_target: 
 impl Session {
     /// The slot of `key` in `scope`. A stored key that differs from `key` only in trailing spaces is found by Contains of
     /// a key without trailing spaces that is not empty (Contains('EnT trail') finds the key Set as 'EnT trail ':
-    /// errors/errorinfo/EnTSecret.al:182-183, :199), outside a page background task. Every other method and form that
-    /// would depend on that match is not pinned and refuses. Letter case counts (:172-174, :193).
+    /// corpus:"LT EnT Isolated Storage"/KeyCase_Characters), outside a page background task. Every other method and form that
+    /// would depend on that match is not pinned and refuses. Letter case counts (corpus:"LT EnT Isolated Storage"/KeyCase_Characters).
     pub(crate) fn trailing_twin(&self, method: &str, scope: String, key: &str) -> Result<(String, String), Signal> {
         let slot = (scope, key.to_string());
         if self.isolated_storage.contains_key(&slot) {

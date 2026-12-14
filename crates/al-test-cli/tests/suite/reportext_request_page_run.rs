@@ -1,6 +1,6 @@
 //! A reportextension that changes the run (a modified data item trigger) and adds a field to the request page (al-runner issue
 //! 6302): the value a request page handler sets reaches the extension's trigger. Mirrors corpus reports/
-//! WdReportExtRequestPage.al. SaveValues, a field bound to a report variable and a trigger on the extension's request page that
+//! corpus:"LT WD Report Ext Request Page". SaveValues, a field bound to a report variable and a trigger on the extension's request page that
 //! writes a variable are not pinned with such an extension and stay refused.
 
 use al_test_cli::report::Outcome;
@@ -84,7 +84,7 @@ fn save_values_or_a_trigger_on_the_extension_request_page_stays_refused() {
         "{o:?}"
     );
     // With SaveValues the close by OK is not pinned (the SaveAsXml and Cancel closes are: corpus al-language-onprem/report/
-    // lt-y60-reportext-saveasxml/Y60ReportExtSaveAsXml.al).
+    // corpus:"LT Y60 OP Ext SaveAsXml").
     let o = outcome(true, false);
     assert!(
         matches!(&o, Outcome::NotRun(why) if why.contains("SaveValues") && why.contains("OK")),
@@ -92,7 +92,7 @@ fn save_values_or_a_trigger_on_the_extension_request_page_stays_refused() {
     );
 }
 
-// Y60ReportExtSaveAsXml.al ReportExt_SaveValues_SaveAsXml_NextRun ('second'): a Cancel close of such a page stores nothing, the
+// corpus:"LT Y60 OP Ext SaveAsXml" ReportExt_SaveValues_SaveAsXml_NextRun ('second'): a Cancel close of such a page stores nothing, the
 // report does not run, and the next run opens with the defaults.
 #[test]
 fn with_save_values_a_cancel_close_stores_nothing() {
@@ -124,7 +124,7 @@ codeunit 62790 T
     assert_eq!(o[0].1, Outcome::Pass);
 }
 
-// Y60ReportExtSaveAsXml.al ReportExt_SaveValues_SaveAsXml_NextRun ('second'): the close by SaveAsXml stores the values of the
+// corpus:"LT Y60 OP Ext SaveAsXml" ReportExt_SaveValues_SaveAsXml_NextRun ('second'): the close by SaveAsXml stores the values of the
 // base and of the extension; the next run opens with them.
 #[test]
 fn with_save_values_a_save_as_xml_close_stores_the_base_and_extension_values() {
@@ -170,7 +170,7 @@ codeunit 62790 T
     assert_eq!(o[0].1, Outcome::Pass);
 }
 
-// Y60ReportExtSaveAsXml.al ReportExt_SaveValues_SaveAsXml_NextRun ('first log' after an earlier saved run): the values a SaveAsXml
+// corpus:"LT Y60 OP Ext SaveAsXml" ReportExt_SaveValues_SaveAsXml_NextRun ('first log' after an earlier saved run): the values a SaveAsXml
 // close stored reach the next run without changing what the extension's data item triggers read.
 #[test]
 fn a_run_after_a_saved_run_reads_its_data_items() {
@@ -211,7 +211,7 @@ codeunit 62790 T
     assert_eq!(o[0].1, Outcome::Pass);
 }
 
-// reports/extensions/W3RpExtRequestPage.al:325-490 (Bind_*, al-runner issue 6924 item 2.15): a control of an extension that changes
+// corpus:"W3 RpExt Probe"/BindSeed, corpus:"W3 RpExt Probe"/BindControls, corpus:"W3 RpExt Probe"/Bind_ExtControlOnBaseVariable_SetAlone_ReachesTheRun, corpus:"W3 RpExt Probe"/BindExtOnlyHandler, corpus:"W3 RpExt Probe"/Bind_ExtControlThenBaseControl_SameVariable_ReachesTheRun, corpus:"W3 RpExt Probe"/BindExtThenBaseHandler, corpus:"W3 RpExt Probe"/Bind_BaseControlThenExtControl_SameVariable_ReachesTheRun, corpus:"W3 RpExt Probe"/BindBaseThenExtHandler, corpus:"W3 RpExt Probe"/Bind_ExtControlOnDataItemField_ReachesTheRun, corpus:"W3 RpExt Probe"/BindRowFieldHandler, corpus:"W3 RpExt Probe"/Bind_ExtControlOnOwnVariable_ReachesTheRun, corpus:"W3 RpExt Probe"/BindOwnHandler, corpus:"W3 RpExt Probe"/Bind_RunRequestPage_ParametersText_AllBindings, corpus:"W3 RpExt Probe"/BindAllHandler (Bind_*, al-runner issue 6924 item 2.15): a control of an extension that changes
 // the run, bound to a protected variable of the base, shows the variable but drops a value set through it; bound to a field of the
 // base's data item or to the extension's own variable, it sets the place the run reads; RunRequestPage lists the controls.
 const BIND_OBJECTS: &str = r#"

@@ -1,5 +1,5 @@
 //! ModifyAll(.., true) under a filter: the Rec and xRec of the OnBeforeModifyEvent subscriber carry the caller's filters and
-//! current key, as a Modify does (corpus record/events/Y7408XRecInModifyEvent.al:310 Y7408_Matrix_ModifyFalse_ModifyAll_Rename,
+//! current key, as a Modify does (corpus:"LT K12 XRec Modify Event"/Y7408_Matrix_ModifyFalse_ModifyAll_Rename Y7408_Matrix_ModifyFalse_ModifyAll_Rename,
 //! `ModifyAll(true) under a filter`: rec filters=[Company: 0001] hasfilter=Yes; xrec the same; copy find=Yes; al-runner issue 7408).
 
 use al_testkit::text;

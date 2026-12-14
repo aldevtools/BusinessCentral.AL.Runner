@@ -1,8 +1,8 @@
 //! Triggers on the request page of a run-changing reportextension of the report's own app (al-runner issue 6924; al-sema
 //! `lower/ext_request_triggers.rs`, al-vm `pages/request_ext_triggers.rs`): the pinned kinds run
-//! (reports/extensions/Y64LocalProcNames.al:465-477), a call on a report variable and an error raised while the page is open
+//! (corpus:"LT Y64 LP Tests"/Y64_ReportExt_RequestPageAndExtensionLocals), a call on a report variable and an error raised while the page is open
 //! refuse, and every other trigger kind or body keeps the lowering refusal. Also the extension control on a base variable
-//! that no base control shows (reports/extensions/W3RpExtRequestPage.al:850).
+//! that no base control shows (corpus:"LT W9 RpExt Controls"/Run_NoBaseControl_ReachesTheRun).
 
 use al_test_cli::report::Outcome;
 
@@ -130,7 +130,7 @@ fn other_trigger_kinds_and_bodies_keep_the_refusal() {
         // Other trigger kinds.
         "trigger OnQueryClosePage(CloseAction: Action): Boolean begin exit(true); end;",
         "layout { addlast(Content) { field(X; Note) { ApplicationArea = All; trigger OnValidate() begin EL.Add('v'); end; } } }",
-        // A codeunit procedure whose body is not the pinned log append (W3RpExtRequestPage.al:14-17).
+        // A codeunit procedure whose body is not the pinned log append (corpus:"W3 RpExt Log"/Add).
         "trigger OnOpenPage() begin EL.Notify(); end;",
         "trigger OnOpenPage() begin EL.Put('x'); end;",
         "trigger OnOpenPage() begin P('x'); end; local procedure P(W: Text) var Lg: Codeunit \"Log\"; begin Lg.Put(W); end;",

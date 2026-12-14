@@ -1,6 +1,6 @@
 //! Format of a TestPage control is the text the control shows, cut or padded to the length; the format number changes
-//! nothing (corpus testpage/P132TestPageFormatRisky.al:P132_FormatOfControl_Standard0, _StandardNumbers;
-//! testpage/P129FormatTestPageControl.al:94-138).
+//! nothing (corpus:"LT P132 TestPage Format"/P132_FormatOfControl_Standard0, corpus:"LT P132 TestPage Format"/P132_FormatOfControl_StandardNumbers;
+//! corpus:"LT P129 Format TestPage"/P129_FormatTestPageControl_BooleanOptionCodeTextEnum).
 
 const SRC: &str = r#"
 table 69980 "FmtCtl Row"

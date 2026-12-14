@@ -1,6 +1,6 @@
 //! A ListPart that serves its rows from OnFindRecord and OnNextRecord after a TestPart filter (crates/al-vm/src/pages/
 //! part_filter_find.rs): only the pinned host, a ListPlus opened for view, reads `find(-)` without the step back
-//! (testpage/parts/PartFilterExpressionControl.al:356). Every other host, open mode and call keeps the reads of the list before.
+//! (corpus:"TP PF Part Filter Expression"/Periods_FilterOneDay_First_Read). Every other host, open mode and call keeps the reads of the list before.
 
 use al_testrun::Outcome;
 
@@ -97,7 +97,7 @@ fn only_a_list_plus_host_opened_for_view_lands_from_the_view_start() {
             wrong.push(format!("{name}: {f}"));
         }
     };
-    // The pinned host (PartFilterExpressionControl.al:356 `P.find(-)=1 ... P.next=1 P.find(=)=1`).
+    // The pinned host (corpus:"TP PF Part Filter Expression"/Periods_FilterOneDay_First_Read `P.find(-)=1 ... P.next=1 P.find(=)=1`).
     check(
         "A_ListPlusView_Filter",
         "pinned-like: [find(-) agr2 next(1) agr3 next(1) agr2 find(=) agr2 agcr2 ] row=2",

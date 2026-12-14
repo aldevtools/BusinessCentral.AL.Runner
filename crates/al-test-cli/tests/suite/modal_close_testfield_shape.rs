@@ -1,7 +1,7 @@
 //! The save at the close of a modal page a ModalPageHandler left open, when it raises a TestField error (al-runner issue 7400).
 //! Pinned only on a Card or List run by a static `Page.RunModal(Id, Rec)` whose return value is used, the error raised in the
-//! page's OnModifyRecord, the page without OnQueryClosePage (pages/close-errors/ModalCloseSaveErrorShapes.al:250, :271, :314,
-//! :336). A Page variable's RunModal, a static RunModal without a record, the table's OnModify and a page with OnQueryClosePage
+//! page's OnModifyRecord, the page without OnQueryClosePage (corpus:"MCS Modal Close Save Tests"/List_CodeunitTestField_HandlerEditReturns, corpus:"MCS Modal Close Save Tests"/List_TestField_HandlerEditReturns, corpus:"MCS Modal Close Save Tests"/List_CodeunitTestField_LastErrorCode,
+//! corpus:"MCS Modal Close Save Tests"/Card_CodeunitTestField_HandlerEditReturns). A Page variable's RunModal, a static RunModal without a record, the table's OnModify and a page with OnQueryClosePage
 //! keep the refusal (review of runner PR 7800). Each shape runs in its own codeunit: a refusal in one test of a codeunit stops the rest of it.
 
 use al_testkit::outcomes_in;

@@ -1,0 +1,5 @@
+# key	entry
+NXE Tests::NoExt_Delete_OwnTrigger_Proc	ASSUMED xrec-copy-at-call Delete(true) on a table without extensions: OnDelete -> unqualified procedure -> Rec.ReadXRec reads the copy at the call (corpus PR 1912 open, XRecRecMethodsSTests.al:1448 S_Del_TD_ProcUnq); main gave the blank xRec
+NXE Tests::NoExt_Delete_OwnTrigger_Validate	ASSUMED xrec-copy-at-call Delete(true) on a table without extensions: the OnValidate of a Validate from OnDelete's procedure reads the copy at the call (corpus PR 1912 open, XRecRecMethodsSTests.al:1316 S_Del_TD_ValW); same value as main, now flagged
+NXE Tests::NoExt_Insert_OwnTrigger_Validate	ASSUMED xrec-copy-at-call Insert(true) on a table without extensions: the OnValidate of a Validate from OnInsert's procedure reads the copy at the call (corpus PR 1912 open, XRecRecMethodsSTests.al:112 S_Ins_TI_ValW); same value as main, now flagged
+NXE Tests::NoExt_Insert_ModifyInTrigger_AfterOwnInsert	ASSUMED xrec-copy-at-call Modify in the table's OnInsert after the variable's own Insert and Init raises the SystemId error, on a table without extensions (corpus PR 1938 open, Sid_Ins_OwnInsert_TabI_Modify :402); main gave "does not exist"

@@ -1,5 +1,5 @@
 //! A stored record handed to a Card or NavigatePage whose source table is temporary (crates/al-vm/src/pages/open/record_refusals.rs,
-//! pages/open/close.rs). Each test names the corpus test of pages/run-modal/Y61StoredRecToTempCard.al that pins it.
+//! pages/open/close.rs). Each test names the corpus test of corpus:"LT Y61 Stored Rec To Temp Card" that pins it.
 
 const SRC: &str = r#"
 table 69970 "TC Log" { fields { field(1; Id; Integer) { } field(2; Txt; Text[250]) { } } keys { key(PK; Id) { } } }
@@ -320,7 +320,7 @@ fn run_modal_with_a_record_filtered_to_no_row() {
     );
 }
 
-/// Y61StoredRecToTempCard.al:468 G617b_NavigatePage_SetRecord_RunModal_Agree: a NavigatePage shows the blank row like the Card, and
+/// corpus:"LT Y61 Stored Rec To Temp Card"/G617b_NavigatePage_SetRecord_RunModal_Agree G617b_NavigatePage_SetRecord_RunModal_Agree: a NavigatePage shows the blank row like the Card, and
 /// its Rec is the blank record (the Modify looks for `Code=''`).
 #[test]
 fn set_record_of_a_stored_row_opens_the_temporary_navigate_page_empty() {

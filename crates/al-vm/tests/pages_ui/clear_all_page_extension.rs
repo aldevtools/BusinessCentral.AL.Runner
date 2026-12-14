@@ -1,5 +1,5 @@
 //! ClearAll in a page extension resets the extension's globals and the base page's, and keeps Rec
-//! (pages/extensions/CyClearAllExtensions.al:166-193, record/ProbeClearAllSetKeyHyperlink.al:389-412).
+//! (pages/extensions/CyClearAllExtensions.al:166-193, corpus:"Probe ClearAll Key Hyperlink"/ClearAll_InPageExtension_WhatIsCleared).
 
 use al_testkit::text;
 
@@ -55,7 +55,7 @@ fn clear_all_in_a_page_extension_trigger_resets_both_pages_globals_and_keeps_rec
     assert_eq!(text(al_testkit::run_in(SRC, "C", "InTrigger")), "0|0|0|1|1|n");
 }
 
-/// ProbeClearAllSetKeyHyperlink.al:389-412: through a Page variable that is not open.
+/// corpus:"Probe ClearAll Key Hyperlink"/ClearAll_InPageExtension_WhatIsCleared: through a Page variable that is not open.
 #[test]
 fn clear_all_in_a_page_extension_procedure_resets_its_globals() {
     assert_eq!(

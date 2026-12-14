@@ -1,13 +1,13 @@
 //! The journal shape of a hidden part (al-runner issue 7922; Base Application's journals show the Workflow Status FactBox so):
 //! a Worksheet or List host the test opened with OpenView shows one unlinked ListPart with a repeater, hidden by a Visible
 //! expression, whose rows the host's code refills through a procedure of the part page. The runner reads it as
-//! testpage/parts/HiddenPartJournalShape.al measures it, and only in the steps that file makes:
+//! corpus:"PG6 HJ Journal Shape" measures it, and only in the steps that file makes:
 //! - a GoToRecord that stays on the host's row, as the test's first call after the open: the part reads nothing
 //!   (`journal_part_stays`; every test's `gotorecord`);
 //! - after that GoToRecord, an action's body that turns the part visible with one row: the part reads its rows before the host's
 //!   refresh and again in it, as the pinned Document turn (`provider_hidden.rs`), and a temporary part a third time after the
-//!   refresh on the majors that do (`journal_turn`, `journal_part_after_action_refresh`; :540, :574, :608, :642; the stored part
-//!   :716 does not). After the turn the test may only read the part's Visible, call Next once and close ([`TURN_END`]);
+//!   refresh on the majors that do (`journal_turn`, `journal_part_after_action_refresh`; corpus:"PG6 HJ Journal Shape"/Worksheet_OpenViewGoToRecord_SendByValueThenNextClose, corpus:"PG6 HJ Journal Shape"/Worksheet_OpenViewGoToRecord_SendByVarThenNextClose, corpus:"PG6 HJ Journal Shape"/List_OpenViewGoToRecord_SendByValueThenNextClose, corpus:"PG6 HJ Journal Shape"/List_OpenViewGoToRecord_SendByVarThenNextClose; the stored part
+//!   corpus:"PG6 HJ Journal Shape"/WorksheetStored_OpenViewGoToRecord_SendByValueThenNextClose does not). After the turn the test may only read the part's Visible, call Next once and close ([`TURN_END`]);
 //! - Next of the host that hides a part shown with one row, and Previous that shows a hidden temporary part with one row
 //!   (`journal_part_after_host_move`; `next` of :540 to :677, :716; `previous` of :677).
 //!
@@ -19,7 +19,7 @@
 //!
 //! The journal shape of a hidden part (al-runner issue 7922): a Worksheet or List host opened with
 //! OpenView, one unlinked ListPart hidden by a Visible expression that the host fills through a part
-//! procedure, as testpage/parts/HiddenPartJournalShape.al pins it. The host and part allowlists
+//! procedure, as corpus:"PG6 HJ Journal Shape" pins it. The host and part allowlists
 //! (`journal_host_miss`, `journal_part_miss`, on `pinned_shape.rs` `page_code_is`), the turn by an
 //! action after one GoToRecord (`journal_turn_host_miss`, `journal_turn`, which also requires that
 //! the body did not commit and changed exactly one stored table, not the host's; its entry is
@@ -36,7 +36,7 @@ use super::pinned_shape::{NextEnd, PinnedCode, PinnedEnd, Reads, TestCall, code_
 use super::*;
 use al_builtins::page_op::PageMethod;
 
-/// The host's own triggers in the measured pages, lower case (HiddenPartJournalShape.al pages 75315, 75316, 75317).
+/// The host's own triggers in the measured pages, lower case (corpus:"PG6 HJ Journal Shape" pages 75315, 75316, 75317).
 const HOST_TRIGGERS: [&str; 3] = ["onopenpage", "onaftergetcurrrecord", "onclosepage"];
 /// The part page's own triggers (pages 75313, 75314).
 const PART_TRIGGERS: [&str; 4] = ["onopenpage", "onaftergetrecord", "onaftergetcurrrecord", "onclosepage"];
@@ -49,7 +49,7 @@ const PART_CONTROL_PROPS: [(&str, Option<&str>); 4] = [
     ("showfilter", Some("false")),
 ];
 
-/// What the host lets through after the turn (HiddenPartJournalShape.al:540 `send`, then `P.Status.Visible()`, `P.Next()`,
+/// What the host lets through after the turn (corpus:"PG6 HJ Journal Shape"/Worksheet_OpenViewGoToRecord_SendByValueThenNextClose `send`, then `P.Status.Visible()`, `P.Next()`,
 /// `P.Status.Visible()`, `P.Close()`).
 const TURN_END: PinnedEnd = PinnedEnd {
     reason: "a call of the test after an action turned the hidden part of the journal shape visible, other than the part's \
@@ -84,8 +84,8 @@ pub(super) enum JournalHost {
 }
 
 /// The cells the probe measured, as host type and part source: the Worksheet with the temporary part
-/// (HiddenPartJournalShape.al:540, :574, :677), the List with the temporary part (:608, :642) and the Worksheet with the stored
-/// part (:716). No test opens the List with the stored part.
+/// (corpus:"PG6 HJ Journal Shape"/Worksheet_OpenViewGoToRecord_SendByValueThenNextClose, corpus:"PG6 HJ Journal Shape"/Worksheet_OpenViewGoToRecord_SendByVarThenNextClose, corpus:"PG6 HJ Journal Shape"/Worksheet_RequestBeforeOpen_OpenViewGoToRecordNextClose), the List with the temporary part (corpus:"PG6 HJ Journal Shape"/List_OpenViewGoToRecord_SendByValueThenNextClose, corpus:"PG6 HJ Journal Shape"/List_OpenViewGoToRecord_SendByVarThenNextClose) and the Worksheet with the stored
+/// part (corpus:"PG6 HJ Journal Shape"/WorksheetStored_OpenViewGoToRecord_SendByValueThenNextClose). No test opens the List with the stored part.
 const MEASURED_PAIRS: [(JournalHost, JournalPart); 3] = [
     (JournalHost::Worksheet, JournalPart::Temporary),
     (JournalHost::List, JournalPart::Temporary),
@@ -114,7 +114,7 @@ pub(super) struct JournalBefore {
 }
 
 /// Whether every control of `page` but `except` declares no property but ApplicationArea, as the controls of the measured pages
-/// (HiddenPartJournalShape.al pages 75313 to 75317).
+/// (corpus:"PG6 HJ Journal Shape" pages 75313 to 75317).
 fn controls_declare_only_application_area(page: &ir::Page, except: Option<usize>) -> bool {
     page.controls
         .iter()
@@ -247,7 +247,7 @@ impl Session {
     /// The first fact of the measured turn that host `st` does not have before an action's body, or `None`: the host is the
     /// measured one (`journal_host_miss`), so is its part (`journal_part_miss`), and the test's calls since the open are the
     /// GoToRecord that stayed on the host's row (`PageState::journal_stayed`, set by `journal_part_stays` and taken here) and
-    /// this action's Invoke (HiddenPartJournalShape.al:540 `P.GoToRecord(Doc)`, `P.SendVal.Invoke()`).
+    /// this action's Invoke (corpus:"PG6 HJ Journal Shape"/Worksheet_OpenViewGoToRecord_SendByValueThenNextClose `P.GoToRecord(Doc)`, `P.SendVal.Invoke()`).
     pub(super) fn journal_turn_host_miss(&self, st: &St) -> Result<Option<&'static str>, Signal> {
         let stayed = std::mem::take(&mut st.borrow_mut().journal_stayed);
         if let Some(miss) = self.journal_host_miss(st)? {
@@ -416,7 +416,7 @@ impl Session {
         let kind = match self.journal_part_miss(st, i, &child) {
             Ok(kind) => kind,
             // Every fact but the log calls: the measured steps are not pinned for this page, and the earlier path is not
-            // measured for it either (HiddenPartJournalShape.al:485-490 pages only log).
+            // measured for it either (corpus:"PG6 HJ Log"/Add pages only log).
             Err(_) if self.journal_part_miss_with(st, i, &child, Calls::AnyCodeunit).is_ok() => {
                 return unsupported(
                     "a page of the journal shape calls a codeunit procedure that does more than append text to a log (not pinned)",
@@ -495,7 +495,7 @@ impl Session {
     }
 
     /// Table object `t` holds, in the session's company, exactly one row more than in `before` and every row of `before` as it
-    /// was there: the effect of the measured `AddRequest` (HiddenPartJournalShape.al:457-470).
+    /// was there: the effect of the measured `AddRequest` (corpus:"PG6 HJ Send"/AddRequest).
     fn one_row_inserted(&self, before: &al_data::memory::MemStore, t: u32) -> bool {
         let Some(def) = self.engine.tables.get(t as usize).and_then(|d| d.clone()) else {
             return false;
@@ -512,8 +512,8 @@ impl Session {
     /// (`PageState::journal_turned`, taken here after every action): the refresh must have left the page in the shape, the part
     /// visible with its one row, and have written nothing to the database (the measured triggers only log and refill the
     /// part); else the action is refused. A temporary part then reads its rows once more on the majors that do
-    /// (`al_version::journal_temp_part_reads_after_refresh`; HiddenPartJournalShape.al:540 `send` ends `st-agr(1) st-agr(1)
-    /// st-agcr(1)` three times on BC 29, twice before); the stored part does not (:716).
+    /// (`al_version::journal_temp_part_reads_after_refresh`; corpus:"PG6 HJ Journal Shape"/Worksheet_OpenViewGoToRecord_SendByValueThenNextClose `send` ends `st-agr(1) st-agr(1)
+    /// st-agcr(1)` three times on BC 29, twice before); the stored part does not (corpus:"PG6 HJ Journal Shape"/WorksheetStored_OpenViewGoToRecord_SendByValueThenNextClose).
     pub(super) fn journal_part_after_action_refresh(
         &mut self,
         st: &St,
@@ -561,8 +561,8 @@ impl Session {
     }
 
     /// A GoToRecord of the journal host that stayed on its row, as the test's first call since the open, with the part in a
-    /// measured state (`before`): the part reads nothing (HiddenPartJournalShape.al:540 and every other test of the file,
-    /// `gotorecord` `[]`: the part hidden with no row on each of [`MEASURED_PAIRS`]; :677 the Worksheet's temporary part shown
+    /// measured state (`before`): the part reads nothing (corpus:"PG6 HJ Journal Shape"/Worksheet_OpenViewGoToRecord_SendByValueThenNextClose and every other test of the file,
+    /// `gotorecord` `[]`: the part hidden with no row on each of [`MEASURED_PAIRS`]; corpus:"PG6 HJ Journal Shape"/Worksheet_RequestBeforeOpen_OpenViewGoToRecordNextClose the Worksheet's temporary part shown
     /// with its row since the open). `true` when it took the step, which the host then remembers until the test's next call
     /// on it (`PageState::journal_stayed`); any other GoToRecord keeps the earlier path.
     pub(super) fn journal_part_stays(

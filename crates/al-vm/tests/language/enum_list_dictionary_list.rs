@@ -1,5 +1,5 @@
 //! The lists of Enum.Ordinals and Enum.Names, and Contains on a list of dictionaries
-//! (collections/CsCollections.al).
+//! (corpus:"LT CS Collections").
 
 use al_testkit::{run_in, text};
 

@@ -282,6 +282,22 @@ pub trait Ctx: FormatCtx {
     fn record_setfilter_variant(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
         self.record(crate::record_op::RecordOp::SetFilter, rec, args)
     }
+    /// `Record.SetRange(Field, X)` with `X` a Text, Code or Label (lowering picks `Record.SetRangeText#1`): the same.
+    fn record_setrange_text(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        self.record(crate::record_op::RecordOp::SetRange, rec, args)
+    }
+    /// `Record.SetFilter(Field, Text, X)` with `X` a Text, Code or Label (lowering picks `Record.SetFilterText#1`): the same.
+    fn record_setfilter_text(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        self.record(crate::record_op::RecordOp::SetFilter, rec, args)
+    }
+    /// `Record.SetFilter(Field, Text, FR.Value())` (lowering picks `Record.SetFilterFieldRefValue#1`): the same.
+    fn record_setfilter_fieldref_value(
+        &mut self,
+        rec: Option<&mut Value>,
+        args: &mut [Value],
+    ) -> Result<Value, Signal> {
+        self.record(crate::record_op::RecordOp::SetFilter, rec, args)
+    }
     /// `TestPage` / `TestField` / `TestAction` methods: the VM's test client
     /// implements them (ADR-012). `method` is `Receiver.Name`.
     fn page(
@@ -296,6 +312,10 @@ pub trait Ctx: FormatCtx {
     /// Set around a `TestField.SetValue` whose argument is written as a Variant (lowering picks
     /// `TestField.SetValueVariant#1`): BC reads a Text inside a Variant differently on an Enum or Option control.
     fn set_value_from_variant(&mut self, _on: bool) {}
+
+    /// Set around a call lowering picked by the written type of its argument (`fieldref_variant_cells::WrittenArg`), `None`
+    /// after it: read by `fieldref_variant_cells::integer_into_date_field` (through al-vm `fieldref_value_into`).
+    fn set_written_arg(&mut self, _w: Option<crate::fieldref_variant_cells::WrittenArg>) {}
 
     /// `Query` variable methods: the VM executes the query (`al-vm/src/queries.rs`).
     /// `method` is the catalog name (`Open`, `SetRange`, ...).

@@ -266,10 +266,10 @@ impl Session {
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EmptyViewOpenStampsKey);
     }
 
-    /// Whether `st` is the page of corpus Y68LookupGetRecord.al:383 Q3_TestPageHandler_OK_NoRow_NonEditableList and :446
+    /// Whether `st` is the page of corpus:"LT Y68 Pg Tests"/Q3_TestPageHandler_OK_NoRow_NonEditableList and corpus:"LT Y68 Pg Tests"/Q3_TestPageHandler_Cancel_NoRow_NonEditableList
     /// _Cancel_NoRow_NonEditableList (page 93650): a List with `Editable = false` that a Page variable runs in lookup mode over a
     /// table whose rows the filters hide, whose only AL code is its OnOpenPage, with no subscriber to its events. Such an open,
-    /// when its landing runs no AL code either, shows no row as main did (:383 `TestActionNotFound`), so it marks nothing; a read
+    /// when its landing runs no AL code either, shows no row as main did (corpus:"LT Y68 Pg Tests"/Q3_TestPageHandler_OK_NoRow_NonEditableList `TestActionNotFound`), so it marks nothing; a read
     /// of the values it left does (`empty_open_left_on_cancel`).
     fn silent_lookup_page(&mut self, st: &St, cell: EmptyOpen) -> Result<bool, Signal> {
         let object = st.borrow().object as usize;
@@ -389,7 +389,7 @@ impl Session {
     /// PageVar_Empty_KeyFg0_New_TpCancel `Quote/ORD-X///N-ORD-X`, `getrecord view` without WHERE; :296 _NoFilter_New_TpCancel
     /// `Quote////N-`; GetRecordHiddenRows.al the same over a hidden row). `None`: main's answer.
     /// After a silent open the read is pinned when it hands back what main's rule for a cancelled lookup does
-    /// (`cancelled_lookup_filter_keys`, Y68LookupGetRecord.al:446 `no=[ZZ]`).
+    /// (`cancelled_lookup_filter_keys`, corpus:"LT Y68 Pg Tests"/Q3_TestPageHandler_Cancel_NoRow_NonEditableList `no=[ZZ]`).
     pub(in crate::pages) fn empty_open_get_record(&mut self, st: &St, src: &Rec) -> Result<Option<Vec<Value>>, Signal> {
         let variable = {
             let s = st.borrow();

@@ -1,11 +1,11 @@
 //! The writes of a value the SQL column of a database table cannot hold (`sqltime::bad_field`): which statement raises the
-//! platform's error, and when. The cells of Insert, Modify, ModifyAll and Rename that record/filters/SqlDateFloor1753.al
-//! pins run; every other write of such a value is refused. The Insert of the values record/filters/P130DateFilters.al:255-293
+//! platform's error, and when. The cells of Insert, Modify, ModifyAll and Rename that corpus:"LT SD Floor 1753"
+//! pins run; every other write of such a value is refused. The Insert of the values corpus:"LT P130 Date Filters"/StoreDates, corpus:"LT P130 Date Filters"/BT_DateAndDateTime_SqlRangeOnInsert
 //! pins runs as well.
 //!
 //! which statement raises the error of a Date or DateTime the SQL column cannot hold, and when
 //! (`sqltime::bad_field` decides which values and their error text;
-//! record/filters/SqlDateFloor1753.al, al-runner issues 8006 and 7834). A record whose Rename raised
+//! corpus:"LT SD Floor 1753", al-runner issues 8006 and 7834). A record whose Rename raised
 //! that error is marked in `TxState::failed_sql_rename`; `catch_error` refuses while it still lives.
 //! Entries: `insert_sql_range`, `fail_modify_sql_range`, `fail_rename_sql_range` (by Insert, Modify
 //! and Rename in `op_inner.rs`), `modify_all_sql_range` (by `modify_all` in `recmeta.rs`). The write
@@ -47,7 +47,7 @@ pub(super) enum ModifyCaller {
     Other,
 }
 
-/// The tables of SqlDateFloor1753.al by the code a write runs and the fields they have: the write cells name these.
+/// The tables of corpus:"LT SD Floor 1753" by the code a write runs and the fields they have: the write cells name these.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum TableCode {
     /// No trigger, table extension trigger, event subscriber or database trigger for the write, and no Blob field
@@ -195,13 +195,13 @@ impl Session {
 
     /// An Insert of a value its SQL column cannot hold.
     ///
-    /// The Insert does not fail, the next access of the table does (record/filters/P130DateFilters.al:255-275, stage `get`),
+    /// The Insert does not fail, the next access of the table does (corpus:"LT P130 Date Filters"/StoreDates, corpus:"LT P130 Date Filters"/BT_DateAndDateTime_SqlRangeOnInsert, stage `get`),
     /// as for a duplicate key: main's shape, without a Blob or AutoIncrement field, the result not used, no after-insert
-    /// table extension trigger or subscriber; a value only SqlDateFloor1753.al measured (`InsertEvidence::ProbeHour`,
+    /// table extension trigger or subscriber; a value only corpus:"LT SD Floor 1753" measured (`InsertEvidence::ProbeHour`,
     /// `ProbePlain`, `ProbeOutside`) only by the Insert statement into the tables it measured. Pinned
-    /// (record/filters/SqlDateFloor1753.al:2254 Subscriber_Date_1, :2300 Subscriber_DateTime_1): with the
+    /// (corpus:"LT SD Floor 1753"/Subscriber_Date_1, corpus:"LT SD Floor 1753"/Subscriber_DateTime_1): with the
     /// measured Before and After insert subscribers and Insert(true), the After event still fires, then the next access
-    /// fails; :1468 Extra_SubscriberReadsDate: so does the one After subscriber that logs the Date field, and it sees the
+    /// fails; corpus:"LT SD Floor 1753"/Extra_SubscriberReadsDate: so does the one After subscriber that logs the Date field, and it sees the
     /// value. Pinned (`blob_insert_measured`): an Insert into a table with a Blob field and no insert code raises the error at the
     /// Insert. A CRM table has no SQL column: what its table connection does with such a value is not pinned. Every other
     /// shape is refused.
@@ -243,7 +243,7 @@ impl Session {
             && cell_value
             && (code == TableCode::Subscribers
                 || (code == TableCode::AfterReader && bad.kind == BadKind::Date1753 && key_free));
-        // Main's shape. A value only SqlDateFloor1753.al measured runs only by the Insert statement into the tables it measured
+        // Main's shape. A value only corpus:"LT SD Floor 1753" measured runs only by the Insert statement into the tables it measured
         // (`InsertEvidence`).
         let value_measured = match bad.insert {
             InsertEvidence::Pinned | InsertEvidence::Reporter => true,
@@ -278,15 +278,15 @@ impl Session {
         Ok(Value::Boolean(true))
     }
 
-    /// A Modify of a row with a value its SQL column cannot hold. Pinned (record/filters/SqlDateFloor1753.al):
+    /// A Modify of a row with a value its SQL column cannot hold. Pinned (corpus:"LT SD Floor 1753"):
     /// the Modify raises the platform's error and writes nothing, after the Before event and the table's
-    /// OnModify trigger and without the After event (:2254 Subscriber_Date_1: log `beforeModify;`; :1402 Extra_TriggerLog: log
-    /// `trigModify:1753-06-15;`; :2421 RowAfterError_1: the row keeps its values; :1656 Kept_RecordAfterModifyError: the record
-    /// keeps what the trigger set), also when its result is used (`if not Modify()` raises, it does not answer false: :1988
+    /// OnModify trigger and without the After event (corpus:"LT SD Floor 1753"/Subscriber_Date_1: log `beforeModify;`; corpus:"LT SD Floor 1753"/Extra_TriggerLog: log
+    /// `trigModify:1753-06-15;`; corpus:"LT SD Floor 1753"/RowAfterError_1: the row keeps its values; corpus:"LT SD Floor 1753"/Kept_RecordAfterModifyError: the record
+    /// keeps what the trigger set), also when its result is used (`if not Modify()` raises, it does not answer false: corpus:"LT SD Floor 1753"/Modify_Date_Forms_1
     /// Modify_Date_Forms_1),
     /// in the measured cells of `modify_cell_measured`. Every other Modify of such a value is refused: RecordRef.Modify, a
     /// page save, ModifyAll(.., false) row by row, a row that does not exist (the corpus pins only the Insert:
-    /// record/filters/P130DateFilters.al:234-275).
+    /// corpus:"LT P130 Date Filters"/StoreDates, corpus:"LT P130 Date Filters"/BT_DateAndDateTime_SqlRangeOnInsert).
     pub(super) fn fail_modify_sql_range(
         &mut self,
         rec: &Rec,
@@ -316,8 +316,8 @@ impl Session {
 
     /// ModifyAll(field, value) of AL code on a Record variable that does not run the triggers, of a table whose modify events no
     /// subscriber declares (`bulk`, one statement for every row): a value the column cannot hold raises the platform's error
-    /// at the ModifyAll. Pinned (record/filters/SqlDateFloor1753.al:2100 ModifyAll_Forms_1,
-    /// :2124 ModifyAll_Forms_2, :2216 Trigger_ModifyAll_1 `trig modifyall`, :1564 Extra_ModifyAllNoRow; :2445 RowAfterError_2:
+    /// at the ModifyAll. Pinned (corpus:"LT SD Floor 1753"/ModifyAll_Forms_1,
+    /// corpus:"LT SD Floor 1753"/ModifyAll_Forms_2, corpus:"LT SD Floor 1753"/Trigger_ModifyAll_1 `trig modifyall`, corpus:"LT SD Floor 1753"/Extra_ModifyAllNoRow; corpus:"LT SD Floor 1753"/RowAfterError_2:
     /// the rows keep their values) in the cells of `modify_all_cell_measured`, for a field the table declares itself. Any other ModifyAll of AL
     /// code of such a value over no row is refused: main raised nothing there, and the measured ModifyAll(.., false) over no
     /// row raises, so whether the other forms raise is not known. With rows it keeps main's path: row by row through Modify.
@@ -354,13 +354,13 @@ impl Session {
         Ok(())
     }
 
-    /// A Rename to a key value its SQL column cannot hold. Pinned (record/filters/SqlDateFloor1753.al:2468 Rename_DateKey_1,
-    /// :2501 Rename_DateKey_2, :2514 Rename_DateKey_NextAccess_1, :2560 Rename_DateTimeKey_1): the Rename raises the
+    /// A Rename to a key value its SQL column cannot hold. Pinned (corpus:"LT SD Floor 1753"/Rename_DateKey_1,
+    /// corpus:"LT SD Floor 1753"/Rename_DateKey_2, corpus:"LT SD Floor 1753"/Rename_DateKey_NextAccess_1, corpus:"LT SD Floor 1753"/Rename_DateTimeKey_1): the Rename raises the
     /// platform's error and the row keeps its key, for a Date in 1753, the Date 1752-12-31 and a DateTime in 1753, in a table
     /// whose primary key is that one field and that has no rename code, Blob field or related field, by the Rename statement
     /// of AL code on a Record variable, its result not used, of a stored row whose fields outside the key the record holds as
     /// stored (the cells read the row with Get, then Rename). What the record holds after the error is not measured: the
-    /// record is marked, and catching the error while it still lives is refused (`catch_error`). Pinned (:1524
+    /// record is marked, and catching the error while it still lives is refused (`catch_error`). Pinned (corpus:"LT SD Floor 1753"/Extra_RenameAbsentKey_1
     /// Extra_RenameAbsentKey_1, :1544 _2): when no row has the key the record holds (the cells assigned it, read nothing),
     /// the Rename to a Date or a DateTime in 1753 raises the RecordNotFound of a missing row first, as a Rename to a value the
     /// column holds does. Every other Rename of such a value is refused.
@@ -458,7 +458,7 @@ struct ModifyForm {
     used: bool,
 }
 
-/// The Modify cells record/filters/SqlDateFloor1753.al pins: form, table and kind of value.
+/// The Modify cells corpus:"LT SD Floor 1753" pins: form, table and kind of value.
 /// - The statement in any form, `LT SD Floor Row`: Dates and DateTimes in 1753, the DateTime 1752-12-31 12:00
 ///   (Modify_Date_1753, Modify_DateTime_MorningHours_1 to Modify_DateTime_RoundingEdge_2, Modify_Date_Forms_1,
 ///   ValidateThenModify_1).
@@ -510,7 +510,7 @@ fn blob_insert_measured(run: bool, blobs_empty: bool, kind: BadKind) -> bool {
     )
 }
 
-/// The ModifyAll(.., false) cells SqlDateFloor1753.al measured, by table and value, each with and without rows in the filter:
+/// The ModifyAll(.., false) cells corpus:"LT SD Floor 1753" measured, by table and value, each with and without rows in the filter:
 /// `LT SD Floor Row` with a Date in 1753 (ModifyAll_Forms_1, ModifyAll_Forms_2) and with a DateTime in 1753
 /// (ModifyAll_Forms_1, Extra_ModifyAllNoRow), `LT SD Floor Trig` with a Date in 1753 (Trigger_ModifyAll_1,
 /// Extra_ModifyAllNoRow).

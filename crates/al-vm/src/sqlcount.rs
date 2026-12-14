@@ -1,13 +1,13 @@
 //! The model behind `SessionInformation.SqlStatementsExecuted()` and `SqlRowsRead()` (issue 5580).
 //!
 //! The corpus pins the sign of a counter's change between two reads, and its size only for the shapes [`sized`] lists
-//! (session-system/session/SqlCounters.al). So a read gives a tainted value (`Value::SqlCount`,
+//! (corpus:"LT BL Sql Counters"). So a read gives a tainted value (`Value::SqlCount`,
 //! `al_builtins::sqlcount`), and between two reads of a counter the VM classifies what ran (a segment):
 //!
-//! - nothing that touched the store: no change (SqlCounters.al:105-119);
+//! - nothing that touched the store: no change (corpus:"LT BL Sql Counters"/Counters_NothingBetween);
 //! - on a temporary record, exactly one of Get, FindSet with Next to the end, Count, Insert, Modify, Delete: no change
-//!   (SqlCounters.al:161-201);
-//! - on a database table, one step of the sequence SqlCounters.al:122-159 measured after a Commit, with the steps before it
+//!   (corpus:"LT BL Sql Counters"/Counters_TemporaryOperations);
+//! - on a database table, one step of the sequence corpus:"LT BL Sql Counters"/Counters_TableOperations measured after a Commit, with the steps before it
 //!   exactly as measured since that Commit: Get, FindSet with Next to the end, Count, Insert, Modify and Delete of the inserted row.
 //!
 //! A classified segment adds one to the counter for each pinned increase; any other segment (an operation or an order no test
@@ -16,7 +16,7 @@
 //!
 //! The size of the change is pinned for nine shapes, each measured right after a Commit (no store access between the Commit
 //! and the first read) on a table of one Integer key field and one Text field that held exactly the rows the shape needs,
-//! for N = 1, 2, 5, 10, 20 (SqlCounters.al:204-395, [`sized`]). Such a segment adds its size and keeps the read's chain, so
+//! for N = 1, 2, 5, 10, 20 (corpus:"LT BL Sql Counters"/RoReset, corpus:"LT BL Sql Counters"/RoMeasure, corpus:"LT BL Sql Counters"/RoRepeat, corpus:"LT BL Sql Counters"/RoSeries, corpus:"LT BL Sql Counters"/RO_Counters_StatementBudget_Repro, corpus:"LT BL Sql Counters"/RO_Counters_Sizes_Inserts, corpus:"LT BL Sql Counters"/RO_Counters_Sizes_Reads, corpus:"LT BL Sql Counters"/RO_Counters_Sizes_Writes, [`sized`]). Such a segment adds its size and keeps the read's chain, so
 //! the difference of two reads of one chain is a plain number; a segment classified only by its sign starts a new chain.
 //! Logging starts with the session's first read: what ran before it is not known, so a context that reaches back past it is
 //! not classified.
@@ -31,7 +31,7 @@
 //! The model behind `SqlStatementsExecuted` / `SqlRowsRead`: record methods logged after the first
 //! read, segments between two reads sized (`sized`: nine measured shapes right after a Commit, N = 1,
 //! 2, 5, 10, 20) or classified by sign against the pinned sequences (session-
-//! system/session/SqlCounters.al), or summed from each method's cost under the insert-buffer rule
+//! corpus:"LT BL Sql Counters"), or summed from each method's cost under the insert-buffer rule
 //! (`SqlCounters::cost`, SkSqlBudget.al: every fifth buffered Insert sends one statement, a Count
 //! sends what is left, the first write to a table by its Global Triggers setup; the AL code of Global
 //! Triggers events is muted, `mute_begin`), a new epoch for anything else; `guard` refuses a builtin
@@ -39,6 +39,7 @@
 
 use al_builtins::assumptions::Assumption;
 use al_builtins::record_op::RecordOp;
+use al_builtins::sqlcount::SqlAssumed;
 use al_builtins::value::{SqlCount, SqlCounter, SqlForm, Value};
 
 /// A record method that ran while the counters were active.
@@ -58,12 +59,12 @@ struct Event {
     /// The rows of the table before the method, when the record and its table are of the shape [`sized`] knows: a table
     /// of one Integer key field and one Text field, a record with no filter, key, order, load or isolation set.
     rows_before: Option<usize>,
-    /// The record and its table are of the shape SkSqlBudget.al:14-29 measured ([`CopyShape`]).
+    /// The record and its table are of the shape corpus:table:"LT SK Rule Line" measured ([`CopyShape`]).
     copy: CopyShape,
     /// What the method cost under the buffer rule ([`SqlCounters::cost`]).
     cost: Cost,
-    /// The cost rests on this assumption, not on a pin: a pass through it is flagged.
-    assume: Option<Assumption>,
+    /// The cost rests on these assumptions, not on pins: a pass through it is flagged.
+    assume: Vec<Assumption>,
 }
 
 /// The cost of one record method under the buffer rule (SkSqlBudget.al).
@@ -110,7 +111,7 @@ pub(crate) struct ReadShape {
 
 /// Whether a record of a database table is of the shape whose copy sizes SkSqlBudget.al measured: a table of the fields
 /// Code[20], Integer, Text[50], Integer with the first two as its primary key, and a record with no state set but, for
-/// `Grouped`, one filter on the first field (the reporter's `SetRange("Group Code", ...)`, SkSqlBudget.al:44-45).
+/// `Grouped`, one filter on the first field (the reporter's `SetRange("Group Code", ...)`, corpus:"LT SK Rule Builder"/CopyLines).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum CopyShape {
     #[default]
@@ -120,7 +121,7 @@ pub(crate) enum CopyShape {
 }
 
 /// Whether inserts into a database table may still be buffered: BC sends Inserts in batches, a Count of the table sends
-/// what is left (SkSqlBudget.al:8-10), and the next measurement counts what an earlier one left buffered (:273).
+/// what is left (the file header of corpus:"LT SK Sql Budget"), and the next measurement counts what an earlier one left buffered (corpus:"LT SK Sql Budget"/SK_Sizes_CopyOnly).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 enum Buffer {
     /// None: a Commit, a transaction with no database Insert, or a Count of the only table inserted into since.
@@ -189,6 +190,9 @@ struct Cursor {
     flushed: bool,
     /// The chain this one started from across a change whose lower bound alone is pinned (0: none).
     floor: u32,
+    /// The assumptions of the segments served since the first read that the value carries, not the read
+    /// (`al_builtins::sqlcount::ON_VALUE`).
+    assumed: SqlAssumed,
 }
 
 /// The session's counter state.
@@ -231,13 +235,20 @@ pub(crate) struct SqlCounters {
     muted_bad: u64,
     /// Record methods running when the outermost muted event started.
     mute_open: u32,
+    /// The outermost muted event is the trigger setup ask, `GetDatabaseTableTriggerSetup` ([`SqlCounters::mute_begin`]).
+    mute_setup_ask: bool,
+    /// The outermost muted event used [`SqlCounters::free_in_setup_ask`].
+    mute_free_used: bool,
+    /// Outermost muted events that stayed clean through [`SqlCounters::free_in_setup_ask`], all told: a logged record
+    /// method they ran inside carries its assumption ([`SqlCounters::leave`]).
+    muted_free: u64,
     /// Database tables an Insert into was logged for: a later Insert into one is not the session's first write to it.
     inserted: std::collections::HashSet<u32>,
     /// Database tables written by a logged record method since the last logged read of them.
     written_since_read: std::collections::HashSet<u32>,
     /// The logged reads of each database table since the last logged write to it: the key of a Get, `None` for any other read.
-    /// BC reads a row again from its cache (SqlCounters.al:232-276 "N Gets of one row: 1/1") and counts again from it after
-    /// reads (:139-140, :154), so [`SqlCounters::read_cost`] costs only a read with none of these before it.
+    /// BC reads a row again from its cache (corpus:"LT BL Sql Counters"/RoMeasure "N Gets of one row: 1/1") and counts again from it after
+    /// reads (corpus:"LT BL Sql Counters"/Counters_TableOperations), so [`SqlCounters::read_cost`] costs only a read with none of these before it.
     reads_since_write: std::collections::HashMap<u32, Vec<Option<Vec<Value>>>>,
     /// The queries (table, method, [`ReadShape::filters`]) that found no row, seen in this session: on BC 29 SaaS a FindSet
     /// that finds rows right after the same query found none costs one statement more the first time (SkSqlBudget.al:657-662,
@@ -286,6 +297,7 @@ pub(crate) struct Entry {
     outer: bool,
     muted_calls: u64,
     muted_dirty: u64,
+    muted_free: u64,
 }
 
 /// What [`SqlCounters::mute_begin`] noted.
@@ -299,11 +311,11 @@ pub(crate) struct Muted {
 /// Database Inserts a segment may hold and still be sized by the buffer rule: the most one measurement of SkSqlBudget.al
 /// made (:284, :497).
 const BUFFER_RULE_MAX_INSERTS: usize = 20;
-/// A buffered Insert sends the buffer when it holds this many rows: one statement for the five (SkSqlBudget.al:264-276,
-/// :494-497; SqlCounters.al:323-332).
+/// A buffered Insert sends the buffer when it holds this many rows: one statement for the five (corpus:"LT SK Sql Budget"/SK_Sizes_CopyAndCount_Commit, corpus:"LT SK Sql Budget"/SK_Sizes_CopyOnly,
+/// corpus:"LT SZ Sql Budget"/SZ_CopyLoop_WhileInsertsBuffered; corpus:"LT BL Sql Counters"/RO_Counters_Sizes_Inserts).
 const BATCH: u32 = 5;
-/// A Count sends the rows still buffered one statement each, for up to this many (SkSqlBudget.al:449 three rows,
-/// :495 two, :496 one), then counts with one statement that reads one row.
+/// A Count sends the rows still buffered one statement each, for up to this many (corpus:"LT SZ Sql Budget"/Buffered three rows,
+/// corpus:"LT SZ Sql Budget"/SZ_CopyLoop_WhileInsertsBuffered two, corpus:"LT SZ Sql Budget"/SZ_CopyLoop_WhileInsertsBuffered one), then counts with one statement that reads one row.
 const COUNT_SENDS_MAX: u32 = 3;
 
 /// The reads of one table [`SqlCounters::reads_since_write`] tells apart; past it they count as one read of any row.
@@ -313,13 +325,13 @@ const READS_KEPT: usize = 64;
 /// then runs many record methods does not keep them all.
 const LOG_CAP: usize = 4096;
 
-/// One step of the sequence SqlCounters.al:122-159 measured, with the signs of (statements, rows read) it gave.
+/// One step of the sequence corpus:"LT BL Sql Counters"/Counters_TableOperations measured, with the signs of (statements, rows read) it gave.
 const TABLE_STEPS: [(Kind, bool, bool); 6] = [
-    (Kind::Get, true, true),      // :131-132, :152
-    (Kind::FindSet, true, true),  // :134-137, :153
-    (Kind::Count, false, false),  // :139-140, :154
-    (Kind::Insert, false, false), // :142-145, :155
-    (Kind::Modify, true, true),   // :147-149, :156
+    (Kind::Get, true, true),      // corpus:"LT BL Sql Counters"/Counters_TableOperations
+    (Kind::FindSet, true, true),  // corpus:"LT BL Sql Counters"/Counters_TableOperations
+    (Kind::Count, false, false),  // corpus:"LT BL Sql Counters"/Counters_TableOperations
+    (Kind::Insert, false, false), // corpus:"LT BL Sql Counters"/Counters_TableOperations
+    (Kind::Modify, true, true),   // corpus:"LT BL Sql Counters"/Counters_TableOperations
     (Kind::Delete, true, false),  // :151-152, :157
 ];
 
@@ -342,20 +354,23 @@ impl SqlCounters {
             outer,
             muted_calls: self.muted_calls,
             muted_dirty: self.muted_dirty,
+            muted_free: self.muted_free,
         }
     }
 
     /// A Global Triggers event starts (its setup or a database event, raised inside a record method). Its AL code is not
     /// logged: what it does is part of the record method's cost. The buffer rule pins that cost for the code
-    /// SkSqlBudget.al:396-449 ran: Base Application's GlobalTriggerManagement, which reads setup tables, and the test's
+    /// corpus:"LT SZ Sql Budget"/SZ_FirstInsert_TriggerSetupRunsAl, corpus:"LT SZ Sql Budget"/Buffered ran: Base Application's GlobalTriggerManagement, which reads setup tables, and the test's
     /// subscribers, which read only the RecordRef. So the event stays clean only while its code reads records in
-    /// dependency apps alone and touches the store no other way.
-    pub(crate) fn mute_begin(&mut self, calls: u64) -> Option<Muted> {
+    /// dependency apps alone and touches the store no other way, or, in the trigger setup ask (`setup_ask`), calls
+    /// `ReadPermission` ([`SqlCounters::free_in_setup_ask`]).
+    pub(crate) fn mute_begin(&mut self, calls: u64, setup_ask: bool) -> Option<Muted> {
         if !self.active {
             return None;
         }
         if self.mute == 0 {
             self.mute_open = self.open;
+            self.mute_setup_ask = setup_ask;
         }
         self.mute += 1;
         Some(Muted {
@@ -371,12 +386,25 @@ impl SqlCounters {
         let Some(m) = m else { return };
         self.mute -= 1;
         if self.mute == 0 {
+            self.mute_setup_ask = false;
             self.muted_calls += calls - m.calls;
             let ops = al_data::memory::store_ops() - m.ops;
             if ops != self.muted_rec_ops - m.rec_ops || self.muted_bad != m.bad {
                 self.muted_dirty += 1;
+            } else if self.mute_free_used {
+                self.muted_free += 1;
             }
+            self.mute_free_used = false;
         }
+    }
+
+    /// Whether record method `m`, run by the AL code of the muted event, keeps it clean although an app under test runs it:
+    /// `ReadPermission` in the trigger setup ask (assumption `sql-setup-ask-read-permission`, corpus PR 1571 not pinned yet:
+    /// SkSqlBudget.al:439 "plain first" is 1 with XApp A's setup ask subscribers, which call `ReadPermission` on a database
+    /// record of their own app, tests/al-language-xapp-a/LmXaLoginCaches.al:312, :399; corpus PR 1942 measures it in every
+    /// permission state, also when ReadPermission answers No, SkSqlPermAsk.al:106, :180, :254, :324).
+    fn free_in_setup_ask(&self, m: RecordOp) -> bool {
+        self.mute_setup_ask && m == RecordOp::ReadPermission
     }
 
     /// A record method ended.
@@ -411,7 +439,10 @@ impl SqlCounters {
                         | RecordOp::CopyLinks
                 );
             if !temp && (writes || !info.dependency_code) {
-                self.muted_bad += 1;
+                match self.free_in_setup_ask(m) {
+                    true => self.mute_free_used = true,
+                    false => self.muted_bad += 1,
+                }
             }
             if self.open == self.mute_open {
                 self.muted_rec_ops += al_data::memory::store_ops() - e.ops;
@@ -426,7 +457,7 @@ impl SqlCounters {
         // AL code ran inside only in Global Triggers events, and it touched no store.
         let global_only =
             e.outer && self.muted_dirty == e.muted_dirty && calls - e.calls == self.muted_calls - e.muted_calls;
-        let (cost, assume) = self.cost(
+        let (cost, pinned_on) = self.cost(
             kind,
             temp,
             table,
@@ -437,6 +468,10 @@ impl SqlCounters {
             result,
             info,
         );
+        let mut assume: Vec<Assumption> = pinned_on.into_iter().collect();
+        if self.muted_free != e.muted_free {
+            assume.push(Assumption::SqlSetupAskReadPermission);
+        }
         self.log.push(Event {
             kind,
             temp,
@@ -459,14 +494,14 @@ impl SqlCounters {
     ///
     /// - On a temporary record, Get, FindSet, Next, Count, Insert, Modify, Delete, Init and SetRange cost nothing
     ///   (SqlCounters.al:161-201; the FindSet loops of SkSqlBudget.al:36-55, :467-471).
-    /// - SetRange and Init cost nothing (SkSqlBudget.al:44, :474; SqlCounters.al:236).
+    /// - SetRange and Init cost nothing (corpus:"LT SK Rule Builder"/CopyLines, corpus:"LT SZ Sql Budget"/Buffered; corpus:"LT BL Sql Counters"/RoMeasure).
     /// - An Insert is buffered; the one that fills the buffer to [`BATCH`] rows sends it with one statement
     ///   (SkSqlBudget.al:264-276, :494-497). The session's first write to a table, an Insert that asks the table's Global
-    ///   Triggers setup, costs one statement more when the setup enables nothing (SkSqlBudget.al:446 "plain first") and at
-    ///   least two more when it enables OnDatabaseInsert alone (:447-448); later Inserts cost the same with OnDatabaseInsert
-    ///   enabled (:449 "gt second 0/0").
+    ///   Triggers setup, costs one statement more when the setup enables nothing (corpus:"LT SZ Sql Budget"/Buffered "plain first") and at
+    ///   least two more when it enables OnDatabaseInsert alone (corpus:"LT SZ Sql Budget"/Buffered); later Inserts cost the same with OnDatabaseInsert
+    ///   enabled (corpus:"LT SZ Sql Budget"/Buffered "gt second 0/0").
     /// - A Count of the table with rows, after a write to it, sends the rows still buffered one statement each, then counts
-    ///   with one statement that reads one row (SkSqlBudget.al:449, :493-497; SqlCounters.al:327-332, :388-392).
+    ///   with one statement that reads one row (corpus:"LT SZ Sql Budget"/Buffered, corpus:"LT SZ Sql Budget"/SZ_CopyLoop_WhileInsertsBuffered; corpus:"LT BL Sql Counters"/RO_Counters_Sizes_Inserts, corpus:"LT BL Sql Counters"/RO_Counters_Sizes_Writes).
     ///
     /// Everything else (another table or record shape, a RunTrigger write, AL code that touched the store, a second table
     /// with rows buffered, more buffered rows than measured) has no cost here, and leaves the buffer unknown when it may
@@ -528,7 +563,7 @@ impl SqlCounters {
             _ if nested || trigger || !ok => Buffer::Unknown,
             (Buffer::Empty, Kind::Insert) => Buffer::Pending(table, 1),
             (Buffer::Pending(t, n), Kind::Insert) if t == table => Buffer::Pending(t, (n + 1) % BATCH),
-            // A Count sends the table's buffered inserts (SkSqlBudget.al:8-10).
+            // A Count sends the table's buffered inserts (the file header of corpus:"LT SK Sql Budget").
             (Buffer::Pending(t, _), Kind::Count) if t == table => Buffer::Empty,
             // Methods that neither read nor write the table.
             (b, Kind::SetRange | Kind::Init) => b,
@@ -565,7 +600,7 @@ impl SqlCounters {
                 }
             }
             // Only a Count after a write to the table: a Count after a Get and a FindSet of it, with no write between,
-            // changed neither counter (SqlCounters.al:139-140, :154).
+            // changed neither counter (corpus:"LT BL Sql Counters"/Counters_TableOperations).
             Kind::Count => {
                 let rows = matches!(result, Ok(Value::Integer(n)) if *n > 0);
                 match pending {
@@ -635,8 +670,8 @@ impl SqlCounters {
                 _ => return None,
             },
             Kind::Count if no_reads && !trigger && matches!(result, Ok(Value::Integer(_))) => {
-                // A Count with rows after a write to a table of the buffer shape is pinned on its own (`cost`, SkSqlBudget.al:449,
-                // :493-497).
+                // A Count with rows after a write to a table of the buffer shape is pinned on its own (`cost`, corpus:"LT SZ Sql Budget"/Buffered,
+                // corpus:"LT SZ Sql Budget"/SZ_CopyLoop_WhileInsertsBuffered).
                 let rows = matches!(result, Ok(Value::Integer(n)) if *n > 0);
                 if rows && info.buffer_shape && self.written_since_read.contains(&table) {
                     return Some((Cost::Exact(1, 1), None));
@@ -690,8 +725,9 @@ impl SqlCounters {
         self.prev_db = Some((kind, table, ok, key.cloned()));
     }
 
-    /// The size of the segment `from..to` under the buffer rule, where every method in it has a cost.
-    fn buffer_rule(&self, counter: SqlCounter, from: usize, to: usize) -> Option<Change> {
+    /// The size of the segment `from..to` under the buffer rule, where every method in it has a cost, and the methods of the
+    /// assumptions the value carries (`al_builtins::sqlcount::ON_VALUE`); the other assumptions are marked here.
+    fn buffer_rule(&self, counter: SqlCounter, from: usize, to: usize) -> Option<(Change, SqlAssumed)> {
         let seg = self.events(from, to);
         if seg.iter().filter(|e| !e.temp && e.kind == Kind::Insert).count() > BUFFER_RULE_MAX_INSERTS {
             return None;
@@ -699,6 +735,12 @@ impl SqlCounters {
         let assumed = loops(seg)?;
         let (mut sum, mut bound) = (0, false);
         for e in seg {
+            // Corpus PR 1942 (SkSqlPermAsk.al:106, :180, :254, :324) measures SqlStatementsExecuted across a setup ask that
+            // calls ReadPermission; SqlRowsRead across it keeps the dirty segment's answer (assumption
+            // `sql-setup-ask-read-permission`).
+            if counter == SqlCounter::RowsRead && e.assume.contains(&Assumption::SqlSetupAskReadPermission) {
+                return None;
+            }
             sum += match (e.cost, counter) {
                 (Cost::Exact(s, _), SqlCounter::Statements) | (Cost::Statements(s), SqlCounter::Statements) => s,
                 (Cost::Exact(_, r), SqlCounter::RowsRead) => r,
@@ -709,14 +751,18 @@ impl SqlCounters {
                 _ => return None,
             };
         }
-        for a in seg.iter().filter_map(|e| e.assume).chain(assumed) {
-            al_builtins::assumptions::assume(a);
+        let mut on_value = SqlAssumed::default();
+        for a in seg.iter().flat_map(|e| e.assume.iter().copied()).chain(assumed) {
+            if !on_value.note(a) {
+                al_builtins::assumptions::assume(a);
+            }
         }
-        Some(if bound {
+        let change = if bound {
             Change::AtLeast(sum)
         } else {
             Change::Exact(sum)
-        })
+        };
+        Some((change, on_value))
     }
 
     /// Forgets the log: reads before this no longer compare with reads after it.
@@ -787,6 +833,9 @@ impl SqlCounters {
             muted_rec_ops,
             muted_bad,
             mute_open,
+            mute_setup_ask,
+            mute_free_used,
+            muted_free,
             inserted,
             written_since_read,
             reads_since_write,
@@ -814,6 +863,9 @@ impl SqlCounters {
             && *muted_rec_ops == 0
             && *muted_bad == 0
             && *mute_open == 0
+            && !*mute_setup_ask
+            && !*mute_free_used
+            && *muted_free == 0
             && inserted.is_empty()
             && written_since_read.is_empty()
             && reads_since_write.is_empty()
@@ -834,7 +886,7 @@ impl SqlCounters {
     /// A Commit made the data durable.
     pub(crate) fn committed(&mut self) {
         self.ops_at_commit = Some(al_data::memory::store_ops());
-        // A Commit sends every buffered insert (SkSqlBudget.al:276-280: a copy right after a Commit is measured alone).
+        // A Commit sends every buffered insert (corpus:"LT SK Sql Budget"/SK_Sizes_CopyOnly: a copy right after a Commit is measured alone).
         self.buffer = Buffer::Empty;
         self.buffer_outside = al_data::memory::store_ops() - self.inside;
         if self.active {
@@ -904,12 +956,14 @@ impl SqlCounters {
             SqlCounter::Statements => &self.stmt,
             SqlCounter::RowsRead => &self.rows,
         };
+        let mut served = SqlAssumed::default();
         let change = if !(cur.read && cur.commits == commits && cur.resets == self.resets && cur.outside == outside) {
             None
         } else if cur.at == now {
-            // Nothing between the reads (SqlCounters.al:105-119).
+            // Nothing between the reads (corpus:"LT BL Sql Counters"/Counters_NothingBetween).
             Some(Change::Exact(0))
-        } else if let Some(change) = self.buffer_rule(counter, cur.at, now) {
+        } else if let Some((change, on_value)) = self.buffer_rule(counter, cur.at, now) {
+            served = on_value;
             Some(change)
         } else if let Some(size) = cur.clean.then(|| sized(self.events(cur.at, now))).flatten() {
             Some(Change::Exact(pick(counter, size)))
@@ -948,6 +1002,7 @@ impl SqlCounters {
                 cur.floor = 0;
             }
         }
+        cur.assumed = cur.assumed.plus(served);
         cur.clean = clean;
         cur.flushed = flushed;
         cur.read = true;
@@ -964,6 +1019,7 @@ impl SqlCounters {
                 floor: cur.floor,
             },
             ty: al_builtins::value::SqlType::BigInteger,
+            assumed: cur.assumed,
         });
         self.trim();
         v
@@ -1042,7 +1098,7 @@ fn step_len(evs: &[Event], want: Kind) -> Option<usize> {
     }
 }
 
-/// The row counts a FindSet loop over a database table was measured for: SqlCounters.al:204-276 (N = 1, 2, 5, 10, 20),
+/// The row counts a FindSet loop over a database table was measured for: corpus:"LT BL Sql Counters"/RoReset, corpus:"LT BL Sql Counters"/RoMeasure (N = 1, 2, 5, 10, 20),
 /// SkSqlBudget.al:742-762 (TX: 1 and 3) and :547-571 (TW: 10).
 const LOOP_ROWS: [usize; 6] = [1, 2, 3, 5, 10, 20];
 
@@ -1092,14 +1148,14 @@ fn same_key(a: &[Value], b: &[Value]) -> Option<bool> {
     al_builtins::ops::compare_keys(a, b).ok()
 }
 
-/// The N the sizes were measured for (SqlCounters.al:261-267).
+/// The N the sizes were measured for (corpus:"LT BL Sql Counters"/RoMeasure).
 const SIZED_N: [usize; 5] = [1, 2, 5, 10, 20];
-/// Statements of N inserts, and of N inserts and a Count, into an empty table (SqlCounters.al:323-332): inserts are buffered.
+/// Statements of N inserts, and of N inserts and a Count, into an empty table (corpus:"LT BL Sql Counters"/RO_Counters_Sizes_Inserts): inserts are buffered.
 const INSERT_STATEMENTS: [i64; 5] = [0, 0, 1, 2, 4];
 const INSERT_COUNT_STATEMENTS: [i64; 5] = [2, 3, 2, 3, 5];
 
 /// The pinned size (statements, rows read) of a segment that started right after a Commit, where the corpus measured it
-/// (SqlCounters.al:204-395, `RoMeasure`), with N the rows the table held then (the inserts: the rows inserted):
+/// (corpus:"LT BL Sql Counters"/RoReset, corpus:"LT BL Sql Counters"/RoMeasure, corpus:"LT BL Sql Counters"/RoRepeat, corpus:"LT BL Sql Counters"/RoSeries, corpus:"LT BL Sql Counters"/RO_Counters_StatementBudget_Repro, corpus:"LT BL Sql Counters"/RO_Counters_Sizes_Inserts, corpus:"LT BL Sql Counters"/RO_Counters_Sizes_Reads, corpus:"LT BL Sql Counters"/RO_Counters_Sizes_Writes, `RoMeasure`), with N the rows the table held then (the inserts: the rows inserted):
 ///
 /// - N times Init and Insert into an empty table: 0/0, 0/0, 1/0, 2/0, 4/0; with a Count after them: 2/1, 3/1, 2/1, 3/1, 5/1;
 /// - N Gets of distinct rows: N/N; N Gets of one row: 1/1; a FindSet with Next to the end: 1/(N+1);
@@ -1206,10 +1262,10 @@ fn ok_of(kind: Kind, result: &Result<Value, al_builtins::native::Signal>) -> boo
 }
 
 /// The pinned size (statements, rows read) of a copy of a temporary record into a database table, started with no insert
-/// buffered (SkSqlBudget.al:104-133, :211-298): a FindSet loop over one temporary record, N times an Insert of a new row
+/// buffered (corpus:"LT SK Sql Budget"/Measure, corpus:"LT SK Sql Budget"): a FindSet loop over one temporary record, N times an Insert of a new row
 /// into one table of [`CopyShape`] between its steps, with or without a SetRange on the first field and a Count after it:
 /// N = 1, 2, 5, 10, 20 gives 0/0, 0/0, 1/0, 2/0, 4/0 without the Count, 2/1, 3/1, 2/1, 3/1, 5/1 with it (the sizes of
-/// SqlCounters.al:323-334). Anything else is not sized.
+/// corpus:"LT BL Sql Counters"/RO_Counters_Sizes_Inserts). Anything else is not sized.
 fn sized_copy(seg: &[Event]) -> Option<(i64, i64)> {
     let first = seg.first()?;
     if first.kind != Kind::FindSet || !first.temp || seg.iter().any(|e| e.nested || e.trigger) {
@@ -1273,10 +1329,10 @@ fn one_step(seg: &[Event]) -> Option<()> {
 }
 
 /// A builtin given a counter value (as receiver or argument) would read its number: refused, except the Variant type tests
-/// (`IsBigInteger`: SqlCounters.al:87-103), `Variant.Into#1`, which hands a counter on unread to the conversion after it
+/// (`IsBigInteger`: corpus:"LT BL Sql Counters"/Counters_Type), `Variant.Into#1`, which hands a counter on unread to the conversion after it
 /// (`al_builtins::conv::variant_into`), `Round(x, 1)` (`al_builtins::sqlcount::round_whole`), `Format(x)` (a marked text,
 /// `al_builtins::format`), the values of `StrSubstNo` (a marked text the same way), and a Dictionary or List that
-/// stores it as a value, not as a key: the value is not compared or read (SqlCounters.al
+/// stores it as a value, not as a key: the value is not compared or read (corpus:"LT BL Sql Counters"
 /// P6924_Counters_DictionaryOfGuidInteger_AddGetAndLaterDifference, `Stored.Add(Key1, ...)`, `Stored.Get(Key1)`). Checked
 /// only while the counters are active.
 #[cold]
@@ -1288,10 +1344,10 @@ pub(crate) fn guard(
 ) -> Result<(), al_builtins::native::Signal> {
     // A text `Format` made of a counter value (`al_builtins::sqlcount::formatted`) is refused the same way: a text function
     // refuses it anyway (`Txt::has_marker`), and Error and Message would show its digits. It may go to telemetry
-    // (SqlCounters.al P6924_Counters_FormattedInTelemetryDimension_NoError), where nothing reads it.
+    // (corpus:"LT BL Sql Counters" P6924_Counters_FormattedInTelemetryDimension_NoError), where nothing reads it.
     let tainted = |v: &Value| matches!(v, Value::SqlCount(_)) || al_builtins::sqlcount::formatted(v);
-    // `StrSubstNo` fills each `%n` and `#n` with `Format` of value n (format-evaluate/P86StrSubstNo.al Sub_Percent,
-    // Sub_FieldWidth), and `Format` of a counter value raises no error (SqlCounters.al P6924_Counters_Format_DigitsOnly): a
+    // `StrSubstNo` fills each `%n` and `#n` with `Format` of value n (corpus:"LT P86 StrSubstNo" Sub_Percent,
+    // Sub_FieldWidth), and `Format` of a counter value raises no error (corpus:"LT BL Sql Counters" P6924_Counters_Format_DigitsOnly): a
     // counter value or its formatted text as a value (never the template) gives a marked text, which may be passed on and
     // logged and whose digits no text function reads, as `Format` gives (al-runner issue 7129). `Error` and `Message` stay
     // refused: their text reaches the user and GetLastErrorText.

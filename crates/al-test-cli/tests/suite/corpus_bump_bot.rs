@@ -516,7 +516,15 @@ fn commit_in(r: &Runner, sha: &str, cli_code: i32, out: Option<&Path>) -> Output
     // Inside .git, so the status of the repository does not see it.
     let cli = r.dir.path().join(".git/fake-cli.sh");
     std::fs::write(&cli, format!("#!/bin/sh\necho \"list changes $*\"\nexit {cli_code}\n")).unwrap();
-    Command::new("chmod").arg("+x").arg(&cli).status().unwrap();
+    // A stand-in for the generator test of a corpus table (`tools/corpus_tables.sh check`): it passes only when
+    // the Windows language table holds what the "generator" writes.
+    let cargo = r.dir.path().join(".git/fake-cargo.sh");
+    std::fs::write(
+        &cargo,
+        "#!/bin/sh\ncase \"$*\" in *\"--test windows_language_rows\"*) grep -qx generated crates/al-vm/src/platform/windows_language_rows.rs ;; *) exit 1 ;; esac\n",
+    )
+    .unwrap();
+    Command::new("chmod").arg("+x").arg(&cli).arg(&cargo).status().unwrap();
     run(|| {
         let mut cmd = Command::new("bash");
         cmd.arg(root().join("tools/corpus_bump_bot.sh"))
@@ -524,6 +532,7 @@ fn commit_in(r: &Runner, sha: &str, cli_code: i32, out: Option<&Path>) -> Output
             .arg(r.dir.path())
             .args([sha, "77"])
             .env("CORPUS_BUMP_BOT_CLI", &cli)
+            .env("CORPUS_TABLES_CARGO", &cargo)
             .envs(out.map(|o| ("out", o)))
             .env("CORPUS_BUMP_BOT_NAME", "t")
             .env("CORPUS_BUMP_BOT_EMAIL", "t@t")
@@ -858,6 +867,147 @@ fn the_citation_guard_reads_staged_changes_too() {
 fn the_bump_rewrites_the_citations_from_the_old_pin() {
     let script = read("tools/corpus_bump.sh");
     assert!(script.contains("--rewrite-citations \"$old\""), "tools/corpus_bump.sh");
+}
+
+/// The tables the runtime derives from corpus files (`tools/corpus_tables.sh`) change in a bump: the bot commits
+/// one only when its generator test passes without `UPDATE_GOLDEN` (the file is what the new pin generates), and
+/// refuses a hand edit of it, even one that holds a citation token.
+#[test]
+fn commit_takes_a_regenerated_corpus_table_and_refuses_a_hand_edit_of_it() {
+    const TABLE: &str = "crates/al-vm/src/platform/windows_language_rows.rs";
+    for (now, takes) in [
+        ("generated\n", true),
+        ("hand edit\n", false),
+        (&*format!("// {}:\"LT New\"/A\n", "corpus"), false),
+    ] {
+        let r = runner();
+        let p = r.dir.path();
+        put(p, TABLE, &format!("// {}:\"LT Old\"/A\n", "corpus"));
+        git(p, &["add", "-A"]);
+        git(p, &["commit", "-qm", "table"]);
+        bump_files(&r);
+        put(p, TABLE, now);
+        let o = commit(&r, &r.corpus.c.clone());
+        assert_eq!(o.status.success(), takes, "{now}: {}", text(&o));
+        if takes {
+            let files = git(p, &["show", "--name-only", "--format=", "HEAD"]);
+            assert!(files.lines().any(|l| l == TABLE), "{files}");
+        } else {
+            assert!(text(&o).contains(TABLE), "{}", text(&o));
+            assert_eq!(commits(&r), 2, "nothing committed");
+        }
+    }
+}
+
+/// The bot's diff run measures with the tables of the new pin: `tools/corpus_bump.sh` regenerates them in its
+/// step 6 for both callers (outside the `CORPUS_BUMP_LISTS` block the bot turns off), and the bot runs it before
+/// its diff run.
+#[test]
+fn the_bot_regenerates_the_corpus_tables_before_its_diff_run() {
+    let bot = read("tools/corpus_bump_bot.sh");
+    let bump = bot
+        .find("bash \"$here/corpus_bump.sh\" \"$run\"")
+        .expect("the bot runs the bump script");
+    let diff = bot.find("keep diff ").expect("the diff run");
+    assert!(bump < diff);
+    let script = read("tools/corpus_bump.sh");
+    let finish = script.find("finish() {").unwrap();
+    let regen = script
+        .find("bash \"$here/corpus_tables.sh\" regenerate \"$root\"")
+        .expect("step 6 regenerates");
+    let guard = script
+        .find("if [ \"${CORPUS_BUMP_LISTS:-1}\" != 0 ]; then\n  # Microsoft")
+        .unwrap();
+    assert!(
+        finish < regen && regen < guard,
+        "regenerated in finish, before the lists block"
+    );
+}
+
+// ---------------------------------------------------------------------------------------------------
+// `tools/corpus_tables.sh`: the one list of the tables derived from corpus files.
+
+/// A stand-in cargo that logs its arguments and `UPDATE_GOLDEN`, in a git repository.
+fn tables_repo() -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    git(dir.path(), &["init", "-q", "-b", "main"]);
+    let cargo = dir.path().join(".git/fake-cargo.sh");
+    std::fs::write(
+        &cargo,
+        "#!/bin/sh\necho \"${UPDATE_GOLDEN:-check} $*\" >> \"$(git rev-parse --git-dir)/cargo.log\"\n",
+    )
+    .unwrap();
+    Command::new("chmod").arg("+x").arg(&cargo).status().unwrap();
+    (dir, cargo)
+}
+
+fn tables(args: &[&str], cargo: &Path) -> Output {
+    run(|| {
+        let mut cmd = Command::new("bash");
+        cmd.arg(root().join("tools/corpus_tables.sh"))
+            .args(args)
+            .env("CORPUS_TABLES_CARGO", cargo);
+        cmd
+    })
+}
+
+/// Every table generated from a corpus file, in the order they depend on each other: the builtin catalog
+/// (`corpus/scripts/al-surface.json`) before the builtin ids made from it, then the Windows language rows and
+/// the conversion matrix.
+#[test]
+fn the_corpus_tables_regenerate_every_corpus_derived_file_in_order() {
+    let (dir, cargo) = tables_repo();
+    let o = tables(&["files"], &cargo);
+    assert!(o.status.success(), "{}", text(&o));
+    let files = String::from_utf8_lossy(&o.stdout).to_string();
+    let files: Vec<&str> = files.lines().collect();
+    assert_eq!(
+        files,
+        [
+            "crates/al-builtins/catalog/signatures.txt",
+            "crates/al-builtins/src/builtin_ids.rs",
+            "crates/al-vm/src/platform/windows_language_rows.rs",
+            "crates/al-builtins/src/conv/rows.rs",
+        ]
+    );
+    for f in &files {
+        assert!(root().join(f).is_file(), "{f}");
+    }
+    let o = tables(&["regenerate", dir.path().to_str().unwrap()], &cargo);
+    assert!(o.status.success(), "{}", text(&o));
+    let log = std::fs::read_to_string(dir.path().join(".git/cargo.log")).unwrap();
+    let log: Vec<&str> = log.lines().collect();
+    assert_eq!(
+        log,
+        [
+            "1 test --release -q -p al-builtins --test catalog_generated -- --exact signatures_file_is_up_to_date_with_the_pinned_corpus",
+            "check run --release -q -p al-builtins --example gen_builtin_ids",
+            "1 test --release -q -p al-test-cli --test windows_language_rows",
+            "1 test --release -q -p al-builtins --test conv_matrix_rows",
+        ]
+    );
+    assert!(
+        text(&o).contains("add to the bump commit: crates/al-builtins/catalog/signatures.txt"),
+        "{}",
+        text(&o)
+    );
+}
+
+/// `check REPO PATH` runs the generator test of PATH without `UPDATE_GOLDEN`, in REPO; a path that is no table
+/// exits 2, so the bot's other rules decide it.
+#[test]
+fn the_corpus_tables_check_runs_the_generator_test_without_update_golden() {
+    let (dir, cargo) = tables_repo();
+    let repo = dir.path().to_str().unwrap();
+    let o = tables(&["check", repo, "crates/al-builtins/src/builtin_ids.rs"], &cargo);
+    assert!(o.status.success(), "{}", text(&o));
+    let log = std::fs::read_to_string(dir.path().join(".git/cargo.log")).unwrap();
+    assert_eq!(
+        log.trim(),
+        "check test --release -q -p al-builtins --test builtin_ids_current -- --exact the_checked_in_table_is_what_the_generator_writes"
+    );
+    let o = tables(&["check", repo, "crates/x/src/a.rs"], &cargo);
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o));
 }
 
 // ---------------------------------------------------------------------------------------------------

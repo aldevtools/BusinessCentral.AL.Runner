@@ -118,10 +118,7 @@ pub(super) fn field_not_found(text: &str, field: &str, def: &TableFilterTable, l
             &format!(" Die angegebene Feldnummer '{field}' kann in der Tabelle '{caption}' nicht gefunden werden."),
         );
     }
-    english(
-        text,
-        &format!(" The supplied field number '{field}' cannot be found in the '{caption}' table."),
-    )
+    english(text, &format!(" {}", crate::refs::field_not_found_text(field, caption)))
 }
 
 /// The field `text` names in table `def`: `Ok(Some(field))`, `Ok(None)` for the FieldNotFound error, or `Err(why)` for a

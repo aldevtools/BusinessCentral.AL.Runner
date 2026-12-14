@@ -1,7 +1,7 @@
 //! The text of a Decimal column in the report dataset (al-runner issues 7440 and 7958): the value with the decimals it holds,
 //! except zero, one and minus one, which are written without decimals (al-builtins `decimal_scale.rs`).
 //! reports/dataset/DatasetDecimalPlacesValueOrigins.al pins one as `1` in every source shape (:241-247, :364, :397, :425-570),
-//! and an expression column with the scale of the calculation (reports/layouts-saveas/TestReportSaveAsColumnTypesContracts.al:309
+//! and an expression column with the scale of the calculation (corpus:"Probe Col SaveAs"/SaveAs_Xml_ColumnsOfEveryType_ExactText
 //! `Dec * 1.5` is `18.5185170`).
 
 use al_testkit::text;
@@ -252,8 +252,8 @@ fn value(lines: &str, name: &str) -> String {
     line[open..close].to_string()
 }
 
-/// DatasetDecimalPlacesValueOrigins.al:241-247 (`D05`, `D05Qualified`, `D05Times1` over the stored `Round(1, 0.00001)`), :364
-/// (`RecRounded.D05` of a global record) and :397 (`VarRounded`, a global variable): each is `1`.
+/// corpus:"RPT DecCol Tests"/Dataset_Decimal_StoredField_RoundOf1 (`D05`, `D05Qualified`, `D05Times1` over the stored `Round(1, 0.00001)`), corpus:"RPT DecCol Tests"/Dataset_Decimal_NeverStored_GlobalRecordFields
+/// (`RecRounded.D05` of a global record) and corpus:"RPT DecCol Tests"/Dataset_Decimal_NeverStored_GlobalVariables (`VarRounded`, a global variable): each is `1`.
 #[test]
 fn the_pinned_source_shapes_write_no_trailing_zeros() {
     let lines = text(al_testkit::run_in(FIXTURE, "DC Tests", "Dec"));
@@ -264,7 +264,7 @@ fn the_pinned_source_shapes_write_no_trailing_zeros() {
     assert_eq!(value(&lines, "GetName"), "1.5", "{lines}");
 }
 
-/// The other source shapes write what the value holds (DatasetDecimalPlacesValueOrigins.al:425-550): `Round(1, 0.00001)` is one,
+/// The other source shapes write what the value holds (corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_VariableTimesOne, corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_ArrayElement, corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_UnaryMinus, corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_Parentheses, corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_ProcedureCallWithParentheses, corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_ProcedureCallWithoutParentheses, corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_CodeunitMethodWithoutParentheses, corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_RecordReadByGet_Field, corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_RecordReadByGet_FieldTimesTwo, corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_TriggerAssignedField, corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_TriggerAssignedFieldTimesOne, corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_FlowFieldAfterCalcFields, corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_FlowFieldAfterCalcFieldsTimesOne): `Round(1, 0.00001)` is one,
 /// written `1`, so a variable, an array element, unary minus, parentheses and the calls give `1` and `-1`; a row read from
 /// the database has no trailing zeros (al-data `MemStore::as_database`), so the stored 1.50 read by Get times two is `3.0` and the
 /// FlowField over the rows 1 and 1.50 is `2.5`. A variable set from the literal 2.50 keeps its scale (`W * 1`).
@@ -289,7 +289,7 @@ fn the_other_source_shapes_write_what_the_value_holds() {
 }
 
 /// A temporary data item keeps its rows in memory: its field set to `Round(1, 0.00001)` is `1`, by name and times one
-/// (DatasetDecimalPlacesValueOrigins.al:555-570).
+/// (corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_TemporaryDataItem).
 #[test]
 fn a_temporary_data_item_writes_what_the_value_holds() {
     let lines = text(al_testkit::run_in(FIXTURE, "DC Tests", "Temp"));
@@ -299,7 +299,7 @@ fn a_temporary_data_item_writes_what_the_value_holds() {
 
 /// A global Decimal variable by name writes the zeros the value holds, with or without the column's own DecimalPlaces, except
 /// zero, one and minus one; a one that keeps its decimals carries them into a product (al-runner issue 7958;
-/// tests/al-language/reports/dataset/DatasetDecimalRoundScaleSources.al:101-255).
+/// corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_Variable_Round_AfterGetRecord, corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_Variable_Round_AfterGetRecord_OwnDecimalPlaces, corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_Variable_RoundWhole_AfterGetRecord, corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_Variable_RoundWhole_AfterGetRecord_OwnDecimalPlaces, corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_Variable_Literal_AfterGetRecord, corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_Variable_Literal_AfterGetRecord_OwnDecimalPlaces, corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_Variable_LiteralWhole_AfterGetRecord, corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_Variable_LiteralWhole_AfterGetRecord_OwnDecimalPlaces, corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_Variable_Literal_PreReport, corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_Variable_Literal_PreReport_OwnDecimalPlaces, corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_Variable_RoundWhole_PreReport, corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_Variable_RoundWhole_PreReport_OwnDecimalPlaces, corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_Variable_LiteralWhole_PreReport, corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_Variable_LiteralWhole_PreReport_OwnDecimalPlaces, corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_VariableColumnWithDecimalPlaces_FourRows).
 #[test]
 fn a_variable_writes_the_zeros_it_holds_except_zero_one_and_minus_one() {
     let lines = text(al_testkit::run_in(FIXTURE, "DC Tests", "Kept"));
@@ -317,7 +317,7 @@ fn a_variable_writes_the_zeros_it_holds_except_zero_one_and_minus_one() {
 }
 
 /// An expression column holding one with zeros (`Half + Half`, Half 0.50) writes `1`: tests/al-language/reports/dataset/
-/// DatasetDecimalRoundScaleSources.al:326 (`SumWholeExpr`).
+/// corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_Origin_SumWhole (`SumWholeExpr`).
 #[test]
 fn an_expression_holding_one_with_zeros_writes_1_unmarked() {
     use al_builtins::assumptions::{clear_hits, take_hits};

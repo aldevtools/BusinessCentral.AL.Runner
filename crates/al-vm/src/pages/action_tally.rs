@@ -39,9 +39,9 @@ impl ActionTally {
         self.codeunit_runs += 1;
     }
 
-    /// The action did what pages/actions/ActionReportInsertsOneRowOnEmptyList.al's does and nothing else: it ran one report
-    /// with its request page (:81 `Pg.AddByReport.Invoke()`, handler :232-:237), which inserted one row into the page's table
-    /// with a statement-form `Insert()` (ActionReportInsertsRowsOnEmptyList.al:57 `Line.Insert()`), with no other write, no
+    /// The action did what corpus:"PAG OneRow Tests"'s does and nothing else: it ran one report
+    /// with its request page (corpus:"PAG OneRow Tests"/RunDelayed `Pg.AddByReport.Invoke()`, handler corpus:"PAG OneRow Tests"/OneRowHandler), which inserted one row into the page's table
+    /// with a statement-form `Insert()` (corpus:report:"PAG AddRows Report" `Line.Insert()`), with no other write, no
     /// Commit and no Codeunit.Run.
     pub(crate) fn is_one_report_insert(&self, table: usize) -> bool {
         matches!(self.writes.as_slice(), [(t, RecordOp::Insert, true)] if *t == table)

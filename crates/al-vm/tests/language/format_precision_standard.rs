@@ -1,6 +1,6 @@
 //! `Format` of a Decimal with `<Precision,..>` and `<Standard Format,N>` (corpus format-evaluate/
-//! FormatPrecStdEn.al, FormatPrecStdDe.al, codeunits 71576 and 71577; format-evaluate/AtPrecisionStandardFormat2.al
-//! :63-660, tests QS_*), and of Decimal fields with an AutoFormatType (AtPrecisionStandardFormat2.al:663-790,
+//! corpus:"LT P175 Prec Std En", corpus:"LT P175 Prec Std De", codeunits 71576 and 71577; corpus:"LT AT Precision Std Format 2"
+//! corpus:"LT AT Precision Std Format 2"/QsObserveValues, corpus:"LT AT Precision Std Format 2"/QS_P22S2_EnUs, corpus:"LT AT Precision Std Format 2"/QS_P2S2_EnUs, corpus:"LT AT Precision Std Format 2"/QS_S2_EnUs, corpus:"LT AT Precision Std Format 2"/QS_P22S0_EnUs, corpus:"LT AT Precision Std Format 2"/QS_P2S0_EnUs, corpus:"LT AT Precision Std Format 2"/QS_P22S1_EnUs, corpus:"LT AT Precision Std Format 2"/QS_P2S1_EnUs, corpus:"LT AT Precision Std Format 2"/QS_P22S9_EnUs, corpus:"LT AT Precision Std Format 2"/QS_P2S9_EnUs, corpus:"LT AT Precision Std Format 2"/QS_P22S2_DeDe, corpus:"LT AT Precision Std Format 2"/QS_P2S2_DeDe, corpus:"LT AT Precision Std Format 2"/QS_S2_DeDe, corpus:"LT AT Precision Std Format 2"/QS_P22S0_DeDe, corpus:"LT AT Precision Std Format 2"/QS_P2S0_DeDe, corpus:"LT AT Precision Std Format 2"/QS_P22S1_DeDe, corpus:"LT AT Precision Std Format 2"/QS_P2S1_DeDe, corpus:"LT AT Precision Std Format 2"/QS_P22S9_DeDe, corpus:"LT AT Precision Std Format 2"/QS_P2S9_DeDe, tests QS_*), and of Decimal fields with an AutoFormatType (corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs, corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_DeDe,
 //! QS_AutoFormatFields_EnUs/DeDe), whose amount field rounds from BC 28 only.
 
 use al_builtins::native::Signal;
@@ -148,14 +148,14 @@ const E: &str = "Standard format number";
 
 #[test]
 fn precision_with_each_standard_format() {
-    // FormatPrecStdEn.al:43-58 (1234.5) and :62-81 (-0.5).
+    // corpus:"LT P175 Prec Std En"/P175_PrecStd_Pos (1234.5) and corpus:"LT P175 Prec Std En"/P175_PrecStd_Neg (-0.5).
     let none = |n: u32| format!("err|{E} {n} does not exist for the type 'Decimal'.|InvalidStandardFormat");
     let errs: String = (5..=8).map(none).collect();
     let want = format!(
         "[1,234.50][1234.50][1234.50][1,234.50 ][1234.50 ]{errs}[1234.50]#[-0.50][-0.50][-0.50][0.50-][0.50-]{errs}[-0.50]"
     );
     assert_eq!(text(run("29.0", "StdEn")), want);
-    // FormatPrecStdDe.al:52, the text in German under GlobalLanguage 1031; the number reads as in en-US.
+    // corpus:"LT P175 Prec Std De"/P175_PrecStd_Pos, the text in German under GlobalLanguage 1031; the number reads as in en-US.
     assert_eq!(
         text(run("29.0", "StdDe5")),
         "err|Die Standardformatnummer 5 ist für den Typ 'Decimal' nicht vorhanden.|InvalidStandardFormat[1234.50]"
@@ -164,7 +164,7 @@ fn precision_with_each_standard_format() {
 
 #[test]
 fn other_precisions_with_standard_format_9() {
-    // FormatPrecStdEn.al:154-191 P175_PrecStd9_OtherPrecisions.
+    // corpus:"LT P175 Prec Std En"/P175_PrecStd9_OtherPrecisions P175_PrecStd9_OtherPrecisions.
     assert_eq!(
         text(run("29.0", "Others")),
         "[1235][1234.50][1234.500][1234.5][1234.5][-1][0.0000001][0.000]"
@@ -173,13 +173,13 @@ fn other_precisions_with_standard_format_9() {
 
 #[test]
 fn a_single_precision_pads_like_n_n() {
-    // AtPrecisionStandardFormat2.al:138-... QS_P2S*_EnUs.
+    // corpus:"LT AT Precision Std Format 2"/QS_P2S2_EnUs-... QS_P2S*_EnUs.
     assert_eq!(text(run("29.0", "Single")), "[10.00][0.00][0.10][-1.00][1,000,000.00]");
 }
 
 #[test]
 fn auto_format_fields_from_bc_28_and_on_bc_27() {
-    // AtPrecisionStandardFormat2.al:684-723 QS_AutoFormatFields_EnUs.
+    // corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs QS_AutoFormatFields_EnUs.
     let from28 = "1,234.57|1234.57|1234.57|1234.57|1234.57|1,234.5678|1,234.6|1234.6|1234.6|1234.57|1234.5678";
     assert_eq!(text(run("28.0", "Fields")), from28);
     assert_eq!(text(run("29.0", "Fields")), from28);

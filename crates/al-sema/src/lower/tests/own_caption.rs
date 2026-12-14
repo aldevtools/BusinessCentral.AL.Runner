@@ -35,7 +35,7 @@ fn card(name: &str, body: &str, own: &str) -> String {
 }
 
 /// al-runner issue 8444: a List page that declares its own `Caption(): Text` reads `CurrPage.Caption` and
-/// `CurrPage.Caption()` in OnOpenPage. BC reads the platform caption (CurrPageCaptionOwnList.al:49-50, :90-92).
+/// `CurrPage.Caption()` in OnOpenPage. BC reads the platform caption (corpus:page:"CPC Own Caption List"/OnOpenPage, corpus:"CPC Own Caption List Tests"/OwnCaptionList_ReadThenAssignInAfterGetCurrRecord_Observed).
 #[test]
 fn currpage_caption_reads_beside_an_own_caption_procedure_read_the_platform_caption() {
     let src = format!(
@@ -58,7 +58,7 @@ page 50100 P {{
 }
 
 /// al-runner issue 8193: the List page of Base Application's page 5911 assigns `CurrPage.Caption := Caption() + S` in
-/// OnAfterGetCurrRecord: the platform setter around a call of the own procedure (CurrPageCaptionOwnList.al:55, :90). Only
+/// OnAfterGetCurrRecord: the platform setter around a call of the own procedure (corpus:page:"CPC Own Caption List"/OnAfterGetCurrRecord, corpus:"CPC Own Caption List Tests"/OwnCaptionList_ReadThenAssignInAfterGetCurrRecord_Observed). Only
 /// the called procedure differs from a page whose procedure has another name.
 #[test]
 fn currpage_caption_assignment_beside_an_own_caption_procedure_is_the_platform_setter() {
@@ -87,7 +87,7 @@ page 50101 Q {{
 
 /// Beside `Caption(NewCaption: Text)` the setter forms are the platform setter, not the procedure:
 /// `CurrPage.Caption := 'A'` in OnOpenPage, `CurrPage.Caption('X')` and the bare `Caption('Bare')` in OnAction
-/// (CurrPageCaptionOwnSignature.al:219,229,240, Called stays '' at :350).
+/// (corpus:page:"CPC Own Text Parameter", corpus:page:"CPC Own Text Parameter"/OnOpenPage, Called stays '' at corpus:"CPC Own Signature Tests"/OwnTextParameter_AssignAndRead_Observed).
 #[test]
 fn setter_forms_beside_an_own_caption_with_a_parameter_are_the_platform_setter() {
     let page = card(
@@ -106,7 +106,7 @@ fn setter_forms_beside_an_own_caption_with_a_parameter_are_the_platform_setter()
 }
 
 /// A Page variable in a test method: `P.Caption('Out')` is the platform setter beside a public `Caption(): Text`
-/// (CurrPageCaptionOwnPublic.al:396), `P.Caption()` calls the procedure as before (:394), unmarked.
+/// (corpus:"CPC Own Public Tests"/OwnPublic_PageVariableCalls_Observed), `P.Caption()` calls the procedure as before (corpus:"CPC Own Public Tests"/OwnPublic_PageVariableCalls_Observed), unmarked.
 #[test]
 fn page_variable_setter_is_the_platform_setter_and_the_getter_calls_the_procedure() {
     let page = card("P", "", "procedure Caption(): Text begin exit('Own'); end;");
@@ -128,7 +128,7 @@ codeunit 50101 C {{
 }
 
 /// The base page's bare `Caption()` beside a procedure only its page extension declares reads the platform caption
-/// (CurrPageCaptionOwnExtension.al:95, :217).
+/// (corpus:page:"CPC Base Code"/OnOpenPage, corpus:"CPC Own Caption Ext Tests"/CodeInBaseOwnInExtension_AssignAndRead_Observed).
 #[test]
 fn bare_caption_in_the_base_page_beside_an_extension_procedure_reads_the_platform_caption() {
     let page = card("P", "trigger OnOpenPage() begin S := Caption(); end;", "");
@@ -197,7 +197,7 @@ fn unmeasured_caption_shapes_refuse() {
 }
 
 /// Neighbors keep main's result: a page without a procedure named Caption, the bare `Caption()` that calls the own
-/// procedure (CurrPageCaptionOwnPublic.al:158 with :307), and an own `Editable()` beside `CurrPage.Editable := ...`,
+/// procedure (corpus:page:"CPC Own Public Text"/OnOpenPage with corpus:"CPC Own Public Tests"/OwnPublicText_AssignAndRead_Observed), and an own `Editable()` beside `CurrPage.Editable := ...`,
 /// which stays refused (no case measures it).
 #[test]
 fn neighbors_keep_their_resolution() {
@@ -220,7 +220,7 @@ page 50102 E {{ SourceTable = T; trigger OnOpenPage() begin CurrPage.Editable :=
 }
 
 /// An assignment beside an own `Caption(NewCaption: Text)`: alc reads `X := v` as the call `X(v)`
-/// (record/ProbePropertyAssignmentForms.al:375-377), and no cell measures which one BC calls then. Bare `Caption :=` in
+/// (corpus:"Probe Property Assign Forms"/Y29_HttpClient_AssignForms), and no cell measures which one BC calls then. Bare `Caption :=` in
 /// OnOpenPage and OnAction and `P.Caption :=` in a test method refuse; main called the own procedure.
 #[test]
 fn assignment_beside_an_own_caption_with_a_parameter_refuses() {

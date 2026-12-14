@@ -7,10 +7,10 @@ use al_builtins::page_op::PageMethod;
 
 impl Session {
     /// `P.SetTableView(Rec)` hands the page variable the view of Rec (filters and sorting) but not its position, so the page opens
-    /// on its first row (corpus ui-handlers/TestPageModalNewRowLine_Tests.al: ReEditable_LookupModeTrue_HasNoNewRowLine,
+    /// on its first row (corpus:"Test Modal New Row Line": ReEditable_LookupModeTrue_HasNoNewRowLine,
     /// Plain_LookupModeFalse_HasTheNewRowLine). The marks and MarkedOnly go with the view: the page shows only the marked rows, also
-    /// for a temporary record and with no mark at all (ui-handlers/Y41PageVarMarkedOnly.al:140 _Shown, :186
-    /// _FilterGroups, :222 _NoMarks, :258 _TempRec).
+    /// for a temporary record and with no mark at all (corpus:"LT Y41 Page Var MarkedOnly"/WalkGoToR4OkHandler _Shown, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_SelectionAfter
+    /// _FilterGroups, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_FilterGroups _NoMarks, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetRecord_MarkedOnly _TempRec).
     pub(super) fn page_var_set_table_view(&mut self, st: &St, r: &Rec) -> Result<Value, Signal> {
         self.note_kept_view(st, r);
         let copy = Rc::new(RefCell::new(r.borrow().clone()));
@@ -22,7 +22,7 @@ impl Session {
         // A record SetRecord handed the page earlier stays the position the page opens on: SetRecord gives the
         // position and SetTableView the filters (Microsoft's VendEntry-Apply Posted Entries calls both with the
         // same record and its page reads Rec in OnOpenPage). Pinned in either order, for a list and a card, with the record inside and
-        // outside the view: pages/currpage/PageVarSetRecordTableView.al P157_List_SetRecordThenSetTableView_*,
+        // outside the view: corpus:"LT STV Tests" P157_List_SetRecordThenSetTableView_*,
         // P157_Card_SetRecordThenSetTableView, SF_List_SetRecordThenSetTableView_Run.
         let kept = st.borrow().set_record.as_ref().map(|p| p.borrow().fields.clone());
         let fields = match kept {
@@ -106,7 +106,7 @@ impl Session {
     /// A Page variable whose Page-typed ModalPageHandler called SetRecord, after the run: SetSelectionFilter hands the key filter on
     /// that row as on a row the page stands on, after LookupOK and LookupCancel, and replaces the record's filters, group 2 too
     /// (ui-handlers/Y41SelectionAfterClose.al:198 G401_PageVar_HandlerSetRecord_LookupOK `Id: 3`, count 1, :221
-    /// _FilterGroup2View, :272 _Cancel).
+    /// _FilterGroup2View, corpus:"LT Y41 Sel After Close"/G401_PageVar_HandlerSetRecord_FilterGroup2View _Cancel).
     pub(super) fn closed_on_handler_set_record(&self, st: &St) -> bool {
         let s = st.borrow();
         s.handler_set_record && !s.open && !s.typed_handler && s.host.is_none()
@@ -132,8 +132,8 @@ impl Session {
 
     /// The new line of an editable list of its own, with the blank key (OnNewRecord may have filled other fields): SetSelectionFilter
     /// hands the filter on the blank key, `Id: 0` and a count of 0, and marks nothing, whether the list opened on the new line because its
-    /// view has no row or Next moved past the last row onto it (testpage/Y61SelectionComposite.al:391
-    /// G612_EditableList_NewLine_OnNewRecordFills_NoRow, :416 _Rows, :453 G612_EditableList_NewLine_NoOnNewRecord_NoRow, a List with
+    /// view has no row or Next moved past the last row onto it (corpus:"LT Y61 Sel Composite"/G612_EditableList_NewLine_OnNewRecordFills_NoRow
+    /// G612_EditableList_NewLine_OnNewRecordFills_NoRow, corpus:"LT Y61 Sel Composite"/G612_EditableList_NewLine_OnNewRecordFills_Rows _Rows, corpus:"LT Y61 Sel Composite"/G612_EditableList_NewLine_NoOnNewRecord_NoRow, a List with
     /// DelayedInsert run from a Page variable whose Rec a procedure filtered).
     pub(super) fn on_list_new_line_blank_key(&mut self, st: &St, src: &Rec) -> Result<bool, Signal> {
         let on_line = {
@@ -151,7 +151,7 @@ impl Session {
 
     /// A Card or NavigatePage over a temporary table that SetRecord of a Page variable handed a record and that has no row: GetRecord
     /// after the run hands back what its Rec holds, the blank row with what an action assigned (pages/lt-y61-page-probes/
-    /// Y61StoredRecToTempCard.al:313 G617b_SetRecord_RunModal_Agree `getrecord` = `//Yes`, :333 _Ok `//No`, :468
+    /// corpus:"LT Y61 Stored Rec To Temp Card"/G617b_SetRecord_RunModal_Agree `getrecord` = `//Yes`, corpus:"LT Y61 Stored Rec To Temp Card"/G617b_SetRecord_RunModal_Ok _Ok `//No`, corpus:"LT Y61 Stored Rec To Temp Card"/G617b_NavigatePage_SetRecord_RunModal_Agree
     /// G617b_NavigatePage_SetRecord_RunModal_Agree `//Yes`).
     pub(super) fn empty_temp_card_by_set_record(&mut self, st: &St, src: &Rec) -> Result<bool, Signal> {
         let page_type = self.engine.object_facts[st.borrow().object as usize].page_type.clone();
@@ -171,7 +171,7 @@ impl Session {
     }
 
     /// A fresh destination, or one holding just the blank-key filter of an earlier selection
-    /// (HiddenPartSelectionFilter.al: `rec-before=Id: 0/0`).
+    /// (corpus:"LT HPSF Tests": `rec-before=Id: 0/0`).
     pub(super) fn plain_no_row_selection_destination(&self, dst: &Rec, initial: &[Value]) -> Result<bool, Signal> {
         let table = self.table(dst)?;
         let destination = dst.borrow();
@@ -202,7 +202,7 @@ impl Session {
     /// an action, the only call the handler made on the page so far, and no selection answered on the page before (the action
     /// makes one); a Worksheet on no row that declares OnOpenPage and no
     /// other trigger, no property but the plain ones, DelayedInsert = true and InsertAllowed = false, with no page extension
-    /// and no event subscriber; its table "ALT Shape 06" (_fixtures/tables/ALTShapeTables.al:108) declares no code and has
+    /// and no event subscriber; its table "ALT Shape 06" (corpus:table:"ALT Shape 06") declares no code and has
     /// no table extension and no event subscriber; OnOpenPage is `open_page_filters_then_find`; Rec is stored and holds only
     /// OnOpenPage's `SetRange` of one `capital_word` Text value on a field outside its one-field Integer primary key, in filter group 2; the
     /// view is empty and no stored row has the blank key (the test stores Id 1, HIDDEN); the destination record is fresh:
@@ -222,7 +222,7 @@ impl Session {
                 || page.lookup
                 || page.statement_run
                 || page.field_run
-                || !page.in_action
+                || page.running_action.is_none()
                 || page.host.is_some()
                 || page.cursor != Cursor::None
                 || page.empty_selection_given
@@ -305,7 +305,7 @@ impl Session {
     }
 
     /// A TestPage whose own filter shows no row of a table that has rows hands the record that filter
-    /// (pages/currpage/SelectionFilterNoRow.al:TestPage_FilteredToNothing: the page filter
+    /// (corpus:"LT SSN Tests"/TestPage_FilteredToNothing: the page filter
     /// `Id: 99` on key field Id, `Count` 0, `Id: 99`). Only that shape (one range of one value on the first key
     /// field, a record without filters or marks) is pinned.
     pub(super) fn selection_of_a_test_page_filtered_to_nothing(

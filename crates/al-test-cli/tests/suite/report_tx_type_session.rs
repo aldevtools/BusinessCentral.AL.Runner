@@ -1,6 +1,6 @@
 //! A TransactionType = Update report run with no request page, by the moment it runs at. The corpus measures the platform's
-//! transaction-world decision at the start of the test method (record/TestTxModelReportRun.al:177-211 Test07/Test08;
-//! record/TestTxModelReportExec.al:137-171, :213-257 Test06/07/10/11/12), and the open probe of al-runner issue 8324
+//! transaction-world decision at the start of the test method (corpus:"Test TxModel Report Run"/TxReportRun_Test07_TransactionTypeUpdateReportCommitsItsOwnWrites, corpus:"Test TxModel Report Run"/TxReportRun_Test08_TransactionTypeUpdateReportWithPendingWriteIsRefused Test07/Test08;
+//! corpus:"Test TxModel Report Exec"/TxReportExec_Test06_ExecuteUpdateReportWithPendingWriteIsRefused, corpus:"Test TxModel Report Exec"/TxReportExec_Test07_ExecuteUpdateReportCommitsItsOwnWrites, corpus:"Test TxModel Report Exec"/TxReportExec_Test10_StaticExecuteUpdateReportWithPendingWriteIsRefused, corpus:"Test TxModel Report Exec"/TxReportExec_Test11_PrintUpdateReportWithPendingWriteIsRefused, corpus:"Test TxModel Report Exec"/TxReportExec_Test12_AutoRollbackExecuteUpdateReportRuns Test06/07/10/11/12), and the open probe of al-runner issue 8324
 //! (corpus pull request 1488, record/TxTypeUpdateReport.al, copied to fixtures/outside-fb/Issue8324Probe.al) measures it
 //! after a Commit and after a CurrentTransactionType set: no world while the session's type is Update, a world for every
 //! other type. Every other moment (a rollback, a Codeunit.Run, a read and a write, a TryFunction, a lock, TransactionModel

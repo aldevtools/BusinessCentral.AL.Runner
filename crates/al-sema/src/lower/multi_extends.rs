@@ -107,7 +107,7 @@ impl<'a> Lowerer<'a> {
     }
 
     /// Whether a call without a receiver of member of `iface` in a default body of the object being lowered calls it on the
-    /// instance the body runs on: a member of the same interface (codeunits/CwDefaultInterfaceMethods.al:30-33), or of a base of
+    /// instance the body runs on: a member of the same interface (corpus:interface:"LT CW I68"/Chain), or of a base of
     /// an interface of a family with a list of bases (IxMultiExtendsDefaults.al `OwnCall`, cell
     /// `OwnDefault_BasesHaveOnlyRequiredMembers_Omitted`).
     pub(crate) fn this_call_reaches(&self, iface: usize) -> bool {

@@ -10,7 +10,7 @@ const SRC: &str = include_str!("../../../../tests/neighbors/9839-byvalue-page-pr
 #[test]
 fn a_record_handed_from_a_card_to_a_page_procedure_gets_a_fresh_view_in_the_measured_shapes() {
     let o = run(SRC, "BVPP N Probe Cells");
-    // No filter (nothing to drop) and the codeunit control (pinned by ByValueRecordView.al) are not flagged.
+    // No filter (nothing to drop) and the codeunit control (pinned by corpus:"BVV By Value View Tests") are not flagged.
     let want = [
         (
             "ByValue_HostRecToPartProc_FromOnAfterGetRecord_HostOpenedWithoutFilter",

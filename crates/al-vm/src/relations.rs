@@ -1,7 +1,7 @@
 //! `TableRelation`: which table a field relates to (`FieldRef.Relation`) and whether a value
 //! exists there (`Validate`).
 //!
-//! Pinned by corpus recordref-fieldref/fieldref/TestFieldRefRelation.al and TestFieldRefRelationFieldClass.al: the
+//! Pinned by corpus:"Test FieldRef Relation" and corpus:"Test Relation Field Class": the
 //! first arm whose conditions hold applies, an else arm has none, a condition on a FlowFilter
 //! field is not evaluated, `where(A = field(B))` reads B off the referencing row, and a value the
 //! related table lacks is refused with "... cannot be found in the related table".
@@ -24,7 +24,7 @@ use std::rc::Rc;
 
 type Rec = Rc<RefCell<RecordState>>;
 
-/// `SystemCreatedBy` relates to the `User` table (corpus record/TestFieldDataClassificationVirtualTable.al:92-100).
+/// `SystemCreatedBy` relates to the `User` table (corpus:"Test Field Classification VTbl"/RecordRef_SystemCreatedBy_Relation_IsTheUserTable).
 const USER_TABLE: i32 = 2_000_000_120;
 const SYSTEM_CREATED_BY: u32 = 2_000_000_002;
 const SYSTEM_MODIFIED_BY: u32 = 2_000_000_004;
@@ -118,7 +118,7 @@ impl Session {
             let mut holds = true;
             for c in &arm.conditions {
                 // BC evaluates conditions on Normal fields and FlowFields only
-                // (corpus recordref-fieldref/fieldref/TestFieldRefRelationFieldClass.al:106-145).
+                // (corpus:"Test Relation Field Class"/FieldRef_Relation_ConditionOnFlowFilterDiscriminator_FirstArmApplies, corpus:"Test Relation Field Class"/Validate_FlowFilter_UnknownValue_IsRefused, corpus:"Test Relation Field Class"/Validate_FlowFilter_KnownValue_IsAccepted).
                 if self.is_flow_filter(t.object, c.field) {
                     continue;
                 }
@@ -155,12 +155,12 @@ impl Session {
         }
         // `Field = filter(x)`: the arm applies when the field's value passes the filter, which reads
         // like a SetFilter text (`filter('')` the blank value, `filter(<> '')` any other; corpus types/
-        // lt-filter-enum-relation-duration-guid/C_TableRelation.al: Zone_Blank_Arm_Loc and the `A|B`, `C` arms).
+        // corpus:"LT P85 Relation Arms": Zone_Blank_Arm_Loc and the `A|B`, `C` arms).
         let al_ir::Const::Text(text) = &c.value else {
             return unsupported("a filter condition of a TableRelation without its text");
         };
         // The AL string of `filter('A|B')` is the filter text `A|B`; the blank `filter('')` stays the blank value
-        // (queries/joins-links/RelArms.al:P100_ZoneFilterArms).
+        // (corpus:"LT P100 Relation Arms"/P100_ZoneFilterArms).
         let unquoted;
         let text = match text.strip_prefix('\'').and_then(|r| r.strip_suffix('\'')) {
             Some(inner) if !inner.is_empty() && !inner.replace("''", "").contains('\'') => {
@@ -190,7 +190,7 @@ impl Session {
     pub(crate) fn field_relation(&self, rec: &Rec, t: &TableDef, pos: usize) -> Result<i32, Signal> {
         let id = t.fields[pos].id;
         // SystemId, SystemCreatedAt and SystemModifiedAt relate to nothing, SystemCreatedBy and SystemModifiedBy to the User table, on
-        // an own and on a Base Application table (recordref-fieldref/fieldref/Y67SystemFieldRelation.al:71-126).
+        // an own and on a Base Application table (corpus:"LT Y67 SF Tests").
         if id >= 2_000_000_000 {
             return match id {
                 SYSTEM_CREATED_BY | SYSTEM_MODIFIED_BY => Ok(USER_TABLE),
@@ -210,9 +210,64 @@ impl Session {
         }
     }
 
+    /// `Record.Relation`: the table of the matched arm. A field without a TableRelation and a conditional relation no arm matches
+    /// raise NoRelationship: the unmatched arm pinned (metadata/platform-tables/FieldRelationFieldNo.al:337-351
+    /// Relation_NoRelationAndUnmatchedCondition), the field without a relation on assumption `record-relation-no-relationship`
+    /// (corpus PR 1477 metadata/platform-tables/FieldRelationFieldNoReaders.al:462-472, :476-495). The measured tables are in
+    /// no namespace and their fields are the table object's own, neither with a caption; any other field without a
+    /// TableRelation refuses (main), and a conditional relation of any other one keeps the arm lookup's answer (main).
+    pub(crate) fn record_relation(&self, rec: &Rec, t: &TableDef, pos: usize) -> Result<i32, Signal> {
+        let declared = self.engine.program.objects[t.object as usize]
+            .table
+            .as_ref()
+            .is_some_and(|s| s.fields[pos].relation);
+        if declared && self.relation_arm(rec, t, pos)?.is_some() {
+            return self.field_relation(rec, t, pos);
+        }
+        let field = &t.fields[pos];
+        if !self.relation_text_measured(t, pos) {
+            if declared {
+                // A conditional relation no arm matches outside the measured tables keeps main's answer.
+                return self.field_relation(rec, t, pos);
+            }
+            return unsupported(format!(
+                "Record.Relation of {}.{} without a relation: the error text is measured only for a table in no namespace and a field of its own, without a caption",
+                t.name, field.name
+            ));
+        }
+        // The unmatched arm of a record built by assignment is pinned (:337-351); the record a Get read and the field without a
+        // relation are the probe's, and one assumption marks them all.
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RecordRelationNoRelationship);
+        Err(crate::transactions::al_error_code(
+            &format!(
+                "No relationship has been associated with the field {} in {}.",
+                field.name, t.name
+            ),
+            "NoRelationship",
+        ))
+    }
+
+    /// The fields whose NoRelationship text is measured: a field the table object declares itself, below the system field
+    /// range, whose caption is its name, of a table in no namespace whose caption is its name (FieldRelationFieldNo.al:80
+    /// table 75924 "RFN Source"; corpus PR 1477 FieldRelationFieldNoReaders.al:462-495).
+    fn relation_text_measured(&self, t: &TableDef, pos: usize) -> bool {
+        let object = &self.engine.program.objects[t.object as usize];
+        let field = &t.fields[pos];
+        let own = object
+            .table
+            .as_ref()
+            .and_then(|s| s.fields.get(pos))
+            .map(|f| f.declared_in)
+            == Some(Some(t.object));
+        own && object.namespace.is_none()
+            && field.id < 2_000_000_000
+            && self.field_caption(t, pos) == field.name
+            && self.caption(t) == t.name
+    }
+
     /// Before `Validate` assigns `value`: the related table must hold it, unless the field says
     /// `ValidateTableRelation = false` or the value is blank. A refused value is never stored
-    /// (corpus record/TestCalcFormulaSystemFieldsTests.Codeunit.al:253-259).
+    /// (corpus:"CFSF Tests"/Record_Validate_TableRelationOntoSystemRowVersion).
     pub(crate) fn validate_relation(
         &mut self,
         rec: &Rec,
@@ -226,7 +281,7 @@ impl Session {
             return Ok(());
         }
         // The check calculates a FlowField that an if condition of the relation names, without a CalcFields first
-        // (record/PnF29RelationByFlowField.al:242-260, FlowRelation_Condition_NoCalcFields). Like the
+        // (corpus:"LT PnF Relation By FlowField"/FlowRelation_Condition_NoCalcFields, FlowRelation_Condition_NoCalcFields). Like the
         // where() case below, whether the calculated value stays on the record is not observed.
         let flow_conds = self.flow_field_conditions(t, pos);
         if !flow_conds.is_empty() {
@@ -272,7 +327,7 @@ impl Session {
                 ir::RelationWhere::Value { related, .. } | ir::RelationWhere::Field { related, .. } => *related,
             };
             if self.is_flow_filter(related.object, related_pos) {
-                // record/filters/RelationWhereFlowFilter.al:ValidateFlowFilterConstRelation, ValidateFlowFilterFieldRelation_ExistingValue.
+                // corpus:"LT RelFF Where Flowfilter"/ValidateFlowFilterConstRelation, ValidateFlowFilterFieldRelation_ExistingValue.
                 continue;
             }
             // A condition on a FlowField of the related table compares each row's calculated value, not the stored one: a lookup,
@@ -314,7 +369,7 @@ impl Session {
                     lang: al_builtins::filter::filter_language(),
                     field: *p,
                     expr: FilterExpr::Eq({
-                        // The check calculates a FlowField the filter names (staging types/PZMisc.al:
+                        // The check calculates a FlowField the filter names (staging corpus:"PZ Misc Probe":
                         // Validate_TableRelationFilteredByAFlowField, BC 29.0). Whether the calculated value
                         // stays on the record is not observed (docs/probes-needed.md).
                         if self.is_flow_field(t.object, *own) {
@@ -324,7 +379,7 @@ impl Session {
                         // field("Item No."), Code = field("Variant Code"))` on Prod. Order Line, Assembly Header and
                         // Assembly Line "Variant Code") reads the value being validated, not the old one; the old
                         // blank value would make the filter contradict the key. Pinned by record/table-relation/
-                        // RelationWhereValidated.al (Validate_OldBlank_ExistingAndMissing, Validate_OldNonBlank_NewExisting).
+                        // corpus:"LT RWV Tests" (Validate_OldBlank_ExistingAndMissing, Validate_OldNonBlank_NewExisting).
                         let own_value = if *own == pos {
                             value.clone()
                         } else {
@@ -433,8 +488,8 @@ impl Session {
     }
 
     /// A source FlowFilter with a default buffer contributes no condition when unset
-    /// (record/filters/RelationWhereFlowFilter.al:398-412), or one equality for an exact
-    /// filter in group 0 (RelationWhereFlowFilter.al:426-441 accepts a match, :444-459
+    /// (corpus:"LT RelFF Where Flowfilter"/Record_Validate_SourceFlowFilterUnset_AcceptsExistingNonDefaultKind), or one equality for an exact
+    /// filter in group 0 (corpus:"LT RelFF Where Flowfilter"/Record_Validate_SourceFlowFilterExactMatch_AcceptsTarget accepts a match, corpus:"LT RelFF Where Flowfilter"/Record_Validate_SourceFlowFilterMismatch_RejectsTarget
     /// rejects a mismatch; BC 27, 28, 29). The outer None preserves the existing
     /// buffer-based comparison for a field assigned without a filter. A filter in group 2 is one equality only in the shape
     /// `group_two_enum_pinned` names.
@@ -506,10 +561,10 @@ impl Session {
         Ok(Some(exact))
     }
 
-    /// The shape record/filters/TestRecordEnumFlowFilterGroup.al pins for a group 2 FlowFilter (SetRange of one value, :136-140):
-    /// an Enum FlowFilter whose ordinals are its positions (`REC Enum Group Kind`, :7-11) on a record that is not temporary,
-    /// validated by `Record.Validate` on a record never read or inserted (:96-108), or by a TestPage SetValue on the line `New()`
-    /// started on a Card a trapped static `Page.Run(Id, Rec)` opened (:67-93, :110-119).
+    /// The shape corpus:"REC Enum Group Tests" pins for a group 2 FlowFilter (SetRange of one value, corpus:"REC Enum Group Tests"/SetGroupTwoFilter):
+    /// an Enum FlowFilter whose ordinals are its positions (`REC Enum Group Kind`, corpus:enum:"REC Enum Group Kind") on a record that is not temporary,
+    /// validated by `Record.Validate` on a record never read or inserted (corpus:"REC Enum Group Tests"/Record_Validate_GroupTwoEnumMismatch_RejectsTarget), or by a TestPage SetValue on the line `New()`
+    /// started on a Card a trapped static `Page.Run(Id, Rec)` opened (corpus:"REC Enum Group Tests"/TestField_SetValue_GroupTwoEnumMatch_AcceptsTarget, corpus:"REC Enum Group Tests"/TestField_SetValue_GroupTwoEnumMismatch_RejectsTarget, corpus:"REC Enum Group Tests"/OpenFilteredNewCard).
     fn group_two_enum_pinned(&self, source: &RecordState, ty: &RtType, site: Option<ValidateSite>) -> bool {
         let pinned_site = match site {
             Some(ValidateSite::AlRecordValidate) => source.row_origin.is_none() && source.position.is_none(),
@@ -536,7 +591,7 @@ impl Session {
     /// The error code of a failed TableRelation check of field `pos` of `t` against `related` (the related field `rel_pos`, the
     /// where() conditions `wheres`). Where the corpus does not pin it, the code is `UNPINNED_ERROR`: `GetLastErrorCode` then
     /// refuses, while the text stays readable (al-runner issue 7438). The text is one template in all 12 shapes measured
-    /// (RelationWhereKeyCoverage.al:232-427); that the shapes with an unpinned code use it too is not measured (docs/probes-needed.md).
+    /// (corpus:"REC WhKey Tests"); that the shapes with an unpinned code use it too is not measured (docs/probes-needed.md).
     fn relation_error_code(
         &self,
         t: &TableDef,
@@ -545,7 +600,7 @@ impl Session {
         rel_pos: usize,
         wheres: &[ir::RelationWhere],
     ) -> String {
-        // The related table "Field" (2000000041) answers DB:RecordNotFound (staging types/PZMisc.al:
+        // The related table "Field" (2000000041) answers DB:RecordNotFound (staging corpus:"PZ Misc Probe":
         // Validate_TableRelation_MissingFieldNumber, BC 29.0).
         if self.engine.program.objects[related.object as usize].id == Some(2_000_000_041) {
             return "DB:RecordNotFound".into();
@@ -555,26 +610,26 @@ impl Session {
         let on_key = |w: &ir::RelationWhere| pk.contains(&where_field(w));
         let code = match wheres {
             // One condition on a field outside the primary key: DB:NothingInsideFilter, whether the value is missing or fails the
-            // filter (record/table-relation/RelationWhereEmptyTerm.al:173-177, RelationWhereEmptyValueFilter.al:203-214;
-            // queries/joins-links/RelQuotedEnum.al:P100_Validate_EachKind).
+            // filter (corpus:"LT Relation Where Empty"/Relation_WhereBlankFilterAndConst, corpus:"REC WhEmpty Tests"/WhereDate_EmptyQuotesFilter_RecordValidate;
+            // corpus:"LT P100 Rel Quoted En"/P100_Validate_EachKind).
             [w] if !on_key(w) => Some("DB:NothingInsideFilter"),
-            // Several conditions, one or more outside the primary key: DB:NothingInsideFilter, plain (RelationWhereMulti.al:85,
-            // :187-262; RelationWhereKeyCoverage.al:256, :352, :420) and inside an if() arm, beside a key condition
-            // (RelationWhereKeyCoverage.al:224) or not (RelationWhereQualifiedConst.al:171-189 ConditionalChain).
+            // Several conditions, one or more outside the primary key: DB:NothingInsideFilter, plain (corpus:table:"LT RM Line",
+            // corpus:"LT Relation Where Multi"/TwoNonKeyConditions_Validate, corpus:"LT Relation Where Multi"/MixedKeyAndNonKey_Validate, corpus:"LT Relation Where Multi"/ThreeConditions_Validate; corpus:"REC WhKey Tests"/Plain_KeyAndBooleanNonKeyCondition_ErrorCodes, corpus:"REC WhKey Tests"/ThreeFieldKey_OneKeyAndNonKeyCondition_ErrorCodes, corpus:"REC WhKey Tests"/ThreeFieldKey_WholeKeyAndNonKeyCondition_ErrorCodes) and inside an if() arm, beside a key condition
+            // (corpus:"REC WhKey Tests"/IfArm_KeyAndBooleanNonKeyCondition_ErrorCodes) or not (corpus:"LT R6 Rel Qualified Const"/ConditionalChain).
             _ if wheres.len() > 1 && wheres.iter().any(|w| !on_key(w)) => Some("DB:NothingInsideFilter"),
             // Conditions on primary key fields only that name the whole key with the related field: DB:RecordNotFound, plain and
-            // inside an if() arm (PnF13RelationFilterConditions.al:122-126, :144-169; RelationWhereValidated.al
-            // Validate_OldBlank_ExistingAndMissing; RelationWhereMulti.al:160-182, :267-284; RelationWhereKeyCoverage.al:272,
-            // :288, :320, :384; RelationIfDatabaseConst.al:269).
+            // inside an if() arm (corpus:"LT PnF Relation Filter Cond"/RelationFilter_BlankZone, corpus:"LT PnF Relation Filter Cond"/RelationFilter_FilledZone, corpus:"LT PnF Relation Filter Cond"/RelationConst_Arms; corpus:"LT RWV Tests"
+            // Validate_OldBlank_ExistingAndMissing; corpus:"LT Relation Where Multi"/TwoKeyConditions_Validate, corpus:"LT Relation Where Multi"/ThreeKeyConditions_Validate; corpus:"REC WhKey Tests"/IfArm_KeyConditionOnly_ErrorCodes,
+            // corpus:"REC WhKey Tests"/Plain_KeyConditionOnly_ErrorCodes, corpus:"REC WhKey Tests"/Plain_KeyConditionAndTheValidatedField_ErrorCodes, corpus:"REC WhKey Tests"/ThreeFieldKey_TwoKeyConditionsWholeKey_ErrorCodes; corpus:"REC IfDb Tests"/IfConstDatabase_ArmWithWhereField).
             _ if !wheres.is_empty() && covers_primary_key(related, rel_pos, wheres) => Some("DB:RecordNotFound"),
             // One condition on a primary key field that leaves a key field unnamed, plain: DB:NothingInsideFilter
-            // (RelationWhereKeyCoverage.al:336, :400).
+            // (corpus:"REC WhKey Tests"/ThreeFieldKey_OneKeyCondition_ErrorCodes, corpus:"REC WhKey Tests"/ThreeFieldKey_SecondKeyFieldOnly_ErrorCodes).
             [_] if !conditional => Some("DB:NothingInsideFilter"),
             [_, ..] => None,
             // No where(): a related field that is the whole primary key answers DB:PrimRecordNotFound
-            // (TableRelationArms.al; RelationIfDatabaseConst.al:209-215), one in no key DB:NothingInsideFilter
-            // (RelationWhereMulti.al:289-336 RelationToNonKeyField_Validate), the last field of a longer primary key, plain,
-            // DB:NothingInsideFilter (RelationWhereKeyCoverage.al:368).
+            // (corpus:"LT TR Arms"; corpus:"REC IfDb Tests"/IfConstDatabase_OwnTables_ArmOfEachTableNumber), one in no key DB:NothingInsideFilter
+            // (corpus:"LT Relation Where Multi"/BsTryValidateName, corpus:"LT Relation Where Multi"/BsProbeName, corpus:"LT Relation Where Multi"/RelationToNonKeyField_Validate), the last field of a longer primary key, plain,
+            // DB:NothingInsideFilter (corpus:"REC WhKey Tests"/ThreeFieldKey_NoWhere_ErrorCodes).
             [] if pk.as_slice() == [rel_pos] => Some("DB:PrimRecordNotFound"),
             [] if related.keys.iter().all(|k| !k.contains(&rel_pos)) => Some("DB:NothingInsideFilter"),
             [] if !conditional && pk.len() > 1 && pk.last() == Some(&rel_pos) => Some("DB:NothingInsideFilter"),
