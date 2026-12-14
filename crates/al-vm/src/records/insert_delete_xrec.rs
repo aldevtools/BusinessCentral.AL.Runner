@@ -162,6 +162,10 @@ struct OwnValidateCell {
     /// The record methods outside `write_call_xrec.rs` `MEASURED_ACTS` that the table's own trigger runs on Rec in the cell
     /// before its Validate there, and which code runs them in the cell ([`CellActs`]).
     acts: CellActs,
+    /// The cell ran with table extensions of other apps that declare insert or delete triggers (a [`CallPath::Measured`]
+    /// call, where the cell gates the Validate-only hand-out); else with none that declares one (a [`CallPath::Plain`]
+    /// call, which every Microsoft table serves as on main: the cell only pins it, [`Session::statement_cell`]).
+    ext_triggers: bool,
 }
 
 /// The cells of [`OwnValidateCell`], XRecOwnValidateTests.al. They ran with the Base Application's own extensions of
@@ -175,8 +179,9 @@ struct OwnValidateCell {
 /// serves every reader, as on main) and a Microsoft table's own trigger in a call whose extensions declare one or stand
 /// in a placement of `insert_delete_cells.rs` (the layout of runner issue 10402); every other Microsoft table,
 /// statement and record there keeps main's answer. `BankAccReconLine_Insert` :457 ran with no extension of another app
-/// that declares a trigger: a single statement there serves every reader, so it is no cell here.
-const OWN_VALIDATE_CELLS: [OwnValidateCell; 11] = [
+/// that declares a trigger ([`OwnValidateCell::ext_triggers`]): a single statement there serves every reader, as on
+/// every Microsoft table, and the cell pins it; it gates no hand-out.
+const OWN_VALIDATE_CELLS: [OwnValidateCell; 12] = [
     // Sales Header: SalesHeader_Insert :215, SalesHeader_Insert_SetRange :234; the repro of runner issue 10402.
     OwnValidateCell {
         table: 36,
@@ -184,6 +189,7 @@ const OWN_VALIDATE_CELLS: [OwnValidateCell; 11] = [
         row: false,
         temporary: false,
         acts: CellActs::NONE,
+        ext_triggers: true,
     },
     // SalesHeader_Insert_Temporary :254.
     OwnValidateCell {
@@ -192,6 +198,7 @@ const OWN_VALIDATE_CELLS: [OwnValidateCell; 11] = [
         row: false,
         temporary: true,
         acts: CellActs::NONE,
+        ext_triggers: true,
     },
     // SalesHeader_Delete :273, SalesHeader_Delete_SetRange :292.
     OwnValidateCell {
@@ -200,6 +207,7 @@ const OWN_VALIDATE_CELLS: [OwnValidateCell; 11] = [
         row: false,
         temporary: false,
         acts: CellActs::NONE,
+        ext_triggers: true,
     },
     // SalesHeader_Delete_Temporary :312.
     OwnValidateCell {
@@ -208,6 +216,7 @@ const OWN_VALIDATE_CELLS: [OwnValidateCell; 11] = [
         row: false,
         temporary: true,
         acts: CellActs::NONE,
+        ext_triggers: true,
     },
     // SalesHeader_DeleteAll :336; with a subscriber outside Microsoft's apps, `SUBSCRIBER_ROW_TABLES`.
     OwnValidateCell {
@@ -216,6 +225,7 @@ const OWN_VALIDATE_CELLS: [OwnValidateCell; 11] = [
         row: true,
         temporary: false,
         acts: CellActs::NONE,
+        ext_triggers: true,
     },
     // Purchase Header: PurchaseHeader_Insert :357, PurchaseHeader_Delete :376, PurchaseHeader_DeleteAll :395.
     OwnValidateCell {
@@ -224,6 +234,7 @@ const OWN_VALIDATE_CELLS: [OwnValidateCell; 11] = [
         row: false,
         temporary: false,
         acts: CellActs::NONE,
+        ext_triggers: true,
     },
     OwnValidateCell {
         table: 38,
@@ -231,6 +242,7 @@ const OWN_VALIDATE_CELLS: [OwnValidateCell; 11] = [
         row: false,
         temporary: false,
         acts: CellActs::NONE,
+        ext_triggers: true,
     },
     OwnValidateCell {
         table: 38,
@@ -238,6 +250,7 @@ const OWN_VALIDATE_CELLS: [OwnValidateCell; 11] = [
         row: true,
         temporary: false,
         acts: CellActs::NONE,
+        ext_triggers: true,
     },
     // Job_Insert :416.
     OwnValidateCell {
@@ -246,6 +259,7 @@ const OWN_VALIDATE_CELLS: [OwnValidateCell; 11] = [
         row: false,
         temporary: false,
         acts: CellActs::NONE,
+        ext_triggers: true,
     },
     // Job_Insert_Temporary :971.
     OwnValidateCell {
@@ -254,6 +268,7 @@ const OWN_VALIDATE_CELLS: [OwnValidateCell; 11] = [
         row: false,
         temporary: true,
         acts: CellActs::NONE,
+        ext_triggers: true,
     },
     // G/L Budget Entry: GLBudgetEntry_Insert :433, its OnInsert runs LockTable and FieldNo on Rec before the Validate
     // (`x=Yes|CALLER|Yes|Yes|` :452); GLBudgetEntry_Insert_SubscriberLocksRec :988, a subscriber of another app of the
@@ -273,6 +288,16 @@ const OWN_VALIDATE_CELLS: [OwnValidateCell; 11] = [
                        «V».LockTable(); end; end",
             }),
         },
+        ext_triggers: true,
+    },
+    // Bank Acc. Reconciliation Line: BankAccReconLine_Insert :457, with no table extension of another app.
+    OwnValidateCell {
+        table: 274,
+        kind: CallKind::Insert,
+        row: false,
+        temporary: false,
+        acts: CellActs::NONE,
+        ext_triggers: false,
     },
 ];
 
@@ -730,8 +755,8 @@ impl Session {
         let microsoft = self.microsoft_table(table);
         let temporary = rec.borrow().temporary;
         let declared = (MEASURED_CROSS_APP_TRIGGERS.iter()).any(|name| !self.ext_triggers(t, name).is_empty());
-        let outside_subscribers = delete_all.is_some() && self.outside_delete_subscribers(table);
-        let scope = self.call_scope(t, rec, delete_all, outside_subscribers);
+        let outside_subscribers = self.outside_before_subscribers(table, kind);
+        let scope = self.call_scope(t, (rec, kind, declared), delete_all, outside_subscribers);
         if !declared && !self.placement_pinned(t) {
             let own_trigger = self.own_trigger_readers(table, kind, temporary, CallPath::Plain, &scope);
             if own_trigger == XrecReaders::Kept {
@@ -936,7 +961,7 @@ impl Session {
     /// runs on Rec gets the copy of the call (corpus PR 1912 XRecRecMethodsSTests.al:20-21: "The OnValidate of a Validate
     /// inside these triggers sees the same outer xRec"): the record at the call for a single statement, the row as read with
     /// the caller's filters for a row of a `DeleteAll` (`write_call_xrec.rs` `Session::write_call_validate_xrec`;
-    /// XRecOwnValidateTests.al, runner issue 10402: pinned in a row in the cells' layouts, `WriteCall::validate_copy_pinned`,
+    /// XRecOwnValidateTests.al, runner issue 10402: pinned in a row or statement the cells measure, `WriteCall::validate_copy_pinned`,
     /// else under `xrec-copy-at-call`). On a Microsoft table, in a measured
     /// call and in a row of a `DeleteAll` of the `plain` call, it goes to that Validate only, and only in an
     /// [`OwnValidateCell`]: the trigger's xRec keeps main's view, and a procedure it calls on Rec and a `Modify` there keep
@@ -977,7 +1002,8 @@ impl Session {
     ///   layout the cells measure ([`RowCopy::own_trigger`], [`Self::call_scope`]); in a row of a [`CallPath::Plain`]
     ///   call on another layout no reader, and the row runs no call, as on main (a [`CallPath::Measured`] call there
     ///   gives the copy following Rec's view, as on main);
-    /// - the Validate only, with its [`OwnValidateCell::acts`], in an [`OwnValidateCell`] (Base Application's own table,
+    /// - the Validate only, with its [`OwnValidateCell::acts`], in an [`OwnValidateCell`] that ran with extensions that
+    ///   declare insert or delete triggers ([`OwnValidateCell::ext_triggers`]; Base Application's own table,
     ///   `insert_delete_cells.rs` `Session::base_application_table_id`; the cells ran on the W1 Base Application);
     /// - no reader on every other Microsoft table, statement and record ([`XrecReaders::Kept`]): there a row of a
     ///   `DeleteAll` of a [`CallPath::Plain`] call runs no call;
@@ -994,8 +1020,8 @@ impl Session {
     ) -> XrecReaders {
         let row = match scope {
             _ if path == CallPath::AfterWholeWrite => return XrecReaders::Kept,
-            CallScope::Statement if path == CallPath::Plain => return XrecReaders::Every,
-            CallScope::Statement => None,
+            CallScope::Statement { .. } if path == CallPath::Plain => return XrecReaders::Every,
+            CallScope::Statement { .. } => None,
             CallScope::Row(r) => Some(r),
         };
         if !self.microsoft_table(table) {
@@ -1007,7 +1033,7 @@ impl Session {
             };
         }
         self.own_validate_cell(table, kind, row.is_some(), temporary)
-            .filter(|_| row.is_none_or(|r| r.own_trigger))
+            .filter(|c| c.ext_triggers && row.is_none_or(|r| r.own_trigger))
             .map_or(XrecReaders::Kept, |c| XrecReaders::ValidateOnly(c.acts))
     }
 
@@ -1050,9 +1076,18 @@ impl Session {
     ///   as the DR cell ([`Self::declares_as_dr`]).
     /// - an `OnBeforeDeleteEvent` subscriber outside Microsoft's apps (`outside_subscribers`) leaves the row measured only
     ///   as the cells run it ([`RowSubscriberFacts`]).
-    fn call_scope(&self, t: &TableDef, rec: &Rec, delete_all: Option<RowOf>, outside_subscribers: bool) -> CallScope {
+    ///
+    /// A single statement holds whether a cell measures the Validate in the table's own trigger ([`Self::statement_cell`]).
+    fn call_scope(
+        &self,
+        t: &TableDef,
+        (rec, kind, declared): (&Rec, CallKind, bool),
+        delete_all: Option<RowOf>,
+        outside_subscribers: bool,
+    ) -> CallScope {
         let Some(row) = delete_all else {
-            return CallScope::Statement;
+            let own_cell = !outside_subscribers && self.statement_cell(t, &rec.borrow(), kind, declared);
+            return CallScope::Statement { own_cell };
         };
         let caller = Rc::as_ptr(row.caller()) as usize;
         let c = row.caller().borrow();
@@ -1067,13 +1102,9 @@ impl Session {
             EnteredView::Other => (true, None),
         };
         let table = t.object as usize;
-        let objects = &self.engine.program.objects;
-        let declares_any_trigger =
-            (extensions_of(&self.engine.program, table).iter()).any(|e| declares_trigger(&objects[*e]));
-        let layout = self.row_layout(table);
+        let (layout, declares_any_trigger, under_test_measured) = self.own_layout(t);
         let own_measured = match (layout, declares_any_trigger, c.temporary) {
-            (Some(RowLayout::UnderTest), true, _) => self.declares_as_t1d(t),
-            (Some(RowLayout::UnderTest), false, _) => true,
+            (Some(RowLayout::UnderTest), _, _) => under_test_measured,
             (Some(RowLayout::Dependency | RowLayout::FromAppUnderTest), false, false) => true,
             _ => false,
         };
@@ -1122,10 +1153,62 @@ impl Session {
         })
     }
 
-    /// Whether a subscriber outside Microsoft's apps gets the `OnBeforeDeleteEvent` of table object `table` now (static, or
-    /// manual and bound; `dispatch.rs` `Session::event_subscribers`). One the runner cannot list counts as one.
-    fn outside_delete_subscribers(&mut self, table: usize) -> bool {
-        let Ok(subscribers) = self.event_subscribers(table, "onbeforedeleteevent") else {
+    /// How the table extensions of table `t` stand to it ([`RowLayout`]), whether one of them declares a trigger of any
+    /// kind, and whether the cells measure the table's own trigger on a table of the app under test in that layout: its
+    /// extensions declare no trigger (the cells' extensions declare fields only, XRecOwnValidateObjects.al:298-392,
+    /// :1427-1449, :1498-1544), or one declares the T1D cells' triggers ([`Self::declares_as_t1d`]).
+    fn own_layout(&self, t: &TableDef) -> (Option<RowLayout>, bool, bool) {
+        let table = t.object as usize;
+        let objects = &self.engine.program.objects;
+        let declares_any_trigger =
+            (extensions_of(&self.engine.program, table).iter()).any(|e| declares_trigger(&objects[*e]));
+        let layout = self.row_layout(table);
+        let under_test =
+            matches!(layout, Some(RowLayout::UnderTest)) && (!declares_any_trigger || self.declares_as_t1d(t));
+        (layout, declares_any_trigger, under_test)
+    }
+
+    /// Whether a cell of XRecOwnValidateTests.al measures the Validate in the table's own `OnInsert` or `OnDelete` of a
+    /// single `Insert(true)` or `Delete(true)` statement of `kind` on `r`, table `t` (`declared`: an extension of it
+    /// declares an insert or delete trigger), which no `OnBefore...Event` subscriber outside Microsoft's apps gets (the
+    /// caller checks it; no statement cell measures one's write before that trigger, the file's header "Not measured"):
+    /// - on a normal record of a table of the app under test whose extensions are the cells' ([`Self::own_layout`]):
+    ///   `T0_Insert` :485 to `T5_Delete` :672 with none to five that add fields only, `T1D_Insert` :695, `T1D_Delete`
+    ///   :715 with the T1D extension;
+    /// - on a Microsoft table, an [`OwnValidateCell`] of the statement and record whose extensions of other apps declare
+    ///   an insert or delete trigger as the cell's did ([`OwnValidateCell::ext_triggers`]);
+    /// - in each, under a caller with no filter or one `SetRange` of one value on a primary key field in the standard
+    ///   filter group (`T0_Insert_SetRange` :739, `T0_Delete_SetRange` :759, `T1D_Insert_SetRange` :811,
+    ///   `T1D_Delete_SetRange` :832, `SalesHeader_Insert_SetRange` :234, `SalesHeader_Delete_SetRange` :292).
+    fn statement_cell(&self, t: &TableDef, r: &RecordState, kind: CallKind, declared: bool) -> bool {
+        let one_key_value = |f: &FieldFilter| {
+            f.group == 0
+                && t.keys[0].contains(&f.field)
+                && matches!(&f.expr, FilterExpr::Range(Some(a), Some(b)) if a.identical(b))
+        };
+        let caller =
+            r.filter_group == 0 && (r.filters.is_empty() || matches!(r.filters.as_slice(), [f] if one_key_value(f)));
+        let table = t.object as usize;
+        if !caller {
+            return false;
+        }
+        if self.microsoft_table(table) {
+            return (self.own_validate_cell(table, kind, false, r.temporary))
+                .is_some_and(|c| c.ext_triggers == declared);
+        }
+        !r.temporary && self.own_layout(t).2
+    }
+
+    /// Whether a subscriber outside Microsoft's apps gets the `OnBeforeInsertEvent` (`kind` an insert) or the
+    /// `OnBeforeDeleteEvent` of table object `table` now (static, or manual and bound; `dispatch.rs`
+    /// `Session::event_subscribers`). One the runner cannot list counts as one.
+    fn outside_before_subscribers(&mut self, table: usize, kind: CallKind) -> bool {
+        let event = match kind {
+            CallKind::Insert => "onbeforeinsertevent",
+            CallKind::Delete => "onbeforedeleteevent",
+            CallKind::Modify | CallKind::Rename => return true,
+        };
+        let Ok(subscribers) = self.event_subscribers(table, event) else {
             return true;
         };
         let objects = &self.engine.program.objects;
