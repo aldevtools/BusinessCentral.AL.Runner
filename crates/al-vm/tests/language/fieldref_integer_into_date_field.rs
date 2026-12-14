@@ -393,11 +393,6 @@ table 50734 DateFirstInKeyRow
     fields { field(1; D; Date) { } field(2; K; Integer) { } }
     keys { key(PK; D, K) { Clustered = true; } }
 }
-table 50736 DateInBothRow
-{
-    fields { field(1; K; Integer) { } field(2; D; Date) { } field(3; N; Integer) { } }
-    keys { key(PK; K, D) { Clustered = true; } key(S; D) { } key(T; N) { } }
-}
 table 50735 UnclusteredRow
 {
     fields { field(1; D; Date) { } field(2; K; Integer) { } }
@@ -1476,8 +1471,8 @@ fn key_position(table: i32, route: &str, field: i32, current: i32) -> Result<Val
     al_testkit::run_with(SRC, "C", "KeyPosition", args).map(|r| r.0)
 }
 
-/// Outside the primary key no key is a fact of the rule: main serves them all. In the primary key the shapes corpus PRs 2219, 2220
-/// and 2259 measured are served ([`PRIMARY_KEYS`] has those of corpus PR 2259).
+/// Outside the primary key no key is a fact of the rule: main serves them all. In the primary key the shapes corpus PR 2220
+/// measured are served ([`PRIMARY_KEYS`] has those of corpus PRs 2259 and 2273, `fieldref_integer_into_primary_key_date.rs` the record states).
 #[test]
 fn a_date_field_is_served_in_every_measured_key_position_and_with_every_current_key() {
     const ROW: i32 = 50731;
@@ -1500,8 +1495,7 @@ fn a_date_field_is_served_in_every_measured_key_position_and_with_every_current_
         (50719, "field", 1, 0),
         (50733, "field", 2, 0),
         // First, second and third of three; Unique, IncludedFields, MaintainSqlIndex, MaintainSiftIndex, ObsoleteState =
-        // Pending, SumIndexFields with MaintainSiftIndex, SqlIndex; first in a primary key of two, in the primary key and a
-        // secondary key, alone in a primary key that is not clustered (2220).
+        // Pending, SumIndexFields with MaintainSiftIndex, SqlIndex; first in a primary key of two, alone in a primary key that is not clustered (2220).
         (ROW, "field", 11, 0),
         (ROW, "field", 12, 0),
         (ROW, "field", 13, 0),
@@ -1513,11 +1507,7 @@ fn a_date_field_is_served_in_every_measured_key_position_and_with_every_current_
         (ROW, "field", 19, 0),
         (ROW, "field", 20, 0),
         (50734, "field", 1, 0),
-        (50736, "field", 2, 0),
         (50735, "field", 1, 0),
-        // In the primary key (K, D) and a secondary key: the current key holds the field, or it does not (2259).
-        (50736, "field", 2, 2),
-        (50736, "field", 2, 3),
         // No cell, served as on main: a current key without the field for a field in a secondary key, and in no key.
         (ROW, "field", 2, 3),
         (ROW, "field", 3, 2),
@@ -1535,7 +1525,7 @@ fn date_keys(keys: &str) -> Result<Value, al_builtins::native::Signal> {
     let table = format!(
         "table 50737 KeyRow {{ fields {{ field(1; D; Date) {{ }} field(2; A; Integer) {{ }} field(3; B; Integer) {{ }} \
          field(4; C; Integer) {{ }} field(5; E; Integer) {{ }} field(6; F; Decimal) {{ }} field(7; G; BigInteger) {{ }} \
-         field(8; H; Code[20]) {{ }} field(9; I; Decimal) {{ }} }} keys {{ {keys} }} }}"
+         field(8; H; Code[20]) {{ }} field(9; I; Decimal) {{ }} field(10; J; Duration) {{ }} }} keys {{ {keys} }} }}"
     );
     let args = vec![
         Value::Integer(50737),
@@ -1546,8 +1536,9 @@ fn date_keys(keys: &str) -> Result<Value, al_builtins::native::Signal> {
     al_testkit::run_with(&format!("{SRC}\n{table}"), "C", "KeyPosition", args).map(|r| r.0)
 }
 
-/// The primary keys of corpus PR 2259 (FvcIntegerIntoDateMoreKeyShapes.al, the tables :108-277 at 902c51a2).
-const PRIMARY_KEYS: [&str; 9] = [
+/// The primary keys of corpus PR 2259 (FvcIntegerIntoDateMoreKeyShapes.al, the tables :108-277 at 902c51a2) and of corpus PR 2273
+/// (FvcIntegerIntoPkDateKeyProperties.al, the tables :69-257 at 46a8f720).
+const PRIMARY_KEYS: [&str; 20] = [
     "key(PK; D, A, B) { Clustered = true; }",
     "key(PK; A, D, B) { Clustered = true; }",
     "key(PK; A, B, D) { Clustered = true; }",
@@ -1557,10 +1548,21 @@ const PRIMARY_KEYS: [&str; 9] = [
     "key(PK; A, D) { Clustered = false; } key(S; B) { Clustered = true; }",
     "key(PK; D) { Clustered = true; SumIndexFields = F; }",
     "key(PK; D) { Clustered = true; MaintainSiftIndex = false; }",
+    "key(PK; D) { }",
+    "key(PK; A, D) { }",
+    "key(PK; D) { Clustered = false; } key(S; B, C) { Clustered = true; }",
+    "key(PK; A, D) { Clustered = false; } key(S; B, C) { Clustered = true; }",
+    "key(PK; D) { Clustered = false; } key(S; B) { Clustered = true; SumIndexFields = F; }",
+    "key(PK; A, D) { Clustered = false; } key(S; B) { Clustered = true; SumIndexFields = F; }",
+    "key(PK; D) { Clustered = true; SumIndexFields = A; }",
+    "key(PK; D) { Clustered = true; SumIndexFields = A, B; }",
+    "key(PK; D) { Clustered = true; SumIndexFields = A, B, C; }",
+    "key(PK; D) { Clustered = true; SumIndexFields = G; }",
+    "key(PK; D) { Clustered = true; SumIndexFields = J; }",
 ];
 
 /// Primary keys no cell has: each keeps main's refusal.
-const UNMEASURED_PRIMARY_KEYS: [&str; 48] = [
+const UNMEASURED_PRIMARY_KEYS: [&str; 54] = [
     // Another place or length.
     "key(PK; D, A, B, C) { Clustered = true; }",
     "key(PK; A, D, B, C) { Clustered = true; }",
@@ -1576,7 +1578,6 @@ const UNMEASURED_PRIMARY_KEYS: [&str; 48] = [
     "key(PK; D, A, B) { Clustered = true; } key(S; D) { }",
     "key(PK; D, A) { Clustered = true; } key(S; A, D) { }",
     // Properties of the primary key: none written, another one, two, one on a key of two fields, not clustered otherwise.
-    "key(PK; D) { }",
     "key(PK; D) { Clustered = true; Unique = true; }",
     "key(PK; D) { Clustered = true; MaintainSqlIndex = false; }",
     "key(PK; D) { Clustered = true; MaintainSiftIndex = true; }",
@@ -1587,20 +1588,28 @@ const UNMEASURED_PRIMARY_KEYS: [&str; 48] = [
     "key(PK; D, A) { Clustered = false; } key(S; B) { Clustered = true; }",
     "key(PK; D) { Clustered = false; SumIndexFields = F; } key(S; B) { Clustered = true; }",
     "key(PK; A, D) { Clustered = false; } key(S; D) { Clustered = true; }",
-    // Not clustered, the clustered key another one than of one Integer outside the primary key, or beside a third key.
-    "key(PK; A, D) { Clustered = false; } key(S; B, C) { Clustered = true; }",
-    "key(PK; D) { Clustered = false; } key(S; B, C) { Clustered = true; }",
-    "key(PK; A, D) { Clustered = false; } key(S; B) { Clustered = true; SumIndexFields = F; }",
+    // Not clustered, the clustered key another one than the cells' or beside a third key.
     "key(PK; D) { Clustered = false; } key(S; B) { Clustered = true; Unique = true; }",
     "key(PK; D) { Clustered = false; } key(S; F) { Clustered = true; }",
     "key(PK; D) { Clustered = false; } key(S; G) { Clustered = true; }",
     "key(PK; A, D) { Clustered = false; } key(S; A) { Clustered = true; }",
     "key(PK; D) { Clustered = false; } key(S; B) { Clustered = true; } key(T; C) { }",
-    // SumIndexFields of other fields than one Decimal.
+    "key(PK; A, D) { Clustered = false; } key(S; B, C, E) { Clustered = true; }",
+    "key(PK; A, D) { Clustered = false; } key(S; B, C) { Clustered = true; SumIndexFields = F; }",
+    "key(PK; A, D) { Clustered = false; } key(S; B) { Clustered = true; SumIndexFields = C; }",
+    "key(PK; D) { Clustered = false; } key(S; B) { Clustered = true; SumIndexFields = F, I; }",
+    "key(PK; D) { Clustered = false; } key(S; B, F) { Clustered = true; }",
+    // No property written, in another place or beside a secondary key.
+    "key(PK; D, A) { }",
+    "key(PK; A, D, B) { }",
+    "key(PK; D) { } key(S; A) { }",
+    "key(PK; D) { } key(S; A) { Clustered = true; }",
+    // SumIndexFields of two fields that are no Integers, of mixed types, of four fields.
+    "key(PK; D) { Clustered = true; SumIndexFields = A, F; }",
+    "key(PK; D) { Clustered = true; SumIndexFields = G, A; }",
+    "key(PK; D) { Clustered = true; SumIndexFields = A, B, C, E; }",
     "key(PK; D) { Clustered = true; SumIndexFields = F, I; }",
     "key(PK; D) { Clustered = true; SumIndexFields = F, I, A; }",
-    "key(PK; D) { Clustered = true; SumIndexFields = A; }",
-    "key(PK; D) { Clustered = true; SumIndexFields = G; }",
     // Another field of the primary key, or of the secondary key that holds the Date, than an Integer.
     "key(PK; H, D) { Clustered = true; }",
     "key(PK; D, F) { Clustered = true; }",

@@ -1,9 +1,9 @@
 # key	entry	version
 # Main serves FieldRef.Value(X) and FieldRef.Value := X with X the Integer 0, 1 or 31 on a Date field from BC 28 (issue 9264,
 # assumption fieldref-value-integer-into-date) wherever the field is outside the primary key, and refuses a field of the
-# primary key. Head serves the key shapes of the primary key that corpus PRs 2220 and 2259 measured, and refuses the others as main
-# does (Refused_ tests). No cell crosses the Crossed_ tests' key shape with their record state. BC 27: main's conversion error on
-# both. Every other test of the app: no change.
+# primary key. Head serves the key shapes of the primary key that corpus PRs 2220, 2259 and 2273 measured, with the writes, routes, current
+# keys and record states of the cells of each, and refuses everything else as main does (Refused_ tests). BC 27: main's conversion
+# error on both. Every other test of the app: no change.
 FND Key Primary::Key_PrimaryKeyAlone_Assert_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	28
 FND Key Primary::Key_PrimaryKeyAlone_Assert_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	28
 FND Key Primary::Key_PrimaryKeyAlone_Assert_Value_31	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	28
@@ -43,11 +43,63 @@ FND Primary Key States::Key_Other_FindFirst	ASSUMED fieldref-value-integer-into-
 FND Primary Key States::Key_Other_FindSetNext	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell Other_FindSetNext)	28
 FND Primary Key States::Key_Other_Get	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell Other_Get)	28
 FND Primary Key States::Key_Other_NewRecord	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell Other_NewRecord)	28
-FND Keys Without Cell::Crossed_PrimaryAloneStored	ASSUMED fieldref-value-integer-into-date (corpus PRs 2220 and 2259 measured the key shape, and this record state with another primary key)	28
-FND Keys Without Cell::Crossed_PrimaryCurrent_FindFirst	ASSUMED fieldref-value-integer-into-date (corpus PRs 2220 and 2259 measured the key shape, and this record state with another primary key)	28
-FND Keys Without Cell::Crossed_PrimaryCurrent_FindSetNext	ASSUMED fieldref-value-integer-into-date (corpus PRs 2220 and 2259 measured the key shape, and this record state with another primary key)	28
-FND Keys Without Cell::Crossed_PrimaryCurrent_Get	ASSUMED fieldref-value-integer-into-date (corpus PRs 2220 and 2259 measured the key shape, and this record state with another primary key)	28
-FND Keys Without Cell::Crossed_PrimaryCurrent_NewRecord	ASSUMED fieldref-value-integer-into-date (corpus PRs 2220 and 2259 measured the key shape, and this record state with another primary key)	28
+FND PK Other Writes::Key_Key_FindFirst	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Key_FindFirst)	28
+FND PK Other Writes::Key_Key_FindSetNext	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Key_FindSetNext)	28
+FND PK Other Writes::Key_Key_Get	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Key_Get)	28
+FND PK Other Writes::Key_Key_NewRecord	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Key_NewRecord)	28
+FND PK Other Writes::Key_NonClusteredSecond	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell NonClusteredSecond)	28
+FND PK Other Writes::Key_Other_FindFirst	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Other_FindFirst)	28
+FND PK Other Writes::Key_Other_FindSetNext	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Other_FindSetNext)	28
+FND PK Other Writes::Key_Other_Get	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Other_Get)	28
+FND PK Other Writes::Key_Other_NewRecord	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Other_NewRecord)	28
+FND PK Other Writes::Key_PrimaryAloneKeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryAloneKeyIndex)	28
+FND PK Other Writes::Key_PrimaryAloneKeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryAloneKeyRef)	28
+FND PK Other Writes::Key_PrimaryFirstAndKey	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryFirstAndKey)	28
+FND PK Other Writes::Key_PrimaryFirstAndLongKey	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryFirstAndLongKey)	28
+FND PK Other Writes::Key_PrimaryFirstOfThree	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryFirstOfThree)	28
+FND PK Other Writes::Key_PrimaryNoSiftIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryNoSiftIndex)	28
+FND PK Other Writes::Key_PrimarySecondKeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimarySecondKeyIndex)	28
+FND PK Other Writes::Key_PrimarySecondKeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimarySecondKeyRef)	28
+FND PK Other Writes::Key_PrimarySecondOfThree	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimarySecondOfThree)	28
+FND PK Other Writes::Key_PrimarySumIndexFields	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimarySumIndexFields)	28
+FND PK Other Writes::Key_PrimaryThirdOfFour	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryThirdOfFour)	28
+FND PK Other Writes::Key_PrimaryThirdOfThree	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryThirdOfThree)	28
+FND PK Stored Rows::Key_ByN_FindFirst_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_FindFirst_Field)	28
+FND PK Stored Rows::Key_ByN_FindFirst_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_FindFirst_KeyIndex)	28
+FND PK Stored Rows::Key_ByN_FindFirst_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_FindFirst_KeyRef)	28
+FND PK Stored Rows::Key_ByN_FindSetNext_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_FindSetNext_Field)	28
+FND PK Stored Rows::Key_ByN_FindSetNext_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_FindSetNext_KeyIndex)	28
+FND PK Stored Rows::Key_ByN_FindSetNext_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_FindSetNext_KeyRef)	28
+FND PK Stored Rows::Key_ByN_Get_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_Get_Field)	28
+FND PK Stored Rows::Key_ByN_Get_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_Get_KeyIndex)	28
+FND PK Stored Rows::Key_ByN_Get_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_Get_KeyRef)	28
+FND PK Stored Rows::Key_ByN_NewRecord_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_NewRecord_Field)	28
+FND PK Stored Rows::Key_ByN_NewRecord_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_NewRecord_KeyIndex)	28
+FND PK Stored Rows::Key_ByN_NewRecord_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_NewRecord_KeyRef)	28
+FND PK Stored Rows::Key_Control_FindFirst_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Control_FindFirst_Field)	28
+FND PK Stored Rows::Key_Primary_FindFirst_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_FindFirst_Field)	28
+FND PK Stored Rows::Key_Primary_FindFirst_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_FindFirst_KeyIndex)	28
+FND PK Stored Rows::Key_Primary_FindFirst_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_FindFirst_KeyRef)	28
+FND PK Stored Rows::Key_Primary_FindSetNext_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_FindSetNext_Field)	28
+FND PK Stored Rows::Key_Primary_FindSetNext_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_FindSetNext_KeyIndex)	28
+FND PK Stored Rows::Key_Primary_FindSetNext_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_FindSetNext_KeyRef)	28
+FND PK Stored Rows::Key_Primary_Get_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_Get_Field)	28
+FND PK Stored Rows::Key_Primary_Get_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_Get_KeyIndex)	28
+FND PK Stored Rows::Key_Primary_Get_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_Get_KeyRef)	28
+FND PK Stored Rows::Key_Primary_NewRecord_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_NewRecord_Field)	28
+FND PK Stored Rows::Key_Primary_NewRecord_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_NewRecord_KeyIndex)	28
+FND PK Stored Rows::Key_Primary_NewRecord_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_NewRecord_KeyRef)	28
+FND PK Key Properties::Key_AloneBesideSum	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell AloneBesideSum)	28
+FND PK Key Properties::Key_AloneBesideTwo	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell AloneBesideTwo)	28
+FND PK Key Properties::Key_PlainAlone	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PlainAlone)	28
+FND PK Key Properties::Key_PlainSecond	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PlainSecond)	28
+FND PK Key Properties::Key_SecondBesideSum	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SecondBesideSum)	28
+FND PK Key Properties::Key_SecondBesideTwo	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SecondBesideTwo)	28
+FND PK Key Properties::Key_SumBigInteger	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SumBigInteger)	28
+FND PK Key Properties::Key_SumDuration	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SumDuration)	28
+FND PK Key Properties::Key_SumInteger	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SumInteger)	28
+FND PK Key Properties::Key_SumThreeIntegers	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SumThreeIntegers)	28
+FND PK Key Properties::Key_SumTwoIntegers	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SumTwoIntegers)	28
 FND Tests::Int1_DateKey	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2220)	28
 FND Key Primary::Key_PrimaryKeyAlone_Assert_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	29
 FND Key Primary::Key_PrimaryKeyAlone_Assert_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	29
@@ -88,9 +140,61 @@ FND Primary Key States::Key_Other_FindFirst	ASSUMED fieldref-value-integer-into-
 FND Primary Key States::Key_Other_FindSetNext	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell Other_FindSetNext)	29
 FND Primary Key States::Key_Other_Get	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell Other_Get)	29
 FND Primary Key States::Key_Other_NewRecord	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell Other_NewRecord)	29
-FND Keys Without Cell::Crossed_PrimaryAloneStored	ASSUMED fieldref-value-integer-into-date (corpus PRs 2220 and 2259 measured the key shape, and this record state with another primary key)	29
-FND Keys Without Cell::Crossed_PrimaryCurrent_FindFirst	ASSUMED fieldref-value-integer-into-date (corpus PRs 2220 and 2259 measured the key shape, and this record state with another primary key)	29
-FND Keys Without Cell::Crossed_PrimaryCurrent_FindSetNext	ASSUMED fieldref-value-integer-into-date (corpus PRs 2220 and 2259 measured the key shape, and this record state with another primary key)	29
-FND Keys Without Cell::Crossed_PrimaryCurrent_Get	ASSUMED fieldref-value-integer-into-date (corpus PRs 2220 and 2259 measured the key shape, and this record state with another primary key)	29
-FND Keys Without Cell::Crossed_PrimaryCurrent_NewRecord	ASSUMED fieldref-value-integer-into-date (corpus PRs 2220 and 2259 measured the key shape, and this record state with another primary key)	29
+FND PK Other Writes::Key_Key_FindFirst	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Key_FindFirst)	29
+FND PK Other Writes::Key_Key_FindSetNext	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Key_FindSetNext)	29
+FND PK Other Writes::Key_Key_Get	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Key_Get)	29
+FND PK Other Writes::Key_Key_NewRecord	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Key_NewRecord)	29
+FND PK Other Writes::Key_NonClusteredSecond	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell NonClusteredSecond)	29
+FND PK Other Writes::Key_Other_FindFirst	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Other_FindFirst)	29
+FND PK Other Writes::Key_Other_FindSetNext	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Other_FindSetNext)	29
+FND PK Other Writes::Key_Other_Get	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Other_Get)	29
+FND PK Other Writes::Key_Other_NewRecord	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Other_NewRecord)	29
+FND PK Other Writes::Key_PrimaryAloneKeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryAloneKeyIndex)	29
+FND PK Other Writes::Key_PrimaryAloneKeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryAloneKeyRef)	29
+FND PK Other Writes::Key_PrimaryFirstAndKey	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryFirstAndKey)	29
+FND PK Other Writes::Key_PrimaryFirstAndLongKey	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryFirstAndLongKey)	29
+FND PK Other Writes::Key_PrimaryFirstOfThree	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryFirstOfThree)	29
+FND PK Other Writes::Key_PrimaryNoSiftIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryNoSiftIndex)	29
+FND PK Other Writes::Key_PrimarySecondKeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimarySecondKeyIndex)	29
+FND PK Other Writes::Key_PrimarySecondKeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimarySecondKeyRef)	29
+FND PK Other Writes::Key_PrimarySecondOfThree	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimarySecondOfThree)	29
+FND PK Other Writes::Key_PrimarySumIndexFields	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimarySumIndexFields)	29
+FND PK Other Writes::Key_PrimaryThirdOfFour	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryThirdOfFour)	29
+FND PK Other Writes::Key_PrimaryThirdOfThree	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryThirdOfThree)	29
+FND PK Stored Rows::Key_ByN_FindFirst_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_FindFirst_Field)	29
+FND PK Stored Rows::Key_ByN_FindFirst_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_FindFirst_KeyIndex)	29
+FND PK Stored Rows::Key_ByN_FindFirst_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_FindFirst_KeyRef)	29
+FND PK Stored Rows::Key_ByN_FindSetNext_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_FindSetNext_Field)	29
+FND PK Stored Rows::Key_ByN_FindSetNext_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_FindSetNext_KeyIndex)	29
+FND PK Stored Rows::Key_ByN_FindSetNext_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_FindSetNext_KeyRef)	29
+FND PK Stored Rows::Key_ByN_Get_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_Get_Field)	29
+FND PK Stored Rows::Key_ByN_Get_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_Get_KeyIndex)	29
+FND PK Stored Rows::Key_ByN_Get_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_Get_KeyRef)	29
+FND PK Stored Rows::Key_ByN_NewRecord_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_NewRecord_Field)	29
+FND PK Stored Rows::Key_ByN_NewRecord_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_NewRecord_KeyIndex)	29
+FND PK Stored Rows::Key_ByN_NewRecord_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_NewRecord_KeyRef)	29
+FND PK Stored Rows::Key_Control_FindFirst_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Control_FindFirst_Field)	29
+FND PK Stored Rows::Key_Primary_FindFirst_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_FindFirst_Field)	29
+FND PK Stored Rows::Key_Primary_FindFirst_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_FindFirst_KeyIndex)	29
+FND PK Stored Rows::Key_Primary_FindFirst_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_FindFirst_KeyRef)	29
+FND PK Stored Rows::Key_Primary_FindSetNext_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_FindSetNext_Field)	29
+FND PK Stored Rows::Key_Primary_FindSetNext_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_FindSetNext_KeyIndex)	29
+FND PK Stored Rows::Key_Primary_FindSetNext_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_FindSetNext_KeyRef)	29
+FND PK Stored Rows::Key_Primary_Get_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_Get_Field)	29
+FND PK Stored Rows::Key_Primary_Get_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_Get_KeyIndex)	29
+FND PK Stored Rows::Key_Primary_Get_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_Get_KeyRef)	29
+FND PK Stored Rows::Key_Primary_NewRecord_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_NewRecord_Field)	29
+FND PK Stored Rows::Key_Primary_NewRecord_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_NewRecord_KeyIndex)	29
+FND PK Stored Rows::Key_Primary_NewRecord_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_NewRecord_KeyRef)	29
+FND PK Key Properties::Key_AloneBesideSum	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell AloneBesideSum)	29
+FND PK Key Properties::Key_AloneBesideTwo	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell AloneBesideTwo)	29
+FND PK Key Properties::Key_PlainAlone	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PlainAlone)	29
+FND PK Key Properties::Key_PlainSecond	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PlainSecond)	29
+FND PK Key Properties::Key_SecondBesideSum	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SecondBesideSum)	29
+FND PK Key Properties::Key_SecondBesideTwo	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SecondBesideTwo)	29
+FND PK Key Properties::Key_SumBigInteger	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SumBigInteger)	29
+FND PK Key Properties::Key_SumDuration	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SumDuration)	29
+FND PK Key Properties::Key_SumInteger	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SumInteger)	29
+FND PK Key Properties::Key_SumThreeIntegers	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SumThreeIntegers)	29
+FND PK Key Properties::Key_SumTwoIntegers	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SumTwoIntegers)	29
 FND Tests::Int1_DateKey	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2220)	29

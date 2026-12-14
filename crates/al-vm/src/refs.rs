@@ -10,6 +10,7 @@
 
 use crate::Session;
 use crate::blob_transfer::{BlobMove, Holder};
+use crate::fieldref_value_into::FieldRoute;
 use crate::permission_bulk_no_match::RecordCaller;
 use crate::recordid_key_values::KeyReader;
 use crate::unopened_refs::record_not_open;
@@ -1829,7 +1830,7 @@ impl Session {
                     {
                         crate::recmeta::tdd_fits(f, v)?;
                     }
-                    let v = self.fieldref_value_into(&rec, &t, pos, &field.ty, v)?;
+                    let v = self.fieldref_value_into(&rec, &t, pos, FieldRoute::of(&lib.borrow()), &field.ty, v)?;
                     if let Value::Decimal(d) = &v {
                         self.decimal_field_range(&rec, pos, *d, ops::FieldWrite::FieldRefValue)?;
                     }
