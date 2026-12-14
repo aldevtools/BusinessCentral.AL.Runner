@@ -78,53 +78,55 @@ impl Session {
     /// `SetFilter`, `FindFirst`, `FindLast`, `Get`, `Next`, `Modify` of a record, `CurrPage.Update(false)`, an assignment, an
     /// `if`, `case`, `for` or `exit` of those, `FieldRef.SetRange` and `SetFilter` through `RecordRef.GetTable` and `SetTable`,
     /// the `Dictionary.Set`, `Format` and `FieldRef.GetFilter` of the cells' observer, and calls of procedures whose bodies hold
-    /// only those. Any other statement (`CurrPage.Update` with true, `SaveRecord`, `Insert`, `Delete`, `Rename`, `Reset`, any
-    /// other builtin) keeps main's row, and so does a body past three calls deep.
+    /// only those, at any depth (a call cycle ends at a routine already visited). Any other statement (`CurrPage.Update` with
+    /// true, `SaveRecord`, `Insert`, `Delete`, `Rename`, `Reset`, any other builtin) keeps main's row.
     pub(super) fn action_body_measured(&self, st: &St, idx: usize, r: usize) -> bool {
         let engine = self.engine();
         let object = page_of(&engine, st).controls[idx]
             .owner
             .unwrap_or(st.borrow().object as usize);
+        let mut visited = vec![(object, r)];
         engine.program.objects[object].routines[r]
             .body
-            .read(|stmts| self.stmts_measured(&engine, stmts, 0))
+            .read(|stmts| self.stmts_measured(&engine, stmts, &mut visited))
     }
 
-    fn stmts_measured(&self, engine: &Engine, stmts: &[al_ir::Stmt], depth: u8) -> bool {
+    /// `visited`: the routines whose bodies are checked or being checked, so a call cycle ends at a routine already seen.
+    fn stmts_measured(&self, engine: &Engine, stmts: &[al_ir::Stmt], visited: &mut Vec<(usize, usize)>) -> bool {
         use al_ir::{Expr, Stmt};
         stmts.iter().all(|s| match s {
             Stmt::Pos(_) | Stmt::Assume(_) | Stmt::TddMark(_) => true,
-            Stmt::Expr(e) => self.expr_measured(engine, e, depth),
+            Stmt::Expr(e) => self.expr_measured(engine, e, visited),
             Stmt::If(c, a, b) => {
-                self.expr_measured(engine, c, depth)
-                    && self.stmts_measured(engine, a, depth)
-                    && self.stmts_measured(engine, b, depth)
+                self.expr_measured(engine, c, visited)
+                    && self.stmts_measured(engine, a, visited)
+                    && self.stmts_measured(engine, b, visited)
             }
-            Stmt::Assign(_, e) => self.expr_measured(engine, e, depth),
-            Stmt::Exit(e) => e.as_ref().is_none_or(|e| self.expr_measured(engine, e, depth)),
+            Stmt::Assign(_, e) => self.expr_measured(engine, e, visited),
+            Stmt::Exit(e) => e.as_ref().is_none_or(|e| self.expr_measured(engine, e, visited)),
             Stmt::Case {
                 scrutinee,
                 branches,
                 otherwise,
                 ..
             } => {
-                self.expr_measured(engine, scrutinee, depth)
+                self.expr_measured(engine, scrutinee, visited)
                     && branches.iter().all(|(pats, body)| {
                         pats.iter().all(|p| matches!(p, al_ir::SetElem::One(Expr::Const(_))))
-                            && self.stmts_measured(engine, body, depth)
+                            && self.stmts_measured(engine, body, visited)
                     })
-                    && self.stmts_measured(engine, otherwise, depth)
+                    && self.stmts_measured(engine, otherwise, visited)
             }
             Stmt::For { from, to, body, .. } => {
-                self.expr_measured(engine, from, depth)
-                    && self.expr_measured(engine, to, depth)
-                    && self.stmts_measured(engine, body, depth)
+                self.expr_measured(engine, from, visited)
+                    && self.expr_measured(engine, to, visited)
+                    && self.stmts_measured(engine, body, visited)
             }
             _ => false,
         })
     }
 
-    fn expr_measured(&self, engine: &Engine, e: &al_ir::Expr, depth: u8) -> bool {
+    fn expr_measured(&self, engine: &Engine, e: &al_ir::Expr, visited: &mut Vec<(usize, usize)>) -> bool {
         use al_ir::{Arg, Const, Expr};
         match e {
             Expr::Builtin { id, args, .. } => match id.name() {
@@ -140,21 +142,34 @@ impl Session {
                 | "FieldRef.SetRange#1"
                 | "FieldRef.SetFilter#1" => args
                     .iter()
-                    .all(|a| matches!(a, Arg::Value(x) if self.expr_measured(engine, x, depth))),
+                    .all(|a| matches!(a, Arg::Value(x) if self.expr_measured(engine, x, visited))),
                 "Page.Update#1" => matches!(args.as_slice(), [Arg::Value(Expr::Const(Const::Boolean(false)))]),
                 _ => false,
             },
             Expr::Const(_) | Expr::Load(_) => true,
-            Expr::Convert(_, x) => self.expr_measured(engine, x, depth),
-            Expr::Binary(_, a, b) => self.expr_measured(engine, a, depth) && self.expr_measured(engine, b, depth),
+            Expr::Convert(_, x) => self.expr_measured(engine, x, visited),
+            Expr::Binary(_, a, b) => self.expr_measured(engine, a, visited) && self.expr_measured(engine, b, visited),
             Expr::Call {
                 object,
                 routine,
+                args,
                 try_call: false,
                 ..
-            } if depth < 3 => engine.program.objects[*object].routines[*routine]
-                .body
-                .read(|stmts| self.stmts_measured(engine, stmts, depth + 1)),
+            } => {
+                if !args.iter().all(|a| match a {
+                    Arg::Value(x) => self.expr_measured(engine, x, visited),
+                    _ => true,
+                }) {
+                    return false;
+                }
+                if visited.contains(&(*object, *routine)) {
+                    return true;
+                }
+                visited.push((*object, *routine));
+                engine.program.objects[*object].routines[*routine]
+                    .body
+                    .read(|stmts| self.stmts_measured(engine, stmts, visited))
+            }
             _ => false,
         }
     }

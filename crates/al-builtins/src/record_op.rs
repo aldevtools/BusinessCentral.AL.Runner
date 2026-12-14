@@ -89,7 +89,7 @@ pub enum RecordOp {
 
 impl RecordOp {
     /// Whether the method writes the filters of the record it is called on (`SetRange`, `SetFilter`, `SetRecFilter`, `Reset`,
-    /// `SetView`, `CopyFilters`, `FilterGroup`, `Copy`): al-vm `record_op` bumps `RecordState::filter_generation` of it. A
+    /// `SetView`, `CopyFilters`, `FilterGroup`, `Copy`, `Clear`): al-vm `record_op` bumps `RecordState::filter_generation` of it. A
     /// `CopyFilter` writes its target argument, not the receiver, and bumps that one.
     pub fn writes_filters(self) -> bool {
         matches!(
@@ -102,6 +102,7 @@ impl RecordOp {
                 | RecordOp::CopyFilters
                 | RecordOp::FilterGroup
                 | RecordOp::Copy
+                | RecordOp::Clear
         )
     }
 

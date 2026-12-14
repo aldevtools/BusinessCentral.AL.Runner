@@ -59,9 +59,22 @@ page 50144 "Bool Rec Card"
             action(SetOpenInsert) { trigger OnAction() var E: Record "Bool Rec Entry"; begin Rec.SetRange(Open, true); E."Entry No." := 7; E.Insert(); end; }
             action(SetOpenDelete) { trigger OnAction() var E: Record "Bool Rec Entry"; begin Rec.SetRange(Open, true); if E.Get(3) then E.Delete(); end; }
             action(SetOpenRename) { trigger OnAction() var E: Record "Bool Rec Entry"; begin Rec.SetRange(Open, true); if E.Get(3) then E.Rename(8); end; }
+            action(SetOpenDeep) { trigger OnAction() begin Hop1(); end; }
+            action(SetOpenCycle) { trigger OnAction() begin Cycle(3); end; }
+            action(SetOpenDeepInsert) { trigger OnAction() begin DeepInsert1(); end; }
             action(SetPositiveRange) { trigger OnAction() begin Rec.SetRange(Qty, 2); end; }
         }
     }
+    local procedure Hop1() begin Hop2(); end;
+    local procedure Hop2() begin Hop3(); end;
+    local procedure Hop3() begin Hop4(); end;
+    local procedure Hop4() begin Hop5(); end;
+    local procedure Hop5() begin Rec.SetRange(Open, true); end;
+    local procedure Cycle(N: Integer) begin if N > 0 then Cycle(N - 1) else Rec.SetRange(Open, true); end;
+    local procedure DeepInsert1() begin DeepInsert2(); end;
+    local procedure DeepInsert2() begin DeepInsert3(); end;
+    local procedure DeepInsert3() begin DeepInsert4(); end;
+    local procedure DeepInsert4() var E: Record "Bool Rec Entry"; begin Rec.SetRange(Open, true); E."Entry No." := 7; E.Insert(); end;
 }
 page 50146 "Bool Rec Events Card"
 {
@@ -245,8 +258,35 @@ codeunit 50175 "Bool Rec Val Subs"
     [EventSubscriber(ObjectType::Table, Database::"Bool Rec Val", 'OnAfterValidateEvent', 'Note', false, false)]
     local procedure OnNote(var Rec: Record "Bool Rec Val") begin Rec.SetRange(Open, true); end;
 }
+table 50177 "Bool Rec Key"
+{
+    fields { field(1; Open; Boolean) { } field(2; Note; Text[10]) { } }
+    keys { key(PK; Open) { } }
+}
+page 50178 "Bool Rec Key List"
+{
+    PageType = List; SourceTable = "Bool Rec Key"; Editable = false;
+    layout { area(Content) { repeater(R) { field(Open; Rec.Open) {
+        trigger OnDrillDown() begin CurrPage.SetSelectionFilter(Rec); end;
+    } field(Note; Rec.Note) { } } } }
+    actions { area(Processing) { action(NoOp) { trigger OnAction() begin end; } } }
+}
 codeunit 50142 T
 {
+    procedure CardActionDeep(Which: Text): Text
+    var E: Record "Bool Rec Entry"; P: TestPage "Bool Rec Card";
+    begin
+        E."Entry No." := 1; E.Open := false; E.Insert();
+        E."Entry No." := 2; E.Open := true; E.Insert();
+        P.OpenView();
+        case Which of
+            'deep': P.SetOpenDeep.Invoke();
+            'cycle': P.SetOpenCycle.Invoke();
+            'deep insert': P.SetOpenDeepInsert.Invoke();
+        end;
+        exit(P."Entry No.".Value());
+    end;
+
     procedure CardActionUnmeasured(Which: Text): Text
     var E: Record "Bool Rec Entry"; P: TestPage "Bool Rec Card";
     begin
@@ -607,6 +647,21 @@ codeunit 50142 T
             P.Tag.SetValue('X')
         else
             P.Note.SetValue('Y');
+        P.NoOp.Invoke();
+        Got := P.Filter.GetFilter(Open);
+        P.Close();
+        exit(Got);
+    end;
+
+    procedure SelectionFilterIntoRec(): Text
+    var K: Record "Bool Rec Key"; P: TestPage "Bool Rec Key List"; Got: Text;
+    begin
+        K.Open := true; K.Insert();
+        K.SetRange(Open, true);
+        P.Trap();
+        Page.Run(Page::"Bool Rec Key List", K);
+        P.First();
+        P.Open.Drilldown();
         P.NoOp.Invoke();
         Got := P.Filter.GetFilter(Open);
         P.Close();
@@ -1013,4 +1068,24 @@ fn a_card_action_with_a_statement_no_cell_ran_keeps_mains_row() {
         assert_eq!(run_text("CardActionUnmeasured", which), "1", "{which}");
     }
     assert!(!take_hits().contains(&Assumption::CardActionFilteredRowLands));
+}
+
+#[test]
+fn a_card_action_through_any_depth_of_measured_calls_lands_and_one_insert_at_the_bottom_keeps_mains_row() {
+    // The calls of the action are followed to their bodies at any depth, a cycle included (HandedFilterCardLanding.al:853 with
+    // the SetRange five procedures down). A body that inserts at the bottom of the chain keeps main's row.
+    take_hits();
+    assert_eq!(run_text("CardActionDeep", "deep"), "2");
+    assert_eq!(run_text("CardActionDeep", "cycle"), "2");
+    assert!(take_hits().contains(&Assumption::CardActionFilteredRowLands));
+    assert_eq!(run_text("CardActionDeep", "deep insert"), "1");
+}
+
+#[test]
+fn a_selection_filter_written_into_rec_reads_as_main_reads_it() {
+    // SetSelectionFilter(Rec) replaces Rec's filters by its primary key's: here Open = true again, the filter the page was
+    // handed. The write is not a measured one: Open reads Yes, not 1.
+    take_hits();
+    assert_eq!(text(run_in(SRC, "T", "SelectionFilterIntoRec")), "Yes");
+    assert!(!take_hits().contains(&Assumption::TestFilterViewFilterNumber));
 }
