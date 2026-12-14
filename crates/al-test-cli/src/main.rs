@@ -378,6 +378,7 @@ fn awaiting_assumptions(
                 complete,
                 &removal_path,
                 &removal_file,
+                &pending_file.pin,
                 &cfg.corpus_commit,
                 &awaiting_pending_removal::Now::new(),
             )?;
@@ -420,8 +421,8 @@ fn awaiting_assumptions(
                 println!("{m}");
                 pending.insert(e.id.to_string());
             }
-            awaiting::Verdict::Remove { areas, .. } => {
-                failed |= remove(args, root, e, &m, areas, &mut removals)?;
+            awaiting::Verdict::Remove { areas, unmeasured, .. } => {
+                failed |= remove(args, root, e, &m, areas, unmeasured, &mut removals)?;
                 continue;
             }
             _ => println!("{m}"),
@@ -441,6 +442,7 @@ fn awaiting_assumptions(
         complete,
         &removal_path,
         &removal_file,
+        &pending_file.pin,
         &cfg.corpus_commit,
         &removals,
     )?;
@@ -451,7 +453,7 @@ fn awaiting_assumptions(
 /// `--apply-removals` and an automatic plan (`awaiting_remove::plan`) it removes the entry and prints `applied: <path>`
 /// per file. A removal the tool cannot apply changes no test result, so it prints the edits, why the tool does not, and
 /// a `pending-remove <area>` line per area, adds the entry to `removals` (`awaiting_pending_removal.rs`) and does not
-/// fail (owner, 2026-12-13). An automatic removal without `--apply-removals` is a dry run: it names the flag and fails.
+/// fail (owner, 2026-12-13). A removal with `unmeasured` cases (skipped by real BC on a version) is never automatic. An automatic removal without `--apply-removals` is a dry run: it names the flag and fails.
 /// Whether the check fails.
 fn remove(
     args: &Args,
@@ -459,6 +461,7 @@ fn remove(
     e: &al_test_cli::awaiting::Entry,
     m: &str,
     areas: &BTreeSet<String>,
+    unmeasured: &[String],
     removals: &mut awaiting_pending_removal::Now,
 ) -> Result<bool, String> {
     let file = root.join(awaiting_remove::ENTRY_DIR).join(format!("{}.rs", e.id));
@@ -467,6 +470,16 @@ fn remove(
     let variant = awaiting_remove::variant(&text).unwrap_or(e.id);
     // Read the texts now: an earlier removal of this run may have rewritten a file this entry shares with it.
     let (plan, edits) = awaiting_remove::plan_now(root, e, variant)?;
+    // A case real BC skipped on a version gives that version no pin: the mark of a shape served there stays until a
+    // person has measured it (review of PR 10785, HIGH 2).
+    let plan = match plan {
+        awaiting_remove::Plan::Auto(_) if !unmeasured.is_empty() => awaiting_remove::Plan::Manual(vec![format!(
+            "{}: real BC skipped awaited test(s) on a version, so no pin measures them there: {}",
+            e.id,
+            unmeasured.join(", ")
+        )]),
+        plan => plan,
+    };
     match (plan, args.apply_removals) {
         (awaiting_remove::Plan::Auto(edits), true) => {
             println!(
@@ -508,6 +521,7 @@ fn removal_list(
     complete: bool,
     path: &Path,
     file: &awaiting_pending_removal::Removals,
+    listed_at: &str,
     pin: &str,
     removals: &awaiting_pending_removal::Now,
 ) -> Result<bool, String> {
@@ -515,7 +529,7 @@ fn removal_list(
         return Ok(false);
     }
     if args.update_awaiting_pending {
-        let new = awaiting_pending_removal::update(file, pin, removals);
+        let new = awaiting_pending_removal::update(file, listed_at, pin, removals)?;
         std::fs::write(path, new.render()).map_err(|e| format!("{}: {e}", path.display()))?;
         println!(
             "{}: {} pending removal(s) at corpus pin {pin}",
@@ -1454,7 +1468,7 @@ fn awaited_cases(
     cases: &[oracle::OracleCase],
     ix: &corpus::CorpusIndex,
     outcome: &dyn Fn(&al_testrun::CaseId) -> al_testrun::Outcome,
-    marks: &dyn Fn(&al_testrun::CaseId) -> Vec<&'static str>,
+    marks: &dyn Fn(&al_testrun::CaseId) -> Option<Vec<&'static str>>,
 ) -> Vec<al_test_cli::awaiting::AwaitedCase> {
     cases
         .iter()
@@ -1468,7 +1482,7 @@ fn awaited_cases(
                 outcome: outcome(&c.id),
                 bc_failed: c.bc_failed,
                 bc_skipped: c.bc_skipped,
-                marks: Some(marks(&c.id)),
+                marks: marks(&c.id),
                 area: al_test_cli::awaiting::area_label(&cu.area),
             })
         })
@@ -2053,7 +2067,10 @@ fn run_version_inner(
                 cases,
                 ix,
                 &|c| rt.outcome_in(suite, c),
-                &|c| rt.assumptions_in(suite, c).iter().map(|a| a.info().id).collect(),
+                &|c| {
+                    rt.recorded_assumptions_in(suite, c)
+                        .map(|m| m.iter().map(|a| a.info().id).collect())
+                },
             ));
         };
         take(&cases, index, "");

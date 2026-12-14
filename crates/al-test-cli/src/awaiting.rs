@@ -371,10 +371,14 @@ pub enum Verdict {
     /// Every awaited case ends as on real BC: delete the entry and cite the pin. `through` of `total` cases (by
     /// codeunit and test name, over every version and suite) still ran through the assumption.
     /// `areas` are the corpus areas of the cases (`pending-remove` lines when the tool cannot apply the removal).
+    /// `unmeasured` are the cases real BC skipped on a version (`bc_skipped`): the removal rests on the versions whose
+    /// oracle has a result, so a skipped cell of a served shape leaves its mark without a pin there (`main.rs`
+    /// `remove` applies such a removal by hand only).
     Remove {
         total: usize,
         through: usize,
         areas: BTreeSet<String>,
+        unmeasured: Vec<String>,
     },
     /// BLOCK (ADR-081 decision 1a): awaited cases the runtime ends otherwise than real BC; the assumption is wrong.
     Block { cases: Vec<String> },
@@ -540,10 +544,16 @@ pub fn verdict(id: &str, keys: &[Landed], cases: &[AwaitedCase], compiles: &[Awa
     if !stems.is_empty() {
         areas.insert(MUST_NOT_COMPILE_AREA.to_string());
     }
+    let unmeasured: BTreeSet<String> = cases
+        .iter()
+        .filter(|c| c.bc_skipped && keys.iter().any(|k| names(k, c.codeunit, &c.name)))
+        .map(label)
+        .collect();
     Verdict::Remove {
         total: total.len() + stems.len(),
         through: through.len(),
         areas,
+        unmeasured: unmeasured.into_iter().collect(),
     }
 }
 
@@ -730,6 +740,7 @@ mod tests {
             total,
             through,
             areas: areas.iter().map(|a| a.to_string()).collect(),
+            unmeasured: Vec::new(),
         }
     }
 
@@ -907,7 +918,8 @@ mod tests {
             Verdict::Remove {
                 total: 2,
                 through: 1,
-                areas: BTreeSet::from(["area1".to_string(), "area2".to_string()])
+                areas: BTreeSet::from(["area1".to_string(), "area2".to_string()]),
+                unmeasured: Vec::new(),
             }
         );
         // Only a wrong value fails the check; a removal waits for `main.rs` `remove` (owner, 2026-12-13).
@@ -1001,17 +1013,24 @@ mod tests {
         };
         let pass29 = on("29.1", case(1, Outcome::Pass, false, &[]));
         let v = verdict("a", &keys, &[skipped("27.5"), pass29.clone()], &[]);
-        assert!(
-            matches!(
-                v,
-                Verdict::Remove {
-                    total: 1,
-                    through: 0,
-                    ..
-                }
-            ),
-            "{v:?}"
-        );
+        // The skipped cell stays visible: the removal rests on BC 29 only, so the tool does not apply it by itself.
+        let Verdict::Remove {
+            total: 1,
+            through: 0,
+            unmeasured,
+            ..
+        } = &v
+        else {
+            panic!("{v:?}")
+        };
+        assert_eq!(unmeasured.len(), 1, "{unmeasured:?}");
+        assert!(unmeasured[0].ends_with("on BC 27.5"), "{unmeasured:?}");
+        // Real results on both versions leave nothing unmeasured.
+        let pass27 = on("27.5", case(1, Outcome::Pass, false, &[]));
+        let Verdict::Remove { unmeasured, .. } = verdict("a", &keys, &[pass27, pass29.clone()], &[]) else {
+            panic!("not a removal")
+        };
+        assert!(unmeasured.is_empty(), "{unmeasured:?}");
         // Where the oracle has a result, a wrong value still blocks.
         let fail28 = on("28.5", case(1, Outcome::Fail("e".into()), false, &["a"]));
         assert!(matches!(

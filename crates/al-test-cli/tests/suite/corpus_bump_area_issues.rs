@@ -391,3 +391,52 @@ fn a_body_over_the_github_limit_keeps_every_row_and_id_and_cuts_the_cases() {
     );
     assert!(bodies.contains("more"), "the cut names how many cases it left out");
 }
+
+/// An area issue whose body is near the limit keeps its old rows when a later bump omits their ids. The old rows and
+/// the new ones are cut together, so the update stays under the limit and every id stays (review of PR 10785, MED 3).
+#[test]
+fn old_rows_and_new_rows_are_cut_together_under_the_github_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let old_cases: Vec<String> = (0..70)
+        .map(|i| format!("`corpus:\\\"OLD Tests\\\"/Case_{i:04}_WithALongName_ToFillTheBody on BC 27.5`"))
+        .collect();
+    let old_rows: Vec<String> = (0..12)
+        .map(|r| format!("- {} (assumption `old{r}`)", old_cases.join(", ")))
+        .collect();
+    let body = format!("intro\\n\\n{}\\n\\nfooter", old_rows.join("\\n"));
+    assert!(body.len() > 60000, "{}", body.len());
+    std::fs::write(dir.path().join("view-42"), format!("{{\"body\": \"{body}\"}}")).unwrap();
+    let new_cases: Vec<String> = (0..400)
+        .map(|i| format!("corpus:\"NEW Tests\"/Case_{i:04}_WithALongName_ToFillTheBody on BC 28.5"))
+        .collect();
+    let text: String = (0..6)
+        .map(|r| {
+            format!(
+                "pending-serve streams: {} (assumption `new{r}`)\n",
+                new_cases.join(", ")
+            )
+        })
+        .collect();
+    let (code, out) = run_on(dir.path(), &["--pin", PIN], &text);
+    assert_eq!(code, 0, "{out}");
+    let bodies = std::fs::read_to_string(dir.path().join("bodies")).unwrap();
+    assert!(bodies.len() < 65536, "{}", bodies.len());
+    for id in (0..12)
+        .map(|r| format!("old{r}"))
+        .chain((0..6).map(|r| format!("new{r}")))
+    {
+        assert!(bodies.contains(&format!("(assumption `{id}`)")), "{id} lost");
+    }
+}
+
+/// When even the ids and the first cases do not fit, nothing is written: the run fails before the `gh` write call.
+#[test]
+fn a_body_that_cannot_fit_even_cut_fails_before_any_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let text: String = (0..3000)
+        .map(|r| format!("pending-serve streams: \"T\"/Case (assumption `an-assumption-with-a-long-id-{r:05}`)\n"))
+        .collect();
+    let (code, out) = run_on(dir.path(), &["--pin", PIN], &text);
+    assert_ne!(code, 0, "{out}");
+    assert!(!dir.path().join("bodies").exists(), "an issue was written");
+}

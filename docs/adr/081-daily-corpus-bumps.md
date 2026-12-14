@@ -131,13 +131,19 @@ there without contradicting the assumption. The check now reads them so:
 - **BLOCK only when the failing test ran through the assumption.** `AwaitedCase.marks` holds the ids the run recorded
   for the test. A failing test blocks when its marks contain the id of the entry. A failing test whose marks lack the id
   failed for another reason (for example no Cronus rows in the corpus run, ADR-047): the verdict is PENDING-SERVE
-  ("fails without running through the assumption"), listed per area like a test not run. A test whose marks were not
-  recorded (refused before marks were recorded, an older report format) counts as run through and blocks.
+  ("fails without running through the assumption"), listed per area like a test not run. A test the run recorded no
+  marks for (`Runtime::recorded_assumptions_in` is `None`; an empty record is a known-empty set and does not block)
+  counts as run through and blocks.
 - **A reclassified test must not be a pass on main.** A test that moves from BLOCK to PENDING-SERVE fails or is not run
   at the new pin. When it passed on main it is a lost pass, and the lost-pass gate (decision 4) handles it as before.
 - **A case real BC skipped on a version is not measured there.** The oracle `<skipped/>` (for example codeunit 97185 on
   BC 27.5, `oracle/27/junit.xml:18671`, corpus issue aldevtools/BusinessCentral.AL.Language.Tests#2221) is no oracle case
   on that version: it neither blocks nor counts there. On the versions where real BC ran the test it counts as before.
+  The skip gives that version no pin, so a removal with such a case (`Verdict::Remove.unmeasured`) is never automatic:
+  it waits in the pending-removal list, and a person removes the mark once the shape is measured on that version.
+- **The removal list gains lines only at a bump.** At the pin the lists were last written at
+  (`metrics/awaiting-pending.txt`), `--update-awaiting-pending` may delete lines and link issues, not add (as with the
+  serving list), so the growth shows in the history of the pin.
 
 ## What it replaces in CLAUDE.md
 
@@ -174,7 +180,9 @@ The owner changes `CLAUDE.md` himself; the pull request that implements this ADR
   amendment 1: `a_removal_the_tool_cannot_do_alone_is_listed_and_does_not_fail`,
   `an_automatic_removal_is_applied_and_not_listed`; amendment 1, point 2:
   `a_test_real_bc_skipped_is_not_measured_on_that_version`; `awaiting.rs` unit tests
-  `a_failure_that_never_ran_through_the_assumption_is_not_a_block` and
+  `a_failure_that_never_ran_through_the_assumption_is_not_a_block`,
+  `a_failure_the_run_decided_without_marks_is_pending_serving`,
+  `an_automatic_removal_with_a_skipped_version_is_left_to_a_person` and
   `a_case_real_bc_skipped_is_not_measured_on_that_version`.
 - `crates/al-test-cli/src/awaiting_pending_removal.rs` unit tests: the list; `tools/tests/test_pending_removal.py`: the
   count and the two-bumps rule; `tests/suite/corpus_bump_area_issues.rs`: the removal issues, the links, the close.

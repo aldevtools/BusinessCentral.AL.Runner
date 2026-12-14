@@ -211,6 +211,29 @@ fn a_test_real_bc_skipped_is_not_measured_on_that_version() {
     );
 }
 
+/// ADR-081 amendment 2, condition 1: a failing awaited test that the run decided without marks is a known-empty set: it
+/// ran through no assumption, so it is pending serving, not a block. (A case with no record at all blocks:
+/// `awaiting.rs` `a_failure_that_never_ran_through_the_assumption_is_not_a_block`; the record itself:
+/// `al-testrun` `recorded_assumptions_in`.)
+#[test]
+fn a_failure_the_run_decided_without_marks_is_pending_serving() {
+    let extra = format!("code-coverage-snapshot-while-logging;5806;2026-10-20;{FX_PRESENT}");
+    let fx = Fixture::new();
+    let al = fx.root().join("corpus/tests/al-language/Fixture.al");
+    let text = std::fs::read_to_string(&al).unwrap();
+    assert!(text.contains("Text <> 'ab'"));
+    std::fs::write(&al, text.replace("Text <> 'ab'", "Text <> 'ac'")).unwrap();
+    let (code, out, err) = cli_fx(&fx, &["--awaiting-assumptions"], Some(&extra));
+    // Pending serving, which only a bump may list: the plain check fails for that, not for a contradiction.
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(
+        out.contains("Fixture_AlsoPasses on BC 29") && out.contains("fails without running through the assumption"),
+        "{out}{err}"
+    );
+    assert!(out.contains("does not list it"), "{out}{err}");
+    assert!(!out.contains("contradicts"), "{out}{err}");
+}
+
 /// ADR-081 decision 3 (amended 2026-12-13): a landed entry whose tests pass and whose removal the tool cannot do
 /// alone (no `awaited_cover_gates`) does not fail the check: the check prints the edits and a `pending-remove` line per
 /// area, and `--update-awaiting-pending` lists it in `metrics/awaiting-pending-removal.txt` with the area and the pin.
@@ -226,7 +249,21 @@ fn a_removal_the_tool_cannot_do_alone_is_listed_and_does_not_fail() {
         "--update-awaiting-pending",
         "--apply-removals",
     ];
+    // The corpus pin moved since the lists were written: a bump may add. At the same pin it may not (ADR-081).
     let (code, out, err) = cli_with(fx.root(), &args, Some(&extra), None, Some(&file));
+    assert_ne!(code, 0, "{out}{err}");
+    assert!(
+        out.contains("no entry may be added") || err.contains("no entry may be added"),
+        "{out}{err}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "# nothing yet\n",
+        "the list was written"
+    );
+    let older = dir.path().join("awaiting-pending.txt");
+    std::fs::write(&older, "corpus 0000000000000000000000000000000000000000\n").unwrap();
+    let (code, out, err) = cli_with(fx.root(), &args, Some(&extra), Some(&older), Some(&file));
     assert_eq!(code, 0, "{out}{err}");
     assert!(
         out.contains("assumption `code-coverage-snapshot-while-logging` (al-runner #5806, waiting since 2026-10-20): the pin landed: remove the assumption and cite the pin"),
@@ -267,6 +304,7 @@ fn a_removal_the_tool_cannot_do_alone_is_listed_and_does_not_fail() {
     let (code, out, err) = cli_with(fx.root(), &args, Some(&extra), None, Some(&file));
     assert_eq!(code, 0, "{out}{err}");
     assert_eq!(std::fs::read_to_string(&file).unwrap(), linked);
+    // A deletion at the same pin works too.
     let (code, out, err) = cli_with(fx.root(), &["--awaiting-assumptions"], Some(&extra), None, Some(&file));
     assert_eq!(code, 0, "{out}{err}");
     // Removed by a person: its line is stale until it is deleted.
@@ -316,6 +354,43 @@ fn an_automatic_removal_is_applied_and_not_listed() {
     assert!(!entry.exists(), "the entry file stayed");
     assert!(!out.contains("pending-remove "), "{out}{err}");
     assert!(!std::fs::read_to_string(&file).unwrap().contains("code-coverage"));
+}
+
+/// ADR-081 amendment 2 (review of PR 10785, HIGH 2): an otherwise automatic removal whose awaited test real BC skipped
+/// on BC 27.5 is not applied by itself: the version has no pin for the shape. It is listed as a manual removal.
+#[test]
+fn an_automatic_removal_with_a_skipped_version_is_left_to_a_person() {
+    let fx = Fixture::new();
+    mark_oracle_case(&fx, 27, "skipped");
+    let extra = format!("code-coverage-snapshot-while-logging;5806;2026-10-20;{FX_PRESENT};cover-gates");
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("awaiting-pending-removal.txt");
+    std::fs::write(&file, "# nothing yet\n").unwrap();
+    let older = dir.path().join("awaiting-pending.txt");
+    std::fs::write(&older, "corpus 0000000000000000000000000000000000000000\n").unwrap();
+    let args = [
+        "--awaiting-assumptions",
+        "--update-awaiting-pending",
+        "--apply-removals",
+    ];
+    let (code, out, err) = cli_with(fx.root(), &args, Some(&extra), Some(&older), Some(&file));
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(!out.contains("  applied: "), "{out}{err}");
+    assert!(
+        out.contains("  cannot: code-coverage-snapshot-while-logging: real BC skipped awaited test(s) on a version")
+            && out.contains("Fixture_AlsoPasses on BC 27.5"),
+        "{out}{err}"
+    );
+    let entry = fx
+        .root()
+        .join("crates/al-builtins/src/assumptions/code-coverage-snapshot-while-logging.rs");
+    assert!(entry.is_file(), "the entry file was deleted");
+    assert!(
+        std::fs::read_to_string(&file)
+            .unwrap()
+            .contains("code-coverage-snapshot-while-logging (root) "),
+        "not listed"
+    );
 }
 
 /// The corpus pin of `oracle/oracle.toml` of the root.

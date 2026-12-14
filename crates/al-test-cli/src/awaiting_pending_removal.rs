@@ -9,7 +9,7 @@
 //! lines of its pin and drops the lines of entries that are no longer a manual removal (removed, or another verdict);
 //! the check (`--awaiting-assumptions`) fails only on a line of an entry that is not a manual removal any more: the
 //! pull request that removes an entry deletes its line. The bump report counts the entries
-//! (`tools/pending_removal.py`). Pure functions; `main.rs` reads and writes the file.
+//! (`tools/pending_removal.py`). At the pin the lists were last written at, an update never adds a line. Pure functions; `main.rs` reads and writes the file.
 //! Entry points: `Removals::parse`, `check`, `update`.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -96,8 +96,24 @@ pub fn check(file: &Removals, now: &Now) -> Vec<String> {
 }
 
 /// The list to write at corpus pin `pin`: a line per entry and area of `now`, keeping the pin and issue of a line the
-/// file already has.
-pub fn update(file: &Removals, pin: &str, now: &Now) -> Removals {
+/// file already has. `listed_at` is the corpus pin the lists were last written at (the pin line of
+/// `awaiting_pending.rs`, which a bump moves too): while `pin` is that pin, no line may be added, as with the serving
+/// list (`awaiting_pending::update`), so the growth of the list shows in the history of the pin.
+pub fn update(file: &Removals, listed_at: &str, pin: &str, now: &Now) -> Result<Removals, String> {
+    if listed_at == pin {
+        let added: Vec<String> = now
+            .iter()
+            .flat_map(|(id, areas)| areas.iter().map(move |area| (id, area)))
+            .filter(|(id, area)| !file.lines.iter().any(|l| l.id == **id && l.area == **area))
+            .map(|(id, area)| format!("{id} {area}"))
+            .collect();
+        if !added.is_empty() {
+            return Err(format!(
+                "{PATH}: the corpus pin did not move, so no entry may be added (ADR-081): {}",
+                added.join(", ")
+            ));
+        }
+    }
     let mut lines: Vec<Line> = now
         .iter()
         .flat_map(|(id, areas)| areas.iter().map(move |area| (id, area)))
@@ -115,7 +131,7 @@ pub fn update(file: &Removals, pin: &str, now: &Now) -> Removals {
         })
         .collect();
     lines.sort();
-    Removals { lines }
+    Ok(Removals { lines })
 }
 
 #[cfg(test)]
@@ -130,7 +146,13 @@ mod tests {
 
     #[test]
     fn the_file_reads_back_what_it_writes() {
-        let f = update(&Removals::default(), "abc", &now(&[("b", &["x"]), ("a", &["x", "y"])]));
+        let f = update(
+            &Removals::default(),
+            "old",
+            "abc",
+            &now(&[("b", &["x"]), ("a", &["x", "y"])]),
+        )
+        .unwrap();
         assert_eq!(f.render(), format!("{HEADER}a x abc -\na y abc -\nb x abc -\n"));
         assert_eq!(Removals::parse(&f.render()), Ok(f));
         assert!(Removals::parse("a x abc\n").is_err());
@@ -142,8 +164,23 @@ mod tests {
     #[test]
     fn an_update_keeps_pin_and_issue_and_drops_the_gone() {
         let old = Removals::parse("a x old 7\nb x old -\n").unwrap();
-        let new = update(&old, "new", &now(&[("a", &["x", "y"]), ("c", &["x"])]));
+        let new = update(&old, "old", "new", &now(&[("a", &["x", "y"]), ("c", &["x"])])).unwrap();
         assert_eq!(new.render(), format!("{HEADER}a x old 7\na y new -\nc x new -\n"));
+    }
+
+    /// The ratchet: at the pin the lists were written at, an update may delete a line and link an issue, never add one.
+    #[test]
+    fn at_the_same_pin_an_update_only_deletes() {
+        let old = Removals::parse("a x old 7\nb x old -\n").unwrap();
+        let del = update(&old, "pin", "pin", &now(&[("a", &["x"])])).unwrap();
+        assert_eq!(del.render(), format!("{HEADER}a x old 7\n"));
+        assert_eq!(
+            update(&old, "pin", "pin", &now(&[("a", &["x"]), ("b", &["x"])])),
+            Ok(old.clone())
+        );
+        let e = update(&old, "pin", "pin", &now(&[("a", &["x", "y"]), ("c", &["x"])])).unwrap_err();
+        assert!(e.contains("no entry may be added") && e.ends_with(": a y, c x"), "{e}");
+        assert!(update(&old, "pin", "next", &now(&[("c", &["x"])])).is_ok());
     }
 
     /// Only a listed id that is no manual removal any more is a problem; a new one is the bump's to list.

@@ -26,17 +26,34 @@ def count(text):
     return len({l.split()[0] for l in text.splitlines() if l.strip() and not l.lstrip().startswith("#")})
 
 
+def git(repo, *args):
+    """The stdout of a git call; the script stops when git fails (a failed history read is no empty list)."""
+    r = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit(f"pending_removal: `git {' '.join(args)}` failed: {r.stderr.strip()}")
+    return r.stdout
+
+
 def show(repo, rev):
-    """The list at `rev` (empty when the commit has no such file)."""
-    r = subprocess.run(["git", "-C", repo, "show", f"{rev}:{LIST}"], capture_output=True, text=True)
-    return r.stdout if r.returncode == 0 else ""
+    """The list at commit `rev`: empty when the commit has no such file, or when `rev` is None (no parent)."""
+    if rev is None:
+        return ""
+    tree = git(repo, "ls-tree", "--name-only", rev, LIST)
+    return git(repo, "show", f"{rev}:{LIST}") if tree.strip() else ""
+
+
+def parent(repo, commit):
+    """The first parent of `commit`, or None for a root commit."""
+    parents = git(repo, "rev-list", "--parents", "-n", "1", commit).split()[1:]
+    return parents[0] if parents else None
 
 
 def last_bump(repo):
     """The newest commit of the history of HEAD that moved the `corpus` pin, or None."""
-    out = subprocess.run(["git", "-C", repo, "log", "-1", "--format=%H", "HEAD", "--", "corpus"],
-                         capture_output=True, text=True).stdout.strip()
-    return out or None
+    if git(repo, "rev-parse", "--is-shallow-repository").strip() == "true":
+        sys.exit("pending_removal: the checkout is shallow, so the last bump cannot be read; fetch the full history "
+                 "(git fetch --unshallow)")
+    return git(repo, "log", "-1", "--format=%H", "HEAD", "--", "corpus").strip() or None
 
 
 def summary(repo=ROOT):
@@ -45,7 +62,7 @@ def summary(repo=ROOT):
         new = count(f.read())
     head = count(show(repo, "HEAD"))
     bump = last_bump(repo)
-    grew_before = (count(show(repo, bump)) - count(show(repo, bump + "^"))) if bump else 0
+    grew_before = (count(show(repo, bump)) - count(show(repo, parent(repo, bump)))) if bump else 0
     grew_now = new - head
     lines = [f"pending removal: {new} entries ({grew_now:+d} at this bump, {head} on main; the last bump "
              f"{grew_before:+d})"]

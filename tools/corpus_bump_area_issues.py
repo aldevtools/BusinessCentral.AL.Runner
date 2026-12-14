@@ -81,36 +81,59 @@ def body(area, rows, pin, kept=(), kind=SERVE):
             "`metrics/awaiting-pending.txt`.",
             "",
         ]
-    tail = list(kept) + ["", "The corpus bump updates this list at each new pin.", "", FOOTER, ""]
-    room = BODY_LIMIT - len("\n".join(lines + tail)) - sum(len(f"- (assumption `{aid}`)") + 1 for _, aid in rows)
-    lines += [f"- {fit(cases, room // len(rows))} (assumption `{aid}`)" for cases, aid in rows]
-    return "\n".join(lines + tail)
+    tail = ["", "The corpus bump updates this list at each new pin.", "", FOOTER, ""]
+    # The rows of this run and the old rows a run omits are cut together, so no row alone can push the body over.
+    rows = [(c, aid, 0) for c, aid in rows] + list(kept)
+    room = BODY_LIMIT - len("\n".join(lines + tail)) - sum(len(f"- (assumption `{aid}`)") + 1 for _, aid, _ in rows)
+    lines += [f"- {fit(cases, max(room // len(rows), 0), left)} (assumption `{aid}`)" for cases, aid, left in rows]
+    out = "\n".join(lines + tail)
+    if len(out) > GITHUB_LIMIT:
+        sys.exit(f"the issue body of area `{area}` is {len(out)} characters, over GitHub's {GITHUB_LIMIT}: even the ids "
+                 f"and the cut case lists do not fit; no issue is written")
+    return out
 
 
 # GitHub refuses an issue body over 65536 characters; the margin is for the "more" notes.
+GITHUB_LIMIT = 65536
 BODY_LIMIT = 60000
+MORE = re.compile(r"`, and (\d+) more \(run `al-test-cli --awaiting-assumptions` for all\)$")
 
 
-def fit(cases, room):
+def fit(cases, room, left=0):
     """`cases` (a ", "-joined list of backticked cases) cut to `room` characters at a case boundary, with the number
-    left out; the first case always stays."""
-    if len(cases) <= room:
+    left out (`left` more were cut earlier); the first case stays unless even it does not fit, then only the count does."""
+    if (len(cases) <= room and not left) or not cases.startswith("`"):  # no cut needed, or cut to the count already
         return cases
     parts = cases.split("`, `")
     keep, used = 1, len(parts[0])
-    while keep < len(parts) and used + len(parts[keep]) + 4 <= room - 80:
-        used += len(parts[keep]) + 4
-        keep += 1
-    return "`, `".join(parts[:keep]) + f"`, and {len(parts) - keep} more (run `al-test-cli --awaiting-assumptions` for all)"
+    if len(parts[0]) + 100 > room:
+        keep = 0
+    else:
+        while keep < len(parts) and used + len(parts[keep]) + 4 <= room - 80:
+            used += len(parts[keep]) + 4
+            keep += 1
+    cut = len(parts) - keep + left
+    if not cut:
+        return cases
+    note = f"and {cut} more (run `al-test-cli --awaiting-assumptions` for all)"
+    return "`, `".join(parts[:keep]) + "`, " + note if keep else f"{len(parts) + left} cases ({note})"
 
 
-ROW = re.compile(r"^- .*\(assumption `([^`]+)`\)\s*$")
+ROW = re.compile(r"^- (.*) \(assumption `([^`]+)`\)\s*$")
 
 
 def kept_rows(old_body, rows):
-    """The `- ... (assumption `id`)` lines of `old_body` whose id no row of `rows` names, verbatim."""
+    """The (cases, id, cases cut before) of the `- ... (assumption `id`)` lines of `old_body` whose id no row of `rows`
+    names."""
     now = {aid for _, aid in rows}
-    return [line for line in old_body.splitlines() if (m := ROW.match(line)) and m.group(1) not in now]
+    kept = []
+    for line in old_body.splitlines():
+        m = ROW.match(line)
+        if m and m.group(2) not in now:
+            more = MORE.search(m.group(1))
+            kept.append((m.group(1)[:more.start() + 1] if more else m.group(1), m.group(2),
+                         int(more.group(1)) if more else 0))
+    return kept
 
 
 def gh_and_repo():

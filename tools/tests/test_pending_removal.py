@@ -71,6 +71,42 @@ class T(unittest.TestCase):
         self.assertFalse(ask)
         self.assertIn("the last bump +0", lines[0])
 
+    def test_shallow_checkout_fails_loudly(self):
+        self.repo()
+        self.commit([], "pin1")
+        self.commit(["a"], "pin2")
+        self.commit(["a"], "pin3")
+        shallow = tempfile.mkdtemp()
+        subprocess.run(["git", "clone", "-q", "--depth", "1", "file://" + self.d, shallow], check=True,
+                       capture_output=True)
+        os.makedirs(os.path.join(shallow, "metrics"), exist_ok=True)
+        with open(os.path.join(shallow, p.LIST), "w") as f:
+            f.write(HEADER + "a x pin -\nb x pin -\n")
+        with self.assertRaises(SystemExit) as e:
+            p.summary(shallow)
+        self.assertIn("shallow", str(e.exception))
+
+    def test_intervening_non_bump_commit_keeps_the_last_bump(self):
+        self.repo()
+        self.commit([], "pin1")
+        self.commit(["a"], "pin2")  # the last bump: 0 -> 1
+        with open(os.path.join(self.d, "x"), "w") as f:
+            f.write("x")
+        git(self.d, "add", "-A")
+        git(self.d, "commit", "-q", "-m", "other")
+        self.write(["a", "b"])
+        self.assertTrue(p.summary(self.d)[1])
+
+    def test_a_bump_that_adds_the_list_counts_from_empty(self):
+        d = self.repo()
+        with open(os.path.join(d, "corpus"), "w") as f:
+            f.write("pin1")
+        git(d, "add", "-A")
+        git(d, "commit", "-q", "-m", "p1")
+        self.commit(["a"], "pin2")  # parent has no list file: empty, not an error
+        self.write(["a", "b"])
+        self.assertTrue(p.summary(d)[1])
+
 
 if __name__ == "__main__":
     unittest.main()
