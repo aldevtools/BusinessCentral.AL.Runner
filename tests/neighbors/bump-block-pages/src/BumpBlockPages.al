@@ -80,6 +80,46 @@ page 50303 "BBP Preview"
     }
 }
 
+page 50320 "BBP Preview Temp"
+{
+    PageType = ReportPreview;
+    SourceTable = "BBP Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(Num; Rec.Num) { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+page 50321 "BBP Preview Two Fields"
+{
+    PageType = ReportPreview;
+    SourceTable = "BBP Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(Num; Rec.Num) { ApplicationArea = All; }
+                field(Num2; Rec.Num) { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
 page 50304 "BBP Preview Trigger"
 {
     PageType = ReportPreview;
@@ -368,9 +408,26 @@ codeunit 50309 "BBP Tests"
     var
         P: TestPage "BBP Preview Trigger";
     begin
-        asserterror P.OpenEdit();
-        if GetLastErrorText() <> 'The identifier ''ReportLayoutFormat'' could not be found.' then
-            Error('OpenEdit: %1', GetLastErrorText());
+        P.OpenEdit();
+        P.Close();
+    end;
+
+    [Test]
+    procedure ReportPreview_OpenEdit_SourceTableTemporary()
+    var
+        P: TestPage "BBP Preview Temp";
+    begin
+        P.OpenEdit();
+        P.Close();
+    end;
+
+    [Test]
+    procedure ReportPreview_OpenEdit_TwoFields()
+    var
+        P: TestPage "BBP Preview Two Fields";
+    begin
+        P.OpenEdit();
+        P.Close();
     end;
 
     [Test]
@@ -378,9 +435,8 @@ codeunit 50309 "BBP Tests"
     var
         P: TestPage "BBP Preview";
     begin
-        asserterror P.OpenView();
-        if GetLastErrorText() <> 'The identifier ''ReportLayoutFormat'' could not be found.' then
-            Error('OpenView: %1', GetLastErrorText());
+        P.OpenView();
+        P.Close();
     end;
 
     [Test]
