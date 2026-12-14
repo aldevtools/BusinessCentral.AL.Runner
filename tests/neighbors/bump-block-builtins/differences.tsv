@@ -2,11 +2,38 @@
 NBB Tests::Filter_CaseSensitive	PINNED corpus:"LT NRS Resource Tests"/ListResources_GlobalFilters_TestSession
 NBB Tests::Filter_QuestionMarkIsNoWildcard	PINNED corpus:"LT NRS Resource Tests"/ListResources_PathFilters_TestSession
 NBB Tests::Filter_BareNameOneFolderDeep	PINNED corpus:"LT NRS Resource Tests"/ListResources_PathFilters_TestSession
-NBB Tests::Json_Array	PINNED corpus:"LT NRS Resource Tests"/GetResourceAsJson_Values_TestSession
-NBB Tests::Json_Scalar	PINNED corpus:"LT NRS Resource Tests"/GetResourceAsJson_Values_TestSession
-NBB Tests::Json_Object_KeepsMains	ASSUMED get-resource-as-json-object-value (the flag of main's run came from a refusal before it; it is the same assumption)
-NBB Tests::Field0_TemporaryRecordRef_Inserted	PINNED corpus:"LT FTS Timestamp Tests"/Field0_NotInsertedAndTemporary
-NBB Tests::Field0_TemporaryRecord_Read	PINNED corpus:"LT FTS Timestamp Tests"/Field0_NotInsertedAndTemporary
-NBB Tests::Field0_TemporaryRecordRef_SQLTimestampTable	PINNED corpus:"LT QR Temp Timestamp"/QR_Temp_InsertModifyGet
-NBB Tests::Field0_PersistentRecordRef	PINNED corpus:"LT FTS Timestamp Tests"/Field0_AroundModify
-NBB Tests::DataSensitivity_IsEmpty	PINNED corpus:"LT SR System Reads"/SR_Rows
+NBB Json Tests::Json_Array	PINNED corpus:"LT NRS Resource Tests"/GetResourceAsJson_Values_TestSession
+NBB Json Tests::Json_Scalar	PINNED corpus:"LT NRS Resource Tests"/GetResourceAsJson_Values_TestSession
+NBB Json Tests::Json_Object_KeepsMains	ASSUMED get-resource-as-json-object-value (the flag of main's run came from a refusal before it; it is the same assumption)
+NBB Tests::Field0_TemporaryRecordRef_Inserted	ASSUMED temp-row-field0-keeps-buffer (corpus PR 2271)
+NBB Tests::Field0_TemporaryRecord_Read	ASSUMED temp-row-field0-keeps-buffer (corpus PR 2271)
+NBB Tests::Filter_Star_IsTheFullList	PINNED corpus:"LT NRS Resource Tests"/ListResources_Order_TestSession
+PB Field0 Copy Tests::CopyRef_NewRow	ASSUMED fieldref-value-exit-into-text,temp-row-field0-keeps-buffer (corpus PR 2271)
+PB Field0 Copy Tests::CopyRef_TransferredRow	ASSUMED fieldref-value-exit-into-text,temp-row-field0-keeps-buffer (corpus PR 2271)
+PB Field0 Copy Tests::Copy_DbAndTemp_Mixed	ASSUMED fieldref-value-exit-into-text,temp-row-field0-keeps-buffer (corpus PR 2271)
+PB Field0 Copy Tests::Copy_NewRow	ASSUMED fieldref-value-exit-into-text,temp-row-field0-keeps-buffer (corpus PR 2271)
+PB Field0 Copy Tests::Copy_Shared_ManyRows	ASSUMED fieldref-value-exit-into-text,temp-row-field0-keeps-buffer (corpus PR 2271)
+PB Field0 Copy Tests::Copy_TransferredRow	ASSUMED fieldref-value-exit-into-text,temp-row-field0-keeps-buffer (corpus PR 2271)
+PB Field0 New Row Tests::New_ManyRows_ReadBack	ASSUMED fieldref-value-exit-into-text,temp-row-field0-keeps-buffer (corpus PR 2271)
+PB Field0 New Row Tests::New_ManyRows_ReadBackOther	ASSUMED fieldref-value-exit-into-text,temp-row-field0-keeps-buffer (corpus PR 2271)
+PB Field0 New Row Tests::New_Modify_Rename	ASSUMED fieldref-value-exit-into-text,temp-row-field0-keeps-buffer (corpus PR 2271)
+PB Field0 New Row Tests::New_RecordInsert_GetTable	ASSUMED fieldref-value-exit-into-text,temp-row-field0-keeps-buffer (corpus PR 2271)
+PB Field0 New Row Tests::New_RecordRefInsert	ASSUMED fieldref-value-exit-into-text,temp-row-field0-keeps-buffer (corpus PR 2271)
+PB Field0 New Row Tests::New_RecordRef_Modify_Rename	ASSUMED fieldref-value-exit-into-text,temp-row-field0-keeps-buffer (corpus PR 2271)
+PB Field0 Param Tests::Param_FindSetNext	ASSUMED fieldref-value-exit-into-text,temp-row-field0-keeps-buffer (corpus PR 2271)
+PB Field0 Param Tests::Param_NewRow	ASSUMED fieldref-value-exit-into-text,temp-row-field0-keeps-buffer (corpus PR 2271)
+PB Field0 Param Tests::Param_TransferredRow	ASSUMED fieldref-value-exit-into-text,temp-row-field0-keeps-buffer (corpus PR 2271)
+PB Field0 Param Tests::Param_TwoLevels	ASSUMED fieldref-value-exit-into-text,temp-row-field0-keeps-buffer (corpus PR 2271)
+PB Field0 Transfer Tests::Db_GetTable_SetTable	ASSUMED fieldref-value-exit-into-text,temp-row-field0-keeps-buffer (corpus PR 2271)
+PB Field0 Transfer Tests::Mixed_ReadBack	ASSUMED fieldref-value-exit-into-text,temp-row-field0-keeps-buffer (corpus PR 2271)
+PB Field0 Transfer Tests::Transfer_Init_Clear	ASSUMED fieldref-value-exit-into-text,temp-row-field0-keeps-buffer (corpus PR 2271)
+PB Field0 Transfer Tests::Transfer_Insert	ASSUMED fieldref-value-exit-into-text,temp-row-field0-keeps-buffer (corpus PR 2271)
+PB Field0 Transfer Tests::Transfer_Insert_Modify_Rename	ASSUMED fieldref-value-exit-into-text,temp-row-field0-keeps-buffer (corpus PR 2271)
+PB Field0 Transfer Tests::Transfer_ManyRows_ReadBack	ASSUMED fieldref-value-exit-into-text,temp-row-field0-keeps-buffer (corpus PR 2271)
+PB Field0 Transfer Tests::Transfer_Modify_Without_Read	ASSUMED fieldref-value-exit-into-text,temp-row-field0-keeps-buffer (corpus PR 2271)
+PB Field0 Transfer Tests::Transfer_NoKey_Insert	ASSUMED fieldref-value-exit-into-text,temp-row-field0-keeps-buffer (corpus PR 2271)
+PB Field0 Transfer Tests::Transfer_TempToTemp	ASSUMED fieldref-value-exit-into-text,temp-row-field0-keeps-buffer (corpus PR 2271)
+PB Resource Tests::Filter_Backslash	ASSUMED list-resources-filter-rules (corpus PR 2271)
+PB Resource Tests::Filter_BareDeep	ASSUMED list-resources-filter-rules (corpus PR 2271)
+PB Resource Tests::Filter_CaseWild	ASSUMED list-resources-filter-rules (corpus PR 2271)
+PB Resource Tests::Filter_StarSuffix	ASSUMED list-resources-filter-rules (corpus PR 2271)

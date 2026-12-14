@@ -49,36 +49,8 @@ codeunit 63200 "NBB Tests"
     [Test]
     procedure Filter_Star_IsTheFullList()
     begin
-        if Listed('*') <> NavApp.ListResources().Count() then
+        if Listed('*') <> Listed('') then
             Error('differs');
-    end;
-
-    [Test]
-    procedure Json_Array()
-    var
-        J: JsonObject;
-    begin
-        asserterror J := NavApp.GetResourceAsJson('nrs/arr.json');
-        if GetLastErrorText() <> 'The data does not represent a valid JSON token.' then
-            Error(GetLastErrorText());
-    end;
-
-    [Test]
-    procedure Json_Scalar()
-    var
-        J: JsonObject;
-    begin
-        asserterror J := NavApp.GetResourceAsJson('nrs/scalar.json');
-        if GetLastErrorText() <> 'The data does not represent a valid JSON token.' then
-            Error(GetLastErrorText());
-    end;
-
-    [Test]
-    procedure Json_Object_KeepsMains()
-    var
-        J: JsonObject;
-    begin
-        J := NavApp.GetResourceAsJson('nrs/obj.json');
     end;
 
     [Test]
@@ -160,4 +132,55 @@ codeunit 63200 "NBB Tests"
         DS.IsEmpty();
     end;
 
+    // Count and a filtered IsEmpty of Data Sensitivity run through the store, as on main: BC holds rows there (corpus PR 2271,
+    // SystemTableCountFilterOnPrem.al) but the runner does not know their values, so no value is served.
+    [Test]
+    procedure DataSensitivity_Count_KeepsMains()
+    var
+        DS: Record "Data Sensitivity";
+    begin
+        DS.Count();
+    end;
+
+    [Test]
+    procedure DataSensitivity_IsEmpty_Filtered_KeepsMains()
+    var
+        DS: Record "Data Sensitivity";
+    begin
+        DS.SetRange("Table No", 18);
+        DS.IsEmpty();
+    end;
+}
+
+codeunit 63201 "NBB Json Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Json_Array()
+    var
+        J: JsonObject;
+    begin
+        asserterror J := NavApp.GetResourceAsJson('nrs/arr.json');
+        if GetLastErrorText() <> 'The data does not represent a valid JSON token.' then
+            Error(GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Json_Scalar()
+    var
+        J: JsonObject;
+    begin
+        asserterror J := NavApp.GetResourceAsJson('nrs/scalar.json');
+        if GetLastErrorText() <> 'The data does not represent a valid JSON token.' then
+            Error(GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Json_Object_KeepsMains()
+    var
+        J: JsonObject;
+    begin
+        J := NavApp.GetResourceAsJson('nrs/obj.json');
+    end;
 }

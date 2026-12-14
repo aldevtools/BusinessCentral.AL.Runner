@@ -1714,6 +1714,15 @@ impl Session {
             return unsupported(why.to_string());
         }
         self.relation_field_no_fieldref_value(rec, pos)?;
+        // Field 0 of a temporary row of a table without an SQLTimestamp field is never stamped: a new row reads 0 whatever Insert,
+        // Modify, Rename, Copy, GetTable, FindSet or a parameter did, and a row filled by TransferFields from a database row keeps
+        // that row's version (`temp_never_stamps`). Pinned for RecordRef.Insert then FindFirst (corpus:"LT FTS Timestamp Tests"/Field0_NotInsertedAndTemporary).
+        if field.id == SYSTEM_ROW_VERSION_ID
+            && rec.borrow().temporary
+            && self.engine.table_facts[t.object as usize].sql_timestamp.is_empty()
+        {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempRowField0KeepsBuffer);
+        }
         // A coverage Test ID read by number: no pinned shape (platform::coverage_test_id_refusal).
         if !rec.borrow().temporary && self.is_coverage_test_id(t, field.id) {
             return unsupported(al_builtins::platform::coverage_test_id_refusal(

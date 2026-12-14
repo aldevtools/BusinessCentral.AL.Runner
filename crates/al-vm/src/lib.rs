@@ -1071,8 +1071,6 @@ pub struct Session {
     /// How many `Randomize()` calls without a seed the session has seen.
     pub(crate) unseeded_randomizes: i32,
     pub(crate) next_row_version: i64,
-    /// The row versions the Insert of a new temporary row handed out (`note_fresh_temp_insert_version`); cleared with the baseline.
-    pub(crate) fresh_temp_insert_versions: std::collections::HashSet<i64>,
     /// The write clock (al-data `row_writes.rs`): every write that stamps a row, every Delete and DeleteAll call that found a
     /// row and every Truncate call (on an empty table too) moves it; page code reads it to tell whether code wrote.
     pub(crate) writes: al_data::memory::WriteClock,
@@ -1600,7 +1598,6 @@ impl Session {
             carried_draws: 0,
             unseeded_randomizes: 0,
             next_row_version: restored_row_version,
-            fresh_temp_insert_versions: Default::default(),
             writes: al_data::memory::WriteClock::default(),
             rollbacks: 0,
             install_row_version: restored_row_version,

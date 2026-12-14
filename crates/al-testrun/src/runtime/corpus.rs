@@ -2325,7 +2325,7 @@ fn hub_isolation(lowered: &Lowered, oi: usize) -> Result<Option<TestIsolation>, 
     };
     // A codeunit with handlers runs under runner 130450 whatever its RequiredTestIsolation says: Codeunit isolation, and
     // StartSession fails as there (RqIsolationModes.al:9-15, :673-839 RQ_WF and RQ_WD, every version).
-    if super::carry_after::runs_classic(lowered, oi) {
+    if super::carry_after::has_handlers(lowered, oi) {
         return Ok(None);
     }
     // An OnRun trigger runs once, before the first test, with no write open; under Function its writes are part of the
@@ -2448,7 +2448,7 @@ fn unit_runner(
 fn on_hub(lowered: &Lowered, oi: usize, hub: bool, hub_path: bool) -> bool {
     let o = &lowered.program.objects[oi];
     hub || (hub_path
-        && !super::carry_after::runs_classic(lowered, oi)
+        && !super::carry_after::has_handlers(lowered, oi)
         && o.properties
             .iter()
             .any(|(k, v)| k.eq_ignore_ascii_case("TestPermissions") && v.trim().eq_ignore_ascii_case("Disabled")))

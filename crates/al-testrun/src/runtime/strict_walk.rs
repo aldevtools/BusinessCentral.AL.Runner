@@ -268,7 +268,7 @@ impl StrictRun<'_> {
         report: &mut ChainReport,
     ) {
         let lowered = self.walk.lowered;
-        let handlers = |oi: usize| super::carry_after::runs_classic(lowered, oi);
+        let handlers = |oi: usize| super::carry_after::has_handlers(lowered, oi);
         let mut groups = groups(self.walk.units, &handlers, self.place, self.suites, self.refused);
         for (g, _) in &mut groups {
             if let Some(d) = g.first().and_then(|f| self.discovery.iter().find(|d| d.0 == f.0)) {

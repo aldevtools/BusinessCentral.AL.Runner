@@ -565,8 +565,7 @@ fn get_resource_as_json(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value])
 /// (corpus:"LT NRS Resource Tests"/ListResources_GlobalFilters_TestSession, corpus:"LT NRS Resource Tests"/ListResources_PathFilters_TestSession,
 /// session-system/NavAppResourceListJson.al:379-412): case-sensitive (`*.YAML` finds only `nrs/Upper.YAML`,
 /// `NRS/*` and `nrs/A.yaml` find nothing), `*` is the only wildcard and also matches `/`, `?` and `\` stand for themselves
-/// (`nrs/?.yaml` finds nothing). A filter without a wildcard and without `/` names a file: `a.yaml` finds `nrs/a.yaml`
-/// (`list(a.yaml)`). `""` and `*` are the list of no filter.
+/// (`nrs/?.yaml` finds nothing). `""` and `*` are the list of no filter.
 fn glob(pattern: &str, text: &str) -> bool {
     fn go(p: &[char], t: &[char]) -> bool {
         match p.split_first() {
@@ -578,16 +577,56 @@ fn glob(pattern: &str, text: &str) -> bool {
     go(&pattern.chars().collect::<Vec<_>>(), &text.chars().collect::<Vec<_>>())
 }
 
-/// Whether `name` is in the list of `filter`: see [`glob`]. A filter without a wildcard and without `/` is measured
-/// against a name one folder deep only (`a.yaml` finds `nrs/a.yaml`, corpus:"LT NRS Resource Tests"/ListResources_PathFilters_TestSession,
-/// session-system/NavAppResourceListJson.al:405). A deeper name with that file name (`d.yaml` for `nrs/sub/d.yaml`) is not
-/// measured: it stays out of the list as it did before (the full-name match of main), no corpus test reaches it.
-fn resource_matches(filter: &str, name: &str) -> bool {
+/// Main's answer for `filter` and `name`: the whole name matches the filter as a glob ([`glob`]), and a filter without a wildcard
+/// and without `/` also names the file one folder deep (`a.yaml` finds `nrs/a.yaml`, corpus:"LT NRS Resource Tests"/ListResources_PathFilters_TestSession).
+fn resource_matches_pinned(filter: &str, name: &str) -> bool {
     if filter.contains(['*', '/']) {
         glob(filter, name)
     } else {
         name == filter || name.split_once('/').is_some_and(|(_, file)| file == filter)
     }
+}
+
+/// The filter rules of corpus PR 2271 (assumption `list-resources-filter-rules`), the same on 27.5, 28.5 and 29.0:
+/// - a filter without a wildcard finds the names that end in it at a folder boundary, or that equal it: `d.yaml` finds
+///   `nrs/sub/d.yaml`, `sub/d.yaml` finds it too, `dup.lrb` finds `lrb/dup.lrb`, `lrb/m/dup.lrb` and `lrb/m/n/dup.lrb`, `/a.yaml`
+///   finds `nrs/a.yaml`; a filter with a blank, a tab, a line break, a backslash, `./`, `//`, `..` or a trailing `/` finds nothing,
+///   and neither raises an error (FilterRules_*: Filter_BareDeep, Filter_Blanks, Filter_Backslash);
+/// - a filter with a wildcard, not ending in `*`, and a `.` after its last `*` reads as a glob in which every character between
+///   that `*` and the last `.` is followed by a `*`: `*d.yaml` is `*d*.yaml` and finds `nrs/sub/d.yaml` and `nrs/sub/deep/f.yaml`,
+///   `*b.yaml` finds `nrs/b.yaml`, `nrs/sub/d.yaml` and `nrs/sub/deep/f.yaml`, `*m/dup.lrb` is `*m*/*d*u*p*.lrb` and finds
+///   `lrb/m/dup.lrb` and `lrb/m/n/dup.lrb` (Filter_CaseWild, Filter_StarSuffix: all 14 cells of such a filter read so);
+/// - a filter that ends in `*` and holds a `.` that follows a character other than `*` finds nothing (`*dup.lrb*`,
+///   `nrs/sub/d.yaml*`, `d.yam*`, `a.*`, `d.*`, `a.yaml*`).
+/// Any other filter keeps the pinned answer.
+fn resource_matches_measured(filter: &str, name: &str) -> bool {
+    if !filter.contains('*') {
+        return name == filter
+            || name.ends_with(&format!("/{filter}"))
+            || (filter.starts_with('/') && name.ends_with(filter));
+    }
+    if filter.ends_with('*') {
+        let dot_after_literal = filter
+            .char_indices()
+            .any(|(i, c)| c == '.' && filter[..i].chars().next_back().is_some_and(|p| p != '*'));
+        return !dot_after_literal && glob(filter, name);
+    }
+    let after_star = filter.rfind('*').map_or(0, |i| i + 1);
+    match filter[after_star..].rfind('.') {
+        Some(dot) => {
+            let at = after_star + dot;
+            let stem: String = filter[after_star..at].chars().flat_map(|c| [c, '*']).collect();
+            glob(&format!("{}{stem}{}", &filter[..after_star], &filter[at..]), name)
+        }
+        None => glob(filter, name),
+    }
+}
+
+/// Whether `name` is in the list of `filter`, and whether that answer is the measured one that differs from the pinned one.
+fn resource_matches(filter: &str, name: &str) -> (bool, bool) {
+    let pinned = resource_matches_pinned(filter, name);
+    let measured = resource_matches_measured(filter, name);
+    (measured, measured != pinned)
 }
 
 fn list_resources(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
@@ -602,18 +641,29 @@ fn list_resources(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Ou
         ),
     };
     // No filter, `""` and `*` are the same list in the same order (corpus:"LT NRS Resource Tests"/ListResources_Order_TestSession).
-    let filter = filter.filter(|f| !matches!(f.as_str(), "" | "*"));
-    if filter.is_none() {
+    // Only the call with no argument takes the order of the package from `ListResourcesNamesOrder`: a call with an argument, `""`
+    // and `*` too, has the answer main gave (every name in package order, nothing assumed).
+    if a.is_empty() {
         // Every name of the package with its folder path (corpus:"LT NRS Resource Tests"/ListResources_All_TestSession); the
         // order of the package is not the order BC gives (not stable there, so no test asserts it).
         crate::assumptions::assume(crate::assumptions::Assumption::ListResourcesNamesOrder);
     }
-    let names: Vec<String> = resources.into_iter().map(|(n, _)| n).collect();
-    let items = names
+    let filter = filter.filter(|f| !matches!(f.as_str(), "" | "*"));
+    let mut differs = false;
+    let items = resources
         .into_iter()
-        .filter(|n| filter.as_deref().is_none_or(|f| resource_matches(f, n)))
-        .map(|s| Value::Text(s.into()))
+        .filter(|(n, _)| {
+            let Some(f) = filter.as_deref() else { return true };
+            let (found, measured_only) = resource_matches(f, n);
+            differs |= measured_only;
+            found
+        })
+        .map(|(n, _)| Value::Text(n.into()))
         .collect();
+    // A name or a missing name that only the measured rules decide: the list runs through corpus PR 2271.
+    if differs {
+        crate::assumptions::assume(crate::assumptions::Assumption::ListResourcesFilterRules);
+    }
     Ok(Value::List(Rc::new(RefCell::new(items))))
 }
 
@@ -621,17 +671,38 @@ fn list_resources(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Ou
 mod tests {
     use super::*;
 
-    #[test]
-    fn filter_is_case_sensitive_and_star_only() {
-        assert!(resource_matches("*.yaml", "nrs/sub/d.yaml"));
-        assert!(!resource_matches("*.YAML", "nrs/a.yaml"));
-        assert!(!resource_matches("nrs/?.yaml", "nrs/a.yaml"));
-        assert!(!resource_matches("NRS/*", "nrs/a.yaml"));
+    fn found(filter: &str, name: &str) -> bool {
+        resource_matches(filter, name).0
     }
 
     #[test]
-    fn bare_name_finds_one_folder_deep_only() {
-        assert!(resource_matches("a.yaml", "nrs/a.yaml"));
-        assert!(!resource_matches("a.yaml", "nrs/sub/a.yaml"));
+    fn filter_is_case_sensitive_and_star_only() {
+        assert!(found("*.yaml", "nrs/sub/d.yaml"));
+        assert!(!found("*.YAML", "nrs/a.yaml"));
+        assert!(!found("nrs/?.yaml", "nrs/a.yaml"));
+        assert!(!found("NRS/*", "nrs/a.yaml"));
+    }
+
+    #[test]
+    fn bare_name_finds_the_name_at_a_folder_boundary() {
+        assert!(found("a.yaml", "nrs/a.yaml"));
+        assert!(found("d.yaml", "nrs/sub/d.yaml"));
+        assert!(found("sub/d.yaml", "nrs/sub/d.yaml"));
+        assert!(found("/a.yaml", "nrs/a.yaml"));
+        assert!(!found("a.yaml ", "nrs/a.yaml"));
+        assert!(!found("a.yaml/", "nrs/a.yaml"));
+        assert!(!found("ub/d.yaml", "nrs/sub/d.yaml"));
+        assert!(!found("/nrs/a.yaml", "nrs/a.yaml"));
+    }
+
+    #[test]
+    fn star_before_the_extension_reads_as_a_star_before_the_dot() {
+        assert!(found("*d.yaml", "nrs/sub/deep/f.yaml"));
+        assert!(found("*b.yaml", "nrs/sub/d.yaml"));
+        assert!(!found("*a.yaml", "nrs/sub/d.yaml"));
+        assert!(found("*m/dup.lrb", "lrb/m/n/dup.lrb"));
+        assert!(!found("*d.yaml*", "nrs/sub/d.yaml"));
+        assert!(found("lrb/*", "lrb/dup.lrb"));
+        assert!(found("*deep*", "nrs/sub/deep/f.yaml"));
     }
 }

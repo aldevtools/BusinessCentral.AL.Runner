@@ -556,12 +556,14 @@ impl Session {
         Ok(())
     }
 
-    /// A temporary record of a table with an SQLTimestamp field never stamps: the field and SystemRowVersion keep what the buffer
-    /// holds through Insert, Modify and Rename (0 for a new row, the database row's values for a copy of one, a value code assigned
-    /// to the field), and Init keeps them (corpus:"LT QR Temp Timestamp"/QR_Temp_InsertModifyGet, corpus:"LT QR Temp Timestamp"/QR_Temp_AssignStamp, corpus:"LT QR Temp Timestamp"/QR_Temp_CopyOfDatabaseRow, corpus:"LT QR Temp Timestamp"/QR_Temp_ModifyAllStamp).
-    /// A temporary record of a table without one is not pinned and keeps its own row versions.
-    pub(super) fn temp_never_stamps(&self, t: &TableDef, rec: &Rec) -> bool {
-        rec.borrow().temporary && !self.engine.table_facts[t.object as usize].sql_timestamp.is_empty()
+    /// A temporary record never stamps: the SQLTimestamp fields and SystemRowVersion keep what the buffer holds through Insert,
+    /// Modify and Rename (0 for a new row, the database row's values for a copy of one, a value code assigned to the field), and
+    /// Init keeps them. Pinned for a table with an SQLTimestamp field (corpus:"LT QR Temp Timestamp"/QR_Temp_InsertModifyGet,
+    /// corpus:"LT QR Temp Timestamp"/QR_Temp_AssignStamp, corpus:"LT QR Temp Timestamp"/QR_Temp_CopyOfDatabaseRow,
+    /// corpus:"LT QR Temp Timestamp"/QR_Temp_ModifyAllStamp); for a table without one by assumption `temp-row-field0-keeps-buffer`
+    /// (marked where field 0 is read, `fieldref_value_get`).
+    pub(super) fn temp_never_stamps(&self, _t: &TableDef, rec: &Rec) -> bool {
+        rec.borrow().temporary
     }
 
     /// The SQLTimestamp fields take the row version the write gives the row (see `sql_timestamp_before`).
@@ -576,14 +578,6 @@ impl Session {
             for &i in fields {
                 r.fields[i] = version.clone();
             }
-        }
-    }
-
-    /// Notes the row version an Insert of a temporary row handed out when the buffer held 0 before it: a new row, the shape of
-    /// corpus:"LT FTS Timestamp Tests"/Field0_NotInsertedAndTemporary. `bumped` is what `bump_row_version` returned.
-    pub(super) fn note_fresh_temp_insert_version(&mut self, rec: &Rec, bumped: Option<&(usize, Value)>) {
-        if rec.borrow().temporary && matches!(bumped, Some((_, Value::BigInteger(0)))) {
-            self.fresh_temp_insert_versions.insert(self.next_row_version);
         }
     }
 

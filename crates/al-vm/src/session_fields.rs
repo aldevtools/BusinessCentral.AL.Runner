@@ -142,8 +142,6 @@ macro_rules! session_fields {
                 unseeded_randomizes: i32,
                 // Row-version counters (state_stamp.rs `counters`; `install_row_version`: `mark_install_end`).
                 next_row_version: i64,
-                // The versions the Insert of a new temporary row handed out (records/stale.rs `note_fresh_temp_insert_version`).
-                fresh_temp_insert_versions: std::collections::HashSet<i64>,
                 install_row_version: i64,
                 autoinc: HashMap<(String, u32), i64>,
                 baseline_rows: BTreeSet<u32>,
