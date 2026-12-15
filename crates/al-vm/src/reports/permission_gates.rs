@@ -442,6 +442,11 @@ impl Session {
         self.report_init_with(inst, false)
     }
 
+    /// `report_init` of a static SaveAs, whose start gate has passed (`report_start_gate`).
+    pub(super) fn report_init_gated(&mut self, inst: &Inst) -> Result<bool, Signal> {
+        self.report_init_with(inst, true)
+    }
+
     /// `report_init`; `admitted`: the start gate of a declaring report has passed for this static start (so its trigger may run, a
     /// Quit in it included). The flag is set around the trigger only.
     pub(super) fn report_init_with(&mut self, inst: &Inst, admitted: bool) -> Result<bool, Signal> {

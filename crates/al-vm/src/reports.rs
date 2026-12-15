@@ -2527,12 +2527,7 @@ impl Session {
                 )
             })
         });
-        // A static start's gate has passed (`report_start_gate` above), a variable's first use was admitted before its trigger.
-        let quit = if at == 0 {
-            quit
-        } else {
-            self.report_init_with(&inst, true)?
-        };
+        let quit = if at == 0 { quit } else { self.report_init_gated(&inst)? };
         if quit {
             return unsupported("CurrReport.Quit in OnInitReport of a SaveAs (what the dataset holds is not pinned)");
         }
