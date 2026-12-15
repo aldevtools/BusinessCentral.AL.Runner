@@ -851,6 +851,8 @@ pub(crate) struct ReportState {
     /// The call depth of the `OnInitReport` trigger being run, and whether it called
     /// `CurrReport.Quit` (al-vm reports.rs).
     pub(crate) report_init_depth: Option<usize>,
+    /// The declaring report (object index) a static start admitted before its OnInitReport (`report_init_admitted`).
+    pub(crate) admitted_twin: Option<usize>,
     pub(crate) report_quit: bool,
     /// The call depth of the report trigger being run and what it may ask of the report
     /// (`CurrReport.Skip`, `Break`, `Quit`), and the request it made (al-vm reports.rs).

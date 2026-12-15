@@ -193,8 +193,10 @@ pub(super) enum Twin {
     Run,
     /// `Report.Execute(Id, '')` static (:2785).
     Execute,
-    /// `Report.Execute(Id, Params)` static (:4183; ProcessingOnly :5058-5078, every letter).
+    /// `Report.Execute(Id, Params)` static, with or without a RecordRef (:4183, :7508-:7588, every letter; ProcessingOnly :5058-5078).
     ExecuteParams,
+    /// `Report.Execute(Id, '', Rec)` static, a RecordRef without parameters (:7478, every letter).
+    ExecuteRef,
     /// `Execute(Params)` on a variable (:4193).
     ExecuteVariable,
     /// SaveAs to Xml or Pdf, static and variable (:2805-2915).
@@ -224,7 +226,10 @@ pub(super) enum Twin {
 
 impl Twin {
     fn all_letters(self) -> bool {
-        matches!(self, Twin::Run | Twin::SaveXmlOrPdf | Twin::ViewChain)
+        matches!(
+            self,
+            Twin::Run | Twin::SaveXmlOrPdf | Twin::ViewChain | Twin::ExecuteParams | Twin::ExecuteRef
+        )
     }
 }
 
@@ -237,6 +242,8 @@ pub(super) enum Call {
     Measured,
     /// A static `Execute(Id, '')` without a RecordRef (:2785).
     ExecuteStatic,
+    /// A static `Execute(Id, '', Rec)` with a RecordRef and no parameters (H3, :7478).
+    ExecuteStaticRef,
     /// A static `Execute(Id, Params)` without a RecordRef (:4183).
     ExecuteStaticParams,
     /// `Execute(Params)` on a variable (:4193).
@@ -263,16 +270,16 @@ impl Call {
         }
     }
 
-    /// An Execute without a RecordRef: static with empty parameters (:2785), static or of a variable with the parameters XML of a
-    /// request page (`<ReportParameters>` with Options and a DataItem view, :4183 and :4193). Any other parameters text, and every
-    /// RecordRef, is `Other`.
+    /// An Execute: static with empty parameters, without (:2785) or with a RecordRef (:7478), static with the parameters XML of a request
+    /// page (`<ReportParameters>` with Options and a DataItem view), without or with a RecordRef, filtered or not (:4183, :7508-:7588), and
+    /// of a variable with that XML and no RecordRef (:4193). Any other parameters text, and a variable with a RecordRef, is `Other`.
     pub(super) fn of_execute(static_form: bool, parameters: Option<&str>, record_ref: bool) -> Self {
         let xml = |p: &str| p.trim_start().starts_with("<?xml") && p.contains("<ReportParameters");
         match (record_ref, static_form, parameters) {
-            (true, ..) | (false, false, None) => Call::Other,
-            (false, true, None) => Call::ExecuteStatic,
-            (false, true, Some(p)) if xml(p) => Call::ExecuteStaticParams,
             (false, false, Some(p)) if xml(p) => Call::ExecuteVariable,
+            (_, true, Some(p)) if xml(p) => Call::ExecuteStaticParams,
+            (false, true, None) => Call::ExecuteStatic,
+            (true, true, None) => Call::ExecuteStaticRef,
             _ => Call::Other,
         }
     }
@@ -378,17 +385,44 @@ impl Session {
         entry: Entry,
         how: Call,
     ) -> Result<(), Signal> {
+        let twin = Self::start_twin(schema, entry, how);
+        self.report_start_gate(inst, schema, ReportStart::run(how == Call::StaticId, twin))
+    }
+
+    /// The twin cell a start of `entry` made as `how` is, if it is one.
+    fn start_twin(schema: &Schema, entry: Entry, how: Call) -> Option<Twin> {
         // A ProcessingOnly report started with the id alone shows its request page: measured with a request page only (:4747-4868).
         let page_less = how == Call::StaticId && schema.report().processing_only && !schema.report().has_request_page;
-        let twin = match (entry, how) {
+        match (entry, how) {
             (Entry::Run, Call::StaticId) if page_less => None,
             (Entry::Run, Call::StaticId | Call::Measured) => Some(Twin::Run),
             (Entry::Execute, Call::ExecuteStatic) => Some(Twin::Execute),
             (Entry::Execute, Call::ExecuteStaticParams) => Some(Twin::ExecuteParams),
+            (Entry::Execute, Call::ExecuteStaticRef) => Some(Twin::ExecuteRef),
             (Entry::Execute, Call::ExecuteVariable) => Some(Twin::ExecuteVariable),
             _ => None,
-        };
-        self.report_start_gate(inst, schema, ReportStart::run(how == Call::StaticId, twin))
+        }
+    }
+
+    /// `report_init` of a static Run, RunModal or Execute. A declaring report in an unlowered session is passed through the start gate
+    /// first (the features, the version, the letter, the assumption), so a `CurrReport.Quit` in its OnInitReport cannot return success
+    /// past the gate, and the trigger runs only for a start a cell measured.
+    pub(super) fn report_init_admitted(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        entry: Entry,
+        how: Call,
+    ) -> Result<bool, Signal> {
+        let object = schema.object;
+        if self.report_inherent(object) != ReportInherent::Absent && !self.report_restricted() {
+            // The same gate the run passes later (it refuses a report that reads its own schema, an own start, a form no cell measured).
+            self.report_run_gate(inst, schema, entry, how)?;
+            self.report.admitted_twin = Some(object);
+        }
+        let quit = self.report_init(inst);
+        self.report.admitted_twin = None;
+        quit
     }
 
     /// The start of a variable `Run` or `RunModal`: the schema of `inst`, after the start gate of a declaring report (a variable run
@@ -495,15 +529,16 @@ impl Session {
             return self.declaring_refused(object);
         };
         let report = self.engine.program.objects[object].report.as_ref();
-        // A report with an OnInitReport has no cell (the twins have none), so a start or use of it after the
-        // trigger ran (a first use by a procedure call) keeps main's refusal.
-        if report.is_none_or(|r| r.on_init.is_some()) {
+        // A report is served only when every feature it has is one a cell measured (`report_features`).
+        if report.is_none() || report_features::uncovered(&self.engine, object).is_some() {
             return self.declaring_refused(object);
         }
         let processing_only = report.is_none_or(|r| r.processing_only);
         // ProcessingOnly reports: only the starts of the cells :4747-5138, every letter; no getter, SaveAs, Print or variable Execute.
         let measured = match twin {
             Some(u) if processing_only => matches!(u, Twin::Run | Twin::ViewChain | Twin::ExecuteParams),
+            // Execute without parameters: every letter for a report whose OnInitReport quits (FIQ, :7349), X alone otherwise (:2785).
+            Some(Twin::Execute) => letter == Letter::X || report_features::init_quits(&self.engine, object),
             Some(u) => u.all_letters() || letter == Letter::X,
             None => false,
         };
@@ -715,7 +750,14 @@ impl Session {
             return Ok(());
         }
         if !self.report_restricted() {
-            return if start == crate::state::ReportStart::Init {
+            // The trigger runs only for a start the gate has admitted: features with a cell, the version, and for a Quit in it a static start.
+            let known = al_version::report_inherent_twins_measured(self.engine.target.as_ref()).is_some();
+            let refused = start == crate::state::ReportStart::Init
+                && (!known
+                    || report_features::uncovered(&self.engine, object).is_some()
+                    || (report_features::init_quits(&self.engine, object)
+                        && self.report.admitted_twin != Some(object)));
+            return if refused {
                 self.declaring_refused(object)
             } else {
                 Ok(())

@@ -568,7 +568,8 @@ impl Session {
                         schema.name()
                     ));
                 }
-                let quit = self.report_init(&inst)?;
+                let how = Call::of_run(args, number.is_some());
+                let quit = self.report_init_admitted(&inst, &schema, Entry::Run, how)?;
                 // Without a client a request page that would open raises here (a page background task worker) or is skipped
                 // (the test session under `--no-client`); the report has no OnInitReport (`clientless.rs`).
                 let modal = id == ids::REPORT_RUNMODAL_3;
@@ -583,7 +584,6 @@ impl Session {
                 if quit {
                     return Ok(Value::Null);
                 }
-                let how = Call::of_run(args, number.is_some());
                 let run = |s: &mut Self| s.report_run(&inst, &schema, Entry::Run, window, None, how);
                 self.run_started_as(id == ids::REPORT_RUNMODAL_3, args.get(2), how == Call::StaticId, run)
                     .map(|()| Value::Null)
@@ -630,7 +630,8 @@ impl Session {
                 // PW_RaisedEvents_ProcessingOnlyRuns `SubstituteReport(86147,Execute,in=-1)`).
                 let number = self.substitute_static(args.first(), 2, parameters.as_deref().unwrap_or(""))?;
                 let (inst, schema) = self.report_by_number(id, number.as_ref().or(args.first()))?;
-                if self.report_init(&inst)? {
+                let how = Call::of_execute(true, parameters.as_deref(), args.get(2).is_some());
+                if self.report_init_admitted(&inst, &schema, Entry::Execute, how)? {
                     return Ok(Value::Null);
                 }
                 let ran = self.report_execute_run(&inst, &schema, parameters, args.get(2), RefCall::StaticExecute);
@@ -3704,6 +3705,7 @@ mod permission_gates;
 use permission_gates::Call;
 mod property_gates;
 mod quit_in_init;
+mod report_features;
 pub(crate) use excel_sheets::Admission as ExcelSheetsAdmission;
 mod request_caption;
 mod request_flag;
