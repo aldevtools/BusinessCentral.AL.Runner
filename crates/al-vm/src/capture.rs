@@ -9,16 +9,20 @@
 //!   value and the id of the statement (the position id of its `Stmt::Pos`, the id `coverage` uses). A local that the
 //!   statement writes by its shape (the target of `:=`, the receiver of a method called as a statement, a `var`
 //!   argument) gets one when its value did not change too: a record per execution, not per change. A parameter's value
-//!   at entry is the baseline and is no record; a local never written is none.
+//!   at entry is the baseline and is no record; a local never written is none. The record of a statement that assigns one
+//!   field of a record local also has that field and its value (`assigned_field`, `AssignedField`).
 //! * **Loops** (`CaptureConfig::loops`). The interpreter knows when a loop starts, when a pass starts and how it ends, so
 //!   the passes are counted, not inferred. A loop instance has an id (unique within the capture), the statement of the
 //!   loop, the loop and pass that were active when it started (across calls), the statements of its own routine that
 //!   each pass ran (nested loops' included), and how it ended. A record of a value or a message produced inside a loop
 //!   names the innermost active loop (across calls) and its pass.
 
+use crate::exec::CapSite;
 use crate::{Frame, Session};
+use al_builtins::builtin_id::ids::{RECORD_VALIDATE_1, RECORD_VALIDATEVARIANT_1};
+use al_builtins::library_kind::LibraryKind;
 use al_builtins::native::Signal;
-use al_builtins::value::Value;
+use al_builtins::value::{RtType, Value};
 use al_ir as ir;
 
 /// What to capture.
@@ -49,6 +53,16 @@ pub enum Rendered {
     Unrendered(String),
 }
 
+/// The field of a captured record a statement assigned, with the value it had after the statement.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AssignedField {
+    /// The field number, as `Record.FieldNo` gives it.
+    pub id: i32,
+    pub name: String,
+    /// `Unrendered` for a Blob, Media or MediaSet field: its content is never captured.
+    pub value: Rendered,
+}
+
 /// A local that was written, with the value it then had.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ValueRecord {
@@ -56,6 +70,8 @@ pub struct ValueRecord {
     pub scope: String,
     pub variable: String,
     pub value: Rendered,
+    /// The local is a record and the statement assigned this field of it (`assigned_field`).
+    pub field: Option<AssignedField>,
     /// The statement: its position id.
     pub statement: u32,
     /// The innermost loop and pass that were active, if any.
@@ -210,6 +226,37 @@ pub(crate) fn written_locals(s: &ir::Stmt) -> Vec<usize> {
     out
 }
 
+/// The field a statement assigns by its shape, as (local, field position): the target of an assignment to a field of a
+/// record local or to a character of its text field, and the field of a `Validate` of a record local called as a statement.
+/// `None` for every other statement: a method of the record, a whole record, an element of an array of records (the
+/// record of the array does not say which element), a `var` argument, a `FieldRef`.
+pub(crate) fn assigned_field(s: &ir::Stmt) -> Option<(usize, usize)> {
+    let field_of_local = |p: &ir::Place| match p {
+        ir::Place::Field(b, pos) => match **b {
+            ir::Place::Local(i) => Some((i, *pos)),
+            _ => None,
+        },
+        _ => None,
+    };
+    match s {
+        ir::Stmt::Assign(ir::Place::Index(text, _), _) => field_of_local(text),
+        ir::Stmt::Assign(p, _) => field_of_local(p),
+        ir::Stmt::Expr(ir::Expr::Builtin {
+            id: RECORD_VALIDATE_1 | RECORD_VALIDATEVARIANT_1,
+            receiver,
+            args,
+            ..
+        }) => match (receiver.as_deref(), args.first()) {
+            (
+                Some(ir::Arg::Ref(ir::Place::Local(i)) | ir::Arg::Value(ir::Expr::Load(ir::Place::Local(i)))),
+                Some(ir::Arg::Value(ir::Expr::Const(ir::Const::FieldPos(pos)))),
+            ) => Some((*i, *pos as usize)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 impl Session {
     /// Turns capture on. `Session::take_capture` hands over what was collected.
     pub fn enable_capture(&mut self, cfg: CaptureConfig) {
@@ -287,6 +334,29 @@ impl Session {
             }
             other => Rendered::Unrendered(format!("{} is not rendered yet", other.describe_kind())),
         }
+    }
+
+    /// Field `pos` of the record `v` as a statement that assigned it left it. `None` when the record cannot tell: it is in
+    /// use, or it does not hold the field (a partial record, whose read would load it).
+    fn assigned(&self, v: &Value, pos: usize) -> Option<AssignedField> {
+        let Value::Record(rc) = v else { return None };
+        let st = rc.try_borrow().ok()?;
+        let table = self.engine.program.objects.get(st.table as usize)?.table.as_ref()?;
+        let field = table.fields.get(pos)?;
+        if !crate::partial::holds_field(&st, pos) {
+            return None;
+        }
+        let value = match &field.ty {
+            RtType::Library(k @ (LibraryKind::Blob | LibraryKind::Media | LibraryKind::MediaSet)) => {
+                Rendered::Unrendered(format!("the content of a {} field is not captured", k.name()))
+            }
+            _ => self.render(st.fields.get(pos)?),
+        };
+        Some(AssignedField {
+            id: crate::refs::al_field_no(field.id),
+            name: field.name.clone(),
+            value,
+        })
     }
 
     /// A routine starts: the locals it starts with are the baseline of what its statements write.
@@ -379,7 +449,6 @@ impl Session {
         }
     }
 
-    /// Statement `s` (marked `pos`) ended without an error: the locals of the routine it changed or wrote are recorded.
     /// The depth of the open statements (an `asserterror` that catches an error drops what the error left open).
     pub(crate) fn cap_stmt_depth(&self) -> usize {
         self.capture.as_ref().map_or(0, |c| c.stmt.len())
@@ -391,9 +460,9 @@ impl Session {
         }
     }
 
-    /// [`Session::cap_after`] with the locals the statement writes by its shape already worked out (the bytecode does it
-    /// once, at compile time).
-    pub(crate) fn cap_after_writes(&mut self, pos: u32, writes: &[usize], f: &Frame) {
+    /// The statement of `site` ended without an error: the locals of the routine it changed or wrote are recorded, the
+    /// field it assigned with its record. What it writes by its shape was worked out once, at compile time.
+    pub(crate) fn cap_after_writes(&mut self, site: &CapSite, f: &Frame) {
         if !self.capture.as_ref().is_some_and(|c| c.cfg.values && c.tracking()) {
             return;
         }
@@ -406,6 +475,9 @@ impl Session {
             .filter(|(i, _)| r.locals.get(*i).is_some_and(|slot| !synthetic(&slot.name)))
             .map(|(i, v)| (i, self.render(v)))
             .collect();
+        let mut assigned = site
+            .field
+            .and_then(|(i, pos)| Some((i, self.assigned(f.locals.get(i)?, pos)?)));
         let Some(c) = self.capture.as_mut() else { return };
         let (loop_id, iteration) = c.innermost();
         let Some(fr) = c.frames.last_mut() else { return };
@@ -415,7 +487,7 @@ impl Session {
                 c.out.truncated = true;
                 break;
             }
-            if fr.last.get(i) != Some(&now) || writes.contains(&i) {
+            if fr.last.get(i) != Some(&now) || site.writes.contains(&i) {
                 if let Some(slot) = fr.last.get_mut(i) {
                     *slot = now.clone();
                 }
@@ -423,7 +495,8 @@ impl Session {
                     scope: fr.scope.clone(),
                     variable: r.locals[i].name.clone(),
                     value: now,
-                    statement: pos,
+                    field: assigned.take_if(|(l, _)| *l == i).map(|(_, field)| field),
+                    statement: site.pos,
                     loop_id,
                     iteration,
                 });
@@ -517,6 +590,7 @@ impl Session {
             scope: fr.scope.clone(),
             variable: slot.name.clone(),
             value: now,
+            field: None,
             statement,
             loop_id,
             iteration,
