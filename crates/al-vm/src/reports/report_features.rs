@@ -67,9 +67,9 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Starts, &
         && !o
             .properties
             .iter()
-            .any(|(n, v)| n.eq_ignore_ascii_case("permissions") && one_rimd_grant(v))
+            .any(|(n, v)| n.eq_ignore_ascii_case("permissions") && tabledata_grants_only(v))
     {
-        return Err("a Permissions property other than one tabledata grant of rimd");
+        return Err("a Permissions property with an entry that is no tabledata grant of letters out of rimd");
     }
     // The layout: the rendering section of the earlier cells, or `DefaultLayout = RDLC` with `RDLCLayout` and no rendering section (R1).
     let layout_props = stated("defaultlayout") || stated("rdlclayout");
@@ -107,9 +107,14 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Starts, &
     if public_procedure && !po {
         return Err("a public procedure of an RDLC report");
     }
-    let max_items = if po { 4 } else { 2 };
-    if r.items.len() > max_items || (r.items.len() > 2 && r.items.iter().any(|i| i.parent.is_some())) {
-        return Err("more data items than the cells have");
+    // ProcessingOnly: sibling data items, any number (P5 measured the kind). RDLC: an item, or an item with one nested item (FND, R2).
+    let shape_ok = if po {
+        r.items.iter().all(|i| i.parent.is_none())
+    } else {
+        r.items.len() <= 2
+    };
+    if !shape_ok {
+        return Err("a data item shape no cell has");
     }
     // No data item at all: the Pin cells (ProcessingOnly, OnPreReport) and P1 to P3 (a procedure, OnPostReport, a request page with one field).
     if r.items.is_empty() && !(po && r.on_init.is_none() && r.on_pre.is_some() && r.extensions.is_empty()) {
@@ -227,14 +232,25 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Starts, &
     })
 }
 
-/// `tabledata <table> = rimd`, the one grant of the cells' `Permissions` property.
-fn one_rimd_grant(value: &str) -> bool {
-    let v = value
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_ascii_lowercase();
-    v.starts_with("tabledata ") && v.ends_with(" = rimd") && v.matches('=').count() == 1
+/// The `Permissions` property as a list of grants (the cells' `Permissions`): every entry is `tabledata <table> = <letters>`, the letters
+/// lowercase out of `rimd`. An object grant (`codeunit`, `report`, `table`...), an uppercase letter or another letter refuses. The number
+/// of entries decides nothing.
+fn tabledata_grants_only(value: &str) -> bool {
+    let entries: Vec<&str> = value.split(',').map(str::trim).collect();
+    !entries.is_empty()
+        && entries.iter().all(|e| {
+            let Some(rest) = e.strip_prefix("tabledata ") else {
+                return false;
+            };
+            let Some((table, letters)) = rest.split_once('=') else {
+                return false;
+            };
+            let letters = letters.trim();
+            !table.trim().is_empty()
+                && !letters.contains('=')
+                && !letters.is_empty()
+                && letters.chars().all(|c| "rimd".contains(c))
+        })
 }
 
 /// The request page of the FRP cells: an OnOpenPage trigger and two fields, no field trigger, no page extension.
