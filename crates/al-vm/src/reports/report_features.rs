@@ -18,6 +18,12 @@
 //!   a local procedure, RequestFilterFields and `Permissions`; R3 a column from a local procedure, `Caption`, `IncludeCaption`, labels; R4 all
 //!   of them; each with the static `Report.SaveAs(Id, '', Xml, OutStream)` with and without a RecordRef, directly and through a helper.
 //!
+//! Round 7 (:12359-13147): the whole batch job C1 (ProcessingOnly, public setter with local procedures, a Permissions list, a request page
+//! with a Boolean field in a group, OnPreReport and OnPostReport, no data item) for the static Run by id and false and the variable start
+//! (`Starts::StaticAndVariableRun`); the whole document report C2 (RDLC, no report-level trigger, RequestFilterFields without UseRequestPage)
+//! and S1 (the dropped result with a RecordRef from a Variant) for the static SaveAs to Xml; the single facts C3A to C3M. ApplicationArea and
+//! Caption are report properties of those cells. The number of grants, fields, columns and labels decides nothing.
+//!
 //! That several measured features together are served rests on the combined cells (FCB, R4; P1 and P4 for ProcessingOnly) and on the chain of
 //! measured shapes (CLAUDE.md rule 3). A feature without a cell keeps main's refusal.
 
