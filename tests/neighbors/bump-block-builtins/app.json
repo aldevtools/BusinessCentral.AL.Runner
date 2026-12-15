@@ -7,6 +7,5 @@
   "runtime": "15.0",
   "idRanges": [ { "from": 63200, "to": 63209 }, { "from": 69160, "to": 69160 }, { "from": 79180, "to": 79199 } ],
   "dependencies": [],
-  "resourceFolders": [ "resources" ],
   "target": "OnPrem"
 }

@@ -1,11 +1,4 @@
 # key	entry
-NBB Tests::Filter_CaseSensitive	PINNED corpus:"LT NRS Resource Tests"/ListResources_GlobalFilters_TestSession
-NBB Tests::Filter_QuestionMarkIsNoWildcard	PINNED corpus:"LT NRS Resource Tests"/ListResources_PathFilters_TestSession
-NBB Tests::Filter_BareNameOneFolderDeep	PINNED corpus:"LT NRS Resource Tests"/ListResources_PathFilters_TestSession
-NBB Json Tests::Json_Array	PINNED corpus:"LT NRS Resource Tests"/GetResourceAsJson_Values_TestSession
-NBB Json Tests::Json_Scalar	PINNED corpus:"LT NRS Resource Tests"/GetResourceAsJson_Values_TestSession
-NBB Json Tests::Json_Object_KeepsMains	ASSUMED get-resource-as-json-object-value (the flag of main's run came from a refusal before it; it is the same assumption)
-NBB Tests::Filter_Star_IsTheFullList	PINNED corpus:"LT NRS Resource Tests"/ListResources_Order_TestSession
 PB Field0 Copy Tests::CopyRef_NewRow	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
 PB Field0 Copy Tests::CopyRef_TransferredRow	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
 PB Field0 Copy Tests::Copy_DbAndTemp_Mixed	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
@@ -31,26 +24,10 @@ PB Field0 Transfer Tests::Transfer_ManyRows_ReadBack	ASSUMED fieldref-value-exit
 PB Field0 Transfer Tests::Transfer_Modify_Without_Read	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
 PB Field0 Transfer Tests::Transfer_NoKey_Insert	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
 PB Field0 Transfer Tests::Transfer_TempToTemp	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
-PB Resource Tests::Filter_Backslash	ASSUMED list-resources-filter-rules (corpus PR 2271)
-PB Resource Tests::Filter_BareDeep	ASSUMED list-resources-filter-rules (corpus PR 2271)
-PB Resource Tests::Filter_CaseWild	ASSUMED list-resources-filter-rules (corpus PR 2271)
-PB Resource Tests::Filter_StarSuffix	ASSUMED list-resources-filter-rules (corpus PR 2271)
 NBB Tests::Field0_TemporaryRecordRef_Inserted	PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23 (and Field0_NotInsertedAndTemporary of "LT FTS Timestamp Tests")
 NBB Tests::Field0_TemporaryRecord_Read	PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
 NBB Tests::Field0_TemporaryRecord_ModifyAll	PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23 (ModifyAll)
 NBB Tests::Field0_TemporaryAssignedToDatabaseRecord	PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23 (a temporary buffer assigned to a database record)
-NBB Json Utf8 Tests::Json_Array_Utf8_IsPinned	PINNED tests/al-language/session-system/NavAppResourceListJson.al:329
-NBB Json Blanks Tests::Json_Scalar_BlockComment_Omitted	ASSUMED get-resource-as-json-blanks-and-comments (corpus PR 2271: same error as the bare value, BC 28.5)
-NBB Json Blanks Tests::Json_Scalar_BlockComment_Utf8	ASSUMED get-resource-as-json-blanks-and-comments (corpus PR 2271: same error as the bare value, BC 28.5)
-NBB Json Blanks Tests::Json_Scalar_BlankAfter_Omitted	ASSUMED get-resource-as-json-blanks-and-comments (corpus PR 2271: same error as the bare value, BC 28.5)
-NBB Json Blanks Tests::Json_Scalar_BlankAfter_Utf8	ASSUMED get-resource-as-json-blanks-and-comments (corpus PR 2271: same error as the bare value, BC 28.5)
-NBB Json Blanks Tests::Json_Array_CommentInside_Omitted	ASSUMED get-resource-as-json-blanks-and-comments (corpus PR 2271: same error as the bare value, BC 28.5)
-NBB Json Blanks Tests::Json_Array_CommentInside_Utf8	ASSUMED get-resource-as-json-blanks-and-comments (corpus PR 2271: same error as the bare value, BC 28.5)
-NBB Json Blanks Tests::Json_BomObject_CommentAfter_Omitted	ASSUMED get-resource-as-json-blanks-and-comments (corpus PR 2271: same error as the bare value, BC 28.5)
-NBB Json Blanks Tests::Json_BomObject_CommentAfter_Utf8	ASSUMED get-resource-as-json-blanks-and-comments (corpus PR 2271: same error as the bare value, BC 28.5)
-NBB Json Blanks Tests::Json_BomObject_BlankAfter_Omitted	ASSUMED get-resource-as-json-blanks-and-comments (corpus PR 2271: same error as the bare value, BC 28.5)
-NBB Json Blanks Tests::Json_BomObject_BlankAfter_Utf8	ASSUMED get-resource-as-json-blanks-and-comments (corpus PR 2271: same error as the bare value, BC 28.5)
-NBB Json Blanks Tests::Json_Object_CommentAfter_Reads	ASSUMED get-resource-as-json-object-value (the flag of main's run came from a refusal before it; same assumption)
 PB Version Tests::TempFresh_InsertAndModify	ASSUMED temp-row-version-in-write-events (corpus PR 2271: subscriber and trigger read 0 for a fresh temporary row, BC 28.5)
 PB Version Tests::TempModifyAll_ReloadedRows	ASSUMED temp-row-version-in-write-events (corpus PR 2271: subscriber and trigger read 0 for a fresh temporary row, BC 28.5)
 PB Version Tests::TempTransferred_InsertAndModify	ASSUMED temp-row-version-in-write-events (corpus PR 2271: subscriber and trigger read 0 for a fresh temporary row, BC 28.5)

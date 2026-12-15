@@ -52,8 +52,7 @@ impl Parser<'_> {
         use ReadInto::{Array, Object, Token};
         use StringAt::{Element, Member, Root};
         use Tolerated::*;
-        // A package resource (`Reader::Resource`) repeats a key as ReadFrom does and tolerates nothing else.
-        (self.reader == Reader::ReadFromText || (self.reader == Reader::Resource && shape == RepeatedLastKey))
+        self.reader == Reader::ReadFromText
             && matches!(
                 (shape, self.into, at, self.depth),
                 // `{"a":1 // c<LF>}`, `{// c<LF>"a":1}`, `{"a":1} // c`, `{"a":1 // c }` (not JSON: the comment runs to the end).
