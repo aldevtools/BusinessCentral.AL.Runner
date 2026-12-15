@@ -1202,11 +1202,20 @@ fn get_resource_as_json_raises_invalid_json_data_for_ascii_text_and_refuses_a_by
 fn get_resource_as_json_array_and_number_are_pinned_for_the_two_utf8_calls_only() {
     // session-system/NavAppResourceListJson.al:323,329 (`GetResourceAsJson(Name)` and `(Name, TextEncoding::UTF8)`),
     // corpus:"LT NRS Resource Tests"/GetResourceAsJson_Values_TestSession: a whole array and a whole number raise InvalidJsonData.
-    for call in ["('arr.json')", "('arr.json', TextEncoding::UTF8)", "('scalar.json')", "('scalar.json', TextEncoding::UTF8)"] {
+    for call in [
+        "('arr.json')",
+        "('arr.json', TextEncoding::UTF8)",
+        "('scalar.json')",
+        "('scalar.json', TextEncoding::UTF8)",
+    ] {
         let r = module_text(&format!(
             "asserterror o := NavApp.GetResourceAsJson{call}; exit(GetLastErrorText() + '|' + GetLastErrorCode());"
         ));
-        assert_eq!(r.unwrap(), "The data does not represent a valid JSON token.|InvalidJsonData", "{call}");
+        assert_eq!(
+            r.unwrap(),
+            "The data does not represent a valid JSON token.|InvalidJsonData",
+            "{call}"
+        );
     }
     // Another encoding is not measured: main's refusal stays.
     for call in [
