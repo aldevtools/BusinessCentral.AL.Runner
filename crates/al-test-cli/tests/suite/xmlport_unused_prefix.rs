@@ -75,3 +75,33 @@ fn an_unused_prefix_port_imports_only_the_measured_documents() {
         get("ErrorAfterTheRoot")
     );
 }
+
+/// HIGH 8 of the round-1 review: a table element with a hyphenated XmlName is main's step, not Namespaces'. The port
+/// with unused prefixes runs exactly as the same port without `Namespaces` (neighbor test XNS_H1_Export).
+#[test]
+fn a_hyphenated_table_xml_name_keeps_mains_path() {
+    let src = |namespaces: &str| {
+        format!(
+            r#"
+table 50270 "XH Item" {{ fields {{ field(1; Id; Integer) {{ }} field(2; Name; Text[30]) {{ }} }} keys {{ key(PK; Id) {{ }} }} }}
+xmlport 50271 "XH Out" {{ Direction = Export; Format = Xml; UseRequestPage = false; Encoding = UTF8;
+    DefaultNamespace = 'urn:xh'; UseDefaultNamespace = true; {namespaces}
+    schema {{ textelement(Items) {{ tableelement(Rw; "XH Item") {{ XmlName = 'Line-Item';
+        fieldattribute(Id; Rw.Id) {{ }} fieldelement(Name; Rw.Name) {{ }} }} }} }} }}
+codeunit 50272 T {{ Subtype = Test;
+    [Test] procedure Export()
+    var I: Record "XH Item"; R: Record "XH Item" temporary; OutS: OutStream;
+    begin
+        I.Id := 1; I.Name := 'one'; I.Insert();
+        Xmlport.Export(Xmlport::"XH Out", OutS);
+    end;
+}}
+"#
+        )
+    };
+    let with = src("Namespaces = \"xsd\" = 'http://www.w3.org/2001/XMLSchema';");
+    let without = src("");
+    let a = al_testkit::outcomes_in(&with, "T");
+    let b = al_testkit::outcomes_in(&without, "T");
+    assert_eq!(a, b, "the hyphenated table XmlName decides, not Namespaces");
+}
