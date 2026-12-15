@@ -139,14 +139,17 @@ mod tests {
             OracleCase {
                 id: id(1, "a"),
                 bc_failed: false,
+                bc_skipped: false,
             },
             OracleCase {
                 id: id(1, "b<&>"),
                 bc_failed: false,
+                bc_skipped: false,
             },
             OracleCase {
                 id: id(2, "c"),
                 bc_failed: false,
+                bc_skipped: false,
             },
         ]
     }
