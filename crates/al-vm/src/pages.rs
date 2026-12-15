@@ -280,6 +280,7 @@ mod code_inserted_joined_visible;
 mod code_inserted_literal_relation;
 mod code_inserted_new_line;
 mod code_inserted_pinned;
+mod mixed_caption;
 mod modal_close_save_error;
 mod own_area_caption;
 mod triggerless_action;

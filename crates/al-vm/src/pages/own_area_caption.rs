@@ -294,7 +294,7 @@ impl Session {
     /// has or corpus PR 1942 measures (assumption `own-area-caption-bound-subscriber`, `note_own_area_bindings`): a manual
     /// subscriber of a table event or of OnResolveCaptionClass, left by the login or bound by the test. A bound
     /// OnAfterCaptionClassResolve subscriber is in neither.
-    fn own_area_literal_session_pinned(&self) -> bool {
+    pub(super) fn own_area_literal_session_pinned(&self) -> bool {
         self.global_language() == 1033 && !self.caption_event_bound("onaftercaptionclassresolve")
     }
 
@@ -309,7 +309,7 @@ impl Session {
     }
 
     /// Whether a manual subscriber of the Caption Class codeunit's `event` (lower case) has a bound instance.
-    fn caption_event_bound(&self, event: &str) -> bool {
+    pub(super) fn caption_event_bound(&self, event: &str) -> bool {
         let engine = self.engine();
         engine
             .events

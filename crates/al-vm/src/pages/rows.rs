@@ -10,6 +10,7 @@ impl Session {
     /// The expressions every row population evaluates, whatever the control's Visible (format-evaluate/autoformat/
     /// TestAutoFormatExpressionTiming.al:5-12): AutoFormatExpression, CaptionClass; after OnOpenPage, before OnAfterGetRecord.
     pub(super) fn populate_expressions(&mut self, st: &St) -> Result<(), Signal> {
+        self.open_mixed_captions(st)?;
         self.resolve_literal_field_classes_at_open(st)?;
         let engine = self.engine();
         let page = page_of(&engine, st);

@@ -1,0 +1,26 @@
+{
+  "id": "b98d2157-b1df-4ab9-b674-c391a21baf80",
+  "name": "Mixed Field Caption Entry",
+  "publisher": "Neutral Fixtures",
+  "version": "1.0.0.0",
+  "runtime": "16.0",
+  "platform": "27.0.0.0",
+  "dependencies": [
+    {
+      "id": "63ca2fa4-4f03-4f2b-a480-172fef340d3f",
+      "name": "System Application",
+      "publisher": "Microsoft",
+      "version": "27.0.0.0"
+    }
+  ],
+  "idRanges": [
+    {
+      "from": 69986,
+      "to": 69988
+    },
+    {
+      "from": 51883,
+      "to": 51883
+    }
+  ]
+}

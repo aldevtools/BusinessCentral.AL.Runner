@@ -1760,4 +1760,6 @@ pub enum LiteralClassesAtOpen {
     /// The open resolved them in field order through the session's translations; `Caption()` reads those while the session's
     /// caption context (`caption_context_revision`: language, bindings) is still this one.
     Resolved { revision: u64 },
+    /// A mixed ListPart open. Only these two Decimal fields may reuse translations during typed input.
+    MixedLines { revision: u64, fields: [u32; 2] },
 }
