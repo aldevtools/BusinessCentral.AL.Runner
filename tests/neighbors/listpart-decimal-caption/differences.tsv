@@ -1,0 +1,4 @@
+REC LiteralFieldCapti Tests::ListPart_SetValue_SecondDecimalRow_NoRepeatResolution	ASSUMED listpart-decimal-caption
+REC LiteralFieldCapti Tests::ExplicitRead	REFUSED a second Caption() of a field CaptionClass
+REC LiteralFieldCapti Tests::TextInput	REFUSED a second Caption() of a field CaptionClass
+REC LiteralFieldCapti Tests::VariantInput	REFUSED a second Caption() of a field CaptionClass

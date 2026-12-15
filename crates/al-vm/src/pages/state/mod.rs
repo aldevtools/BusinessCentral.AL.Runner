@@ -1760,4 +1760,6 @@ pub enum LiteralClassesAtOpen {
     /// The open resolved them in field order through the session's translations; `Caption()` reads those while the session's
     /// caption context (`caption_context_revision`: language, bindings) is still this one.
     Resolved { revision: u64 },
+    /// A Document's linked lines. Only typed Decimal writes may use the open's translations.
+    DecimalLines { revision: u64 },
 }

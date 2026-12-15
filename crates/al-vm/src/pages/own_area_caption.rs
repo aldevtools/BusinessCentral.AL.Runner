@@ -5,7 +5,7 @@
 //!   OnResolveCaptionClass for every field of the source table with such a text, in field order, also for the field without a
 //!   control (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice `(CCAOCL|2,1|s)(CCAOCM|2,1|s)`), once per session and text (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice, the second open raises nothing).
 //!   `Caption()` of the control raises nothing, before and after a SetValue (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice). A first OpenView raises at the open
-//!   too (record/captions/WcExtFieldAfterResolve.al:403, :411 `log-open`). Every other page keeps main's path: the caption is
+//!   too (record/captions/WcExtFieldAfterResolve.al:403, :411 `log-open`). Except for typed writes on linked Decimal lines, other pages keep main's path: the caption is
 //!   resolved at the first `Caption()` (`read_literal_field_caption`).
 //! - An expression (:315-357 `ReadCard`, `ReadList`, :543-583 the Card of issue 7431): the control shows the subscriber's
 //!   caption on the Card opened with OpenEdit and the List opened with OpenView. Elsewhere it stays refused
@@ -18,7 +18,7 @@
 //! allowlist of the pin's facts (page shape `own_area_pinned_page`, session
 //! `own_area_session_pinned`, test calls `own_area_calls_pinned`). The literal of every source table
 //! field resolved at the open of the pinned Card (al-runner issue 7410), and `Caption()` reading the
-//! session's translation afterwards; every other page resolves at the first read
+//! session's translation afterwards; explicit reads on other pages still use the first read
 //! (`read_literal_field_caption` in `caption_class.rs`). The subscriber's caption of an expression on
 //! the pinned Card and List (al-runner issue 7431). Entry points:
 //! `resolve_literal_field_classes_at_open` (by `populate_expressions`),
@@ -68,8 +68,7 @@ impl Session {
             return Ok(());
         }
         let Some(classes) = self.literal_field_classes_open_pin(st)? else {
-            st.borrow_mut().literal_classes_at_open = LiteralClassesAtOpen::Main;
-            return Ok(());
+            return self.open_decimal_lines(st);
         };
         st.borrow_mut().literal_classes_at_open = LiteralClassesAtOpen::Resolved {
             revision: self.events.caption_context_revision,
@@ -81,6 +80,155 @@ impl Session {
                 .iter()
                 .try_for_each(|class| this.caption_class_translate(class).map(drop))
         })
+    }
+
+    // Corpus PR 2307, RECLiteralFieldCaptiTests.Codeunit.al, ListPart_SetValue_SecondDecimalRow_NoRepeatResolution.
+    // The subscriber log distinguishes the open from either line's writes. Keep explicit Caption() on its old path.
+    fn open_decimal_lines(&mut self, st: &St) -> Result<(), Signal> {
+        st.borrow_mut().literal_classes_at_open = LiteralClassesAtOpen::Main;
+        let Some(classes) = self.linked_decimal_classes(st) else {
+            return Ok(());
+        };
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ListpartDecimalCaption);
+        st.borrow_mut().literal_classes_at_open = LiteralClassesAtOpen::DecimalLines {
+            revision: self.events.caption_context_revision,
+        };
+        self.with_caption_dialogs(CaptionDialogs::Refused, |this| {
+            classes
+                .iter()
+                .try_for_each(|class| this.caption_class_translate(class).map(drop))
+        })
+    }
+
+    fn decimal_line_caller(&self, st: &St) -> bool {
+        let (Some(&caller), Some(frame)) = (self.frames.last(), self.call_stack.last()) else {
+            return false;
+        };
+        let objects = &self.engine.program.objects;
+        self.tx.try_depth == 0
+            && self.is_test_method(caller, frame.routine)
+            && objects[caller].app == objects[st.borrow().object as usize].app
+            && self.own_area_bindings_pinned()
+    }
+
+    fn plain_decimal_pages(&self, host: &St, st: &St) -> bool {
+        use super::pinned_shape::PinnedCode;
+        const LINES: PinnedCode = PinnedCode {
+            triggers: &[],
+            control_triggers: &[],
+            properties: &["autosplitkey", "delayedinsert"],
+            action_props: None,
+            part_props: None,
+            table_triggers: &[],
+            action_groups: false,
+        };
+        const DOC: PinnedCode = PinnedCode {
+            properties: &["sourcetableview", "populateallfields"],
+            part_props: Some(&["subpagelink"]),
+            ..LINES
+        };
+        let objects = &self.engine.program.objects;
+        let app = objects[host.borrow().object as usize].app;
+        self.has_source(host)
+            && self.has_source(st)
+            && objects[st.borrow().object as usize].app == app
+            && [host, st]
+                .iter()
+                .all(|page| objects[self.page_rec(page).borrow().table as usize].app == app)
+            && matches!(self.page_code_is(host, &DOC), Ok(true))
+            && matches!(self.page_code_is(st, &LINES), Ok(true))
+    }
+
+    fn linked_decimal_classes(&self, st: &St) -> Option<Vec<String>> {
+        let (host, part) = Self::tree_root(st);
+        let idx = part?;
+        let engine = self.engine();
+        let link = page_of(&engine, &host).controls[idx].part_link.as_ref()?;
+        if !host.borrow().test_open_new()
+            || engine.object_facts[host.borrow().object as usize].page_type != Some(PageType::Document)
+            || !matches!(&engine.object_facts[st.borrow().object as usize].page_type, Some(PageType::Other(t)) if t == "listpart")
+            || link.provider.is_some()
+            || !matches!(link.entries.as_slice(), [ir::LinkEntry::Field(..)])
+            || !self.page_property_true(&host, "PopulateAllFields")
+            || !engine.object_facts[host.borrow().object as usize].has_source_table_view
+            || !self.page_property_true(st, "AutoSplitKey")
+            || !self.page_property_true(st, "DelayedInsert")
+            || !self.decimal_line_caller(st)
+            || !self.plain_decimal_pages(&host, st)
+            || !self.own_area_literal_session_pinned()
+        {
+            return None;
+        }
+        let table = self.page_rec(st).borrow().table as usize;
+        let mut classes = Vec::new();
+        for field in &engine.program.objects[table].table.as_ref()?.fields {
+            if let Some((_, raw)) = field
+                .properties
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case("captionclass"))
+            {
+                let class = crate::recmeta::string_literal(raw)?;
+                if !matches!(field.ty, RtType::Decimal)
+                    || !super::format::raises_resolve(&class)
+                    || self.caption_class_translate_refuses_now(&class)
+                {
+                    return None;
+                }
+                classes.push(class);
+            }
+        }
+        let area = classes.first()?.split_once(',')?.0;
+        (classes.len() == 2
+            && classes[0] != classes[1]
+            && classes
+                .iter()
+                .all(|c| c.split_once(',').is_some_and(|(a, _)| a == area)))
+        .then_some(classes)
+    }
+
+    pub(super) fn entry_caption(
+        &mut self,
+        st: &St,
+        idx: usize,
+        arg: Option<&Value>,
+        variant: bool,
+    ) -> Result<String, Signal> {
+        if !variant
+            && matches!(arg, Some(Value::Decimal(_)))
+            && let Some(text) = self.decimal_line_caption(st, idx)
+        {
+            return Ok(text);
+        }
+        self.control_caption(st, idx)
+    }
+
+    fn decimal_line_caption(&self, st: &St, idx: usize) -> Option<String> {
+        let LiteralClassesAtOpen::DecimalLines { revision } = st.borrow().literal_classes_at_open.clone() else {
+            return None;
+        };
+        let engine = self.engine();
+        let ctl = &page_of(&engine, st).controls[idx];
+        if !self.decimal_line_caller(st)
+            || revision != self.events.caption_context_revision
+            || !self.own_area_literal_session_pinned()
+            || ctl.prop("caption").is_some()
+            || ctl.prop("captionclass").is_some()
+        {
+            return None;
+        }
+        let field = self.control_field(st, idx)?;
+        if !matches!(field.ty, RtType::Decimal) {
+            return None;
+        }
+        let (_, raw) = field
+            .properties
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("captionclass"))?;
+        let class = crate::recmeta::string_literal(raw)?;
+        self.caption_translations
+            .iter()
+            .find(|(t, l, _)| *t == class && *l == self.global_language())
+            .map(|(_, _, s)| s.clone())
     }
 
     /// `Caption()` of a control over a field whose literal CaptionClass the open resolved (`LiteralClassesAtOpen::Resolved`):
