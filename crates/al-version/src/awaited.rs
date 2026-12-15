@@ -89,6 +89,18 @@ pub fn page_save_values_function_measured(target: Option<&Target>, hub: bool) ->
     measured_on(if hub { &RUNNER[1..] } else { RUNNER }, target)
 }
 
+/// Whether the cells of corpus PRs 2260 and 2286 (tests/al-language-isolation-probe/src/SqRangeCommitFunction.al and
+/// SqRangeSpreadFunction.al, al-runner issue 10628) are measured on the target's major: what the end of a test under
+/// Function isolation leaves of a number sequence after draws (Next, Range) and AL Commit() statements, under runner codeunit
+/// 61300, the same on BC 27.5, 28.5 and 29.0. Another major inherits the nearest one ([`measured_on`]); no target is `None`
+/// (assumption `runner-function-range-commit`, al-vm `storage_checkpoint/runner_rollback.rs`).
+pub fn runner_function_range_commit_measured(target: Option<&Target>) -> Option<Resolved<()>> {
+    measured_on(
+        &[(Span::major(27), ()), (Span::major(28), ()), (Span::major(29), ())],
+        target,
+    )
+}
+
 /// Whether the NumberSequence.Next chains of open corpus PR 1884 (tests/al-language/codeunits/run-onrun/SeqCompanyChain.al,
 /// al-runner issue 10157) are measured on the target's major: a Next on a sequence there before the codeunit is never undone
 /// by the end of a test, the same on BC 27.5, 28.5 and 29.0 (the probe's file header). With a commit in the test, under a
@@ -102,28 +114,6 @@ pub fn runner_function_next_kept_measured(target: Option<&Target>) -> Option<Res
         &[(Span::major(27), ()), (Span::major(28), ()), (Span::major(29), ())],
         target,
     )
-}
-
-/// Whether the cells of open corpus PR 2260 (tests/al-language-isolation-probe/src/SqRangeCommitFunction.al, al-runner issue
-/// 10628) are measured on the target's major: what the end of a test under Function isolation leaves of a number sequence
-/// after a NumberSequence.Range, or after AL Commit() statements before, between and after its draws, under runner codeunit
-/// 61300 (TestIsolation = Function), the same on BC 27.5, 28.5 and 29.0. Open corpus PR 2242 reads the same cells under the
-/// TestRunnerHub with RequiredTestIsolation = Function on 28.5 and 29.0, with the same numbers. Measured on 27, 28 and 29;
-/// another major inherits the nearest one ([`measured_on`]); no target is `None` (assumption `runner-function-range-commit`,
-/// al-vm `storage_checkpoint/runner_rollback.rs`).
-pub fn runner_function_range_commit_measured(target: Option<&Target>) -> Option<Resolved<()>> {
-    measured_on(
-        &[(Span::major(27), ()), (Span::major(28), ()), (Span::major(29), ())],
-        target,
-    )
-}
-
-/// As [`runner_function_range_commit_measured`], for a test that opens a TestPage beside the Range (corpus PR 2242 "SQRC X9 C"
-/// to "SQRC X11 F"): measured under the TestRunnerHub alone, on BC 28.5 and 29.0. Corpus PR 2260 cannot
-/// read it: opening a TestPage ends the test in its web service session. Another major, BC 27 too, inherits the nearest one
-/// ([`measured_on`]); no target is `None`.
-pub fn runner_function_range_page_measured(target: Option<&Target>) -> Option<Resolved<()>> {
-    measured_on(&[(Span::major(28), ()), (Span::major(29), ())], target)
 }
 
 /// The measured versions of the client type of the test session under `al-runner test --no-client`: the probe of al-runner issue
@@ -422,22 +412,6 @@ mod tests {
             assert_eq!(at(v), Some(true), "{v}");
         }
         assert_eq!(is(runner_function_next_kept_measured(None)), None);
-    }
-
-    #[test]
-    fn the_range_and_commit_cells_are_measured_on_27_28_and_29_and_the_page_cells_on_28_and_29() {
-        let at = |v: &str| is(runner_function_range_commit_measured(Some(&target(v))));
-        let page = |v: &str| is(runner_function_range_page_measured(Some(&target(v))));
-        for v in ["28.4", "28.5", "29.0", "29.1"] {
-            assert_eq!((at(v), page(v)), (Some(false), Some(false)), "{v}");
-        }
-        for v in ["30.0", "31.2"] {
-            assert_eq!((at(v), page(v)), (Some(true), Some(true)), "{v}");
-        }
-        assert_eq!((at("27.5"), page("27.5")), (Some(false), Some(true)));
-        assert_eq!((at("26.5"), page("26.5")), (Some(true), Some(true)));
-        assert_eq!(is(runner_function_range_commit_measured(None)), None);
-        assert_eq!(is(runner_function_range_page_measured(None)), None);
     }
 
     #[test]

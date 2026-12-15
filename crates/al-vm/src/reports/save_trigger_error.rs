@@ -11,7 +11,6 @@ use crate::pages::relation_lookup_close::{CLOSING_ERRORS, closing_error};
 use crate::report_placeholder::SaveOutput;
 use crate::report_save::{self as save, DataItems, Extensions, Kind, ReportFacts, Selection, Stored};
 use crate::state::{MeasuredPage, TxWrite, TxWriteKind};
-use crate::storage_checkpoint::runner_rollback::Operation;
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::{AlError, ExceptionKind};
 use al_builtins::value::WriteLogMark;
@@ -187,7 +186,6 @@ impl Session {
             reports: expected,
             ..self.save_write_mark()
         };
-        self.runner_log_operation(Operation::Other);
         let ran = self.report_in_world(enters, body);
         let run = self.report.save_run.take();
         let end = SaveRunEnd {

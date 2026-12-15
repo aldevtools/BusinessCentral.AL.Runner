@@ -474,7 +474,7 @@ codeunit 50814 "Nb8002 OnRun Next"
 }
 
 
-// Neighbor: Range instead of Next (corpus PRs 2260 and 2242: kept).
+// Neighbor: Range instead of Next (corpus PRs 2260 and 2286: kept).
 codeunit 50815 "Nb8002 Range"
 {
     Subtype = Test;
@@ -755,7 +755,7 @@ codeunit 50826 "Nb8002 Next Fails Company"
 }
 
 
-// Neighbor: E3 with a sequence of the company (E3 measures every company only) (corpus PRs 2260 and 2242: kept).
+// Neighbor: E3 with a sequence of the company (E3 measures every company only) (corpus PRs 2260 and 2286: kept).
 codeunit 50827 "Nb8002 Next Commit Company"
 {
     Subtype = Test;
@@ -818,7 +818,7 @@ codeunit 50828 "Nb8002 Next Fails Commit"
 }
 
 
-// Neighbor: E1 with two Commit() statements before the Next (the cells run one, in Initialize) (corpus PRs 2260 and 2242: kept).
+// Neighbor: E1 with two Commit() statements before the Next (the cells run one, in Initialize) (corpus PRs 2260 and 2286: kept).
 codeunit 50829 "Nb8002 Two Commits Before"
 {
     Subtype = Test;
@@ -850,8 +850,8 @@ codeunit 50829 "Nb8002 Two Commits Before"
 
 
 // Neighbor W1 (asked on corpus PR 1624): E4 puts the Restart back, then test b takes a Next after a Commit() (it reads
-// the state E4 measured, through the entry), then test c reads
-// (corpus PRs 2260 and 2242: kept).
+// the state E4 measured, through the entry), then test c reads: main's refusal
+// (an earlier test restarted the sequence, so it did more than read).
 codeunit 50830 "Nb8002 Restart Then Next"
 {
     Subtype = Test;
@@ -888,7 +888,7 @@ codeunit 50830 "Nb8002 Restart Then Next"
 }
 
 
-// Neighbor: E1, test b does not touch the sequence, test c reads (corpus PRs 2260 and 2242: kept).
+// Neighbor: E1, test b does not touch the sequence, test c reads (corpus PRs 2260 and 2286: kept).
 codeunit 50831 "Nb8002 E1 Third Test Reads"
 {
     Subtype = Test;
@@ -1119,7 +1119,7 @@ codeunit 50837 "Nb8002 Key Set Secret"
 
 
 // Neighbor (asked on corpus PR 1624): E1, but a test that only reads the sequence runs before test a. In every cell test a
-// is the codeunit's first test (corpus PRs 2260 and 2242: kept).
+// is the codeunit's first test (corpus PRs 2260 and 2286: kept).
 codeunit 50838 "Nb8002 Read Before E1"
 {
     Subtype = Test;

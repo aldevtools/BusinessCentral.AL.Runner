@@ -1,7 +1,6 @@
 //! Import of a Format = Xml port: the document, containers, attributes and fields.
 
 use super::*;
-use crate::storage_checkpoint::runner_rollback::WorldEnd;
 
 impl Session {
     pub(super) fn xp_import(
@@ -93,13 +92,13 @@ impl Session {
                 // blocked by the first one's rows
                 // (corpus:"Test XmlPort Import Write Tx"/GuardedImport_LeavingImportedRows_DoesNotBlockTheNextGuardedImport).
                 if self.tx_model != TxModel::AutoRollback {
-                    self.commit_world(if began_world { WorldEnd::Other } else { WorldEnd::Object });
+                    self.commit_world();
                 }
                 Ok(Value::Boolean(true))
             }
             Ok(()) => {
                 if began_world {
-                    self.commit_world(WorldEnd::Other);
+                    self.commit_world();
                 }
                 Ok(Value::Null)
             }

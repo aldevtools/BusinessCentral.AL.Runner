@@ -2,7 +2,6 @@
 //! page alone (`report_request_only`), whose OK answers the parameters.
 
 use super::*;
-use crate::storage_checkpoint::runner_rollback::Operation;
 
 impl Session {
     /// `Rep.RunRequestPage` (`REPORT_RUNREQUESTPAGE_1`) and `Report.RunRequestPage` (`REPORT_RUNREQUESTPAGE_2`).
@@ -82,7 +81,6 @@ impl Session {
             },
             printers_error,
         };
-        self.runner_log_operation(Operation::Other);
         self.report_in_world(enters, |s| s.report_request_only(&inst, &schema, call))
             .map(|s| Value::Text(s.into()))
     }

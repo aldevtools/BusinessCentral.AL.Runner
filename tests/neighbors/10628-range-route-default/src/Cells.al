@@ -1,5 +1,5 @@
 // The shapes of tests/neighbors/10628-range-and-commit on another route (no --isolation option): nothing differs from main on
-// any version. "--isolation test" alone reads them by runner_rollback.rs `draws_kept`.
+// any version. "--isolation test" alone reads them by runner_rollback.rs `statements_kept`.
 codeunit 55720 "RD Install"
 {
     Subtype = Install;

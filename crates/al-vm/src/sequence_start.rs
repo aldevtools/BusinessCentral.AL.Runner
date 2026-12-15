@@ -13,7 +13,7 @@
 use crate::Session;
 use crate::recmeta::{ISOLATION_READ_UNCOMMITTED, ISOLATION_UPDLOCK};
 use crate::sessionops::Sequence;
-use crate::storage_checkpoint::runner_rollback::{Committed, WorldEnd};
+use crate::storage_checkpoint::runner_rollback::Committed;
 use al_builtins::native::Signal;
 use al_builtins::value::{LibraryValue, Value};
 use std::collections::{HashMap, HashSet};
@@ -495,17 +495,25 @@ impl Session {
     /// Runs `f`, a step of the test runner ([`Session::in_runner_step`]) whose storage calls count as the test codeunit's
     /// own ([`Session::storage_calls`]): the codeunit's OnRun (al-testrun `run.rs`), a root of main's static reach.
     pub fn in_counted_runner_step<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
-        self.in_runner_step(|s| {
+        let writes = self.tx.write_counts.all;
+        let r = self.in_runner_step(|s| {
             let counted = std::mem::replace(&mut s.access_notes.storage_counted_steps, s.runner_steps);
             let r = f(s);
             s.access_notes.storage_counted_steps = counted;
             r
-        })
+        });
+        self.runner_log_on_run(writes);
+        r
+    }
+
+    /// The code that runs is the test codeunit's own, not a step of the test runner around a test.
+    pub(crate) fn outside_uncounted_step(&self) -> bool {
+        self.runner_steps <= self.access_notes.storage_counted_steps
     }
 
     /// A NumberSequence or IsolatedStorage call begins ([`Session::storage_calls`]).
     pub(crate) fn note_storage_call(&mut self) {
-        if self.runner_steps <= self.access_notes.storage_counted_steps {
+        if self.outside_uncounted_step() {
             self.access_notes.storage_calls += 1;
         }
     }
@@ -555,16 +563,15 @@ impl Session {
     pub(crate) fn commit_as(&mut self, by: CommitBy) {
         let committed = match by {
             CommitBy::Statement => Committed::Statement,
-            CommitBy::Other => Committed::UnguardedRun,
-            CommitBy::GuardedRun | CommitBy::IsolatedEvent => Committed::Run,
+            _ => Committed::Run,
         };
         self.commit_logged(by, committed);
     }
 
     /// Commits the open transaction at the end of a transaction world a report run, an XMLport import or a TestPage
-    /// operation began (`CommitBy::Other`); the runner log counts it apart, by the operation ([`Committed::World`]).
-    pub(crate) fn commit_world(&mut self, end: WorldEnd) {
-        self.commit_logged(CommitBy::Other, Committed::World(end));
+    /// operation began (`CommitBy::Other`); the runner log counts it apart ([`Committed::World`]).
+    pub(crate) fn commit_world(&mut self) {
+        self.commit_logged(CommitBy::Other, Committed::World);
     }
 
     fn commit_logged(&mut self, by: CommitBy, committed: Committed) {

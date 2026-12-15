@@ -621,7 +621,7 @@ fn an_unmeasured_major_inherits_the_no_commit_runner_cells_flagged() {
     }
 }
 
-/// Two test codeunits for [`a_range_and_a_commit_before_a_next_are_kept_from_28_on`]: `SR1` is of every company,
+/// Two test codeunits for [`a_range_and_a_commit_before_a_next_are_kept_for_every_later_test`]: `SR1` is of every company,
 /// `SR2` of the company. Test A draws, B and C each read Current and take one Next.
 const RANGE_COMMIT_APP: &str = r#"codeunit 50670 "SR Install"
 {
@@ -674,9 +674,9 @@ codeunit 50672 "SR Commit Next"
 }
 "#;
 
-/// Corpus PR 2242 (assumption `runner-function-range-commit`, SeqRangeCommitFunction.al "SQRC R1 F" and "SQRC P4 C"): a test's
-/// Range, and its Nexts after and between `Commit()` statements, are kept for every later test on BC 27, 28 and 29 (corpus PR
-/// 2260 reads the same cells under a test runner codeunit on each), and on a later major, which inherits the answer of 29
+/// Corpus PR 2260 (assumption `runner-function-range-commit`, SqRangeCommitFunction.al "LT SQRC R1 F" and "LT SQRC P4 C"): a
+/// test's Range, and its Nexts after and between `Commit()` statements, are kept for every later test on BC 27, 28 and 29, and
+/// on a later major, which inherits the answer of 29
 /// (flagged `version-inherits-nearest-measured`).
 #[test]
 fn a_range_and_a_commit_before_a_next_are_kept_for_every_later_test() {
@@ -725,10 +725,10 @@ fn a_range_and_a_commit_before_a_next_are_kept_for_every_later_test() {
 }
 
 /// The first-test cells R1 of corpus PR 1749 and E2 of corpus PR 1624 (one `Commit()`, then one `Range` or `Next`) keep their own
-/// assumption for the next test, as on main, and corpus PR 2242 ("SQRC R3 F", "SQRC K3 C") keeps the numbers for the test after it
-/// on every version (corpus PR 2260 reads them on BC 27, 28 and 29 under a test runner codeunit).
+/// assumption for the next test, as on main. The test after it reads the numbers on `runner-function-range-commit`, measured on
+/// BC 27, 28 and 29 by corpus PR 2260 ("LT SQRC R3 F", "LT SQRC K3 C") and corpus PR 2286 ("LT SQRS C1 F").
 #[test]
-fn the_first_test_cells_keep_their_assumption_and_last() {
+fn the_first_test_cells_keep_their_assumption_for_the_next_test_and_the_new_one_serves_the_rest() {
     const APP: &str = r#"codeunit 50673 "SF Install"
 {
     Subtype = Install;
@@ -790,11 +790,19 @@ codeunit 50675 "SF Next"
             (50674, "SF Range", "runner-function-no-commit"),
             (50675, "SF Next", "runner-function-storage"),
         ] {
-            let case = format!("<testcase classname=\"{class}\" name=\"B_Reads\"");
-            let ids = xml.lines().find(|l| l.contains(&case)).unwrap_or_default();
-            assert!(ids.contains(id) && !ids.contains("range-commit"), "{bc}: {ids}");
-            let after = row(&doc, &format!("Codeunit{codeunit}.C_Reads"));
-            assert_eq!(after["status"], "pass", "{bc} {codeunit}: {doc}");
+            let ids = |test: &str| {
+                let case = format!("<testcase classname=\"{class}\" name=\"{test}\"");
+                xml.lines().find(|l| l.contains(&case)).unwrap_or_default()
+            };
+            let (next, after) = (ids("B_Reads"), ids("C_Reads"));
+            assert!(next.contains(id) && !next.contains("range-commit"), "{bc}: {next}");
+            assert!(after.contains("runner-function-range-commit"), "{bc}: {after}");
+            assert!(
+                !after.contains(id) && !after.contains("version-inherits"),
+                "{bc}: {after}"
+            );
+            let read = row(&doc, &format!("Codeunit{codeunit}.C_Reads"));
+            assert_eq!(read["status"], "pass", "{bc} {codeunit}: {doc}");
         }
     }
 }

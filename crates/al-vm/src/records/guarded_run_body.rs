@@ -70,9 +70,6 @@ impl Session {
     /// its own. `static_form` is `Codeunit.Run(Id, ...)`; `rec` is the Record value it passed.
     pub(crate) fn guarded_body_begin(&mut self, guarded: bool, static_form: bool, rec: Option<&Value>) {
         self.guarded_bodies_leave_pin();
-        if !guarded {
-            self.runner_log_unguarded_run();
-        }
         if guarded {
             for b in &mut self.tx.guarded_bodies {
                 b.runs_inside = true;

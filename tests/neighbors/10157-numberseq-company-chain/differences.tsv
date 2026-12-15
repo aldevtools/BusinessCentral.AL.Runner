@@ -1,8 +1,5 @@
-# key	entry	version
-# The shapes of corpus PRs 2260 and 2242 (a Range, a Commit() before a Next), served on BC 27, 28 and 29 (al-runner issue 10628). The first-test shapes R1 (corpus PR 1749) and E1 to E3 (corpus PR 1624) keep main's ids: no row for a reader main served.
-NQ CL Commit Then Next Later::C_Reads	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-NQ NR Next And Range::B_Reads	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-NQ CL Commit Then Next Later::C_Reads	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-NQ NR Next And Range::B_Reads	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-NQ CL Commit Then Next Later::C_Reads	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-NQ NR Next And Range::B_Reads	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
+# key	entry
+# Draws and Commit() statements are kept for every later test (corpus PRs 2260 and 2286, al-runner issue 10628). The first-test shapes R1 (corpus PR 1749)
+# and E1 to E3 (corpus PR 1624) keep main's entry for the next test: no row for that reader.
+NQ CL Commit Then Next Later::C_Reads	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+NQ NR Next And Range::B_Reads	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)

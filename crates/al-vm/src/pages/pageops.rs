@@ -1,7 +1,6 @@
 //! The `TestPage.*` and `TestField.*` methods. Entry points: `page_op`, `test_page_op`.
 use super::*;
 use crate::records::whole_write_cells::WholeWrite;
-use crate::storage_checkpoint::runner_rollback::{Operation, WorldEnd};
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 use al_builtins::record_op::RecordOp;
 
@@ -70,21 +69,18 @@ impl Session {
     }
 
     fn page_op_outer(&mut self, method: PageOp, recv: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        self.runner_log_other_step();
         // A TestPage begins a transaction of its own (see `in_page_transaction`). Page.Run and Page.RunModal with a handler that writes are allowed under None, and the
         // transaction the page began has ended afterwards
         // (corpus:"Probe Write Tx None Model"/NoneModel_Test11_ClearsTheMarkerAgain, corpus:"Probe Write Tx None Model"/NoneModel_Test12_TestPageOperations_LeaveNoWriteTransaction, corpus:"Probe Write Tx None Model"/NoneModel_Test08_RunModal_HandlerEditsAndWrites, corpus:"Probe Write Tx None Model"/NoneModel_Test09_ClearsTheMarker, corpus:"Probe Write Tx None Model"/NoneModel_Test10_PageRun_HandlerEditsAndWrites).
-        let end = WorldEnd::of_page(method);
-        if let Some(operation) = Operation::of_page(method) {
-            self.runner_log_operation(operation);
-        }
         if recv.is_none() && self.no_transaction() {
             if matches!(method, PageOp::PageRunStatic | PageOp::PageRunModalStatic) {
-                return self.in_page_transaction(end, |s| s.page_op_inner(method, recv, args));
+                return self.in_page_transaction(|s| s.page_op_inner(method, recv, args));
             }
             return unsupported(format!("{method} under TransactionModel::None (not pinned)"));
         }
         if recv.is_some() && self.no_transaction() {
-            return self.in_page_transaction(end, |s| s.page_op_inner(method, recv, args));
+            return self.in_page_transaction(|s| s.page_op_inner(method, recv, args));
         }
         self.page_op_inner(method, recv, args)
     }

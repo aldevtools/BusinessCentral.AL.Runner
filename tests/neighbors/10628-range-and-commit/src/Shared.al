@@ -1,7 +1,9 @@
-// Neighbors of runner_rollback.rs `draws_kept` (assumption runner-function-range-commit, corpus PR 2242
-// SeqRangeCommitFunction.al): what later tests read from a number sequence after a test's Range, or its Nexts after a Commit().
-// Every sequence is made by the install codeunit. "RCF" names are of every company (CompanySpecific false), "RCC" names of the
-// company. Test A_Draws draws; every later test reads Current and, in the served shapes, takes one Next.
+// Neighbors of runner_rollback.rs `statements_kept` (assumption runner-function-range-commit, corpus PRs 2260 and 2286): what
+// later tests read from a number sequence after a test of draws and Commit() statements. The install codeunit makes every sequence
+// and draws once. "F" at the end of a name: of every company (CompanySpecific false); "C": of the company.
+// `Steps` runs the steps of a test: N Next; R<n> Range(n); T<n> Range(n) in a TryFunction; X a Range(0) trapped by a TryFunction;
+// A a Range(0) trapped by asserterror; C Commit(); W a row; G a guarded run; U an unguarded run; E an isolated event; O a report;
+// I an XMLport import; P a TestPage; S Restart; D Delete and Insert; V a read.
 codeunit 55600 "RC Install"
 {
     Subtype = Install;
@@ -10,13 +12,9 @@ codeunit 55600 "RC Install"
     var
         Name: Text;
     begin
-        foreach Name in 'RCF Range First|RCF Commit Range|RCF Range Commit Range|RCF Try Range|RCF Commit Next|RCF Two Commits Next|RCF Commits Around|RCF Try Range Commit|RCF Range Guarded Second|RCF None Unguarded Run|RCF Commit Next Guarded|RCF Commit Range Guarded|RCF Commit Range Guarded Second|RCF Commit Event Next|RCF Failed Run Commit|RCF Range Guarded Import|RCF Range Page|RCF None Next Page|RCF None Page Range|RCF Update Report Commit|RCF None Three Reports|RCF Next Unguarded Second|RCF Range Unguarded Second|RCF Update Report Import|RCF None Page Twice|RCF Every Unguarded Range|RCF Every Event Range|RCF Every Next Range|RCF Import Range|RCF Report Range|RCF Range Guarded Range|RCF Range Third Test|RCF Next Report Import Second'.Split('|') do begin
-            NumberSequence.Insert(Name, 100, 1, false);
-            if NumberSequence.Next(Name, false) = 0 then;
-        end;
-        foreach Name in 'RCC Range First Company|RCC Range Second Test|RCC Commit Range Second|RCC Range Commit|RCC Commit Range Commit|RCC Range Range|RCC Range Next|RCC Commit Next Company|RCC Commit Next Second|RCC Next Commit Next|RCC Five Commits|RCC Next Commit|RCC Commit Try Range Second|RCC Range Guarded Run|RCC Guarded Run Range|RCC Range Isolated Event|RCC None Run Range|RCC Range Chain|RCC Guarded Run Range Second|RCC Commit Guarded Range|RCC Range Subscriber Commit|RCC None Report Run|RCC Commit Guarded Next|RCC Commit Next Run Second|RCC Range Failed|RCC Commit Next Failed|RCC Range Restart|RCC Range Delete Insert|RCC OnRun Next|RCC OnRun Commit|RCC OnRun Guarded Run|RCC Range Report Run|RCC Range Update Report|RCC None Range Page|RCC Page Range|RCC Update Report Range|RCC Update Report Second|RCC Range Range Update|RCC Unguarded Run Range|RCC Unguarded Range Second|RCC Commit Next Unguarded|RCC None Two Reports|RCC Two Imports|RCC OnRun Unguarded Run|RCC Range Unguarded Run|RCC Next Range|RCC Isolated Event Range|RCC Range Two Pages|RCC Range Page Second|RCC OnRun Page|RCC Range Two Quiet Reports|RCC Range Report Second|RCC Report Range Second|RCC Range Import Export|RCC Range Import Second|RCC Range Export Second|RCC None Range Import|RCC Range Commit Report|RCC Range Range Report|RCC Range Page Run|RCC Next Range Second|RCC Range Next Commit|RCC Range Two Guarded Runs|RCC Range Guarded Third|RCC Range Guarded Commit Second|RCC Range Two Unguarded Runs|RCC Range Commit Unguarded|RCC Range Range Guarded|RCC Commit Next Chain|RCC Range Commit Chain|RCC Range Import|RCC Range Export|RCC Range Guarded Commit|RCC Next Two Pages Second'.Split('|') do begin
-            NumberSequence.Insert(Name, 100, 1);
-            if NumberSequence.Next(Name) = 0 then;
+        foreach Name in 'Range F|Range C|Range One C|Range Thousand C|Range Commit F|Range Commit C|Commit Range Commit F|Commit Range Commit C|Range Commit Range F|Range Commit Range C|Two Ranges C|Range Next C|Next Range F|Next Range C|Try Range F|Try Range Commit F|Two Commits Next F|Next Commit Next C|Commits Around F|Five Commits C|Range Row F|Range Row C|Mixed F|Mixed C|Long Mix C|Second Range F|Second Range C|Second Commit Range C|Second Commit Next F|Second Commit Next C|Second Mix F|Second Mix C|Third Range C|Read Before Range F|Read Before Range C|Read Before Next F|Read Before Next C|Row Before Range C|Row Before Commit Next F|Row Before Commit Next C|Row Commit Before F|Row Commit Before C|Commit Before Range C|Two Before C|Chain Ranges C|Chain Commit Nexts F|Chain Suite C|Chain Range Then Next F|Chain Next Then Range C|Life Range F|Life Next F|Life Next C|Life Next Commit F|Range Guarded Run C|Range Run C|Range Event C|Range Report C|Range Import C|Range Page C|Range Restart C|Range Insert C|Range Zero C|Guarded Run Range C|Run Range F|Zero Range C|Zero Error Range C|Commit Next Run C|Run Before Range C|Zero Before Range C|Zero Error Before C|Failed C|No Transaction C|Auto Rollback C|Run Between C|OnRun Next C|OnRun Commit C|OnRun Row C|OnRun Run C'.Split('|') do begin
+            NumberSequence.Insert(Name, 100, 1, Name.EndsWith('C'));
+            if NumberSequence.Next(Name, Name.EndsWith('C')) = 0 then;
         end;
     end;
 }
@@ -24,79 +22,100 @@ codeunit 55600 "RC Install"
 codeunit 55601 "RC Calls"
 {
     var
-        Bases: Dictionary of [Text, BigInteger];
+        Base: BigInteger;
 
-    procedure Note(Name: Text)
+    procedure Steps(Name: Text; StepList: Text)
+    var
+        Step: Text;
     begin
-        Bases.Set(Name, Read(Name));
+        Base := Read(Name);
+        foreach Step in StepList.Split(' ') do
+            RunStep(Name, CopyStr(Step, 1, 1), CopyStr(Step, 2));
+    end;
+
+    local procedure RunStep(Name: Text; Step: Text; Number: Text)
+    var
+        Row: Record "RC Row";
+        QuietPage: TestPage "RC Quiet Page";
+        HowMany: Integer;
+    begin
+        if Number <> '' then
+            Evaluate(HowMany, Number);
+        case Step of
+            'N':
+                TakeNext(Name);
+            'R':
+                TakeRange(Name, HowMany);
+            'T':
+                if not TryRange(Name, HowMany) then
+                    Error('the Range failed');
+            'X':
+                if TryRange(Name, 0) then
+                    Error('Range(0) gave no error');
+            'A':
+                asserterror TakeRange(Name, 0);
+            'C':
+                Commit();
+            'W':
+                Row.Insert();
+            'G':
+                if not Codeunit.Run(Codeunit::"RC Quiet Run") then
+                    Error('the run failed');
+            'U':
+                Codeunit.Run(Codeunit::"RC Quiet Run");
+            'E':
+                OnQuiet();
+            'O':
+                Report.Run(Report::"RC Quiet Report", false);
+            'I':
+                Import();
+            'P':
+                begin
+                    QuietPage.OpenView();
+                    QuietPage.Close();
+                end;
+            'S':
+                NumberSequence.Restart(Name, 500, OfCompany(Name));
+            'D':
+                begin
+                    NumberSequence.Delete(Name, OfCompany(Name));
+                    NumberSequence.Insert(Name, 500, 1, OfCompany(Name));
+                end;
+            'V':
+                Read(Name);
+        end;
     end;
 
     procedure Read(Name: Text): BigInteger
     begin
-        if Every(Name) then
-            exit(NumberSequence.Current(Name, false));
-        exit(NumberSequence.Current(Name));
+        exit(NumberSequence.Current(Name, OfCompany(Name)));
     end;
 
     procedure TakeNext(Name: Text)
     begin
-        if Every(Name) then begin
-            if NumberSequence.Next(Name, false) = 0 then;
-        end else
-            if NumberSequence.Next(Name) = 0 then;
+        if NumberSequence.Next(Name, OfCompany(Name)) = 0 then;
     end;
 
-    procedure TakeRange(Name: Text)
+    local procedure TakeRange(Name: Text; HowMany: Integer)
     begin
-        if Every(Name) then begin
-            if NumberSequence.Range(Name, 3, false) = 0 then;
-        end else
-            if NumberSequence.Range(Name, 3) = 0 then;
+        if NumberSequence.Range(Name, HowMany, OfCompany(Name)) = 0 then;
     end;
 
     [TryFunction]
-    procedure TryRange(Name: Text)
+    local procedure TryRange(Name: Text; HowMany: Integer)
     begin
-        TakeRange(Name);
+        TakeRange(Name, HowMany);
     end;
 
     procedure Expect(Name: Text; Expected: BigInteger)
     begin
-        if Read(Name) <> Bases.Get(Name) + Expected then
-            Error('%1: expected Base+%2, got Base+%3', Name, Expected, Read(Name) - Bases.Get(Name));
+        if Read(Name) <> Base + Expected then
+            Error('%1: expected Base+%2, got Base+%3', Name, Expected, Read(Name) - Base);
     end;
 
-    procedure ExpectThenNext(Name: Text; Expected: BigInteger)
-    begin
-        Expect(Name, Expected);
-        TakeNext(Name);
-    end;
-
-    procedure RaiseQuiet()
-    begin
-        OnQuiet();
-    end;
-
-    procedure RaiseCommit()
-    begin
-        OnCommitting();
-    end;
-
-    procedure ImportGuarded()
+    local procedure Import()
     var
-        Document: Record "RC Document" temporary;
-        OutStr: OutStream;
-        InStr: InStream;
-    begin
-        Document.Data.CreateOutStream(OutStr);
-        OutStr.WriteText('<Root><Item/></Root>');
-        Document.Data.CreateInStream(InStr);
-        if not Xmlport.Import(Xmlport::"RC Quiet XmlPort", InStr) then Error('import failed');
-    end;
-
-    procedure Import()
-    var
-        Document: Record "RC Document" temporary;
+        Document: Record "RC Row" temporary;
         OutStr: OutStream;
         InStr: InStream;
     begin
@@ -106,93 +125,43 @@ codeunit 55601 "RC Calls"
         Xmlport.Import(Xmlport::"RC Quiet XmlPort", InStr);
     end;
 
-    procedure Export()
-    var
-        Document: Record "RC Document" temporary;
-        OutStr: OutStream;
+    local procedure OfCompany(Name: Text): Boolean
     begin
-        Document.Data.CreateOutStream(OutStr);
-        Xmlport.Export(Xmlport::"RC Quiet XmlPort", OutStr);
-    end;
-
-    procedure OpenAndClosePage()
-    var
-        QuietPage: TestPage "RC Quiet Page";
-    begin
-        QuietPage.OpenView();
-        QuietPage.Close();
-    end;
-
-    local procedure Every(Name: Text): Boolean
-    begin
-        exit(Name.StartsWith('RCF'));
+        exit(Name.EndsWith('C'));
     end;
 
     [IntegrationEvent(false, false, true)]
     local procedure OnQuiet()
     begin
     end;
-
-    [IntegrationEvent(false, false, true)]
-    local procedure OnCommitting()
-    begin
-    end;
 }
 
-codeunit 55602 "RC Subscribers"
+codeunit 55602 "RC Subscriber"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"RC Calls", 'OnQuiet', '', false, false)]
     local procedure Quiet()
     begin
     end;
-
-    [EventSubscriber(ObjectType::Codeunit, Codeunit::"RC Calls", 'OnCommitting', '', false, false)]
-    local procedure Committing()
-    begin
-        Commit();
-    end;
 }
 
 codeunit 55603 "RC Quiet Run"
 {
-    trigger OnRun()
-    begin
-    end;
 }
 
-codeunit 55604 "RC Failing Run"
-{
-    trigger OnRun()
-    var
-        Calls: Codeunit "RC Calls";
-    begin
-        Calls.TakeRange('RCF Failed Run Commit');
-        Commit();
-        Error('RC expected');
-    end;
-}
-
-report 55605 "RC Quiet Report"
+report 55604 "RC Quiet Report"
 {
     ProcessingOnly = true;
     UseRequestPage = false;
 }
 
-report 55606 "RC Update Report"
-{
-    ProcessingOnly = true;
-    UseRequestPage = false;
-    TransactionType = Update;
-}
-
-page 55607 "RC Quiet Page"
+page 55605 "RC Quiet Page"
 {
     PageType = Card;
     ApplicationArea = All;
     Editable = false;
 }
 
-xmlport 55608 "RC Quiet XmlPort"
+xmlport 55606 "RC Quiet XmlPort"
 {
     Direction = Both;
     Format = Xml;
@@ -209,7 +178,7 @@ xmlport 55608 "RC Quiet XmlPort"
     }
 }
 
-table 55609 "RC Document"
+table 55607 "RC Row"
 {
     DataClassification = SystemMetadata;
 

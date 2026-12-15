@@ -1,365 +1,115 @@
-# key	entry	version
-# The shapes of corpus PRs 2260 and 2242 (a Range, a Commit() before a Next), served on BC 27, 28 and 29 (al-runner issue 10628). The first-test shapes R1 (corpus PR 1749) and E1 to E3 (corpus PR 1624) keep main's ids: no row for a reader main served.
-RC Commit Next Second::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Commit Next Second::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Commit Next Second::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Commit Range Commit::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Commit Range Commit::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Commit Range Commit::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Commit Range Second::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Commit Range Second::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Commit Range Second::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Commit Try Range Second::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Commit Try Range Second::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Commit Try Range Second::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Commits Around::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Commits Around::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Commits Around::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Failed Run Commit::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Failed Run Commit::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Failed Run Commit::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Five Commits::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Five Commits::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Five Commits::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Guarded Run Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Guarded Run Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Guarded Run Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Import Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Import Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Import Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Isolated Event Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Isolated Event Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Isolated Event Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Next Commit Next::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Next Commit Next::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Next Commit Next::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Next Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Next Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Next Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC None Range Page::B_ReadsNext	ASSUMED runner-function-range-commit,version-inherits-nearest-measured (corpus PRs 2260 and 2242)	27
-RC None Range Page::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit,version-inherits-nearest-measured (corpus PRs 2260 and 2242)	27
-RC None Range Page::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit,version-inherits-nearest-measured (corpus PRs 2260 and 2242)	27
-RC Page Range::B_ReadsNext	ASSUMED runner-function-range-commit,version-inherits-nearest-measured (corpus PRs 2260 and 2242)	27
-RC Page Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit,version-inherits-nearest-measured (corpus PRs 2260 and 2242)	27
-RC Page Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit,version-inherits-nearest-measured (corpus PRs 2260 and 2242)	27
-RC Range Chain::B_ReadsRange	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Chain::C_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Chain::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Commit Chain::B_Draws	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Commit Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Commit Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Commit Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Commit::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Commit::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Commit::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Export::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Export::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Export::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range First Company::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range First Company::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range First Company::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range First::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range First::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range First::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Guarded Commit::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Guarded Commit::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Guarded Commit::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Guarded Import::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Guarded Import::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Guarded Import::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Guarded Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Guarded Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Guarded Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Guarded Run::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Guarded Run::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Guarded Run::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Guarded Second::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Guarded Second::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Guarded Second::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Import::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Import::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Import::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Isolated Event::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Isolated Event::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Isolated Event::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Next::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Next::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Next::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Page::B_ReadsNext	ASSUMED runner-function-range-commit,version-inherits-nearest-measured (corpus PRs 2260 and 2242)	27
-RC Range Page::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit,version-inherits-nearest-measured (corpus PRs 2260 and 2242)	27
-RC Range Page::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit,version-inherits-nearest-measured (corpus PRs 2260 and 2242)	27
-RC Range Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Report Run::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Report Run::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Report Run::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Second Test::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Second Test::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Second Test::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Third Test::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Third Test::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Third Test::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Unguarded Run::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Unguarded Run::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Unguarded Run::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Update Report::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Update Report::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Range Update Report::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Report Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Report Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Report Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Try Range Commit::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Try Range Commit::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Try Range Commit::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Try Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Try Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Try Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Two Commits Next::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Two Commits Next::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Two Commits Next::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Unguarded Run Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Unguarded Run Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Unguarded Run Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	27
-RC Commit Next Second::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Commit Next Second::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Commit Next Second::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Commit Range Commit::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Commit Range Commit::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Commit Range Commit::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Commit Range Second::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Commit Range Second::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Commit Range Second::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Commit Try Range Second::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Commit Try Range Second::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Commit Try Range Second::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Commits Around::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Commits Around::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Commits Around::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Failed Run Commit::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Failed Run Commit::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Failed Run Commit::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Five Commits::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Five Commits::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Five Commits::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Guarded Run Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Guarded Run Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Guarded Run Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Import Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Import Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Import Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Isolated Event Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Isolated Event Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Isolated Event Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Next Commit Next::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Next Commit Next::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Next Commit Next::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Next Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Next Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Next Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC None Range Page::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC None Range Page::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC None Range Page::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Page Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Page Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Page Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Chain::B_ReadsRange	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Chain::C_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Chain::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Commit Chain::B_Draws	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Commit Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Commit Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Commit Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Commit::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Commit::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Commit::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Export::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Export::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Export::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range First Company::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range First Company::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range First Company::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range First::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range First::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range First::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Guarded Commit::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Guarded Commit::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Guarded Commit::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Guarded Import::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Guarded Import::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Guarded Import::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Guarded Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Guarded Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Guarded Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Guarded Run::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Guarded Run::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Guarded Run::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Guarded Second::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Guarded Second::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Guarded Second::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Import::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Import::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Import::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Isolated Event::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Isolated Event::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Isolated Event::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Next::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Next::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Next::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Page::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Page::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Page::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Report Run::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Report Run::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Report Run::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Second Test::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Second Test::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Second Test::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Third Test::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Third Test::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Third Test::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Unguarded Run::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Unguarded Run::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Unguarded Run::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Update Report::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Update Report::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Range Update Report::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Report Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Report Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Report Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Try Range Commit::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Try Range Commit::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Try Range Commit::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Try Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Try Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Try Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Two Commits Next::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Two Commits Next::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Two Commits Next::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Unguarded Run Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Unguarded Run Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Unguarded Run Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	28
-RC Commit Next Second::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Commit Next Second::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Commit Next Second::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Commit Range Commit::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Commit Range Commit::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Commit Range Commit::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Commit Range Second::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Commit Range Second::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Commit Range Second::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Commit Try Range Second::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Commit Try Range Second::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Commit Try Range Second::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Commits Around::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Commits Around::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Commits Around::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Failed Run Commit::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Failed Run Commit::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Failed Run Commit::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Five Commits::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Five Commits::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Five Commits::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Guarded Run Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Guarded Run Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Guarded Run Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Import Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Import Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Import Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Isolated Event Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Isolated Event Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Isolated Event Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Next Commit Next::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Next Commit Next::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Next Commit Next::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Next Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Next Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Next Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC None Range Page::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC None Range Page::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC None Range Page::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Page Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Page Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Page Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Chain::B_ReadsRange	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Chain::C_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Chain::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Commit Chain::B_Draws	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Commit Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Commit Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Commit Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Commit::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Commit::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Commit::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Export::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Export::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Export::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range First Company::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range First Company::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range First Company::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range First::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range First::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range First::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Guarded Commit::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Guarded Commit::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Guarded Commit::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Guarded Import::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Guarded Import::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Guarded Import::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Guarded Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Guarded Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Guarded Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Guarded Run::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Guarded Run::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Guarded Run::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Guarded Second::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Guarded Second::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Guarded Second::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Import::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Import::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Import::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Isolated Event::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Isolated Event::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Isolated Event::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Next::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Next::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Next::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Page::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Page::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Page::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Report Run::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Report Run::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Report Run::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Second Test::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Second Test::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Second Test::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Third Test::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Third Test::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Third Test::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Unguarded Run::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Unguarded Run::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Unguarded Run::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Update Report::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Update Report::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Range Update Report::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Report Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Report Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Report Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Try Range Commit::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Try Range Commit::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Try Range Commit::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Try Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Try Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Try Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Two Commits Next::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Two Commits Next::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Two Commits Next::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Unguarded Run Range::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Unguarded Run Range::C_ReadsNext	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
-RC Unguarded Run Range::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2242)	29
+# key	entry
+# Draws and Commit() statements under --isolation test (al-runner issue 10628). No row: main's result.
+RC Chain Commit Nexts F::B_Draws	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Chain Commit Nexts F::C_Draws	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Chain Commit Nexts F::D_Reads	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Chain Next Then Range C::C_Draws	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Chain Next Then Range C::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Chain Range Then Next F::B_Draws	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Chain Range Then Next F::C_Draws	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Chain Range Then Next F::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Chain Ranges C::B_Draws	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Chain Ranges C::C_Draws	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Chain Ranges C::D_Reads	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Chain Suite C::B_Draws	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Chain Suite C::C_Draws	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Chain Suite C::D_Reads	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Commit Before Range C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Commit Before Range C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Commit Range Commit C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Commit Range Commit C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Commit Range Commit F::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Commit Range Commit F::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Commits Around F::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Commits Around F::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Five Commits C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Five Commits C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Life Next C::C_Reads	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Life Next C::D_Reads	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Life Next Commit F::C_Reads	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Life Next Commit F::D_Reads	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Life Next F::C_Reads	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Life Next F::D_Reads	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Life Range F::C_Reads	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Life Range F::D_Reads	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Long Mix C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Long Mix C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Mixed C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Mixed C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Mixed F::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Mixed F::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Next Commit Next C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Next Commit Next C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Next Range C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Next Range C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Next Range F::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Next Range F::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Range C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Range C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Range Commit C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Range Commit C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Range Commit F::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Range Commit F::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Range Commit Range C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Range Commit Range C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Range Commit Range F::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Range Commit Range F::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Range F::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Range F::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Range Next C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Range Next C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Range One C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Range One C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Range Row C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Range Row C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Range Row F::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Range Row F::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Range Thousand C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Range Thousand C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Read Before Next C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Read Before Next C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Read Before Next F::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Read Before Next F::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Read Before Range C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Read Before Range C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Read Before Range F::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Read Before Range F::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Row Before Commit Next C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Row Before Commit Next C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Row Before Commit Next F::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Row Before Commit Next F::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Row Before Range C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Row Before Range C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Row Commit Before C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Row Commit Before C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Row Commit Before F::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Row Commit Before F::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Run Between C::B_Runs	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Run Between C::C_Draws	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Second Commit Next C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Second Commit Next C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Second Commit Next F::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Second Commit Next F::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Second Commit Range C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Second Commit Range C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Second Mix C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Second Mix C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Second Mix F::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Second Mix F::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Second Range C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Second Range C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Second Range F::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Second Range F::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Third Range C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Third Range C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Try Range Commit F::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Try Range Commit F::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Try Range F::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Try Range F::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Two Before C::A_Draws	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Two Before C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Two Before C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Two Commits Next F::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Two Commits Next F::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Two Ranges C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Two Ranges C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
