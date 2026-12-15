@@ -1,6 +1,6 @@
 // Error(<variable of the object>) read with GetLastErrorText(true). Pinned: a global Text variable of a codeunit
 // (corpus:"LT SN LET More Forms"/ErrorOfGlobalFieldCallAndLocalLabel_ExcludeFlag, errors/last-error/SnLastErrorTextMoreForms.al:49-104).
-// Neighbors: a global Code variable, a local Text (main), a global Label (main), a record field (stays refused).
+// Neighbors: a global Code variable, a local Text (unmeasured, refused as on main), a global Label (main), a record field (refused as on main).
 
 table 78460 "NB Row"
 {
@@ -14,8 +14,6 @@ codeunit 78461 "NB Global Text Error"
 
     var
         GlobalText: Text;
-        GlobalCode: Code[20];
-        GlobalLabel: Label 'Global label message';
 
     [TryFunction]
     local procedure TryGlobalText()
@@ -23,6 +21,30 @@ codeunit 78461 "NB Global Text Error"
         GlobalText := 'Global text message';
         Error(GlobalText);
     end;
+
+    [Test]
+    procedure GlobalText_Pinned()
+    begin
+        ClearLastError();
+        if TryGlobalText() then
+            Error('not raised');
+        if GetLastErrorText(true) <> 'Use ERROR with a text constant to improve telemetry details' then
+            Error('true form: %1', GetLastErrorText(true));
+        if GetLastErrorText(false) <> 'Global text message' then
+            Error('false form: %1', GetLastErrorText(false));
+        if GetLastErrorCode() <> 'Dialog' then
+            Error('code: %1', GetLastErrorCode());
+    end;
+}
+
+codeunit 78462 "NB Other Error Forms"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        GlobalCode: Code[20];
+        GlobalLabel: Label 'Global label message';
 
     [TryFunction]
     local procedure TryGlobalCode()
@@ -53,20 +75,6 @@ codeunit 78461 "NB Global Text Error"
     begin
         Row.Name := 'Field message';
         Error(Row.Name);
-    end;
-
-    [Test]
-    procedure GlobalText_Pinned()
-    begin
-        ClearLastError();
-        if TryGlobalText() then
-            Error('not raised');
-        if GetLastErrorText(true) <> 'Use ERROR with a text constant to improve telemetry details' then
-            Error('true form: %1', GetLastErrorText(true));
-        if GetLastErrorText(false) <> 'Global text message' then
-            Error('false form: %1', GetLastErrorText(false));
-        if GetLastErrorCode() <> 'Dialog' then
-            Error('code: %1', GetLastErrorCode());
     end;
 
     [Test]

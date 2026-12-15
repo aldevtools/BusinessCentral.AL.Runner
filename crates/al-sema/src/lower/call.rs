@@ -1326,9 +1326,9 @@ impl Lowerer<'_> {
     /// How the text argument `a` of `Error` or `FieldError` is written, as far as the corpus tells the forms apart for
     /// `GetLastErrorText(true)`: a string literal; a Label or TextConst variable of the object or of the routine
     /// (corpus:"LT Err Text Exclude Label", lt-last-error-text-forms/
-    /// corpus:"LT LET TextConst", FieldErrorTextConst.al:28); a Text or Code variable of the routine or the object, a
+    /// corpus:"LT LET TextConst", FieldErrorTextConst.al:28); a Text or Code variable of the routine, a global Text variable, a
     /// concatenation with `+` or a `StrSubstNo` call (corpus:"LT LET TextVar"/TryTextVar, corpus:"LT LET TextVar"/TryTextVarPercentNoArg, corpus:"LT LET TextVar"/TryTextVarWithArg, corpus:"LT LET TextVar"/TryCodeVar, corpus:"LT LET TextVar"/TryTextVarEmpty, corpus:"LT LET TextVar"/ErrorTextVariable_Asserterror_ExcludeFlag,
-    /// corpus:"LT FET FieldError Text"/FieldErrorTextVariable_FilledField_ExcludeFlag, corpus:"LT Err Text Exclude Label"/TryStrSubstNo). Anything else (a field,
+    /// corpus:"LT FET FieldError Text"/FieldErrorTextVariable_FilledField_ExcludeFlag, corpus:"LT Err Text Exclude Label"/TryStrSubstNo). Anything else (a global Code variable, a field,
     /// another call that is not a procedure with a Text result) is `Other`.
     /// The catalog id of `Error(Label, ...)` or `Error(Variable, ...)`: the text `GetLastErrorText(true)` answers depends on
     /// how the text is written (al_builtins::native::ErrorTextForm); a string literal keeps `Dialog.Error#2` (corpus
@@ -1401,10 +1401,10 @@ impl Lowerer<'_> {
             // A local Label or TextConst answers as a global one does, for every argument type and property
             // (corpus:"LT Err Text Exclude Label"/ExcludeFlag_LocalLabelNoArgsOneArgTwoArgs, corpus:"LT Err Text Exclude Label"/ExcludeFlag_LocalLabelArgumentTypes, corpus:"LT Err Text Exclude Label"/ExcludeFlag_LocalLabelCommentLockedMaxLengthCrLf, corpus:"LT Err Text Exclude Label"/ExcludeFlag_LabelHandedOnAsText, corpus:"LT Err Text Exclude Label"/ExcludeFlag_LocalLabelAsserterrorAndCodeunitRun; corpus:"LT LET TextConst"/ErrorTextConst_LocalTextConst_ExcludeFlag).
             (Some(Res::Global(_) | Res::Local(_)), Ty::Label) => ErrorTextForm::Constant,
-            // A Text variable of the object answers as one of the routine does
+            // A global Text variable (not Code: unmeasured) answers as a local one does
             // (corpus:"LT SN LastErrorTextMoreForms"/ErrorOfGlobalFieldCallAndLocalLabel_ExcludeFlag, errors/last-error/SnLastErrorTextMoreForms.al:49-104
             // `TryGlobalText` `Error(GlobalMsg)`: global_true "Use ERROR with a text constant to improve telemetry details", code Dialog).
-            (Some(Res::Local(_) | Res::Global(_)), Ty::Text(_) | Ty::Code(_)) => ErrorTextForm::Computed,
+            (Some(Res::Local(_)), Ty::Text(_) | Ty::Code(_)) | (Some(Res::Global(_)), Ty::Text(_)) => ErrorTextForm::Computed,
             _ => ErrorTextForm::Other,
         }
     }
