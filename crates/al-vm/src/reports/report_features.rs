@@ -35,7 +35,15 @@ pub(super) fn uncovered(engine: &crate::Engine, object: usize) -> Option<&'stati
     if !r.labels.is_empty() {
         return Some("a labels section");
     }
-    if r.items.is_empty() {
+    // Without a data item only the Pin cells' report: ProcessingOnly, no request page, an OnPreReport and nothing else.
+    let pin = r.processing_only
+        && !r.has_request_page
+        && r.use_request_page == Some(false)
+        && r.on_init.is_none()
+        && r.on_post.is_none()
+        && r.on_pre.is_some()
+        && r.extensions.is_empty();
+    if r.items.is_empty() && !pin {
         return Some("a report without a data item");
     }
     // The cells' reports have an RDLC layout (a ProcessingOnly report has its own cells and no layout).

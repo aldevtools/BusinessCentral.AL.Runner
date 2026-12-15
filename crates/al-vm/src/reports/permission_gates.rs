@@ -205,6 +205,8 @@ pub(super) enum Twin {
     SaveOther,
     /// SaveAs by id to a stream with parameters (Pdf) or a RecordRef (Xml), X alone (:4223-4243).
     SaveWithArgs,
+    /// `Run` and `RunModal` of a variable (the cells of a report with a data item; the report without one was run by id only).
+    RunVariable,
     /// `SetTableView` and `UseRequestPage(Value)` on a variable, as the steps of the cells that run the variable after them, with
     /// every letter (:4133-4173; X alone :3018, :3028).
     ViewChain,
@@ -228,7 +230,12 @@ impl Twin {
     fn all_letters(self) -> bool {
         matches!(
             self,
-            Twin::Run | Twin::SaveXmlOrPdf | Twin::ViewChain | Twin::ExecuteParams | Twin::ExecuteRef
+            Twin::Run
+                | Twin::RunVariable
+                | Twin::SaveXmlOrPdf
+                | Twin::ViewChain
+                | Twin::ExecuteParams
+                | Twin::ExecuteRef
         )
     }
 }
@@ -455,7 +462,7 @@ impl Session {
             if schema.report().processing_only && Self::report_shows_page(inst, &schema)? {
                 return self.declaring_refused(schema.object).map(|()| schema);
             }
-            self.report_start_gate(inst, &schema, ReportStart::run(false, Some(Twin::Run)))?;
+            self.report_start_gate(inst, &schema, ReportStart::run(false, Some(Twin::RunVariable)))?;
         }
         Ok(schema)
     }
@@ -557,7 +564,11 @@ impl Session {
         let processing_only = report.is_none_or(|r| r.processing_only);
         // ProcessingOnly reports: only the starts of the cells :4747-5138, every letter; no getter, SaveAs, Print or variable Execute.
         let measured = match twin {
-            Some(u) if processing_only => matches!(u, Twin::Run | Twin::ViewChain | Twin::ExecuteParams),
+            // A report without a data item was measured with `Run` and `RunModal` by id and `false` alone (the Pin cells, :5088-:5138).
+            Some(u) if report.is_some_and(|r| r.items.is_empty()) => u == Twin::Run,
+            Some(u) if processing_only => {
+                matches!(u, Twin::Run | Twin::RunVariable | Twin::ViewChain | Twin::ExecuteParams)
+            }
             // Execute without parameters: every letter for a report whose OnInitReport quits (FIQ, :7349), X alone otherwise (:2785).
             Some(Twin::Execute) => letter == Letter::X || report_features::init_quits(&self.engine, object),
             Some(u) => u.all_letters() || letter == Letter::X,
@@ -782,7 +793,7 @@ impl Session {
                 return self.declaring_refused(object);
             }
             self.own_start_refused(object)?;
-            return self.twin_served(object, Some(Twin::Run));
+            return self.twin_served(object, Some(Twin::RunVariable));
         }
         self.admit_declaring(object)?;
         if measured_report(&self.engine, object) {

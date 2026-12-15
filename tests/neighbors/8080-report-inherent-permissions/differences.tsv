@@ -134,8 +134,8 @@ RIP NC 107::VariableRun_InitLog_Unrestricted	REFUSED Report "RIP Init Log X": re
 RIP NC 108::OwnTriggerStartThroughHelper_Unrestricted	REFUSED a start of report id 50910 RIP Self Helper that declares InherentPermissions or InherentEntitlements, made by the report's own code	29
 RIP NC 108::OwnTriggerStartThroughHelper_Unrestricted	REFUSED Report "RIP Self Helper": report property inherentpermissions is not supported yet	27
 RIP NC 108::OwnTriggerStartThroughHelper_Unrestricted	REFUSED Report "RIP Self Helper": report property inherentpermissions is not supported yet	28
-# Round 25: the report facts no cell states (Permissions, a ProcessingOnly report without a data item, labels, DefaultLayout with RDLCLayout) are read by the gate: main's refusal.
+# Round 25: the report facts no cell states (Permissions, a ProcessingOnly report without a data item and with an OnInitReport, labels, DefaultLayout with RDLCLayout) are read by the gate: main's refusal.
 RIP NC 109::ReportPermissions_Unrestricted	REFUSED Report "RIP Perm X": report property inherentpermissions is not supported yet
-RIP NC 110::NoDataItem_Unrestricted	REFUSED Report "RIP PP": report property inherentpermissions is not supported yet
+RIP NC 110::NoDataItem_Unrestricted	REFUSED Report "RIP Pin Init X": report property inherentpermissions is not supported yet
 RIP NC 111::Labels_Unrestricted	REFUSED Report "RIP Labels X": report property inherentpermissions is not supported yet
 RIP NC 112::DefaultLayoutProperty_Unrestricted	REFUSED Report "RIP Def Layout X": report property inherentpermissions is not supported yet

@@ -339,6 +339,16 @@ report 50916 "RIP Def Layout X"
     trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'RIP pre'; Log.Insert(); end;
 }
 
+report 50917 "RIP Pin Init X"
+{
+    UsageCategory = None;
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    InherentPermissions = X;
+    trigger OnInitReport() begin end;
+    trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'RIP pre'; Log.Insert(); end;
+}
+
 report 50825 "RIP PP"
 {
     ProcessingOnly = true;

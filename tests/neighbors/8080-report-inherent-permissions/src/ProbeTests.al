@@ -384,7 +384,7 @@ codeunit 50851 "RIP Cells X"
             124:
                 Report.Run(Report::"RIP Perm X");
             125:
-                Report.Run(Report::"RIP PP", false);
+                Report.Run(Report::"RIP Pin Init X", false);
             126:
                 Report.Run(Report::"RIP Labels X");
             127:
@@ -2215,7 +2215,7 @@ codeunit 50948 "RIP NC 110"
     Subtype = Test;
     TestPermissions = Disabled;
 
-    // Round 25: a ProcessingOnly report without a data item has no cell (the cells' reports have one): main's refusal.
+    // Round 25: a ProcessingOnly report without a data item and with an OnInitReport has no cell (the Pin cells have an OnPreReport only): main's refusal.
     [Test]
     procedure NoDataItem_Unrestricted()
     var

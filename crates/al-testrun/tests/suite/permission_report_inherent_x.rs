@@ -96,7 +96,6 @@ report 51613 "RX Processing Only X"
     ProcessingOnly = true;
     UseRequestPage = false;
     InherentPermissions = X;
-    dataset { dataitem(Row; "RX Row") { } }
     trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'po'; Log.Insert(); end;
 }
 
@@ -134,7 +133,6 @@ report 51643 "RX Pin E"
 {
     ProcessingOnly = true;
     UseRequestPage = false;
-    dataset { dataitem(Row; "RX Row") { } }
     InherentEntitlements = X;
     trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'po'; Log.Insert(); end;
 }
@@ -143,7 +141,6 @@ report 51644 "RX Pin B"
 {
     ProcessingOnly = true;
     UseRequestPage = false;
-    dataset { dataitem(Row; "RX Row") { } }
     InherentPermissions = X; InherentEntitlements = X;
     trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'po'; Log.Insert(); end;
 }
@@ -330,6 +327,15 @@ report 51812 "RX Query Close X"
     rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
     var A: Text[10]; B: Text[10];
     trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51813 "RX Pin Init X"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    InherentPermissions = X;
+    trigger OnInitReport() begin end;
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'po'; Log.Insert(); end;
 }
 
 report 51798 "RX Init Err X"
@@ -844,6 +850,8 @@ codeunit 51620 "RX Cell"
                 Report.Run(Report::"RX Default Layout X");
             171:
                 Report.Run(Report::"RX Query Close X", false);
+            172:
+                Report.Run(Report::"RX Pin Init X", false);
             157:
                 InitErrVar.Run();
             158:
@@ -1114,6 +1122,7 @@ codeunit 51989 "RX V168" { Subtype = Test; TestPermissions = Disabled; [Test] pr
 codeunit 51990 "RX V169" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Labels_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(169); end; }
 codeunit 51991 "RX V170" { Subtype = Test; TestPermissions = Disabled; [Test] procedure DefaultLayout_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(170); end; }
 codeunit 51992 "RX V171" { Subtype = Test; TestPermissions = Disabled; [Test] procedure OnQueryClosePage_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(171); end; }
+codeunit 51993 "RX V172" { Subtype = Test; TestPermissions = Disabled; [Test] procedure PinWithInit_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(172); end; }
 codeunit 51979 "RX V157" { Subtype = Test; TestPermissions = Disabled; [Test] procedure InitErr_Variable_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(157); end; }
 codeunit 51980 "RX V158" { Subtype = Test; TestPermissions = Disabled; [Test] procedure InitLog_Variable_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(158); end; }
 codeunit 51975 "RX V153" { Subtype = Test; TestPermissions = Disabled; [Test] procedure PreRendering_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(153); end; }
@@ -1408,6 +1417,7 @@ fn a_report_feature_without_a_cell_is_main_refusal_and_assumes_nothing() {
         ("Labels_X_Unr", "RX Labels X"),
         ("DefaultLayout_X_Unr", "RX Default Layout X"),
         ("OnQueryClosePage_X_Unr", "RX Query Close X"),
+        ("PinWithInit_X_Unr", "RX Pin Init X"),
     ] {
         let r = result(test);
         let refused = format!("Report \"{report}\": report property inherentpermissions is not supported yet");
