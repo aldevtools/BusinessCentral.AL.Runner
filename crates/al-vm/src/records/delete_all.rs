@@ -5,6 +5,14 @@
 //! (`delete_rows_one_by_one`, `delete_all_order.rs`).
 
 use super::delete_all_media::{SetRule, StatementFacts};
+
+/// What the rows of `delete_rows_one_by_one` belong to: `of_al` a `DeleteAll` statement of AL code (`take_write_of_al`),
+/// and that statement's `SetRule`.
+#[derive(Clone, Copy)]
+pub(super) struct RowsOf<'a> {
+    pub(super) of_al: bool,
+    pub(super) set_rule: Option<&'a SetRule>,
+}
 use super::delete_all_shape::RowByRow;
 use super::insert_delete_xrec::RowOf;
 use super::same_dep_cell::{BulkRow, BulkServe};
@@ -72,18 +80,20 @@ impl Session {
 
     /// The rows of `delete_all_selected` one by one, each a `Delete` of `run` with its triggers and events, on one fresh set of
     /// table globals for all rows, not the caller's (ADR-021 decision 6; corpus probe
-    /// TableGlobals_DeleteAll_TriggersRunOnOneInstanceForAllRows). `rows_of_al`: the rows are those of a `DeleteAll`
-    /// statement of AL code (`take_write_of_al`).
+    /// TableGlobals_DeleteAll_TriggersRunOnOneInstanceForAllRows). `statement`: what the rows belong to.
     pub(super) fn delete_rows_one_by_one(
         &mut self,
         t: &TableDef,
         rec: &Rec,
         cx: &al_data::AccessContext,
         run: bool,
-        rows_of_al: bool,
         rows: Vec<Vec<Value>>,
-        set_rule: Option<&SetRule>,
+        statement: RowsOf<'_>,
     ) -> Result<(), Signal> {
+        let RowsOf {
+            of_al: rows_of_al,
+            set_rule,
+        } = statement;
         let shared = al_builtins::value::TableGlobals::new_shared();
         // Each row's record keeps the caller's filters in the placement of `same_dep_cell.rs` when a subscriber
         // observes it (`Session::same_dep_bulk_row`); every other one clears them (`row_record`).
@@ -237,7 +247,17 @@ impl Session {
             if row_code && sorted_descending(&rec.borrow()) && rows.len() >= 2 {
                 return self.delete_all_in_scan_order(t, rec, run, rows, set_rule.as_ref());
             }
-            self.delete_rows_one_by_one(t, rec, cx, run, rows_of_al, rows, set_rule.as_ref())?;
+            self.delete_rows_one_by_one(
+                t,
+                rec,
+                cx,
+                run,
+                rows,
+                RowsOf {
+                    of_al: rows_of_al,
+                    set_rule: set_rule.as_ref(),
+                },
+            )?;
             return Ok(Value::Null);
         }
         if self.is_company_table(t) && !temporary {

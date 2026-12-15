@@ -18,7 +18,7 @@
 //!
 //! Entry point: `Session::delete_rows_through_cursor`, called by `delete_all_selected` (delete_all.rs).
 
-use super::delete_all::sorted_descending;
+use super::delete_all::{RowsOf, sorted_descending};
 use super::delete_all_shape::{CursorShape, OtherCompanyRow, RowByRow, RowLoad, next_row_load};
 use super::insert_delete_xrec::{EnteredView, RowOf, entered_view, fields_identical};
 use super::same_dep_cell::BulkRow;
@@ -209,7 +209,17 @@ impl Session {
             }
             self.delete_all_in_scan_order(t, rec, cr.run, rest, cr.set_rule)?;
         } else {
-            self.delete_rows_one_by_one(t, rec, &cx, cr.run, true, rest, cr.set_rule)?;
+            self.delete_rows_one_by_one(
+                t,
+                rec,
+                &cx,
+                cr.run,
+                rest,
+                RowsOf {
+                    of_al: true,
+                    set_rule: cr.set_rule,
+                },
+            )?;
         }
         assume(Assumption::DeleteAllLiveCursor);
         Ok(())
