@@ -204,6 +204,47 @@ codeunit 50703 "NFB Cells"
                         Row := NewRow;
                         NewRow.Grp := 'T';
                     end;
+                Step = 'readdescending':
+                    begin
+                        Row.SetRange(Grp, 'S');
+                        Row.Ascending(false);
+                        Row.FindSet();
+                        NewRow := Row;
+                        NewRow.Grp := 'T';
+                    end;
+                Step = 'readmarked':
+                    begin
+                        Row.Get('S', 1);
+                        Row.Mark(true);
+                        Row.MarkedOnly(true);
+                        Row.FindSet();
+                        NewRow := Row;
+                        NewRow.Grp := 'T';
+                    end;
+                Step = 'getmiss':
+                    if Var2.Get('X', 99) then;
+                Step = 'refread':
+                    begin
+                        Ref.Open(Database::"NFB Row");
+                        Ref.FindFirst();
+                        Ref.Close();
+                    end;
+                Step = 'other':
+                    begin
+                        if Other.Get('O') then
+                            Other.Delete();
+                        Other.Code := 'O';
+                        Other.Insert();
+                    end;
+                Step = 'rekey':
+                    NewRow."Line No." := 2;
+                Step.StartsWith('sysid:'):
+                    begin
+                        SetRow(Inserted, Step);
+                        Inserted.SystemId := CreateGuid();
+                        Inserted.Insert(false, true);
+                        Clear(Inserted);
+                    end;
                 Step = 'movekey':
                     NewRow.Grp := 'T';
                 Step = 'fresh':

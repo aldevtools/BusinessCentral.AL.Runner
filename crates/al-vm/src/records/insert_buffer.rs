@@ -446,7 +446,6 @@ impl Session {
             .filter(|q| q.table as usize == table && q.company.as_deref() == company && !q.keys.is_empty())
         {
             if !worker {
-                q.doubt(Unserved::VersionRead);
                 q.send(&mut self.tx.followed);
                 q.sent_by_indirect_read = true;
             } else if !view {
