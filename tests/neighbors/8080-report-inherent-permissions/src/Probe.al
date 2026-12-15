@@ -310,9 +310,9 @@ report 50913 "RIP Perm X"
     UseRequestPage = false;
     DefaultRenderingLayout = L;
     InherentPermissions = X;
+    Permissions = tabledata "RIP Row" = r;
     dataset { dataitem(Row; "RIP Row") { column(Id; Id) { } } }
     rendering { layout(L) { Type = RDLC; LayoutFile = './src/RipLayout.rdlc'; } }
-    Permissions = tabledata "RIP Row" = r;
     trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'RIP pre'; Log.Insert(); end;
 }
 
@@ -323,8 +323,8 @@ report 50915 "RIP Labels X"
     DefaultRenderingLayout = L;
     InherentPermissions = X;
     dataset { dataitem(Row; "RIP Row") { column(Id; Id) { } } }
-    rendering { layout(L) { Type = RDLC; LayoutFile = './src/RipLayout.rdlc'; } }
     labels { Hello = 'Hello'; }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/RipLayout.rdlc'; } }
     trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'RIP pre'; Log.Insert(); end;
 }
 

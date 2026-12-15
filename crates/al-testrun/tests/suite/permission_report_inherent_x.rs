@@ -213,9 +213,9 @@ report 51801 "RX Permissions X"
     UseRequestPage = false;
     DefaultRenderingLayout = L;
     InherentPermissions = X;
+    Permissions = tabledata "RX Row" = r;
     dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
     rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
-    Permissions = tabledata "RX Row" = r;
     trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
 }
 
@@ -306,8 +306,8 @@ report 51810 "RX Labels X"
     DefaultRenderingLayout = L;
     InherentPermissions = X;
     dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
-    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
     labels { Hello = 'Hello'; }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
     trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
 }
 
