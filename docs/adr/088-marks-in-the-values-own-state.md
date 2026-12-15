@@ -198,7 +198,7 @@ field without going through the resolver, because the fields are private (the fo
 
 Precisely:
 
-- **Adding** `marks.rs`, a `marks` field on `RecordState`, `BlobBuf`, `JsonCell`, the XML and stream cells, and
+- **Adding** `marks.rs`, a `Marks` field on `RecordState`, `BlobBuf`, `JsonCell`, the XML and stream cells, and
   `Session::resolve_marks`: additive. No seam changes. Hard rule 5 needs no ADR for this part.
 - **Removing** the public fields listed under A and B from `RecordState`, `JsonCell` and `BlobBuf`: these structs are
   part of the value model, and ADR-010 says the shape of the value model is a seam. Removing fields changes it. That
@@ -226,7 +226,8 @@ Every step is one or more pull requests. Every step keeps `cargo test` green and
 and 29, except where a step names a difference.
 
 1. **Types and table, no kinds.** `marks.rs` with `Marks`, `Transfer`, `Event`, the two table functions and unit
-   tests. Field `marks` on `RecordState`, always empty. Measure the VM speed budget.
+   tests. Field `value_marks` on `RecordState`, always empty (`marks` is
+   AL's `Mark` method there). Measure the VM speed budget.
 2. **Name the copy sites.** Every site that clones a `RecordState` names its `Transfer`. Every state method that
    changes the state raises its `Event`. No marks exist yet, so nothing changes. Add the check on unnamed clones.
 3. **Move the content marks of `RecordState`,** one kind per pull request, starting with `buffer_assumption` (open

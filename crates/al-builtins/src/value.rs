@@ -799,6 +799,9 @@ pub struct RecordState {
     pub methods: crate::record_op::MethodTrail,
     /// The buffer holds the row a Get or FindFirst of codeunit code read (see [`CodeunitRead`]).
     pub codeunit_read: CodeunitRead,
+    /// The marks of this state (ADR-088, [`crate::marks`]). No kind exists yet, so it is always empty. `marks` above is
+    /// AL's `Mark` method.
+    pub value_marks: crate::marks::Marks,
 }
 
 /// The buffer holds the row a `Get` or `FindFirst` statement of codeunit code (no event subscriber) read into this variable,

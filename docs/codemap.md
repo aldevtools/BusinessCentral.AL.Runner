@@ -151,6 +151,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `textfns.rs`: Text functions and methods, TextBuilder and BigText. Entry: `secret_or_text`.
 - `instance_cycles.rs`: Frees the object instances only a reference cycle…
 - `record_fields.rs`: `Fields`, a record's field buffer. Entry: `Fields`.
+- `marks.rs`: Marks of a state, their transfer and event tables (ADR-088). Entry: `Marks`.
 - `load_list.rs`: The SetLoadFields list; its one reader marks a list SetTable handed on. Entry: `LoadList::request`.
 - `value.rs`: Runtime values (ADR-010). Entry: `Value`.
 - `version.rs`: The Version type. Entry: `native_for`.
