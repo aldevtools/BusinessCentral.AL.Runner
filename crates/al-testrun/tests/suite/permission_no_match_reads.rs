@@ -40,7 +40,15 @@ permissionset 52514 "NR Indirect" { Assignable = true; Permissions = tabledata "
 
 codeunit 52515 "NR Granted"
 {
-    Permissions = tabledata "NR Row" = r;
+    Permissions = tabledata "NR Row" = r, tabledata "NR Dep" = r;
+
+    procedure DepCountAt(RowId: Integer): Integer
+    var
+        Dep: Record "NR Dep";
+    begin
+        Dep.SetRange(Id, RowId);
+        exit(Dep.Count());
+    end;
 
     procedure IsEmptyAt(RowId: Integer): Boolean
     var
@@ -174,6 +182,36 @@ codeunit 52521 "NR Refused"
         if Dep.IsEmpty() then;
     end;
 
+    // With such a row a Count in an object that grants the read has no cell.
+    [Test]
+    procedure GrantedDependencyTableCount()
+    begin
+        Steps.Lower('NR None');
+        if Granted.DepCountAt(100) = 0 then;
+    end;
+
+    [Test]
+    procedure SecurityFilteringSet()
+    var
+        Row: Record "NR Row";
+    begin
+        Steps.Lower('NR None');
+        Row.SecurityFiltering(SecurityFilter::Ignored);
+        Row.SetRange(Id, 100);
+        if Row.IsEmpty() then;
+    end;
+
+    [Test]
+    procedure SecurityFilteringDeclared()
+    var
+        [SecurityFiltering(SecurityFilter::Filtered)]
+        Row: Record "NR Row";
+    begin
+        Steps.Lower('NR None');
+        Row.SetRange(Id, 100);
+        if Row.FindSet() then;
+    end;
+
     [Test]
     procedure ThroughRecordRef()
     var
@@ -283,6 +321,9 @@ fn reads_that_match_no_row_answer_as_the_cells() {
 fn shapes_without_a_cell_refuse_with_their_reason() {
     for (test, reason) in [
         ("DependencyTableIsEmpty", "may hold a demo row that matches"),
+        ("GrantedDependencyTableCount", "may hold a demo row that matches"),
+        ("SecurityFilteringSet", "SecurityFiltering"),
+        ("SecurityFilteringDeclared", "SecurityFiltering"),
         ("ThroughRecordRef", "through a RecordRef"),
         ("IndirectLevelInTheSets", "an indirect Read in the assigned sets"),
         ("TableWithInherentPermissions", "an inherent permission on the table"),

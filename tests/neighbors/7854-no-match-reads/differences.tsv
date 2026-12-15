@@ -14,4 +14,3 @@ NMN Cell 11::Granted_IsEmpty_NoMatch	ASSUMED read-no-match-without-grant (corpus
 NMN Cell 12::Granted_FindSet_NoMatch	ASSUMED read-no-match-without-grant (corpus PR 2294)
 NMN Cell 13::Granted_IsEmpty_Match	ASSUMED read-no-match-without-grant (corpus PR 2294)
 NMN Cell 14::DepTable_Count	ASSUMED read-no-match-without-grant (corpus PR 2294)
-NMN Cell 15::DepTable_DepCode_Count	ASSUMED read-no-match-without-grant (corpus PR 2294)

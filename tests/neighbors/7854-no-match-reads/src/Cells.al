@@ -481,6 +481,64 @@ codeunit 78747 "NMN Cell 18"
     TestPermissions = Disabled;
 
     [Test]
+    procedure SecurityFilteringSet_IsEmpty()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Row";
+    begin
+        R.SecurityFiltering(SecurityFilter::Ignored);
+        R.SetRange(Active, true);
+        Error('NMN ok %1', R.IsEmpty());
+    end;
+}
+
+codeunit 78748 "NMN Cell 19"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure SecurityFilteringDeclared_FindSet()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        [SecurityFiltering(SecurityFilter::Filtered)]
+        R: Record "NMN Row";
+    begin
+        R.SetRange(Active, true);
+        Error('NMN ok %1', R.FindSet());
+    end;
+}
+
+codeunit 78749 "NMN Cell 20"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
     procedure RecordRef_IsEmpty()
     var
         Steps: Codeunit "NMN Steps";
@@ -504,7 +562,7 @@ codeunit 78747 "NMN Cell 18"
     end;
 }
 
-codeunit 78748 "NMN Cell 19"
+codeunit 78750 "NMN Cell 21"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -532,7 +590,7 @@ codeunit 78748 "NMN Cell 19"
     end;
 }
 
-codeunit 78749 "NMN Cell 20"
+codeunit 78751 "NMN Cell 22"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -560,7 +618,7 @@ codeunit 78749 "NMN Cell 20"
     end;
 }
 
-codeunit 78750 "NMN Cell 21"
+codeunit 78752 "NMN Cell 23"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -588,7 +646,7 @@ codeunit 78750 "NMN Cell 21"
     end;
 }
 
-codeunit 78751 "NMN Cell 22"
+codeunit 78753 "NMN Cell 24"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -617,7 +675,7 @@ codeunit 78751 "NMN Cell 22"
     end;
 }
 
-codeunit 78752 "NMN Cell 23"
+codeunit 78754 "NMN Cell 25"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -645,7 +703,7 @@ codeunit 78752 "NMN Cell 23"
     end;
 }
 
-codeunit 78753 "NMN Cell 24"
+codeunit 78755 "NMN Cell 26"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -673,7 +731,7 @@ codeunit 78753 "NMN Cell 24"
     end;
 }
 
-codeunit 78754 "NMN Cell 25"
+codeunit 78756 "NMN Cell 27"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -700,7 +758,7 @@ codeunit 78754 "NMN Cell 25"
     end;
 }
 
-codeunit 78755 "NMN Cell 26"
+codeunit 78757 "NMN Cell 28"
 {
     Subtype = Test;
     TestPermissions = Disabled;

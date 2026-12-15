@@ -125,6 +125,18 @@ codeunit 50200 "DR Probe"
         exit('ok');
     end;
 
+    procedure RowsIsEmptyNoMatch(): Text
+    var
+        Rec: Record "DR Dep";
+    begin
+        Seed();
+        Lower();
+        Rec.SetRange(Code, 'ZZ');
+        if not Rec.IsEmpty() then
+            exit('not empty');
+        exit('ok');
+    end;
+
     procedure RowsFindEqualBlankKey(): Text
     var
         Rec: Record "DR Dep";
@@ -236,6 +248,13 @@ fn rows_deny_each_pinned_shape() {
     denied("RowsGetBySystemIdExisting", false);
     denied("RowsFilterNoMatch", false);
     denied("RowsRecordRefGetExisting", false);
+}
+
+/// Without test data BC's database may hold a demo row that matches, and BC then denies.
+#[test]
+fn is_empty_that_matches_no_row_needs_test_data() {
+    ok("RowsIsEmptyNoMatch", true);
+    refused("RowsIsEmptyNoMatch", false);
 }
 
 #[test]
