@@ -94,7 +94,9 @@ mod datatransfer;
 mod dev_endpoint_ui;
 mod dispatch;
 pub mod dotnet;
+mod effect_log;
 mod effects;
+pub use effect_log::{Check as EffectCheck, Checked as EffectChecked, Mark as EffectMark, Role as EffectRole, Window as EffectWindow};
 pub mod emit_version;
 mod enum_caption_ml;
 mod errorcollect;
@@ -1035,6 +1037,8 @@ pub struct Session {
     pub(crate) writes: al_data::memory::WriteClock,
     /// How many times the store rolled back (`rollback_transaction`): a rollback takes rows back and moves neither count above.
     pub(crate) rollbacks: u64,
+    /// What the session did between two points, in order (ADR-087, `effect_log.rs`).
+    pub(crate) effect_log: effect_log::EffectLog,
     /// The highest SystemRowVersion install code gave a row (`Session::mark_install_end`): a row at or below it was
     /// written by install code (ADR-046 amendment 1, A2 item d).
     pub(crate) install_row_version: i64,
@@ -1556,6 +1560,7 @@ impl Session {
             next_row_version: restored_row_version,
             writes: al_data::memory::WriteClock::default(),
             rollbacks: 0,
+            effect_log: Default::default(),
             install_row_version: restored_row_version,
             restored_row_version,
             session_id_override: None,
@@ -1786,7 +1791,9 @@ impl Session {
     pub fn rollback_transaction(&mut self) {
         self.note_row_locks_rollback();
         self.note_rollback_for_stale_rule();
+        let before = self.store.change_counter();
         al_data::Store::rollback(&mut self.store);
+        self.effect_log.tx_end(false, before, self.store.change_counter());
         self.rollbacks += 1;
         self.sequence_tx_rollback();
         self.note_tx_end(false);
@@ -2274,6 +2281,32 @@ impl Session {
     /// Calls routine `routine` of `object` on `instance`. Returns the return
     /// value and the final values of all parameters (for `var` write-back).
     pub fn call(
+        &mut self,
+        object: usize,
+        routine: usize,
+        instance: Rc<RefCell<Instance>>,
+        args: Vec<Value>,
+    ) -> Result<(Value, Vec<Value>), Signal> {
+        self.call_as(EffectRole::Unnamed, object, routine, instance, args)
+    }
+
+    /// [`Session::call`] by a caller that names what starts the run (ADR-087, `effect_log.rs`): the effect log notes the
+    /// run's begin and end with `role`.
+    pub fn call_as(
+        &mut self,
+        role: EffectRole,
+        object: usize,
+        routine: usize,
+        instance: Rc<RefCell<Instance>>,
+        args: Vec<Value>,
+    ) -> Result<(Value, Vec<Value>), Signal> {
+        self.effect_log.run_begin(role, object, routine);
+        let r = self.call_from_outside(object, routine, instance, args);
+        self.effect_log.run_end(role, || effect_log::ended(&r));
+        r
+    }
+
+    fn call_from_outside(
         &mut self,
         object: usize,
         routine: usize,

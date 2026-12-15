@@ -16,6 +16,7 @@ pub mod company_data;
 pub mod compile_cache;
 pub mod coverage;
 mod cpuclock;
+mod effect_check;
 pub mod crash;
 pub mod deps;
 pub mod disabled;
