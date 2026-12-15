@@ -33,6 +33,7 @@ impl Session {
         if self.bg_catch_keeps_last_error() {
             self.clear_trigger_origin();
             self.caught_errors += 1;
+            self.effect_log.caught();
             return Ok(());
         }
         self.note_caught(e);
@@ -63,6 +64,7 @@ impl Session {
         self.error_finals = None;
         self.last_error = e;
         self.caught_errors += 1;
+        self.effect_log.caught();
     }
 
     /// `Ctx::set_last_error`: ClearLastError writes the cleared error (native/error_fns.rs `clear_last_error`); every other

@@ -90,3 +90,5 @@
 //! - `crates/al-testrun/src/login_replay.rs` `static NEXT`: run (the numbers a backing that does not say who it is gets,
 //!   one per session, so its key matches no other key).
 //! - `crates/al-testrun/src/report_render.rs` `static STARTS`: run (a counter for the folder name of a render sidecar).
+//! - `crates/al-testrun/src/effect_check.rs` `static ON`: run (`AL_EFFECT_LOG_CHECK`, read once per process: a diagnostic
+//!   that prints one stderr line per test body and changes no outcome; the log it reads is the `Session`'s own).

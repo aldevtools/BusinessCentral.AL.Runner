@@ -23,6 +23,7 @@ pub mod discover;
 pub mod dotnet;
 pub mod dotnet_env;
 pub mod dotnet_runtime;
+mod effect_check;
 pub mod emit_version;
 pub mod events;
 pub mod explain;

@@ -1175,7 +1175,7 @@ impl Session {
         let hidden = self.hide_tree_cut(st);
         // A routine the page runs reads its row from the server again (`server_row_lag`).
         st.borrow_mut().server_lag = None;
-        let result = self.call(object, r, inst, args);
+        let result = self.call_as(crate::EffectRole::Trigger, object, r, inst, args);
         if let Some(saved) = hidden
             && st.borrow().instance.is_some()
         {

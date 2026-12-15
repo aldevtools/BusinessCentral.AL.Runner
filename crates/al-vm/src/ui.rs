@@ -415,7 +415,7 @@ impl Session {
                 return Err(e);
             }
         };
-        let result = self.call(object, routine, instance, args);
+        let result = self.call_as(crate::EffectRole::Handler, object, routine, instance, args);
         if let Some(scope) = self.ui_state.scope.as_mut() {
             scope.in_handler = false;
         }

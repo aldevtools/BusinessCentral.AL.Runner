@@ -1047,8 +1047,14 @@ impl Session {
         if self.call_stack.len() == self.test_frame_base() + 1 {
             self.note_test_locals(f);
         }
+        if try_call {
+            self.effect_log
+                .run_begin(crate::EffectRole::TryFunction, object, routine);
+        }
         let result = self.call_with_facts(object, routine, inst, values, facts);
         if try_call {
+            self.effect_log
+                .run_end(crate::EffectRole::TryFunction, || crate::effect_log::ended(&result));
             self.leave_used_try();
         }
         if watched > 0 {

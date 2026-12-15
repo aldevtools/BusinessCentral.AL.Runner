@@ -189,6 +189,9 @@ macro_rules! session_fields {
                 // Read only as a difference around one call, never by AL code: `page_run_close.rs`,
                 // `pages/rows.rs`, `pages/document_handler_error.rs` (written by `caught_errors.rs`).
                 caught_errors,
+                // The effect log (ADR-087, `effect_log.rs`): read only as the window since a mark of the same session. No
+                // gate reads it yet; al-testrun `effect_check.rs` compares it with the counters above.
+                effect_log,
                 // `records.rs` (`SqlCounters::enter`), `isdirty.rs`, `globaltriggers.rs` (written by `lib.rs`). Real
                 // logins of one key differ in it: the WorkDate step's recorded run (al-testrun `install::LoginMemo`)
                 // answers without the call.

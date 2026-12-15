@@ -98,6 +98,7 @@ pub fn noting_body<V>(
     model: TxModel,
     body: impl FnOnce(&mut Session) -> Result<V, Signal>,
 ) -> Result<V, Signal> {
+    let body = |session: &mut Session| crate::effect_check::checked(session, body);
     let Some(sequences) = sequences else {
         return body(session);
     };
