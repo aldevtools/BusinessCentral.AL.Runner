@@ -2256,7 +2256,11 @@ impl Session {
     /// marks `temp-row-version-in-write-events`; main stamped the row inside the write. Read by a Record field (`interp.rs`), by
     /// `FieldRef.Value` (`refs.rs`) and by `TestField` (`recmeta.rs`); the other readers are not hooked (value-marks ADR).
     pub(crate) fn temp_write_version_read(&self, r: &al_builtins::value::RecordState, pos: usize) {
-        if !self.temp_write_window.iter().any(|w| w.table == r.table as u32 && !w.main_answer) {
+        if !self
+            .temp_write_window
+            .iter()
+            .any(|w| w.table == r.table as u32 && !w.main_answer)
+        {
             return;
         }
         let t = self.engine.tables.get(r.table as usize).and_then(|t| t.as_deref());

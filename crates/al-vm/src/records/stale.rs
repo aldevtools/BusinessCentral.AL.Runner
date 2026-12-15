@@ -556,7 +556,13 @@ impl Session {
     /// PR 2297 measures that reader (it reads the OnInsert, OnModify, OnRename and OnDelete triggers, the subscribers and the
     /// caller), so it keeps main's answer, and a read there marks nothing. The caller's and the subscribers' reads are pinned and
     /// measured (`temp_never_stamps`, `temp_write_version_read`).
-    pub(crate) fn at_main_stamp<T>(&mut self, t: &TableDef, rec: &Rec, name: &str, f: impl FnOnce(&mut Self) -> T) -> T {
+    pub(crate) fn at_main_stamp<T>(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        name: &str,
+        f: impl FnOnce(&mut Self) -> T,
+    ) -> T {
         let write = self.temp_write_window.iter().rposition(|w| w.table == t.object);
         let version = t.fields.iter().position(|f| f.id == 2_000_000_005);
         let after = ["OnAfterInsert", "OnAfterModify", "OnAfterRename"].contains(&name);
