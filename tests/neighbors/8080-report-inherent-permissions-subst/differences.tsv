@@ -1,14 +1,2 @@
 # key	entry
-# GetSubstituteReportId of a report that declares InherentPermissions: main answered; an unrestricted session answers the same, under the twin cell of corpus PR 2136 (a declaring report equals its twin). A restricted session refuses, as main refuses the report (nothing measured the call under a set).
-RSU Tests 50923::GetSubstituteId_OrigXToPlain_Unlowered	ASSUMED report-inherent-permissions-execute (corpus PR 2136, ReportInherentTwins.al:3148)
-RSU Tests 50929::GetSubstituteId_OrigXToPlain_NoReportExecute	REFUSED Report "RSU OrigD": report property inherentpermissions is not supported yet
-RSU Tests 50935::GetSubstituteId_OrigXToPlain_AllReportsExecute	REFUSED Report "RSU OrigD": report property inherentpermissions is not supported yet
-# The cells of the same codeunit after that refusal are flagged ran-after-refused-step (as the SaveAs and PrintersError cells already were), or stopped by the test runner of the restricted session.
-RSU Tests 50929::Execute_OrigXToPlain_NoReportExecute	ASSUMED ran-after-refused-step
-RSU Tests 50929::RunModal_OrigXToPlain_NoReportExecute	ASSUMED ran-after-refused-step
-RSU Tests 50929::RunRequestPagePrintersError_OrigXToPlain_NoReportExecute	ASSUMED ran-after-refused-step
-RSU Tests 50929::Run_OrigXToPlain_NoReportExecute	REFUSED the test runner codeunit 130450
-RSU Tests 50935::Execute_OrigXToPlain_AllReportsExecute	ASSUMED ran-after-refused-step
-RSU Tests 50935::RunModal_OrigXToPlain_AllReportsExecute	ASSUMED ran-after-refused-step
-RSU Tests 50935::RunRequestPagePrintersError_OrigXToPlain_AllReportsExecute	ASSUMED ran-after-refused-step
-RSU Tests 50935::Run_OrigXToPlain_AllReportsExecute	REFUSED the test runner codeunit 130450
+# No test differs: the static GetSubstituteReportId and the static layout readers read no schema on main and answer for a declaring report as for any (round 24, the review of 54a731bfba); the substituted starts keep main's refusal.

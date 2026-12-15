@@ -237,6 +237,55 @@ codeunit 50850 "RIP Cells"
     end;
 }
 
+// The variable of the retained cells is a global, made with the codeunit before the set is lowered; main refuses the declaring
+// report as a global of any codeunit, so these cells live in a codeunit of their own.
+codeunit 50913 "RIP Cells R"
+{
+    var
+        Lower: Codeunit "RIP Lower";
+        Held: Report "RIP Self";
+
+    procedure Observe(Role: Code[20]; Which: Integer): Text
+    var
+        Seeded: Record "RIP Row";
+        Log: Record "RIP Log";
+        ErrorText: Text;
+        ErrorCode: Text;
+    begin
+        Seeded.DeleteAll();
+        Log.DeleteAll();
+        Seeded.Id := 1;
+        Seeded.Insert();
+        Commit();
+        Held.Touch();
+        Lower.SetExact(Role);
+        asserterror Op(Which);
+        ErrorText := GetLastErrorText();
+        ErrorCode := GetLastErrorCode();
+        Lower.Restore();
+        ClearLastError();
+        exit(ErrorText + '|' + ErrorCode + '|' + Format(Log.Count()));
+    end;
+
+    local procedure Op(Which: Integer)
+    var
+        Fresh: Report "RIP Self";
+        Answer: Text;
+    begin
+        case Which of
+            107:
+                Answer := Held.ObjectId(false);
+            108:
+                Answer := Fresh.ObjectId(false);
+            109:
+                Held.Run();
+            110:
+                Fresh.Run();
+        end;
+        Error('RIP no error %1', Answer);
+    end;
+}
+
 codeunit 50851 "RIP Cells X"
 {
     var
@@ -244,7 +293,6 @@ codeunit 50851 "RIP Cells X"
         Row: Record "RIP Row" temporary;
         Log: Record "RIP Log";
         OutS: OutStream;
-        Held: Report "RIP Self";
 
     procedure Observe(Role: Code[20]; Other: Code[20]; Which: Integer): Text
     var
@@ -258,9 +306,6 @@ codeunit 50851 "RIP Cells X"
         Seeded.Insert();
         Commit();
         Row.Data.CreateOutStream(OutS);
-        // The variable of the retained cells is made before the set is lowered.
-        if (Which >= 107) and (Which <= 110) then
-            Held.Touch();
         // Role '-': unrestricted, no permission set is lowered.
         if Role <> '-' then
             if Other = '' then
@@ -300,14 +345,6 @@ codeunit 50851 "RIP Cells X"
                 Report.Run(Report::"RIP Init Quit B");
             106:
                 Report.Execute(Report::"RIP Init Quit B", '');
-            107:
-                Answer := Held.ObjectId(false);
-            108:
-                Answer := Fresh.ObjectId(false);
-            109:
-                Held.Run();
-            110:
-                Fresh.Run();
             111:
                 Fresh.Again();
             112:
@@ -1826,9 +1863,9 @@ codeunit 50926 "RIP NC 90"
     [Test]
     procedure RetainedVariable_ObjectId_Lowered()
     var
-        Cells: Codeunit "RIP Cells X";
+        Cells: Codeunit "RIP Cells R";
     begin
-        Error(Cells.Observe('RIP A', '', 107));
+        Error(Cells.Observe('RIP A', 107));
     end;
 }
 
@@ -1841,9 +1878,9 @@ codeunit 50927 "RIP NC 91"
     [Test]
     procedure FreshVariable_ObjectId_Lowered()
     var
-        Cells: Codeunit "RIP Cells X";
+        Cells: Codeunit "RIP Cells R";
     begin
-        Error(Cells.Observe('RIP A', '', 108));
+        Error(Cells.Observe('RIP A', 108));
     end;
 }
 
@@ -1856,9 +1893,9 @@ codeunit 50928 "RIP NC 92"
     [Test]
     procedure RetainedVariable_Run_Lowered()
     var
-        Cells: Codeunit "RIP Cells X";
+        Cells: Codeunit "RIP Cells R";
     begin
-        Error(Cells.Observe('RIP A', '', 109));
+        Error(Cells.Observe('RIP A', 109));
     end;
 }
 
@@ -1871,9 +1908,9 @@ codeunit 50929 "RIP NC 93"
     [Test]
     procedure FreshVariable_Run_Lowered()
     var
-        Cells: Codeunit "RIP Cells X";
+        Cells: Codeunit "RIP Cells R";
     begin
-        Error(Cells.Observe('RIP A', '', 110));
+        Error(Cells.Observe('RIP A', 110));
     end;
 }
 
