@@ -79,4 +79,12 @@ codeunit 63220 "NBLP Tests"
         if Listed('d.yaml') <> 0 then
             Error('count %1', Listed('d.yaml'));
     end;
+
+    // A star-free filter that is only part of a name: BC lists names that contain it (corpus PR 2299), not measured here, the call refuses.
+    [Test]
+    procedure Filter_StarFree_PartOfName()
+    begin
+        if Listed('nrs/sub') <> 0 then
+            Error('count %1', Listed('nrs/sub'));
+    end;
 }

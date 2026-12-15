@@ -3,5 +3,6 @@ NBLP Tests::Filter_Blank_ListsAll	PINNED corpus:"LT NRS Resource Tests"/ListReso
 NBLP Tests::Filter_UpperCaseStar_IsCaseSensitive	PINNED corpus:"LT NRS Resource Tests"/ListResources_GlobalFilters_TestSession
 NBLP Tests::Filter_QuestionMark_IsLiteral	PINNED corpus:"LT NRS Resource Tests"/ListResources_PathFilters_TestSession
 NBLP Tests::Filter_BareName_OneFolderDeep	PINNED corpus:"LT NRS Resource Tests"/ListResources_PathFilters_TestSession
-NBLP Tests::Filter_BareName_TwoFoldersDeep	REFUSED ListResources filter `d.yaml` also names
+NBLP Tests::Filter_BareName_TwoFoldersDeep	REFUSED ListResources filter `d.yaml` is contained in
 NBLP Tests::Filter_WrongCase_FindsNothing	PINNED corpus:"LT NRS Resource Tests"/ListResources_PathFilters_TestSession
+NBLP Tests::Filter_StarFree_PartOfName	REFUSED ListResources filter `nrs/sub` is contained in
