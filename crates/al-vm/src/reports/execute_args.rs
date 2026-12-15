@@ -66,18 +66,12 @@ impl Session {
         let parameters_given = parameters.is_some();
         let deferred = self.report_record_ref(inst, schema, record_ref, parameters_given, call)?;
         self.report.execute_parameters = parameters;
-        let ran = self.report_run(
-            inst,
-            schema,
-            Entry::Execute,
-            false,
-            deferred,
-            super::permission_gates::Call::of_execute(
-                call == RefCall::StaticExecute,
-                parameters_given,
-                record_ref.is_some(),
-            ),
+        let how = super::permission_gates::Call::of_execute(
+            call == RefCall::StaticExecute,
+            self.report.execute_parameters.as_deref(),
+            record_ref.is_some(),
         );
+        let ran = self.report_run(inst, schema, Entry::Execute, false, deferred, how);
         self.report.execute_parameters = None;
         ran
     }

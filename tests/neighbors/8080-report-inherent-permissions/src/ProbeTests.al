@@ -244,6 +244,7 @@ codeunit 50851 "RIP Cells X"
         Row: Record "RIP Row" temporary;
         Log: Record "RIP Log";
         OutS: OutStream;
+        Held: Report "RIP Self";
 
     procedure Observe(Role: Code[20]; Other: Code[20]; Which: Integer): Text
     var
@@ -257,6 +258,9 @@ codeunit 50851 "RIP Cells X"
         Seeded.Insert();
         Commit();
         Row.Data.CreateOutStream(OutS);
+        // The variable of the retained cells is made before the set is lowered.
+        if (Which >= 107) and (Which <= 110) then
+            Held.Touch();
         // Role '-': unrestricted, no permission set is lowered.
         if Role <> '-' then
             if Other = '' then
@@ -279,8 +283,59 @@ codeunit 50851 "RIP Cells X"
         Answer: Text;
         BareReport: Report "RIP BX";
         EntVar: Report "RIP EN";
+        Fresh: Report "RIP Self";
+        Ref: RecordRef;
+        ExecuteVar: Report "RIP AP";
     begin
         case Which of
+            101:
+                Report.Run(Report::"RIP Init Log X");
+            102:
+                Report.Execute(Report::"RIP Init Log X", '');
+            103:
+                Report.Run(Report::"RIP Init Quit E");
+            104:
+                Report.Execute(Report::"RIP Init Quit E", '');
+            105:
+                Report.Run(Report::"RIP Init Quit B");
+            106:
+                Report.Execute(Report::"RIP Init Quit B", '');
+            107:
+                Answer := Held.ObjectId(false);
+            108:
+                Answer := Fresh.ObjectId(false);
+            109:
+                Held.Run();
+            110:
+                Fresh.Run();
+            111:
+                Fresh.Again();
+            112:
+                Report.Run(Report::"RIP Self");
+            113:
+                Answer := Format(Report.GetSubstituteReportId(Report::"RIP AP"));
+            114:
+                Result := Report.RdlcLayout(Report::"RIP AP", OutS);
+            115:
+                Report.Run(Report::"RIP Col Call");
+            116:
+                Report.Run(Report::"RIP Log Other X");
+            117:
+                Report.Run(Report::"RIP Row Other X");
+            118:
+                Report.Execute(Report::"RIP AP", 'plain text');
+            119:
+                begin
+                    Ref.GetTable(Row);
+                    Report.Execute(Report::"RIP AP", '', Ref);
+                end;
+            120:
+                begin
+                    Ref.GetTable(Row);
+                    Report.Execute(Report::"RIP AP", '<?xml version="1.0" standalone="yes"?><ReportParameters name="RIP AP" id="50821"><Options /><DataItems /></ReportParameters>', Ref);
+                end;
+            121:
+                ExecuteVar.Execute('plain text');
             60:
                 Answer := Report.RunRequestPage(Report::"RIP AP");
             61:
@@ -1669,5 +1724,350 @@ codeunit 50902 "RIP NC 83"
     [RequestPageHandler]
     procedure Returns(var Req: TestRequestPage "RIP PR")
     begin
+    end;
+}
+
+codeunit 50920 "RIP NC 84"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 24: the review of 54a731bfba (docs: PR body, "Round 24").
+    [Test]
+    procedure OnInit_X_Run_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 101));
+    end;
+}
+
+codeunit 50921 "RIP NC 85"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 24: the review of 54a731bfba (docs: PR body, "Round 24").
+    [Test]
+    procedure OnInit_X_Execute_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 102));
+    end;
+}
+
+codeunit 50922 "RIP NC 86"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 24: the review of 54a731bfba (docs: PR body, "Round 24").
+    [Test]
+    procedure OnInitQuit_E_Run_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 103));
+    end;
+}
+
+codeunit 50923 "RIP NC 87"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 24: the review of 54a731bfba (docs: PR body, "Round 24").
+    [Test]
+    procedure OnInitQuit_E_Execute_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 104));
+    end;
+}
+
+codeunit 50924 "RIP NC 88"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 24: the review of 54a731bfba (docs: PR body, "Round 24").
+    [Test]
+    procedure OnInitQuit_B_Run_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 105));
+    end;
+}
+
+codeunit 50925 "RIP NC 89"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 24: the review of 54a731bfba (docs: PR body, "Round 24").
+    [Test]
+    procedure OnInitQuit_B_Execute_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 106));
+    end;
+}
+
+codeunit 50926 "RIP NC 90"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 24: the review of 54a731bfba (docs: PR body, "Round 24").
+    [Test]
+    procedure RetainedVariable_ObjectId_Lowered()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('RIP A', '', 107));
+    end;
+}
+
+codeunit 50927 "RIP NC 91"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 24: the review of 54a731bfba (docs: PR body, "Round 24").
+    [Test]
+    procedure FreshVariable_ObjectId_Lowered()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('RIP A', '', 108));
+    end;
+}
+
+codeunit 50928 "RIP NC 92"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 24: the review of 54a731bfba (docs: PR body, "Round 24").
+    [Test]
+    procedure RetainedVariable_Run_Lowered()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('RIP A', '', 109));
+    end;
+}
+
+codeunit 50929 "RIP NC 93"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 24: the review of 54a731bfba (docs: PR body, "Round 24").
+    [Test]
+    procedure FreshVariable_Run_Lowered()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('RIP A', '', 110));
+    end;
+}
+
+codeunit 50930 "RIP NC 94"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 24: the review of 54a731bfba (docs: PR body, "Round 24").
+    [Test]
+    procedure OwnProcedureStart_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 111));
+    end;
+}
+
+codeunit 50931 "RIP NC 95"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 24: the review of 54a731bfba (docs: PR body, "Round 24").
+    [Test]
+    procedure StartFromTestCode_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 112));
+    end;
+}
+
+codeunit 50932 "RIP NC 96"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 24: the review of 54a731bfba (docs: PR body, "Round 24").
+    [Test]
+    procedure GetSubstituteReportId_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 113));
+    end;
+}
+
+codeunit 50933 "RIP NC 97"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 24: the review of 54a731bfba (docs: PR body, "Round 24").
+    [Test]
+    procedure GetSubstituteReportId_Lowered()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('RIP A', '', 113));
+    end;
+}
+
+codeunit 50934 "RIP NC 98"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 24: the review of 54a731bfba (docs: PR body, "Round 24").
+    [Test]
+    procedure RdlcLayoutStatic_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 114));
+    end;
+}
+
+codeunit 50935 "RIP NC 99"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 24: the review of 54a731bfba (docs: PR body, "Round 24").
+    [Test]
+    procedure RdlcLayoutStatic_Lowered()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('RIP A', '', 114));
+    end;
+}
+
+codeunit 50936 "RIP NC 100"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 24: the review of 54a731bfba (docs: PR body, "Round 24").
+    [Test]
+    procedure ColumnCallsCodeunit_Granted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('RIP C', '', 115));
+    end;
+}
+
+codeunit 50937 "RIP NC 101"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 24: the review of 54a731bfba (docs: PR body, "Round 24").
+    [Test]
+    procedure LogIntoOtherTable_Granted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('RIP C', '', 116));
+    end;
+}
+
+codeunit 50938 "RIP NC 102"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 24: the review of 54a731bfba (docs: PR body, "Round 24").
+    [Test]
+    procedure DataItemOverOtherTable_Granted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('RIP C', '', 117));
+    end;
+}
+
+codeunit 50939 "RIP NC 103"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 24: the review of 54a731bfba (docs: PR body, "Round 24").
+    [Test]
+    procedure Execute_PlainText_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 118));
+    end;
+}
+
+codeunit 50940 "RIP NC 104"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 24: the review of 54a731bfba (docs: PR body, "Round 24").
+    [Test]
+    procedure Execute_RecordRef_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 119));
+    end;
+}
+
+codeunit 50941 "RIP NC 105"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 24: the review of 54a731bfba (docs: PR body, "Round 24").
+    [Test]
+    procedure Execute_XmlAndRecordRef_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 120));
+    end;
+}
+
+codeunit 50942 "RIP NC 106"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 24: the review of 54a731bfba (docs: PR body, "Round 24").
+    [Test]
+    procedure ExecuteVariable_PlainText_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 121));
     end;
 }

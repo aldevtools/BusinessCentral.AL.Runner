@@ -758,3 +758,113 @@ report 50861 "RIP Proc"
         exit(CurrReport.UseRequestPage());
     end;
 }
+
+// Round 24 (the review of 54a731bfba): reports with an OnInitReport, a procedure that starts its own report, and bodies that differ from
+// the probe's in the columns, the log record's table and the data item's table.
+table 50910 "RIP Log Other"
+{
+    fields { field(1; Number; Integer) { } }
+    keys { key(PK; Number) { Clustered = true; } }
+}
+
+table 50911 "RIP Row Other"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Note; Text[30]) { }
+    }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+codeunit 50912 "RIP Calc"
+{
+    procedure Value(): Integer
+    begin
+        exit(7);
+    end;
+}
+
+report 50903 "RIP Init Log X"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RIP Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/RipLayout.rdlc'; } }
+    trigger OnInitReport() var Log: Record "RIP Log"; begin Log.Name := 'RIP init'; Log.Insert(); end;
+    trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'RIP pre'; Log.Insert(); end;
+}
+
+report 50904 "RIP Init Quit E"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentEntitlements = X;
+    dataset { dataitem(Row; "RIP Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/RipLayout.rdlc'; } }
+    trigger OnInitReport() var Log: Record "RIP Log"; begin Log.Name := 'RIP init'; Log.Insert(); CurrReport.Quit(); end;
+    trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'RIP pre'; Log.Insert(); end;
+}
+
+report 50905 "RIP Init Quit B"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    InherentEntitlements = X;
+    dataset { dataitem(Row; "RIP Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/RipLayout.rdlc'; } }
+    trigger OnInitReport() var Log: Record "RIP Log"; begin Log.Name := 'RIP init'; Log.Insert(); CurrReport.Quit(); end;
+    trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'RIP pre'; Log.Insert(); end;
+}
+
+report 50906 "RIP Self"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RIP Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/RipLayout.rdlc'; } }
+    procedure Touch() begin end;
+    procedure Again() begin Report.Run(Report::"RIP Self"); end;
+    trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'RIP pre'; Log.Insert(); end;
+}
+
+report 50907 "RIP Col Call"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RIP Row") { column(Id; Id) { } column(Calc; Calc.Value()) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/RipLayout.rdlc'; } }
+    var Calc: Codeunit "RIP Calc";
+    trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'RIP pre'; Log.Insert(); end;
+}
+
+report 50908 "RIP Log Other X"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RIP Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/RipLayout.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RIP Log Other"; begin Log.Number := 1; Log.Insert(); end;
+}
+
+report 50909 "RIP Row Other X"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RIP Row Other") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/RipLayout.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'RIP pre'; Log.Insert(); end;
+}

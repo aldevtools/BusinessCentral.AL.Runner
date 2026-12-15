@@ -30,9 +30,7 @@ fn measured_report(engine: &crate::Engine, object: usize) -> bool {
     let Some(report) = o.report.as_ref() else {
         return false;
     };
-    let column_routines = report
-        .items
-        .iter()
+    let column_routines = (report.items.iter())
         .flat_map(|i| &i.columns)
         .filter(|c| c.routine.is_some())
         .count();
@@ -50,13 +48,47 @@ fn measured_report(engine: &crate::Engine, object: usize) -> bool {
             .items
             .iter()
             .all(|i| i.on_pre.is_none() && i.on_after_get.is_none() && i.on_post.is_none())
+        // The probe's columns are raw fields (`column(Id; Id)`): every column routine is the read of one field, a source that names
+        // anything else (a call of a codeunit) has no field, and the report's other routine is its OnPreReport.
         && o.routines.len() == 1 + column_routines
-        && report.on_pre.is_some_and(|r| log_insert_only(&o.routines[r]))
+        && report.items.iter().all(|i| i.columns.iter().all(|c| c.field.is_some() && c.unsupported.is_none()))
+        && report.items.iter().all(|i| i.table.is_some_and(|t| is_row_table(engine, t)))
+        && report.on_pre.is_some_and(|r| log_insert_only(engine, &o.routines[r]))
+}
+
+/// The types of the fields a table declares, in order (the system fields the runner adds, ids from 2000000000 on, left out).
+fn declared_types(t: &ir::Table) -> Vec<&al_builtins::value::RtType> {
+    t.fields
+        .iter()
+        .filter(|f| f.id < 2_000_000_000)
+        .map(|f| &f.ty)
+        .collect()
+}
+
+/// The probe's data item table (`RIP Row`: `Id` Integer, `Data` Blob, primary key `Id`) by its fields and key.
+fn is_row_table(engine: &crate::Engine, table: usize) -> bool {
+    use al_builtins::library_kind::LibraryKind;
+    use al_builtins::value::RtType;
+    engine.program.objects[table].table.as_ref().is_some_and(|t| {
+        matches!(
+            declared_types(t).as_slice(),
+            [RtType::Integer, RtType::Library(LibraryKind::Blob)]
+        ) && t.keys == [vec![0]]
+    })
+}
+
+/// The probe log table (one field, a Text[50] name, and the primary key on it) by its field and key.
+fn is_log_table(engine: &crate::Engine, table: usize) -> bool {
+    use al_builtins::value::RtType;
+    engine.program.objects[table]
+        .table
+        .as_ref()
+        .is_some_and(|t| matches!(declared_types(t).as_slice(), [RtType::Text(Some(50))]) && t.keys == [vec![0]])
 }
 
 /// The OnPreReport of the probe: it assigns a text to the first field of a local record and inserts the record, nothing else
 /// (ReportInherentObjects.al, corpus PR 2075). A body that differs in any statement is not the measured cell.
-fn log_insert_only(routine: &ir::Routine) -> bool {
+fn log_insert_only(engine: &crate::Engine, routine: &ir::Routine) -> bool {
     use al_builtins::builtin_id::ids;
     use ir::{Expr, Place, Stmt};
     let body: Vec<&Stmt> = routine
@@ -65,7 +97,12 @@ fn log_insert_only(routine: &ir::Routine) -> bool {
         .iter()
         .filter(|s| !matches!(s, Stmt::Pos(_)))
         .collect();
-    matches!(
+    // The one local is the log record of the probe's table, not another table's.
+    let log = matches!(
+        routine.locals.as_slice(),
+        [slot] if matches!(slot.ty, al_builtins::value::RtType::Record(t, false) if is_log_table(engine, t as usize))
+    );
+    log && matches!(
         body.as_slice(),
         [
             Stmt::Assign(Place::Field(rec, 0), Expr::Convert(_, text)),
@@ -181,8 +218,6 @@ pub(super) enum Twin {
     Layout,
     /// `DefaultLayout`, static (:3138).
     DefaultLayout,
-    /// `GetSubstituteReportId`, static (:3148).
-    GetSubstituteReportId,
     /// `Language` and `FormatRegion` of a variable (:3158).
     LanguageOrRegion,
 }
@@ -228,13 +263,17 @@ impl Call {
         }
     }
 
-    /// An Execute without a RecordRef, static, or of a variable with parameters.
-    pub(super) fn of_execute(static_form: bool, parameters: bool, record_ref: bool) -> Self {
+    /// An Execute without a RecordRef: static with empty parameters (:2785), static or of a variable with the parameters XML of a
+    /// request page (`<ReportParameters>` with Options and a DataItem view, :4183 and :4193). Any other parameters text, and every
+    /// RecordRef, is `Other`.
+    pub(super) fn of_execute(static_form: bool, parameters: Option<&str>, record_ref: bool) -> Self {
+        let xml = |p: &str| p.trim_start().starts_with("<?xml") && p.contains("<ReportParameters");
         match (record_ref, static_form, parameters) {
-            (true, ..) | (false, false, false) => Call::Other,
-            (false, true, false) => Call::ExecuteStatic,
-            (false, true, true) => Call::ExecuteStaticParams,
-            (false, false, true) => Call::ExecuteVariable,
+            (true, ..) | (false, false, None) => Call::Other,
+            (false, true, None) => Call::ExecuteStatic,
+            (false, true, Some(p)) if xml(p) => Call::ExecuteStaticParams,
+            (false, false, Some(p)) if xml(p) => Call::ExecuteVariable,
+            _ => Call::Other,
         }
     }
 }
@@ -430,10 +469,10 @@ impl Session {
         )))
     }
 
-    /// Whether the permissions of `inst` are lowered: a session with a permission set, and an instance born under it. Only the start
-    /// gate reads this fact; the non-start refusals (`not_started_refused`) do not, they refuse in any session.
-    fn report_restricted(&self, inst: &Inst) -> bool {
-        self.permissions.is_some() && inst.borrow().born.0
+    /// Whether the session's permissions are lowered now. A declaring report is classified by this state, not by the stamp of the
+    /// variable (`Born`): a variable made before `SetExactPermissionSet` meets the same gate as a fresh one.
+    fn report_restricted(&self) -> bool {
+        self.permissions.is_some()
     }
 
     /// A use that is no start (a getter, `SetTableView`, `UseRequestPage`, `Print`, `WordXmlPart`, `RunRequestPage`) of a report that
@@ -442,7 +481,7 @@ impl Session {
     /// so a served start never reaches this refusal in the middle of its run.
     fn not_started_refused(&self, inst: &Inst, twin: Option<Twin>) -> Result<(), Signal> {
         let object = inst.borrow().object as usize;
-        if self.report_restricted(inst) {
+        if self.report_restricted() {
             return self.declaring_refused(object);
         }
         self.twin_served(object, twin)
@@ -455,18 +494,25 @@ impl Session {
         let Some(letter) = self.inherent_letter(object) else {
             return self.declaring_refused(object);
         };
-        let processing_only = self.engine.program.objects[object]
-            .report
-            .as_ref()
-            .is_none_or(|r| r.processing_only);
+        let report = self.engine.program.objects[object].report.as_ref();
+        // A report with an OnInitReport has no cell (the twins have none), so a start or use of it after the
+        // trigger ran (a first use by a procedure call) keeps main's refusal.
+        if report.is_none_or(|r| r.on_init.is_some()) {
+            return self.declaring_refused(object);
+        }
+        let processing_only = report.is_none_or(|r| r.processing_only);
         // ProcessingOnly reports: only the starts of the cells :4747-5138, every letter; no getter, SaveAs, Print or variable Execute.
         let measured = match twin {
             Some(u) if processing_only => matches!(u, Twin::Run | Twin::ViewChain | Twin::ExecuteParams),
             Some(u) => u.all_letters() || letter == Letter::X,
             None => false,
         };
+        // The cells ran on BC 29: 27 and 28 keep main's refusal, a later major inherits them (flagged, read last).
+        let target = self.engine.target.as_ref();
+        let version =
+            || al_builtins::assumptions::measured_in(target, al_version::report_inherent_twins_measured(target));
         match twin {
-            Some(_) if measured => {
+            Some(_) if measured && version() => {
                 assume(Assumption::ReportInherentPermissionsExecute);
                 Ok(())
             }
@@ -523,51 +569,32 @@ impl Session {
         Ok(found)
     }
 
-    /// The getters that read no schema of a report that declares either property (the layout getters, `DefaultLayout`,
-    /// `LayoutListExportStream`, `GetSubstituteReportId`, `Language`, `FormatRegion`), variable or static. Restricted session: refused
+    /// The getters of a variable that read no schema of a report that declares either property (the layout getters, `DefaultLayout`,
+    /// `LayoutListExportStream`, `Language`, `FormatRegion`); the static forms by id are main's. Restricted session: refused
     /// with main's text. Unrestricted session: the calls of the twin cells go on under the assumption (`Twin`); the others (a
     /// variable `DefaultLayout`, `LayoutListExportStream`) are refused. `CurrReport` (no receiver) is the report whose code runs: a
     /// served start reads none of these (`reads_schema_itself`).
-    pub(super) fn layout_use_refused(
-        &self,
-        id: al_ir::BuiltinId,
-        receiver: &Option<Value>,
-        args: &[Value],
-    ) -> Result<(), Signal> {
+    pub(super) fn layout_use_refused(&self, id: al_ir::BuiltinId, receiver: &Option<Value>) -> Result<(), Signal> {
         use al_builtins::builtin_id::ids;
-        let (twin, by_id) = match id {
-            ids::REPORT_RDLCLAYOUT_2 | ids::REPORT_WORDLAYOUT_2 | ids::REPORT_EXCELLAYOUT_2 => {
-                (Some(Twin::Layout), true)
-            }
-            ids::REPORT_DEFAULTLAYOUT_2 => (Some(Twin::DefaultLayout), true),
-            ids::REPORT_DEFAULTLAYOUT_1 => (Some(Twin::DefaultLayout), false),
-            ids::REPORT_GETSUBSTITUTEREPORTID_1 => (Some(Twin::GetSubstituteReportId), true),
-            ids::REPORT_RDLCLAYOUT_1 | ids::REPORT_WORDLAYOUT_1 | ids::REPORT_EXCELLAYOUT_1 => {
-                (Some(Twin::Layout), false)
-            }
-            ids::REPORT_LANGUAGE_1 | ids::REPORT_FORMATREGION_1 => (Some(Twin::LanguageOrRegion), false),
-            ids::REPORT_LAYOUTLISTEXPORTSTREAM_1 => (None, false),
+        let twin = match id {
+            ids::REPORT_DEFAULTLAYOUT_1 => Some(Twin::DefaultLayout),
+            ids::REPORT_RDLCLAYOUT_1 | ids::REPORT_WORDLAYOUT_1 | ids::REPORT_EXCELLAYOUT_1 => Some(Twin::Layout),
+            ids::REPORT_LANGUAGE_1 | ids::REPORT_FORMATREGION_1 => Some(Twin::LanguageOrRegion),
+            ids::REPORT_LAYOUTLISTEXPORTSTREAM_1 => None,
+            // The static forms by id (the layout readers, `DefaultLayout(Id)`, `GetSubstituteReportId`) read no schema on main and
+            // answer for a declaring report as for any: main's answer, whatever the session, nothing refused or marked.
             _ => return Ok(()),
         };
-        let (object, restricted) = if by_id {
-            let Some(Value::Integer(n)) = args.first() else {
-                return Ok(());
-            };
-            let heads = self.engine.program.objects.heads();
-            let found = heads
-                .iter()
-                .position(|o| o.is_kind(ir::ObjKind::Report) && o.id == u32::try_from(*n).ok());
-            (found, self.permissions.is_some())
-        } else {
-            match receiver {
-                Some(Value::Codeunit(inst)) => (Some(inst.borrow().object as usize), self.report_restricted(inst)),
-                _ => (None, false),
+        match receiver {
+            Some(Value::Codeunit(inst)) => {
+                let object = inst.borrow().object as usize;
+                if self.report_restricted() {
+                    self.declaring_refused(object)
+                } else {
+                    self.twin_served(object, twin)
+                }
             }
-        };
-        match object {
-            Some(o) if restricted => self.declaring_refused(o),
-            Some(o) => self.twin_served(o, twin),
-            None => Ok(()),
+            _ => Ok(()),
         }
     }
 
@@ -615,13 +642,16 @@ impl Session {
             return self.declaring_refused(object);
         }
         if inherent == ReportInherent::Absent {
-            return if self.report_restricted(inst) {
+            // A report without either property keeps main's stamp test: a variable made before the lowering is unchecked.
+            return if self.report_restricted() && inst.borrow().born.0 {
                 self.plain_start(start.kind, object)
             } else {
                 Ok(())
             };
         }
-        if !self.report_restricted(inst) {
+        // A start by the report's own code is no start the probe made, in any session (before the unrestricted admission).
+        self.own_start_refused(object)?;
+        if !self.report_restricted() {
             return self.twin_served(object, start.twin);
         }
         self.admit_declaring(object)?;
@@ -641,6 +671,20 @@ impl Session {
         }
     }
 
+    /// The Execute shortcut for the calls an object's own code makes is for routine calls: a start of a report by its own code
+    /// (a procedure of a variable, the report's own trigger) is a fresh start the probe did not make, in any session.
+    fn own_start_refused(&self, object: usize) -> Result<(), Signal> {
+        if self.permission_caller_object() != Some(object) {
+            return Ok(());
+        }
+        let o = &self.engine.program.objects.heads()[object];
+        Err(Signal::unsupported(format!(
+            "a start of report id {} {} that declares InherentPermissions or InherentEntitlements, made by the report's own code: the probe measured starts from test code only; the test is not run",
+            o.id.unwrap_or_default(),
+            o.name
+        )))
+    }
+
     /// What no start form changes, for a report that declares either property: the probe started every report from test code, under a
     /// verdict it could read. A start with an event subscriber on the call stack (whose calls the routine check skips, so a trigger
     /// would run) and a start under a verdict that is not known (`Verdict::Refuse`) are not measured, whatever the arm.
@@ -653,16 +697,7 @@ impl Session {
                 o.name
             )));
         }
-        // The Execute shortcut for the calls an object's own code makes is for routine calls: a start of a report by its own code
-        // (a procedure of a variable made before the lowering) is a fresh start the probe did not make.
-        if self.permission_caller_object() == Some(object) {
-            let o = &self.engine.program.objects.heads()[object];
-            return Err(Signal::unsupported(format!(
-                "a start of report id {} {} that declares InherentPermissions or InherentEntitlements, made by the report's own code: the probe measured starts from test code only; the test is not run",
-                o.id.unwrap_or_default(),
-                o.name
-            )));
-        }
+        self.own_start_refused(object)?;
         match self.execute_verdict(object) {
             Verdict::Refuse(why) => Err(Signal::unsupported(why)),
             _ => Ok(()),
@@ -670,12 +705,21 @@ impl Session {
     }
 
     /// The admission of a report before its first trigger, whichever start reaches it (`report_init_by`, before OnInitReport: a
-    /// CurrReport.Quit there returns from the start without reaching `report_start_gate`): the checks of every start form, and
-    /// the Execute denial of a report outside the probe's shape, which no start form serves (`measured_report` has no OnInitReport).
-    pub(super) fn report_admission(&mut self, inst: &Inst, object: usize) -> Result<(), Signal> {
-        if self.permissions.is_none() || !inst.borrow().born.0 || self.report_inherent(object) == ReportInherent::Absent
-        {
+    /// CurrReport.Quit there returns from the start without reaching `report_start_gate`). Lowered session: the checks of every
+    /// start form, and the Execute denial of a report outside the probe's shape, which no start form serves (`measured_report` has no
+    /// OnInitReport). Unlowered session: the twin cells' reports have no OnInitReport (`ReportInherentTwins.al`), so the OnInitReport of
+    /// a declaring report that a start reaches (`ReportStart::Init`, not the first use by a procedure call) is main's refusal,
+    /// before the trigger runs and before any assumption is recorded, so a CurrReport.Quit there cannot return past the gate.
+    pub(super) fn report_admission(&mut self, object: usize, start: crate::state::ReportStart) -> Result<(), Signal> {
+        if self.report_inherent(object) == ReportInherent::Absent {
             return Ok(());
+        }
+        if !self.report_restricted() {
+            return if start == crate::state::ReportStart::Init {
+                self.declaring_refused(object)
+            } else {
+                Ok(())
+            };
         }
         self.admit_declaring(object)?;
         if measured_report(&self.engine, object) {
