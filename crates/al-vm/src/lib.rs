@@ -2448,7 +2448,8 @@ impl Session {
             std::mem::take(&mut self.next_interface_call),
             std::mem::take(&mut self.events.next_event_args),
             std::mem::take(&mut self.next_arg_origins),
-        );
+        )
+        .with_row_pair(&self.engine.program.objects[object], &args);
         let measured_event = std::mem::take(&mut self.events.next_blob_event);
         self.note_routine(object, routine);
         if self.coverage.cells.is_some() {
