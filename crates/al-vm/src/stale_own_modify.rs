@@ -11,7 +11,7 @@ use crate::globaltriggers::GlobalOp;
 use crate::version_entry::FailedInsertModify;
 use al_builtins::filter::FilterExpr;
 use al_builtins::native::Signal;
-use al_builtins::value::{DatabaseHookEffect, RecordState, Value, VersionHow, VersionVia};
+use al_builtins::value::{DatabaseHookEffect, RecordState, RtType, Value, VersionHow, VersionVia};
 use al_data::TableDef;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -243,7 +243,10 @@ impl Session {
             && rec.auto_calc.is_empty()
             && let Ok(t) = table
             && t.per_company
-            && t.keys[0].len() == 1
+            // Corpus PR 2037, FailedInsertDatabaseHookEffects.al: Get(123) can also
+            // resolve a Code key. Only the declared Integer key belongs to this allowance.
+            && let [key] = t.keys[0].as_slice()
+            && matches!(t.fields[*key].ty, RtType::Integer)
             && let Some(accesses) = self.store.accesses().checked_sub(start)
         {
             HookGet::Integer {
