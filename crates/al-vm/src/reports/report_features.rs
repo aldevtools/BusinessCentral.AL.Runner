@@ -265,16 +265,20 @@ fn tabledata_grants_only(value: &str) -> bool {
         })
 }
 
+/// The controls of a request page that are no data item's filter tab (those stand beside the fields).
+fn page_controls(p: &ir::Page) -> Vec<&ir::Control> {
+    p.controls
+        .iter()
+        .filter(|c| c.kind != ir::ControlKind::DataItem)
+        .collect()
+}
+
 /// The request page of the FRP cells: an OnOpenPage trigger and two fields, no field trigger, no page extension.
 fn request_page_measured(o: &ir::Object, r: &ir::Report) -> bool {
     let Some(p) = o.page.as_ref() else {
         return false;
     };
-    let fields: Vec<_> = p
-        .controls
-        .iter()
-        .filter(|c| c.kind != ir::ControlKind::DataItem)
-        .collect();
+    let fields = page_controls(p);
     !r.request_page_ext_triggers
         && p.extensions.is_empty()
         && p.ext_triggers.is_empty()
@@ -293,11 +297,7 @@ fn po_request_page_unshown(o: &ir::Object, r: &ir::Report) -> bool {
     let Some(p) = o.page.as_ref() else {
         return false;
     };
-    let controls: Vec<_> = p
-        .controls
-        .iter()
-        .filter(|c| c.kind != ir::ControlKind::DataItem)
-        .collect();
+    let controls = page_controls(p);
     let field_ok = |c: &&ir::Control| match c.kind {
         ir::ControlKind::Group => true,
         ir::ControlKind::Field => matches!(c.binding, ir::Binding::Var(slot)
@@ -319,11 +319,7 @@ pub(super) fn po_request_page_measured(o: &ir::Object, r: &ir::Report) -> bool {
     let Some(p) = o.page.as_ref() else {
         return false;
     };
-    let fields: Vec<_> = p
-        .controls
-        .iter()
-        .filter(|c| c.kind != ir::ControlKind::DataItem)
-        .collect();
+    let fields = page_controls(p);
     !r.request_page_ext_triggers
         && p.extensions.is_empty()
         && p.ext_triggers.is_empty()
