@@ -336,6 +336,7 @@ pub(crate) mod tests {
             codeunit_read: Default::default(),
             methods: Default::default(),
             probed_source: Default::default(),
+            by_value_ref_source: Default::default(),
             globals: Default::default(),
             unpinned_buffer: None,
             view_assumption: None,

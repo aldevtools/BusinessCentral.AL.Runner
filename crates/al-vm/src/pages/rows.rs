@@ -1056,9 +1056,11 @@ impl Session {
         self.set_xrec_fields(st, first.stored);
         before.extend(forward);
         let mut s = st.borrow_mut();
+        let triggers_at_open = s.triggers_run;
         s.window_held_above = full.then_some(HeldAbove {
             rows: before.len(),
             stopped,
+            triggers_at_open,
             stepped_up: false,
             at_end: false,
             top_read_last: true,
@@ -2118,6 +2120,9 @@ impl Session {
             Err(e) => return Err(e),
         };
         if let Some(found) = self.go_to_key_off_untouched_new_line(st, off_new_line, &want)? {
+            return Ok(Value::Boolean(found));
+        }
+        if let Some(found) = self.part_go_to_key_held(st, &want)? {
             return Ok(Value::Boolean(found));
         }
         st.borrow_mut().go_to_want = Some(want.clone());

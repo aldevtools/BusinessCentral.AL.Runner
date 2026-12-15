@@ -639,6 +639,9 @@ pub(crate) struct PageClients {
     /// The last `page_trigger_answer` was the page's own OnInsertRecord vetoing by its named return value
     /// (pages/record_trigger_answer.rs); taken by `insert_draft`.
     pub(crate) named_false_insert: bool,
+    /// The insert `insert_draft` runs next is the one the first call on a part without a link makes
+    /// (`pages/new_host_part_access.rs`): the parts read nothing again; taken by `insert_draft`.
+    pub(crate) insert_keeps_parts: bool,
     /// The open that starts next is a TestPage's own OpenEdit, OpenView or OpenNew (taken by `open_page_as`).
     pub(crate) test_open: bool,
     /// How many test methods the runner started in this session (`Session::start_test_method`): a page records it at each open
@@ -689,6 +692,10 @@ pub(crate) struct EventState {
     pub(crate) bindings: Vec<dispatch::Binding>,
     /// Successful binding and language changes invalidate literal field caption reuse.
     pub(crate) caption_context_revision: u64,
+    /// The bound instances of the live manual bindings when the test session's login ended (`Session::note_login_end`), as
+    /// `Weak` handles so a freed instance's address is never taken by a later one; empty before it and in a session that
+    /// opens no company.
+    pub(crate) login_bindings: Vec<std::rc::Weak<RefCell<crate::Instance>>>,
     /// Manual bindings whose bound instance the globals of a page reached when they were made (`page_held_bindings.rs`,
     /// al-runner issue 6924).
     pub(crate) page_held: Vec<crate::page_held_bindings::PageHeld>,

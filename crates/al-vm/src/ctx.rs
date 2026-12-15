@@ -322,6 +322,9 @@ impl al_builtins::native::Ctx for Session {
     fn set_value_from_variant(&mut self, on: bool) {
         self.set_value_from_variant = on;
     }
+    fn set_written_arg(&mut self, w: Option<al_builtins::fieldref_variant_cells::WrittenArg>) {
+        self.written_arg = w;
+    }
     fn session_op(&mut self, id: al_ir::BuiltinId, args: &mut [Value]) -> Result<Value, Signal> {
         self.note_session_call(id);
         Session::session_op(self, id, args)

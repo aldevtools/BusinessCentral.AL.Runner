@@ -9,7 +9,7 @@ name: CI
 #   test           format, clippy, and every test that runs in a plain debug `cargo test`
 #   corpus         release build, the corpus pass rate for every BC version, and the demand-driven
 #                  compile against the eager compile (the normal run first and alone, then the three eager runs side by side),
-#                  then `dev_tooling` against the same release build
+#                  then `dev_tooling` and `awaiting_registry` against the same release build
 #   release-tests  the rest of what needs an optimised build: the perf budgets, `corpus_harness` (runs the
 #                  finished `al-test-cli` over the whole corpus), `must_not_compile`, the network tests and the
 #                  affected selection differential
@@ -409,7 +409,7 @@ jobs:
         with:
           binary: ./target/debug/al-test-cli
           versions: --all-versions
-      # Without the cli-e2e feature: `dev_tooling` runs in the corpus job and `corpus_harness` in the release-tests job.
+      # Without the cli-e2e feature: `dev_tooling` and `awaiting_registry` run in the corpus job and `corpus_harness` in the release-tests job.
       # The test binaries run side by side, at most one per core (`cargo test` ran them one after the other).
       # `must_not_compile` runs in release in the release-tests job: in debug it alone took 92 s.
       - name: Tests (debug, binaries side by side)
@@ -637,8 +637,11 @@ jobs:
       # The developer-tool tests that run `al-test-cli` over the corpus (about 1 min), against the release binary built
       # above. In the release-tests job they made it end 2 to 3 minutes after this one; here they reuse the release
       # build. The `test` job leaves them out (see the header).
-      - name: CLI end-to-end test (dev_tooling)
-        run: cargo test --release --no-fail-fast -p al-test-cli --test dev_tooling
+      # `awaiting_registry`: `--awaiting-assumptions` over the real registry and pin on every BC version (minutes per
+      # version once a corpus bump has landed pins; hours in debug), so it runs only here, in release. The mechanics
+      # of the check are in the `test` job (`suite`, injected entries, fast at any pin).
+      - name: CLI end-to-end tests (dev_tooling, awaiting_registry)
+        run: cargo test --release --no-fail-fast -p al-test-cli --test dev_tooling --test awaiting_registry
 
       # ADR-022. The measured run: every dependency app comes from the compile cache
       # (`--require-compile-cache` turns a miss into an error). Its outcomes must be those of the

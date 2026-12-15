@@ -1369,8 +1369,11 @@ impl Session {
                 if let Err(why) = engine.dotnet.policy.check(None, &clr_type, Access::Member("Write")) {
                     return unsupported(format!("DotNet {clr_type}: {why}"));
                 }
-                let bytes = match &*h.borrow() {
-                    LibraryValue::InStream(st) => st.rest(),
+                let bytes = match &mut *h.borrow_mut() {
+                    LibraryValue::InStream(st) => {
+                        al_builtins::stream_live_view::follow_for_read(st)?;
+                        st.rest()
+                    }
                     other => return unsupported(format!("CopyStream from {} into a DotNet stream", other.describe())),
                 };
                 self.dotnet_ready(&clr_type, "Write")?;
@@ -1729,7 +1732,7 @@ impl Session {
                         at: st.pos.min(st.len()),
                     }
                 }
-                LibraryValue::OutStream(blob, _, open, opened_at) => {
+                LibraryValue::OutStream(blob, _, open, opened_at, _) => {
                     // A Blob whose handed-back bytes .NET wrote over holds bytes that are not known (al-runner issue 7947),
                     // and BC hands .NET that Blob's own stream: refused. So is one whose bytes a served .NET rewrite made:
                     // the AL position after it is not measured (`BlobBuf::dotnet_rewritten`).
