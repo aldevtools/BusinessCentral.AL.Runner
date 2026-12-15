@@ -395,7 +395,7 @@ codeunit 50851 "RIP Cells X"
             111:
                 Fresh.Again();
             112:
-                Report.Run(Report::"RIP Self");
+                Report.Run(Report::"RIP AP");
             115:
                 Report.Run(Report::"RIP Col Call");
             116:
