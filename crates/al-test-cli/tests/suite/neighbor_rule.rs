@@ -237,7 +237,11 @@ fn a_newly_served_shape_needs_an_axis_table_whose_axes_have_cells() {
     let (d, base) = repo();
     write(d.path(), "crates/x/src/a.rs", "2\n");
     write(d.path(), "tests/neighbors/topic/app.json", "{}");
-    write(d.path(), "tests/neighbors/topic/differences.tsv", "T::Refused\tREFUSED some text\n");
+    write(
+        d.path(),
+        "tests/neighbors/topic/differences.tsv",
+        "T::Refused\tREFUSED some text\n",
+    );
     let (code, out) = plan(d.path(), &base);
     assert_eq!(code, 0, "{out}");
     write(
@@ -247,7 +251,10 @@ fn a_newly_served_shape_needs_an_axis_table_whose_axes_have_cells() {
     );
     let (code, out) = plan(d.path(), &base);
     assert_eq!(code, 1, "{out}");
-    assert!(out.contains("axis table: topic/differences.tsv has a PINNED or ASSUMED row"), "{out}");
+    assert!(
+        out.contains("axis table: topic/differences.tsv has a PINNED or ASSUMED row"),
+        "{out}"
+    );
     // The token is put together here so the citation check of this repository does not read it as a citation.
     let cell = format!("{}-pr1:\"T\"/Card", "corpus");
     write(
@@ -255,11 +262,22 @@ fn a_newly_served_shape_needs_an_axis_table_whose_axes_have_cells() {
         "tests/neighbors/topic/probe-facts.tsv",
         &format!("Kind\tCard\t{cell}\nRows\t2\t{cell}\n"),
     );
-    write(d.path(), "tests/neighbors/topic/axes.tsv", "Kind\tcells\tCard\nRows\trule\n");
+    write(
+        d.path(),
+        "tests/neighbors/topic/axes.tsv",
+        "Kind\tcells\tCard\nRows\trule\n",
+    );
     let (code, out) = plan(d.path(), &base);
     assert_eq!(code, 1, "{out}");
-    assert!(out.contains("Rows: served as a rule, but the probe held it constant at '2'"), "{out}");
-    write(d.path(), "tests/neighbors/topic/axes.tsv", "Kind\tcells\tCard\nRows\tcells\t2\n");
+    assert!(
+        out.contains("Rows: served as a rule, but the probe held it constant at '2'"),
+        "{out}"
+    );
+    write(
+        d.path(),
+        "tests/neighbors/topic/axes.tsv",
+        "Kind\tcells\tCard\nRows\tcells\t2\n",
+    );
     let (code, out) = plan(d.path(), &base);
     assert_eq!(code, 0, "{out}");
 }
@@ -279,7 +297,10 @@ fn a_folder_of_main_whose_citation_tokens_a_bump_rewrote_needs_no_axis_table() {
     write(d.path(), "tests/neighbors/old/src/P.al", "");
     let (code, out) = plan(d.path(), &base);
     assert_eq!(code, 1, "{out}");
-    assert!(out.contains("axis table: old/differences.tsv has a PINNED or ASSUMED row"), "{out}");
+    assert!(
+        out.contains("axis table: old/differences.tsv has a PINNED or ASSUMED row"),
+        "{out}"
+    );
 }
 
 /// The self-test of `tools/axis_table.py` runs with the suite, so CI runs it.
