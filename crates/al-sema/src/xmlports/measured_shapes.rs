@@ -346,7 +346,7 @@ fn prefixes_measured(
     default_namespace: Option<&str>,
     id: u32,
 ) -> Option<Option<String>> {
-    let own = super::bc_own_namespace(id);
+    let own = super::namespaces::bc_own_namespace(id);
     let ns = &layout.namespaces;
     let distinct_names = ns
         .iter()
