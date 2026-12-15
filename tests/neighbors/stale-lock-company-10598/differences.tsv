@@ -1,0 +1,2 @@
+# key	entry
+SLC Tests::Q2_LockInOtherCompany	ASSUMED stale-buffer-lock-other-company (corpus PR 2293)
