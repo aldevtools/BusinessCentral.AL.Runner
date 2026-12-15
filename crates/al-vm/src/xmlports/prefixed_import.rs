@@ -301,6 +301,13 @@ pub(super) fn long_date_error(xp: &ir::XmlPort) -> bool {
     prefixed
 }
 
+/// Whether `e` binds a prefix to a uri not in `uris`.
+fn binds_other_uri<'a>(e: &Elem, mut uris: impl Iterator<Item = &'a str> + Clone) -> bool {
+    e.attrs
+        .iter()
+        .any(|(n, v)| n.starts_with("xmlns:") && !uris.clone().any(|u| u == v))
+}
+
 /// How the child-order check (`sequence.rs`) names elements in a measured layout.
 pub(super) struct Naming {
     /// The namespace of the parent element, for a parent that carries a prefix (`Prefixed`).
@@ -310,6 +317,8 @@ pub(super) struct Naming {
     child_ns: Vec<(String, String)>,
     /// The port is a `Prefixed` layout: its children are read by their resolved namespace (`Sequence::accept_resolved`).
     prefixed: bool,
+    /// The port is a `FieldsOnly` layout.
+    fields_only: bool,
 }
 
 impl Naming {
@@ -327,6 +336,7 @@ impl Naming {
                     .map(|(_, u)| u.clone()),
                 child_ns: xp.namespaces.clone(),
                 prefixed: true,
+                fields_only: false,
             },
             // XpPrefixedImport.al:447 `doc 8`, XpPrefixedImportWhole.al:1444 FieldsOnly_ChildNaming_Positions: `The element
             // 'Items' has invalid child element 'Item' in namespace 'urn:xp'. List of possible elements expected: 'Item'.`
@@ -334,11 +344,13 @@ impl Naming {
                 parent_ns: None,
                 child_ns: vec![(prefix.to_string(), uri.to_string())],
                 prefixed: true,
+                fields_only: true,
             },
             _ => Naming {
                 parent_ns: None,
                 child_ns: Vec::new(),
                 prefixed: false,
+                fields_only: false,
             },
         }
     }
@@ -346,6 +358,13 @@ impl Naming {
     /// Whether the children are read by their resolved namespace.
     pub(super) fn is_prefixed(&self) -> bool {
         self.prefixed
+    }
+
+    /// Whether `ce` is a child of a `FieldsOnly` port that binds a prefix to a uri other than the port's: no cell of
+    /// XpDefaultNsMatrix.al (`H_fo_*`) measures it, so it keeps the answer main gave (assumption `XmlportPrefixedImport`, probe
+    /// PR 2281; the matrix field cells bind the port's uri only), by its written name.
+    pub(super) fn keeps_main(&self, ce: &Elem) -> bool {
+        self.fields_only && binds_other_uri(ce, self.child_ns.iter().map(|(_, u)| u.as_str()))
     }
 
     /// Whether `ns` is a namespace of a `Prefixed` port.
@@ -666,23 +685,19 @@ impl Session {
             // A strict port whose field elements alone carry the prefix: its root is read like an unprefixed one, its rows and
             // fields by the same per-element rule as a `Prefixed` port (XpDefaultNsMatrix.al:8308 `H_fo_*`, corpus PR 2281;
             // XpPrefixedImport.al:447 "LT XpP Import Fields Only"). A document the walk does not measure keeps `import_xml.rs`.
-            Layout::FieldsOnly { .. } => {
+            Layout::FieldsOnly { uri, .. } => {
                 let root = al_builtins::xmlport::parse_prefixed_root(text, "", "").ok()?;
                 if root.name != xp.nodes[top].xml_name {
                     return None;
                 }
-                // The cells bind a field element's prefix to the port's uri only (`H_fo_x_field`, `H_fo_q_same`); a field element
-                // that binds one to another uri is measured by no cell: refused, as `Naming` of this layout was before.
-                let foreign_binding = |e: &Elem| {
-                    e.attrs
-                        .iter()
-                        .any(|(n, v)| n.starts_with("xmlns:") && !xp.namespaces.iter().any(|(_, u)| u == v))
-                };
-                if root.elements().flat_map(|row| row.elements()).any(foreign_binding) {
-                    return Some(Err(Signal::unsupported(
-                        "XmlPort import of a fields-only port whose field element binds a prefix to another uri"
-                            .to_string(),
-                    )));
+                // A field element that binds a prefix to another uri is measured by no cell (`H_fo_*` bind the port's uri only):
+                // main's answer, by `Naming::keeps_main` in the generic path.
+                if root
+                    .elements()
+                    .flat_map(|row| row.elements())
+                    .any(|f| binds_other_uri(f, [uri].into_iter()))
+                {
+                    return None;
                 }
                 let tree = walk_tree(xp, &root)?;
                 assume(Assumption::XmlportPrefixedImport);

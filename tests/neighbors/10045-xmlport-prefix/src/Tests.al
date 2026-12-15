@@ -585,12 +585,12 @@ codeunit 50481 "NXP Fields Only Field Decl"
 {
     Subtype = Test;
 
-    // fields only, a field element binds p to urn:other: no cell of XpDefaultNsMatrix.al measures it, refused (main imports the row)
+    // fields only, a field element binds p to urn:other: no cell of XpDefaultNsMatrix.al measures it, keeps main's answer (imports the row)
     [Test]
-    procedure FieldsOnly_FieldRedeclaresOtherUri_Refused()
+    procedure FieldsOnly_FieldRedeclaresOtherUri_KeepsMain()
     var
         Helper: Codeunit "NXP Helper";
     begin
-        Helper.Check(50458, '<Items xmlns:p=''urn:xp''><Item><p:Code xmlns:p=''urn:other''>Q1</p:Code><p:Name>n</p:Name></Item></Items>', 'error:');
+        Helper.Check(50458, '<Items xmlns:p=''urn:xp''><Item><p:Code xmlns:p=''urn:other''>Q1</p:Code><p:Name>n</p:Name></Item></Items>', 'ok:Q1=n;');
     end;
 }
