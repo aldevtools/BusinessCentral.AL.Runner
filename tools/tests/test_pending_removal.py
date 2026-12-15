@@ -42,6 +42,11 @@ class T(unittest.TestCase):
         self.assertEqual(p.count("# c\na x pin -\na y pin 3\nb x pin -\n\n"), 2)
         self.assertEqual(p.count(""), 0)
 
+    def test_the_pin_line_and_the_serving_ids_are_no_entries(self):
+        # metrics/awaiting-pending.txt holds the serving ids and the pin besides the rows (one atomic file).
+        self.assertEqual(p.count("corpus abc\nserving-id\n# c\na x pin -\n"), 1)
+        self.assertEqual(p.count("corpus abc\nserving-id\n"), 0)
+
     def test_two_growths_in_a_row_ask_the_owner(self):
         self.repo()
         self.commit([], "pin1")

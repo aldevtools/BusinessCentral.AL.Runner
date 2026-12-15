@@ -1,2 +1,0 @@
-# ADR-081: landed assumptions whose pinned tests all pass and whose removal the bump tool cannot apply.
-# id area corpus-pin runner-issue (`-` until the area issue is linked); a line goes when its entry is removed.

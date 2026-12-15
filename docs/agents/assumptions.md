@@ -32,7 +32,7 @@ Error texts come only from the corpus.
   reopened); `Refs #N` only while cases of the issue are still refused. Once every awaited case is in the pinned corpus, `al-test-cli --root .
   --awaiting-assumptions` (run by `cargo test`, `check.sh` and `tools/corpus_bump.sh`) gives one verdict per entry
   (ADR-081): a wrong value blocks until the code is fixed; when every awaited test passes the bump tool removes the entry itself when it can, else the check prints the
-  edits that remove the entry and cite the pin and the entry waits in `metrics/awaiting-pending-removal.txt` (it does not fail the bump); awaited tests that do not run yet are serving pending (listed per
+  edits that remove the entry and cite the pin and the entry waits as a row of `metrics/awaiting-pending.txt` (it does not fail the bump); awaited tests that do not run yet are serving pending (listed per
   area, the entry stays, `metrics/awaiting-pending.txt` lists it and only a bump adds a line). Landed tests that the oracle of the
   newest version has no case of are a warning, and the entry stays. `--awaiting-assumptions --summary`
   prints one status line, the oldest entry first.

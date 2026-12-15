@@ -69,7 +69,7 @@ The owner decided on 2026-11-30 (`owner-review.md`, 09:10 entry):
    merged. A bump pull request that is closed unmerged leaves its issue bodies at its pin until the next bump rewrites
    them.
 
-3. **All awaited tests pass (REMOVE).** The bump tool removes the entry by itself (`--apply-removals` (it needs a whole run: every configured BC version and no test selector (`--explain`, `--codeunit`, `--test`, `--area`, `--file`), because a row real BC skipped may be in a test the run left out; the two list writes put the removal list first and each replaces its file by a rename of a temporary file, so a failed write leaves the shared pin and the old rows for the retry),
+3. **All awaited tests pass (REMOVE).** The bump tool removes the entry by itself (`--apply-removals` (it needs every configured BC version, and it judges only an entry whose awaited tests the run all ran: amendment 1, point 3),
    `awaiting_remove.rs` `plan`) only when every one of these holds:
    - the entry sets `awaited_cover_gates: true`: the reviewed statement that its awaited cases measure every shape
      the code paths that mark it run. A gate may admit shapes the pin does not measure (recurring finding 24); only
@@ -104,7 +104,8 @@ pass. The rule text, verbatim:
 
 How it is built, by the same pattern as the serving-pending list:
 
-- `metrics/awaiting-pending-removal.txt` (`awaiting_pending_removal.rs`): one line `<id> <area> <corpus pin> <issue>`
+- The rows of `metrics/awaiting-pending.txt` (`awaiting_pending_removal.rs`; the file holds the pin line, the serving
+  ids of decision 2 and these rows, and is replaced by one rename, point 3): one row `<id> <area> <corpus pin> <issue>`
   per entry and area. The bump (`--awaiting-assumptions --update-awaiting-pending`) adds the lines of an entry whose
   removal the tool cannot apply, with the pin of that bump, and keeps the pin and issue of a line it has. It drops the
   lines of an entry that is gone or has another verdict. The check fails only on a listed id that is no manual removal
@@ -159,11 +160,28 @@ disagrees, fix the code. The probe always wins." The new text:
 
 The owner changes `CLAUDE.md` himself; the pull request that implements this ADR leaves it as it is.
 
+### Amendment 1, point 3 (review of PR 10785, rounds 4 to 6): evidence, and one file
+
+Five review rounds each found one more way a run could drop or change a list row without having run the tests of its
+entry (`--explain`, then a dependency fetch, then a cache build). Two causes, two rules:
+
+- **Evidence, not flags.** A run drops or changes the id or rows of an entry in `metrics/awaiting-pending.txt`, and
+  applies or lists a removal, only when it ran every oracle case of the entry's awaited codeunits and tests on every
+  configured BC version and has their results (`awaiting::ran_every_oracle_case`, the run's own results, not a list of
+  flags). The id and rows of an entry that is in the registry and that the run did not judge stay as they are, with
+  their pin and issue link; an id that no entry of the registry has any more is stale and goes. A wrong value the run
+  finds still fails the check. The writing flags still refuse a run of a subset of the configured versions.
+- **One file, one rename.** The serving ids, the pending-removal rows and the pin they share are one file,
+  `metrics/awaiting-pending.txt`: the pin line, then the ids, then the rows (a line of one word is an id, a line of
+  four words a row, `#` lines are comments). `--update-awaiting-pending` replaces it by one rename of a temporary
+  file, so no partial state exists. The file `metrics/awaiting-pending-removal.txt` of the first version of this
+  amendment is gone; it never reached main.
+
 ## Consequences
 
 - Bumps can land daily. The serving work moves to area issues instead of blocking the pin.
 - More assumptions stay alive after their pin lands. `metrics/awaiting-pending.txt` counts them and only a bump can
-  raise the count. `metrics/awaiting-pending-removal.txt` counts the landed ones nobody has removed yet, and the owner
+  raise the count. its rows count the landed ones nobody has removed yet, and the owner
   is asked when it grows at two bumps in a row.
 - A bump needs one extra run of the old pin (the pass-rate report) to tell true passes from flagged ones.
 
@@ -184,7 +202,8 @@ The owner changes `CLAUDE.md` himself; the pull request that implements this ADR
   `a_test_real_bc_skipped_is_not_measured_on_that_version`; `awaiting.rs` unit tests
   `a_failure_that_never_ran_through_the_assumption_is_not_a_block`,
   `a_failure_the_run_decided_without_marks_is_pending_serving`,
+  `a_run_that_compared_no_awaited_test_keeps_the_linked_rows`, `a_failed_list_write_leaves_the_old_list_whole`,
   `an_automatic_removal_with_a_skipped_version_is_left_to_a_person` and
   `a_case_real_bc_skipped_is_not_measured_on_that_version`.
-- `crates/al-test-cli/src/awaiting_pending_removal.rs` unit tests: the list; `tools/tests/test_pending_removal.py`: the
+- `crates/al-test-cli/src/awaiting_pending.rs` and `awaiting_pending_removal.rs` unit tests: the file and its rows; `tools/tests/test_pending_removal.py`: the
   count and the two-bumps rule; `tests/suite/corpus_bump_area_issues.rs`: the removal issues, the links, the close.

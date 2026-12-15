@@ -24,7 +24,7 @@
 #      the tool or edits to apply by hand, and the awaited tests that do not run yet, per area, kept in
 #      metrics/awaiting-pending.txt, with one runner issue per area, tools/corpus_bump_area_issues.py, whose command
 #      it prints for after the commit; an entry whose removal the tool cannot apply is no failure: it goes to
-#      metrics/awaiting-pending-removal.txt, with an area issue of its own, and the script prints its count and how it
+#      the same file (as a pending-removal row), with an area issue of its own, and the script prints its count and how it
 #      moved, tools/pending_removal_step.sh). The last list pass also prints the pass-loss table (ADR-081: the passes of the
 #      old pin each version lost, from the old pin's pass-rate report written before the pin moved; a lost pass blocks
 #      unless it is a flagged pass of an assumption the awaiting check blocks), then checks the list lines as the bot does (al-test-cli --list-changes HEAD);
@@ -160,7 +160,7 @@ pending_file="$(mktemp)"
 # awaited_cover_gates and is named only by one-line marks and citation tokens); else it prints the edits and why, and
 # the check fails; awaited tests that do not run yet are serving pending: the entry stays,
 # metrics/awaiting-pending.txt lists it (only a bump adds a line); a removal the tool cannot apply changes no test result
-# and does not fail: metrics/awaiting-pending-removal.txt lists it (owner, 2026-12-13); tools/corpus_bump_area_issues.py opens
+# and does not fail: a row of metrics/awaiting-pending.txt lists it (owner, 2026-12-13); tools/corpus_bump_area_issues.py opens
 # and updates one runner issue per area from the "pending-serve <area>:" lines, after the bump commits (the
 # script prints the command; the bot path, CORPUS_BUMP_LISTS=0, runs it in its workflow once the pull request is
 # open). It runs before the list passes: their pass-loss tables read its BLOCK verdicts, the assumptions the new pin
@@ -299,7 +299,7 @@ if [ "${CORPUS_BUMP_LISTS:-1}" != 0 ]; then
   # The area issues follow only a committed bump (ADR-081 decision 2): keep the output, print the command.
   kept="$HOME/.cache/al-runtime/corpus-bump/awaiting-${sha:0:12}.txt"
   mkdir -p "${kept%/*}" && cp "$pending_file" "$kept"
-  echo "after the bump commit, update the area issues and link them in the removal list (commit the list): python3 -I tools/corpus_bump_area_issues.py --link metrics/awaiting-pending-removal.txt --pin $sha $kept"
+  echo "after the bump commit, update the area issues and link them in the removal list (commit the list): python3 -I tools/corpus_bump_area_issues.py --link metrics/awaiting-pending.txt --pin $sha $kept"
 fi
 if [ -n "$body" ] && [ -f "$body" ]; then
   {

@@ -139,9 +139,9 @@ pub struct Args {
     pub awaiting_assumptions: bool,
     /// `--summary` (with `--awaiting-assumptions`): one line, the oldest entry first.
     pub summary: bool,
-    /// `--update-awaiting-pending` (with `--awaiting-assumptions`): rewrite `metrics/awaiting-pending.txt`; it adds an
-    /// id only at a new corpus pin (ADR-081, `awaiting_pending.rs`), and `metrics/awaiting-pending-removal.txt`
-    /// (`awaiting_pending_removal.rs`).
+    /// `--update-awaiting-pending` (with `--awaiting-assumptions`): rewrite `metrics/awaiting-pending.txt` (the serving
+    /// ids and the pending-removal rows) by one rename; it adds an id or row only at a new corpus pin (ADR-081,
+    /// `awaiting_pending.rs`).
     pub update_awaiting_pending: bool,
     /// `--apply-removals` (with `--awaiting-assumptions`): remove each landed entry whose removal plan is automatic
     /// (ADR-081 decision 3, `awaiting_remove::plan`).
@@ -167,14 +167,6 @@ pub struct Args {
     /// `--permission-shadow FILE` (ADR-062 stage 4): evaluate every permission check under the test runner's sets, grant it anyway
     /// and write what would be denied to FILE. A diagnostic run, never a baseline.
     pub permission_shadow: Option<PathBuf>,
-}
-
-impl Args {
-    /// Whether the run covers fewer tests than the whole corpus: `--codeunit`, `--test`, `--area`, `--file`
-    /// (`--top-refusals-area` adds an area) or `--explain`. The one answer to "may this run decide for the others".
-    pub fn narrows_tests(&self) -> bool {
-        self.select.is_active() || self.explain.is_some()
-    }
 }
 
 /// What the command line asks for.

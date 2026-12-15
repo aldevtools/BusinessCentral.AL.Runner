@@ -128,7 +128,7 @@ fn the_area_issues_follow_only_an_opened_bump_pull_request() {
     let w = code(&workflow());
     let at = |needle: &str| w.find(needle).unwrap_or_else(|| panic!("missing: {needle}\n{w}"));
     let issues = at(
-        r#"python3 -I tools/corpus_bump_area_issues.py --link metrics/awaiting-pending-removal.txt --pin "$SHA" "$RUNNER_TEMP/bump/awaiting.txt""#,
+        r#"python3 -I tools/corpus_bump_area_issues.py --link metrics/awaiting-pending.txt --pin "$SHA" "$RUNNER_TEMP/bump/awaiting.txt""#,
     );
     assert!(at("gh pr create") < issues, "{w}");
     assert!(at("the bump made no commit; nothing pushed") < issues, "{w}");
@@ -1086,7 +1086,7 @@ fn report(dir: &Path) -> String {
     // A repository with its own full history: the pending-removal count refuses a shallow checkout (CI's).
     let repo = tempfile::tempdir().unwrap();
     git(repo.path(), &["init", "-q", "-b", "main"]);
-    put(repo.path(), "metrics/awaiting-pending-removal.txt", "");
+    put(repo.path(), "metrics/awaiting-pending.txt", "");
     git(repo.path(), &["add", "."]);
     git(repo.path(), &["commit", "-qm", "start"]);
     let o = run(|| {

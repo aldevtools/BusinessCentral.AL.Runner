@@ -1,12 +1,23 @@
-//! `metrics/awaiting-pending.txt` (ADR-081 decision 2): the awaited assumptions whose pin landed while the runtime does
-//! not run some of their tests yet ("landed, serving pending"). The first line names the corpus pin the list was
-//! written at (`corpus <commit>`), then one assumption id per line, sorted.
+//! `metrics/awaiting-pending.txt` (ADR-081 decisions 2 and 3): the one list file of the awaiting check, replaced by
+//! one rename so that no partial state exists. The first line names the corpus pin both parts were written at
+//! (`corpus <commit>`). Then, sorted:
+//!
+//! - the awaited assumptions whose pin landed while the runtime does not run some of their tests yet ("landed, serving
+//!   pending"): one id per line (decision 2);
+//! - the landed assumptions whose awaited tests all pass but whose removal the bump tool cannot apply: one row
+//!   `<id> <area> <pin> <issue>` per entry and area (`awaiting_pending_removal.rs` owns the rows, decision 3).
+//!   `#` lines are comments.
 //!
 //! It is a ratchet. `--awaiting-assumptions` fails when an entry is pending and not listed (only a bump adds one), when
 //! a listed id is no longer pending (a stale line), or when the file is of another pin (a bump that did not update it).
-//! `--update-awaiting-pending` rewrites it, and adds an id only at a new pin: at the same pin it only deletes.
-//! Pure functions; `main.rs` reads and writes the file. Entry points: `Pending::parse`, `check`, `update`.
+//! `--update-awaiting-pending` rewrites it, and adds an id or a row only at a new pin: at the same pin it only deletes.
+//!
+//! Evidence, not flags (review of PR 10785, rounds 4 to 6): a run judges an entry only when it compared the entry's
+//! awaited tests on every configured BC version (`Run::observed`). The id or rows of an entry the run did not compare
+//! stay as they are, whatever the reason (`--explain`, `--fetch-deps`, a cache build, a subset of versions, a case no
+//! oracle has). Pure functions; `main.rs` reads and writes the file. Entry points: `Pending::parse`, `check`, `update`.
 
+use crate::awaiting_pending_removal::{self as removal, Line, Removals};
 use std::collections::BTreeSet;
 
 /// The file, relative to the repository root.
@@ -14,11 +25,12 @@ pub const PATH: &str = "metrics/awaiting-pending.txt";
 /// The first word of the pin line.
 const PIN: &str = "corpus ";
 
-/// The list: the pin it was written at and the pending ids.
+/// The list: the pin it was written at, the serving-pending ids and the pending-removal rows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pending {
     pub pin: String,
     pub ids: BTreeSet<String>,
+    pub removals: Removals,
 }
 
 impl Pending {
@@ -30,10 +42,26 @@ impl Pending {
             .and_then(|l| l.strip_prefix(PIN))
             .filter(|p| !p.is_empty() && !p.contains(' '))
             .ok_or_else(|| format!("{PATH}: the first line is not `{PIN}<commit>`"))?;
-        let ids = lines.map(str::to_string).collect();
+        let mut ids = BTreeSet::new();
+        let mut rows = Vec::new();
+        for l in lines.filter(|l| !l.starts_with('#')) {
+            match l.split(' ').collect::<Vec<_>>()[..] {
+                [id] => {
+                    ids.insert(id.to_string());
+                }
+                [a, b, c, d] => rows.push(Line::parse([a, b, c, d]).map_err(|e| format!("{PATH}: {e}"))?),
+                _ => {
+                    return Err(format!(
+                        "{PATH}: `{l}` is neither an id nor `<id> <area> <corpus pin> <issue or ->`"
+                    ));
+                }
+            }
+        }
+        rows.sort();
         Ok(Pending {
             pin: pin.to_string(),
             ids,
+            removals: Removals { lines: rows },
         })
     }
 
@@ -44,12 +72,48 @@ impl Pending {
             s.push_str(id);
             s.push('\n');
         }
+        s.push_str(&self.removals.render());
         s
     }
 }
 
-/// The problems of `file` against the corpus pin `pin` and the ids pending now (`now`), one message each.
-pub fn check(file: &Pending, pin: &str, now: &BTreeSet<String>) -> Vec<String> {
+/// What a run found, to judge the file by (the evidence rule above).
+#[derive(Debug, Clone, Default)]
+pub struct Run {
+    /// Every entry id of the registry.
+    pub known: BTreeSet<String>,
+    /// The ids whose awaited tests the run compared on every configured version.
+    pub observed: BTreeSet<String>,
+    /// The observed ids that are serving pending now.
+    pub pending: BTreeSet<String>,
+    /// The observed manual removals now.
+    pub removals: removal::Now,
+}
+
+impl Run {
+    /// A run that observed everything `file` lists, with what it lists as the result: the file against itself.
+    pub fn of(file: &Pending) -> Run {
+        let mut removals = removal::Now::new();
+        for l in &file.removals.lines {
+            removals.entry(l.id.clone()).or_default().insert(l.area.clone());
+        }
+        let known: BTreeSet<String> = file.ids.iter().cloned().chain(removals.keys().cloned()).collect();
+        Run {
+            observed: known.clone(),
+            known,
+            pending: file.ids.clone(),
+            removals,
+        }
+    }
+
+    /// The ids the run knows but did not compare: their id and rows stay.
+    fn kept(&self) -> BTreeSet<String> {
+        self.known.difference(&self.observed).cloned().collect()
+    }
+}
+
+/// The problems of `file` against the corpus pin `pin` and what the run found, one message each.
+pub fn check(file: &Pending, pin: &str, run: &Run) -> Vec<String> {
     if file.pin != pin {
         return vec![format!(
             "{PATH} is of corpus pin {}, the pin is {pin}: a corpus bump runs `al-test-cli --awaiting-assumptions \
@@ -57,26 +121,35 @@ pub fn check(file: &Pending, pin: &str, now: &BTreeSet<String>) -> Vec<String> {
             file.pin
         )];
     }
-    let added = now.difference(&file.ids).map(|id| {
+    let kept = run.kept();
+    let added = run.pending.difference(&file.ids).map(|id| {
         format!(
             "assumption `{id}`: its pin landed and some of its awaited tests do not run, and {PATH} does not list it: \
              only a corpus bump adds an entry (ADR-081); serve its tests or remove the entry"
         )
     });
-    let stale = file.ids.difference(now).map(|id| {
-        format!(
-            "assumption `{id}` is listed in {PATH} but is not serving pending any more: delete its line \
+    let stale = file
+        .ids
+        .iter()
+        .filter(|id| !run.pending.contains(*id) && !kept.contains(*id))
+        .map(|id| {
+            format!(
+                "assumption `{id}` is listed in {PATH} but is not serving pending any more: delete its line \
              (`--update-awaiting-pending`)"
-        )
-    });
-    added.chain(stale).collect()
+            )
+        });
+    added
+        .chain(stale)
+        .chain(removal::check(PATH, &file.removals, &run.removals, &kept))
+        .collect()
 }
 
-/// The list to write at pin `pin` with the ids pending now. At the pin of `file` it may only delete ids: an added
-/// one is an error that names it.
-pub fn update(file: &Pending, pin: &str, now: &BTreeSet<String>) -> Result<Pending, String> {
+/// The list to write at pin `pin` from what the run found. At the pin of `file` it may only delete: an added id or
+/// row is an error that names it. What the run did not compare stays.
+pub fn update(file: &Pending, pin: &str, run: &Run) -> Result<Pending, String> {
+    let kept = run.kept();
     if file.pin == pin {
-        let added: Vec<&str> = now.difference(&file.ids).map(String::as_str).collect();
+        let added: Vec<&str> = run.pending.difference(&file.ids).map(String::as_str).collect();
         if !added.is_empty() {
             return Err(format!(
                 "{PATH}: the corpus pin did not move, so no entry may be added (ADR-081): {}",
@@ -84,9 +157,17 @@ pub fn update(file: &Pending, pin: &str, now: &BTreeSet<String>) -> Result<Pendi
             ));
         }
     }
+    let removals = removal::update(PATH, &file.removals, &file.pin, pin, &run.removals, &kept)?;
+    let ids = run
+        .pending
+        .iter()
+        .chain(file.ids.iter().filter(|id| kept.contains(*id)))
+        .cloned()
+        .collect();
     Ok(Pending {
         pin: pin.to_string(),
-        ids: now.clone(),
+        ids,
+        removals,
     })
 }
 
@@ -102,6 +183,17 @@ mod tests {
         Pending {
             pin: pin.into(),
             ids: ids(v),
+            removals: Removals::default(),
+        }
+    }
+
+    /// A run that compared every id it names (`pending`) and nothing else.
+    fn run(pending: &[&str]) -> Run {
+        Run {
+            known: ids(pending),
+            observed: ids(pending),
+            pending: ids(pending),
+            removals: removal::Now::new(),
         }
     }
 
@@ -113,21 +205,65 @@ mod tests {
         assert!(Pending::parse("a\nb\n").is_err());
         assert!(Pending::parse("").is_err());
         assert!(Pending::parse("corpus \n").is_err());
+        assert!(Pending::parse("corpus abc\na b\n").is_err());
+    }
+
+    /// The serving ids and the removal rows share one file and read back in one piece.
+    #[test]
+    fn ids_and_rows_share_one_file() {
+        let text = format!("corpus abc\ns\n{}a x old 7\nb y abc -\n", removal::HEADER);
+        let f = Pending::parse(&text).unwrap();
+        assert_eq!(f.ids, ids(&["s"]));
+        assert_eq!(f.removals.lines.len(), 2);
+        assert_eq!(f.render(), text);
+        // The file of main (ids only) reads too.
+        assert_eq!(Pending::parse("corpus abc\ns\n").unwrap().removals, Removals::default());
+        assert!(Pending::parse("corpus abc\na x abc many\n").is_err());
     }
 
     #[test]
     fn the_check_names_added_and_stale_ids() {
         let f = file("abc", &["a", "b"]);
-        assert!(check(&f, "abc", &ids(&["a", "b"])).is_empty());
-        let p = check(&f, "abc", &ids(&["a", "c"]));
+        assert!(check(&f, "abc", &run(&["a", "b"])).is_empty());
+        let mut r = run(&["a", "c"]);
+        r.known.insert("b".into());
+        r.observed.insert("b".into());
+        let p = check(&f, "abc", &r);
         assert_eq!(p.len(), 2, "{p:?}");
         assert!(p[0].starts_with("assumption `c`: its pin landed") && p[0].contains("only a corpus bump adds"));
         assert!(p[1].starts_with("assumption `b` is listed") && p[1].contains("delete its line"));
     }
 
+    /// The evidence rule: an id the run knows but did not compare is neither stale nor dropped.
+    #[test]
+    fn an_uncompared_id_and_its_rows_stay() {
+        let mut f = file("abc", &["a", "b"]);
+        f.removals = Pending::parse("corpus abc\nr x old 7\nq x old -\n").unwrap().removals;
+        // `a` and `r` were not compared; `b` and `q` were, and are no longer listed-worthy.
+        let r = Run {
+            known: ids(&["a", "b", "r", "q"]),
+            observed: ids(&["b", "q"]),
+            ..Run::default()
+        };
+        assert_eq!(check(&f, "abc", &r).len(), 2, "{:?}", check(&f, "abc", &r));
+        let new = update(&f, "abc", &r).unwrap();
+        assert_eq!(new.ids, ids(&["a"]));
+        assert_eq!(new.removals.lines.len(), 1);
+        assert_eq!(new.removals.lines[0].issue, Some(7));
+        // A run that compared nothing changes nothing, at a new pin too, and an id of no entry goes.
+        let none = Run {
+            known: ids(&["a", "b", "r", "q"]),
+            ..Run::default()
+        };
+        assert_eq!(update(&f, "abc", &none), Ok(f.clone()));
+        assert_eq!(update(&f, "new", &none).unwrap().ids, ids(&["a", "b"]));
+        let gone = Run::default();
+        assert_eq!(update(&f, "abc", &gone).unwrap().ids, ids(&[]));
+    }
+
     #[test]
     fn a_file_of_another_pin_fails_the_check() {
-        let p = check(&file("old", &[]), "new", &ids(&[]));
+        let p = check(&file("old", &[]), "new", &run(&[]));
         assert_eq!(p.len(), 1);
         assert!(p[0].contains("is of corpus pin old, the pin is new"), "{p:?}");
     }
@@ -136,10 +272,10 @@ mod tests {
     #[test]
     fn only_a_new_pin_adds_an_id() {
         let f = file("abc", &["a", "b"]);
-        assert_eq!(update(&f, "abc", &ids(&["a"])), Ok(file("abc", &["a"])));
-        let e = update(&f, "abc", &ids(&["a", "c"])).unwrap_err();
+        assert_eq!(update(&f, "abc", &run(&["a"])), Ok(file("abc", &["a"])));
+        let e = update(&f, "abc", &run(&["a", "c"])).unwrap_err();
         assert!(e.contains("no entry may be added") && e.ends_with(": c"), "{e}");
-        assert_eq!(update(&f, "def", &ids(&["a", "c"])), Ok(file("def", &["a", "c"])));
+        assert_eq!(update(&f, "def", &run(&["a", "c"])), Ok(file("def", &["a", "c"])));
     }
 
     /// The committed file reads.

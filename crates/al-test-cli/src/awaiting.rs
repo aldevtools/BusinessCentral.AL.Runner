@@ -14,7 +14,7 @@
 //! PENDING-SERVE when some awaited tests do not run yet (listed per area, the entry stays, `awaiting_pending.rs` keeps
 //! its id); REMOVE, "the pin landed: remove the assumption", when all pass (`awaiting_remove.rs` prints the edits).
 //! Only BLOCK (and `NoCases`) fails the check (owner, 2026-12-13): a REMOVE the bump tool cannot apply changes no test
-//! result, so it goes to `metrics/awaiting-pending-removal.txt` (`awaiting_pending_removal.rs`) with a `pending-remove`
+//! result, so it goes to a row of `metrics/awaiting-pending.txt` (`awaiting_pending_removal.rs`) with a `pending-remove`
 //! line per area and the check prints its edits; a REMOVE it can apply is applied under `--apply-removals` (without the
 //! flag the run is a dry run that names it and fails). Some present
 //! is a warning, and so are landed test codeunits, tests or must-not-compile cases that no oracle or case header of the
@@ -395,6 +395,16 @@ pub enum Verdict {
 }
 
 impl Verdict {
+    /// Whether the verdict compares awaited tests with real BC (a result, a wrong value or a test not run):
+    /// only then may it change the entry's id or rows in `metrics/awaiting-pending.txt` (`awaiting_pending::Run`).
+    /// `NoOracleCase` and `NoCases` compared nothing.
+    pub fn compared(&self) -> bool {
+        matches!(
+            self,
+            Verdict::Remove { .. } | Verdict::Block { .. } | Verdict::PendingServe { .. }
+        )
+    }
+
     /// Whether the verdict fails the check (ADR-081, amended 2026-12-13): a wrong value or an entry whose cases run
     /// nothing. `Remove` changes no test result: `main.rs` `remove` applies it, lists it (`awaiting_pending_removal.rs`)
     /// or, as a dry run, fails. `PendingServe` and `NoOracleCase` keep the entry and do not fail.
@@ -413,6 +423,27 @@ pub const ROOT_AREA: &str = "(root)";
 /// The area name of an `AwaitedCase`: the corpus area folder, or [`ROOT_AREA`].
 pub fn area_label(area: &str) -> String {
     if area.is_empty() { ROOT_AREA.into() } else { area.into() }
+}
+
+/// Whether the run holds a result (`cases`) of every oracle case of the codeunits and tests `keys` name, on every version
+/// whose oracle has it (`oracle`: BC version and case). A run that stopped early or selected some tests (`--explain`, a
+/// dependency fetch) holds fewer, and compared the entry's awaited tests only in part: it may judge nothing (the
+/// evidence rule of `awaiting_pending::Run`).
+pub fn ran_every_oracle_case(keys: &[Landed], cases: &[AwaitedCase], oracle: &[(String, al_testrun::CaseId)]) -> bool {
+    oracle
+        .iter()
+        .filter(|(_, id)| {
+            keys.iter().any(|k| match k {
+                Landed::Codeunit(cu) => *cu == id.codeunit,
+                Landed::Case(k) => k.codeunit == id.codeunit && k.name.eq_ignore_ascii_case(&id.name),
+                Landed::MustNotCompile(_) | Landed::Nothing => false,
+            })
+        })
+        .all(|(version, id)| {
+            cases
+                .iter()
+                .any(|c| c.bc_version == *version && c.codeunit == id.codeunit && c.name.eq_ignore_ascii_case(&id.name))
+        })
 }
 
 /// The area of a pending must-not-compile case.

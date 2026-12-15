@@ -3,8 +3,9 @@
 
 Usage: tools/pending_removal.py [REPO]     (default: the repository of this script; run before the bump commit)
 
-`metrics/awaiting-pending-removal.txt` lists the landed assumptions whose removal the bump tool cannot apply (one line
-per entry and area: `<id> <area> <corpus pin> <issue or ->`, `#` lines are comments). The bump has rewritten it in
+`metrics/awaiting-pending.txt` also lists, besides the serving-pending ids and the pin line, the landed assumptions whose
+removal the bump tool cannot apply (one row per entry and area: `<id> <area> <corpus pin> <issue or ->`, `#` lines are
+comments; a row is a line of four words). The bump has rewritten it in
 the working tree; HEAD is main before the bump. Prints:
 
   pending removal: N entries (+D at this bump, H on main; the last bump +P)
@@ -18,13 +19,14 @@ import os
 import subprocess
 import sys
 
-LIST = "metrics/awaiting-pending-removal.txt"
+LIST = "metrics/awaiting-pending.txt"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def count(text):
     """The number of entries (distinct ids) of the list `text`."""
-    return len({l.split()[0] for l in text.splitlines() if l.strip() and not l.lstrip().startswith("#")})
+    rows = (l.split() for l in text.splitlines() if not l.lstrip().startswith("#"))
+    return len({r[0] for r in rows if len(r) == 4})
 
 
 def git(repo, *args):

@@ -8,7 +8,7 @@ Two steps, which never share a fact:
       Reads the output of `al-test-cli --awaiting-assumptions` (its `pending-serve <area>: <cases> (assumption
       `<id>`)` and `pending-remove <area>: <cases> (assumption `<id>`)` lines, with any leading `  ` or `- `) and,
       per kind and area, updates the open issue whose title is the kind's stable title for the area, or opens one.
-      With --link LIST (metrics/awaiting-pending-removal.txt) the number of each area's removal issue goes into the
+      With --link LIST (metrics/awaiting-pending.txt) the number of each area's removal issue goes into the
       fourth column of the lines of that area (`-` before), and `linked: LIST` is printed when the file changed: the
       caller commits it. The body lists every pending line of the area, so an update replaces the
       old list, except that a row whose id the run omits stays (a BLOCK verdict or an aborted run names no
@@ -69,7 +69,7 @@ def body(area, rows, pin, kept=(), kind=SERVE):
             f"The corpus pinned these awaited tests of area `{area}`, at corpus pin {pin[:12]}, and every one passes",
             "as on real BC, but the bump tool cannot remove their assumptions by itself (ADR-081 decision 3). Run",
             "`al-test-cli --root . --awaiting-assumptions` for the exact edits and the reason, apply them, and delete",
-            "the lines of the assumptions in `metrics/awaiting-pending-removal.txt`. Close this issue when all of them",
+            "the rows of the assumptions in `metrics/awaiting-pending.txt`. Close this issue when all of them",
             "are removed.",
             "",
         ]

@@ -89,43 +89,18 @@ fn write(p: &Path, s: &str) -> Result<(), String> {
     std::fs::write(p, s).map_err(|e| format!("{}: {e}", p.display()))
 }
 
-/// Replaces each file of `files` with its text, in this order. Every text goes to a temporary file in the folder of its
-/// file first; only when all are written are the files renamed over the old ones. A write that fails (a full disk)
-/// leaves every file as it was, so the saved lists a retry reads are never half written, and the file renamed last
-/// (the serving list, which carries the pin both lists share, ADR-081) moves only after the others did.
-fn publish(files: &[(PathBuf, String)]) -> Result<(), String> {
-    let mut tmps: Vec<PathBuf> = Vec::new();
-    let put = |p: &Path, s: &str| -> Result<PathBuf, String> {
-        let name = p.file_name().ok_or_else(|| format!("{}: no file name", p.display()))?;
-        let tmp = p.with_file_name(format!(".{}.tmp{}", name.to_string_lossy(), std::process::id()));
-        std::fs::write(&tmp, s).map_err(|e| {
-            let _ = std::fs::remove_file(&tmp);
-            format!("{}: {e}", p.display())
-        })?;
-        Ok(tmp)
-    };
-    let mut result = Ok(());
-    for (p, s) in files {
-        match put(p, s) {
-            Ok(tmp) => tmps.push(tmp),
-            Err(e) => {
-                result = Err(e);
-                break;
-            }
-        }
+/// Replaces the file `path` with `text` by one rename of a temporary file in its folder, so a reader or a retry sees the
+/// old file or the new one, never a half written one: a failed write or rename leaves the file as it was.
+fn replace_file(path: &Path, text: &str) -> Result<(), String> {
+    let name = path
+        .file_name()
+        .ok_or_else(|| format!("{}: no file name", path.display()))?;
+    let tmp = path.with_file_name(format!(".{}.tmp{}", name.to_string_lossy(), std::process::id()));
+    let result = std::fs::write(&tmp, text).and_then(|()| std::fs::rename(&tmp, path));
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
     }
-    if result.is_ok() {
-        for ((p, _), tmp) in files.iter().zip(&tmps) {
-            if let Err(e) = std::fs::rename(tmp, p) {
-                result = Err(format!("{}: {e}", p.display()));
-                break;
-            }
-        }
-    }
-    for tmp in &tmps {
-        let _ = std::fs::remove_file(tmp);
-    }
-    result
+    result.map_err(|e| format!("{}: {e}", path.display()))
 }
 
 fn run() -> Result<ExitCode, String> {
@@ -348,17 +323,10 @@ fn awaiting_assumptions(
     if args.update_awaiting_pending && !complete {
         return Err("--update-awaiting-pending needs every configured BC version: leave out --bc-version".into());
     }
-    // A version or a test a run leaves out may be the one real BC skipped a case on, or the awaited case of a listed
-    // entry; only the whole run decides a removal or rewrites the lists (review of PR 10785 round 5, HIGH 1).
-    for (on, flag) in [
-        (args.apply_removals, "--apply-removals"),
-        (args.update_awaiting_pending, "--update-awaiting-pending"),
-    ] {
-        if on && (!complete || args.narrows_tests()) {
-            return Err(format!(
-                "{flag} needs a whole run: every configured BC version and no test selector (--bc-version, --explain, --codeunit, --test, --area, --file, --top-refusals-area)"
-            ));
-        }
+    // A version a run leaves out may be the one real BC skipped a case on: only a run of every configured version
+    // removes an entry. Whether the run compared an entry's awaited tests decides the rest (`Lists::settle`).
+    if args.apply_removals && !complete {
+        return Err("--apply-removals needs every configured BC version: leave out --bc-version".into());
     }
     let corpus_root = root.join(&cfg.corpus_repo);
     let pin = awaiting::Pin::at_checkout(&corpus_root)?;
@@ -370,14 +338,12 @@ fn awaiting_assumptions(
     let pending_path =
         std::env::var_os("AL_AWAITING_PENDING_FILE").map_or_else(|| root.join(awaiting_pending::PATH), PathBuf::from);
     let pending_file = awaiting_pending::Pending::parse(&read(&pending_path)?)?;
-    let removal_path = std::env::var_os("AL_AWAITING_REMOVAL_FILE")
-        .map_or_else(|| root.join(awaiting_pending_removal::PATH), PathBuf::from);
-    let removal_file = awaiting_pending_removal::Removals::parse(&read(&removal_path)?)?;
     let lists = Lists {
         complete,
         pin: &cfg.corpus_commit,
-        pending: (&pending_path, &pending_file),
-        removal: (&removal_path, &removal_file),
+        path: &pending_path,
+        file: &pending_file,
+        known: list.iter().map(|(e, _)| e.id.to_string()).collect(),
     };
     if args.summary {
         let oracle = oracle_case_ids(oracle_path, versions)?;
@@ -421,7 +387,7 @@ fn awaiting_assumptions(
     }
     if landed.is_empty() {
         println!("awaiting assumptions: {}, none with its corpus pin landed", list.len());
-        let failed = lists.settle(args, &BTreeSet::new(), &awaiting_pending_removal::Now::new())?;
+        let failed = lists.settle(args, Default::default())?;
         return Ok(ExitCode::from(u8::from(failed)));
     }
     // Run exactly the codeunits of the landed entries; the verdict, not the ratchet, decides.
@@ -450,26 +416,43 @@ fn awaiting_assumptions(
     println!();
     let run: Vec<&str> = versions.iter().map(|v| v.bc_version.as_str()).collect();
     let mut failed = false;
-    let mut pending = BTreeSet::new();
-    let mut removals = awaiting_pending_removal::Now::new();
+    let mut found = awaiting_pending::Run::default();
+    let mut oracle = Vec::new();
+    for v in versions {
+        oracle.extend(
+            oracle_case_ids(oracle_path, &[v])?
+                .into_iter()
+                .map(|id| (v.bc_version.clone(), id)),
+        );
+    }
     for (e, keys, compiles) in &landed {
         let v = awaiting::verdict(e.id, keys, &cases, compiles);
         let m = awaiting::message(e, &v, &run.join(", "));
+        // The evidence rule: the run changes an entry's rows or files only when it ran every oracle case of the entry's
+        // awaited tests on every version (`awaiting_pending::Run`). A wrong value it found stands either way.
+        let whole = v.compared() && awaiting::ran_every_oracle_case(keys, &cases, &oracle);
+        if whole {
+            found.observed.insert(e.id.to_string());
+        }
         match &v {
             awaiting::Verdict::NoOracleCase { .. } => eprintln!("{m}"),
             awaiting::Verdict::PendingServe { .. } => {
                 println!("{m}");
-                pending.insert(e.id.to_string());
+                found.pending.insert(e.id.to_string());
             }
+            awaiting::Verdict::Remove { .. } if !whole => eprintln!(
+                "assumption `{}`: the run did not run every awaited test on every version, so it decides nothing for the entry (its lists and files stay)",
+                e.id
+            ),
             awaiting::Verdict::Remove { areas, unmeasured, .. } => {
-                failed |= remove(args, root, e, &m, areas, unmeasured, &mut removals)?;
+                failed |= remove(args, root, e, &m, areas, unmeasured, &mut found.removals)?;
                 continue;
             }
             _ => println!("{m}"),
         }
         failed |= v.blocks();
     }
-    failed |= lists.settle(args, &pending, &removals)?;
+    failed |= lists.settle(args, found)?;
     Ok(ExitCode::from(u8::from(failed)))
 }
 
@@ -537,55 +520,39 @@ fn remove(
     }
 }
 
-/// The two lists of ADR-081 and the corpus pin they are written at: `metrics/awaiting-pending.txt` (serving pending,
-/// carries the pin both lists share) and `metrics/awaiting-pending-removal.txt` (manual removals, decision 3, owner
-/// 2026-12-13), each with its path and parsed text. Only when `complete` (every configured version ran) does a run
-/// judge the lists: the sets of a selection are no judge of the global files.
+/// `metrics/awaiting-pending.txt` (ADR-081 decisions 2 and 3: the serving-pending ids, the pending-removal rows and the
+/// corpus pin they share), its path and parsed text, and the ids of every entry of the registry. Only when `complete`
+/// (every configured version ran) does a run judge the list: the sets of a selection are no judge of the global file.
 struct Lists<'a> {
     complete: bool,
     pin: &'a str,
-    pending: (&'a Path, &'a awaiting_pending::Pending),
-    removal: (&'a Path, &'a awaiting_pending_removal::Removals),
+    path: &'a Path,
+    file: &'a awaiting_pending::Pending,
+    known: BTreeSet<String>,
 }
 
 impl Lists<'_> {
-    /// The lists against what the run found: `pending` (entries serving pending now) and `removals` (manual removals).
-    /// With `--update-awaiting-pending` it rewrites both (an id or line is added only at a new pin), the removal list
-    /// first and the serving list, which carries the pin, last, each only after every text is written (`publish`);
+    /// The list against what the run found (`found.pending`, `found.removals`, and the `observed` ids, the entries whose
+    /// awaited tests it compared; an entry it did not compare keeps its id and rows, whatever the reason). With
+    /// `--update-awaiting-pending` it rewrites the file by one rename (an id or row is added only at a new pin);
     /// else it prints each problem. Whether the check fails. The one path of every run, with or without a landed entry.
-    fn settle(
-        &self,
-        args: &Args,
-        pending: &BTreeSet<String>,
-        removals: &awaiting_pending_removal::Now,
-    ) -> Result<bool, String> {
+    fn settle(&self, args: &Args, mut found: awaiting_pending::Run) -> Result<bool, String> {
         if !self.complete {
             return Ok(false);
         }
-        let (removal_path, removal_file) = self.removal;
-        let (pending_path, pending_file) = self.pending;
+        found.known = self.known.clone();
         if !args.update_awaiting_pending {
-            let mut problems = awaiting_pending_removal::check(removal_file, removals);
-            problems.extend(awaiting_pending::check(pending_file, self.pin, pending));
+            let problems = awaiting_pending::check(self.file, self.pin, &found);
             problems.iter().for_each(|p| println!("{p}"));
             return Ok(!problems.is_empty());
         }
-        let new_removal = awaiting_pending_removal::update(removal_file, &pending_file.pin, self.pin, removals)?;
-        let new_pending = awaiting_pending::update(pending_file, self.pin, pending)?;
-        publish(&[
-            (removal_path.to_path_buf(), new_removal.render()),
-            (pending_path.to_path_buf(), new_pending.render()),
-        ])?;
+        let new = awaiting_pending::update(self.file, self.pin, &found)?;
+        replace_file(self.path, &new.render())?;
         println!(
-            "{}: {} pending removal(s) at corpus pin {}",
-            removal_path.display(),
-            removals.len(),
-            self.pin
-        );
-        println!(
-            "{}: {} serving pending at corpus pin {}",
-            pending_path.display(),
-            new_pending.ids.len(),
+            "{}: {} serving pending, {} pending removal(s) at corpus pin {}",
+            self.path.display(),
+            new.ids.len(),
+            new.removals.lines.len(),
             self.pin
         );
         Ok(false)
@@ -747,7 +714,7 @@ fn awaiting_pending_grown(root: &Path, base: &al_test_cli::base_oracle::Base) ->
     };
     let was = Pending::parse(&was)?;
     let now = Pending::parse(&read(&root.join(PATH))?)?;
-    match awaiting_pending::update(&was, &now.pin, &now.ids) {
+    match awaiting_pending::update(&was, &now.pin, &awaiting_pending::Run::of(&now)) {
         Ok(_) => Ok(false),
         Err(e) => {
             println!("\n### {e}\n");

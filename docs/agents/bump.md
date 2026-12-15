@@ -58,7 +58,7 @@ pass, or a flagged pass whose assumptions the bump's awaiting check does not blo
 not-passing line for a case the base oracle had: PR CI fails it (exit 6). Shut a false pass off in a pull request of
 its own, with the owner's OK. An awaited assumption whose tests all pass is
 removed by the tool when its removal is automatic (`awaited_cover_gates`, marks and tokens only); else the
-check prints the edits and why, and the entry waits in `metrics/awaiting-pending-removal.txt` (id, area, pin, area issue;
+check prints the edits and why, and the entry waits as a row of `metrics/awaiting-pending.txt` (id, area, pin, area issue;
 it does not fail the bump, ADR-081 amendment 1). The bump prints its count and the change since the last bump; when
 the count grew at this bump and at the one before, ask the owner before it lands. Awaited tests that do not run yet get one runner issue per area
 (`tools/corpus_bump_area_issues.py --pin SHA FILE`, `--dry-run` only prints). That step opens and updates; it never

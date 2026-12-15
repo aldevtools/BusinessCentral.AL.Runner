@@ -33,7 +33,6 @@ fn no_assumption_outlives_its_corpus_pin() {
         .args(["--no-deps", "--awaiting-assumptions"])
         .env_remove("AL_AWAITING_EXTRA")
         .env_remove("AL_AWAITING_PENDING_FILE")
-        .env_remove("AL_AWAITING_REMOVAL_FILE")
         .output()
         .unwrap();
     let code = run.status.code();
