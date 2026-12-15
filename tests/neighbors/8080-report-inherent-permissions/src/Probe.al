@@ -822,6 +822,25 @@ report 50905 "RIP Init Quit B"
     trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'RIP pre'; Log.Insert(); end;
 }
 
+report 50910 "RIP Self Helper"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RIP Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/RipLayout.rdlc'; } }
+    trigger OnPreReport() var Back: Codeunit "RIP Back"; begin Back.Go(); end;
+}
+
+codeunit 50945 "RIP Back"
+{
+    procedure Go()
+    begin
+        Report.Run(Report::"RIP Self Helper");
+    end;
+}
+
 report 50906 "RIP Self"
 {
     UsageCategory = None;

@@ -16,6 +16,28 @@ pub(super) fn uncovered(engine: &crate::Engine, object: usize) -> Option<&'stati
     let objects = &engine.program.objects;
     let o = &objects[object];
     let r = o.report.as_ref()?;
+    // The properties the cells' reports state, and nothing else: `Permissions`, `Caption`, `RDLCLayout`, `DefaultLayout`,
+    // `TransactionType`, `FormatRegion` and the rest have no cell.
+    if !o.properties.iter().all(|(n, _)| {
+        matches!(
+            n.to_ascii_lowercase().as_str(),
+            "usagecategory"
+                | "inherentpermissions"
+                | "inherententitlements"
+                | "defaultrenderinglayout"
+                | "processingonly"
+                | "userequestpage"
+        )
+    }) {
+        return Some("a report property no cell states");
+    }
+    // The cells' reports have no labels section and one to two data items.
+    if !r.labels.is_empty() {
+        return Some("a labels section");
+    }
+    if r.items.is_empty() {
+        return Some("a report without a data item");
+    }
     // The cells' reports have an RDLC layout (a ProcessingOnly report has its own cells and no layout).
     if !r.processing_only && r.layout != ir::ReportLayout::Rdlc {
         return Some("a layout other than RDLC");
@@ -62,13 +84,14 @@ pub(super) fn uncovered(engine: &crate::Engine, object: usize) -> Option<&'stati
     }
     for &e in &r.extensions {
         // Its own OnPreReport and added columns.
-        let beyond = objects[e].routines.iter().any(|x| {
-            if x.is_trigger {
-                !x.name.eq_ignore_ascii_case("onprereport")
-            } else {
-                !x.name.starts_with("__column_")
-            }
-        });
+        let beyond = !objects[e].properties.is_empty()
+            || objects[e].routines.iter().any(|x| {
+                if x.is_trigger {
+                    !x.name.eq_ignore_ascii_case("onprereport")
+                } else {
+                    !x.name.starts_with("__column_")
+                }
+            });
         if beyond {
             return Some("a reportextension beyond OnPreReport and a column");
         }

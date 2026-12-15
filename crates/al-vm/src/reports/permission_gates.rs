@@ -430,7 +430,16 @@ impl Session {
         if self.report_inherent(object) != ReportInherent::Absent && !self.report_restricted() {
             // The same gate the run passes later (it refuses a report that reads its own schema, an own start, a form no cell measured).
             self.report_run_gate(inst, schema, entry, how)?;
-            self.report.admitted_twin = Some(object);
+            return self.report_init_with(inst, true);
+        }
+        self.report_init_with(inst, false)
+    }
+
+    /// `report_init`; `admitted`: the start gate of a declaring report has passed for this static start (so its trigger may run, a
+    /// Quit in it included). The flag is set around the trigger only.
+    pub(super) fn report_init_with(&mut self, inst: &Inst, admitted: bool) -> Result<bool, Signal> {
+        if admitted {
+            self.report.admitted_twin = Some(inst.borrow().object as usize);
         }
         let quit = self.report_init(inst);
         self.report.admitted_twin = None;
@@ -721,7 +730,8 @@ impl Session {
     /// The Execute shortcut for the calls an object's own code makes is for routine calls: a start of a report by its own code
     /// (a procedure of a variable, the report's own trigger) is a fresh start the probe did not make, in any session.
     fn own_start_refused(&self, object: usize) -> Result<(), Signal> {
-        if self.permission_caller_object() != Some(object) {
+        // Through a helper codeunit as well: the report's own code is anywhere on the stack.
+        if self.permission_caller_object() != Some(object) && !self.frames.contains(&object) {
             return Ok(());
         }
         let o = &self.engine.program.objects.heads()[object];
@@ -762,18 +772,17 @@ impl Session {
             return Ok(());
         }
         if !self.report_restricted() {
-            // The trigger runs only for a start the gate has admitted: features with a cell, the version, and for a Quit in it a static start.
-            let known = al_version::report_inherent_twins_measured(self.engine.target.as_ref()).is_some();
-            let refused = start == crate::state::ReportStart::Init
-                && (!known
-                    || report_features::uncovered(&self.engine, object).is_some()
-                    || (report_features::init_quits(&self.engine, object)
-                        && self.report.admitted_twin != Some(object)));
-            return if refused {
-                self.declaring_refused(object)
-            } else {
-                Ok(())
-            };
+            // The trigger runs only for a start the gate has admitted. A static start was admitted by `report_init_admitted`. Any
+            // other start (a variable's first use, which is the Run, SaveAs, getter or procedure that follows) passes the gate
+            // here, with the Run cell's letters and the same mark, and a Quit in its OnInitReport refuses (no cell measured it).
+            if start != crate::state::ReportStart::Init || self.report.admitted_twin == Some(object) {
+                return Ok(());
+            }
+            if report_features::init_quits(&self.engine, object) || reads_schema_itself(&self.engine, object) {
+                return self.declaring_refused(object);
+            }
+            self.own_start_refused(object)?;
+            return self.twin_served(object, Some(Twin::Run));
         }
         self.admit_declaring(object)?;
         if measured_report(&self.engine, object) {

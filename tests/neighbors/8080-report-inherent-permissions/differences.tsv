@@ -85,7 +85,7 @@ RIP NC 82::ProcessingOnly_RequestPageOk_Unrestricted	ASSUMED report-inherent-per
 RIP NC 82::ProcessingOnly_RequestPageOk_Unrestricted	REFUSED Report "RIP PR": report property inherentpermissions is not supported yet	27
 RIP NC 82::ProcessingOnly_RequestPageOk_Unrestricted	REFUSED Report "RIP PR": report property inherentpermissions is not supported yet	28
 RIP NC 83::ProcessingOnly_RequestPageHandlerReturns_Unrestricted	REFUSED Report "RIP PR": report property inherentpermissions is not supported yet
-# Round 24 (the review of 54a731bfba): an OnInitReport has no twin cell, so an unrestricted start that reaches it is main's refusal before the trigger runs (a CurrReport.Quit there no longer returns success past the gate).
+# Round 24 (the review of 54a731bfba): an unrestricted start of a report with an OnInitReport is admitted before the trigger runs (the cells FIL, FIM and FIQ of corpus PR 2136), so a CurrReport.Quit there cannot return success past the gate.
 RIP NC 84::OnInit_X_Run_Unrestricted	ASSUMED error-text-procedure-result,report-inherent-permissions-execute,report-run-without-output (corpus PR 2136, ReportInherentTwins.al FIL :6689, a logging OnInitReport)	29
 RIP NC 84::OnInit_X_Run_Unrestricted	REFUSED Report "RIP Init Log X": report property inherentpermissions is not supported yet	27
 RIP NC 84::OnInit_X_Run_Unrestricted	REFUSED Report "RIP Init Log X": report property inherentpermissions is not supported yet	28
@@ -118,7 +118,7 @@ RIP NC 95::StartFromTestCode_Unrestricted	REFUSED Report "RIP AP": report proper
 RIP NC 100::ColumnCallsCodeunit_Granted	REFUSED the test runner codeunit 130450
 RIP NC 101::LogIntoOtherTable_Granted	REFUSED the test runner codeunit 130450
 RIP NC 102::DataItemOverOtherTable_Granted	REFUSED the test runner codeunit 130450
-# Execute with parameters that are no request page's XML, with a RecordRef, or on a variable with plain text: no cell, main's refusal.
+# Execute with parameters that are no request page's XML, or on a variable with plain text: no cell, main's refusal. A static Execute with a RecordRef is a cell (H3, :7478-:7588).
 RIP NC 103::Execute_PlainText_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet
 RIP NC 104::Execute_RecordRef_Unrestricted	ASSUMED error-text-procedure-result,report-inherent-permissions-execute,report-run-without-output (corpus PR 2136, ReportInherentTwins.al H3 :7478, static Execute with a RecordRef)	29
 RIP NC 104::Execute_RecordRef_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
@@ -127,3 +127,8 @@ RIP NC 105::Execute_XmlAndRecordRef_Unrestricted	ASSUMED error-text-procedure-re
 RIP NC 105::Execute_XmlAndRecordRef_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
 RIP NC 105::Execute_XmlAndRecordRef_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
 RIP NC 106::ExecuteVariable_PlainText_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet
+# Round 25: a variable start is admitted before its OnInitReport runs (the Run cell's gate and mark); the report's own trigger that starts the report through a helper codeunit is refused as an own start.
+RIP NC 107::VariableRun_InitLog_Unrestricted	ASSUMED error-text-procedure-result,report-inherent-permissions-execute,report-run-without-output (corpus PR 2136, ReportInherentTwins.al FIL :6689 with the variable Run cell)	29
+RIP NC 107::VariableRun_InitLog_Unrestricted	REFUSED Report "RIP Init Log X": report property inherentpermissions is not supported yet	27
+RIP NC 107::VariableRun_InitLog_Unrestricted	REFUSED Report "RIP Init Log X": report property inherentpermissions is not supported yet	28
+RIP NC 108::OwnTriggerStartThroughHelper_Unrestricted	REFUSED a start of report id 50910 RIP Self Helper that declares InherentPermissions or InherentEntitlements, made by the report's own code

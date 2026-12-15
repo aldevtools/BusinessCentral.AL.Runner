@@ -378,8 +378,13 @@ codeunit 50851 "RIP Cells X"
         Fresh: Report "RIP Self";
         Ref: RecordRef;
         ExecuteVar: Report "RIP AP";
+        InitLogVar: Report "RIP Init Log X";
     begin
         case Which of
+            122:
+                InitLogVar.Run();
+            123:
+                Report.Run(Report::"RIP Self Helper");
             101:
                 Report.Run(Report::"RIP Init Log X");
             102:
@@ -2149,5 +2154,35 @@ codeunit 50942 "RIP NC 106"
         Cells: Codeunit "RIP Cells X";
     begin
         Error(Cells.Observe('-', '', 121));
+    end;
+}
+
+codeunit 50943 "RIP NC 107"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 25: a variable start is admitted before its OnInitReport, with the Run cell's gate and mark.
+    [Test]
+    procedure VariableRun_InitLog_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 122));
+    end;
+}
+
+codeunit 50944 "RIP NC 108"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 25: the report's own trigger starts the report through a helper codeunit.
+    [Test]
+    procedure OwnTriggerStartThroughHelper_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 123));
     end;
 }
