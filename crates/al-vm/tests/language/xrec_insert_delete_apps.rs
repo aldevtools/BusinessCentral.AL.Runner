@@ -300,21 +300,28 @@ fn a_subscriber_that_raises_keeps_the_error_in_the_cell() {
     assert_eq!(run(shape), ("error".into(), None));
 }
 
-/// An extension in a Microsoft app: no order cell has one, so main's id order runs, unflagged (review of PR 9915 r5, H2),
-/// also next to an extension in the table's app.
+/// An extension in a Microsoft app: only corpus PR 2284 K6 (`Publisher_MicrosoftAppBetweenS1AndS2_K6`) measures it, so the
+/// walk's order runs under the assumption, never clean (the pinned cells of PRs 1802 and 1812 have no such app), also next
+/// to an extension in the table's app.
 #[test]
-fn an_extension_in_a_microsoft_app_keeps_the_id_order() {
+fn an_extension_in_a_microsoft_app_runs_flagged_never_clean() {
     let shape = Shape {
         b_publisher: "Microsoft",
         ..SHAPE
     };
-    assert_eq!(run(shape), ("W;B;".into(), None));
+    assert_eq!(
+        run(shape),
+        ("B;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
+    );
     let shape = Shape {
         in_a: true,
         b_publisher: "Microsoft",
         ..SHAPE
     };
-    assert_eq!(run(shape), ("W;A;B;".into(), None));
+    assert_eq!(
+        run(shape),
+        ("A;B;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
+    );
 }
 
 /// An extension whose trigger body is empty cannot show the order it runs in: where the extensions with code run in main's id

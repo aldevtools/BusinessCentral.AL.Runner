@@ -258,7 +258,7 @@ impl Session {
 
     /// Whether the insert or delete trigger `name` of `triggers` (one per app, none in the table's app) runs in the order
     /// `order` that corpus PRs 1812 and 1802 pin (see [`Self::ext_triggers_in_order`]): the cells' layouts have no app that
-    /// moves the walk, so where the walk from every app (`visit_order`) gives another order, the shape is not pinned.
+    /// moves the walk and no extension of Microsoft's apps (their order is measured by corpus PR 2284 K6 only), so where the walk from every app (`visit_order`) gives another order, the shape is not pinned.
     fn cross_app_order_pinned(
         &self,
         t: &TableDef,
@@ -281,6 +281,7 @@ impl Session {
         visited.sort_by_key(|&(o, _)| visit.iter().position(|&a| a == objects[o].app as usize));
         matches!(family, "Insert" | "Delete")
             && apps.len() == triggers.len()
+            && apps.iter().all(|&a| !self.of_microsoft_app(a as u32))
             && !apps.contains(&(objects[t.object as usize].app as usize))
             && self.order_of_code(&visited) == self.order_of_code(order)
     }
