@@ -33,19 +33,43 @@ pub fn replace_file(path: &Path, text: &str) -> Result<(), String> {
 
 /// `replace_file` with the filling of the temporary file given, so a test can fail it after a prefix.
 fn replace_file_with(path: &Path, fill: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>) -> Result<(), String> {
-    let name = path
-        .file_name()
-        .ok_or_else(|| format!("{}: no file name", path.display()))?;
-    let tmp = path.with_file_name(format!(".{}.tmp", name.to_string_lossy()));
+    let target = resolve(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let tmp = temp_path(&target);
     let result = std::fs::File::create(&tmp).and_then(|mut f| {
         fill(&mut f)?;
         f.sync_all()?;
-        std::fs::rename(&tmp, path)
+        std::fs::rename(&tmp, &target)
     });
     if result.is_err() {
         let _ = std::fs::remove_file(&tmp);
     }
     result.map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// The file a write to `path` lands on: `path` with its symlinks followed, so a link is written through, not replaced.
+/// A path that does not exist yet keeps its file name under its canonical folder.
+fn resolve(path: &Path) -> std::io::Result<PathBuf> {
+    if path.exists() {
+        return std::fs::canonicalize(path);
+    }
+    let name = path.file_name().ok_or_else(|| std::io::Error::other("no file name"))?;
+    let dir = match path.parent() {
+        Some(d) if !d.as_os_str().is_empty() => d,
+        _ => Path::new("."),
+    };
+    Ok(std::fs::canonicalize(dir)?.join(name))
+}
+
+/// A temporary name beside `path`, unique per call (process id and a counter), so overlapping writers never share a file
+/// and each renames a complete one; the last rename wins.
+fn temp_path(path: &Path) -> PathBuf {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    path.with_file_name(format!(".{name}.{}.{n}.tmp", std::process::id()))
 }
 
 /// The registry variant an entry file declares: the name before ` =>` on its first line.
@@ -568,6 +592,33 @@ mod tests {
         );
         replace_file(&file, "new text\n").unwrap();
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "new text\n");
+    }
+
+    /// Review of PR 10785 round 10, HIGH 1: each write has its own temporary name, so overlapping writers never share a file.
+    #[test]
+    fn each_write_has_its_own_temporary_file() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join("a.rs");
+        assert_ne!(temp_path(&file), temp_path(&file));
+        // A temporary file a crashed writer left behind does not break the next write.
+        std::fs::write(d.path().join(".a.rs.tmp"), "half").unwrap();
+        std::fs::write(&file, "old\n").unwrap();
+        replace_file(&file, "new\n").unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "new\n");
+    }
+
+    /// Review of PR 10785 round 10, HIGH 2: a path that is a symlink is written through; the link stays.
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_path_is_written_through() {
+        let d = tempfile::tempdir().unwrap();
+        let real = d.path().join("real.xml");
+        let link = d.path().join("link.xml");
+        std::fs::write(&real, "old\n").unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        replace_file(&link, "new\n").unwrap();
+        assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+        assert_eq!(std::fs::read_to_string(&real).unwrap(), "new\n");
     }
 
     #[test]
