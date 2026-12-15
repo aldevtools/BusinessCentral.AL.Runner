@@ -180,13 +180,10 @@ fn run(s: Shape) -> (String, Option<Assumption>) {
 }
 
 /// The measured placement: the table in A, the extensions in B and in the app under test. The visit order puts B (a
-/// dependency of W) first, against the id order: flagged (corpus PR 1802 `Multi3_*`, B before the test app).
+/// dependency of W) first, against the id order: pinned, so clean (corpus PR 1802 `Multi3_*`, B before the test app).
 #[test]
 fn extensions_outside_the_table_app_run_in_the_visit_order() {
-    assert_eq!(
-        run(SHAPE),
-        ("B;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
-    );
+    assert_eq!(run(SHAPE), ("B;W;".into(), None));
 }
 
 /// The table and an extension in dependency app A, one more in the app under test: A first, against the id order
@@ -300,10 +297,7 @@ fn a_subscriber_that_raises_keeps_the_error_in_the_cell() {
         subscriber: Sub::RaisingInW,
         ..SHAPE
     };
-    assert_eq!(
-        run(shape),
-        ("error".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
-    );
+    assert_eq!(run(shape), ("error".into(), None));
 }
 
 /// An extension in a Microsoft app: no order cell has one, so main's id order runs, unflagged (review of PR 9915 r5, H2),

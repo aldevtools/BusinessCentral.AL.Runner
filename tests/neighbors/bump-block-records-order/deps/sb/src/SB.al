@@ -66,3 +66,42 @@ tableextension 51492 "NB BBR SB SibErr" extends "NB BBR SibErr"
         Log.Add('SB');
     end;
 }
+
+tableextension 51493 "NB BBR SB ValSet" extends "NB BBR ValSet"
+{
+    fields
+    {
+        modify(Name)
+        {
+            trigger OnBeforeValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('SB.B');
+            end;
+
+            trigger OnAfterValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('SB.A');
+            end;
+        }
+    }
+}
+
+tableextension 51494 "NB BBR SB ValPart" extends "NB BBR ValPart"
+{
+    fields
+    {
+        modify(Name)
+        {
+            trigger OnAfterValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('SB.A');
+            end;
+        }
+    }
+}

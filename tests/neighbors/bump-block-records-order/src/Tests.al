@@ -221,6 +221,34 @@ codeunit 51820 "NB BBR Tests"
         Check('A.OnModify;MS.OnModify;');
     end;
 
+    // Validate of a field every extension declares OnBeforeValidate and OnAfterValidate for, one per app: the list of the cells
+    // (SA before SB in both lists; Z, of lower id, depends on SB alone and does not move it).
+    [Test]
+    procedure Validate_Measured_ListOrder()
+    var
+        Line: Record "NB BBR ValSet";
+    begin
+        Line."Line No." := 1;
+        Line.Insert(false);
+        Log.Reset();
+        Line.Validate(Name, 'x');
+        Check('SA.B;SB.B;SA.A;SB.A;');
+    end;
+
+    // SB declares no OnBeforeValidate: not measured (the app may or may not be a root of the before list), main's visit order
+    // runs for both lists, unflagged.
+    [Test]
+    procedure Validate_BeforeOnlyInOneApp_MainsOrder()
+    var
+        Line: Record "NB BBR ValPart";
+    begin
+        Line."Line No." := 1;
+        Line.Insert(false);
+        Log.Reset();
+        Line.Validate(Name, 'x');
+        Check('SA.B;SB.A;SA.A;');
+    end;
+
     local procedure Check(Expected: Text)
     begin
         if Log.Taken() <> Expected then

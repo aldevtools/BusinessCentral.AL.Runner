@@ -1,6 +1,8 @@
 # key	entry
-# Rows: the shapes the general rule of cross-app-table-ext-trigger-order now serves. Main served the Insert and Delete triggers of a
-# chain with no extension in the table's app (Chain_Insert, Chain_Delete: the same on both) and answered the id order for the rest.
+# Rows: the shapes the one extension list of cross-app-table-ext-trigger-order now serves. Main served the Insert and Delete triggers of a
+# chain with no extension in the table's app flagged (Chain_Insert, Chain_Delete: now pinned, clean) and answered the id order for the rest.
+NB BBR Tests::Chain_Insert	PINNED corpus:"LT XRM Apps Tests"/Insert_True_XAOrder_SixApps the insert triggers of one extension per app, none in the table's app, run in the order of the apps (also corpus PR 1812 "LT XRW Dep Tests"/DepSame3_*): clean
+NB BBR Tests::Chain_Delete	PINNED corpus:"LT XRM Apps Tests"/Delete_True_XAOrder_SixApps the delete triggers, same pin: clean
 NB BBR Tests::Chain_Modify	ASSUMED cross-app-table-ext-trigger-order (corpus PR 2262 TableExtChainTests.al Cell_M2: A, B, C in the visit order)
 NB BBR Tests::Chain_Rename	ASSUMED cross-app-table-ext-trigger-order (corpus PR 2262 TableExtChainTests.al Cell_M2; every extension declares the three rename triggers)
 NB BBR Tests::Siblings_Modify	ASSUMED cross-app-table-ext-trigger-order (corpus PR 2262 TableExtChainTests.al Cell_M3: apps that do not depend on each other, ascending app id)
@@ -9,6 +11,7 @@ NB BBR Tests::Siblings_StopSequence_Modify	ASSUMED cross-app-table-ext-trigger-o
 NB BBR Tests::OwnApp_Modify	ASSUMED cross-app-table-ext-trigger-order (corpus PR 1812 XRecSameDepTests.al SameABM: the table's own app first)
 NB BBR Tests::OnRun_Modify	ASSUMED cross-app-table-ext-trigger-order (the order reads no caller: a codeunit's OnRun gives the same order)
 NB BBR Tests::Install_Modify	ASSUMED cross-app-table-ext-trigger-order (the order reads no caller: install code and a test give the same order)
-# No row, same answer on main and head: Chain_Insert and Chain_Delete (main's arm of the same entry), OneNotDeclaring_Modify_MainsOrder,
+NB BBR Tests::Validate_Measured_ListOrder	ASSUMED cross-app-table-ext-trigger-order (corpus PR 2284 ExtensionTriggers_FiveApps_DependenciesFirst: the same list orders the before and the after list; Z, of lower id, depends on SB and extends nothing)
+# No row, same answer on main and head: Validate_BeforeOnlyInOneApp_MainsOrder (an app with only an after trigger: not measured, main's visit order), OneNotDeclaring_Modify_MainsOrder,
 # TwoInOneApp_Modify_MainsOrder, MicrosoftTableApp_Modify_MainsOrder (main's id order), 
 # ModifyAll_TestDependsOnTableApp_RowKey (main already serves it under table-ext-same-dependency-app) and ModifyAll_TestInTableApp_MainsRow.
