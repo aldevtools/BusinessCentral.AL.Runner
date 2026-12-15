@@ -407,10 +407,7 @@ impl Session {
         // E1.Name.After`; corpus writer TT's branch al-runtime-rs-staging-tt, corpus:"MCV Validate Trigger Tests"
         // TT_TableOnValidate_Order, TT_TableOnValidate_Order_WithEvents; former assumption `page-ext-validate-table-onvalidate` (pinned on corpus master since bump 1030)).
         // Pinned by corpus:"MCV Validate Trigger Tests" TT_TableOnValidate_Order, TT_TableOnValidate_Order_WithEvents (was assumption `page-ext-validate-table-onvalidate`).
-        let caption = match self.mixed_entry_caption(st, idx, args.first(), from_variant) {
-            Some(text) => text,
-            None => self.control_caption(st, idx)?,
-        };
+        let caption = self.caption_for_entry(st, idx, args.first(), from_variant)?;
         let fmt = al_builtins::pagefmt::ControlFormat {
             work_date: self.work_date_day(),
             today: Some(self.today_day_number()),

@@ -130,13 +130,20 @@ impl Session {
         })
     }
 
-    pub(super) fn mixed_entry_caption(
-        &self,
+    pub(super) fn caption_for_entry(
+        &mut self,
         st: &St,
         idx: usize,
         arg: Option<&Value>,
         variant: bool,
-    ) -> Option<String> {
+    ) -> Result<String, Signal> {
+        match self.mixed_entry_caption(st, idx, arg, variant) {
+            Some(text) => Ok(text),
+            None => self.control_caption(st, idx),
+        }
+    }
+
+    fn mixed_entry_caption(&self, st: &St, idx: usize, arg: Option<&Value>, variant: bool) -> Option<String> {
         let LiteralClassesAtOpen::MixedLines { revision, fields } = st.borrow().literal_classes_at_open.clone() else {
             return None;
         };
