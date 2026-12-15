@@ -1504,21 +1504,9 @@ fn derive_relations(
                     .fields
                     .iter()
                     .map(|f| {
-                        let texts: Vec<String> = f
-                            .properties
-                            .iter()
-                            .filter(|(k, _)| k.eq_ignore_ascii_case("TableRelation"))
-                            .map(|(_, v)| v.clone())
-                            .collect();
                         let (arms, runtime, meta) = lw.field_relations(oi, f);
-                        let modified = f.relation_scopes.iter().any(Option::is_some);
-                        (
-                            arms,
-                            runtime,
-                            meta,
-                            if texts.len() > 1 { texts } else { Vec::new() },
-                            modified,
-                        )
+                        let (texts, modified) = f.modified_relation();
+                        (arms, runtime, meta, texts, modified)
                     })
                     .collect();
                 (oi, relations)
