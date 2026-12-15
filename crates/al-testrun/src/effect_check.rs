@@ -3,7 +3,8 @@
 //! whether the log knows it is complete, and each class whose entries differ from the counter the session keeps today
 //! (`DIFFERS`: a dispatch point is missing). Off, a test body pays one read of a flag. It changes no outcome.
 
-use al_vm::{Session, Signal};
+use al_builtins::native::Signal;
+use al_vm::Session;
 
 fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
