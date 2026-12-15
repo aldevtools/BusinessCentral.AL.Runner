@@ -6,6 +6,15 @@ codeunit 50704 "NFB Tests"
     var
         Cells: Codeunit "NFB Cells";
 
+    local procedure CheckTrigger(Act: Text; Expected: Text)
+    var
+        Actual: Text;
+    begin
+        Actual := Cells.TriggerAnswer(Act);
+        if Actual <> Expected then
+            Error('expected %1, got %2', Expected, Actual);
+    end;
+
     local procedure Check(Sequence: Text; Expected: Text)
     var
         Row: Record "NFB Row";
@@ -185,7 +194,7 @@ codeunit 50704 "NFB Tests"
     [Test]
     procedure After_ModifyAllOfOtherRow()
     begin
-        Check('S/1 S/2 T/1 T/2 modifyallS findset insert transfer modify', 'written');
+        Check('S/1 S/2 T/1 T/2 modifyallS findset insert transfer modify', 'raised short');
     end;
 
     [Test]
@@ -401,13 +410,13 @@ codeunit 50704 "NFB Tests"
     [Test]
     procedure Source_Descending()
     begin
-        Check('S/1 T/1 T/2 readdescending insert transfer modify', 'raised short');
+        Check('S/1 T/1 T/2 readdescending insert transfer modify', 'written');
     end;
 
     [Test]
     procedure Source_MarkedOnly()
     begin
-        Check('S/1 T/1 T/2 readmarked insert transfer modify', 'raised short');
+        Check('S/1 T/1 T/2 readmarked insert transfer modify', 'written');
     end;
 
     [Test]
@@ -432,5 +441,113 @@ codeunit 50704 "NFB Tests"
     procedure Failure_CommitAfter()
     begin
         Check('S/1 T/1 T/2 get insert commit transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Sent_BySystemId()
+    begin
+        Check('S/1 T/1 T/2 sysidhit findset insert transfer modify', 'raised short');
+    end;
+
+    [Test]
+    procedure After_UnchangedModifyOfOtherRow()
+    begin
+        Check('S/1 S/2 T/1 T/2 same:S/2 findset insert transfer modify', 'raised short');
+    end;
+
+    [Test]
+    procedure Trigger_WritesNothing()
+    begin
+        CheckTrigger('nothing', 'raised short');
+    end;
+
+    [Test]
+    procedure Sent_BySystemId_NoRow()
+    begin
+        Check('S/1 T/1 T/2 sysidmiss findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Sent_ByRecordRefSystemId()
+    begin
+        Check('S/1 T/1 T/2 refsysidhit findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Sent_ByRecordRefSystemId_NoRow()
+    begin
+        Check('S/1 T/1 T/2 refsysidmiss findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Sent_ByIsEmptyOfNoRow()
+    begin
+        Check('S/1 T/1 T/2 isemptyX findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure OwnInsert_SystemIdTarget()
+    begin
+        Check('owninsert sysid:T/1 T/2 movekey insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure OwnInsert_SentByRecordRef()
+    begin
+        Check('owninsert T/1 T/2 refread movekey insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure After_RenameByKeyOnly()
+    begin
+        Check('S/1 T/3 T/2 renamekey findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Failure_TransferOtherRow()
+    begin
+        Check('S/1 T/1 T/2 findset insert transferrow modify', 'written');
+    end;
+
+    [Test]
+    procedure Failure_TransferOtherTable()
+    begin
+        Check('S/1 T/1 T/2 findset insert transfertable modify', 'written');
+    end;
+
+    [Test]
+    procedure Trigger_InsertWritesOtherTable()
+    begin
+        CheckTrigger('insert other', 'written');
+    end;
+
+    [Test]
+    procedure Trigger_ModifyWritesOtherTable()
+    begin
+        CheckTrigger('modify other', 'written');
+    end;
+
+    [Test]
+    procedure Trigger_ModifyWritesOtherRow()
+    begin
+        CheckTrigger('modify row', 'written');
+    end;
+
+    [Test]
+    procedure Trigger_ModifyWritesTarget()
+    begin
+        CheckTrigger('modify target', 'written');
+    end;
+
+    [Test]
+    procedure Sent_ByModifyAllOfNoRow()
+    begin
+        Check('S/1 T/1 T/2 modifyallX findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Sent_ByDeleteAllOfNoRow()
+    begin
+        Check('S/1 T/1 T/2 deleteallX findset insert transfer modify', 'written');
     end;
 }

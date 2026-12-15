@@ -18,7 +18,7 @@ use al_builtins::native::Signal;
 use al_builtins::value::{
     HeldVersion, RecordState, TableWritten, Value, VersionEntry, VersionHow, VersionSource, VersionVia,
 };
-use al_data::TableDef;
+use al_data::{Store, TableDef};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -64,6 +64,11 @@ fn row_version(t: &TableDef, fields: &[Value]) -> i64 {
         Some(Value::BigInteger(v)) => *v,
         _ => 0,
     }
+}
+
+/// Whether a Find of `r` reads through marks or in descending order.
+pub(crate) fn marked_or_descending(r: &RecordState) -> bool {
+    r.marked_only || !r.ascending || r.field_descending != 0
 }
 
 impl Session {
@@ -113,6 +118,7 @@ impl Session {
             version,
             key,
             how,
+            other_view: false,
             table_written,
             company: company.clone(),
             tests: self.pages.test_methods_started,
@@ -147,7 +153,9 @@ impl Session {
             _ => VersionHow::OtherRead,
         };
         let written = self.tx.open.table_writes.of(t.object, &r.company);
-        VersionEntry::own(self.stamp(t.object, &r.company, (*v, Rc::clone(pk)), how, written))
+        let mut source = self.stamp(t.object, &r.company, (*v, Rc::clone(pk)), how, written);
+        source.other_view = how == VersionHow::Find && marked_or_descending(&r);
+        VersionEntry::own(source)
     }
 
     /// Stamps the version the variable's own write `how` just gave `rec`. `before`: the table's verdict before the
@@ -185,12 +193,19 @@ impl Session {
         self.stamp_own_write(t, rec, VersionHow::OwnModify, None);
     }
 
-    /// Before a Rename of `rec`: the noted writes, the store's change counter, the table's verdict and the buffer's row
-    /// version.
+    /// Before a Rename of `rec`: the noted writes, the store's change counter, the table's verdict and the stored row's
+    /// version (0 in a table without insert batches, where nothing asks for it). The buffer may have only the key.
     pub(crate) fn rename_note(&self, rec: &Rec, t: &TableDef) -> (usize, u64, TableWritten, i64) {
         let r = rec.borrow();
         let verdict = self.tx.open.table_writes.of(t.object, &r.company);
-        let version = row_version(t, &r.fields);
+        let stored = (!r.temporary && self.has_batches(t.object, &r.company))
+            .then(|| {
+                self.store
+                    .get(&self.cx_for(rec, t).ok()?, t, &Self::sql_key(rec, t, &r.fields))
+                    .ok()?
+            })
+            .flatten();
+        let version = stored.map_or(0, |row| row_version(t, &row));
         (self.tx.open.writes.len(), self.store.change_counter(), verdict, version)
     }
 

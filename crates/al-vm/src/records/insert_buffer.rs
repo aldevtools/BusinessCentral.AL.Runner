@@ -172,34 +172,35 @@ pub(crate) type RestoredBatches = Vec<((u32, Option<String>), Vec<(i64, i64)>)>;
 
 #[derive(Clone, Debug, Default)]
 struct FollowedTable {
-    /// Ascending, and no two overlap.
+    /// Ascending; two share at most a row, the last of the one and the first of the other.
     batches: Vec<FollowedBatch>,
+    /// The row versions of followed rows that a ModifyAll, a Rename or an unchanged Modify wrote, as ascending ranges with both
+    /// ends: whether BC still raises for such a row is not measured. Only rows of a noted batch come in, and a ModifyAll adds one
+    /// range. A Commit and the end of a test keep them, as they keep the batches; a rollback drops those above the last Commit.
+    touched: Vec<(i64, i64)>,
 }
 
 impl FollowedTable {
-    /// Adds `batch`. Where it spans batches noted before (a ModifyAll or a Rename wrote rows while others waited,
-    /// `note_followed_row_kept`), only the gaps between them are new.
-    fn add(&mut self, batch: FollowedBatch) {
-        let from = self.batches.partition_point(|b| b.first < batch.first);
-        let mut first = batch.first;
-        let mut gaps = Vec::new();
-        for b in &self.batches[from..] {
-            if first < b.first {
-                gaps.push(FollowedBatch {
-                    first,
-                    last: b.first,
-                    ..batch
-                });
-            }
-            first = b.last;
+    /// Adds `batch`, whose rows are newer than those of every batch before it.
+    fn add(&mut self, mut batch: FollowedBatch) {
+        batch.first = batch.first.max(self.batches.last().map_or(i64::MIN, |b| b.last));
+        if batch.first < batch.last {
+            self.batches.push(batch);
         }
-        if first < batch.last {
-            self.batches.push(FollowedBatch { first, ..batch });
+    }
+
+    /// Notes that a followed row has the row version `version` after a write of [`FollowedTable::touched`].
+    fn touch(&mut self, version: i64) {
+        let at = self.touched.partition_point(|(_, to)| to + 1 < version);
+        match self.touched.get_mut(at) {
+            Some((from, to)) if *from <= version => *to = version.max(*to),
+            _ => self.touched.insert(at, (version, version)),
         }
-        if !gaps.is_empty() {
-            self.batches.extend(gaps);
-            self.batches.sort_by_key(|b| b.first);
-        }
+    }
+
+    fn is_touched(&self, version: i64) -> bool {
+        let at = self.touched.partition_point(|(_, to)| *to < version);
+        self.touched.get(at).is_some_and(|(from, _)| *from <= version)
     }
 
     /// The position of the batch that has a row of the row version `version`.
@@ -207,9 +208,50 @@ impl FollowedTable {
         let i = self.batches.partition_point(|b| b.first <= version).checked_sub(1)?;
         (version <= self.batches[i].last).then_some(i)
     }
+
+    /// The batch of the row whose row version is `version`. A touched row is followed, also with a version of no batch.
+    fn batch(&self, version: i64) -> Option<FollowedBatch> {
+        if self.is_touched(version) {
+            return Some(FollowedBatch {
+                first: version,
+                last: version + 1,
+                doubt: Some(Unserved::TargetKept),
+            });
+        }
+        self.position(version).map(|i| self.batches[i])
+    }
+
+    /// The batches and the touched rows as a baseline keeps them: the rows of a range are followed, but for the last one.
+    fn ranges(&self) -> Vec<(i64, i64)> {
+        let touched = self.touched.iter().map(|(from, to)| (*from, to + 1));
+        let mut all: Vec<_> = self.batches.iter().map(|b| (b.first, b.last)).chain(touched).collect();
+        all.sort_unstable();
+        all.dedup_by(|next, kept| {
+            let inside = next.0 < kept.1;
+            if inside {
+                kept.1 = kept.1.max(next.1);
+            }
+            inside
+        });
+        all
+    }
 }
 
 impl FollowedRows {
+    /// Table 7 with a batch from 5 to 9 whose row 7 is touched, for the test of the login image.
+    #[cfg(test)]
+    pub(crate) fn with_a_touched_row() -> Self {
+        let mut rows = Self::default();
+        let t = rows.tables.entry(7, &None);
+        t.add(FollowedBatch {
+            first: 5,
+            last: 9,
+            doubt: None,
+        });
+        t.touch(7);
+        rows
+    }
+
     /// The batch of the followed row of `table` in `company` whose row version is `version`.
     pub(crate) fn of(&self, table: u32, company: &Option<String>, version: i64) -> Option<FollowedBatch> {
         self.batch(table, company, version).filter(|b| version < b.last)
@@ -218,10 +260,9 @@ impl FollowedRows {
     /// The batch of the row of `table` in `company` whose row version is `version`, also when it is the last one.
     pub(crate) fn batch(&self, table: u32, company: &Option<String>, version: i64) -> Option<FollowedBatch> {
         let own = self.tables.get(table, company);
-        let Some((t, i)) = own.and_then(|t| Some((t, t.position(version)?))) else {
+        let Some(mut batch) = own.and_then(|t| t.batch(version)) else {
             return self.restored_batch(table, company, version);
         };
-        let mut batch = t.batches[i];
         if version <= self.earlier_to {
             batch.doubt = Some(Unserved::EarlierRow);
         }
@@ -239,7 +280,16 @@ impl FollowedRows {
         })
     }
 
-    /// The followed rows as a baseline keeps them.
+    /// Whether `table` in `company` has a noted batch.
+    fn knows(&self, table: u32, company: &Option<String>) -> bool {
+        self.tables.get(table, company).is_some_and(|t| !t.batches.is_empty())
+            || (self.restored)
+                .binary_search_by(|((t, c), _)| (t, c).cmp(&(&table, company)))
+                .is_ok()
+    }
+
+    /// The followed rows as a baseline keeps them, the touched ones among them: each refuses there, as a row from before the
+    /// session. A login image keeps this value as it is.
     pub(crate) fn for_baseline(&self) -> std::sync::Arc<RestoredBatches> {
         if self.tables.iter().all(|(_, _, t)| t.batches.is_empty()) {
             return std::sync::Arc::clone(&self.restored);
@@ -247,7 +297,7 @@ impl FollowedRows {
         let mut all: std::collections::BTreeMap<_, Vec<_>> = self.restored.iter().cloned().collect();
         for (table, company, t) in self.tables.iter() {
             // A session hands out row versions above those it started with.
-            (all.entry((table, company.clone())).or_default()).extend(t.batches.iter().map(|b| (b.first, b.last)));
+            (all.entry((table, company.clone())).or_default()).extend(t.ranges());
         }
         std::sync::Arc::new(all.into_iter().collect())
     }
@@ -265,6 +315,8 @@ impl FollowedRows {
     pub(crate) fn rolled_back(&mut self, committed: i64, now: i64) {
         for (_, _, t) in self.tables.iter_mut() {
             t.batches.truncate(t.batches.partition_point(|b| b.first <= committed));
+            t.touched
+                .truncate(t.touched.partition_point(|(from, _)| *from <= committed));
         }
         self.leave_earlier(now);
     }
@@ -336,13 +388,28 @@ pub(super) fn sends_queue(method: RecordOp) -> bool {
     )
 }
 
-/// Whether `r` is the answer of a Get or Find method that found no row.
+/// Whether `r` is the answer of a read that found no row: a Get, a Find method, an IsEmpty or a Count.
 fn found_nothing(method: RecordOp, r: &Result<Value, Signal>) -> bool {
     use RecordOp::{Find, FindFirst, FindLast, FindSet, Get};
-    matches!(method, Get | Find | FindFirst | FindLast | FindSet) && matches!(r, Err(_) | Ok(Value::Boolean(false)))
+    match method {
+        Get | Find | FindFirst | FindLast | FindSet => matches!(r, Err(_) | Ok(Value::Boolean(false))),
+        RecordOp::IsEmpty => matches!(r, Ok(Value::Boolean(true))),
+        RecordOp::Count => matches!(r, Ok(Value::Integer(0))),
+        _ => false,
+    }
 }
 
 impl Session {
+    /// Whether the bulk write `method` that just ended matched no row: its note is the last one, and the store is as it was.
+    fn bulk_matched_nothing(&self, method: RecordOp) -> bool {
+        use crate::state::TxWriteKind::{DeleteAll, ModifyAll};
+        matches!(method, RecordOp::DeleteAll | RecordOp::ModifyAll)
+            && (self.tx.open.writes.last()).is_some_and(|w| {
+                let unchanged = (w.bulk.as_ref()).is_some_and(|b| b.entries == 0 && b.counter == w.before);
+                matches!(w.kind, DeleteAll | ModifyAll) && unchanged
+            })
+    }
+
     /// Whether the Insert error still deferred is of a duplicate key, for the test runner at the end of a test.
     pub fn deferred_insert_is_duplicate_key(&self) -> bool {
         let kind = self.tx.open.deferred_insert.as_ref().map(|d| d.kind);
@@ -365,7 +432,15 @@ impl Session {
             _ => None,
         };
         let al_read = self.mark_al_record_read(method, false);
+        let before = (self.commits, self.tx.write_counts.all);
         let r = self.record_op(method, rec, args);
+        // An Insert that fails writes nothing itself (`note_insert`): what came since is its trigger's.
+        if method == RecordOp::Insert
+            && let Some(f) = rec.borrow_mut().failed_insert.as_mut()
+            && (f.commits, f.writes) != before
+        {
+            Rc::make_mut(f).trigger_wrote = true;
+        }
         self.note_codeunit_read(method, rec, &r);
         self.unmark_al_record_read(al_read);
         self.tx.write_of_al = None;
@@ -418,7 +493,7 @@ impl Session {
         company: Option<&str>,
         read: &str,
     ) -> Result<(), Signal> {
-        self.note_indirect_read_of_queue(table, company, true, read)?;
+        self.note_indirect_read_of_queue(table, company, true, Some(Unserved::SentByOtherRead), read)?;
         self.refuse_read_while_deferred(table, read)
     }
 
@@ -428,12 +503,13 @@ impl Session {
     /// another company's queue stays: not measured), and marks it (`InsertQueue::sent_by_indirect_read`). A
     /// page background task's worker makes the reads of `view` on a view without the queued rows (`hide_queued_in_view`,
     /// `hide_queued_from_worker`: :465, :606, :624, :640, :657); its TableRelation check while the queue holds rows is not
-    /// measured, and refused.
+    /// measured, and refused. `doubt`: why the batch that it sends is not certain.
     pub(crate) fn note_indirect_read_of_queue(
         &mut self,
         table: usize,
         company: Option<&str>,
         view: bool,
+        doubt: Option<Unserved>,
         read: &str,
     ) -> Result<(), Signal> {
         let worker = self.pages.bg_worker.is_some();
@@ -446,6 +522,9 @@ impl Session {
             .filter(|q| q.table as usize == table && q.company.as_deref() == company && !q.keys.is_empty())
         {
             if !worker {
+                if let Some(why) = doubt {
+                    q.doubt(why);
+                }
                 q.send(&mut self.tx.followed);
                 q.sent_by_indirect_read = true;
             } else if !view {
@@ -579,6 +658,13 @@ impl Session {
         }
     }
 
+    /// Whether rows of `table` in `company` wait in an insert queue or were sent in a noted batch.
+    pub(crate) fn has_batches(&self, table: u32, company: &Option<String>) -> bool {
+        self.tx.followed.knows(table, company)
+            || (self.tx.open.insert_buffer.iter())
+                .any(|q| (q.table, &q.company) == (table, company) && q.versions.is_some())
+    }
+
     /// Whether the row of `table` in `company` with the row version `version` waits in an insert queue or is a followed row.
     pub(crate) fn batched_row(&self, table: u32, company: &Option<String>, version: i64) -> bool {
         self.tx.followed.of(table, company, version).is_some()
@@ -587,34 +673,25 @@ impl Session {
 
     /// A write gave the row of `table` with the row version `stored` the version `now`, and it was not a Modify of the row's own
     /// that changed it: a Modify that changed nothing (`now` is `stored`), a ModifyAll or a Rename. Whether BC still raises for
-    /// a followed row then is not measured, so it stays followed, in doubt. A row can still wait here: the queue is
-    /// sent after the statement (`note_insert_buffer`).
+    /// a followed row then is not measured, so it stays followed, in doubt (`FollowedTable::touched`); the other rows of its batch
+    /// are what they were. A row can still wait here: the queue is sent after the statement (`note_insert_buffer`).
     pub(crate) fn note_followed_row_kept(&mut self, table: u32, company: &Option<String>, stored: i64, now: i64) {
         let followed = &mut self.tx.followed;
         if let Some(q) = (self.tx.open.insert_buffer.iter_mut()).find(|q| q.holds(table, company, stored)) {
-            q.doubt(Unserved::TargetKept);
             q.seal(followed);
             // The last waiting row stays the last; the ones before it are followed rows from here on.
-            let last = q
-                .versions
-                .map_or(now, |(_, last)| if last == stored { now } else { last });
-            q.versions = Some((last, last));
-        }
-        if followed.of(table, company, stored).is_none() {
-            return;
-        }
-        let t = followed.tables.entry(table, company);
-        if now == stored {
-            if let Some(i) = t.position(stored) {
-                t.batches[i].doubt = Some(Unserved::TargetKept);
+            let last = q.versions.map_or(stored, |(_, last)| last);
+            if last == stored {
+                // A row that comes after it makes it a followed one.
+                q.versions = Some((now, now));
+                q.doubt(Unserved::TargetKept);
+            } else {
+                q.versions = Some((last, last));
             }
-            return;
         }
-        t.add(FollowedBatch {
-            first: now,
-            last: now + 1,
-            doubt: Some(Unserved::TargetKept),
-        });
+        if followed.of(table, company, stored).is_some() {
+            followed.tables.entry(table, company).touch(now);
+        }
     }
 
     /// Whether the Modify running writes a row for a ModifyAll. Scans the write log: only asked for a followed row.
@@ -685,12 +762,17 @@ impl Session {
         if insert != InsertKind::Queued || r.is_err() {
             // A read or a write of the table, a guarded Insert or a failed one sends what is queued.
             if let Some(i) = self.tx.open.insert_buffer.iter().position(of_table) {
+                let nothing = found_nothing(method, &r) || self.bulk_matched_nothing(method);
+                let view_read = crate::version_entry::marked_or_descending(&rec.borrow());
                 let q = &mut self.tx.open.insert_buffer[i];
-                if found_nothing(method, &r) {
+                if nothing {
                     q.doubt(Unserved::ReadFoundNothing);
                 }
                 if self.through_recordref {
                     q.doubt(Unserved::SentByRecordRef);
+                }
+                if !method.writes() && method != RecordOp::Get && view_read {
+                    q.doubt(Unserved::OtherView);
                 }
                 self.send_queue(i);
             }
@@ -880,7 +962,7 @@ impl Session {
 
 #[cfg(test)]
 mod followed_tests {
-    use super::{FollowedBatch, FollowedRows, Unserved};
+    use super::{FollowedBatch, FollowedRows};
 
     fn batch(first: i64, last: i64) -> FollowedBatch {
         FollowedBatch {
@@ -905,18 +987,34 @@ mod followed_tests {
         assert!(rows.of(8, &None, 5).is_none() && rows.of(7, &Some("B".into()), 5).is_none());
     }
 
-    /// A batch around rows noted before (a rename cascade wrote rows while others waited) adds the gaps and keeps those.
+    /// A touched row is followed and in doubt, under the version it has now; the other rows of its batch are as before. The version
+    /// after it belongs to no batch.
     #[test]
-    fn a_batch_around_noted_rows_keeps_them() {
+    fn a_touched_row_alone_is_in_doubt() {
         let mut rows = FollowedRows::default();
         let t = rows.tables.entry(7, &None);
-        t.add(FollowedBatch {
-            doubt: Some(Unserved::TargetKept),
-            ..batch(9, 10)
-        });
-        t.add(batch(7, 12));
-        assert_eq!(followed(&rows, 0..20), [7, 8, 9, 10, 11]);
-        assert!(certain(&rows, 8) && !certain(&rows, 9) && certain(&rows, 10));
+        t.add(batch(5, 9));
+        t.touch(7);
+        t.touch(12);
+        t.touch(13);
+        t.touch(7);
+        assert_eq!(t.touched, [(7, 7), (12, 13)]);
+        assert_eq!(followed(&rows, 0..20), [5, 6, 7, 8, 12, 13]);
+        assert!(certain(&rows, 6) && !certain(&rows, 7) && certain(&rows, 8) && !certain(&rows, 12));
+        assert!(rows.batch(7, &None, 14).is_none());
+    }
+
+    /// A baseline keeps a touched row beside the batches, inside a batch and after it.
+    #[test]
+    fn a_baseline_keeps_the_touched_rows() {
+        let mut rows = FollowedRows::default();
+        let t = rows.tables.entry(7, &None);
+        t.add(batch(5, 9));
+        t.touch(7);
+        t.touch(12);
+        let restored = FollowedRows::restored(&rows.for_baseline());
+        assert_eq!(followed(&restored, 0..20), [5, 6, 7, 8, 12]);
+        assert!((5..13).all(|v| !certain(&restored, v)));
     }
 
     fn certain(rows: &FollowedRows, version: i64) -> bool {
@@ -930,6 +1028,8 @@ mod followed_tests {
         let t = rows.tables.entry(7, &None);
         t.add(batch(1, 3));
         t.add(batch(5, 7));
+        t.touch(2);
+        t.touch(8);
         rows.rolled_back(4, 8);
         assert_eq!(followed(&rows, 0..20), [1, 2]);
         assert!(!certain(&rows, 1));

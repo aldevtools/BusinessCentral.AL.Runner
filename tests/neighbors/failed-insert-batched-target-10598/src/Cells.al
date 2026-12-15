@@ -15,6 +15,61 @@ table 50701 "NFB Other"
     keys { key(PK; "Code") { Clustered = true; } }
 }
 
+// The fields of "NFB Row" in another table.
+table 50706 "NFB Twin"
+{
+    fields
+    {
+        field(1; Grp; Code[10]) { }
+        field(2; "Line No."; Integer) { }
+        field(3; Body; Text[30]) { }
+    }
+    keys { key(PK; Grp, "Line No.") { Clustered = true; } }
+}
+
+// A trigger that does what "Act" says, when "Act" starts with the trigger's name.
+table 50705 "NFB Trig"
+{
+    fields { field(1; "Code"; Code[10]) { } field(2; Act; Text[30]) { } }
+    keys { key(PK; "Code") { Clustered = true; } }
+
+    trigger OnInsert()
+    begin
+        DoAct('insert');
+    end;
+
+    trigger OnModify()
+    begin
+        DoAct('modify');
+    end;
+
+    local procedure DoAct(TriggerName: Text)
+    var
+        Other: Record "NFB Other";
+        Any: Record "NFB Trig";
+    begin
+        case Act of
+            TriggerName + ' other':
+                begin
+                    Other.Code := 'W';
+                    Other.Insert();
+                end;
+            TriggerName + ' row':
+                begin
+                    Any.Get('U');
+                    Any.Act := 'changed';
+                    Any.Modify();
+                end;
+            TriggerName + ' target':
+                begin
+                    Any.Get('T');
+                    Any.Act := 'changed';
+                    Any.Modify();
+                end;
+        end;
+    end;
+}
+
 codeunit 50702 "NFB Commit"
 {
     trigger OnRun()
@@ -63,10 +118,39 @@ codeunit 50703 "NFB Cells"
             Commit();
     end;
 
+    // The same on "NFB Trig": S, T and U are inserted, S is read, its copy fails on T with Insert(true) and runs Modify(true).
+    procedure TriggerAnswer(Act: Text) Result: Text
+    var
+        Row: Record "NFB Trig";
+        NewRow: Record "NFB Trig";
+        RowCode: Text;
+    begin
+        foreach RowCode in 'S T U'.Split(' ') do begin
+            NewRow.Code := CopyStr(RowCode, 1, 10);
+            NewRow.Insert();
+        end;
+        Row.Get('S');
+        NewRow := Row;
+        NewRow.Code := 'T';
+        NewRow.Act := CopyStr(Act, 1, 30);
+        if NewRow.Insert(true) then
+            Error('inserted');
+        asserterror begin
+            NewRow.Modify(true);
+            Error('written');
+        end;
+        Result := GetLastErrorText();
+        if Result.StartsWith('Sorry, we just updated') then
+            Result := 'raised short';
+        ClearLastError();
+    end;
+
     local procedure RunSteps(Steps: List of [Text]; var Row: Record "NFB Row"; var NewRow: Record "NFB Row")
     var
         Inserted: Record "NFB Row";
         Var2: Record "NFB Row";
+        Found: Record "NFB Row";
+        Twin: Record "NFB Twin";
         Other: Record "NFB Other";
         Ref: RecordRef;
         Version: BigInteger;
@@ -220,6 +304,61 @@ codeunit 50703 "NFB Cells"
                         Row.FindSet();
                         NewRow := Row;
                         NewRow.Grp := 'T';
+                    end;
+                // The first read that can send the waiting rows.
+                Step = 'sysidhit':
+                    Found.GetBySystemId(Inserted.SystemId);
+                Step = 'sysidmiss':
+                    if Found.GetBySystemId(CreateGuid()) then
+                        Error('found');
+                Step = 'refsysidhit':
+                    begin
+                        Ref.Open(Database::"NFB Row");
+                        Ref.GetBySystemId(Inserted.SystemId);
+                        Ref.Close();
+                    end;
+                Step = 'refsysidmiss':
+                    begin
+                        Ref.Open(Database::"NFB Row");
+                        if Ref.GetBySystemId(CreateGuid()) then
+                            Error('found');
+                        Ref.Close();
+                    end;
+                Step = 'isemptyX':
+                    begin
+                        Var2.SetRange(Grp, 'X');
+                        if not Var2.IsEmpty() then
+                            Error('rows');
+                        Var2.Reset();
+                    end;
+                Step = 'modifyallX':
+                    begin
+                        Var2.SetRange(Grp, 'X');
+                        Var2.ModifyAll(Body, 'all');
+                        Var2.Reset();
+                    end;
+                Step = 'deleteallX':
+                    begin
+                        Var2.SetRange(Grp, 'X');
+                        Var2.DeleteAll();
+                        Var2.Reset();
+                    end;
+                Step = 'renamekey':
+                    begin
+                        Clear(Var2);
+                        Var2.Grp := 'T';
+                        Var2."Line No." := 3;
+                        Var2.Rename('T', 1);
+                    end;
+                Step = 'transferrow':
+                    begin
+                        Found.Get('T', 2);
+                        NewRow.TransferFields(Found, false);
+                    end;
+                Step = 'transfertable':
+                    begin
+                        Twin.Body := 'twin';
+                        NewRow.TransferFields(Twin, false);
                     end;
                 Step = 'getmiss':
                     if Var2.Get('X', 99) then;

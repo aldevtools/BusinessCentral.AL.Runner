@@ -16,6 +16,34 @@ table 2000000006 Company { DataPerCompany = false; fields { field(1; Name; Text[
 codeunit 69732 "FBT Commit" { trigger OnRun() begin end; }
 table 69734 "FBT Heard" { fields { field(1; "Code"; Code[10]) { } field(2; Body; Text[30]) { } } keys { key(PK; "Code") { Clustered = true; } } }
 codeunit 69735 "FBT Hears" { [EventSubscriber(ObjectType::Table, Database::"FBT Heard", 'OnAfterModifyEvent', '', false, false)] local procedure Hear() begin end; }
+table 69736 "FBT Trig"
+{
+    fields { field(1; "Code"; Code[10]) { } field(2; Act; Text[30]) { } }
+    keys { key(PK; "Code") { Clustered = true; } }
+    trigger OnInsert() begin Run('insert'); end;
+    trigger OnModify() begin Run('modify'); end;
+    local procedure Run(Trig: Text)
+    var Other: Record "FBT Other"; Any: Record "FBT Trig";
+    begin
+        case true of
+            Act = Trig + ' other': begin Other.Code := 'W'; Other.Insert(); end;
+            Act = Trig + ' row': begin Any.Get('U'); Any.Act := 'changed'; Any.Modify(); end;
+            Act = Trig + ' target': begin Any.Get('T'); Any.Act := 'changed'; Any.Modify(); end;
+            Act = Trig + ' commit': Commit();
+        end;
+    end;
+}
+table 69737 "FBT Head"
+{
+    fields
+    {
+        field(1; Grp; Code[10]) { }
+        field(2; Rows; Integer) { FieldClass = FlowField; CalcFormula = count("FBT Row" where(Grp = field(Grp))); }
+        field(3; "Other Code"; Code[10]) { TableRelation = "FBT Plain"; }
+    }
+    keys { key(PK; Grp) { Clustered = true; } }
+}
+table 69738 "FBT Plain" { fields { field(1; "Code"; Code[10]) { } field(2; Body; Text[30]) { } } keys { key(PK; "Code") { Clustered = true; } } }
 codeunit 69733 C
 {
     procedure Answer(Sequence: Text) Result: Text
@@ -56,6 +84,79 @@ codeunit 69733 C
         exit(Answer('S/1 T/1 findset insert transfer'));
     end;
 
+    /// The failed Insert(true) and the Modify(true) of a table whose trigger does `Act`.
+    procedure WithATrigger(Act: Text)
+    var Row: Record "FBT Trig"; NewRow: Record "FBT Trig"; Key: Text;
+    begin
+        foreach Key in 'S T U'.Split(' ') do begin
+            NewRow.Code := CopyStr(Key, 1, 10);
+            NewRow.Insert();
+        end;
+        Row.Get('S');
+        NewRow := Row;
+        NewRow.Code := 'T';
+        NewRow.Act := CopyStr(Act, 1, 30);
+        if NewRow.Insert(true) then Error('inserted');
+        NewRow.Modify(true);
+    end;
+
+    /// The waiting rows are sent by the TableRelation check of `Value`.
+    procedure SentByARelation(Value: Text)
+    var Row: Record "FBT Plain"; NewRow: Record "FBT Plain"; Head: Record "FBT Head"; Key: Text;
+    begin
+        foreach Key in 'S T U'.Split(' ') do begin
+            NewRow.Code := CopyStr(Key, 1, 10);
+            NewRow.Insert();
+        end;
+        if TryRelation(Head, Value) then;
+        Row.Get('S');
+        NewRow := Row;
+        NewRow.Code := 'T';
+        if NewRow.Insert() then Error('inserted');
+        NewRow.Modify();
+    end;
+
+    /// A TableRelation check of `Value` while a duplicate-key Insert into its table is deferred, then a read that raises it.
+    procedure RelationWhileDeferred(Value: Text) Result: Text
+    var Row: Record "FBT Plain"; Again: Record "FBT Plain"; Head: Record "FBT Head";
+    begin
+        Row.Code := 'S';
+        Row.Insert();
+        Again.Code := 'S';
+        Again.Insert();
+        if TryRelation(Head, Value) then
+            Result := 'valid'
+        else
+            Result := GetLastErrorText();
+        ClearLastError();
+        asserterror Row.FindFirst();
+        Result += '|' + GetLastErrorCode();
+    end;
+
+    /// A GetBySystemId while a duplicate-key Insert into its table is deferred.
+    procedure SystemIdWhileDeferred(How: Text) Result: Text
+    var Row: Record "FBT Plain"; Again: Record "FBT Plain"; Ref: RecordRef; Found: Boolean;
+    begin
+        Row.Code := 'S';
+        Row.Insert();
+        Again.Code := 'S';
+        Again.Insert();
+        Ref.Open(Database::"FBT Plain");
+        case How of
+            'hit': Found := Again.GetBySystemId(Row.SystemId);
+            'miss': Found := Again.GetBySystemId(CreateGuid());
+            'refhit': Found := Ref.GetBySystemId(Row.SystemId);
+            'refmiss': Found := Ref.GetBySystemId(CreateGuid());
+        end;
+        Result := Format(Found);
+    end;
+
+    [TryFunction]
+    local procedure TryRelation(var Head: Record "FBT Head"; Value: Text)
+    begin
+        Head.Validate("Other Code", CopyStr(Value, 1, 10));
+    end;
+
     procedure WithASubscriber()
     var Row: Record "FBT Heard"; NewRow: Record "FBT Heard"; Key: Text;
     begin
@@ -71,7 +172,7 @@ codeunit 69733 C
     end;
 
     local procedure RunStep(Step: Text; var Row: Record "FBT Row"; var NewRow: Record "FBT Row")
-    var Any: Record "FBT Row"; Company: Record Company; Other: Record "FBT Other"; Ref: RecordRef; V: BigInteger;
+    var Any: Record "FBT Row"; Found: Record "FBT Row"; Company: Record Company; Other: Record "FBT Other"; Head: Record "FBT Head"; Ref: RecordRef; V: BigInteger;
     begin
         case true of
             Step = 'commit': Commit();
@@ -107,6 +208,34 @@ codeunit 69733 C
             Step = 'version': begin InsertRow(Any, 'T/1', false); V := Any.SystemRowVersion; end;
             Step = 'versionref': begin InsertRow(Any, 'T/1', false); Ref.GetTable(Any); V := Ref.Field(Any.FieldNo(SystemRowVersion)).Value(); end;
             Step = 'same': begin Any.Get('T', 1); Any.Modify(); end;
+            Step = 'modifyallS2': begin Any.SetRange(Grp, 'S'); Any.SetRange("Line No.", 2); Any.ModifyAll(Body, 'all'); end;
+            Step = 'modifyallX': begin Any.SetRange(Grp, 'X'); Any.ModifyAll(Body, 'all'); end;
+            Step = 'deleteallX': begin Any.SetRange(Grp, 'X'); Any.DeleteAll(); end;
+            Step = 'sameS': begin Any.Get('S', 1); Any.Modify(); end;
+            Step = 'renamekey': begin Any.Grp := 'T'; Any."Line No." := 3; Any.Rename('T', 1); end;
+            Step = 'renameX': begin Any.Get('X', 3); Any.Rename('X', 1); end;
+            Step.StartsWith('guarded:'): begin SetRow(Any, Step); if not Any.Insert() then Error('not inserted'); end;
+            Step = 'sysidhit': begin InsertRow(Any, 'T/2', false); Found.GetBySystemId(Any.SystemId); end;
+            Step = 'sysidmiss': if Found.GetBySystemId(CreateGuid()) then Error('found');
+            Step = 'refsysidhit': begin InsertRow(Any, 'T/2', false); Ref.Open(Database::"FBT Row"); Ref.GetBySystemId(Any.SystemId); end;
+            Step = 'refsysidmiss': begin Ref.Open(Database::"FBT Row"); if Ref.GetBySystemId(CreateGuid()) then Error('found'); end;
+            Step = 'isemptyX': begin Any.SetRange(Grp, 'X'); if not Any.IsEmpty() then Error('rows'); end;
+            Step = 'countX': begin Any.SetRange(Grp, 'X'); if Any.Count() <> 0 then Error('rows'); end;
+            Step = 'count': if Any.Count() = 0 then Error('no rows');
+            Step = 'approx': if Any.CountApprox() = 0 then Error('no rows');
+            Step = 'flowfield': begin Head.Grp := 'T'; Head.CalcFields(Rows); end;
+            Step = 'descsend': begin Any.Ascending(false); Any.FindSet(); end;
+            Step = 'findsetdesc': begin Row.SetRange(Grp, 'S'); Row.Ascending(false); Row.FindSet(); Take(Row, NewRow); end;
+            Step = 'findsetmarked':
+                begin
+                    Row.Get('S', 1);
+                    Row.Mark(true);
+                    Row.MarkedOnly(true);
+                    Row.FindSet();
+                    Take(Row, NewRow);
+                end;
+            Step = 'transferrow': begin Any.Get('T', 2); NewRow.TransferFields(Any, false); end;
+            Step = 'transfertable': NewRow.TransferFields(Other, false);
             Step = 'rename': begin Any.Get('T', 3); Any.Rename('T', 1); end;
             Step.StartsWith('mod:'): begin GetRow(Any, Step); Any.Body := 'mod'; Any.Modify(); end;
             Step.StartsWith('true:'): InsertRow(Any, Step, true);
@@ -164,9 +293,14 @@ const SHORT: &str = "Sorry, we just updated this page. Reopen it, and try again.
 
 /// The answer of the cell `steps`, or the refusal.
 fn answer(steps: &str) -> String {
+    answer_of("Answer", steps)
+}
+
+/// What the procedure `name` gives for `arg`: its text, or its error or refusal.
+fn answer_of(name: &str, arg: &str) -> String {
     let mut b = Built::from_source(SRC);
-    let (oi, ri) = b.routine_in("C", "Answer");
-    match b.call(oi, ri, vec![Value::Text(steps.into())]) {
+    let (oi, ri) = b.routine_in("C", name);
+    match b.call(oi, ri, vec![Value::Text(arg.into())]) {
         Ok((Value::Text(t), _)) => t.as_str().to_string(),
         Ok((v, _)) => format!("{v:?}"),
         Err(s) => format!("{s:?}"),
@@ -417,5 +551,142 @@ fn restored_rows_of_a_batch_refuse() {
             got.contains("with a row from before a rollback or the test"),
             "through bytes {through_bytes}: {got}"
         );
+    }
+}
+
+/// Only the batch that a measured read sent is certain. GetBySystemId sends as BgTaskInsertQueue.al:765 has it, when it finds a row
+/// through a Record.
+#[test]
+fn a_batch_sent_by_another_read_refuses() {
+    const NOTHING: &str = "a read that found no row while";
+    const REF: &str = "a read through a RecordRef while";
+    const UNKNOWN: &str = "a FlowField, a Query or CountApprox while";
+    check(&[
+        ("S/1 T/1 sysidhit findset insert transfer", SHORT),
+        ("S/1 T/1 T/2 count findset insert transfer", SHORT),
+        ("S/1 T/1 T/2 sysidmiss findset insert transfer", NOTHING),
+        ("S/1 T/1 refsysidhit findset insert transfer", REF),
+        ("S/1 T/1 T/2 refsysidmiss findset insert transfer", REF),
+        ("S/1 T/1 T/2 isemptyX findset insert transfer", NOTHING),
+        ("S/1 T/1 T/2 countX findset insert transfer", NOTHING),
+        ("S/1 T/1 T/2 deleteallX findset insert transfer", NOTHING),
+        ("S/1 T/1 T/2 modifyallX findset insert transfer", NOTHING),
+        // One that finds a row of another batch, or sends nothing.
+        ("X/1 findfirst S/1 T/1 T/2 deleteallX findset insert transfer", SHORT),
+        ("S/1 T/1 T/2 findfirst deleteallX findset insert transfer", SHORT),
+        ("S/1 T/1 T/2 approx findset insert transfer", UNKNOWN),
+        ("S/1 T/1 T/2 flowfield findset insert transfer", UNKNOWN),
+    ]);
+}
+
+/// BgTaskInsertQueue.al:783 measures a TableRelation check that finds its row.
+#[test]
+fn a_batch_sent_by_a_relation_check_is_certain_only_when_it_finds_a_row() {
+    let hit = answer_of("SentByARelation", "S");
+    assert!(hit.contains("Sorry, we just updated this page"), "{hit}");
+    let miss = answer_of("SentByARelation", "X");
+    assert!(miss.contains("a read that found no row while"), "{miss}");
+}
+
+/// The buffer of an Insert of the same batch keeps the older rule only when the batch is certain.
+#[test]
+fn an_own_insert_buffer_of_a_batch_in_doubt_refuses() {
+    check(&[
+        ("own sysid:T/1 T/2 insert transfer", "that has a given SystemId"),
+        ("own T/1 T/2 refget insert transfer", "a read through a RecordRef while"),
+    ]);
+}
+
+/// An unchanged Modify, a ModifyAll or a Rename puts the row that it changes in doubt, and no other row of the batch.
+#[test]
+fn a_write_puts_only_its_own_row_in_doubt() {
+    const KEPT: &str = "after a ModifyAll, a Rename or an unchanged Modify of the row";
+    check(&[
+        ("S/1 T/1 T/2 sameS findset insert transfer", SHORT),
+        ("S/1 S/2 T/1 T/2 modifyallS2 findset insert transfer", SHORT),
+        ("S/1 S/2 T/1 T/2 findfirst modifyallS2 findset insert transfer", SHORT),
+        ("S/1 T/1 T/2 sameS same findset insert transfer", KEPT),
+        // A Commit does not end the doubt.
+        ("S/1 T/1 T/2 same commit get insert transfer", KEPT),
+        // The older refusal of a Find buffer comes first when the rule does not serve it.
+        (
+            "S/1 T/1 T/2 same commit findset insert transfer",
+            "buffer from a Find (not pinned)",
+        ),
+        // A Rename through a buffer that has only the key.
+        ("S/1 T/3 T/2 renamekey findset insert transfer", KEPT),
+    ]);
+}
+
+/// I2 of the corpus file, and what it does not have: a Commit or a write between the read and the failed Insert, and a target that
+/// was in no batch, with the row version after that of a renamed row of one.
+#[test]
+fn a_committed_find_of_a_last_row_is_served_only_as_measured() {
+    const MAIN: &str = "buffer from a Find (not pinned)";
+    check(&[
+        ("S/1 T/1 commit findset insert transfer", "long|DB:RecordChanged"),
+        ("S/1 T/1 commit findset commit insert transfer", MAIN),
+        ("S/1 T/1 commit findset other insert transfer", MAIN),
+        ("S/1 X/3 X/2 renameX guarded:T/1 commit findset insert transfer", MAIN),
+    ]);
+}
+
+/// No cell reads the source row, or sends the batch, through marks or in descending order.
+#[test]
+fn a_marked_or_descending_read_refuses() {
+    const VIEW: &str = "through marks or in descending order";
+    check(&[
+        ("S/1 T/1 T/2 findsetdesc insert transfer", VIEW),
+        ("S/1 T/1 T/2 findfirst findsetmarked insert transfer", VIEW),
+        ("S/1 T/1 T/2 descsend findset insert transfer", VIEW),
+    ]);
+}
+
+/// U1, U4 and U5 of the corpus files have the fields of the source row, or one field assigned.
+#[test]
+fn fields_of_another_record_refuse() {
+    const OTHER: &str = "with the fields of another record";
+    check(&[
+        ("S/1 T/1 T/2 findset insert transferrow", OTHER),
+        ("S/1 T/1 T/2 findset transferrow insert", OTHER),
+        ("S/1 T/1 T/2 findset insert transfertable", OTHER),
+        ("S/1 T/1 T/2 lock findset insert transferrow", OTHER),
+    ]);
+}
+
+/// Y2 has triggers that write nothing. One that writes or commits refuses, whichever row it writes.
+#[test]
+fn a_trigger_that_writes_refuses() {
+    const INSERT: &str = "after an OnInsert trigger of the failed Insert that wrote or committed";
+    const MODIFY: &str = "that followed the failed Insert";
+    for (act, want) in [
+        ("nothing", "Sorry, we just updated this page"),
+        ("insert other", INSERT),
+        ("insert row", INSERT),
+        ("insert commit", INSERT),
+        ("modify other", MODIFY),
+        ("modify row", MODIFY),
+        ("modify target", MODIFY),
+        ("modify commit", MODIFY),
+    ] {
+        let got = answer_of("WithATrigger", act);
+        assert!(got.contains(want), "{act}: {got}");
+    }
+}
+
+/// A deferred duplicate key at the two reads that send the waiting rows after they ran: a TableRelation check raises its own error or
+/// none, and the next read of the table raises the duplicate; a GetBySystemId refuses. Green before and after the sends moved.
+#[test]
+fn a_deferred_duplicate_at_a_read_that_sends_after_it() {
+    assert_eq!(answer_of("RelationWhileDeferred", "S"), "valid|DB:RecordExists");
+    let miss = answer_of("RelationWhileDeferred", "X");
+    assert!(
+        miss.contains("cannot be found in the related table (FBT Plain)") && miss.ends_with("|DB:RecordExists"),
+        "{miss}"
+    );
+    for how in ["hit", "miss", "refhit", "refmiss"] {
+        let got = answer_of("SystemIdWhileDeferred", how);
+        let want = "GetBySystemId of FBT Plain while the error of an Insert into it is deferred";
+        assert!(got.contains(want), "{how}: {got}");
     }
 }
