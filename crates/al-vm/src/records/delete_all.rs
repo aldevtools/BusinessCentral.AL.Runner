@@ -251,6 +251,7 @@ impl Session {
                 row_code,
                 events,
                 unmeasured: global || user_rows,
+                media_rule: set_rule.is_some(),
             };
             self.delete_rows_by_route(t, rec, cx, &facts, rows_of_al, set_rule.as_ref())?;
             if let Some(rule) = &set_rule {

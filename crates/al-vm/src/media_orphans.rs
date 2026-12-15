@@ -11,8 +11,14 @@ use al_data::AccessContext;
 
 impl Session {
     pub(crate) fn media_holders_impl(&mut self) -> Result<MediaHolders, Signal> {
+        self.media_holders(true)
+    }
+
+    /// The Media and MediaSet values the stored rows of every table hold, in every company (`all_companies`) or in the
+    /// session's company alone (a company's Tenant Media Set rows are its own: corpus PR 2262 `Holders_OtherCompany`).
+    pub(crate) fn media_holders(&mut self, all_companies: bool) -> Result<MediaHolders, Signal> {
         let mut companies = vec![self.cx.company.to_string()];
-        if let Some(ct) = self.company_table() {
+        if let Some(ct) = self.company_table().filter(|_| all_companies) {
             for row in self.all_rows(&self.cx.clone(), &ct)? {
                 if let Some(Value::Text(n) | Value::Code(n)) = row.first()
                     && !companies.iter().any(|c| c == &**n)
