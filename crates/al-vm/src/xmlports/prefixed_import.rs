@@ -680,7 +680,8 @@ impl Session {
                 };
                 if root.elements().flat_map(|row| row.elements()).any(foreign_binding) {
                     return Some(Err(Signal::unsupported(
-                        "XmlPort import of a fields-only port whose field element binds a prefix to another uri".to_string(),
+                        "XmlPort import of a fields-only port whose field element binds a prefix to another uri"
+                            .to_string(),
                     )));
                 }
                 let tree = walk_tree(xp, &root)?;
