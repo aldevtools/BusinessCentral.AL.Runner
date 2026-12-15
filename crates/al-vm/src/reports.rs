@@ -964,9 +964,9 @@ impl Session {
         let Some(on_init) = o.report.as_ref().and_then(|r| r.on_init) else {
             return self.report_admission_without_init(object, start).map(|()| false);
         };
-        self.report_admission(object)?;
         // CurrReport.Quit in OnInitReport stops OnPreReport and the body
         // (corpus:"Test OnInitReport Timing"/QuitInOnInitReport_StopsPreReportAndBody, QuitInOnInitReport_StopsPreReportAndBody).
+        self.report_admission(object)?;
         let saved = self.report.report_init_depth.replace(self.depth + 1);
         self.report.report_quit = false;
         let region = o.report.as_ref().and_then(|r| r.format_region.clone());

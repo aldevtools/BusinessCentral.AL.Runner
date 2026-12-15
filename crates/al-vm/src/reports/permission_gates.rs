@@ -567,14 +567,12 @@ impl Session {
         let Some(letter) = self.inherent_letter(object) else {
             return self.declaring_refused(object);
         };
-        let report = self.engine.program.objects[object].report.as_ref();
         // A report is served only when every feature it has is one a cell measured, and only for the starts of those cells
         // (`report_features`).
-        let Some(report) = report else {
+        let Some(report) = self.engine.program.objects[object].report.as_ref() else {
             return self.declaring_refused(object);
         };
-        let starts = report_features::covered(&self.engine, object);
-        let Ok(starts) = starts else {
+        let Ok(starts) = report_features::covered(&self.engine, object) else {
             return self.declaring_refused(object);
         };
         let processing_only = report.processing_only;
