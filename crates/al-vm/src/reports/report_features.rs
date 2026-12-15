@@ -17,6 +17,7 @@
 //! - RDLC: R1 `DefaultLayout` and `RDLCLayout` instead of a rendering section; R2 a nested temporary data item without DataItemLink filled by
 //!   a local procedure, RequestFilterFields and `Permissions`; R3 a column from a local procedure, `Caption`, `IncludeCaption`, labels; R4 all
 //!   of them; each with the static `Report.SaveAs(Id, '', Xml, OutStream)` with and without a RecordRef, directly and through a helper.
+//!
 //! That several measured features together are served rests on the combined cells (FCB, R4; P1 and P4 for ProcessingOnly) and on the chain of
 //! measured shapes (CLAUDE.md rule 3). A feature without a cell keeps main's refusal.
 
