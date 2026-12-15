@@ -160,7 +160,7 @@ disagrees, fix the code. The probe always wins." The new text:
 
 The owner changes `CLAUDE.md` himself; the pull request that implements this ADR leaves it as it is.
 
-### Amendment 1, point 3 (review of PR 10785, rounds 4 to 6): evidence, and one file
+### Amendment 1, point 3 (review of PR 10785, rounds 4 to 6): evidence, a complete run, and one file
 
 Five review rounds each found one more way a run could drop or change a list row without having run the tests of its
 entry (`--explain`, then a dependency fetch, then a cache build). Two causes, two rules:
@@ -171,6 +171,11 @@ entry (`--explain`, then a dependency fetch, then a cache build). Two causes, tw
   flags). The id and rows of an entry that is in the registry and that the run did not judge stay as they are, with
   their pin and issue link; an id that no entry of the registry has any more is stale and goes. A wrong value the run
   finds still fails the check. The writing flags still refuse a run of a subset of the configured versions.
+  Only tests that ran are evidence for a serving-pending id too: a partial run lists no id and prints no
+  `pending-serve` line.
+- **A complete run publishes a new pin.** A new pin closes the window in which a bump adds ids and rows. A run with a
+  landed entry that has an oracle case it did not run (`awaiting_pending::Run::unsettled`) publishes no new pin and
+  changes nothing; the complete retry adds the rows.
 - **One file, one rename.** The serving ids, the pending-removal rows and the pin they share are one file,
   `metrics/awaiting-pending.txt`: the pin line, then the ids, then the rows (a line of one word is an id, a line of
   four words a row, `#` lines are comments). `--update-awaiting-pending` replaces it by one rename of a temporary

@@ -84,6 +84,9 @@ pub struct Run {
     pub known: BTreeSet<String>,
     /// The ids whose awaited tests the run compared on every configured version.
     pub observed: BTreeSet<String>,
+    /// The ids of landed entries with an awaited oracle case the run did not run (a dependency fetch, `--explain`, a
+    /// cache build): the run cannot settle them, so it publishes no new pin.
+    pub unsettled: BTreeSet<String>,
     /// The observed ids that are serving pending now.
     pub pending: BTreeSet<String>,
     /// The observed manual removals now.
@@ -101,6 +104,7 @@ impl Run {
         Run {
             observed: known.clone(),
             known,
+            unsettled: BTreeSet::new(),
             pending: file.ids.clone(),
             removals,
         }
@@ -148,6 +152,15 @@ pub fn check(file: &Pending, pin: &str, run: &Run) -> Vec<String> {
 /// row is an error that names it. What the run did not compare stays.
 pub fn update(file: &Pending, pin: &str, run: &Run) -> Result<Pending, String> {
     let kept = run.kept();
+    // A new pin closes the window in which a bump adds ids and rows: a run that left an entry it could judge
+    // unjudged must not close it, or the complete retry could not add the entry's row (review of PR 10785, round 6).
+    if file.pin != pin && !run.unsettled.is_empty() {
+        return Err(format!(
+            "{PATH}: the run did not compare every awaited test of {} on every version, so no new pin is published: \
+             run `--awaiting-assumptions --update-awaiting-pending` whole",
+            run.unsettled.iter().cloned().collect::<Vec<_>>().join(", ")
+        ));
+    }
     if file.pin == pin {
         let added: Vec<&str> = run.pending.difference(&file.ids).map(String::as_str).collect();
         if !added.is_empty() {
@@ -192,6 +205,7 @@ mod tests {
         Run {
             known: ids(pending),
             observed: ids(pending),
+            unsettled: BTreeSet::new(),
             pending: ids(pending),
             removals: removal::Now::new(),
         }
@@ -276,6 +290,19 @@ mod tests {
         let e = update(&f, "abc", &run(&["a", "c"])).unwrap_err();
         assert!(e.contains("no entry may be added") && e.ends_with(": c"), "{e}");
         assert_eq!(update(&f, "def", &run(&["a", "c"])), Ok(file("def", &["a", "c"])));
+    }
+
+    /// An entry the run could not settle blocks a new pin, not the same pin (review of PR 10785, round 6, HIGH 1).
+    #[test]
+    fn an_unsettled_entry_blocks_a_new_pin_only() {
+        let f = file("old", &["a"]);
+        let r = Run {
+            unsettled: ids(&["u"]),
+            ..run(&["a"])
+        };
+        let e = update(&f, "new", &r).unwrap_err();
+        assert!(e.contains("no new pin is published") && e.contains(" u "), "{e}");
+        assert_eq!(update(&file("same", &["a"]), "same", &r), Ok(file("same", &["a"])));
     }
 
     /// The committed file reads.

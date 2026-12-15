@@ -175,6 +175,40 @@ pending-remove (root): \"ROOT\" (assumption `q`)\n";
     );
 }
 
+/// Review of PR 10785 round 6, MED 1: the list holds the pin, the serving ids and the removal rows, so `--link` replaces
+/// it by one rename and never opens it for writing: a write that fails leaves the old list whole.
+#[test]
+fn a_failed_link_write_leaves_the_list_whole() {
+    let dir = tempfile::tempdir().unwrap();
+    let gh = fake_gh_listing(dir.path(), "[]");
+    let sub = dir.path().join("list");
+    std::fs::create_dir(&sub).unwrap();
+    let list = sub.join("awaiting-pending.txt");
+    let old = "corpus old\nserving-id\n# c\nr streams old -\n";
+    std::fs::write(&list, old).unwrap();
+    let input = dir.path().join("out.txt");
+    std::fs::write(&input, "pending-remove streams: \"STR R\"/Two (assumption `r`)\n").unwrap();
+    let mut perm = std::fs::metadata(&sub).unwrap().permissions();
+    perm.set_readonly(true);
+    std::fs::set_permissions(&sub, perm.clone()).unwrap();
+    let run = Command::new("python3")
+        .arg("-I")
+        .arg(script())
+        .args(["--link"])
+        .arg(&list)
+        .args(["--pin", PIN])
+        .arg(&input)
+        .env("CORPUS_BUMP_GH", &gh)
+        .output()
+        .unwrap();
+    #[allow(clippy::permissions_set_readonly_false)]
+    perm.set_readonly(false);
+    std::fs::set_permissions(&sub, perm).unwrap();
+    assert_ne!(run.status.code(), Some(0), "{}", String::from_utf8_lossy(&run.stdout));
+    assert_eq!(std::fs::read_to_string(&list).unwrap(), old);
+    assert_eq!(std::fs::read_dir(&sub).unwrap().count(), 1, "a temporary file stayed");
+}
+
 #[test]
 fn the_pin_is_required() {
     let dir = tempfile::tempdir().unwrap();

@@ -444,6 +444,95 @@ fn a_run_that_compared_no_awaited_test_keeps_the_linked_rows() {
     assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
 }
 
+/// Review of PR 10785 round 6, HIGH 1: a run that compared no awaited test (a dependency fetch, `--explain`) publishes
+/// no new pin, because the new pin closes the window in which a bump adds rows. The old list stays whole, and the
+/// complete retry at the same old pin adds the row of the manual removal.
+#[test]
+fn an_early_run_at_a_new_pin_publishes_nothing_and_the_retry_adds_the_row() {
+    let early: [&[&str]; 2] = [&["--fetch-deps"], &["--explain", "Fixture_AlsoPasses"]];
+    for flags in early {
+        let fx = Fixture::new();
+        let extra = format!("code-coverage-snapshot-while-logging;5806;2026-10-20;{FX_PRESENT}");
+        let dir = tempfile::tempdir().unwrap();
+        let file = list_file(&dir, OLD_PIN);
+        let mut args = vec!["--awaiting-assumptions", "--update-awaiting-pending"];
+        args.extend(flags);
+        let (code, out, err) = cli_pending(fx.root(), &args, Some(&extra), Some(&file));
+        assert_ne!(code, 0, "{flags:?}: {out}{err}");
+        assert!(err.contains("no new pin is published"), "{flags:?}: {out}{err}");
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            OLD_PIN,
+            "{flags:?}: {out}{err}"
+        );
+        let whole = ["--awaiting-assumptions", "--update-awaiting-pending"];
+        let (code, out, err) = cli_pending(fx.root(), &whole, Some(&extra), Some(&file));
+        assert_eq!(code, 0, "{flags:?}: {out}{err}");
+        let want = format!("code-coverage-snapshot-while-logging (root) {} -\n", pin(fx.root()));
+        assert!(
+            std::fs::read_to_string(&file).unwrap().ends_with(&want),
+            "{flags:?}: {out}{err}"
+        );
+    }
+}
+
+/// Review of PR 10785 round 6, HIGH 2: only a test that ran records a serving-pending id. A failing test of a partial
+/// run (`--explain` of one test of the awaited codeunit) is no evidence for the entry: no id, no `pending-serve` line;
+/// the complete run lists it.
+#[test]
+fn a_partial_run_records_no_serving_pending_id() {
+    let fx = Fixture::new();
+    let extra = format!("code-coverage-snapshot-while-logging;5806;2026-10-20;{FX_PRESENT}");
+    let al = fx.root().join("corpus/tests/al-language/Fixture.al");
+    let text = std::fs::read_to_string(&al).unwrap();
+    std::fs::write(&al, text.replace("Text <> 'ab'", "Text <> 'ac'")).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let same_pin = format!("corpus {}\n", pin(fx.root()));
+    let file = list_file(&dir, &same_pin);
+    // The same pin: the check and the update see no evidence, so neither adds nor rejects an id.
+    for args in [
+        &["--awaiting-assumptions", "--explain", "Fixture_AlsoPasses"][..],
+        &[
+            "--awaiting-assumptions",
+            "--update-awaiting-pending",
+            "--explain",
+            "Fixture_AlsoPasses",
+        ][..],
+    ] {
+        let (code, out, err) = cli_pending(fx.root(), args, Some(&extra), Some(&file));
+        assert_eq!(code, 0, "{args:?}: {out}{err}");
+        assert!(!out.contains("pending-serve"), "{args:?}: {out}{err}");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), same_pin);
+    }
+    // The new pin: a partial run publishes nothing.
+    std::fs::write(&file, OLD_PIN).unwrap();
+    let args = [
+        "--awaiting-assumptions",
+        "--update-awaiting-pending",
+        "--explain",
+        "Fixture_AlsoPasses",
+    ];
+    let (code, out, err) = cli_pending(fx.root(), &args, Some(&extra), Some(&file));
+    assert_ne!(code, 0, "{out}{err}");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), OLD_PIN);
+    // The complete run lists it.
+    let (code, out, err) = cli_pending(
+        fx.root(),
+        &["--awaiting-assumptions"],
+        Some(&extra),
+        Some(&list_file(&tempfile::tempdir().unwrap(), &same_pin)),
+    );
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(out.contains("pending-serve"), "{out}{err}");
+    let (code, out, err) = cli_pending(fx.root(), &args[..2], Some(&extra), Some(&file));
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(
+        std::fs::read_to_string(&file)
+            .unwrap()
+            .contains("\ncode-coverage-snapshot-while-logging\n")
+    );
+}
+
 /// Review of PR 10785 round 5, MED 1 (and round 4): the serving ids, the removal rows and the pin are one file replaced
 /// by one rename, so a write that fails leaves the old file, its pin and its rows, whole. A folder that cannot take the
 /// temporary file fails the run; the retry with the folder writable lists the entry.

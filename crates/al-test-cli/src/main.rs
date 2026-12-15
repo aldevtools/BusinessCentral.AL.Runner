@@ -430,20 +430,25 @@ fn awaiting_assumptions(
         let m = awaiting::message(e, &v, &run.join(", "));
         // The evidence rule: the run changes an entry's rows or files only when it ran every oracle case of the entry's
         // awaited tests on every version (`awaiting_pending::Run`). A wrong value it found stands either way.
-        let whole = v.compared() && awaiting::ran_every_oracle_case(keys, &cases, &oracle);
+        let ran = awaiting::ran_every_oracle_case(keys, &cases, &oracle);
+        let whole = v.compared() && ran;
         if whole {
             found.observed.insert(e.id.to_string());
+        } else if !ran {
+            // An oracle case of the entry did not run (a dependency fetch collects none): the run cannot settle it.
+            found.unsettled.insert(e.id.to_string());
         }
         match &v {
             awaiting::Verdict::NoOracleCase { .. } => eprintln!("{m}"),
+            // Only tests that ran are evidence: a partial run lists no id, prints no `pending-serve` line, removes nothing.
+            awaiting::Verdict::PendingServe { .. } | awaiting::Verdict::Remove { .. } if !whole => eprintln!(
+                "assumption `{}`: the run did not run every awaited test on every version, so it decides nothing for the entry (its lists and files stay)",
+                e.id
+            ),
             awaiting::Verdict::PendingServe { .. } => {
                 println!("{m}");
                 found.pending.insert(e.id.to_string());
             }
-            awaiting::Verdict::Remove { .. } if !whole => eprintln!(
-                "assumption `{}`: the run did not run every awaited test on every version, so it decides nothing for the entry (its lists and files stay)",
-                e.id
-            ),
             awaiting::Verdict::Remove { areas, unmeasured, .. } => {
                 failed |= remove(args, root, e, &m, areas, unmeasured, &mut found.removals)?;
                 continue;
