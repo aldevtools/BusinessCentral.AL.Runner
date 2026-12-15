@@ -289,3 +289,91 @@ codeunit 63203 "NBB Json Utf8 Tests"
             Error(GetLastErrorText());
     end;
 }
+
+// Blanks and block comments around a whole value: BC raises the same error as for the bare value (corpus PR 2271 cells, BC 28.5), for both calls.
+codeunit 63204 "NBB Json Blanks Tests"
+{
+    Subtype = Test;
+
+    local procedure Check(Name: Text; Utf8: Boolean)
+    var
+        J: JsonObject;
+    begin
+        if Utf8 then
+            asserterror J := NavApp.GetResourceAsJson(Name, TextEncoding::UTF8)
+        else
+            asserterror J := NavApp.GetResourceAsJson(Name);
+        if GetLastErrorText() <> 'The data does not represent a valid JSON token.' then
+            Error(GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Json_Scalar_BlockComment_Omitted()
+    begin
+        Check('nrs/scalar-comment.json', false);
+    end;
+
+    [Test]
+    procedure Json_Scalar_BlockComment_Utf8()
+    begin
+        Check('nrs/scalar-comment.json', true);
+    end;
+
+    [Test]
+    procedure Json_Scalar_BlankAfter_Omitted()
+    begin
+        Check('nrs/scalar-blank-after.json', false);
+    end;
+
+    [Test]
+    procedure Json_Scalar_BlankAfter_Utf8()
+    begin
+        Check('nrs/scalar-blank-after.json', true);
+    end;
+
+    [Test]
+    procedure Json_Array_CommentInside_Omitted()
+    begin
+        Check('nrs/arr-comment-inside.json', false);
+    end;
+
+    [Test]
+    procedure Json_Array_CommentInside_Utf8()
+    begin
+        Check('nrs/arr-comment-inside.json', true);
+    end;
+
+    [Test]
+    procedure Json_BomObject_CommentAfter_Omitted()
+    begin
+        Check('nrs/bom-object-comment.json', false);
+    end;
+
+    [Test]
+    procedure Json_BomObject_CommentAfter_Utf8()
+    begin
+        Check('nrs/bom-object-comment.json', true);
+    end;
+
+    [Test]
+    procedure Json_BomObject_BlankAfter_Omitted()
+    begin
+        Check('nrs/bom-object-blank-after.json', false);
+    end;
+
+    [Test]
+    procedure Json_BomObject_BlankAfter_Utf8()
+    begin
+        Check('nrs/bom-object-blank-after.json', true);
+    end;
+
+    [Test]
+    procedure Json_Object_CommentAfter_Reads()
+    var
+        J: JsonObject;
+    begin
+        J := NavApp.GetResourceAsJson('nrs/obj-comment-after.json');
+        if J.Keys.Count() <> 1 then
+            Error('keys');
+    end;
+}

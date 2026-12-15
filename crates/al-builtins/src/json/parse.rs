@@ -513,3 +513,44 @@ fn object_read(parsed: Option<Handle>) -> ObjectRead {
 pub(crate) fn invalid_json() -> Signal {
     error("The data does not represent a valid JSON token.", "InvalidJsonData")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(text: &str) -> ObjectRead {
+        read_resource_object(text).unwrap_or_else(|_| panic!("refused: {text:?}"))
+    }
+
+    /// A whole array, number or object behind a byte order mark reads as such with blanks or `/* */` comments before, inside or after it:
+    /// BC raises the same error as for the bare value in every one of these (probe cells j02 to j11, j15 to j17, BC 28.5, corpus PR 2271).
+    /// Text after the value, or a `//` comment, is not measured and keeps main's read.
+    #[test]
+    fn whole_value_with_blanks_and_comments_is_whole() {
+        for text in [
+            "42",
+            "42\n",
+            "  42",
+            "42 /* c */",
+            "/* c */42",
+            "[1,2]\n",
+            "[1,/* c */2]",
+            "[1,2] /* c */",
+        ] {
+            assert!(matches!(read(text), ObjectRead::Array | ObjectRead::Number), "{text:?}");
+        }
+        for text in [
+            "\u{FEFF}{\"x\":1}",
+            "\u{FEFF}{\"x\":1}\n",
+            "\u{FEFF}{\"x\":1} /* c */",
+            "\u{FEFF}{\"x\":/* c */1}",
+            "\u{FEFF}{\"x\":1}  ",
+        ] {
+            assert!(matches!(read(text), ObjectRead::BomObject), "{text:?}");
+        }
+        for text in ["42 x", "[1,2] x", "[1,2] 3"] {
+            assert!(matches!(read(text), ObjectRead::OtherKind), "{text:?}");
+        }
+        assert!(matches!(read("\u{FEFF}{\"x\":1} x"), ObjectRead::NotJson));
+    }
+}
