@@ -188,8 +188,9 @@ impl Sequence {
                 }
                 return Ok(None);
             }
+            let local = name.rsplit_once(':').map_or(name, |(_, l)| l);
             return Err(schema_error(self.list(format!(
-                "The element '{}' has invalid child element '{name}' in namespace '{ns}'.",
+                "The element '{}' has invalid child element '{local}' in namespace '{ns}'.",
                 self.parent
             ))?));
         }
@@ -206,19 +207,21 @@ impl Sequence {
         ))?))
     }
 
-    /// The error of an unprefixed element `ce` that declares the default namespace `ns` of a `Prefixed` port (the cells of
-    /// `default_ns::measured`). In the namespace of the node of that name the schema accepts it and the port does not find
+    /// The error of an element `ce` that `walk_tree` left with its resolved namespace `ns` as `xmlns`: an unprefixed element in a
+    /// default namespace of a `Prefixed` port (`default_ns::default_ns_measured`), or a prefixed one whose prefix is not the
+    /// port's for `ns`. In the namespace of the node of that local name the schema accepts it and the port does not find
     /// it: `The Element <{expected}> is expected by Min Occurs value: Once. Element received: <{name}>.` when an element
     /// is still required (the first one not optional from the current position, the current one only before it was read),
-    /// else `The Element <{name}> is unexpected.` (XpDefaultNsShapes.al, cells `T0_*`, `T1_*`, `F<k>_*`, `Mz*_F*`, corpus
-    /// PR 2263). In another namespace of the port it is a schema error like any other namespace (`None`). `None` for a
-    /// namespace the port does not have.
+    /// else `The Element <{name}> is unexpected.` (corpus PR 2281, XpDefaultNsMatrix.al, axes A to F; corpus PR 2263, XpDefaultNsShapes.al,
+    /// cells `T0_*`, `T1_*`, `F<k>_*`, `Mz*_F*`). In another namespace of the port it is a schema error like any other
+    /// namespace (`None`). `None` for a namespace the port does not have.
     fn default_ns_in_port_uri(&self, schema: &Schema, ce: &Elem, ns: &str) -> Option<Signal> {
         if !self.naming.is_port_uri(ns) {
             return None;
         }
         let name = &ce.name;
-        let own = self.decl.iter().position(|&d| schema.node(d).xml_name == *name)?;
+        let local = name.rsplit_once(':').map_or(name.as_str(), |(_, l)| l);
+        let own = self.decl.iter().position(|&d| schema.node(d).xml_name == local)?;
         if self.uris[own].as_deref() != Some(ns) {
             return None;
         }

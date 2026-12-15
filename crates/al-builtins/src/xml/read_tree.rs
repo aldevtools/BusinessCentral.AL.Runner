@@ -11,11 +11,11 @@ pub(super) fn closed_in_start_tag(h: &Handle) -> bool {
 }
 
 /// The element tree of a document, for XmlPort import (`xmlport.rs`). A root in a namespace is
-/// `RootInNamespace`, unless `prefixed_root` names its prefix and namespace. Elements below a root of the port's own name
-/// (the third part of `prefixed_root`) may inherit a default namespace; below any other root they may not (main's answer).
+/// `RootInNamespace`, unless `prefixed_root` names its prefix and namespace. For a read of a `Prefixed` port (`prefixed_root`)
+/// an unprefixed element may inherit a default namespace, and carries it as its `xmlns`; otherwise none may (main's answer).
 pub(crate) fn read_tree(
     text: &str,
-    prefixed_root: Option<(&str, &str, &str)>,
+    prefixed_root: Option<(&str, &str)>,
 ) -> Result<crate::xmlport::Elem, crate::xmlport::ReadFailure> {
     use crate::xmlport::{Elem, Node, ReadFailure};
     fn convert(h: &Handle, inherit: bool) -> Result<Elem, String> {
@@ -32,9 +32,9 @@ pub(crate) fn read_tree(
         // A prefixed element keeps its prefix in its name (`p:Name`); the port checks the prefix against its own
         // `Namespaces`. A default namespace is carried over only on the element that declares it, as its `xmlns` attribute
         // (the port names or skips that element: corpus:"LT Y XmlPort Tests"/UseLax_Import_AcceptsUnknownElements); an element that
-        // inherits one is not: refused, except for a read of the root of a `Prefixed` port (`prefixed_root`), which reads
-        // the element as one in no namespace (al-vm xmlports/prefixed_import.rs `default_ns_measured` lets only the
-        // measured shapes through, and `walk_tree` returns main's answer for the rest).
+        // inherits one is not: refused, except for a read of a `Prefixed` port (`prefixed_root`), which keeps the namespace
+        // an element inherits (al-vm xmlports/default_ns.rs `default_ns_measured` lets only the measured shapes through,
+        // and `walk_tree` returns main's answer for the rest).
         let declares_default = attrs.iter().any(|a| {
             with(
                 a,
@@ -49,6 +49,11 @@ pub(crate) fn read_tree(
         } else {
             format!("{prefix}:{local}")
         });
+        // An unprefixed element in a namespace it inherits carries it as its `xmlns` attribute, as one that declares it does: the
+        // element is named by its resolved namespace, not by where the declaration stands (`walk_tree`).
+        if prefix.is_empty() && !ns.is_empty() && !declares_default {
+            out.attrs.push(("xmlns".into(), ns.clone()));
+        }
         for a in attrs {
             let (p, l, n, v) = with(&a, |d| match d {
                 XData::Attribute {
@@ -116,10 +121,10 @@ pub(crate) fn read_tree(
         XData::Element { prefix, local, ns, .. } => (prefix.clone(), local.clone(), ns.clone()),
         _ => unreachable!("the root is an element"),
     });
-    if !ns.is_empty() && prefixed_root.map(|(p, u, _)| (p, u)) != Some((prefix.as_str(), ns.as_str())) {
+    if !ns.is_empty() && prefixed_root != Some((prefix.as_str(), ns.as_str())) {
         return Err(ReadFailure::RootInNamespace { prefix, local, ns });
     }
-    convert(&root, prefixed_root.is_some_and(|(_, _, l)| l == local)).map_err(ReadFailure::Unsupported)
+    convert(&root, prefixed_root.is_some()).map_err(ReadFailure::Unsupported)
 }
 
 /// The element tree of a document for an import into a port whose elements are all in namespace `want`

@@ -1,0 +1,20 @@
+# gate: al-vm/src/xmlports/default_ns.rs, default_ns_measured and document_measured (the elements the walk of prefixed_import.rs::walk_tree lets carry a default namespace), prefixed_import.rs::decide (the root), sequence.rs::default_ns_in_port_uri (the answer)
+rows before the namespace row	rule
+rows after the namespace row	rule
+namespace row variant	rule
+UseLax	rule
+earlier row error	rule
+field elements of the port	rule
+field element with the namespace	rule
+namespace of the default declaration	cells	a uri of the port, urn:xp|a uri of the port, urn:xq|urn:z
+namespace of the node	rule
+prefix written on a port-uri element	rule
+uri the written prefix is bound to	rule
+where the prefix is bound	rule
+root name	rule
+root namespace	rule
+node triggers	cells	none
+attributes on the namespace element	cells	none beside the declaration
+text beside elements	cells	none
+element below a field element	cells	none
+xmlns="" on an element	cells	none

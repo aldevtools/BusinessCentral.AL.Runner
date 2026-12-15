@@ -14,7 +14,7 @@
 //! which the import rolls back. Below the root an element is matched by its namespace and local name, whatever prefix the
 //! document gives it (:1383 `row redeclares p`, `row binds x to the uri`).
 
-use super::default_ns::{At, measured};
+use super::default_ns::{default_ns_measured, document_measured};
 use super::import_xml::element_not_found;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -383,9 +383,16 @@ fn decide(xp: &ir::XmlPort, top: usize, root: Result<Elem, ReadFailure>, text: &
         Err(_) => return None,
     };
     // XpPrefixedImportWhole.al:1203 `other root name, prefixed p`, `other root name, plain`; :983 `doc other root name`
-    // (UseLax); :1061 `doc by element name`.
+    // (UseLax); :1061 `doc by element name`. A root in no namespace, or in the default namespace `urn:z`, of another name is no root of
+    // the port, and the root in `urn:z` is none either, in a UseLax port too: the port's root is not found (XpDefaultNsMatrix.al
+    // `G_*_R4_*`, `G_*_R5_*`, `G_*_R7_*`, corpus PR 2281).
+    let not_found = doc_prefix.is_empty() && ns == default_ns::FOREIGN;
+    if not_found || (local != node.xml_name && ns.is_empty()) {
+        assume(Assumption::XmlportPrefixedImport);
+        return Some(Decision::Fail(element_not_found(&node.xml_name)));
+    }
     if local != node.xml_name {
-        return (!ns.is_empty()).then(|| Decision::Fail(not_declared(&ns, &local)));
+        return Some(Decision::Fail(not_declared(&ns, &local)));
     }
     // The root name with a prefix of the port bound to a uri of the port, other than the port's own pair: the schema does
     // not declare it (:1109, :1134, :1159, :1182 `doc namespaces swapped`, `doc all p`, `doc all q`).
@@ -468,18 +475,18 @@ fn holds_the_fields(xp: &ir::XmlPort, row: &Elem) -> bool {
 }
 
 /// The tree `Decision::Walk` reads for `root`, `None` for a document the probe does not measure. A prefix is resolved by
-/// the declarations in scope; a default namespace below the root other than an empty one on a prefixed element is
-/// served for the cells of `default_ns::measured` only. In a UseLax port an element in a default namespace of the port's uri is read as the port's prefixed element (Lax3 cells), as are the unprefixed elements below it. An attribute prefixed into a namespace of the port is named with the port's prefix
+/// the declarations in scope; a default namespace below the root (declared or inherited) stays on the element as its `xmlns`
+/// where `default_ns::default_ns_measured` says the probe measured it, else main's answer (`None`); a prefixed element whose
+/// prefix is not the port's for its namespace keeps its written name and that namespace (`Sequence::accept`). In a UseLax port an element in a default namespace of the port's uri is read as the port's prefixed element (Lax3 cells), as are the unprefixed elements below it. An attribute prefixed into a namespace of the port is named with the port's prefix
 /// of that namespace; it is measured on a row only (`undeclared_attribute`).
 fn walk_tree(xp: &ir::XmlPort, root: &Elem) -> Option<Elem> {
-    fn resolve(xp: &ir::XmlPort, e: &Elem, scope: &[(String, String)], at: At, inherit: Option<&str>) -> Option<Elem> {
-        let depth = at.depth;
+    fn resolve(xp: &ir::XmlPort, e: &Elem, scope: &[(String, String)], depth: usize) -> Option<Elem> {
         let mut scope = scope.to_vec();
         let mut default_ns = None;
         for (name, value) in &e.attrs {
             match name.strip_prefix("xmlns:") {
                 Some(p) => scope.insert(0, (p.to_string(), value.clone())),
-                None if name == "xmlns" && !e.name.contains(':') && measured(xp, e, at) => {
+                None if name == "xmlns" && !e.name.contains(':') && depth >= 1 && default_ns_measured(xp, e, value) => {
                     default_ns = Some(value.clone());
                 }
                 None if name == "xmlns" && (depth == 0 || !value.is_empty() || !e.name.contains(':')) => return None,
@@ -496,17 +503,19 @@ fn walk_tree(xp: &ir::XmlPort, root: &Elem) -> Option<Elem> {
         };
         let (name, foreign) = match e.name.split_once(':') {
             Some((p, local)) => match port_name(p)? {
+                // The prefix is not the port's for that uri (a prefix the document binds again, or one of another uri): the
+                // schema accepts the element, the port does not find it (`Sequence::accept`). A UseLax port reads it as its own.
+                (Some(q), ns) if q != p && !xp.use_lax => (e.name.clone(), Some(ns)),
                 (Some(q), _) => (format!("{q}:{local}"), None),
                 (None, ns) => (local.to_string(), Some(ns)),
             },
             None => (e.name.clone(), None),
         };
-        // UseLax: the element in a default namespace of a uri of the port (Lax3_*), and an unprefixed element below it, are the
-        // port's prefixed elements.
-        let in_scope = default_ns.clone().or_else(|| inherit.map(str::to_string));
-        let lax_prefix = in_scope
+        // UseLax: an element in a default namespace of a uri of the port (it declares it or inherits it, Lax3_*) is the port's
+        // prefixed element.
+        let lax_prefix = default_ns
             .as_deref()
-            .filter(|_| xp.use_lax && !e.name.contains(':'))
+            .filter(|_| xp.use_lax)
             .and_then(|u| xp.namespaces.iter().find(|(_, v)| v == u).map(|(q, _)| q.clone()));
         let name = match &lax_prefix {
             Some(q) => format!("{q}:{name}"),
@@ -554,31 +563,15 @@ fn walk_tree(xp: &ir::XmlPort, root: &Elem) -> Option<Elem> {
         }
         out.self_closed = e.self_closed;
         out.text_source = e.text_source;
-        let total = e.elements().count();
-        let mut elements = 0;
-        let child_inherit = lax_prefix.is_some().then(|| in_scope.clone()).flatten();
         for c in &e.children {
             out.children.push(match c {
-                Node::Elem(c) => {
-                    elements += 1;
-                    let child = At {
-                        depth: depth + 1,
-                        row: (depth == 1).then_some(e),
-                        last_row: if depth == 0 { elements == total } else { at.last_row },
-                    };
-                    Node::Elem(resolve(xp, c, &scope, child, child_inherit.as_deref())?)
-                }
+                Node::Elem(c) => Node::Elem(resolve(xp, c, &scope, depth + 1)?),
                 Node::Text(t) => Node::Text(t.clone()),
             });
         }
         Some(out)
     }
-    let at = At {
-        depth: 0,
-        row: None,
-        last_row: false,
-    };
-    resolve(xp, root, &[], at, None)
+    document_measured(root).then(|| resolve(xp, root, &[], 0)).flatten()
 }
 
 /// The tree of a document for a `FieldsOnly` port whose rows declare a prefix again (XpPrefixedImportWhole.al:1444
@@ -639,7 +632,7 @@ impl Session {
         let node = schema.node(top);
         let prefix = node.ns_prefix.as_deref()?;
         let (_, uri) = xp.namespaces.iter().find(|(q, _)| q == prefix)?;
-        let root = al_builtins::xmlport::parse_prefixed_root(text, prefix, uri, &node.xml_name);
+        let root = al_builtins::xmlport::parse_prefixed_root(text, prefix, uri);
         match decide(xp, top, root, text)? {
             Decision::Fail(e) => {
                 assume(Assumption::XmlportPrefixedImport);
