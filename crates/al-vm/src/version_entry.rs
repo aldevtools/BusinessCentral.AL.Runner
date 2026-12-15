@@ -15,6 +15,7 @@ use crate::globaltriggers::GlobalOp;
 use crate::records::same_key;
 use crate::state::TxWriteKind;
 use al_builtins::native::Signal;
+use al_builtins::record_op::RecordOp;
 use al_builtins::value::{
     HeldVersion, RecordState, TableWritten, Value, VersionEntry, VersionHow, VersionSource, VersionVia,
 };
@@ -54,6 +55,15 @@ pub(crate) fn note_bulk_changed(writes: &mut crate::state::TableWrites, table: u
 pub(crate) fn note_own_delete(rec: &Rec) {
     if let Some(e) = rec.borrow_mut().version_entry.0.as_mut() {
         e.deleted = true;
+    }
+}
+
+/// The SystemRowVersion in the fields of a row of `t`; 0 without one.
+fn row_version(t: &TableDef, fields: &[Value]) -> i64 {
+    let i = t.fields.iter().position(|f| f.id == 2_000_000_005);
+    match i.map(|i| &fields[i]) {
+        Some(Value::BigInteger(v)) => *v,
+        _ => 0,
     }
 }
 
@@ -134,6 +144,7 @@ impl Session {
         let how = match how {
             _ if self.through_recordref => VersionHow::OtherRead,
             [true, false, false] => VersionHow::Get,
+            [false, false, true] if self.is_find(RecordOp::FindSet) => VersionHow::FindSet,
             [false, false, true] => VersionHow::Find,
             _ => VersionHow::OtherRead,
         };
@@ -176,15 +187,25 @@ impl Session {
         self.stamp_own_write(t, rec, VersionHow::OwnModify, None);
     }
 
-    /// Before a Rename of `rec`: the noted writes, the store's change counter and the table's verdict.
-    pub(crate) fn rename_note(&self, rec: &Rec, t: &TableDef) -> (usize, u64, TableWritten) {
-        let verdict = self.tx.open.table_writes.of(t.object, &rec.borrow().company);
-        (self.tx.open.writes.len(), self.store.change_counter(), verdict)
+    /// Before a Rename of `rec`: the noted writes, the store's change counter, the table's verdict and the buffer's row
+    /// version.
+    pub(crate) fn rename_note(&self, rec: &Rec, t: &TableDef) -> (usize, u64, TableWritten, i64) {
+        let r = rec.borrow();
+        let verdict = self.tx.open.table_writes.of(t.object, &r.company);
+        let version = row_version(t, &r.fields);
+        (self.tx.open.writes.len(), self.store.change_counter(), verdict, version)
     }
 
     /// The variable's own Rename of `rec` was written (`note` from `rename_note`): a plain one, noted as one Rename
     /// write, is measured (R7 :813); one that rewrote related rows is not.
-    pub(crate) fn note_own_rename(&self, t: &TableDef, rec: &Rec, note: (usize, u64, TableWritten)) {
+    pub(crate) fn note_own_rename(&mut self, t: &TableDef, rec: &Rec, note: (usize, u64, TableWritten, i64)) {
+        let (now, company) = {
+            let r = rec.borrow();
+            (row_version(t, &r.fields), r.company.clone())
+        };
+        if !rec.borrow().temporary {
+            self.note_followed_row_kept(t.object, &company, note.3, now);
+        }
         let writes = &self.tx.open.writes;
         let plain = writes.len() == note.0 + 1 && writes.last().is_some_and(|w| w.kind == TxWriteKind::Rename);
         let how = if plain {
@@ -195,9 +216,18 @@ impl Session {
         self.stamp_own_write(t, rec, how, Some(note.2));
     }
 
-    /// Whether the Modify after a failed Insert of `rec`, whose version `mine` is older than the stored row's, is
-    /// written. `Ok(false)` raises DB:RecordChanged.
-    pub(crate) fn version_after_table_write(&mut self, t: &TableDef, rec: &Rec, mine: i64) -> Result<bool, Signal> {
+    /// Whether the Modify after a failed Insert of `rec`, whose version `mine` is older than `theirs`, the stored row's,
+    /// is written. `Ok(false)` raises DB:RecordChanged.
+    pub(crate) fn version_after_table_write(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        (mine, theirs): (i64, i64),
+    ) -> Result<bool, Signal> {
+        // A target sent in one insert batch with a later row has a rule of its own (al-runner issue 10598).
+        if self.followed_target(t, rec, mine, theirs)? {
+            return Ok(true);
+        }
         let (e, moved, company) = {
             let r = rec.borrow();
             let Some(e) = r.version_entry.0.clone().filter(|e| e.source.version == mine) else {
@@ -259,16 +289,16 @@ impl Session {
         company: &Option<String>,
     ) -> Result<bool, Signal> {
         let e = &*held.source;
-        use VersionHow::{Find, Get, OwnInsert, OwnRename};
+        use VersionHow::{Find, FindSet, Get, OwnInsert, OwnRename};
         use VersionVia::{Assigned, ByValue, Copied, GetTable, Own};
         let source = matches!(
             (e.how, held.via, moved),
             (Get, Own | Assigned | Copied | ByValue | GetTable, true)
                 | (Get, Own, false)
-                | (Find, Assigned, true)
+                | (Find | FindSet, Assigned, true)
                 | (OwnInsert | OwnRename, Own, true)
         );
-        let read = matches!(e.how, Get | Find);
+        let read = matches!(e.how, Get | Find | FindSet);
         let [all, unmeasured, of_table] = self.tx.write_counts.now(t.object, company);
         // One Commit, before any write after the version (Q4, Q6); one rollback, of a read version (S7).
         let commit = self.commits == e.commits
@@ -308,7 +338,7 @@ impl Session {
     /// Whether an Insert or Modify of `t` runs code of its own: a trigger, a table extension's trigger, an event
     /// subscriber or a global trigger. The measured table has none, and with none no code runs before the check, so
     /// `ret_used` is still the Modify's.
-    fn write_hooks(&mut self, t: &TableDef) -> Result<bool, Signal> {
+    pub(crate) fn write_hooks(&mut self, t: &TableDef) -> Result<bool, Signal> {
         if ["OnInsert", "OnModify"]
             .iter()
             .any(|n| self.table_trigger(t, n).is_some())

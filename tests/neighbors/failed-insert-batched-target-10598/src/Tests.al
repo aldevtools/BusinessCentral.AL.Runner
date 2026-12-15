@@ -1,0 +1,376 @@
+codeunit 50704 "NFB Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Cells: Codeunit "NFB Cells";
+
+    local procedure Check(Sequence: Text; Expected: Text)
+    var
+        Row: Record "NFB Row";
+        Actual: Text;
+    begin
+        // A test that is refused after its Commit leaves its rows.
+        Row.DeleteAll();
+        Commit();
+        Actual := Cells.Answer(Sequence);
+        if Actual <> Expected then
+            Error('expected %1, got %2', Expected, Actual);
+    end;
+
+    // The shapes the rule does not decide come first: no refused test runs before them.
+    [Test]
+    procedure NotFollowed_TargetLast()
+    begin
+        Check('S/1 T/1 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure NotFollowed_TargetModified()
+    begin
+        Check('S/1 T/1 T/2 mod:T/1 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure NotFollowed_FifthRow()
+    begin
+        Check('S/1 S/2 S/3 S/4 T/1 T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure NotFollowed_FindFirstBetween()
+    begin
+        Check('S/1 T/1 findfirst T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure NotFollowed_TwoLocks()
+    begin
+        Check('S/1 locktable T/1 locktable findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure NotFollowed_SourceByFindFirst()
+    begin
+        Check('S/1 T/1 readfirst insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure NeverRead_RowAfter()
+    begin
+        Check('S/1 T/1 T/2 fresh insert modify', 'written');
+    end;
+
+    [Test]
+    procedure OwnInsertOfTheBatch_RowAfter()
+    begin
+        Check('owninsert T/1 T/2 movekey insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Cell_RowAfter()
+    begin
+        Check('S/1 T/1 T/2 findset insert transfer modify', 'raised short');
+    end;
+
+    [Test]
+    procedure Cell_RowAfter_Committed()
+    begin
+        Check('S/1 T/1 T/2 commit findset insert transfer modify', 'raised short');
+    end;
+
+    [Test]
+    procedure Cell_LockTableFirst()
+    begin
+        Check('locktable S/1 T/1 T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Cell_LockTableBetween()
+    begin
+        Check('S/1 T/1 locktable T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Cell_LockTableAfter()
+    begin
+        Check('S/1 T/1 T/2 locktable findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Cell_CommitThenLockTable()
+    begin
+        Check('S/1 T/1 T/2 commit locktable findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Cell_LockTableThenCommit()
+    begin
+        Check('S/1 T/1 locktable T/2 commit findset insert transfer modify', 'raised short');
+    end;
+
+    [Test]
+    procedure Cell_TargetLast_Committed()
+    begin
+        Check('S/1 T/1 commit findset insert transfer modify', 'raised long');
+    end;
+
+    [Test]
+    procedure Sent_VersionReadBetween()
+    begin
+        Check('S/1 T/1 readversion T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Rows_InsertTrue()
+    begin
+        Check('true:S/1 true:T/1 true:T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Rows_RecordRef()
+    begin
+        Check('ref:S/1 ref:T/1 ref:T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Rows_Eight()
+    begin
+        Check('S/1 S/2 S/3 S/4 S/5 S/6 T/1 T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Before_DeleteAll()
+    begin
+        Check('Q/1 deleteall S/1 T/1 T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Before_DeleteAllOfNothing()
+    begin
+        Check('deleteall S/1 T/1 T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Before_Modify()
+    begin
+        Check('S/1 mod:S/1 T/1 T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Sent_ByFindFirst()
+    begin
+        Check('S/1 T/1 T/2 findfirst findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Sent_ByVersionRead()
+    begin
+        Check('S/1 T/1 T/2 readversion findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Sent_FieldRefVersionRead()
+    begin
+        Check('S/1 T/1 readversionref T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure After_TwoWrites()
+    begin
+        Check('S/1 S/2 T/1 T/2 mod:S/2 mod:T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure After_ModifyAllOfOtherRow()
+    begin
+        Check('S/1 S/2 T/1 T/2 modifyallS findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure After_ModifyAllOfTarget()
+    begin
+        Check('S/1 T/1 T/2 modifyallT findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure After_RenameOfOtherRow()
+    begin
+        Check('S/1 T/1 T/2 rename:T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure After_UnchangedModifyOfTarget()
+    begin
+        Check('S/1 T/1 T/2 same:T/1 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure After_ThreeCommits()
+    begin
+        Check('S/1 T/1 T/2 commit commit commit get insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure After_GuardedRun()
+    begin
+        Check('S/1 T/1 T/2 commit guardedrun get insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure After_Rollback()
+    begin
+        Check('S/1 T/1 T/2 commit Q/1 get rollback insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Lock_AfterRead()
+    begin
+        Check('S/1 T/1 T/2 findset locktable insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Lock_AfterFailedInsert()
+    begin
+        Check('S/1 T/1 T/2 findset insert locktable transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Lock_FindSetThenCommit()
+    begin
+        Check('S/1 T/1 T/2 locktable findset commit insert transfer modify', 'raised short');
+    end;
+
+    [Test]
+    procedure Lock_GetUnderIt()
+    begin
+        Check('S/1 T/1 T/2 locktable get insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Lock_ModifyAfterRead()
+    begin
+        Check('S/1 T/1 T/2 locktable findset mod:T/2 insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Lock_ReadThenCommit()
+    begin
+        Check('S/1 T/1 T/2 locktable get commit insert transfer modify', 'raised short');
+    end;
+
+    [Test]
+    procedure Lock_Twice()
+    begin
+        Check('S/1 T/1 T/2 locktable locktable findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Lock_ThreeTimes()
+    begin
+        Check('S/1 T/1 T/2 locktable locktable locktable findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Lock_BySourceVariable()
+    begin
+        Check('S/1 T/1 T/2 findset locksource insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Lock_ByBufferVariable()
+    begin
+        Check('S/1 T/1 T/2 findset lockbuffer insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Lock_OtherTable()
+    begin
+        Check('S/1 T/1 T/2 lockother findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Lock_OtherTable_Committed()
+    begin
+        Check('S/1 T/1 T/2 lockother commit get insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Lock_RecordRef()
+    begin
+        Check('S/1 T/1 T/2 lockref findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Lock_UpdLock()
+    begin
+        Check('S/1 T/1 T/2 updlock findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Lock_FindSetTrue()
+    begin
+        Check('S/1 T/1 T/2 findupdate findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Source_FindFirst()
+    begin
+        Check('S/1 T/1 T/2 readfirst insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Source_Next()
+    begin
+        Check('R/1 S/1 T/1 T/2 readnext insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Source_SetLoadFields()
+    begin
+        Check('S/1 T/1 T/2 partial insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Source_CopyMethod()
+    begin
+        Check('S/1 T/1 T/2 copymethod insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Source_NoCopy()
+    begin
+        Check('S/1 T/1 T/2 nocopy insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Source_OwnInsertOfEarlierBatch()
+    begin
+        Check('owninsert isempty T/1 T/2 movekey insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Source_OwnModify()
+    begin
+        Check('S/1 T/1 T/2 ownmodify insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Modify_NoTransferFields()
+    begin
+        Check('S/1 T/1 T/2 findset insert modify', 'written');
+    end;
+
+    [Test]
+    procedure Modify_TwoFailedInserts()
+    begin
+        Check('S/1 T/1 T/2 findset insert insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Modify_ResultUsed()
+    begin
+        Check('S/1 T/1 T/2 findset insert transfer modifyused', 'written');
+    end;
+}

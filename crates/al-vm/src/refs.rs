@@ -1714,6 +1714,7 @@ impl Session {
             return unsupported(why.to_string());
         }
         self.relation_field_no_fieldref_value(rec, pos)?;
+        self.note_fieldref_read_of_queue(rec, t, pos);
         // A coverage Test ID read by number: no pinned shape (platform::coverage_test_id_refusal).
         if !rec.borrow().temporary && self.is_coverage_test_id(t, field.id) {
             return unsupported(al_builtins::platform::coverage_test_id_refusal(

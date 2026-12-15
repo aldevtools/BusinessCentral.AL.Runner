@@ -482,6 +482,17 @@ impl Session {
         })))
     }
 
+    /// The other error of a write through a stale buffer, with the same code: the row was sent in one insert batch with a later
+    /// row (corpus PR 2275, record/crud/FailedInsertTargetNotLast.al A3; the text also corpus:"LT P81 LoadFields"/Y64_ModifyAll_PartialRecord_UnloadedField).
+    pub(crate) fn row_just_updated() -> Signal {
+        Signal::Error(Box::new(AlError {
+            message: "Sorry, we just updated this page. Reopen it, and try again.".into(),
+            code: "DB:RecordChanged".into(),
+            call_stack: String::new(),
+            ..Default::default()
+        }))
+    }
+
     /// An unchanged Modify keeps its row version, but ModifyAll gives it a new one
     /// (corpus:"LT Priority Assumptions"; corpus:"LT Modify Without Change"/QF_ModifyAll_SameValue_NoSubscriberDeclared_NoTrigger, corpus:"LT Modify Without Change"/QF_ModifyAll_SameValue_NoSubscriberDeclared_OnModifyTrigger).
     pub(super) fn modify_row_version(
@@ -504,10 +515,31 @@ impl Session {
             Some(old) if !self.bulk_modify => {
                 if let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_005) {
                     rec.borrow_mut().fields[i] = old[i].clone();
+                    self.note_modify_of_followed(t, rec, stored, true);
                 }
                 None
             }
-            _ => self.bump_row_version(t, rec),
+            _ => {
+                let old = self.bump_row_version(t, rec);
+                self.note_modify_of_followed(t, rec, stored, false);
+                old
+            }
+        }
+    }
+
+    /// A Modify of the stored row `stored` gave `rec` its row version (`modify_row_version`): what a batch of Inserts left of
+    /// the row goes with it, but for a Modify that changed nothing and for one a ModifyAll makes
+    /// (`note_followed_row_kept`).
+    fn note_modify_of_followed(&mut self, t: &TableDef, rec: &Rec, stored: Option<&[Value]>, unchanged: bool) {
+        let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_005) else {
+            return;
+        };
+        let r = rec.borrow();
+        let (Some(&Value::BigInteger(stored)), &Value::BigInteger(now)) = (stored.map(|s| &s[i]), &r.fields[i]) else {
+            return;
+        };
+        if !r.temporary && self.batched_row(t.object, &r.company, stored) && (unchanged || self.in_modify_all()) {
+            self.note_followed_row_kept(t.object, &r.company, stored, now);
         }
     }
 

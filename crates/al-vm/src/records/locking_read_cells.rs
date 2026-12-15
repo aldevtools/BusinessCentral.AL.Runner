@@ -127,7 +127,8 @@ const LOCKING_READ_CELLS: [Cell; 10] = [
 
 impl Session {
     /// Notes the database read `method` of `rec` that just ended with `result`, when the record reads under RepeatableRead or
-    /// UpdLock (`record_op_unprofiled` calls this after every record method).
+    /// UpdLock (`record_op_unprofiled` calls this after every record method). A `FindSet(true)` of a database table is noted on
+    /// its own (`TxLocks::find_for_update`).
     #[inline]
     pub(crate) fn note_locking_read(
         &mut self,
@@ -141,6 +142,10 @@ impl Session {
             ISOLATION_REPEATABLE_READ | ISOLATION_UPDLOCK
         ) {
             self.note_locking_read_cold(method, rec, args, result);
+        }
+        if method == RecordOp::FindSet && matches!(args.first(), Some(Value::Boolean(true))) && !rec.borrow().temporary
+        {
+            self.tx.open.locks.find_for_update = true;
         }
     }
 

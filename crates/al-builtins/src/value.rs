@@ -1056,8 +1056,10 @@ pub struct VersionSource {
 pub enum VersionHow {
     /// `Get`.
     Get,
-    /// FindFirst, FindLast, FindSet, Find or Next.
+    /// FindFirst, FindLast, Find or Next.
     Find,
+    /// FindSet.
+    FindSet,
     /// Another read: GetBySystemId, a read through a RecordRef, any other load.
     OtherRead,
     /// The variable's own Insert, Modify or Rename (a plain Rename that rewrote no related row).

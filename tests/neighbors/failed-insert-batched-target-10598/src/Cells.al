@@ -1,0 +1,258 @@
+table 50700 "NFB Row"
+{
+    fields
+    {
+        field(1; Grp; Code[10]) { }
+        field(2; "Line No."; Integer) { }
+        field(3; Body; Text[30]) { }
+    }
+    keys { key(PK; Grp, "Line No.") { Clustered = true; } }
+}
+
+table 50701 "NFB Other"
+{
+    fields { field(1; "Code"; Code[10]) { } field(2; Body; Text[30]) { } }
+    keys { key(PK; "Code") { Clustered = true; } }
+}
+
+codeunit 50702 "NFB Commit"
+{
+    trigger OnRun()
+    begin
+    end;
+}
+
+// The steps of a cell, from left to right, on rows 'Grp/Line No.'. S/1 is the source row, T/1 the target row.
+codeunit 50703 "NFB Cells"
+{
+    // The answer of the last step, the Modify: 'written', 'raised short' or 'raised long'.
+    procedure Answer(Sequence: Text) Result: Text
+    var
+        Row: Record "NFB Row";
+        NewRow: Record "NFB Row";
+        Stored: Record "NFB Row";
+        Steps: List of [Text];
+        Step: Text;
+    begin
+        foreach Step in Sequence.Split(' ') do
+            Steps.Add(Step);
+        Step := Steps.Get(Steps.Count());
+        Steps.RemoveAt(Steps.Count());
+        RunSteps(Steps, Row, NewRow);
+        asserterror begin
+            case Step of
+                'modify':
+                    NewRow.Modify(true);
+                'modifyused':
+                    if not NewRow.Modify(true) then
+                        Error('not modified');
+            end;
+            Stored.Get('T', 1);
+            if Stored.Body <> NewRow.Body then
+                Error('not stored');
+            Error('written');
+        end;
+        Result := GetLastErrorText();
+        if Result.StartsWith('Sorry, we just updated') then
+            Result := 'raised short';
+        if Result.StartsWith('The changes to the') then
+            Result := 'raised long';
+        ClearLastError();
+        Row.DeleteAll();
+        if Steps.Contains('commit') or Steps.Contains('guardedrun') then
+            Commit();
+    end;
+
+    local procedure RunSteps(Steps: List of [Text]; var Row: Record "NFB Row"; var NewRow: Record "NFB Row")
+    var
+        Inserted: Record "NFB Row";
+        Var2: Record "NFB Row";
+        Other: Record "NFB Other";
+        Ref: RecordRef;
+        Version: BigInteger;
+        Step: Text;
+    begin
+        foreach Step in Steps do
+            case true of
+                Step = 'commit':
+                    Commit();
+                Step = 'guardedrun':
+                    if Codeunit.Run(Codeunit::"NFB Commit") then;
+                Step = 'rollback':
+                    asserterror Error('rollback');
+                Step = 'locktable':
+                    Var2.LockTable();
+                Step = 'locksource':
+                    Row.LockTable();
+                Step = 'lockbuffer':
+                    NewRow.LockTable();
+                Step = 'lockother':
+                    Other.LockTable();
+                Step = 'updlock':
+                    Var2.ReadIsolation := IsolationLevel::UpdLock;
+                Step = 'findupdate':
+                    Var2.FindSet(true);
+                Step = 'lockref':
+                    begin
+                        Ref.Open(Database::"NFB Row");
+                        Ref.LockTable();
+                        Ref.Close();
+                    end;
+                Step = 'deleteall':
+                    Var2.DeleteAll();
+                Step = 'isempty':
+                    if Var2.IsEmpty() then
+                        Error('empty');
+                Step = 'findfirst':
+                    Var2.FindFirst();
+                Step = 'readversion':
+                    Version := Inserted.SystemRowVersion;
+                Step = 'readversionref':
+                    begin
+                        Ref.GetTable(Inserted);
+                        Version := Ref.Field(Inserted.FieldNo(SystemRowVersion)).Value();
+                        Ref.Close();
+                    end;
+                Step = 'modifyallT':
+                    begin
+                        Var2.SetRange(Grp, 'T');
+                        Var2.ModifyAll(Body, 'all');
+                        Var2.Reset();
+                    end;
+                Step = 'modifyallS':
+                    begin
+                        Var2.SetRange(Grp, 'S');
+                        Var2.SetRange("Line No.", 2);
+                        Var2.ModifyAll(Body, 'all');
+                        Var2.Reset();
+                    end;
+                Step.StartsWith('same:'):
+                    begin
+                        GetRow(Var2, Step);
+                        Var2.Modify();
+                    end;
+                Step.StartsWith('mod:'):
+                    begin
+                        GetRow(Var2, Step);
+                        Var2.Body := 'mod';
+                        Var2.Modify();
+                    end;
+                Step.StartsWith('rename:'):
+                    begin
+                        GetRow(Var2, Step);
+                        Var2.Rename(Var2.Grp, 9);
+                    end;
+                // The source row: read into Row, then taken by NewRow.
+                Step = 'findset':
+                    begin
+                        Row.SetRange(Grp, 'S');
+                        Row.FindSet();
+                        NewRow := Row;
+                        NewRow.Grp := 'T';
+                    end;
+                Step = 'get':
+                    begin
+                        Row.Get('S', 1);
+                        NewRow := Row;
+                        NewRow.Grp := 'T';
+                    end;
+                Step = 'readfirst':
+                    begin
+                        Row.SetRange(Grp, 'S');
+                        Row.FindFirst();
+                        NewRow := Row;
+                        NewRow.Grp := 'T';
+                    end;
+                Step = 'readnext':
+                    begin
+                        Row.SetFilter(Grp, 'R|S');
+                        Row.FindSet();
+                        Row.Next();
+                        NewRow := Row;
+                        NewRow.Grp := 'T';
+                    end;
+                Step = 'partial':
+                    begin
+                        Row.SetLoadFields(Body);
+                        Row.Get('S', 1);
+                        NewRow := Row;
+                        NewRow.Grp := 'T';
+                    end;
+                Step = 'copymethod':
+                    begin
+                        Row.Get('S', 1);
+                        NewRow.Copy(Row);
+                        NewRow.Grp := 'T';
+                    end;
+                Step = 'nocopy':
+                    begin
+                        NewRow.Get('S', 1);
+                        Row := NewRow;
+                        NewRow.Grp := 'T';
+                    end;
+                Step = 'owninsert':
+                    begin
+                        SetRow(NewRow, 'S/1');
+                        NewRow.Insert();
+                        Row := NewRow;
+                    end;
+                Step = 'ownmodify':
+                    begin
+                        NewRow.Get('S', 1);
+                        NewRow.Body := 'own';
+                        NewRow.Modify();
+                        Row := NewRow;
+                        NewRow.Grp := 'T';
+                    end;
+                Step = 'movekey':
+                    NewRow.Grp := 'T';
+                Step = 'fresh':
+                    begin
+                        Clear(NewRow);
+                        SetRow(NewRow, 'T/1');
+                        NewRow.Body := 'fresh';
+                    end;
+                Step = 'insert':
+                    if NewRow.Insert(true) then
+                        Error('inserted');
+                Step = 'transfer':
+                    NewRow.TransferFields(Row, false);
+                Step.StartsWith('true:'):
+                    begin
+                        SetRow(Inserted, Step);
+                        Inserted.Insert(true);
+                    end;
+                Step.StartsWith('ref:'):
+                    begin
+                        SetRow(Inserted, Step);
+                        Ref.GetTable(Inserted);
+                        Ref.Insert();
+                        Ref.Close();
+                    end;
+                else begin
+                    SetRow(Inserted, Step);
+                    Inserted.Insert();
+                end;
+            end;
+    end;
+
+    local procedure GetRow(var Row: Record "NFB Row"; Step: Text)
+    var
+        Wanted: Record "NFB Row";
+    begin
+        SetRow(Wanted, Step);
+        Row.Get(Wanted.Grp, Wanted."Line No.");
+    end;
+
+    procedure SetRow(var Row: Record "NFB Row"; Step: Text)
+    var
+        Parts: List of [Text];
+    begin
+        if Step.Contains(':') then
+            Step := Step.Split(':').Get(2);
+        Parts := Step.Split('/');
+        Row.Grp := CopyStr(Parts.Get(1), 1, 10);
+        Evaluate(Row."Line No.", Parts.Get(2));
+        Row.Body := CopyStr(Step, 1, 30);
+    end;
+}

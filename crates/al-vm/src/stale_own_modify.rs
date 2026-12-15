@@ -98,7 +98,8 @@ impl Session {
     /// A buffer whose Insert failed on the existing key and whose row another writer changed since it was read cannot be saved,
     /// with no Commit in between (Y71FailedInsertModify.al:FailedInsert_ThenModify_*). A buffer never read (version 0) writes.
     /// So does one whose version came from its own Modify of another row, or reached it after the open transaction had
-    /// written or locked the table (`version_entry.rs` `version_after_table_write`).
+    /// written or locked the table, unless its target was sent in one insert batch with a later row (`version_entry.rs`
+    /// `version_after_table_write`).
     pub(crate) fn check_failed_insert_stale(
         &mut self,
         t: &TableDef,
@@ -113,7 +114,7 @@ impl Session {
         let mine = version(&rec.borrow().fields[i]);
         // Only while the buffer still holds the version it had at the failed Insert (a Get since gives it a new one).
         if failed.is_some_and(|v| v != 0 && v == mine && v < version(&row[i])) {
-            if self.version_after_table_write(t, rec, mine)? {
+            if self.version_after_table_write(t, rec, (mine, version(&row[i])))? {
                 return Ok(());
             }
             return Err(self.record_changed(t, rec)?);
@@ -142,7 +143,7 @@ impl Session {
             .is_some_and(|o| o.version == versions.0 && !o.own_write && o.from_find);
         let write = crate::records::StaleWrite::Modify { run_trigger: run };
         let refused = self.stale_verdict(t, rec, cx, pk, versions.1, write)? == crate::records::StaleVerdict::Refused;
-        if refused && run && find_buffer {
+        if refused && run && find_buffer && !(after_failed_insert && self.committed_find_of_a_cell(t, rec, versions)?) {
             return al_builtins::native::unsupported(format!(
                 "Modify(true) of a stale committed-read {} buffer from a Find (not pinned)",
                 t.name

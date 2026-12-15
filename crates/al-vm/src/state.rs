@@ -44,6 +44,8 @@ pub(crate) struct TxState {
     pub(crate) commit_counter: u64,
     /// The Record writes noted in the whole session, never reset (`version_entry.rs`).
     pub(crate) write_counts: WriteCounts,
+    /// The rows BC sent in one insert batch with a later row (`records/insert_buffer.rs`, their one owner): a Commit keeps them.
+    pub(crate) followed: crate::records::FollowedRows,
     /// How many open transactions have ended, at a Commit or a rollback (`Session::end_open_transaction`): a position in
     /// `open.writes` holds only while this is unchanged (`WriteLogMark`).
     pub(crate) ended: u64,
@@ -193,6 +195,9 @@ pub(crate) struct TxLocks {
     /// (a FindFirst, FindSet, FindLast or another Find under an isolation set in an earlier transaction): `lock_unpinned`
     /// then refuses IsInWriteTransaction. Without it, the pinned reads that set `lock_unpinned` open no write transaction.
     pub(crate) locking_read_tx_unpinned: bool,
+    /// A `FindSet(true)` read a database table since the last Commit or rollback. Nothing but the Modify after a failed Insert of
+    /// a followed row asks (`records/followed_target.rs`): no cell measures the lock there.
+    pub(crate) find_for_update: bool,
 }
 
 /// Why a lock's effect on the write transaction is not pinned (`TxLocks::lock_unpinned`).
@@ -365,6 +370,11 @@ impl<V: Default> ByTableCompany<V> {
         &mut companies[i].1
     }
 
+    /// Every table that holds a value, with the value of each company.
+    pub(crate) fn iter_mut(&mut self) -> impl Iterator<Item = (u32, &mut V)> {
+        (self.0.iter_mut()).flat_map(|(t, companies)| companies.iter_mut().map(|(_, v)| (*t, v)))
+    }
+
     /// How many tables and companies hold a value.
     #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
@@ -523,6 +533,7 @@ impl TxState {
             committed_row_version: 0,
             commit_counter: 0,
             write_counts: WriteCounts::default(),
+            followed: Default::default(),
             ended: 0,
             rolled_back: false,
             rollback_unpinned: None,
@@ -1088,6 +1099,7 @@ impl OpenTx {
                     locking_reads,
                     db_reads,
                     locking_read_tx_unpinned,
+                    find_for_update,
                 },
             // `Session::start_test_method` sets them before any test code runs.
             moment: _,
@@ -1117,6 +1129,7 @@ impl OpenTx {
             && locking_reads.is_empty()
             && *db_reads == 0
             && !locking_read_tx_unpinned
+            && !find_for_update
     }
 }
 
