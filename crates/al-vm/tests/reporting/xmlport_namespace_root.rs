@@ -161,10 +161,9 @@ fn use_default_namespace_exports_bcs_namespace_on_the_root() {
 #[test]
 fn use_default_namespace_refuses_unpinned_shapes() {
     let doc = format!("<Root xmlns=\"{BC_NS}\"><R><Id>1</Id></R></Root>");
-    for p in ["UseDefaultNamespace = true; DefaultNamespace = 'urn:x'; UseLax = true;"] {
-        assert!(
-            matches!(run(&src(p, &doc), "Import"), Err(Signal::Unsupported(_))),
-            "{p}"
-        );
-    }
+    let p = "UseDefaultNamespace = true; DefaultNamespace = 'urn:x'; UseLax = true;";
+    assert!(
+        matches!(run(&src(p, &doc), "Import"), Err(Signal::Unsupported(_))),
+        "{p}"
+    );
 }
