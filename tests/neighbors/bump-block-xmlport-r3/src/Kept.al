@@ -209,11 +209,19 @@ codeunit 50565 "NXD Kept"
     end;
 
     [Test]
-    procedure Table_NodeTrigger()
+    procedure Table_NodeTrigger_FirstRow()
     var
         H: Codeunit "NXD Helper";
     begin
-        H.Check(50571, '<p:Items xmlns:p="urn:xp"><Item xmlns="urn:xp"><Code>R1</Code><Name>n1</Name><Qty>1</Qty></Item></p:Items>', 'error:The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess ## rows=S0=s:0:0; ## trace=');
+        H.Check(50571, '<p:Items xmlns:p="urn:xp"><Item xmlns="urn:xp"><Code>R1</Code><Name>n1</Name><Qty>1</Qty></Item></p:Items>', 'error:The Element <Item> is expected by Min Occurs value: Once. Element received: <Item>.|XmlPortMetadata ## rows=S0=s:0:0; ## trace=');
+    end;
+
+    [Test]
+    procedure Table_NodeTrigger_SecondRow()
+    var
+        H: Codeunit "NXD Helper";
+    begin
+        H.Check(50571, '<p:Items xmlns:p="urn:xp"><p:Item><p:Code>R1</p:Code><p:Name>n1</p:Name><p:Qty>1</p:Qty></p:Item><Item xmlns="urn:xp"><Code>R2</Code><Name>n2</Name><Qty>2</Qty></Item></p:Items>', 'error:The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess ## rows=S0=s:0:0; ## trace=');
     end;
 
     [Test]
