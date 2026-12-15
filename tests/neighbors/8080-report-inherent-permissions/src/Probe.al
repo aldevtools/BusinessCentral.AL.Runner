@@ -549,7 +549,7 @@ report 50933 "RIP Grants Up X"
     trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'x'; Log.Insert(); end;
 }
 
-codeunit 50960 "RIP Saver"
+codeunit 50990 "RIP Saver"
 {
     procedure SaveDropped(ReportId: Integer; var Out: OutStream; RecVar: Variant)
     var
