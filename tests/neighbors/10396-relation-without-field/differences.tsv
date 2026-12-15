@@ -1,6 +1,5 @@
 # key	entry
-# Main refused RelationFieldNo of these relations; head answers 0 by one rule, through the assumption. The Refused_ shapes are refused on both, and
-# five Control_ tests that main passed clean are flagged now: their fact (an obsolete table, an unread where(), modify()) has no pinned cell.
+# Main refused RelationFieldNo of these relations; head answers 0 by one rule, through the assumption. The Refused_ shapes are refused on both.
 NB RWF Tests::Report_CodeToVendor	ASSUMED relation-field-no-without-field (corpus PR 2274)
 NB RWF Tests::Report_Code10ToCurrency	ASSUMED relation-field-no-without-field (corpus PR 2274)
 NB RWF Tests::Report_IntegerToDimensionSetEntry	ASSUMED relation-field-no-without-field (corpus PR 2274)
@@ -31,8 +30,3 @@ NB RWF Tests::Shape_TwoWheresOneUnreadOtherLength	ASSUMED relation-field-no-with
 NB RWF Tests::Shape_ModifyOfTheSameAppOtherLength	ASSUMED relation-field-no-without-field (corpus PR 2287)
 NB RWF Tests::Shape_ModifyOfADependentAppOtherLength	ASSUMED relation-field-no-without-field (corpus PR 2287)
 NB RWF Tests::Shape_ModifyAddsACondition	ASSUMED relation-field-no-without-field (corpus PR 2287)
-NB RWF Tests::Control_ObsoleteTableOfTheSameApp	ASSUMED relation-field-no-without-field (corpus PR 2287)
-NB RWF Tests::Control_UnreadWhere	ASSUMED relation-field-no-without-field (corpus PR 2287)
-NB RWF Tests::Control_TwoWheresOneUnread	ASSUMED relation-field-no-without-field (corpus PR 2287)
-NB RWF Tests::Control_ModifyOfTheSameApp	ASSUMED relation-field-no-without-field (corpus PR 2287)
-NB RWF Tests::Control_ModifyOfADependentApp	ASSUMED relation-field-no-without-field (corpus PR 2287)

@@ -203,10 +203,6 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
             "TestFieldOnCopy",
             "FieldRefOnCopy",
             "OneAppObsoleteRelatedMeasuredKeys",
-            "OneAppObsoleteRelatedPinned",
-            "OneAppUnreadWherePinned",
-            "OneAppTwoWheresOneUnreadPinned",
-            "DependentModifyGivesPinnedRelation",
             "OneAppObsoleteRelated",
             "OneAppObsoleteRelatedMeasuredKeysOtherLength",
             "OneAppUnreadWhere",
@@ -232,6 +228,10 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
     assert_clean_pass(
         &o,
         &[
+            "OneAppObsoleteRelatedPinned",
+            "OneAppUnreadWherePinned",
+            "OneAppTwoWheresOneUnreadPinned",
+            "DependentModifyGivesPinnedRelation",
             "ReadsTableNoOnly",
             "ReadsFieldNameOnly",
             "FindsByTableNoOnly",

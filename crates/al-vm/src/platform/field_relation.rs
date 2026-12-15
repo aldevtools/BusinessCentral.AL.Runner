@@ -217,23 +217,29 @@ impl WithoutField<'_> {
     /// corpus:"RFN Relation Field No Tests"/FieldTable_FlowFilterExtensionPlatformBaseApp, corpus:"RFN Relation Field No Tests"/FieldTable_FilterOnRelationFieldNo;
     /// fields corpus:table:"RFN Source", corpus:tableextension:"RFN Source Ext"). Each fact by equality, as the probe has it:
     /// - a Normal or FlowFilter field outside the source's primary key, declared by the table or a table extension of its app,
-    ///   its relation its own and TestTableRelation, ObsoleteState and Enabled at their defaults (ValidateTableRelation = false
-    ///   is measured); both tables of TableType Normal and not obsolete;
+    ///   TestTableRelation, ObsoleteState and Enabled at their defaults (ValidateTableRelation = false is measured); both tables
+    ///   of TableType Normal;
     /// - a Code field onto another table of the table's app keyed by one or two Code fields of the same length, with no where or
     ///   one `const` where; an Integer field onto one keyed by one Integer field, no where; a Guid field onto the platform User
     ///   table, no where.
+    ///
+    /// Three facts that the probe does not have are not looked at: an obsolete table, a where() the runtime does not understand
+    /// and a relation that modify() gives to a field without one. These were clean passes before the rule and stay so (issue 10396).
+    /// Corpus PR 2287 reads 0 for a related table with ObsoleteState = Pending and for modify(); a removed table and a where() the
+    /// runtime does not understand have no cell.
     fn pinned_shape(&self) -> bool {
         let (table, f, related) = (self.table, self.f, self.related);
-        let Some(wheres) = self.arm.and_then(|arm| arm.wheres.as_deref()) else {
+        let Some(arm) = self.arm.filter(|_| f.relation_texts.is_empty()) else {
             return false;
         };
+        let wheres = arm.wheres.as_deref().unwrap_or_default();
         let no_where = wheres.is_empty();
         let one_const = matches!(wheres, [RelationWhere::Value { filter: false, .. }]);
         let outside_key = table.table.as_ref().is_some_and(|s| {
             let place = s.fields.iter().position(|x| x.id == f.id);
             place.is_some_and(|i| !s.keys.first().is_some_and(|k| k.contains(&i)))
         });
-        let plain = |o| table_prop_in(o, "TableType", &["Normal"]) && table_prop_in(o, "ObsoleteState", &["No"]);
+        let normal = |o| table_prop_in(o, "TableType", &["Normal"]);
         let key = key_types(self.related_schema);
         let same_app = related.app == table.app && related.id != table.id;
         let types = match (&f.ty, key.as_slice()) {
@@ -246,13 +252,12 @@ impl WithoutField<'_> {
             _ => false,
         };
         (f.stored || f.flow_filter)
-            && !f.relation_modified
             && self.declaring == Some(table.app)
             && field_prop_in(f, "TestTableRelation", &["true"])
             && field_prop_in(f, "ObsoleteState", &["No"])
             && field_prop_in(f, "Enabled", &["true"])
-            && plain(table)
-            && plain(related)
+            && normal(table)
+            && normal(related)
             && outside_key
             && types
     }
