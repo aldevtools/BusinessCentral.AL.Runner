@@ -107,7 +107,7 @@ pub(super) fn init_quits(engine: &crate::Engine, object: usize) -> bool {
         return false;
     };
     let mut found = false;
-    al_ir::types::for_each_expr_post(o.routines[init].body.stmts(), &mut |e| {
+    ir::types::for_each_expr_post(o.routines[init].body.stmts(), &mut |e| {
         found |= matches!(e, ir::Expr::Builtin { id, .. } if *id == al_builtins::builtin_id::ids::REPORT_QUIT_1);
     });
     found
