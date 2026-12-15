@@ -1,6 +1,6 @@
 // Error(<variable of the object>) read with GetLastErrorText(true). Pinned: a global Text variable of a codeunit
 // (corpus:"LT SN LET More Forms"/ErrorOfGlobalFieldCallAndLocalLabel_ExcludeFlag, errors/last-error/SnLastErrorTextMoreForms.al:49-104).
-// Neighbors: a global Code variable, a local Text (unmeasured, refused as on main), a global Label (main), a record field (refused as on main).
+// Neighbors: a global Code variable (unmeasured, refused as on main), a local Text and a global Label (main), a record field (refused as on main).
 
 table 78460 "NB Row"
 {
