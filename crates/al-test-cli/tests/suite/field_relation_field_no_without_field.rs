@@ -18,7 +18,7 @@ table 50101 "Old Bin" { ObsoleteState = Pending; ObsoleteReason = 'x'; fields { 
 table 50102 "Hidden Bin" { Access = Internal; fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
 table 50103 "Shelf"
 {
-    fields { field(1; No; Code[20]) { } field(2; NoRelation; Code[20]) { } field(3; BinCode; Code[20]) { TableRelation = Bin; } }
+    fields { field(1; No; Code[20]) { } field(2; NoRelation; Code[20]) { } field(3; BinCode; Code[20]) { TableRelation = Bin; } field(4; ShortNoRelation; Code[10]) { } field(5; LongNoRelation; Code[20]) { } }
     keys { key(PK; No) { Clustered = true; } }
 }
 table 50104 "Old Shelf" { ObsoleteState = Pending; ObsoleteReason = 'x'; fields { field(1; No; Code[20]) { } } keys { key(PK; No) { Clustered = true; } } }
@@ -54,6 +54,8 @@ table 50130 "Parcel"
         field(31; UnreadWherePinned; Code[20]) { TableRelation = Box where(Name = filter('<>''')); }
         field(32; OldBoxLength; Code[10]) { TableRelation = "Old Box"; }
         field(33; UnreadWhereLength; Code[10]) { TableRelation = Box where(Name = filter('<>''')); }
+        field(34; TwoWheresOneUnread; Code[10]) { TableRelation = Box where(Name = filter('<>'''), Code = const('Y')); }
+        field(35; TwoWheresOneUnreadPinned; Code[20]) { TableRelation = Box where(Name = filter('<>'''), Code = const('Y')); }
     }
     keys { key(PK; No, Line) { Clustered = true; } }
 }
@@ -65,12 +67,21 @@ tableextension 50140 "Shelf Ext" extends Shelf
         field(50140; ExtBox; Code[10]) { TableRelation = Box; }
         modify(NoRelation) { TableRelation = Box; }
         modify(BinCode) { TableRelation = Box; }
+        modify(ShortNoRelation) { TableRelation = Bin; }
+        modify(LongNoRelation) { TableRelation = Bin; }
     }
 }
 tableextension 50141 "Old Shelf Ext" extends "Old Shelf" { fields { field(50141; ExtBox; Code[10]) { TableRelation = Box; } } }
 
 table 50150 "Own Parcel" { fields { field(1; No; Code[20]) { } field(2; Short; Code[10]) { } } keys { key(PK; No) { Clustered = true; } } }
 tableextension 50151 "Own Parcel Ext" extends "Own Parcel" { fields { modify(Short) { TableRelation = Box; } } }
+
+// A shape of corpus PR 1745 next to an obsolete related table.
+table 50123 "Old Pair" { ObsoleteState = Pending; ObsoleteReason = 'x'; fields { field(1; No; Integer) { } field(2; Code; Code[20]) { } } keys { key(PK; No, Code) { Clustered = true; } } }
+table 50152 "Int Parcel" { fields { field(1; Id; Integer) { } field(2; OldPair; Code[10]) { TableRelation = "Old Pair"; } field(3; OldPairLength; Code[30]) { TableRelation = "Old Pair"; } } keys { key(PK; Id) { Clustered = true; } } }
+
+// Keeps a copy of RelationFieldNo under its number, in a table that is not the Field table.
+table 50153 "Copy" { fields { field(1; Id; Integer) { } field(21; RelTable; Integer) { } field(22; RelField; Integer) { } field(30; MaxRelField; Integer) { FieldClass = FlowField; CalcFormula = max(Field.RelationFieldNo where(TableNo = const(50130), "No." = const(11))); } } keys { key(PK; Id) { Clustered = true; } } }
 
 codeunit 50160 T
 {
@@ -93,10 +104,35 @@ codeunit 50160 T
     [Test] procedure ExtensionOfOtherAppsTable() begin Expect(Database::Shelf, 50140, '50120/0'); end;
     [Test] procedure InternalTableOfTheSameApp() begin Expect(Database::"Own Shelf", 2, '50102/0'); end;
 
+    // The columns next to RelationFieldNo do not rest on the rule.
+    [Test] procedure ReadsTableNoOnly() var F: Record Field; begin F.Get(Database::Parcel, 11); if F.RelationTableNo <> 50100 then Error('table %1', F.RelationTableNo); end;
+    [Test] procedure ReadsFieldNameOnly() var F: Record Field; begin F.Get(Database::Parcel, 11); if F.FieldName <> 'TextToBin' then Error('name %1', F.FieldName); end;
+    [Test] procedure FindsByTableNoOnly() var F: Record Field; begin F.SetRange(TableNo, Database::Parcel); F.SetRange(RelationTableNo, 50100); if not F.FindSet() then Error('none'); repeat if F.FieldName = '' then Error('blank'); until F.Next() = 0; if F.Count() = 0 then Error('none'); end;
+    [Test] procedure CopiesRowReadsNameOnly() var F: Record Field; Temp: Record Field temporary; begin F.Get(Database::Parcel, 11); Temp.TransferFields(F, true); Temp.Insert(); if Temp.FieldName <> 'TextToBin' then Error('name %1', Temp.FieldName); end;
+
+    // Every way to its value does.
+    [Test] procedure FiltersOnFieldNo() var F: Record Field; begin F.SetRange(TableNo, Database::Parcel); F.SetRange("No.", 11); F.SetRange(RelationFieldNo, 0); if F.Count() <> 1 then Error('count %1', F.Count()); end;
+    [Test] procedure FiltersFieldNoOut() var F: Record Field; begin F.SetRange(TableNo, Database::Parcel); F.SetRange("No.", 11); F.SetFilter(RelationFieldNo, '<>0'); if not F.IsEmpty() then Error('found'); end;
+    [Test] procedure ReadsAfterFindFirst() var F: Record Field; begin F.SetRange(TableNo, Database::Parcel); F.SetRange("No.", 11); F.FindFirst(); if F.RelationFieldNo <> 0 then Error('field %1', F.RelationFieldNo); end;
+    [Test] procedure ReadsWithLoadFields() var F: Record Field; begin F.SetLoadFields(FieldName); F.Get(Database::Parcel, 11); if F.RelationFieldNo <> 0 then Error('field %1', F.RelationFieldNo); end;
+    [Test] procedure SumsCopyOfRow() var F: Record Field; Temp: Record Field temporary; begin F.Get(Database::Parcel, 11); Temp := F; Temp.Insert(); Temp.CalcSums(RelationFieldNo); end;
+    [Test] procedure FlowFieldOverRow() var C: Record Copy; begin C.CalcFields(MaxRelField); if C.MaxRelField <> 0 then Error('field %1', C.MaxRelField); end;
+    [Test] procedure ReadsCopyOfRow() var F: Record Field; Temp: Record Field temporary; begin F.Get(Database::Parcel, 11); Temp := F; Temp.Insert(); Temp.FindFirst(); if Temp.RelationFieldNo <> 0 then Error('field %1', Temp.RelationFieldNo); end;
+    [Test] procedure FiltersCopyOfRow() var F: Record Field; Temp: Record Field temporary; begin F.Get(Database::Parcel, 11); Temp.TransferFields(F, true); Temp.Insert(); Temp.SetRange(RelationFieldNo, 0); if Temp.IsEmpty() then Error('none'); end;
+    [Test] procedure TransfersToOtherTable() var F: Record Field; C: Record Copy; begin F.Get(Database::Parcel, 11); C.TransferFields(F, false); if C.RelField <> 0 then Error('field %1', C.RelField); end;
+    [Test] procedure TestFieldOnCopy() var F: Record Field; Temp: Record Field temporary; begin F.Get(Database::Parcel, 11); Temp := F; Temp.TestField(RelationFieldNo, 0); end;
+    [Test] procedure FieldRefOnCopy() var F: Record Field; Temp: Record Field temporary; R: RecordRef; N: Integer; begin F.Get(Database::Parcel, 11); Temp := F; R.GetTable(Temp); N := R.Field(22).Value; if N <> 0 then Error('field %1', N); end;
+
     // Within one app, served before the rule.
     [Test] procedure OneAppObsoleteRelatedPinned() begin Expect(Database::Parcel, 30, '50121/0'); end;
     [Test] procedure OneAppUnreadWherePinned() begin Expect(Database::Parcel, 31, '50120/0'); end;
     [Test] procedure OneAppObsoleteRelated() begin Expect(Database::Parcel, 32, '50121/0'); end;
+    [Test] procedure OneAppTwoWheresOneUnread() begin Expect(Database::Parcel, 34, '50120/0'); end;
+    [Test] procedure OneAppTwoWheresOneUnreadPinned() begin Expect(Database::Parcel, 35, '50120/0'); end;
+    [Test] procedure OneAppObsoleteRelatedMeasuredKeys() begin Expect(Database::"Int Parcel", 2, '50123/0'); end;
+    [Test] procedure OneAppObsoleteRelatedMeasuredKeysOtherLength() begin Expect(Database::"Int Parcel", 3, '50123/0'); end;
+    [Test] procedure DependentModifyGivesRelation() begin Expect(Database::Shelf, 4, '50100/0'); end;
+    [Test] procedure DependentModifyGivesPinnedRelation() begin Expect(Database::Shelf, 5, '50100/0'); end;
     [Test] procedure OneAppUnreadWhere() begin Expect(Database::Parcel, 33, '50120/0'); end;
     [Test] procedure OneAppModifyGivesRelation() begin Expect(Database::"Own Parcel", 2, '50120/0'); end;
 
@@ -132,9 +168,18 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
             "TextOntoOtherApp",
             "ExtensionOfOtherAppsTable",
             "InternalTableOfTheSameApp",
-            "OneAppObsoleteRelated",
-            "OneAppUnreadWhere",
-            "OneAppModifyGivesRelation",
+            "FiltersOnFieldNo",
+            "FiltersFieldNoOut",
+            "ReadsAfterFindFirst",
+            "ReadsWithLoadFields",
+            "SumsCopyOfRow",
+            "FlowFieldOverRow",
+            "ReadsCopyOfRow",
+            "FiltersCopyOfRow",
+            "TransfersToOtherTable",
+            "TestFieldOnCopy",
+            "FieldRefOnCopy",
+            "OneAppObsoleteRelatedMeasuredKeys",
         ],
     );
     assert_clean_pass(
@@ -142,6 +187,12 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
         &[
             "OneAppObsoleteRelatedPinned",
             "OneAppUnreadWherePinned",
+            "OneAppTwoWheresOneUnreadPinned",
+            "DependentModifyGivesPinnedRelation",
+            "ReadsTableNoOnly",
+            "ReadsFieldNameOnly",
+            "FindsByTableNoOnly",
+            "CopiesRowReadsNameOnly",
             "NamedField",
             "Conditional",
         ],
@@ -149,6 +200,12 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
     assert_refused(
         &o,
         &[
+            "OneAppObsoleteRelated",
+            "OneAppObsoleteRelatedMeasuredKeysOtherLength",
+            "OneAppUnreadWhere",
+            "OneAppTwoWheresOneUnread",
+            "OneAppModifyGivesRelation",
+            "DependentModifyGivesRelation",
             "TwoWheres",
             "BigIntegerSource",
             "GuidSource",

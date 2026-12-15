@@ -1644,6 +1644,15 @@ impl Session {
                 continue;
             };
             if let Some(v) = self.transfer_field(&cx, (dp, sp), &updates)? {
+                // A copy of a whole row into another Field record reads nothing: it is still told by its key.
+                if !init_pk || src_table != t.object as usize {
+                    crate::platform::relation_field_no_readers::relation_field_no_value_read(
+                        &engine,
+                        src_table,
+                        &src_fields,
+                        sp,
+                    );
+                }
                 updates.push((dp, v));
             }
         }

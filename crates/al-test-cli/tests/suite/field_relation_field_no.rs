@@ -258,14 +258,14 @@ codeunit 50120 T
         F.Get(Database::"Key Source", 1);
         if F.RelationFieldNo = 0 then;
     end;
-    // A read of the row that does not read RelationFieldNo, of a field whose RelationFieldNo is refused: main's answer.
+    // A read of the row that does not read RelationFieldNo, of a field outside the pinned shapes: main's answer.
     [Test]
     procedure UnmeasuredRowOtherColumn()
     var
         F: Record Field;
     begin
-        F.Get(Database::"Item Like", 33);
-        if F.FieldName <> 'Pending' then
+        F.Get(Database::"Item Like", 30);
+        if F.FieldName <> 'ShortCode' then
             Error('name %1', F.FieldName);
     end;
     [Test]
@@ -428,8 +428,8 @@ codeunit 50120 T
         (OTHER_ID, AppKind::Workspace, TABLES),
         (APP_ID, AppKind::Workspace, test),
     ]);
-    // Every read of a row with assumed columns is flagged (`Entry::assuming_in`), RelationTableNo among them.
-    assert_assumed(&o, &["OtherAppExtension", "OtherAppTarget", "OtherAppTargetTableNo"]);
+    assert_assumed(&o, &["OtherAppExtension", "OtherAppTarget"]);
+    assert_clean_pass(&o, &["OtherAppTargetTableNo"]);
 }
 
 /// A target named after its namespace reads as the same relation named alone (corpus:table:"RFN Source", corpus:"RFN Relation Field No Tests"/FieldTable_RelationWithoutField).

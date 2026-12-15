@@ -38,8 +38,28 @@ table 50110 "NB RWF Parcel"
         field(31; "Conditional"; Code[20]) { TableRelation = if (Kind = const(A)) Vendor where("Country/Region Code" = const('XX')) else Currency; }
         field(32; "User Guid"; Guid) { TableRelation = User; }
         field(33; "Filter Two Keys"; Code[20]) { FieldClass = FlowFilter; TableRelation = "Dimension Value" where("Dimension Code" = field("No.")); }
+        field(34; "Old Box 10"; Code[10]) { TableRelation = "NB RWF Old Box"; }
+        field(35; "Unread 10"; Code[10]) { TableRelation = "NB RWF Box" where(Name = filter('<>''')); }
+        field(36; "Two Unread 10"; Code[10]) { TableRelation = "NB RWF Box" where(Name = filter('<>'''), "Code" = const('Y')); }
+        field(37; "Unread 20"; Code[20]) { TableRelation = "NB RWF Box" where(Name = filter('<>''')); }
+        field(38; "Two Unread 20"; Code[20]) { TableRelation = "NB RWF Box" where(Name = filter('<>'''), "Code" = const('Y')); }
     }
     keys { key(PK; "No.") { Clustered = true; } }
+}
+
+table 50111 "NB RWF Own Shelf"
+{
+    fields { field(1; "No."; Code[20]) { } field(2; "No Relation 10"; Code[10]) { } field(3; "No Relation 20"; Code[20]) { } }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
+tableextension 50122 "NB RWF Own Shelf Ext" extends "NB RWF Own Shelf"
+{
+    fields
+    {
+        modify("No Relation 10") { TableRelation = "NB RWF Box"; }
+        modify("No Relation 20") { TableRelation = "NB RWF Box"; }
+    }
 }
 
 tableextension 50120 "NB RWF Shelf Ext" extends "NBO Shelf"
@@ -50,6 +70,8 @@ tableextension 50120 "NB RWF Shelf Ext" extends "NBO Shelf"
         field(50121; "Ext Bin"; Code[20]) { TableRelation = "NBO Bin"; }
         modify("No Relation") { TableRelation = "NB RWF Box"; }
         modify("Bin Code") { TableRelation = "NB RWF Box"; }
+        modify("No Relation 10") { TableRelation = "NBO Bin"; }
+        modify("No Relation 20") { TableRelation = "NBO Bin"; }
     }
 }
 

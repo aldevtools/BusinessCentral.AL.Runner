@@ -125,7 +125,8 @@ fn at_default(f: &Field, name: &str, default: &str) -> bool {
 /// RelationFieldNo of a relation that names a table and no field, and is not conditional, is 0 and RelationTableNo the
 /// related table, whatever the source field's own key and its place in it, NotBlank, the related table's key, and the apps
 /// of the two tables and of the declaring table extension are. `Some`: that 0, with the assumption it rests on (`None`:
-/// [`pinned_shape`]); `None`: a fact no cell has, so a read of RelationFieldNo is refused.
+/// [`pinned_shape`]); `None`: a fact no cell has, so a read of RelationFieldNo is refused. A declaration with such a fact that
+/// the runner served before the rule stays served ([`served_before_the_rule`]).
 ///
 /// The cells: corpus PR 1999 (FieldRelationFieldNoKeyShapes.al) and corpus PR 2274 (FieldRelationFieldNoOtherApp.al), and
 /// those of the entry `relation-field-no-without-field` for the shapes within one app.
@@ -158,17 +159,102 @@ fn relation_without_field(
     }
     // The source types with a cell, of any length (al-runner issue 10396). Another type needs cells first.
     let source_type = matches!(f.ty, RtType::Code(_) | RtType::Text(_) | RtType::Integer);
-    // No cell has an obsolete table, a relation that a tableextension's `modify` gives to a field without one, or a where()
-    // the runtime does not understand (it can have two conditions). Within one app they were served before the rule, in the
-    // key shapes measured then, so they stay served there.
-    let one_app = declaring == Some(table.app) && related.app == table.app;
     let live = |o: &Object| prop(o, "ObsoleteState").is_none_or(|v| v.trim().eq_ignore_ascii_case("No"));
-    let declared_live = one_app || live(table) && live(related) && !f.relation_modified;
-    let one_where = arm.wheres.as_ref().map_or(one_app, |w| w.len() <= 1);
+    // No cell has an obsolete table, a relation that a tableextension's `modify` gives to a field without one, or a where()
+    // the runtime does not understand (any number of conditions). Main served them in the measured shapes of one app, and
+    // there they stay served.
+    let plain = live(table) && live(related) && !f.relation_modified && arm.wheres.is_some();
+    if !plain {
+        return served_before_the_rule(c, table, f, arm, related, related_schema)
+            .then_some(Some(Assumption::RelationFieldNoWithoutField));
+    }
+    let one_where = arm.wheres.as_ref().is_some_and(|w| w.len() <= 1);
     // Only a Public table of another app than the one that declares the field has a cell.
     let visible = declaring == Some(related.app)
         || prop(related, "Access").is_none_or(|v| v.trim().eq_ignore_ascii_case("Public"));
-    (source_type && declared_live && one_where && visible).then_some(Some(Assumption::RelationFieldNoWithoutField))
+    (source_type && one_where && visible).then_some(Some(Assumption::RelationFieldNoWithoutField))
+}
+
+/// The types of the fields of `schema`'s primary key.
+fn key_types(schema: &Table) -> Vec<&RtType> {
+    schema
+        .keys
+        .first()
+        .into_iter()
+        .flatten()
+        .filter_map(|&p| schema.fields.get(p).map(|x| &x.ty))
+        .collect()
+}
+
+/// Whether the relation is one the runner served before [`relation_without_field`], next to [`pinned_shape`]: a key and source
+/// type of corpus PRs 1546, 1688 and 1745, or a source length of corpus PR 1750, with a field the table itself declares and a
+/// related table of its app. Asked only for a declaration with a fact those cells do not have (an obsolete table, a `modify`,
+/// a where() the runtime does not understand, read as none).
+fn served_before_the_rule(
+    c: &Catalog,
+    table: &Object,
+    f: &Field,
+    arm: &RelationArm,
+    related: &Object,
+    related_schema: &Table,
+) -> bool {
+    use RtType::{Code, Integer, Text};
+    const C10: &RtType = &Code(Some(10));
+    const C20: &RtType = &Code(Some(20));
+    let in_table = f
+        .declared_in
+        .and_then(|i| c.objects.get(i as usize))
+        .is_some_and(|o| o.kind == al_ir::ObjKind::Table && o.app == table.app);
+    let Some(own_schema) = table.table.as_ref() else {
+        return false;
+    };
+    let Some(at) = own_schema.fields.iter().position(|x| x.id == f.id) else {
+        return false;
+    };
+    if !in_table || related.app != table.app || !at_default(f, "TestTableRelation", "true") {
+        return false;
+    }
+    let own_key = own_schema.keys.first().map(Vec::as_slice).unwrap_or_default();
+    let place = own_key.iter().position(|&p| p == at);
+    let blank_allowed = at_default(f, "NotBlank", "false");
+    let not_blank_known = blank_allowed || at_default(f, "NotBlank", "true");
+    let no_where = arm.wheres.as_ref().is_none_or(Vec::is_empty);
+    let one_const = matches!(
+        arm.wheres.as_deref(),
+        Some([RelationWhere::Value { filter: false, .. }])
+    );
+    let key = key_types(related_schema);
+    let to_pair = matches!(key.as_slice(), [Integer, C20] | [C20, Integer]);
+    let normal_field = f.stored && !f.flow_filter;
+    let by_keys = normal_field
+        && no_where
+        && match (key_types(own_schema).as_slice(), place, &f.ty) {
+            ([Integer, C20], Some(1), _) => matches!(key.as_slice(), [C20]),
+            ([Integer, C20], None, C20) => to_pair || matches!(key.as_slice(), [C20, Text(Some(30))]),
+            ([Integer, C20], None, Integer) => to_pair,
+            ([C20, Integer], Some(0), _) => not_blank_known && matches!(key.as_slice(), [C20]),
+            ([C20, Integer], Some(1), _) => blank_allowed && matches!(key.as_slice(), [Integer]),
+            ([C20], Some(0), _) => blank_allowed && (to_pair || matches!(key.as_slice(), [C20])),
+            ([Integer], None, Integer | C10 | C20) => blank_allowed && to_pair,
+            ([Integer], Some(0), _) => {
+                let key_five = || related_schema.keys[0].iter().all(|&p| related_schema.fields[p].id == 5);
+                not_blank_known && to_pair || blank_allowed && matches!(key.as_slice(), [Integer]) && key_five()
+            }
+            _ => false,
+        };
+    let by_length = place.is_none()
+        && blank_allowed
+        && matches!(own_key, [p] if own_schema.fields[*p].ty == *C10 && !own_schema.fields[*p].relation)
+        && match (&f.ty, key.as_slice()) {
+            (Code(Some(2048)), [C10]) if one_const => f.flow_filter,
+            _ if !no_where => false,
+            (Code(Some(20 | 250)) | Text(Some(100)) | Integer, [C10]) => f.flow_filter,
+            (Code(Some(30 | 2048)), [C10]) => f.flow_filter || normal_field,
+            (Code(Some(50)), [C10]) => normal_field,
+            (Code(Some(2048)), [C20 | Text(Some(50))] | [C10, C10]) => f.flow_filter,
+            _ => false,
+        };
+    by_keys || by_length
 }
 
 /// Whether the relation is a shape the pinned corpus measured (corpus:"RFN Relation Field No Tests"/FieldTable_RelationWithoutField,
@@ -195,13 +281,7 @@ fn pinned_shape(
         let place = s.fields.iter().position(|x| x.id == f.id);
         place.is_some_and(|i| !s.keys.first().is_some_and(|k| k.contains(&i)))
     });
-    let key: Vec<&RtType> = related_schema
-        .keys
-        .first()
-        .into_iter()
-        .flatten()
-        .filter_map(|&p| related_schema.fields.get(p).map(|x| &x.ty))
-        .collect();
+    let key = key_types(related_schema);
     let same_app = related.app == table.app;
     let types = match (&f.ty, key.as_slice()) {
         (RtType::Code(n), [RtType::Code(k)]) => same_app && n == k && (no_where || one_const),

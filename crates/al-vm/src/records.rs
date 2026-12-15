@@ -2501,6 +2501,7 @@ impl Session {
             }
         }
         self.appended_key_record_op(method, rec)?;
+        self.relation_field_no_temporary_scan(method, rec)?;
         if !reads_table_metadata(method) {
             write_call_xrec::note_buffer_read(rec);
         }

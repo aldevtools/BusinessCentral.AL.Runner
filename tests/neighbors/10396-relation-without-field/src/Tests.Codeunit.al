@@ -43,6 +43,122 @@ codeunit 50150 "NB RWF Tests"
         Check(Database::"NB RWF Parcel", 31, 0, 0);
     end;
 
+    // Main's answer for a declaration with a fact no cell has, in a shape main served: the same on both.
+    [Test]
+    procedure Control_UnreadWhere()
+    begin
+        Check(Database::"NB RWF Parcel", 37, Database::"NB RWF Box", 0);
+    end;
+
+    [Test]
+    procedure Control_TwoWheresOneUnread()
+    begin
+        Check(Database::"NB RWF Parcel", 38, Database::"NB RWF Box", 0);
+    end;
+
+    [Test]
+    procedure Control_ModifyOfTheSameApp()
+    begin
+        Check(Database::"NB RWF Own Shelf", 3, Database::"NB RWF Box", 0);
+    end;
+
+    [Test]
+    procedure Control_ModifyOfADependentApp()
+    begin
+        Check(Database::"NBO Shelf", 5, Database::"NBO Bin", 0);
+    end;
+
+    // The other columns of a row whose RelationFieldNo the rule answers: main's clean pass, and no entry in differences.tsv, so a
+    // flag on one of them is a difference.
+    [Test]
+    procedure Clean_RelationTableNo()
+    var
+        F: Record Field;
+    begin
+        F.Get(Database::"NB RWF Parcel", 11);
+        if F.RelationTableNo <> Database::Vendor then
+            Error('got %1', F.RelationTableNo);
+    end;
+
+    [Test]
+    procedure Clean_FieldName()
+    var
+        F: Record Field;
+    begin
+        F.Get(Database::"NB RWF Parcel", 11);
+        if F.FieldName <> 'Vendor' then
+            Error('got %1', F.FieldName);
+    end;
+
+    [Test]
+    procedure Clean_FindSetOnRelationTableNo()
+    var
+        F: Record Field;
+        Names: Text;
+    begin
+        F.SetRange(TableNo, Database::"NB RWF Parcel");
+        F.SetRange(RelationTableNo, Database::Currency);
+        if F.FindSet() then
+            repeat
+                Names += F.FieldName;
+            until F.Next() = 0;
+        if (Names <> 'Currency') or (F.Count() <> 1) then
+            Error('got %1', Names);
+    end;
+
+    [Test]
+    procedure Clean_FieldNameOfACopy()
+    var
+        F: Record Field;
+        TempField: Record Field temporary;
+    begin
+        F.Get(Database::"NB RWF Parcel", 11);
+        TempField.TransferFields(F, true);
+        TempField.Insert();
+        TempField.FindFirst();
+        if TempField.FieldName <> 'Vendor' then
+            Error('got %1', TempField.FieldName);
+    end;
+
+    // Ways to RelationFieldNo other than a read after a Get.
+    [Test]
+    procedure Value_Filter()
+    var
+        F: Record Field;
+    begin
+        F.SetRange(TableNo, Database::"NB RWF Parcel");
+        F.SetRange("No.", 11);
+        F.SetRange(RelationFieldNo, 0);
+        if F.Count() <> 1 then
+            Error('got %1', F.Count());
+    end;
+
+    [Test]
+    procedure Value_FilterOnACopy()
+    var
+        F: Record Field;
+        TempField: Record Field temporary;
+    begin
+        F.Get(Database::"NB RWF Parcel", 11);
+        TempField := F;
+        TempField.Insert();
+        TempField.SetRange(RelationFieldNo, 0);
+        if TempField.IsEmpty() then
+            Error('no row');
+    end;
+
+    [Test]
+    procedure Value_ReadOfACopy()
+    var
+        F: Record Field;
+        TempField: Record Field temporary;
+    begin
+        F.Get(Database::"NB RWF Parcel", 11);
+        TempField.TransferFields(F, true);
+        if TempField.RelationFieldNo <> 0 then
+            Error('got %1', TempField.RelationFieldNo);
+    end;
+
     // The shapes of the report on issue 10396.
     [Test]
     procedure Report_CodeToVendor()
@@ -177,5 +293,35 @@ codeunit 50150 "NB RWF Tests"
     procedure Refused_ModifyAddsToARelation()
     begin
         Check(Database::"NBO Shelf", 3, Database::"NBO Bin", 0);
+    end;
+
+    [Test]
+    procedure Refused_ObsoleteTableOfTheSameAppOtherLength()
+    begin
+        Check(Database::"NB RWF Parcel", 34, Database::"NB RWF Old Box", 0);
+    end;
+
+    [Test]
+    procedure Refused_UnreadWhereOtherLength()
+    begin
+        Check(Database::"NB RWF Parcel", 35, Database::"NB RWF Box", 0);
+    end;
+
+    [Test]
+    procedure Refused_TwoWheresOneUnreadOtherLength()
+    begin
+        Check(Database::"NB RWF Parcel", 36, Database::"NB RWF Box", 0);
+    end;
+
+    [Test]
+    procedure Refused_ModifyOfTheSameAppOtherLength()
+    begin
+        Check(Database::"NB RWF Own Shelf", 2, Database::"NB RWF Box", 0);
+    end;
+
+    [Test]
+    procedure Refused_ModifyOfADependentAppOtherLength()
+    begin
+        Check(Database::"NBO Shelf", 4, Database::"NBO Bin", 0);
     end;
 }
