@@ -1740,6 +1740,7 @@ impl Session {
                 }
                 self.note_insert_value_read(&rc, &r, *pos);
                 self.failed_insert_id_read(&r, *pos);
+                self.temp_event_version_read(&r, *pos);
                 if r.load.partial {
                     // A Blob counts as loaded (partial.rs `AreFieldsLoaded`), and a FlowField is no column of the row: their
                     // reads load nothing else (corpus:"LT P81 LoadFields"/CalcFields_OnNotLoadedFlowAndBlob `loaded_qty` No).
@@ -2052,6 +2053,7 @@ impl Session {
                         // corpus:"LT Y76 Stale Buffers" Y76_Part1_FindSet_Assign, `assign/*`).
                         let row_origin = src.borrow().row_origin;
                         let failed_insert_id = src.borrow().failed_insert_id;
+                        let temp_event_version = src.borrow().temp_event_version;
                         let entry = src
                             .borrow()
                             .version_entry
@@ -2071,6 +2073,7 @@ impl Session {
                         d.row_origin = row_origin;
                         d.version_entry = entry;
                         d.failed_insert_id = failed_insert_id;
+                        d.temp_event_version = temp_event_version;
                         d.own_read = Default::default();
                         d.rolled_read = Default::default();
                         d.probed_source = crate::blob_transfer::assigned(&d, &src.borrow(), self.commits);

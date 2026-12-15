@@ -54,3 +54,6 @@ NBB Json Blanks Tests::Json_Object_CommentAfter_Reads	ASSUMED get-resource-as-js
 PB Version Tests::TempFresh_InsertAndModify	ASSUMED temp-row-version-in-write-events (corpus PR 2271: subscriber and trigger read 0 for a fresh temporary row, BC 28.5)
 PB Version Tests::TempModifyAll_ReloadedRows	ASSUMED temp-row-version-in-write-events (corpus PR 2271: subscriber and trigger read 0 for a fresh temporary row, BC 28.5)
 PB Version Tests::TempTransferred_InsertAndModify	ASSUMED temp-row-version-in-write-events (corpus PR 2271: subscriber and trigger read 0 for a fresh temporary row, BC 28.5)
+PB Version Tests::Quiet_SubscriberReadsRecVersion	ASSUMED temp-row-version-in-write-events (corpus PR 2271: the subscriber of a fresh temporary row reads 0, BC 28.5; the read marks the test)
+PB Version Tests::Quiet_SubscriberReadsCopyVersion	ASSUMED temp-row-version-in-write-events (corpus PR 2271: the subscriber of a fresh temporary row reads 0, BC 28.5; the read marks the test)
+PB Version Tests::Quiet_SubscriberReadsFieldRefVersion	ASSUMED temp-row-version-in-write-events (corpus PR 2271: the subscriber of a fresh temporary row reads 0, BC 28.5; the read marks the test)

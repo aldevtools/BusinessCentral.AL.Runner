@@ -786,6 +786,11 @@ pub struct RecordState {
     /// and `Copy` keep it; a fetch, `Init` and `Clear` end it, and a SystemId written into the variable is no longer the null id it
     /// reads.
     pub failed_insert_id: bool,
+    /// The record is, or is a copy of, the `Rec` an After event of a temporary record hands its subscriber on assumption
+    /// `temp-row-version-in-write-events` (al-vm `records.rs` `table_event`): a read of its SystemRowVersion marks it
+    /// (`temp_event_version_read`). The event's end clears the mark on the record the event was raised for; `:=` and `Copy` hand
+    /// it on, `Clear` ends it.
+    pub temp_event_version: bool,
     /// A by-value copy that did not take its caller's SetAutoCalcFields (al-vm `records/by_value_view.rs`
     /// `measured_auto_calc`): a row read of it that calculates no field marks `by-value-record-no-auto-calc`
     /// (al-vm `flowfields.rs` `auto_calculate`). Clones of the state keep it.

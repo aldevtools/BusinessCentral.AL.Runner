@@ -97,6 +97,63 @@ codeunit 79194 "PB Version Subs"
     end;
 }
 
+table 79196 "PB Version Quiet"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Name; Text[20]) { }
+    }
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+}
+
+codeunit 79197 "PB Version Quiet Subs"
+{
+    SingleInstance = true;
+
+    var
+        Mode: Integer;
+        Seen: BigInteger;
+
+    procedure Run(M: Integer): BigInteger
+    var
+        Tmp: Record "PB Version Quiet" temporary;
+    begin
+        Mode := M;
+        Seen := -1;
+        Tmp.Id := 1;
+        Tmp.Insert(true);
+        exit(Seen);
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"PB Version Quiet", 'OnAfterInsertEvent', '', false, false)]
+    local procedure OnAfterInsert(var Rec: Record "PB Version Quiet"; RunTrigger: Boolean)
+    var
+        Other: Record "PB Version Quiet";
+        Ref: RecordRef;
+    begin
+        case Mode of
+            0:
+                Seen := StrLen(Rec.Name);
+            1:
+                Seen := Rec.SystemRowVersion;
+            2:
+                begin
+                    Other := Rec;
+                    Seen := Other.SystemRowVersion;
+                end;
+            3:
+                begin
+                    Ref.GetTable(Rec);
+                    Seen := Ref.Field(Rec.FieldNo(SystemRowVersion)).Value;
+                end;
+        end;
+    end;
+}
+
 codeunit 79195 "PB Version Tests"
 {
     Subtype = Test;
@@ -213,5 +270,37 @@ codeunit 79195 "PB Version Tests"
         Stamp.Id := 1;
         Stamp.Insert(true);
         Check(Subs.Take() + 'caller:' + Subs.Kind(Stamp.SystemRowVersion) + ' ts:' + Subs.Kind(Stamp.Ts), 'stamp-after-ins:Yes:0 caller:0 ts:0');
+    end;
+
+    [Test]
+    procedure Quiet_SubscriberReadsNoVersion()
+    var
+        Quiet: Codeunit "PB Version Quiet Subs";
+    begin
+        Check(Format(Quiet.Run(0)), '0');
+    end;
+
+    [Test]
+    procedure Quiet_SubscriberReadsRecVersion()
+    var
+        Quiet: Codeunit "PB Version Quiet Subs";
+    begin
+        Check(Format(Quiet.Run(1)), '0');
+    end;
+
+    [Test]
+    procedure Quiet_SubscriberReadsCopyVersion()
+    var
+        Quiet: Codeunit "PB Version Quiet Subs";
+    begin
+        Check(Format(Quiet.Run(2)), '0');
+    end;
+
+    [Test]
+    procedure Quiet_SubscriberReadsFieldRefVersion()
+    var
+        Quiet: Codeunit "PB Version Quiet Subs";
+    begin
+        Check(Format(Quiet.Run(3)), '0');
     end;
 }

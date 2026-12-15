@@ -902,18 +902,7 @@ impl Session {
         if !self.listened(t, event, element)? {
             return Ok(());
         }
-        // A subscriber of a temporary row's After event reads the row version the buffer holds, never one the write stamped: 0 for a new
-        // row, the database row's for a transferred one (assumption `temp-row-version-in-write-events`; the caller's read after the write
-        // is pinned, `temp_never_stamps`). A table with an SQLTimestamp field never stamped a temporary row on main either.
-        if rec.borrow().temporary
-            && matches!(
-                event,
-                "onafterinsertevent" | "onaftermodifyevent" | "onafterrenameevent"
-            )
-            && self.engine.table_facts[t.object as usize].sql_timestamp.is_empty()
-        {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempRowVersionInWriteEvents);
-        }
+        let versioned = self.temp_event_version_begin(t, rec, event);
         // A temporary record raises the table events and runs the triggers like any other
         // (corpus:"Probe Table Events"/TemporaryRecord_RaisesTheEventsAndRunsTheTriggers).
         let (names, tail): (&[&str], Value) = match event {
@@ -956,7 +945,9 @@ impl Session {
         };
         // A by-value subscriber of a measured table event takes Rec as `blob_transfer::Argument` says.
         self.events.blob_publisher = crate::blob_transfer::measured_table_event(event, rec.borrow().temporary);
-        self.raise(&call, &mut args)
+        let raised = self.raise(&call, &mut args);
+        rec.borrow_mut().temp_event_version &= !versioned;
+        raised
     }
 
     /// The Before event, the field's OnValidate and the After event of a `Validate`.

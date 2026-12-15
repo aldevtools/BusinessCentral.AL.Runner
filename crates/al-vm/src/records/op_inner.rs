@@ -2239,6 +2239,37 @@ impl Session {
         }
     }
 
+    /// A subscriber of a temporary row's After event reads the row version the buffer holds, never one the write stamped: 0 for a new
+    /// row, the database row's for a transferred one (assumption `temp-row-version-in-write-events`; the caller's read after the write
+    /// is pinned, `temp_never_stamps`). A table with an SQLTimestamp field never stamped a temporary row on main either. The record
+    /// carries the mark for the event's length; true when this call set it, for the caller to clear it after the raise.
+    pub(crate) fn temp_event_version_begin(&self, t: &TableDef, rec: &Rec, event: &str) -> bool {
+        let versioned = rec.borrow().temporary
+            && !rec.borrow().temp_event_version
+            && matches!(
+                event,
+                "onafterinsertevent" | "onaftermodifyevent" | "onafterrenameevent"
+            )
+            && self.engine.table_facts[t.object as usize].sql_timestamp.is_empty();
+        if versioned {
+            rec.borrow_mut().temp_event_version = true;
+        }
+        versioned
+    }
+
+    /// A read of field `pos` of `r`: the SystemRowVersion of the `Rec` an After event of a temporary record handed its subscriber marks
+    /// `temp-row-version-in-write-events` (`RecordState::temp_event_version`). Read by a Record field (`interp.rs`) and by
+    /// `FieldRef.Value` (`refs.rs`).
+    pub(crate) fn temp_event_version_read(&self, r: &al_builtins::value::RecordState, pos: usize) {
+        if !r.temp_event_version {
+            return;
+        }
+        let t = self.engine.tables.get(r.table as usize).and_then(|t| t.as_deref());
+        if t.and_then(|t| t.fields.get(pos)).map(|f| f.id) == Some(2_000_000_005) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempRowVersionInWriteEvents);
+        }
+    }
+
     /// An Insert, Modify or Rename takes the variable's SystemId into the table: a read of the id a failed Insert nulled
     /// (`failed_insert_id_read`).
     fn failed_insert_id_written(&self, method: RecordOp, t: &TableDef, rec: &Rec) {
@@ -2301,6 +2332,7 @@ impl Session {
         let (mut buffer, partial) = (r.load.buffer.take(), r.load.partial);
         // The SystemId is the null Guid main gives too, and the row-cache answer was the fetch's, not the cleared buffer's.
         r.failed_insert_id = false;
+        r.temp_event_version = false;
         if let Some(b) = buffer.as_mut() {
             b.row_cache = Default::default();
             if b.row.is_none() {

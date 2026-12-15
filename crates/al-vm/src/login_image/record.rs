@@ -229,6 +229,7 @@ impl Walker<'_> {
             view_assumption,
             buffer_assumption,
             failed_insert_id,
+            temp_event_version,
             run_page_link,
             page_view,
             rolled_read,
@@ -243,6 +244,11 @@ impl Walker<'_> {
         };
         if *crm {
             return Err(refuse("Record of a CRM table"));
+        }
+        if *temp_event_version {
+            return Err(refuse(
+                "Record that holds the row version of a temporary record's write event on an assumption",
+            ));
         }
         if *failed_insert_id {
             return Err(refuse("Record whose SystemId a failed Insert nulled on an assumption"));
@@ -599,6 +605,7 @@ impl Maker<'_> {
             codeunit_read: Default::default(),
             rolled_read: Default::default(),
             failed_insert_id: false,
+            temp_event_version: false,
             auto_calc_dropped: *auto_calc_dropped,
             methods: *methods,
             temp_id,
