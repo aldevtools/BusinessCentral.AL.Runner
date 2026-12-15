@@ -474,13 +474,15 @@ fn read_object(text: &str) -> Result<ObjectRead, Signal> {
 /// no other shape outside strict JSON is tolerated. An array or a number is [`ObjectRead::Array`] or [`ObjectRead::Number`]
 /// only when it is the whole text (`arr.json` is `[1,2,{"a":1}]`, `scalar.json` is `42`); with text after it the read is
 /// [`ObjectRead::OtherKind`], as main read it. A byte order mark is [`ObjectRead::BomObject`] only before a whole object
-/// (`bom.json`); before anything else it is [`ObjectRead::NotJson`], as main read it.
+/// (`bom.json`) read strictly; before anything else, and before an object with a repeated key, it is [`ObjectRead::NotJson`], as main read it.
 pub(crate) fn read_resource_object(text: &str) -> Result<ObjectRead, Signal> {
     let (body, bom) = match text.strip_prefix('\u{FEFF}') {
         Some(body) => (body, true),
         None => (text, false),
     };
-    let Some((h, whole)) = parse_at(body, Reader::Resource, Some(ReadInto::Object))? else {
+    // The pinned byte order mark resource holds a plain object: a repeated key behind a mark keeps main's read (strict, no repeat).
+    let reader = if bom { Reader::Other } else { Reader::Resource };
+    let Some((h, whole)) = parse_at(body, reader, Some(ReadInto::Object))? else {
         return Ok(ObjectRead::NotJson);
     };
     Ok(match (object_read(Some(h)), whole, bom) {

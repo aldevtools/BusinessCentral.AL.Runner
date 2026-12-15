@@ -1,0 +1,12 @@
+{
+  "id": "6c4f0a1e-1213-4c4f-8000-000000063210",
+  "name": "Neighbors Bump Block Builtins Names",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "15.0",
+  "idRanges": [ { "from": 63210, "to": 63219 } ],
+  "dependencies": [],
+  "resourceFolders": [ "resources" ],
+  "target": "OnPrem"
+}

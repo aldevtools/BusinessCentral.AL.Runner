@@ -1,8 +1,12 @@
 // The shapes next to the corpus pins of the built-in batch of the corpus bump: the filter of NavApp.ListResources,
-// GetResourceAsJson of non-object files, FieldRef.Value of field 0 of a temporary row, IsEmpty and Count of a platform table.
+// GetResourceAsJson of non-object files, FieldRef.Value of field 0 of a temporary row.
 table 63200 "NBB Row"
 {
-    fields { field(1; "No."; Code[20]) { } }
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Name; Text[20]) { }
+    }
     keys { key(PK; "No.") { Clustered = true; } }
 }
 
@@ -124,31 +128,34 @@ codeunit 63200 "NBB Tests"
             Error(T);
     end;
 
+    // Pinned, not assumed: corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44 (ModifyAll, Copy to a database record).
     [Test]
-    procedure DataSensitivity_IsEmpty()
+    procedure Field0_TemporaryRecord_ModifyAll()
     var
-        DS: Record "Data Sensitivity";
+        Row: Record "NBB Row" temporary;
+        T: Text;
     begin
-        DS.IsEmpty();
-    end;
-
-    // Count and a filtered IsEmpty of Data Sensitivity run through the store, as on main: BC holds rows there (corpus PR 2271,
-    // SystemTableCountFilterOnPrem.al) but the runner does not know their values, so no value is served.
-    [Test]
-    procedure DataSensitivity_Count_KeepsMains()
-    var
-        DS: Record "Data Sensitivity";
-    begin
-        DS.Count();
+        Row."No." := 'T';
+        Row.Insert();
+        Row.ModifyAll(Name, 'x');
+        T := Format(Row.SystemRowVersion);
+        if T <> '0' then
+            Error(T);
     end;
 
     [Test]
-    procedure DataSensitivity_IsEmpty_Filtered_KeepsMains()
+    procedure Field0_TemporaryAssignedToDatabaseRecord()
     var
-        DS: Record "Data Sensitivity";
+        Temp: Record "NBB Row" temporary;
+        Normal: Record "NBB Row";
+        T: Text;
     begin
-        DS.SetRange("Table No", 18);
-        DS.IsEmpty();
+        Temp."No." := 'T';
+        Temp.Insert();
+        Normal := Temp;
+        T := Format(Normal.SystemRowVersion);
+        if T <> '0' then
+            Error(T);
     end;
 }
 
@@ -237,5 +244,42 @@ codeunit 63201 "NBB Json Tests"
         asserterror J := NavApp.GetResourceAsJson('nrs/bom-text.json');
         if GetLastErrorText() <> 'The data does not represent a valid JSON token.' then
             Error(GetLastErrorText());
+    end;
+
+    // Not measured: the array, number and byte order mark forms are pinned for GetResourceAsJson(Name) and (Name, UTF8) only.
+    // Main's answer for another encoding is a refusal.
+    [Test]
+    procedure Json_Array_Windows_KeepsMains()
+    var
+        J: JsonObject;
+    begin
+        asserterror J := NavApp.GetResourceAsJson('nrs/arr.json', TextEncoding::Windows);
+    end;
+
+    [Test]
+    procedure Json_Number_MSDos_KeepsMains()
+    var
+        J: JsonObject;
+    begin
+        asserterror J := NavApp.GetResourceAsJson('nrs/scalar.json', TextEncoding::MSDos);
+    end;
+
+    [Test]
+    procedure Json_Array_Utf8_IsPinned()
+    var
+        J: JsonObject;
+    begin
+        asserterror J := NavApp.GetResourceAsJson('nrs/arr.json', TextEncoding::UTF8);
+        if GetLastErrorText() <> 'The data does not represent a valid JSON token.' then
+            Error(GetLastErrorText());
+    end;
+
+    // Not measured: a repeated key behind a byte order mark. Main's answer is a refusal.
+    [Test]
+    procedure Json_BomDupKey_KeepsMains()
+    var
+        J: JsonObject;
+    begin
+        asserterror J := NavApp.GetResourceAsJson('nrs/bom-dup.json');
     end;
 }

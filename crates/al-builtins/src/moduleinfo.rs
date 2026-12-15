@@ -541,23 +541,26 @@ fn get_resource_as_json(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value])
     use crate::json::ObjectRead;
     let name = name_arg(a)?;
     let bytes = resource(c, &name)?;
+    let utf8_call = matches!(a.get(1), None | Some(Value::Option(1, _)));
     let text = encoding_arg(a, 1, &name, &bytes)?.decode(&bytes);
     match crate::json::read_resource_object(&text)? {
         ObjectRead::Object(v) => {
             crate::assumptions::assume(crate::assumptions::Assumption::GetResourceAsJsonObjectValue);
             Ok(v)
         }
-        // An ASCII text that is no JSON, a whole JSON array or number, and a byte order mark before a whole object (UTF8 is
-        // the only encoding that reaches it) raise `The data does not represent a valid JSON token.` (corpus:"W5 NavApp Resource Tests"/GetResourceAsJson_NotJson,
+        // An ASCII text that is no JSON, a whole JSON array or number, and a byte order mark before a whole object raise
+        // `The data does not represent a valid JSON token.` (corpus:"W5 NavApp Resource Tests"/GetResourceAsJson_NotJson,
         // corpus:"LT NRS Resource Tests"/GetResourceAsJson_Values_TestSession: `nrs/a.yaml`, `nrs/arr.json`, `nrs/scalar.json`, `nrs/bom.json`).
-        // An array or number with text after it, and a byte order mark before anything else, keep main's refusal.
-        ObjectRead::Array | ObjectRead::Number | ObjectRead::BomObject => Err(crate::json::invalid_json()),
+        // The array, number and byte order mark forms are pinned for the two calls the corpus makes, `GetResourceAsJson(Name)` and
+        // `GetResourceAsJson(Name, TextEncoding::UTF8)` (session-system/NavAppResourceListJson.al:323,329); with another
+        // encoding, with text after the array or number, or with a byte order mark before anything else, main's refusal stays.
+        ObjectRead::Array | ObjectRead::Number | ObjectRead::BomObject if utf8_call => Err(crate::json::invalid_json()),
         ObjectRead::NotJson if bytes.is_ascii() => Err(crate::json::invalid_json()),
         ObjectRead::NotJson => unsupported(format!(
             "resource `{name}` holds bytes that are not ASCII and do not read as JSON (not pinned)"
         )),
-        ObjectRead::OtherKind => unsupported(format!(
-            "resource `{name}` is JSON but not a JSON object, a whole array or a whole number (error text not pinned)"
+        ObjectRead::Array | ObjectRead::Number | ObjectRead::BomObject | ObjectRead::OtherKind => unsupported(format!(
+            "resource `{name}` is JSON but not a JSON object read as the pinned calls read it (error text not pinned)"
         )),
     }
 }
@@ -624,11 +627,22 @@ fn resource_matches_measured(filter: &str, name: &str) -> bool {
     }
 }
 
-/// Whether `name` is in the list of `filter`, and whether that answer is the measured one that differs from the pinned one.
-fn resource_matches(filter: &str, name: &str) -> (bool, bool) {
-    let pinned = resource_matches_pinned(filter, name);
-    let measured = resource_matches_measured(filter, name);
-    (measured, measured != pinned)
+/// Whether the measured rules ([`resource_matches_measured`]) answer a `ListResources(filter)` call: every fact by equality with the
+/// cells of corpus PR 2271 (`PB Resource Tests`, session-system/NavAppResourceFilterShapes.al): the call is not in install code
+/// (the cells run in a test session; install code is pinned only for the rule of [`resource_matches_pinned`],
+/// session-system/NavAppResourceListJson.al:467-517), every character of the filter and of every package name is a letter, a digit,
+/// `.`, `/`, `-`, `_` (or `*` in the filter), and no folder segment of the filter or of a name holds a `.` (the cells have no blank,
+/// no dotted folder). Any other call keeps the pinned answer.
+fn measured_rules_apply(install: bool, filter: &str, names: &[&str]) -> bool {
+    let plain = |s: &str, star: bool| {
+        s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '/' | '-' | '_') || (star && c == '*'))
+    };
+    let undotted_folders = |s: &str| s.rsplit_once('/').is_none_or(|(folders, _)| !folders.contains('.'));
+    !install
+        && plain(filter, true)
+        && undotted_folders(filter)
+        && names.iter().all(|n| plain(n, false) && undotted_folders(n))
 }
 
 fn list_resources(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
@@ -651,13 +665,21 @@ fn list_resources(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Ou
         crate::assumptions::assume(crate::assumptions::Assumption::ListResourcesNamesOrder);
     }
     let filter = filter.filter(|f| !matches!(f.as_str(), "" | "*"));
+    let measured = filter.as_deref().is_some_and(|f| {
+        let names: Vec<&str> = resources.iter().map(|(n, _)| n.as_str()).collect();
+        measured_rules_apply(c.install_scope(), f, &names)
+    });
     let mut differs = false;
     let items = resources
         .into_iter()
         .filter(|(n, _)| {
             let Some(f) = filter.as_deref() else { return true };
-            let (found, measured_only) = resource_matches(f, n);
-            differs |= measured_only;
+            let pinned = resource_matches_pinned(f, n);
+            if !measured {
+                return pinned;
+            }
+            let found = resource_matches_measured(f, n);
+            differs |= found != pinned;
             found
         })
         .map(|(n, _)| Value::Text(n.into()))
@@ -674,7 +696,29 @@ mod tests {
     use super::*;
 
     fn found(filter: &str, name: &str) -> bool {
-        resource_matches(filter, name).0
+        resource_matches_measured(filter, name)
+    }
+
+    #[test]
+    fn measured_rules_apply_only_to_the_cells_facts() {
+        let names = ["nrs/a.yaml", "nrs/sub/d.yaml"];
+        assert!(measured_rules_apply(false, "*d.yaml", &names));
+        assert!(measured_rules_apply(false, "nrs/sub/*", &names));
+        // Install code keeps the pinned rule.
+        assert!(!measured_rules_apply(true, "*d.yaml", &names));
+        // A dotted folder in the filter or in a name, a blank or a backslash keep the pinned rule.
+        assert!(!measured_rules_apply(false, "nrs.v1/*", &names));
+        assert!(!measured_rules_apply(false, "*d.yaml", &["nrs.v1/a.yaml"]));
+        assert!(!measured_rules_apply(false, "a b.yaml", &["nrs/sub/a b.yaml"]));
+        assert!(!measured_rules_apply(false, "a b.yaml", &names));
+        assert!(!measured_rules_apply(false, "nrs\\*", &names));
+    }
+
+    #[test]
+    fn pinned_rule_answers_a_dotted_folder_and_a_blank() {
+        assert!(resource_matches_pinned("nrs.v1/*", "nrs.v1/a.yaml"));
+        assert!(!resource_matches_pinned("a b.yaml", "nrs/sub/a b.yaml"));
+        assert!(resource_matches_pinned("a b.yaml", "nrs/a b.yaml"));
     }
 
     #[test]

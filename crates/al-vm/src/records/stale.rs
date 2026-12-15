@@ -523,9 +523,8 @@ impl Session {
             self.tx.open.row_versions.handed_out += 1;
             self.tx.open.row_versions.last = self.next_row_version;
         }
-        // The version a write of a temporary record of another table takes is counted as on main (not measured) but the buffer
-        // keeps its own (assumption `temp-row-system-version-keeps-buffer`).
-        if self.temp_never_stamps(t, rec) {
+        // The write of a temporary record counts a version as on main, but the buffer keeps its own (`temp_never_stamps`).
+        if self.temp_never_stamps(rec) {
             // The write still marks its row (`marked`), as on main.
             return Some((i, rec.borrow().fields[i].clone()));
         }
@@ -563,13 +562,15 @@ impl Session {
         Ok(())
     }
 
-    /// A temporary record never stamps: the SQLTimestamp fields and SystemRowVersion keep what the buffer holds through Insert,
-    /// Modify and Rename (0 for a new row, the database row's values for a copy of one, a value code assigned to the field), and
-    /// Init keeps them. Pinned for a table with an SQLTimestamp field (corpus:"LT QR Temp Timestamp"/QR_Temp_InsertModifyGet,
-    /// corpus:"LT QR Temp Timestamp"/QR_Temp_AssignStamp, corpus:"LT QR Temp Timestamp"/QR_Temp_CopyOfDatabaseRow,
-    /// corpus:"LT QR Temp Timestamp"/QR_Temp_ModifyAllStamp); for a table without one by assumption `temp-row-system-version-keeps-buffer`
-    /// (marked where field 0 is read, `fieldref_value_get`).
-    pub(super) fn temp_never_stamps(&self, _t: &TableDef, rec: &Rec) -> bool {
+    /// A temporary record never stamps: SystemRowVersion and the SQLTimestamp fields keep what the buffer holds (0 for a new row,
+    /// the database row's values for a copy of one, a value code assigned to the field) through Insert, Modify, Rename, ModifyAll
+    /// with and without a filter or RunTrigger, DeleteAll then Insert, RecordRef writes, `:=`, Copy with and without ShareTable,
+    /// TransferFields, GetTable and SetTable, a parameter and a temporary buffer assigned to a database record; readers are
+    /// Record.SystemRowVersion, FieldRef.Value and Format, TestField, filters, keys and page controls. Pinned for a table with and
+    /// without an SQLTimestamp field (corpus:"LT QR Temp Timestamp"/QR_Temp_InsertModifyGet, QR_Temp_ModifyAllStamp;
+    /// corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44 codeunits 76924-76927 and 76931,
+    /// TempRowVersionSingleInstance.al codeunit 76933; corpus:"LT FTS Timestamp Tests"/Field0_NotInsertedAndTemporary).
+    pub(super) fn temp_never_stamps(&self, rec: &Rec) -> bool {
         rec.borrow().temporary
     }
 

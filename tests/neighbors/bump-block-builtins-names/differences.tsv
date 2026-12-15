@@ -1,0 +1,3 @@
+# key	entry
+NBBN Tests::Filter_BareName_OneDeep_KeepsMains	PINNED corpus:"LT NRS Resource Tests"/ListResources_PathFilters_TestSession (the pinned rule: a bare name one folder deep)
+NBBN Tests::Filter_DottedFolder_Bare_KeepsMains	PINNED corpus:"LT NRS Resource Tests"/ListResources_PathFilters_TestSession (the pinned rule: a bare name one folder deep); a dotted folder keeps the pinned rule

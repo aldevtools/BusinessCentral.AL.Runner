@@ -1029,6 +1029,11 @@ fn run_two_apps(dep_src: &str, main_src: &str, routine: &str) -> Result<Value, S
             b"id,value\nfirst,one\nsecond,two\nthird,three \xC3\xA4\xC3\xB6\n".to_vec(),
         ),
         ("bom.csv".into(), b"\xEF\xBB\xBFid,value\r\nbom,1\r\n".to_vec()),
+        // The shapes of session-system/NavAppResourceListJson.al nrs/arr.json and nrs/scalar.json, and a byte order mark before an
+        // object with a repeated key (not pinned).
+        ("arr.json".into(), b"[1,2,{\"a\":1}]".to_vec()),
+        ("scalar.json".into(), b"42".to_vec()),
+        ("bomdup.json".into(), b"\xEF\xBB\xBF{\"a\":1,\"a\":2}".to_vec()),
     ];
     let blocked = l
         .unsupported
@@ -1194,6 +1199,34 @@ fn get_resource_as_json_raises_invalid_json_data_for_ascii_text_and_refuses_a_by
 }
 
 #[test]
+fn get_resource_as_json_array_and_number_are_pinned_for_the_two_utf8_calls_only() {
+    // session-system/NavAppResourceListJson.al:323,329 (`GetResourceAsJson(Name)` and `(Name, TextEncoding::UTF8)`),
+    // corpus:"LT NRS Resource Tests"/GetResourceAsJson_Values_TestSession: a whole array and a whole number raise InvalidJsonData.
+    for call in ["('arr.json')", "('arr.json', TextEncoding::UTF8)", "('scalar.json')", "('scalar.json', TextEncoding::UTF8)"] {
+        let r = module_text(&format!(
+            "asserterror o := NavApp.GetResourceAsJson{call}; exit(GetLastErrorText() + '|' + GetLastErrorCode());"
+        ));
+        assert_eq!(r.unwrap(), "The data does not represent a valid JSON token.|InvalidJsonData", "{call}");
+    }
+    // Another encoding is not measured: main's refusal stays.
+    for call in [
+        "('arr.json', TextEncoding::Windows)",
+        "('scalar.json', TextEncoding::MSDos)",
+        "('arr.json', TextEncoding::UTF16)",
+    ] {
+        let r = module_text(&format!("asserterror o := NavApp.GetResourceAsJson{call}; exit('');"));
+        assert!(matches!(&r, Err(Signal::Unsupported(_))), "{call}: {r:?}");
+    }
+}
+
+#[test]
+fn a_byte_order_mark_before_an_object_with_a_repeated_key_keeps_the_refusal() {
+    // Not measured (the pinned `nrs/bom.json` has no repeated key): main's refusal.
+    let r = module_text("asserterror o := NavApp.GetResourceAsJson('bomdup.json'); exit('');");
+    assert!(matches!(&r, Err(Signal::Unsupported(_))), "{r:?}");
+}
+
+#[test]
 fn a_missing_resource_is_named_in_the_error() {
     // corpus:"Test NavApp GetResource"/NavApp_GetResource_MissingName_ThrowsResourceNotFound, corpus:"Test NavApp GetResource"/NavApp_GetResourceAsText_MissingName_ThrowsResourceNotFound, corpus:"Test NavApp GetResource"/Initialize: "A resource matching 'missing.txt' could not be found in app".
     let r = module_text(
@@ -1218,7 +1251,7 @@ fn resources_are_listed_with_an_optional_wildcard_filter() {
          names := NavApp.ListResources('*.xml');
          exit(a + Format(names.Count()));",
     );
-    assert_eq!(r.unwrap(), "51data.json0");
+    assert_eq!(r.unwrap(), "84data.json0");
 }
 
 /// A `ListResources` without a filter and a `GetResourceAsJson` that answers an object run through their assumption
