@@ -112,3 +112,80 @@ tableextension 51594 "NB BBR SA ValPart" extends "NB BBR ValPart"
         }
     }
 }
+
+tableextension 51595 "NB BBR SA ZIns0" extends "NB BBR ZIns0"
+{
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('SA.OnInsert');
+    end;
+
+    trigger OnDelete()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('SA.OnDelete');
+    end;
+}
+
+tableextension 51596 "NB BBR SA ZIns1" extends "NB BBR ZIns1"
+{
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('SA.OnInsert');
+    end;
+}
+
+tableextension 51597 "NB BBR SA ZIns2" extends "NB BBR ZIns2"
+{
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('SA.OnInsert');
+    end;
+}
+
+tableextension 51598 "NB BBR SA MixMod1" extends "NB BBR MixMod"
+{
+    trigger OnModify()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('SA1.OnModify');
+    end;
+}
+
+tableextension 51570 "NB BBR SA MixMod2" extends "NB BBR MixMod"
+{
+    trigger OnModify()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('SA2.OnModify');
+    end;
+}
+
+tableextension 51571 "NB BBR SA MixBef1" extends "NB BBR MixBef"
+{
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('SA1.OnBeforeInsert');
+    end;
+}
+
+tableextension 51572 "NB BBR SA MixBef2" extends "NB BBR MixBef"
+{
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('SA2.OnBeforeInsert');
+    end;
+}

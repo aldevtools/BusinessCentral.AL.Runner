@@ -35,7 +35,7 @@ pub(crate) struct TableFacts {
     pub(crate) own_xrec_uses: std::sync::OnceLock<crate::records::insert_delete_xrec::OwnXrecUses>,
     /// The table is placed as in the cell of `records/same_dep_cell.rs` (`Session::same_dep_cell`). Worked out on first use.
     pub(crate) same_dep_cell: crate::records::same_dep_cell::SameDepCell,
-    /// The table extensions in the order they run (`ext_validate_order.rs` `Session::ext_order`). Worked out on first use.
+    /// The table extensions in the order they run (`ext_validate_order.rs` `Session::ext_lists`). Worked out on first use.
     pub(crate) ext_order: crate::ext_validate_order::ExtOrder,
 }
 

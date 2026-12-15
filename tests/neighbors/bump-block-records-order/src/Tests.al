@@ -120,9 +120,9 @@ codeunit 51820 "NB BBR Tests"
         Check('T.OnModify;A.OnModify;B.OnModify;');
     end;
 
-    // One extension of three does not declare OnModify: main's id order (B 51292 before A 51392).
+    // One extension of three does not declare OnModify: it is skipped, the others run in the list (A before B; corpus PR 2284 K4).
     [Test]
-    procedure OneNotDeclaring_Modify_MainsOrder()
+    procedure OneNotDeclaring_Modify()
     var
         Line: Record "NB BBR Partial";
     begin
@@ -131,10 +131,10 @@ codeunit 51820 "NB BBR Tests"
         Log.Reset();
         Line.Qty := 1;
         Line.Modify(true);
-        Check('B.OnModify;A.OnModify;');
+        Check('A.OnModify;B.OnModify;');
     end;
 
-    // Two extensions in one app: main's id order.
+    // Two extensions in A and one in B, OnModify: not measured (corpus PR 2284 K7 has two in every app): main's id order stays.
     [Test]
     procedure TwoInOneApp_Modify_MainsOrder()
     var
@@ -207,9 +207,9 @@ codeunit 51820 "NB BBR Tests"
         Check('SM.BM rk=Name xk=Name;');
     end;
 
-    // The table and an extension in an app of Microsoft's: main's id order (A 51396 before MS 51691).
+    // The table and an extension in an app of Microsoft's: the publisher moves nothing, A depends on MS, so MS first (corpus PR 2284 K6).
     [Test]
-    procedure MicrosoftTableApp_Modify_MainsOrder()
+    procedure MicrosoftTableApp_Modify()
     var
         Line: Record "NB BBR Ms Own";
     begin
@@ -218,7 +218,7 @@ codeunit 51820 "NB BBR Tests"
         Log.Reset();
         Line.Qty := 1;
         Line.Modify(true);
-        Check('A.OnModify;MS.OnModify;');
+        Check('MS.OnModify;A.OnModify;');
     end;
 
     // Validate of a field every extension declares OnBeforeValidate and OnAfterValidate for, one per app: the list of the cells
@@ -235,10 +235,9 @@ codeunit 51820 "NB BBR Tests"
         Check('SA.B;SB.B;SA.A;SB.A;');
     end;
 
-    // SB declares no OnBeforeValidate: not measured (the app may or may not be a root of the before list), main's visit order
-    // runs for both lists, unflagged.
+    // SB declares no OnBeforeValidate: it is skipped in the before list, SA then SB in the after list (corpus PR 2284 K8).
     [Test]
-    procedure Validate_BeforeOnlyInOneApp_MainsOrder()
+    procedure Validate_BeforeOnlyInOneApp()
     var
         Line: Record "NB BBR ValPart";
     begin
@@ -246,7 +245,82 @@ codeunit 51820 "NB BBR Tests"
         Line.Insert(false);
         Log.Reset();
         Line.Validate(Name, 'x');
-        Check('SA.B;SB.A;SA.A;');
+        Check('SA.B;SA.A;SB.A;');
+    end;
+
+    // Z extends nothing and depends on SB: it moves nothing, SA (lower app id) before SB (corpus PR 2284 ExtensionTriggers_FiveApps_DependenciesFirst). Main walked from every app and reached SB through Z.
+    [Test]
+    procedure ZNothing_Insert()
+    var
+        Line: Record "NB BBR ZIns0";
+    begin
+        Line."Line No." := 1;
+        Log.Reset();
+        Line.Insert(true);
+        Check('SA.OnInsert;SB.OnInsert;');
+    end;
+
+    // The same for the delete triggers: the walk from every app is not the pinned cells' layout.
+    [Test]
+    procedure ZNothing_Delete()
+    var
+        Line: Record "NB BBR ZIns0";
+    begin
+        Line."Line No." := 2;
+        Line.Insert(false);
+        Log.Reset();
+        Line.Delete(true);
+        Check('SA.OnDelete;SB.OnDelete;');
+    end;
+
+    // Z extends the table with OnModify only and depends on SB: a root (corpus PR 2284 K4), SB before Z before SA; OnInsert runs SB, SA.
+    [Test]
+    procedure ZModifyOnly_Insert()
+    var
+        Line: Record "NB BBR ZIns1";
+    begin
+        Line."Line No." := 2;
+        Log.Reset();
+        Line.Insert(true);
+        Check('SB.OnInsert;SA.OnInsert;');
+    end;
+
+    // Z declares OnInsert too: in the list between SB and SA (corpus PR 2284 K3).
+    [Test]
+    procedure ZDeclaresInsert_Insert()
+    var
+        Line: Record "NB BBR ZIns2";
+    begin
+        Line."Line No." := 1;
+        Log.Reset();
+        Line.Insert(true);
+        Check('SB.OnInsert;Z.OnInsert;SA.OnInsert;');
+    end;
+
+    // SA two extensions (ids 51598, 51570) and SB one, OnModify: not measured (K7 has two in every app), main's id order SB (51498), SA2 (51570), SA1 (51598) stays.
+    [Test]
+    procedure Mixed_OneAndTwoInOneApp_Modify_MainsOrder()
+    var
+        Line: Record "NB BBR MixMod";
+    begin
+        Line."Line No." := 1;
+        Line.Insert(false);
+        Log.Reset();
+        Line.Qty := 1;
+        Line.Modify(true);
+        Check('SB.OnModify;SA2.OnModify;SA1.OnModify;');
+    end;
+
+    // The same shape for OnBeforeInsert, measured for any number per app (corpus PRs 1829 and 1928): the apps in the list.
+    [Test]
+    procedure Mixed_OneAndTwoInOneApp_BeforeInsert()
+    var
+        Line: Record "NB BBR MixBef";
+    begin
+        Line."Line No." := 1;
+        Log.Reset();
+        Line.Insert(true);
+        Check('SA1.OnBeforeInsert;SA2.OnBeforeInsert;SB.OnBeforeInsert;');
     end;
 
     local procedure Check(Expected: Text)

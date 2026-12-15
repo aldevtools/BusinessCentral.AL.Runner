@@ -105,3 +105,60 @@ tableextension 51494 "NB BBR SB ValPart" extends "NB BBR ValPart"
         }
     }
 }
+
+tableextension 51495 "NB BBR SB ZIns0" extends "NB BBR ZIns0"
+{
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('SB.OnInsert');
+    end;
+
+    trigger OnDelete()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('SB.OnDelete');
+    end;
+}
+
+tableextension 51496 "NB BBR SB ZIns1" extends "NB BBR ZIns1"
+{
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('SB.OnInsert');
+    end;
+}
+
+tableextension 51497 "NB BBR SB ZIns2" extends "NB BBR ZIns2"
+{
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('SB.OnInsert');
+    end;
+}
+
+tableextension 51498 "NB BBR SB MixMod" extends "NB BBR MixMod"
+{
+    trigger OnModify()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('SB.OnModify');
+    end;
+}
+
+tableextension 51499 "NB BBR SB MixBef" extends "NB BBR MixBef"
+{
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('SB.OnBeforeInsert');
+    end;
+}
