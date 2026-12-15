@@ -42,7 +42,7 @@ struct CursorRun<'a> {
     /// Over two or more rows of a record sorted descending with row code (`delete_all_order.rs`).
     in_scan_order: bool,
     /// The statement's rule for the items of the sets of its rows (`delete_all_media.rs`).
-    set_rule: Option<&'a SetRule>,
+    set_rule: Option<&'a StatementMedia>,
 }
 
 impl Session {
@@ -53,7 +53,7 @@ impl Session {
         rec: &Rec,
         rows: &RowByRow,
         shape: CursorShape,
-        set_rule: Option<&SetRule>,
+        set_rule: Option<&StatementMedia>,
     ) -> Result<(), Signal> {
         let shared = al_builtins::value::TableGlobals::new_shared();
         let cursor = {

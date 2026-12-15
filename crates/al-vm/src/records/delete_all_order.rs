@@ -79,7 +79,7 @@ impl Session {
         rec: &Rec,
         run: bool,
         mut rows: Vec<Vec<Value>>,
-        set_rule: Option<&SetRule>,
+        set_rule: Option<&StatementMedia>,
     ) -> Result<Value, Signal> {
         if !self.scan_order_measured(t, rec) {
             return unsupported(UNMEASURED);
@@ -107,7 +107,7 @@ impl Session {
         row: &Rec,
         run: bool,
         delete_all: Option<RowOf>,
-        set_rule: Option<&SetRule>,
+        set_rule: Option<&StatementMedia>,
     ) -> Result<(), Signal> {
         let pk = Self::sql_key(row, t, &row.borrow().fields);
         let mark = self.tx.write_log_mark();

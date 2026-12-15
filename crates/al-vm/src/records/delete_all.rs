@@ -4,14 +4,14 @@
 //! its rows through one live cursor (`delete_all_cursor.rs`); every other one deletes the rows it read first
 //! (`delete_rows_one_by_one`, `delete_all_order.rs`).
 
-use super::delete_all_media::{SetRule, StatementFacts};
+use super::delete_all_media::{StatementFacts, StatementMedia};
 
 /// What the rows of `delete_rows_one_by_one` belong to: `of_al` a `DeleteAll` statement of AL code (`take_write_of_al`),
-/// and that statement's `SetRule`.
+/// and that statement's `StatementMedia`.
 #[derive(Clone, Copy)]
 pub(super) struct RowsOf<'a> {
     pub(super) of_al: bool,
-    pub(super) set_rule: Option<&'a SetRule>,
+    pub(super) set_rule: Option<&'a StatementMedia>,
 }
 use super::delete_all_shape::RowByRow;
 use super::insert_delete_xrec::RowOf;
@@ -118,10 +118,28 @@ impl Session {
 
     /// The rows of `rec`'s view, read one after the other in the direction `forward` of `Session::scan`.
     pub(super) fn rows_in_view(&mut self, rec: &Rec, t: &TableDef, forward: bool) -> Result<Vec<Vec<Value>>, Signal> {
+        self.rows_in_order(rec, t, forward, true)
+    }
+
+    /// The rows of `rec`'s view in its order. `as_read`: as an AL read gives them (`Session::scan`, which refuses a row whose
+    /// Time the column holds past the day in the order of its key), else as the store holds them.
+    pub(super) fn rows_in_order(
+        &mut self,
+        rec: &Rec,
+        t: &TableDef,
+        forward: bool,
+        as_read: bool,
+    ) -> Result<Vec<Vec<Value>>, Signal> {
         let key = rec.borrow().key;
         let mut rows = Vec::new();
         let mut after = None;
-        while let Some(row) = self.scan(rec, t, forward, after.take())? {
+        loop {
+            let next = if as_read {
+                self.scan(rec, t, forward, after.take())?
+            } else {
+                self.scan_in_order(rec, t, forward, after.take())?
+            };
+            let Some(row) = next else { break };
             after = Some(position(t, key, &row));
             rows.push(row);
         }
@@ -224,7 +242,6 @@ impl Session {
                 events,
                 global,
                 user_rows,
-                on_delete: self.table_trigger(t, "OnDelete").is_some(),
             },
         );
         if events || global || user_rows || (run && trigger) || marked_only {
@@ -235,29 +252,10 @@ impl Session {
                 events,
                 unmeasured: global || user_rows,
             };
-            if let Some(shape) = self.cursor_shape(t, rec, &facts).filter(|_| rows_of_al) {
-                return self
-                    .delete_rows_through_cursor(t, rec, &facts, shape, set_rule.as_ref())
-                    .map(|()| Value::Null);
+            self.delete_rows_by_route(t, rec, cx, &facts, rows_of_al, set_rule.as_ref())?;
+            if let Some(rule) = &set_rule {
+                self.release_statement_media(cx, t, rule)?;
             }
-            // One Delete per row (corpus:"Test Trigger Contracts"/DeleteAll_WithTrigger_FiresForEachFilteredRecord).
-            let rows = self.rows_in_view(rec, t, true)?;
-            // Over two or more rows of a record sorted descending, the row code runs in the record's scan order
-            // (delete_all_order.rs). A FlowField filter goes to `delete_all_flow_filtered` above. One row has no order.
-            if row_code && sorted_descending(&rec.borrow()) && rows.len() >= 2 {
-                return self.delete_all_in_scan_order(t, rec, run, rows, set_rule.as_ref());
-            }
-            self.delete_rows_one_by_one(
-                t,
-                rec,
-                cx,
-                run,
-                rows,
-                RowsOf {
-                    of_al: rows_of_al,
-                    set_rule: set_rule.as_ref(),
-                },
-            )?;
             return Ok(Value::Null);
         }
         if self.is_company_table(t) && !temporary {
@@ -265,19 +263,54 @@ impl Session {
                 "DeleteAll on the Company table without delete events (a deleted company's rows go with it; not pinned)",
             );
         }
-        let held = match &set_rule {
-            Some(rule) => Some(self.bulk_media_held(t, rec, rule)?),
-            None => None,
-        };
+        if let Some(rule) = &set_rule {
+            self.note_rows_in_order(t, rec, rule)?;
+        }
         self.store_for(rec)?
             .delete_all(cx, t, &filters)
             .map_err(|e| Signal::unsupported(format!("{e}")))?;
-        if let Some(held) = held {
-            self.release_bulk_media(cx, t, held)?;
+        if let Some(rule) = &set_rule {
+            self.release_statement_media(cx, t, rule)?;
         }
         self.forget_install_emptied(cx, t, temporary);
         self.writes.delete();
         Ok(Value::Null)
+    }
+
+    /// The rows of a `DeleteAll` that deletes row by row, by the route of their shape: through one live cursor, in the
+    /// record's scan order, or one by one. `set_rule` collects their Media (delete_all_media.rs).
+    fn delete_rows_by_route(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        cx: &al_data::AccessContext,
+        facts: &RowByRow,
+        rows_of_al: bool,
+        set_rule: Option<&StatementMedia>,
+    ) -> Result<(), Signal> {
+        if let Some(shape) = self.cursor_shape(t, rec, facts).filter(|_| rows_of_al) {
+            return self.delete_rows_through_cursor(t, rec, facts, shape, set_rule);
+        }
+        // One Delete per row (corpus:"Test Trigger Contracts"/DeleteAll_WithTrigger_FiresForEachFilteredRecord).
+        let rows = self.rows_in_view(rec, t, true)?;
+        // Over two or more rows of a record sorted descending, the row code runs in the record's scan order
+        // (delete_all_order.rs). A FlowField filter goes to `delete_all_flow_filtered` above. One row has no order.
+        if facts.row_code && sorted_descending(&rec.borrow()) && rows.len() >= 2 {
+            return self
+                .delete_all_in_scan_order(t, rec, facts.run, rows, set_rule)
+                .map(|_| ());
+        }
+        self.delete_rows_one_by_one(
+            t,
+            rec,
+            cx,
+            facts.run,
+            rows,
+            RowsOf {
+                of_al: rows_of_al,
+                set_rule,
+            },
+        )
     }
 
     /// After a store DeleteAll on `t` (a DeleteAll in one step, or `Truncate` in autoinc.rs): in install code, a database

@@ -1,20 +1,26 @@
 //! The Media and MediaSet items a `DeleteAll` lets go of (al-runner issue 10842; assumption `delete-all-media-set-first-row`,
-//! corpus PR 2262). A Delete of one row releases the Media and the MediaSet items of the row (`Session::delete_row`). A
-//! `DeleteAll` statement releases the Media of every row it deletes, and the items of the set of the first deleted row that
-//! holds a set only: the sets of the later rows keep their items in Tenant Media
-//! (corpus `tests/al-language/record/crud/RecordPathsUnpinned.al:328` `DeleteAll_MediaRows_TenantMedia`, `deleteall` and
-//! `deleteall_true` '0/1' against `delete_each` '0/0'; PR 2262 `DeleteAllMediaSetItemsTests.al` `Plain_UnfilteredRows`
-//! and `Trigger_UnfilteredRows`: 2 to 4 rows, 1 and 2 items, `ThreeItemSets`: 3 items, `Plain_FilteredRows` and
-//! `Trigger_FilteredRows`: a range of the primary key, `Plain_OrderAndRowsWithoutSet`: `Ascending(false)`, a secondary key,
-//! rows without a set value).
+//! corpus PR 2262). BC deletes the rows of the statement, each with its OnDelete, and lets go of their Media and MediaSet
+//! items once, after the last row: every deleted row's Media leaves Tenant Media (kept while a row outside the statement
+//! holds it), and of the MediaSets only the first deleted row whose set holds items does, its items kept while a set that a
+//! surviving row holds contains them. The sets of the later rows keep their items. A Delete of one row releases its Media
+//! and items at once (`Session::delete_row`).
 //!
-//! `Session::set_rule` is the one predicate for the facts those cells have. It gives the rule for a statement that
-//! deletes row by row (`delete_row` takes it) and for one that deletes in the store (`release_bulk_media`); every other
-//! statement keeps main's answer (each deleted row releases its items; the store's bulk delete releases nothing).
+//! Pins and probes (corpus `tests/al-language/record/crud/RecordPathsUnpinned.al:328` `DeleteAll_MediaRows_TenantMedia`,
+//! `deleteall` and `deleteall_true` '0/1' against `delete_each` '0/0': two rows with one Media and one set item each, an
+//! empty OnDelete, unfiltered, primary key, ascending). The rest is corpus PR 2262 `DeleteAllMediaSetItemsTests.al`
+//! (`Matrix_*`, measured on 27.5, 28.5 and 29.0): 1 to 10 rows, sets of 1 to 3 items, the primary key, a secondary key of
+//! an Integer or Time field in both directions (ties in the order of the primary key, the same direction; a Time stored
+//! as 23:59:59.999 sorts last), any filter on the primary key (range, `|`, `<>`, a second filter group), a load list, a
+//! set emptied by `Remove` (does not count as the first set), an item a surviving row's set also holds (kept).
+//!
+//! `Session::set_rule` is the one predicate for those facts. A statement that has them collects its rows in a
+//! [`StatementMedia`] (`delete_row` notes each row, `note_rows_in_order` the rows of a delete in the store) and
+//! `release_statement_media` lets go after the last row. Every other statement keeps main's answer (each deleted row
+//! releases its items at once; the store's bulk delete releases nothing).
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 /// What the stored row holds: its Media (field position, id) and MediaSet (field position, set id) values.
 #[derive(Default)]
@@ -54,16 +60,30 @@ fn media_fields(t: &TableDef) -> (Vec<usize>, Vec<usize>) {
     )
 }
 
-/// The rule of one `DeleteAll` statement for the items of the sets of its rows: the first row that holds a set releases it.
-pub(super) struct SetRule {
-    spent: Cell<bool>,
+/// What one `DeleteAll` statement has deleted, to let go of after its last row.
+pub(super) struct StatementMedia {
+    /// The statement is the shape of the pinned cell (an empty OnDelete, unfiltered, the primary key, ascending).
+    pinned_shape: bool,
+    rows: Cell<usize>,
+    /// Every row held one Media and a set of one item.
+    one_each: Cell<bool>,
+    media: RefCell<Vec<(usize, [u8; 16])>>,
+    /// The set of the first deleted row whose set holds items.
+    first_set: Cell<Option<(usize, [u8; 16])>>,
+    /// The sets of all deleted rows: no surviving holder of an item.
+    sets: RefCell<Vec<[u8; 16]>>,
 }
 
-impl SetRule {
-    /// Whether the row that holds `held` releases its sets: the first row that holds one does, every later row keeps its
-    /// items in Tenant Media.
-    pub(super) fn releases(&self, held: &MediaHeld) -> bool {
-        !held.sets.is_empty() && !self.spent.replace(true)
+impl StatementMedia {
+    fn new(pinned_shape: bool) -> Self {
+        Self {
+            pinned_shape,
+            rows: Cell::new(0),
+            one_each: Cell::new(true),
+            media: RefCell::default(),
+            first_set: Cell::new(None),
+            sets: RefCell::default(),
+        }
     }
 }
 
@@ -77,8 +97,6 @@ pub(super) struct StatementFacts {
     pub(super) global: bool,
     /// The User table, which deletes row by row.
     pub(super) user_rows: bool,
-    /// The table's own OnDelete exists.
-    pub(super) on_delete: bool,
 }
 
 impl Session {
@@ -102,23 +120,22 @@ impl Session {
         Ok(stored.map_or_else(MediaHeld::default, |row| MediaHeld::of_row(t, &row)))
     }
 
-    /// The set rule of the `DeleteAll` statement on `rec` over `t` with `facts`, when the statement has the facts of the
+    /// The collector of the `DeleteAll` statement on `rec` over `t` with `facts`, when the statement has the facts of the
     /// cells in the header, each by equality:
     /// - a statement of AL code on a Record variable, on a database record of the session's company (no `ChangeCompany`),
     ///   a table of an app of the normal type with one stored Media and one stored MediaSet field (`LT DAM Plain`,
     ///   `LT DAM Trig`, `REC RPU Media`), no delete event subscriber, no OnDatabaseDelete, not the User table, no MarkedOnly,
-    ///   no table extension delete trigger;
-    /// - a key of one field over a primary key of one field, read ascending or with `Ascending(false)`, no `SetAscending`,
-    ///   no ad hoc key; filters only on the primary key field.
+    ///   no table extension delete trigger, no OnDelete or an OnDelete with an empty body;
+    /// - a primary key of one Integer field, read in the order of it or of a key of one Integer or Time field, ascending or
+    ///   with `Ascending(false)`, no `SetAscending`, no ad hoc key; filters only on the primary key field.
     ///
-    /// The cell the pinned corpus has (RecordPathsUnpinned.al:328) is an unfiltered ascending primary key on a table with an
-    /// OnDelete trigger; any other cell of the header notes the assumption.
-    pub(super) fn set_rule(&self, t: &TableDef, rec: &Rec, facts: &StatementFacts) -> Option<SetRule> {
+    /// The cell the pinned corpus has (RecordPathsUnpinned.al:328) is two rows of one Media and one set item each, an empty
+    /// OnDelete, unfiltered, ascending primary key; a statement that is not that cell (known at its end) notes the assumption.
+    pub(super) fn set_rule(&self, t: &TableDef, rec: &Rec, facts: &StatementFacts) -> Option<StatementMedia> {
         let r = rec.borrow();
         let (media, sets) = media_fields(t);
-        let table_of_an_app = self.engine.program.objects[t.object as usize]
-            .id
-            .is_some_and(|id| id < 2_000_000_000);
+        let object = &self.engine.program.objects[t.object as usize];
+        let table_of_an_app = object.id.is_some_and(|id| id < 2_000_000_000);
         let normal_table = matches!(
             self.engine.object_facts[t.object as usize].table_type,
             None | Some(al_ir::TableType::Normal)
@@ -126,7 +143,22 @@ impl Session {
         let own_extensions_only = ["OnBeforeDelete", "OnDelete", "OnAfterDelete"]
             .iter()
             .all(|n| self.ext_triggers(t, n).is_empty());
-        let keys = r.adhoc.is_none() && t.keys.get(r.key).map(Vec::len) == Some(1) && t.keys[0].len() == 1;
+        // The own OnDelete: none, or one with no statement (a trigger with code is not measured: `sr`/`obs` of the matrix
+        // are the cells for a later classifier of bodies).
+        let on_delete = self.table_trigger(t, "OnDelete");
+        let empty_body = on_delete.is_none_or(|i| {
+            object.routines[i]
+                .body
+                .stmts()
+                .iter()
+                .all(|s| matches!(s, al_ir::Stmt::Pos(_)))
+        });
+        let keys = r.adhoc.is_none()
+            && t.keys[0].len() == 1
+            && matches!(t.fields[t.keys[0][0]].ty, RtType::Integer)
+            && t.keys
+                .get(r.key)
+                .is_some_and(|k| k.len() == 1 && matches!(t.fields[k[0]].ty, RtType::Integer | RtType::Time));
         let measured = facts.rows_of_al
             && !r.temporary
             && r.company.is_none()
@@ -140,53 +172,121 @@ impl Session {
             && !facts.user_rows
             && !r.marked_only
             && own_extensions_only
+            && empty_body
             && keys
             && r.field_descending == 0
             && r.filters.iter().all(|f| t.keys[0] == [f.field]);
-        if !measured {
-            return None;
-        }
-        let pinned = facts.on_delete && r.key == 0 && r.ascending && r.filters.is_empty();
-        if !pinned {
-            assume(Assumption::DeleteAllMediaSetFirstRow);
-        }
-        Some(SetRule {
-            spent: Cell::new(false),
-        })
+        measured.then(|| StatementMedia::new(on_delete.is_some() && r.key == 0 && r.ascending && r.filters.is_empty()))
     }
 
-    /// The Media and the set items a store `DeleteAll` of `rec` (`rule` holds) lets go of: read before the delete, in the
-    /// record's order (`Ascending(false)` reverses the ascending scan), released after it by [`Self::release_bulk_media`].
-    pub(super) fn bulk_media_held(&mut self, t: &TableDef, rec: &Rec, rule: &SetRule) -> Result<MediaHeld, Signal> {
-        let mut rows = self.rows_in_view(rec, t, true)?;
+    /// Notes the rows `rec` selects, in its order, for a `DeleteAll` in the store (it reads them before the delete). The
+    /// read does not refuse a Time stored as 23:59:59.999 in the key (`Session::scan`): the delete is the store's, not an
+    /// AL read of the cursor, and the row sorts last in the key (matrix `Time` cells).
+    pub(super) fn note_rows_in_order(&mut self, t: &TableDef, rec: &Rec, rule: &StatementMedia) -> Result<(), Signal> {
+        let mut rows = self.rows_in_order(rec, t, true, false)?;
         if !rec.borrow().ascending {
             rows.reverse();
         }
-        let mut all = MediaHeld::default();
         for row in rows {
-            let held = MediaHeld::of_row(t, &row);
-            all.media.extend(held.media.iter().copied());
-            if rule.releases(&held) {
-                all.sets = held.sets;
-            }
+            self.note_row(rule, MediaHeld::of_row(t, &row));
         }
-        Ok(all)
+        Ok(())
     }
 
-    /// The release of `held` after the store deleted its rows: every Media (kept while a row outside the filter holds it),
-    /// and the items of the first set.
-    pub(super) fn release_bulk_media(
+    /// The set `set` holds items: the first of the rows with such a set is the one that lets its items go.
+    fn items_in(&self, set: [u8; 16]) -> usize {
+        self.media.sets.borrow().get(&set).map_or(0, Vec::len)
+    }
+
+    fn note_row(&self, rule: &StatementMedia, held: MediaHeld) {
+        rule.rows.set(rule.rows.get() + 1);
+        let one_each =
+            held.media.len() == 1 && held.sets.len() == 1 && held.sets.iter().all(|&(_, set)| self.items_in(set) == 1);
+        rule.one_each.set(rule.one_each.get() && one_each);
+        rule.media.borrow_mut().extend(held.media);
+        for (i, set) in held.sets {
+            rule.sets.borrow_mut().push(set);
+            if rule.first_set.get().is_none() && self.items_in(set) > 0 {
+                rule.first_set.set(Some((i, set)));
+            }
+        }
+    }
+
+    /// What a Delete does with the Media and the sets `held` of a row it deleted: a row of a `DeleteAll` with `rule` is
+    /// noted for the end of the statement, any other lets go of all at once.
+    pub(super) fn media_after_delete(
         &mut self,
         cx: &al_data::AccessContext,
         t: &TableDef,
         held: MediaHeld,
+        rule: Option<&StatementMedia>,
     ) -> Result<(), Signal> {
+        if let Some(rule) = rule {
+            self.note_row(rule, held);
+            return Ok(());
+        }
         for (i, id) in held.media {
             self.release_media(cx, t, i, id)?;
         }
         for (i, set) in held.sets {
             self.release_media_set(cx, t, i, set)?;
         }
+        Ok(())
+    }
+
+    /// After the last row of the statement: the Media of every deleted row, and the items of the first set, but those a
+    /// set of a surviving row also holds. An item in a set no row of the table holds (another table's, or one of an earlier
+    /// delete) is not measured: refused.
+    pub(super) fn release_statement_media(
+        &mut self,
+        cx: &al_data::AccessContext,
+        t: &TableDef,
+        rule: &StatementMedia,
+    ) -> Result<(), Signal> {
+        let first_set = rule.first_set.get();
+        let media = rule.media.take();
+        if !media.is_empty() || !rule.sets.borrow().is_empty() {
+            let pinned = rule.pinned_shape && rule.rows.get() == 2 && rule.one_each.get();
+            if !pinned {
+                assume(Assumption::DeleteAllMediaSetFirstRow);
+            }
+        }
+        for (i, id) in media {
+            self.release_media(cx, t, i, id)?;
+        }
+        let Some((pos, set)) = first_set else {
+            return Ok(());
+        };
+        if self.row_holds_guid(cx, t, pos, set)? {
+            return unsupported(
+                "a DeleteAll that lets go of a MediaSet another row still holds (what happens to its Tenant Media rows is not pinned)",
+            );
+        }
+        let items = self.media.sets.borrow().get(&set).cloned().unwrap_or_default();
+        let mut free = Vec::new();
+        for id in items {
+            let others: Vec<[u8; 16]> = self
+                .media
+                .sets
+                .borrow()
+                .iter()
+                .filter(|(s, items)| **s != set && items.contains(&id) && !rule.sets.borrow().contains(s))
+                .map(|(s, _)| *s)
+                .collect();
+            let mut kept = false;
+            for other in others {
+                if !self.row_holds_guid(cx, t, pos, other)? {
+                    return unsupported(
+                        "a DeleteAll whose MediaSet items another set holds that no row of the table holds (not measured)",
+                    );
+                }
+                kept = true;
+            }
+            if !kept {
+                free.push(id);
+            }
+        }
+        self.remove_media_items(free);
         Ok(())
     }
 }
