@@ -1,0 +1,299 @@
+//! al-runner issue 7854: a read whose filter matches no row of a table that has rows, when the session has no Read on the table.
+//! IsEmpty answers true, FindSet, FindLast, Find('-') and Count are denied (corpus PR 2294, open, `"LT NMR No Match Reads"`).
+//! The corpus has the measured cells; here are the shapes without a cell, which refuse, next to one served read of each kind.
+
+use super::permission_writes::{BASE, run_main_on_target};
+use al_testrun::Outcome;
+use al_testrun::runtime::{CorpusRuntime, RunOptions, TestResult};
+
+const DEP: &str = r#"
+table 52500 "NR Dep"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+"#;
+
+const MAIN: &str = r#"
+table 52510 "NR Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Active; Boolean) { }
+    }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+// The property gives Insert, so it is an inherent permission on the table, though not the Read that is asked for.
+table 52511 "NR Inherent"
+{
+    InherentPermissions = I;
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+table 52512 "NR Other" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }
+
+permissionset 52513 "NR None" { Assignable = true; Permissions = tabledata "NR Other" = R; }
+permissionset 52514 "NR Indirect" { Assignable = true; Permissions = tabledata "NR Row" = r; }
+
+codeunit 52515 "NR Granted"
+{
+    Permissions = tabledata "NR Row" = r;
+
+    procedure IsEmptyAt(RowId: Integer): Boolean
+    var
+        Row: Record "NR Row";
+    begin
+        Row.SetRange(Id, RowId);
+        exit(Row.IsEmpty());
+    end;
+
+    procedure CountAt(RowId: Integer): Integer
+    var
+        Row: Record "NR Row";
+    begin
+        Row.SetRange(Id, RowId);
+        exit(Row.Count());
+    end;
+}
+
+codeunit 52516 "NR Steps"
+{
+    var
+        Mock: Codeunit "Permissions Mock";
+
+    procedure Lower(Role: Code[20])
+    var
+        Row: Record "NR Row";
+        Inherent: Record "NR Inherent";
+        Dep: Record "NR Dep";
+    begin
+        Mock.Start();
+        Row.Id := 1;
+        Row.Insert();
+        Inherent.Id := 1;
+        Inherent.Insert();
+        Dep.Id := 1;
+        Dep.Insert();
+        Mock.Set(Role);
+    end;
+
+    procedure ExpectDenied(What: Text)
+    begin
+        Mock.Stop();
+        if GetLastErrorText() <> 'Sorry, the current permissions prevented the action. (TableData ' + What + ': main)' then
+            Error('text: %1', GetLastErrorText());
+        if GetLastErrorCode() <> 'DB:ClientReadDenied' then
+            Error('code: %1', GetLastErrorCode());
+    end;
+
+    procedure Stop()
+    begin
+        Mock.Stop();
+    end;
+}
+
+codeunit 52520 "NR Served"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Steps: Codeunit "NR Steps";
+        Granted: Codeunit "NR Granted";
+
+    [Test]
+    procedure FilterOutsideTheKey()
+    var
+        Row: Record "NR Row";
+    begin
+        Steps.Lower('NR None');
+        Row.SetRange(Active, true);
+        if not Row.IsEmpty() then
+            Error('not empty');
+        asserterror Row.Count();
+        Steps.ExpectDenied('52510 NR Row Read');
+    end;
+
+    [Test]
+    procedure GrantedIsEmptyNoMatch()
+    begin
+        Steps.Lower('NR None');
+        if not Granted.IsEmptyAt(100) then
+            Error('not empty');
+        Steps.Stop();
+    end;
+
+    [Test]
+    procedure GrantedCountNoMatch()
+    begin
+        Steps.Lower('NR None');
+        asserterror Granted.CountAt(100);
+        Steps.ExpectDenied('52510 NR Row IndirectRead');
+    end;
+
+    [Test]
+    procedure GrantedIsEmptyMatch()
+    begin
+        Steps.Lower('NR None');
+        asserterror Granted.IsEmptyAt(1);
+        Steps.ExpectDenied('52510 NR Row IndirectRead');
+    end;
+
+    [Test]
+    procedure DependencyTableFindSet()
+    var
+        Dep: Record "NR Dep";
+    begin
+        Steps.Lower('NR None');
+        Dep.SetRange(Id, 100);
+        asserterror Dep.FindSet();
+        Steps.ExpectDenied('52500 NR Dep Read');
+    end;
+}
+
+codeunit 52521 "NR Refused"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Steps: Codeunit "NR Steps";
+        Granted: Codeunit "NR Granted";
+
+    // BC's database may hold a matching demo row.
+    [Test]
+    procedure DependencyTableIsEmpty()
+    var
+        Dep: Record "NR Dep";
+    begin
+        Steps.Lower('NR None');
+        Dep.SetRange(Id, 100);
+        if Dep.IsEmpty() then;
+    end;
+
+    [Test]
+    procedure ThroughRecordRef()
+    var
+        Ref: RecordRef;
+    begin
+        Steps.Lower('NR None');
+        Ref.Open(Database::"NR Row");
+        Ref.Field(1).SetRange(100);
+        if Ref.IsEmpty() then;
+    end;
+
+    [Test]
+    procedure IndirectLevelInTheSets()
+    var
+        Row: Record "NR Row";
+    begin
+        Steps.Lower('NR Indirect');
+        Row.SetRange(Id, 100);
+        if Row.IsEmpty() then;
+    end;
+
+    [Test]
+    procedure TableWithInherentPermissions()
+    var
+        Row: Record "NR Inherent";
+    begin
+        Steps.Lower('NR None');
+        Row.SetRange(Id, 100);
+        if Row.IsEmpty() then;
+    end;
+
+    [Test]
+    procedure AttributeOnTheStack()
+    begin
+        Steps.Lower('NR None');
+        IsEmptyUnderAttribute();
+    end;
+
+    [InherentPermissions(PermissionObjectType::TableData, Database::"NR Row", 'M')]
+    local procedure IsEmptyUnderAttribute()
+    var
+        Row: Record "NR Row";
+    begin
+        Row.SetRange(Id, 100);
+        if Row.IsEmpty() then;
+    end;
+
+    [Test]
+    procedure FindSetWithArgument()
+    var
+        Row: Record "NR Row";
+    begin
+        Steps.Lower('NR None');
+        Row.SetRange(Id, 100);
+        if Row.FindSet(true) then;
+    end;
+
+    [Test]
+    procedure FindLastText()
+    var
+        Row: Record "NR Row";
+    begin
+        Steps.Lower('NR None');
+        Row.SetRange(Id, 100);
+        if Row.Find('+') then;
+    end;
+
+    // With a matching row only IsEmpty has a cell.
+    [Test]
+    procedure GrantedCountMatch()
+    begin
+        Steps.Lower('NR None');
+        if Granted.CountAt(1) = 0 then;
+    end;
+}
+"#;
+
+fn result(test: &str) -> &'static TestResult {
+    static RT: std::sync::OnceLock<CorpusRuntime> = std::sync::OnceLock::new();
+    RT.get_or_init(|| {
+        let target = al_version::Target::for_bc(al_version::BcVersion::new(28, 5));
+        run_main_on_target(MAIN, &format!("{BASE}{DEP}"), &RunOptions::default(), Some(&target))
+    })
+    .results()
+    .iter()
+    .find(|r| r.test == test)
+    .unwrap_or_else(|| panic!("{test} did not run"))
+}
+
+#[test]
+fn reads_that_match_no_row_answer_as_the_cells() {
+    for test in [
+        "FilterOutsideTheKey",
+        "GrantedIsEmptyNoMatch",
+        "GrantedCountNoMatch",
+        "GrantedIsEmptyMatch",
+        "DependencyTableFindSet",
+    ] {
+        let r = result(test);
+        assert_eq!(r.outcome, Outcome::Pass, "{test}");
+        let ids: Vec<&str> = r.assumptions.iter().map(|a| a.info().id).collect();
+        assert_eq!(ids, ["read-no-match-without-grant"], "{test}");
+    }
+}
+
+#[test]
+fn shapes_without_a_cell_refuse_with_their_reason() {
+    for (test, reason) in [
+        ("DependencyTableIsEmpty", "may hold a demo row that matches"),
+        ("ThroughRecordRef", "through a RecordRef"),
+        ("IndirectLevelInTheSets", "an indirect Read in the assigned sets"),
+        ("TableWithInherentPermissions", "an inherent permission on the table"),
+        ("AttributeOnTheStack", "an inherent permission on the table"),
+        ("FindSetWithArgument", "a read that finds no row on a table that has rows"),
+        ("FindLastText", "a read that finds no row on a table that has rows"),
+        ("GrantedCountMatch", "by code whose Permissions property grants it"),
+    ] {
+        match &result(test).outcome {
+            Outcome::NotRun(why) if why.contains(reason) => {}
+            other => panic!("{test}: {other:?}"),
+        }
+    }
+}

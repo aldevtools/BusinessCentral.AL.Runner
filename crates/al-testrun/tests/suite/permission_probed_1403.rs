@@ -1,6 +1,6 @@
 //! The permission cells corpus:"LT IA Inherent Lower Case"/IA_LowerCaseAttribute and
 //! corpus:"LT PC Probes" pin: each measured shape passes with no assumption marked, and each neighbor below differs
-//! in one fact the probe did not measure and keeps main's refusal.
+//! in one fact the probe did not measure: refused, or flagged where a later probe measured it.
 
 use super::permission_writes::{BASE, run_main_on_target};
 use al_testrun::Outcome;
@@ -503,7 +503,7 @@ codeunit 52430 "PQ Tests"
 
     // The refused neighbor shapes come after the measured ones: every test after a refused test of the codeunit is
     // flagged (ADR-083 decision 3), and the measured ones are checked clean.
-    // The read in the test method itself (the probe read in a procedure below it).
+    // The read in the test method itself (the probe read in a procedure below it): corpus PR 2294, cell TA.
     [Test]
     procedure NoMatchInTestMethod()
     var
@@ -513,27 +513,30 @@ codeunit 52430 "PQ Tests"
         Seed(2);
         Mock.Set('PQ Only B');
         T.SetRange(Id, 100);
-        if T.FindSet() then;
+        asserterror T.FindSet();
+        Expect('Sorry, the current permissions prevented the action. (TableData 52400 PQ T Read: main)', 'DB:ClientReadDenied');
     end;
 
-    // Three rows (the probe seeded two).
+    // Three rows (the probe seeded two): corpus PR 2294, cell B.
     [Test]
     procedure NoMatchThreeRows()
     begin
         Mock.Start();
         Seed(3);
         Mock.Set('PQ Only B');
-        FindSetNoMatch();
+        asserterror FindSetNoMatch();
+        Expect('Sorry, the current permissions prevented the action. (TableData 52400 PQ T Read: main)', 'DB:ClientReadDenied');
     end;
 
-    // Another filter value (the probe filtered on 100).
+    // Another filter value (the probe filtered on 100): corpus PR 2294, cell C.
     [Test]
     procedure NoMatchOtherValue()
     begin
         Mock.Start();
         Seed(2);
         Mock.Set('PQ Only B');
-        FindLastAt(99);
+        asserterror FindLastAt(99);
+        Expect('Sorry, the current permissions prevented the action. (TableData 52400 PQ T Read: main)', 'DB:ClientReadDenied');
     end;
 
     // Two letters in one attribute: not measured.
@@ -761,11 +764,14 @@ fn assert_refused(major: u16, test: &str, reason: &str) {
 }
 
 #[test]
-fn measured_no_match_reads_pass_and_neighbors_refuse() {
+fn measured_no_match_reads_pass_clean_and_neighbors_flagged() {
     assert_clean(28, "NoMatchFindSetDenied");
     assert_clean(28, "NoMatchIsEmptyAllowed");
     for test in ["NoMatchThreeRows", "NoMatchOtherValue", "NoMatchInTestMethod"] {
-        assert_refused(28, test, "a read other than FindFirst that finds no row");
+        let r = result(28, test);
+        assert_eq!(r.outcome, Outcome::Pass, "{test}");
+        let ids: Vec<&str> = r.assumptions.iter().map(|a| a.info().id).collect();
+        assert_eq!(ids, ["read-no-match-without-grant"], "{test}");
     }
 }
 

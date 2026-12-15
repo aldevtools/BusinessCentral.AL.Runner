@@ -647,8 +647,8 @@ codeunit 50993 "PX Perm Tests"
             Error('value');
     end;
 
-    // A read other than FindFirst that finds no row on a table that has rows is not pinned (Y24PermReads.al pins reads that find
-    // one; AEDependencyTableReads.al `Customer_filter_no_match` pins FindFirst, which raises): not run.
+    // A CalcSums that finds no row on a table that has rows has no cell (Y24PermReads.al pins one that finds a row; the other
+    // reads: permission_no_match_reads.rs): not run.
     [Test]
     procedure DeniedReadIsRefused()
     var
@@ -656,7 +656,7 @@ codeunit 50993 "PX Perm Tests"
     begin
         Lower('PX None');
         Row.SetRange(Id, 100);
-        Row.FindLast();
+        Row.CalcSums(Value);
     end;
 
     // Y24PermReads.al Y24_P14_ReadShapesWithRows: Get, FindFirst, Count and CalcSums of a table with rows.

@@ -76,6 +76,7 @@ mod permission_bulk_no_match_repro;
 mod permission_execute;
 mod permission_execute_triggers;
 mod permission_license;
+mod permission_no_match_reads;
 mod permission_open_page_named_grant;
 mod permission_probed_1403;
 mod permission_read_write;
