@@ -1,9 +1,9 @@
 # ADR-087: One effect log for "what ran between two points"
 
-- Status: Proposed
-- Date: 2026-12-15
+- Status: Accepted
+- Date: 2026-12-15 (accepted by the owner)
 
-This ADR is a draft for the owner to accept or reject. Nothing is built on it. It contains no code.
+The owner accepted this ADR on 2026-12-15. It contains no code. The steps of section 6 build on it.
 
 Words used here:
 
@@ -140,7 +140,7 @@ Facts from the inventory:
 
 ## Decision
 
-Proposed: one owner in `al-vm` records the effects of a session in order, at the dispatch points. Gates ask it for
+One owner in `al-vm` records the effects of a session in order, at the dispatch points. Gates ask it for
 a window and compare the window with the sequences their probes measured. Features stop keeping their own logs of
 calls, writes, commits, rollbacks and caught errors.
 
@@ -244,8 +244,8 @@ Steps 1 to 3 below only add: a module, one `Session` field, public methods. By h
 Steps 4 to 7 remove public items of `al-vm` that `al-testrun` and `al-test-cli` call: `Session::commits` (a public
 field), `Session::data_access`, `note_tx_ends`, `note_body`, `DataAccess`, `TxPoint`, `TxPointKind`, `CommitBy`,
 `begin_runner_log`. No ADR names the `Session` methods as a seam. They do cross a crate boundary, and
-`docs/adr/README.md` says seams between crates change only through an ADR. I treat the removal as covered by this
-ADR and ask the owner to confirm that reading.
+`docs/adr/README.md` says seams between crates change only through an ADR. The owner confirmed on 2026-12-15 that
+this ADR covers the removal of these items in steps 4 to 7.
 
 ### 6. Migration
 
