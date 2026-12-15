@@ -480,13 +480,17 @@ fn holds_the_fields(xp: &ir::XmlPort, row: &Elem) -> bool {
 /// prefix is not the port's for its namespace keeps its written name and that namespace (`Sequence::accept`). In a UseLax port an element in a default namespace of the port's uri is read as the port's prefixed element (Lax3 cells), as are the unprefixed elements below it. An attribute prefixed into a namespace of the port is named with the port's prefix
 /// of that namespace; it is measured on a row only (`undeclared_attribute`).
 fn walk_tree(xp: &ir::XmlPort, root: &Elem) -> Option<Elem> {
-    fn resolve(xp: &ir::XmlPort, e: &Elem, scope: &[(String, String)], depth: usize) -> Option<Elem> {
+    fn resolve(xp: &ir::XmlPort, e: &Elem, scope: &[(String, String)], depth: usize, row: usize) -> Option<Elem> {
         let mut scope = scope.to_vec();
         let mut default_ns = None;
         for (name, value) in &e.attrs {
             match name.strip_prefix("xmlns:") {
                 Some(p) => scope.insert(0, (p.to_string(), value.clone())),
-                None if name == "xmlns" && !e.name.contains(':') && depth >= 1 && default_ns_measured(xp, e, value) => {
+                None if name == "xmlns"
+                    && !e.name.contains(':')
+                    && depth >= 1
+                    && default_ns_measured(xp, e, value, row) =>
+                {
                     default_ns = Some(value.clone());
                 }
                 None if name == "xmlns" && (depth == 0 || !value.is_empty() || !e.name.contains(':')) => return None,
@@ -563,15 +567,21 @@ fn walk_tree(xp: &ir::XmlPort, root: &Elem) -> Option<Elem> {
         }
         out.self_closed = e.self_closed;
         out.text_source = e.text_source;
+        let mut rows = 0;
         for c in &e.children {
             out.children.push(match c {
-                Node::Elem(c) => Node::Elem(resolve(xp, c, &scope, depth + 1)?),
+                Node::Elem(c) => {
+                    // The row an element belongs to: the root's n-th element child and everything below it.
+                    let r = if depth == 0 { rows } else { row };
+                    rows += 1;
+                    Node::Elem(resolve(xp, c, &scope, depth + 1, r)?)
+                }
                 Node::Text(t) => Node::Text(t.clone()),
             });
         }
         Some(out)
     }
-    document_measured(root).then(|| resolve(xp, root, &[], 0)).flatten()
+    document_measured(root).then(|| resolve(xp, root, &[], 0, 0)).flatten()
 }
 
 /// The tree of a document for a `FieldsOnly` port whose rows declare a prefix again (XpPrefixedImportWhole.al:1444

@@ -1,7 +1,8 @@
 # key	entry
 # Cells of corpus PR 2281 XpDefaultNsMatrix.al (651 tests, identical on BC 27.5, 28.5 and 29.0) whose answer differs: main answers the empty-prefix error, head answers the probe value.
-# Cells left out of this copy: G_L3_R2_C0-4 and G_L3_R6_C0-4 (a UseLax port, root without the port's prefix: head keeps main's answer, and they differ only by the ran-after-refused-step mark).
-# Not listed, head keeps main's answer: the D cells (a port with an xmlport trigger: the gate reads no node with a trigger), G_L3_R2_*/G_L3_R6_* (a UseLax port, root without the port's prefix), and B_L3_dup_pre1_{tp,f2}_gap2 (head differs from BC there: BC leaves out the OnAfterInsert subscriber of the 5th row after an earlier duplicate key in a UseLax port; open finding).
+# Cells left out of this copy: G_L3_R2_C0-4 and G_L3_R6_C0-4 (a UseLax port, root without the port's prefix) and the 30 D cells of rows 2 and 3 with a port with triggers that fail on main and head alike (D_T3_{tp,f3}_r2/r3_bad*, D_TL3_*_r2/r3_*): head keeps main's answer, and they differ only by the ran-after-refused-step mark.
+# Not listed, head keeps main's answer: the namespace element in row 2 or later of a port with a node trigger (the gate reads the row), G_L3_R2_*/G_L3_R6_* (a UseLax port, root without the port's prefix), and B_L3_dup_pre1_{tp,f2}_gap2 (head differs from BC there: BC leaves out the OnAfterInsert subscriber of the 5th row after an earlier duplicate key in a UseLax port; open finding).
+# A test that ran after a refused test of main (G_P3_R7_C2, ran-after-refused-step) carries that flag on main only; B_L3_dup_pre1_*: head differs from BC (open finding).
 LT XpM Axis A1::A_L3_f2_r10_t0	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis A1::A_L3_f2_r10_t2	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis A1::A_L3_f2_r1_t0	ASSUMED xmlport-prefixed-import (corpus PR 2281)
@@ -111,7 +112,9 @@ LT XpM Axis B1::B_L3_dup_pre0_f2_gap2	ASSUMED xmlport-prefixed-import (corpus PR
 LT XpM Axis B1::B_L3_dup_pre0_tp_gap0	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis B1::B_L3_dup_pre0_tp_gap2	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis B1::B_L3_dup_pre1_f2_gap0	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis B1::B_L3_dup_pre1_f2_gap2	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis B1::B_L3_dup_pre1_tp_gap0	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis B1::B_L3_dup_pre1_tp_gap2	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis B1::B_L3_same_conv_f3	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis B1::B_L3_same_conv_tp	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis B1::B_L3_same_dupkey_tp	ASSUMED xmlport-prefixed-import (corpus PR 2281)
@@ -236,6 +239,30 @@ LT XpM Axis C1::C_P8_tp_r1	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis C1::C_P8_tp_r3	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis C1::C_P8_tpp_r1	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis C1::C_P8_tpp_r3	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis D1::D_T3_f2_r1_brk0	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis D1::D_T3_f2_r1_brk1	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis D1::D_T3_f2_r1_brk2	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis D1::D_T3_f2_r1_brk3	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis D1::D_T3_f3_r1_bad1	REFUSED XmlPort import of field element Name with OnAfterAssignField into a validated field: which runs first is not pinned
+LT XpM Axis D1::D_T3_f3_r1_bad2	REFUSED XmlPort import of field element Name with OnAfterAssignField into a validated field: which runs first is not pinned
+LT XpM Axis D1::D_T3_tp_r1_bad1	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis D1::D_T3_tp_r1_bad2	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis D1::D_T3_tp_r1_brk0	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis D1::D_T3_tp_r1_brk1	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis D1::D_T3_tp_r1_brk2	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis D1::D_T3_tp_r1_brk3	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis D1::D_TL3_f2_r1_brk0	REFUSED XmlPort import of field element Name with OnAfterAssignField into a validated field: which runs first is not pinned
+LT XpM Axis D1::D_TL3_f2_r1_brk1	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis D1::D_TL3_f2_r1_brk2	REFUSED XmlPort import of field element Name with OnAfterAssignField into a validated field: which runs first is not pinned
+LT XpM Axis D1::D_TL3_f2_r1_brk3	REFUSED XmlPort import of field element Name with OnAfterAssignField into a validated field: which runs first is not pinned
+LT XpM Axis D1::D_TL3_f3_r1_bad1	REFUSED XmlPort import of field element Name with OnAfterAssignField into a validated field: which runs first is not pinned
+LT XpM Axis D1::D_TL3_f3_r1_bad2	REFUSED XmlPort import of field element Name with OnAfterAssignField into a validated field: which runs first is not pinned
+LT XpM Axis D1::D_TL3_tp_r1_bad1	REFUSED XmlPort import of field element Name with OnAfterAssignField into a validated field: which runs first is not pinned
+LT XpM Axis D1::D_TL3_tp_r1_bad2	REFUSED XmlPort import of field element Name with OnAfterAssignField into a validated field: which runs first is not pinned
+LT XpM Axis D1::D_TL3_tp_r1_brk0	REFUSED XmlPort import of field element Name with OnAfterAssignField into a validated field: which runs first is not pinned
+LT XpM Axis D1::D_TL3_tp_r1_brk1	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis D1::D_TL3_tp_r1_brk2	REFUSED XmlPort import of field element Name with OnAfterAssignField into a validated field: which runs first is not pinned
+LT XpM Axis D1::D_TL3_tp_r1_brk3	REFUSED XmlPort import of field element Name with OnAfterAssignField into a validated field: which runs first is not pinned
 LT XpM Axis E1::E_Mppq_f1Xp_r1	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis E1::E_Mppq_f1Xq_r1	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis E1::E_Mppq_f2Xp_r1	ASSUMED xmlport-prefixed-import (corpus PR 2281)
@@ -397,9 +424,21 @@ LT XpM Axis F1::F_P3_tp_altq_xp_f3	ASSUMED xmlport-prefixed-import (corpus PR 22
 LT XpM Axis F1::F_P3_tp_r_xp_f1	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis F1::F_P3_tp_r_xp_f2	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis F1::F_P3_tp_r_xp_f3	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis G1::G_L3_R0_C0	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis G1::G_L3_R0_C1	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis G1::G_L3_R0_C2	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis G1::G_L3_R0_C3	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis G1::G_L3_R0_C4	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis G1::G_L3_R1_C0	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis G1::G_L3_R1_C1	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis G1::G_L3_R1_C2	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis G1::G_L3_R1_C3	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis G1::G_L3_R1_C4	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis G1::G_L3_R3_C0	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis G1::G_L3_R3_C1	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis G1::G_L3_R3_C2	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis G1::G_L3_R3_C3	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis G1::G_L3_R3_C4	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis G1::G_L3_R4_C0	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis G1::G_L3_R4_C1	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis G1::G_L3_R4_C2	ASSUMED xmlport-prefixed-import (corpus PR 2281)
@@ -424,25 +463,10 @@ LT XpM Axis G1::G_P3_R5_C2	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis G1::G_P3_R5_C3	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis G1::G_P3_R5_C4	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis G1::G_P3_R6_C2	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis G1::G_P3_R6_C3	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis G1::G_P3_R6_C4	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis G1::G_P3_R7_C0	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis G1::G_P3_R7_C1	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis G1::G_P3_R7_C2	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis G1::G_P3_R7_C3	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis G1::G_P3_R7_C4	ASSUMED xmlport-prefixed-import (corpus PR 2281)
-# A test that ran after a refused test of main (G_P3_R7_C2, ran-after-refused-step) carries that flag on main only; B_L3_dup_pre1_*: head differs from BC (open finding).
-LT XpM Axis B1::B_L3_dup_pre1_f2_gap2	ASSUMED xmlport-prefixed-import (corpus PR 2281)
-LT XpM Axis B1::B_L3_dup_pre1_tp_gap2	ASSUMED xmlport-prefixed-import (corpus PR 2281)
-LT XpM Axis G1::G_L3_R0_C0	ASSUMED xmlport-prefixed-import (corpus PR 2281)
-LT XpM Axis G1::G_L3_R0_C1	ASSUMED xmlport-prefixed-import (corpus PR 2281)
-LT XpM Axis G1::G_L3_R0_C4	ASSUMED xmlport-prefixed-import (corpus PR 2281)
-LT XpM Axis G1::G_L3_R1_C0	ASSUMED xmlport-prefixed-import (corpus PR 2281)
-LT XpM Axis G1::G_L3_R1_C1	ASSUMED xmlport-prefixed-import (corpus PR 2281)
-LT XpM Axis G1::G_L3_R1_C3	ASSUMED xmlport-prefixed-import (corpus PR 2281)
-LT XpM Axis G1::G_L3_R1_C4	ASSUMED xmlport-prefixed-import (corpus PR 2281)
-LT XpM Axis G1::G_L3_R3_C0	ASSUMED xmlport-prefixed-import (corpus PR 2281)
-LT XpM Axis G1::G_L3_R3_C1	ASSUMED xmlport-prefixed-import (corpus PR 2281)
-LT XpM Axis G1::G_L3_R3_C2	ASSUMED xmlport-prefixed-import (corpus PR 2281)
-LT XpM Axis G1::G_L3_R3_C3	ASSUMED xmlport-prefixed-import (corpus PR 2281)
-LT XpM Axis G1::G_L3_R3_C4	ASSUMED xmlport-prefixed-import (corpus PR 2281)
-LT XpM Axis G1::G_P3_R6_C3	ASSUMED xmlport-prefixed-import (corpus PR 2281)
-LT XpM Axis G1::G_P3_R6_C4	ASSUMED xmlport-prefixed-import (corpus PR 2281)
