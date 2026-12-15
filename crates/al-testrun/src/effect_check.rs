@@ -22,7 +22,15 @@ pub(crate) fn checked<V>(
     let check = session.effect_check_begin();
     let out = body(session);
     let c = session.effect_check_end(check);
-    let differs = if c.differs.is_empty() { String::new() } else { format!(" DIFFERS {}", c.differs.join("; ")) };
-    eprintln!("effect-log: entries={} window={}{differs}", c.entries, c.unknown.unwrap_or("known"));
+    let differs = if c.differs.is_empty() {
+        String::new()
+    } else {
+        format!(" DIFFERS {}", c.differs.join("; "))
+    };
+    eprintln!(
+        "effect-log: entries={} window={}{differs}",
+        c.entries,
+        c.unknown.unwrap_or("known")
+    );
     out
 }

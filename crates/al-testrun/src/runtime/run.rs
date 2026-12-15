@@ -1204,7 +1204,13 @@ fn run_codeunit_inner(
                                     |session| {
                                         crate::isolation::noting_body(session, sequences.as_mut(), model, |session| {
                                             match &case {
-                                                None => session.call_as(al_vm::EffectRole::RunnerStep, object, r, instance.clone(), Vec::new()),
+                                                None => session.call_as(
+                                                    al_vm::EffectRole::RunnerStep,
+                                                    object,
+                                                    r,
+                                                    instance.clone(),
+                                                    Vec::new(),
+                                                ),
                                                 Some((source, index, id)) => data_driven::run_case(
                                                     session,
                                                     lowered,

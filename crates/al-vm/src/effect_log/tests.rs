@@ -30,7 +30,10 @@ fn session() -> (Session, impl Fn(&str) -> (usize, usize)) {
     let program = engine.program.clone();
     let find = move |name: &str| {
         let o = program.objects.iter().position(|o| o.name == "C").unwrap();
-        (o, program.objects[o].routines.iter().position(|r| r.name == name).unwrap())
+        (
+            o,
+            program.objects[o].routines.iter().position(|r| r.name == name).unwrap(),
+        )
     };
     (Session::new(engine), find)
 }
@@ -48,8 +51,23 @@ fn window_of(s: &mut Session, at: (usize, usize)) -> (Vec<Entry>, Option<&'stati
 
 /// The entries between the runner step's own begin and end.
 fn inside(entries: &[Entry]) -> &[Entry] {
-    assert!(matches!(entries.first(), Some(Entry::RunBegin { role: Role::RunnerStep, .. })), "{entries:?}");
-    assert_eq!(entries.last(), Some(&Entry::RunEnd { role: Role::RunnerStep, ended: RunEnded::Returned }));
+    assert!(
+        matches!(
+            entries.first(),
+            Some(Entry::RunBegin {
+                role: Role::RunnerStep,
+                ..
+            })
+        ),
+        "{entries:?}"
+    );
+    assert_eq!(
+        entries.last(),
+        Some(&Entry::RunEnd {
+            role: Role::RunnerStep,
+            ended: RunEnded::Returned
+        })
+    );
     &entries[1..entries.len() - 1]
 }
 
@@ -94,8 +112,19 @@ fn record_writes_are_entries_whose_counters_chain() {
     assert_eq!(kinds(inner), ["write Insert", "write Modify", "write Delete"]);
     let mut at = None;
     for e in inner {
-        let Entry::Write { table, kind: _, before, after } = *e else { unreachable!() };
-        assert_eq!(Some(table as usize), s.engine.program.objects.iter().position(|o| o.name == "Row"));
+        let Entry::Write {
+            table,
+            kind: _,
+            before,
+            after,
+        } = *e
+        else {
+            unreachable!()
+        };
+        assert_eq!(
+            Some(table as usize),
+            s.engine.program.objects.iter().position(|o| o.name == "Row")
+        );
         assert!(at.is_none_or(|a| a == before) && after > before, "{inner:?}");
         at = Some(after);
     }
@@ -119,7 +148,10 @@ fn a_commit_and_a_rollback_are_tx_ends() {
     let mark = s.effect_mark();
     s.rollback_transaction();
     let w = s.effect_window(&mark);
-    assert_eq!((kinds(w.entries()), w.unknown()), (vec!["txend commit=false".to_string()], None));
+    assert_eq!(
+        (kinds(w.entries()), w.unknown()),
+        (vec!["txend commit=false".to_string()], None)
+    );
     s.effect_close(mark);
 }
 
@@ -147,10 +179,16 @@ fn codeunit_run_and_a_subscriber_are_runs_with_their_role() {
     let (mut s, find) = session();
     let (entries, _) = window_of(&mut s, find("RunInner"));
     let k = kinds(inside(&entries));
-    assert!(k.contains(&"begin OnRun".to_string()) && k.contains(&"end OnRun Returned".to_string()), "{k:?}");
+    assert!(
+        k.contains(&"begin OnRun".to_string()) && k.contains(&"end OnRun Returned".to_string()),
+        "{k:?}"
+    );
     let (entries, _) = window_of(&mut s, find("Raise"));
     let k = kinds(inside(&entries));
-    assert!(k.contains(&"begin Subscriber".to_string()) && k.contains(&"end Subscriber Returned".to_string()), "{k:?}");
+    assert!(
+        k.contains(&"begin Subscriber".to_string()) && k.contains(&"end Subscriber Returned".to_string()),
+        "{k:?}"
+    );
 }
 
 #[test]
@@ -179,7 +217,10 @@ fn an_opaque_entry_and_an_overflow_make_the_window_unknown() {
         s.effect_log.caught();
     }
     assert_eq!(s.effect_log.entries.len(), super::MAX_ENTRIES);
-    assert_eq!(s.effect_window(&mark).unknown(), Some("more entries than the log holds"));
+    assert_eq!(
+        s.effect_window(&mark).unknown(),
+        Some("more entries than the log holds")
+    );
     s.effect_close(mark);
     let mark = s.effect_mark();
     assert!(s.effect_window(&mark).is_empty(), "the last close empties the log");
@@ -193,7 +234,10 @@ fn a_store_write_outside_the_log_breaks_the_counter_chain() {
     let now = s.store.change_counter();
     // A write whose `before` is not the mark's counter: one the log did not see came first.
     s.effect_log.write(50100, TxWriteKind::Insert, now + 1, now + 2);
-    assert_eq!(s.effect_window(&mark).unknown(), Some("a write to the store that is not in the log"));
+    assert_eq!(
+        s.effect_window(&mark).unknown(),
+        Some("a write to the store that is not in the log")
+    );
     s.effect_close(mark);
 }
 
@@ -229,5 +273,8 @@ fn the_differential_check_agrees_with_the_session_counters() {
     // A counter the log did not see is named.
     let check = s.effect_check_begin();
     s.commits += 1;
-    assert_eq!(s.effect_check_end(check).differs, ["commits: session 1, counts 0, entries 0"]);
+    assert_eq!(
+        s.effect_check_end(check).differs,
+        ["commits: session 1, counts 0, entries 0"]
+    );
 }

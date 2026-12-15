@@ -96,7 +96,9 @@ mod dispatch;
 pub mod dotnet;
 mod effect_log;
 mod effects;
-pub use effect_log::{Check as EffectCheck, Checked as EffectChecked, Mark as EffectMark, Role as EffectRole, Window as EffectWindow};
+pub use effect_log::{
+    Check as EffectCheck, Checked as EffectChecked, Mark as EffectMark, Role as EffectRole, Window as EffectWindow,
+};
 pub mod emit_version;
 mod enum_caption_ml;
 mod errorcollect;

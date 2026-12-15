@@ -62,17 +62,35 @@ pub enum RunEnded {
 /// One effect.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Entry {
-    RunBegin { role: Role, object: u32, routine: u32 },
-    RunEnd { role: Role, ended: RunEnded },
+    RunBegin {
+        role: Role,
+        object: u32,
+        routine: u32,
+    },
+    RunEnd {
+        role: Role,
+        ended: RunEnded,
+    },
     /// A Record write to the database store: `table` is the table's object index (as `TxWrite::table`), `before` and
     /// `after` are the store's change counter around it.
-    Write { table: u32, kind: TxWriteKind, before: u64, after: u64 },
+    Write {
+        table: u32,
+        kind: TxWriteKind,
+        before: u64,
+        after: u64,
+    },
     /// A commit (`commit`) or a rollback; `before` and `after` are the store's change counter around it.
-    TxEnd { commit: bool, before: u64, after: u64 },
+    TxEnd {
+        commit: bool,
+        before: u64,
+        after: u64,
+    },
     /// AL code caught an error.
     Caught,
     /// The runtime ran something it cannot name.
-    Opaque { reason: &'static str },
+    Opaque {
+        reason: &'static str,
+    },
 }
 
 /// How many effects of each class the session had so far. Always on.
@@ -131,7 +149,10 @@ impl EffectLog {
 
     pub(crate) fn mark(&mut self, counter: u64) -> Mark {
         self.open += 1;
-        Mark { at: self.base + self.entries.len() as u64, counter }
+        Mark {
+            at: self.base + self.entries.len() as u64,
+            counter,
+        }
     }
 
     pub(crate) fn close(&mut self, mark: Mark) {
@@ -147,7 +168,10 @@ impl EffectLog {
     /// The entries since `mark`; `counter` is the store's change counter now.
     pub(crate) fn window(&self, mark: &Mark, counter: u64) -> Window<'_> {
         let entries = &self.entries[(mark.at - self.base) as usize..];
-        Window { entries, unknown: self.unknown(entries, mark.counter, counter) }
+        Window {
+            entries,
+            unknown: self.unknown(entries, mark.counter, counter),
+        }
     }
 
     fn unknown(&self, entries: &[Entry], mut at: u64, now: u64) -> Option<&'static str> {
@@ -156,7 +180,12 @@ impl EffectLog {
         }
         for e in entries {
             match *e {
-                Entry::RunBegin { role: Role::Unnamed, .. } | Entry::RunEnd { role: Role::Unnamed, .. } => {
+                Entry::RunBegin {
+                    role: Role::Unnamed, ..
+                }
+                | Entry::RunEnd {
+                    role: Role::Unnamed, ..
+                } => {
                     return Some("a run whose caller names no role");
                 }
                 Entry::Opaque { reason } => return Some(reason),
@@ -175,7 +204,11 @@ impl EffectLog {
     #[inline]
     pub(crate) fn run_begin(&mut self, role: Role, object: usize, routine: usize) {
         if self.recording() {
-            self.push(Entry::RunBegin { role, object: object as u32, routine: routine as u32 });
+            self.push(Entry::RunBegin {
+                role,
+                object: object as u32,
+                routine: routine as u32,
+            });
         }
     }
 
@@ -189,7 +222,12 @@ impl EffectLog {
     #[inline]
     pub(crate) fn write(&mut self, table: u32, kind: TxWriteKind, before: u64, after: u64) {
         self.counts.writes += 1;
-        self.push(Entry::Write { table, kind, before, after });
+        self.push(Entry::Write {
+            table,
+            kind,
+            before,
+            after,
+        });
     }
 
     pub(crate) fn tx_end(&mut self, commit: bool, before: u64, after: u64) {
@@ -324,17 +362,41 @@ impl crate::Session {
         let overflowed = self.effect_log.overflowed;
         let mut differs = Vec::new();
         for (class, old, counted, logged) in [
-            ("commits", self.commits - check.commits, now.commits - check.counts.commits, tally.commits),
-            ("rollbacks", self.rollbacks - check.rollbacks, now.rollbacks - check.counts.rollbacks, tally.rollbacks),
-            ("caught", self.caught_errors - check.caught, now.caught - check.counts.caught, tally.caught),
-            ("writes", now.writes - check.counts.writes, now.writes - check.counts.writes, tally.writes),
+            (
+                "commits",
+                self.commits - check.commits,
+                now.commits - check.counts.commits,
+                tally.commits,
+            ),
+            (
+                "rollbacks",
+                self.rollbacks - check.rollbacks,
+                now.rollbacks - check.counts.rollbacks,
+                tally.rollbacks,
+            ),
+            (
+                "caught",
+                self.caught_errors - check.caught,
+                now.caught - check.counts.caught,
+                tally.caught,
+            ),
+            (
+                "writes",
+                now.writes - check.counts.writes,
+                now.writes - check.counts.writes,
+                tally.writes,
+            ),
         ] {
             if old != counted || (!overflowed && old != logged) {
                 differs.push(format!("{class}: session {old}, counts {counted}, entries {logged}"));
             }
         }
         self.effect_close(check.mark);
-        Checked { entries, unknown, differs }
+        Checked {
+            entries,
+            unknown,
+            differs,
+        }
     }
 }
 

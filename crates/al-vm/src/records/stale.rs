@@ -66,7 +66,8 @@ impl Session {
         self.tx.open.table_writes.note(t.object, &company, verdict);
         let unmeasured = crate::version_entry::unmeasured_after(kind, self.through_recordref);
         self.tx.write_counts.note(t.object, &company, unmeasured);
-        self.effect_log.write(t.object, kind, before, self.store.change_counter());
+        self.effect_log
+            .write(t.object, kind, before, self.store.change_counter());
         self.tx.open.writes.push(crate::state::TxWrite {
             table: t.object,
             company,
