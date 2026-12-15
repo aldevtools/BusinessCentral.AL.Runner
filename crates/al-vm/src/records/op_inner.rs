@@ -2264,7 +2264,7 @@ impl Session {
         if !self
             .temp_write_window
             .iter()
-            .any(|w| w.table == r.table as u32 && !w.main_answer)
+            .any(|w| w.table == r.table && !w.main_answer)
         {
             return;
         }

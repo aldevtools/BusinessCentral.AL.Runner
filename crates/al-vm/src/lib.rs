@@ -1072,7 +1072,7 @@ pub struct Session {
     pub(crate) unseeded_randomizes: i32,
     pub(crate) next_row_version: i64,
     /// The writes of a temporary record that are running, from the write's row version to the end of its record operation
-    /// (`Session::bump_row_version`, `record_op_inner`): a read of the row version of a record of such a table marks assumption
+    /// (`Session::bump_row_version`, `record_op_windowed`): a read of the row version of a record of such a table marks assumption
     /// `temp-row-version-in-write-events` (`temp_write_version_read`).
     pub(crate) temp_write_window: Vec<crate::records::TempWrite>,
     /// The write clock (al-data `row_writes.rs`): every write that stamps a row, every Delete and DeleteAll call that found a
