@@ -431,7 +431,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `by_value.rs`: By-value copies of records and arrays (ADR-010)… Entry: `Session::record_by_value`.
 - `exec/mod.rs`: `exec/compile.rs`, `exec/run.rs`, `exec/types.rs`. Entry: `ExecProgram::chunk`.
 - `profile.rs`: The AL profiler's call tree. Entry: `ProfileMode`.
-- `capture.rs`: Value capture and loop tracking (ADR-030). Entry: `Session::enable_capture`; `assigned_field`: the field a statement assigns.
+- `capture.rs`: Value capture (ADR-030). Entry: `Session::enable_capture`.
 - `debug.rs`: Debugger seam: `DebugHook`, `DebugView`. Entry: `DebugHook`.
 - `ctx.rs`: `Session` as the context natives call back into.
 - `single_track.rs`: Notes of a session that watches SingleInstance…
