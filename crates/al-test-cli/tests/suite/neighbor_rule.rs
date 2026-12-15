@@ -228,3 +228,66 @@ fn the_binary_input_list_covers_every_included_file() {
         assert!(covered.contains(f), "{f}");
     }
 }
+
+/// The axis table rule (tests/neighbors/README.md, "Axis table"; `tools/axis_table.py`): a folder whose
+/// differences.tsv has a PINNED or ASSUMED row fails the plan until a folder of the pull request holds an axis table,
+/// and a table that serves a value without a probe cell fails it.
+#[test]
+fn a_newly_served_shape_needs_an_axis_table_whose_axes_have_cells() {
+    let (d, base) = repo();
+    write(d.path(), "crates/x/src/a.rs", "2\n");
+    write(d.path(), "tests/neighbors/topic/app.json", "{}");
+    write(d.path(), "tests/neighbors/topic/differences.tsv", "T::Refused\tREFUSED some text\n");
+    let (code, out) = plan(d.path(), &base);
+    assert_eq!(code, 0, "{out}");
+    write(
+        d.path(),
+        "tests/neighbors/topic/differences.tsv",
+        "T::Served\tASSUMED some-id (corpus PR 1)\n",
+    );
+    let (code, out) = plan(d.path(), &base);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("axis table: topic/differences.tsv has a PINNED or ASSUMED row"), "{out}");
+    // The token is put together here so the citation check of this repository does not read it as a citation.
+    let cell = format!("{}-pr1:\"T\"/Card", "corpus");
+    write(
+        d.path(),
+        "tests/neighbors/topic/probe-facts.tsv",
+        &format!("Kind\tCard\t{cell}\nRows\t2\t{cell}\n"),
+    );
+    write(d.path(), "tests/neighbors/topic/axes.tsv", "Kind\tcells\tCard\nRows\trule\n");
+    let (code, out) = plan(d.path(), &base);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("Rows: served as a rule, but the probe held it constant at '2'"), "{out}");
+    write(d.path(), "tests/neighbors/topic/axes.tsv", "Kind\tcells\tCard\nRows\tcells\t2\n");
+    let (code, out) = plan(d.path(), &base);
+    assert_eq!(code, 0, "{out}");
+}
+
+/// A corpus bump rewrites the citation tokens of folders that are on main. Such a folder serves nothing new, so it
+/// needs no axis table (the same test as for stale entries, `stale_mode`).
+#[test]
+fn a_folder_of_main_whose_citation_tokens_a_bump_rewrote_needs_no_axis_table() {
+    let (d, _) = repo();
+    let row = |name: &str| format!("T::Served\tPINNED {}:\"{name}\"/T\n", "corpus");
+    write(d.path(), "tests/neighbors/old/app.json", "{}");
+    write(d.path(), "tests/neighbors/old/differences.tsv", &row("LT Old"));
+    let base = commit(d.path(), "a folder of main");
+    write(d.path(), "tests/neighbors/old/differences.tsv", &row("LT New"));
+    let (code, out) = plan(d.path(), &base);
+    assert_eq!(code, 0, "{out}");
+    write(d.path(), "tests/neighbors/old/src/P.al", "");
+    let (code, out) = plan(d.path(), &base);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("axis table: old/differences.tsv has a PINNED or ASSUMED row"), "{out}");
+}
+
+/// The self-test of `tools/axis_table.py` runs with the suite, so CI runs it.
+#[test]
+fn the_axis_table_check_passes_its_own_test() {
+    let o = std::process::Command::new("python3")
+        .arg(root().join("tools/tests/test_axis_table.py"))
+        .output()
+        .expect("python3 runs");
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+}

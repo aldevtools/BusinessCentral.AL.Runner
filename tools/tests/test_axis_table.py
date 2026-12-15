@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Test of tools/axis_table.py on hand-made tables: python3 tools/tests/test_axis_table.py"""
+import importlib.util
+import os
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location("axis_table", os.path.join(HERE, "..", "axis_table.py"))
+at = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(at)
+
+FACTS = """# axis\tvalue\tcell
+UseLax\ttrue\tcorpus-pr1650:"XPL Tests"/Lax_On
+UseLax\tfalse\tcorpus-pr1650:"XPL Tests"/Lax_Off
+MinOccurs\tOnce\tcorpus-pr1650:"XPL Tests"/Lax_On
+MinOccurs\tZero\tNOT MEASURED the port does not compile on BC 27
+element count\t2\tcorpus-pr1650:"XPL Tests"/Lax_On
+app of the port\ttest app\tcorpus-pr1650:"XPL Tests"/Lax_On
+"""
+AXES = """# gate: al-vm/src/xmlport/lax_order.rs, lax_order_measured
+UseLax\trule
+MinOccurs\tcells\tOnce
+element count\tcells\t2
+app of the port\tno-shape\tBC does not tell the app of a port apart (CLAUDE.md rule 3)
+"""
+
+
+def errors(facts=FACTS, axes=AXES):
+    return at.check(facts, axes)[0]
+
+
+class T(unittest.TestCase):
+    def test_a_table_that_serves_only_measured_cells_passes(self):
+        errs, notes = at.check(FACTS, AXES)
+        self.assertEqual(errs, [])
+        self.assertEqual(len(notes), 1)
+        self.assertIn("app of the port", notes[0])
+
+    def test_a_rule_needs_two_measured_values(self):
+        e = errors(axes=AXES.replace("element count\tcells\t2", "element count\trule"))
+        self.assertEqual(len(e), 1, e)
+        self.assertIn("element count: served as a rule, but the probe held it constant at '2'", e[0])
+
+    def test_a_rule_may_not_cover_a_value_listed_as_not_measured(self):
+        facts = FACTS + 'MinOccurs\tUnbounded\tcorpus-pr1650:"XPL Tests"/Unbounded\n'
+        e = errors(facts, AXES.replace("MinOccurs\tcells\tOnce", "MinOccurs\trule"))
+        self.assertEqual(len(e), 1, e)
+        self.assertIn("MinOccurs: served as a rule, but the probe lists 'Zero' as not measured", e[0])
+
+    def test_a_served_value_without_a_cell_fails(self):
+        e = errors(axes=AXES.replace("element count\tcells\t2", "element count\tcells\t2|3"))
+        self.assertEqual(len(e), 1, e)
+        self.assertIn("element count: serves '3', which no probe cell measures", e[0])
+        e = errors(axes=AXES.replace("MinOccurs\tcells\tOnce", "MinOccurs\tcells\tOnce|Zero"))
+        self.assertIn("MinOccurs: serves 'Zero', which the probe lists as not measured", e[0])
+
+    def test_every_probe_fact_needs_a_row_and_every_row_a_probe_fact(self):
+        e = errors(axes=AXES.replace("element count\tcells\t2\n", ""))
+        self.assertEqual(len(e), 1, e)
+        self.assertIn("element count: the probe held it constant at '2', and the axis table has no row", e[0])
+        e = errors(axes=AXES + "sibling state\trule\n")
+        self.assertEqual(len(e), 1, e)
+        self.assertIn("sibling state: served, but probe-facts.tsv has no cell", e[0])
+
+    def test_no_shape_needs_a_reason(self):
+        e = errors(axes=AXES.replace("no-shape\tBC does not tell the app of a port apart (CLAUDE.md rule 3)", "no-shape"))
+        self.assertEqual(len(e), 1, e)
+        self.assertIn("app of the port: no-shape needs its reason", e[0])
+
+    def test_malformed_rows_fail(self):
+        self.assertIn("unknown kind 'all'", errors(axes=AXES + "x\tall\n")[0])
+        self.assertIn("axes.tsv line 6: axis 'UseLax' twice", errors(axes=AXES + "UseLax\trule\n")[0])
+        self.assertIn("probe-facts.tsv line 2: 2 columns", errors(facts="# c\nUseLax\ttrue\n" + FACTS)[0])
+        self.assertIn("is no probe citation", errors(facts=FACTS + "Format\tXml\tprobably the same\n")[0])
+        self.assertIn("cells needs its values", errors(axes=AXES.replace("MinOccurs\tcells\tOnce", "MinOccurs\tcells"))[0])
+
+    def folder(self, d, name, files):
+        p = os.path.join(d, name)
+        os.makedirs(p)
+        for f, text in files.items():
+            with open(os.path.join(p, f), "w") as fh:
+                fh.write(text)
+        return p
+
+    def test_folders_need_a_table_only_when_the_head_newly_serves(self):
+        with tempfile.TemporaryDirectory() as d:
+            refused = self.folder(d, "a", {"differences.tsv": "T::A\tREFUSED First() on a part\n"})
+            self.assertEqual(at.check_folders([refused])[0], [])
+            serving = self.folder(d, "b", {"differences.tsv": "# key\tentry\nT::A\tASSUMED some-id (corpus PR 1)\n"})
+            e = at.check_folders([refused, serving])[0]
+            self.assertEqual(len(e), 1, e)
+            self.assertIn("b/differences.tsv has a PINNED or ASSUMED row", e[0])
+            self.assertIn("axes.tsv", e[0])
+            # One table per pull request: a table in any folder of the pull request answers the rule.
+            table = self.folder(d, "c", {"axes.tsv": AXES, "probe-facts.tsv": FACTS})
+            self.assertEqual(at.check_folders([refused, serving, table])[0], [])
+            half = self.folder(d, "e", {"axes.tsv": AXES})
+            self.assertIn("holds axes.tsv without probe-facts.tsv", at.check_folders([half])[0][0])
+            bad = self.folder(d, "f", {"axes.tsv": AXES + "sibling state\trule\n", "probe-facts.tsv": FACTS})
+            self.assertIn("f/axes.tsv: sibling state: served", at.check_folders([bad])[0][0])
+
+
+if __name__ == "__main__":
+    unittest.main()

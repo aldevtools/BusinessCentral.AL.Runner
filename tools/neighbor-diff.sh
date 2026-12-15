@@ -74,7 +74,8 @@ cap() {
 app_run_cap=6G
 
 # The rule (tests/neighbors/README.md): a change of a binary input, other than a pure rename, comes with a changed
-# folder tests/neighbors/<topic>/ that holds an app (app.json) or a none.txt with the reason. Sets `apps`.
+# folder tests/neighbors/<topic>/ that holds an app (app.json) or a none.txt with the reason. Sets `apps`. The apps
+# then pass the axis table check (tools/axis_table.py).
 plan() {
   local runtime folders f status=0
   runtime="$(git diff --name-status -M100% "$base" -- "${inputs[@]}" | awk '$1 != "R100"' | head -1)"
@@ -105,6 +106,12 @@ plan() {
     echo "Add a neighbor app with its differences.tsv, or a none.txt with the reason (tests/neighbors/README.md)." >&2
     status=1
   fi
+  # The axis table (README, "Axis table"): a pull request whose head newly serves a shape says what its gate serves
+  # per axis, and every served value has a probe cell. Only the folders the pull request itself changes (`stale_mode`
+  # strict): a corpus bump that rewrites citation tokens serves nothing new.
+  local own=()
+  for f in "${apps[@]}"; do [ "$(stale_mode "$f")" = note ] || own+=("$f"); done
+  [ ${#own[@]} -eq 0 ] || python3 "$here/axis_table.py" "${own[@]}" || status=1
   echo "neighbor apps: ${#apps[@]}"
   [ -z "${GITHUB_OUTPUT:-}" ] || echo "apps=$([ ${#apps[@]} -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
   return $status
