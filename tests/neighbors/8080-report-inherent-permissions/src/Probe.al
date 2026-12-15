@@ -323,8 +323,8 @@ report 50915 "RIP Labels X"
     DefaultRenderingLayout = L;
     InherentPermissions = X;
     dataset { dataitem(Row; "RIP Row") { column(Id; Id) { } } }
-    labels { Hello = 'Hello'; }
     rendering { layout(L) { Type = RDLC; LayoutFile = './src/RipLayout.rdlc'; } }
+    labels { Hello = 'Hello'; }
     trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'RIP pre'; Log.Insert(); end;
 }
 

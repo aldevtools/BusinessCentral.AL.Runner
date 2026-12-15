@@ -306,8 +306,8 @@ report 51810 "RX Labels X"
     DefaultRenderingLayout = L;
     InherentPermissions = X;
     dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
-    labels { Hello = 'Hello'; }
     rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    labels { Hello = 'Hello'; }
     trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
 }
 
