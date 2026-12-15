@@ -1404,7 +1404,9 @@ impl Lowerer<'_> {
             // A global Text variable (not Code: unmeasured) answers as a local one does
             // (corpus:"LT SN LastErrorTextMoreForms"/ErrorOfGlobalFieldCallAndLocalLabel_ExcludeFlag, errors/last-error/SnLastErrorTextMoreForms.al:49-104
             // `TryGlobalText` `Error(GlobalMsg)`: global_true "Use ERROR with a text constant to improve telemetry details", code Dialog).
-            (Some(Res::Local(_)), Ty::Text(_) | Ty::Code(_)) | (Some(Res::Global(_)), Ty::Text(_)) => ErrorTextForm::Computed,
+            (Some(Res::Local(_)), Ty::Text(_) | Ty::Code(_)) | (Some(Res::Global(_)), Ty::Text(_)) => {
+                ErrorTextForm::Computed
+            }
             _ => ErrorTextForm::Other,
         }
     }
