@@ -572,8 +572,8 @@ fn get_resource_as_json(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value])
     }
 }
 
-/// A glob over characters. `main` is the matcher main had (`*` and `?` wildcards, letters equal in any case, corpus:"Test Misc Complete"/
-/// NavApp_ListResources_WithFilter_Succeeds); without it the filter is case-sensitive and `*` is the only wildcard, `?` and `\` stand
+/// A glob over characters. `main` is the matcher main had (`*` and `?` wildcards, letters equal in any case,
+/// corpus:"Test Misc Complete"/NavApp_ListResources_WithFilter_Succeeds); without it the filter is case-sensitive and `*` is the only wildcard, `?` and `\` stand
 /// for themselves, and `*` also matches `/` (corpus:"LT NRS Resource Tests"/ListResources_GlobalFilters_TestSession,
 /// corpus:"LT NRS Resource Tests"/ListResources_PathFilters_TestSession, session-system/NavAppResourceListJson.al:379-412: `*.YAML` finds only
 /// `nrs/Upper.YAML`, `NRS/*` and `nrs/A.yaml` find nothing, `nrs/?.yaml` finds nothing).
@@ -646,7 +646,7 @@ fn resource_matches_measured(filter: &str, name: &str) -> bool {
 
 /// Whether the measured rules ([`resource_matches_measured`]) answer a `ListResources(filter)` call: every character of the filter is
 /// a letter, a digit, `.`, `/`, `-`, `*`, `?`, a blank, a tab, a line break or `\`, and every character of every package name a letter,
-/// a digit, `.`, `/`, `-` or a blank (the cells' names and filters, corpus PR 2271 `PB Resource Tests`, session-system/NavAppResourceFilterShapes.al).
+/// a digit, `.`, `/`, `-` or a blank (the cells' names and filters, corpus PR 2271 `PB Resource Tests` and `PB Resource Rule Tests`, session-system/NavAppResourceFilterShapes.al and NavAppResourceRules.al).
 /// Any other call keeps main's matcher ([`glob`] with `main`).
 fn measured_rules_apply(filter: &str, names: &[&str]) -> bool {
     let name_char = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '/' | '-' | ' ');
