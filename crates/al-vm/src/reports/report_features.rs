@@ -18,6 +18,12 @@
 //!   a local procedure, RequestFilterFields and `Permissions`; R3 a column from a local procedure, `Caption`, `IncludeCaption`, labels; R4 all
 //!   of them; each with the static `Report.SaveAs(Id, '', Xml, OutStream)` with and without a RecordRef, directly and through a helper.
 //!
+//! Round 7 (:12359-13147): the whole batch job C1 (ProcessingOnly, public setter with local procedures, a Permissions list, a request page
+//! with a Boolean field in a group, OnPreReport and OnPostReport, no data item) for the static Run by id and false and the variable start
+//! (`Starts::StaticAndVariableRun`); the whole document report C2 (RDLC, no report-level trigger, RequestFilterFields without UseRequestPage)
+//! and S1 (the dropped result with a RecordRef from a Variant) for the static SaveAs to Xml; the single facts C3A to C3M. ApplicationArea and
+//! Caption are report properties of those cells. The number of grants, fields, columns and labels decides nothing.
+//!
 //! That several measured features together are served rests on the combined cells (FCB, R4; P1 and P4 for ProcessingOnly) and on the chain of
 //! measured shapes (CLAUDE.md rule 3). A feature without a cell keeps main's refusal.
 
@@ -32,6 +38,9 @@ pub(super) enum Starts {
     StaticRun,
     /// ProcessingOnly with a public procedure: a variable's `Run` after its procedure and `UseRequestPage(false)` (P2).
     VariableRun,
+    /// ProcessingOnly with a public procedure and other features of round 6: the static Run by id and false and the variable of
+    /// P2 (C1, the whole batch job).
+    StaticAndVariableRun,
     /// RDLC with a feature of round 6: the static `SaveAs` to Xml (R1 to R4).
     StaticSaveXml,
 }
@@ -57,6 +66,8 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Starts, &
                 | "processingonly"
                 | "userequestpage"
                 | "permissions"
+                | "applicationarea"
+                | "caption"
                 | "defaultlayout"
                 | "rdlclayout"
         )
@@ -67,9 +78,9 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Starts, &
         && !o
             .properties
             .iter()
-            .any(|(n, v)| n.eq_ignore_ascii_case("permissions") && one_rimd_grant(v))
+            .any(|(n, v)| n.eq_ignore_ascii_case("permissions") && tabledata_grants_only(v))
     {
-        return Err("a Permissions property other than one tabledata grant of rimd");
+        return Err("a Permissions property with an entry that is no tabledata grant of letters out of rimd");
     }
     // The layout: the rendering section of the earlier cells, or `DefaultLayout = RDLC` with `RDLCLayout` and no rendering section (R1).
     let layout_props = stated("defaultlayout") || stated("rdlclayout");
@@ -107,9 +118,14 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Starts, &
     if public_procedure && !po {
         return Err("a public procedure of an RDLC report");
     }
-    let max_items = if po { 4 } else { 2 };
-    if r.items.len() > max_items || (r.items.len() > 2 && r.items.iter().any(|i| i.parent.is_some())) {
-        return Err("more data items than the cells have");
+    // ProcessingOnly: sibling data items, any number (P5 measured the kind). RDLC: an item, or an item with one nested item (FND, R2).
+    let shape_ok = if po {
+        r.items.iter().all(|i| i.parent.is_none())
+    } else {
+        r.items.len() <= 2
+    };
+    if !shape_ok {
+        return Err("a data item shape no cell has");
     }
     // No data item at all: the Pin cells (ProcessingOnly, OnPreReport) and P1 to P3 (a procedure, OnPostReport, a request page with one field).
     if r.items.is_empty() && !(po && r.on_init.is_none() && r.on_pre.is_some() && r.extensions.is_empty()) {
@@ -178,7 +194,7 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Starts, &
         .is_some_and(|p| p.triggers.iter().any(|(n, _)| n == "onqueryclosepage"));
     if r.has_request_page {
         let measured = if po {
-            po_request_page_measured(o, r)
+            po_request_page_unshown(o, r)
         } else {
             request_page_measured(o, r)
         };
@@ -204,7 +220,8 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Starts, &
             || temporary_item
             || column_properties);
     if po_round6 && public_procedure {
-        // P2 ran the public procedure and nothing else of round 6.
+        // P2 ran a public procedure alone, on a variable. With any other feature the whole-report cell C1 (a public procedure, local
+        // procedures, Permissions, a request page with a group, OnPostReport) ran both the static Run by id and false and the variable.
         let others = local_procedure
             || stated("permissions")
             || request_filter
@@ -212,11 +229,11 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Starts, &
             || page_triggers_close
             || r.has_request_page
             || r.on_post.is_some();
-        return if others {
-            Err("a public procedure together with a feature whose cells ran a static start")
+        return Ok(if others {
+            Starts::StaticAndVariableRun
         } else {
-            Ok(Starts::VariableRun)
-        };
+            Starts::VariableRun
+        });
     }
     Ok(if po_round6 {
         Starts::StaticRun
@@ -227,14 +244,25 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Starts, &
     })
 }
 
-/// `tabledata <table> = rimd`, the one grant of the cells' `Permissions` property.
-fn one_rimd_grant(value: &str) -> bool {
-    let v = value
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_ascii_lowercase();
-    v.starts_with("tabledata ") && v.ends_with(" = rimd") && v.matches('=').count() == 1
+/// The `Permissions` property as a list of grants (the cells' `Permissions`): every entry is `tabledata <table> = <letters>`, the letters
+/// lowercase out of `rimd`. An object grant (`codeunit`, `report`, `table`...), an uppercase letter or another letter refuses. The number
+/// of entries decides nothing.
+fn tabledata_grants_only(value: &str) -> bool {
+    let entries: Vec<&str> = value.split(',').map(str::trim).collect();
+    !entries.is_empty()
+        && entries.iter().all(|e| {
+            let Some(rest) = e.strip_prefix("tabledata ") else {
+                return false;
+            };
+            let Some((table, letters)) = rest.split_once('=') else {
+                return false;
+            };
+            let letters = letters.trim();
+            !table.trim().is_empty()
+                && !letters.contains('=')
+                && !letters.is_empty()
+                && letters.chars().all(|c| "rimd".contains(c))
+        })
 }
 
 /// The request page of the FRP cells: an OnOpenPage trigger and two fields, no field trigger, no page extension.
@@ -255,6 +283,34 @@ fn request_page_measured(o: &ir::Object, r: &ir::Report) -> bool {
         && fields
             .iter()
             .all(|c| c.kind == ir::ControlKind::Field && c.triggers.is_empty())
+}
+
+/// The request page of a ProcessingOnly report whose page is not shown (`Run(Id, false)`, `UseRequestPage(false)`): group and field controls
+/// only, the fields Text or Boolean variables, field triggers and control properties free (C3H: a Boolean field in a group with Caption,
+/// ToolTip and ApplicationArea; C3E: fields with OnValidate and OnAssistEdit; C1), no page extension, no page trigger but OnQueryClosePage.
+/// The number of controls and fields decides nothing. A page that is shown keeps `po_request_page_measured` (its handler cells).
+fn po_request_page_unshown(o: &ir::Object, r: &ir::Report) -> bool {
+    let Some(p) = o.page.as_ref() else {
+        return false;
+    };
+    let controls: Vec<_> = p
+        .controls
+        .iter()
+        .filter(|c| c.kind != ir::ControlKind::DataItem)
+        .collect();
+    let field_ok = |c: &&ir::Control| match c.kind {
+        ir::ControlKind::Group => true,
+        ir::ControlKind::Field => matches!(c.binding, ir::Binding::Var(slot)
+            if matches!(o.globals.get(slot).map(|g| &g.ty),
+                Some(al_builtins::value::RtType::Text(_) | al_builtins::value::RtType::Boolean))),
+        _ => false,
+    };
+    !r.request_page_ext_triggers
+        && p.extensions.is_empty()
+        && p.ext_triggers.is_empty()
+        && p.triggers.iter().all(|(n, _)| n == "onqueryclosepage")
+        && controls.iter().any(|c| c.kind == ir::ControlKind::Field)
+        && controls.iter().all(field_ok)
 }
 
 /// The request page of a ProcessingOnly cell (:4747-4868, P1, P4): one Text field without a trigger, no page extension, and no
@@ -295,4 +351,57 @@ pub(super) fn init_quits(engine: &crate::Engine, object: usize) -> bool {
         });
     }
     found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tabledata_grants_only as grants;
+
+    #[test]
+    fn every_tabledata_grant_of_letters_out_of_rimd_is_a_list_entry() {
+        // Every non-empty subset of the four letters, in the written order, one grant or a list of all of them.
+        let mut all = Vec::new();
+        for mask in 1u8..16 {
+            let letters: String = "rimd"
+                .chars()
+                .enumerate()
+                .filter(|(i, _)| mask & (1 << i) != 0)
+                .map(|(_, c)| c)
+                .collect();
+            assert!(grants(&format!("tabledata T = {letters}")), "{letters}");
+            all.push(format!("tabledata \"Some Table {mask}\" = {letters}"));
+        }
+        assert!(grants(&all.join(",\n    ")));
+        // The order and the repetition of the letters, the spacing, a quoted name.
+        assert!(grants("tabledata T = dmir"));
+        assert!(grants("tabledata T = rr"));
+        assert!(grants("tabledata   \"A B\"  =   r ,tabledata C=i"));
+    }
+
+    #[test]
+    fn anything_else_in_the_list_refuses_the_whole_property() {
+        for bad in [
+            "",
+            ",",
+            "tabledata T = r,",
+            "tabledata T = RIMD",
+            "tabledata T = Rimd",
+            "tabledata T = rx",
+            "tabledata T = x",
+            "tabledata T =",
+            "tabledata T = r = i",
+            "tabledata = r",
+            "tabledata T r",
+            "table T = r",
+            "TableData T = r",
+            "codeunit * = X",
+            "report 5 = X",
+            "system \"Allow Action Export To Excel\" = X",
+            "tabledata T = r, codeunit * = X",
+            "codeunit * = X, tabledata T = r",
+            "tabledata T = r, tabledata U = RX",
+        ] {
+            assert!(!grants(bad), "{bad:?}");
+        }
+    }
 }

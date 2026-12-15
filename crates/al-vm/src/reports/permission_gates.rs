@@ -205,6 +205,8 @@ pub(super) enum Twin {
     SaveStaticXml,
     /// `Report.SaveAs(Id, '', Xml, OutStream, RecordRef)` static (X alone :4223-4243; every letter for the reports of the round 6 cells).
     SaveStaticXmlRef,
+    /// The same with the result of `SaveAs` dropped, the RecordRef made from a Variant by a helper codeunit (S1_Plain, every letter).
+    SaveStaticXmlRefDropped,
     /// SaveAs to Html, Word or Excel, static and variable (:2925-2975).
     SaveOther,
     /// SaveAs by id to a stream with parameters (Pdf) or a RecordRef (Xml), X alone (:4223-4243).
@@ -237,6 +239,8 @@ impl Twin {
             Twin::Run
                 | Twin::RunVariable
                 | Twin::SaveStaticXml
+                | Twin::SaveStaticXmlRef
+                | Twin::SaveStaticXmlRefDropped
                 | Twin::SaveXmlOrPdf
                 | Twin::ViewChain
                 | Twin::ExecuteParams
@@ -497,6 +501,15 @@ impl Session {
             "Html" | "Word" | "Excel" if plain => Some(Twin::SaveOther),
             "Pdf" if by_id && stream && !parameters.is_empty() && record_ref.is_none() => Some(Twin::SaveWithArgs),
             "Xml" if by_id && stream && record_ref.is_some() => Some(Twin::SaveStaticXmlRef),
+            "Xml"
+                if by_id
+                    && !result_used
+                    && matches!(target, SaveTarget::Stream(_))
+                    && parameters.is_empty()
+                    && record_ref.is_some() =>
+            {
+                Some(Twin::SaveStaticXmlRefDropped)
+            }
             _ => None,
         };
         ReportStart::save(by_id && plain && format == "Xml", twin)
@@ -581,8 +594,14 @@ impl Session {
             // The cells of round 6, every letter (:9172-11030).
             (report_features::Starts::StaticRun, Some(u)) => u == Twin::Run,
             (report_features::Starts::VariableRun, Some(u)) => matches!(u, Twin::RunVariable | Twin::ViewChain),
+            (report_features::Starts::StaticAndVariableRun, Some(u)) => {
+                matches!(u, Twin::Run | Twin::RunVariable | Twin::ViewChain)
+            }
             (report_features::Starts::StaticSaveXml, Some(u)) => {
-                matches!(u, Twin::SaveStaticXml | Twin::SaveStaticXmlRef)
+                matches!(
+                    u,
+                    Twin::SaveStaticXml | Twin::SaveStaticXmlRef | Twin::SaveStaticXmlRefDropped
+                )
             }
             // A report without a data item was measured with `Run` and `RunModal` by id and `false` alone (the Pin cells, :5088-:5138).
             (report_features::Starts::Earlier, Some(u)) if report.items.is_empty() => u == Twin::Run,

@@ -181,3 +181,24 @@ RIP NC 122::R4_RunStatic_Unrestricted	REFUSED Report "RIP R4 X": report property
 RIP NC 123::R4_SavePdf_Unrestricted	REFUSED Report "RIP R4 X": report property inherentpermissions is not supported yet
 RIP NC 124::P1_VariableRun_Unrestricted	REFUSED Report "RIP P1 X": report property inherentpermissions is not supported yet
 RIP NC 125::P2_StaticRun_Unrestricted	REFUSED Report "RIP P2 X": report property inherentpermissions is not supported yet
+# Round 27: the whole batch job and document report of corpus PR 2136 round 7 (9da23f6361) are served for the starts of their cells; the other starts and the object grant and uppercase letters of Permissions are main's refusal.
+RIP NC 126::C1_RunIdFalse_Unrestricted	ASSUMED error-text-procedure-result,report-inherent-permissions-execute (corpus PR 2136, ReportInherentTwins.al, C1_RunIdFalse :12359)	29
+RIP NC 126::C1_RunIdFalse_Unrestricted	REFUSED Report "RIP C1 X": report property inherentpermissions is not supported yet	27
+RIP NC 126::C1_RunIdFalse_Unrestricted	REFUSED Report "RIP C1 X": report property inherentpermissions is not supported yet	28
+RIP NC 127::C1_VariableSetterThenRun_Unrestricted	ASSUMED error-text-procedure-result,report-inherent-permissions-execute (corpus PR 2136, ReportInherentTwins.al, C1_Var_ConfirmYes :12392 (the Confirm of the cell is not part of this shape))	29
+RIP NC 127::C1_VariableSetterThenRun_Unrestricted	REFUSED Report "RIP C1 X": report property inherentpermissions is not supported yet	27
+RIP NC 127::C1_VariableSetterThenRun_Unrestricted	REFUSED Report "RIP C1 X": report property inherentpermissions is not supported yet	28
+RIP NC 128::C2_SaveXml_Unrestricted	ASSUMED error-text-procedure-result,report-inherent-permissions-execute (corpus PR 2136, ReportInherentTwins.al, C2_SaveAs_XmlNoRef :12457)	29
+RIP NC 128::C2_SaveXml_Unrestricted	REFUSED Report "RIP C2 X": report property inherentpermissions is not supported yet	27
+RIP NC 128::C2_SaveXml_Unrestricted	REFUSED Report "RIP C2 X": report property inherentpermissions is not supported yet	28
+RIP NC 129::S1_DroppedHelperRecordRef_Unrestricted	ASSUMED error-text-procedure-result,report-inherent-permissions-execute (corpus PR 2136, ReportInherentTwins.al, S1_Plain_ResultDropped :12577)	29
+RIP NC 129::S1_DroppedHelperRecordRef_Unrestricted	REFUSED Report "RIP C2 X": report property inherentpermissions is not supported yet	27
+RIP NC 129::S1_DroppedHelperRecordRef_Unrestricted	REFUSED Report "RIP C2 X": report property inherentpermissions is not supported yet	28
+RIP NC 130::S1_UsedHelperRecordRef_Unrestricted	ASSUMED error-text-procedure-result,report-inherent-permissions-execute (corpus PR 2136, ReportInherentTwins.al, S1_Plain_ResultUsed :12607)	29
+RIP NC 130::S1_UsedHelperRecordRef_Unrestricted	REFUSED Report "RIP C2 X": report property inherentpermissions is not supported yet	27
+RIP NC 130::S1_UsedHelperRecordRef_Unrestricted	REFUSED Report "RIP C2 X": report property inherentpermissions is not supported yet	28
+RIP NC 131::S1_DroppedNoRecordRef_Unrestricted	REFUSED Report "RIP C2 X": report property inherentpermissions is not supported yet
+RIP NC 132::Grants_OtherLetter_Unrestricted	REFUSED Report "RIP Grants Let X": report property inherentpermissions is not supported yet
+RIP NC 133::Grants_Uppercase_Unrestricted	REFUSED Report "RIP Grants Up X": report property inherentpermissions is not supported yet
+RIP NC 134::C1_SaveXml_Unrestricted	REFUSED Report "RIP C1 X": report property inherentpermissions is not supported yet
+RIP NC 135::C2_RunStatic_Unrestricted	REFUSED Report "RIP C2 X": report property inherentpermissions is not supported yet

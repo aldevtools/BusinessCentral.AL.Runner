@@ -381,6 +381,8 @@ codeunit 50851 "RIP Cells X"
         InitLogVar: Report "RIP Init Log X";
         P1Var: Report "RIP P1 X";
         P2Var: Report "RIP P2 X";
+        C1Var: Report "RIP C1 X";
+        Saver: Codeunit "RIP Saver";
     begin
         case Which of
             128:
@@ -409,6 +411,26 @@ codeunit 50851 "RIP Cells X"
                 P1Var.Run();
             140:
                 Report.Run(Report::"RIP P2 X", false);
+            141:
+                Report.Run(Report::"RIP C1 X", false);
+            142:
+                begin C1Var.SetGuard(false); C1Var.UseRequestPage(false); C1Var.Run(); end;
+            143:
+                Result := Report.SaveAs(Report::"RIP C2 X", '', ReportFormat::Xml, OutS);
+            144:
+                Saver.SaveDropped(Report::"RIP C2 X", OutS, Row);
+            145:
+                Result := Saver.SaveUsed(Report::"RIP C2 X", OutS, Row);
+            146:
+                Report.SaveAs(Report::"RIP C2 X", '', ReportFormat::Xml, OutS);
+            147:
+                Result := Report.SaveAs(Report::"RIP Grants Let X", '', ReportFormat::Xml, OutS);
+            148:
+                Result := Report.SaveAs(Report::"RIP Grants Up X", '', ReportFormat::Xml, OutS);
+            149:
+                Result := Report.SaveAs(Report::"RIP C1 X", '', ReportFormat::Xml, OutS);
+            150:
+                Report.Run(Report::"RIP C2 X", false);
             124:
                 Report.Run(Report::"RIP Perm X");
             125:
@@ -2475,5 +2497,155 @@ codeunit 50963 "RIP NC 125"
         Cells: Codeunit "RIP Cells X";
     begin
         Error(Cells.Observe('-', '', 140));
+    end;
+}
+
+codeunit 50964 "RIP NC 126"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 27: a whole report and start of corpus PR 2136 round 7 (C1_RunIdFalse :12359).
+    [Test]
+    procedure C1_RunIdFalse_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 141));
+    end;
+}
+
+codeunit 50965 "RIP NC 127"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 27: a whole report and start of corpus PR 2136 round 7 (C1_Var_ConfirmYes :12392 (the Confirm of the cell is not part of this shape)).
+    [Test]
+    procedure C1_VariableSetterThenRun_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 142));
+    end;
+}
+
+codeunit 50966 "RIP NC 128"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 27: a whole report and start of corpus PR 2136 round 7 (C2_SaveAs_XmlNoRef :12457).
+    [Test]
+    procedure C2_SaveXml_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 143));
+    end;
+}
+
+codeunit 50967 "RIP NC 129"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 27: a whole report and start of corpus PR 2136 round 7 (S1_Plain_ResultDropped :12577).
+    [Test]
+    procedure S1_DroppedHelperRecordRef_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 144));
+    end;
+}
+
+codeunit 50968 "RIP NC 130"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 27: a whole report and start of corpus PR 2136 round 7 (S1_Plain_ResultUsed :12607).
+    [Test]
+    procedure S1_UsedHelperRecordRef_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 145));
+    end;
+}
+
+codeunit 50969 "RIP NC 131"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 27: a start or fact no cell of round 7 made: main refusal.
+    [Test]
+    procedure S1_DroppedNoRecordRef_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 146));
+    end;
+}
+
+codeunit 50970 "RIP NC 132"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 27: a start or fact no cell of round 7 made: main refusal.
+    [Test]
+    procedure Grants_OtherLetter_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 147));
+    end;
+}
+
+codeunit 50971 "RIP NC 133"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 27: a start or fact no cell of round 7 made: main refusal.
+    [Test]
+    procedure Grants_Uppercase_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 148));
+    end;
+}
+
+codeunit 50972 "RIP NC 134"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 27: a start or fact no cell of round 7 made: main refusal.
+    [Test]
+    procedure C1_SaveXml_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 149));
+    end;
+}
+
+codeunit 50973 "RIP NC 135"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 27: a start or fact no cell of round 7 made: main refusal.
+    [Test]
+    procedure C2_RunStatic_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 150));
     end;
 }
