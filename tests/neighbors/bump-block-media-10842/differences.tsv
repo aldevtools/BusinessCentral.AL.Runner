@@ -1,4 +1,3 @@
-# key	entry
 NB DAM Tests::Trigger_DeleteAll_TwoRows	PINNED corpus:"REC RPU Probe"/DeleteAll_MediaRows_TenantMedia#'deleteall|tenant media pic/set'
 NB DAM Tests::Trigger_DeleteAllTrue_TwoRows	PINNED corpus:"REC RPU Probe"/DeleteAll_MediaRows_TenantMedia#'deleteall_true|tenant media pic/set'
 NB DAM Tests::Plain_DeleteAll_ThreeRows	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Plain_UnfilteredRows)
@@ -7,6 +6,24 @@ NB DAM Tests::Plain_Filtered_PrimaryKeyRange	ASSUMED delete-all-media-set-first-
 NB DAM Tests::Plain_Descending	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Plain_OrderAndRowsWithoutSet)
 NB DAM Tests::Plain_SecondaryKey	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Plain_OrderAndRowsWithoutSet)
 NB DAM Tests::Plain_RowsWithoutSet	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Plain_OrderAndRowsWithoutSet)
+NB MX Tests::Matrix_Body_OnDeleteCode_NotRun_SetRange	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Matrix_Body_OnDeleteCode_NotRun_SetRange)
+NB MX Tests::Matrix_Body_OnDeleteCode_Runs_SetRange	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Matrix_Body_OnDeleteCode_Runs_SetRange)
+NB MX Tests::Matrix_EmptyOnDelete_FilterOnPrimaryKey	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Matrix_EmptyOnDelete_FilterOnPrimaryKey)
+NB MX Tests::Matrix_EmptyOnDelete_LoadList	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Matrix_EmptyOnDelete_LoadList)
+NB MX Tests::Matrix_EmptyOnDelete_Order	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Matrix_EmptyOnDelete_Order)
+NB MX Tests::Matrix_EmptyOnDelete_RowCounts	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Matrix_EmptyOnDelete_RowCounts)
+NB MX Tests::Matrix_EmptyOnDelete_SecondaryKeyTies	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Matrix_EmptyOnDelete_SecondaryKeyTies)
+NB MX Tests::Matrix_EmptyOnDelete_SetStates	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Matrix_EmptyOnDelete_SetStates)
+NB MX Tests::Matrix_EmptyOnDelete_TimeKey	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Matrix_EmptyOnDelete_TimeKey) (row code runs as main reads it: a Time stored as 23:59:59.999 in the key refuses, as on main; the cell is measured, the row-code route not modelled)
+NB MX Tests::Matrix_Plain_FilterOnPrimaryKey	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Matrix_Plain_FilterOnPrimaryKey)
+NB MX Tests::Matrix_Plain_LoadList	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Matrix_Plain_LoadList)
+NB MX Tests::Matrix_Plain_Order	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Matrix_Plain_Order)
+NB MX Tests::Matrix_Plain_RowCounts	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Matrix_Plain_RowCounts)
+NB MX Tests::Matrix_Plain_SecondaryKeyTies	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Matrix_Plain_SecondaryKeyTies)
+NB MX Tests::Matrix_Plain_SetStates	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Matrix_Plain_SetStates)
+NB MX Tests::Matrix_Plain_TimeKey	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Matrix_Plain_TimeKey)
+# key	entry
 # No row, same outcome on main and head: Plain_DeleteEach_ReleasesAll (a Delete of each row, main's), and the unserved shapes Subscriber_DeleteAll,
 # TableExtensionTrigger_DeleteAllTrue, MarkedOnly_DeleteAll, Plain_FilterOnOtherField, Plain_SetAscendingOfSecondaryKey, MediaOnlyTable_DeleteAll,
-# TwoMediaSets_DeleteAll and RecordRef_DeleteAll (main's answer, not measured by PR 2262).
+# TwoMediaSets_DeleteAll and RecordRef_DeleteAll (main's answer, not measured by PR 2262). Matrix_Body_*_Observed (an OnDelete that calls a
+# codeunit: not a served body) and Matrix_Body_*_SetRangeLoadList (the snapshot route does not stop at the view) fail on both: main's answer.

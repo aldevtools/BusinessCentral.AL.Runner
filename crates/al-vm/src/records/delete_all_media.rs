@@ -125,7 +125,8 @@ impl Session {
     /// - a statement of AL code on a Record variable, on a database record of the session's company (no `ChangeCompany`),
     ///   a table of an app of the normal type with one stored Media and one stored MediaSet field (`LT DAM Plain`,
     ///   `LT DAM Trig`, `REC RPU Media`), no delete event subscriber, no OnDatabaseDelete, not the User table, no MarkedOnly,
-    ///   no table extension delete trigger, no OnDelete or an OnDelete with an empty body;
+    ///   no table extension delete trigger, no OnDelete or an OnDelete of no statement or of `Rec.SetRange(PK, Rec.PK)` statements (the
+    ///   matrix `B*` cells; any other body is not measured);
     /// - a primary key of one Integer field, read in the order of it or of a key of one Integer or Time field, ascending or
     ///   with `Ascending(false)`, no `SetAscending`, no ad hoc key; filters only on the primary key field.
     ///
@@ -143,15 +144,20 @@ impl Session {
         let own_extensions_only = ["OnBeforeDelete", "OnDelete", "OnAfterDelete"]
             .iter()
             .all(|n| self.ext_triggers(t, n).is_empty());
-        // The own OnDelete: none, or one with no statement (a trigger with code is not measured: `sr`/`obs` of the matrix
-        // are the cells for a later classifier of bodies).
+        // The own OnDelete: none, empty, or `Rec.SetRange(<primary key>, Rec.<primary key>)` (matrix `B*` cells `sr`).
         let on_delete = self.table_trigger(t, "OnDelete");
-        let empty_body = on_delete.is_none_or(|i| {
-            object.routines[i]
-                .body
-                .stmts()
-                .iter()
-                .all(|s| matches!(s, al_ir::Stmt::Pos(_)))
+        let body_measured = on_delete.is_none_or(|i| {
+            object.routines[i].body.stmts().iter().all(|s| match s {
+                al_ir::Stmt::Pos(_) => true,
+                // The runner's snapshot route of a caller with a load list does not stop at the view the body sets (main's
+                // answer, not BC's: matrix `sr load`), so that shape keeps main's.
+                s => {
+                    r.load.list.request().is_none()
+                        && object
+                            .rec_slot
+                            .is_some_and(|rec| is_pk_view_of_rec(s, rec, t.keys[0].first().copied()))
+                }
+            })
         });
         let keys = r.adhoc.is_none()
             && t.keys[0].len() == 1
@@ -172,7 +178,7 @@ impl Session {
             && !facts.user_rows
             && !r.marked_only
             && own_extensions_only
-            && empty_body
+            && body_measured
             && keys
             && r.field_descending == 0
             && r.filters.iter().all(|f| t.keys[0] == [f.field]);
@@ -235,8 +241,7 @@ impl Session {
     }
 
     /// After the last row of the statement: the Media of every deleted row, and the items of the first set, but those a
-    /// set of a surviving row also holds. An item in a set no row of the table holds (another table's, or one of an earlier
-    /// delete) is not measured: refused.
+    /// set of a surviving row also holds.
     pub(super) fn release_statement_media(
         &mut self,
         cx: &al_data::AccessContext,
@@ -273,14 +278,11 @@ impl Session {
                 .filter(|(s, items)| **s != set && items.contains(&id) && !rule.sets.borrow().contains(s))
                 .map(|(s, _)| *s)
                 .collect();
+            // A set no row holds (a deleted row's) is no holder: only a surviving row's set keeps an item. The matrix
+            // cannot observe what BC does with such a set (the cleanup `DeleteAll` of a cell runs on its rows).
             let mut kept = false;
             for other in others {
-                if !self.row_holds_guid(cx, t, pos, other)? {
-                    return unsupported(
-                        "a DeleteAll whose MediaSet items another set holds that no row of the table holds (not measured)",
-                    );
-                }
-                kept = true;
+                kept = kept || self.row_holds_guid(cx, t, pos, other)?;
             }
             if !kept {
                 free.push(id);
@@ -289,4 +291,25 @@ impl Session {
         self.remove_media_items(free);
         Ok(())
     }
+}
+
+/// `s` is `Rec.SetRange(<primary key field>, Rec.<primary key field>)` on the record in global `rec`: the only OnDelete
+/// statement the matrix measures (it narrows the cursor to the row, whose set the statement releases after the last row).
+fn is_pk_view_of_rec(s: &al_ir::Stmt, rec: usize, pk: Option<usize>) -> bool {
+    use al_ir::{Arg, Const, Expr, Place, Stmt};
+    let Some(pk) = pk else { return false };
+    let Stmt::Expr(Expr::Builtin {
+        id,
+        receiver: Some(receiver),
+        args,
+        ..
+    }) = s
+    else {
+        return false;
+    };
+    id.written_base() == al_builtins::builtin_id::ids::RECORD_SETRANGE_1
+        && matches!(&**receiver, Arg::Ref(Place::Global(g)) | Arg::Value(Expr::Load(Place::Global(g))) if *g == rec)
+        && matches!(args.as_slice(), [Arg::Value(Expr::Const(Const::FieldPos(p))), Arg::Value(v)]
+            if *p as usize == pk
+                && matches!(v.unconverted(), Expr::Load(Place::Field(r, f)) if **r == Place::Global(rec) && *f == pk))
 }

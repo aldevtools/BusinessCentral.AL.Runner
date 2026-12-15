@@ -82,6 +82,31 @@ table 50244 "NB MX Body"
 }
 
 
+table 50245 "NB MX BodySr"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Pic; Media) { }
+        field(3; Pics; MediaSet) { }
+        field(4; Grp; Integer) { }
+        field(5; T; Time) { }
+    }
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+        key(ByGrp; Grp) { }
+        key(ByTime; T) { }
+    }
+
+    trigger OnDelete()
+    begin
+        Rec.SetRange(Id, Rec.Id);
+    end;
+}
+
+
 codeunit 50242 "NB MX Cfg"
 {
     SingleInstance = true;
@@ -196,9 +221,13 @@ codeunit 50243 "NB MX Tests"
     end;
 
     local procedure Done()
+    var
+        Msg: Text;
     begin
-        if Mismatch <> '' then
-            Error(Mismatch);
+        Msg := Mismatch;
+        Mismatch := '';
+        if Msg <> '' then
+            Error(Msg);
     end;
 
 
@@ -682,6 +711,166 @@ codeunit 50243 "NB MX Tests"
         Eq(Name, Kept() + ' R[' + LeftB() + ']' + StateText() + LogText(), Want);
     end;
 
+    local procedure SeedS(Rows: Integer; K: Integer; Mask: Text; GrpMode: Text; Roll: Boolean)
+    var
+        R: Record "NB MX BodySr";
+        TempBlob: Codeunit "Temp Blob";
+        Cfg: Codeunit "NB MX Cfg";
+        Ins: InStream;
+        n: Integer;
+        j: Integer;
+        M: Text;
+        Item: Guid;
+    begin
+        Cfg.SetMode('');
+        R.DeleteAll();
+        Clear(Items);
+        Clear(ItemNames);
+        Clear(PicIds);
+        Clear(State);
+        for n := 1 to Rows do begin
+            R.Init();
+            R.Id := n;
+            case GrpMode of
+                'd':
+                    R.Grp := 100 - n;
+                't':
+                    R.Grp := 7;
+                'p':
+                    R.Grp := 7 + (n div 2);
+            end;
+            if Roll and (n = 2) then
+                R.T := 235959.999T
+            else
+                R.T := 100000T + n * 1000;
+            PngIn(TempBlob, Ins);
+            R.Pic.ImportStream(Ins, 'pic');
+            M := CopyStr(Mask, n, 1);
+            if M = '1' then
+                for j := 1 to K do begin
+                    PngIn(TempBlob, Ins);
+                    R.Pics.ImportStream(Ins, 'set');
+                end;
+            if M = 'E' then begin
+                PngIn(TempBlob, Ins);
+                R.Pics.ImportStream(Ins, 'set');
+            end;
+            R.Insert();
+            PicIds.Add(R.Pic.MediaId());
+            if M = '1' then
+                for j := 1 to K do begin
+                    Items.Add(R.Pics.Item(j));
+                    ItemNames.Add(Format(n) + '.' + Format(j));
+                end;
+            if M = 'E' then begin
+                Item := R.Pics.Item(1);
+                Items.Add(Item);
+                ItemNames.Add(Format(n) + '.e');
+                R.Pics.Remove(Item);
+                R.Modify();
+                State.Add(Format(n) + ':cnt' + Format(R.Pics.Count()) + ' null' + Format(IsNullGuid(R.Pics.MediaId())));
+            end;
+            if M = 'X' then begin
+                R.Pics.Insert(Items.Get(1));
+                R.Modify();
+                State.Add(Format(n) + ':cnt' + Format(R.Pics.Count()) + ' same' + Format(R.Pics.MediaId() = FirstSet));
+            end;
+            if n = 1 then
+                FirstSet := R.Pics.MediaId();
+        end;
+    end;
+
+    local procedure RunS(How: Text; Flt: Text; Ord: Text; Opt: Text)
+    var
+        R: Record "NB MX BodySr";
+    begin
+        case Flt of
+            'r23':
+                R.SetRange(Id, 2, 3);
+            'r12':
+                R.SetRange(Id, 1, 2);
+            'r1':
+                R.SetRange(Id, 1);
+            'or13':
+                R.SetFilter(Id, '1|3');
+            'g2r23':
+                begin
+                    R.FilterGroup(2);
+                    R.SetRange(Id, 2, 3);
+                    R.FilterGroup(0);
+                end;
+            'g2or13':
+                begin
+                    R.FilterGroup(2);
+                    R.SetFilter(Id, '1|3');
+                    R.FilterGroup(0);
+                end;
+            'and':
+                begin
+                    R.SetRange(Id, 1, 3);
+                    R.FilterGroup(2);
+                    R.SetRange(Id, 2, 4);
+                    R.FilterGroup(0);
+                end;
+            'ne2':
+                R.SetFilter(Id, '<>2');
+        end;
+        case Ord of
+            'desc':
+                R.Ascending(false);
+            'grp':
+                R.SetCurrentKey(Grp);
+            'grpdesc':
+                begin
+                    R.SetCurrentKey(Grp);
+                    R.Ascending(false);
+                end;
+            'time':
+                R.SetCurrentKey(T);
+            'timedesc':
+                begin
+                    R.SetCurrentKey(T);
+                    R.Ascending(false);
+                end;
+        end;
+        if Opt = 'load' then
+            R.SetLoadFields(Id);
+        case How of
+            'da':
+                R.DeleteAll();
+            'dat':
+                R.DeleteAll(true);
+            'each':
+                if R.FindSet() then
+                    repeat
+                        R.Delete();
+                    until R.Next() = 0;
+        end;
+    end;
+
+    local procedure LeftS(): Text
+    var
+        R: Record "NB MX BodySr";
+        Rest: Text;
+    begin
+        if R.FindSet() then
+            repeat
+                Rest += Format(R.Id) + '=' + Format(R.Pics.Count()) + ' ';
+            until R.Next() = 0;
+        exit(Rest);
+    end;
+
+    local procedure CellS(Name: Text; Rows: Integer; K: Integer; Mask: Text; GrpMode: Text; Roll: Boolean; How: Text; Flt: Text; Ord: Text; Mode: Text; Opt: Text; Want: Text)
+    var
+        Cfg: Codeunit "NB MX Cfg";
+    begin
+        SeedS(Rows, K, Mask, GrpMode, Roll);
+        Cfg.SetTracked(Items, PicIds);
+        Cfg.SetMode(Mode);
+        RunS(How, Flt, Ord, Opt);
+        Eq(Name, Kept() + ' R[' + LeftS() + ']' + StateText() + LogText(), Want);
+    end;
+
 
     [Test]
     procedure Matrix_Plain_RowCounts()
@@ -976,14 +1165,29 @@ codeunit 50243 "NB MX Tests"
 
 
     [Test]
-    procedure Matrix_Body_OnDeleteCode_Runs()
+    procedure Matrix_Body_OnDeleteCode_Runs_SetRange()
     begin
-        CellB('B3k1 111 dat gd f: o: m:sr', 3, 1, '111', 'd', false, 'dat', '', '', 'sr', '', 'S[2.1,3.1,] P[2,3,] R[2=1 3=1 ]');
-        CellB('B3k2 111 dat gd f: o: m:sr', 3, 2, '111', 'd', false, 'dat', '', '', 'sr', '', 'S[2.1,2.2,3.1,3.2,] P[2,3,] R[2=2 3=2 ]');
-        CellB('B1k1 1 dat gd f: o: m:sr', 1, 1, '1', 'd', false, 'dat', '', '', 'sr', '', 'S[] P[] R[]');
-        CellB('B3k1 111 dat gd f: o:desc m:sr', 3, 1, '111', 'd', false, 'dat', '', 'desc', 'sr', '', 'S[1.1,2.1,] P[1,2,] R[1=1 2=1 ]');
-        CellB('B3k1 111 dat gd f: o:grp m:sr', 3, 1, '111', 'd', false, 'dat', '', 'grp', 'sr', '', 'S[1.1,2.1,] P[1,2,] R[1=1 2=1 ]');
-        CellB('B4k1 1111 dat gd f:r23 o: m:sr', 4, 1, '1111', 'd', false, 'dat', 'r23', '', 'sr', '', 'S[1.1,3.1,4.1,] P[1,3,4,] R[1=1 3=1 4=1 ]');
+        CellS('B3k1 111 dat gd f: o: m:sr', 3, 1, '111', 'd', false, 'dat', '', '', 'sr', '', 'S[2.1,3.1,] P[2,3,] R[2=1 3=1 ]');
+        CellS('B3k2 111 dat gd f: o: m:sr', 3, 2, '111', 'd', false, 'dat', '', '', 'sr', '', 'S[2.1,2.2,3.1,3.2,] P[2,3,] R[2=2 3=2 ]');
+        CellS('B1k1 1 dat gd f: o: m:sr', 1, 1, '1', 'd', false, 'dat', '', '', 'sr', '', 'S[] P[] R[]');
+        CellS('B3k1 111 dat gd f: o:desc m:sr', 3, 1, '111', 'd', false, 'dat', '', 'desc', 'sr', '', 'S[1.1,2.1,] P[1,2,] R[1=1 2=1 ]');
+        CellS('B3k1 111 dat gd f: o:grp m:sr', 3, 1, '111', 'd', false, 'dat', '', 'grp', 'sr', '', 'S[1.1,2.1,] P[1,2,] R[1=1 2=1 ]');
+        CellS('B4k1 1111 dat gd f:r23 o: m:sr', 4, 1, '1111', 'd', false, 'dat', 'r23', '', 'sr', '', 'S[1.1,3.1,4.1,] P[1,3,4,] R[1=1 3=1 4=1 ]');
+        Done();
+    end;
+
+
+    [Test]
+    procedure Matrix_Body_OnDeleteCode_NotRun_SetRange()
+    begin
+        CellS('B3k1 111 da gd f: o: m:sr', 3, 1, '111', 'd', false, 'da', '', '', 'sr', '', 'S[2.1,3.1,] P[] R[]');
+        Done();
+    end;
+
+
+    [Test]
+    procedure Matrix_Body_OnDeleteCode_Runs_Observed()
+    begin
         CellB('B3k1 111 dat gd f: o: m:obs', 3, 1, '111', 'd', false, 'dat', '', '', 'obs', '', 'S[2.1,3.1,] P[] R[] L[1:3/3 2:3/3 3:3/3 ]');
         CellB('B3k2 111 dat gd f: o: m:obs', 3, 2, '111', 'd', false, 'dat', '', '', 'obs', '', 'S[2.1,2.2,3.1,3.2,] P[] R[] L[1:6/3 2:6/3 3:6/3 ]');
         CellB('B1k1 1 dat gd f: o: m:obs', 1, 1, '1', 'd', false, 'dat', '', '', 'obs', '', 'S[] P[] R[] L[1:1/1 ]');
@@ -996,19 +1200,25 @@ codeunit 50243 "NB MX Tests"
         CellB('B3k1 111 dat gd f: o:desc m:srobs', 3, 1, '111', 'd', false, 'dat', '', 'desc', 'srobs', '', 'S[1.1,2.1,] P[1,2,] R[1=1 2=1 ] L[3:3/3 ]');
         CellB('B3k1 111 dat gd f: o:grp m:srobs', 3, 1, '111', 'd', false, 'dat', '', 'grp', 'srobs', '', 'S[1.1,2.1,] P[1,2,] R[1=1 2=1 ] L[3:3/3 ]');
         CellB('B4k1 1111 dat gd f:r23 o: m:srobs', 4, 1, '1111', 'd', false, 'dat', 'r23', '', 'srobs', '', 'S[1.1,3.1,4.1,] P[1,3,4,] R[1=1 3=1 4=1 ] L[2:4/4 ]');
-        CellB('B3k1 111 dat gd f: o: m:sr load', 3, 1, '111', 'd', false, 'dat', '', '', 'sr', 'load', 'S[2.1,3.1,] P[2,3,] R[2=1 3=1 ]');
         CellB('B3k1 111 dat gd f: o: m:', 3, 1, '111', 'd', false, 'dat', '', '', '', '', 'S[2.1,3.1,] P[] R[]');
         Done();
     end;
 
 
     [Test]
-    procedure Matrix_Body_OnDeleteCode_NotRun()
+    procedure Matrix_Body_OnDeleteCode_NotRun_Observed()
     begin
-        CellB('B3k1 111 da gd f: o: m:sr', 3, 1, '111', 'd', false, 'da', '', '', 'sr', '', 'S[2.1,3.1,] P[] R[]');
         CellB('B3k1 111 da gd f: o: m:obs', 3, 1, '111', 'd', false, 'da', '', '', 'obs', '', 'S[2.1,3.1,] P[] R[]');
         CellB('B3k1 111 da gd f: o: m:srobs', 3, 1, '111', 'd', false, 'da', '', '', 'srobs', '', 'S[2.1,3.1,] P[] R[]');
         CellB('B3k1 111 da gd f: o: m:', 3, 1, '111', 'd', false, 'da', '', '', '', '', 'S[2.1,3.1,] P[] R[]');
+        Done();
+    end;
+
+
+    [Test]
+    procedure Matrix_Body_OnDeleteCode_Runs_SetRangeLoadList()
+    begin
+        CellS('B3k1 111 dat gd f: o: m:sr load', 3, 1, '111', 'd', false, 'dat', '', '', 'sr', 'load', 'S[2.1,3.1,] P[2,3,] R[2=1 3=1 ]');
         Done();
     end;
 
