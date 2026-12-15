@@ -6,17 +6,17 @@ LT XNS Neighbor Tests::XNS_B1_Import	ASSUMED xmlport-unused-namespace-prefix (co
 LT XNS Neighbor Tests::XNS_B2_Import	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Import Tests"/XNS_B2_Import)
 LT XNS Neighbor Tests::XNS_B5_Import	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Import Tests"/XNS_B5_Import)
 LT XNS Neighbor Tests::XNS_B6_Import	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Import Tests"/XNS_B6_Import)
-LT XNS Neighbor Tests::XNS_D1_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Helper"/XNS_D1_Export)
-LT XNS Neighbor Tests::XNS_D2_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Helper"/XNS_D2_Export)
-LT XNS Neighbor Tests::XNS_D3_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Helper"/XNS_D3_Export)
+LT XNS Neighbor Tests::XNS_D1_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Depth Tests"/XNS_D1_Export)
+LT XNS Neighbor Tests::XNS_D2_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Depth Tests"/XNS_D2_Export)
+LT XNS Neighbor Tests::XNS_D3_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Depth Tests"/XNS_D3_Export)
 LT XNS Neighbor Tests::XNS_E1_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Prefix Tests"/XNS_E1_Export)
-LT XNS Neighbor Tests::XNS_G0_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Helper"/XNS_G0_Export)
-LT XNS Neighbor Tests::XNS_G1_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Helper"/XNS_G1_Export)
-LT XNS Neighbor Tests::XNS_G2_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Helper"/XNS_G2_Export)
-LT XNS Neighbor Tests::XNS_L1_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Helper"/XNS_L1_Export)
-LT XNS Neighbor Tests::XNS_L2_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Helper"/XNS_L2_Export)
-LT XNS Neighbor Tests::XNS_L3_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Helper"/XNS_L3_Export)
-LT XNS Neighbor Tests::XNS_M1_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Helper"/XNS_M1_Export)
+LT XNS Neighbor Tests::XNS_G0_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Depth Tests"/XNS_G0_Export)
+LT XNS Neighbor Tests::XNS_G1_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Depth Tests"/XNS_G1_Export)
+LT XNS Neighbor Tests::XNS_H1_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280: Namespaces is one step; a table element with a hyphenated XmlName keeps main's path)
+LT XNS Neighbor Tests::XNS_L1_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Depth Tests"/XNS_L1_Export)
+LT XNS Neighbor Tests::XNS_L2_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Depth Tests"/XNS_L2_Export)
+LT XNS Neighbor Tests::XNS_L3_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Depth Tests"/XNS_L3_Export)
+LT XNS Neighbor Tests::XNS_M1_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Depth Tests"/XNS_M1_Export)
 LT XNS Neighbor Tests::XNS_N11_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Prefix Tests"/XNS_N11_Export)
 LT XNS Neighbor Tests::XNS_N1_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Prefix Tests"/XNS_N1_Export)
 LT XNS Neighbor Tests::XNS_N3_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Prefix Tests"/XNS_N3_Export)
@@ -26,6 +26,10 @@ LT XNS Neighbor Tests::XNS_N6_Export	ASSUMED xmlport-unused-namespace-prefix (co
 LT XNS Neighbor Tests::XNS_N7_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Prefix Tests"/XNS_N7_Export)
 LT XNS Neighbor Tests::XNS_N8_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Prefix Tests"/XNS_N8_Export)
 LT XNS Neighbor Tests::XNS_N9_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Prefix Tests"/XNS_N9_Export)
+LT XNS Neighbor Tests::XNS_R10_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280: Namespaces is one step, the rest of the port is main's; the same port without Namespaces runs on main)
+LT XNS Neighbor Tests::XNS_R13_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280: Namespaces is one step, the rest of the port is main's; the same port without Namespaces runs on main)
+LT XNS Neighbor Tests::XNS_R8_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280: Namespaces is one step, the rest of the port is main's; the same port without Namespaces runs on main)
+LT XNS Neighbor Tests::XNS_R9_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280: Namespaces is one step, the rest of the port is main's; the same port without Namespaces runs on main)
 LT XNS Neighbor Tests::XNS_T10_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Attr Table Tests"/XNS_T10_Export)
 LT XNS Neighbor Tests::XNS_T11_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Attr Table Tests"/XNS_T11_Export)
 LT XNS Neighbor Tests::XNS_T1_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Attr Table Tests"/XNS_T1_Export)
@@ -40,3 +44,16 @@ LT XNS Neighbor Tests::XNS_Z1_Export	ASSUMED xmlport-unused-namespace-prefix (co
 LT XNS Neighbor Tests::XNS_Z2_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Prefix Tests"/XNS_Z2_Export)
 LT XNS Neighbor Tests::XNS_Z3_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Prefix Tests"/XNS_Z3_Export)
 LT XNS Neighbor Tests::XNS_Z7_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Prefix Tests"/XNS_Z7_Export)
+LT XNS Refused Tests::XNS_Doc_B2_ChildDefaultRedeclared	REFUSED XmlPort import of an XmlPort document other than the measured ones, for a port whose Namespaces no element uses
+LT XNS Refused Tests::XNS_Doc_B2_ChildPrefixDeclared	REFUSED XmlPort import of an XmlPort document other than the measured ones, for a port whose Namespaces no element uses
+LT XNS Refused Tests::XNS_Doc_B2_Foreign	REFUSED XmlPort import of an XmlPort document other than the measured ones, for a port whose Namespaces no element uses
+LT XNS Refused Tests::XNS_Doc_B2_OtherRootName	REFUSED XmlPort import of a root element of another name, for a port whose Namespaces no element uses
+LT XNS Refused Tests::XNS_Doc_B2_OtherRootNameInNone	REFUSED XmlPort import with UseDefaultNamespace of a document of a shape the corpus does not pin
+LT XNS Refused Tests::XNS_Doc_B2_Partial	REFUSED XmlPort import of an XmlPort document other than the measured ones, for a port whose Namespaces no element uses
+LT XNS Refused Tests::XNS_Doc_B2_PrefixedRoot	REFUSED XmlPort import of an XmlPort document other than the measured ones, for a port whose Namespaces no element uses
+LT XNS Refused Tests::XNS_Doc_B2_Reordered	REFUSED XmlPort import of an XmlPort document other than the measured ones, for a port whose Namespaces no element uses
+LT XNS Refused Tests::XNS_Doc_B2_RootAttribute	REFUSED XmlPort import of an XmlPort document other than the measured ones, for a port whose Namespaces no element uses
+LT XNS Refused Tests::XNS_Doc_B6_Foreign	REFUSED an XmlPort document other than the measured ones, for a port whose Namespaces no element uses
+LT XNS Refused Tests::XNS_Doc_B6_OtherRootNameInNone	REFUSED XmlPort import of a root element of another name, for a port whose Namespaces no element uses
+LT XNS Refused Tests::XNS_Doc_B6_Reordered	REFUSED an XmlPort document other than the measured ones, for a port whose Namespaces no element uses
+LT XNS Refused Tests::XNS_G2_Export	REFUSED XmlPort export of a container text element with its own text

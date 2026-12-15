@@ -88,20 +88,10 @@ impl Session {
             Some(Flow::Quit) | None => {}
             Some(_) => return unsupported("Break in OnBeforePassVariable of a container text element (not pinned)"),
         }
-        // Its own text follows its elements: `<Status>` `<Severity>severity</Severity>grp</Status>` (corpus PR 2280 XNS_G2_Export,
-        // assumption `xmlport-unused-namespace-prefix`); in any other port it is not pinned.
-        let unused_prefix_port = schema
-            .xp()
-            .assumes
-            .contains(&al_builtins::assumptions::Assumption::XmlportUnusedNamespacePrefix);
-        if !own.is_empty() && !unused_prefix_port {
+        if !own.is_empty() {
             return unsupported("XmlPort export of a container text element with its own text (not pinned)");
         }
-        let mut e = self.xp_export_container(inst, schema, node)?;
-        if !own.is_empty() {
-            e.children.push(Node::Text(own));
-        }
-        Ok(Some(e))
+        self.xp_export_container(inst, schema, node).map(Some)
     }
 
     /// On import a container's OnAfterAssignVariable runs after its children, with its own text (empty without one:

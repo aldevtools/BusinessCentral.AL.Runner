@@ -28,7 +28,7 @@ children per text element	1	corpus-pr2280:"LT XNS Depth Tests"/XNS_D2_Export
 children per text element	2	corpus-pr2280:"LT XNS Depth Tests"/XNS_L2_Export
 children per text element	3	corpus-pr2280:"LT XNS Depth Tests"/XNS_L3_Export
 container own text	absent	corpus-pr2280:"LT XNS Depth Tests"/XNS_G1_Export
-container own text	present	corpus-pr2280:"LT XNS Depth Tests"/XNS_G2_Export
+container own text	present	NOT SERVED corpus-pr2280:"LT XNS Depth Tests"/XNS_G2_Export measures it; its own assumption id follows with cells O1 to O6
 XmlName	absent	corpus-pr2280:"LT XNS Depth Tests"/XNS_D2_Export
 XmlName	plain name	corpus-pr2280:"LT XNS Prefix Tests"/XNS_X1_Export
 MinOccurs on text	absent	corpus-pr2280:"LT XNS Depth Tests"/XNS_D2_Export
@@ -49,4 +49,4 @@ app of the port	one app	corpus-pr2280:"LT XNS Depth Tests"/XNS_D2_Export
 uri empty	non-empty	corpus-pr2280:"LT XNS Depth Tests"/XNS_D2_Export
 uri empty	empty	NOT MEASURED the cells name no empty uri; refused
 table element in an Import port	absent	corpus-pr2280:"LT XNS Import Tests"/XNS_B5_Import
-table element in an Import port	present	NOT MEASURED runner PR 10805 owns the import of table elements; refused
+table element in an Import port	present	NOT MEASURED runner PR 10805 owns the import of table elements; main's step

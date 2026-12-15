@@ -1,4 +1,4 @@
-# gate: al-sema/src/xmlports/measured_shapes.rs, unused_prefixes (with node_measured, prefixes_measured, ns_default); the own text of a container: al-vm/src/xmlports/container_tree.rs, xp_export_triggered_container
+# gate: al-sema/src/xmlports/namespaces.rs, resolve (Format, prefix list, no node uses a prefix, one relation of the prefix uris); the rest of the port is main's (the Plain tests show main serves the same port without Namespaces)
 Format	cells	Xml
 Direction	cells	export|both|import
 Encoding	cells	utf8|utf16
@@ -8,7 +8,7 @@ prefix names	rule
 prefix uri	cells	distinct|own namespace|shared pair|DefaultNamespace
 depth	no-shape	depth is no shape (CLAUDE.md rule 3)
 children per text element	rule
-container own text	cells	absent|present
+container own text	no-shape	main's step: refused (own text of a container is its own step; cells O1 to O6 of the design are not written yet)
 XmlName	cells	absent|plain name
 MinOccurs on text	cells	absent|Zero
 text attribute NamespacePrefix	cells	absent|second prefix
@@ -18,5 +18,5 @@ text element in table	cells	absent|present
 port triggers	cells	none|OnPre+OnPost empty
 OnBeforePassVariable of a leaf	cells	absent|present
 app of the port	no-shape	BC does not tell the app of a port apart (CLAUDE.md rule 3)
-uri empty	cells	non-empty
-table element in an Import port	cells	absent
+uri empty	rule	non-empty (prefix_list_measured); an empty uri is refused
+table element in an Import port	no-shape	main's step (runner PR 10805 owns the import of table elements)

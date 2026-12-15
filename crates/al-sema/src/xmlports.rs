@@ -64,10 +64,8 @@ pub struct Layout {
     pub object_properties: Vec<(String, String)>,
     /// The lower-case names of the object's own triggers (OnPreXmlPort, OnInitXmlPort, ...).
     pub object_triggers: Vec<String>,
-    /// The names of those triggers among `object_triggers` whose body has no statement.
-    pub empty_object_triggers: Vec<String>,
-    /// The port is a measured one whose Namespaces no element uses (`measured_shapes::unused_prefixes`).
-    pub unused_prefixes: Option<measured_shapes::UnusedPrefixes>,
+    /// The port is a measured one whose Namespaces no element uses (`namespaces::resolve`).
+    pub unused_prefixes: Option<namespaces::UnusedPrefixes>,
 }
 
 mod containers;
@@ -230,11 +228,6 @@ pub fn layout(obj: &ast::Object) -> Layout {
         request_page: false,
         object_properties: Vec::new(),
         object_triggers: obj.triggers().map(|t| t.name().to_ascii_lowercase()).collect(),
-        empty_object_triggers: obj
-            .triggers()
-            .filter(|t| t.body().is_none_or(|b| b.children().next().is_none()))
-            .map(|t| t.name().to_ascii_lowercase())
-            .collect(),
         unused_prefixes: None,
     };
     let (mut default_namespace, mut use_default_namespace) = (None::<String>, Some(false));
@@ -476,7 +469,12 @@ pub fn layout(obj: &ast::Object) -> Layout {
             out.run_reasons.push(why);
         }
     }
-    out.unused_prefixes = measured_shapes::unused_prefixes(&out, default_namespace.as_deref(), obj.id());
+    out.unused_prefixes = namespaces::resolve(
+        &out,
+        default_namespace.as_deref(),
+        use_default_namespace == Some(true),
+        obj.id(),
+    );
     if bc_namespace {
         namespaces::bc_default_namespace(&mut out, own_namespace, utf8, obj.id());
     }
@@ -992,22 +990,6 @@ fn nested_text_shape(layout: &Layout, i: usize) -> Option<usize> {
     }
 }
 
-/// The `NamespacePrefix` an element is written with: its own property, else for a text element below the root of a port
-/// whose Namespaces no element uses, the prefix of the uri that equals the DefaultNamespace (corpus PR 2280
-/// XNS_N6_Export, `measured_shapes::unused_prefixes`).
-fn element_ns_prefix(layout: &Layout, i: usize, kind: ir::XmlNodeKind) -> Option<String> {
-    layout
-        .property(i, "NamespacePrefix")
-        .map(|v| crate::scan::unquote_xmlport(&v))
-        .or_else(|| {
-            layout
-                .unused_prefixes
-                .as_ref()
-                .and_then(|u| u.element_prefix.clone())
-                .filter(|_| layout.nodes[i].parent.is_some() && kind == ir::XmlNodeKind::Text)
-        })
-}
-
 pub fn build(cx: &Context, mut reasons: Vec<String>) -> ir::XmlPort {
     let layout = cx.layout;
     let mut run_reasons = layout.run_reasons.clone();
@@ -1050,7 +1032,7 @@ pub fn build(cx: &Context, mut reasons: Vec<String>) -> ir::XmlPort {
             min_once,
             max_unbounded,
             width: layout.property(i, "Width").and_then(|v| v.trim().parse().ok()),
-            ns_prefix: element_ns_prefix(layout, i, kind),
+            ns_prefix: namespaces::element_ns_prefix(layout, i, kind),
             auto_calc: layout.property(i, "AutoCalcField").and_then(|v| bool_prop(&v)),
             unbound: matches!(kind, ir::XmlNodeKind::Field | ir::XmlNodeKind::Text)
                 && layout.property(i, "Unbound").and_then(|v| bool_prop(&v)) == Some(true),
@@ -1275,8 +1257,8 @@ pub fn build(cx: &Context, mut reasons: Vec<String>) -> ir::XmlPort {
         // A linked table element with MaxOccurs = Unbounded and a root text element with MinOccurs = Once are pinned by
         // corpus:"LT QR XP Container Tests" TS_Linked_Unbounded_* and TS_RootOnce_* (were assumptions
         // `xmlport-linked-max-unbounded`, `xmlport-root-min-occurs-once`). A port whose Namespaces no element uses rests on one
-        // (`measured_shapes::unused_prefixes`); al-vm reads it to know the port's import.
-        assumes: measured_shapes::unused_prefixes_assumes(layout),
+        // (`namespaces::resolve`); al-vm reads it to know the port's import.
+        assumes: namespaces::unused_prefixes_assumes(layout),
         request_page: layout.request_page,
     }
 }
@@ -1509,16 +1491,48 @@ mod tests {
             &format!("Direction = Export; Encoding = UTF8; {dn} {ns}"),
             &text_attr("xsi")
         )));
-        // Not measured: Import with a table element, no Encoding, UseLax, the empty prefix, an empty uri, a table element with
-        // MinOccurs, and the relations of a prefix uri that only DefaultNamespace with UseDefaultNamespace = true measured
-        // (corpus PR 2280 XpNestedNsPorts.al ports 74747-74753): equal to the DefaultNamespace or BC's own namespace of the port
-        // without it, a uri of two prefixes shared by a third, two prefixes with the uri of the DefaultNamespace.
+        // The rest of the port is main's: what main refuses without Namespaces (UseLax) stays
+        // refused, and the encoding, direction and triggers are not conditions of the namespace rule.
+        let others: [(&str, &str); 4] = [
+            ("Direction = Import; Encoding = UTF16; ", table),
+            ("Direction = Export; ", leaf),
+            ("Direction = Export; Encoding = UTF16; ", leaf),
+            // XmlName with a hyphen and MinOccurs on the table element are main's steps (a hyphenated XmlName kept main's path).
+            (
+                "Direction = Export; Encoding = UTF8; ",
+                &table.replace("XmlName = 'Item';", "XmlName = 'Line-Item'; MinOccurs = Zero;"),
+            ),
+        ];
+        for (props, schema) in others {
+            let l = port(&format!("{props}{dn} {ns}"), schema);
+            assert!(served(&l), "{props}: {:?}", l.run_reasons);
+        }
+        let three = port(
+            &format!("Direction = Export; {dn} Namespaces = a = 'urn:a', b = 'urn:b', c = 'urn:c';"),
+            leaf,
+        );
+        assert!(served(&three), "{:?}", three.run_reasons);
+        // Not measured: the empty prefix, an empty uri, `xml`, and the relations of a prefix uri that only an export with
+        // DefaultNamespace and UseDefaultNamespace = true measured (corpus PR 2280 XpNestedNsPorts.al ports 74747-74753): equal
+        // to the DefaultNamespace or BC's own namespace of the port without it, a uri of two prefixes shared by a third, two
+        // prefixes with the uri of the DefaultNamespace, a pair beside another relation; an Import with such a relation.
         for (props, schema) in [
             (
-                format!("Direction = Import; Encoding = UTF8; {dn} {ns}"),
+                format!("Direction = Both; {dn} Namespaces = xsd = 'urn:o', xsi = 'urn:xsi';"),
+                leaf.to_string(),
+            ),
+            (
+                format!("Direction = Export; {dn} Namespaces = a = 'urn:p', b = 'urn:p', c = 'urn:o';"),
+                leaf.to_string(),
+            ),
+            (
+                format!("Direction = Export; {dn} Namespaces = a = 'urn:p', b = 'urn:p', c = 'urn:q', d = 'urn:q';"),
+                leaf.to_string(),
+            ),
+            (
+                format!("Direction = Export; {dn} Namespaces = xsd = 'urn:o', xsi = 'urn:xsi';"),
                 table.to_string(),
             ),
-            (format!("Direction = Export; {dn} {ns}"), leaf.to_string()),
             (
                 format!("Direction = Export; Encoding = UTF8; UseLax = true; {dn} {ns}"),
                 leaf.to_string(),
@@ -1526,10 +1540,6 @@ mod tests {
             (
                 "Direction = Export; Encoding = UTF8; Namespaces = \"\" = 'urn:e', xsd = 'urn:xsd';".to_string(),
                 leaf.to_string(),
-            ),
-            (
-                format!("Direction = Export; Encoding = UTF8; {dn} {ns}"),
-                table.replace("XmlName = 'Item';", "MinOccurs = Zero;"),
             ),
             (
                 "Direction = Export; Encoding = UTF8; DefaultNamespace = 'urn:o'; UseDefaultNamespace = false; Namespaces = xsd = 'urn:xsd', xsi = 'urn:o';".to_string(),
@@ -1567,7 +1577,7 @@ mod tests {
             ),
         ] {
             let l = port(&props, &schema);
-            assert!(l.unused_prefixes.is_none(), "{props} {schema}");
+            assert!(!served(&l), "{props} {schema}");
         }
     }
 

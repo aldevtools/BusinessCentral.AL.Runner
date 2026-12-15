@@ -47,4 +47,23 @@ codeunit 74781 "LT XNS Helper"
         TempBlob.B.CreateInStream(InS, Enc);
         Xmlport.Import(XmlPortId, InS);
     end;
+
+    procedure WithoutDeclarations(Doc: Text): Text
+    var
+        Start: Integer;
+        Quote: Integer;
+        Close: Integer;
+        Rest: Text;
+    begin
+        // the document without its ` xmlns:prefix="uri"` declarations
+        Start := StrPos(Doc, ' xmlns:');
+        while Start > 0 do begin
+            Rest := CopyStr(Doc, Start);
+            Quote := StrPos(Rest, '"');
+            Close := StrPos(CopyStr(Rest, Quote + 1), '"');
+            Doc := CopyStr(Doc, 1, Start - 1) + CopyStr(Rest, Quote + Close + 1);
+            Start := StrPos(Doc, ' xmlns:');
+        end;
+        exit(Doc);
+    end;
 }

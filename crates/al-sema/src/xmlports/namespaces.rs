@@ -42,13 +42,19 @@ pub(super) fn bc_default_namespace(out: &mut Layout, own_namespace: Option<Strin
     // With DefaultNamespace and a Namespaces list that holds the empty prefix, the default namespace takes the place of the
     // uri of `""`, and prefixed elements are written with their prefixes (xmlports/shapes-properties/
     // corpus:"LT Y17 Xp Ns Tests"/XpNs_EmptyPrefixAmongSeveral_UseDefault, an UTF8 export).
-    let empty_prefix_replaced = own_namespace.is_some() && utf8 && out.namespaces.iter().any(|(p, _)| p.is_empty());
+    // A port whose Namespaces no element uses is read as the same port without them (`resolve`).
+    let unused = out.unused_prefixes.is_some();
+    let namespaces = if unused { Vec::new() } else { out.namespaces.clone() };
+    let any_prefixed = (0..out.nodes.len()).any(|i| {
+        out.property(i, "NamespacePrefix").is_some() && !(unused && out.nodes[i].kind == ir::XmlNodeKind::TextAttr)
+    });
+    let empty_prefix_replaced = own_namespace.is_some() && utf8 && namespaces.iter().any(|(p, _)| p.is_empty());
     // Namespaces with named prefixes only, used by field elements only: the export declares them before the default
     // namespace; an import finds no root outside the port's namespace (corpus:"LT Y83 Namespace Tests"/Ns_UdnPrefix, Ns_UdnDnPrefixUtf8,
     // needs the corpus bump).
-    let named_prefixes_on_fields = !out.namespaces.is_empty()
-        && out.namespaces.iter().all(|(p, _)| !p.is_empty())
-        && (0..out.nodes.len()).any(|i| out.property(i, "NamespacePrefix").is_some())
+    let named_prefixes_on_fields = !namespaces.is_empty()
+        && namespaces.iter().all(|(p, _)| !p.is_empty())
+        && any_prefixed
         && (0..out.nodes.len())
             .all(|i| out.property(i, "NamespacePrefix").is_none() || out.nodes[i].kind == ir::XmlNodeKind::Field);
     // Without DefaultNamespace, named prefixes only, and prefixes on any elements (no attributes): the export drops the root's
@@ -60,17 +66,12 @@ pub(super) fn bc_default_namespace(out: &mut Layout, own_namespace: Option<Strin
     // corpus:"LT XDN Namespace Tests" XDN_*_Export, XDN_*_Import, BC 27.5,
     // 28.5 and 29.0).
     let udn_root_prefix = !named_prefixes_on_fields
-        && !out.namespaces.is_empty()
-        && out.namespaces.iter().all(|(p, _)| !p.is_empty())
+        && !namespaces.is_empty()
+        && namespaces.iter().all(|(p, _)| !p.is_empty())
         && !(out.use_lax || out.inline_schema || out.xml_v11 || out.preserve_whitespace)
         && udn_attributes_pinned(out);
     let unpinned = if out.format != ir::XmlFormat::Xml {
         Some("a text format")
-    } else if out.unused_prefixes.is_some() {
-        // Namespaces that no element uses: the elements are in the port's namespace and the root declares the prefixes
-        // before it (`declare_namespaces`; corpus PR 1663, xmlports/shapes-properties/XpUnusedNsPrefix.al
-        // XUP_TwoUnused_Export :359, XUP_UdnNoDn_Export :444; assumption `xmlport-unused-namespace-prefix`).
-        None
     } else if named_prefixes_on_fields {
         None
     } else if udn_root_prefix && out.direction == ir::XmlDirection::Import {
@@ -78,7 +79,7 @@ pub(super) fn bc_default_namespace(out: &mut Layout, own_namespace: Option<Strin
     } else if udn_root_prefix {
         out.udn_root_prefix = true;
         None
-    } else if !out.namespaces.is_empty() && !empty_prefix_replaced {
+    } else if !namespaces.is_empty() && !empty_prefix_replaced {
         Some("Namespaces")
     } else if own_namespace.is_some() && out.use_lax {
         // UseLax, InlineSchema and V11 are pinned with BC's own namespace of the port (no DefaultNamespace): corpus:"LT Y83 Namespace Tests":
@@ -91,7 +92,7 @@ pub(super) fn bc_default_namespace(out: &mut Layout, own_namespace: Option<Strin
     } else if out.preserve_whitespace && own_namespace.is_none() {
         // With DefaultNamespace on an UTF8 port it is pinned (above: export; corpus PR 896 corpus:"LT NP4 XmlPort Tests" Y9_XmlPort_Import_*: import).
         Some("PreserveWhiteSpace")
-    } else if !empty_prefix_replaced && (0..out.nodes.len()).any(|i| out.property(i, "NamespacePrefix").is_some()) {
+    } else if !empty_prefix_replaced && any_prefixed {
         Some("a NamespacePrefix")
     } else {
         None
@@ -146,4 +147,130 @@ pub(super) fn namespace_reasons(layout: &Layout, nodes: &[ir::XmlNode], run_reas
             ));
         }
     }
+}
+
+/// What the model of a port whose `Namespaces` no element uses tells besides "serve it" (`resolve`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct UnusedPrefixes {
+    /// The prefix every element below the root is written with: the one whose uri equals the DefaultNamespace (corpus PR 2280
+    /// XpNestedNsPrefixTests.al XNS_N6_Export, XNS_N9_Export). The root and the attributes are written without it.
+    pub element_prefix: Option<String>,
+}
+
+/// How the uris of the declared prefixes relate to the namespaces of the elements.
+enum Relation {
+    /// No uri is shared, equals the DefaultNamespace or equals BC's own namespace of the port.
+    Distinct,
+    /// One prefix with the uri of the DefaultNamespace (XNS_N6_Export, XNS_N9_Export).
+    DefaultNamespace(String),
+    /// One prefix with BC's own namespace of the port (XNS_N8_Export, XNS_N11_Export).
+    Own,
+    /// Two prefixes with one uri, no other relation (XNS_N7_Export).
+    Pair,
+}
+
+/// The one relation the prefix uris are in, or `None` when there are more (K1, K5 of corpus PR 2280: not measured yet).
+fn relation(ns: &[(String, String)], default_namespace: Option<&str>, own: &str) -> Option<Relation> {
+    let sharing = |u: &str| ns.iter().filter(|(_, v)| v == u).count();
+    let related: Vec<&(String, String)> = ns
+        .iter()
+        .filter(|(_, u)| Some(u.as_str()) == default_namespace || u == own || sharing(u) > 1)
+        .collect();
+    let Some((first, uri)) = related.first().copied() else {
+        return Some(Relation::Distinct);
+    };
+    if related.iter().any(|(_, u)| u != uri) {
+        return None;
+    }
+    match related.len() {
+        1 if Some(uri.as_str()) == default_namespace => Some(Relation::DefaultNamespace(first.clone())),
+        1 if uri == own => Some(Relation::Own),
+        2 if Some(uri.as_str()) != default_namespace && uri != own => Some(Relation::Pair),
+        _ => None,
+    }
+}
+
+/// The prefix list is one the cells of corpus PR 2280 declare: one or more prefixes, each named (the empty prefix, `xml` and
+/// `xmlns` are not measured), declared once, with a non-empty uri (an empty uri is not measured); no empty DefaultNamespace.
+fn prefix_list_measured(layout: &Layout, default_namespace: Option<&str>) -> bool {
+    let ns = &layout.namespaces;
+    !ns.is_empty()
+        && ns.iter().enumerate().all(|(i, (p, u))| {
+            !p.is_empty() && p != "xml" && p != "xmlns" && !u.is_empty() && !ns[..i].iter().any(|(q, _)| q == p)
+        })
+        && default_namespace.is_none_or(|d| !d.is_empty())
+}
+
+/// No node names a declared prefix, except a text attribute that names the second of two (XNS_A4_Export, XpUnusedNsPrefix.al
+/// XUP_TextAttr_Export :452): BC writes that attribute without a namespace.
+fn no_node_uses_a_prefix(layout: &Layout) -> bool {
+    (0..layout.nodes.len()).all(|i| {
+        let Some(p) = layout.property(i, "NamespacePrefix") else {
+            return true;
+        };
+        let p = crate::scan::unquote_xmlport(&p);
+        layout.nodes[i].kind == ir::XmlNodeKind::TextAttr
+            && matches!(&layout.namespaces[..], [_, (second, _)] if *second == p)
+    })
+}
+
+/// The model of an Xml port whose `Namespaces` no element uses (corpus PR 2280 XpNestedNs*.al, assumption
+/// `xmlport-unused-namespace-prefix`; the layouts of XpUnusedNsPrefix.al, corpus PR 1663, are cells of it).
+/// BC reads and writes by (namespace uri, local name); a prefix is spelling. `Namespaces` is one step: the root start tag
+/// declares one `xmlns:<prefix>` per entry in the order of the property, and the name matching of an import ignores them. The
+/// port is therefore read as the same port without `Namespaces`, and main's rules decide the rest (`bc_default_namespace`,
+/// `namespace_reasons`, triggers, tables, Encoding, MinOccurs, XmlName: a port main refuses without `Namespaces` stays refused).
+/// The gate reads, each by equality: `Format = Xml`, a prefix list (`prefix_list_measured`), no node that uses a prefix
+/// (`no_node_uses_a_prefix`) and the one relation of the prefix uris (`relation`): a prefix uri equal to the
+/// DefaultNamespace, to BC's own namespace or to another prefix's is measured for an export with DefaultNamespace and
+/// UseDefaultNamespace = true (and, for the DefaultNamespace, text elements only: XNS_N6_Export, XNS_N9_Export).
+///
+/// `default_namespace` is the DefaultNamespace as declared, `udn` is `UseDefaultNamespace = true`, `id` the object id.
+pub(super) fn resolve(
+    layout: &Layout,
+    default_namespace: Option<&str>,
+    udn: bool,
+    id: Option<u32>,
+) -> Option<UnusedPrefixes> {
+    let relation = relation(&layout.namespaces, default_namespace, &bc_own_namespace(id?))?;
+    let nested_export = udn && default_namespace.is_some() && layout.direction == ir::XmlDirection::Export;
+    let element_prefix = match relation {
+        Relation::Distinct => None,
+        Relation::DefaultNamespace(prefix)
+            if nested_export && layout.nodes.iter().all(|n| n.kind == ir::XmlNodeKind::Text) =>
+        {
+            Some(prefix)
+        }
+        Relation::Own | Relation::Pair if nested_export => None,
+        _ => return None,
+    };
+    (layout.format == ir::XmlFormat::Xml
+        && prefix_list_measured(layout, default_namespace)
+        && no_node_uses_a_prefix(layout))
+    .then_some(UnusedPrefixes { element_prefix })
+}
+
+/// The `NamespacePrefix` an element is written with: its own property, else for a text element below the root of a port
+/// whose `Namespaces` no element uses, the prefix of the uri that equals the DefaultNamespace (`resolve`).
+pub(super) fn element_ns_prefix(layout: &Layout, i: usize, kind: ir::XmlNodeKind) -> Option<String> {
+    layout
+        .property(i, "NamespacePrefix")
+        .map(|v| crate::scan::unquote_xmlport(&v))
+        .or_else(|| {
+            layout
+                .unused_prefixes
+                .as_ref()
+                .and_then(|u| u.element_prefix.clone())
+                .filter(|_| layout.nodes[i].parent.is_some() && kind == ir::XmlNodeKind::Text)
+        })
+}
+
+/// The port's assumption when it is such a port (`ir::XmlPort::assumes`; al-vm reads it to know the port's import).
+pub(super) fn unused_prefixes_assumes(layout: &Layout) -> Vec<al_builtins::assumptions::Assumption> {
+    layout
+        .unused_prefixes
+        .as_ref()
+        .map(|_| al_builtins::assumptions::Assumption::XmlportUnusedNamespacePrefix)
+        .into_iter()
+        .collect()
 }

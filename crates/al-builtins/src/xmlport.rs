@@ -139,6 +139,16 @@ pub fn parse_in_namespace(text: &str, ns: &str, root_decls: &[(String, String)])
     }
 }
 
+/// The refusal of an import document a port whose `Namespaces` no element uses is not measured for.
+pub const UNUSED_PREFIX_DOCUMENT_OTHER: &str =
+    "an XmlPort document other than the measured ones, for a port whose Namespaces no element uses (not pinned)";
+
+/// Whether an import document is one a port whose `Namespaces` no element uses (`decls`) is measured for (corpus PR 2280
+/// XpNestedNsImportTests.al; `xml::read_tree_in` checks the same for a port with a default namespace).
+pub fn unused_prefix_document_measured(text: &str, decls: &[(String, String)]) -> bool {
+    crate::xml::unused_prefix_document_measured(text.strip_prefix('\u{feff}').unwrap_or(text), decls)
+}
+
 /// The document text as an export writes it: the declaration, a carriage return and a line feed, then the root with
 /// two spaces of indentation per level. An element without content is `<X />`; an element with
 /// text only is on one line (corpus:"Probe XmlPort Contracts"/XmlPortExport_Document_FullText reads it line by line, which drops the CR; the lengths in corpus:"LT XpT Export Basic" count it).
@@ -245,22 +255,7 @@ fn write_elem(e: &Elem, level: usize, out: &mut String) {
     // indentation inside it (xmlports/shapes-properties/AfXmlPortAttrChildren.al:285, 313: `<Name>Alpha<Child>c1</Child></Name>`).
     let mixed = e.children.iter().any(|c| matches!(c, Node::Text(t) if !t.is_empty()))
         && e.children.iter().any(|c| matches!(c, Node::Elem(_)));
-    // Elements first and text after them (a container's own text, corpus PR 2280 XNS_G2_Export: `<Status>\r\n    <Severity>severity</Severity>grp</Status>`,
-    // assumption `xmlport-unused-namespace-prefix`): the elements are indented, the text and the end tag follow the last one.
-    if mixed && matches!(e.children.first(), Some(Node::Elem(_))) {
-        out.push_str("\r\n");
-        for (i, c) in e.children.iter().enumerate() {
-            match c {
-                Node::Elem(c) => {
-                    write_elem(c, level + 1, out);
-                    if matches!(e.children.get(i + 1), Some(Node::Elem(_))) {
-                        out.push_str("\r\n");
-                    }
-                }
-                Node::Text(t) => escape_with_refs(t, out, crate::xml::escape_text),
-            }
-        }
-    } else if mixed {
+    if mixed {
         for c in &e.children {
             match c {
                 Node::Elem(c) => write_elem(c, 0, out),
@@ -452,8 +447,10 @@ mod tests {
             parse_in_namespace("<p:a xmlns:p=\"urn:n\" p:V=\"1\"><p:b p:W=\"2\"/></p:a>", ns, &[]),
             Ok(InNamespace::RootAttributeInNamespace("V".into()))
         );
-        // A port whose Namespaces no element uses (corpus PR 1663, XpUnusedNsPrefix.al:486): its own export and a plain root
-        // are read; any other document is refused.
+        // A port whose Namespaces no element uses (corpus PR 1663, XpUnusedNsPrefix.al:486; corpus PR 2280 XpNestedNsImportTests.al
+        // XNS_B1_Import): its own export, the default namespace alone and a root elsewhere that declares the port's prefixes or
+        // none are read; any other document is refused (declarations reordered, partial or foreign, a plain attribute on the
+        // root, a prefixed root or element, a declaration below the root: cells R1 to R11 are not measured yet).
         let decls = [
             ("xsd".to_string(), "urn:xsd".to_string()),
             ("xsi".to_string(), "urn:xsi".to_string()),
@@ -465,18 +462,22 @@ mod tests {
             panic!()
         };
         assert_eq!((e.name.as_str(), e.attrs.len()), ("a", 0));
-        assert_eq!(read("<a><b/></a>"), Ok(InNamespace::RootElsewhere("a".into())));
-        // A root in the port's namespace that declares none of the prefixes is read as well, and a root elsewhere that declares
-        // namespaces only is not found (corpus PR 2280 XpNestedNsImportTests.al XNS_B1_Import, assumption `xmlport-unused-namespace-prefix`).
         assert!(matches!(read("<a xmlns=\"urn:n\"><b/></a>"), Ok(InNamespace::Tree(_))));
         for doc in [
+            "<a><b/></a>",
             "<a xmlns:xsd=\"urn:xsd\" xmlns:xsi=\"urn:xsi\"><b/></a>",
-            "<xsd:a xmlns:xsd=\"urn:xsd\"/>",
+            "<a xmlns:xsd=\"urn:xsd\" xmlns:xsi=\"urn:xsi\" xmlns=\"urn:other\"><b/></a>",
         ] {
             assert_eq!(read(doc), Ok(InNamespace::RootElsewhere("a".into())), "{doc}");
         }
         for doc in [
             "<a xmlns:xsi=\"urn:xsi\" xmlns:xsd=\"urn:xsd\" xmlns=\"urn:n\"><b/></a>",
+            "<a xmlns:xsd=\"urn:xsd\" xmlns=\"urn:n\"><b/></a>",
+            "<a xmlns:zz=\"urn:zz\" xmlns=\"urn:n\"><b/></a>",
+            "<a Ver=\"1\" xmlns=\"urn:n\"><b/></a>",
+            "<xsd:a xmlns:xsd=\"urn:xsd\"/>",
+            "<p:a xmlns:p=\"urn:n\"><p:b/></p:a>",
+            "<a xmlns=\"urn:n\" xmlns:p=\"urn:n\"><p:b/></a>",
             "<a xmlns:xsd=\"urn:xsd\" xmlns:xsi=\"urn:xsi\" xmlns=\"urn:n\"><b xmlns=\"\"/></a>",
             "<a xmlns:xsd=\"urn:xsd\" xmlns:xsi=\"urn:xsi\" xmlns=\"urn:n\"><xsd:b/></a>",
             "<a xmlns:xsd=\"urn:xsd\" xmlns:xsi=\"urn:xsi\" xmlns=\"urn:n\"><b xmlns:xsd=\"urn:xsd\"/></a>",

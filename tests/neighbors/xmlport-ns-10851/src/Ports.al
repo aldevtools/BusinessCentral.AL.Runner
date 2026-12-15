@@ -1717,3 +1717,111 @@ xmlport 74814 "LT XNS R14"
     }
 }
 
+
+// Cell H1: the table element of T1 with a hyphenated XmlName (a legal XML name; main served the layout of XUP_Table_Export with any XmlName).
+xmlport 74815 "LT XNS H1"
+{
+    Direction = Export;
+    Format = Xml;
+    Encoding = UTF8;
+    UseRequestPage = false;
+    DefaultNamespace = 'urn:lt:xns:response';
+    UseDefaultNamespace = true;
+    Namespaces = "xsd" = 'http://www.w3.org/2001/XMLSchema', "xsi" = 'http://www.w3.org/2001/XMLSchema-instance';
+
+    schema
+    {
+        textelement(Response)
+        {
+            tableelement(Rw; "LT XNS Row")
+            {
+                XmlName = 'Line-Item';
+                fieldattribute(Id; Rw.Id) { }
+                fieldelement(Name; Rw.Name) { }
+            }
+        }
+    }
+}
+
+// Refused neighbor R15: a prefix with the uri of DefaultNamespace in a port that imports (cell K6 of corpus PR 2280 is not measured)
+xmlport 74819 "LT XNS R15"
+{
+    Direction = Both;
+    Format = Xml;
+    Encoding = UTF8;
+    UseRequestPage = false;
+    DefaultNamespace = 'urn:lt:xns:response';
+    UseDefaultNamespace = true;
+    Namespaces = "xsd" = 'urn:lt:xns:response', "xsi" = 'http://www.w3.org/2001/XMLSchema-instance';
+
+    schema
+    {
+        textelement(Response)
+        {
+            textelement(Status)
+            {
+                textelement(Severity)
+                {
+                    trigger OnBeforePassVariable()
+                    begin
+                        Severity := 'ok';
+                    end;
+                }
+            }
+        }
+    }
+}
+
+// Refused neighbor R16: a prefix with the uri of DefaultNamespace and a table element (cell K3 is not measured)
+xmlport 74816 "LT XNS R16"
+{
+    Direction = Export;
+    Format = Xml;
+    Encoding = UTF8;
+    UseRequestPage = false;
+    DefaultNamespace = 'urn:lt:xns:response';
+    UseDefaultNamespace = true;
+    Namespaces = "xsd" = 'urn:lt:xns:response', "xsi" = 'http://www.w3.org/2001/XMLSchema-instance';
+
+    schema
+    {
+        textelement(Response)
+        {
+            tableelement(Rw; "LT XNS Row")
+            {
+                XmlName = 'Item';
+                fieldattribute(Id; Rw.Id) { }
+                fieldelement(Name; Rw.Name) { }
+            }
+        }
+    }
+}
+
+// Refused neighbor R17: a pair of equal uris beside a prefix with BC's own namespace (cell K5 is not measured)
+xmlport 74817 "LT XNS R17"
+{
+    Direction = Export;
+    Format = Xml;
+    Encoding = UTF8;
+    UseRequestPage = false;
+    DefaultNamespace = 'urn:lt:xns:response';
+    UseDefaultNamespace = true;
+    Namespaces = "aa" = 'urn:p', "bb" = 'urn:p', "cc" = 'urn:microsoft-dynamics-nav/xmlports/x74817';
+
+    schema
+    {
+        textelement(Response)
+        {
+            textelement(Status)
+            {
+                textelement(Severity)
+                {
+                    trigger OnBeforePassVariable()
+                    begin
+                        Severity := 'ok';
+                    end;
+                }
+            }
+        }
+    }
+}

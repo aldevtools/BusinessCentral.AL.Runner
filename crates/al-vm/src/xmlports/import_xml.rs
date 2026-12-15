@@ -230,6 +230,11 @@ impl Session {
         // PreserveWhiteSpace with a default namespace imports as without one (corpus PR 896, corpus:"LT NP4 XmlPort Tests"
         // Y9_XmlPort_Import_PreserveWhiteSpace_WithNamespace).
         let parsed = match &xp.default_ns {
+            None if unused_prefix_port(xp)
+                && !al_builtins::xmlport::unused_prefix_document_measured(&text, &xp.namespaces) =>
+            {
+                return unsupported(al_builtins::xmlport::UNUSED_PREFIX_DOCUMENT_OTHER);
+            }
             None => al_builtins::xmlport::parse(&text),
             Some(ns) => self.xp_parse_in_namespace(schema, top, table_root, &text, ns)?,
         };
@@ -346,6 +351,12 @@ impl Session {
                     "XmlPort import of a document that uses the prefix {prefix} without declaring it on the root (not pinned)"
                 ));
             }
+        }
+        // A root of another name in the port's namespace is not measured for such a port (corpus PR 2280 cells W1 to W3).
+        if unused_prefix_port(xp) && root.name != xp.nodes[top].xml_name {
+            return unsupported(
+                "XmlPort import of a root element of another name, for a port whose Namespaces no element uses (not pinned)",
+            );
         }
         if root.name != xp.nodes[top].xml_name {
             return Err(schema_error(format!("The '{}' element is not declared.", root.name)));

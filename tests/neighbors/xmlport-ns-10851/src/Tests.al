@@ -209,14 +209,6 @@ codeunit 74820 "LT XNS Neighbor Tests"
     end;
 
     [Test]
-    procedure XNS_G2_Export()
-    begin
-        Observer.Observe('export', Helper.TryExportRaw(Xmlport::"LT XNS G2", TextEncoding::UTF8));
-        Observer.Expect('export', '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\r\n<Response xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="urn:lt:xns:response">\r\n  <Status>\r\n    <Severity>severity</Severity>grp</Status>\r\n</Response>');
-        Observer.Verify();
-    end;
-
-    [Test]
     procedure XNS_L1_Export()
     begin
         Observer.Observe('export', Helper.TryExportRaw(Xmlport::"LT XNS L1", TextEncoding::UTF8));
@@ -495,107 +487,53 @@ codeunit 74820 "LT XNS Neighbor Tests"
     end;
 
     [Test]
-    procedure XNS_R1_Export()
-    begin
-        Observer.Observe('export', Helper.TryExportRaw(Xmlport::"LT XNS R1", TextEncoding::UTF8));
-        Observer.Expect('export', '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\r\n<Response xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns="urn:lt:xns:response">\r\n  <Status>\r\n    <Severity>ok</Severity>\r\n  </Status>\r\n</Response>');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure XNS_R2_Export()
-    begin
-        Observer.Observe('export', Helper.TryExportRaw(Xmlport::"LT XNS R2", TextEncoding::UTF8));
-        Observer.Expect('export', '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\r\n<Response xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns="urn:lt:xns:response">\r\n  <Status>\r\n    <Severity>ok</Severity>\r\n  </Status>\r\n</Response>');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure XNS_R3_Export()
-    begin
-        Observer.Observe('export', Helper.TryExportRaw(Xmlport::"LT XNS R3", TextEncoding::UTF8));
-        Observer.Expect('export', '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\r\n<Response xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns="urn:lt:xns:response">\r\n  <Status>\r\n    <Severity>ok</Severity>\r\n  </Status>\r\n</Response>');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure XNS_R4_Export()
-    begin
-        Observer.Observe('export', Helper.TryExportRaw(Xmlport::"LT XNS R4", TextEncoding::UTF8));
-        Observer.Expect('export', '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\r\n<Response xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns="urn:lt:xns:response">\r\n  <Status>\r\n    <Severity>ok</Severity>\r\n  </Status>\r\n</Response>');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure XNS_R5_Export()
-    begin
-        Observer.Observe('export', Helper.TryExportRaw(Xmlport::"LT XNS R5", TextEncoding::UTF8));
-        Observer.Expect('export', '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\r\n<Response xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns="urn:lt:xns:response">\r\n  <Status>\r\n    <Severity>ok</Severity>\r\n  </Status>\r\n</Response>');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure XNS_R6_Export()
-    begin
-        Observer.Observe('export', Helper.TryExportRaw(Xmlport::"LT XNS R6", TextEncoding::UTF8));
-        Observer.Expect('export', '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\r\n<Response xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns="urn:lt:xns:response">\r\n  <Status>\r\n    <Severity>ok</Severity>\r\n  </Status>\r\n</Response>');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure XNS_R7_Export()
-    begin
-        Observer.Observe('export', Helper.TryExportRaw(Xmlport::"LT XNS R7", TextEncoding::UTF8));
-        Observer.Expect('export', '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\r\n<Response xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns="urn:lt:xns:response">\r\n  <Status>\r\n    <Severity>ok</Severity>\r\n  </Status>\r\n</Response>');
-        Observer.Verify();
-    end;
-
-    [Test]
     procedure XNS_R8_Export()
     begin
-        Observer.Observe('export', Helper.TryExportRaw(Xmlport::"LT XNS R8", TextEncoding::UTF8));
-        Observer.Expect('export', '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\r\n<Response xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns="urn:lt:xns:response">\r\n  <Status>\r\n    <Severity>ok</Severity>\r\n  </Status>\r\n</Response>');
+        // The port of the cell is the port without Namespaces (main) with the root declarations: the rest of the port is main's step.
+        Observer.Observe('same as without Namespaces', Format(Helper.WithoutDeclarations(Helper.TryExportRaw(Xmlport::"LT XNS R8", TextEncoding::UTF8)) = Helper.TryExportRaw(Xmlport::"LT XNS R8 Plain", TextEncoding::UTF8)));
+        Observer.Expect('same as without Namespaces', 'Yes');
         Observer.Verify();
     end;
 
     [Test]
     procedure XNS_R9_Export()
     begin
-        Observer.Observe('export', Helper.TryExportRaw(Xmlport::"LT XNS R9", TextEncoding::UTF8));
-        Observer.Expect('export', '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\r\n<Response xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns="urn:lt:xns:response">\r\n  <Status>\r\n    <Severity>ok</Severity>\r\n  </Status>\r\n</Response>');
+        // The port of the cell is the port without Namespaces (main) with the root declarations: the rest of the port is main's step.
+        Observer.Observe('same as without Namespaces', Format(Helper.WithoutDeclarations(Helper.TryExportRaw(Xmlport::"LT XNS R9", TextEncoding::UTF8)) = Helper.TryExportRaw(Xmlport::"LT XNS R9 Plain", TextEncoding::UTF8)));
+        Observer.Expect('same as without Namespaces', 'Yes');
         Observer.Verify();
     end;
 
     [Test]
     procedure XNS_R10_Export()
     begin
-        Observer.Observe('export', Helper.TryExportRaw(Xmlport::"LT XNS R10", TextEncoding::UTF8));
-        Observer.Expect('export', '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\r\n<Response xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns="urn:lt:xns:response">\r\n  <Status>\r\n    <Severity>ok</Severity>\r\n  </Status>\r\n</Response>');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure XNS_R12_Export()
-    begin
-        Observer.Observe('export', Helper.TryExportRaw(Xmlport::"LT XNS R12", TextEncoding::UTF8));
-        Observer.Expect('export', '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\r\n<Response xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns="urn:lt:xns:response">\r\n  <Status>\r\n    <Severity>ok</Severity>\r\n  </Status>\r\n</Response>');
+        // The port of the cell is the port without Namespaces (main) with the root declarations: the rest of the port is main's step.
+        Observer.Observe('same as without Namespaces', Format(Helper.WithoutDeclarations(Helper.TryExportRaw(Xmlport::"LT XNS R10", TextEncoding::UTF8)) = Helper.TryExportRaw(Xmlport::"LT XNS R10 Plain", TextEncoding::UTF8)));
+        Observer.Expect('same as without Namespaces', 'Yes');
         Observer.Verify();
     end;
 
     [Test]
     procedure XNS_R13_Export()
     begin
-        Observer.Observe('export', Helper.TryExportRaw(Xmlport::"LT XNS R13", TextEncoding::UTF8));
-        Observer.Expect('export', '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\r\n<Response xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns="urn:lt:xns:response">\r\n  <Status>\r\n    <Severity>ok</Severity>\r\n  </Status>\r\n</Response>');
+        // The port of the cell is the port without Namespaces (main) with the root declarations: the rest of the port is main's step.
+        Observer.Observe('same as without Namespaces', Format(Helper.WithoutDeclarations(Helper.TryExportRaw(Xmlport::"LT XNS R13", TextEncoding::UTF8)) = Helper.TryExportRaw(Xmlport::"LT XNS R13 Plain", TextEncoding::UTF8)));
+        Observer.Expect('same as without Namespaces', 'Yes');
         Observer.Verify();
     end;
 
     [Test]
-    procedure XNS_R14_Export()
+    procedure XNS_H1_Export()
+    var
+        Row: Record "LT XNS Row";
     begin
-        Observer.Observe('export', Helper.TryExportRaw(Xmlport::"LT XNS R14", TextEncoding::UTF8));
-        Observer.Expect('export', '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\r\n<Response xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns="urn:lt:xns:response">\r\n  <Status>\r\n    <Severity>ok</Severity>\r\n  </Status>\r\n</Response>');
+        Row.DeleteAll();
+        Row.Init();
+        Row.Id := 1;
+        Row.Name := 'one';
+        Row.Insert();
+        Observer.Observe('export', Helper.TryExportRaw(Xmlport::"LT XNS H1", TextEncoding::UTF8));
+        Observer.Expect('export', '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\r\n<Response xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="urn:lt:xns:response">\r\n  <Line-Item Id="1">\r\n    <Name>one</Name>\r\n  </Line-Item>\r\n</Response>');
         Observer.Verify();
     end;
-
 }
