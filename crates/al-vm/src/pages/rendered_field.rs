@@ -23,10 +23,11 @@ impl Session {
     /// The text `TestField.Value()` of control `idx` gives for `v`: rendered content by the rule of this module, any other
     /// value as the control shows it (`control_text`).
     pub(super) fn field_value_text(&mut self, st: &St, idx: usize, v: &Value) -> Result<String, Signal> {
-        match self.rendered_field_value(st, idx, v) {
-            Some(shown) => shown,
-            None => self.control_text_for(st, idx, v, super::auto_format_writer_cell::ControlRead::Value),
-        }
+        let text = match self.rendered_field_value(st, idx, v) {
+            Some(shown) => shown?,
+            None => self.control_text_for(st, idx, v, super::auto_format_writer_cell::ControlRead::Value)?,
+        };
+        Ok(self.value_line_breaks(st, idx, v, text))
     }
 
     /// What `TestField.Value()` of control `idx` gives for `v` when `v` holds rendered content; `None` for any other value.
