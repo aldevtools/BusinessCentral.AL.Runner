@@ -360,6 +360,7 @@ mod tests {
         OracleCase {
             id: id(cu, n),
             bc_failed,
+            bc_skipped: false,
         }
     }
     fn id(cu: u32, n: &str) -> CaseId {

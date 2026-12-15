@@ -259,7 +259,8 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 
 - `args.rs`: Command-line parsing and the --help text. Entry: `parse`.
 - `awaiting.rs`: `--awaiting-assumptions [--summary]`. Entry: `entries_or_injected`.
-- `awaiting_pending.rs`: the `metrics/awaiting-pending.txt` ratchet (ADR-081; `--list-changes` checks it against the base file). Entry: `check`.
+- `awaiting_pending.rs`: the `metrics/awaiting-pending.txt` file: ids and removal rows (ADR-081; `--list-changes` checks it against the base file). Entry: `check`.
+- `awaiting_pending_removal.rs`: its removal rows (ADR-081). Entry: `update`.
 - `awaiting_remove.rs`: Removing a landed assumption (ADR-081). Entry: `plan`.
 - `pass_loss.rs`: Passes a corpus bump loses, blocking unless the pin contradicts their assumption (ADR-081). Entry: `table`.
 - `config.rs`: Oracle/oracle.toml: versions, suites, corpus pin. Entry: `OracleFile`.
@@ -456,7 +457,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `recmeta.rs`: Table metadata builtins. Entry: `string_literal`.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
-- `records/` (51 files): `Record.*` on the store; `xrec_operation.rs`: xRec shapes of corpus PR 1864 and 1876. Entry: `Session::gettable_xrec_copy`. `insert_buffer.rs`: the insert queue and its batches. `followed_target.rs`: a Modify after a failed Insert. Other files: see the directory.
+- `records/` (51 files): `xrec_operation.rs`: xRec shapes of corpus PR 1864 and 1876. Entry: `Session::gettable_xrec_copy`. `followed_target.rs`: failed Inserts.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` on the VM. Entry: `record_ref_value`.
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.
 - `fieldref_media_filter.rs`: FieldRef filters on Media. Entry: `media_fieldref_filter_argument`.
