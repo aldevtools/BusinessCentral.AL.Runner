@@ -526,6 +526,73 @@ report 51829 "RX P5 X"
     }
 }
 
+report 51830 "RX Grants A X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    Permissions = tabledata "RX Row" = r, tabledata "RX Log" = rid;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51831 "RX Grants B X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    Permissions = tabledata "RX Row" = mi, tabledata "RX Log" = dr,
+        tabledata "RX Row" = rimd;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51832 "RX Grants Obj X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    Permissions = tabledata "RX Row" = r, codeunit * = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51833 "RX Grants Up X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    Permissions = tabledata "RX Row" = RIMD;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51834 "RX Grants Let X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    Permissions = tabledata "RX Row" = rx;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51835 "RX Grants Empty X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    Permissions = tabledata "RX Row" = r,;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
 report 51798 "RX Init Err X"
 {
     UseRequestPage = false;
@@ -1073,6 +1140,18 @@ codeunit 51620 "RX Cell"
                 Report.Run(Report::"RX P4 X", false);
             189:
                 Report.Run(Report::"RX P5 X", false);
+            190:
+                Result := Report.SaveAs(Report::"RX Grants A X", '', ReportFormat::Xml, OutS);
+            191:
+                Result := Report.SaveAs(Report::"RX Grants B X", '', ReportFormat::Xml, OutS);
+            192:
+                Result := Report.SaveAs(Report::"RX Grants Obj X", '', ReportFormat::Xml, OutS);
+            193:
+                Result := Report.SaveAs(Report::"RX Grants Up X", '', ReportFormat::Xml, OutS);
+            194:
+                Result := Report.SaveAs(Report::"RX Grants Let X", '', ReportFormat::Xml, OutS);
+            195:
+                Result := Report.SaveAs(Report::"RX Grants Empty X", '', ReportFormat::Xml, OutS);
             172:
                 Report.Run(Report::"RX Pin Init X", false);
             157:
@@ -1361,6 +1440,12 @@ codeunit 52006 "RX V186" { Subtype = Test; TestPermissions = Disabled; [Test] pr
 codeunit 52007 "RX V187" { Subtype = Test; TestPermissions = Disabled; [Test] procedure P2_Static_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(187); end; }
 codeunit 52008 "RX V188" { Subtype = Test; TestPermissions = Disabled; [Test] procedure P4_RunIdFalse_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(188); end; }
 codeunit 52009 "RX V189" { Subtype = Test; TestPermissions = Disabled; [Test] procedure P5_RunIdFalse_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(189); end; }
+codeunit 52010 "RX V190" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Grants_Several_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(190); end; }
+codeunit 52011 "RX V191" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Grants_LettersOutOfOrder_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(191); end; }
+codeunit 52012 "RX V192" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Grants_ObjectGrant_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(192); end; }
+codeunit 52013 "RX V193" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Grants_Uppercase_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(193); end; }
+codeunit 52014 "RX V194" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Grants_OtherLetter_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(194); end; }
+codeunit 52015 "RX V195" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Grants_EmptyEntry_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(195); end; }
 codeunit 51993 "RX V172" { Subtype = Test; TestPermissions = Disabled; [Test] procedure PinWithInit_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(172); end; }
 codeunit 51979 "RX V157" { Subtype = Test; TestPermissions = Disabled; [Test] procedure InitErr_Variable_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(157); end; }
 codeunit 51980 "RX V158" { Subtype = Test; TestPermissions = Disabled; [Test] procedure InitLog_Variable_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(158); end; }
@@ -1695,6 +1780,27 @@ fn the_features_of_round_6_are_served_for_the_starts_of_their_cells_only() {
         ("R4_SavePdf_Static_Unr", "RX R4 X"),
         ("P1_Variable_Unr", "RX P1 X"),
         ("P2_Static_Unr", "RX P2 X"),
+    ] {
+        let r = result(test);
+        let refused = format!("Report \"{report}\": report property inherentpermissions is not supported yet");
+        assert_eq!(r.outcome, Outcome::NotRun(refused), "{test}");
+        assert!(r.assumptions.is_empty(), "{test}: nothing is assumed");
+    }
+}
+
+/// The `Permissions` property is read as a list of grants: several tabledata grants, in any order and with any letters out of `rimd`, do
+/// not decide the run (the cells' reports state one grant of rimd; the count is no shape). An object grant, an uppercase letter, a letter
+/// out of `rimd` and an empty entry refuse with main's text and assume nothing.
+#[test]
+fn permissions_is_read_as_a_list_of_tabledata_grants() {
+    for test in ["Grants_Several_Unr", "Grants_LettersOutOfOrder_Unr"] {
+        served(test);
+    }
+    for (test, report) in [
+        ("Grants_ObjectGrant_Unr", "RX Grants Obj X"),
+        ("Grants_Uppercase_Unr", "RX Grants Up X"),
+        ("Grants_OtherLetter_Unr", "RX Grants Let X"),
+        ("Grants_EmptyEntry_Unr", "RX Grants Empty X"),
     ] {
         let r = result(test);
         let refused = format!("Report \"{report}\": report property inherentpermissions is not supported yet");

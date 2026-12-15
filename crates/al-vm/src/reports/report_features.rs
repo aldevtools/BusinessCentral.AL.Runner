@@ -312,3 +312,56 @@ pub(super) fn init_quits(engine: &crate::Engine, object: usize) -> bool {
     }
     found
 }
+
+#[cfg(test)]
+mod tests {
+    use super::tabledata_grants_only as grants;
+
+    #[test]
+    fn every_tabledata_grant_of_letters_out_of_rimd_is_a_list_entry() {
+        // Every non-empty subset of the four letters, in the written order, one grant or a list of all of them.
+        let mut all = Vec::new();
+        for mask in 1u8..16 {
+            let letters: String = "rimd"
+                .chars()
+                .enumerate()
+                .filter(|(i, _)| mask & (1 << i) != 0)
+                .map(|(_, c)| c)
+                .collect();
+            assert!(grants(&format!("tabledata T = {letters}")), "{letters}");
+            all.push(format!("tabledata \"Some Table {mask}\" = {letters}"));
+        }
+        assert!(grants(&all.join(",\n    ")));
+        // The order and the repetition of the letters, the spacing, a quoted name.
+        assert!(grants("tabledata T = dmir"));
+        assert!(grants("tabledata T = rr"));
+        assert!(grants("tabledata   \"A B\"  =   r ,tabledata C=i"));
+    }
+
+    #[test]
+    fn anything_else_in_the_list_refuses_the_whole_property() {
+        for bad in [
+            "",
+            ",",
+            "tabledata T = r,",
+            "tabledata T = RIMD",
+            "tabledata T = Rimd",
+            "tabledata T = rx",
+            "tabledata T = x",
+            "tabledata T =",
+            "tabledata T = r = i",
+            "tabledata = r",
+            "tabledata T r",
+            "table T = r",
+            "TableData T = r",
+            "codeunit * = X",
+            "report 5 = X",
+            "system \"Allow Action Export To Excel\" = X",
+            "tabledata T = r, codeunit * = X",
+            "codeunit * = X, tabledata T = r",
+            "tabledata T = r, tabledata U = RX",
+        ] {
+            assert!(!grants(bad), "{bad:?}");
+        }
+    }
+}
