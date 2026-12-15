@@ -255,7 +255,30 @@ fn write_elem(e: &Elem, level: usize, out: &mut String) {
     // indentation inside it (xmlports/shapes-properties/AfXmlPortAttrChildren.al:285, 313: `<Name>Alpha<Child>c1</Child></Name>`).
     let mixed = e.children.iter().any(|c| matches!(c, Node::Text(t) if !t.is_empty()))
         && e.children.iter().any(|c| matches!(c, Node::Elem(_)));
-    if mixed {
+    // The own text of a container follows its last child: the children are indented, the text comes right after the last one and
+    // the end tag right after the text (corpus PR 2280 XpNestedNsOwnTextTests.al XNS_O1_Export, XNS_O4_Export:
+    // `<Severity>a</Severity>\r\n    <Detail>b</Detail>grp</Status>`).
+    let first_text = e
+        .children
+        .iter()
+        .position(|c| matches!(c, Node::Text(t) if !t.is_empty()));
+    if let Some(at @ 1..) = first_text.filter(|&at| e.children[at..].iter().all(|c| matches!(c, Node::Text(_)))) {
+        out.push_str("\r\n");
+        let (elems, texts) = e.children.split_at(at);
+        for (k, c) in elems.iter().enumerate() {
+            if k > 0 {
+                out.push_str("\r\n");
+            }
+            if let Node::Elem(c) = c {
+                write_elem(c, level + 1, out);
+            }
+        }
+        for c in texts {
+            if let Node::Text(t) = c {
+                escape_with_refs(t, out, crate::xml::escape_text);
+            }
+        }
+    } else if mixed {
         for c in &e.children {
             match c {
                 Node::Elem(c) => write_elem(c, 0, out),

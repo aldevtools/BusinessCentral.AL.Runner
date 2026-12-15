@@ -98,7 +98,10 @@ pub(super) fn bc_default_namespace(out: &mut Layout, own_namespace: Option<Strin
         None
     };
     match (unpinned, id) {
-        (None, _) if own_namespace.is_some() => out.default_ns = own_namespace,
+        (None, _) if own_namespace.is_some() => {
+            out.default_ns = own_namespace;
+            out.default_ns_declared = true;
+        }
         (None, Some(id)) => out.default_ns = Some(bc_own_namespace(id)),
         (Some(what), _) => out.run_reasons.push(format!(
             "xmlport property usedefaultnamespace = true{}, with {what} (not pinned)",
@@ -161,7 +164,8 @@ pub struct UnusedPrefixes {
 enum Relation {
     /// No uri is shared, equals the DefaultNamespace or equals BC's own namespace of the port.
     Distinct,
-    /// One prefix with the uri of the DefaultNamespace (XNS_N6_Export, XNS_N9_Export).
+    /// One or more prefixes with the uri of the DefaultNamespace; the one declared last (XNS_N6_Export, XNS_N9_Export one prefix;
+    /// XNS_K1_Export, XNS_K1b_Export two: the elements take the last, whatever the order of the names).
     DefaultNamespace(String),
     /// One prefix with BC's own namespace of the port (XNS_N8_Export, XNS_N11_Export).
     Own,
@@ -169,21 +173,21 @@ enum Relation {
     Pair,
 }
 
-/// The one relation the prefix uris are in, or `None` when there are more (K1, K5 of corpus PR 2280: not measured yet).
+/// The one relation the prefix uris are in, or `None` when there are more (K5 of corpus PR 2280: not served yet).
 fn relation(ns: &[(String, String)], default_namespace: Option<&str>, own: &str) -> Option<Relation> {
     let sharing = |u: &str| ns.iter().filter(|(_, v)| v == u).count();
     let related: Vec<&(String, String)> = ns
         .iter()
         .filter(|(_, u)| Some(u.as_str()) == default_namespace || u == own || sharing(u) > 1)
         .collect();
-    let Some((first, uri)) = related.first().copied() else {
+    let Some((last, uri)) = related.last().copied() else {
         return Some(Relation::Distinct);
     };
     if related.iter().any(|(_, u)| u != uri) {
         return None;
     }
     match related.len() {
-        1 if Some(uri.as_str()) == default_namespace => Some(Relation::DefaultNamespace(first.clone())),
+        _ if Some(uri.as_str()) == default_namespace => Some(Relation::DefaultNamespace(last.clone())),
         1 if uri == own => Some(Relation::Own),
         2 if Some(uri.as_str()) != default_namespace && uri != own => Some(Relation::Pair),
         _ => None,

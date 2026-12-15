@@ -1084,6 +1084,7 @@ fn walk_xmlport<V: RefVisitor>(x: &mut XmlPort, v: &mut V) {
         xml_utf8: _,
         namespaces: _,
         default_ns: _,
+        default_ns_declared: _,
         udn_root_prefix: _,
         inline_schema: _,
         use_lax: _,

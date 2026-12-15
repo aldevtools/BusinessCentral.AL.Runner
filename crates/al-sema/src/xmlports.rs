@@ -42,6 +42,7 @@ pub struct Layout {
     pub namespaces: Vec<(String, String)>,
     /// `UseDefaultNamespace = true` without `DefaultNamespace`: BC's own namespace of the port.
     pub default_ns: Option<String>,
+    pub default_ns_declared: bool,
     pub udn_root_prefix: bool,
     pub inline_schema: bool,
     pub use_lax: bool,
@@ -213,6 +214,7 @@ pub fn layout(obj: &ast::Object) -> Layout {
         xml_utf8: false,
         namespaces: Vec::new(),
         default_ns: None,
+        default_ns_declared: false,
         udn_root_prefix: false,
         inline_schema: false,
         use_lax: false,
@@ -1239,6 +1241,7 @@ pub fn build(cx: &Context, mut reasons: Vec<String>) -> ir::XmlPort {
         xml_utf8: layout.xml_utf8,
         namespaces: layout.namespaces.clone(),
         default_ns: layout.default_ns.clone(),
+        default_ns_declared: layout.default_ns_declared,
         udn_root_prefix: layout.udn_root_prefix,
         inline_schema: layout.inline_schema,
         use_lax: layout.use_lax,
@@ -1512,10 +1515,23 @@ mod tests {
             leaf,
         );
         assert!(served(&three), "{:?}", three.run_reasons);
+        // Two prefixes with the uri of the DefaultNamespace: the elements take the one declared last, whatever the names
+        // (corpus PR 2280 XpNestedNsKeyTests.al XNS_K1_Export, XNS_K1b_Export).
+        for (props, last) in [("a = 'urn:o', b = 'urn:o'", "b"), ("b = 'urn:o', a = 'urn:o'", "a")] {
+            let two = port(
+                &format!("Direction = Export; Encoding = UTF8; {dn} Namespaces = {props};"),
+                leaf,
+            );
+            assert!(served(&two), "{props}: {:?}", two.run_reasons);
+            assert_eq!(
+                two.unused_prefixes.and_then(|u| u.element_prefix).as_deref(),
+                Some(last),
+                "{props}"
+            );
+        }
         // Not measured: the empty prefix, an empty uri, `xml`, and the relations of a prefix uri that only an export with
         // DefaultNamespace and UseDefaultNamespace = true measured (corpus PR 2280 XpNestedNsPorts.al ports 74747-74753): equal
-        // to the DefaultNamespace or BC's own namespace of the port without it, a uri of two prefixes shared by a third, two
-        // prefixes with the uri of the DefaultNamespace, a pair beside another relation; an Import with such a relation.
+        // to the DefaultNamespace or BC's own namespace of the port without it, a uri of two prefixes shared by a third, a pair beside another relation; an Import with such a relation.
         for (props, schema) in [
             (
                 format!("Direction = Both; {dn} Namespaces = xsd = 'urn:o', xsi = 'urn:xsi';"),
@@ -1558,10 +1574,6 @@ mod tests {
                 leaf.to_string(),
             ),
             (
-                format!("Direction = Export; Encoding = UTF8; {dn} Namespaces = a = 'urn:o', b = 'urn:o';"),
-                leaf.to_string(),
-            ),
-            (
                 format!("Direction = Export; Encoding = UTF8; {dn} Namespaces = xsd = '', xsi = 'urn:xsi';"),
                 leaf.to_string(),
             ),
@@ -1589,6 +1601,7 @@ mod tests {
         );
         assert!(l.run_reasons.is_empty(), "{:?}", l.run_reasons);
         assert_eq!(l.default_ns.as_deref(), Some("urn:microsoft-dynamics-nav/xmlports/x7"));
+        assert!(!l.default_ns_declared);
     }
 
     #[test]
@@ -1599,6 +1612,7 @@ mod tests {
         );
         assert!(l.run_reasons.is_empty(), "{:?}", l.run_reasons);
         assert_eq!(l.default_ns.as_deref(), Some("urn:bd-default"));
+        assert!(l.default_ns_declared);
         let lax = layout_of(
             "xmlport 7 X { DefaultNamespace = 'urn:bd-default'; UseDefaultNamespace = true; UseLax = true; schema { textelement(R) { } } }",
         );
