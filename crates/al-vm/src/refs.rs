@@ -328,7 +328,13 @@ impl Session {
                 if matches!(sig.name.as_str(), "SetRange" | "SetFilter") {
                     self.fieldref_setrange_convert(&sig.name, &lib, args, setrange)?;
                 }
-                self.fieldref_op(&sig.name, &lib, args)
+                let r = self.fieldref_op(&sig.name, &lib, args);
+                if let LibraryValue::FieldRef(rec, pos) | LibraryValue::KeyFieldRef(rec, pos) = &*lib.borrow() {
+                    let first = r.is_err() && self.first_of_two_date_writes(&sig.name, args);
+                    let refs = &mut rec.borrow_mut().methods.refs;
+                    refs.fieldref(&sig.name, args.len(), *pos, r.is_ok(), first);
+                }
+                r
             }
             "KeyRef" => self.keyref_op(&sig.name, &lib, args),
             "DataTransfer" => self.datatransfer_op(&sig.name, &lib, args),
@@ -1100,6 +1106,18 @@ impl Session {
         self.relation_field_no_after_recordref_op(trace, method, &lib.borrow(), &r);
         if new_ref_tried {
             crate::unopened_refs::after_open_attempt(method, lib, &r);
+        }
+        if let LibraryValue::RecordRef(rec) = &*lib.borrow() {
+            let moved = !matches!(&r, Err(_) | Ok(Value::Boolean(false) | Value::Integer(0)));
+            let field = match &r {
+                Ok(Value::Library(_, l)) => match &*l.borrow() {
+                    LibraryValue::FieldRef(_, pos) => Some(*pos),
+                    _ => None,
+                },
+                _ => None,
+            };
+            let refs = &mut rec.borrow_mut().methods.refs;
+            refs.recordref(method, args.len(), moved, field);
         }
         // What the ref read or wrote is what IsDirty compares with. A read that found nothing leaves the buffer alone.
         let snapshot = match (&r, method) {

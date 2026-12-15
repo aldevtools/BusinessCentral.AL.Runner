@@ -301,6 +301,8 @@ pub struct MethodTrail {
     others: u32,
     /// The first four of those, in order.
     first: [Option<RecordOp>; 4],
+    /// What was done to it through a RecordRef, beyond the names of the methods.
+    pub refs: crate::ref_steps::RefSteps,
 }
 
 impl MethodTrail {

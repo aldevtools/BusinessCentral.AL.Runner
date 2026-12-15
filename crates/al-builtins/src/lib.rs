@@ -100,6 +100,7 @@ pub mod querybuiltins;
 pub mod record_fields;
 pub mod record_into_recordref;
 pub mod record_op;
+pub mod ref_steps;
 pub mod refs;
 pub mod refusal;
 pub mod rendered_text;

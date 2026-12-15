@@ -1,7 +1,7 @@
 # key	entry	version
 # Main serves FieldRef.Value(X) and FieldRef.Value := X with X the Integer 0, 1 or 31 on a Date field from BC 28 (issue 9264,
 # assumption fieldref-value-integer-into-date) wherever the field is outside the primary key, and refuses a field of the
-# primary key. Head serves the key shapes of the primary key that corpus PRs 2220, 2259 and 2273 measured, with the writes, routes, current
+# primary key. Head serves the key shapes of the primary key that corpus PRs 2220, 2259, 2273 and 2276 measured, with the writes, routes, current
 # keys and record states of the cells of each, and refuses everything else as main does (Refused_ tests). BC 27: main's conversion
 # error on both. Every other test of the app: no change.
 FND Key Primary::Key_PrimaryKeyAlone_Assert_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	28
@@ -101,6 +101,11 @@ FND PK Key Properties::Key_SumInteger	ASSUMED fieldref-value-integer-into-date (
 FND PK Key Properties::Key_SumThreeIntegers	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SumThreeIntegers)	28
 FND PK Key Properties::Key_SumTwoIntegers	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SumTwoIntegers)	28
 FND Tests::Int1_DateKey	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2220)	28
+FND Ref Steps::Measured_FieldIndex_Opened	ASSUMED fieldref-value-integer-into-date (corpus PR 2276)	28
+FND Ref Steps::Measured_FieldIndex_FindFirst	ASSUMED fieldref-value-integer-into-date (corpus PR 2276)	28
+FND Ref Steps::Measured_SecondWrite_FindFirst	ASSUMED fieldref-value-integer-into-date (corpus PR 2276)	28
+FND Ref Steps::Measured_EarlyFieldRef_FindFirst	ASSUMED fieldref-value-integer-into-date (corpus PR 2276)	28
+FND Ref Steps::Measured_EarlyFieldRef_FindSetNext	ASSUMED fieldref-value-integer-into-date (corpus PR 2276)	28
 FND Key Primary::Key_PrimaryKeyAlone_Assert_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	29
 FND Key Primary::Key_PrimaryKeyAlone_Assert_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	29
 FND Key Primary::Key_PrimaryKeyAlone_Assert_Value_31	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	29
@@ -198,3 +203,8 @@ FND PK Key Properties::Key_SumInteger	ASSUMED fieldref-value-integer-into-date (
 FND PK Key Properties::Key_SumThreeIntegers	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SumThreeIntegers)	29
 FND PK Key Properties::Key_SumTwoIntegers	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SumTwoIntegers)	29
 FND Tests::Int1_DateKey	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2220)	29
+FND Ref Steps::Measured_FieldIndex_Opened	ASSUMED fieldref-value-integer-into-date (corpus PR 2276)	29
+FND Ref Steps::Measured_FieldIndex_FindFirst	ASSUMED fieldref-value-integer-into-date (corpus PR 2276)	29
+FND Ref Steps::Measured_SecondWrite_FindFirst	ASSUMED fieldref-value-integer-into-date (corpus PR 2276)	29
+FND Ref Steps::Measured_EarlyFieldRef_FindFirst	ASSUMED fieldref-value-integer-into-date (corpus PR 2276)	29
+FND Ref Steps::Measured_EarlyFieldRef_FindSetNext	ASSUMED fieldref-value-integer-into-date (corpus PR 2276)	29

@@ -917,16 +917,20 @@ codeunit 50381 "FND More Primary Keys"
         FR.Value := X;
     end;
 
-    // The Integer 1 in a used TryFunction, then 31 as a lone asserterror: two of the six writes of each cell.
-    local procedure Write(var FR: FieldRef; After: Text)
+    // Write N of two of the six of each cell, on a record no other write ran on: the Integer 1 in a used TryFunction, or 31 as a
+    // lone asserterror.
+    local procedure WriteNth(N: Integer; var FR: FieldRef; After: Text)
     var
         X: Integer;
         Ok: Boolean;
     begin
-        X := 1;
         ClearLastError();
-        Ok := TryAssign(FR, X);
-        Lib.Check(Ok, Lib.DateText('1'), FR, After);
+        if N = 1 then begin
+            X := 1;
+            Ok := TryAssign(FR, X);
+            Lib.Check(Ok, Lib.DateText('1'), FR, After);
+            exit;
+        end;
         X := 31;
         asserterror FR.Value(X);
         Lib.Expect(Lib.DateText('31'));
@@ -937,115 +941,203 @@ codeunit 50381 "FND More Primary Keys"
     [Test]
     procedure Key_PrimaryFirstOfThree()
     var
+        N: Integer;
+    begin
+        for N := 1 to 2 do
+            One_Key_PrimaryFirstOfThree(N);
+    end;
+
+    local procedure One_Key_PrimaryFirstOfThree(N: Integer)
+    var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND PK3 First Row");
         FR := RR.Field(2);
-        Write(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_PrimarySecondOfThree()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 2 do
+            One_Key_PrimarySecondOfThree(N);
+    end;
+
+    local procedure One_Key_PrimarySecondOfThree(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND PK3 Second Row");
         FR := RR.Field(2);
-        Write(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_PrimaryThirdOfThree()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 2 do
+            One_Key_PrimaryThirdOfThree(N);
+    end;
+
+    local procedure One_Key_PrimaryThirdOfThree(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND PK3 Third Row");
         FR := RR.Field(2);
-        Write(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_PrimaryThirdOfFour()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 2 do
+            One_Key_PrimaryThirdOfFour(N);
+    end;
+
+    local procedure One_Key_PrimaryThirdOfFour(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND PK4 Third Row");
         FR := RR.Field(2);
-        Write(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_PrimaryFirstAndKey()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 2 do
+            One_Key_PrimaryFirstAndKey(N);
+    end;
+
+    local procedure One_Key_PrimaryFirstAndKey(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND PK First Key Row");
         FR := RR.Field(2);
-        Write(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_PrimaryFirstAndLongKey()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 2 do
+            One_Key_PrimaryFirstAndLongKey(N);
+    end;
+
+    local procedure One_Key_PrimaryFirstAndLongKey(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND PK First Long Key Row");
         FR := RR.Field(2);
-        Write(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_NonClusteredSecond()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 2 do
+            One_Key_NonClusteredSecond(N);
+    end;
+
+    local procedure One_Key_NonClusteredSecond(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND Second Unclustered Row");
         FR := RR.Field(2);
-        Write(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_PrimarySumIndexFields()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 2 do
+            One_Key_PrimarySumIndexFields(N);
+    end;
+
+    local procedure One_Key_PrimarySumIndexFields(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND PK Sum Row");
         FR := RR.Field(2);
-        Write(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_PrimaryNoSiftIndex()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 2 do
+            One_Key_PrimaryNoSiftIndex(N);
+    end;
+
+    local procedure One_Key_PrimaryNoSiftIndex(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND PK No Sift Row");
         FR := RR.Field(2);
-        Write(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_PrimaryAloneKeyIndex()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 2 do
+            One_Key_PrimaryAloneKeyIndex(N);
+    end;
+
+    local procedure One_Key_PrimaryAloneKeyIndex(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND Date Key Row");
         FR := RR.KeyIndex(1).FieldIndex(1);
-        Write(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_PrimaryAloneKeyRef()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 2 do
+            One_Key_PrimaryAloneKeyRef(N);
+    end;
+
+    local procedure One_Key_PrimaryAloneKeyRef(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1054,22 +1146,38 @@ codeunit 50381 "FND More Primary Keys"
         RR.Open(Database::"FND Date Key Row");
         KR := RR.KeyIndex(1);
         FR := KR.FieldIndex(1);
-        Write(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_PrimarySecondKeyIndex()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 2 do
+            One_Key_PrimarySecondKeyIndex(N);
+    end;
+
+    local procedure One_Key_PrimarySecondKeyIndex(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND PK3 Second Row");
         FR := RR.KeyIndex(1).FieldIndex(2);
-        Write(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_PrimarySecondKeyRef()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 2 do
+            One_Key_PrimarySecondKeyRef(N);
+    end;
+
+    local procedure One_Key_PrimarySecondKeyRef(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1078,7 +1186,7 @@ codeunit 50381 "FND More Primary Keys"
         RR.Open(Database::"FND PK3 Second Row");
         KR := RR.KeyIndex(1);
         FR := KR.FieldIndex(2);
-        Write(FR, '');
+        WriteNth(N, FR, '');
     end;
 }
 
@@ -1095,16 +1203,20 @@ codeunit 50382 "FND Primary Key States"
         FR.Value := X;
     end;
 
-    // The Integer 1 in a used TryFunction, then 31 as a lone asserterror: two of the six writes of each cell.
-    local procedure Write(var FR: FieldRef; After: Text)
+    // Write N of two of the six of each cell, on a record no other write ran on: the Integer 1 in a used TryFunction, or 31 as a
+    // lone asserterror.
+    local procedure WriteNth(N: Integer; var FR: FieldRef; After: Text)
     var
         X: Integer;
         Ok: Boolean;
     begin
-        X := 1;
         ClearLastError();
-        Ok := TryAssign(FR, X);
-        Lib.Check(Ok, Lib.DateText('1'), FR, After);
+        if N = 1 then begin
+            X := 1;
+            Ok := TryAssign(FR, X);
+            Lib.Check(Ok, Lib.DateText('1'), FR, After);
+            exit;
+        end;
         X := 31;
         asserterror FR.Value(X);
         Lib.Expect(Lib.DateText('31'));
@@ -1113,7 +1225,10 @@ codeunit 50382 "FND Primary Key States"
     end;
 
     local procedure InsertRows()
+    var
+        Row: Record "FND State Row";
     begin
+        Row.DeleteAll();
         InsertRow(1, 20260115D, 30);
         InsertRow(2, 20260216D, 20);
         InsertRow(3, 20260317D, 10);
@@ -1132,6 +1247,14 @@ codeunit 50382 "FND Primary Key States"
     [Test]
     procedure Key_Key_FindFirst()
     var
+        N: Integer;
+    begin
+        for N := 1 to 2 do
+            One_Key_Key_FindFirst(N);
+    end;
+
+    local procedure One_Key_Key_FindFirst(N: Integer)
+    var
         RR: RecordRef;
         FR: FieldRef;
     begin
@@ -1141,11 +1264,19 @@ codeunit 50382 "FND Primary Key States"
         RR.Field(1).SetRange(2);
         RR.FindFirst();
         FR := RR.Field(2);
-        Write(FR, '2026-02-16');
+        WriteNth(N, FR, '2026-02-16');
     end;
 
     [Test]
     procedure Key_Key_Get()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 2 do
+            One_Key_Key_Get(N);
+    end;
+
+    local procedure One_Key_Key_Get(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1156,11 +1287,19 @@ codeunit 50382 "FND Primary Key States"
         Row.Get(2, 20260216D);
         RR.GetTable(Row);
         FR := RR.Field(2);
-        Write(FR, '2026-02-16');
+        WriteNth(N, FR, '2026-02-16');
     end;
 
     [Test]
     procedure Key_Key_FindSetNext()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 2 do
+            One_Key_Key_FindSetNext(N);
+    end;
+
+    local procedure One_Key_Key_FindSetNext(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1171,11 +1310,19 @@ codeunit 50382 "FND Primary Key States"
         RR.FindSet();
         RR.Next();
         FR := RR.Field(2);
-        Write(FR, '2026-02-16');
+        WriteNth(N, FR, '2026-02-16');
     end;
 
     [Test]
     procedure Key_Key_NewRecord()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 2 do
+            One_Key_Key_NewRecord(N);
+    end;
+
+    local procedure One_Key_Key_NewRecord(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1186,11 +1333,19 @@ codeunit 50382 "FND Primary Key States"
         RR.Init();
         RR.Field(1).Value := 9;
         FR := RR.Field(2);
-        Write(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_Other_FindFirst()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 2 do
+            One_Key_Other_FindFirst(N);
+    end;
+
+    local procedure One_Key_Other_FindFirst(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1201,11 +1356,19 @@ codeunit 50382 "FND Primary Key States"
         RR.Field(1).SetRange(2);
         RR.FindFirst();
         FR := RR.Field(2);
-        Write(FR, '2026-02-16');
+        WriteNth(N, FR, '2026-02-16');
     end;
 
     [Test]
     procedure Key_Other_Get()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 2 do
+            One_Key_Other_Get(N);
+    end;
+
+    local procedure One_Key_Other_Get(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1216,11 +1379,19 @@ codeunit 50382 "FND Primary Key States"
         Row.Get(2, 20260216D);
         RR.GetTable(Row);
         FR := RR.Field(2);
-        Write(FR, '2026-02-16');
+        WriteNth(N, FR, '2026-02-16');
     end;
 
     [Test]
     procedure Key_Other_FindSetNext()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 2 do
+            One_Key_Other_FindSetNext(N);
+    end;
+
+    local procedure One_Key_Other_FindSetNext(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1231,11 +1402,19 @@ codeunit 50382 "FND Primary Key States"
         RR.FindSet();
         RR.Next();
         FR := RR.Field(2);
-        Write(FR, '2026-02-16');
+        WriteNth(N, FR, '2026-02-16');
     end;
 
     [Test]
     procedure Key_Other_NewRecord()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 2 do
+            One_Key_Other_NewRecord(N);
+    end;
+
+    local procedure One_Key_Other_NewRecord(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1246,7 +1425,7 @@ codeunit 50382 "FND Primary Key States"
         RR.Init();
         RR.Field(1).Value := 9;
         FR := RR.Field(2);
-        Write(FR, '');
+        WriteNth(N, FR, '');
     end;
 }
 
@@ -1316,25 +1495,11 @@ codeunit 50385 "FND PK Other Writes"
         FR.Value := X;
     end;
 
-    // The Integer 1 in a used TryFunction, then 31 as a lone asserterror: two of the six writes of each cell.
-    local procedure Write(var FR: FieldRef; After: Text)
-    var
-        X: Integer;
-        Ok: Boolean;
-    begin
-        X := 1;
-        ClearLastError();
-        Ok := TryAssign(FR, X);
-        Lib.Check(Ok, Lib.DateText('1'), FR, After);
-        X := 31;
-        asserterror FR.Value(X);
-        Lib.Expect(Lib.DateText('31'));
-        if Format(FR.Value, 0, 9) <> After then
-            Error('after 31: got [%1], want [%2]', Format(FR.Value, 0, 9), After);
-    end;
-
     local procedure InsertRows()
+    var
+        Row: Record "FND State Row";
     begin
+        Row.DeleteAll();
         InsertRow(1, 20260115D, 30);
         InsertRow(2, 20260216D, 20);
         InsertRow(3, 20260317D, 10);
@@ -1369,27 +1534,36 @@ codeunit 50385 "FND PK Other Writes"
         Lib.Check(Ok, Lib.DateText(Format(X)), FR, After);
     end;
 
-    // All twelve writes of a cell: those of WriteSix, then the other six.
-    local procedure WriteAll(var FR: FieldRef; After: Text)
+    // Write N of the twelve of a cell, on a record no other write ran on. The first six are those of the control cell of corpus PR
+    // 2273, and of each cell of corpus PR 2259.
+    local procedure WriteNth(N: Integer; var FR: FieldRef; After: Text)
     begin
-        WriteSix(FR, After);
-        WriteOne(FR, false, true, 0, After);
-        WriteOne(FR, true, false, 0, After);
-        WriteOne(FR, false, false, 0, After);
-        WriteOne(FR, true, true, 31, After);
-        WriteOne(FR, false, true, 31, After);
-        WriteOne(FR, true, false, 31, After);
-    end;
-
-    // The six writes of the control cell of corpus PR 2273, and of each cell of corpus PR 2259.
-    local procedure WriteSix(var FR: FieldRef; After: Text)
-    begin
-        WriteOne(FR, true, true, 0, After);
-        WriteOne(FR, true, true, 1, After);
-        WriteOne(FR, false, true, 1, After);
-        WriteOne(FR, true, false, 1, After);
-        WriteOne(FR, false, false, 1, After);
-        WriteOne(FR, false, false, 31, After);
+        case N of
+            1:
+                WriteOne(FR, true, true, 0, After);
+            2:
+                WriteOne(FR, true, true, 1, After);
+            3:
+                WriteOne(FR, false, true, 1, After);
+            4:
+                WriteOne(FR, true, false, 1, After);
+            5:
+                WriteOne(FR, false, false, 1, After);
+            6:
+                WriteOne(FR, false, false, 31, After);
+            7:
+                WriteOne(FR, false, true, 0, After);
+            8:
+                WriteOne(FR, true, false, 0, After);
+            9:
+                WriteOne(FR, false, false, 0, After);
+            10:
+                WriteOne(FR, true, true, 31, After);
+            11:
+                WriteOne(FR, false, true, 31, After);
+            12:
+                WriteOne(FR, true, false, 31, After);
+        end;
     end;
 
     [TryFunction]
@@ -1401,115 +1575,203 @@ codeunit 50385 "FND PK Other Writes"
     [Test]
     procedure Key_PrimaryFirstOfThree()
     var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_PrimaryFirstOfThree(N);
+    end;
+
+    local procedure One_Key_PrimaryFirstOfThree(N: Integer)
+    var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND PK3 First Row");
         FR := RR.Field(2);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_PrimarySecondOfThree()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_PrimarySecondOfThree(N);
+    end;
+
+    local procedure One_Key_PrimarySecondOfThree(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND PK3 Second Row");
         FR := RR.Field(2);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_PrimaryThirdOfThree()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_PrimaryThirdOfThree(N);
+    end;
+
+    local procedure One_Key_PrimaryThirdOfThree(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND PK3 Third Row");
         FR := RR.Field(2);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_PrimaryThirdOfFour()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_PrimaryThirdOfFour(N);
+    end;
+
+    local procedure One_Key_PrimaryThirdOfFour(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND PK4 Third Row");
         FR := RR.Field(2);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_PrimaryFirstAndKey()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_PrimaryFirstAndKey(N);
+    end;
+
+    local procedure One_Key_PrimaryFirstAndKey(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND PK First Key Row");
         FR := RR.Field(2);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_PrimaryFirstAndLongKey()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_PrimaryFirstAndLongKey(N);
+    end;
+
+    local procedure One_Key_PrimaryFirstAndLongKey(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND PK First Long Key Row");
         FR := RR.Field(2);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_NonClusteredSecond()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_NonClusteredSecond(N);
+    end;
+
+    local procedure One_Key_NonClusteredSecond(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND Second Unclustered Row");
         FR := RR.Field(2);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_PrimarySumIndexFields()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_PrimarySumIndexFields(N);
+    end;
+
+    local procedure One_Key_PrimarySumIndexFields(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND PK Sum Row");
         FR := RR.Field(2);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_PrimaryNoSiftIndex()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_PrimaryNoSiftIndex(N);
+    end;
+
+    local procedure One_Key_PrimaryNoSiftIndex(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND PK No Sift Row");
         FR := RR.Field(2);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_PrimaryAloneKeyIndex()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_PrimaryAloneKeyIndex(N);
+    end;
+
+    local procedure One_Key_PrimaryAloneKeyIndex(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND Date Key Row");
         FR := RR.KeyIndex(1).FieldIndex(1);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_PrimaryAloneKeyRef()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_PrimaryAloneKeyRef(N);
+    end;
+
+    local procedure One_Key_PrimaryAloneKeyRef(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1518,22 +1780,38 @@ codeunit 50385 "FND PK Other Writes"
         RR.Open(Database::"FND Date Key Row");
         KR := RR.KeyIndex(1);
         FR := KR.FieldIndex(1);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_PrimarySecondKeyIndex()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_PrimarySecondKeyIndex(N);
+    end;
+
+    local procedure One_Key_PrimarySecondKeyIndex(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND PK3 Second Row");
         FR := RR.KeyIndex(1).FieldIndex(2);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_PrimarySecondKeyRef()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_PrimarySecondKeyRef(N);
+    end;
+
+    local procedure One_Key_PrimarySecondKeyRef(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1542,11 +1820,19 @@ codeunit 50385 "FND PK Other Writes"
         RR.Open(Database::"FND PK3 Second Row");
         KR := RR.KeyIndex(1);
         FR := KR.FieldIndex(2);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_Key_FindFirst()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_Key_FindFirst(N);
+    end;
+
+    local procedure One_Key_Key_FindFirst(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1557,11 +1843,19 @@ codeunit 50385 "FND PK Other Writes"
         RR.Field(1).SetRange(2);
         RR.FindFirst();
         FR := RR.Field(2);
-        WriteAll(FR, '2026-02-16');
+        WriteNth(N, FR, '2026-02-16');
     end;
 
     [Test]
     procedure Key_Key_Get()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_Key_Get(N);
+    end;
+
+    local procedure One_Key_Key_Get(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1572,11 +1866,19 @@ codeunit 50385 "FND PK Other Writes"
         Row.Get(2, 20260216D);
         RR.GetTable(Row);
         FR := RR.Field(2);
-        WriteAll(FR, '2026-02-16');
+        WriteNth(N, FR, '2026-02-16');
     end;
 
     [Test]
     procedure Key_Key_FindSetNext()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_Key_FindSetNext(N);
+    end;
+
+    local procedure One_Key_Key_FindSetNext(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1587,11 +1889,19 @@ codeunit 50385 "FND PK Other Writes"
         RR.FindSet();
         RR.Next();
         FR := RR.Field(2);
-        WriteAll(FR, '2026-02-16');
+        WriteNth(N, FR, '2026-02-16');
     end;
 
     [Test]
     procedure Key_Key_NewRecord()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_Key_NewRecord(N);
+    end;
+
+    local procedure One_Key_Key_NewRecord(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1602,11 +1912,19 @@ codeunit 50385 "FND PK Other Writes"
         RR.Init();
         RR.Field(1).Value := 9;
         FR := RR.Field(2);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_Other_FindFirst()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_Other_FindFirst(N);
+    end;
+
+    local procedure One_Key_Other_FindFirst(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1617,11 +1935,19 @@ codeunit 50385 "FND PK Other Writes"
         RR.Field(1).SetRange(2);
         RR.FindFirst();
         FR := RR.Field(2);
-        WriteAll(FR, '2026-02-16');
+        WriteNth(N, FR, '2026-02-16');
     end;
 
     [Test]
     procedure Key_Other_Get()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_Other_Get(N);
+    end;
+
+    local procedure One_Key_Other_Get(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1632,11 +1958,19 @@ codeunit 50385 "FND PK Other Writes"
         Row.Get(2, 20260216D);
         RR.GetTable(Row);
         FR := RR.Field(2);
-        WriteAll(FR, '2026-02-16');
+        WriteNth(N, FR, '2026-02-16');
     end;
 
     [Test]
     procedure Key_Other_FindSetNext()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_Other_FindSetNext(N);
+    end;
+
+    local procedure One_Key_Other_FindSetNext(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1647,11 +1981,19 @@ codeunit 50385 "FND PK Other Writes"
         RR.FindSet();
         RR.Next();
         FR := RR.Field(2);
-        WriteAll(FR, '2026-02-16');
+        WriteNth(N, FR, '2026-02-16');
     end;
 
     [Test]
     procedure Key_Other_NewRecord()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_Other_NewRecord(N);
+    end;
+
+    local procedure One_Key_Other_NewRecord(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1662,7 +2004,7 @@ codeunit 50385 "FND PK Other Writes"
         RR.Init();
         RR.Field(1).Value := 9;
         FR := RR.Field(2);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 }
 
@@ -1679,25 +2021,11 @@ codeunit 50386 "FND PK Stored Rows"
         FR.Value := X;
     end;
 
-    // The Integer 1 in a used TryFunction, then 31 as a lone asserterror: two of the six writes of each cell.
-    local procedure Write(var FR: FieldRef; After: Text)
-    var
-        X: Integer;
-        Ok: Boolean;
-    begin
-        X := 1;
-        ClearLastError();
-        Ok := TryAssign(FR, X);
-        Lib.Check(Ok, Lib.DateText('1'), FR, After);
-        X := 31;
-        asserterror FR.Value(X);
-        Lib.Expect(Lib.DateText('31'));
-        if Format(FR.Value, 0, 9) <> After then
-            Error('after 31: got [%1], want [%2]', Format(FR.Value, 0, 9), After);
-    end;
-
     local procedure InsertRows()
+    var
+        Row: Record "FND State Row";
     begin
+        Row.DeleteAll();
         InsertRow(1, 20260115D, 30);
         InsertRow(2, 20260216D, 20);
         InsertRow(3, 20260317D, 10);
@@ -1772,27 +2100,36 @@ codeunit 50386 "FND PK Stored Rows"
         Lib.Check(Ok, Lib.DateText(Format(X)), FR, After);
     end;
 
-    // All twelve writes of a cell: those of WriteSix, then the other six.
-    local procedure WriteAll(var FR: FieldRef; After: Text)
+    // Write N of the twelve of a cell, on a record no other write ran on. The first six are those of the control cell of corpus PR
+    // 2273, and of each cell of corpus PR 2259.
+    local procedure WriteNth(N: Integer; var FR: FieldRef; After: Text)
     begin
-        WriteSix(FR, After);
-        WriteOne(FR, false, true, 0, After);
-        WriteOne(FR, true, false, 0, After);
-        WriteOne(FR, false, false, 0, After);
-        WriteOne(FR, true, true, 31, After);
-        WriteOne(FR, false, true, 31, After);
-        WriteOne(FR, true, false, 31, After);
-    end;
-
-    // The six writes of the control cell of corpus PR 2273, and of each cell of corpus PR 2259.
-    local procedure WriteSix(var FR: FieldRef; After: Text)
-    begin
-        WriteOne(FR, true, true, 0, After);
-        WriteOne(FR, true, true, 1, After);
-        WriteOne(FR, false, true, 1, After);
-        WriteOne(FR, true, false, 1, After);
-        WriteOne(FR, false, false, 1, After);
-        WriteOne(FR, false, false, 31, After);
+        case N of
+            1:
+                WriteOne(FR, true, true, 0, After);
+            2:
+                WriteOne(FR, true, true, 1, After);
+            3:
+                WriteOne(FR, false, true, 1, After);
+            4:
+                WriteOne(FR, true, false, 1, After);
+            5:
+                WriteOne(FR, false, false, 1, After);
+            6:
+                WriteOne(FR, false, false, 31, After);
+            7:
+                WriteOne(FR, false, true, 0, After);
+            8:
+                WriteOne(FR, true, false, 0, After);
+            9:
+                WriteOne(FR, false, false, 0, After);
+            10:
+                WriteOne(FR, true, true, 31, After);
+            11:
+                WriteOne(FR, false, true, 31, After);
+            12:
+                WriteOne(FR, true, false, 31, After);
+        end;
     end;
 
     [TryFunction]
@@ -1804,6 +2141,14 @@ codeunit 50386 "FND PK Stored Rows"
     [Test]
     procedure Key_Primary_NewRecord_Field()
     var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_Primary_NewRecord_Field(N);
+    end;
+
+    local procedure One_Key_Primary_NewRecord_Field(N: Integer)
+    var
         RR: RecordRef;
         FR: FieldRef;
     begin
@@ -1812,12 +2157,20 @@ codeunit 50386 "FND PK Stored Rows"
         RR.Init();
         RR.Field(1).Value := 9;
         FR := RR.Field(2);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_Primary_NewRecord_KeyIndex()
     var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_Primary_NewRecord_KeyIndex(N);
+    end;
+
+    local procedure One_Key_Primary_NewRecord_KeyIndex(N: Integer)
+    var
         RR: RecordRef;
         FR: FieldRef;
     begin
@@ -1826,12 +2179,20 @@ codeunit 50386 "FND PK Stored Rows"
         RR.Init();
         RR.Field(1).Value := 9;
         FR := RR.KeyIndex(1).FieldIndex(1);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_Primary_NewRecord_KeyRef()
     var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_Primary_NewRecord_KeyRef(N);
+    end;
+
+    local procedure One_Key_Primary_NewRecord_KeyRef(N: Integer)
+    var
         RR: RecordRef;
         FR: FieldRef;
         KR: KeyRef;
@@ -1842,12 +2203,20 @@ codeunit 50386 "FND PK Stored Rows"
         RR.Field(1).Value := 9;
         KR := RR.KeyIndex(1);
         FR := KR.FieldIndex(1);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_Primary_FindFirst_Field()
     var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_Primary_FindFirst_Field(N);
+    end;
+
+    local procedure One_Key_Primary_FindFirst_Field(N: Integer)
+    var
         RR: RecordRef;
         FR: FieldRef;
     begin
@@ -1856,12 +2225,20 @@ codeunit 50386 "FND PK Stored Rows"
         RR.Field(1).SetRange(2);
         RR.FindFirst();
         FR := RR.Field(2);
-        WriteAll(FR, '2026-02-16');
+        WriteNth(N, FR, '2026-02-16');
     end;
 
     [Test]
     procedure Key_Primary_FindFirst_KeyIndex()
     var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_Primary_FindFirst_KeyIndex(N);
+    end;
+
+    local procedure One_Key_Primary_FindFirst_KeyIndex(N: Integer)
+    var
         RR: RecordRef;
         FR: FieldRef;
     begin
@@ -1870,12 +2247,20 @@ codeunit 50386 "FND PK Stored Rows"
         RR.Field(1).SetRange(2);
         RR.FindFirst();
         FR := RR.KeyIndex(1).FieldIndex(1);
-        WriteAll(FR, '2026-02-16');
+        WriteNth(N, FR, '2026-02-16');
     end;
 
     [Test]
     procedure Key_Primary_FindFirst_KeyRef()
     var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_Primary_FindFirst_KeyRef(N);
+    end;
+
+    local procedure One_Key_Primary_FindFirst_KeyRef(N: Integer)
+    var
         RR: RecordRef;
         FR: FieldRef;
         KR: KeyRef;
@@ -1886,12 +2271,20 @@ codeunit 50386 "FND PK Stored Rows"
         RR.FindFirst();
         KR := RR.KeyIndex(1);
         FR := KR.FieldIndex(1);
-        WriteAll(FR, '2026-02-16');
+        WriteNth(N, FR, '2026-02-16');
     end;
 
     [Test]
     procedure Key_Primary_Get_Field()
     var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_Primary_Get_Field(N);
+    end;
+
+    local procedure One_Key_Primary_Get_Field(N: Integer)
+    var
         RR: RecordRef;
         FR: FieldRef;
         Row: Record "FND Stored Row";
@@ -1900,12 +2293,20 @@ codeunit 50386 "FND PK Stored Rows"
         Row.Get(20260216D);
         RR.GetTable(Row);
         FR := RR.Field(2);
-        WriteAll(FR, '2026-02-16');
+        WriteNth(N, FR, '2026-02-16');
     end;
 
     [Test]
     procedure Key_Primary_Get_KeyIndex()
     var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_Primary_Get_KeyIndex(N);
+    end;
+
+    local procedure One_Key_Primary_Get_KeyIndex(N: Integer)
+    var
         RR: RecordRef;
         FR: FieldRef;
         Row: Record "FND Stored Row";
@@ -1914,12 +2315,20 @@ codeunit 50386 "FND PK Stored Rows"
         Row.Get(20260216D);
         RR.GetTable(Row);
         FR := RR.KeyIndex(1).FieldIndex(1);
-        WriteAll(FR, '2026-02-16');
+        WriteNth(N, FR, '2026-02-16');
     end;
 
     [Test]
     procedure Key_Primary_Get_KeyRef()
     var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_Primary_Get_KeyRef(N);
+    end;
+
+    local procedure One_Key_Primary_Get_KeyRef(N: Integer)
+    var
         RR: RecordRef;
         FR: FieldRef;
         Row: Record "FND Stored Row";
@@ -1930,12 +2339,20 @@ codeunit 50386 "FND PK Stored Rows"
         RR.GetTable(Row);
         KR := RR.KeyIndex(1);
         FR := KR.FieldIndex(1);
-        WriteAll(FR, '2026-02-16');
+        WriteNth(N, FR, '2026-02-16');
     end;
 
     [Test]
     procedure Key_Primary_FindSetNext_Field()
     var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_Primary_FindSetNext_Field(N);
+    end;
+
+    local procedure One_Key_Primary_FindSetNext_Field(N: Integer)
+    var
         RR: RecordRef;
         FR: FieldRef;
     begin
@@ -1944,12 +2361,20 @@ codeunit 50386 "FND PK Stored Rows"
         RR.FindSet();
         RR.Next();
         FR := RR.Field(2);
-        WriteAll(FR, '2026-02-16');
+        WriteNth(N, FR, '2026-02-16');
     end;
 
     [Test]
     procedure Key_Primary_FindSetNext_KeyIndex()
     var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_Primary_FindSetNext_KeyIndex(N);
+    end;
+
+    local procedure One_Key_Primary_FindSetNext_KeyIndex(N: Integer)
+    var
         RR: RecordRef;
         FR: FieldRef;
     begin
@@ -1958,12 +2383,20 @@ codeunit 50386 "FND PK Stored Rows"
         RR.FindSet();
         RR.Next();
         FR := RR.KeyIndex(1).FieldIndex(1);
-        WriteAll(FR, '2026-02-16');
+        WriteNth(N, FR, '2026-02-16');
     end;
 
     [Test]
     procedure Key_Primary_FindSetNext_KeyRef()
     var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_Primary_FindSetNext_KeyRef(N);
+    end;
+
+    local procedure One_Key_Primary_FindSetNext_KeyRef(N: Integer)
+    var
         RR: RecordRef;
         FR: FieldRef;
         KR: KeyRef;
@@ -1974,12 +2407,20 @@ codeunit 50386 "FND PK Stored Rows"
         RR.Next();
         KR := RR.KeyIndex(1);
         FR := KR.FieldIndex(1);
-        WriteAll(FR, '2026-02-16');
+        WriteNth(N, FR, '2026-02-16');
     end;
 
     [Test]
     procedure Key_ByN_NewRecord_Field()
     var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_ByN_NewRecord_Field(N);
+    end;
+
+    local procedure One_Key_ByN_NewRecord_Field(N: Integer)
+    var
         RR: RecordRef;
         FR: FieldRef;
     begin
@@ -1989,12 +2430,20 @@ codeunit 50386 "FND PK Stored Rows"
         RR.Init();
         RR.Field(1).Value := 9;
         FR := RR.Field(2);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_ByN_NewRecord_KeyIndex()
     var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_ByN_NewRecord_KeyIndex(N);
+    end;
+
+    local procedure One_Key_ByN_NewRecord_KeyIndex(N: Integer)
+    var
         RR: RecordRef;
         FR: FieldRef;
     begin
@@ -2004,12 +2453,20 @@ codeunit 50386 "FND PK Stored Rows"
         RR.Init();
         RR.Field(1).Value := 9;
         FR := RR.KeyIndex(1).FieldIndex(1);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_ByN_NewRecord_KeyRef()
     var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_ByN_NewRecord_KeyRef(N);
+    end;
+
+    local procedure One_Key_ByN_NewRecord_KeyRef(N: Integer)
+    var
         RR: RecordRef;
         FR: FieldRef;
         KR: KeyRef;
@@ -2021,12 +2478,20 @@ codeunit 50386 "FND PK Stored Rows"
         RR.Field(1).Value := 9;
         KR := RR.KeyIndex(1);
         FR := KR.FieldIndex(1);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_ByN_FindFirst_Field()
     var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_ByN_FindFirst_Field(N);
+    end;
+
+    local procedure One_Key_ByN_FindFirst_Field(N: Integer)
+    var
         RR: RecordRef;
         FR: FieldRef;
     begin
@@ -2036,12 +2501,20 @@ codeunit 50386 "FND PK Stored Rows"
         RR.Field(1).SetRange(2);
         RR.FindFirst();
         FR := RR.Field(2);
-        WriteAll(FR, '2026-02-16');
+        WriteNth(N, FR, '2026-02-16');
     end;
 
     [Test]
     procedure Key_ByN_FindFirst_KeyIndex()
     var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_ByN_FindFirst_KeyIndex(N);
+    end;
+
+    local procedure One_Key_ByN_FindFirst_KeyIndex(N: Integer)
+    var
         RR: RecordRef;
         FR: FieldRef;
     begin
@@ -2051,12 +2524,20 @@ codeunit 50386 "FND PK Stored Rows"
         RR.Field(1).SetRange(2);
         RR.FindFirst();
         FR := RR.KeyIndex(1).FieldIndex(1);
-        WriteAll(FR, '2026-02-16');
+        WriteNth(N, FR, '2026-02-16');
     end;
 
     [Test]
     procedure Key_ByN_FindFirst_KeyRef()
     var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_ByN_FindFirst_KeyRef(N);
+    end;
+
+    local procedure One_Key_ByN_FindFirst_KeyRef(N: Integer)
+    var
         RR: RecordRef;
         FR: FieldRef;
         KR: KeyRef;
@@ -2068,12 +2549,20 @@ codeunit 50386 "FND PK Stored Rows"
         RR.FindFirst();
         KR := RR.KeyIndex(1);
         FR := KR.FieldIndex(1);
-        WriteAll(FR, '2026-02-16');
+        WriteNth(N, FR, '2026-02-16');
     end;
 
     [Test]
     procedure Key_ByN_Get_Field()
     var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_ByN_Get_Field(N);
+    end;
+
+    local procedure One_Key_ByN_Get_Field(N: Integer)
+    var
         RR: RecordRef;
         FR: FieldRef;
         Row: Record "FND Stored Key Row";
@@ -2083,12 +2572,20 @@ codeunit 50386 "FND PK Stored Rows"
         Row.Get(20260216D);
         RR.GetTable(Row);
         FR := RR.Field(2);
-        WriteAll(FR, '2026-02-16');
+        WriteNth(N, FR, '2026-02-16');
     end;
 
     [Test]
     procedure Key_ByN_Get_KeyIndex()
     var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_ByN_Get_KeyIndex(N);
+    end;
+
+    local procedure One_Key_ByN_Get_KeyIndex(N: Integer)
+    var
         RR: RecordRef;
         FR: FieldRef;
         Row: Record "FND Stored Key Row";
@@ -2098,11 +2595,19 @@ codeunit 50386 "FND PK Stored Rows"
         Row.Get(20260216D);
         RR.GetTable(Row);
         FR := RR.KeyIndex(1).FieldIndex(1);
-        WriteAll(FR, '2026-02-16');
+        WriteNth(N, FR, '2026-02-16');
     end;
 
     [Test]
     procedure Key_ByN_Get_KeyRef()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_ByN_Get_KeyRef(N);
+    end;
+
+    local procedure One_Key_ByN_Get_KeyRef(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -2115,11 +2620,19 @@ codeunit 50386 "FND PK Stored Rows"
         RR.GetTable(Row);
         KR := RR.KeyIndex(1);
         FR := KR.FieldIndex(1);
-        WriteAll(FR, '2026-02-16');
+        WriteNth(N, FR, '2026-02-16');
     end;
 
     [Test]
     procedure Key_ByN_FindSetNext_Field()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_ByN_FindSetNext_Field(N);
+    end;
+
+    local procedure One_Key_ByN_FindSetNext_Field(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -2130,11 +2643,19 @@ codeunit 50386 "FND PK Stored Rows"
         RR.FindSet();
         RR.Next();
         FR := RR.Field(2);
-        WriteAll(FR, '2026-01-15');
+        WriteNth(N, FR, '2026-01-15');
     end;
 
     [Test]
     procedure Key_ByN_FindSetNext_KeyIndex()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_ByN_FindSetNext_KeyIndex(N);
+    end;
+
+    local procedure One_Key_ByN_FindSetNext_KeyIndex(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -2145,11 +2666,19 @@ codeunit 50386 "FND PK Stored Rows"
         RR.FindSet();
         RR.Next();
         FR := RR.KeyIndex(1).FieldIndex(1);
-        WriteAll(FR, '2026-01-15');
+        WriteNth(N, FR, '2026-01-15');
     end;
 
     [Test]
     procedure Key_ByN_FindSetNext_KeyRef()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_ByN_FindSetNext_KeyRef(N);
+    end;
+
+    local procedure One_Key_ByN_FindSetNext_KeyRef(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -2162,11 +2691,19 @@ codeunit 50386 "FND PK Stored Rows"
         RR.Next();
         KR := RR.KeyIndex(1);
         FR := KR.FieldIndex(1);
-        WriteAll(FR, '2026-01-15');
+        WriteNth(N, FR, '2026-01-15');
     end;
 
     [Test]
     procedure Key_Control_FindFirst_Field()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 6 do
+            One_Key_Control_FindFirst_Field(N);
+    end;
+
+    local procedure One_Key_Control_FindFirst_Field(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -2176,7 +2713,7 @@ codeunit 50386 "FND PK Stored Rows"
         RR.Field(1).SetRange(2);
         RR.FindFirst();
         FR := RR.Field(2);
-        WriteSix(FR, '2026-02-16');
+        WriteNth(N, FR, '2026-02-16');
     end;
 }
 
@@ -2192,24 +2729,6 @@ codeunit 50387 "FND PK Key Properties"
     begin
         FR.Value := X;
     end;
-
-    // The Integer 1 in a used TryFunction, then 31 as a lone asserterror: two of the six writes of each cell.
-    local procedure Write(var FR: FieldRef; After: Text)
-    var
-        X: Integer;
-        Ok: Boolean;
-    begin
-        X := 1;
-        ClearLastError();
-        Ok := TryAssign(FR, X);
-        Lib.Check(Ok, Lib.DateText('1'), FR, After);
-        X := 31;
-        asserterror FR.Value(X);
-        Lib.Expect(Lib.DateText('31'));
-        if Format(FR.Value, 0, 9) <> After then
-            Error('after 31: got [%1], want [%2]', Format(FR.Value, 0, 9), After);
-    end;
-
 
     // The value X by := X or by Value(X), in a used TryFunction or as a lone asserterror.
     local procedure WriteOne(var FR: FieldRef; Assign: Boolean; InTry: Boolean; X: Integer; After: Text)
@@ -2230,27 +2749,36 @@ codeunit 50387 "FND PK Key Properties"
         Lib.Check(Ok, Lib.DateText(Format(X)), FR, After);
     end;
 
-    // All twelve writes of a cell: those of WriteSix, then the other six.
-    local procedure WriteAll(var FR: FieldRef; After: Text)
+    // Write N of the twelve of a cell, on a record no other write ran on. The first six are those of the control cell of corpus PR
+    // 2273, and of each cell of corpus PR 2259.
+    local procedure WriteNth(N: Integer; var FR: FieldRef; After: Text)
     begin
-        WriteSix(FR, After);
-        WriteOne(FR, false, true, 0, After);
-        WriteOne(FR, true, false, 0, After);
-        WriteOne(FR, false, false, 0, After);
-        WriteOne(FR, true, true, 31, After);
-        WriteOne(FR, false, true, 31, After);
-        WriteOne(FR, true, false, 31, After);
-    end;
-
-    // The six writes of the control cell of corpus PR 2273, and of each cell of corpus PR 2259.
-    local procedure WriteSix(var FR: FieldRef; After: Text)
-    begin
-        WriteOne(FR, true, true, 0, After);
-        WriteOne(FR, true, true, 1, After);
-        WriteOne(FR, false, true, 1, After);
-        WriteOne(FR, true, false, 1, After);
-        WriteOne(FR, false, false, 1, After);
-        WriteOne(FR, false, false, 31, After);
+        case N of
+            1:
+                WriteOne(FR, true, true, 0, After);
+            2:
+                WriteOne(FR, true, true, 1, After);
+            3:
+                WriteOne(FR, false, true, 1, After);
+            4:
+                WriteOne(FR, true, false, 1, After);
+            5:
+                WriteOne(FR, false, false, 1, After);
+            6:
+                WriteOne(FR, false, false, 31, After);
+            7:
+                WriteOne(FR, false, true, 0, After);
+            8:
+                WriteOne(FR, true, false, 0, After);
+            9:
+                WriteOne(FR, false, false, 0, After);
+            10:
+                WriteOne(FR, true, true, 31, After);
+            11:
+                WriteOne(FR, false, true, 31, After);
+            12:
+                WriteOne(FR, true, false, 31, After);
+        end;
     end;
 
     [TryFunction]
@@ -2262,122 +2790,210 @@ codeunit 50387 "FND PK Key Properties"
     [Test]
     procedure Key_AloneBesideTwo()
     var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_AloneBesideTwo(N);
+    end;
+
+    local procedure One_Key_AloneBesideTwo(N: Integer)
+    var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND Alone Beside Two Row");
         FR := RR.Field(2);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_AloneBesideSum()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_AloneBesideSum(N);
+    end;
+
+    local procedure One_Key_AloneBesideSum(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND Alone Beside Sum Row");
         FR := RR.Field(2);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_SecondBesideTwo()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_SecondBesideTwo(N);
+    end;
+
+    local procedure One_Key_SecondBesideTwo(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND Second Beside Two Row");
         FR := RR.Field(2);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_SecondBesideSum()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_SecondBesideSum(N);
+    end;
+
+    local procedure One_Key_SecondBesideSum(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND Second Beside Sum Row");
         FR := RR.Field(2);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_SumInteger()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_SumInteger(N);
+    end;
+
+    local procedure One_Key_SumInteger(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND PK Integer Sum Row");
         FR := RR.Field(2);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_SumTwoIntegers()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_SumTwoIntegers(N);
+    end;
+
+    local procedure One_Key_SumTwoIntegers(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND PK Two Integers Row");
         FR := RR.Field(2);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_SumThreeIntegers()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_SumThreeIntegers(N);
+    end;
+
+    local procedure One_Key_SumThreeIntegers(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND PK Three Integers Row");
         FR := RR.Field(2);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_SumBigInteger()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_SumBigInteger(N);
+    end;
+
+    local procedure One_Key_SumBigInteger(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND PK BigInteger Sum Row");
         FR := RR.Field(2);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_SumDuration()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_SumDuration(N);
+    end;
+
+    local procedure One_Key_SumDuration(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND PK Duration Sum Row");
         FR := RR.Field(2);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_PlainAlone()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_PlainAlone(N);
+    end;
+
+    local procedure One_Key_PlainAlone(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND PK Plain Row");
         FR := RR.Field(2);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 
     [Test]
     procedure Key_PlainSecond()
+    var
+        N: Integer;
+    begin
+        for N := 1 to 12 do
+            One_Key_PlainSecond(N);
+    end;
+
+    local procedure One_Key_PlainSecond(N: Integer)
     var
         RR: RecordRef;
         FR: FieldRef;
     begin
         RR.Open(Database::"FND PK Plain Second Row");
         FR := RR.Field(2);
-        WriteAll(FR, '');
+        WriteNth(N, FR, '');
     end;
 }
 

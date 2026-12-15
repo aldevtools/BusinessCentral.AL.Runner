@@ -148,6 +148,16 @@ impl Session {
         }
     }
 
+    /// The `FieldRef` call just made is the failed first write of corpus PR 2276's cell with two
+    /// (FvcIntegerIntoPkDateKeyRouteWrites.al:4830-5391): `FR.Value := X`, X the typed Integer 1, in a used TryFunction.
+    pub(crate) fn first_of_two_date_writes(&self, method: &str, args: &[Value]) -> bool {
+        use al_builtins::fieldref_variant_cells::WrittenArg::FieldRefValueAssignInteger as Assign;
+        method == "Value"
+            && matches!(args, [Value::Integer(1)])
+            && self.written_arg == Some(Assign)
+            && self.own_used_try_alone()
+    }
+
     /// The write runs directly in the body of a TryFunction whose result its caller uses (`in_own_used_try`, which
     /// requires no asserterror running), and that TryFunction is the one trap running: one used TryFunction, none set
     /// aside (`tx.set_aside_tries`), no other TryFunction on the call stack, and no `Codeunit.Run` whose result is used
@@ -279,7 +289,7 @@ fn primary_key_cells(t: &TableDef, schema: &al_ir::Table, i: usize) -> Option<Ke
     }
 }
 
-/// The way AL reached the field of a FieldRef: `RecordRef.Field` (and `FieldIndex`, which the runner does not tell from it), or
+/// The way AL reached the field of a FieldRef: `RecordRef.Field` (or `FieldIndex`, which [`KeyCells::writes`] tells from it), or
 /// `FieldIndex` of a key, a KeyRef variable or `RecordRef.KeyIndex(n)` alike.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FieldRoute {
@@ -323,14 +333,36 @@ impl KeyCells {
     ) -> Option<MeasuredWrites> {
         use FieldRoute::{Field, Key};
         use MeasuredWrites::{All, Six};
+        use al_builtins::ref_steps::FailedWrites;
         use key_states::Built;
-        // The Id field of the cells: the first primary key field beside the Date, or an Integer in no key where the Date is alone.
-        let in_no_key = |f: usize| !schema.keys.iter().any(|k| k.contains(&f));
+        // The Id field of the cells: the first primary key field beside the Date, or the table's first Integer in no key where the
+        // Date is alone (FvcIntegerIntoPkDateStoredRows.al:257-7762 filter and write no other).
+        let in_no_key = |f: &usize| !schema.keys.iter().any(|k| k.contains(f));
+        let mut outside = (0..schema.fields.len()).filter(in_no_key);
+        let first_outside = outside.find(|&f| own_field(t, schema, f, &RtType::Integer));
         let id = |f: usize| match self {
             KeyCells::States => schema.keys[0].first() == Some(&f),
-            _ => own_field(t, schema, f, &RtType::Integer) && in_no_key(f),
+            _ => first_outside == Some(f),
         };
-        let built = Built::of(r, date, id)?;
+        let more_cells = route == Field && matches!(self, KeyCells::AloneInEveryState);
+        let init_value = schema.fields.iter().any(|f| f.init_text.is_some() || f.init.is_some());
+        let built = Built::of(r, date, id, init_value)?;
+        let steps = &r.methods.refs;
+        let (early, early_key) = steps.taken_early(date);
+        match (steps.field_index, steps.failed, early) {
+            (false, FailedWrites::None, false) => {}
+            // `RecordRef.FieldIndex` (FvcIntegerIntoPkDateKeyRouteWrites.al:4026-4827), a second write after a failed one (:4830-5391)
+            // and a FieldRef taken before the read (:5421-6309) have these cells only, each alone.
+            (true, FailedWrites::None, false) if matches!(built, Built::Opened | Built::FindFirst) && more_cells => {}
+            (false, FailedWrites::MeasuredFirst, false) if built == Built::FindFirst && more_cells => {}
+            (false, FailedWrites::None, true)
+                if matches!(built, Built::FindFirst | Built::FindSetNext) && more_cells => {}
+            _ => return None,
+        }
+        // No cell takes a KeyRef before the read.
+        if route == Key && early_key {
+            return None;
+        }
         match (self, route, built, r.key) {
             (KeyCells::Opened | KeyCells::OpenedByEveryRoute, Field, Built::Opened, 0) => Some(All),
             (KeyCells::OpenedByEveryRoute, Key, Built::Opened, 0) => Some(All),
