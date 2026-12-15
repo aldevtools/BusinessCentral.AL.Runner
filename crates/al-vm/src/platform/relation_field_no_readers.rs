@@ -194,6 +194,12 @@ pub(crate) fn database_field_table(object_id: Option<u32>, temporary: bool) -> b
     object_id == Some(FIELD_TABLE) && !temporary
 }
 
+/// The position of RelationFieldNo in object `o` when that is the Field table (`TableFacts::relation_field_no`).
+pub(crate) fn relation_field_no_of(o: &al_ir::ObjectHead) -> Option<usize> {
+    let t = o.table.as_ref().filter(|_| o.id == Some(FIELD_TABLE))?;
+    t.fields.iter().position(|f| f.id == RELATION_FIELD_NO)
+}
+
 /// The position of RelationFieldNo in the Field table `t`.
 pub(crate) fn relation_field_no_pos(t: &TableDef) -> usize {
     pos(t, RELATION_FIELD_NO)
@@ -210,13 +216,19 @@ pub(crate) fn no_field_zero(t: &TableDef, row: &[Value]) -> bool {
 
 /// Reads field `pos` of `fields`, a buffer or row of program object `object`: marks the assumption that a RelationFieldNo 0 of
 /// the Field table rests on (`field_relation::relation_columns`). A copy in a temporary record is told by its key, so a 0 that
-/// AL itself wrote under the key of such a field marks it too.
+/// AL itself wrote under the key of such a field marks it too. Every read of a record field asks this, so all but a read of
+/// that column ends at the two comparisons here.
+#[inline(always)]
 pub(crate) fn relation_field_no_value_read(engine: &crate::Engine, object: usize, fields: &[Value], at: usize) {
-    if !matches!(fields.get(at), Some(Value::Integer(0))) || engine.program.objects[object].id != Some(FIELD_TABLE) {
-        return;
+    if matches!(fields.get(at), Some(Value::Integer(0))) && engine.table_facts[object].relation_field_no == Some(at) {
+        mark_relation_field_no(engine, object, fields);
     }
+}
+
+#[cold]
+#[inline(never)]
+fn mark_relation_field_no(engine: &crate::Engine, object: usize, fields: &[Value]) {
     if let Some(t) = engine.tables[object].as_ref()
-        && at == relation_field_no_pos(t)
         && let Some(a) = super::fields::relation_field_no_assumption(engine, t, fields)
     {
         assume(a);
