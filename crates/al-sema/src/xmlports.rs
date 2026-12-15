@@ -1099,6 +1099,22 @@ fn nested_text_shape(layout: &Layout, i: usize) -> Option<usize> {
     }
 }
 
+/// The `NamespacePrefix` an element is written with: its own property, else for a text element below the root of a port
+/// whose Namespaces no element uses, the prefix of the uri that equals the DefaultNamespace (corpus PR 2280
+/// XNS_N6_Export, `measured_shapes::unused_prefixes`).
+fn element_ns_prefix(layout: &Layout, i: usize, kind: ir::XmlNodeKind) -> Option<String> {
+    layout
+        .property(i, "NamespacePrefix")
+        .map(|v| crate::scan::unquote_xmlport(&v))
+        .or_else(|| {
+            layout
+                .unused_prefixes
+                .as_ref()
+                .and_then(|u| u.element_prefix.clone())
+                .filter(|_| layout.nodes[i].parent.is_some() && kind == ir::XmlNodeKind::Text)
+        })
+}
+
 pub fn build(cx: &Context, mut reasons: Vec<String>) -> ir::XmlPort {
     let layout = cx.layout;
     let mut run_reasons = layout.run_reasons.clone();
@@ -1141,18 +1157,7 @@ pub fn build(cx: &Context, mut reasons: Vec<String>) -> ir::XmlPort {
             min_once,
             max_unbounded,
             width: layout.property(i, "Width").and_then(|v| v.trim().parse().ok()),
-            // The elements below the root of a port whose Namespaces no element uses are written with the prefix of the uri
-            // that equals the DefaultNamespace (corpus PR 2280 XNS_N6_Export, `measured_shapes::unused_prefixes`).
-            ns_prefix: layout
-                .property(i, "NamespacePrefix")
-                .map(|v| crate::scan::unquote_xmlport(&v))
-                .or_else(|| {
-                    layout
-                        .unused_prefixes
-                        .as_ref()
-                        .and_then(|u| u.element_prefix.clone())
-                        .filter(|_| raw.parent.is_some() && kind == ir::XmlNodeKind::Text)
-                }),
+            ns_prefix: element_ns_prefix(layout, i, kind),
             auto_calc: layout.property(i, "AutoCalcField").and_then(|v| bool_prop(&v)),
             unbound: matches!(kind, ir::XmlNodeKind::Field | ir::XmlNodeKind::Text)
                 && layout.property(i, "Unbound").and_then(|v| bool_prop(&v)) == Some(true),
