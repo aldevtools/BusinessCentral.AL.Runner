@@ -172,20 +172,19 @@ impl Sequence {
     /// An element that declares a default namespace (`xmlns="uri"`) is in that namespace, which no node of the port is: a strict
     /// port names it in the error, a UseLax port skips it (corpus:"LT Y XmlPort Tests"/UseLax_Import_AcceptsUnknownElements). A UseLax port's
     /// schema ends every sequence with "any element in namespace '##other'", which its error lists. Both are pinned only for an
-    /// element after the last element of the sequence; elsewhere the list is not pinned and is refused.
+    /// element after the last element of the sequence; elsewhere the list is not pinned and is refused. A `Prefixed` port reads
+    /// the element by its resolved namespace instead (`accept_resolved`).
     pub(super) fn accept(&mut self, schema: &Schema, ce: &Elem) -> Result<Option<usize>, Signal> {
+        if self.naming.is_prefixed() {
+            return self.accept_resolved(schema, ce);
+        }
         let name = ce.name.as_str();
         if let Some(ns) = ce.attr("xmlns").filter(|ns| !ns.is_empty()) {
-            if let Some(e) = self.default_ns_in_port_uri(schema, ce, ns) {
-                return Err(e);
-            }
             // A UseLax port skips an element of another namespace wherever it stands (Lax_Nested_2 `lax other ns between
             // children`, `lax other ns in child before field`; corpus:"LT Y XmlPort Tests"/UseLax_Import_AcceptsUnknownElements); the
             // element after it can no longer repeat the one before it.
             if self.lax {
-                if self.seen >= 1 {
-                    self.after_any = true;
-                }
+                self.skip();
                 return Ok(None);
             }
             let local = name.rsplit_once(':').map_or(name, |(_, l)| l);
@@ -207,65 +206,107 @@ impl Sequence {
         ))?))
     }
 
-    /// The error of an element `ce` that `walk_tree` left with its resolved namespace `ns` as `xmlns`: an unprefixed element in a
-    /// default namespace of a `Prefixed` port (`default_ns::default_ns_measured`), or a prefixed one whose prefix is not the
-    /// port's for `ns`. In the namespace of the node of that local name the schema accepts it and the port does not find
-    /// it: `The Element <{expected}> is expected by Min Occurs value: Once. Element received: <{name}>.` when an element
-    /// is still required (the first one not optional from the current position, the current one only before it was read),
-    /// else `The Element <{name}> is unexpected.` (corpus PR 2281, XpDefaultNsMatrix.al, axes A to F; corpus PR 2263, XpDefaultNsShapes.al,
-    /// cells `T0_*`, `T1_*`, `F<k>_*`, `Mz*_F*`). In another namespace of the port it is a schema error like any other
-    /// namespace (`None`). `None` for a namespace the port does not have.
-    fn default_ns_in_port_uri(&self, schema: &Schema, ce: &Elem, ns: &str) -> Option<Signal> {
-        if !self.naming.is_port_uri(ns) {
-            return None;
+    /// An element of another namespace was skipped (UseLax): the element after it can no longer repeat the one before it.
+    fn skip(&mut self) {
+        if self.seen >= 1 {
+            self.after_any = true;
         }
-        let name = &ce.name;
-        let local = name.rsplit_once(':').map_or(name.as_str(), |(_, l)| l);
-        let own = self.decl.iter().position(|&d| schema.node(d).xml_name == local)?;
-        if self.uris[own].as_deref() != Some(ns) {
-            return None;
+    }
+
+    /// The child `ce` of a `Prefixed` port, as BC decides it when its reader reaches the element (corpus PR 2281, 651 cells,
+    /// BC 27.5, 28.5 and 29.0 equal; pinned XpPrefixedImportWhole.al:1203):
+    /// 1. the schema check on (namespace uri, local name) at the current place of the sequence, whatever prefix the document
+    ///    writes and wherever a declaration stands: no node there is `The element '<parent>' has invalid child element ...`;
+    /// 2. the port's lookup of the written name against the node's own spelling (`p:Item`): a strict port that finds another
+    ///    spelling (a default namespace, another prefix of the uri) fails with `The Element <expected> is expected by Min
+    ///    Occurs value: Once. Element received: <written>.` while an element is still required, else `The Element <written>
+    ///    is unexpected.`; a UseLax port looks at no spelling and imports the element.
+    /// An element of a namespace the sequence has no place for is skipped by a UseLax port only when the port has no node in
+    /// that namespace (`##other`); every other port's schema check fails.
+    fn accept_resolved(&mut self, schema: &Schema, ce: &Elem) -> Result<Option<usize>, Signal> {
+        let local = ce.name.rsplit_once(':').map_or(ce.name.as_str(), |(_, l)| l);
+        let here = |j: usize| {
+            self.uris[j].as_deref().unwrap_or_default() == ce.ns && schema.node(self.decl[j]).xml_name == local
+        };
+        if let Some(j) = self.locate(here) {
+            if !self.lax && self.names[j] != ce.name {
+                return Err(self.spelling_error(schema, &ce.name));
+            }
+            return Ok(Some(self.take(j)));
         }
+        if self.lax && !ce.ns.is_empty() && !self.naming.is_port_uri(&ce.ns) {
+            self.skip();
+            return Ok(None);
+        }
+        let shown = match ce.ns.is_empty() {
+            true => ce.name.clone(),
+            false => format!("{local}' in namespace '{}", ce.ns),
+        };
+        Err(schema_error(self.list(format!(
+            "The element '{}' has invalid child element '{shown}'.",
+            self.parent
+        ))?))
+    }
+
+    /// The error of an element the schema accepts here that the port does not find by its written name `written`
+    /// (`accept_resolved` step 2): the first element not optional from the current place is the one expected (the current
+    /// one only before it was read).
+    fn spelling_error(&self, schema: &Schema, written: &str) -> Signal {
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportPrefixedImport);
         let required = (self.pos..self.decl.len()).find(|&j| !self.optional[j] && (j > self.pos || self.seen == 0));
-        Some(match required {
+        match required {
             Some(j) => xerr(
                 format!(
-                    "The Element <{}> is expected by Min Occurs value: Once. Element received: <{name}>.",
+                    "The Element <{}> is expected by Min Occurs value: Once. Element received: <{written}>.",
                     schema.node(self.decl[j]).xml_name
                 ),
                 "XmlPortMetadata",
             ),
             None => xerr(
-                format!("The Element <{name}> is unexpected."),
+                format!("The Element <{written}> is unexpected."),
                 "XmlPortUnexpectedElement",
             ),
-        })
+        }
+    }
+
+    /// The place in the sequence where `hit` says the element may come: the current one while it may still occur, else a later
+    /// one reached over optional ones. Does not move.
+    fn locate(&self, hit: impl Fn(usize) -> bool) -> Option<usize> {
+        let cur = self.pos;
+        if cur >= self.decl.len() {
+            return None;
+        }
+        if hit(cur) && (self.seen == 0 || (self.repeat[cur] && !self.after_any)) {
+            return Some(cur);
+        }
+        if self.seen >= 1 || self.optional[cur] {
+            for j in cur + 1..self.decl.len() {
+                if hit(j) {
+                    return Some(j);
+                }
+                if !self.optional[j] {
+                    break;
+                }
+            }
+        }
+        None
+    }
+
+    /// Moves to place `j` found by `locate` and returns its schema node.
+    fn take(&mut self, j: usize) -> usize {
+        if j == self.pos {
+            self.seen += 1;
+        } else {
+            self.pos = j;
+            self.seen = 1;
+        }
+        self.after_any = false;
+        self.decl[j]
     }
 
     /// The schema node of the sequence named `name`, `None` when none may come here.
     pub(super) fn accept_name(&mut self, _schema: &Schema, name: &str) -> Result<Option<usize>, Signal> {
-        if self.pos < self.decl.len() {
-            let cur = self.pos;
-            if self.names[cur] == name && (self.seen == 0 || (self.repeat[cur] && !self.after_any)) {
-                self.seen += 1;
-                self.after_any = false;
-                return Ok(Some(self.decl[cur]));
-            }
-            if self.seen >= 1 || self.optional[cur] {
-                for j in cur + 1..self.decl.len() {
-                    if self.names[j] == name {
-                        self.pos = j;
-                        self.seen = 1;
-                        self.after_any = false;
-                        return Ok(Some(self.decl[j]));
-                    }
-                    if !self.optional[j] {
-                        break;
-                    }
-                }
-            }
-        }
-        Ok(None)
+        Ok(self.locate(|j| self.names[j] == name).map(|j| self.take(j)))
     }
 
     pub(super) fn finish(&self, _schema: &Schema) -> Result<(), Signal> {

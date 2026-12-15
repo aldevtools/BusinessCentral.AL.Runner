@@ -1,8 +1,8 @@
 # key	entry
 # Cells of corpus PR 2281 XpDefaultNsMatrix.al (651 tests, identical on BC 27.5, 28.5 and 29.0) whose answer differs: main answers the empty-prefix error, head answers the probe value.
-# Cells left out of this copy: G_L3_R2_C0-4 and G_L3_R6_C0-4 (a UseLax port, root without the port's prefix) and the 30 D cells of rows 2 and 3 with a port with triggers that fail on main and head alike (D_T3_{tp,f3}_r2/r3_bad*, D_TL3_*_r2/r3_*): head keeps main's answer, and they differ only by the ran-after-refused-step mark.
-# Not listed, head keeps main's answer: the namespace element in row 2 or later of a port with a node trigger (the gate reads the row), G_L3_R2_*/G_L3_R6_* (a UseLax port, root without the port's prefix), and B_L3_dup_pre1_{tp,f2}_gap2 (head differs from BC there: BC leaves out the OnAfterInsert subscriber of the 5th row after an earlier duplicate key in a UseLax port; open finding).
-# A test that ran after a refused test of main (G_P3_R7_C2, ran-after-refused-step) carries that flag on main only; B_L3_dup_pre1_*: head differs from BC (open finding).
+# Cells left out of this copy: G_L3_R2_C0-4 and G_L3_R6_C0-4 (a UseLax port, root without the port's prefix) and the 30 D cells of rows 2 and 3 with a port with triggers that fail on main and head alike (D_T3_{tp,f3}_r2/r3_bad*, D_TL3_*_r2/r3_*): they differ only by the ran-after-refused-step mark.
+# Head differs from BC, with a `Head differs from BC (finding)` entry: B_L3_dup_pre1_{tp,f2}_gap2 (al-runner issue 10858) and D_T3_tp_r2_brk1, D_T3_tp_r3_brk1 (the Break step of main). The Break cells that expect an import without the later siblings' error pass or are refused as in row 1.
+# A test that ran after a refused test of main (G_P3_R7_C2, ran-after-refused-step) carries that flag on main only.
 LT XpM Axis A1::A_L3_f2_r10_t0	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis A1::A_L3_f2_r10_t2	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis A1::A_L3_f2_r1_t0	ASSUMED xmlport-prefixed-import (corpus PR 2281)
@@ -112,9 +112,9 @@ LT XpM Axis B1::B_L3_dup_pre0_f2_gap2	ASSUMED xmlport-prefixed-import (corpus PR
 LT XpM Axis B1::B_L3_dup_pre0_tp_gap0	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis B1::B_L3_dup_pre0_tp_gap2	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis B1::B_L3_dup_pre1_f2_gap0	ASSUMED xmlport-prefixed-import (corpus PR 2281)
-LT XpM Axis B1::B_L3_dup_pre1_f2_gap2	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis B1::B_L3_dup_pre1_f2_gap2	ASSUMED xmlport-prefixed-import (corpus PR 2281) Head differs from BC (finding): BC leaves out the OnAfterInsert subscriber of the 5th row after an earlier duplicate key in a UseLax port; the deferred insert is another owner (al-runner issue 10858)
 LT XpM Axis B1::B_L3_dup_pre1_tp_gap0	ASSUMED xmlport-prefixed-import (corpus PR 2281)
-LT XpM Axis B1::B_L3_dup_pre1_tp_gap2	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis B1::B_L3_dup_pre1_tp_gap2	ASSUMED xmlport-prefixed-import (corpus PR 2281) Head differs from BC (finding): BC leaves out the OnAfterInsert subscriber of the 5th row after an earlier duplicate key in a UseLax port; the deferred insert is another owner (al-runner issue 10858)
 LT XpM Axis B1::B_L3_same_conv_f3	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis B1::B_L3_same_conv_tp	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis B1::B_L3_same_dupkey_tp	ASSUMED xmlport-prefixed-import (corpus PR 2281)
@@ -243,6 +243,14 @@ LT XpM Axis D1::D_T3_f2_r1_brk0	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis D1::D_T3_f2_r1_brk1	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis D1::D_T3_f2_r1_brk2	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis D1::D_T3_f2_r1_brk3	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis D1::D_T3_f2_r2_brk0	REFUSED XmlPort import of field element Name with OnAfterAssignField into a validated field: which runs first is not pinned
+LT XpM Axis D1::D_T3_f2_r2_brk1	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis D1::D_T3_f2_r2_brk2	REFUSED XmlPort import of field element Name with OnAfterAssignField into a validated field: which runs first is not pinned
+LT XpM Axis D1::D_T3_f2_r2_brk3	REFUSED XmlPort import of field element Name with OnAfterAssignField into a validated field: which runs first is not pinned
+LT XpM Axis D1::D_T3_f2_r3_brk0	REFUSED XmlPort import of field element Name with OnAfterAssignField into a validated field: which runs first is not pinned
+LT XpM Axis D1::D_T3_f2_r3_brk1	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis D1::D_T3_f2_r3_brk2	REFUSED XmlPort import of field element Name with OnAfterAssignField into a validated field: which runs first is not pinned
+LT XpM Axis D1::D_T3_f2_r3_brk3	REFUSED XmlPort import of field element Name with OnAfterAssignField into a validated field: which runs first is not pinned
 LT XpM Axis D1::D_T3_f3_r1_bad1	REFUSED XmlPort import of field element Name with OnAfterAssignField into a validated field: which runs first is not pinned
 LT XpM Axis D1::D_T3_f3_r1_bad2	REFUSED XmlPort import of field element Name with OnAfterAssignField into a validated field: which runs first is not pinned
 LT XpM Axis D1::D_T3_tp_r1_bad1	ASSUMED xmlport-prefixed-import (corpus PR 2281)
@@ -251,6 +259,16 @@ LT XpM Axis D1::D_T3_tp_r1_brk0	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis D1::D_T3_tp_r1_brk1	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis D1::D_T3_tp_r1_brk2	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis D1::D_T3_tp_r1_brk3	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+LT XpM Axis D1::D_T3_tp_r2_bad1	REFUSED XmlPort import of field element Name with OnAfterAssignField into a validated field: which runs first is not pinned
+LT XpM Axis D1::D_T3_tp_r2_brk0	REFUSED XmlPort import of field element Name with OnAfterAssignField into a validated field: which runs first is not pinned
+LT XpM Axis D1::D_T3_tp_r2_brk1	ASSUMED xmlport-prefixed-import (corpus PR 2281) Head differs from BC (finding): after a Break in OnAfterInitRecord of row 1 BC still looks up the later sibling by its written name, main ends the import at the Break (AyXmlPortFlowTriggers.al:428); the Break step is main's, open finding
+LT XpM Axis D1::D_T3_tp_r2_brk2	REFUSED XmlPort import of field element Name with OnAfterAssignField into a validated field: which runs first is not pinned
+LT XpM Axis D1::D_T3_tp_r2_brk3	REFUSED XmlPort import of field element Name with OnAfterAssignField into a validated field: which runs first is not pinned
+LT XpM Axis D1::D_T3_tp_r3_bad1	REFUSED XmlPort import of field element Name with OnAfterAssignField into a validated field: which runs first is not pinned
+LT XpM Axis D1::D_T3_tp_r3_brk0	REFUSED XmlPort import of field element Name with OnAfterAssignField into a validated field: which runs first is not pinned
+LT XpM Axis D1::D_T3_tp_r3_brk1	ASSUMED xmlport-prefixed-import (corpus PR 2281) Head differs from BC (finding): after a Break in OnAfterInitRecord of row 1 BC still looks up the later sibling by its written name, main ends the import at the Break (AyXmlPortFlowTriggers.al:428); the Break step is main's, open finding
+LT XpM Axis D1::D_T3_tp_r3_brk2	REFUSED XmlPort import of field element Name with OnAfterAssignField into a validated field: which runs first is not pinned
+LT XpM Axis D1::D_T3_tp_r3_brk3	REFUSED XmlPort import of field element Name with OnAfterAssignField into a validated field: which runs first is not pinned
 LT XpM Axis D1::D_TL3_f2_r1_brk0	REFUSED XmlPort import of field element Name with OnAfterAssignField into a validated field: which runs first is not pinned
 LT XpM Axis D1::D_TL3_f2_r1_brk1	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis D1::D_TL3_f2_r1_brk2	REFUSED XmlPort import of field element Name with OnAfterAssignField into a validated field: which runs first is not pinned

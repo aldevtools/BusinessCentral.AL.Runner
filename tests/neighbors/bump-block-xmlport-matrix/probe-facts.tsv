@@ -58,4 +58,4 @@ text beside elements	present	NOT MEASURED the probe documents have no white spac
 element below a field element	none	corpus-pr2281:"LT XpM Axis A1"/A_P3_tp_r1_t0
 element below a field element	present	NOT MEASURED the probe has no element below a field element
 xmlns="" on an element	none	corpus-pr2281:"LT XpM Axis A1"/A_P3_tp_r1_t0
-xmlns="" on an element	present	NOT MEASURED the probe declares no empty default namespace
+xmlns="" on an element	present	corpus:"LT XpW Import"/Document_Structure_Errors
