@@ -559,18 +559,43 @@ fn get_resource_as_json(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value])
     }
 }
 
-/// `*` and `?` wildcards; the filter language is the documented one, the corpus only calls it
-/// (corpus:"Test Misc Complete"/NavApp_ListResources_NoFilter_Succeeds, corpus:"Test Misc Complete"/NavApp_ListResources_WithFilter_Succeeds).
+/// A glob over characters: `*` matches any run of characters, `/` too, and every other character, `?` and `\` included,
+/// stands for itself in the case it is written (corpus:"LT NRS Resource Tests"/ListResources_GlobalFilters_TestSession and
+/// ListResources_PathFilters_TestSession, and their install-code twins, session-system/NavAppResourceListJson.al:365-412:
+/// `*.YAML` finds only `nrs/Upper.YAML`, `*yaml` and `*/*.yaml` find the four `.yaml` names, `nrs*` and `nrs/*` find all thirteen,
+/// `NRS/*`, `nrs\*`, `nrs/A.yaml`, `nrs/?.yaml` and `nrs/a.yam?` find nothing).
 fn glob(pattern: &str, text: &str) -> bool {
     fn go(p: &[char], t: &[char]) -> bool {
         match p.split_first() {
             None => t.is_empty(),
             Some(('*', rest)) => (0..=t.len()).any(|i| go(rest, &t[i..])),
-            Some(('?', rest)) => !t.is_empty() && go(rest, &t[1..]),
-            Some((c, rest)) => t.first().is_some_and(|x| x.eq_ignore_ascii_case(c)) && go(rest, &t[1..]),
+            Some((c, rest)) => t.first() == Some(c) && go(rest, &t[1..]),
         }
     }
     go(&pattern.chars().collect::<Vec<_>>(), &text.chars().collect::<Vec<_>>())
+}
+
+/// Whether `name` is in the list of `filter`. `""` and `*` list every name (session-system/NavAppResourceListJson.al:371-372,
+/// ListResources_All_TestSession). A filter with a `*` or a `/` is a [`glob`] over the whole name (al:377-412). A filter with
+/// neither names the file one folder deep: `a.yaml` finds `nrs/a.yaml` (al:409). A deeper name with that file name is not measured:
+/// see [`bare_name_deeper`].
+fn resource_matches(filter: &str, name: &str) -> bool {
+    if filter.is_empty() {
+        true
+    } else if filter.contains(['*', '/']) {
+        glob(filter, name)
+    } else {
+        name == filter || name.split_once('/').is_some_and(|(_, file)| file == filter)
+    }
+}
+
+/// A bare file name filter (no wildcard, no `/`) whose file name is also the last segment of a name more than one
+/// folder deep: whether BC lists that name is not measured, so the call refuses and does not answer with a guess.
+fn bare_name_deeper(filter: &str, name: &str) -> bool {
+    !filter.contains(['*', '/'])
+        && name
+            .split_once('/')
+            .is_some_and(|(_, rest)| rest.contains('/') && rest.rsplit('/').next() == Some(filter))
 }
 
 fn list_resources(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
@@ -584,17 +609,48 @@ fn list_resources(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Ou
                 .ok_or_else(|| Signal::Unsupported("a resource filter that is not text".into()))?,
         ),
     };
-    if filter.is_none() {
-        // Every name of the package with its folder path; the pinned corpus asserts only that the call succeeds
-        // (corpus:"Test Misc Complete"/NavApp_ListResources_NoFilter_Succeeds). A filtered call keeps its unmarked
-        // path; its match rule is al-runner issue 9823.
+    if a.is_empty() {
+        // Every name of the package with its folder path (corpus:"LT NRS Resource Tests"/ListResources_All_TestSession); the
+        // order of the package is not the order BC gives (not stable there, so no test asserts it).
         crate::assumptions::assume(crate::assumptions::Assumption::ListResourcesNamesOrder);
     }
-    let items = resources
+    let names: Vec<String> = resources.into_iter().map(|(n, _)| n).collect();
+    if let Some(f) = filter.as_deref()
+        && let Some(n) = names.iter().find(|n| bare_name_deeper(f, n))
+    {
+        return unsupported(format!(
+            "ListResources filter `{f}` also names `{n}`, a file more than one folder deep (not measured)"
+        ));
+    }
+    let items = names
         .into_iter()
-        .map(|(n, _)| n)
-        .filter(|n| filter.as_deref().is_none_or(|f| glob(f, n)))
+        .filter(|n| filter.as_deref().is_none_or(|f| resource_matches(f, n)))
         .map(|s| Value::Text(s.into()))
         .collect();
     Ok(Value::List(Rc::new(RefCell::new(items))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filter_is_case_sensitive_and_star_only() {
+        assert!(resource_matches("*.yaml", "nrs/sub/d.yaml"));
+        assert!(resource_matches("", "nrs/a.yaml"));
+        assert!(resource_matches("*", "nrs/a.yaml"));
+        assert!(!resource_matches("*.YAML", "nrs/a.yaml"));
+        assert!(!resource_matches("nrs/?.yaml", "nrs/a.yaml"));
+        assert!(!resource_matches("nrs\\*", "nrs/a.yaml"));
+        assert!(!resource_matches("NRS/*", "nrs/a.yaml"));
+    }
+
+    #[test]
+    fn bare_name_finds_one_folder_deep_only() {
+        assert!(resource_matches("a.yaml", "nrs/a.yaml"));
+        assert!(!resource_matches("a.yaml", "nrs/sub/a.yaml"));
+        assert!(bare_name_deeper("a.yaml", "nrs/sub/a.yaml"));
+        assert!(!bare_name_deeper("a.yaml", "nrs/a.yaml"));
+        assert!(!bare_name_deeper("*.yaml", "nrs/sub/a.yaml"));
+    }
 }
