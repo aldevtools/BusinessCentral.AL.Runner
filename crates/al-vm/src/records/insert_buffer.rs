@@ -167,9 +167,15 @@ pub(crate) struct FollowedBatch {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct FollowedRows {
     tables: crate::state::ByTableCompany<FollowedTable>,
+    /// The followed rows the session started with, in no measured shape.
+    restored: std::sync::Arc<RestoredBatches>,
     /// No row up to this row version is `measured` ([`FollowedRows::leave_measured`]).
     unmeasured_to: i64,
 }
+
+/// The followed rows a baseline holds (`Baseline::followed`): per table and company, sorted, the first and the last row version of
+/// each batch, ascending. They come from before the session that restores them, so no cell has them.
+pub(crate) type RestoredBatches = Vec<((u32, Option<String>), Vec<(i64, i64)>)>;
 
 #[derive(Clone, Debug, Default)]
 struct FollowedTable {
@@ -215,10 +221,47 @@ impl FollowedTable {
 impl FollowedRows {
     /// The batch of the followed row of `table` in `company` whose row version is `version`.
     pub(crate) fn of(&self, table: u32, company: &Option<String>, version: i64) -> Option<FollowedBatch> {
-        let t = self.tables.get(table, company)?;
-        let mut batch = t.batches[t.position(version)?];
+        let own = self.tables.get(table, company);
+        let Some((t, i)) = own.and_then(|t| Some((t, t.position(version)?))) else {
+            return self.restored_batch(table, company, version);
+        };
+        let mut batch = t.batches[i];
         batch.measured &= version > self.unmeasured_to.max(t.unmeasured_to);
         Some(batch)
+    }
+
+    fn restored_batch(&self, table: u32, company: &Option<String>, version: i64) -> Option<FollowedBatch> {
+        let i = (self.restored).binary_search_by(|((t, c), _)| (t, c).cmp(&(&table, company)));
+        let batches = &self.restored[i.ok()?].1;
+        let (first, last) = batches[batches.partition_point(|b| b.0 <= version).checked_sub(1)?];
+        (version < last).then_some(FollowedBatch {
+            first,
+            last,
+            measured: false,
+            commits: 0,
+            writes: [0; 3],
+        })
+    }
+
+    /// The followed rows as a baseline keeps them.
+    pub(crate) fn for_baseline(&self) -> std::sync::Arc<RestoredBatches> {
+        if self.tables.iter().all(|(_, _, t)| t.batches.is_empty()) {
+            return std::sync::Arc::clone(&self.restored);
+        }
+        let mut all: std::collections::BTreeMap<_, Vec<_>> = self.restored.iter().cloned().collect();
+        for (table, company, t) in self.tables.iter() {
+            // A session hands out row versions above those it started with.
+            (all.entry((table, company.clone())).or_default()).extend(t.batches.iter().map(|b| (b.first, b.last)));
+        }
+        std::sync::Arc::new(all.into_iter().collect())
+    }
+
+    /// The followed rows of a session that starts from a baseline.
+    pub(crate) fn restored(restored: &std::sync::Arc<RestoredBatches>) -> Self {
+        Self {
+            restored: std::sync::Arc::clone(restored),
+            ..Self::default()
+        }
     }
 
     /// A rollback to the last Commit, whose highest row version is `committed`: no row above it comes back. `now` as for
