@@ -431,6 +431,28 @@ codeunit 50851 "RIP Cells X"
                 Result := Report.SaveAs(Report::"RIP C1 X", '', ReportFormat::Xml, OutS);
             150:
                 Report.Run(Report::"RIP C2 X", false);
+            151:
+                begin Ref.GetTable(Row); Result := Report.SaveAs(Report::"RIP AE", '', ReportFormat::Xml, OutS, Ref); end;
+            152:
+                begin Ref.GetTable(Row); Report.SaveAs(Report::"RIP AP", '', ReportFormat::Xml, OutS, Ref); end;
+            153:
+                Answer := Report.RunRequestPage(Report::"RIP AP", '');
+            154:
+                Report.Run(Report::"RIP PP D", false, false);
+            155:
+                begin Ref.GetTable(Row); Report.Execute(Report::"RIP PP D", '<?xml version="1.0" standalone="yes"?><ReportParameters name="RIP PP D" id="50911"><Options /><DataItems /></ReportParameters>', Ref); end;
+            156:
+                Report.Run(Report::"RIP PP", false, false);
+            157:
+                Report.Run(Report::"RIP PP", false, false, Row);
+            158:
+                Report.RunModal(Report::"RIP P4 X", false);
+            159:
+                Report.Run(Report::"RIP P4 X", false, false);
+            160:
+                begin P2Var.UseRequestPage(false); P2Var.Run(); end;
+            161:
+                Report.RunModal(Report::"RIP C1 X", false);
             124:
                 Report.Run(Report::"RIP Perm X");
             125:
@@ -2647,5 +2669,170 @@ codeunit 50973 "RIP NC 135"
         Cells: Codeunit "RIP Cells X";
     begin
         Error(Cells.Observe('-', '', 150));
+    end;
+}
+
+codeunit 50974 "RIP NC 136"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 28: a start form no cell of that kind of report ran (ReportInherentTwins.al): main refusal.
+    [Test]
+    procedure RDLC_SaveXmlRef_Entitlements_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 151));
+    end;
+}
+
+codeunit 50975 "RIP NC 137"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 28: a start form no cell of that kind of report ran (ReportInherentTwins.al): main refusal.
+    [Test]
+    procedure RDLC_SaveXmlRefDropped_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 152));
+    end;
+}
+
+codeunit 50976 "RIP NC 138"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 28: a start form no cell of that kind of report ran (ReportInherentTwins.al): main refusal.
+    [Test]
+    procedure RDLC_RunRequestPageStaticWithParameters_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 153));
+    end;
+}
+
+codeunit 50977 "RIP NC 139"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 28: a start form no cell of that kind of report ran (ReportInherentTwins.al): main refusal.
+    [Test]
+    procedure PO_RunIdFalseFalse_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 154));
+    end;
+}
+
+codeunit 50978 "RIP NC 140"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 28: a start form no cell of that kind of report ran (ReportInherentTwins.al): main refusal.
+    [Test]
+    procedure PO_ExecuteParamsRecordRef_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 155));
+    end;
+}
+
+codeunit 50979 "RIP NC 141"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 28: a start form no cell of that kind of report ran (ReportInherentTwins.al): main refusal.
+    [Test]
+    procedure Pin_RunIdFalseFalse_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 156));
+    end;
+}
+
+codeunit 50980 "RIP NC 142"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 28: a start form no cell of that kind of report ran (ReportInherentTwins.al): main refusal.
+    [Test]
+    procedure Pin_RunIdFalseFalseRecord_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 157));
+    end;
+}
+
+codeunit 50981 "RIP NC 143"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 28: a start form no cell of that kind of report ran (ReportInherentTwins.al): main refusal.
+    [Test]
+    procedure StaticRun_RunModalIdFalse_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 158));
+    end;
+}
+
+codeunit 50982 "RIP NC 144"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 28: a start form no cell of that kind of report ran (ReportInherentTwins.al): main refusal.
+    [Test]
+    procedure StaticRun_RunIdFalseFalse_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 159));
+    end;
+}
+
+codeunit 50983 "RIP NC 145"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 28: a start form no cell of that kind of report ran (ReportInherentTwins.al): main refusal.
+    [Test]
+    procedure VariableRun_NoProcedureBefore_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 160));
+    end;
+}
+
+codeunit 50984 "RIP NC 146"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 28: a start form no cell of that kind of report ran (ReportInherentTwins.al): main refusal.
+    [Test]
+    procedure StaticAndVariableRun_RunModalIdFalse_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 161));
     end;
 }

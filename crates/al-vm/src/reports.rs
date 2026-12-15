@@ -485,7 +485,7 @@ impl Session {
                 let (inst, quit) = self.report_instance(receiver, InitQuit::StopsTakingDeferred)?;
                 self.run_of_running_instance(id, &inst)?;
                 self.variable_run_again(id, &inst, &running)?;
-                let schema = self.report_variable_run_schema(&inst)?;
+                let schema = self.report_variable_run_schema(&inst, id == ids::REPORT_RUNMODAL_1)?;
                 let window = self.clientless_request_page_guard(Self::report_shows_page(&inst, &schema)?, &schema)?;
                 self.request_ext_triggers_call(schema.object, window && !quit)?;
                 let result = if quit {
@@ -568,7 +568,7 @@ impl Session {
                         schema.name()
                     ));
                 }
-                let how = Call::of_run(args, number.is_some());
+                let how = Call::of_run(id == ids::REPORT_RUNMODAL_3, args, number.is_some());
                 let quit = self.report_init_admitted(&inst, &schema, Entry::Run, how)?;
                 // Without a client a request page that would open raises here (a page background task worker) or is skipped
                 // (the test session under `--no-client`); the report has no OnInitReport (`clientless.rs`).
@@ -585,7 +585,7 @@ impl Session {
                     return Ok(Value::Null);
                 }
                 let run = |s: &mut Self| s.report_run(&inst, &schema, Entry::Run, window, None, how);
-                self.run_started_as(id == ids::REPORT_RUNMODAL_3, args.get(2), how == Call::StaticId, run)
+                self.run_started_as(id == ids::REPORT_RUNMODAL_3, args.get(2), how.is_id_alone(), run)
                     .map(|()| Value::Null)
             }
             ids::REPORT_EXECUTE_1 => {

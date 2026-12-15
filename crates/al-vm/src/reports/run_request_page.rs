@@ -49,7 +49,7 @@ impl Session {
                 Err(other) => return Err(other),
             };
             // With a subscriber's error pending, an error of the lookup is not reached: the subscriber's comes out.
-            let (inst, schema) = match self.request_page_lookup(id, number.as_ref(), args.first()) {
+            let (inst, schema) = match self.request_page_lookup(id, number.as_ref(), args) {
                 Ok(found) => found,
                 Err(e) => return Err(raised.map_or(e, Signal::Error)),
             };

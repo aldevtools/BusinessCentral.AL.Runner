@@ -34,7 +34,8 @@ use al_ir as ir;
 pub(super) enum Starts {
     /// Only features of rounds 1 to 5: every start of those cells.
     Earlier,
-    /// ProcessingOnly with a feature of round 6 that was run by `Report.Run`: a static Run or RunModal by id (P1, P3, P4, P5).
+    /// ProcessingOnly with a feature of round 6 that was run by `Report.Run`: a static `Report.Run` by id and false, and by id alone for a report
+    /// with a request page (P1, P3, P4, P5); not RunModal or the other argument forms.
     StaticRun,
     /// ProcessingOnly with a public procedure: a variable's `Run` after its procedure and `UseRequestPage(false)` (P2).
     VariableRun,
