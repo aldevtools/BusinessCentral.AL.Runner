@@ -46,10 +46,14 @@ pub(super) struct After<'c> {
     after_refused: Option<super::after_refused::Step>,
     /// A codeunit outside the chain with handlers after a member on the TestRunnerHub ([`handlers_unpinned`]).
     handlers: Option<String>,
+    /// The codeunit is the shape measured after Disabled hub writers ([`after_disabled_measured`]): `handlers` then applies
+    /// only to a run that read a table other than the login's ([`After::outside_login`]).
+    served: bool,
 }
 
 impl<'c> After<'c> {
-    /// Codeunit `oi` after `carry`, which a member of hub leg `leg` left.
+    /// Codeunit `oi` after `carry`, which a member of hub leg `leg` left (`carry.hub_disabled`: every hub writer of it ran
+    /// under Disabled isolation).
     pub(super) fn new(engine: &Arc<al_vm::Engine>, lowered: &Lowered, carry: &'c Carried, oi: usize, leg: u8) -> Self {
         After {
             storage: carry.storage.clone(),
@@ -60,6 +64,7 @@ impl<'c> After<'c> {
             unfinished: carry.unfinished.clone(),
             after_refused: carry.after_refused.clone(),
             handlers: handlers_unpinned(lowered, oi, leg),
+            served: after_disabled_measured(lowered, oi, carry.hub_disabled),
         }
     }
 
@@ -119,7 +124,23 @@ impl<'c> After<'c> {
     /// [`After::refusal`] for a codeunit outside the chain whose run `r` read what the carry left; such a codeunit with
     /// handlers is refused after a hub member too ([`handlers_unpinned`]).
     pub(super) fn outside_refusal(&self, r: &UnitResult) -> Option<&String> {
-        self.refusal(r).or(self.handlers.as_ref())
+        self.refusal(r)
+            .or_else(|| self.handlers.as_ref().filter(|_| !self.served))
+            .or_else(|| self.login_only(r))
+    }
+
+    /// The refusal of a codeunit that is the measured shape ([`after_disabled_measured`]) when run `r` read a table the
+    /// carry left that is not one the held login wrote ([`After::outside_login`]): the probe read the login rows only.
+    pub(super) fn login_only(&self, r: &UnitResult) -> Option<&String> {
+        self.handlers.as_ref().filter(|_| self.served && self.outside_login(r))
+    }
+
+    /// Whether run `r` read a table the carry left that is not one the held login wrote: the probe read the login rows
+    /// only (corpus:"LGN RS After Writers Handler"/RS_ReadH_Rows 'LOGIN rows of the hub session' 1).
+    fn outside_login(&self, r: &UnitResult) -> bool {
+        r.result
+            .as_ref()
+            .is_ok_and(|done| !done.5.leak_hits.is_subset(&done.5.login_tables))
     }
 }
 
@@ -156,6 +177,28 @@ pub(super) fn leak(carry: Option<&Carried>) -> Leak {
 /// whether it runs before or after the member is not pinned.
 fn handlers_unpinned(lowered: &Lowered, oi: usize, leg: u8) -> Option<String> {
     (leg == 0 && has_handlers(lowered, oi)).then(|| HANDLERS_UNPINNED.to_string())
+}
+
+/// Whether codeunit `oi`, with handlers, is the shape corpus PR 1657 measured after hub codeunits that all ran under
+/// RequiredTestIsolation = Disabled (`writers_disabled`; the one rule for `After::new` and `strict_walk.rs` `groups`: a
+/// writer that was refused or runs under another isolation is not measured): a test codeunit with TestPermissions =
+/// Disabled whose handlers are all MessageHandlers runs under runner 130450 after it and reads the login rows it committed
+/// (corpus:"LGN RS Runner Handler"/RS_RunH_Session 'hub snapshot found' Yes, corpus:"LGN RS After Writers Handler"/RS_ReadH_Rows
+/// 'LOGIN rows of the hub session' 1; `After::outside_login` keeps the read to those tables). Another handler kind or another
+/// TestPermissions stays unpinned (main's refusal).
+pub(super) fn after_disabled_measured(lowered: &Lowered, oi: usize, writers_disabled: bool) -> bool {
+    writers_disabled
+        && super::handlers::only_message_handlers(lowered, oi)
+        && lowered.program.objects[oi]
+            .properties
+            .iter()
+            .any(|(k, v)| k.eq_ignore_ascii_case("TestPermissions") && v.trim().eq_ignore_ascii_case("Disabled"))
+}
+
+/// Whether a hub-leg writer `u` is the one the probe measured: RequiredTestIsolation = Disabled (corpus:"LGN RS Hub",
+/// LgnRunnerSessions.al:345-349). The one rule for `chain_walk.rs` (`Carried::hub_disabled`) and `strict_walk.rs` `groups`.
+pub(super) fn writer_disabled(u: &Unit) -> bool {
+    u.hub_leg && u.isolation == TestIsolation::Disabled
 }
 
 const HANDLERS_UNPINNED: &str = "an earlier codeunit with RequiredTestIsolation = Disabled wrote a table this test reads, \
@@ -198,7 +241,11 @@ mod tests {
         table 50100 T { fields { field(1; K; Integer) { } } keys { key(PK; K) { } } }
         codeunit 50101 NamesASequence { Subtype = Test; [Test] procedure A() var Calls: Boolean; begin if Calls then if NumberSequence.Exists('S') then; end; }
         codeunit 50102 ReadsATable { Subtype = Test; [Test] procedure B() var R: Record T; begin if R.Get(1) then; end; }
-        codeunit 50103 Nothing { Subtype = Test; [Test] procedure C() begin end; }"#;
+        codeunit 50103 Nothing { Subtype = Test; [Test] procedure C() begin end; }
+        codeunit 50104 MsgDisabled { Subtype = Test; TestPermissions = Disabled; [Test] [HandlerFunctions('M')] procedure D() begin end; [MessageHandler] procedure M(T: Text[1024]) begin end; }
+        codeunit 50105 ConfirmDisabled { Subtype = Test; TestPermissions = Disabled; [Test] [HandlerFunctions('Y')] procedure D() begin end; [ConfirmHandler] procedure Y(Q: Text[1024]; var R: Boolean) begin end; }
+        codeunit 50106 MixedDisabled { Subtype = Test; TestPermissions = Disabled; [Test] [HandlerFunctions('M,Y')] procedure D() begin end; [MessageHandler] procedure M(T: Text[1024]) begin end; [ConfirmHandler] procedure Y(Q: Text[1024]; var R: Boolean) begin end; }
+        codeunit 50107 MsgNonRestrictive { Subtype = Test; TestPermissions = NonRestrictive; [Test] [HandlerFunctions('M')] procedure D() begin end; [MessageHandler] procedure M(T: Text[1024]) begin end; }"#;
 
     fn compiled() -> (Arc<al_vm::Engine>, Lowered) {
         let l = al_sema::lower::compile(
@@ -232,6 +279,38 @@ mod tests {
             took: Default::default(),
             sidecar_start: Default::default(),
         }
+    }
+
+    /// The shape corpus PR 1657 measured (`after_disabled_measured`): hub writers all under Disabled, MessageHandlers only,
+    /// TestPermissions = Disabled. A writer under another isolation or a refused one (`writers_disabled` false), another
+    /// handler kind, a mixed list and another TestPermissions stay unpinned (main's refusal).
+    #[test]
+    fn only_the_measured_handler_shape_after_disabled_writers_is_served() {
+        let (_, l) = compiled();
+        let served = |name: &str, writers_disabled: bool| after_disabled_measured(&l, oi(&l, name), writers_disabled);
+        assert!(served("MsgDisabled", true));
+        assert!(!served("MsgDisabled", false));
+        assert!(!served("ConfirmDisabled", true));
+        assert!(!served("MixedDisabled", true));
+        assert!(!served("MsgNonRestrictive", true));
+        assert!(!served("Nothing", true));
+    }
+
+    /// The measured codeunit reads the login rows only: a read of another table the carry left is refused, as on main.
+    #[test]
+    fn the_measured_shape_is_served_for_a_read_of_the_login_tables_only() {
+        let (engine, l) = compiled();
+        let table = oi(&l, "T") as u32;
+        let mut carry = Carried::nothing();
+        carry.hub_disabled = true;
+        let o = oi(&l, "MsgDisabled");
+        let after = After::new(&engine, &l, &carry, o, 0);
+        let mut r = run(o, StorageKinds::NONE, Some(table));
+        assert!(after.login_only(&r).is_some() && after.outside_refusal(&r).is_some());
+        if let Ok(done) = &mut r.result {
+            done.5.login_tables.insert(table);
+        }
+        assert!(after.login_only(&r).is_none() && after.outside_refusal(&r).is_none());
     }
 
     /// A discovery pass that did not run to its end (`discovery::not_known`) keeps main's answer: a later codeunit is

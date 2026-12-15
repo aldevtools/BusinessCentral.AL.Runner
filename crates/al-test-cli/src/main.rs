@@ -806,6 +806,8 @@ struct Pass {
     main: bool,
     /// (id, name) of the apps this pass loads beyond the declared dependencies.
     extra_apps: Vec<(String, String)>,
+    /// The extra corpus folders the pass publishes (`SuiteEntry::extra_dirs`); they name the pass in `work.json`.
+    extra_dirs: Vec<String>,
     /// The service-tier settings of the pass's suites (`SuiteEntry::server_settings`, as written there) and what they ask for.
     server_settings: Vec<String>,
     settings: config::ServerSettings,
@@ -817,7 +819,7 @@ impl Pass {
     /// The pass's name in `metrics/<major>/work.json` (`work::pass_name`).
     fn work_name(&self) -> String {
         let extra_names: Vec<String> = self.extra_apps.iter().map(|(_, name)| name.clone()).collect();
-        work::pass_name(self.main, &extra_names, &self.server_settings)
+        work::pass_name(self.main, &extra_names, &self.extra_dirs, &self.server_settings)
     }
 }
 
@@ -851,6 +853,7 @@ fn passes(version: &config::VersionEntry) -> Vec<(config::VersionEntry, Pass)> {
         .enumerate()
         .map(|(i, (extra, suites))| {
             let server_settings = suites.first().map(|s| s.server_settings.clone()).unwrap_or_default();
+            let extra_dirs = suites.first().map(|s| s.extra_dirs.clone()).unwrap_or_default();
             // `OracleFile::parse` checked every suite's settings.
             let settings = suites.first().and_then(|s| s.settings().ok()).unwrap_or_default();
             let mut view = version.clone();
@@ -858,6 +861,7 @@ fn passes(version: &config::VersionEntry) -> Vec<(config::VersionEntry, Pass)> {
             let pass = Pass {
                 main: i == 0,
                 extra_apps: extra.into_iter().map(|a| (a.id, a.name)).collect(),
+                extra_dirs,
                 server_settings,
                 settings,
                 alone: view.suites.first().is_some_and(|s| s.alone),
