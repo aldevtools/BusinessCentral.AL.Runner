@@ -4,10 +4,10 @@
 //! E = InherentEntitlements, B = both). A start form is served for a kind only where `SERVED` lists it, with the cell that ran that
 //! form on a report of that kind; every other form of that kind is refused. A widening of the gate has to change this table.
 
-use super::permission_writes::run_main;
+use super::permission_report_inherent_x::run_app;
 use al_builtins::assumptions::Assumption;
 use al_testrun::Outcome;
-use al_testrun::runtime::{CorpusRuntime, RunOptions};
+use al_testrun::runtime::CorpusRuntime;
 
 /// A report kind: the report body with `{L}` where the property lines go, and whether it has a request page (K2).
 struct Kind {
@@ -547,14 +547,6 @@ fn app() -> String {
         }
     }
     out.join("\n")
-}
-
-static RUN_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-fn run_app(app: &str) -> CorpusRuntime {
-    let _one_at_a_time = RUN_LOCK.lock();
-    al_builtins::value::set_born_restricted(false);
-    run_main(app, &RunOptions::default())
 }
 
 /// The gate served the form for this kind and letter: the start passed it and recorded the assumption. What the run does after it is

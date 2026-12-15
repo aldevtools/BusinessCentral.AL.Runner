@@ -1692,7 +1692,7 @@ static RUN_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// One app run: the runs of this file lower the session's permissions and do not overlap, and a refused test of an earlier
 /// run on this thread may have left the thread's instance stamp set, so a run starts from a cleared one.
-fn run_app(app: &str) -> CorpusRuntime {
+pub(super) fn run_app(app: &str) -> CorpusRuntime {
     let _one_at_a_time = RUN_LOCK.lock();
     al_builtins::value::set_born_restricted(false);
     run_main(app, &RunOptions::default())
