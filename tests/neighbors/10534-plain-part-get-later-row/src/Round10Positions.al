@@ -664,7 +664,8 @@ codeunit 70951 "NB534P Position Tests"
         Observer.Verify();
     end;
 
-    // Cell A4: a value typed into the part's Note, whose OnValidate logs V<n>, rows 1 to 60, Rec on row 58; then Close.
+    // Cell A4 at (60, 58) is no cell: BC 29.0.54011.55816 gave two results for its open (probe PR 2239 dropped it). The head
+    // opens as the other cells at (60, 58) and takes the path of a part on its first row for the write.
     [Test]
     procedure OpenEdit_N60R58_PartField_ValidatedWrite()
     var
@@ -682,7 +683,7 @@ codeunit 70951 "NB534P Position Tests"
         Observer.Observe('close', Walker.Take());
         Cleanup();
         Observer.Expect('open', '58|O58;P58;P59;P60;' + Reads('P', 58, 38));
-        Observer.Expect('call', '58|P58;V58;');
+        Observer.Expect('call', '58|V58;');
         Observer.Expect('close', '');
         Observer.Verify();
     end;

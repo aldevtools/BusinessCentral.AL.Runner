@@ -403,7 +403,7 @@ NB534P Position Tests::OpenEdit_N60R25_PartField_ValidatedWrite	ASSUMED plain-pa
 NB534P Position Tests::OpenEdit_N60R58_HostAction_LogsA	ASSUMED plain-part-get-later-row (probe PR 2239 OpenEdit_N60R58_HostAction_LogsA)
 NB534P Position Tests::OpenEdit_N60R58_PartAction_LogsB	ASSUMED plain-part-get-later-row (probe PR 2239 OpenEdit_N60R58_PartAction_LogsB)
 NB534P Position Tests::OpenEdit_N60R58_HostAction_LogsAThenUpdateFalse	ASSUMED plain-part-get-later-row (probe PR 2239 OpenEdit_N60R58_HostAction_LogsAThenUpdateFalse)
-NB534P Position Tests::OpenEdit_N60R58_PartField_ValidatedWrite	ASSUMED plain-part-get-later-row (probe PR 2239 OpenEdit_N60R58_PartField_ValidatedWrite)
+NB534P Position Tests::OpenEdit_N60R58_PartField_ValidatedWrite	ASSUMED plain-part-get-later-row (the open as the other cells of probe PR 2239 at (60, 58); the write with rows unread above only is no cell, BC gave two results for its open: it takes the path of a part on its first row)
 NB534P Position Tests::OpenEdit_LinkedAsk_Lines3_Part2_NextThenPrevious	ASSUMED plain-part-get-later-row (probe PR 2239 OpenEdit_LinkedAsk_Lines3_Part2_NextThenPrevious)
 NB534P Position Tests::OpenEdit_LinkedAsk_Lines8_Part2_NextThenPrevious	ASSUMED plain-part-get-later-row (probe PR 2239 OpenEdit_LinkedAsk_Lines8_Part2_NextThenPrevious)
 NB534P Position Tests::OpenEdit_LinkedAsk_Lines8_Part7_NextThenPrevious	ASSUMED plain-part-get-later-row (probe PR 2239 OpenEdit_LinkedAsk_Lines8_Part7_NextThenPrevious)

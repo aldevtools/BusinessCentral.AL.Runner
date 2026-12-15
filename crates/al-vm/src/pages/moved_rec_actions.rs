@@ -65,10 +65,12 @@ impl Window {
         edges: &[NO_EDGE, BELOW, BOTH, ABOVE],
         second_only: false,
     };
-    /// The edge states the positions cells measured a validated write in, on any row of the window (`OpenEdit_N10R2_`,
-    /// `OpenEdit_N60R25_`, `OpenEdit_N60R58_PartField_ValidatedWrite`).
+    /// The edge states the positions cells measured a validated write in, on any row of the window (`OpenEdit_N10R2_` and
+    /// `OpenEdit_N60R25_PartField_ValidatedWrite`). With rows unread above only, BC 29.0.54011.55816 gave two results for the
+    /// open of that write's cell (`OpenEdit_N60R58_...`, dropped from probe PR 2239 in 6f14b9ade): the part takes the path of a
+    /// part on its first row there.
     const WRITE: Window = Window {
-        edges: &[NO_EDGE, BOTH, ABOVE],
+        edges: &[NO_EDGE, BOTH],
         second_only: false,
     };
     /// The edge states the cells of probe PR 2248 measured a part's logging OnValidate that calls `CurrPage.Update` in, on any row of the
@@ -296,7 +298,7 @@ impl Session {
         let code = self.write_code(st, idx)?;
         // The host's field whose OnValidate updates the host with `true` was measured with a stored linked ListPart as well as the
         // temporary one (probe PR 2239 `OpenEdit_LinkedStoredPart_HostNoteValidateUpdateTrue`, `OpenEdit_MovingPart_HostNote
-        // ValidateUpdateTrue`), at the second of 10 rows; the part's field that logs on three edge states at any row (probe PR 2239
+        // ValidateUpdateTrue`), at the second of 10 rows; the part's field that logs on two edge states at any row (probe PR 2239
         // `PartOpenMovedRecPositions.al` `PartField_ValidatedWrite`); the other writes at the second of 30 rows (probes 2173, 2186).
         let (linked_list, window) = match code {
             WriteCode::UpdateTrue => (true, Window::SECOND_OF_10),
@@ -379,7 +381,7 @@ impl Session {
 
     /// The test's SetValue on a part control starts, and its OnValidate logs (`WriteCode::Logs`): the part reads the row its open left
     /// for later first, then the OnValidate runs (probe PR 2239 pages/parts/PartOpenMovedRecPositions.al `OpenEdit_N10R2_PartField_
-    /// ValidatedWrite` `call` `2|P2;V2;`, `OpenEdit_N60R25_...` `25|P25;V25;`, `OpenEdit_N60R58_...` `58|P58;V58;`, `close` empty).
+    /// ValidatedWrite` `call` `2|P2;V2;`, `OpenEdit_N60R25_...` `25|P25;V25;`, `close` empty).
     pub(super) fn moved_rec_before_validated_write(&mut self, st: &St, code: Option<WriteCode>) -> Result<(), Signal> {
         if matches!(code, Some(WriteCode::Logs | WriteCode::LogsUpdate)) {
             assume(Assumption::PlainPartGetLaterRow);
