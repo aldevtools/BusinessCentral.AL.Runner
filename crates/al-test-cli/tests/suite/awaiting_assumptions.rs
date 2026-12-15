@@ -35,6 +35,7 @@ const PRESENT_FILE: &str = "tests/al-language/types/TestDurationContracts.al";
 /// suite recorded on BC 28 only (two tests).
 const FX_PRESENT: &str = concat!("corpus", r#"-pr1:"Awaiting Fixture Tests""#);
 const FX_NOT_RUN: &str = concat!("corpus", r#"-pr1:"Awaiting Fixture Needs App""#);
+const MISSING_FX: &str = concat!("corpus", r#"-pr1:"No Such Awaited Codeunit""#);
 const FX_BC28_ONLY: &str = concat!("corpus", r#"-pr1:"Awaiting Fixture Isolation""#);
 
 /// A copy of the fixture root in a temporary folder, its `corpus` a git checkout whose commit is the oracle's pin.
@@ -496,6 +497,87 @@ fn a_failed_removal_list_write_keeps_the_pin_for_the_retry() {
             .unwrap()
             .starts_with(&format!("corpus {}", pin(fx.root())))
     );
+}
+
+/// Review of PR 10785 round 5, HIGH 1: every mode that rewrites the lists needs complete evidence. `--explain` (or any
+/// selector) with `--update-awaiting-pending` would drop the pending-removal row of an entry whose awaited test the run
+/// left out; both lists stay as they were, and the whole run keeps the linked row.
+#[test]
+fn updating_the_lists_needs_no_test_selector() {
+    let selectors: [&[&str]; 5] = [
+        &["--explain", "Fixture_AlsoPasses"],
+        &["--test", "Fixture_AlsoPasses"],
+        &["--codeunit", "50100"],
+        &["--area", "anything"],
+        &["--file", "anything.al"],
+    ];
+    for selector in selectors {
+        let fx = Fixture::new();
+        let extra = format!("code-coverage-snapshot-while-logging;5806;2026-10-20;{FX_PRESENT}");
+        let dir = tempfile::tempdir().unwrap();
+        let removal = dir.path().join("awaiting-pending-removal.txt");
+        let row = format!("code-coverage-snapshot-while-logging (root) {} 77\n", pin(fx.root()));
+        std::fs::write(&removal, &row).unwrap();
+        let serving = dir.path().join("awaiting-pending.txt");
+        let serving_text = format!("corpus {}\n", pin(fx.root()));
+        std::fs::write(&serving, &serving_text).unwrap();
+        let mut args = vec!["--awaiting-assumptions", "--update-awaiting-pending"];
+        args.extend(selector);
+        let (code, out, err) = cli_with(fx.root(), &args, Some(&extra), Some(&serving), Some(&removal));
+        assert_ne!(code, 0, "{selector:?}: {out}{err}");
+        assert!(
+            err.contains("--update-awaiting-pending needs a whole run"),
+            "{selector:?}: {out}{err}"
+        );
+        assert_eq!(std::fs::read_to_string(&removal).unwrap(), row, "{selector:?}");
+        assert_eq!(std::fs::read_to_string(&serving).unwrap(), serving_text, "{selector:?}");
+    }
+    // The whole run keeps the row with its pin and issue link.
+    let fx = Fixture::new();
+    let extra = format!("code-coverage-snapshot-while-logging;5806;2026-10-20;{FX_PRESENT}");
+    let dir = tempfile::tempdir().unwrap();
+    let removal = dir.path().join("awaiting-pending-removal.txt");
+    let row = format!("code-coverage-snapshot-while-logging (root) {} 77\n", pin(fx.root()));
+    std::fs::write(&removal, &row).unwrap();
+    let serving = dir.path().join("awaiting-pending.txt");
+    std::fs::write(&serving, format!("corpus {}\n", pin(fx.root()))).unwrap();
+    let args = ["--awaiting-assumptions", "--update-awaiting-pending"];
+    let (code, out, err) = cli_with(fx.root(), &args, Some(&extra), Some(&serving), Some(&removal));
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(std::fs::read_to_string(&removal).unwrap().ends_with(&row));
+}
+
+/// Review of PR 10785 round 5, MED 1: with no landed entry the two lists are published as with landed ones (both
+/// temporary files first, the removal list renamed before the serving list that carries the pin). A removal list that
+/// cannot be written leaves the old pin in the serving list.
+#[test]
+fn a_failed_removal_list_write_keeps_the_pin_with_no_landed_entry() {
+    let fx = Fixture::new();
+    let extra = format!("code-coverage-snapshot-while-logging;5806;2026-10-20;{MISSING_FX}");
+    let dir = tempfile::tempdir().unwrap();
+    let older = dir.path().join("awaiting-pending.txt");
+    let old = "corpus 0000000000000000000000000000000000000000\n";
+    std::fs::write(&older, old).unwrap();
+    let sub = dir.path().join("removal");
+    std::fs::create_dir(&sub).unwrap();
+    let file = sub.join("awaiting-pending-removal.txt");
+    let rows = "# nothing yet\n";
+    std::fs::write(&file, rows).unwrap();
+    let mut perm = std::fs::metadata(&sub).unwrap().permissions();
+    perm.set_readonly(true);
+    std::fs::set_permissions(&sub, perm.clone()).unwrap();
+    let args = ["--awaiting-assumptions", "--update-awaiting-pending"];
+    let (code, out, err) = cli_with(fx.root(), &args, Some(&extra), Some(&older), Some(&file));
+    #[allow(clippy::permissions_set_readonly_false)]
+    perm.set_readonly(false);
+    std::fs::set_permissions(&sub, perm).unwrap();
+    assert_ne!(code, 0, "{out}{err}");
+    assert_eq!(
+        std::fs::read_to_string(&older).unwrap(),
+        old,
+        "the pin moved: {out}{err}"
+    );
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), rows, "{out}{err}");
 }
 
 /// The corpus pin of `oracle/oracle.toml` of the root.
