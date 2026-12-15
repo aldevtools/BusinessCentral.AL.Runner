@@ -173,7 +173,7 @@ const WALK: &str = r#"
             repeat Result += List.IdCtl.Value() + ','; until not List.Next();
 "#;
 
-// corpus:"LT CD TestPage Leads"/Item58_SourceTableView_Const0D Item58_SourceTableView_Const0D and corpus:"LT CD TestPage Leads"/Item58_SourceTableView_Filter0D Item58_SourceTableView_Filter0D.
+// corpus:"LT CD TestPage Leads"/Item58_SourceTableView_Const0D and corpus:"LT CD TestPage Leads"/Item58_SourceTableView_Filter0D.
 #[test]
 fn a_source_table_view_const_or_filter_0d_shows_the_blank_dates() {
     passes(&format!(
@@ -186,7 +186,7 @@ fn a_source_table_view_const_or_filter_0d_shows_the_blank_dates() {
     ));
 }
 
-// corpus:"LT CD TestPage Leads"/Item58_SourceTableView_ConstEmptyTextAndEnum Item58_SourceTableView_ConstEmptyTextAndEnum: const('') on a Text field
+// corpus:"LT CD TestPage Leads"/Item58_SourceTableView_ConstEmptyTextAndEnum: const('') on a Text field
 // does not filter; const(Open) on an Enum field does.
 #[test]
 fn a_source_table_view_const_blank_on_a_text_field_does_not_filter() {
@@ -204,7 +204,7 @@ fn a_source_table_view_const_blank_on_a_text_field_does_not_filter() {
     ));
 }
 
-// corpus:"PG VwBlank Tests"/SourceTableView_C10Const_RowsAndFilters SourceTableView_C10Const_RowsAndFilters: const('') on a Code[10] field sets no
+// corpus:"PG VwBlank Tests"/SourceTableView_C10Const_RowsAndFilters: const('') on a Code[10] field sets no
 // filter, every row shows (al-runner issue 7371).
 #[test]
 fn a_source_table_view_const_blank_on_a_code_field_does_not_filter() {
@@ -216,7 +216,7 @@ fn a_source_table_view_const_blank_on_a_code_field_does_not_filter() {
     ));
 }
 
-// corpus:"LT CD TestPage Leads"/Item63_FilterGroupMinus1_InOnOpenPage Item63_FilterGroupMinus1_InOnOpenPage: the record counts the OR rows inside
+// corpus:"LT CD TestPage Leads"/Item63_FilterGroupMinus1_InOnOpenPage: the record counts the OR rows inside
 // OnOpenPage, the page shows every row.
 #[test]
 fn filter_group_minus_1_from_on_open_page_does_not_limit_the_rows_shown() {
@@ -245,7 +245,7 @@ fn filter_group_minus_1_left_on_a_page_with_later_triggers_is_dropped() {
     ));
 }
 
-// corpus:"LT CD TestPage Leads"/Item59_EnumSubPageLink_NewLine Item59_EnumSubPageLink_NewLine: Next() onto the blank line, then New():
+// corpus:"LT CD TestPage Leads"/Item59_EnumSubPageLink_NewLine: Next() onto the blank line, then New():
 // the blank line burns one AutoSplitKey interval, the typed line gets the last line + 20000.
 #[test]
 fn auto_split_key_after_next_onto_the_blank_line_burns_one_interval() {
@@ -269,7 +269,7 @@ fn auto_split_key_after_next_onto_the_blank_line_burns_one_interval() {
     );
 }
 
-// corpus:"LT CD TestPage Leads"/Item61_RunPageLinkEnumKey_ByField_New Item61_RunPageLinkEnumKey_ByField_New (the ordinal) and corpus:"LT CD TestPage Leads"/Item61_RunPageLinkEnumKey_ByConst_New _ByConst_New
+// corpus:"LT CD TestPage Leads"/Item61_RunPageLinkEnumKey_ByField_New (the ordinal) and corpus:"LT CD TestPage Leads"/Item61_RunPageLinkEnumKey_ByConst_New _ByConst_New
 // (the name).
 #[test]
 fn a_run_page_link_field_on_an_enum_shows_the_ordinal_in_the_test_page_filter() {
@@ -432,7 +432,7 @@ fn a_source_table_view_0d_filter_read_back_is_refused() {
 }
 
 // Review of PR 360: an Enum filter given as text with one value is not a typed value: it reads back as the name, as a RunPageLink
-// const(Second) does (corpus:"LT CD TestPage Leads"/Item61_RunPageLinkEnumKey_ByConst_New Item61_RunPageLinkEnumKey_ByConst_New `Second`), never as the ordinal.
+// const(Second) does (corpus:"LT CD TestPage Leads"/Item61_RunPageLinkEnumKey_ByConst_New `Second`), never as the ordinal.
 #[test]
 fn an_enum_filter_given_as_text_reads_as_the_name() {
     passes(
@@ -450,7 +450,7 @@ fn an_enum_filter_given_as_text_reads_as_the_name() {
 }
 
 // A SourceTableView `filter(Member)` of one Enum member reads back as the member's number in `Filter.GetFilter`
-// (corpus:"PG VwBlank Tests"/SourceTableView_Reported_RowsAndFilters SourceTableView_Reported_RowsAndFilters `Doc Type=[1]`; BC stores the view as
+// (corpus:"PG VwBlank Tests"/SourceTableView_Reported_RowsAndFilters `Doc Type=[1]`; BC stores the view as
 // `FILTER(1)`, corpus:"LT SS Page Meta Filter View"/PageMetadata_SourceTableView_FilterShapes). Main read the name here; nothing pinned that.
 #[test]
 fn a_source_table_view_filter_of_one_enum_member_reads_as_its_number() {

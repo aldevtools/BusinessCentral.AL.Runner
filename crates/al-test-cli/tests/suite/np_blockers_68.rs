@@ -61,7 +61,7 @@ fn a_find_set_under_repeatable_read_opens_the_write_transaction() {
 
 // Error('') out of a control's own OnValidate during SetValue on a List and a Worksheet page: the test goes on, the last error has
 // the empty text and code NSValidateField:Dialog, the control shows the old value and the row keeps it
-// (testpage/Np4EmptyError.al:200 NP4_EE_ControlValidate_List, :224 _Worksheet).
+// (corpus:"LT NP4 EE Tests"/NP4_EE_ControlValidate_List, corpus:"LT NP4 EE Tests"/NP4_EE_ControlValidate_Worksheet).
 const EMPTY_ERROR: &str = r#"
 table 50682 "N68 Line" { fields { field(1; Id; Integer) { } field(2; Name; Text[30]) { } } keys { key(PK; Id) { } } }
 page 50683 "N68 List"
@@ -156,8 +156,8 @@ fn an_empty_error_out_of_a_list_or_worksheet_control_validate_ends_set_value_qui
 
 // XmlPort export: a table element without LinkTable below another one, MinOccurs = Once and MaxOccurs = Once, writes the first
 // row of each pass; a pass without rows writes the record as it stands, which after a pass of two rows is the second row
-// (streams/Np4XmlPort.al:348 NP4_XmlPort_OnceOnce_ZeroAndOneRows, :381 _TwoRows). PreserveWhiteSpace changes nothing an
-// export writes, with and without DefaultNamespace (:280 NP4_XmlPort_PreserveWhiteSpace_WithNamespace, :300 _DefaultWhiteSpace_WithNamespace, :320 _PreserveWhiteSpace_NoNamespace).
+// (streams/Np4XmlPort.al:348 NP4_XmlPort_OnceOnce_ZeroAndOneRows, corpus:"LT NP4 XmlPort Tests"/NP4_XmlPort_OnceOnce_TwoRows). PreserveWhiteSpace changes nothing an
+// export writes, with and without DefaultNamespace (corpus:"LT NP4 XmlPort Tests"/NP4_XmlPort_PreserveWhiteSpace_WithNamespace, corpus:"LT NP4 XmlPort Tests"/NP4_XmlPort_DefaultWhiteSpace_WithNamespace, corpus:"LT NP4 XmlPort Tests"/NP4_XmlPort_PreserveWhiteSpace_NoNamespace).
 const XMLPORT: &str = r#"
 table 50688 "N68 Head" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
 table 50689 "N68 Child" { fields { field(1; Id; Integer) { } field(2; Txt; Text[100]) { } } keys { key(PK; Id) { } } }

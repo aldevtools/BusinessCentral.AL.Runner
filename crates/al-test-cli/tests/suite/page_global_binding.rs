@@ -1,9 +1,9 @@
 //! A manual binding made from a page trigger on a codeunit held by a global of the page (the shape of al-runner issue
 //! 6924: a licensed page's `OnOpenPage` calls a controller codeunit that binds a manual subscriber on its own global, and
-//! the page's instance is what holds the binding). Pinned by corpus codeunits/TestEventManualBinding.al Contract 11
-//! (:277-376): the binding fires while the page is open, ends when a TestPage closes or a page no variable holds closes,
+//! the page's instance is what holds the binding). Pinned by corpus:"Test Event Manual Binding" Contract 11
+//! (the ManualSubscriber_Test11a to Test11h tests): the binding fires while the page is open, ends when a TestPage closes or a page no variable holds closes,
 //! and lives on after a Page variable's RunModal while the variable is in scope. A local TestPage left open drops the
-//! binding once its variable is gone (:379-421 Test11i-k). A Page variable after its non-modal Run is not pinned: an
+//! binding once its variable is gone (ManualSubscriber_Test11i to Test11k). A Page variable after its non-modal Run is not pinned: an
 //! event that would reach its binding is refused.
 
 use al_testkit::outcomes_in;

@@ -2,7 +2,7 @@
 //! whose ListPart has a SubPageLink of three `field(..)` entries shows the picked value (al-runner issue 6519, the reporter's
 //! repro; real BC shows `R2`). BC leaves the refresh of the Update for later: the Lookup and the reads after it run no row
 //! trigger, the globals the triggers set and the part keep their values (corpus writer Y26, branch al-runtime-rs-staging-y26,
-//! testpage/Y15LookupThreeFieldLink.al:314 Y26_ThreeLinkCurr_LookupRefresh). The calls that run that refresh are refused.
+//! corpus:"LT Y15 Lookup Three Link Tests"/Y26_ThreeLinkCurr_LookupRefresh). The calls that run that refresh are refused.
 
 use al_testkit::outcomes_in;
 

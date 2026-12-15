@@ -1,4 +1,4 @@
-//! Option to Enum and `BigText.Read` as the probes of corpus tests/al-language/types/PEOptionEnumBigText.al
+//! Option to Enum and `BigText.Read` as the probes of corpus:"PE Option Enum Probe", corpus:"PE BigText Probe"
 //! pin them (written against a real BC 27.5 service tier; corpus branch `master`). The procedures
 //! below are those probes with the observer replaced by `Error` on a difference; each cites its probe.
 

@@ -1,6 +1,6 @@
 //! The caller a missing-codeunit error names. A `Codeunit.Run` the test method issues itself names the test runner
-//! (corpus:"LT AZ Error Texts"/CodeunitRun_MissingId_RawText CodeunitRun_MissingId_RawText); one a helper codeunit issues
-//! names the test codeunit (corpus:"W5 Missing Object Tests"/MissingCodeunit_FromHelperCodeunit MissingCodeunit_FromHelperCodeunit).
+//! (corpus:"LT AZ Error Texts"/CodeunitRun_MissingId_RawText); one a helper codeunit issues
+//! names the test codeunit (corpus:"W5 Missing Object Tests"/MissingCodeunit_FromHelperCodeunit).
 
 use al_testrun::Outcome;
 

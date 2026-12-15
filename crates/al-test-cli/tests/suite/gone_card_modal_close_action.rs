@@ -2,7 +2,7 @@
 //! (or a blank Rec), then OnClosePage runs and RunModal returns LookupCancel (corpus pages/deleted-rows-navigation/
 //! corpus:"LT Y89 Gone Single Move", codeunit 94730, Y89_CA_Modal_True_1Row_DeleteCurrent `D:10/Q:LookupCancel:0;X`,
 //! Y89_CA_Modal_True_2Row_DeleteCurrent `D:10/Q:LookupCancel:20;X`, result LookupCancel). On the last of three rows (rows only
-//! before it) Rec stands on the row before (`LastOfThree`; corpus:"LT Y89 Gone Single Move"/Y89_CA_Modal_True_3Row_DeleteCurrentLast Y89_CA_Modal_True_3Row_DeleteCurrentLast
+//! before it) Rec stands on the row before (`LastOfThree`; corpus:"LT Y89 Gone Single Move"/Y89_CA_Modal_True_3Row_DeleteCurrentLast
 //! `D:30/Q:LookupCancel:20;X:20`).
 
 use al_testkit::outcomes_in;

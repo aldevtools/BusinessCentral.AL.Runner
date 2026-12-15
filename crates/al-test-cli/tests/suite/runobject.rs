@@ -306,7 +306,7 @@ fn a_dialog_target_with_no_handler_opens_and_then_is_refused() {
     ));
 }
 
-// testpage/TestPageActionRunObjectKinds_Tests.al:RunObjectNamingAReport/XmlPort/Query... (the refusals of the TestPage surface)
+// corpus:"TPAROK Tests":RunObjectNamingAReport/XmlPort/Query... (the refusals of the TestPage surface)
 #[test]
 fn report_xmlport_and_query_targets_are_refused_with_the_test_surface_texts() {
     passes(&format!(
@@ -351,7 +351,7 @@ fn a_codeunit_target_runs_on_the_hosts_own_record() {
     ));
 }
 
-// testpage/TestPageActionRunPageLink.al:ActionRunPageLink_Field_FiltersTargetToTheHostsCurrentRow, _Const_, _Filter_
+// corpus:"TPRL Tests"/ActionRunPageLink_Field_FiltersTargetToTheHostsCurrentRow, _Const_, _Filter_
 // corpus:"ARLG Tests"/RunPageLink_FilterLandsInGroup0_NotTheLinkGroup
 #[test]
 fn run_page_link_filters_the_target_in_filter_group_zero() {
@@ -499,7 +499,7 @@ fn the_host_saves_with_the_xrec_it_loaded_after_a_target_wrote_the_row() {
     ));
 }
 
-// testpage/TestPageActionRunPageMode.al: the host has actions named OpenView and OpenEdit, which are
+// corpus:"ARPM Tests", corpus:"ARPM Precompiled Tests": the host has actions named OpenView and OpenEdit, which are
 // not the TestPage methods when a member of theirs is used
 #[test]
 fn an_action_named_like_a_test_page_method_is_the_control_when_a_member_follows() {

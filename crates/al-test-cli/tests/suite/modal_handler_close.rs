@@ -1,6 +1,6 @@
 //! A plain `TestPage.Close()` in a ModalPageHandler (no OnQueryClosePage veto): RunModal raises. Pinned only for the static
-//! RunModal of a StandardDialog (corpus:"LT CB Handler Tests"/ModalHandler_CallsClose_RunModalOutcome ModalHandler_CallsClose_RunModalOutcome) and a Page
-//! variable's RunModal of a Card (corpus:"LT BL Unopened CurrPage"/Update_Then_RunModal_Card_HandlerCloses Update_Then_RunModal_Card_HandlerCloses).
+//! RunModal of a StandardDialog (corpus:"LT CB Handler Tests"/ModalHandler_CallsClose_RunModalOutcome) and a Page
+//! variable's RunModal of a Card (corpus:"LT BL Unopened CurrPage"/Update_Then_RunModal_Card_HandlerCloses).
 //! Every other page type and run kind is refused.
 
 use al_test_cli::report::Outcome;

@@ -1,6 +1,6 @@
 //! A record handed by value to a procedure of a report (al-runner issue 8386): the copy gets the view of a fresh record,
-//! flagged under `by-value-report-procedure` (corpus PR 1450, record/filters/ByValueRecordView.al, the
-//! `ByValue_ReportProcedure_*` and `ByValue_FlowFieldKeyLoadFields_*` tests of codeunit 78731, :1252-1703). Measured callers: the report itself (a data item trigger, a local procedure), a
+//! flagged under `by-value-report-procedure` (corpus PR 1450, corpus:"BVV By Value View Tests", the
+//! `ByValue_ReportProcedure_*` and `ByValue_FlowFieldKeyLoadFields_*` tests of codeunit 78731). Measured callers: the report itself (a data item trigger, a local procedure), a
 //! codeunit and a page. Every other caller (also with no filter on the record, when it has a secondary key or a SetLoadFields
 //! before a read) and a report extension procedure refuse a read of the copy's view. A data item that still holds its
 //! DataItemTableView filters, handed from its OnAfterGetRecord to a codeunit's or its report's procedure, gets the fresh view
