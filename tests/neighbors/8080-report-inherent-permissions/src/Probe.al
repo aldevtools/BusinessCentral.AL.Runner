@@ -525,13 +525,13 @@ report 50931 "RIP C2 X"
     local procedure Fill(N: Integer) begin Tmp.DeleteAll(); Tmp.Id := N * 10; Tmp.Insert(); end;
 }
 
-report 50932 "RIP Grants Obj X"
+report 50932 "RIP Grants Let X"
 {
     UsageCategory = None;
     UseRequestPage = false;
     DefaultRenderingLayout = L;
     InherentPermissions = X;
-    Permissions = tabledata "RIP Row" = r, codeunit * = X;
+    Permissions = tabledata "RIP Row" = rx;
     dataset { dataitem(Row; "RIP Row") { column(Id; Id) { } } }
     rendering { layout(L) { Type = RDLC; LayoutFile = './src/RipLayout.rdlc'; } }
     trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'x'; Log.Insert(); end;

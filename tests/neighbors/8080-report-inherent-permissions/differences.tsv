@@ -198,7 +198,7 @@ RIP NC 130::S1_UsedHelperRecordRef_Unrestricted	ASSUMED error-text-procedure-res
 RIP NC 130::S1_UsedHelperRecordRef_Unrestricted	REFUSED Report "RIP C2 X": report property inherentpermissions is not supported yet	27
 RIP NC 130::S1_UsedHelperRecordRef_Unrestricted	REFUSED Report "RIP C2 X": report property inherentpermissions is not supported yet	28
 RIP NC 131::S1_DroppedNoRecordRef_Unrestricted	REFUSED Report "RIP C2 X": report property inherentpermissions is not supported yet
-RIP NC 132::Grants_ObjectGrant_Unrestricted	REFUSED Report "RIP Grants Obj X": report property inherentpermissions is not supported yet
+RIP NC 132::Grants_OtherLetter_Unrestricted	REFUSED Report "RIP Grants Let X": report property inherentpermissions is not supported yet
 RIP NC 133::Grants_Uppercase_Unrestricted	REFUSED Report "RIP Grants Up X": report property inherentpermissions is not supported yet
 RIP NC 134::C1_SaveXml_Unrestricted	REFUSED Report "RIP C1 X": report property inherentpermissions is not supported yet
 RIP NC 135::C2_RunStatic_Unrestricted	REFUSED Report "RIP C2 X": report property inherentpermissions is not supported yet

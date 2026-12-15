@@ -424,7 +424,7 @@ codeunit 50851 "RIP Cells X"
             146:
                 Report.SaveAs(Report::"RIP C2 X", '', ReportFormat::Xml, OutS);
             147:
-                Result := Report.SaveAs(Report::"RIP Grants Obj X", '', ReportFormat::Xml, OutS);
+                Result := Report.SaveAs(Report::"RIP Grants Let X", '', ReportFormat::Xml, OutS);
             148:
                 Result := Report.SaveAs(Report::"RIP Grants Up X", '', ReportFormat::Xml, OutS);
             149:
@@ -2597,7 +2597,7 @@ codeunit 50970 "RIP NC 132"
 
     // Round 27: a start or fact no cell of round 7 made: main refusal.
     [Test]
-    procedure Grants_ObjectGrant_Unrestricted()
+    procedure Grants_OtherLetter_Unrestricted()
     var
         Cells: Codeunit "RIP Cells X";
     begin
