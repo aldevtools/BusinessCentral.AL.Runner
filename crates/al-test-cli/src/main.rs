@@ -416,6 +416,7 @@ fn awaiting_assumptions(
     println!();
     let run: Vec<&str> = versions.iter().map(|v| v.bc_version.as_str()).collect();
     let mut failed = false;
+    let mut staged = awaiting_remove::Staged::read(root)?;
     let mut found = awaiting_pending::Run::default();
     let mut oracle = Vec::new();
     for v in versions {
@@ -462,12 +463,12 @@ fn awaiting_assumptions(
             awaiting::Verdict::Remove { areas, unmeasured, .. } => {
                 failed |= remove(
                     args.apply_removals && may_edit,
-                    root,
                     e,
                     &m,
                     areas,
                     unmeasured,
                     &mut found.removals,
+                    &mut staged,
                 )?;
                 continue;
             }
@@ -475,7 +476,12 @@ fn awaiting_assumptions(
         }
         failed |= v.blocks();
     }
+    // The write order of the combined command (review of PR 10785, round 9): the list first (one rename, and it refuses
+    // before any file changes), then the staged files. A failure at any step leaves a state the complete retry finishes.
     failed |= lists.settle(args, found)?;
+    for p in staged.commit(root)? {
+        println!("  applied: {}", p.display());
+    }
     Ok(ExitCode::from(u8::from(failed)))
 }
 
@@ -487,19 +493,15 @@ fn awaiting_assumptions(
 /// Whether the check fails.
 fn remove(
     apply: bool,
-    root: &Path,
     e: &al_test_cli::awaiting::Entry,
     m: &str,
     areas: &BTreeSet<String>,
     unmeasured: &[String],
     removals: &mut awaiting_pending_removal::Now,
+    staged: &mut awaiting_remove::Staged,
 ) -> Result<bool, String> {
-    let file = root.join(awaiting_remove::ENTRY_DIR).join(format!("{}.rs", e.id));
-    let text = std::fs::read_to_string(&file).unwrap_or_default();
-    // An entry of `AL_AWAITING_EXTRA` has no file: its edits name the id.
-    let variant = awaiting_remove::variant(&text).unwrap_or(e.id);
-    // Read the texts now: an earlier removal of this run may have rewritten a file this entry shares with it.
-    let (plan, edits) = awaiting_remove::plan_now(root, e, variant)?;
+    // The staged texts include what an earlier removal of this run rewrites in a file this entry shares with it.
+    let (plan, edits) = staged.plan(e);
     // A case real BC skipped on a version gives that version no pin: the mark of a shape served there stays until a
     // person has measured it (review of PR 10785, HIGH 2).
     let plan = match plan {
@@ -516,9 +518,8 @@ fn remove(
                 "assumption `{}`: the pin landed: removed by the bump tool (ADR-081)",
                 e.id
             );
-            for p in awaiting_remove::apply(root, &edits)? {
-                println!("  applied: {}", p.display());
-            }
+            // Nothing is written here: `commit` runs after the list (`Lists::settle`).
+            staged.stage(edits);
             Ok(false)
         }
         (plan, _) => {

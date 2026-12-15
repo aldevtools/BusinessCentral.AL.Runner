@@ -176,6 +176,11 @@ entry (`--explain`, then a dependency fetch, then a cache build). Two causes, tw
 - **A complete run publishes a new pin.** A new pin closes the window in which a bump adds ids and rows. A run with a
   landed entry that has an oracle case it did not run (`awaiting_pending::Run::unsettled`) publishes no new pin and
   changes nothing; the complete retry adds the rows.
+- **One write order for the combined command (round 9).** The command plans every automatic removal in memory first
+  (`awaiting_remove::Staged`), then writes: the list (one rename; it refuses before any file changes), the rewritten
+  files, the entry files last. The registry is in the binary, so the retry makes the same plan: a finished rewrite is
+  unchanged, a deleted entry file is already gone. A failure at any write point leaves a state the complete retry
+  with the same binary finishes (`a_failed_write_at_any_step_of_the_combined_command_is_finished_by_the_retry`).
 - **One file, one rename.** The serving ids, the pending-removal rows and the pin they share are one file,
   `metrics/awaiting-pending.txt`: the pin line, then the ids, then the rows (a line of one word is an id, a line of
   four words a row, `#` lines are comments). `--update-awaiting-pending` replaces it by one rename of a temporary

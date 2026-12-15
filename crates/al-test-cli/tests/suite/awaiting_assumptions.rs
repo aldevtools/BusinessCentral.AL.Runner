@@ -368,6 +368,87 @@ fn a_refused_pin_update_applies_no_automatic_removal_and_the_retry_does() {
     assert!(std::fs::read_to_string(&file).unwrap().ends_with(&want), "{out}{err}");
 }
 
+/// Review of PR 10785 round 9 (rounds 6 to 8 each found one more write point): the combined command writes the list,
+/// the files an automatic removal rewrites and the entry files. A write that fails at any of them must leave a state
+/// that the complete retry with the same binary finishes. The table puts a read-only target at each write point in
+/// turn: the folder of the list (round 8's case), a rewritten source file, the folder of the entry file.
+#[test]
+fn a_failed_write_at_any_step_of_the_combined_command_is_finished_by_the_retry() {
+    const MARK: &str = "crates/mark.rs";
+    let variant = "CodeCoverageSnapshotWhileLogging";
+    let source = format!(
+        "fn f() {{\n    let x = 1;\n    crate::assumptions::assume(crate::assumptions::Assumption::{variant});\n    g(x)\n}}\n"
+    );
+    let flags = [
+        "--awaiting-assumptions",
+        "--update-awaiting-pending",
+        "--apply-removals",
+    ];
+    // The target made read-only, relative to the fixture root or the list folder (`None`: the list folder).
+    for target in [None, Some(MARK), Some("crates/al-builtins/src/assumptions")] {
+        let fx = Fixture::new();
+        std::fs::write(fx.root().join(MARK), &source).unwrap();
+        let auto = format!("code-coverage-snapshot-while-logging;5806;2026-10-20;{FX_PRESENT};cover-gates");
+        let manual = format!("manual-entry-of-round-9;5806;2026-10-21;{FX_PRESENT}");
+        let extra = format!("{auto}|{manual}");
+        let dir = tempfile::tempdir().unwrap();
+        let sub = dir.path().join("list");
+        std::fs::create_dir(&sub).unwrap();
+        let file = sub.join("awaiting-pending.txt");
+        std::fs::write(&file, OLD_PIN).unwrap();
+        let locked = target.map_or(sub.clone(), |t| fx.root().join(t));
+        let set = |readonly: bool| {
+            let mut perm = std::fs::metadata(&locked).unwrap().permissions();
+            #[allow(clippy::permissions_set_readonly_false)]
+            perm.set_readonly(readonly);
+            std::fs::set_permissions(&locked, perm).unwrap();
+        };
+        set(true);
+        let (code, out, err) = cli_pending(fx.root(), &flags, Some(&extra), Some(&file));
+        set(false);
+        let step = format!("read-only {target:?}: {out}{err}");
+        assert_ne!(code, 0, "{step}");
+        let (code, out, err) = cli_pending(fx.root(), &flags, Some(&extra), Some(&file));
+        assert_eq!(code, 0, "retry after {step} -> {out}{err}");
+        assert!(!entry_file(&fx).exists(), "entry file stayed after {step}");
+        let left = std::fs::read_to_string(fx.root().join(MARK)).unwrap();
+        assert!(!left.contains("Assumption::"), "mark stayed after {step}: {left}");
+        let list = std::fs::read_to_string(&file).unwrap();
+        let want = format!("manual-entry-of-round-9 (root) {} -\n", pin(fx.root()));
+        assert!(
+            list.starts_with(&format!("corpus {}\n", pin(fx.root()))),
+            "{step}: {list}"
+        );
+        assert!(list.ends_with(&want), "{step}: {list}");
+    }
+}
+
+/// Round 8's second case: at the current pin the list may not gain the manual entry's row. The list update refuses
+/// before any file changes, so the automatic removal has deleted nothing and the run can be repeated after the cause is fixed.
+#[test]
+fn a_refused_list_update_at_the_current_pin_deletes_no_entry_file() {
+    let fx = Fixture::new();
+    let auto = format!("code-coverage-snapshot-while-logging;5806;2026-10-20;{FX_PRESENT};cover-gates");
+    let manual = format!("manual-entry-of-round-9;5806;2026-10-21;{FX_PRESENT}");
+    let extra = format!("{auto}|{manual}");
+    let dir = tempfile::tempdir().unwrap();
+    let same = format!("corpus {}\n", pin(fx.root()));
+    let file = list_file(&dir, &same);
+    let flags = [
+        "--awaiting-assumptions",
+        "--update-awaiting-pending",
+        "--apply-removals",
+    ];
+    let (code, out, err) = cli_pending(fx.root(), &flags, Some(&extra), Some(&file));
+    assert_ne!(code, 0, "{out}{err}");
+    assert!(
+        err.contains("no entry may be added") || out.contains("no entry may be added"),
+        "{out}{err}"
+    );
+    assert!(entry_file(&fx).is_file(), "the entry file was deleted: {out}{err}");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), same);
+}
+
 /// ADR-081 amendment 2 (review of PR 10785, HIGH 2): an otherwise automatic removal whose awaited test real BC skipped
 /// on BC 27.5 is not applied by itself: the version has no pin for the shape. It is listed as a manual removal.
 #[test]
