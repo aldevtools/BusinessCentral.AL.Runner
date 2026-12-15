@@ -1,4 +1,3 @@
 # key	entry
 # Measured by corpus PR 1859 (XpPrefixedImport.al, XpPrefixedImportWhole.al), served through the assumption until a bump pins it.
-NXP Lax::Lax_DefaultOtherUri_KeepsMain	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 NXP Rows::GoodRow_ThenDefaultNamespaceRow	ASSUMED xmlport-prefixed-import (corpus PR 2281)

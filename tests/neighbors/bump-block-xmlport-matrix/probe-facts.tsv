@@ -58,4 +58,5 @@ text beside elements	present	NOT MEASURED the probe documents have no white spac
 element below a field element	none	corpus-pr2281:"LT XpM Axis A1"/A_P3_tp_r1_t0
 element below a field element	present	NOT MEASURED the probe has no element below a field element
 xmlns="" on an element	none	corpus-pr2281:"LT XpM Axis A1"/A_P3_tp_r1_t0
-xmlns="" on an element	present	corpus:"LT XpW Import"/Document_Structure_Errors
+xmlns="" on an element	present on a prefixed element	corpus:"LT XpW Import"/Document_Structure_Errors
+xmlns="" on an element	present on an unprefixed element	NOT MEASURED main's answer (axis H of corpus PR 2281 not in yet)

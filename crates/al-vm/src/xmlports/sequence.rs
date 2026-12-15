@@ -221,6 +221,7 @@ impl Sequence {
     ///    spelling (a default namespace, another prefix of the uri) fails with `The Element <expected> is expected by Min
     ///    Occurs value: Once. Element received: <written>.` while an element is still required, else `The Element <written>
     ///    is unexpected.`; a UseLax port looks at no spelling and imports the element.
+    ///
     /// An element of a namespace the sequence has no place for is skipped by a UseLax port only when the port has no node in
     /// that namespace (`##other`); every other port's schema check fails.
     fn accept_resolved(&mut self, schema: &Schema, ce: &Elem) -> Result<Option<usize>, Signal> {
@@ -280,11 +281,11 @@ impl Sequence {
             return Some(cur);
         }
         if self.seen >= 1 || self.optional[cur] {
-            for j in cur + 1..self.decl.len() {
+            for (j, &optional) in self.optional.iter().enumerate().skip(cur + 1) {
                 if hit(j) {
                     return Some(j);
                 }
-                if !self.optional[j] {
+                if !optional {
                     break;
                 }
             }

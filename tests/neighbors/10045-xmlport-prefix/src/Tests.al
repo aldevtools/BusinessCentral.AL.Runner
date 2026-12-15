@@ -457,13 +457,13 @@ codeunit 50476 "NXP Lax"
         Helper.Check(50454, '<Items><Item foo=''x''><Code>Q1</Code><Name>n</Name></Item></Items>', 'error:The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess');
     end;
 
-    // UseLax, an unprefixed root in a default namespace the port has none of: the port's root is not found
+    // UseLax, every element in another uri by default: unmeasured, main's empty-prefix error
     [Test]
     procedure Lax_DefaultOtherUri_KeepsMain()
     var
         Helper: Codeunit "NXP Helper";
     begin
-        Helper.Check(50454, '<Items xmlns=''urn:other''><Item><Code>Q1</Code><Name>n</Name></Item></Items>', 'error:The element <Items> cannot be found in the object description.|XmlPortElementNotFound');
+        Helper.Check(50454, '<Items xmlns=''urn:other''><Item><Code>Q1</Code><Name>n</Name></Item></Items>', 'error:The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess');
     end;
 
     // UseLax, root in the port's uri by x, rows in none: unmeasured, main's empty-prefix error

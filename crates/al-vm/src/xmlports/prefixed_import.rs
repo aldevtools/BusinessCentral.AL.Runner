@@ -386,10 +386,10 @@ fn decide(xp: &ir::XmlPort, top: usize, root: Result<Elem, ReadFailure>, text: &
         Err(_) => return None,
     };
     // XpPrefixedImportWhole.al:1203 `other root name, prefixed p`, `other root name, plain`; :983 `doc other root name`
-    // (UseLax); :1061 `doc by element name`. A root in no namespace of another name is no root of the port. A root written
-    // without a prefix in a namespace the port has none of is none either, in a UseLax port too: the port's root is not found
+    // (UseLax); :1061 `doc by element name`. A root in no namespace, or in the default namespace `urn:z`, of another name is no root of
+    // the port, and the root in `urn:z` is none either, in a UseLax port too: the port's root is not found
     // (XpDefaultNsMatrix.al `G_*_R4_*`, `G_*_R5_*`, `G_*_R7_*`, corpus PR 2281).
-    let not_found = doc_prefix.is_empty() && !ns.is_empty() && !port_uri(&ns);
+    let not_found = doc_prefix.is_empty() && ns == FOREIGN;
     if not_found || (local != node.xml_name && ns.is_empty()) {
         assume(Assumption::XmlportPrefixedImport);
         return Some(Decision::Fail(element_not_found(&node.xml_name)));
@@ -505,14 +505,27 @@ fn walk_tree(xp: &ir::XmlPort, root: &Elem, spelling: Spelling) -> Option<Elem> 
         for (name, value) in &e.attrs {
             match name.strip_prefix("xmlns:") {
                 Some(p) => scope.insert(0, (p.to_string(), value.clone())),
-                None if spelling == Spelling::Port
-                    && name == "xmlns"
-                    && (depth == 0 || !value.is_empty() || !e.name.contains(':')) =>
-                {
-                    return None;
+                // A default namespace below the root is read only where the probe measured it (`default_ns_measured`); a
+                // declaration on the root, `xmlns=""` on an unprefixed element and a default namespace on a prefixed element
+                // are not: main's answer (`None`).
+                None if name == "xmlns" => {
+                    let prefixed = e.name.contains(':');
+                    let measured =
+                        spelling == Spelling::Written && depth >= 1 && !prefixed && default_ns_measured(xp, e, value);
+                    if !measured && (depth == 0 || !value.is_empty() || !prefixed) {
+                        return None;
+                    }
                 }
                 None => {}
             }
+        }
+        // An unprefixed element that inherits a default namespace carries no attribute either (`default_ns_measured`).
+        if spelling == Spelling::Written
+            && !e.name.contains(':')
+            && !e.ns.is_empty()
+            && e.attrs.iter().any(|(n, _)| n != "xmlns")
+        {
+            return None;
         }
         // The port's prefix of the namespace that `p` is bound to here, with that namespace.
         let port_name = |p: &str| {
@@ -577,7 +590,34 @@ fn walk_tree(xp: &ir::XmlPort, root: &Elem, spelling: Spelling) -> Option<Elem> 
         }
         Some(out)
     }
-    resolve(xp, root, &[], 0, spelling)
+    document_measured(root)
+        .then(|| resolve(xp, root, &[], 0, spelling))
+        .flatten()
+}
+
+/// The one namespace outside the port's own that the probe's documents declare as a default namespace.
+const FOREIGN: &str = "urn:z";
+
+/// Whether the unprefixed element `e`, which declares the default namespace `uri`, is one the probe measured: `uri` is a
+/// namespace of the port or `FOREIGN`, and the element carries no other attribute (corpus PR 2281, XpDefaultNsMatrix.al; every
+/// other namespace, and an attribute beside the declaration, is not measured: main's answer).
+fn default_ns_measured(xp: &ir::XmlPort, e: &Elem, uri: &str) -> bool {
+    e.attrs.len() == 1 && (uri == FOREIGN || xp.namespaces.iter().any(|(_, u)| u == uri))
+}
+
+/// Whether the document `root`, which declares a default namespace below its root, is one the probe measured: its documents
+/// are written without white space between the elements, so no element holds text and elements together (white space beside
+/// elements in such a document is not measured: main's answer).
+fn document_measured(root: &Elem) -> bool {
+    fn declares(e: &Elem) -> bool {
+        e.elements()
+            .any(|c| (!c.name.contains(':') && c.attr("xmlns").is_some_and(|d| !d.is_empty())) || declares(c))
+    }
+    fn mixed(e: &Elem) -> bool {
+        let text = e.children.iter().any(|c| matches!(c, Node::Text(_)));
+        (text && e.elements().next().is_some()) || e.elements().any(mixed)
+    }
+    !declares(root) || !mixed(root)
 }
 
 /// The tree of a document for a `FieldsOnly` port whose rows declare a prefix again (XpPrefixedImportWhole.al:1444
