@@ -12,6 +12,13 @@ codeunit 50150 "NB RFN Tests"
             Error('got %1/%2, expected %3/%4', F.RelationTableNo, F.RelationFieldNo, RelTable, RelField);
     end;
 
+    // Pinned before this change, a source keyed (Code, Integer): same on both. First, so that no refused test runs before it.
+    [Test]
+    procedure Pinned_ControlOutsideCodeIntKey()
+    begin
+        Check(Database::"NB RFN Source Code First", 10, Database::"NB RFN One Code", 0);
+    end;
+
     // The shapes corpus PR 1546 measured.
     [Test]
     procedure Measured_CodeToIntCode()
@@ -160,13 +167,6 @@ codeunit 50150 "NB RFN Tests"
     procedure Measured_WholeOwnKey()
     begin
         Check(Database::"NB RFN Source Own One", 1, Database::"NB RFN One Code", 0);
-    end;
-
-    // Pinned before this change, a source keyed (Code, Integer): same on both.
-    [Test]
-    procedure Pinned_ControlOutsideCodeIntKey()
-    begin
-        Check(Database::"NB RFN Source Code First", 10, Database::"NB RFN One Code", 0);
     end;
 
     // Next to the measured inside-key shapes: main refused them.
