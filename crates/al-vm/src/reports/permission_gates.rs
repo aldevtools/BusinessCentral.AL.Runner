@@ -404,6 +404,18 @@ impl Session {
         }
     }
 
+    /// `report_init_admitted` of a static Execute with these arguments.
+    pub(super) fn report_init_static_execute(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        parameters: Option<&str>,
+        record_ref: Option<&Value>,
+    ) -> Result<bool, Signal> {
+        let how = Call::of_execute(true, parameters, record_ref.is_some());
+        self.report_init_admitted(inst, schema, Entry::Execute, how)
+    }
+
     /// `report_init` of a static Run, RunModal or Execute. A declaring report in an unlowered session is passed through the start gate
     /// first (the features, the version, the letter, the assumption), so a `CurrReport.Quit` in its OnInitReport cannot return success
     /// past the gate, and the trigger runs only for a start a cell measured.

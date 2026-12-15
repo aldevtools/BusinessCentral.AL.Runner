@@ -630,8 +630,7 @@ impl Session {
                 // PW_RaisedEvents_ProcessingOnlyRuns `SubstituteReport(86147,Execute,in=-1)`).
                 let number = self.substitute_static(args.first(), 2, parameters.as_deref().unwrap_or(""))?;
                 let (inst, schema) = self.report_by_number(id, number.as_ref().or(args.first()))?;
-                let how = Call::of_execute(true, parameters.as_deref(), args.get(2).is_some());
-                if self.report_init_admitted(&inst, &schema, Entry::Execute, how)? {
+                if self.report_init_static_execute(&inst, &schema, parameters.as_deref(), args.get(2))? {
                     return Ok(Value::Null);
                 }
                 let ran = self.report_execute_run(&inst, &schema, parameters, args.get(2), RefCall::StaticExecute);
