@@ -1,6 +1,6 @@
-# ADR-085: Marks live in the value's own state, with one resolver
+# ADR-088: Marks live in the value's own state, with one resolver
 
-- Status: Proposed
+- Status: Accepted (by the project owner, 2026-12-15)
 - Date: 2026-12-15
 
 ## Context
@@ -202,7 +202,7 @@ Precisely:
   `Session::resolve_marks`: additive. No seam changes. Hard rule 5 needs no ADR for this part.
 - **Removing** the public fields listed under A and B from `RecordState`, `JsonCell` and `BlobBuf`: these structs are
   part of the value model, and ADR-010 says the shape of the value model is a seam. Removing fields changes it. That
-  part needs this ADR. If accepted, this ADR amends ADR-010.
+  part needs this ADR. This ADR amends ADR-010.
 - **Not changed:** the `Value` enum (no variant added, changed or removed), the IR, `Ctx`, `Store`, `SnapshotStore`,
   the host traits, the serve protocol, report formats.
 
