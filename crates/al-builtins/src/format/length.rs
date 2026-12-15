@@ -42,6 +42,9 @@ fn measured(v: &Value, standard: i32, fit: Ordering, positive: bool) -> bool {
         // corpus:"LT SyT Format Basic"/Format_Integer (Integer, format 0); corpus:"LT ScT Fmt Decimal Nums"/FormatNumbers_Length (Decimal,
         // formats 0, 1, 2 and 9).
         (Value::Integer(_), 0, true, Less) => true,
+        // A matching width keeps the Integer text for either sign of the length
+        // (corpus:"FLN Type Lengths"/Integer_Length, corpus:"FLN Fmt Strings"/StandardFormat0_EqualLength_Numbers).
+        (Value::Integer(_), 0, _, Equal) => true,
         (Value::Decimal(_), 0 | 1 | 2 | 9, true, Less) => true,
         // A defined Date in format 9: shorter is right-aligned, as long as the length stays (corpus:"LT DtT Format"/Format_Length_Truncation).
         (Value::Date(day, false), 9, true, Less | Equal) => *day != 0,
@@ -608,6 +611,14 @@ mod tests {
         matches!(r, Err(FormatFail::Unsupported(_)))
     }
 
+    /// corpus:"FLN Fmt Strings"/StandardFormat0_EqualLength_Numbers, both signs of the numeric length.
+    #[test]
+    fn exact_integer_width_keeps_the_digits_in_standard_zero() {
+        assert_eq!(fmt_hits(&Value::Integer(123), 3, 0), (Ok("123".into()), vec![]));
+        assert_eq!(fmt_hits(&Value::Integer(12345), -5, 0), (Ok("12345".into()), vec![]));
+        assert!(refused(fmt(&Value::Integer(123), 3, 9)));
+    }
+
     /// Issue 8389: types, lengths and standard formats no corpus case measures refuse instead of padding with the shared helper.
     #[test]
     fn a_length_no_case_measures_refuses() {
@@ -625,7 +636,6 @@ mod tests {
             (Value::BigInteger(5), -3, 0),
             (Value::Time(49_506_000 + 1), 30, 0),
             (Value::Integer(12345), -2, 0),
-            (Value::Integer(12345), -5, 0),
             (Value::Code("AB".into()), -2, 0),
             (Value::Code("AB".into()), -5, 0),
             (Value::Guid([0; 16]), -5, 0),
@@ -643,7 +653,6 @@ mod tests {
             (dec.clone(), -10, 9),
             (Value::Boolean(true), -10, 2),
             // A text exactly as long as the length, where no case measures that cell.
-            (Value::Integer(123), 3, 0),
             (dec, 3, 0),
             (stamp, 20, 9),
             (Value::Code("AB".into()), 2, 0),
@@ -773,7 +782,8 @@ mod tests {
             let r = fmt_string(&v, length, template);
             assert!(refused_by_string(&r), "{v:?} {length} {template}: {r:?}");
         }
-        assert!(refused(fmt(&Value::Integer(123), 3, 0)));
+        // The numeric call now has an exact-width pin. The template retains its narrower gate.
+        assert_eq!(fmt(&Value::Integer(123), 3, 0).unwrap(), "123");
         assert!(refused(fmt(&time, 30, 0)));
         // The pinned cells: corpus:"LT P86 Format Decimal"/Len_WithFormatString, no mark.
         for (length, template, want) in [

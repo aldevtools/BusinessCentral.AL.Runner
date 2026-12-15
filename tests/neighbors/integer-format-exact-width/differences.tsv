@@ -1,0 +1,5 @@
+# test	entry
+Neutral Width Tests::FormatIntegerWithExactWidth	PINNED corpus:"FLN Type Lengths"/Integer_Length
+Neutral Width Tests::FormatIntegerExactWidthExplicitStandardZero	PINNED corpus:"FLN Fmt Strings"/StandardFormat0_EqualLength_Numbers
+Neutral Width Tests::FormatIntegerExactWidthTwo	PINNED corpus:"FLN Type Lengths"/Integer_Length
+Neutral Width Tests::FormatIntegerExactNegativeWidth	PINNED corpus:"FLN Type Lengths"/Integer_Length
