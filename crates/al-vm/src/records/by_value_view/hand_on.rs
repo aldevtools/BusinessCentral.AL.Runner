@@ -123,7 +123,7 @@ impl Session {
     }
 
     /// Corpus PR 2298, recordref-fieldref/recordref/P92SetTable.al, OnValidate:
-    /// measure Rec for Decimal validation and xRec for Integer validation.
+    /// measure Rec for Decimal validation and xRec for Integer or Code validation.
     pub(super) fn validate_row_set_table(&self, call: &ByValueCall, source: &Rec, index: usize) -> bool {
         use al_builtins::filter::FilterExpr;
 
@@ -154,6 +154,13 @@ impl Session {
         let slot = match (index, &def.fields[field].ty) {
             (0, RtType::Decimal) => table.rec_slot,
             (1, RtType::Integer) => table.xrec_slot,
+            // CodeValidateTwoRanges and TagValidateTwoRanges transfer xRec
+            // without a preceding GetView. CodeValidateOneRange stays outside this rule.
+            (1, RtType::Code(Some(10 | 20)))
+                if !callee.local && !key.contains(&field) && source.borrow().filters.len() == 2 =>
+            {
+                table.xrec_slot
+            }
             _ => return false,
         };
         if !call.rec_is(slot, source) {
