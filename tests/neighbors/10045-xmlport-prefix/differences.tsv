@@ -1,5 +1,4 @@
 # key	entry
 # Measured by corpus PR 1859 (XpPrefixedImport.al, XpPrefixedImportWhole.al), served through the assumption until a bump pins it.
 NXP Rows::GoodRow_ThenDefaultNamespaceRow	ASSUMED xmlport-prefixed-import (corpus PR 2281)
-NXP Fields Only Field Decl::FieldsOnly_FieldRedeclaresOtherUri_NamesTheUri	ASSUMED xmlport-prefixed-import (corpus PR 2281; the per-element rule of cells H_fo_x_field and H_gate_f2_other)
 NXP MainKept::FieldsOnly_FieldsPrefixed_Imports	ASSUMED xmlport-prefixed-import (corpus PR 1859 XpPrefixedImportWhole.al:1444, corpus PR 2281 H_fo_ctl)

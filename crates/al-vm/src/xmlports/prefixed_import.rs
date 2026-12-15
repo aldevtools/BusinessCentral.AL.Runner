@@ -500,20 +500,31 @@ fn holds_the_fields(xp: &ir::XmlPort, row: &Elem) -> bool {
 fn walk_tree(xp: &ir::XmlPort, root: &Elem) -> Option<Elem> {
     fn resolve(xp: &ir::XmlPort, e: &Elem, scope: &[(String, String)], depth: usize) -> Option<Elem> {
         let mut scope = scope.to_vec();
+        let two_prefixes = xp.namespaces.len() == 2;
+        let fields_only = layout(xp).is_some_and(|l| matches!(l, Layout::FieldsOnly { .. }));
         for (name, value) in &e.attrs {
             match name.strip_prefix("xmlns:") {
+                // A field element of a `FieldsOnly` port that binds a prefix to a uri the port does not declare: the cells
+                // bind a field element's prefix to the port's uri only (`H_fo_x_field`, `H_fo_q_same`); main's answer.
+                Some(_) if fields_only && depth == 2 && !xp.namespaces.iter().any(|(_, u)| u == value) => return None,
                 Some(p) => scope.insert(0, (p.to_string(), value.clone())),
-                // A declaration of the root and a default namespace on a prefixed element are not measured: main's answer. An
-                // unprefixed element below the root is read in the namespace it declares, whichever it is, empty included
-                // (XpDefaultNsMatrix.al `H_emp_*`, `H_gate_*`, corpus PR 2281).
+                // A declaration of the root and a default namespace on a prefixed element are not measured: main's answer. On
+                // a port with two prefixes an unprefixed element below the root is read in the namespace it declares,
+                // whichever it is, empty included (XpDefaultNsMatrix.al `H_emp_*`, `H_gate_*`, corpus PR 2281, ports
+                // 62892, 62897, 62899). On a port with one prefix no cell measures that: only `default_ns_measured`.
                 None if name == "xmlns" => {
-                    let unprefixed_below_root = depth >= 1 && !e.name.contains(':');
-                    if !unprefixed_below_root && (depth == 0 || !value.is_empty()) {
+                    let prefixed = e.name.contains(':');
+                    let served = depth >= 1 && !prefixed && (two_prefixes || default_ns_measured(xp, e, value));
+                    if !served && (depth == 0 || !value.is_empty() || !prefixed) {
                         return None;
                     }
                 }
                 None => {}
             }
+        }
+        // On a port with one prefix, an unprefixed element that inherits a default namespace carries no attribute either.
+        if !two_prefixes && !e.name.contains(':') && !e.ns.is_empty() && e.attrs.iter().any(|(n, _)| n != "xmlns") {
+            return None;
         }
         // The port's prefix of the namespace that `p` is bound to here, with that namespace.
         let port_name = |p: &str| {
@@ -568,7 +579,13 @@ fn walk_tree(xp: &ir::XmlPort, root: &Elem) -> Option<Elem> {
         }
         Some(out)
     }
-    text_measured(root).then(|| resolve(xp, root, &[], 0)).flatten()
+    text_measured(xp, root).then(|| resolve(xp, root, &[], 0)).flatten()
+}
+
+/// Whether the unprefixed element `e` of a port with one prefix, which declares the default namespace `uri`, is one the probe
+/// measured: `uri` is a namespace of the port or `FOREIGN` (corpus PR 2263, XpDefaultNsShapes.al), and the element carries no other attribute.
+fn default_ns_measured(xp: &ir::XmlPort, e: &Elem, uri: &str) -> bool {
+    e.attrs.len() == 1 && (uri == FOREIGN || xp.namespaces.iter().any(|(_, u)| u == uri))
 }
 
 /// Whether a Break in OnAfterInitRecord of the row element leaves the rest of the document to the schema check, as BC does on
@@ -599,19 +616,20 @@ pub(super) fn break_measured(xp: &ir::XmlPort) -> bool {
 /// Whether the document `root`, which declares a default namespace below its root, holds no text beside elements other than
 /// white space: white space between the elements changes nothing (XpDefaultNsMatrix.al `H_gate_ws_dflt`, `H_gate_ws_dflt_lax`,
 /// corpus PR 2281); other text beside elements is not measured, main's answer.
-fn text_measured(root: &Elem) -> bool {
+fn text_measured(xp: &ir::XmlPort, root: &Elem) -> bool {
     fn declares(e: &Elem) -> bool {
         e.elements()
             .any(|c| (!c.name.contains(':') && c.attr("xmlns").is_some_and(|d| !d.is_empty())) || declares(c))
     }
-    fn mixed(e: &Elem) -> bool {
+    fn mixed(e: &Elem, white_space_counts: bool) -> bool {
+        // The cells with white space between the elements are of ports with two prefixes (`H_gate_ws_*`).
         let text = e
             .children
             .iter()
-            .any(|c| matches!(c, Node::Text(t) if !t.trim().is_empty()));
-        (text && e.elements().next().is_some()) || e.elements().any(mixed)
+            .any(|c| matches!(c, Node::Text(t) if white_space_counts || !t.trim().is_empty()));
+        (text && e.elements().next().is_some()) || e.elements().any(|c| mixed(c, white_space_counts))
     }
-    !declares(root) || !mixed(root)
+    !declares(root) || !mixed(root, xp.namespaces.len() != 2)
 }
 
 /// The one default namespace of an unprefixed root that the probe measured outside the port's own (`G_*_R5_*`): the port's
