@@ -1093,10 +1093,16 @@ impl OpenTx {
         });
     }
 
-    /// Whether a LockTable of `table` holds, in any company. What a lock in another company does to a stale buffer is in no
-    /// corpus test; the one rule that tells the locks apart is the one of `records/followed_target.rs`.
+    /// Whether a LockTable of `table` holds, in any company.
     pub(crate) fn table_locked(&self, table: u32) -> bool {
         self.locked_tables.iter().any(|l| l.table == table)
+    }
+
+    /// Whether a LockTable of `table` holds in `company` (as `RecordState::company`). A lock in another company does not count
+    /// for a stale buffer (assumption `stale-buffer-lock-other-company`).
+    pub(crate) fn table_locked_in(&self, table: u32, company: &Option<String>) -> bool {
+        let locks = &self.locked_tables;
+        locks.iter().any(|l| l.table == table && l.company == *company)
     }
 
     /// Holds what a new session holds (`install_left.rs`). Every field is named: a new one does not compile here until it is

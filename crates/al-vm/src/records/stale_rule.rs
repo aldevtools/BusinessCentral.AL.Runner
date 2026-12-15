@@ -24,6 +24,7 @@
 
 use super::*;
 use crate::state::{TxWrite, TxWriteKind};
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::value::RowOrigin;
 
 /// Whether two primary keys hold the same values.
@@ -122,7 +123,7 @@ impl Session {
             // Not pinned; Microsoft's tests need it (assumption stale-buffer-other-origin-written): the last writer wins, as
             // before any of this was probed.
             None if theirs > self.tx.committed_row_version => {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::StaleBufferOtherOriginWritten);
+                assume(Assumption::StaleBufferOtherOriginWritten);
                 Ok(StaleVerdict::Written)
             }
             None => Ok(StaleVerdict::Refused),
@@ -206,8 +207,19 @@ impl Session {
         }
         // Rule step 4 (corpus:"REC StaleMx Probe" TableContact_*, BulkSameTable_*, RowReadUnderLock lf_2c; corpus:"LT SB Stale Own Modify" TE_*,
         // TH_*, Y2_*; corpus:"LT Y76 Stale Buffers" Y76_Part2_*; Y89StaleFind.al Y89_Part2_*).
-        if tx.open.table_locked(t.object) || table_written {
+        if tx.open.table_locked_in(t.object, company) || table_written {
             return Ok(Contact::Table);
+        }
+        // A LockTable of the same table in another company counts as none: measured for a Modify(false) with nothing else in the
+        // transaction (corpus PR 2293, "REC Stale Lock Company" Q2).
+        if tx.open.table_locked(t.object) {
+            let nothing_else = tx.open.locks.db_reads == 0
+                && tx.open.writes.is_empty()
+                && tx.open.locked_tables.iter().all(|l| l.table == t.object);
+            if !nothing_else || write != (StaleWrite::Modify { run_trigger: false }) {
+                return Err("after a LockTable of its table in another company, beside another read, write or lock");
+            }
+            assume(Assumption::StaleBufferLockOtherCompany);
         }
         // Rule step 5: writes and LockTable of other tables only, reads, nothing (corpus:"REC StaleMx Probe" NoContact_*,
         // GuardedRun_*, RunStatement_*; corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_NothingAfterCommit, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetOnly, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetModifyUnchanged_ThenCommit; Y27StaleOwnInsertMore.al:650).
