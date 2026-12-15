@@ -125,8 +125,8 @@ pub(crate) struct OpenTx {
     pub(crate) rows_touched: Vec<(u32, Option<String>, Vec<Value>)>,
     /// The tables (table object, company) a Record Insert wrote a row of since the last Commit or rollback (`Session::stale_verdict`).
     pub(crate) tables_inserted: Vec<(u32, Option<String>)>,
-    /// The tables a `Record.LockTable` locked since the last Commit or rollback.
-    pub(crate) locked_tables: Vec<u32>,
+    /// The tables (table object, company) a `Record.LockTable` locked since the last Commit or rollback.
+    pub(crate) locked_tables: Vec<(u32, Option<String>)>,
     /// The Record writes to the database store since the last Commit or rollback, in order (`Session::stale_verdict`).
     pub(crate) writes: Vec<TxWrite>,
     /// A page of the page-with-code shape saved its new line in this transaction (`Session::code_inserted_saved`): from then on
@@ -370,9 +370,14 @@ impl<V: Default> ByTableCompany<V> {
         &mut companies[i].1
     }
 
-    /// Every table that holds a value, with the value of each company.
-    pub(crate) fn iter_mut(&mut self) -> impl Iterator<Item = (u32, &mut V)> {
-        (self.0.iter_mut()).flat_map(|(t, companies)| companies.iter_mut().map(|(_, v)| (*t, v)))
+    /// Every table and company that holds a value, with the value.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (u32, &Option<String>, &V)> {
+        (self.0.iter()).flat_map(|(t, companies)| companies.iter().map(|(c, v)| (*t, c, v)))
+    }
+
+    /// [`ByTableCompany::iter`], to change the values.
+    pub(crate) fn iter_mut(&mut self) -> impl Iterator<Item = (u32, &Option<String>, &mut V)> {
+        (self.0.iter_mut()).flat_map(|(t, companies)| companies.iter_mut().map(|(c, v)| (*t, &*c, v)))
     }
 
     /// How many tables and companies hold a value.
@@ -1074,6 +1079,12 @@ pub(crate) enum ReportStart {
 }
 
 impl OpenTx {
+    /// Whether a `Record.LockTable` of `table` holds, in any company. What a lock in another company does to a stale buffer is in no
+    /// corpus test; the one rule that tells the companies apart is the one of `records/followed_target.rs`.
+    pub(crate) fn table_locked(&self, table: u32) -> bool {
+        self.locked_tables.iter().any(|(t, _)| *t == table)
+    }
+
     /// Holds what a new session holds (`install_left.rs`). Every field is named: a new one does not compile here until it is
     /// decided.
     pub(crate) fn is_clear(&self) -> bool {
@@ -1156,7 +1167,7 @@ mod open_tx_tests {
     fn a_new_session_holds_no_open_transaction_and_a_reset_clears_one() {
         let mut tx = TxState::fresh();
         assert!(tx.open.is_clear());
-        tx.open.locked_tables.push(7);
+        tx.open.locked_tables.push((7, None));
         tx.open.locks.lock_unpinned = Some(UnpinnedLock::LockingRead);
         assert!(!tx.open.is_clear());
         tx.open = Default::default();

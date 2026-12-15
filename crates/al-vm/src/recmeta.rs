@@ -794,8 +794,11 @@ impl Session {
                 // (corpus:"Test Codeunit Run Write Tx"/RN_LockTable_WriteTransactionState, corpus:"Test Codeunit Run Write Tx"/RN_LockTable_Temporary_WriteTransactionState RN_LockTable_WriteTransactionState, _Temporary_).
                 if !rec.borrow().temporary {
                     self.tx.open.locks.lock_tx = true;
-                    let table = rec.borrow().table;
-                    self.tx.open.locked_tables.push(table);
+                    let (table, company) = {
+                        let r = rec.borrow();
+                        (r.table, r.company.clone())
+                    };
+                    self.tx.open.locked_tables.push((table, company));
                     self.note_table_locked(rec, table);
                     self.note_row_lock_table(table);
                 }

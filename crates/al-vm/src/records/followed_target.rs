@@ -100,7 +100,7 @@ impl Session {
         target.measured
             && self.commits - target.commits <= 1
             && target.writes == self.tx.write_counts.now(t.object, &None)
-            && self.one_lock_table() == Some(t.object)
+            && self.one_lock_table() == Some(&(t.object, None))
             && self.findset_just_before(t, rec, TableWritten::Written)
     }
 
@@ -126,7 +126,7 @@ impl Session {
         if !self.copy_of_a_cell(t, rec, mine)? {
             return Ok(false);
         }
-        let cell = if self.one_lock_table() == Some(t.object) {
+        let cell = if self.one_lock_table() == Some(&(t.object, None)) {
             self.tx.followed.of(t.object, &None, theirs).is_some()
                 && self.findset_just_before(t, rec, TableWritten::Written)
         } else {

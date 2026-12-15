@@ -1945,7 +1945,7 @@ impl Session {
         let entry = self.load_version_entry(&t, rec, version, [via_get, via_sysid, via_find], &pk);
         let own_read = self.own_read_after_load(&t, rec, &row, via_get && !via_sysid && !via_find && passes);
         let temporary = rec.borrow().temporary;
-        if via_get && !temporary && self.tx.open.locked_tables.contains(&t.object) {
+        if via_get && !temporary && self.tx.open.table_locked(t.object) {
             let company = rec.borrow().company.clone();
             self.tx.open.rows_touched.push((t.object, company, pk.to_vec()));
         }

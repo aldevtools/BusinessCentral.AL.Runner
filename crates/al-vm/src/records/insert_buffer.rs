@@ -224,7 +224,7 @@ impl FollowedRows {
     /// A rollback to the last Commit, whose highest row version is `committed`: no row above it comes back. `now` as for
     /// [`FollowedRows::leave_measured`].
     pub(crate) fn rolled_back(&mut self, committed: i64, now: i64) {
-        for (_, t) in self.tables.iter_mut() {
+        for (_, _, t) in self.tables.iter_mut() {
             t.batches.truncate(t.batches.partition_point(|b| b.first <= committed));
         }
         self.leave_measured(now);
@@ -237,10 +237,10 @@ impl FollowedRows {
         self.unmeasured_to = now;
     }
 
-    /// [`FollowedRows::leave_measured`] for every table but `kept`.
-    fn leave_measured_but(&mut self, kept: u32, now: i64) {
-        for (table, t) in self.tables.iter_mut() {
-            if table != kept {
+    /// [`FollowedRows::leave_measured`] for every table but `kept`, a table and its company.
+    fn leave_measured_but(&mut self, kept: &(u32, Option<String>), now: i64) {
+        for (table, company, t) in self.tables.iter_mut() {
+            if (table, company) != (kept.0, &kept.1) {
                 t.unmeasured_to = now;
             }
         }
@@ -532,8 +532,8 @@ impl Session {
             self.send_queue(i);
         }
         let statement = self.access_notes.commit_by == Some(crate::CommitBy::Statement);
-        match self.one_lock_table() {
-            Some(table) if statement => self.tx.followed.leave_measured_but(table, self.next_row_version),
+        match self.one_lock_table().cloned() {
+            Some(locked) if statement => self.tx.followed.leave_measured_but(&locked, self.next_row_version),
             None if statement && self.no_lock() => {}
             _ => self.tx.followed.leave_measured(self.next_row_version),
         }
@@ -549,21 +549,17 @@ impl Session {
         self.locking_read_in_tx() || self.tx.open.locks.find_for_update
     }
 
-    /// The table of the one LockTable through a Record variable, when that is the open transaction's only lock. A second
-    /// LockTable of the same table adds nothing (M20 of corpus PR 2285).
-    pub(crate) fn one_lock_table(&self) -> Option<u32> {
+    /// The table and company of the one LockTable through a Record variable, when that is the open transaction's only lock. A second
+    /// LockTable of the same table and company adds nothing (M20 of corpus PR 2285).
+    pub(crate) fn one_lock_table(&self) -> Option<&(u32, Option<String>)> {
         let locks = &self.tx.open.locks;
-        match self.tx.open.locked_tables[..] {
-            [table] | [table, _]
-                if self.tx.open.locked_tables.iter().all(|&t| t == table)
-                    && locks.lock_unpinned.is_none()
-                    && !locks.recref_lock_tx
-                    && !self.any_locking_read() =>
-            {
-                Some(table)
-            }
-            _ => None,
-        }
+        let (first, more) = self.tx.open.locked_tables.split_first()?;
+        (more.len() <= 1
+            && more.iter().all(|t| t == first)
+            && locks.lock_unpinned.is_none()
+            && !locks.recref_lock_tx
+            && !self.any_locking_read())
+        .then_some(first)
     }
 
     /// Code read the SystemRowVersion `version` of a buffer of `table`. While that row waits, the read sends the queue on BC
