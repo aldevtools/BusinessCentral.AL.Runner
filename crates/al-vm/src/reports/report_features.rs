@@ -32,6 +32,9 @@ pub(super) enum Starts {
     StaticRun,
     /// ProcessingOnly with a public procedure: a variable's `Run` after its procedure and `UseRequestPage(false)` (P2).
     VariableRun,
+    /// ProcessingOnly with a public procedure and other features of round 6: the static Run by id and false and the variable of
+    /// P2 (C1, the whole batch job).
+    StaticAndVariableRun,
     /// RDLC with a feature of round 6: the static `SaveAs` to Xml (R1 to R4).
     StaticSaveXml,
 }
@@ -57,6 +60,8 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Starts, &
                 | "processingonly"
                 | "userequestpage"
                 | "permissions"
+                | "applicationarea"
+                | "caption"
                 | "defaultlayout"
                 | "rdlclayout"
         )
@@ -183,7 +188,7 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Starts, &
         .is_some_and(|p| p.triggers.iter().any(|(n, _)| n == "onqueryclosepage"));
     if r.has_request_page {
         let measured = if po {
-            po_request_page_measured(o, r)
+            po_request_page_unshown(o, r)
         } else {
             request_page_measured(o, r)
         };
@@ -209,7 +214,8 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Starts, &
             || temporary_item
             || column_properties);
     if po_round6 && public_procedure {
-        // P2 ran the public procedure and nothing else of round 6.
+        // P2 ran a public procedure alone, on a variable. With any other feature the whole-report cell C1 (a public procedure, local
+        // procedures, Permissions, a request page with a group, OnPostReport) ran both the static Run by id and false and the variable.
         let others = local_procedure
             || stated("permissions")
             || request_filter
@@ -217,11 +223,11 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Starts, &
             || page_triggers_close
             || r.has_request_page
             || r.on_post.is_some();
-        return if others {
-            Err("a public procedure together with a feature whose cells ran a static start")
+        return Ok(if others {
+            Starts::StaticAndVariableRun
         } else {
-            Ok(Starts::VariableRun)
-        };
+            Starts::VariableRun
+        });
     }
     Ok(if po_round6 {
         Starts::StaticRun
@@ -271,6 +277,34 @@ fn request_page_measured(o: &ir::Object, r: &ir::Report) -> bool {
         && fields
             .iter()
             .all(|c| c.kind == ir::ControlKind::Field && c.triggers.is_empty())
+}
+
+/// The request page of a ProcessingOnly report whose page is not shown (`Run(Id, false)`, `UseRequestPage(false)`): group and field controls
+/// only, the fields Text or Boolean variables, field triggers and control properties free (C3H: a Boolean field in a group with Caption,
+/// ToolTip and ApplicationArea; C3E: fields with OnValidate and OnAssistEdit; C1), no page extension, no page trigger but OnQueryClosePage.
+/// The number of controls and fields decides nothing. A page that is shown keeps `po_request_page_measured` (its handler cells).
+fn po_request_page_unshown(o: &ir::Object, r: &ir::Report) -> bool {
+    let Some(p) = o.page.as_ref() else {
+        return false;
+    };
+    let controls: Vec<_> = p
+        .controls
+        .iter()
+        .filter(|c| c.kind != ir::ControlKind::DataItem)
+        .collect();
+    let field_ok = |c: &&ir::Control| match c.kind {
+        ir::ControlKind::Group => true,
+        ir::ControlKind::Field => matches!(c.binding, ir::Binding::Var(slot)
+            if matches!(o.globals.get(slot).map(|g| &g.ty),
+                Some(al_builtins::value::RtType::Text(_) | al_builtins::value::RtType::Boolean))),
+        _ => false,
+    };
+    !r.request_page_ext_triggers
+        && p.extensions.is_empty()
+        && p.ext_triggers.is_empty()
+        && p.triggers.iter().all(|(n, _)| n == "onqueryclosepage")
+        && controls.iter().any(|c| c.kind == ir::ControlKind::Field)
+        && controls.iter().all(field_ok)
 }
 
 /// The request page of a ProcessingOnly cell (:4747-4868, P1, P4): one Text field without a trigger, no page extension, and no
