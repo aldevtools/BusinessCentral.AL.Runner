@@ -1410,6 +1410,8 @@ mod install_reads_tests;
 mod install_snapshot;
 #[cfg(test)]
 mod install_unknown_tests;
+#[cfg(test)]
+mod install_writes_tests;
 mod internals_grant;
 #[cfg(test)]
 mod login_enum_list_cache_tests;

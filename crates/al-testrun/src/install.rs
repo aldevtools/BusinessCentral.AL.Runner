@@ -933,25 +933,24 @@ fn refuse(
 }
 
 /// What [`refuse`] records in the session company or the per-database part for install code `(oi, ri)` that could not
-/// run (`why`): the tables it touches ([`touched`]), apart. Those it touches when its reach leaves out the subscribers of
+/// run (`why`): the tables it can write ([`written_over`]), apart. Those it writes when its reach leaves out the subscribers of
 /// the ten table events of a table it only reads in a measured shape (`runtime::subscribers_reached_reading`) are
 /// `tables`; those only the full reach adds are `assumed` (assumption `table-reads-raise-no-table-event`, corpus PR
 /// 1431, open; its readers: `runtime::Assumed`).
 fn skipped_at_home(engine: &Engine, lowered: &Lowered, (oi, ri): (usize, usize), why: String) -> al_vm::SkippedInstall {
-    let all = touched(engine, lowered, oi, ri);
-    let reading = crate::runtime::subscribers_reached_reading(engine, lowered, &[(oi, ri)]);
-    let tables = touched_through(lowered, oi, ri, reading);
+    let all = written_over(engine, lowered, (oi, ri), false);
+    let tables = written_over(engine, lowered, (oi, ri), true);
     let assumed = all.difference(&tables).copied().collect();
     al_vm::SkippedInstall { tables, assumed, why }
 }
 
 /// The tables [`refuse`] names for install code `(oi, ri)` from its static reach: in the session company or the
-/// per-database part (`at_home`) the tables it touches ([`touched`]), in another declared company the tables it and the
+/// per-database part (`at_home`) the tables it can write ([`written_over`]), in another declared company the tables it and the
 /// subscribers it reaches write, through a RecordRef too (`baseline::tables_written_or_loaded`; probe n23 of the review
 /// of al-runner PR 8119).
 fn refused_tables(engine: &Engine, lowered: &Lowered, (oi, ri): (usize, usize), at_home: bool) -> BTreeSet<u32> {
     if at_home {
-        return touched(engine, lowered, oi, ri);
+        return written_over(engine, lowered, (oi, ri), false);
     }
     with_subscribers(engine, lowered, (oi, ri), crate::baseline::tables_written_or_loaded)
 }
@@ -2579,36 +2578,57 @@ fn guarded(
     }
 }
 
-/// The tables a routine that could not run touches, with those of the event subscribers it would have set off.
-fn touched(engine: &Engine, lowered: &Lowered, oi: usize, ri: usize) -> BTreeSet<u32> {
-    touched_through(
-        lowered,
-        oi,
-        ri,
-        crate::runtime::subscribers_reached(engine, lowered, oi, ri),
-    )
-}
-
-/// [`touched`] with the event subscribers `subscribers` it would have set off.
-fn touched_through(
-    lowered: &Lowered,
-    oi: usize,
-    ri: usize,
-    subscribers: impl IntoIterator<Item = (usize, usize)>,
-) -> BTreeSet<u32> {
-    // A record declared temporary adds no row to its table (`runtime::tables_touched_not_temporary`; review of al-runner
-    // PR 8119, probe n3_temp_only).
-    let mut t = crate::runtime::tables_touched_not_temporary(lowered, oi, ri);
-    // The tables it writes include those of a `NavApp.LoadPackageData` with a constant table id, which names no record
-    // variable (al-runner issue 7359: a test that reads the rows the refused load would have put there), and those it
-    // writes through a RecordRef (probe n19d of the review of al-runner PR 8119), its subscribers' too.
-    t.extend(crate::baseline::tables_written_or_loaded(lowered, oi, ri));
-    for (so, sr) in subscribers {
-        t.extend(crate::runtime::tables_touched_not_temporary(lowered, so, sr));
-        t.extend(crate::baseline::tables_written_or_loaded(lowered, so, sr));
-    }
+/// The tables install code `root` that could not run can write (ADR-083 decision 2, amendment of 2026-12-13): a table it
+/// only reads or declares cannot differ from BC's, so it is not here. The set is transitive: the writes of every procedure and
+/// codeunit its static calls reach, of the table triggers of the tables it writes (to a fixpoint) and of the event
+/// subscribers it would have set off (`reading`: without those of the tables it only reads in a measured shape,
+/// `runtime::subscribers_reached_reading`; else all of them). A reach with a write whose target it does not name (a
+/// run by an id known only at run time, a RecordRef on a table known only at run time, an object that is not
+/// compiled: `runtime::writes_unresolved_in`) writes a table it does not name; the declared tables of the reach are here as
+/// well (`runtime::tables_touched_not_temporary`, main's answer for it, kept until a probe measures what such a write
+/// reaches: marking every table refused the whole BC 27 testlibraries pass, whose install code loads package data by a
+/// table id passed as a parameter). A refused statement of the routine is not such a write; what the rest of its body
+/// names is its reach, as on main.
+fn written_over(engine: &Engine, lowered: &Lowered, root: (usize, usize), reading: bool) -> BTreeSet<u32> {
+    let index = engine.derived(|| crate::runtime::written::ReachIndex::new(&engine.events, lowered));
+    let mut roots = vec![root];
+    let mut written = loop {
+        let subscribers = match reading {
+            true => crate::runtime::subscribers_reached_reading(engine, lowered, &roots),
+            false => crate::runtime::subscribers_reached_from(engine, lowered, &roots),
+        };
+        let routines: Vec<(usize, usize)> = roots.iter().copied().chain(subscribers).collect();
+        // A record declared temporary adds no row to its table (review of al-runner PR 8119, probe n3_temp_only). The
+        // tables it writes include those of a `NavApp.LoadPackageData` with a constant table id, which names no record
+        // variable (al-runner issue 7359: a test that reads the rows the refused load would have put there), those it
+        // writes through a RecordRef (probe n19d of the review of al-runner PR 8119) and those a Delete or DeleteAll
+        // changes.
+        let mut t: BTreeSet<u32> = (routines.iter())
+            .flat_map(|&(o, r)| crate::baseline::tables_changed_or_loaded(lowered, o, r))
+            .collect();
+        // A write runs every trigger of its table, not those of its operation: `baseline::tables_changed_or_loaded`
+        // carries no operation, so all of them is an upper bound. A `Validate` runs the OnValidate triggers of its table
+        // whether or not the routine writes it (`baseline::tables_validated`).
+        let validated: BTreeSet<u32> = (routines.iter())
+            .flat_map(|&(o, r)| crate::baseline::tables_validated(lowered, o, r))
+            .collect();
+        let triggers: Vec<(usize, usize)> = (t.iter().map(|&t| (t, None)))
+            .chain(validated.iter().map(|&t| (t, Some("Validate"))))
+            .flat_map(|(t, word)| index.table_triggers(lowered, t as usize, word))
+            .filter(|trigger| !roots.contains(trigger))
+            .collect();
+        if triggers.is_empty() {
+            if crate::runtime::writes_unresolved_in(engine, lowered, &routines) {
+                t.extend(
+                    (routines.iter()).flat_map(|&(o, r)| crate::runtime::tables_touched_not_temporary(lowered, o, r)),
+                );
+            }
+            break t;
+        }
+        roots.extend(triggers);
+    };
     // AllObj and AllObjWithCaption are listed from the compiled objects alone and cannot be written: nothing an install
     // routine does shows in them, so a test that reads them is not held back.
-    t.retain(|&x| !crate::runtime::listed_from_objects(lowered, x));
-    t
+    written.retain(|&x| !crate::runtime::listed_from_objects(lowered, x));
+    written
 }
