@@ -105,12 +105,22 @@ RIP NC 89::OnInitQuit_B_Execute_Unrestricted	ASSUMED error-text-procedure-result
 RIP NC 89::OnInitQuit_B_Execute_Unrestricted	REFUSED Report "RIP Init Quit B": report property inherentpermissions is not supported yet	27
 RIP NC 89::OnInitQuit_B_Execute_Unrestricted	REFUSED Report "RIP Init Quit B": report property inherentpermissions is not supported yet	28
 # A variable made before the lowering and a fresh one meet the same gate; a lowered session ends at the test runner in both (main and head).
-RIP NC 90::RetainedVariable_ObjectId_Lowered	REFUSED the test runner codeunit 130450
-RIP NC 91::FreshVariable_ObjectId_Lowered	REFUSED the test runner codeunit 130450
-RIP NC 92::RetainedVariable_Run_Lowered	REFUSED the test runner codeunit 130450
-RIP NC 93::FreshVariable_Run_Lowered	REFUSED the test runner codeunit 130450
+RIP NC 90::RetainedVariable_ObjectId_Lowered	REFUSED the test runner codeunit 130450	29
+RIP NC 90::RetainedVariable_ObjectId_Lowered	REFUSED Report "RIP Self": report property inherentpermissions is not supported yet	27
+RIP NC 90::RetainedVariable_ObjectId_Lowered	REFUSED Report "RIP Self": report property inherentpermissions is not supported yet	28
+RIP NC 91::FreshVariable_ObjectId_Lowered	REFUSED the test runner codeunit 130450	29
+RIP NC 91::FreshVariable_ObjectId_Lowered	REFUSED Report "RIP Self": report property inherentpermissions is not supported yet	27
+RIP NC 91::FreshVariable_ObjectId_Lowered	REFUSED Report "RIP Self": report property inherentpermissions is not supported yet	28
+RIP NC 92::RetainedVariable_Run_Lowered	REFUSED the test runner codeunit 130450	29
+RIP NC 92::RetainedVariable_Run_Lowered	REFUSED Report "RIP Self": report property inherentpermissions is not supported yet	27
+RIP NC 92::RetainedVariable_Run_Lowered	REFUSED Report "RIP Self": report property inherentpermissions is not supported yet	28
+RIP NC 93::FreshVariable_Run_Lowered	REFUSED the test runner codeunit 130450	29
+RIP NC 93::FreshVariable_Run_Lowered	REFUSED Report "RIP Self": report property inherentpermissions is not supported yet	27
+RIP NC 93::FreshVariable_Run_Lowered	REFUSED Report "RIP Self": report property inherentpermissions is not supported yet	28
 # A start by the report's own code is refused in an unrestricted session too; a start from test code is the twin cell (corpus PR 2136, ReportInherentTwins.al:2602).
-RIP NC 94::OwnProcedureStart_Unrestricted	REFUSED a start of report id 50906 RIP Self that declares InherentPermissions or InherentEntitlements, made by the report's own code
+RIP NC 94::OwnProcedureStart_Unrestricted	REFUSED a start of report id 50906 RIP Self that declares InherentPermissions or InherentEntitlements, made by the report's own code	29
+RIP NC 94::OwnProcedureStart_Unrestricted	REFUSED Report "RIP Self": report property inherentpermissions is not supported yet	27
+RIP NC 94::OwnProcedureStart_Unrestricted	REFUSED Report "RIP Self": report property inherentpermissions is not supported yet	28
 RIP NC 95::StartFromTestCode_Unrestricted	ASSUMED report-inherent-permissions-execute,report-run-without-output,error-text-procedure-result (corpus PR 2136, ReportInherentTwins.al:2602)	29
 RIP NC 95::StartFromTestCode_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
 RIP NC 95::StartFromTestCode_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
