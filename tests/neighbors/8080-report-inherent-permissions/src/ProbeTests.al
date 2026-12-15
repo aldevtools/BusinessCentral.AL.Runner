@@ -237,6 +237,53 @@ codeunit 50850 "RIP Cells"
     end;
 }
 
+// The static readers, in a codeunit that declares no variable of a declaring report: main answers them, so main and head can be compared
+// (every other cell here is refused by main for the locals of its codeunit).
+codeunit 50914 "RIP Cells S"
+{
+    var
+        Lower: Codeunit "RIP Lower";
+        OutS: OutStream;
+        Row: Record "RIP Row" temporary;
+
+    procedure Observe(Role: Code[20]; Which: Integer): Text
+    var
+        Seeded: Record "RIP Row";
+        Log: Record "RIP Log";
+        ErrorText: Text;
+        ErrorCode: Text;
+    begin
+        Seeded.DeleteAll();
+        Log.DeleteAll();
+        Seeded.Id := 1;
+        Seeded.Insert();
+        Commit();
+        Row.Data.CreateOutStream(OutS);
+        if Role <> '-' then
+            Lower.SetExact(Role);
+        asserterror Op(Which);
+        ErrorText := GetLastErrorText();
+        ErrorCode := GetLastErrorCode();
+        Lower.Restore();
+        ClearLastError();
+        exit(ErrorText + '|' + ErrorCode + '|' + Format(Log.Count()));
+    end;
+
+    local procedure Op(Which: Integer)
+    var
+        Result: Boolean;
+        Answer: Text;
+    begin
+        case Which of
+            113:
+                Answer := Format(Report.GetSubstituteReportId(Report::"RIP AP"));
+            114:
+                Result := Report.RdlcLayout(Report::"RIP AP", OutS);
+        end;
+        Error('RIP no error %1 %2', Answer, Result);
+    end;
+}
+
 // The variable of the retained cells is a global, made with the codeunit before the set is lowered; main refuses the declaring
 // report as a global of any codeunit, so these cells live in a codeunit of their own.
 codeunit 50913 "RIP Cells R"
@@ -349,10 +396,6 @@ codeunit 50851 "RIP Cells X"
                 Fresh.Again();
             112:
                 Report.Run(Report::"RIP Self");
-            113:
-                Answer := Format(Report.GetSubstituteReportId(Report::"RIP AP"));
-            114:
-                Result := Report.RdlcLayout(Report::"RIP AP", OutS);
             115:
                 Report.Run(Report::"RIP Col Call");
             116:
@@ -1953,9 +1996,9 @@ codeunit 50932 "RIP NC 96"
     [Test]
     procedure GetSubstituteReportId_Unrestricted()
     var
-        Cells: Codeunit "RIP Cells X";
+        Cells: Codeunit "RIP Cells S";
     begin
-        Error(Cells.Observe('-', '', 113));
+        Error(Cells.Observe('-', 113));
     end;
 }
 
@@ -1968,9 +2011,9 @@ codeunit 50933 "RIP NC 97"
     [Test]
     procedure GetSubstituteReportId_Lowered()
     var
-        Cells: Codeunit "RIP Cells X";
+        Cells: Codeunit "RIP Cells S";
     begin
-        Error(Cells.Observe('RIP A', '', 113));
+        Error(Cells.Observe('RIP A', 113));
     end;
 }
 
@@ -1983,9 +2026,9 @@ codeunit 50934 "RIP NC 98"
     [Test]
     procedure RdlcLayoutStatic_Unrestricted()
     var
-        Cells: Codeunit "RIP Cells X";
+        Cells: Codeunit "RIP Cells S";
     begin
-        Error(Cells.Observe('-', '', 114));
+        Error(Cells.Observe('-', 114));
     end;
 }
 
@@ -1998,9 +2041,9 @@ codeunit 50935 "RIP NC 99"
     [Test]
     procedure RdlcLayoutStatic_Lowered()
     var
-        Cells: Codeunit "RIP Cells X";
+        Cells: Codeunit "RIP Cells S";
     begin
-        Error(Cells.Observe('RIP A', '', 114));
+        Error(Cells.Observe('RIP A', 114));
     end;
 }
 
