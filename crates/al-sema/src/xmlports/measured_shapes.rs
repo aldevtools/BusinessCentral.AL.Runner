@@ -241,7 +241,16 @@ const ENCODINGS: [&str; 2] = ["utf8", "utf16"];
 /// an import in both directions or in the import direction only with the documents of XpNestedNsImportTests.al (B1-B6) and
 /// XpUnusedNsPrefix.al XUP_Both_ExportImport.
 const DIRECTIONS: &[(&str, &[NsDefault])] = &[
-    ("export", &[NsDefault::DnUdn, NsDefault::Neither, NsDefault::DnNoUdn, NsDefault::UdnNoDn, NsDefault::DnAlone]),
+    (
+        "export",
+        &[
+            NsDefault::DnUdn,
+            NsDefault::Neither,
+            NsDefault::DnNoUdn,
+            NsDefault::UdnNoDn,
+            NsDefault::DnAlone,
+        ],
+    ),
     ("both", &[NsDefault::DnUdn, NsDefault::Neither]),
     ("import", &[NsDefault::DnUdn]),
 ];
@@ -290,7 +299,11 @@ fn ns_port_properties(layout: &Layout, default: NsDefault, encoding: &str, direc
 /// - every node of the schema (`node_measured`).
 ///
 /// `default_namespace` is the port's DefaultNamespace as declared, `id` its object id.
-pub(super) fn unused_prefixes(layout: &Layout, default_namespace: Option<&str>, id: Option<u32>) -> Option<UnusedPrefixes> {
+pub(super) fn unused_prefixes(
+    layout: &Layout,
+    default_namespace: Option<&str>,
+    id: Option<u32>,
+) -> Option<UnusedPrefixes> {
     let (default, direction) = ns_default(layout)?;
     let export = direction == "export";
     let element_prefix = prefixes_measured(layout, default, default_namespace, id?)?;
@@ -300,7 +313,10 @@ pub(super) fn unused_prefixes(layout: &Layout, default_namespace: Option<&str>, 
             && ["onprexmlport", "onpostxmlport"]
                 .iter()
                 .all(|t| layout.object_triggers.iter().any(|o| o == t)));
-    let nodes_ok = layout.nodes.first().is_some_and(|r| r.parent.is_none() && r.kind == K::Text)
+    let nodes_ok = layout
+        .nodes
+        .first()
+        .is_some_and(|r| r.parent.is_none() && r.kind == K::Text)
         && node_properties(layout, 0, &[])
         && triggers(layout, 0).is_empty()
         && !kids(layout, 0).is_empty()
@@ -314,7 +330,7 @@ pub(super) fn unused_prefixes(layout: &Layout, default_namespace: Option<&str>, 
         // an import for Direction = Both only (XUP_Both_ExportImport).
         && (element_prefix.is_none() || (export && text_only))
         && (direction != "import" || text_only))
-    .then_some(UnusedPrefixes { element_prefix })
+        .then_some(UnusedPrefixes { element_prefix })
 }
 
 /// The Namespaces of the port. Each prefix is named (an empty uri and the empty prefix are not measured), not `xml` or `xmlns`
@@ -338,7 +354,9 @@ fn prefixes_measured(
         .all(|(i, (p, _))| !ns[..i].iter().any(|(q, _)| q == p));
     let named = !ns.is_empty()
         && distinct_names
-        && ns.iter().all(|(p, u)| !p.is_empty() && p != "xml" && p != "xmlns" && !u.is_empty())
+        && ns
+            .iter()
+            .all(|(p, u)| !p.is_empty() && p != "xml" && p != "xmlns" && !u.is_empty())
         && default_namespace.is_none_or(|d| !d.is_empty());
     let equal_to = |uri: &str| ns.iter().filter(|(_, u)| u == uri).count();
     let sharing = |u: &str| ns.iter().filter(|(_, v)| v == u).count();
@@ -413,7 +431,8 @@ fn node_measured(layout: &Layout, i: usize, export: bool) -> bool {
     match n.kind {
         K::Text => {
             let props = names.is_empty()
-                || (export && (xml_name || (names == ["minoccurs"] && node_properties(layout, i, &[("MinOccurs", "Zero")]))));
+                || (export
+                    && (xml_name || (names == ["minoccurs"] && node_properties(layout, i, &[("MinOccurs", "Zero")]))));
             let triggers_ok = match (export, layout.has_children(i)) {
                 (true, _) => trig.is_empty() || trig == ["onbeforepassvariable"],
                 (false, true) => trig.is_empty(),
@@ -442,7 +461,9 @@ fn node_measured(layout: &Layout, i: usize, export: bool) -> bool {
             let attrs = ks.iter().take_while(|&&k| kind_of(k) == K::FieldAttr).count();
             let rest = &ks[attrs..];
             let fields = rest.iter().filter(|&&k| kind_of(k) == K::Field).count();
-            let others = rest.iter().all(|&k| kind_of(k) == K::Field || (export && kind_of(k) == K::Text));
+            let others = rest
+                .iter()
+                .all(|&k| kind_of(k) == K::Field || (export && kind_of(k) == K::Text));
             let counts = if export {
                 attrs <= 1 && (fields == 1 || fields == 2)
             } else {

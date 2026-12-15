@@ -63,13 +63,11 @@ fn an_unused_prefix_port_imports_only_the_measured_documents() {
     }
     let other =
         "an XmlPort document other than the measured ones, for a port whose Namespaces no element uses (not pinned)";
-    for name in ["ChildInNoNamespace"] {
-        assert!(
-            matches!(get(name), Outcome::NotRun(ref w) if w.contains(other)),
-            "{name}: {:?}",
-            get(name)
-        );
-    }
+    assert!(
+        matches!(get("ChildInNoNamespace"), Outcome::NotRun(ref w) if w.contains(other)),
+        "ChildInNoNamespace: {:?}",
+        get("ChildInNoNamespace")
+    );
     assert!(
         matches!(get("ErrorAfterTheRoot"), Outcome::NotRun(ref w)
             if w.contains("XmlPort import error in a port whose Namespaces no element uses (not pinned)")),

@@ -245,7 +245,22 @@ fn write_elem(e: &Elem, level: usize, out: &mut String) {
     // indentation inside it (xmlports/shapes-properties/AfXmlPortAttrChildren.al:285, 313: `<Name>Alpha<Child>c1</Child></Name>`).
     let mixed = e.children.iter().any(|c| matches!(c, Node::Text(t) if !t.is_empty()))
         && e.children.iter().any(|c| matches!(c, Node::Elem(_)));
-    if mixed {
+    // Elements first and text after them (a container's own text, corpus PR 2280 XNS_G2_Export: `<Status>\r\n    <Severity>severity</Severity>grp</Status>`,
+    // assumption `xmlport-unused-namespace-prefix`): the elements are indented, the text and the end tag follow the last one.
+    if mixed && matches!(e.children.first(), Some(Node::Elem(_))) {
+        out.push_str("\r\n");
+        for (i, c) in e.children.iter().enumerate() {
+            match c {
+                Node::Elem(c) => {
+                    write_elem(c, level + 1, out);
+                    if matches!(e.children.get(i + 1), Some(Node::Elem(_))) {
+                        out.push_str("\r\n");
+                    }
+                }
+                Node::Text(t) => escape_with_refs(t, out, crate::xml::escape_text),
+            }
+        }
+    } else if mixed {
         for c in &e.children {
             match c {
                 Node::Elem(c) => write_elem(c, 0, out),
@@ -451,11 +466,17 @@ mod tests {
         };
         assert_eq!((e.name.as_str(), e.attrs.len()), ("a", 0));
         assert_eq!(read("<a><b/></a>"), Ok(InNamespace::RootElsewhere("a".into())));
+        // A root in the port's namespace that declares none of the prefixes is read as well, and a root elsewhere that declares
+        // namespaces only is not found (corpus PR 2280 XpNestedNsImportTests.al XNS_B1_Import, assumption `xmlport-unused-namespace-prefix`).
+        assert!(matches!(read("<a xmlns=\"urn:n\"><b/></a>"), Ok(InNamespace::Tree(_))));
         for doc in [
-            "<a xmlns=\"urn:n\"><b/></a>",
-            "<a xmlns:xsi=\"urn:xsi\" xmlns:xsd=\"urn:xsd\" xmlns=\"urn:n\"><b/></a>",
             "<a xmlns:xsd=\"urn:xsd\" xmlns:xsi=\"urn:xsi\"><b/></a>",
             "<xsd:a xmlns:xsd=\"urn:xsd\"/>",
+        ] {
+            assert_eq!(read(doc), Ok(InNamespace::RootElsewhere("a".into())), "{doc}");
+        }
+        for doc in [
+            "<a xmlns:xsi=\"urn:xsi\" xmlns:xsd=\"urn:xsd\" xmlns=\"urn:n\"><b/></a>",
             "<a xmlns:xsd=\"urn:xsd\" xmlns:xsi=\"urn:xsi\" xmlns=\"urn:n\"><b xmlns=\"\"/></a>",
             "<a xmlns:xsd=\"urn:xsd\" xmlns:xsi=\"urn:xsi\" xmlns=\"urn:n\"><xsd:b/></a>",
             "<a xmlns:xsd=\"urn:xsd\" xmlns:xsi=\"urn:xsi\" xmlns=\"urn:n\"><b xmlns:xsd=\"urn:xsd\"/></a>",

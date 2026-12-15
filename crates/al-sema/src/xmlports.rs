@@ -1400,7 +1400,8 @@ fn namespace_reasons(layout: &Layout, nodes: &[ir::XmlNode], run_reasons: &mut V
         })
     };
     // A measured layout whose Namespaces no element uses (corpus PR 1663, assumption `xmlport-unused-namespace-prefix`).
-    let any_used = layout.unused_prefixes.is_some() || layout.namespaces.iter().any(|(p, _)| p.is_empty() || element_uses(p));
+    let any_used =
+        layout.unused_prefixes.is_some() || layout.namespaces.iter().any(|(p, _)| p.is_empty() || element_uses(p));
     for (prefix, _) in &layout.namespaces {
         if !any_used && !element_uses(prefix) {
             run_reasons.push(format!(
