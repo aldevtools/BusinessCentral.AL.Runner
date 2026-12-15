@@ -381,6 +381,14 @@ codeunit 50851 "RIP Cells X"
         InitLogVar: Report "RIP Init Log X";
     begin
         case Which of
+            124:
+                Report.Run(Report::"RIP Perm X");
+            125:
+                Report.Run(Report::"RIP No Item X");
+            126:
+                Report.Run(Report::"RIP Labels X");
+            127:
+                Report.Run(Report::"RIP Def Layout X");
             122:
                 InitLogVar.Run();
             123:
@@ -472,11 +480,11 @@ codeunit 50851 "RIP Cells X"
             97:
                 Report.Execute(Report::"RIP PP", '');
             98:
-                Report.Execute(Report::"RIP PP", '<?xml version="1.0" standalone="yes"?><ReportParameters name="RIP PP" id="50825"><Options /><DataItems /></ReportParameters>');
+                Report.Execute(Report::"RIP PP D", '<?xml version="1.0" standalone="yes"?><ReportParameters name="RIP PP D" id="50911"><Options /><DataItems /></ReportParameters>');
             99:
-                Report.RunModal(Report::"RIP PP", false);
+                Report.RunModal(Report::"RIP PP D", false);
             100:
-                Report.Run(Report::"RIP PR");
+                Report.Run(Report::"RIP PR D");
             3:
                 Report.Execute(Report::"RIP AP", '');
             4:
@@ -1784,7 +1792,7 @@ codeunit 50901 "RIP NC 82"
     end;
 
     [RequestPageHandler]
-    procedure SetAndOk(var Req: TestRequestPage "RIP PR")
+    procedure SetAndOk(var Req: TestRequestPage "RIP PR D")
     begin
         Req.ReqText.SetValue('H');
         Req.OK().Invoke();
@@ -1807,7 +1815,7 @@ codeunit 50902 "RIP NC 83"
     end;
 
     [RequestPageHandler]
-    procedure Returns(var Req: TestRequestPage "RIP PR")
+    procedure Returns(var Req: TestRequestPage "RIP PR D")
     begin
     end;
 }
@@ -2184,5 +2192,65 @@ codeunit 50944 "RIP NC 108"
         Cells: Codeunit "RIP Cells X";
     begin
         Error(Cells.Observe('-', '', 123));
+    end;
+}
+
+codeunit 50947 "RIP NC 109"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 25: a report feature no cell of corpus PR 2136 measured is main's refusal.
+    [Test]
+    procedure ReportPermissions_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 124));
+    end;
+}
+
+codeunit 50948 "RIP NC 110"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 25: a report feature no cell of corpus PR 2136 measured is main's refusal.
+    [Test]
+    procedure NoDataItem_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 125));
+    end;
+}
+
+codeunit 50949 "RIP NC 111"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 25: a report feature no cell of corpus PR 2136 measured is main's refusal.
+    [Test]
+    procedure Labels_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 126));
+    end;
+}
+
+codeunit 50950 "RIP NC 112"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 25: a report feature no cell of corpus PR 2136 measured is main's refusal.
+    [Test]
+    procedure DefaultLayoutProperty_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 127));
     end;
 }

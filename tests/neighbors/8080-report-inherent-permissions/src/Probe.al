@@ -258,6 +258,98 @@ report 50852 "RIP PR"
     end;
 }
 
+// The ProcessingOnly reports of the unrestricted cells have a data item (the cells' reports do; a ProcessingOnly report without one has no cell).
+report 50911 "RIP PP D"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RIP Row") { } }
+
+    trigger OnPreReport()
+    var
+        Log: Record "RIP Log";
+    begin
+        Log.Name := 'RIP PP D';
+        Log.Insert();
+    end;
+}
+
+report 50912 "RIP PR D"
+{
+    ProcessingOnly = true;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RIP Row") { } }
+
+    requestpage
+    {
+        layout
+        {
+            area(Content)
+            {
+                field(ReqText; ReqText) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        ReqText: Text;
+
+    trigger OnPreReport()
+    var
+        Log: Record "RIP Log";
+    begin
+        Log.Name := 'RIP PR D';
+        Log.Insert();
+    end;
+}
+
+report 50913 "RIP Perm X"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RIP Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/RipLayout.rdlc'; } }
+    Permissions = tabledata "RIP Row" = r;
+    trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'RIP pre'; Log.Insert(); end;
+}
+
+report 50914 "RIP No Item X"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/RipLayout.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'RIP pre'; Log.Insert(); end;
+}
+
+report 50915 "RIP Labels X"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RIP Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/RipLayout.rdlc'; } }
+    labels { Hello = 'Hello'; }
+    trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'RIP pre'; Log.Insert(); end;
+}
+
+report 50916 "RIP Def Layout X"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultLayout = RDLC;
+    RDLCLayout = './src/RipLayout.rdlc';
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RIP Row") { column(Id; Id) { } } }
+    trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'RIP pre'; Log.Insert(); end;
+}
+
 report 50825 "RIP PP"
 {
     ProcessingOnly = true;
