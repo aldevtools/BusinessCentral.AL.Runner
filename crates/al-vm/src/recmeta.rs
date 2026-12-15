@@ -1168,7 +1168,6 @@ impl Session {
         // `ByValueAutoCalc_Codeunit_CopyOfCopy`), which marks a read of the target.
         d.auto_calc_dropped = s.auto_calc_dropped;
         d.failed_insert_id = s.failed_insert_id;
-        d.temp_event_version = s.temp_event_version;
         // SetLoadFields comes over with Copy (corpus:"LT RcA LoadFields"/SetLoadFields_Copy_And_Assignment).
         d.load.list = s.load.list;
         d.load.buffer = s.load.buffer;
@@ -1270,6 +1269,8 @@ impl Session {
         let pos = arg_pos(args, 0)?;
         let (current, row) = {
             let r = rec.borrow();
+            // TestField compares the buffer's row version with the value (Record and FieldRef).
+            self.temp_write_version_read(&r, pos);
             (r.fields[pos].clone(), r.fields.clone())
         };
         let caption = self.field_caption(t, pos);

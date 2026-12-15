@@ -75,6 +75,7 @@ mod own_rolled_back_modify;
 mod platform_rows;
 mod restamped;
 mod stale;
+pub(crate) use stale::TempWrite;
 mod stale_rule;
 mod tenant_media_rows;
 mod time_rollover;
@@ -859,7 +860,7 @@ impl Session {
     /// Runs the extension trigger `name`, if any, with the record and `xrec`.
     fn run_ext_trigger(&mut self, t: &TableDef, name: &str, rec: &Rec, xrec: Option<&Rec>) -> Result<(), Signal> {
         for (o, r) in self.ext_triggers_in_order(t, name) {
-            self.run_trigger(o, r, rec, xrec)?;
+            self.at_main_stamp(t, rec, name, |s| s.run_trigger(o, r, rec, xrec))?;
         }
         Ok(())
     }
@@ -902,7 +903,6 @@ impl Session {
         if !self.listened(t, event, element)? {
             return Ok(());
         }
-        let versioned = self.temp_event_version_begin(t, rec, event);
         // A temporary record raises the table events and runs the triggers like any other
         // (corpus:"Probe Table Events"/TemporaryRecord_RaisesTheEventsAndRunsTheTriggers).
         let (names, tail): (&[&str], Value) = match event {
@@ -946,7 +946,6 @@ impl Session {
         // A by-value subscriber of a measured table event takes Rec as `blob_transfer::Argument` says.
         self.events.blob_publisher = crate::blob_transfer::measured_table_event(event, rec.borrow().temporary);
         let raised = self.raise(&call, &mut args);
-        rec.borrow_mut().temp_event_version &= !versioned;
         raised
     }
 

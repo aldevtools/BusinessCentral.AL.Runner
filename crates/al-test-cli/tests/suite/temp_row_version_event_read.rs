@@ -1,6 +1,7 @@
-//! Assumption `temp-row-version-in-write-events` marks a test only when AL code reads the row version of the record an
-//! After event of a temporary record hands its subscriber (`Rec.SystemRowVersion`, `FieldRef.Value`, a copy of the record);
-//! a subscriber that runs without reading it is a clean pass (owner, 2026-12-15: a mark needs an observable use, ADR-080).
+//! Assumption `temp-row-version-in-write-events` marks a test only when AL code reads the row version of a temporary record
+//! while the write of a record of its table runs (`Rec.SystemRowVersion`, `FieldRef.Value`, `TestField`, in a subscriber or
+//! on a copy of the record); a table extension's After trigger keeps main's stamped answer and marks nothing; code that runs without reading it, a TestField of another field and
+//! a read after the write returns are clean passes (owner, 2026-12-15: a mark needs an observable use, ADR-080).
 
 use super::record_copy_reports::run;
 
@@ -15,16 +16,38 @@ table 50300 "TRV Row"
     keys { key(PK; Id) { Clustered = true; } }
 }
 
+tableextension 50304 "TRV Ext" extends "TRV Row"
+{
+    trigger OnAfterModify()
+    var
+        Subs: Codeunit "TRV Subs";
+    begin
+        Subs.ExtRead(Rec);
+    end;
+}
+
 codeunit 50301 "TRV Subs"
 {
     SingleInstance = true;
     var
         Seen: BigInteger;
+        ExtSeen: BigInteger;
         Mode: Integer;
 
     procedure SetMode(M: Integer)
     begin
         Mode := M;
+    end;
+
+    procedure ExtRead(var R: Record "TRV Row")
+    begin
+        if Mode = 4 then
+            ExtSeen := R.SystemRowVersion;
+    end;
+
+    procedure ExtLastSeen(): BigInteger
+    begin
+        exit(ExtSeen);
     end;
 
     procedure LastSeen(): BigInteger
@@ -54,7 +77,23 @@ codeunit 50301 "TRV Subs"
                     Ref.GetTable(Rec);
                     Seen := Ref.Field(Rec.FieldNo(SystemRowVersion)).Value;
                 end;
+            5:
+                Rec.TestField(SystemRowVersion, 0);
+            6:
+                begin
+                    Ref.GetTable(Rec);
+                    Ref.Field(Rec.FieldNo(SystemRowVersion)).TestField(0);
+                end;
+            7:
+                Rec.TestField(Id);
         end;
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"TRV Row", 'OnAfterRenameEvent', '', false, false)]
+    local procedure OnAfterRename(var Rec: Record "TRV Row"; var xRec: Record "TRV Row"; RunTrigger: Boolean)
+    begin
+        if Mode = 8 then
+            Seen := Rec.SystemRowVersion;
     end;
 }
 
@@ -75,8 +114,70 @@ codeunit 50302 "TRV Tests"
             Error('version %1', Subs.LastSeen());
     end;
 
+    local procedure ModifyTemp(Mode: Integer)
+    var
+        Subs: Codeunit "TRV Subs";
+        Tmp: Record "TRV Row" temporary;
+    begin
+        Tmp.Id := 1;
+        Tmp.Insert();
+        Subs.SetMode(Mode);
+        Tmp.Name := 'm';
+        Tmp.Modify(true);
+        if Subs.LastSeen() <> 0 then
+            Error('version %1', Subs.LastSeen());
+    end;
+
+    local procedure RenameTemp(Mode: Integer)
+    var
+        Subs: Codeunit "TRV Subs";
+        Tmp: Record "TRV Row" temporary;
+    begin
+        Tmp.Id := 1;
+        Tmp.Insert();
+        Subs.SetMode(Mode);
+        Tmp.Rename(2);
+        if Subs.LastSeen() <> 0 then
+            Error('version %1', Subs.LastSeen());
+    end;
+
     [Test]
     procedure Subscriber_DoesNotReadVersion() begin InsertTemp(0); end;
+
+    // No cell measures a table extension's After trigger: it reads the version main stamped, and the read marks nothing.
+    [Test]
+    procedure ExtensionAfterTrigger_KeepsMain()
+    var
+        Subs: Codeunit "TRV Subs";
+    begin
+        ModifyTemp(4);
+        if Subs.ExtLastSeen() = 0 then
+            Error('the extension trigger read 0');
+    end;
+
+    [Test]
+    procedure Subscriber_RenameReadsVersion() begin RenameTemp(8); end;
+
+    [Test]
+    procedure Subscriber_TestFieldOfVersion() begin InsertTemp(5); end;
+
+    [Test]
+    procedure Subscriber_FieldRefTestFieldOfVersion() begin InsertTemp(6); end;
+
+    [Test]
+    procedure Subscriber_TestFieldOfOtherField() begin InsertTemp(7); end;
+
+    [Test]
+    procedure CallerReadAfterTheWrite()
+    var
+        Tmp: Record "TRV Row" temporary;
+    begin
+        Tmp.Id := 1;
+        Tmp.Insert(true);
+        if Tmp.SystemRowVersion <> 0 then
+            Error('version %1', Tmp.SystemRowVersion);
+        Tmp.TestField(SystemRowVersion, 0);
+    end;
 
     [Test]
     procedure Subscriber_ReadsVersion() begin InsertTemp(1); end;
@@ -100,4 +201,10 @@ fn only_a_read_of_the_version_marks_the_test() {
     assert!(flagged("Subscriber_ReadsVersion"));
     assert!(flagged("Subscriber_ReadsVersionOfCopy"));
     assert!(flagged("Subscriber_ReadsVersionThroughFieldRef"));
+    assert!(!flagged("ExtensionAfterTrigger_KeepsMain"));
+    assert!(flagged("Subscriber_RenameReadsVersion"));
+    assert!(flagged("Subscriber_TestFieldOfVersion"));
+    assert!(flagged("Subscriber_FieldRefTestFieldOfVersion"));
+    assert!(!flagged("Subscriber_TestFieldOfOtherField"));
+    assert!(!flagged("CallerReadAfterTheWrite"));
 }
