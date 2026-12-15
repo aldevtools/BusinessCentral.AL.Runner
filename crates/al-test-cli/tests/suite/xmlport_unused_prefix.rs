@@ -1,7 +1,8 @@
 //! An xmlport whose Namespaces no element uses, in the Direction = Both table layout of corpus PR 1663
 //! (xmlports/shapes-properties/XpUnusedNsPrefix.al XUP_Both_ExportImport :486, assumption `xmlport-unused-namespace-prefix`):
-//! the import of its own export and of a plain document run; every other document and every error after the root is read
-//! are refused.
+//! the import of its own export, of a document with the default namespace alone and of documents whose root is not in the
+//! port's namespace run (corpus PR 2280 XpNestedNsImportTests.al XNS_B1_Import); every other document and every error after
+//! the root is read are refused.
 
 use al_testrun::Outcome;
 
@@ -35,7 +36,7 @@ codeunit 50263 T { Subtype = Test;
     end;
     [Test] procedure DefaultOnly()
     begin
-        Import('<Items xmlns="urn:xu"><Item Id="1"><Name>one</Name></Item></Items>');
+        Import('<Items xmlns="urn:xu"><Item Id="2"><Name>two</Name></Item></Items>');
     end;
     [Test] procedure PlainWithDeclarations()
     begin
@@ -57,10 +58,12 @@ fn an_unused_prefix_port_imports_only_the_measured_documents() {
     let got = al_testkit::outcomes_in(SRC, "T");
     let get = |name: &str| got.iter().find(|(n, _)| n == name).map(|(_, o)| o.clone()).unwrap();
     assert_eq!(get("OwnExport"), Outcome::Pass);
-    assert_eq!(get("Plain"), Outcome::Pass);
+    for name in ["Plain", "DefaultOnly", "PlainWithDeclarations"] {
+        assert_eq!(get(name), Outcome::Pass, "{name}");
+    }
     let other =
         "an XmlPort document other than the measured ones, for a port whose Namespaces no element uses (not pinned)";
-    for name in ["DefaultOnly", "PlainWithDeclarations", "ChildInNoNamespace"] {
+    for name in ["ChildInNoNamespace"] {
         assert!(
             matches!(get(name), Outcome::NotRun(ref w) if w.contains(other)),
             "{name}: {:?}",

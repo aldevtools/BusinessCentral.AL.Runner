@@ -211,102 +211,52 @@ fn measured_attr_field(cx: &Context, layout: &Layout, attr: usize, t: usize, wit
         })
 }
 
-/// The schema layouts of xmlports/shapes-properties/XpUnusedNsPrefix.al (corpus PR 1663, not pinned yet). Every node
-/// declares nothing unless named here.
-#[derive(Clone, Copy, PartialEq)]
-enum NsLayout {
-    /// A root text element over one text leaf whose only trigger is OnBeforePassVariable (:40-49).
-    TextLeaf,
-    /// A root text element over a text attribute (NamespacePrefix naming the second of two declared prefixes, as `xsi` at :209;
-    /// OnBeforePassVariable), then the text leaf (:221-238).
-    TextAttrLeaf,
-    /// A root text element over one table element (an XmlName at most, no trigger) with a field attribute and then a field
-    /// element of it, neither with properties or triggers (:278-286).
-    TableAttrField,
+/// What the model of a port whose Namespaces no element uses (`unused_prefixes`) tells besides "serve it".
+#[derive(Clone, Debug, PartialEq)]
+pub struct UnusedPrefixes {
+    /// The prefix every element below the root is written with: the one whose uri equals the DefaultNamespace (corpus PR 2280
+    /// XpNestedNsPrefixTests.al XNS_N6_Export, XNS_N9_Export). The root and the attributes are written without it.
+    pub element_prefix: Option<String>,
 }
 
-/// The default namespace properties of a port of that file.
+/// The default namespace properties of a port that declares Namespaces.
 #[derive(Clone, Copy, PartialEq)]
 enum NsDefault {
-    /// DefaultNamespace and UseDefaultNamespace = true (:34-35).
+    /// DefaultNamespace and UseDefaultNamespace = true (XpUnusedNsPrefix.al :34-35, XpNestedNsPorts.al port 74700).
     DnUdn,
-    /// Neither property (:134-140).
+    /// Neither property (XpUnusedNsPrefix.al :134-140, XpNestedNsPorts.al port 74754).
     Neither,
-    /// DefaultNamespace and UseDefaultNamespace = false (:164-165).
+    /// DefaultNamespace and UseDefaultNamespace = false (XpUnusedNsPrefix.al :164-165, XpNestedNsPorts.al port 74755).
     DnNoUdn,
-    /// UseDefaultNamespace = true alone (:190).
+    /// UseDefaultNamespace = true alone (XpUnusedNsPrefix.al :190, XpNestedNsPorts.al port 74756).
     UdnNoDn,
+    /// DefaultNamespace alone (XpNestedNsPorts.al port 74760).
+    DnAlone,
 }
 
-/// The measured cells: layout, default namespace, Encoding, Direction and the number of Namespaces prefixes.
-const UNUSED_PREFIX_CELLS: &[(NsLayout, NsDefault, &str, &str, usize)] = &[
-    // Port :28, XUP_OneUnused_Export :351.
-    (NsLayout::TextLeaf, NsDefault::DnUdn, "utf8", "export", 1),
-    // Port :54, XUP_TwoUnused_Export :359, XUP_TwoUnused_ReadByLine :367, XUP_TwoUnused_InstanceExport :389.
-    (NsLayout::TextLeaf, NsDefault::DnUdn, "utf8", "export", 2),
-    // Port :134, XUP_NoDefault_Export :428.
-    (NsLayout::TextLeaf, NsDefault::Neither, "utf8", "export", 2),
-    // Port :158, XUP_DnNoUdn_Export :436.
-    (NsLayout::TextLeaf, NsDefault::DnNoUdn, "utf8", "export", 2),
-    // Port :184, XUP_UdnNoDn_Export :444.
-    (NsLayout::TextLeaf, NsDefault::UdnNoDn, "utf8", "export", 2),
-    // Port :209, XUP_TextAttr_Export :452.
-    (NsLayout::TextAttrLeaf, NsDefault::DnUdn, "utf8", "export", 2),
-    // Port :266, XUP_Table_Export :469.
-    (NsLayout::TableAttrField, NsDefault::DnUdn, "utf8", "export", 2),
-    // Port :291, XUP_TwoUnusedUtf16_Export :478.
-    (NsLayout::TextLeaf, NsDefault::DnUdn, "utf16", "export", 2),
-    // Port :317, XUP_Both_ExportImport :486.
-    (NsLayout::TableAttrField, NsDefault::DnUdn, "utf8", "both", 2),
+/// The measured `Encoding`s of such a port.
+const ENCODINGS: [&str; 2] = ["utf8", "utf16"];
+
+/// The measured `Direction`s with the default namespace properties they were measured with: an export with every one of them;
+/// an import in both directions or in the import direction only with the documents of XpNestedNsImportTests.al (B1-B6) and
+/// XpUnusedNsPrefix.al XUP_Both_ExportImport.
+const DIRECTIONS: &[(&str, &[NsDefault])] = &[
+    ("export", &[NsDefault::DnUdn, NsDefault::Neither, NsDefault::DnNoUdn, NsDefault::UdnNoDn, NsDefault::DnAlone]),
+    ("both", &[NsDefault::DnUdn, NsDefault::Neither]),
+    ("import", &[NsDefault::DnUdn]),
 ];
 
-/// The port is a cell of xmlports/shapes-properties/XpUnusedNsPrefix.al (corpus PR 1663, assumption
-/// `xmlport-unused-namespace-prefix`): Format = Xml, Namespaces of named prefixes only, no element and no field attribute
-/// with NamespacePrefix (a text attribute in `NsLayout::TextAttrLeaf` only), no port trigger and no request page, and its
-/// layout, default namespace, Encoding, Direction and prefix count are one row of `UNUSED_PREFIX_CELLS`. Besides those the
-/// port declares only what `port_properties` lets through. `default_namespace` is the port's DefaultNamespace as declared,
-/// `id` its object id.
-pub(super) fn unused_prefixes(layout: &Layout, default_namespace: Option<&str>, id: Option<u32>) -> bool {
-    let named = !layout.namespaces.is_empty() && layout.namespaces.iter().all(|(p, _)| !p.is_empty());
-    let Some(shape) = ns_layout(layout) else {
-        return false;
-    };
-    named
-        && measured_prefix_uris(layout, default_namespace, id)
-        && layout.format == ir::XmlFormat::Xml
-        && layout.object_triggers.is_empty()
-        && !layout.request_page
-        && UNUSED_PREFIX_CELLS
-            .iter()
-            .any(|&(cell, default, encoding, direction, count)| {
-                cell == shape
-                    && count == layout.namespaces.len()
-                    && ns_port_properties(layout, default, encoding, direction)
-            })
-}
-
-/// Every cell declares `xsd` and `xsi` with the two W3C schema uris (XpUnusedNsPrefix.al, corpus PR 1663, ports :28-317):
-/// two different, non-empty uris, each different from the port's DefaultNamespace and from BC's own namespace
-/// `urn:microsoft-dynamics-nav/xmlports/x<id>`. A prefix whose uri is an element namespace, two prefixes with one uri and an
-/// empty uri are not measured and keep main's refusal.
-fn measured_prefix_uris(layout: &Layout, default_namespace: Option<&str>, id: Option<u32>) -> bool {
-    let Some(id) = id else {
-        return false;
-    };
-    let own = super::bc_own_namespace(id);
-    let uris: Vec<&str> = layout.namespaces.iter().map(|(_, u)| u.as_str()).collect();
-    uris.iter()
-        .enumerate()
-        .all(|(i, u)| !u.is_empty() && *u != own && Some(*u) != default_namespace && !uris[..i].contains(u))
-}
-
-/// The port's assumption when it is such a cell (`ir::XmlPort::assumes`; al-vm reads it to know the port's import).
-pub(super) fn unused_prefixes_assumes(layout: &Layout) -> Vec<al_builtins::assumptions::Assumption> {
-    layout
-        .unused_prefixes
-        .then_some(al_builtins::assumptions::Assumption::XmlportUnusedNamespacePrefix)
-        .into_iter()
-        .collect()
+/// The port's default namespace properties, when it is a measured cell of `DIRECTIONS` and `ENCODINGS`. Besides those the port
+/// declares only what `port_properties` lets through.
+fn ns_default(layout: &Layout) -> Option<(NsDefault, &'static str)> {
+    DIRECTIONS.iter().find_map(|(direction, defaults)| {
+        defaults.iter().find_map(|&default| {
+            ENCODINGS
+                .iter()
+                .any(|encoding| ns_port_properties(layout, default, encoding, direction))
+                .then_some((default, *direction))
+        })
+    })
 }
 
 fn ns_port_properties(layout: &Layout, default: NsDefault, encoding: &str, direction: &str) -> bool {
@@ -316,6 +266,7 @@ fn ns_port_properties(layout: &Layout, default: NsDefault, encoding: &str, direc
         NsDefault::Neither => (None, false),
         NsDefault::DnNoUdn => (Some("false"), true),
         NsDefault::UdnNoDn => (Some("true"), false),
+        NsDefault::DnAlone => (None, true),
     };
     if let Some(value) = udn {
         required.push(("usedefaultnamespace", value));
@@ -328,45 +279,198 @@ fn ns_port_properties(layout: &Layout, default: NsDefault, encoding: &str, direc
     port_properties(layout, &required, free)
 }
 
-/// The `NsLayout` of the port's schema, all of it, or `None`.
-fn ns_layout(layout: &Layout) -> Option<NsLayout> {
-    let n = &layout.nodes;
-    let root = n
-        .first()
-        .filter(|r| r.parent.is_none() && r.kind == K::Text)
-        .map(|_| 0)?;
-    let bare = |i: usize| node_properties(layout, i, &[]) && !layout.has_children(i);
-    let passes = |i: usize| triggers(layout, i) == ["onbeforepassvariable"];
-    let leaf = |i: usize| n[i].kind == K::Text && bare(i) && passes(i);
-    let attr = |i: usize| {
-        let prefix = layout
-            .property(i, "NamespacePrefix")
-            .map(|p| crate::scan::unquote_xmlport(&p));
-        n[i].kind == K::TextAttr
-            && n[i].section.properties().count() == 1
-            && prefix.is_some_and(|p| matches!(&layout.namespaces[..], [_, (second, _)] if *second == p))
-            && !layout.has_children(i)
-            && passes(i)
-    };
-    let field = |i: usize, t: usize, kind: K| {
-        n[i].kind == kind && of_table(layout, i, t) && bare(i) && triggers(layout, i).is_empty()
-    };
-    let table = |t: usize| {
-        n[t].kind == K::Table
-            && n[t]
-                .section
-                .properties()
-                .all(|p| p.name().eq_ignore_ascii_case("XmlName"))
-            && triggers(layout, t).is_empty()
-            && matches!(kids(layout, t)[..], [a, f] if field(a, t, K::FieldAttr) && field(f, t, K::Field))
-    };
-    if !node_properties(layout, root, &[]) || !triggers(layout, root).is_empty() {
+/// The model of an Xml port whose Namespaces no element uses (corpus PR 2280 XpNestedNs*.al, assumption
+/// `xmlport-unused-namespace-prefix`; the layouts of XpUnusedNsPrefix.al, corpus PR 1663, are cells of it). BC writes the
+/// root with the prefixes in the order of the property, then the root's own attributes, then the default xmlns; every element
+/// is in the port's namespace, and depth, number of leaves and kind of the elements below change nothing. The gate reads, each
+/// by equality with the cells that measured it:
+/// - the port: `Format = Xml`, `Direction`, `Encoding` and the default namespace properties (`ns_default`), no request page,
+///   no trigger or OnPreXmlPort and OnPostXmlPort with empty bodies (XNS_X4_Export);
+/// - the prefixes (`prefixes_measured`): one or more named prefixes with non-empty uris;
+/// - every node of the schema (`node_measured`).
+///
+/// `default_namespace` is the port's DefaultNamespace as declared, `id` its object id.
+pub(super) fn unused_prefixes(layout: &Layout, default_namespace: Option<&str>, id: Option<u32>) -> Option<UnusedPrefixes> {
+    let (default, direction) = ns_default(layout)?;
+    let export = direction == "export";
+    let element_prefix = prefixes_measured(layout, default, default_namespace, id?)?;
+    let object_triggers_ok = layout.object_triggers.is_empty()
+        || (layout.empty_object_triggers == layout.object_triggers
+            && layout.object_triggers.len() == 2
+            && ["onprexmlport", "onpostxmlport"]
+                .iter()
+                .all(|t| layout.object_triggers.iter().any(|o| o == t)));
+    let nodes_ok = layout.nodes.first().is_some_and(|r| r.parent.is_none() && r.kind == K::Text)
+        && node_properties(layout, 0, &[])
+        && triggers(layout, 0).is_empty()
+        && !kids(layout, 0).is_empty()
+        && (1..layout.nodes.len()).all(|i| node_measured(layout, i, export));
+    let text_only = layout.nodes.iter().all(|n| n.kind == K::Text);
+    (layout.format == ir::XmlFormat::Xml
+        && !layout.request_page
+        && object_triggers_ok
+        && nodes_ok
+        // An element written with a prefix is measured for text elements of an export only (N6, N9); the table element of
+        // an import for Direction = Both only (XUP_Both_ExportImport).
+        && (element_prefix.is_none() || (export && text_only))
+        && (direction != "import" || text_only))
+    .then_some(UnusedPrefixes { element_prefix })
+}
+
+/// The Namespaces of the port. Each prefix is named (an empty uri and the empty prefix are not measured), not `xml` or `xmlns`
+/// and declared once, with a non-empty uri. The uris of the cells of XpUnusedNsPrefix.al differ from each other, from the
+/// DefaultNamespace and from BC's own namespace of the port `urn:microsoft-dynamics-nav/xmlports/x<id>`; with
+/// DefaultNamespace and UseDefaultNamespace = true (XpNestedNsPorts.al ports 74747-74753) a uri may also equal BC's own
+/// namespace (at most one prefix: XNS_N8_Export, XNS_N11_Export), equal the DefaultNamespace (at most one prefix: the elements
+/// below the root are then written with that prefix, XNS_N6_Export, XNS_N9_Export) or equal the uri of one other prefix
+/// (XNS_N7_Export). Every other relation keeps main's refusal. The result is the prefix of the elements, if any.
+fn prefixes_measured(
+    layout: &Layout,
+    default: NsDefault,
+    default_namespace: Option<&str>,
+    id: u32,
+) -> Option<Option<String>> {
+    let own = super::bc_own_namespace(id);
+    let ns = &layout.namespaces;
+    let distinct_names = ns
+        .iter()
+        .enumerate()
+        .all(|(i, (p, _))| !ns[..i].iter().any(|(q, _)| q == p));
+    let named = !ns.is_empty()
+        && distinct_names
+        && ns.iter().all(|(p, u)| !p.is_empty() && p != "xml" && p != "xmlns" && !u.is_empty())
+        && default_namespace.is_none_or(|d| !d.is_empty());
+    let equal_to = |uri: &str| ns.iter().filter(|(_, u)| u == uri).count();
+    let sharing = |u: &str| ns.iter().filter(|(_, v)| v == u).count();
+    let related = |u: &str| Some(u) == default_namespace || *u == own || sharing(u) > 1;
+    let plain = ns.iter().all(|(_, u)| !related(u));
+    let nested = default == NsDefault::DnUdn
+        && ns.iter().all(|(_, u)| sharing(u) <= 2)
+        && default_namespace.is_some_and(|d| equal_to(d) <= 1)
+        && equal_to(&own) <= 1;
+    if !named || !(plain || nested) {
         return None;
     }
-    match (kids(layout, root).as_slice(), n.len()) {
-        (&[l], 2) if leaf(l) => Some(NsLayout::TextLeaf),
-        (&[a, l], 3) if attr(a) && leaf(l) => Some(NsLayout::TextAttrLeaf),
-        (&[t], 4) if table(t) => Some(NsLayout::TableAttrField),
-        _ => None,
+    Some(
+        default_namespace
+            .filter(|_| default == NsDefault::DnUdn)
+            .and_then(|d| ns.iter().find(|(_, u)| u == d))
+            .map(|(p, _)| p.clone()),
+    )
+}
+
+/// The facts of a plain XML name (an element name that needs no escaping): letters, digits and underscore, not starting with
+/// a digit (the values of XmlName in XpNestedNsPorts.al: State, Sev, Item).
+fn plain_xml_name(value: &str) -> bool {
+    let name = crate::scan::unquote_xmlport(value);
+    name.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// The lower-case names of the properties of node `i`.
+fn property_names(layout: &Layout, i: usize) -> Vec<String> {
+    layout.nodes[i]
+        .section
+        .properties()
+        .map(|p| p.name().to_ascii_lowercase())
+        .collect()
+}
+
+/// Node `i` (not the root) is a node the cells measured, below a parent that is (every node of the schema is checked). An
+/// export has the nodes of XpNestedNs*.al (the layouts of XpUnusedNsPrefix.al are among them); an import, in a port of
+/// Direction Both or Import, the text elements of the documents of XpNestedNsImportTests.al and the table element of
+/// XpUnusedNsPrefix.al XUP_Both_ExportImport.
+/// - A text element declares nothing, or (export) only an XmlName of a plain name or only `MinOccurs = Zero` (XNS_X1_Export,
+///   XNS_X2_Export). It has no trigger or only OnBeforePassVariable (XNS_G0_Export, XNS_G2_Export); in an import a leaf has
+///   OnBeforePassVariable and OnAfterAssignVariable (XNS_B1_Import) and an element with nodes below it no trigger. It is below
+///   a text element or (export) a table element.
+/// - A text attribute (export) declares nothing, or only a NamespacePrefix that names the second of two declared prefixes
+///   (XNS_A4_Export, XUP_TextAttr_Export); it has OnBeforePassVariable, nothing below it and a text element above it that is
+///   not in a table element.
+/// - A table element is right below a text element that is not in a table element (in an import: right below the root),
+///   declares nothing, or only an XmlName of a plain name, has no trigger and holds a field attribute (none or one, first),
+///   then one or two field elements and (export) text elements (XNS_T1_Export - XNS_T11_Export); in an import exactly one field
+///   attribute and one field element.
+/// - A field attribute or field element declares nothing, has no trigger, nothing below it and is a field of its table element.
+fn node_measured(layout: &Layout, i: usize, export: bool) -> bool {
+    let n = &layout.nodes[i];
+    let Some(parent) = n.parent else {
+        return false;
+    };
+    let kind_of = |k: usize| layout.nodes[k].kind;
+    let in_table = |mut k: usize| {
+        while let Some(p) = layout.nodes[k].parent {
+            if kind_of(p) == K::Table {
+                return true;
+            }
+            k = p;
+        }
+        false
+    };
+    let names = property_names(layout, i);
+    let trig = triggers(layout, i);
+    let xml_name = names == ["xmlname"] && layout.property(i, "XmlName").is_some_and(|v| plain_xml_name(&v));
+    match n.kind {
+        K::Text => {
+            let props = names.is_empty()
+                || (export && (xml_name || (names == ["minoccurs"] && node_properties(layout, i, &[("MinOccurs", "Zero")]))));
+            let triggers_ok = match (export, layout.has_children(i)) {
+                (true, _) => trig.is_empty() || trig == ["onbeforepassvariable"],
+                (false, true) => trig.is_empty(),
+                (false, false) => {
+                    trig.len() == 2
+                        && trig.contains(&"onbeforepassvariable".to_string())
+                        && trig.contains(&"onafterassignvariable".to_string())
+                }
+            };
+            props && triggers_ok && (kind_of(parent) == K::Text || (export && kind_of(parent) == K::Table))
+        }
+        K::TextAttr => {
+            let second = layout
+                .property(i, "NamespacePrefix")
+                .map(|p| crate::scan::unquote_xmlport(&p))
+                .is_some_and(|p| matches!(&layout.namespaces[..], [_, (second, _)] if *second == p));
+            export
+                && (names.is_empty() || (names == ["namespaceprefix"] && second))
+                && trig == ["onbeforepassvariable"]
+                && !layout.has_children(i)
+                && kind_of(parent) == K::Text
+                && !in_table(i)
+        }
+        K::Table => {
+            let ks = kids(layout, i);
+            let attrs = ks.iter().take_while(|&&k| kind_of(k) == K::FieldAttr).count();
+            let rest = &ks[attrs..];
+            let fields = rest.iter().filter(|&&k| kind_of(k) == K::Field).count();
+            let others = rest.iter().all(|&k| kind_of(k) == K::Field || (export && kind_of(k) == K::Text));
+            let counts = if export {
+                attrs <= 1 && (fields == 1 || fields == 2)
+            } else {
+                attrs == 1 && rest.len() == 1 && fields == 1 && layout.nodes[parent].parent.is_none()
+            };
+            (names.is_empty() || xml_name)
+                && trig.is_empty()
+                && kind_of(parent) == K::Text
+                && !in_table(i)
+                && others
+                && counts
+        }
+        K::Field | K::FieldAttr => {
+            names.is_empty()
+                && trig.is_empty()
+                && !layout.has_children(i)
+                && kind_of(parent) == K::Table
+                && of_table(layout, i, parent)
+        }
     }
+}
+
+/// The port's assumption when it is such a port (`ir::XmlPort::assumes`; al-vm reads it to know the port's import).
+pub(super) fn unused_prefixes_assumes(layout: &Layout) -> Vec<al_builtins::assumptions::Assumption> {
+    layout
+        .unused_prefixes
+        .as_ref()
+        .map(|_| al_builtins::assumptions::Assumption::XmlportUnusedNamespacePrefix)
+        .into_iter()
+        .collect()
 }

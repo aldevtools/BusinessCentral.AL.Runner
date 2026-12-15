@@ -126,9 +126,10 @@ pub(crate) fn read_tree(
 ///
 /// `root_decls`: the prefixes of a port whose Namespaces no element uses (al-sema xmlports/measured_shapes.rs
 /// `unused_prefixes`, assumption `xmlport-unused-namespace-prefix`, corpus PR 1663 XpUnusedNsPrefix.al XUP_Both_ExportImport
-/// :486). Then only the documents of that cell are read: a root in `want` that declares exactly these prefixes, in this order,
-/// with every element in `want` (the port's own export), and a root in no namespace without attributes (`RootElsewhere`).
-/// Every other document is refused. Empty: the rule above.
+/// :486; corpus PR 2280 XpNestedNsImportTests.al). Then only the documents of those cells are read: a root in `want` that
+/// declares exactly these prefixes, in this order, or none, with every element in `want` (the port's own export), and a root
+/// outside `want` whose attributes are namespace declarations only (`RootElsewhere`). Every other document is refused.
+/// Empty: the rule above.
 pub(crate) fn read_tree_in(
     text: &str,
     want: &str,
@@ -229,10 +230,20 @@ pub(crate) fn read_tree_in(
                 })
             })
             .collect();
+        // A root in the port's namespace declares all the prefixes in the port's order, or none (XpNestedNsImportTests.al
+        // XNS_B1_Import `declarations and default ns` and `default ns only`). A root in another namespace or in none, with or
+        // without these declarations, is not found whatever it declares (`declarations only`, `other default ns`,
+        // `no namespace`); an attribute that is no declaration is not measured.
+        let declaration = |a: &Handle| {
+            with(a, |d| match d {
+                XData::Attribute { prefix, local, .. } => prefix == "xmlns" || (prefix.is_empty() && local == "xmlns"),
+                _ => false,
+            })
+        };
         let measured = if ns == want {
-            declared == root_decls
+            declared.is_empty() || declared == root_decls
         } else {
-            ns.is_empty() && root_attrs.is_empty()
+            root_attrs.iter().all(declaration)
         };
         if !measured {
             return Err(UNUSED_PREFIXES_OTHER.into());
