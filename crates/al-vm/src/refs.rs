@@ -201,7 +201,9 @@ impl Session {
         }
         let mut a: Vec<Value> = args.iter().take(1).cloned().collect();
         let locked = self.tx.open.locks.lock_tx;
+        let outer = std::mem::replace(&mut self.through_recordref, true);
         let r = self.record_meta_op(RecordOp::LockTable, rec, t, &mut a);
+        self.through_recordref = outer;
         // On an open database table it starts the write transaction, a read keeps it and a Commit ends it; on a
         // temporary table it starts none (corpus:"LT WC RecordRef Lock Table"/WC_RecordRef_LockTable_WriteTransaction, corpus:"LT WC RecordRef Lock Table"/WC_RecordRef_LockTable_False, corpus:"LT WC RecordRef Lock Table"/WC_RecordRef_LockTable_Temporary). What else follows from it
         // (the stale-buffer shapes and the rest that read `lock_tx`) is pinned for Record.LockTable only.

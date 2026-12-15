@@ -344,7 +344,8 @@ impl Baseline {
         for _ in 0..r.u32()? {
             let table = r.u32()?;
             let other = r.u8()? == 1;
-            let company = Some(r.str()?).filter(|_| other);
+            let name = r.str()?;
+            let company = other.then_some(name);
             let batches = (0..r.u32()?)
                 .map(|_| Some((r.i64()?, r.i64()?)))
                 .collect::<Option<Vec<_>>>()?;
@@ -705,7 +706,10 @@ mod tests {
                 insert_value_read: true,
             }],
             followed: vec![
-                ((50000, None), vec![(1_000_000_005, 1_000_000_007), (1_000_000_009, 1_000_000_010)]),
+                (
+                    (50000, None),
+                    vec![(1_000_000_005, 1_000_000_007), (1_000_000_009, 1_000_000_010)],
+                ),
                 ((50000, Some("B".into())), vec![(1_000_000_011, 1_000_000_012)]),
             ]
             .into(),

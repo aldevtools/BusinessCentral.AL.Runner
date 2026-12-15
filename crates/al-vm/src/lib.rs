@@ -1731,7 +1731,7 @@ impl Session {
         self.demo_written.clear();
         self.gl_setup_written = false;
         self.start_test_transaction();
-        self.tx.followed.leave_measured(self.next_row_version);
+        self.tx.followed.leave_earlier(self.next_row_version);
         self.pages.test_methods_started += 1;
     }
 

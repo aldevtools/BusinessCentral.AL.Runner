@@ -34,11 +34,6 @@ impl Session {
         self.blob_saves.isolation_codeunit = on;
     }
 
-    /// Whether the load that runs is one of the Find method `method`.
-    pub(crate) fn is_find(&self, method: RecordOp) -> bool {
-        self.blob_saves.find == Some(method)
-    }
-
     /// Notes the Find method whose step runs (`Session::as_find_first`); answers the one noted before.
     pub(crate) fn blob_saves_find(&mut self, find: Option<RecordOp>) -> Option<RecordOp> {
         std::mem::replace(&mut self.blob_saves.find, find)

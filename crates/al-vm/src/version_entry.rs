@@ -15,7 +15,6 @@ use crate::globaltriggers::GlobalOp;
 use crate::records::same_key;
 use crate::state::TxWriteKind;
 use al_builtins::native::Signal;
-use al_builtins::record_op::RecordOp;
 use al_builtins::value::{
     HeldVersion, RecordState, TableWritten, Value, VersionEntry, VersionHow, VersionSource, VersionVia,
 };
@@ -144,7 +143,6 @@ impl Session {
         let how = match how {
             _ if self.through_recordref => VersionHow::OtherRead,
             [true, false, false] => VersionHow::Get,
-            [false, false, true] if self.is_find(RecordOp::FindSet) => VersionHow::FindSet,
             [false, false, true] => VersionHow::Find,
             _ => VersionHow::OtherRead,
         };
@@ -216,16 +214,18 @@ impl Session {
         self.stamp_own_write(t, rec, how, Some(note.2));
     }
 
-    /// Whether the Modify after a failed Insert of `rec`, whose version `mine` is older than `theirs`, the stored row's,
+    /// Whether the Modify after the failed Insert `failed` of `rec`, whose version is older than `theirs`, the stored row's,
     /// is written. `Ok(false)` raises DB:RecordChanged.
     pub(crate) fn version_after_table_write(
         &mut self,
         t: &TableDef,
         rec: &Rec,
-        (mine, theirs): (i64, i64),
+        failed: &al_builtins::failed_insert::FailedInsert,
+        theirs: i64,
     ) -> Result<bool, Signal> {
+        let mine = failed.version;
         // A target sent in one insert batch with a later row has a rule of its own (al-runner issue 10598).
-        if self.followed_target(t, rec, mine, theirs)? {
+        if self.followed_target(t, rec, failed, theirs)? {
             return Ok(true);
         }
         let (e, moved, company) = {
@@ -289,16 +289,16 @@ impl Session {
         company: &Option<String>,
     ) -> Result<bool, Signal> {
         let e = &*held.source;
-        use VersionHow::{Find, FindSet, Get, OwnInsert, OwnRename};
+        use VersionHow::{Find, Get, OwnInsert, OwnRename};
         use VersionVia::{Assigned, ByValue, Copied, GetTable, Own};
         let source = matches!(
             (e.how, held.via, moved),
             (Get, Own | Assigned | Copied | ByValue | GetTable, true)
                 | (Get, Own, false)
-                | (Find | FindSet, Assigned, true)
+                | (Find, Assigned, true)
                 | (OwnInsert | OwnRename, Own, true)
         );
-        let read = matches!(e.how, Get | Find | FindSet);
+        let read = matches!(e.how, Get | Find);
         let [all, unmeasured, of_table] = self.tx.write_counts.now(t.object, company);
         // One Commit, before any write after the version (Q4, Q6); one rollback, of a read version (S7).
         let commit = self.commits == e.commits
@@ -338,13 +338,18 @@ impl Session {
     /// Whether an Insert or Modify of `t` runs code of its own: a trigger, a table extension's trigger, an event
     /// subscriber or a global trigger. The measured table has none, and with none no code runs before the check, so
     /// `ret_used` is still the Modify's.
-    pub(crate) fn write_hooks(&mut self, t: &TableDef) -> Result<bool, Signal> {
+    fn write_hooks(&mut self, t: &TableDef) -> Result<bool, Signal> {
         if ["OnInsert", "OnModify"]
             .iter()
             .any(|n| self.table_trigger(t, n).is_some())
         {
             return Ok(true);
         }
+        self.write_listeners(t)
+    }
+
+    /// [`Session::write_hooks`] without the table's own triggers.
+    pub(crate) fn write_listeners(&mut self, t: &TableDef) -> Result<bool, Signal> {
         let ext = [
             "OnBeforeInsert",
             "OnInsert",

@@ -125,8 +125,8 @@ pub(crate) struct OpenTx {
     pub(crate) rows_touched: Vec<(u32, Option<String>, Vec<Value>)>,
     /// The tables (table object, company) a Record Insert wrote a row of since the last Commit or rollback (`Session::stale_verdict`).
     pub(crate) tables_inserted: Vec<(u32, Option<String>)>,
-    /// The tables (table object, company) a `Record.LockTable` locked since the last Commit or rollback.
-    pub(crate) locked_tables: Vec<(u32, Option<String>)>,
+    /// The tables a LockTable locked since the last Commit or rollback.
+    pub(crate) locked_tables: Vec<LockedTable>,
     /// The Record writes to the database store since the last Commit or rollback, in order (`Session::stale_verdict`).
     pub(crate) writes: Vec<TxWrite>,
     /// A page of the page-with-code shape saved its new line in this transaction (`Session::code_inserted_saved`): from then on
@@ -195,9 +195,6 @@ pub(crate) struct TxLocks {
     /// (a FindFirst, FindSet, FindLast or another Find under an isolation set in an earlier transaction): `lock_unpinned`
     /// then refuses IsInWriteTransaction. Without it, the pinned reads that set `lock_unpinned` open no write transaction.
     pub(crate) locking_read_tx_unpinned: bool,
-    /// A `FindSet(true)` read a database table since the last Commit or rollback. Nothing but the Modify after a failed Insert of
-    /// a followed row asks (`records/followed_target.rs`): no cell measures the lock there.
-    pub(crate) find_for_update: bool,
 }
 
 /// Why a lock's effect on the write transaction is not pinned (`TxLocks::lock_unpinned`).
@@ -1078,11 +1075,28 @@ pub(crate) enum ReportStart {
     RequestOnly,
 }
 
+/// One LockTable of the open transaction.
+#[derive(Debug)]
+pub(crate) struct LockedTable {
+    pub(crate) table: u32,
+    pub(crate) company: Option<String>,
+    pub(crate) through_recordref: bool,
+}
+
 impl OpenTx {
-    /// Whether a `Record.LockTable` of `table` holds, in any company. What a lock in another company does to a stale buffer is in no
-    /// corpus test; the one rule that tells the companies apart is the one of `records/followed_target.rs`.
+    /// A LockTable through `r` ran.
+    pub(crate) fn note_locked_table(&mut self, r: &al_builtins::value::RecordState, through_recordref: bool) {
+        self.locked_tables.push(LockedTable {
+            table: r.table,
+            company: r.company.clone(),
+            through_recordref,
+        });
+    }
+
+    /// Whether a LockTable of `table` holds, in any company. What a lock in another company does to a stale buffer is in no
+    /// corpus test; the one rule that tells the locks apart is the one of `records/followed_target.rs`.
     pub(crate) fn table_locked(&self, table: u32) -> bool {
-        self.locked_tables.iter().any(|(t, _)| *t == table)
+        self.locked_tables.iter().any(|l| l.table == table)
     }
 
     /// Holds what a new session holds (`install_left.rs`). Every field is named: a new one does not compile here until it is
@@ -1110,7 +1124,6 @@ impl OpenTx {
                     locking_reads,
                     db_reads,
                     locking_read_tx_unpinned,
-                    find_for_update,
                 },
             // `Session::start_test_method` sets them before any test code runs.
             moment: _,
@@ -1140,7 +1153,6 @@ impl OpenTx {
             && locking_reads.is_empty()
             && *db_reads == 0
             && !locking_read_tx_unpinned
-            && !find_for_update
     }
 }
 
@@ -1167,7 +1179,11 @@ mod open_tx_tests {
     fn a_new_session_holds_no_open_transaction_and_a_reset_clears_one() {
         let mut tx = TxState::fresh();
         assert!(tx.open.is_clear());
-        tx.open.locked_tables.push((7, None));
+        tx.open.locked_tables.push(super::LockedTable {
+            table: 7,
+            company: None,
+            through_recordref: false,
+        });
         tx.open.locks.lock_unpinned = Some(UnpinnedLock::LockingRead);
         assert!(!tx.open.is_clear());
         tx.open = Default::default();

@@ -8,6 +8,7 @@
 
 use crate::Session;
 use crate::globaltriggers::GlobalOp;
+use al_builtins::failed_insert::FailedInsert;
 use al_builtins::native::Signal;
 use al_builtins::value::{RecordState, Value};
 use al_data::TableDef;
@@ -88,7 +89,12 @@ impl Session {
         if let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_005) {
             let mut b = rec.borrow_mut();
             let v = if let Value::BigInteger(n) = &b.fields[i] { *n } else { 0 };
-            b.failed_insert = Some(v);
+            b.failed_insert = Some(Rc::new(FailedInsert {
+                version: v,
+                key: t.primary_key(&b.fields),
+                writes: self.tx.write_counts.all,
+                commits: self.commits,
+            }));
             if let Some(e) = b.version_entry.0.as_mut().filter(|e| e.source.version == v) {
                 e.failed_inserts += 1;
             }
@@ -113,8 +119,9 @@ impl Session {
         let version = |v: &Value| if let Value::BigInteger(n) = v { *n } else { 0 };
         let mine = version(&rec.borrow().fields[i]);
         // Only while the buffer still holds the version it had at the failed Insert (a Get since gives it a new one).
-        if failed.is_some_and(|v| v != 0 && v == mine && v < version(&row[i])) {
-            if self.version_after_table_write(t, rec, (mine, version(&row[i])))? {
+        let theirs = version(&row[i]);
+        if let Some(failed) = failed.filter(|f| f.version != 0 && f.version == mine && mine < theirs) {
+            if self.version_after_table_write(t, rec, &failed, theirs)? {
                 return Ok(());
             }
             return Err(self.record_changed(t, rec)?);
@@ -134,7 +141,7 @@ impl Session {
         run: bool,
         versions: (i64, i64),
     ) -> Result<(), Signal> {
-        let after_failed_insert = rec.borrow().failed_insert.is_some_and(|v| v != 0 && v == versions.0);
+        let failed = (rec.borrow().failed_insert.clone()).filter(|f| f.version != 0 && f.version == versions.0);
         // A committed-read buffer refused with OnModify first is measured for a Get buffer only (corpus:"REC StaleMx Probe" CommittedRead_*
         // `get_committed`); Y89StaleFind.al writes Find buffers with Modify(false) and Delete only (docs/probes-needed.md).
         let find_buffer = rec
@@ -143,13 +150,19 @@ impl Session {
             .is_some_and(|o| o.version == versions.0 && !o.own_write && o.from_find);
         let write = crate::records::StaleWrite::Modify { run_trigger: run };
         let refused = self.stale_verdict(t, rec, cx, pk, versions.1, write)? == crate::records::StaleVerdict::Refused;
-        if refused && run && find_buffer && !(after_failed_insert && self.committed_find_of_a_cell(t, rec, versions)?) {
-            return al_builtins::native::unsupported(format!(
-                "Modify(true) of a stale committed-read {} buffer from a Find (not pinned)",
-                t.name
-            ));
+        if refused && run && find_buffer {
+            let served = match &failed {
+                Some(failed) => self.serves_committed_find(t, rec, failed, versions.1)?,
+                None => false,
+            };
+            if !served {
+                return al_builtins::native::unsupported(format!(
+                    "Modify(true) of a stale committed-read {} buffer from a Find (not pinned)",
+                    t.name
+                ));
+            }
         }
-        if refused && !after_failed_insert {
+        if refused && failed.is_none() {
             return Err(self.stale_own_insert_modify_refused(t, rec, run, pk, versions.1)?);
         }
         Ok(())

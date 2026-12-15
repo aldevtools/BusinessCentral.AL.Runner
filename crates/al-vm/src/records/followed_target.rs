@@ -3,142 +3,226 @@
 //! known to `insert_buffer.rs` alone (`FollowedBatch`).
 //!
 //! With a buffer whose row version is below the target's the rule is, in this order:
-//! 1. the transaction of the Modify holds a LockTable of the table: written, wherever the source row was read (M11, M14, M16)
-//!    and by whatever variable (M18, M19). A Commit ends the lock, also for a source row read under it (M12, M15, M17);
-//! 2. the target was sent in one batch with a later row, and not modified since: DB:RecordChanged, whatever was written before
-//!    the source row was read;
+//! 1. the transaction holds a LockTable of the table in the session's company at the Modify: written. A Commit ends the lock;
+//! 2. the target was sent in one batch with a later row, and not modified since: DB:RecordChanged;
 //! 3. otherwise the rule of `version_entry.rs`, also for step 1 when the target is no such row.
 //!
-//! Corpus PRs 2275 and 2285 (aldevtools/BusinessCentral.AL.Language.Tests, open; record/crud/FailedInsertTargetNotLast.al and
-//! FailedInsertTargetNotLastLock.al, "the cells") measure it on BC 27.5, 28.5 and 29.0. Served is what a cell has, through the assumption
-//! `failed-insert-target-batched`; every other Modify whose target is such a row refuses.
+//! Corpus PRs 2275, 2285 and 2293 (aldevtools/BusinessCentral.AL.Language.Tests, open; record/crud/FailedInsertTargetNotLast.al,
+//! FailedInsertTargetNotLastLock.al, FailedInsertTargetNotLastShapes.al and FailedInsertTargetNotLastKeys.al, "the cells") measure it.
+//! The rule is served through the assumption `failed-insert-target-batched`, but for the shapes that [`Unserved`] lists.
 
 use super::insert_buffer::FollowedBatch;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::value::{TableWritten, VersionHow, VersionVia};
+use al_builtins::failed_insert::FailedInsert;
+use al_builtins::value::{VersionHow, VersionVia};
 
-/// The most Commits (L3) and writes of the table (D4 to D8, L1) after the batch was sent in a cell that raises.
-const COMMITS_AFTER: u64 = 2;
-const WRITES_AFTER: u64 = 1;
+/// Every shape that refuses: no cell has it, and it could change the answer for the reason given.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Unserved {
+    // BC may not have sent the rows as the batch that the queue here sends.
+    /// BC may send a row with a given SystemId on its own.
+    OwnSystemId,
+    /// BC may send a row that a RecordRef inserts on its own.
+    InsertByRecordRef,
+    /// The platform's own Insert may end the batch or be a row of it.
+    PlatformInsert,
+    /// The read sends the waiting rows on BC, and here it does not.
+    VersionRead,
+    /// The access sends the waiting rows on BC, and here it does not.
+    OtherCompany,
+    /// A read that finds no row may leave the rows waiting.
+    ReadFoundNothing,
+    /// A read through a RecordRef may leave the rows waiting.
+    SentByRecordRef,
+    // The target may not be as it was sent.
+    /// The write may count as a change of the target, or not.
+    TargetKept,
+    /// What BC keeps of a batch over a rollback or between tests is not known.
+    EarlierRow,
+    // The buffer is not the one of the cells.
+    /// The read that gave the buffer its version is not known, or one no cell has.
+    Source,
+    /// The buffer's own write may have sent or changed rows.
+    OwnWrite,
+    /// The route may hand on another version than `:=` does.
+    Route,
+    /// The read was in another transaction state: another test or company, or before a rollback.
+    EarlierRead,
+    // The failure is not the one of the cells.
+    /// The second failure may give the buffer another version than the first.
+    SecondFailure,
+    /// The Modify reaches another row than the one that the Insert found.
+    KeyChanged,
+    /// With the source row's own key the target is a row deleted and inserted again.
+    KeyKept,
+    /// A write or Commit after the failed Insert may renew what BC holds of the row.
+    StepAfterFailure,
+    // The lock or the table is not the one of the cells.
+    /// Whether such a lock lets the Modify through is not known.
+    OtherLock,
+    /// A subscriber, a table extension's trigger or the global trigger may change how BC sends the rows.
+    Listeners,
+    /// The writes since the read are not all known here.
+    WritesUnknown,
+}
+
+impl Unserved {
+    fn text(self) -> &'static str {
+        match self {
+            Unserved::OwnSystemId => "with a row of the batch that has a given SystemId",
+            Unserved::InsertByRecordRef => "with a row of the batch that a RecordRef inserted",
+            Unserved::PlatformInsert => "with an Insert of the platform while the batch waited",
+            Unserved::VersionRead => "with a read of SystemRowVersion while the batch waited",
+            Unserved::OtherCompany => "with an access of another company while the batch waited",
+            Unserved::ReadFoundNothing => "with a read that found no row while the batch waited",
+            Unserved::SentByRecordRef => "with a read through a RecordRef while the batch waited",
+            Unserved::TargetKept => "after a ModifyAll, a Rename or an unchanged Modify of the row",
+            Unserved::EarlierRow => "with a row from before a rollback or the test",
+            Unserved::Source => "through a buffer of another read than Get or a Find method",
+            Unserved::OwnWrite => "through a buffer that the variable wrote itself",
+            Unserved::Route => "through a copy other than an assignment",
+            Unserved::EarlierRead => "through a buffer of another test, of another company or from before a rollback",
+            Unserved::SecondFailure => "after a second failed Insert",
+            Unserved::KeyChanged => "with another key than the failed Insert",
+            Unserved::KeyKept => "with the key of the row that was read",
+            Unserved::StepAfterFailure => "after a write or a Commit that followed the failed Insert",
+            Unserved::OtherLock => "under a LockTable through a RecordRef, of another table or in another company",
+            Unserved::Listeners => "with a subscriber, a table extension trigger or a global trigger",
+            Unserved::WritesUnknown => "after writes that are not all noted",
+        }
+    }
+}
 
 impl Session {
-    /// The Modify of `rec` after a failed Insert, with the row version `mine` below `theirs`, the stored row's. `Ok(false)`: the
+    /// The Modify of `rec` after its failed Insert `failed`, with a row version below `theirs`, the stored row's. `Ok(false)`: the
     /// target is no followed row, the rule of `version_after_table_write` decides. `Ok(true)`: written. An error: raised, or
     /// refused.
-    pub(crate) fn followed_target(&mut self, t: &TableDef, rec: &Rec, mine: i64, theirs: i64) -> Result<bool, Signal> {
+    pub(crate) fn followed_target(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        failed: &FailedInsert,
+        theirs: i64,
+    ) -> Result<bool, Signal> {
         let company = rec.borrow().company.clone();
         let Some(target) = self.tx.followed.of(t.object, &company, theirs) else {
             return Ok(false);
         };
         // The buffer of an Insert of the same batch shows the version of the batch's last row after the send
         // (session-system/row-version-writes/RowVersionBulkFlush.al:26 of corpus PR 1831), so on BC it is not below the target's.
-        if mine >= target.first && own_insert_buffer(rec, mine) {
+        if failed.version >= target.first && own_insert_buffer(rec, failed.version) {
             return Ok(false);
         }
-        let shape = self.copy_of_a_cell(t, rec, mine)? && self.stale_writes_noted();
-        if shape && self.raises_as_a_cell(t, rec, &target) {
-            assume(Assumption::FailedInsertTargetBatched);
-            return Err(Self::row_just_updated());
+        if let Some(why) = self.unserved(t, rec, failed, &target)? {
+            return unsupported(format!(
+                "Modify after a failed Insert of a {} buffer older than the row, which was inserted in one batch with a later row, {} (not measured)",
+                t.name,
+                why.text()
+            ));
         }
-        if shape && self.written_under_a_lock(t, rec, &target) {
-            assume(Assumption::FailedInsertTargetBatched);
+        assume(Assumption::FailedInsertTargetBatched);
+        if self.holds_lock_table(t) {
             return Ok(true);
         }
-        unsupported(format!(
-            "Modify after a failed Insert of a {} buffer older than the row, which was inserted in one batch with a later row, in a shape no test measures",
-            t.name
-        ))
+        Err(Self::row_just_updated())
     }
 
-    /// What every cell with a read buffer has: the source row read by Get or FindSet into another variable, taken by `:=`, its
-    /// key moved, one failed Insert, TransferFields, and a Modify whose result is not used, in the test that read the row, with
-    /// no rollback. The table has one key and no trigger or subscriber of its Insert and Modify.
-    pub(crate) fn copy_of_a_cell(&mut self, t: &TableDef, rec: &Rec, mine: i64) -> Result<bool, Signal> {
-        let held = {
-            let r = rec.borrow();
-            let Some(h) = r.version_entry.0.as_ref().filter(|h| h.source.version == mine) else {
-                return Ok(false);
-            };
-            let source = &h.source;
-            matches!(source.how, VersionHow::Get | VersionHow::FindSet)
-                && (h.via, h.carried_from) == (VersionVia::Assigned, Some(VersionVia::Own))
-                && (h.failed_inserts, h.failed_insert_before_copy) == (1, false)
-                && (h.fields_replaced, h.deleted) == (true, false)
-                && (source.company.is_none(), r.company.is_none()) == (true, true)
-                && (source.tests, source.rollbacks) == (self.pages.test_methods_started, self.rollbacks)
-                && !same_key(&source.key, &t.primary_key(&r.fields))
-                && r.load.list.request().is_none()
-                // The source row was read in full: `:=` hands on the buffer of a read with SetLoadFields, not its list.
-                && r.load.buffer.as_ref().is_none_or(|b| b.fetched.0.is_none())
-        };
-        let called = (self.ret_used, self.through_recordref, self.tx.rolled_back) == (false, false, false);
-        let plain_table = t.keys.len() == 1
-            && ["OnDelete", "OnRename"]
-                .iter()
-                .all(|n| self.table_trigger(t, n).is_none());
-        Ok(held && called && plain_table && !self.write_hooks(t)?)
-    }
-
-    /// The cells that raise: A3 to D8, E1 to E3, F3, G1, G3, H2, I1, I3, I6, I7, K2, K3, L1, L3, M5 to M7, M12, M15, M17 and N3. The
-    /// transaction of the Modify holds no lock.
-    fn raises_as_a_cell(&self, t: &TableDef, rec: &Rec, target: &FollowedBatch) -> bool {
-        let [_, unmeasured, of_table] = self.tx.write_counts.now(t.object, &None);
-        let before = rec.borrow().version_entry.0.as_ref().map(|h| h.source.table_written);
-        target.measured
-            && matches!(before, Some(TableWritten::No | TableWritten::Written))
-            && self.commits - target.commits <= COMMITS_AFTER
-            && of_table - target.writes[2] <= WRITES_AFTER
-            && unmeasured == target.writes[1]
-            && self.no_lock()
-    }
-
-    /// The cells that are written though the target is a followed row: M4, M10, M11, M13, M14, M16 and M18 to M20. The
-    /// transaction's only lock is a LockTable of the table, before or after the FindSet of the source row; after the send came at
-    /// most one Commit, before that read.
-    fn written_under_a_lock(&self, t: &TableDef, rec: &Rec, target: &FollowedBatch) -> bool {
-        target.measured
-            && self.commits - target.commits <= 1
-            && target.writes == self.tx.write_counts.now(t.object, &None)
-            && self.one_lock_table() == Some(&(t.object, None))
-            && self.findset_just_before(t, rec, TableWritten::Written)
-    }
-
-    /// Whether `rec`'s version came from a FindSet with only reads after it, when the open transaction had `before` of the table.
-    fn findset_just_before(&self, t: &TableDef, rec: &Rec, before: TableWritten) -> bool {
-        let now = self.tx.write_counts.now(t.object, &None);
-        let r = rec.borrow();
-        (r.version_entry.0.as_ref()).is_some_and(|h| {
-            let s = &h.source;
-            (s.how, s.table_written, s.commits, s.writes) == (VersionHow::FindSet, before, self.commits, now)
-        })
-    }
-
-    /// A Modify(true) after a failed Insert through a FindSet buffer of a committed row: the cells with a Commit before the read
-    /// (I1, I2, I5, L1 to L3, M12 and, with a lock and a followed target, M13), where nothing but reads came after the source row
-    /// was read. `versions`: the buffer's, the stored row's. `version_after_table_write` then decides.
-    pub(crate) fn committed_find_of_a_cell(
+    /// Whether a Modify(true) after a failed Insert through a Find buffer of a committed row goes on to
+    /// `version_after_table_write`: with a followed target, and with one that was the last row of its batch when the transaction
+    /// holds no lock (I2, I5, L2). `theirs`: the stored row's version.
+    pub(crate) fn serves_committed_find(
         &mut self,
         t: &TableDef,
         rec: &Rec,
-        (mine, theirs): (i64, i64),
+        failed: &FailedInsert,
+        theirs: i64,
     ) -> Result<bool, Signal> {
-        if !self.copy_of_a_cell(t, rec, mine)? {
+        let company = rec.borrow().company.clone();
+        let Some(target) = self.tx.followed.batch(t.object, &company, theirs) else {
+            return Ok(false);
+        };
+        let last = theirs == target.last;
+        if (last && self.holds_lock_table(t)) || self.unserved(t, rec, failed, &target)?.is_some() {
             return Ok(false);
         }
-        let cell = if self.one_lock_table() == Some(&(t.object, None)) {
-            self.tx.followed.of(t.object, &None, theirs).is_some()
-                && self.findset_just_before(t, rec, TableWritten::Written)
-        } else {
-            self.no_lock()
-                && [TableWritten::No, TableWritten::Written]
-                    .iter()
-                    .any(|w| self.findset_just_before(t, rec, *w))
-        };
-        if cell {
+        if last {
             assume(Assumption::FailedInsertTargetBatched);
         }
-        Ok(cell)
+        Ok(true)
+    }
+
+    /// Whether the open transaction holds a `Record.LockTable` of `t` in the session's company.
+    fn holds_lock_table(&self, t: &TableDef) -> bool {
+        let locks = &self.tx.open.locked_tables;
+        (locks.iter()).any(|l| l.table == t.object && l.company.is_none() && !l.through_recordref)
+    }
+
+    /// Why the Modify of `rec` after its failed Insert `failed` is not served, with a target of the batch `target`.
+    fn unserved(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        failed: &FailedInsert,
+        target: &FollowedBatch,
+    ) -> Result<Option<Unserved>, Signal> {
+        if target.doubt.is_some() {
+            return Ok(target.doubt);
+        }
+        let r = rec.borrow();
+        let key = t.primary_key(&r.fields);
+        let Some(h) = r
+            .version_entry
+            .0
+            .as_ref()
+            .filter(|h| h.source.version == failed.version)
+        else {
+            return Ok(Some(Unserved::Source));
+        };
+        let source = &h.source;
+        let locks = &self.tx.open.locks;
+        let other_lock = !self.tx.open.locked_tables.is_empty()
+            || locks.recref_lock_tx
+            || (locks.lock_unpinned).is_some_and(|l| l != crate::state::UnpinnedLock::LockingRead);
+        let checks = [
+            (source.how == VersionHow::OtherRead, Unserved::Source),
+            (
+                !matches!(source.how, VersionHow::Get | VersionHow::Find),
+                Unserved::OwnWrite,
+            ),
+            (h.deleted, Unserved::OwnWrite),
+            (
+                !matches!(
+                    (h.via, h.carried_from),
+                    (VersionVia::Own, None) | (VersionVia::Assigned, Some(VersionVia::Own))
+                ) || self.through_recordref,
+                Unserved::Route,
+            ),
+            (
+                source.company.is_some()
+                    || r.company.is_some()
+                    || (source.tests, source.rollbacks) != (self.pages.test_methods_started, self.rollbacks),
+                Unserved::EarlierRead,
+            ),
+            (
+                (h.failed_inserts, h.failed_insert_before_copy) != (1, false),
+                Unserved::SecondFailure,
+            ),
+            (
+                (failed.commits, failed.writes) != (self.commits, self.tx.write_counts.all),
+                Unserved::StepAfterFailure,
+            ),
+            (!same_key(&failed.key, &key), Unserved::KeyChanged),
+            (same_key(&source.key, &key), Unserved::KeyKept),
+            (!self.holds_lock_table(t) && other_lock, Unserved::OtherLock),
+            (!self.stale_writes_noted(), Unserved::WritesUnknown),
+        ];
+        let why = checks.into_iter().find_map(|(unserved, why)| unserved.then_some(why));
+        drop(r);
+        if why.is_none() && self.write_listeners(t)? {
+            return Ok(Some(Unserved::Listeners));
+        }
+        Ok(why)
     }
 }
 

@@ -185,7 +185,6 @@ impl crate::Session {
                     locking_reads,
                     db_reads: _,
                     locking_read_tx_unpinned,
-                    find_for_update,
                 },
             moment,
             runner_tx,
@@ -208,7 +207,7 @@ impl crate::Session {
                 reads_after_rollback,
             ),
             (deferred_insert, insert_buffer, row_versions, inconsistent, writers_kept),
-            ((locks, find_for_update), locking_read_tx_unpinned, moment, runner_tx),
+            (locks, locking_read_tx_unpinned, moment, runner_tx),
         ))
     }
 
