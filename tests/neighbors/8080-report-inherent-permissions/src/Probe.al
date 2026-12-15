@@ -1070,14 +1070,14 @@ codeunit 50945 "RIP Back"
     end;
 }
 
+// ProcessingOnly: the only report with a public procedure that a cell measured (corpus PR 2136, ReportInherentTwins.al P2, :9172-11030).
 report 50906 "RIP Self"
 {
     UsageCategory = None;
+    ProcessingOnly = true;
     UseRequestPage = false;
-    DefaultRenderingLayout = L;
     InherentPermissions = X;
-    dataset { dataitem(Row; "RIP Row") { column(Id; Id) { } } }
-    rendering { layout(L) { Type = RDLC; LayoutFile = './src/RipLayout.rdlc'; } }
+    dataset { dataitem(Row; "RIP Row") { } }
     procedure Touch() begin end;
     procedure Again() begin Report.Run(Report::"RIP Self"); end;
     trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'RIP pre'; Log.Insert(); end;
