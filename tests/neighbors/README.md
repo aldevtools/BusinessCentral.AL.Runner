@@ -134,6 +134,9 @@ app of the port	no-shape	BC does not tell the app of a port apart (CLAUDE.md rul
   pass-through hop (`CLAUDE.md`, rule 3), or a fact BC cannot see. The reason is required, the check prints it, and
   the reviewer judges it.
 
+Pull requests that were open when the check landed (2026-12-15) need no table: their folders are listed in
+`tools/axis-table-exempt.txt`, and a folder named `<line>-...` (a review round) counts too. The list only shrinks.
+
 The check fails on: a `rule` over a fact held constant or over a value listed as not measured; a served value without
 a cell; a probe fact without a row; a served axis that `probe-facts.tsv` does not have; one file without the other;
 a malformed row. The gate in the code is this table: one allowlist lookup in one owner module, each `cells` value by

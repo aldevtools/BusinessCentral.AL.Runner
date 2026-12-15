@@ -100,6 +100,18 @@ class T(unittest.TestCase):
             bad = self.folder(d, "f", {"axes.tsv": AXES + "sibling state\trule\n", "probe-facts.tsv": FACTS})
             self.assertIn("f/axes.tsv: sibling state: served", at.check_folders([bad])[0][0])
 
+    def test_a_folder_of_a_pull_request_open_before_the_check_needs_no_table(self):
+        with tempfile.TemporaryDirectory() as d:
+            row = {"differences.tsv": "T::A\tPINNED corpus:x\n"}
+            old = self.folder(d, "9999-topic", row)
+            round2 = self.folder(d, "9999-topic-review-r2", row)
+            other = self.folder(d, "9999-topical", row)
+            exempt = at.read_exempt("# comment\n9999-topic\n")
+            self.assertEqual(at.check_folders([old, round2], exempt)[0], [])
+            self.assertIn("9999-topical/differences.tsv", at.check_folders([old, other], exempt)[0][0])
+            # A table an exempt folder does hold is still checked.
+            bad = self.folder(d, "9999-topic-review-r3", {"axes.tsv": AXES + "sibling state\trule\n", "probe-facts.tsv": FACTS})
+            self.assertEqual(len(at.check_folders([bad], exempt)[0]), 1)
 
 if __name__ == "__main__":
     unittest.main()

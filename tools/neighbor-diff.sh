@@ -112,6 +112,12 @@ plan() {
   local own=()
   for f in "${apps[@]}"; do [ "$(stale_mode "$f")" = note ] || own+=("$f"); done
   [ ${#own[@]} -eq 0 ] || python3 "$here/axis_table.py" "${own[@]}" || status=1
+  # The list of folders that need no table only shrinks (the commit that adds the file aside).
+  if git cat-file -e "$base:tools/axis-table-exempt.txt" 2>/dev/null &&
+    git diff -U0 "$base" -- tools/axis-table-exempt.txt | grep -q '^+[^+]'; then
+    echo "tools/axis-table-exempt.txt only shrinks: delete lines, never add one." >&2
+    status=1
+  fi
   echo "neighbor apps: ${#apps[@]}"
   [ -z "${GITHUB_OUTPUT:-}" ] || echo "apps=$([ ${#apps[@]} -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
   return $status

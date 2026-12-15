@@ -13,6 +13,8 @@ Two files in one of the folders:
 It fails when a folder's differences.tsv has a PINNED or ASSUMED row (the head newly serves a shape) and no folder
 holds the two files, and for each table: a rule over fewer than two measured values or over a value listed as not
 measured, a served value without a cell, a probe fact without a row, a row without a probe fact, a malformed row.
+A folder named in tools/axis-table-exempt.txt (pull requests open when the check landed), or named `<line>-...`,
+needs no table; a table it holds is still checked.
 Exit 0: no error. 1: errors, one per line. Test: python3 tools/tests/test_axis_table.py
 """
 import os
@@ -106,8 +108,18 @@ def serves(folder):
     return any(SERVING.match(line.split("\t")[1]) for line in read(path).splitlines() if not line.startswith("#") and "\t" in line)
 
 
-def check_folders(folders):
-    """(errors, notes) over the folders of one pull request: each table found, and the rule that serving needs one."""
+def read_exempt(text):
+    """The folder names of the exempt list."""
+    return [line.strip() for line in text.splitlines() if line.strip() and not line.startswith("#")]
+
+
+def exempted(name, exempt):
+    return any(name == e or name.startswith(e + "-") for e in exempt)
+
+
+def check_folders(folders, exempt=()):
+    """(errors, notes) over the folders of one pull request: each table found, and the rule that serving needs one
+    (not for a folder of `exempt`)."""
     errs, notes, tables = [], [], 0
     for folder in folders:
         name = os.path.basename(os.path.normpath(folder))
@@ -122,8 +134,8 @@ def check_folders(folders):
             errs.append(f"{name}: holds {'probe-facts.tsv' if have[0] else 'axes.tsv'} without {'axes.tsv' if have[0] else 'probe-facts.tsv'}; the axis table is both")
     if not tables:
         for folder in folders:
-            if serves(folder):
-                name = os.path.basename(os.path.normpath(folder))
+            name = os.path.basename(os.path.normpath(folder))
+            if serves(folder) and not exempted(name, exempt):
                 errs.append(f"{name}/differences.tsv has a PINNED or ASSUMED row (the head newly serves a shape), and no folder of the pull request holds axes.tsv and probe-facts.tsv (tests/neighbors/README.md, \"Axis table\")")
                 break
     return errs, notes
@@ -133,7 +145,8 @@ def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
         print(__doc__)
         return 2
-    errs, notes = check_folders(argv)
+    exempt = read_exempt(read(os.path.join(os.path.dirname(os.path.abspath(__file__)), "axis-table-exempt.txt")))
+    errs, notes = check_folders(argv, exempt)
     for n in notes:
         print(f"axis table note: {n}")
     for e in errs:

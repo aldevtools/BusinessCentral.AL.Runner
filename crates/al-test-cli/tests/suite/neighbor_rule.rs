@@ -303,6 +303,35 @@ fn a_folder_of_main_whose_citation_tokens_a_bump_rewrote_needs_no_axis_table() {
     );
 }
 
+/// Pull requests that were open when the check landed keep working: their folders are in
+/// `tools/axis-table-exempt.txt`. The list only shrinks: a pull request that adds a line fails the rule.
+#[test]
+fn the_exempt_list_frees_its_folders_and_takes_no_new_line() {
+    let list = std::fs::read_to_string(root().join("tools/axis-table-exempt.txt")).unwrap();
+    let topic = list.lines().find(|l| !l.starts_with('#') && !l.is_empty()).unwrap();
+    let (d, _) = repo();
+    write(d.path(), "tools/axis-table-exempt.txt", &list);
+    let base = commit(d.path(), "the list on main");
+    for folder in [topic.to_string(), format!("{topic}-review-r2")] {
+        write(d.path(), &format!("tests/neighbors/{folder}/app.json"), "{}");
+        write(
+            d.path(),
+            &format!("tests/neighbors/{folder}/differences.tsv"),
+            "T::Served\tASSUMED some-id\n",
+        );
+    }
+    let (code, out) = plan(d.path(), &base);
+    assert_eq!(code, 0, "{out}");
+    write(
+        d.path(),
+        "tools/axis-table-exempt.txt",
+        &format!("{list}my-new-topic\n"),
+    );
+    let (code, out) = plan(d.path(), &base);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("tools/axis-table-exempt.txt only shrinks"), "{out}");
+}
+
 /// The self-test of `tools/axis_table.py` runs with the suite, so CI runs it.
 #[test]
 fn the_axis_table_check_passes_its_own_test() {
