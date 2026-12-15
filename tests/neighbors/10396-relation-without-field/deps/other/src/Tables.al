@@ -37,6 +37,8 @@ table 50204 "NBO Shelf"
         field(3; "Bin Code"; Code[20]) { TableRelation = "NBO Bin"; }
         field(4; "No Relation 10"; Code[10]) { }
         field(5; "No Relation 20"; Code[20]) { }
+        field(6; "Bin Then Condition"; Code[20]) { TableRelation = "NBO Bin"; }
+        field(7; "No Relation Where"; Code[20]) { }
     }
     keys { key(PK; "No.") { Clustered = true; } }
 }

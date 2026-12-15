@@ -227,7 +227,7 @@ codeunit 50150 "NB RFN Tests"
 
     // Not measured: refused on both, last so that no test runs after it.
     [Test]
-    procedure Refused_BigIntegerToIntCode()
+    procedure Shape_BigIntegerToIntCode()
     begin
         Check(Database::"NB RFN Source", 27, Database::"NB RFN Int Code", 0);
     end;

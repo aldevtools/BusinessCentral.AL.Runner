@@ -213,6 +213,7 @@ pub(super) fn relation_field_no_assumption(
     super::field_relation::relation_columns(&c, o, f, t, &mut row.to_vec())
         .ok()
         .flatten()
+        .map(|rest| rest.assumption)
 }
 
 /// The Field rows of table object `o` (none for another kind of object). With `only`, the rows of the declared fields
@@ -283,7 +284,10 @@ fn table_entries(
             // from the row marks the assumption (`relation_field_no_readers::relation_field_no_value_read`).
             Ok(relation) => out.push(match (f.relation_condition_assumption(), relation) {
                 (Some(a), _) => Entry::ok(r).assuming_in(a, vec![pos(t, 21), pos(t, 22)]),
-                (None, Some(a)) => Entry::ok(r).assuming_only_in(a, vec![pos(t, 22)]),
+                (None, Some(rest)) if rest.table_too => {
+                    Entry::ok(r).assuming_in(rest.assumption, vec![pos(t, 21), pos(t, 22)])
+                }
+                (None, Some(rest)) => Entry::ok(r).assuming_only_in(rest.assumption, vec![pos(t, 22)]),
                 (None, None) => Entry::ok(r),
             }),
             Err(why) => {
@@ -574,7 +578,7 @@ fn system_field_classification(id: u32) -> Option<i32> {
     }
 }
 
-/// Fills Field row `r` of field `f` of `table`; `Ok`: the assumption its RelationTableNo and RelationFieldNo rest on, if any.
+/// Fills Field row `r` of field `f` of `table`; `Ok`: what its RelationTableNo and RelationFieldNo rest on, if any.
 fn field_row(
     c: &Catalog,
     table: &Object,
@@ -583,7 +587,7 @@ fn field_row(
     blank: &Blank,
     packages: &[(usize, Value)],
     r: &mut al_data::Row,
-) -> Result<Option<al_builtins::assumptions::Assumption>, String> {
+) -> Result<Option<super::field_relation::Rest>, String> {
     let what = || format!("field '{}' of table '{}'", f.name, table.name);
     let fprop = |name: &str| {
         f.properties

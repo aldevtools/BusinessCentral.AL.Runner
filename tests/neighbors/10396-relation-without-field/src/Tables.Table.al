@@ -43,6 +43,9 @@ table 50110 "NB RWF Parcel"
         field(36; "Two Unread 10"; Code[10]) { TableRelation = "NB RWF Box" where(Name = filter('<>'''), "Code" = const('Y')); }
         field(37; "Unread 20"; Code[20]) { TableRelation = "NB RWF Box" where(Name = filter('<>''')); }
         field(38; "Two Unread 20"; Code[20]) { TableRelation = "NB RWF Box" where(Name = filter('<>'''), "Code" = const('Y')); }
+        field(39; "MediaSet Source"; MediaSet) { TableRelation = "NB RWF Box"; }
+        field(40; "Filter Branch"; Code[20]) { TableRelation = if (Kind = filter(A | B)) Vendor; }
+        field(41; "CRM Guid"; Guid) { TableRelation = "CRM Account"; }
     }
     keys { key(PK; "No.") { Clustered = true; } }
 }
@@ -72,6 +75,8 @@ tableextension 50120 "NB RWF Shelf Ext" extends "NBO Shelf"
         modify("Bin Code") { TableRelation = "NB RWF Box"; }
         modify("No Relation 10") { TableRelation = "NBO Bin"; }
         modify("No Relation 20") { TableRelation = "NBO Bin"; }
+        modify("Bin Then Condition") { TableRelation = if ("No." = const('A')) "NB RWF Box"; }
+        modify("No Relation Where") { TableRelation = "NB RWF Box" where(Name = const('X')); }
     }
 }
 

@@ -216,55 +216,116 @@ codeunit 50150 "NB RWF Tests"
         Check(Database::"NB RWF Parcel", 33, Database::"Dimension Value", 0);
     end;
 
-    // Not measured: refused on both.
+    // Main refused RelationFieldNo of these; corpus PR 2287 has a cell for each fact.
     [Test]
-    procedure Refused_GuidSource()
+    procedure Shape_GuidSource()
     begin
         Check(Database::"NB RWF Parcel", 20, Database::"NB RWF Box", 0);
     end;
 
     [Test]
-    procedure Refused_OptionSource()
+    procedure Shape_OptionSource()
     begin
         Check(Database::"NB RWF Parcel", 21, Database::"NB RWF Box", 0);
     end;
 
     [Test]
-    procedure Refused_BigIntegerSource()
+    procedure Shape_BigIntegerSource()
     begin
         Check(Database::"NB RWF Parcel", 22, Database::"Dimension Set Entry", 0);
     end;
 
     [Test]
-    procedure Refused_TwoWheres()
+    procedure Shape_TwoWheres()
     begin
         Check(Database::"NB RWF Parcel", 23, Database::Vendor, 0);
     end;
 
     [Test]
-    procedure Refused_ObsoleteField()
+    procedure Shape_ObsoleteField()
     begin
         Check(Database::"NB RWF Parcel", 24, Database::Vendor, 0);
     end;
 
     [Test]
-    procedure Refused_DisabledField()
+    procedure Shape_DisabledField()
     begin
         Check(Database::"NB RWF Parcel", 25, Database::Vendor, 0);
     end;
 
     [Test]
-    procedure Refused_OwnTable()
+    procedure Shape_OwnTable()
     begin
         Check(Database::"NB RWF Parcel", 26, Database::"NB RWF Parcel", 0);
     end;
 
     [Test]
-    procedure Refused_ObsoleteRelatedTableOfAnotherApp()
+    procedure Shape_ObsoleteRelatedTableOfAnotherApp()
     begin
         Check(Database::"NB RWF Parcel", 27, Database::"NBO Old Bin", 0);
     end;
 
+    [Test]
+    procedure Shape_TemporaryRelatedTable()
+    begin
+        Check(Database::"NB RWF Parcel", 29, Database::"NBO Buffer Bin", 0);
+    end;
+
+    [Test]
+    procedure Shape_ObsoleteSourceTableOfAnotherApp()
+    begin
+        Check(Database::"NBO Old Shelf", 50122, Database::Vendor, 0);
+    end;
+
+    [Test]
+    procedure Shape_ModifyGivesARelation()
+    begin
+        Check(Database::"NBO Shelf", 2, Database::"NB RWF Box", 0);
+    end;
+
+    [Test]
+    procedure Shape_ModifyAddsToARelation()
+    begin
+        Check(Database::"NBO Shelf", 3, Database::"NBO Bin", 0);
+    end;
+
+    [Test]
+    procedure Shape_ObsoleteTableOfTheSameAppOtherLength()
+    begin
+        Check(Database::"NB RWF Parcel", 34, Database::"NB RWF Old Box", 0);
+    end;
+
+    [Test]
+    procedure Shape_UnreadWhereOtherLength()
+    begin
+        Check(Database::"NB RWF Parcel", 35, Database::"NB RWF Box", 0);
+    end;
+
+    [Test]
+    procedure Shape_TwoWheresOneUnreadOtherLength()
+    begin
+        Check(Database::"NB RWF Parcel", 36, Database::"NB RWF Box", 0);
+    end;
+
+    [Test]
+    procedure Shape_ModifyOfTheSameAppOtherLength()
+    begin
+        Check(Database::"NB RWF Own Shelf", 2, Database::"NB RWF Box", 0);
+    end;
+
+    [Test]
+    procedure Shape_ModifyOfADependentAppOtherLength()
+    begin
+        Check(Database::"NBO Shelf", 4, Database::"NBO Bin", 0);
+    end;
+
+    [Test]
+    procedure Shape_ModifyAddsACondition()
+    begin
+        Check(Database::"NBO Shelf", 6, Database::"NBO Bin", 0);
+    end;
+
+    // No cell: refused on both.
     [Test]
     procedure Refused_InternalRelatedTableOfAnotherApp()
     begin
@@ -272,56 +333,31 @@ codeunit 50150 "NB RWF Tests"
     end;
 
     [Test]
-    procedure Refused_TemporaryRelatedTable()
+    procedure Refused_MediaSetSource()
     begin
-        Check(Database::"NB RWF Parcel", 29, Database::"NBO Buffer Bin", 0);
+        Check(Database::"NB RWF Parcel", 39, Database::"NB RWF Box", 0);
     end;
 
     [Test]
-    procedure Refused_ObsoleteSourceTableOfAnotherApp()
+    procedure Refused_CrmTableOfBaseApplication()
     begin
-        Check(Database::"NBO Old Shelf", 50122, Database::Vendor, 0);
+        Check(Database::"NB RWF Parcel", 41, Database::"CRM Account", 0);
     end;
 
     [Test]
-    procedure Refused_ModifyGivesARelation()
+    procedure Refused_ModifyWithAWhere()
     begin
-        Check(Database::"NBO Shelf", 2, Database::"NB RWF Box", 0);
+        Check(Database::"NBO Shelf", 7, Database::"NB RWF Box", 0);
     end;
 
+    // Both give Vendor for RelationTableNo, and refuse RelationFieldNo; Business Central gives 0 and 0 (a change of its own).
     [Test]
-    procedure Refused_ModifyAddsToARelation()
+    procedure Refused_OneFilterBranch()
+    var
+        F: Record Field;
     begin
-        Check(Database::"NBO Shelf", 3, Database::"NBO Bin", 0);
-    end;
-
-    [Test]
-    procedure Refused_ObsoleteTableOfTheSameAppOtherLength()
-    begin
-        Check(Database::"NB RWF Parcel", 34, Database::"NB RWF Old Box", 0);
-    end;
-
-    [Test]
-    procedure Refused_UnreadWhereOtherLength()
-    begin
-        Check(Database::"NB RWF Parcel", 35, Database::"NB RWF Box", 0);
-    end;
-
-    [Test]
-    procedure Refused_TwoWheresOneUnreadOtherLength()
-    begin
-        Check(Database::"NB RWF Parcel", 36, Database::"NB RWF Box", 0);
-    end;
-
-    [Test]
-    procedure Refused_ModifyOfTheSameAppOtherLength()
-    begin
-        Check(Database::"NB RWF Own Shelf", 2, Database::"NB RWF Box", 0);
-    end;
-
-    [Test]
-    procedure Refused_ModifyOfADependentAppOtherLength()
-    begin
-        Check(Database::"NBO Shelf", 4, Database::"NBO Bin", 0);
+        F.Get(Database::"NB RWF Parcel", 40);
+        if F.RelationFieldNo <> 0 then
+            Error('got %1', F.RelationFieldNo);
     end;
 }

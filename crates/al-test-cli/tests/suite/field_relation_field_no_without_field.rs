@@ -1,7 +1,7 @@
 //! al-runner issue 10396: the rule of Field.RelationFieldNo for a TableRelation that names a table and no field
-//! (`relation_without_field`): 0 through the assumption `relation-field-no-without-field`, whatever the keys, the source
-//! field's length and the apps are. One test per fact the rule requires keeps main's refusal, and one per shape main served
-//! within one app keeps main's answer. The measured cells are the awaited cases of the entry.
+//! (`WithoutField`): 0 through the assumption `relation-field-no-without-field`, whatever the keys, the source
+//! field's type, the where() and the apps are. One test per fact without a cell keeps the refusal. The measured cells are the
+//! awaited cases of the entry.
 //!
 //! Needs `System.app` of the pinned build in the artifact cache (`al_testfiles`).
 
@@ -18,10 +18,12 @@ table 50101 "Old Bin" { ObsoleteState = Pending; ObsoleteReason = 'x'; fields { 
 table 50102 "Hidden Bin" { Access = Internal; fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
 table 50103 "Shelf"
 {
-    fields { field(1; No; Code[20]) { } field(2; NoRelation; Code[20]) { } field(3; BinCode; Code[20]) { TableRelation = Bin; } field(4; ShortNoRelation; Code[10]) { } field(5; LongNoRelation; Code[20]) { } }
+    fields { field(1; No; Code[20]) { } field(2; NoRelation; Code[20]) { } field(3; BinCode; Code[20]) { TableRelation = Bin; } field(4; ShortNoRelation; Code[10]) { } field(5; LongNoRelation; Code[20]) { } field(6; NoRelationWhere; Code[20]) { } field(7; BinThenCondition; Code[20]) { TableRelation = Bin; } field(8; BinTwice; Code[20]) { TableRelation = Bin; } }
     keys { key(PK; No) { Clustered = true; } }
 }
 table 50104 "Old Shelf" { ObsoleteState = Pending; ObsoleteReason = 'x'; fields { field(1; No; Code[20]) { } } keys { key(PK; No) { Clustered = true; } } }
+table 50106 "Gone Bin" { ObsoleteState = Moved; ObsoleteReason = 'x'; MovedTo = '10396c00-0000-4000-8000-000000010396'; fields { field(1; Code; Code[20]) { } field(2; BoxRef; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
+table 50107 "Crm Bin" { TableType = CRM; ExternalName = 'bin'; fields { field(1; Id; Guid) { ExternalName = 'binid'; ExternalType = 'Uniqueidentifier'; } } keys { key(PK; Id) { Clustered = true; } } }
 table 50105 "Own Shelf" { fields { field(1; No; Code[20]) { } field(2; HiddenRef; Code[10]) { TableRelation = "Hidden Bin"; } } keys { key(PK; No) { Clustered = true; } } }
 "#;
 
@@ -50,6 +52,10 @@ table 50130 "Parcel"
         field(26; PendingField; Code[20]) { TableRelation = Bin; ObsoleteState = Pending; ObsoleteReason = 'x'; }
         field(27; DisabledField; Code[20]) { TableRelation = Bin; Enabled = false; }
         field(28; OwnTable; Code[10]) { TableRelation = Parcel; }
+        field(38; FilterBranch; Code[20]) { TableRelation = if (Kind = filter(A | B)) Box; }
+        field(29; MediaSetToBox; MediaSet) { TableRelation = Box; }
+        field(36; GoneBin; Code[20]) { TableRelation = "Gone Bin"; }
+        field(37; CrmBin; Guid) { TableRelation = "Crm Bin"; }
         field(30; OldBoxPinned; Code[20]) { TableRelation = "Old Box"; }
         field(31; UnreadWherePinned; Code[20]) { TableRelation = Box where(Name = filter('<>''')); }
         field(32; OldBoxLength; Code[10]) { TableRelation = "Old Box"; }
@@ -69,12 +75,16 @@ tableextension 50140 "Shelf Ext" extends Shelf
         modify(BinCode) { TableRelation = Box; }
         modify(ShortNoRelation) { TableRelation = Bin; }
         modify(LongNoRelation) { TableRelation = Bin; }
+        modify(NoRelationWhere) { TableRelation = Box where(Name = const('X')); }
+        modify(BinThenCondition) { TableRelation = if (No = const('A')) Box; }
+        modify(BinTwice) { TableRelation = Box; }
     }
 }
+tableextension 50142 "Shelf Ext Two" extends Shelf { fields { modify(BinTwice) { TableRelation = Box; } } }
 tableextension 50141 "Old Shelf Ext" extends "Old Shelf" { fields { field(50141; ExtBox; Code[10]) { TableRelation = Box; } } }
 
-table 50150 "Own Parcel" { fields { field(1; No; Code[20]) { } field(2; Short; Code[10]) { } } keys { key(PK; No) { Clustered = true; } } }
-tableextension 50151 "Own Parcel Ext" extends "Own Parcel" { fields { modify(Short) { TableRelation = Box; } } }
+table 50150 "Own Parcel" { fields { field(1; No; Code[20]) { } field(2; Short; Code[10]) { } field(3; ShortWhere; Code[10]) { } } keys { key(PK; No) { Clustered = true; } } }
+tableextension 50151 "Own Parcel Ext" extends "Own Parcel" { fields { modify(Short) { TableRelation = Box; } modify(ShortWhere) { TableRelation = Box where(Name = const('X')); } } }
 
 // A shape of corpus PR 1745 next to an obsolete related table.
 table 50123 "Old Pair" { ObsoleteState = Pending; ObsoleteReason = 'x'; fields { field(1; No; Integer) { } field(2; Code; Code[20]) { } } keys { key(PK; No, Code) { Clustered = true; } } }
@@ -123,7 +133,8 @@ codeunit 50160 T
     [Test] procedure TestFieldOnCopy() var F: Record Field; Temp: Record Field temporary; begin F.Get(Database::Parcel, 11); Temp := F; Temp.TestField(RelationFieldNo, 0); end;
     [Test] procedure FieldRefOnCopy() var F: Record Field; Temp: Record Field temporary; R: RecordRef; N: Integer; begin F.Get(Database::Parcel, 11); Temp := F; R.GetTable(Temp); N := R.Field(22).Value; if N <> 0 then Error('field %1', N); end;
 
-    // Within one app, served before the rule.
+    // Within one app.
+    [Test] procedure OneAppModifyWithWhere() begin Expect(Database::"Own Parcel", 3, '50120/0'); end;
     [Test] procedure OneAppObsoleteRelatedPinned() begin Expect(Database::Parcel, 30, '50121/0'); end;
     [Test] procedure OneAppUnreadWherePinned() begin Expect(Database::Parcel, 31, '50120/0'); end;
     [Test] procedure OneAppObsoleteRelated() begin Expect(Database::Parcel, 32, '50121/0'); end;
@@ -140,19 +151,31 @@ codeunit 50160 T
     [Test] procedure NamedField() begin Expect(Database::Parcel, 12, '50100/2'); end;
     [Test] procedure Conditional() begin Expect(Database::Parcel, 13, '0/0'); end;
 
+    // The base relation stays, whatever the modify adds; with a condition at its end RelationTableNo rests on the entry too.
+    [Test] procedure ModifyAddsToRelation() begin Expect(Database::Shelf, 3, '50100/0'); end;
+    [Test] procedure ModifyAddsACondition() begin Expect(Database::Shelf, 7, '50100/0'); end;
+    [Test] procedure ModifyAddsAConditionTableNo() var F: Record Field; begin F.Get(Database::Shelf, 7); if F.RelationTableNo <> 50100 then Error('table %1', F.RelationTableNo); end;
+
     // A fact without a cell.
+    [Test] procedure MediaSetSource() begin Expect(Database::Parcel, 29, '50120/0'); end;
+    [Test] procedure OneFilterBranch() var F: Record Field; begin F.Get(Database::Parcel, 38); if F.RelationFieldNo = 0 then; end;
+    [Test] procedure MovedRelatedOfOtherApp() begin Expect(Database::Parcel, 36, '50106/0'); end;
+    [Test] procedure ExternalRelated() begin Expect(Database::Parcel, 37, '50107/0'); end;
+    [Test] procedure ModifyWithWhere() begin Expect(Database::Shelf, 6, '50120/0'); end;
+    [Test] procedure TwoExtensionsModify() begin Expect(Database::Shelf, 8, '50100/0'); end;
+    [Test] procedure InternalRelatedOfOtherApp() begin Expect(Database::Parcel, 24, '50102/0'); end;
+
+    // Read by corpus PR 2287.
     [Test] procedure TwoWheres() begin Expect(Database::Parcel, 20, '50100/0'); end;
     [Test] procedure BigIntegerSource() begin Expect(Database::Parcel, 21, '50120/0'); end;
     [Test] procedure GuidSource() begin Expect(Database::Parcel, 22, '50100/0'); end;
     [Test] procedure ObsoleteRelatedOfOtherApp() begin Expect(Database::Parcel, 23, '50101/0'); end;
-    [Test] procedure InternalRelatedOfOtherApp() begin Expect(Database::Parcel, 24, '50102/0'); end;
     [Test] procedure UnreadWhereOntoOtherApp() begin Expect(Database::Parcel, 25, '50100/0'); end;
     [Test] procedure ObsoleteField() begin Expect(Database::Parcel, 26, '50100/0'); end;
     [Test] procedure DisabledField() begin Expect(Database::Parcel, 27, '50100/0'); end;
     [Test] procedure OwnTable() begin Expect(Database::Parcel, 28, '50130/0'); end;
     [Test] procedure ObsoleteSourceOfOtherApp() begin Expect(Database::"Old Shelf", 50141, '50120/0'); end;
     [Test] procedure ModifyGivesRelation() begin Expect(Database::Shelf, 2, '50120/0'); end;
-    [Test] procedure ModifyAddsToRelation() begin Expect(Database::Shelf, 3, '50100/0'); end;
 }
 "#;
 
@@ -180,15 +203,35 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
             "TestFieldOnCopy",
             "FieldRefOnCopy",
             "OneAppObsoleteRelatedMeasuredKeys",
+            "OneAppObsoleteRelatedPinned",
+            "OneAppUnreadWherePinned",
+            "OneAppTwoWheresOneUnreadPinned",
+            "DependentModifyGivesPinnedRelation",
+            "OneAppObsoleteRelated",
+            "OneAppObsoleteRelatedMeasuredKeysOtherLength",
+            "OneAppUnreadWhere",
+            "OneAppTwoWheresOneUnread",
+            "OneAppModifyGivesRelation",
+            "OneAppModifyWithWhere",
+            "DependentModifyGivesRelation",
+            "TwoWheres",
+            "BigIntegerSource",
+            "GuidSource",
+            "ObsoleteRelatedOfOtherApp",
+            "UnreadWhereOntoOtherApp",
+            "ObsoleteField",
+            "DisabledField",
+            "OwnTable",
+            "ObsoleteSourceOfOtherApp",
+            "ModifyGivesRelation",
+            "ModifyAddsToRelation",
+            "ModifyAddsACondition",
+            "ModifyAddsAConditionTableNo",
         ],
     );
     assert_clean_pass(
         &o,
         &[
-            "OneAppObsoleteRelatedPinned",
-            "OneAppUnreadWherePinned",
-            "OneAppTwoWheresOneUnreadPinned",
-            "DependentModifyGivesPinnedRelation",
             "ReadsTableNoOnly",
             "ReadsFieldNameOnly",
             "FindsByTableNoOnly",
@@ -200,24 +243,13 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
     assert_refused(
         &o,
         &[
-            "OneAppObsoleteRelated",
-            "OneAppObsoleteRelatedMeasuredKeysOtherLength",
-            "OneAppUnreadWhere",
-            "OneAppTwoWheresOneUnread",
-            "OneAppModifyGivesRelation",
-            "DependentModifyGivesRelation",
-            "TwoWheres",
-            "BigIntegerSource",
-            "GuidSource",
-            "ObsoleteRelatedOfOtherApp",
+            "MediaSetSource",
+            "OneFilterBranch",
+            "MovedRelatedOfOtherApp",
+            "ExternalRelated",
+            "ModifyWithWhere",
+            "TwoExtensionsModify",
             "InternalRelatedOfOtherApp",
-            "UnreadWhereOntoOtherApp",
-            "ObsoleteField",
-            "DisabledField",
-            "OwnTable",
-            "ObsoleteSourceOfOtherApp",
-            "ModifyGivesRelation",
-            "ModifyAddsToRelation",
         ],
     );
 }

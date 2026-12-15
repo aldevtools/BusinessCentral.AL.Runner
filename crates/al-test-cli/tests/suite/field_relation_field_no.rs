@@ -318,25 +318,20 @@ pub(super) fn assert_refused(o: &[(String, Outcome, Vec<Assumption>)], names: &[
 fn issue_8249_relation_without_field_reads_field_no_zero() {
     let src = format!("{TABLES}{TESTS}");
     let o = run_alone(&[(APP_ID, AppKind::Workspace, &src)]);
-    assert_refused(
+    assert_refused(&o, &["RowVersionRelation"]);
+    assert_assumed(
         &o,
         &[
             "OptionTargetKey",
             "EnumTargetKey",
             "GuidOntoOtherTable",
             "TwoConstWheres",
-            "RowVersionRelation",
             "TemporaryTarget",
             "ObsoletePendingField",
             "DisabledField",
             "RelationOntoOwnTable",
             "GuidToUserWithWhere",
             "TemporarySource",
-        ],
-    );
-    assert_assumed(
-        &o,
-        &[
             "FilterWhere",
             "FieldWhere",
             "TextSourceField",

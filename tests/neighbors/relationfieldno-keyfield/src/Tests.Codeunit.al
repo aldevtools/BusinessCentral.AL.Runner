@@ -117,7 +117,7 @@ codeunit 50150 "NBK RFN Tests"
 
     // Not measured: refused on both, last so that no test runs after it.
     [Test]
-    procedure Refused_BigIntKeyToIntCode()
+    procedure Shape_BigIntKeyToIntCode()
     begin
         Check(Database::"NBK BigIntPK IntCode", Database::"NBK Int Code");
     end;

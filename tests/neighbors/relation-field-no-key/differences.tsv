@@ -30,3 +30,4 @@ NB RFN Tests::Rule_OutsideCodeIntKeyIntToOneCode	ASSUMED relation-field-no-witho
 NB RFN Tests::Rule_WholeOwnKeyNotBlank	ASSUMED relation-field-no-without-field (corpus PRs 1999 and 2274; taken from the rule)
 NB RFN Tests::Rule_WholeOwnIntKey	ASSUMED relation-field-no-without-field (corpus PRs 1999 and 2274; taken from the rule)
 NB RFN Tests::Assumed_CodeToIntCodeNotBlank	ASSUMED relation-field-no-without-field (corpus PRs 1546 and 1688; main served it under the old entry)
+NB RFN Tests::Shape_BigIntegerToIntCode	ASSUMED relation-field-no-without-field (corpus PR 2287)
