@@ -1395,6 +1395,7 @@ fn an_oninitreport_is_admitted_for_the_static_starts_and_a_quit_on_a_variable_is
 /// before anything of the report runs, with no assumption.
 #[test]
 fn a_report_feature_without_a_cell_is_main_refusal_and_assumes_nothing() {
+    let mut bad = Vec::new();
     for (test, report) in [
         ("Permissions_X_Unr", "RX Permissions X"),
         ("UseTemporary_X_Unr", "RX Use Temp X"),
@@ -1410,16 +1411,12 @@ fn a_report_feature_without_a_cell_is_main_refusal_and_assumes_nothing() {
         ("OnQueryClosePage_X_Unr", "RX Query Close X"),
     ] {
         let r = result(test);
-        match &r.outcome {
-            Outcome::NotRun(why) => assert_eq!(
-                why,
-                &format!("Report \"{report}\": report property inherentpermissions is not supported yet"),
-                "{test}"
-            ),
-            o => panic!("{test}: {o:?}"),
+        let refused = format!("Report \"{report}\": report property inherentpermissions is not supported yet");
+        if r.outcome != Outcome::NotRun(refused) || !r.assumptions.is_empty() {
+            bad.push(format!("{test}: {:?} {:?}", r.outcome, r.assumptions));
         }
-        assert!(r.assumptions.is_empty(), "{test}: nothing is assumed");
     }
+    assert!(bad.is_empty(), "{bad:#?}");
 }
 
 /// A variable start of a declaring report is admitted before its OnInitReport runs, with the same gate and the same mark as a static
