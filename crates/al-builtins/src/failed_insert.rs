@@ -13,6 +13,8 @@ pub struct FailedInsert {
     /// The session's noted writes (al-vm `WriteCounts::all`) and Commits then.
     pub writes: u64,
     pub commits: u64,
+    /// The Insert's own trigger wrote or committed before it failed.
+    pub trigger_wrote: bool,
 }
 
 impl FailedInsert {
@@ -23,6 +25,7 @@ impl FailedInsert {
             key: Vec::new(),
             writes: 0,
             commits: u64::MAX,
+            trigger_wrote: false,
         }
     }
 }

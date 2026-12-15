@@ -565,6 +565,18 @@ fn media_object() -> al_builtins::media::MediaObject {
     }
 }
 
+/// A row of an insert batch that a write put in doubt stays so, and the other rows of its batch stay certain (al-runner issue 10598).
+#[test]
+fn a_touched_row_of_an_insert_batch_is_kept() {
+    let mut f = fx();
+    f.session.tx.followed = crate::records::FollowedRows::with_a_touched_row();
+    let image = image(&mut f.session);
+    let twin = thaw(&f.session, &image);
+    let doubt = |version| twin.tx.followed.of(7, &None, version).map(|b| b.doubt);
+    assert_eq!(doubt(7), Some(Some(crate::records::Unserved::TargetKept)));
+    assert_eq!((doubt(6), doubt(8), doubt(9)), (Some(None), Some(None), None));
+}
+
 #[test]
 fn media_and_event_counts_are_written_into_the_sessions_own_cells() {
     let mut f = fx();

@@ -17,7 +17,7 @@ NFB Tests::Sent_ByFindFirst	ASSUMED failed-insert-target-batched (corpus PR 2293
 NFB Tests::Sent_ByVersionRead	REFUSED Modify after a failed Insert of a NFB Row buffer older than the row, which was inserted in one batch with a later row
 NFB Tests::Sent_FieldRefVersionRead	REFUSED Modify after a failed Insert of a NFB Row buffer older than the row, which was inserted in one batch with a later row
 NFB Tests::After_TwoWrites	ASSUMED failed-insert-target-batched (corpus PR 2293)
-NFB Tests::After_ModifyAllOfOtherRow	REFUSED Modify after a failed Insert of a NFB Row buffer older than the row, which was inserted in one batch with a later row
+NFB Tests::After_ModifyAllOfOtherRow	ASSUMED failed-insert-target-batched (corpus PR 2293)
 NFB Tests::After_ModifyAllOfTarget	REFUSED Modify after a failed Insert of a NFB Row buffer older than the row, which was inserted in one batch with a later row
 NFB Tests::After_UnchangedModifyOfTarget	REFUSED Modify after a failed Insert of a NFB Row buffer older than the row, which was inserted in one batch with a later row
 NFB Tests::After_ThreeCommits	ASSUMED failed-insert-target-batched (corpus PR 2293)
@@ -49,9 +49,22 @@ NFB Tests::Rows_SystemId	REFUSED Modify after a failed Insert of a NFB Row buffe
 NFB Tests::Sent_GetOfNoRow	REFUSED Modify after a failed Insert of a NFB Row buffer older than the row, which was inserted in one batch with a later row
 NFB Tests::Sent_ByRecordRefRead	REFUSED Modify after a failed Insert of a NFB Row buffer older than the row, which was inserted in one batch with a later row
 NFB Tests::After_WriteOfOtherTable	ASSUMED failed-insert-target-batched (corpus PR 2293)
-NFB Tests::Source_Descending	ASSUMED failed-insert-target-batched (corpus PR 2293)
-NFB Tests::Source_MarkedOnly	ASSUMED failed-insert-target-batched (corpus PR 2293)
+NFB Tests::Source_Descending	REFUSED Modify after a failed Insert of a NFB Row buffer older than the row, which was inserted in one batch with a later row
+NFB Tests::Source_MarkedOnly	REFUSED Modify after a failed Insert of a NFB Row buffer older than the row, which was inserted in one batch with a later row
 NFB Tests::Failure_TransferBefore	ASSUMED failed-insert-target-batched (corpus PR 2293)
 NFB Tests::Failure_OtherKeyAfter	REFUSED Modify after a failed Insert of a NFB Row buffer older than the row, which was inserted in one batch with a later row
 NFB Tests::Failure_WriteAfter	REFUSED Modify after a failed Insert of a NFB Row buffer older than the row, which was inserted in one batch with a later row
 NFB Tests::Failure_CommitAfter	REFUSED Modify after a failed Insert of a NFB Row buffer older than the row, which was inserted in one batch with a later row
+NFB Tests::Sent_BySystemId	ASSUMED failed-insert-target-batched (corpus PR 2293)
+NFB Tests::After_UnchangedModifyOfOtherRow	ASSUMED failed-insert-target-batched (corpus PR 2293)
+NFB Tests::Trigger_WritesNothing	ASSUMED failed-insert-target-batched,ran-after-refused-step (corpus PR 2293)
+NFB Tests::Sent_BySystemId_NoRow	REFUSED Modify after a failed Insert of a NFB Row buffer older than the row, which was inserted in one batch with a later row
+NFB Tests::Sent_ByRecordRefSystemId	REFUSED Modify after a failed Insert of a NFB Row buffer older than the row, which was inserted in one batch with a later row
+NFB Tests::Sent_ByRecordRefSystemId_NoRow	REFUSED Modify after a failed Insert of a NFB Row buffer older than the row, which was inserted in one batch with a later row
+NFB Tests::Sent_ByIsEmptyOfNoRow	REFUSED Modify after a failed Insert of a NFB Row buffer older than the row, which was inserted in one batch with a later row
+NFB Tests::OwnInsert_SystemIdTarget	REFUSED Modify after a failed Insert of a NFB Row buffer older than the row, which was inserted in one batch with a later row
+NFB Tests::OwnInsert_SentByRecordRef	REFUSED Modify after a failed Insert of a NFB Row buffer older than the row, which was inserted in one batch with a later row
+NFB Tests::Failure_TransferOtherRow	REFUSED Modify after a failed Insert of a NFB Row buffer older than the row, which was inserted in one batch with a later row
+NFB Tests::Failure_TransferOtherTable	REFUSED Modify after a failed Insert of a NFB Row buffer older than the row, which was inserted in one batch with a later row
+NFB Tests::Sent_ByModifyAllOfNoRow	REFUSED Modify after a failed Insert of a NFB Row buffer older than the row, which was inserted in one batch with a later row
+NFB Tests::Sent_ByDeleteAllOfNoRow	REFUSED Modify after a failed Insert of a NFB Row buffer older than the row, which was inserted in one batch with a later row

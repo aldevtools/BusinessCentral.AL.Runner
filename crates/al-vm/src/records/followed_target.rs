@@ -31,10 +31,14 @@ pub(crate) enum Unserved {
     VersionRead,
     /// The access sends the waiting rows on BC, and here it does not.
     OtherCompany,
-    /// A read that finds no row may leave the rows waiting.
+    /// A read that finds no row, or a ModifyAll or DeleteAll that matches none, may leave the rows waiting.
     ReadFoundNothing,
     /// A read through a RecordRef may leave the rows waiting.
     SentByRecordRef,
+    /// The read may have found no row, and it is not known here whether it did.
+    SentByOtherRead,
+    /// BC may read marked rows one by one, and no cell has a descending read. For a read that sends the batch, and for the source's.
+    OtherView,
     // The target may not be as it was sent.
     /// The write may count as a change of the target, or not.
     TargetKept,
@@ -45,6 +49,8 @@ pub(crate) enum Unserved {
     Source,
     /// The buffer's own write may have sent or changed rows.
     OwnWrite,
+    /// The row that BC compares with may be the one whose fields were taken.
+    ForeignFields,
     /// The route may hand on another version than `:=` does.
     Route,
     /// The read was in another transaction state: another test or company, or before a rollback.
@@ -52,6 +58,8 @@ pub(crate) enum Unserved {
     // The failure is not the one of the cells.
     /// The second failure may give the buffer another version than the first.
     SecondFailure,
+    /// What BC keeps of the writes of a trigger whose Insert fails is not known.
+    InsertTriggerWrote,
     /// The Modify reaches another row than the one that the Insert found.
     KeyChanged,
     /// With the source row's own key the target is a row deleted and inserted again.
@@ -77,13 +85,17 @@ impl Unserved {
             Unserved::OtherCompany => "with an access of another company while the batch waited",
             Unserved::ReadFoundNothing => "with a read that found no row while the batch waited",
             Unserved::SentByRecordRef => "with a read through a RecordRef while the batch waited",
+            Unserved::SentByOtherRead => "with a read by a FlowField, a Query or CountApprox while the batch waited",
+            Unserved::OtherView => "with a read through marks or in descending order",
             Unserved::TargetKept => "after a ModifyAll, a Rename or an unchanged Modify of the row",
             Unserved::EarlierRow => "with a row from before a rollback or the test",
             Unserved::Source => "through a buffer of another read than Get or a Find method",
             Unserved::OwnWrite => "through a buffer that the variable wrote itself",
+            Unserved::ForeignFields => "with the fields of another record than the one that was read",
             Unserved::Route => "through a copy other than an assignment",
             Unserved::EarlierRead => "through a buffer of another test, of another company or from before a rollback",
             Unserved::SecondFailure => "after a second failed Insert",
+            Unserved::InsertTriggerWrote => "after an OnInsert trigger of the failed Insert that wrote or committed",
             Unserved::KeyChanged => "with another key than the failed Insert",
             Unserved::KeyKept => "with the key of the row that was read",
             Unserved::StepAfterFailure => "after a write or a Commit that followed the failed Insert",
@@ -111,7 +123,8 @@ impl Session {
         };
         // The buffer of an Insert of the same batch shows the version of the batch's last row after the send
         // (session-system/row-version-writes/RowVersionBulkFlush.al:26 of corpus PR 1831), so on BC it is not below the target's.
-        if failed.version >= target.first && own_insert_buffer(rec, failed.version) {
+        // With a doubt it is not certain that it was one batch.
+        if target.doubt.is_none() && failed.version >= target.first && own_insert_buffer(rec, failed.version) {
             return Ok(false);
         }
         if let Some(why) = self.unserved(t, rec, failed, &target)? {
@@ -130,7 +143,7 @@ impl Session {
 
     /// Whether a Modify(true) after a failed Insert through a Find buffer of a committed row goes on to
     /// `version_after_table_write`: with a followed target, and with one that was the last row of its batch when the transaction
-    /// holds no lock (I2, I5, L2). `theirs`: the stored row's version.
+    /// holds no lock and nothing was written or committed between the read and the failed Insert (I2, I5, L2). `theirs`: the stored row's version.
     pub(crate) fn serves_committed_find(
         &mut self,
         t: &TableDef,
@@ -143,7 +156,9 @@ impl Session {
             return Ok(false);
         };
         let last = theirs == target.last;
-        if (last && self.holds_lock_table(t)) || self.unserved(t, rec, failed, &target)?.is_some() {
+        if (last && (self.holds_lock_table(t) || !failed_right_after_read(rec, failed)))
+            || self.unserved(t, rec, failed, &target)?.is_some()
+        {
             return Ok(false);
         }
         if last {
@@ -191,6 +206,8 @@ impl Session {
                 Unserved::OwnWrite,
             ),
             (h.deleted, Unserved::OwnWrite),
+            (source.other_view, Unserved::OtherView),
+            (h.foreign_fields, Unserved::ForeignFields),
             (
                 !matches!(
                     (h.via, h.carried_from),
@@ -208,6 +225,7 @@ impl Session {
                 (h.failed_inserts, h.failed_insert_before_copy) != (1, false),
                 Unserved::SecondFailure,
             ),
+            (failed.trigger_wrote, Unserved::InsertTriggerWrote),
             (
                 (failed.commits, failed.writes) != (self.commits, self.tx.write_counts.all),
                 Unserved::StepAfterFailure,
@@ -224,6 +242,17 @@ impl Session {
         }
         Ok(why)
     }
+}
+
+/// Whether nothing was written or committed between the read of `rec`'s version and its failed Insert.
+fn failed_right_after_read(rec: &Rec, failed: &FailedInsert) -> bool {
+    let r = rec.borrow();
+    let source = r
+        .version_entry
+        .0
+        .as_ref()
+        .map(|h| (h.source.commits, h.source.writes[0]));
+    source == Some((failed.commits, failed.writes))
 }
 
 /// Whether `rec` holds the version of its own Insert.
