@@ -85,22 +85,9 @@ fn read(p: &Path) -> Result<String, String> {
     std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))
 }
 
+/// Every file this tool writes goes through the one atomic write (`awaiting_remove::replace_file`).
 fn write(p: &Path, s: &str) -> Result<(), String> {
-    std::fs::write(p, s).map_err(|e| format!("{}: {e}", p.display()))
-}
-
-/// Replaces the file `path` with `text` by one rename of a temporary file in its folder, so a reader or a retry sees the
-/// old file or the new one, never a half written one: a failed write or rename leaves the file as it was.
-fn replace_file(path: &Path, text: &str) -> Result<(), String> {
-    let name = path
-        .file_name()
-        .ok_or_else(|| format!("{}: no file name", path.display()))?;
-    let tmp = path.with_file_name(format!(".{}.tmp{}", name.to_string_lossy(), std::process::id()));
-    let result = std::fs::write(&tmp, text).and_then(|()| std::fs::rename(&tmp, path));
-    if result.is_err() {
-        let _ = std::fs::remove_file(&tmp);
-    }
-    result.map_err(|e| format!("{}: {e}", path.display()))
+    awaiting_remove::replace_file(p, s)
 }
 
 fn run() -> Result<ExitCode, String> {
@@ -571,7 +558,7 @@ impl Lists<'_> {
             return Ok(!problems.is_empty());
         }
         let new = awaiting_pending::update(self.file, self.pin, &found)?;
-        replace_file(self.path, &new.render())?;
+        awaiting_remove::replace_file(self.path, &new.render())?;
         println!(
             "{}: {} serving pending, {} pending removal(s) at corpus pin {}",
             self.path.display(),

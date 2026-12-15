@@ -23,6 +23,31 @@ const SEARCHED: &[&str] = &["crates", "docs", "tests/neighbors"];
 /// The generated file whose table names every entry; the bump rewrites it from the registry (`--assumptions-doc`).
 const GENERATED: &str = "docs/probes-needed.md";
 
+/// Replaces the file `path` with `text`: the one write of the combined command (`--awaiting-assumptions` with
+/// `--update-awaiting-pending` and `--apply-removals`; the list, the rewritten sources, the generated table). It writes
+/// a temporary file in the same folder, syncs it and renames it over `path`, so a reader or a retry sees the old file or
+/// the new one, never a truncated one. A failed write leaves `path` as it was and removes the temporary file.
+pub fn replace_file(path: &Path, text: &str) -> Result<(), String> {
+    replace_file_with(path, |f| std::io::Write::write_all(f, text.as_bytes()))
+}
+
+/// `replace_file` with the filling of the temporary file given, so a test can fail it after a prefix.
+fn replace_file_with(path: &Path, fill: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>) -> Result<(), String> {
+    let name = path
+        .file_name()
+        .ok_or_else(|| format!("{}: no file name", path.display()))?;
+    let tmp = path.with_file_name(format!(".{}.tmp", name.to_string_lossy()));
+    let result = std::fs::File::create(&tmp).and_then(|mut f| {
+        fill(&mut f)?;
+        f.sync_all()?;
+        std::fs::rename(&tmp, path)
+    });
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result.map_err(|e| format!("{}: {e}", path.display()))
+}
+
 /// The registry variant an entry file declares: the name before ` =>` on its first line.
 pub fn variant(entry_file: &str) -> Option<&str> {
     let first = entry_file.lines().find(|l| !l.trim().is_empty())?;
@@ -313,7 +338,7 @@ impl Staged {
     pub fn commit(self, root: &Path) -> Result<Vec<PathBuf>, String> {
         let mut done = Vec::new();
         for (path, text) in &self.writes {
-            std::fs::write(root.join(path), text).map_err(|err| format!("{}: {err}", path.display()))?;
+            replace_file(&root.join(path), text)?;
             done.push(path.clone());
         }
         for path in &self.deletes {
@@ -522,6 +547,27 @@ mod tests {
         staged.commit(d.path()).unwrap();
         let left = std::fs::read_to_string(d.path().join("crates/a.rs")).unwrap();
         assert_eq!(left, "fn f() {\n    let x = 1;\n    g(x)\n}\n");
+    }
+
+    /// Review of PR 10785 round 9, HIGH 1: a write that fails after a prefix leaves the old file whole and no temporary file.
+    #[test]
+    fn a_write_that_fails_after_a_prefix_leaves_the_old_file_whole() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join("a.rs");
+        std::fs::write(&file, "old whole text\n").unwrap();
+        let err = replace_file_with(&file, |f| {
+            std::io::Write::write_all(f, b"new pre")?;
+            Err(std::io::Error::other("no space left"))
+        });
+        assert!(err.is_err());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "old whole text\n");
+        assert_eq!(
+            std::fs::read_dir(d.path()).unwrap().count(),
+            1,
+            "a temporary file stayed"
+        );
+        replace_file(&file, "new text\n").unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "new text\n");
     }
 
     #[test]

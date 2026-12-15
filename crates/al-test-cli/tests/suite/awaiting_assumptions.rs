@@ -371,9 +371,21 @@ fn a_refused_pin_update_applies_no_automatic_removal_and_the_retry_does() {
 /// Review of PR 10785 round 9 (rounds 6 to 8 each found one more write point): the combined command writes the list,
 /// the files an automatic removal rewrites and the entry files. A write that fails at any of them must leave a state
 /// that the complete retry with the same binary finishes. The table puts a read-only target at each write point in
-/// turn: the folder of the list (round 8's case), a rewritten source file, the folder of the entry file.
+/// turn: the folder of the list (round 8's case), the folder of a rewritten source file (its own mode does not matter: the file is replaced by a rename), the folder of the entry file.
 #[test]
 fn a_failed_write_at_any_step_of_the_combined_command_is_finished_by_the_retry() {
+    const MARK: &str = "crates/mark.rs";
+    // The target made read-only, relative to the fixture root or the list folder (`None`: the list folder).
+    for target in [None, Some("crates"), Some("crates/al-builtins/src/assumptions")] {
+        run_failed_write_case(target, false);
+    }
+    // A write that fails while the source is replaced (round 9, HIGH 1): the temporary file of the source cannot be
+    // created, as if the disk ran out after the target existed. The source stays whole and the retry finishes.
+    run_failed_write_case(Some(MARK), true);
+}
+
+/// One row of the table above. With `blocked_temp` the temporary file of `target` is a folder, so the write fails.
+fn run_failed_write_case(target: Option<&str>, blocked_temp: bool) {
     const MARK: &str = "crates/mark.rs";
     let variant = "CodeCoverageSnapshotWhileLogging";
     let source = format!(
@@ -384,8 +396,7 @@ fn a_failed_write_at_any_step_of_the_combined_command_is_finished_by_the_retry()
         "--update-awaiting-pending",
         "--apply-removals",
     ];
-    // The target made read-only, relative to the fixture root or the list folder (`None`: the list folder).
-    for target in [None, Some(MARK), Some("crates/al-builtins/src/assumptions")] {
+    {
         let fx = Fixture::new();
         std::fs::write(fx.root().join(MARK), &source).unwrap();
         let auto = format!("code-coverage-snapshot-while-logging;5806;2026-10-20;{FX_PRESENT};cover-gates");
@@ -403,10 +414,24 @@ fn a_failed_write_at_any_step_of_the_combined_command_is_finished_by_the_retry()
             perm.set_readonly(readonly);
             std::fs::set_permissions(&locked, perm).unwrap();
         };
-        set(true);
+        let temp = fx.root().join("crates/.mark.rs.tmp");
+        if blocked_temp {
+            std::fs::create_dir(&temp).unwrap();
+        } else {
+            set(true);
+        }
         let (code, out, err) = cli_pending(fx.root(), &flags, Some(&extra), Some(&file));
-        set(false);
-        let step = format!("read-only {target:?}: {out}{err}");
+        if blocked_temp {
+            assert_eq!(
+                std::fs::read_to_string(fx.root().join(MARK)).unwrap(),
+                source,
+                "{out}{err}"
+            );
+            std::fs::remove_dir(&temp).unwrap();
+        } else {
+            set(false);
+        }
+        let step = format!("read-only {target:?} (blocked temp {blocked_temp}): {out}{err}");
         assert_ne!(code, 0, "{step}");
         let (code, out, err) = cli_pending(fx.root(), &flags, Some(&extra), Some(&file));
         assert_eq!(code, 0, "retry after {step} -> {out}{err}");
