@@ -585,9 +585,9 @@ codeunit 50481 "NXP Fields Only Field Decl"
 {
     Subtype = Test;
 
-    // fields only, a field element binds p to urn:other: unmeasured, main's refusal
+    // fields only, a field element binds p to urn:other: no cell of XpDefaultNsMatrix.al measures it, refused (main imports the row)
     [Test]
-    procedure FieldsOnly_FieldRedeclaresOtherUri_KeepsMain()
+    procedure FieldsOnly_FieldRedeclaresOtherUri_Refused()
     var
         Helper: Codeunit "NXP Helper";
     begin

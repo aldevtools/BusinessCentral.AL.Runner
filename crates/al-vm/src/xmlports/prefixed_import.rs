@@ -501,12 +501,8 @@ fn walk_tree(xp: &ir::XmlPort, root: &Elem) -> Option<Elem> {
     fn resolve(xp: &ir::XmlPort, e: &Elem, scope: &[(String, String)], depth: usize) -> Option<Elem> {
         let mut scope = scope.to_vec();
         let two_prefixes = xp.namespaces.len() == 2;
-        let fields_only = layout(xp).is_some_and(|l| matches!(l, Layout::FieldsOnly { .. }));
         for (name, value) in &e.attrs {
             match name.strip_prefix("xmlns:") {
-                // A field element of a `FieldsOnly` port that binds a prefix to a uri the port does not declare: the cells
-                // bind a field element's prefix to the port's uri only (`H_fo_x_field`, `H_fo_q_same`); main's answer.
-                Some(_) if fields_only && depth == 2 && !xp.namespaces.iter().any(|(_, u)| u == value) => return None,
                 Some(p) => scope.insert(0, (p.to_string(), value.clone())),
                 // A declaration of the root and a default namespace on a prefixed element are not measured: main's answer. On
                 // a port with two prefixes an unprefixed element below the root is read in the namespace it declares,
@@ -674,6 +670,18 @@ impl Session {
                 let root = al_builtins::xmlport::parse_prefixed_root(text, "", "").ok()?;
                 if root.name != xp.nodes[top].xml_name {
                     return None;
+                }
+                // The cells bind a field element's prefix to the port's uri only (`H_fo_x_field`, `H_fo_q_same`); a field element
+                // that binds one to another uri is measured by no cell: refused, as `Naming` of this layout was before.
+                let foreign_binding = |e: &Elem| {
+                    e.attrs
+                        .iter()
+                        .any(|(n, v)| n.starts_with("xmlns:") && !xp.namespaces.iter().any(|(_, u)| u == v))
+                };
+                if root.elements().flat_map(|row| row.elements()).any(foreign_binding) {
+                    return Some(Err(Signal::unsupported(
+                        "XmlPort import of a fields-only port whose field element binds a prefix to another uri".to_string(),
+                    )));
                 }
                 let tree = walk_tree(xp, &root)?;
                 assume(Assumption::XmlportPrefixedImport);
