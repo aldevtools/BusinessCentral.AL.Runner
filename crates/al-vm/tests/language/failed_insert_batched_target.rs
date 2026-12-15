@@ -40,6 +40,13 @@ codeunit 69733 C
         Result += '|' + GetLastErrorCode();
     end;
 
+    procedure InsertAndCommit()
+    var Row: Record "FBT Row"; NewRow: Record "FBT Row"; Step: Text;
+    begin
+        foreach Step in 'S/1 T/1 T/2 commit'.Split(' ') do
+            RunStep(Step, Row, NewRow);
+    end;
+
     procedure AfterARollback(): Text
     begin
         Answer('S/1 T/1 T/2 findset insert transfer');
@@ -57,6 +64,13 @@ codeunit 69733 C
             Step = 'locksource': Row.LockTable();
             Step = 'lockbuffer': NewRow.LockTable();
             Step = 'lockother': Other.LockTable();
+            Step = 'lockcompany':
+                begin
+                    Company.Name := 'FBT B';
+                    if Company.Insert() then;
+                    Any.ChangeCompany('FBT B');
+                    Any.LockTable();
+                end;
             Step = 'updlock': Any.ReadIsolation := IsolationLevel::UpdLock;
             Step = 'findupdate': Any.FindSet(true);
             Step = 'lockref': begin Ref.Open(Database::"FBT Row"); Ref.LockTable(); end;
@@ -256,6 +270,18 @@ fn an_unmeasured_lock_refuses() {
     ]);
 }
 
+/// A LockTable of the same table in another company is another lock: no cell has it, alone, beside one in the own company, or
+/// ended by a Commit.
+#[test]
+fn a_locktable_in_another_company_refuses() {
+    check(&[
+        ("S/1 T/1 T/2 lockcompany findset insert transfer", REFUSED),
+        ("S/1 T/1 T/2 lock lockcompany findset insert transfer", REFUSED),
+        ("S/1 T/1 T/2 lockcompany lock findset insert transfer", REFUSED),
+        ("S/1 T/1 T/2 lockcompany commit get insert transfer", REFUSED),
+    ]);
+}
+
 /// How the buffer got its version, or how it is modified, is in no cell.
 #[test]
 fn an_unmeasured_buffer_refuses() {
@@ -276,4 +302,27 @@ fn an_unmeasured_buffer_refuses() {
 fn a_rollback_takes_the_batch_back() {
     let r = Built::from_source(SRC).run_in("C", "AfterARollback");
     assert!(al_testkit::text(r).starts_with("written|"));
+}
+
+/// Rows that a baseline restores keep what is known of their batch: they come from before the session, which no cell has. Without it
+/// the rule for other rows answered. The routes: the baseline itself, and one read back from its bytes.
+#[test]
+fn restored_rows_of_a_batch_refuse() {
+    for through_bytes in [false, true] {
+        let mut b = Built::from_source(SRC);
+        let (oi, ri) = b.routine_in("C", "InsertAndCommit");
+        b.call(oi, ri, vec![]).expect("the rows are inserted");
+        let mut baseline = b.session.capture_baseline();
+        if through_bytes {
+            let bytes = baseline.to_bytes().expect("plain values");
+            baseline = al_vm::Baseline::from_bytes(&bytes).expect("what to_bytes wrote reads back");
+        }
+        b.session.restore_baseline(&baseline);
+        let (oi, ri) = b.routine_in("C", "Answer");
+        let got = match b.call(oi, ri, vec![Value::Text("get insert transfer".into())]) {
+            Ok((v, _)) => format!("{v:?}"),
+            Err(s) => format!("{s:?}"),
+        };
+        assert!(got.contains(REFUSED), "through bytes {through_bytes}: {got}");
+    }
 }
