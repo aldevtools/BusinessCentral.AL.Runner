@@ -88,270 +88,67 @@ struct Form {
     body: &'static str,
 }
 
+#[rustfmt::skip]
 const FORMS: &[Form] = &[
-    Form {
-        name: "RunId",
-        page: true,
-        body: "Report.Run({R});",
-    },
-    Form {
-        name: "RunModalId",
-        page: true,
-        body: "Report.RunModal({R});",
-    },
-    Form {
-        name: "RunIdFalse",
-        page: false,
-        body: "Report.Run({R}, false);",
-    },
-    Form {
-        name: "RunModalIdFalse",
-        page: false,
-        body: "Report.RunModal({R}, false);",
-    },
-    Form {
-        name: "RunIdFalseFalse",
-        page: false,
-        body: "Report.Run({R}, false, false);",
-    },
-    Form {
-        name: "RunIdFalseFalseRec",
-        page: false,
-        body: "Report.Run({R}, false, false, Row);",
-    },
-    Form {
-        name: "RunIdTrue",
-        page: true,
-        body: "Report.Run({R}, true);",
-    },
-    Form {
-        name: "RunSystemPrinter",
-        page: false,
-        body: "Report.Run({R}, false, true);",
-    },
-    Form {
-        name: "VarRun",
-        page: true,
-        body: "V.Run();",
-    },
-    Form {
-        name: "VarRunModal",
-        page: true,
-        body: "V.RunModal();",
-    },
-    Form {
-        name: "VarUrpFalseRun",
-        page: false,
-        body: "V.UseRequestPage(false); V.Run();",
-    },
-    Form {
-        name: "VarSetViewUrpFalseRun",
-        page: false,
-        body: "V.SetTableView(Row); V.UseRequestPage(false); V.Run();",
-    },
-    Form {
-        name: "VarProcThenRun",
-        page: false,
-        body: "V.SetGlobal('a'); V.UseRequestPage(false); V.Run();",
-    },
-    Form {
-        name: "ExecEmpty",
-        page: false,
-        body: "Report.Execute({R}, '');",
-    },
-    Form {
-        name: "ExecParams",
-        page: false,
-        body: "Report.Execute({R}, Params);",
-    },
-    Form {
-        name: "ExecRef",
-        page: false,
-        body: "Ref.GetTable(Row); Report.Execute({R}, '', Ref);",
-    },
-    Form {
-        name: "ExecParamsRef",
-        page: false,
-        body: "Ref.GetTable(Row); Report.Execute({R}, Params, Ref);",
-    },
-    Form {
-        name: "ExecVarEmpty",
-        page: false,
-        body: "V.Execute('');",
-    },
-    Form {
-        name: "ExecVarParams",
-        page: false,
-        body: "V.Execute(Params);",
-    },
-    Form {
-        name: "SaveXmlStatic",
-        page: false,
-        body: "Res := Report.SaveAs({R}, '', ReportFormat::Xml, OutS);",
-    },
-    Form {
-        name: "SaveXmlRef",
-        page: false,
-        body: "Ref.GetTable(Row); Res := Report.SaveAs({R}, '', ReportFormat::Xml, OutS, Ref);",
-    },
-    Form {
-        name: "SaveXmlRefDropped",
-        page: false,
-        body: "Ref.GetTable(Row); Report.SaveAs({R}, '', ReportFormat::Xml, OutS, Ref);",
-    },
-    Form {
-        name: "SaveXmlDropped",
-        page: false,
-        body: "Report.SaveAs({R}, '', ReportFormat::Xml, OutS);",
-    },
-    Form {
-        name: "SavePdfStatic",
-        page: false,
-        body: "Res := Report.SaveAs({R}, '', ReportFormat::Pdf, OutS);",
-    },
-    Form {
-        name: "SavePdfParams",
-        page: false,
-        body: "Res := Report.SaveAs({R}, Params, ReportFormat::Pdf, OutS);",
-    },
-    Form {
-        name: "SaveHtmlStatic",
-        page: false,
-        body: "Res := Report.SaveAs({R}, '', ReportFormat::Html, OutS);",
-    },
-    Form {
-        name: "SaveWordStatic",
-        page: false,
-        body: "Res := Report.SaveAs({R}, '', ReportFormat::Word, OutS);",
-    },
-    Form {
-        name: "SaveExcelStatic",
-        page: false,
-        body: "Res := Report.SaveAs({R}, '', ReportFormat::Excel, OutS);",
-    },
-    Form {
-        name: "SaveXmlVar",
-        page: false,
-        body: "Res := V.SaveAs('', ReportFormat::Xml, OutS);",
-    },
-    Form {
-        name: "SavePdfVar",
-        page: false,
-        body: "Res := V.SaveAs('', ReportFormat::Pdf, OutS);",
-    },
-    Form {
-        name: "SaveHtmlVar",
-        page: false,
-        body: "Res := V.SaveAs('', ReportFormat::Html, OutS);",
-    },
-    Form {
-        name: "SaveWordVar",
-        page: false,
-        body: "Res := V.SaveAs('', ReportFormat::Word, OutS);",
-    },
-    Form {
-        name: "SaveExcelVar",
-        page: false,
-        body: "Res := V.SaveAs('', ReportFormat::Excel, OutS);",
-    },
-    Form {
-        name: "RunRequestPageStatic",
-        page: true,
-        body: "Ans := Report.RunRequestPage({R});",
-    },
-    Form {
-        name: "RunRequestPageParams",
-        page: true,
-        body: "Ans := Report.RunRequestPage({R}, Params);",
-    },
-    Form {
-        name: "RunRequestPageVar",
-        page: true,
-        body: "Ans := V.RunRequestPage();",
-    },
-    Form {
-        name: "PrintStatic",
-        page: false,
-        body: "Report.Print({R}, '');",
-    },
-    Form {
-        name: "PrintVar",
-        page: false,
-        body: "V.Print('');",
-    },
-    Form {
-        name: "SetTableViewVar",
-        page: false,
-        body: "V.SetTableView(Row);",
-    },
-    Form {
-        name: "ObjectIdVar",
-        page: false,
-        body: "Ans := V.ObjectId(false);",
-    },
-    Form {
-        name: "UrpGetter",
-        page: false,
-        body: "Bl := V.UseRequestPage();",
-    },
-    Form {
-        name: "UrpSetter",
-        page: false,
-        body: "V.UseRequestPage(false);",
-    },
-    Form {
-        name: "WordXmlPartStatic",
-        page: false,
-        body: "Ans := Report.WordXmlPart({R});",
-    },
-    Form {
-        name: "WordXmlPartVar",
-        page: false,
-        body: "Ans := V.WordXmlPart();",
-    },
-    Form {
-        name: "RdlcLayoutVar",
-        page: false,
-        body: "V.RdlcLayout(InS);",
-    },
-    Form {
-        name: "WordLayoutVar",
-        page: false,
-        body: "V.WordLayout(InS);",
-    },
-    Form {
-        name: "ExcelLayoutVar",
-        page: false,
-        body: "V.ExcelLayout(InS);",
-    },
-    Form {
-        name: "DefaultLayoutVar",
-        page: false,
-        body: "Ans := Format(V.DefaultLayout());",
-    },
-    Form {
-        name: "LanguageVar",
-        page: false,
-        body: "V.Language(1031); Ans := Format(V.Language());",
-    },
-    Form {
-        name: "FormatRegionVar",
-        page: false,
-        body: "V.FormatRegion('de-DE'); Ans := V.FormatRegion();",
-    },
+    Form { name: "RunId", page: true, body: "Report.Run({R});" },
+    Form { name: "RunModalId", page: true, body: "Report.RunModal({R});" },
+    Form { name: "RunIdFalse", page: false, body: "Report.Run({R}, false);" },
+    Form { name: "RunModalIdFalse", page: false, body: "Report.RunModal({R}, false);" },
+    Form { name: "RunIdFalseFalse", page: false, body: "Report.Run({R}, false, false);" },
+    Form { name: "RunIdFalseFalseRec", page: false, body: "Report.Run({R}, false, false, Row);" },
+    Form { name: "RunIdTrue", page: true, body: "Report.Run({R}, true);" },
+    Form { name: "RunSystemPrinter", page: false, body: "Report.Run({R}, false, true);" },
+    Form { name: "VarRun", page: true, body: "V.Run();" },
+    Form { name: "VarRunModal", page: true, body: "V.RunModal();" },
+    Form { name: "VarUrpFalseRun", page: false, body: "V.UseRequestPage(false); V.Run();" },
+    Form { name: "VarSetViewUrpFalseRun", page: false, body: "V.SetTableView(Row); V.UseRequestPage(false); V.Run();" },
+    Form { name: "VarProcThenRun", page: false, body: "V.SetGlobal('a'); V.UseRequestPage(false); V.Run();" },
+    Form { name: "ExecEmpty", page: false, body: "Report.Execute({R}, '');" },
+    Form { name: "ExecParams", page: false, body: "Report.Execute({R}, Params);" },
+    Form { name: "ExecRef", page: false, body: "Ref.GetTable(Row); Report.Execute({R}, '', Ref);" },
+    Form { name: "ExecParamsRef", page: false, body: "Ref.GetTable(Row); Report.Execute({R}, Params, Ref);" },
+    Form { name: "ExecVarEmpty", page: false, body: "V.Execute('');" },
+    Form { name: "ExecVarParams", page: false, body: "V.Execute(Params);" },
+    Form { name: "SaveXmlStatic", page: false, body: "Res := Report.SaveAs({R}, '', ReportFormat::Xml, OutS);" },
+    Form { name: "SaveXmlRef", page: false, body: "Ref.GetTable(Row); Res := Report.SaveAs({R}, '', ReportFormat::Xml, OutS, Ref);" },
+    Form { name: "SaveXmlRefDropped", page: false, body: "Ref.GetTable(Row); Report.SaveAs({R}, '', ReportFormat::Xml, OutS, Ref);" },
+    Form { name: "SaveXmlDropped", page: false, body: "Report.SaveAs({R}, '', ReportFormat::Xml, OutS);" },
+    Form { name: "SavePdfStatic", page: false, body: "Res := Report.SaveAs({R}, '', ReportFormat::Pdf, OutS);" },
+    Form { name: "SavePdfParams", page: false, body: "Res := Report.SaveAs({R}, Params, ReportFormat::Pdf, OutS);" },
+    Form { name: "SaveHtmlStatic", page: false, body: "Res := Report.SaveAs({R}, '', ReportFormat::Html, OutS);" },
+    Form { name: "SaveWordStatic", page: false, body: "Res := Report.SaveAs({R}, '', ReportFormat::Word, OutS);" },
+    Form { name: "SaveExcelStatic", page: false, body: "Res := Report.SaveAs({R}, '', ReportFormat::Excel, OutS);" },
+    Form { name: "SaveXmlVar", page: false, body: "Res := V.SaveAs('', ReportFormat::Xml, OutS);" },
+    Form { name: "SavePdfVar", page: false, body: "Res := V.SaveAs('', ReportFormat::Pdf, OutS);" },
+    Form { name: "SaveHtmlVar", page: false, body: "Res := V.SaveAs('', ReportFormat::Html, OutS);" },
+    Form { name: "SaveWordVar", page: false, body: "Res := V.SaveAs('', ReportFormat::Word, OutS);" },
+    Form { name: "SaveExcelVar", page: false, body: "Res := V.SaveAs('', ReportFormat::Excel, OutS);" },
+    Form { name: "RunRequestPageStatic", page: true, body: "Ans := Report.RunRequestPage({R});" },
+    Form { name: "RunRequestPageParams", page: true, body: "Ans := Report.RunRequestPage({R}, Params);" },
+    Form { name: "RunRequestPageVar", page: true, body: "Ans := V.RunRequestPage();" },
+    Form { name: "PrintStatic", page: false, body: "Report.Print({R}, '');" },
+    Form { name: "PrintVar", page: false, body: "V.Print('');" },
+    Form { name: "SetTableViewVar", page: false, body: "V.SetTableView(Row);" },
+    Form { name: "ObjectIdVar", page: false, body: "Ans := V.ObjectId(false);" },
+    Form { name: "UrpGetter", page: false, body: "Bl := V.UseRequestPage();" },
+    Form { name: "UrpSetter", page: false, body: "V.UseRequestPage(false);" },
+    Form { name: "WordXmlPartStatic", page: false, body: "Ans := Report.WordXmlPart({R});" },
+    Form { name: "WordXmlPartVar", page: false, body: "Ans := V.WordXmlPart();" },
+    Form { name: "RdlcLayoutVar", page: false, body: "V.RdlcLayout(InS);" },
+    Form { name: "WordLayoutVar", page: false, body: "V.WordLayout(InS);" },
+    Form { name: "ExcelLayoutVar", page: false, body: "V.ExcelLayout(InS);" },
+    Form { name: "DefaultLayoutVar", page: false, body: "Ans := Format(V.DefaultLayout());" },
+    Form { name: "LanguageVar", page: false, body: "V.Language(1031); Ans := Format(V.Language());" },
+    Form { name: "FormatRegionVar", page: false, body: "V.FormatRegion('de-DE'); Ans := V.FormatRegion();" },
 ];
 
 /// One served row: the kind, the start form, the letters it is served for and the cell that ran it (ReportInherentTwins.al at 9da23f6361,
 /// the cells' lines of the X, E and B tests; where a form is X only, only that cell exists). Every (kind, form, letter) not listed is refused.
 /// A form of a "step" row is served for its letters only as a step of the cells named.
+#[rustfmt::skip]
 const SERVED: &[(&str, &str, &str, &str)] = &[
     // Earlier, RDLC with an item (Main): every start form of the earlier rounds.
-    (
-        "K1",
-        "RunId",
-        "XEB",
-        ":2602/:2613/:2624 Run, :2698/:2709/:2720 RunModal",
-    ),
+    ("K1", "RunId", "XEB", ":2602/:2613/:2624 Run, :2698/:2709/:2720 RunModal"),
     ("K1", "RunModalId", "XEB", ":2698/:2709/:2720"),
     ("K1", "RunIdFalse", "XEB", ":3953/:3963/:3973"),
     ("K1", "RunModalIdFalse", "XEB", ":4043/:4053/:4063"),
@@ -360,12 +157,7 @@ const SERVED: &[(&str, &str, &str, &str)] = &[
     ("K1", "VarRun", "XEB", ":2656/:2666/:2676"),
     ("K1", "VarRunModal", "XEB", ":2753/:2764/:2775"),
     ("K1", "VarUrpFalseRun", "XEB", "step of :3028 (X), :4133/:4143 (E, B)"),
-    (
-        "K1",
-        "VarSetViewUrpFalseRun",
-        "XEB",
-        ":3028 X, :4133 E, :4143 B, RunModal :4153/:4163/:4173",
-    ),
+    ("K1", "VarSetViewUrpFalseRun", "XEB", ":3028 X, :4133 E, :4143 B, RunModal :4153/:4163/:4173"),
     ("K1", "ExecEmpty", "X", ":2785"),
     ("K1", "ExecParams", "XEB", ":4183 X, :7508/:7518/:7528"),
     ("K1", "ExecRef", "XEB", ":7478/:7488/:7498"),
@@ -427,19 +219,9 @@ const SERVED: &[(&str, &str, &str, &str)] = &[
     ("K2", "RunModalId", "XEB", ":4813-:4868"),
     ("K2", "RunIdFalse", "XEB", ":4878/:4888/:4898"),
     ("K2", "RunModalIdFalse", "XEB", ":4938/:4948/:4958"),
-    (
-        "K2",
-        "RunIdFalseFalseRec",
-        "XEB",
-        ":4908/:4918/:4928, :4968/:4978/:4988",
-    ),
+    ("K2", "RunIdFalseFalseRec", "XEB", ":4908/:4918/:4928, :4968/:4978/:4988"),
     ("K2", "VarUrpFalseRun", "XEB", "step of :4998-:5048"),
-    (
-        "K2",
-        "VarSetViewUrpFalseRun",
-        "XEB",
-        ":4998/:5008/:5018, :5028/:5038/:5048",
-    ),
+    ("K2", "VarSetViewUrpFalseRun", "XEB", ":4998/:5008/:5018, :5028/:5038/:5048"),
     ("K2", "ExecParams", "XEB", ":5058/:5068/:5078"),
     ("K2", "SetTableViewVar", "XEB", "step of :4998-:5048"),
     ("K2", "UrpSetter", "XEB", "step of :4998-:5048"),
@@ -447,43 +229,18 @@ const SERVED: &[(&str, &str, &str, &str)] = &[
     ("K3", "RunIdFalse", "XEB", ":5088/:5098/:5108"),
     ("K3", "RunModalIdFalse", "XEB", ":5118/:5128/:5138"),
     // StaticRun (P1, P3, P4, P5): Report.Run by id, (Id, false) and, with a request page, (Id).
-    (
-        "K4",
-        "RunIdFalse",
-        "XEB",
-        "P1 :10771/:10781/:10791, P3 :10832-:10887, P4 :10963-:10983, P5 :10993-:11013",
-    ),
+    ("K4", "RunIdFalse", "XEB", "P1 :10771/:10781/:10791, P3 :10832-:10887, P4 :10963-:10983, P5 :10993-:11013"),
     // VariableRun (P2): the procedure first, then UseRequestPage(false) and Run.
     ("K5", "VarProcThenRun", "XEB", "P2 :10801/:10811/:10821"),
     ("K5", "UrpSetter", "XEB", "step of P2 :10801-:10821"),
     // StaticAndVariableRun (C1).
     ("K6", "RunIdFalse", "XEB", "C1_RunIdFalse :12359/:12370/:12381"),
-    (
-        "K6",
-        "VarProcThenRun",
-        "XEB",
-        "C1_Var_ConfirmYes :12392/:12403/:12414, C1_Var_ConfirmNo :12425/:12436/:12447",
-    ),
+    ("K6", "VarProcThenRun", "XEB", "C1_Var_ConfirmYes :12392/:12403/:12414, C1_Var_ConfirmNo :12425/:12436/:12447"),
     ("K6", "UrpSetter", "XEB", "step of C1_Var :12392-:12447"),
     // StaticSaveXml (R1 to R4, C2, S1).
-    (
-        "K7",
-        "SaveXmlStatic",
-        "XEB",
-        "R1-R4 NoRef :10321-:10761, C2 :12457/:12467/:12477",
-    ),
-    (
-        "K7",
-        "SaveXmlRef",
-        "XEB",
-        "R1-R4 :10291-:10751, C2 :12487/:12497/:12507",
-    ),
-    (
-        "K7",
-        "SaveXmlRefDropped",
-        "XEB",
-        "S1_Plain_ResultDropped :12577/:12587/:12597",
-    ),
+    ("K7", "SaveXmlStatic", "XEB", "R1-R4 NoRef :10321-:10761, C2 :12457/:12467/:12477"),
+    ("K7", "SaveXmlRef", "XEB", "R1-R4 :10291-:10751, C2 :12487/:12497/:12507"),
+    ("K7", "SaveXmlRefDropped", "XEB", "S1_Plain_ResultDropped :12577/:12587/:12597"),
 ];
 
 const LETTERS: [(char, &str); 3] = [
