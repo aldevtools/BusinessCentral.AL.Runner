@@ -82,9 +82,11 @@ impl Session {
             if let Some(why) = self.read_without_cell(rec, access, caller) {
                 return refuse(why);
             }
-            if !denied && self.demo_rows_unknown(rec.borrow().table as usize) {
+            // With a matching row IsEmpty is denied, and the other reads have no cell when `indirect`. Without `indirect`
+            // they are denied with `Read` either way.
+            if (!denied || indirect) && self.demo_rows_unknown(rec.borrow().table as usize) {
                 return refuse(
-                    "IsEmpty on a table of a dependency app: BC's database may hold a demo row that matches (no test data is loaded)",
+                    "a read of a table of a dependency app: BC's database may hold a demo row that matches (no test data is loaded)",
                 );
             }
             assume(Assumption::ReadNoMatchWithoutGrant);
@@ -125,6 +127,10 @@ impl Session {
         let r = rec.borrow();
         if r.company.as_deref().is_some_and(|c| c != &*self.cx.company) {
             return Some("a read of another company's rows");
+        }
+        // 0 is Validated, the value of a variable that sets none.
+        if r.security_filtering != 0 || r.security_filtering_unpinned {
+            return Some("a read with another SecurityFiltering than Validated");
         }
         if self.engine.license_caps() {
             return Some("a read in a session that a license limits");
