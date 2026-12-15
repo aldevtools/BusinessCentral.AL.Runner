@@ -4,6 +4,8 @@
 NB BBR Tests::Chain_Modify	ASSUMED cross-app-table-ext-trigger-order (corpus PR 2262 TableExtChainTests.al Cell_M2: A, B, C in the visit order)
 NB BBR Tests::Chain_Rename	ASSUMED cross-app-table-ext-trigger-order (corpus PR 2262 TableExtChainTests.al Cell_M2; every extension declares the three rename triggers)
 NB BBR Tests::Siblings_Modify	ASSUMED cross-app-table-ext-trigger-order (corpus PR 2262 TableExtChainTests.al Cell_M3: apps that do not depend on each other, ascending app id)
+NB BBR Tests::Siblings_SameField_Modify	ASSUMED cross-app-table-ext-trigger-order (local matrix on BC 27.5, 28.5, 29.0, layouts g1 to g10 and o1 to o4: bodies that write the same field, run SA then SB; corpus issue 2261)
+NB BBR Tests::Siblings_StopSequence_Modify	ASSUMED cross-app-table-ext-trigger-order (local matrix, cell H_Err_Test: SA's error stops the sequence before SB; corpus issue 2261)
 NB BBR Tests::OwnApp_Modify	ASSUMED cross-app-table-ext-trigger-order (corpus PR 1812 XRecSameDepTests.al SameABM: the table's own app first)
 NB BBR Tests::OnRun_Modify	ASSUMED cross-app-table-ext-trigger-order (the order reads no caller: a codeunit's OnRun gives the same order)
 NB BBR Tests::Install_Modify	ASSUMED cross-app-table-ext-trigger-order (the order reads no caller: install code and a test give the same order)

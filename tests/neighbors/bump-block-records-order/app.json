@@ -49,6 +49,12 @@
    "version": "1.0.0.0"
   },
   {
+   "id": "e9000000-0000-4000-8000-000000000045",
+   "name": "NB BBR Z",
+   "publisher": "Mid Neighbor",
+   "version": "1.0.0.0"
+  },
+  {
    "id": "e9000000-0000-4000-8000-000000000005",
    "name": "NB BBR MS",
    "publisher": "Microsoft",

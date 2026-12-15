@@ -1,0 +1,2 @@
+# key	entry
+NB BLK Tests::ModifyAll_TestDependsOnTableOnly_RowKeyStored	ASSUMED table-ext-same-dependency-app (local matrix on BC 27.5, 28.5, 29.0: layouts g1, g9, g10 give the primary key as the row key, as g0; corpus issue 2261)

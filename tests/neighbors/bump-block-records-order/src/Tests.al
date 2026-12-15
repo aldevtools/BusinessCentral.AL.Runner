@@ -72,6 +72,40 @@ codeunit 51820 "NB BBR Tests"
         Check('SA.OnModify;SB.OnModify;');
     end;
 
+    // The same pair with an app of no extension, lower id than SA, depending on SB alone (Z): SA before SB still (matrix of corpus
+    // PR 2262 layouts g2 to g5, o4: an app with no extension starts no walk). The bodies assign Name and Qty: the stored row is
+    // what the order decides.
+    [Test]
+    procedure Siblings_SameField_Modify()
+    var
+        Line: Record "NB BBR SibSet";
+    begin
+        Line."Line No." := 1;
+        Line.Name := 'b';
+        Line.Insert(false);
+        Line.Qty := 5;
+        Line.Modify(true);
+        Line.Get(1);
+        if (Line.Name <> 'b>SA>SB') or (Line.Qty <> 2) then
+            Error('stored %1 %2', Line.Name, Line.Qty);
+    end;
+
+    // The first trigger in the order stops the sequence: SA errors, SB never runs.
+    [Test]
+    procedure Siblings_StopSequence_Modify()
+    var
+        Line: Record "NB BBR SibErr";
+    begin
+        Line."Line No." := 1;
+        Line.Insert(false);
+        Log.Reset();
+        Line.Qty := 5;
+        asserterror Line.Modify(true);
+        Check('SA;');
+        if GetLastErrorText() <> 'SA stop' then
+            Error('error %1', GetLastErrorText());
+    end;
+
     // An extension in the table's own app and two more: the table's app first (corpus PR 1812 SameABM).
     [Test]
     procedure OwnApp_Modify()

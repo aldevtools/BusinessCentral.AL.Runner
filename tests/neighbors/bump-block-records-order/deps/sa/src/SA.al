@@ -43,3 +43,26 @@ tableextension 51590 "NB BBR SA Sib" extends "NB BBR Sib"
     end;
 }
 
+
+tableextension 51591 "NB BBR SA SibSet" extends "NB BBR SibSet"
+{
+    trigger OnBeforeModify()
+    begin
+        Rec.Name := CopyStr(Rec.Name + '>SA', 1, 30);
+    end;
+
+    trigger OnModify()
+    begin
+        Rec.Qty := 1;
+    end;
+}
+
+tableextension 51592 "NB BBR SA SibErr" extends "NB BBR SibErr"
+{
+    trigger OnBeforeModify()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('SA'); Error('SA stop');
+    end;
+}

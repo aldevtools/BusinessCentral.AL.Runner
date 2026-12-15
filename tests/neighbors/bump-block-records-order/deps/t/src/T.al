@@ -183,3 +183,37 @@ codeunit 51720 "NB BBR Log"
         exit(Text);
     end;
 }
+
+table 51706 "NB BBR SibSet"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Line No."; Integer) { }
+        field(2; Name; Text[30]) { }
+        field(3; Qty; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+    }
+}
+
+table 51707 "NB BBR SibErr"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Line No."; Integer) { }
+        field(2; Name; Text[30]) { }
+        field(3; Qty; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+    }
+}

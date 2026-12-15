@@ -43,3 +43,26 @@ tableextension 51490 "NB BBR SB Sib" extends "NB BBR Sib"
     end;
 }
 
+
+tableextension 51491 "NB BBR SB SibSet" extends "NB BBR SibSet"
+{
+    trigger OnBeforeModify()
+    begin
+        Rec.Name := CopyStr(Rec.Name + '>SB', 1, 30);
+    end;
+
+    trigger OnModify()
+    begin
+        Rec.Qty := 2;
+    end;
+}
+
+tableextension 51492 "NB BBR SB SibErr" extends "NB BBR SibErr"
+{
+    trigger OnBeforeModify()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('SB');
+    end;
+}

@@ -11,11 +11,12 @@
 //!   table of another app these shapes refuse, as four or more extensions in one app do. Table-level triggers of two or
 //!   three extensions of one app keep the id order and note the assumption, except the pinned pair on OnInsert and
 //!   OnModify (`pinned_table_level_pair`).
-//! - Extensions of different apps run app by app (al-runner issue 6486), in the order BC visits the apps: an app before the
-//!   apps that depend on it, and two apps that do not depend on each other in ascending app id
+//! - Extensions of different apps run app by app (al-runner issue 6486), in the order [`extension_app_order`] gives: an app
+//!   before the apps that depend on it, and two apps that do not depend on each other in ascending app id, whatever apps
+//!   with no extension are loaded
 //!   (corpus:"LT Y20 Cross App Validate"/Y20_CrossApp_ValidateOrder, `xa;xb;xd;xc;main`: B and D depend on A only, C on A, B
-//!   and D, the test app on A, B and C; B (app id c87ced6d) runs before D (e92be076)). This is the visit order of the event
-//!   subscribers across apps (`dispatch::visit_orders`, [`agreed_visit_order`]); where it rests on an implied dependency that
+//!   and D, the test app on A, B and C; B (app id c87ced6d) runs before D (e92be076)). The walk starts only from the apps
+//!   that hold extensions (the event subscribers' `dispatch::visit_orders` starts from every app); where it rests on an implied dependency that
 //!   changes the order, the Validate is refused. Within each app of such a Validate only the pinned pair runs.
 //! - The table-level insert and delete triggers of extensions of two or more apps, one extension per app, run in that visit
 //!   order too, and so do OnBeforeInsert, OnAfterInsert and OnAfterDelete with any number of extensions per app in two to
@@ -27,7 +28,7 @@
 //!   other table-level shape across apps, main's id order runs, unflagged.
 
 use crate::Session;
-use crate::dispatch::visit_orders;
+use crate::dispatch::{app_id_keys, dependency_walk};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
 use al_data::TableDef;
@@ -116,11 +117,14 @@ impl Session {
                 SameAppOrder::Assumed | SameAppOrder::Unknown => return refuse(),
             }
         }
-        // Across apps: the visit order, the same under every reading.
+        // Across apps: the order of `extension_app_order`.
         if apps.len() > 1 {
-            let Some(order) = agreed_visit_order(&program.apps, &self.engine.events.apps, &apps) else {
+            let Some((order, moved)) = extension_app_order(&program.apps, &self.engine.events.apps, &apps) else {
                 return refuse();
             };
+            if moved {
+                assume(Assumption::CrossAppTableExtTriggerOrder);
+            }
             apps = order;
         }
         if assumed {
@@ -137,7 +141,7 @@ impl Session {
     /// - One app: id order, flagged where `note_same_app_ext_order` says.
     /// - Several apps, two or more, on an insert or delete trigger with one extension per app, or on OnBeforeInsert,
     ///   OnAfterInsert or OnAfterDelete that every extension declares in two to four apps, any number per app: app by app in the visit
-    ///   order of Validate ([`agreed_visit_order`]), where its readings agree, id order within an app (assumption
+    ///   order of Validate ([`extension_app_order`]), where its readings agree, id order within an app (assumption
     ///   `cross-app-table-ext-trigger-order`, corpus PR 1812 XRecPartialDepTests.al header "Extensions of different apps
     ///   run in the order XApp B, D, C", cells `DepSame3_*`; corpus PR 1802 XRecMsMultiAppsTests.al header and
     ///   `Multi3_*`/`Multi4_*`: B, D, C, then the test app, whose extension ids are lower than B's;
@@ -146,7 +150,7 @@ impl Session {
     ///   differs from the id order for the
     ///   triggers whose body holds code ([`Self::order_of_code`]); else main's id order runs.
     /// - Any of the twelve insert, modify, delete and rename triggers every extension declares, one extension per app, in two
-    ///   or more known apps outside Microsoft's, the table's app among them or not: the same visit order, flagged likewise.
+    ///   or more known apps outside Microsoft's, the table's app among them or not: the same order, flagged likewise.
     /// - Every other shape: main's id order, unflagged.
     pub(crate) fn ext_triggers_in_order(&self, t: &TableDef, name: &str) -> Triggers {
         let mut triggers = self.ext_triggers(t, name);
@@ -205,7 +209,7 @@ impl Session {
         } else {
             return None;
         };
-        let order = agreed_visit_order(&program.apps, &self.engine.events.apps, &apps)?;
+        let (order, _) = extension_app_order(&program.apps, &self.engine.events.apps, &apps)?;
         let mut sorted = triggers.to_vec();
         sorted.sort_by_key(|t| order.iter().position(|&a| a == app(t)));
         Some((sorted, assumption))
@@ -346,19 +350,37 @@ const MANY_PER_APP_TRIGGERS: [&str; 3] = ["OnBeforeInsert", "OnAfterInsert", "On
 /// Multi4": XApp B, C, D and the test app). One extension per app is measured up to six apps.
 const MOST_CROSS_APPS: usize = 4;
 
-/// `apps` (indexes into `apps_of_program`) in the order BC visits them (`dispatch::visit_orders`: every app in ascending app id,
-/// each app's dependencies before it). Pinned against the other two readings (only the apps no other app depends on, and
-/// those sorted by publisher) by corpus:"LT TT Subscriber Order Tests"/SubscriberOrder_CompanyOnAfterModifyEvent_TwoTopLevelApps
-/// and by corpus:"LT XRM Apps Tests"/Insert_True_XAOrder_SixApps: `M;B;D;C;L;F` (the publisher reading gives `B;D;C;L;M;F`).
+/// `apps` (indexes into `apps_of_program`, the apps that hold the extensions) in the order their extensions run: a depth-first
+/// walk (`dispatch::dependency_walk`) that starts only from `apps`, in ascending app id, and leaves each app's dependencies
+/// (also apps with no extension) before it. An app with no extension is no start: a lower id of such an app that depends on
+/// an app of `apps` does not move it ahead of the others (the layouts g1 to g10 of the matrix of corpus PR 2262
+/// `TableExtChainTests.al` header "App layouts": Z lowest, depending on S2 alone, runs S1 before S2). Pinned for subscribers
+/// against the other two readings (only the apps no other app depends on, and those sorted by publisher) by
+/// corpus:"LT TT Subscriber Order Tests"/SubscriberOrder_CompanyOnAfterModifyEvent_TwoTopLevelApps and by
+/// corpus:"LT XRM Apps Tests"/Insert_True_XAOrder_SixApps: `M;B;D;C;L;F` (the publisher reading gives `B;D;C;L;M;F`).
 /// The dependencies are `graph`'s (`app_graph.rs`): `None` where the answer rests on an implied dependency that changes it.
-fn agreed_visit_order(
+/// The flag is whether a walk from every app, as the subscribers' (`dispatch::visit_orders`), would give another order: the
+/// layouts where an app with no extension moves an app of `apps`, measured by the matrix only (assumption
+/// `cross-app-table-ext-trigger-order`).
+fn extension_app_order(
     apps_of_program: &[al_ir::AppInfo],
     graph: &crate::app_graph::AppGraph,
     apps: &[usize],
-) -> Option<Vec<usize>> {
+) -> Option<(Vec<usize>, bool)> {
     graph.answer(|graph| {
-        let (_, by_id) = visit_orders(apps_of_program, graph).into_iter().next()?;
-        let order: Vec<usize> = by_id.into_iter().filter(|a| apps.contains(a)).collect();
-        (order.len() == apps.len()).then_some(order)
+        let keys = app_id_keys(apps_of_program);
+        let sorted = |mut roots: Vec<usize>| {
+            roots.sort_by(|&a, &b| keys[a].cmp(&keys[b]));
+            roots
+        };
+        let walk = |roots: Vec<usize>| -> Vec<usize> {
+            dependency_walk(apps_of_program.len(), graph, &sorted(roots))
+                .into_iter()
+                .filter(|a| apps.contains(a))
+                .collect()
+        };
+        let order = walk(apps.to_vec());
+        let moved = order != walk((0..apps_of_program.len()).collect());
+        (order.len() == apps.len()).then_some((order, moved))
     })
 }
