@@ -118,15 +118,20 @@ impl Session {
         Ok(t)
     }
 
-    pub(crate) fn record_op_inner(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
+    pub(crate) fn record_op_windowed(
+        &mut self,
+        method: RecordOp,
+        rec: &Rec,
+        args: &mut [Value],
+    ) -> Result<Value, Signal> {
         // A write of a temporary record opens the window of `temp_write_version_read` at its row version and closes it here.
         let window = self.temp_write_window.len();
-        let r = self.record_op_body(method, rec, args);
+        let r = self.record_op_inner(method, rec, args);
         self.temp_write_window.truncate(window);
         r
     }
 
-    fn record_op_body(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
+    pub(crate) fn record_op_inner(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         self.connection_check(rec)?;
         if rec.borrow().unpinned_buffer.is_some() && !self.by_value_view_runs(method, rec)? {
             return self.unpinned_buffer_op(method, rec, args);
