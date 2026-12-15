@@ -264,6 +264,21 @@ codeunit 63201 "NBB Json Tests"
         asserterror J := NavApp.GetResourceAsJson('nrs/scalar.json', TextEncoding::MSDos);
     end;
 
+    // Not measured: a repeated key behind a byte order mark. Main's answer is a refusal.
+    [Test]
+    procedure Json_BomDupKey_KeepsMains()
+    var
+        J: JsonObject;
+    begin
+        asserterror J := NavApp.GetResourceAsJson('nrs/bom-dup.json');
+    end;
+}
+
+// The two pinned calls with the encoding argument, apart from the refused shapes above (a refusal flags the tests after it).
+codeunit 63203 "NBB Json Utf8 Tests"
+{
+    Subtype = Test;
+
     [Test]
     procedure Json_Array_Utf8_IsPinned()
     var
@@ -272,14 +287,5 @@ codeunit 63201 "NBB Json Tests"
         asserterror J := NavApp.GetResourceAsJson('nrs/arr.json', TextEncoding::UTF8);
         if GetLastErrorText() <> 'The data does not represent a valid JSON token.' then
             Error(GetLastErrorText());
-    end;
-
-    // Not measured: a repeated key behind a byte order mark. Main's answer is a refusal.
-    [Test]
-    procedure Json_BomDupKey_KeepsMains()
-    var
-        J: JsonObject;
-    begin
-        asserterror J := NavApp.GetResourceAsJson('nrs/bom-dup.json');
     end;
 }

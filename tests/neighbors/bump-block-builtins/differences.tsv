@@ -6,37 +6,37 @@ NBB Json Tests::Json_Array	PINNED corpus:"LT NRS Resource Tests"/GetResourceAsJs
 NBB Json Tests::Json_Scalar	PINNED corpus:"LT NRS Resource Tests"/GetResourceAsJson_Values_TestSession
 NBB Json Tests::Json_Object_KeepsMains	ASSUMED get-resource-as-json-object-value (the flag of main's run came from a refusal before it; it is the same assumption)
 NBB Tests::Filter_Star_IsTheFullList	PINNED corpus:"LT NRS Resource Tests"/ListResources_Order_TestSession
-PB Field0 Copy Tests::CopyRef_NewRow	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44
-PB Field0 Copy Tests::CopyRef_TransferredRow	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44
-PB Field0 Copy Tests::Copy_DbAndTemp_Mixed	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44
-PB Field0 Copy Tests::Copy_NewRow	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44
-PB Field0 Copy Tests::Copy_Shared_ManyRows	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44
-PB Field0 Copy Tests::Copy_TransferredRow	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44
-PB Field0 New Row Tests::New_ManyRows_ReadBack	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44
-PB Field0 New Row Tests::New_ManyRows_ReadBackOther	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44
-PB Field0 New Row Tests::New_Modify_Rename	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44
-PB Field0 New Row Tests::New_RecordInsert_GetTable	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44
-PB Field0 New Row Tests::New_RecordRefInsert	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44
-PB Field0 New Row Tests::New_RecordRef_Modify_Rename	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44
-PB Field0 Param Tests::Param_FindSetNext	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44
-PB Field0 Param Tests::Param_NewRow	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44
-PB Field0 Param Tests::Param_TransferredRow	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44
-PB Field0 Param Tests::Param_TwoLevels	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44
-PB Field0 Transfer Tests::Db_GetTable_SetTable	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44
-PB Field0 Transfer Tests::Mixed_ReadBack	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44
-PB Field0 Transfer Tests::Transfer_Init_Clear	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44
-PB Field0 Transfer Tests::Transfer_Insert	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44
-PB Field0 Transfer Tests::Transfer_Insert_Modify_Rename	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44
-PB Field0 Transfer Tests::Transfer_ManyRows_ReadBack	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44
-PB Field0 Transfer Tests::Transfer_Modify_Without_Read	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44
-PB Field0 Transfer Tests::Transfer_NoKey_Insert	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44
-PB Field0 Transfer Tests::Transfer_TempToTemp	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44
+PB Field0 Copy Tests::CopyRef_NewRow	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
+PB Field0 Copy Tests::CopyRef_TransferredRow	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
+PB Field0 Copy Tests::Copy_DbAndTemp_Mixed	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
+PB Field0 Copy Tests::Copy_NewRow	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
+PB Field0 Copy Tests::Copy_Shared_ManyRows	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
+PB Field0 Copy Tests::Copy_TransferredRow	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
+PB Field0 New Row Tests::New_ManyRows_ReadBack	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
+PB Field0 New Row Tests::New_ManyRows_ReadBackOther	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
+PB Field0 New Row Tests::New_Modify_Rename	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
+PB Field0 New Row Tests::New_RecordInsert_GetTable	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
+PB Field0 New Row Tests::New_RecordRefInsert	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
+PB Field0 New Row Tests::New_RecordRef_Modify_Rename	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
+PB Field0 Param Tests::Param_FindSetNext	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
+PB Field0 Param Tests::Param_NewRow	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
+PB Field0 Param Tests::Param_TransferredRow	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
+PB Field0 Param Tests::Param_TwoLevels	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
+PB Field0 Transfer Tests::Db_GetTable_SetTable	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
+PB Field0 Transfer Tests::Mixed_ReadBack	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
+PB Field0 Transfer Tests::Transfer_Init_Clear	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
+PB Field0 Transfer Tests::Transfer_Insert	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
+PB Field0 Transfer Tests::Transfer_Insert_Modify_Rename	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
+PB Field0 Transfer Tests::Transfer_ManyRows_ReadBack	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
+PB Field0 Transfer Tests::Transfer_Modify_Without_Read	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
+PB Field0 Transfer Tests::Transfer_NoKey_Insert	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
+PB Field0 Transfer Tests::Transfer_TempToTemp	ASSUMED fieldref-value-exit-into-text (corpus PR 2271); the temporary row rule is PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
 PB Resource Tests::Filter_Backslash	ASSUMED list-resources-filter-rules (corpus PR 2271)
 PB Resource Tests::Filter_BareDeep	ASSUMED list-resources-filter-rules (corpus PR 2271)
 PB Resource Tests::Filter_CaseWild	ASSUMED list-resources-filter-rules (corpus PR 2271)
 PB Resource Tests::Filter_StarSuffix	ASSUMED list-resources-filter-rules (corpus PR 2271)
-NBB Tests::Field0_TemporaryRecordRef_Inserted	PINNED corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44 and corpus:"LT FTS Timestamp Tests"/Field0_NotInsertedAndTemporary
-NBB Tests::Field0_TemporaryRecord_Read	PINNED corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44
-NBB Tests::Field0_TemporaryRecord_ModifyAll	PINNED corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44 (ModifyAll)
-NBB Tests::Field0_TemporaryAssignedToDatabaseRecord	PINNED corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44 (a temporary buffer assigned to a database record)
-NBB Json Tests::Json_Array_Utf8_IsPinned	PINNED session-system/NavAppResourceListJson.al:329 (the flag is main's earlier refused step in the same codeunit, ran-after-refused-step)
+NBB Tests::Field0_TemporaryRecordRef_Inserted	PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23 (and Field0_NotInsertedAndTemporary of "LT FTS Timestamp Tests")
+NBB Tests::Field0_TemporaryRecord_Read	PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23
+NBB Tests::Field0_TemporaryRecord_ModifyAll	PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23 (ModifyAll)
+NBB Tests::Field0_TemporaryAssignedToDatabaseRecord	PINNED tests/al-language/record/temporary/TempRowVersionCopies.al:23 (a temporary buffer assigned to a database record)
+NBB Json Utf8 Tests::Json_Array_Utf8_IsPinned	PINNED tests/al-language/session-system/NavAppResourceListJson.al:329
