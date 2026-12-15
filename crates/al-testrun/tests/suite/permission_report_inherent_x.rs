@@ -264,7 +264,6 @@ report 51806 "RX No Item X"
     UseRequestPage = false;
     DefaultRenderingLayout = L;
     InherentPermissions = X;
-    dataset { }
     rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
     trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
 }

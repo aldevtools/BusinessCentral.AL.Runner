@@ -322,7 +322,6 @@ report 50914 "RIP No Item X"
     UseRequestPage = false;
     DefaultRenderingLayout = L;
     InherentPermissions = X;
-    dataset { }
     rendering { layout(L) { Type = RDLC; LayoutFile = './src/RipLayout.rdlc'; } }
     trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'RIP pre'; Log.Insert(); end;
 }
