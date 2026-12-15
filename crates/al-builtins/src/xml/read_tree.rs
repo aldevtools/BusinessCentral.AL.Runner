@@ -11,10 +11,11 @@ pub(super) fn closed_in_start_tag(h: &Handle) -> bool {
 }
 
 /// The element tree of a document, for XmlPort import (`xmlport.rs`). A root in a namespace is
-/// `RootInNamespace`, unless `prefixed_root` names its prefix and namespace.
+/// `RootInNamespace`, unless `prefixed_root` names its prefix and namespace. Elements below a root of the port's own name
+/// (the third part of `prefixed_root`) may inherit a default namespace; below any other root they may not (main's answer).
 pub(crate) fn read_tree(
     text: &str,
-    prefixed_root: Option<(&str, &str)>,
+    prefixed_root: Option<(&str, &str, &str)>,
 ) -> Result<crate::xmlport::Elem, crate::xmlport::ReadFailure> {
     use crate::xmlport::{Elem, Node, ReadFailure};
     fn convert(h: &Handle, inherit: bool) -> Result<Elem, String> {
@@ -115,10 +116,10 @@ pub(crate) fn read_tree(
         XData::Element { prefix, local, ns, .. } => (prefix.clone(), local.clone(), ns.clone()),
         _ => unreachable!("the root is an element"),
     });
-    if !ns.is_empty() && prefixed_root != Some((prefix.as_str(), ns.as_str())) {
+    if !ns.is_empty() && prefixed_root.map(|(p, u, _)| (p, u)) != Some((prefix.as_str(), ns.as_str())) {
         return Err(ReadFailure::RootInNamespace { prefix, local, ns });
     }
-    convert(&root, prefixed_root.is_some()).map_err(ReadFailure::Unsupported)
+    convert(&root, prefixed_root.is_some_and(|(_, _, l)| l == local)).map_err(ReadFailure::Unsupported)
 }
 
 /// The element tree of a document for an import into a port whose elements are all in namespace `want`

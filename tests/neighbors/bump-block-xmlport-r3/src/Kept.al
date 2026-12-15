@@ -119,6 +119,15 @@ codeunit 50565 "NXD Kept"
     TestPermissions = Disabled;
 
     [Test]
+    procedure WrongRoot_InheritedDefaultNs()
+    var
+        H: Codeunit "NXD Helper";
+    begin
+        // The root is not the port's: the children that inherit the default namespace keep main's answer (review round 4, HIGH 1).
+        H.Check(50530, '<p:Other xmlns:p="urn:xp"><Item xmlns="urn:xp"><Code>R1</Code><Name>n1</Name><Qty>1</Qty></Item></p:Other>', 'error:The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess ## rows=S0=s:0:0; ## trace=');
+    end;
+
+    [Test]
     procedure Table_RowAfter()
     var
         H: Codeunit "NXD Helper";

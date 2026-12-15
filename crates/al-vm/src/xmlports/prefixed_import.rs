@@ -639,7 +639,7 @@ impl Session {
         let node = schema.node(top);
         let prefix = node.ns_prefix.as_deref()?;
         let (_, uri) = xp.namespaces.iter().find(|(q, _)| q == prefix)?;
-        let root = al_builtins::xmlport::parse_prefixed_root(text, prefix, uri);
+        let root = al_builtins::xmlport::parse_prefixed_root(text, prefix, uri, &node.xml_name);
         match decide(xp, top, root, text)? {
             Decision::Fail(e) => {
                 assume(Assumption::XmlportPrefixedImport);
