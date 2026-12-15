@@ -302,7 +302,7 @@ pub(super) fn long_date_error(xp: &ir::XmlPort) -> bool {
 }
 
 /// Whether `e` binds a prefix to a uri not in `uris`.
-fn binds_other_uri<'a>(e: &Elem, mut uris: impl Iterator<Item = &'a str> + Clone) -> bool {
+fn binds_other_uri<'a>(e: &Elem, uris: impl Iterator<Item = &'a str> + Clone) -> bool {
     e.attrs
         .iter()
         .any(|(n, v)| n.starts_with("xmlns:") && !uris.clone().any(|u| u == v))
