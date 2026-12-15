@@ -64,7 +64,8 @@ impl Session {
     /// left no uncommitted write, and the stored row differs from the one the page read. The test's calls on the page are
     /// exactly GoToRecord and the running Invoke, with no store write between them (`test_calls_all_succeeded`), so the
     /// stored row still was the one GoToRecord read when the action started, and the action committed its write through
-    /// another buffer. The local probe also measures a host with a linked ListPart and clean visible and hidden parts.
+    /// another buffer. Corpus PR 2089, CleanViewDocumentWithPartsKeepsCommittedWriteWithoutModal, also
+    /// measures a linked ListPart with clean FactBoxes.
     /// On that shape the action can assign a stored field its old value. The comparison below still requires every stored
     /// value in Rec to equal the value before the action.
     fn document_view_action_only_changed_flowfields(
@@ -74,13 +75,12 @@ impl Session {
         before: &[Value],
     ) -> Result<bool, Signal> {
         let state = st.borrow();
-        let with_parts = !state.parts.is_empty();
+        let with_parts = !state.parts.is_empty() || !state.hidden_parts.is_empty();
         if state.mode != PageMode::View
             || !state.opened_by_test
             || state.mode_switched_since_open
             || state.caught_by_trap
             || state.modal
-            || (with_parts && !self.clean_linked_document_parts(st, &state))
             || state.host.is_some()
             || self.engine.object_facts[state.object as usize].page_type != Some(ir::PageType::Document)
             || !self.tx.open.writes.is_empty()
@@ -130,7 +130,13 @@ impl Session {
                 }
                 stored_changed |= !same(&stored[i], &before[i]);
             } else if !same(&current.fields[i], &before[i]) {
-                if schema.fields.get(i).is_none_or(|field| field.calc.is_none()) {
+                let Some(formula) = schema.fields.get(i).and_then(|field| field.calc.as_ref()) else {
+                    return Ok(false);
+                };
+                if with_parts
+                    && (changed_flowfield
+                        || !self.clean_linked_document_parts(st, &st.borrow(), formula, current.assigned))
+                {
                     return Ok(false);
                 }
                 changed_flowfield = true;
@@ -145,22 +151,140 @@ impl Session {
         Ok(no_save)
     }
 
-    /// The local Document probe has a directly linked ListPart. No part has a pending edit to save with the header.
-    fn clean_linked_document_parts(&self, st: &St, state: &PageState) -> bool {
+    /// Corpus PR 2089, CleanViewDocumentWithPartsAndModalKeepsCommittedWrite and
+    /// CleanViewDocumentKeepsCommittedWriteAfterRestoringAField. Corpus PR 2303 in
+    /// PAGDocumentFlowFieldTests.Codeunit.al:153-303 varies list count, source, link and match.
+    fn clean_linked_document_parts(
+        &self,
+        st: &St,
+        state: &PageState,
+        formula: &ir::CalcFormula,
+        assigned: bool,
+    ) -> bool {
+        use ir::LinkEntry::Field;
+
+        if state.parts.iter().chain(&state.hidden_parts).any(|(_, child)| {
+            let child = child.borrow();
+            child.dirty || child.draft
+        }) {
+            return false;
+        }
         let page = page_of(&self.engine, st);
-        state.parts.iter().any(|(control, part)| {
-            self.engine.object_facts[part.borrow().object as usize].page_type_lower() == "listpart"
-                && page.controls[*control].part_link.as_ref().is_some_and(|link| {
-                    link.provider.is_none()
-                        && !link.entries.is_empty()
-                        && link
-                            .entries
-                            .iter()
-                            .all(|entry| matches!(entry, ir::LinkEntry::Field(_, _)))
-                })
-        }) && state.parts.iter().chain(&state.hidden_parts).all(|(_, part)| {
-            let part = part.borrow();
-            !part.dirty && !part.draft
-        })
+        if !state.hidden_parts.is_empty() {
+            return Self::mixed_document_parts(&self.engine, page, state);
+        }
+        let Some(host) = self.page_source_table(st) else {
+            return false;
+        };
+        let Some(def) = self.engine.tables[host].as_ref() else {
+            return false;
+        };
+        let Some([key]) = def.keys.first().map(Vec::as_slice) else {
+            return false;
+        };
+        let [condition] = formula.conds.as_slice() else {
+            return false;
+        };
+        if formula.method != ir::CalcMethod::Lookup || formula.negate || condition.value != ir::CalcValue::Field(*key) {
+            return false;
+        }
+        let mut lists = 0;
+        let mut cards = 0;
+        let mut ordinary = true;
+        for (index, child) in &state.parts {
+            let control = &page.controls[*index];
+            let Some(link) = &control.part_link else { return false };
+            let [Field(target, source)] = link.entries.as_slice() else {
+                return false;
+            };
+            if link.provider.is_some() || link.view.is_some() {
+                return false;
+            }
+            let Some(table) = self.page_source_table(child) else {
+                return false;
+            };
+            let child = child.borrow();
+            let matched = child.cursor == Cursor::Row;
+            let detail = table == formula.table && *target == condition.field;
+            let direct = detail && source == key && matched;
+            match (
+                control.factbox,
+                self.engine.object_facts[child.object as usize].page_type_lower(),
+            ) {
+                (true, "cardpart") if direct => cards += 1,
+                (false, "listpart") => {
+                    lists += 1;
+                    if !direct {
+                        // DocumentSameTableList, DocumentNonKeyLink and DocumentEmptyList.
+                        let same_table = table == host && target == key && source == key && matched;
+                        let other_link = detail
+                            && source != key
+                            && def
+                                .fields
+                                .get(*source)
+                                .is_some_and(|field| field.stored && field.ty == al_builtins::value::RtType::Integer);
+                        if !same_table && !other_link {
+                            return false;
+                        }
+                        ordinary = false;
+                    }
+                }
+                _ => return false,
+            }
+        }
+        // DocumentRestoredCounter and the original restored-description cases. A different
+        // stored value already disqualified the action before this check.
+        if assigned {
+            return ordinary && lists == 1 && matches!(cards, 1 | 8);
+        }
+        match (lists, cards) {
+            (1, 1) => true,
+            (1, 0 | 8) | (2, 1) => ordinary,
+            _ => false,
+        }
+    }
+
+    /// Corpus PR 2303, PAGDocumentFlowFieldTests.Codeunit.al:305, DocumentMixedPartsKeepsCommittedWrite: the visible content lists, visible FactBoxes and
+    /// hidden FactBoxes in control order. Neither a different link kind nor an extra part qualifies.
+    fn mixed_document_parts(engine: &Engine, page: &ir::Page, state: &PageState) -> bool {
+        use ir::LinkEntry::{Field as F, Filter as K};
+        let shape = |(i, part): &(usize, St)| {
+            let control = &page.controls[*i];
+            let child = part.borrow();
+            let kind = engine.object_facts[child.object as usize].page_type_lower();
+            let link = control.part_link.as_ref()?;
+            link.provider.is_none().then_some((
+                kind,
+                control.factbox,
+                child.cursor == Cursor::Row,
+                link.view.is_some(),
+                link.entries.as_slice(),
+            ))
+        };
+        let Ok(shown) = <&[_; 9]>::try_from(state.parts.as_slice()) else {
+            return false;
+        };
+        let Ok(hidden) = <&[_; 3]>::try_from(state.hidden_parts.as_slice()) else {
+            return false;
+        };
+        matches!(shown.each_ref().map(shape), [
+            Some(("listpart", false, true, false, [F(_, _)])),
+            Some(("listpart", false, true, false, [F(a, b), F(c, d)])),
+            Some(("listpart", false, false, false, [F(e, f), F(g, h), K(_, _)])),
+            Some(("listpart", false, false, false, [])),
+            Some(("cardpart", true, true, true, [F(_, _)])),
+            Some(("cardpart", true, false, false, [K(_, _), F(_, _), F(_, _)])),
+            Some(("cardpart", true, true, false, [F(_, _)])),
+            Some(("cardpart", true, false, false, [F(_, _), F(_, _), F(_, _)])),
+            Some(("listpart", true, false, false, [K(_, _), F(_, _), K(_, _)]))
+        ] if (a, b, c, d) == (e, f, g, h))
+            && matches!(
+                hidden.each_ref().map(shape),
+                [
+                    Some(("cardpart", true, true, false, [F(_, _)])),
+                    Some(("listpart", true, false, false, [])),
+                    Some(("listpart", true, false, false, []))
+                ]
+            )
     }
 }

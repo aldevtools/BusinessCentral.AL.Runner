@@ -2,3 +2,11 @@
 Neutral Action Save Tests::CleanViewDocumentWithPartsAndModalKeepsCommittedWrite	ASSUMED document-part-action-calculated-field-not-dirty
 Neutral Action Save Tests::CleanViewDocumentWithPartsKeepsCommittedWriteWithoutModal	ASSUMED document-part-action-calculated-field-not-dirty
 Neutral Action Save Tests::CleanViewDocumentKeepsCommittedWriteAfterRestoringAField	ASSUMED document-part-action-calculated-field-not-dirty
+Neutral Action Save Tests::DocumentOneCardPartKeepsCommittedWrite	ASSUMED document-part-action-calculated-field-not-dirty
+Neutral Action Save Tests::DocumentTwoListPartsKeepsCommittedWrite	ASSUMED document-part-action-calculated-field-not-dirty
+Neutral Action Save Tests::DocumentNonKeyLinkKeepsCommittedWrite	ASSUMED document-part-action-calculated-field-not-dirty
+Neutral Action Save Tests::DocumentSameTableListKeepsCommittedWrite	ASSUMED document-part-action-calculated-field-not-dirty
+Neutral Action Save Tests::DocumentNoCardPartsKeepsCommittedWrite	ASSUMED document-part-action-calculated-field-not-dirty
+Neutral Action Save Tests::DocumentEmptyListKeepsCommittedWrite	ASSUMED document-part-action-calculated-field-not-dirty
+Neutral Action Save Tests::DocumentRestoredCounterKeepsCommittedWrite	ASSUMED document-part-action-calculated-field-not-dirty
+Neutral Action Save Tests::DocumentMixedPartsKeepsCommittedWrite	ASSUMED document-part-action-calculated-field-not-dirty
