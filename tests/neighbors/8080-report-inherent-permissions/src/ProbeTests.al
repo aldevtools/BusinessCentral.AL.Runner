@@ -379,8 +379,36 @@ codeunit 50851 "RIP Cells X"
         Ref: RecordRef;
         ExecuteVar: Report "RIP AP";
         InitLogVar: Report "RIP Init Log X";
+        P1Var: Report "RIP P1 X";
+        P2Var: Report "RIP P2 X";
     begin
         case Which of
+            128:
+                Result := Report.SaveAs(Report::"RIP R1 X", '', ReportFormat::Xml, OutS);
+            129:
+                Result := Report.SaveAs(Report::"RIP R2 X", '', ReportFormat::Xml, OutS);
+            130:
+                Result := Report.SaveAs(Report::"RIP R3 X", '', ReportFormat::Xml, OutS);
+            131:
+                Result := Report.SaveAs(Report::"RIP R4 X", '', ReportFormat::Xml, OutS);
+            132:
+                begin Ref.Open(Database::"RIP Row"); Ref.Field(1).SetRange(1); Result := Report.SaveAs(Report::"RIP R4 X", '', ReportFormat::Xml, OutS, Ref); end;
+            133:
+                Report.Run(Report::"RIP P1 X", false);
+            134:
+                begin P2Var.SetGlobal('G'); P2Var.UseRequestPage(false); P2Var.Run(); end;
+            135:
+                Report.Run(Report::"RIP P4 X", false);
+            136:
+                Report.Run(Report::"RIP P5 X", false);
+            137:
+                Report.Run(Report::"RIP R4 X", false);
+            138:
+                Result := Report.SaveAs(Report::"RIP R4 X", '', ReportFormat::Pdf, OutS);
+            139:
+                P1Var.Run();
+            140:
+                Report.Run(Report::"RIP P2 X", false);
             124:
                 Report.Run(Report::"RIP Perm X");
             125:
@@ -2252,5 +2280,200 @@ codeunit 50950 "RIP NC 112"
         Cells: Codeunit "RIP Cells X";
     begin
         Error(Cells.Observe('-', '', 127));
+    end;
+}
+
+codeunit 50951 "RIP NC 113"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 26: a start of a feature cell of corpus PR 2136 (ReportInherentTwins.al:9172-11030).
+    [Test]
+    procedure R1_SaveXml_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 128));
+    end;
+}
+
+codeunit 50952 "RIP NC 114"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 26: a start of a feature cell of corpus PR 2136 (ReportInherentTwins.al:9172-11030).
+    [Test]
+    procedure R2_SaveXml_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 129));
+    end;
+}
+
+codeunit 50953 "RIP NC 115"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 26: a start of a feature cell of corpus PR 2136 (ReportInherentTwins.al:9172-11030).
+    [Test]
+    procedure R3_SaveXml_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 130));
+    end;
+}
+
+codeunit 50954 "RIP NC 116"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 26: a start of a feature cell of corpus PR 2136 (ReportInherentTwins.al:9172-11030).
+    [Test]
+    procedure R4_SaveXml_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 131));
+    end;
+}
+
+codeunit 50955 "RIP NC 117"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 26: a start of a feature cell of corpus PR 2136 (ReportInherentTwins.al:9172-11030).
+    [Test]
+    procedure R4_SaveXmlRecordRef_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 132));
+    end;
+}
+
+codeunit 50956 "RIP NC 118"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 26: a start of a feature cell of corpus PR 2136 (ReportInherentTwins.al:9172-11030).
+    [Test]
+    procedure P1_RunIdFalse_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 133));
+    end;
+}
+
+codeunit 50957 "RIP NC 119"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 26: a start of a feature cell of corpus PR 2136 (ReportInherentTwins.al:9172-11030).
+    [Test]
+    procedure P2_VariableProcedureThenRun_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 134));
+    end;
+}
+
+codeunit 50958 "RIP NC 120"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 26: a start of a feature cell of corpus PR 2136 (ReportInherentTwins.al:9172-11030).
+    [Test]
+    procedure P4_RunIdFalse_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 135));
+    end;
+}
+
+codeunit 50959 "RIP NC 121"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 26: a start of a feature cell of corpus PR 2136 (ReportInherentTwins.al:9172-11030).
+    [Test]
+    procedure P5_RunIdFalse_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 136));
+    end;
+}
+
+codeunit 50960 "RIP NC 122"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 26: a start no cell of that feature made: main refusal.
+    [Test]
+    procedure R4_RunStatic_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 137));
+    end;
+}
+
+codeunit 50961 "RIP NC 123"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 26: a start no cell of that feature made: main refusal.
+    [Test]
+    procedure R4_SavePdf_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 138));
+    end;
+}
+
+codeunit 50962 "RIP NC 124"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 26: a start no cell of that feature made: main refusal.
+    [Test]
+    procedure P1_VariableRun_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 139));
+    end;
+}
+
+codeunit 50963 "RIP NC 125"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 26: a start no cell of that feature made: main refusal.
+    [Test]
+    procedure P2_StaticRun_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 140));
     end;
 }

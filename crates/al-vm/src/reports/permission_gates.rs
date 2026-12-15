@@ -201,6 +201,10 @@ pub(super) enum Twin {
     ExecuteVariable,
     /// SaveAs to Xml or Pdf, static and variable (:2805-2915).
     SaveXmlOrPdf,
+    /// `Report.SaveAs(Id, '', Xml, OutStream)` static, the result used (:2205 and the round 6 cells R1 to R4).
+    SaveStaticXml,
+    /// `Report.SaveAs(Id, '', Xml, OutStream, RecordRef)` static (X alone :4223-4243; every letter for the reports of the round 6 cells).
+    SaveStaticXmlRef,
     /// SaveAs to Html, Word or Excel, static and variable (:2925-2975).
     SaveOther,
     /// SaveAs by id to a stream with parameters (Pdf) or a RecordRef (Xml), X alone (:4223-4243).
@@ -232,6 +236,7 @@ impl Twin {
             self,
             Twin::Run
                 | Twin::RunVariable
+                | Twin::SaveStaticXml
                 | Twin::SaveXmlOrPdf
                 | Twin::ViewChain
                 | Twin::ExecuteParams
@@ -487,10 +492,11 @@ impl Session {
         let stream = result_used && matches!(target, SaveTarget::Stream(_));
         let plain = stream && parameters.is_empty() && record_ref.is_none();
         let twin = match format {
+            "Xml" if by_id && plain => Some(Twin::SaveStaticXml),
             "Xml" | "Pdf" if plain => Some(Twin::SaveXmlOrPdf),
             "Html" | "Word" | "Excel" if plain => Some(Twin::SaveOther),
             "Pdf" if by_id && stream && !parameters.is_empty() && record_ref.is_none() => Some(Twin::SaveWithArgs),
-            "Xml" if by_id && stream && record_ref.is_some() => Some(Twin::SaveWithArgs),
+            "Xml" if by_id && stream && record_ref.is_some() => Some(Twin::SaveStaticXmlRef),
             _ => None,
         };
         ReportStart::save(by_id && plain && format == "Xml", twin)
@@ -562,22 +568,35 @@ impl Session {
             return self.declaring_refused(object);
         };
         let report = self.engine.program.objects[object].report.as_ref();
-        // A report is served only when every feature it has is one a cell measured (`report_features`).
-        if report.is_none() || report_features::uncovered(&self.engine, object).is_some() {
+        // A report is served only when every feature it has is one a cell measured, and only for the starts of those cells
+        // (`report_features`).
+        let Some(report) = report else {
             return self.declaring_refused(object);
-        }
-        let processing_only = report.is_none_or(|r| r.processing_only);
-        // ProcessingOnly reports: only the starts of the cells :4747-5138, every letter; no getter, SaveAs, Print or variable Execute.
-        let measured = match twin {
+        };
+        let starts = report_features::covered(&self.engine, object);
+        let Ok(starts) = starts else {
+            return self.declaring_refused(object);
+        };
+        let processing_only = report.processing_only;
+        let measured = match (starts, twin) {
+            (_, None) => false,
+            // The cells of round 6, every letter (:9172-11030).
+            (report_features::Starts::StaticRun, Some(u)) => u == Twin::Run,
+            (report_features::Starts::VariableRun, Some(u)) => matches!(u, Twin::RunVariable | Twin::ViewChain),
+            (report_features::Starts::StaticSaveXml, Some(u)) => {
+                matches!(u, Twin::SaveStaticXml | Twin::SaveStaticXmlRef)
+            }
             // A report without a data item was measured with `Run` and `RunModal` by id and `false` alone (the Pin cells, :5088-:5138).
-            Some(u) if report.is_some_and(|r| r.items.is_empty()) => u == Twin::Run,
-            Some(u) if processing_only => {
+            (report_features::Starts::Earlier, Some(u)) if report.items.is_empty() => u == Twin::Run,
+            // ProcessingOnly reports: only the starts of the cells :4747-5138, every letter; no getter, SaveAs, Print or variable Execute.
+            (report_features::Starts::Earlier, Some(u)) if processing_only => {
                 matches!(u, Twin::Run | Twin::RunVariable | Twin::ViewChain | Twin::ExecuteParams)
             }
             // Execute without parameters: every letter for a report whose OnInitReport quits (FIQ, :7349), X alone otherwise (:2785).
-            Some(Twin::Execute) => letter == Letter::X || report_features::init_quits(&self.engine, object),
-            Some(u) => u.all_letters() || letter == Letter::X,
-            None => false,
+            (report_features::Starts::Earlier, Some(Twin::Execute)) => {
+                letter == Letter::X || report_features::init_quits(&self.engine, object)
+            }
+            (report_features::Starts::Earlier, Some(u)) => u.all_letters() || letter == Letter::X,
         };
         // The cells ran on BC 29: 27 and 28 keep main's refusal, a later major inherits them (flagged, read last).
         let target = self.engine.target.as_ref();
@@ -777,13 +796,28 @@ impl Session {
         }
     }
 
+    /// The admission of a declaring report without an OnInitReport, before its first procedure or trigger: an unlowered session only (a lowered
+    /// one decides at the start gate, which a report without that trigger always reaches).
+    pub(super) fn report_admission_without_init(
+        &mut self,
+        object: usize,
+        start: crate::state::ReportStart,
+    ) -> Result<(), Signal> {
+        // Only a procedure's first use runs code of the report with no start after it that decides (a getter or a start is gated by its own use).
+        if self.report_restricted() || start != crate::state::ReportStart::FirstUse {
+            Ok(())
+        } else {
+            self.report_admission(object)
+        }
+    }
+
     /// The admission of a report before its first trigger, whichever start reaches it (`report_init_by`, before OnInitReport: a
     /// CurrReport.Quit there returns from the start without reaching `report_start_gate`). Lowered session: the checks of every
     /// start form, and the Execute denial of a report outside the probe's shape, which no start form serves (`measured_report` has no
     /// OnInitReport). Unlowered session: the twin cells' reports have no OnInitReport (`ReportInherentTwins.al`), so the OnInitReport of
     /// a declaring report that a start reaches (`ReportStart::Init`, not the first use by a procedure call) is main's refusal,
     /// before the trigger runs and before any assumption is recorded, so a CurrReport.Quit there cannot return past the gate.
-    pub(super) fn report_admission(&mut self, object: usize, start: crate::state::ReportStart) -> Result<(), Signal> {
+    pub(super) fn report_admission(&mut self, object: usize) -> Result<(), Signal> {
         if self.report_inherent(object) == ReportInherent::Absent {
             return Ok(());
         }
@@ -791,7 +825,7 @@ impl Session {
             // The trigger runs only for a start the gate has admitted. A static start was admitted by `report_init_admitted`. Any
             // other start (a variable's first use, which is the Run, SaveAs, getter or procedure that follows) passes the gate
             // here, with the Run cell's letters and the same mark, and a Quit in its OnInitReport refuses (no cell measured it).
-            if start != crate::state::ReportStart::Init || self.report.admitted_twin == Some(object) {
+            if self.report.admitted_twin == Some(object) {
                 return Ok(());
             }
             if report_features::init_quits(&self.engine, object) || reads_schema_itself(&self.engine, object) {
@@ -841,21 +875,10 @@ impl Session {
         if !o.report.as_ref().is_some_and(|r| r.processing_only) {
             return Ok(());
         }
-        // The data items' own controls (their filter tabs) stand beside the one field.
-        let page_measured = o.page.as_ref().is_some_and(|p| {
-            let fields: Vec<_> = p
-                .controls
-                .iter()
-                .filter(|c| c.kind != ir::ControlKind::DataItem)
-                .collect();
-            p.triggers.is_empty()
-                && p.extensions.is_empty()
-                && fields.len() == 1
-                && fields[0].kind == ir::ControlKind::Field
-                && fields[0].triggers.is_empty()
-                && matches!(fields[0].binding, ir::Binding::Var(slot)
-                    if matches!(o.globals.get(slot).map(|g| &g.ty), Some(al_builtins::value::RtType::Text(_))))
-        });
+        let page_measured = o
+            .report
+            .as_ref()
+            .is_some_and(|r| report_features::po_request_page_measured(o, r));
         if by_action && page_measured {
             return Ok(());
         }

@@ -339,6 +339,144 @@ report 50916 "RIP Def Layout X"
     trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'RIP pre'; Log.Insert(); end;
 }
 
+// Round 26: the features of the round 6 cells (corpus PR 2136, ReportInherentTwins.al:9172-11030).
+report 50920 "RIP R1 X"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultLayout = RDLC;
+    RDLCLayout = './src/RipLayout.rdlc';
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RIP Row") { column(Id; Id) { } } }
+    trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 50921 "RIP R2 X"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    Permissions = tabledata "RIP Row" = rimd;
+    dataset
+    {
+        dataitem(Row; "RIP Row")
+        {
+            RequestFilterFields = Id;
+            column(Id; Id) { }
+            dataitem(Tmp; "RIP Row")
+            {
+                UseTemporary = true;
+                DataItemTableView = sorting(Id);
+                column(TmpId; Id) { }
+            }
+            trigger OnAfterGetRecord() begin Fill(Id); end;
+        }
+    }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/RipLayout.rdlc'; } }
+    local procedure Fill(N: Integer) begin Tmp.DeleteAll(); Tmp.Id := N * 10; Tmp.Insert(); end;
+    trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 50922 "RIP R3 X"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RIP Row") { column(Id; Id) { IncludeCaption = true; } column(Twice; Twice(Id)) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/RipLayout.rdlc'; } }
+    labels { LblHello = 'Hello'; }
+    local procedure Twice(N: Integer): Integer begin exit(N * 2); end;
+    trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 50923 "RIP R4 X"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultLayout = RDLC;
+    RDLCLayout = './src/RipLayout.rdlc';
+    InherentPermissions = X;
+    Permissions = tabledata "RIP Row" = rimd;
+    dataset
+    {
+        dataitem(Row; "RIP Row")
+        {
+            RequestFilterFields = Id;
+            column(Id; Id) { IncludeCaption = true; }
+            column(Twice; Twice(Id)) { }
+            dataitem(Tmp; "RIP Row")
+            {
+                UseTemporary = true;
+                DataItemTableView = sorting(Id);
+                column(TmpId; Id) { }
+            }
+            trigger OnAfterGetRecord() begin Fill(Id); end;
+        }
+    }
+    labels { LblHello = 'Hello'; }
+    local procedure Fill(N: Integer) begin Tmp.DeleteAll(); Tmp.Id := N * 10; Tmp.Insert(); end;
+    local procedure Twice(N: Integer): Integer begin exit(N * 2); end;
+    trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 50924 "RIP P1 X"
+{
+    UsageCategory = None;
+    ProcessingOnly = true;
+    InherentPermissions = X;
+    Permissions = tabledata "RIP Log" = rimd;
+    requestpage { layout { area(Content) { field(ReqNote; ReqNote) { ApplicationArea = All; } } } }
+    var ReqNote: Text[30];
+    trigger OnPreReport() begin Prepare(); end;
+    trigger OnPostReport() begin Store(); end;
+    local procedure Prepare() begin ReqNote := 'p'; end;
+    local procedure Store() var Log: Record "RIP Log"; begin Log.Name := 'store'; Log.Insert(); end;
+}
+
+report 50925 "RIP P2 X"
+{
+    UsageCategory = None;
+    ProcessingOnly = true;
+    InherentPermissions = X;
+    var Gl: Text[30];
+    trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := Gl; Log.Insert(); end;
+    procedure SetGlobal(NewValue: Text) begin Gl := NewValue; end;
+}
+
+report 50926 "RIP P4 X"
+{
+    UsageCategory = None;
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    InherentPermissions = X;
+    dataset
+    {
+        dataitem(Row; "RIP Row")
+        {
+            RequestFilterFields = Id;
+            trigger OnAfterGetRecord() var Log: Record "RIP Log"; begin Log.Name := 'rec'; Log.Insert(); end;
+            trigger OnPostDataItem() var Log: Record "RIP Log"; begin Log.Name := 'postdi'; Log.Insert(); end;
+        }
+    }
+}
+
+report 50927 "RIP P5 X"
+{
+    UsageCategory = None;
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    InherentPermissions = X;
+    dataset
+    {
+        dataitem(D1; "RIP Row") { }
+        dataitem(D2; "RIP Row") { }
+        dataitem(D3; "RIP Row") { }
+        dataitem(D4; "RIP Row") { trigger OnAfterGetRecord() var Log: Record "RIP Log"; begin Log.Name := 'd4'; Log.Insert(); end; }
+    }
+}
+
 report 50917 "RIP Pin Init X"
 {
     UsageCategory = None;
