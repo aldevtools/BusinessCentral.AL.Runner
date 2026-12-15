@@ -316,16 +316,6 @@ report 50913 "RIP Perm X"
     trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'RIP pre'; Log.Insert(); end;
 }
 
-report 50914 "RIP No Item X"
-{
-    UsageCategory = None;
-    UseRequestPage = false;
-    DefaultRenderingLayout = L;
-    InherentPermissions = X;
-    rendering { layout(L) { Type = RDLC; LayoutFile = './src/RipLayout.rdlc'; } }
-    trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'RIP pre'; Log.Insert(); end;
-}
-
 report 50915 "RIP Labels X"
 {
     UsageCategory = None;
