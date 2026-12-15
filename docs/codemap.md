@@ -241,7 +241,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `workspace/dump.rs`: The workspace layer's equality dump. Entry: `canonical_dump`.
 - `workspace/implied_use.rs`: Which apps' compile used a dependency a corpus app's floors imply. Entry: `Workspace::apps_using_implied_dependencies`.
 - `xmlports.rs`: XmlPort objects (Format = Xml). Entry: `RawNode`.
-- `xmlports/namespaces.rs`: the Namespaces of an XmlPort: `UseDefaultNamespace`, BC's own namespace, refusals, and the model of a port whose Namespaces no element uses. Entry: `resolve`.
+- `xmlports/namespaces.rs`: XmlPort Namespaces rules. Entry: `resolve`.
 
 ### al-syntax
 
