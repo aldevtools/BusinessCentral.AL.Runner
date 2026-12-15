@@ -233,7 +233,7 @@ impl Session {
             None => al_builtins::xmlport::parse(&text),
             Some(ns) => self.xp_parse_in_namespace(schema, top, table_root, &text, ns)?,
         };
-        let root = match parsed {
+        let mut root = match parsed {
             Ok(r) => r,
             // A port without namespaces does not find a root element that is in one, by a default namespace or a prefix
             // (corpus:"LT XpT Namespaces"/Import_NoNamespaceXmlportWithNamespacedInput and, for a
@@ -316,7 +316,6 @@ impl Session {
         }
         // A port without namespaces ignores a prefix that the root declares and no element uses
         // (corpus:"LT XpT Namespaces"/Import_NoNamespaceXmlportWithUnusedPrefixDecl, `xmlns:z` on the root: imported).
-        let mut root = prefixed_import::fields_only_rows(xp, root);
         if xp.namespaces.is_empty() {
             fn uses_prefix(e: &Elem, p: &str) -> bool {
                 e.name.split_once(':').is_some_and(|(q, _)| q == p) || e.elements().any(|c| uses_prefix(c, p))
@@ -722,7 +721,8 @@ impl Session {
         self.xp_import_attrs(inst, schema, node, elem, None)?;
         let mut seq = Sequence::new(schema, node);
         let mut linked: Vec<usize> = Vec::new();
-        for ce in elem.elements() {
+        let mut rest = elem.elements();
+        while let Some(ce) = rest.next() {
             let Some(child) = seq.accept(schema, ce)? else {
                 continue;
             };
@@ -732,6 +732,20 @@ impl Session {
                     linked.push(child);
                     self.xp_import_record(inst, schema, child, ce, RowAt::new(first))?;
                     if Self::xp_import_stopped(inst) {
+                        // BC keeps reading the document and checks every later sibling against the schema: the element by its
+                        // namespace and written name, the elements below it by their namespace alone (corpus PR 2281,
+                        // XpDefaultNsMatrix.al `H_brk1_*`, `D_T3_tp_r2_brk1`, `D_T3_f2_r2_brk1`; no trigger runs, no
+                        // end-of-content check).
+                        if prefixed_import::break_measured(schema.xp()) {
+                            for ce in rest {
+                                if let Some(row) = seq.accept(schema, ce)? {
+                                    let mut fields = Sequence::new(schema, row).without_spelling();
+                                    for field in ce.elements() {
+                                        fields.accept(schema, field)?;
+                                    }
+                                }
+                            }
+                        }
                         return Ok(());
                     }
                 }

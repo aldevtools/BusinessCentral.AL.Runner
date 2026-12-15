@@ -9,6 +9,8 @@ use super::*;
 pub(super) struct Sequence {
     /// `UseLax = true` on the port.
     lax: bool,
+    /// Whether an element the schema accepts here is also looked up by its written name (`accept_resolved` step 2).
+    spelling: bool,
     /// The port's default namespace when it also declares prefixes: its elements are named `'X' in namespace 'uri'` in an error.
     qualify: Option<String>,
     decl: Vec<usize>,
@@ -50,6 +52,7 @@ impl Sequence {
         let naming = super::prefixed_import::Naming::of(schema, node);
         Sequence {
             lax: schema.xp().use_lax,
+            spelling: !schema.xp().use_lax,
             parent: match qualify.as_ref().or(naming.parent_ns.as_ref()) {
                 // read as `'{parent}'`: `'Item' in namespace 'uri'`
                 Some(ns) => format!("{}' in namespace '{ns}", schema.node(node).xml_name),
@@ -94,6 +97,13 @@ impl Sequence {
                 .collect(),
             decl,
         }
+    }
+
+    /// This sequence without the lookup of the written name: the rest of an import that a Break stopped checks the schema
+    /// position of an element below a row only (`prefixed_import::break_measured`).
+    pub(super) fn without_spelling(mut self) -> Sequence {
+        self.spelling = false;
+        self
     }
 
     /// The names that may come next.
@@ -217,7 +227,8 @@ impl Sequence {
     /// BC 27.5, 28.5 and 29.0 equal; pinned XpPrefixedImportWhole.al:1203):
     /// 1. the schema check on (namespace uri, local name) at the current place of the sequence, whatever prefix the document
     ///    writes and wherever a declaration stands: no node there is `The element '<parent>' has invalid child element ...`;
-    /// 2. the port's lookup of the written name against the node's own spelling (`p:Item`): a strict port that finds another
+    /// 2. the port's lookup of the written name against the node's own spelling (`p:Item`), after the row's undeclared
+    ///    attribute (`row_attribute_error`): a strict port that finds another
     ///    spelling (a default namespace, another prefix of the uri) fails with `The Element <expected> is expected by Min
     ///    Occurs value: Once. Element received: <written>.` while an element is still required, else `The Element <written>
     ///    is unexpected.`; a UseLax port looks at no spelling and imports the element.
@@ -230,8 +241,10 @@ impl Sequence {
             self.uris[j].as_deref().unwrap_or_default() == ce.ns && schema.node(self.decl[j]).xml_name == local
         };
         if let Some(j) = self.locate(here) {
-            if !self.lax && self.names[j] != ce.name {
-                return Err(self.spelling_error(schema, &ce.name));
+            if self.spelling && self.names[j] != ce.name {
+                // An attribute the row does not declare fails before the spelling does (XpDefaultNsMatrix.al `H_gate_attr_row`).
+                return Err(super::prefixed_import::row_attribute_error(schema, self.decl[j], ce)
+                    .unwrap_or_else(|| self.spelling_error(schema, &ce.name)));
             }
             return Ok(Some(self.take(j)));
         }

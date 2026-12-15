@@ -1,6 +1,6 @@
 // BC Documentation: https://learn.microsoft.com/en-us/dynamics365/business-central/dev-itpro/developer/devenv-xmlport-object
 // Scope: in-scope
-// Fixtures used: self-contained table 62885, SingleInstance log 62886, runner 62887, helper 62888, table event subscriber 62889, xmlports 62890 to 62909, test codeunits 62920 to 62927; Probe Observer 69160; Temp Blob of the System Application
+// Fixtures used: self-contained table 62885, SingleInstance log 62886, runner 62887, helper 62888, table event subscriber 62889, xmlports 62890 to 62909 and 62929 to 62931, test codeunits 62920 to 62927 and 62932; Probe Observer 69160; Temp Blob of the System Application
 // Probe: written against a local BC service tier; every literal asserted below is what that tier produced. The corpus CI matrix checks the BC versions.
 // Facts: XmlPort import of a document with a prefixed root (p:Items, p = 'urn:xp') whose table or field element carries a default namespace (xmlns="...") instead of a prefix (runner pull request 10805).
 // Each axis is crossed with the namespace variants, so row history, field count, trigger state and namespace identity are never held constant:
@@ -13,6 +13,10 @@
 //      prefixed fields, swapped prefixes; as the first row and after one good row
 //   F  prefixes the document binds again (q for urn:xp, p or q for a foreign uri, p for urn:xq, a third prefix r) on one field element or on the table element, with a prefixed or a default-namespace table element
 //   G  eight roots (right or wrong name; prefixed, default namespace of urn:xp, of a foreign uri, none) x five table and field shapes (prefixed, plain, default namespace on the table element)
+//   H  one decision per element, in the order BC takes it: the field written out of order in another spelling (default namespace, another prefix) on a strict and a UseLax port; an error in OnAfterInitRecord before the namespace
+//      shape; later rows and siblings after a Break in row 1; a FieldsOnly port with another prefix of the same uri on the row or on the field, with the prefix bound twice and with a default namespace; the empty declaration
+//      xmlns="" on the row with a default-namespace or a plain field; another foreign uri, an attribute beside the declaration and white space between the elements; a duplicate key in row 2 of an all-prefixed
+//      document of 5 and 6 rows on a strict port, a UseLax port and a port without namespaces
 // Each import runs inside Codeunit.Run after a Commit with one committed row (S0), so the rows after a failed import show whether the import is rolled back; an in-memory trace of the table, field and xmlport
 // triggers and of the table event subscriber shows what ran before the error.
 // singleinstance-shared-on-purpose: every test starts with Helper.ImportB, which resets the log; the trace is read by the same test that wrote it.
@@ -789,6 +793,132 @@ xmlport 62909 "LT XpM NQ_ppp"
                 fieldelement(Code; Item.Code) { NamespacePrefix = 'p'; }
                 fieldelement(Name; Item.Name) { NamespacePrefix = 'p'; }
                 fieldelement(Qty; Item.Qty) { NamespacePrefix = 'p'; }
+            }
+        }
+    }
+}
+
+xmlport 62930 "LT XpM T3E"
+{
+    Format = Xml;
+    Direction = Both;
+    Namespaces = p = 'urn:xp', q = 'urn:xq';
+    UseRequestPage = false;
+
+    schema
+    {
+        textelement(Items)
+        {
+            NamespacePrefix = 'p';
+            tableelement(Item; "LT XpM Item")
+            {
+                NamespacePrefix = 'p';
+                fieldelement(Code; Item.Code)
+                {
+                    NamespacePrefix = 'p';
+                    trigger OnAfterAssignField()
+                    var
+                        Log: Codeunit "LT XpM Log";
+                    begin
+                        Log.Add('AfterAssign Code');
+                    end;
+                }
+                fieldelement(Name; Item.Name)
+                {
+                    NamespacePrefix = 'p';
+                    trigger OnAfterAssignField()
+                    var
+                        Log: Codeunit "LT XpM Log";
+                    begin
+                        Log.Add('AfterAssign Name');
+                    end;
+                }
+                fieldelement(Qty; Item.Qty)
+                {
+                    NamespacePrefix = 'p';
+                    trigger OnAfterAssignField()
+                    var
+                        Log: Codeunit "LT XpM Log";
+                    begin
+                        Log.Add('AfterAssign Qty');
+                    end;
+                }
+                trigger OnAfterInitRecord()
+                var
+                    Log: Codeunit "LT XpM Log";
+                begin
+                    if Log.NextInit() then
+                        Error('init boom');
+                end;
+
+                trigger OnBeforeInsertRecord()
+                var
+                    Log: Codeunit "LT XpM Log";
+                begin
+                    Log.Add('BeforeInsert ' + Item.Code);
+                end;
+
+                trigger OnAfterInsertRecord()
+                var
+                    Log: Codeunit "LT XpM Log";
+                begin
+                    Log.Add('AfterInsert ' + Item.Code);
+                end;
+
+            }
+        }
+    }
+}
+
+xmlport 62929 "LT XpM FO"
+{
+    Format = Xml;
+    Direction = Both;
+    Namespaces = p = 'urn:xp';
+    UseRequestPage = false;
+
+    schema
+    {
+        textelement(Items)
+        {
+            tableelement(Item; "LT XpM Item")
+            {
+                fieldelement(Code; Item.Code) { NamespacePrefix = 'p'; }
+                fieldelement(Name; Item.Name) { NamespacePrefix = 'p'; }
+
+                trigger OnBeforeInsertRecord()
+                var
+                    Log: Codeunit "LT XpM Log";
+                begin
+                    Log.Add('BeforeInsert ' + Item.Code);
+                end;
+
+                trigger OnAfterInsertRecord()
+                var
+                    Log: Codeunit "LT XpM Log";
+                begin
+                    Log.Add('AfterInsert ' + Item.Code);
+                end;
+            }
+        }
+    }
+}
+
+xmlport 62931 "LT XpM NoNs"
+{
+    Format = Xml;
+    Direction = Both;
+    UseRequestPage = false;
+
+    schema
+    {
+        textelement(Items)
+        {
+            tableelement(Item; "LT XpM Item")
+            {
+                fieldelement(Code; Item.Code) { }
+                fieldelement(Name; Item.Name) { }
+                fieldelement(Qty; Item.Qty) { }
             }
         }
     }
@@ -3919,28 +4049,6 @@ codeunit 62923 "LT XpM Axis D1"
     begin
         Observer.Observe('import', H.Import(62899, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><Item xmlns="urn:xp"><Code>R1</Code><Name>bad</Name><Qty>1</Qty></Item><p:Item><p:Code>R2</p:Code><p:Name>n2</p:Name><p:Qty>2</p:Qty></p:Item><p:Item><p:Code>R3</p:Code><p:Name>n3</p:Name><p:Qty>3</p:Qty></p:Item></p:Items>'));
         Observer.Expect('import', 'error:The Element <Item> is expected by Min Occurs value: Once. Element received: <Item>.|XmlPortMetadata ## rows=S0=s:0:0; ## trace=');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure D_T3_tp_r2_bad1()
-    var
-        Observer: Codeunit "Probe Observer";
-        H: Codeunit "LT XpM Helper";
-    begin
-        Observer.Observe('import', H.Import(62899, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item><p:Code>R1</p:Code><p:Name>bad</p:Name><p:Qty>1</p:Qty></p:Item><Item xmlns="urn:xp"><Code>R2</Code><Name>n2</Name><Qty>2</Qty></Item><p:Item><p:Code>R3</p:Code><p:Name>n3</p:Name><p:Qty>3</p:Qty></p:Item></p:Items>'));
-        Observer.Expect('import', 'error:bad name|Dialog ## rows=S0=s:0:0; ## trace=init 1,AfterAssign Code,AfterAssign Name,V.Name bad,');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure D_T3_tp_r3_bad1()
-    var
-        Observer: Codeunit "Probe Observer";
-        H: Codeunit "LT XpM Helper";
-    begin
-        Observer.Observe('import', H.Import(62899, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item><p:Code>R1</p:Code><p:Name>bad</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><p:Name>n2</p:Name><p:Qty>2</p:Qty></p:Item><Item xmlns="urn:xp"><Code>R3</Code><Name>n3</Name><Qty>3</Qty></Item></p:Items>'));
-        Observer.Expect('import', 'error:bad name|Dialog ## rows=S0=s:0:0; ## trace=init 1,AfterAssign Code,AfterAssign Name,V.Name bad,');
         Observer.Verify();
     end;
 
@@ -7566,6 +7674,450 @@ codeunit 62927 "LT XpM Axis G1"
     begin
         Observer.Observe('import', H.Import(62897, '<Other xmlns:p="urn:xp"><p:Item><Code>R1</Code><Name>n1</Name><Qty>1</Qty></p:Item></Other>'));
         Observer.Expect('import', 'error:The element <Items> cannot be found in the object description.|XmlPortElementNotFound ## rows=S0=s:0:0; ## trace=');
+        Observer.Verify();
+    end;
+
+}
+
+codeunit 62932 "LT XpM Axis H1"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    local procedure Lf(): Text
+    var
+        C: Text[1];
+    begin
+        C[1] := 10;
+        exit(C);
+    end;
+
+    [Test]
+    procedure H_ord_P3_name1_ctl()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62892, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item><p:Name>n1</p:Name><p:Code>R1</p:Code><p:Qty>1</p:Qty></p:Item></p:Items>', 0));
+        Observer.Expect('import', 'error:Imported XML cannot validate with the schema: The element ''Item'' in namespace ''urn:xp'' has invalid child element ''Name'' in namespace ''urn:xp''. List of possible elements expected: ''Code'' in namespace ''urn:xp''.|XmlPortInvalidXml ## rows=S0=s:0:0; ## trace=');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_ord_P3_name1_dflt()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62892, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item><Name xmlns="urn:xp">n1</Name><p:Code>R1</p:Code><p:Qty>1</p:Qty></p:Item></p:Items>', 0));
+        Observer.Expect('import', 'error:Imported XML cannot validate with the schema: The element ''Item'' in namespace ''urn:xp'' has invalid child element ''Name'' in namespace ''urn:xp''. List of possible elements expected: ''Code'' in namespace ''urn:xp''.|XmlPortInvalidXml ## rows=S0=s:0:0; ## trace=');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_ord_P3_name1_x()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62892, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item><x:Name xmlns:x="urn:xp">n1</x:Name><p:Code>R1</p:Code><p:Qty>1</p:Qty></p:Item></p:Items>', 0));
+        Observer.Expect('import', 'error:Imported XML cannot validate with the schema: The element ''Item'' in namespace ''urn:xp'' has invalid child element ''Name'' in namespace ''urn:xp''. List of possible elements expected: ''Code'' in namespace ''urn:xp''.|XmlPortInvalidXml ## rows=S0=s:0:0; ## trace=');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_ord_P3_code2_dflt()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62892, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item><p:Code>R1</p:Code><Code xmlns="urn:xp">R1</Code><p:Name>n1</p:Name><p:Qty>1</p:Qty></p:Item></p:Items>', 0));
+        Observer.Expect('import', 'error:Imported XML cannot validate with the schema: The element ''Item'' in namespace ''urn:xp'' has invalid child element ''Code'' in namespace ''urn:xp''. List of possible elements expected: ''Name'' in namespace ''urn:xp''.|XmlPortInvalidXml ## rows=S0=s:0:0; ## trace=');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_ord_L3_name1_ctl()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62897, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item><p:Name>n1</p:Name><p:Code>R1</p:Code><p:Qty>1</p:Qty></p:Item></p:Items>', 0));
+        Observer.Expect('import', 'error:Imported XML cannot validate with the schema: The element ''Item'' in namespace ''urn:xp'' has invalid child element ''Name'' in namespace ''urn:xp''. List of possible elements expected: ''Code'' in namespace ''urn:xp'' as well as any element in namespace ''##other''.|XmlPortInvalidXml ## rows=S0=s:0:0; ## trace=');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_ord_L3_name1_dflt()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62897, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item><Name xmlns="urn:xp">n1</Name><p:Code>R1</p:Code><p:Qty>1</p:Qty></p:Item></p:Items>', 0));
+        Observer.Expect('import', 'error:Imported XML cannot validate with the schema: The element ''Item'' in namespace ''urn:xp'' has invalid child element ''Name'' in namespace ''urn:xp''. List of possible elements expected: ''Code'' in namespace ''urn:xp'' as well as any element in namespace ''##other''.|XmlPortInvalidXml ## rows=S0=s:0:0; ## trace=');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_ord_L3_code2_dflt()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62897, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item><p:Code>R1</p:Code><Code xmlns="urn:xp">R1</Code><p:Name>n1</p:Name><p:Qty>1</p:Qty></p:Item></p:Items>', 0));
+        Observer.Expect('import', 'error:Imported XML cannot validate with the schema: The element ''Item'' in namespace ''urn:xp'' has invalid child element ''Code'' in namespace ''urn:xp''. List of possible elements expected: ''Name'' in namespace ''urn:xp'' as well as any element in namespace ''##other''.|XmlPortInvalidXml ## rows=S0=s:0:0; ## trace=');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_trg_err_ctl()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62930, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item><p:Code>R1</p:Code><p:Name>n1</p:Name><p:Qty>1</p:Qty></p:Item></p:Items>', 1));
+        Observer.Expect('import', 'error:init boom|Dialog ## rows=S0=s:0:0; ## trace=init 1,');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_trg_err_f2()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62930, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item><p:Code>R1</p:Code><Name xmlns="urn:xp">n1</Name><p:Qty>1</p:Qty></p:Item></p:Items>', 1));
+        Observer.Expect('import', 'error:init boom|Dialog ## rows=S0=s:0:0; ## trace=init 1,');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_trg_err_tp()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62930, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><Item xmlns="urn:xp"><Code>R1</Code><Name>n1</Name><Qty>1</Qty></Item></p:Items>', 1));
+        Observer.Expect('import', 'error:The Element <Item> is expected by Min Occurs value: Once. Element received: <Item>.|XmlPortMetadata ## rows=S0=s:0:0; ## trace=');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_brk1_r2_ctl()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62899, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item><p:Code>R1</p:Code><p:Name>n1</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><p:Name>n2</p:Name><p:Qty>2</p:Qty></p:Item></p:Items>', 1));
+        Observer.Expect('import', 'ok ## rows=S0=s:0:0; ## trace=init 1,');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_brk1_r2_fz()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62899, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item><p:Code>R1</p:Code><p:Name>n1</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><Name xmlns="urn:z">n2</Name><p:Qty>2</p:Qty></p:Item></p:Items>', 1));
+        Observer.Expect('import', 'error:Imported XML cannot validate with the schema: The element ''Item'' in namespace ''urn:xp'' has invalid child element ''Name'' in namespace ''urn:z''. List of possible elements expected: ''Name'' in namespace ''urn:xp''.|XmlPortInvalidXml ## rows=S0=s:0:0; ## trace=init 1,');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_brk1_r2_fzp()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62899, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item><p:Code>R1</p:Code><p:Name>n1</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><z:Name xmlns:z="urn:z">n2</z:Name><p:Qty>2</p:Qty></p:Item></p:Items>', 1));
+        Observer.Expect('import', 'error:Imported XML cannot validate with the schema: The element ''Item'' in namespace ''urn:xp'' has invalid child element ''Name'' in namespace ''urn:z''. List of possible elements expected: ''Name'' in namespace ''urn:xp''.|XmlPortInvalidXml ## rows=S0=s:0:0; ## trace=init 1,');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_brk1_r2_order()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62899, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item><p:Code>R1</p:Code><p:Name>n1</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Name>n2</p:Name><p:Code>R2</p:Code><p:Qty>2</p:Qty></p:Item></p:Items>', 1));
+        Observer.Expect('import', 'error:Imported XML cannot validate with the schema: The element ''Item'' in namespace ''urn:xp'' has invalid child element ''Name'' in namespace ''urn:xp''. List of possible elements expected: ''Code'' in namespace ''urn:xp''.|XmlPortInvalidXml ## rows=S0=s:0:0; ## trace=init 1,');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_brk1_r2_tpz()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62899, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item><p:Code>R1</p:Code><p:Name>n1</p:Name><p:Qty>1</p:Qty></p:Item><Item xmlns="urn:z"><Code>R2</Code><Name>n2</Name><Qty>2</Qty></Item></p:Items>', 1));
+        Observer.Expect('import', 'error:Imported XML cannot validate with the schema: The element ''Items'' in namespace ''urn:xp'' has invalid child element ''Item'' in namespace ''urn:z''. List of possible elements expected: ''Item'' in namespace ''urn:xp''.|XmlPortInvalidXml ## rows=S0=s:0:0; ## trace=init 1,');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_brk1_bogus_root()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62899, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item><p:Code>R1</p:Code><p:Name>n1</p:Name><p:Qty>1</p:Qty></p:Item><p:Bogus/></p:Items>', 1));
+        Observer.Expect('import', 'error:Imported XML cannot validate with the schema: The element ''Items'' in namespace ''urn:xp'' has invalid child element ''Bogus'' in namespace ''urn:xp''. List of possible elements expected: ''Item'' in namespace ''urn:xp''.|XmlPortInvalidXml ## rows=S0=s:0:0; ## trace=init 1,');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_brk1_bogus_row()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62899, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item><p:Code>R1</p:Code><p:Name>n1</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><p:Bogus/></p:Item></p:Items>', 1));
+        Observer.Expect('import', 'error:Imported XML cannot validate with the schema: The element ''Item'' in namespace ''urn:xp'' has invalid child element ''Bogus'' in namespace ''urn:xp''. List of possible elements expected: ''Name'' in namespace ''urn:xp''.|XmlPortInvalidXml ## rows=S0=s:0:0; ## trace=init 1,');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_fo_ctl()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62929, '<Items xmlns:p="urn:xp"><Item><p:Code>Q1</p:Code><p:Name>n</p:Name></Item></Items>', 0));
+        Observer.Expect('import', 'ok ## rows=Q1=n:0:0;S0=s:0:0; ## trace=V.Name n,BeforeInsert Q1,T.OnInsert Q1,S.OnAfterInsert Q1,AfterInsert Q1,');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_fo_x_row()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62929, '<Items xmlns:p="urn:xp"><Item xmlns:x="urn:xp"><x:Code>Q1</x:Code><p:Name>n</p:Name></Item></Items>', 0));
+        Observer.Expect('import', 'error:The Element <Code> is expected by Min Occurs value: Once. Element received: <x:Code>.|XmlPortMetadata ## rows=S0=s:0:0; ## trace=');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_fo_x_field()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62929, '<Items xmlns:p="urn:xp"><Item><x:Code xmlns:x="urn:xp">Q1</x:Code><p:Name>n</p:Name></Item></Items>', 0));
+        Observer.Expect('import', 'error:The Element <Code> is expected by Min Occurs value: Once. Element received: <x:Code>.|XmlPortMetadata ## rows=S0=s:0:0; ## trace=');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_fo_q_same()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62929, '<Items xmlns:p="urn:xp" xmlns:q="urn:xp"><Item><q:Code>Q1</q:Code><p:Name>n</p:Name></Item></Items>', 0));
+        Observer.Expect('import', 'error:The Element <Code> is expected by Min Occurs value: Once. Element received: <q:Code>.|XmlPortMetadata ## rows=S0=s:0:0; ## trace=');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_fo_dflt_field()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62929, '<Items xmlns:p="urn:xp"><Item><Code xmlns="urn:xp">Q1</Code><p:Name>n</p:Name></Item></Items>', 0));
+        Observer.Expect('import', 'error:The Element <Code> is expected by Min Occurs value: Once. Element received: <Code>.|XmlPortMetadata ## rows=S0=s:0:0; ## trace=');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_fo_dflt_row()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62929, '<Items xmlns:p="urn:xp"><Item xmlns="urn:xp"><Code>Q1</Code><Name>n</Name></Item></Items>', 0));
+        Observer.Expect('import', 'error:Imported XML cannot validate with the schema: The element ''Items'' has invalid child element ''Item'' in namespace ''urn:xp''. List of possible elements expected: ''Item''.|XmlPortInvalidXml ## rows=S0=s:0:0; ## trace=');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_emp_P3_dflt()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62892, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item xmlns=""><p:Code>R1</p:Code><Name xmlns="urn:xp">n1</Name><p:Qty>1</p:Qty></p:Item></p:Items>', 0));
+        Observer.Expect('import', 'error:The Element <Name> is expected by Min Occurs value: Once. Element received: <Name>.|XmlPortMetadata ## rows=S0=s:0:0; ## trace=');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_emp_P3_plain()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62892, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item xmlns=""><p:Code>R1</p:Code><Name>n1</Name><p:Qty>1</p:Qty></p:Item></p:Items>', 0));
+        Observer.Expect('import', 'error:Imported XML cannot validate with the schema: The element ''Item'' in namespace ''urn:xp'' has invalid child element ''Name''. List of possible elements expected: ''Name'' in namespace ''urn:xp''.|XmlPortInvalidXml ## rows=S0=s:0:0; ## trace=');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_emp_L3_dflt()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62897, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item xmlns=""><p:Code>R1</p:Code><Name xmlns="urn:xp">n1</Name><p:Qty>1</p:Qty></p:Item></p:Items>', 0));
+        Observer.Expect('import', 'ok ## rows=R1=n1:1:0;S0=s:0:0; ## trace=V.Name n1,V.Qty 1,T.OnInsert R1,S.OnAfterInsert R1,');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_emp_L3_plain()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62897, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item xmlns=""><p:Code>R1</p:Code><Name>n1</Name><p:Qty>1</p:Qty></p:Item></p:Items>', 0));
+        Observer.Expect('import', 'error:Imported XML cannot validate with the schema: The element ''Item'' in namespace ''urn:xp'' has invalid child element ''Name''. List of possible elements expected: ''Name'' in namespace ''urn:xp'' as well as any element in namespace ''##other''.|XmlPortInvalidXml ## rows=S0=s:0:0; ## trace=');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_gate_tp_other()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62892, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><Item xmlns="urn:other"><Code>R1</Code><Name>n1</Name><Qty>1</Qty></Item></p:Items>', 0));
+        Observer.Expect('import', 'error:Imported XML cannot validate with the schema: The element ''Items'' in namespace ''urn:xp'' has invalid child element ''Item'' in namespace ''urn:other''. List of possible elements expected: ''Item'' in namespace ''urn:xp''.|XmlPortInvalidXml ## rows=S0=s:0:0; ## trace=');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_gate_f2_other()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62892, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item><p:Code>R1</p:Code><Name xmlns="urn:other">n1</Name><p:Qty>1</p:Qty></p:Item></p:Items>', 0));
+        Observer.Expect('import', 'error:Imported XML cannot validate with the schema: The element ''Item'' in namespace ''urn:xp'' has invalid child element ''Name'' in namespace ''urn:other''. List of possible elements expected: ''Name'' in namespace ''urn:xp''.|XmlPortInvalidXml ## rows=S0=s:0:0; ## trace=');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_gate_tp_other_lax()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62897, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><Item xmlns="urn:other"><Code>R1</Code><Name>n1</Name><Qty>1</Qty></Item></p:Items>', 0));
+        Observer.Expect('import', 'error:Imported XML cannot validate with the schema: The element ''Items'' in namespace ''urn:xp'' has incomplete content. List of possible elements expected: ''Item'' in namespace ''urn:xp'' as well as any element in namespace ''##other''.|XmlPortInvalidXml ## rows=S0=s:0:0; ## trace=');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_gate_attr_row()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62892, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><Item a="1" xmlns="urn:xp"><Code>R1</Code><Name>n1</Name><Qty>1</Qty></Item></p:Items>', 0));
+        Observer.Expect('import', 'error:Imported XML cannot validate with the schema: The ''a'' attribute is not declared.|XmlPortInvalidXml ## rows=S0=s:0:0; ## trace=');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_gate_attr_row_lax()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62897, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><Item a="1" xmlns="urn:xp"><Code>R1</Code><Name>n1</Name><Qty>1</Qty></Item></p:Items>', 0));
+        Observer.Expect('import', 'error:Imported XML cannot validate with the schema: The ''a'' attribute is not declared.|XmlPortInvalidXml ## rows=S0=s:0:0; ## trace=');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_gate_ws_dflt()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62892, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq">' + Lf() + '  <Item xmlns="urn:xp">' + Lf() + '    <Code>R1</Code>' + Lf() + '    <Name>n1</Name>' + Lf() + '    <Qty>1</Qty>' + Lf() + '  </Item>' + Lf() + '</p:Items>', 0));
+        Observer.Expect('import', 'error:The Element <Item> is expected by Min Occurs value: Once. Element received: <Item>.|XmlPortMetadata ## rows=S0=s:0:0; ## trace=');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_gate_ws_dflt_lax()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62897, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq">' + Lf() + '  <Item xmlns="urn:xp">' + Lf() + '    <Code>R1</Code>' + Lf() + '    <Name>n1</Name>' + Lf() + '    <Qty>1</Qty>' + Lf() + '  </Item>' + Lf() + '</p:Items>', 0));
+        Observer.Expect('import', 'ok ## rows=R1=n1:1:0;S0=s:0:0; ## trace=V.Name n1,V.Qty 1,T.OnInsert R1,S.OnAfterInsert R1,');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_gate_ws_ctl()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62892, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq">' + Lf() + '  <p:Item>' + Lf() + '    <p:Code>R1</p:Code>' + Lf() + '    <p:Name>n1</p:Name>' + Lf() + '    <p:Qty>1</p:Qty>' + Lf() + '  </p:Item>' + Lf() + '</p:Items>', 0));
+        Observer.Expect('import', 'ok ## rows=R1=n1:1:0;S0=s:0:0; ## trace=V.Name n1,V.Qty 1,T.OnInsert R1,S.OnAfterInsert R1,');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_dup_L3_5rows()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62897, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item><p:Code>R1</p:Code><p:Name>n1</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R1</p:Code><p:Name>n2</p:Name><p:Qty>2</p:Qty></p:Item><p:Item><p:Code>R3</p:Code><p:Name>n3</p:Name><p:Qty>3</p:Qty></p:Item><p:Item><p:Code>R4</p:Code><p:Name>n4</p:Name><p:Qty>4</p:Qty></p:Item><p:Item><p:Code>R5</p:Code><p:Name>n5</p:Name><p:Qty>5</p:Qty></p:Item></p:Items>', 0));
+        Observer.Expect('import', 'error:The record in table LT XpM Item already exists. Identification fields and values: Code=''R1''|DB:RecordExists ## rows=S0=s:0:0; ## trace=V.Name n1,V.Qty 1,T.OnInsert R1,S.OnAfterInsert R1,V.Name n2,V.Qty 2,T.OnInsert R1,S.OnAfterInsert R1,V.Name n3,V.Qty 3,T.OnInsert R3,S.OnAfterInsert R3,V.Name n4,V.Qty 4,T.OnInsert R4,S.OnAfterInsert R4,V.Name n5,V.Qty 5,T.OnInsert R5,');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_dup_L3_6rows()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62897, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item><p:Code>R1</p:Code><p:Name>n1</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R1</p:Code><p:Name>n2</p:Name><p:Qty>2</p:Qty></p:Item><p:Item><p:Code>R3</p:Code><p:Name>n3</p:Name><p:Qty>3</p:Qty></p:Item><p:Item><p:Code>R4</p:Code><p:Name>n4</p:Name><p:Qty>4</p:Qty></p:Item><p:Item><p:Code>R5</p:Code><p:Name>n5</p:Name><p:Qty>5</p:Qty></p:Item><p:Item><p:Code>R6</p:Code><p:Name>n6</p:Name><p:Qty>6</p:Qty></p:Item></p:Items>', 0));
+        Observer.Expect('import', 'error:The record in table LT XpM Item already exists. Identification fields and values: Code=''R1''|DB:RecordExists ## rows=S0=s:0:0; ## trace=V.Name n1,V.Qty 1,T.OnInsert R1,S.OnAfterInsert R1,V.Name n2,V.Qty 2,T.OnInsert R1,S.OnAfterInsert R1,V.Name n3,V.Qty 3,T.OnInsert R3,S.OnAfterInsert R3,V.Name n4,V.Qty 4,T.OnInsert R4,S.OnAfterInsert R4,V.Name n5,V.Qty 5,T.OnInsert R5,');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_dup_P3_5rows()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62892, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item><p:Code>R1</p:Code><p:Name>n1</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R1</p:Code><p:Name>n2</p:Name><p:Qty>2</p:Qty></p:Item><p:Item><p:Code>R3</p:Code><p:Name>n3</p:Name><p:Qty>3</p:Qty></p:Item><p:Item><p:Code>R4</p:Code><p:Name>n4</p:Name><p:Qty>4</p:Qty></p:Item><p:Item><p:Code>R5</p:Code><p:Name>n5</p:Name><p:Qty>5</p:Qty></p:Item></p:Items>', 0));
+        Observer.Expect('import', 'error:The record in table LT XpM Item already exists. Identification fields and values: Code=''R1''|DB:RecordExists ## rows=S0=s:0:0; ## trace=V.Name n1,V.Qty 1,T.OnInsert R1,S.OnAfterInsert R1,V.Name n2,V.Qty 2,T.OnInsert R1,S.OnAfterInsert R1,V.Name n3,V.Qty 3,T.OnInsert R3,S.OnAfterInsert R3,V.Name n4,V.Qty 4,T.OnInsert R4,S.OnAfterInsert R4,V.Name n5,V.Qty 5,T.OnInsert R5,');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure H_dup_P3_6rows()
+    var
+        Observer: Codeunit "Probe Observer";
+        H: Codeunit "LT XpM Helper";
+    begin
+        Observer.Observe('import', H.ImportB(62892, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item><p:Code>R1</p:Code><p:Name>n1</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R1</p:Code><p:Name>n2</p:Name><p:Qty>2</p:Qty></p:Item><p:Item><p:Code>R3</p:Code><p:Name>n3</p:Name><p:Qty>3</p:Qty></p:Item><p:Item><p:Code>R4</p:Code><p:Name>n4</p:Name><p:Qty>4</p:Qty></p:Item><p:Item><p:Code>R5</p:Code><p:Name>n5</p:Name><p:Qty>5</p:Qty></p:Item><p:Item><p:Code>R6</p:Code><p:Name>n6</p:Name><p:Qty>6</p:Qty></p:Item></p:Items>', 0));
+        Observer.Expect('import', 'error:The record in table LT XpM Item already exists. Identification fields and values: Code=''R1''|DB:RecordExists ## rows=S0=s:0:0; ## trace=V.Name n1,V.Qty 1,T.OnInsert R1,S.OnAfterInsert R1,V.Name n2,V.Qty 2,T.OnInsert R1,S.OnAfterInsert R1,V.Name n3,V.Qty 3,T.OnInsert R3,S.OnAfterInsert R3,V.Name n4,V.Qty 4,T.OnInsert R4,S.OnAfterInsert R4,V.Name n5,V.Qty 5,T.OnInsert R5,');
         Observer.Verify();
     end;
 

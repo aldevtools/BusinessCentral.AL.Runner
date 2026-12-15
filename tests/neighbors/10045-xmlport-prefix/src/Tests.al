@@ -585,12 +585,12 @@ codeunit 50481 "NXP Fields Only Field Decl"
 {
     Subtype = Test;
 
-    // fields only, a field element binds p to urn:other: unmeasured, main's refusal
+    // fields only, a field element binds p to urn:other: the schema check on its namespace (the rule of XpDefaultNsMatrix.al `H_fo_*`)
     [Test]
-    procedure FieldsOnly_FieldRedeclaresOtherUri_KeepsMain()
+    procedure FieldsOnly_FieldRedeclaresOtherUri_NamesTheUri()
     var
         Helper: Codeunit "NXP Helper";
     begin
-        Helper.Check(50458, '<Items xmlns:p=''urn:xp''><Item><p:Code xmlns:p=''urn:other''>Q1</p:Code><p:Name>n</p:Name></Item></Items>', 'error:');
+        Helper.Check(50458, '<Items xmlns:p=''urn:xp''><Item><p:Code xmlns:p=''urn:other''>Q1</p:Code><p:Name>n</p:Name></Item></Items>', 'error:Imported XML cannot validate with the schema: The element ''Item'' has invalid child element ''Code'' in namespace ''urn:other''. List of possible elements expected: ''Code'' in namespace ''urn:xp''.|XmlPortInvalidXml');
     end;
 }

@@ -33,6 +33,7 @@ field element with the namespace	7	corpus-pr2281:"LT XpM Axis C1"/C_P8_f7_r1
 field element with the namespace	8	corpus-pr2281:"LT XpM Axis C1"/C_P8_f8_r1
 namespace of the default declaration	a uri of the port, urn:xp	corpus-pr2281:"LT XpM Axis A1"/A_P3_tp_r1_t0
 namespace of the default declaration	a uri of the port, urn:xq	corpus-pr2281:"LT XpM Axis E1"/E_Mppq_tXq_own_r1
+namespace of the default declaration	urn:other	corpus-pr2281:"LT XpM Axis H1"/H_gate_tp_other
 namespace of the default declaration	urn:z	corpus-pr2281:"LT XpM Axis G1"/G_P3_R4_C2
 namespace of the node	urn:xp	corpus-pr2281:"LT XpM Axis A1"/A_P3_tp_r1_t0
 namespace of the node	urn:xq	corpus-pr2281:"LT XpM Axis E1"/E_Mppq_f1Xq_r1
@@ -53,10 +54,11 @@ root namespace	none	corpus-pr2281:"LT XpM Axis G1"/G_P3_R7_C0
 node triggers	none	corpus-pr2281:"LT XpM Axis A1"/A_P3_tp_r1_t0
 node triggers	present	corpus-pr2281:"LT XpM Axis D1"/D_T3_ctl_brk0
 attributes on the namespace element	none beside the declaration	corpus-pr2281:"LT XpM Axis A1"/A_P3_tp_r1_t0
+attributes on the namespace element	a plain attribute beside the declaration	corpus-pr2281:"LT XpM Axis H1"/H_gate_attr_row
 text beside elements	none	corpus-pr2281:"LT XpM Axis A1"/A_P3_tp_r1_t0
-text beside elements	present	NOT MEASURED the probe documents have no white space or text between elements
+text beside elements	white space between the elements	corpus-pr2281:"LT XpM Axis H1"/H_gate_ws_dflt
 element below a field element	none	corpus-pr2281:"LT XpM Axis A1"/A_P3_tp_r1_t0
 element below a field element	present	NOT MEASURED the probe has no element below a field element
 xmlns="" on an element	none	corpus-pr2281:"LT XpM Axis A1"/A_P3_tp_r1_t0
 xmlns="" on an element	present on a prefixed element	corpus:"LT XpW Import"/Document_Structure_Errors
-xmlns="" on an element	present on an unprefixed element	NOT MEASURED main's answer (axis H of corpus PR 2281 not in yet)
+xmlns="" on an element	on the row element	corpus-pr2281:"LT XpM Axis H1"/H_emp_P3_dflt

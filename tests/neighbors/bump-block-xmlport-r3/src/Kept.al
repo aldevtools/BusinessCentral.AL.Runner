@@ -145,11 +145,11 @@ codeunit 50565 "NXD Kept"
     TestPermissions = Disabled;
 
     [Test]
-    procedure Table_ExtraAttribute()
+    procedure Table_ExtraAttribute_Served()
     var
         H: Codeunit "NXD Helper";
     begin
-        H.Check(50530, '<p:Items xmlns:p="urn:xp"><Item xmlns="urn:xp" a="1"><Code>R1</Code><Name>n1</Name><Qty>1</Qty></Item></p:Items>', 'error:The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess ## rows=S0=s:0:0; ## trace=');
+        H.Check(50530, '<p:Items xmlns:p="urn:xp"><Item xmlns="urn:xp" a="1"><Code>R1</Code><Name>n1</Name><Qty>1</Qty></Item></p:Items>', 'error:Imported XML cannot validate with the schema: The ''a'' attribute is not declared.|XmlPortInvalidXml ## rows=S0=s:0:0; ## trace=');
     end;
 
     [Test]
@@ -185,27 +185,27 @@ codeunit 50565 "NXD Kept"
     end;
 
     [Test]
-    procedure Field_OnePair_Xq()
+    procedure Field_OnePair_Xq_Served()
     var
         H: Codeunit "NXD Helper";
     begin
-        H.Check(50530, '<p:Items xmlns:p="urn:xp"><p:Item><p:Code>R1</p:Code><Name xmlns="urn:xq">n1</Name><p:Qty>1</p:Qty></p:Item></p:Items>', 'error:The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess ## rows=S0=s:0:0; ## trace=');
+        H.Check(50530, '<p:Items xmlns:p="urn:xp"><p:Item><p:Code>R1</p:Code><Name xmlns="urn:xq">n1</Name><p:Qty>1</p:Qty></p:Item></p:Items>', 'error:Imported XML cannot validate with the schema: The element ''Item'' in namespace ''urn:xp'' has invalid child element ''Name'' in namespace ''urn:xq''. List of possible elements expected: ''Name'' in namespace ''urn:xp''.|XmlPortInvalidXml ## rows=S0=s:0:0; ## trace=');
     end;
 
     [Test]
-    procedure Table_OnePair_Xq()
+    procedure Table_OnePair_Xq_Served()
     var
         H: Codeunit "NXD Helper";
     begin
-        H.Check(50530, '<p:Items xmlns:p="urn:xp"><Item xmlns="urn:xq"><Code>R1</Code><Name>n1</Name><Qty>1</Qty></Item></p:Items>', 'error:The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess ## rows=S0=s:0:0; ## trace=');
+        H.Check(50530, '<p:Items xmlns:p="urn:xp"><Item xmlns="urn:xq"><Code>R1</Code><Name>n1</Name><Qty>1</Qty></Item></p:Items>', 'error:Imported XML cannot validate with the schema: The element ''Items'' in namespace ''urn:xp'' has invalid child element ''Item'' in namespace ''urn:xq''. List of possible elements expected: ''Item'' in namespace ''urn:xp''.|XmlPortInvalidXml ## rows=S0=s:0:0; ## trace=');
     end;
 
     [Test]
-    procedure Table_OnePair_OtherForeign()
+    procedure Table_OnePair_OtherForeign_Served()
     var
         H: Codeunit "NXD Helper";
     begin
-        H.Check(50530, '<p:Items xmlns:p="urn:xp"><Item xmlns="urn:y"/></p:Items>', 'error:The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess ## rows=S0=s:0:0; ## trace=');
+        H.Check(50530, '<p:Items xmlns:p="urn:xp"><Item xmlns="urn:y"/></p:Items>', 'error:Imported XML cannot validate with the schema: The element ''Items'' in namespace ''urn:xp'' has invalid child element ''Item'' in namespace ''urn:y''. List of possible elements expected: ''Item'' in namespace ''urn:xp''.|XmlPortInvalidXml ## rows=S0=s:0:0; ## trace=');
     end;
 
     [Test]
