@@ -17,6 +17,18 @@
    "name": "NB BLK T",
    "publisher": "Mid Neighbor",
    "version": "1.0.0.0"
+  },
+  {
+   "id": "e9000000-0000-4000-8000-000000000120",
+   "name": "NB BLK E",
+   "publisher": "Mid Neighbor",
+   "version": "1.0.0.0"
+  },
+  {
+   "id": "e9000000-0000-4000-8000-000000000130",
+   "name": "NB BLK Sub",
+   "publisher": "Mid Neighbor",
+   "version": "1.0.0.0"
   }
  ]
 }
