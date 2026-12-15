@@ -4,6 +4,7 @@
 //! its rows through one live cursor (`delete_all_cursor.rs`); every other one deletes the rows it read first
 //! (`delete_rows_one_by_one`, `delete_all_order.rs`).
 
+use super::delete_all_media::{SetRule, StatementFacts};
 use super::delete_all_shape::RowByRow;
 use super::insert_delete_xrec::RowOf;
 use super::same_dep_cell::{BulkRow, BulkServe};
@@ -22,7 +23,7 @@ impl Session {
         // A row the column holds under a cut Decimal primary key is not found by the uncut value (not measured).
         self.refuse_cut_key_lookup(rec, t, &t.primary_key(&rec.borrow().fields), "Delete()")?;
         let cascade = self.tenant_set_delete_one(cx, t, rec)?;
-        let deleted = self.delete_row(t, rec, run, None)?;
+        let deleted = self.delete_row(t, rec, run, None, None)?;
         if let Some(c) = cascade {
             self.tenant_set_cascade_apply(cx, t, c)?;
         }
@@ -81,6 +82,7 @@ impl Session {
         run: bool,
         rows_of_al: bool,
         rows: Vec<Vec<Value>>,
+        set_rule: Option<&SetRule>,
     ) -> Result<(), Signal> {
         let shared = al_builtins::value::TableGlobals::new_shared();
         // Each row's record keeps the caller's filters in the placement of `same_dep_cell.rs` when a subscriber
@@ -99,7 +101,7 @@ impl Session {
             if keep_filters {
                 row.borrow_mut().filters = rec.borrow().filters.clone();
             }
-            self.delete_row(t, &row, run, rows_of_al.then_some(RowOf::Snapshot(rec)))?;
+            self.delete_row(t, &row, run, rows_of_al.then_some(RowOf::Snapshot(rec)), set_rule)?;
         }
         Ok(())
     }
@@ -203,6 +205,18 @@ impl Session {
         // rows that pass the filters go, with OnDelete per row for DeleteAll(true)
         // (corpus:"LT AS Marked DeleteAll").
         let marked_only = rec.borrow().marked_only;
+        // The items of the sets of the rows (delete_all_media.rs).
+        let set_rule = self.set_rule(
+            t,
+            rec,
+            &StatementFacts {
+                rows_of_al,
+                events,
+                global,
+                user_rows,
+                on_delete: self.table_trigger(t, "OnDelete").is_some(),
+            },
+        );
         if events || global || user_rows || (run && trigger) || marked_only {
             let row_code = events || global || (run && trigger);
             let facts = RowByRow {
@@ -213,7 +227,7 @@ impl Session {
             };
             if let Some(shape) = self.cursor_shape(t, rec, &facts).filter(|_| rows_of_al) {
                 return self
-                    .delete_rows_through_cursor(t, rec, &facts, shape)
+                    .delete_rows_through_cursor(t, rec, &facts, shape, set_rule.as_ref())
                     .map(|()| Value::Null);
             }
             // One Delete per row (corpus:"Test Trigger Contracts"/DeleteAll_WithTrigger_FiresForEachFilteredRecord).
@@ -221,9 +235,9 @@ impl Session {
             // Over two or more rows of a record sorted descending, the row code runs in the record's scan order
             // (delete_all_order.rs). A FlowField filter goes to `delete_all_flow_filtered` above. One row has no order.
             if row_code && sorted_descending(&rec.borrow()) && rows.len() >= 2 {
-                return self.delete_all_in_scan_order(t, rec, run, rows);
+                return self.delete_all_in_scan_order(t, rec, run, rows, set_rule.as_ref());
             }
-            self.delete_rows_one_by_one(t, rec, cx, run, rows_of_al, rows)?;
+            self.delete_rows_one_by_one(t, rec, cx, run, rows_of_al, rows, set_rule.as_ref())?;
             return Ok(Value::Null);
         }
         if self.is_company_table(t) && !temporary {
@@ -231,9 +245,16 @@ impl Session {
                 "DeleteAll on the Company table without delete events (a deleted company's rows go with it; not pinned)",
             );
         }
+        let held = match &set_rule {
+            Some(rule) => Some(self.bulk_media_held(t, rec, rule)?),
+            None => None,
+        };
         self.store_for(rec)?
             .delete_all(cx, t, &filters)
             .map_err(|e| Signal::unsupported(format!("{e}")))?;
+        if let Some(held) = held {
+            self.release_bulk_media(cx, t, held)?;
+        }
         self.forget_install_emptied(cx, t, temporary);
         self.writes.delete();
         Ok(Value::Null)

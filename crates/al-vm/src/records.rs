@@ -27,6 +27,7 @@ mod boolean_filter_error;
 mod delete_all;
 mod delete_all_cursor;
 mod delete_all_flow;
+mod delete_all_media;
 pub(crate) mod delete_all_order;
 mod delete_all_shape;
 pub(crate) mod demo_written;
@@ -42,6 +43,7 @@ mod setfilter_empty_or_side;
 mod setrange_filter;
 mod sql_range;
 mod sql_range_code;
+use delete_all_media::SetRule;
 pub(crate) use insert_buffer::{DeferredInsert, InsertKind, InsertQueue};
 use sql_range::InsertShape;
 pub(crate) mod discarded_xrec_read;
@@ -1139,7 +1141,15 @@ impl Session {
 
     /// `Record.Delete(run)` of the row `rec` holds: Before event, OnDelete, the delete, After event.
     /// `delete_all`: when `rec` is a row of a `DeleteAll` statement of AL code (`delete_all.rs`), how it runs and its caller.
-    fn delete_row(&mut self, t: &TableDef, rec: &Rec, run: bool, delete_all: Option<RowOf>) -> Result<Value, Signal> {
+    /// `set_rule`: the rule of the `DeleteAll` statement for the items of the sets (`delete_all_media.rs`); none: this row's own.
+    fn delete_row(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        run: bool,
+        delete_all: Option<RowOf>,
+        set_rule: Option<&SetRule>,
+    ) -> Result<Value, Signal> {
         let of_al = self.take_write_of_al(crate::state::WriteOfAl::Delete) || delete_all.is_some();
         let cx = self.cx_for(rec, t)?;
         // A Delete through a stale buffer follows the rule of a Modify (corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_NothingAfterCommit, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_OtherGetModifyUnchanged); with
@@ -1242,48 +1252,14 @@ impl Session {
             None
         };
         // The Media fields of the stored row: the Delete of the last row that holds a media removes it from Tenant Media
-        // (corpus:"Test Media Png Import"/Media_Replace_WhileAnotherRowSharesTheMedia).
-        let mut media_sets: Vec<(usize, [u8; 16])> = Vec::new();
-        let media: Vec<(usize, [u8; 16])> = if rec.borrow().temporary {
-            Vec::new()
-        } else {
-            let positions: Vec<usize> = (0..t.fields.len()).filter(|&i| is_media_field(t, i)).collect();
-            let sets: Vec<usize> = (0..t.fields.len())
-                .filter(|&i| {
-                    t.fields[i].stored
-                        && matches!(
-                            t.fields[i].ty,
-                            RtType::Library(al_builtins::library_kind::LibraryKind::MediaSet)
-                        )
-                })
-                .collect();
-            match positions.is_empty() && sets.is_empty() {
-                true => Vec::new(),
-                false => {
-                    let stored = self
-                        .store_for(rec)?
-                        .get(&cx, t, &pk)
-                        .map_err(|e| Signal::unsupported(format!("{e}")))?;
-                    // The Delete removes the Tenant Media rows of the items still in a MediaSet; an item removed from the set
-                    // earlier keeps its row (corpus:"Test Media Png Import"/MediaSet_Remove_KeepsTheTenantMediaRow:
-                    // 'removed_item_after_delete' Yes, 'kept_item_after_delete' No).
-                    media_sets = sets
-                        .iter()
-                        .filter_map(|&i| match stored.as_ref().map(|r| &r[i]) {
-                            Some(Value::Guid(g)) if *g != [0; 16] => Some((i, *g)),
-                            _ => None,
-                        })
-                        .collect();
-                    positions
-                        .into_iter()
-                        .filter_map(|i| match stored.as_ref().map(|r| &r[i]) {
-                            Some(Value::Guid(g)) if *g != [0; 16] => Some((i, *g)),
-                            _ => None,
-                        })
-                        .collect()
-                }
-            }
-        };
+        // (corpus:"Test Media Png Import"/Media_Replace_WhileAnotherRowSharesTheMedia). The Delete removes the Tenant Media
+        // rows of the items still in a MediaSet; an item removed from the set earlier keeps its row
+        // (corpus:"Test Media Png Import"/MediaSet_Remove_KeepsTheTenantMediaRow: 'removed_item_after_delete' Yes,
+        // 'kept_item_after_delete' No). A row of a `DeleteAll` follows `set_rule` (delete_all_media.rs).
+        let mut held = self.stored_media_held(rec, t, &cx, &pk)?;
+        if set_rule.is_some_and(|rule| !rule.releases(&held)) {
+            held.sets.clear();
+        }
         let before = self.store.change_counter();
         match self
             .store_for(rec)?
@@ -1300,10 +1276,10 @@ impl Session {
                     before,
                     (None, Vec::new()),
                 );
-                for (i, g) in media {
+                for (i, g) in held.media {
                     self.release_media(&cx, t, i, g)?;
                 }
-                for (i, set) in media_sets {
+                for (i, set) in held.sets {
                     self.release_media_set(&cx, t, i, set)?;
                 }
                 if let Some(name) = company {

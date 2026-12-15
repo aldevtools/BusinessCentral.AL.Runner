@@ -1,0 +1,12 @@
+# key	entry
+NB DAM Tests::Trigger_DeleteAll_TwoRows	PINNED corpus:"REC RPU Probe"/DeleteAll_MediaRows_TenantMedia#'deleteall|tenant media pic/set'
+NB DAM Tests::Trigger_DeleteAllTrue_TwoRows	PINNED corpus:"REC RPU Probe"/DeleteAll_MediaRows_TenantMedia#'deleteall_true|tenant media pic/set'
+NB DAM Tests::Plain_DeleteAll_ThreeRows	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Plain_UnfilteredRows)
+NB DAM Tests::Plain_DeleteAllTrue_ThreeRows	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Plain_UnfilteredRows)
+NB DAM Tests::Plain_Filtered_PrimaryKeyRange	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Plain_FilteredRows)
+NB DAM Tests::Plain_Descending	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Plain_OrderAndRowsWithoutSet)
+NB DAM Tests::Plain_SecondaryKey	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Plain_OrderAndRowsWithoutSet)
+NB DAM Tests::Plain_RowsWithoutSet	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Plain_OrderAndRowsWithoutSet)
+# No row, same outcome on main and head: Plain_DeleteEach_ReleasesAll (a Delete of each row, main's), and the unserved shapes Subscriber_DeleteAll,
+# TableExtensionTrigger_DeleteAllTrue, MarkedOnly_DeleteAll, Plain_FilterOnOtherField, Plain_SetAscendingOfSecondaryKey, MediaOnlyTable_DeleteAll,
+# TwoMediaSets_DeleteAll and RecordRef_DeleteAll (main's answer, not measured by PR 2262).
