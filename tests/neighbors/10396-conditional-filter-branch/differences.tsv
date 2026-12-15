@@ -1,0 +1,15 @@
+# key	entry
+# Main gives the related table, and the named field's number or a refusal of RelationFieldNo; BC reads 0/0. The Control_ tests are the same on both.
+NB CFB Tests::Measured_FilterBranch	ASSUMED relation-columns-filter-branch (corpus PR 2287)
+NB CFB Tests::Measured_FilterNotBlank	ASSUMED relation-columns-filter-branch (corpus PR 2287)
+NB CFB Tests::Measured_FilterNamed	ASSUMED relation-columns-filter-branch (corpus PR 2287)
+NB CFB Tests::Measured_FilterNamedWhere	ASSUMED relation-columns-filter-branch (corpus PR 2287)
+NB CFB Tests::Measured_ConstAndFilter	ASSUMED relation-columns-filter-branch (corpus PR 2287)
+NB CFB Tests::Measured_TwoFilters	ASSUMED relation-columns-filter-branch (corpus PR 2287)
+NB CFB Tests::Measured_BaseApp_SalesLineUnitOfMeasure	ASSUMED relation-columns-filter-branch (corpus PR 2287)
+NB CFB Tests::Measured_BaseApp_GLSetupApplyJnlBatchName	ASSUMED relation-columns-filter-branch (corpus PR 2287)
+NB CFB Tests::Measured_BaseApp_ObjectTranslationObjectID	ASSUMED relation-columns-filter-branch (corpus PR 2287)
+NB CFB Tests::Measured_FilterOnRelationTableNo	ASSUMED relation-columns-filter-branch (corpus PR 2287)
+NB CFB Tests::Rule_FlowFilterSource	ASSUMED relation-columns-filter-branch (corpus PR 2287; taken from the rule)
+NB CFB Tests::Rule_ExtensionField	ASSUMED relation-columns-filter-branch (corpus PR 2287; taken from the rule)
+NB CFB Tests::Rule_ModifyOfAFieldWithoutARelation	ASSUMED relation-columns-filter-branch (corpus PR 2287; taken from the rule)

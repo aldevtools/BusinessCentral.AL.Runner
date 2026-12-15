@@ -1,0 +1,176 @@
+// Field.RelationTableNo and RelationFieldNo of a TableRelation with one `if` branch, a filter condition and no else (issue 10396).
+codeunit 50150 "NB CFB Tests"
+{
+    Subtype = Test;
+
+    local procedure Check(TableNo: Integer; FieldNo: Integer; RelTable: Integer; RelField: Integer)
+    var
+        F: Record Field;
+    begin
+        F.Get(TableNo, FieldNo);
+        if (F.RelationTableNo <> RelTable) or (F.RelationFieldNo <> RelField) then
+            Error('got %1/%2, expected %3/%4', F.RelationTableNo, F.RelationFieldNo, RelTable, RelField);
+    end;
+
+    // The same on both: a relation that is not conditional, and conditional ones that main reads right.
+
+    [Test]
+    procedure Control_Plain()
+    begin
+        Check(Database::"NB CFB Parcel", 5, Database::"NB CFB Shelf", 1);
+    end;
+
+    [Test]
+    procedure Control_WhereFilter()
+    begin
+        Check(Database::"NB CFB Parcel", 6, Database::"NB CFB Shelf", 1);
+    end;
+
+    [Test]
+    procedure Control_ConstBranch()
+    begin
+        Check(Database::"NB CFB Parcel", 7, 0, 0);
+    end;
+
+    [Test]
+    procedure Control_FilterElse()
+    begin
+        Check(Database::"NB CFB Parcel", 8, 0, 0);
+    end;
+
+    // The same on both: the branch still decides what a value may be, and which table FieldRef.Relation gives.
+    [Test]
+    procedure Control_ValidateUsesTheBranch()
+    var
+        Shelf: Record "NB CFB Shelf";
+        Parcel: Record "NB CFB Parcel";
+    begin
+        Shelf."Code" := 'S1';
+        Shelf.Insert();
+        Parcel.Kind := Parcel.Kind::B;
+        Parcel.Validate(FilterBranch, 'S1');
+        asserterror Parcel.Validate(FilterBranch, 'S2');
+        Parcel.Kind := Parcel.Kind::C;
+        Parcel.Validate(FilterBranch, 'S2');
+    end;
+
+    [Test]
+    procedure Control_FieldRefRelation()
+    var
+        Parcel: Record "NB CFB Parcel";
+        RecRef: RecordRef;
+    begin
+        Parcel.Kind := Parcel.Kind::B;
+        RecRef.GetTable(Parcel);
+        if RecRef.Field(Parcel.FieldNo(FilterBranch)).Relation() <> Database::"NB CFB Shelf" then
+            Error('got %1', RecRef.Field(Parcel.FieldNo(FilterBranch)).Relation());
+    end;
+
+    // The same on both: Table Relations Metadata lists the branch with its condition.
+    [Test]
+    procedure Control_TableRelationsMetadata()
+    var
+        Relations: Record "Table Relations Metadata";
+        Parcel: Record "NB CFB Parcel";
+    begin
+        Relations.SetRange("Table ID", Database::"NB CFB Parcel");
+        Relations.SetRange("Field No.", Parcel.FieldNo(FilterBranch));
+        Relations.FindFirst();
+        if (Relations.Count() <> 1) or (Relations."Related Table ID" <> Database::"NB CFB Shelf") or (Relations."Condition Field No." <> Parcel.FieldNo(Kind)) then
+            Error('got %1 rows, %2, %3', Relations.Count(), Relations."Related Table ID", Relations."Condition Field No.");
+    end;
+
+    // Main gives the related table and the named field; corpus PR 2287 reads 0/0.
+
+    [Test]
+    procedure Measured_FilterBranch()
+    begin
+        Check(Database::"NB CFB Parcel", 10, 0, 0);
+    end;
+
+    [Test]
+    procedure Measured_FilterNotBlank()
+    begin
+        Check(Database::"NB CFB Parcel", 11, 0, 0);
+    end;
+
+    [Test]
+    procedure Measured_FilterNamed()
+    begin
+        Check(Database::"NB CFB Parcel", 12, 0, 0);
+    end;
+
+    [Test]
+    procedure Measured_FilterNamedWhere()
+    begin
+        Check(Database::"NB CFB Parcel", 13, 0, 0);
+    end;
+
+    [Test]
+    procedure Measured_ConstAndFilter()
+    begin
+        Check(Database::"NB CFB Parcel", 14, 0, 0);
+    end;
+
+    [Test]
+    procedure Measured_TwoFilters()
+    begin
+        Check(Database::"NB CFB Parcel", 15, 0, 0);
+    end;
+
+    [Test]
+    procedure Measured_BaseApp_SalesLineUnitOfMeasure()
+    var
+        Row: Record "Sales Line";
+    begin
+        Check(Database::"Sales Line", Row.FieldNo("Unit of Measure"), 0, 0);
+    end;
+
+    [Test]
+    procedure Measured_BaseApp_GLSetupApplyJnlBatchName()
+    var
+        Row: Record "General Ledger Setup";
+    begin
+        Check(Database::"General Ledger Setup", Row.FieldNo("Apply Jnl. Batch Name"), 0, 0);
+    end;
+
+    [Test]
+    procedure Measured_BaseApp_ObjectTranslationObjectID()
+    var
+        Row: Record "Object Translation";
+    begin
+        Check(Database::"Object Translation", Row.FieldNo("Object ID"), 0, 0);
+    end;
+
+    [Test]
+    procedure Measured_FilterOnRelationTableNo()
+    var
+        F: Record Field;
+    begin
+        F.SetRange(TableNo, Database::"NB CFB Parcel");
+        F.SetRange("No.", 10, 15);
+        F.SetFilter(RelationTableNo, '<>0');
+        if not F.IsEmpty() then
+            Error('%1 fields', F.Count());
+    end;
+
+    // Taken from the rule, no cell of their own.
+
+    [Test]
+    procedure Rule_FlowFilterSource()
+    begin
+        Check(Database::"NB CFB Parcel", 16, 0, 0);
+    end;
+
+    [Test]
+    procedure Rule_ExtensionField()
+    begin
+        Check(Database::"NB CFB Parcel", 50102, 0, 0);
+    end;
+
+    [Test]
+    procedure Rule_ModifyOfAFieldWithoutARelation()
+    begin
+        Check(Database::"NB CFB Parcel", 17, 0, 0);
+    end;
+}
