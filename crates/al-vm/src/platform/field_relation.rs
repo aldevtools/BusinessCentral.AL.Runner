@@ -156,7 +156,7 @@ fn relation_without_field(
     if pinned_shape(table, f, declaring, arm, related, related_schema) {
         return Some(None);
     }
-    // The source types with a cell. The maintainer is asked on al-runner issue 10396 whether this may go; a yes deletes it.
+    // The source types with a cell, of any length (al-runner issue 10396). Another type needs cells first.
     let source_type = matches!(f.ty, RtType::Code(_) | RtType::Text(_) | RtType::Integer);
     // No cell has an obsolete table, a relation that a tableextension's `modify` gives to a field without one, or a where()
     // the runtime does not understand (it can have two conditions). Within one app they were served before the rule, in the
