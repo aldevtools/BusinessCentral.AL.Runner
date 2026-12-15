@@ -1,0 +1,142 @@
+// Reads that match no row of a table with rows, under sets without Read on the table (al-runner issue 7854). Each test codeunit
+// holds one cell: it seeds, lowers the session as Permissions Mock.Set does ('All Objects', then the sets), reads inside
+// asserterror, and fails with the error text and code: 'NMN ok <result>|Dialog' when the read went through.
+dotnet
+{
+    assembly("Microsoft.Dynamics.Nav.PermissionTestHelper")
+    {
+        type("Microsoft.Dynamics.Nav.Runtime.PermissionTestHelper"; "PermissionTestHelper") { }
+    }
+}
+
+table 78710 "NMN Row"
+{
+    fields { field(1; "Code"; Code[10]) { } field(2; Active; Boolean) { } field(3; Amount; Decimal) { } }
+    keys { key(PK; "Code") { Clustered = true; } key(K2; Active) { } }
+}
+
+// Its OnInsert reads NMN Row.
+table 78711 "NMN Trigger"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+
+    trigger OnInsert()
+    var
+        R: Record "NMN Row";
+    begin
+        R.SetRange(Active, true);
+        Error('NMN ok %1', R.FindSet());
+    end;
+}
+
+table 78712 "NMN Other" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }
+
+// A property that gives a right on the data, though not Read.
+table 78713 "NMN Inherent"
+{
+    InherentPermissions = I;
+    fields { field(1; "Code"; Code[10]) { } field(2; Active; Boolean) { } }
+    keys { key(PK; "Code") { Clustered = true; } }
+}
+
+// A property that gives Execute only, as many tables have it.
+table 78714 "NMN Inherent X"
+{
+    InherentPermissions = X;
+    fields { field(1; "Code"; Code[10]) { } field(2; Active; Boolean) { } }
+    keys { key(PK; "Code") { Clustered = true; } }
+}
+
+permissionset 78715 "All Objects"
+{
+    Assignable = true;
+    Permissions = table * = X, report * = X, codeunit * = X, page * = X, xmlport * = X, query * = X;
+}
+permissionset 78716 "NMN None" { Assignable = true; Permissions = tabledata "NMN Other" = R, tabledata "NMN Trigger" = RI; }
+permissionset 78717 "NMN None Two" { Assignable = true; Permissions = tabledata "NMN Other" = RI; }
+permissionset 78718 "NMN Indirect" { Assignable = true; Permissions = tabledata "NMN Row" = r; }
+permissionset 78719 "NMN Insert Only" { Assignable = true; Permissions = tabledata "NMN Row" = I; }
+
+codeunit 78720 "NMN Granted"
+{
+    Permissions = tabledata "NMN Row" = r;
+
+    procedure Read(Method: Text; Value: Boolean): Text
+    var
+        R: Record "NMN Row";
+    begin
+        R.SetRange(Active, Value);
+        case Method of
+            'isempty':
+                exit(Format(R.IsEmpty()));
+            'findfirst':
+                exit(Format(R.FindFirst()));
+            'findset':
+                exit(Format(R.FindSet()));
+            'find-':
+                exit(Format(R.Find('-')));
+        end;
+    end;
+}
+
+codeunit 78721 "NMN Publisher"
+{
+    [IntegrationEvent(false, false)]
+    procedure OnAsk(var Result: Text)
+    begin
+    end;
+}
+
+codeunit 78722 "NMN Subscriber"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"NMN Publisher", 'OnAsk', '', false, false)]
+    local procedure ReadOnAsk(var Result: Text)
+    var
+        R: Record "NMN Row";
+    begin
+        R.SetRange(Active, true);
+        Result := Format(R.IsEmpty());
+    end;
+}
+
+codeunit 78723 "NMN Steps"
+{
+    var
+        H: DotNet PermissionTestHelper;
+
+    procedure Seed()
+    var
+        R: Record "NMN Row";
+        D: Record "NMN Dep";
+        I: Record "NMN Inherent";
+        X: Record "NMN Inherent X";
+    begin
+        R."Code" := 'A';
+        R.Insert();
+        D."Code" := 'A';
+        D.Insert();
+        I."Code" := 'A';
+        I.Insert();
+        X."Code" := 'A';
+        X.Insert();
+    end;
+
+    procedure SetOnly(Role: Code[20])
+    begin
+        H := H.PermissionTestHelper();
+        H.Clear();
+        H.AddEffectivePermissionSet('All Objects');
+        H.AddEffectivePermissionSet(Role);
+    end;
+
+    procedure Assign(Role: Code[20])
+    begin
+        H.AddEffectivePermissionSet(Role);
+    end;
+
+    procedure Restore()
+    begin
+        H.Clear();
+    end;
+}

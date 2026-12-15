@@ -2,29 +2,17 @@
 //! and the text of a read denied to code whose Permissions property grants it (al-runner issue 8066).
 //!
 //! FindFirst is pinned for a dependency table (corpus:"LT AE Dependency Reads" `Customer_filter_no_match`, in `permissions.rs`).
-//! corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete (PC_C_NoMatchReadsAndDelete, ops 42-46)
-//! pins FindSet, FindLast, Find('-') and Count denied with `Read`, and IsEmpty allowed. The measured shape is an allowlist of its facts here; every other no-match read
-//! is refused.
-//!
-//! Denied reads the pinned corpus measures (corpus:"LT PC Probes",
-//! corpus:"LT IA Inherent Lower Case"): the text of a read denied to code whose Permissions grants it
-//! (`read_denial`), and no-match reads without a read grant. Entry points: `Session::read_denial`,
-//! `Session::read_no_match_probed`.
+//! The other reads: corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete pins one shape, and corpus PR 2294 (open) measures that the shape does
+//! not matter, so every other one runs through the assumption `read-no-match-without-grant` or refuses by name
+//! (`Session::read_without_cell`). Entry points: `Session::read_denial`, `Session::read_no_match`,
+//! `Session::is_empty_denied_with_grant`.
 use crate::Session;
 use crate::permission_bulk_no_match::{RecordCaller, Target};
-use crate::permissions::Access;
+use crate::permissions::{Access, SetModel, unpinned_denial};
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RtType, Value};
-
-/// What BC does with a denied read that finds no row, in the measured shape.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum NoMatchRead {
-    /// The read raises BC's `Read` denial.
-    Denied,
-    /// The read raises nothing and answers as usual.
-    Allowed,
-}
 
 impl Session {
     /// BC's error for a denied read `method` that finds a row, by the code of object `by`; `indirect` when its Permissions
@@ -67,11 +55,12 @@ impl Session {
         ))
     }
 
-    /// What BC does with read `method` of `rec`, whose filter matches no row while the table holds `rows` rows, in the
-    /// shape corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete measures; `None` (the caller refuses) in every other shape. `by` is the object whose code
-    /// makes the access; `indirect` whether its Permissions property grants it.
+    /// Denied read `method` of `rec`, whose filter matches no row while the table holds `rows` rows: IsEmpty raises nothing and
+    /// answers true, FindSet, FindLast, Find('-') and Count raise the denial (corpus-pr2294:"LT NMR No Match Reads", cells B to SF,
+    /// P, U and X), with `IndirectRead` when `indirect`, the Permissions property of `by`, the object whose code reads,
+    /// grants it (cells G and GR).
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn read_no_match_probed(
+    pub(crate) fn read_no_match(
         &mut self,
         method: RecordOp,
         rec: &crate::records::Rec,
@@ -81,31 +70,114 @@ impl Session {
         by: usize,
         caller: RecordCaller,
         rows: usize,
-    ) -> Result<Option<NoMatchRead>, Signal> {
-        // corpus:"LT PC Probes"/Op (ops 42-46): `T.FindSet()`, `T.FindLast()`, `T.Find('-')`, `T.Count()` denied
-        // (corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete), `T.IsEmpty()` allowed and true (corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete).
-        let answer = match (method, args) {
-            (RecordOp::FindSet | RecordOp::FindLast | RecordOp::Count, []) => NoMatchRead::Denied,
-            (RecordOp::Find, [Value::Text(s)]) if s.as_str() == "-" => NoMatchRead::Denied,
-            (RecordOp::IsEmpty, []) => NoMatchRead::Allowed,
-            _ => return Ok(None),
+    ) -> Result<(), Signal> {
+        let refuse = |why: &str| Err(Signal::unsupported(unpinned_denial(access, why)));
+        let denied = match (method, args) {
+            (RecordOp::FindSet | RecordOp::FindLast | RecordOp::Count, []) => true,
+            (RecordOp::Find, [Value::Text(s)]) if s.as_str() == "-" => true,
+            (RecordOp::IsEmpty, []) => false,
+            _ => return refuse("this method or these arguments, in a read that finds no row on a table that has rows"),
         };
+        if !self.no_match_pinned(rec, access, indirect, by, caller, rows)? {
+            if let Some(why) = self.read_without_cell(rec, access, caller) {
+                return refuse(why);
+            }
+            if !denied && self.demo_rows_unknown(rec.borrow().table as usize) {
+                return refuse(
+                    "IsEmpty on a table of a dependency app: BC's database may hold a demo row that matches (no test data is loaded)",
+                );
+            }
+            assume(Assumption::ReadNoMatchWithoutGrant);
+        }
+        if !denied {
+            return Ok(());
+        }
+        let right = if indirect { "IndirectRead" } else { "Read" };
+        Err(self.denial_error(access, right, "Read", by))
+    }
+
+    /// BC's error for an IsEmpty that finds a row, in the code of object `by` whose Permissions property grants the read: denied
+    /// with `IndirectRead` (corpus-pr2294:"LT NMR No Match Reads", cells KR and UK).
+    pub(crate) fn is_empty_denied_with_grant(
+        &self,
+        rec: &crate::records::Rec,
+        access: Access,
+        by: usize,
+        caller: RecordCaller,
+    ) -> Signal {
+        if let Some(why) = self.read_without_cell(rec, access, caller) {
+            return Signal::unsupported(unpinned_denial(access, why));
+        }
+        assume(Assumption::ReadNoMatchWithoutGrant);
+        self.denial_error(access, "IndirectRead", "Read", by)
+    }
+
+    /// Why a denied read of `rec` is in no shape corpus PR 2294 measures, whatever its method and filter; `None` when it is in one.
+    fn read_without_cell(
+        &self,
+        rec: &crate::records::Rec,
+        access: Access,
+        caller: RecordCaller,
+    ) -> Option<&'static str> {
+        if caller != RecordCaller::Record {
+            return Some("a read through a RecordRef");
+        }
+        let r = rec.borrow();
+        if r.company.as_deref().is_some_and(|c| c != &*self.cx.company) {
+            return Some("a read of another company's rows");
+        }
+        if self.engine.license_caps() {
+            return Some("a read in a session that a license limits");
+        }
+        if self.session_read_level(access) != 0 {
+            return Some("a read with an indirect Read in the assigned sets");
+        }
+        self.inherent_data_right(access, r.table as usize)
+            .then_some("a read with an inherent permission on the table")
+    }
+
+    /// Whether the InherentPermissions property of table object `table`, or an attribute of a routine on the stack, gives a right
+    /// on the table's data, or is not read.
+    fn inherent_data_right(&self, access: Access, table: usize) -> bool {
+        // The fifth level is Execute, which is no right on the data.
+        let gives = |levels: &[u8; 5]| levels[..4].iter().any(|&l| l != 0);
+        let engine = &self.engine;
+        let model = SetModel::of(engine);
+        crate::platform::table_inherent(engine, table).is_some_and(|p| p.map_or(true, |l| gives(&l)))
+            || self.frames.iter().zip(&self.call_stack).any(|(&object, frame)| {
+                model
+                    .inherent_of(engine, object, frame.routine)
+                    .iter()
+                    .any(|g| match g {
+                        Ok(Some((kind, id, l))) => *kind == access.kind && *id == access.id && gives(l),
+                        Ok(None) => false,
+                        Err(_) => true,
+                    })
+            })
+    }
+
+    /// Whether the read is in the shape corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete (ops 42-46) pins, which needs no
+    /// assumption: a Record variable of the test codeunit's procedure Op (:561), not the test method, whose object grants
+    /// nothing on the table; the sets give nothing on it (`LT PC Only B`, :230, assigned by `Mock.Set`, :522-523).
+    fn no_match_pinned(
+        &mut self,
+        rec: &crate::records::Rec,
+        access: Access,
+        indirect: bool,
+        by: usize,
+        caller: RecordCaller,
+        rows: usize,
+    ) -> Result<bool, Signal> {
         let table = rec.borrow().table as usize;
         let target = self.no_match_target(rec, rows)?;
-        // A Record variable of the test codeunit's procedure Op (:561), not the test method, whose object grants nothing on
-        // the table; the sets give nothing on it (`LT PC Only B`, :230, assigned by `Mock.Set`, :522-523).
         let below_test_method = self.frames.len() > self.test_frame_base() + 1;
-        let measured = caller == RecordCaller::Record
+        Ok(caller == RecordCaller::Record
             && !indirect
             && probed_read_target(&target)
             && self.levels_are(access, &[[0, 0, 0, 0]])
             && self.probed_sets(table)
             && self.test_codeunit_code(by)
-            && below_test_method;
-        if !measured {
-            return Ok(None);
-        }
-        Ok(Some(answer))
+            && below_test_method)
     }
 }
 

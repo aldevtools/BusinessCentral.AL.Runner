@@ -287,7 +287,10 @@ fn shapes_without_a_cell_refuse_with_their_reason() {
         ("IndirectLevelInTheSets", "an indirect Read in the assigned sets"),
         ("TableWithInherentPermissions", "an inherent permission on the table"),
         ("AttributeOnTheStack", "an inherent permission on the table"),
-        ("FindSetWithArgument", "a read that finds no row on a table that has rows"),
+        (
+            "FindSetWithArgument",
+            "a read that finds no row on a table that has rows",
+        ),
         ("FindLastText", "a read that finds no row on a table that has rows"),
         ("GrantedCountMatch", "by code whose Permissions property grants it"),
     ] {

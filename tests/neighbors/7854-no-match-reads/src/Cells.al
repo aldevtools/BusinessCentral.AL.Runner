@@ -1,0 +1,728 @@
+codeunit 78730 "NMN Cell 01"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure FilterOutsideKey_FindSet()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Row";
+    begin
+        R.SetRange(Active, true);
+        Error('NMN ok %1', R.FindSet());
+    end;
+}
+
+codeunit 78731 "NMN Cell 02"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure FilterOutsideKey_IsEmpty()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Row";
+    begin
+        R.SetRange(Active, true);
+        Error('NMN ok %1', R.IsEmpty());
+    end;
+}
+
+codeunit 78732 "NMN Cell 03"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure TwoSets_FindSet()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        Steps.Assign('NMN None Two');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Row";
+    begin
+        R.SetRange(Active, true);
+        Error('NMN ok %1', R.FindSet());
+    end;
+}
+
+codeunit 78733 "NMN Cell 04"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure SetGrantsInsertOnly_Count()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN Insert Only');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Row";
+    begin
+        R.SetRange(Active, true);
+        Error('NMN ok %1', R.Count());
+    end;
+}
+
+codeunit 78734 "NMN Cell 05"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure SecondKey_FindLast()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Row";
+    begin
+        R.SetCurrentKey(Active);
+        R.SetRange(Active, true);
+        Error('NMN ok %1', R.FindLast());
+    end;
+}
+
+codeunit 78735 "NMN Cell 06"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure FilterGroup2_FindMinus()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Row";
+    begin
+        R.FilterGroup(2);
+        R.SetRange(Active, true);
+        R.FilterGroup(0);
+        Error('NMN ok %1', R.Find('-'));
+    end;
+}
+
+codeunit 78736 "NMN Cell 07"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure OwnCompanyByName_IsEmpty()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Row";
+    begin
+        R.ChangeCompany(CompanyName());
+        R.SetRange(Active, true);
+        Error('NMN ok %1', R.IsEmpty());
+    end;
+}
+
+codeunit 78737 "NMN Cell 08"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure InTrigger_FindSet()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        T: Record "NMN Trigger";
+    begin
+        T.Id := 1;
+        T.Insert(true);
+    end;
+}
+
+codeunit 78738 "NMN Cell 09"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure InSubscriber_IsEmpty()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        P: Codeunit "NMN Publisher";
+        Result: Text;
+    begin
+        P.OnAsk(Result);
+        Error('NMN ok %1', Result);
+    end;
+}
+
+codeunit 78739 "NMN Cell 10"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure InherentExecuteOnly_IsEmpty()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Inherent X";
+    begin
+        R.SetRange(Active, true);
+        Error('NMN ok %1', R.IsEmpty());
+    end;
+}
+
+codeunit 78740 "NMN Cell 11"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Granted_IsEmpty_NoMatch()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        G: Codeunit "NMN Granted";
+    begin
+        Error('NMN ok %1', G.Read('isempty', true));
+    end;
+}
+
+codeunit 78741 "NMN Cell 12"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Granted_FindSet_NoMatch()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        G: Codeunit "NMN Granted";
+    begin
+        Error('NMN ok %1', G.Read('findset', true));
+    end;
+}
+
+codeunit 78742 "NMN Cell 13"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Granted_IsEmpty_Match()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        G: Codeunit "NMN Granted";
+    begin
+        Error('NMN ok %1', G.Read('isempty', false));
+    end;
+}
+
+codeunit 78743 "NMN Cell 14"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure DepTable_Count()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Dep";
+    begin
+        R.SetRange(Active, true);
+        Error('NMN ok %1', R.Count());
+    end;
+}
+
+codeunit 78744 "NMN Cell 15"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure DepTable_DepCode_Count()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        D: Codeunit "NMN Dep Reader";
+    begin
+        Error('NMN ok %1', D.CountActive());
+    end;
+}
+
+codeunit 78745 "NMN Cell 16"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure DepTable_IsEmpty()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Dep";
+    begin
+        R.SetRange(Active, true);
+        Error('NMN ok %1', R.IsEmpty());
+    end;
+}
+
+codeunit 78746 "NMN Cell 17"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure DepTable_DepCode_IsEmpty()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        D: Codeunit "NMN Dep Reader";
+    begin
+        Error('NMN ok %1', D.NoneActive());
+    end;
+}
+
+codeunit 78747 "NMN Cell 18"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure RecordRef_IsEmpty()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        Ref: RecordRef;
+    begin
+        Ref.Open(Database::"NMN Row");
+        Ref.Field(2).SetRange(true);
+        Error('NMN ok %1', Ref.IsEmpty());
+    end;
+}
+
+codeunit 78748 "NMN Cell 19"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure IndirectInSets_IsEmpty()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN Indirect');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Row";
+    begin
+        R.SetRange(Active, true);
+        Error('NMN ok %1', R.IsEmpty());
+    end;
+}
+
+codeunit 78749 "NMN Cell 20"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure InherentInsert_IsEmpty()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Inherent";
+    begin
+        R.SetRange(Active, true);
+        Error('NMN ok %1', R.IsEmpty());
+    end;
+}
+
+codeunit 78750 "NMN Cell 21"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure CountApprox()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Row";
+    begin
+        R.SetRange(Active, true);
+        Error('NMN ok %1', R.CountApprox());
+    end;
+}
+
+codeunit 78751 "NMN Cell 22"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure CalcSums()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Row";
+    begin
+        R.SetRange(Active, true);
+        R.CalcSums(Amount);
+        Error('NMN ok %1', R.Amount);
+    end;
+}
+
+codeunit 78752 "NMN Cell 23"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure FindPlus()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Row";
+    begin
+        R.SetRange(Active, true);
+        Error('NMN ok %1', R.Find('+'));
+    end;
+}
+
+codeunit 78753 "NMN Cell 24"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure FindSetTrue()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Row";
+    begin
+        R.SetRange(Active, true);
+        Error('NMN ok %1', R.FindSet(true));
+    end;
+}
+
+codeunit 78754 "NMN Cell 25"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Granted_FindFirst_NoMatch()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        G: Codeunit "NMN Granted";
+    begin
+        Error('NMN ok %1', G.Read('findfirst', true));
+    end;
+}
+
+codeunit 78755 "NMN Cell 26"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Granted_FindSet_Match()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        G: Codeunit "NMN Granted";
+    begin
+        Error('NMN ok %1', G.Read('findset', false));
+    end;
+}

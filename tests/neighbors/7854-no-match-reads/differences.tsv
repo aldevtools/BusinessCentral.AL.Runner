@@ -1,0 +1,17 @@
+# key	entry
+# The reads corpus PR 2294 measures. Every other test is refused on both sides or keeps the result of main.
+NMN Cell 01::FilterOutsideKey_FindSet	ASSUMED read-no-match-without-grant (corpus PR 2294)
+NMN Cell 02::FilterOutsideKey_IsEmpty	ASSUMED read-no-match-without-grant (corpus PR 2294)
+NMN Cell 03::TwoSets_FindSet	ASSUMED read-no-match-without-grant (corpus PR 2294)
+NMN Cell 04::SetGrantsInsertOnly_Count	ASSUMED read-no-match-without-grant (corpus PR 2294)
+NMN Cell 05::SecondKey_FindLast	ASSUMED read-no-match-without-grant (corpus PR 2294)
+NMN Cell 06::FilterGroup2_FindMinus	ASSUMED read-no-match-without-grant (corpus PR 2294)
+NMN Cell 07::OwnCompanyByName_IsEmpty	ASSUMED read-no-match-without-grant (corpus PR 2294)
+NMN Cell 08::InTrigger_FindSet	ASSUMED read-no-match-without-grant (corpus PR 2294)
+NMN Cell 09::InSubscriber_IsEmpty	ASSUMED read-no-match-without-grant (corpus PR 2294)
+NMN Cell 10::InherentExecuteOnly_IsEmpty	ASSUMED read-no-match-without-grant (corpus PR 2294)
+NMN Cell 11::Granted_IsEmpty_NoMatch	ASSUMED read-no-match-without-grant (corpus PR 2294)
+NMN Cell 12::Granted_FindSet_NoMatch	ASSUMED read-no-match-without-grant (corpus PR 2294)
+NMN Cell 13::Granted_IsEmpty_Match	ASSUMED read-no-match-without-grant (corpus PR 2294)
+NMN Cell 14::DepTable_Count	ASSUMED read-no-match-without-grant (corpus PR 2294)
+NMN Cell 15::DepTable_DepCode_Count	ASSUMED read-no-match-without-grant (corpus PR 2294)

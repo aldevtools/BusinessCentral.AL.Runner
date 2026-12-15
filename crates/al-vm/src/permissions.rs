@@ -1713,14 +1713,6 @@ impl Session {
         )
     }
 
-    /// A denied Read of a record method AL code calls (the checks of `write_denied` have passed). Pinned
-    /// (corpus:"LT Y24 Perm Reads" Y24_P14_ReadShapesWithRows and Y24_P14_ReadShapesEmptyTable, BC 27.5, 28.5, 29.0):
-    /// - on a table with rows, Get of an existing key, Find, FindLast, FindSet, IsEmpty, CountApprox, FindFirst after
-    ///   SetLoadFields, and RecordRef.FindFirst raise `Read`; CalcSums raises `IndirectRead` (code `DB:ClientReadDenied`
-    ///   for both); Get of a missing key raises RecordNotFound, which the method does itself;
-    /// - on an empty table nothing raises a permission error and the method answers as usual.
-    ///
-    /// A method that finds no row on a table that has rows, a Next, and an indirect CalcSums are not pinned: they refuse.
     /// Whether a denied read the runtime makes of `rec` raises nothing: a page that opens reads its own source table, a table of
     /// the app under test with no rows. corpus:"LT Y94 Abp Action Ref" Y94_Ref_GrantsB ('set d365 basic', 'exact d365 basic', 'exact d365 full
     /// access': none of the sets grants Read on "LT Y94 Row", which holds no row; OpenView opens the card and its controls answer),
@@ -1742,6 +1734,22 @@ impl Session {
         Ok(total == 0)
     }
 
+    /// Whether BC's database may hold demo rows of table object `table` that the store lacks: a table of a dependency app, when no
+    /// test data is loaded.
+    fn demo_rows_unknown(&self, table: usize) -> bool {
+        let app = self.engine.program.objects.heads()[table].app as usize;
+        self.engine.test_data.is_none() && self.engine.program.apps.get(app).is_none_or(|a| a.dependency)
+    }
+
+    /// A denied Read of a record method AL code calls (the checks of `write_denied` have passed). Pinned
+    /// (corpus:"LT Y24 Perm Reads" Y24_P14_ReadShapesWithRows and Y24_P14_ReadShapesEmptyTable, BC 27.5, 28.5, 29.0):
+    /// - on a table with rows, Get of an existing key, Find, FindLast, FindSet, IsEmpty, CountApprox, FindFirst after
+    ///   SetLoadFields, and RecordRef.FindFirst raise `Read`; CalcSums raises `IndirectRead` (code `DB:ClientReadDenied`
+    ///   for both); Get of a missing key raises RecordNotFound, which the method does itself;
+    /// - on an empty table nothing raises a permission error and the method answers as usual.
+    ///
+    /// A method that finds no row on a table that has rows: [`Session::read_no_match`]. A Next and an indirect CalcSums are not
+    /// pinned: they refuse.
     #[allow(clippy::too_many_arguments)]
     fn read_denied(
         &mut self,
@@ -1763,12 +1771,10 @@ impl Session {
             // Pinned for a table of the app under test (corpus:"LT Y24 Perm Reads" Y24_P14_ReadShapesEmptyTable). A table of a dependency
             // app that is empty here may hold rows in BC's Cronus database (corpus:"LT Y69 System Grants" Y69_SY_ReporterShapes reads
             // Customer under a set without Read and BC denies): the answer is not known.
-            let heads = self.engine.program.objects.heads();
-            let app = heads[t.object as usize].app as usize;
             // With test data loaded (the restored company, ADR-020) the store holds the database's full content for every table
             // the backup offers, so an empty table is empty in BC's database too: corpus:"LT AE Dependency Reads"
             // Read_StdCost_SetOwnOnly_Part1 and _Part2 (Standard Cost Worksheet, empty in Cronus): typed reads raise nothing.
-            if self.engine.program.apps.get(app).is_none_or(|a| a.dependency) && self.engine.test_data.is_none() {
+            if self.demo_rows_unknown(t.object as usize) {
                 return refuse(
                     "a read of an empty table of a dependency app, which BC's database may fill with demo rows (no test data is loaded)",
                 );
@@ -1844,17 +1850,14 @@ impl Session {
         let n = al_data::Store::count(&*self.store_for(rec)?, &cx, &t, &filters)
             .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
         if n == 0 {
-            // FindFirst with a filter that matches no row is denied (corpus:"LT AE Dependency Reads" `Customer_filter_no_match`); the
-            // other methods are not pinned for it.
+            // FindFirst with a filter that matches no row is denied (corpus:"LT AE Dependency Reads" `Customer_filter_no_match`).
             if method == R::FindFirst {
                 return Err(self.read_denial_no_match(access, indirect, by));
             }
-            use self::permission_probed::reads::NoMatchRead;
-            return match self.read_no_match_probed(method, rec, args, access, indirect, by, caller, total)? {
-                Some(NoMatchRead::Denied) => Err(self.denial_error(access, "Read", "Read", by)),
-                Some(NoMatchRead::Allowed) => Ok(()),
-                None => refuse("a read other than FindFirst that finds no row on a table that has rows"),
-            };
+            return self.read_no_match(method, rec, args, access, indirect, by, caller, total);
+        }
+        if method == R::IsEmpty && indirect {
+            return Err(self.is_empty_denied_with_grant(rec, access, by, caller));
         }
         match method {
             // Next on a fresh record: no filter and a blank key (`Customer_next`).
