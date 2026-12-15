@@ -425,18 +425,28 @@ fn awaiting_assumptions(
                 .map(|id| (v.bc_version.clone(), id)),
         );
     }
-    for (e, keys, compiles) in &landed {
+    // The evidence rule: the run changes an entry's rows or files only when it ran every oracle case of the entry's
+    // awaited tests on every version (`awaiting_pending::Run`). A wrong value it found stands either way.
+    let ran_all: Vec<bool> = landed
+        .iter()
+        .map(|(_, keys, _)| awaiting::ran_every_oracle_case(keys, &cases, &oracle))
+        .collect();
+    for ((e, _, _), ran) in landed.iter().zip(&ran_all) {
+        if !ran {
+            // An oracle case of the entry did not run (a dependency fetch collects none): the run cannot settle it.
+            found.unsettled.insert(e.id.to_string());
+        }
+    }
+    // One decision for the combined command: a run that may not publish the list's new pin edits no file either.
+    let may_edit = !(lists.complete
+        && args.update_awaiting_pending
+        && awaiting_pending::refuses_new_pin(lists.file, lists.pin, &found.unsettled).is_some());
+    for ((e, keys, compiles), &ran) in landed.iter().zip(&ran_all) {
         let v = awaiting::verdict(e.id, keys, &cases, compiles);
         let m = awaiting::message(e, &v, &run.join(", "));
-        // The evidence rule: the run changes an entry's rows or files only when it ran every oracle case of the entry's
-        // awaited tests on every version (`awaiting_pending::Run`). A wrong value it found stands either way.
-        let ran = awaiting::ran_every_oracle_case(keys, &cases, &oracle);
         let whole = v.compared() && ran;
         if whole {
             found.observed.insert(e.id.to_string());
-        } else if !ran {
-            // An oracle case of the entry did not run (a dependency fetch collects none): the run cannot settle it.
-            found.unsettled.insert(e.id.to_string());
         }
         match &v {
             awaiting::Verdict::NoOracleCase { .. } => eprintln!("{m}"),
@@ -450,7 +460,15 @@ fn awaiting_assumptions(
                 found.pending.insert(e.id.to_string());
             }
             awaiting::Verdict::Remove { areas, unmeasured, .. } => {
-                failed |= remove(args, root, e, &m, areas, unmeasured, &mut found.removals)?;
+                failed |= remove(
+                    args.apply_removals && may_edit,
+                    root,
+                    e,
+                    &m,
+                    areas,
+                    unmeasured,
+                    &mut found.removals,
+                )?;
                 continue;
             }
             _ => println!("{m}"),
@@ -461,14 +479,14 @@ fn awaiting_assumptions(
     Ok(ExitCode::from(u8::from(failed)))
 }
 
-/// ADR-081 decision 3 for landed entry `e` whose awaited tests all pass (message `m`, `areas` of its cases): with
-/// `--apply-removals` and an automatic plan (`awaiting_remove::plan`) it removes the entry and prints `applied: <path>`
+/// ADR-081 decision 3 for landed entry `e` whose awaited tests all pass (message `m`, `areas` of its cases): with `apply`
+/// (`--apply-removals` and a run that may publish the list pin, round 7) and an automatic plan (`awaiting_remove::plan`) it removes the entry and prints `applied: <path>`
 /// per file. A removal the tool cannot apply changes no test result, so it prints the edits, why the tool does not, and
 /// a `pending-remove <area>` line per area, adds the entry to `removals` (`awaiting_pending_removal.rs`) and does not
 /// fail (owner, 2026-12-13). A removal with `unmeasured` cases (skipped by real BC on a version) is never automatic. An automatic removal without `--apply-removals` is a dry run: it names the flag and fails.
 /// Whether the check fails.
 fn remove(
-    args: &Args,
+    apply: bool,
     root: &Path,
     e: &al_test_cli::awaiting::Entry,
     m: &str,
@@ -492,7 +510,7 @@ fn remove(
         )]),
         plan => plan,
     };
-    match (plan, args.apply_removals) {
+    match (plan, apply) {
         (awaiting_remove::Plan::Auto(edits), true) => {
             println!(
                 "assumption `{}`: the pin landed: removed by the bump tool (ADR-081)",

@@ -148,18 +148,26 @@ pub fn check(file: &Pending, pin: &str, run: &Run) -> Vec<String> {
         .collect()
 }
 
+/// Why a run that left the entries `unsettled` may not publish the list at `pin`, `None` when it may. A new pin closes the
+/// window in which a bump adds ids and rows: a run that left an entry it could judge unjudged must not close it, or the
+/// complete retry could not add the entry's row (review of PR 10785, round 6). The one decision of the combined command:
+/// `main.rs` asks it before any automatic edit, so a refused run changes no file (round 7).
+pub fn refuses_new_pin(file: &Pending, pin: &str, unsettled: &BTreeSet<String>) -> Option<String> {
+    (file.pin != pin && !unsettled.is_empty()).then(|| {
+        format!(
+            "{PATH}: the run did not compare every awaited test of {} on every version, so no new pin is published: \
+             run `--awaiting-assumptions --update-awaiting-pending` whole",
+            unsettled.iter().cloned().collect::<Vec<_>>().join(", ")
+        )
+    })
+}
+
 /// The list to write at pin `pin` from what the run found. At the pin of `file` it may only delete: an added id or
 /// row is an error that names it. What the run did not compare stays.
 pub fn update(file: &Pending, pin: &str, run: &Run) -> Result<Pending, String> {
     let kept = run.kept();
-    // A new pin closes the window in which a bump adds ids and rows: a run that left an entry it could judge
-    // unjudged must not close it, or the complete retry could not add the entry's row (review of PR 10785, round 6).
-    if file.pin != pin && !run.unsettled.is_empty() {
-        return Err(format!(
-            "{PATH}: the run did not compare every awaited test of {} on every version, so no new pin is published: \
-             run `--awaiting-assumptions --update-awaiting-pending` whole",
-            run.unsettled.iter().cloned().collect::<Vec<_>>().join(", ")
-        ));
+    if let Some(why) = refuses_new_pin(file, pin, &run.unsettled) {
+        return Err(why);
     }
     if file.pin == pin {
         let added: Vec<&str> = run.pending.difference(&file.ids).map(String::as_str).collect();

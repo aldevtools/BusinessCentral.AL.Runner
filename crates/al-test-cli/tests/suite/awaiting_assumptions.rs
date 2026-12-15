@@ -335,6 +335,39 @@ fn an_automatic_removal_is_applied_and_not_listed() {
     assert!(!out.contains("pending-remove "), "{out}{err}");
 }
 
+/// Review of PR 10785 round 7, HIGH 1: the combined command decides first whether the run may publish the new pin. A
+/// partial run (one test of two awaited by the manual entry) may not, so the automatic removal of the other entry edits
+/// no file either: the registry file and the list stay, and the complete retry applies the removal and adds the manual
+/// row.
+#[test]
+fn a_refused_pin_update_applies_no_automatic_removal_and_the_retry_does() {
+    let fx = Fixture::new();
+    let auto = format!("code-coverage-snapshot-while-logging;5806;2026-10-20;{FX_PRESENT}/Fixture_Passes;cover-gates");
+    let manual = format!("manual-entry-of-round-7;5806;2026-10-21;{FX_PRESENT}");
+    let extra = format!("{auto}|{manual}");
+    let dir = tempfile::tempdir().unwrap();
+    let file = list_file(&dir, OLD_PIN);
+    let flags = [
+        "--awaiting-assumptions",
+        "--update-awaiting-pending",
+        "--apply-removals",
+    ];
+    let mut partial = flags.to_vec();
+    partial.extend(["--explain", "Fixture_Passes"]);
+    let (code, out, err) = cli_pending(fx.root(), &partial, Some(&extra), Some(&file));
+    assert_ne!(code, 0, "{out}{err}");
+    assert!(err.contains("no new pin is published"), "{out}{err}");
+    assert!(!out.contains("  applied: "), "{out}{err}");
+    assert!(entry_file(&fx).is_file(), "the entry file was deleted: {out}{err}");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), OLD_PIN, "{out}{err}");
+    let (code, out, err) = cli_pending(fx.root(), &flags, Some(&extra), Some(&file));
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("  applied: "), "{out}{err}");
+    assert!(!entry_file(&fx).exists(), "the entry file stayed");
+    let want = format!("manual-entry-of-round-7 (root) {} -\n", pin(fx.root()));
+    assert!(std::fs::read_to_string(&file).unwrap().ends_with(&want), "{out}{err}");
+}
+
 /// ADR-081 amendment 2 (review of PR 10785, HIGH 2): an otherwise automatic removal whose awaited test real BC skipped
 /// on BC 27.5 is not applied by itself: the version has no pin for the shape. It is listed as a manual removal.
 #[test]
