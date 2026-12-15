@@ -82,7 +82,7 @@ impl Session {
         })
     }
 
-    // Corpus PR 2307, RECLiteralFieldCaptiTests.Codeunit.al, ListPart_SetValue_SecondDecimalRow_NoRepeatResolution.
+    // Corpus PR 2307, CaptionClassOwnArea.al, ListPart_SetValue_SecondDecimalRow_NoRepeatResolution.
     // The subscriber log distinguishes the open from either line's writes. Keep explicit Caption() on its old path.
     fn open_decimal_lines(&mut self, st: &St) -> Result<(), Signal> {
         st.borrow_mut().literal_classes_at_open = LiteralClassesAtOpen::Main;
