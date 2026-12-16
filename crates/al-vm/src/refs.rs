@@ -12,6 +12,7 @@ use crate::Session;
 use crate::blob_transfer::{BlobMove, Holder};
 use crate::permission_bulk_no_match::RecordCaller;
 use crate::recordid_key_values::KeyReader;
+use crate::state::UnpinnedLock;
 use crate::unopened_refs::record_not_open;
 use al_builtins::catalog::Catalog;
 use al_builtins::describe::Describe;
@@ -208,7 +209,7 @@ impl Session {
         // temporary table it starts none (corpus:"LT WC RecordRef Lock Table"/WC_RecordRef_LockTable_WriteTransaction, corpus:"LT WC RecordRef Lock Table"/WC_RecordRef_LockTable_False, corpus:"LT WC RecordRef Lock Table"/WC_RecordRef_LockTable_Temporary). What else follows from it
         // (the stale-buffer shapes and the rest that read `lock_tx`) is pinned for Record.LockTable only.
         let started = !locked && self.tx.open.locks.lock_tx;
-        self.lock_through_recordref(locked, "a RecordRef.LockTable");
+        self.lock_through_recordref(locked, UnpinnedLock::RecordRefLockTable);
         self.note_recordref_lock(rec, t);
         if started {
             self.tx.open.locks.recref_lock_tx = true;
@@ -216,10 +217,10 @@ impl Session {
         r
     }
 
-    fn lock_through_recordref(&mut self, locked_before: bool, what: &'static str) {
+    fn lock_through_recordref(&mut self, locked_before: bool, why: UnpinnedLock) {
         if !locked_before && self.tx.open.locks.lock_tx {
             self.tx.open.locks.lock_tx = false;
-            self.tx.open.locks.lock_unpinned = Some(crate::state::UnpinnedLock::Other(what));
+            self.tx.open.locks.lock_unpinned = Some(why);
         }
     }
 
@@ -1298,7 +1299,7 @@ impl Session {
             "ReadIsolation" => {
                 let locked = self.tx.open.locks.lock_tx;
                 let r = self.record_meta_op(RecordOp::ReadIsolation, &rec, &t, args);
-                self.lock_through_recordref(locked, "a locking RecordRef.ReadIsolation");
+                self.lock_through_recordref(locked, UnpinnedLock::Other("a locking RecordRef.ReadIsolation"));
                 r
             }
             "CountApprox" => {

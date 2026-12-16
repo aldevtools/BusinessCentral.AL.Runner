@@ -1142,7 +1142,7 @@ impl Session {
                 .map_err(|e| Signal::unsupported(format!("{e}")))?;
             let i = t.fields.iter().position(|f| f.id == 2_000_000_005).expect("checked");
             if let Some(Value::BigInteger(theirs)) = stored.as_ref().map(|r| r[i].clone()) {
-                let verdict = self.stale_verdict(t, rec, &cx, &pk, theirs, StaleWrite::Delete { run_trigger: run })?;
+                let verdict = self.stale_verdict(t, rec, &cx, &pk, theirs, StaleWrite::Delete)?;
                 if verdict != StaleVerdict::Fresh {
                     let mut ext = false;
                     for n in ["OnBeforeDelete", "OnDelete", "OnAfterDelete"] {
@@ -1949,8 +1949,6 @@ impl Session {
         let company = rec.borrow().company.clone();
         if via_get && !temporary && self.tx.open.table_locked_in(t.object, &company) {
             self.tx.open.rows_touched.push((t.object, company, pk.to_vec()));
-        } else if via_get && !temporary && self.tx.open.table_locked(t.object) {
-            self.note_get_beside_other_company_lock(&t, rec, &pk);
         }
         let rolled_read = self.rolled_read_of_load(&row, &pk, via_get && !via_sysid && !via_find, temporary);
         // After the filters saw the row as stored: a Time a database column holds past the day reads 00:00:00 (`sqltime`).

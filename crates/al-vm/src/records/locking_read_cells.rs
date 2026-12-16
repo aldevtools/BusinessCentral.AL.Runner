@@ -23,9 +23,10 @@ use al_builtins::value::RowOrigin;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum StaleWrite {
     /// `Modify(RunTrigger)`.
-    Modify { run_trigger: bool },
-    /// `Delete(RunTrigger)`.
-    Delete { run_trigger: bool },
+    Modify {
+        run_trigger: bool,
+    },
+    Delete,
 }
 
 /// The form of a database read under a locking ReadIsolation.
