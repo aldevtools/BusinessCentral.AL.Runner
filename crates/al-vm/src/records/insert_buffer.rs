@@ -388,28 +388,7 @@ pub(super) fn sends_queue(method: RecordOp) -> bool {
     )
 }
 
-/// Whether `r` is the answer of a read that found no row: a Get, a Find method, an IsEmpty or a Count.
-fn found_nothing(method: RecordOp, r: &Result<Value, Signal>) -> bool {
-    use RecordOp::{Find, FindFirst, FindLast, FindSet, Get};
-    match method {
-        Get | Find | FindFirst | FindLast | FindSet => matches!(r, Err(_) | Ok(Value::Boolean(false))),
-        RecordOp::IsEmpty => matches!(r, Ok(Value::Boolean(true))),
-        RecordOp::Count => matches!(r, Ok(Value::Integer(0))),
-        _ => false,
-    }
-}
-
 impl Session {
-    /// Whether the bulk write `method` that just ended matched no row: its note is the last one, and the store is as it was.
-    fn bulk_matched_nothing(&self, method: RecordOp) -> bool {
-        use crate::state::TxWriteKind::{DeleteAll, ModifyAll};
-        matches!(method, RecordOp::DeleteAll | RecordOp::ModifyAll)
-            && (self.tx.open.writes.last()).is_some_and(|w| {
-                let unchanged = (w.bulk.as_ref()).is_some_and(|b| b.entries == 0 && b.counter == w.before);
-                matches!(w.kind, DeleteAll | ModifyAll) && unchanged
-            })
-    }
-
     /// Whether the Insert error still deferred is of a duplicate key, for the test runner at the end of a test.
     pub fn deferred_insert_is_duplicate_key(&self) -> bool {
         let kind = self.tx.open.deferred_insert.as_ref().map(|d| d.kind);
@@ -432,14 +411,14 @@ impl Session {
             _ => None,
         };
         let al_read = self.mark_al_record_read(method, false);
-        let before = (self.commits, self.tx.write_counts.all);
+        let commits = self.commits;
         let r = self.record_op(method, rec, args);
-        // An Insert that fails writes nothing itself (`note_insert`): what came since is its trigger's.
+        // An OnInsert that committed before its Insert failed counts as a Commit after the failure: no cell has it.
         if method == RecordOp::Insert
-            && let Some(f) = rec.borrow_mut().failed_insert.as_mut()
-            && (f.commits, f.writes) != before
+            && commits != self.commits
+            && let Some(f) = rec.borrow_mut().failed_insert.as_mut().filter(|f| f.commits == self.commits)
         {
-            Rc::make_mut(f).trigger_wrote = true;
+            Rc::make_mut(f).commits = commits;
         }
         self.note_codeunit_read(method, rec, &r);
         self.unmark_al_record_read(al_read);
@@ -493,7 +472,7 @@ impl Session {
         company: Option<&str>,
         read: &str,
     ) -> Result<(), Signal> {
-        self.note_indirect_read_of_queue(table, company, true, Some(Unserved::SentByOtherRead), read)?;
+        self.note_indirect_read_of_queue(table, company, true, read)?;
         self.refuse_read_while_deferred(table, read)
     }
 
@@ -503,13 +482,12 @@ impl Session {
     /// another company's queue stays: not measured), and marks it (`InsertQueue::sent_by_indirect_read`). A
     /// page background task's worker makes the reads of `view` on a view without the queued rows (`hide_queued_in_view`,
     /// `hide_queued_from_worker`: :465, :606, :624, :640, :657); its TableRelation check while the queue holds rows is not
-    /// measured, and refused. `doubt`: why the batch that it sends is not certain.
+    /// measured, and refused.
     pub(crate) fn note_indirect_read_of_queue(
         &mut self,
         table: usize,
         company: Option<&str>,
         view: bool,
-        doubt: Option<Unserved>,
         read: &str,
     ) -> Result<(), Signal> {
         let worker = self.pages.bg_worker.is_some();
@@ -522,9 +500,6 @@ impl Session {
             .filter(|q| q.table as usize == table && q.company.as_deref() == company && !q.keys.is_empty())
         {
             if !worker {
-                if let Some(why) = doubt {
-                    q.doubt(why);
-                }
                 q.send(&mut self.tx.followed);
                 q.sent_by_indirect_read = true;
             } else if !view {
@@ -760,20 +735,9 @@ impl Session {
         }
         self.mark_other_companies(insert == InsertKind::Queued, table, &company);
         if insert != InsertKind::Queued || r.is_err() {
-            // A read or a write of the table, a guarded Insert or a failed one sends what is queued.
+            // A read or a write of the table sends what is queued, with a row or without one, through a Record or a RecordRef (corpus PR 2314
+            // N1 to N6 and H1 to H7, corpus PR 2316), and so does a guarded Insert or a failed one.
             if let Some(i) = self.tx.open.insert_buffer.iter().position(of_table) {
-                let nothing = found_nothing(method, &r) || self.bulk_matched_nothing(method);
-                let view_read = crate::version_entry::marked_or_descending(&rec.borrow());
-                let q = &mut self.tx.open.insert_buffer[i];
-                if nothing {
-                    q.doubt(Unserved::ReadFoundNothing);
-                }
-                if self.through_recordref {
-                    q.doubt(Unserved::SentByRecordRef);
-                }
-                if !method.writes() && method != RecordOp::Get && view_read {
-                    q.doubt(Unserved::OtherView);
-                }
                 self.send_queue(i);
             }
             return r;

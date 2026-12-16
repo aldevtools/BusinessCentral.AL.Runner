@@ -502,7 +502,7 @@ impl Session {
         });
         if let Some(h) = d.version_entry.0.as_mut() {
             h.fields_replaced = true;
-            // `transfer_fields` looks at its source itself.
+            // Those of TransferFields bring no version (corpus PR 2314 F1 to F6).
             h.foreign_fields |= writer != WholeWriter::TransferFields;
         }
         d.fields_from_other = true;

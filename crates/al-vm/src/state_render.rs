@@ -442,7 +442,6 @@ impl<'a> Render<'a> {
             version,
             key,
             how,
-            other_view,
             table_written,
             company,
             tests,
@@ -483,7 +482,7 @@ impl<'a> Render<'a> {
         format!(
             "{} {}",
             self.version_of(temp, *version),
-            content(&((key, how, other_view, table_written, company), stamped, held))
+            content(&((key, how, table_written, company), stamped, held))
         )
     }
 

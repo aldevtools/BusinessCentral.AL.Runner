@@ -7,8 +7,9 @@
 //! 2. the target was sent in one batch with a later row, and not modified since: DB:RecordChanged;
 //! 3. otherwise the rule of `version_entry.rs`, also for step 1 when the target is no such row.
 //!
-//! Corpus PRs 2275, 2285 and 2293 (aldevtools/BusinessCentral.AL.Language.Tests, open; record/crud/FailedInsertTargetNotLast.al,
-//! FailedInsertTargetNotLastLock.al, FailedInsertTargetNotLastShapes.al and FailedInsertTargetNotLastKeys.al, "the cells") measure it.
+//! Corpus PRs 2275, 2285, 2293, 2314 and 2316 (aldevtools/BusinessCentral.AL.Language.Tests, open; record/crud/FailedInsertTargetNotLast.al,
+//! FailedInsertTargetNotLastLock.al, FailedInsertTargetNotLastShapes.al, FailedInsertTargetNotLastKeys.al, FailedInsertWaitingRowsSent.al and
+//! FailedInsertReadsSend.al, "the cells") measure it.
 //! The rule is served through the assumption `failed-insert-target-batched`, but for the shapes that [`Unserved`] lists.
 
 use super::insert_buffer::FollowedBatch;
@@ -31,14 +32,6 @@ pub(crate) enum Unserved {
     VersionRead,
     /// The access sends the waiting rows on BC, and here it does not.
     OtherCompany,
-    /// A read that finds no row, or a ModifyAll or DeleteAll that matches none, may leave the rows waiting.
-    ReadFoundNothing,
-    /// A read through a RecordRef may leave the rows waiting.
-    SentByRecordRef,
-    /// The read may have found no row, and it is not known here whether it did.
-    SentByOtherRead,
-    /// BC may read marked rows one by one, and no cell has a descending read. For a read that sends the batch, and for the source's.
-    OtherView,
     // The target may not be as it was sent.
     /// The write may count as a change of the target, or not.
     TargetKept,
@@ -49,7 +42,7 @@ pub(crate) enum Unserved {
     Source,
     /// The buffer's own write may have sent or changed rows.
     OwnWrite,
-    /// The row that BC compares with may be the one whose fields were taken.
+    /// The row that BC compares with may be the one whose fields were taken, when it was not TransferFields that took them.
     ForeignFields,
     /// The route may hand on another version than `:=` does.
     Route,
@@ -58,13 +51,11 @@ pub(crate) enum Unserved {
     // The failure is not the one of the cells.
     /// The second failure may give the buffer another version than the first.
     SecondFailure,
-    /// What BC keeps of the writes of a trigger whose Insert fails is not known.
-    InsertTriggerWrote,
     /// The Modify reaches another row than the one that the Insert found.
     KeyChanged,
     /// With the source row's own key the target is a row deleted and inserted again.
     KeyKept,
-    /// A write or Commit after the failed Insert may renew what BC holds of the row.
+    /// A Commit by the OnInsert of the failed Insert, or a write or Commit after it, may renew what BC holds of the row.
     StepAfterFailure,
     // The lock or the table is not the one of the cells.
     /// Whether such a lock lets the Modify through is not known.
@@ -83,10 +74,6 @@ impl Unserved {
             Unserved::PlatformInsert => "with an Insert of the platform while the batch waited",
             Unserved::VersionRead => "with a read of SystemRowVersion while the batch waited",
             Unserved::OtherCompany => "with an access of another company while the batch waited",
-            Unserved::ReadFoundNothing => "with a read that found no row while the batch waited",
-            Unserved::SentByRecordRef => "with a read through a RecordRef while the batch waited",
-            Unserved::SentByOtherRead => "with a read by a FlowField, a Query or CountApprox while the batch waited",
-            Unserved::OtherView => "with a read through marks or in descending order",
             Unserved::TargetKept => "after a ModifyAll, a Rename or an unchanged Modify of the row",
             Unserved::EarlierRow => "with a row from before a rollback or the test",
             Unserved::Source => "through a buffer of another read than Get or a Find method",
@@ -95,10 +82,9 @@ impl Unserved {
             Unserved::Route => "through a copy other than an assignment",
             Unserved::EarlierRead => "through a buffer of another test, of another company or from before a rollback",
             Unserved::SecondFailure => "after a second failed Insert",
-            Unserved::InsertTriggerWrote => "after an OnInsert trigger of the failed Insert that wrote or committed",
             Unserved::KeyChanged => "with another key than the failed Insert",
             Unserved::KeyKept => "with the key of the row that was read",
-            Unserved::StepAfterFailure => "after a write or a Commit that followed the failed Insert",
+            Unserved::StepAfterFailure => "after a write or a Commit since the failed Insert",
             Unserved::OtherLock => "under a LockTable through a RecordRef, of another table or in another company",
             Unserved::Listeners => "with a subscriber, a table extension trigger or a global trigger",
             Unserved::WritesUnknown => "after writes that are not all noted",
@@ -206,7 +192,6 @@ impl Session {
                 Unserved::OwnWrite,
             ),
             (h.deleted, Unserved::OwnWrite),
-            (source.other_view, Unserved::OtherView),
             (h.foreign_fields, Unserved::ForeignFields),
             (
                 !matches!(
@@ -225,7 +210,6 @@ impl Session {
                 (h.failed_inserts, h.failed_insert_before_copy) != (1, false),
                 Unserved::SecondFailure,
             ),
-            (failed.trigger_wrote, Unserved::InsertTriggerWrote),
             (
                 (failed.commits, failed.writes) != (self.commits, self.tx.write_counts.all),
                 Unserved::StepAfterFailure,

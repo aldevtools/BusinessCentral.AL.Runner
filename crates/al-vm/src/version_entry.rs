@@ -66,11 +66,6 @@ fn row_version(t: &TableDef, fields: &[Value]) -> i64 {
     }
 }
 
-/// Whether a Find of `r` reads through marks or in descending order.
-pub(crate) fn marked_or_descending(r: &RecordState) -> bool {
-    r.marked_only || !r.ascending || r.field_descending != 0
-}
-
 impl Session {
     /// A LockTable of `table` through `rec` counts as a write of the table (R1 :621, R1b :643; through a Record
     /// variable).
@@ -118,7 +113,6 @@ impl Session {
             version,
             key,
             how,
-            other_view: false,
             table_written,
             company: company.clone(),
             tests: self.pages.test_methods_started,
@@ -153,9 +147,7 @@ impl Session {
             _ => VersionHow::OtherRead,
         };
         let written = self.tx.open.table_writes.of(t.object, &r.company);
-        let mut source = self.stamp(t.object, &r.company, (*v, Rc::clone(pk)), how, written);
-        source.other_view = how == VersionHow::Find && marked_or_descending(&r);
-        VersionEntry::own(source)
+        VersionEntry::own(self.stamp(t.object, &r.company, (*v, Rc::clone(pk)), how, written))
     }
 
     /// Stamps the version the variable's own write `how` just gave `rec`. `before`: the table's verdict before the

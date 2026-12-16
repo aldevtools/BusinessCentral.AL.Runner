@@ -94,7 +94,6 @@ impl Session {
                 key: t.primary_key(&b.fields),
                 writes: self.tx.write_counts.all,
                 commits: self.commits,
-                trigger_wrote: false,
             }));
             if let Some(e) = b.version_entry.0.as_mut().filter(|e| e.source.version == v) {
                 e.failed_inserts += 1;
