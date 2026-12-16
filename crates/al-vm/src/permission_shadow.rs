@@ -209,3 +209,75 @@ impl Session {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::permissions::SetModel;
+    use crate::{Engine, Session};
+    use al_builtins::assumptions::take_hits;
+
+    const SRC: &str = r#"
+table 50100 Row
+{
+    fields { field(1; Id; Integer) { } field(2; Active; Boolean) { } }
+    keys { key(PK; Id) { } }
+}
+table 50101 Other { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
+permissionset 50102 "SH OTHER" { Assignable = true; Permissions = tabledata Other = R; }
+codeunit 50103 Reader
+{
+    procedure Seed()
+    var
+        R: Record Row;
+    begin
+        R.Id := 1;
+        R.Insert();
+    end;
+
+    procedure CountActive(): Integer
+    var
+        R: Record Row;
+    begin
+        R.SetRange(Active, true);
+        exit(R.Count());
+    end;
+}
+"#;
+
+    /// What `CountActive` answers, the assumptions it marks and the notes it leaves, with and without the shadow run of a set that
+    /// gives no Read on the table.
+    fn count_active(shadow: bool) -> (String, usize, Vec<String>) {
+        let l = al_testkit::compile(SRC);
+        let mut s = Session::new(Engine::new(l.program.clone(), al_testkit::blocked(&l)));
+        let reader = (s.engine.program.objects.iter().position(|o| o.name == "Reader")).expect("Reader");
+        let run = |s: &mut Session, routine: &str| {
+            let r = (s.engine.program.objects[reader].routines.iter().position(|r| r.name == routine)).expect("routine");
+            let inst = s.codeunit_instance(reader);
+            format!("{:?}", s.call(reader, r, inst, vec![]).map(|(v, _)| v).expect("no error"))
+        };
+        run(&mut s, "Seed");
+        if shadow {
+            s.permissions = SetModel::of(&s.engine).compose(&["SH OTHER".to_string()]);
+            s.shadow_active = true;
+            al_builtins::value::set_born_restricted(true);
+        }
+        take_hits();
+        let answer = run(&mut s, "CountActive");
+        al_builtins::value::set_born_restricted(false);
+        al_builtins::permission_shadow::drain("count");
+        (answer, take_hits().len(), al_builtins::permission_shadow::take_all())
+    }
+
+    /// The test runs on as without the switch, so it carries the same assumptions (al-runner issue 7854, review of PR 10879).
+    #[test]
+    fn a_denial_that_is_only_noted_marks_no_assumption() {
+        let (plain, marks, notes) = count_active(false);
+        assert_eq!((marks, notes.len()), (0, 0));
+        let (shadowed, marks, notes) = count_active(true);
+        assert_eq!((shadowed, marks), (plain, 0));
+        assert!(
+            matches!(notes.as_slice(), [n] if n.contains("would deny\trecord") && n.contains("50100 Row Read")),
+            "{notes:?}"
+        );
+    }
+}
