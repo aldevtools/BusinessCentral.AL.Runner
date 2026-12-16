@@ -7,11 +7,29 @@
 
 use crate::Session;
 use crate::permissions::Levels;
+use al_builtins::assumptions::{Assumption, add_hit_bits, assume, take_hit_bits};
 use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{Instance, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
+
+/// What `decide` answers. When the session is in a shadow run (`active`), the answer is turned into a grant, so the assumptions the
+/// decision marked are taken back: the test does not rest on them. The load of a table that the decision reads first marks for
+/// the test, which then reads the same rows.
+pub(crate) fn apart<T>(active: bool, decide: impl FnOnce() -> T) -> T {
+    if !active {
+        return decide();
+    }
+    let before = take_hit_bits();
+    let answer = decide();
+    let loaded = take_hit_bits().has(Assumption::PackageAutoIncrementFromOne);
+    add_hit_bits(before);
+    if loaded {
+        assume(Assumption::PackageAutoIncrementFromOne);
+    }
+    answer
+}
 
 impl Session {
     /// The test runner's step assigned `role` through the mock: remembered for the shadow run and for the one Insert the
@@ -92,7 +110,7 @@ impl Session {
         args: &[Value],
         caller: crate::permission_bulk_no_match::RecordCaller,
     ) -> Result<(), Signal> {
-        let r = self.permission_gate_record_decided(method, rec, args, caller);
+        let r = apart(self.shadow_active, || self.permission_gate_record_decided(method, rec, args, caller));
         self.shadow_unit("record", r)
     }
 
@@ -102,17 +120,17 @@ impl Session {
         table: usize,
         stack: &[crate::flowfields::CalcFrame],
     ) -> Result<(), Signal> {
-        let r = self.permission_gate_flowfield_decided(rec, table, stack);
+        let r = apart(self.shadow_active, || self.permission_gate_flowfield_decided(rec, table, stack));
         self.shadow_unit("flowfield", r)
     }
 
     pub(crate) fn permission_gate_object_read(&mut self, object: usize, tables: &[usize]) -> Result<(), Signal> {
-        let r = self.permission_gate_object_read_decided(object, tables);
+        let r = apart(self.shadow_active, || self.permission_gate_object_read_decided(object, tables));
         self.shadow_unit("object read", r)
     }
 
     pub(crate) fn permission_gate_execute(&mut self, object: usize) -> Result<(), Signal> {
-        let r = self.permission_gate_execute_decided(object);
+        let r = apart(self.shadow_active, || self.permission_gate_execute_decided(object));
         self.shadow_unit("execute", r)
     }
 
@@ -122,12 +140,12 @@ impl Session {
         routine: usize,
         instance: &Rc<RefCell<Instance>>,
     ) -> Result<(), Signal> {
-        let r = self.permission_gate_call_decided(object, routine, instance);
+        let r = apart(self.shadow_active, || self.permission_gate_call_decided(object, routine, instance));
         self.shadow_unit("call", r)
     }
 
     pub(crate) fn permission_page_open_denied(&mut self, object: usize) -> Result<bool, Signal> {
-        match self.permission_page_open_denied_decided(object) {
+        match apart(self.shadow_active, || self.permission_page_open_denied_decided(object)) {
             Ok(true) if self.shadow_active => {
                 let name = self.engine.program.objects.heads()[object].name.clone();
                 self.shadow_note(
@@ -147,7 +165,7 @@ impl Session {
 
     /// `ReadPermission` and `WritePermission`: the answer a restricted session would give, false noted and true returned.
     pub(crate) fn permission_answer(&mut self, rec: &crate::records::Rec, method: RecordOp) -> Result<Value, Signal> {
-        let r = self.permission_answer_decided(rec, method);
+        let r = apart(self.shadow_active, || self.permission_answer_decided(rec, method));
         if !self.shadow_active {
             return r;
         }
@@ -174,7 +192,7 @@ impl Session {
 
     /// AccessByPermission: a control the runner's sets would leave off the page is noted and stays.
     pub(crate) fn access_by_permission_hidden(&self, guard: &str, opened_under: &[String]) -> Result<bool, Signal> {
-        match self.access_by_permission_hidden_decided(guard, opened_under) {
+        match apart(self.shadow_active, || self.access_by_permission_hidden_decided(guard, opened_under)) {
             Ok(true) if self.shadow_active => {
                 self.shadow_note(
                     "would deny",
@@ -192,7 +210,7 @@ impl Session {
     }
 
     pub(crate) fn effective_permission_levels(&self, kind: i32, id: u32) -> Result<Option<Levels>, Signal> {
-        match self.effective_permission_levels_decided(kind, id) {
+        match apart(self.shadow_active, || self.effective_permission_levels_decided(kind, id)) {
             Ok(Some(l)) if self.shadow_active => {
                 self.shadow_note(
                     "unknown",
@@ -279,5 +297,23 @@ codeunit 50103 Reader
             matches!(notes.as_slice(), [n] if n.contains("would deny\trecord") && n.contains("50100 Row Read")),
             "{notes:?}"
         );
+    }
+
+    /// A table that the decision loads is loaded for the test too.
+    #[test]
+    fn only_the_marks_of_a_load_outlive_a_noted_decision() {
+        use super::{Assumption, apart, assume};
+        take_hits();
+        assume(Assumption::PermissionsNotEnforced);
+        let decide = || {
+            assume(Assumption::InherentPermissionsIndirectAndObjects);
+            assume(Assumption::PackageAutoIncrementFromOne);
+        };
+        apart(true, decide);
+        let kept = take_hits();
+        assert_eq!(kept.len(), 2, "{kept:?}");
+        assert!(!kept.contains(&Assumption::InherentPermissionsIndirectAndObjects));
+        apart(false, decide);
+        assert_eq!(take_hits().len(), 2);
     }
 }
