@@ -8,7 +8,9 @@
 //!   68065 "Ext One" then 68066 "Ext Two"). In both pins the id order is also the order of the names.
 //! - When the name order differs from the id order, or with three extensions in one app, on a table of that same app, the
 //!   id order is assumed (`same-app-table-ext-order-by-id`: corpus PR 1739); `same_app_order` is the one predicate. On a
-//!   table of another app these shapes refuse, as four or more extensions in one app do. Table-level triggers of two or
+//!   table of another app, extensions whose names run in their id order, any number per app, run in the list (corpus PR
+//!   2284 TxCountTests.al, below); names against ids there refuse, as four or more in the table's own app do (issue
+//!   10689). Table-level triggers of two or
 //!   three extensions of one app keep the id order and note the assumption, except the pinned pair on OnInsert and
 //!   OnModify (`pinned_table_level_pair`).
 //! - Extensions of different apps run app by app (al-runner issue 6486). BC keeps one ordered list of the extensions of a
