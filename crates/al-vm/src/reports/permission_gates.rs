@@ -246,8 +246,8 @@ impl Session {
         }
     }
 
-    /// One assigned set without Execute, and `InherentPermissions = X` grants it (corpus-pr2075:"LT RI Report Execute"/
-    /// Report_Run_ExactSetWithoutExecute, ap_run, ab_run); the report's own triggers are not checked again (OnPreReport ran in those cells).
+    /// One assigned set without Execute, and `InherentPermissions = X` grants it (ap_run, ab_run of
+    /// corpus-pr2075:"LT RI Report Execute"/Report_Run_ExactSetWithoutExecute); the report's own triggers are not checked again.
     fn grant_execute_by_inherent_x(&mut self, inst: &Inst, object: usize) -> bool {
         let granted = self.permission_roles.len() == 1 && matches!(self.execute_verdict(object), Verdict::Deny { .. });
         if granted {
