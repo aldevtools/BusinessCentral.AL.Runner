@@ -1,4 +1,4 @@
-//! The features of a declaring report that cells of corpus PR 2136 measured (ReportInherentTwins.al at 9da23f6361, "LT RIT Twin
+//! The features of a declaring report that cells of corpus PR 2136 measured (ReportInherentTwins.al at fa7013b388, "LT RIT Twin
 //! Tests", letters X, E, B, each equal to its twin without the property). `covered` serves a report only when every feature it has is
 //! one of: rounds 1 to 5 (:6569-8680: OnInitReport absent, empty or logging; OnPre/OnPostReport calling a codeunit; item triggers; a
 //! nested item with DataItemLink; column kinds; a request page; a reportextension; FCB, the combined cell), round 6 (:9172-11030: P1 to

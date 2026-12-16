@@ -1,5 +1,5 @@
 //! The start forms and report kinds of corpus PR 2136's twin cells (`corpus-pr2136:"LT RIT Twin Tests"`, ReportInherentTwins.al at
-//! 9da23f6361) and `Kind::serves`, the one table of which form is served for which kind: only where a cell ran exactly that form on
+//! fa7013b388) and `Kind::serves`, the one table of which form is served for which kind: only where a cell ran exactly that form on
 //! a report of that kind, for each letter. The same table with its cells is `tests/suite/permission_report_inherent_matrix.rs`.
 
 use super::report_features::Starts;
