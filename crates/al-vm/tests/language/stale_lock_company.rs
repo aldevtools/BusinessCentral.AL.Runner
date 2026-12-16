@@ -77,7 +77,7 @@ codeunit 69741 C
         exit(GetLastErrorText());
     end;
 
-    procedure BufferOfOtherCompany(): Text
+    procedure BufferOfOtherCompany(Lock: Text): Text
     var Stale: Record "SLC Row"; Any: Record "SLC Row"; Own: Record "SLC Row"; Company: Record Company;
     begin
         Company.Name := 'SLC B';
@@ -90,10 +90,18 @@ codeunit 69741 C
         Any.Body := 'other';
         Any.Modify();
         Commit();
-        Own.LockTable();
+        case Lock of
+            'lock': Own.LockTable();
+            'lockother': Any.LockTable();
+        end;
         Stale.Body := 'stale';
-        Stale.Modify(false);
-        exit('written');
+        asserterror begin
+            Stale.Modify(false);
+            Error('written');
+        end;
+        if GetLastErrorCode() = 'DB:RecordChanged' then
+            exit('raised');
+        exit(GetLastErrorText());
     end;
 
     procedure WithTrigger(): Text
@@ -174,6 +182,11 @@ fn a_lock_in_another_company_is_no_contact() {
         ("lockrefother", "modify", "raised"),
         ("lockside lockrefother", "modify", "raised"),
         ("lockrefother get", "modify", "raised"),
+        // And a RecordRef lock of another table beside it (F4 to F6).
+        ("lockother locksideref", "modify", "raised"),
+        ("locksideref lockother", "modify", "raised"),
+        ("locksideref lockrefother", "modify", "raised"),
+        ("lockrefother locksideref", "modify", "raised"),
         ("rowinother", "modify", "raised"),
         ("lockother rowinother", "modify", "raised"),
         ("ownmodify lockother", "modify", "raised"),
@@ -194,8 +207,8 @@ fn a_lock_in_another_company_is_no_contact() {
 #[test]
 fn a_shape_without_a_cell_beside_a_lock_in_another_company_is_refused() {
     let wrong = wrong(&[
-        ("lockother locksideref", "modify", "one of another table through a RecordRef"),
-        ("lockrefother locksideref", "modify", "after a lock other than LockTable"),
+        ("locksideref", "modify", "after a lock other than LockTable"),
+        ("locksideref lock", "modify", "after a lock other than LockTable"),
         ("lockref", "modify", "after a lock other than LockTable"),
         ("lockother getupdlock", "modify", "not pinned"),
         // A locking ReadIsolation and the RecordRef's lock, in both orders, through a Record and a RecordRef.
@@ -205,6 +218,12 @@ fn a_shape_without_a_cell_beside_a_lock_in_another_company_is_refused() {
         ("lockrefother refupdlock", "modify", "not pinned"),
     ]);
     assert!(wrong.is_empty(), "{wrong:#?}");
-    let other = run("BufferOfOtherCompany", &[]);
-    assert!(other.contains("in a company that is not its own"), "{other}");
+}
+
+/// The company of the record decides, not the one of the session (corpus PR 2325, P1 to P3).
+#[test]
+fn a_lock_in_the_company_of_the_buffer_is_contact() {
+    for (lock, expected) in [("", "raised"), ("lock", "raised"), ("lockother", "written")] {
+        assert_eq!(run("BufferOfOtherCompany", &[lock]), expected, "{lock}");
+    }
 }

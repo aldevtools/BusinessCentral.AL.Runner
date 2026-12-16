@@ -25,5 +25,6 @@ SLC Tests::E_LockThroughRecordRefAfterLockOfOtherTable	ASSUMED stale-buffer-lock
 SLC Tests::E_InsertInOtherCompany	ASSUMED stale-buffer-lock-other-company (corpus PR 2325)
 SLC Tests::E_BufferFromModify	ASSUMED stale-buffer-lock-other-company (corpus PR 2325)
 SLC Tests::E_BufferFromGet	ASSUMED stale-buffer-lock-other-company (corpus PR 2325)
-SLC Tests::Refused_OtherTableLockedThroughRecordRef	REFUSED a stale SLC Row buffer from its own write, after a LockTable of its table in another company and one of another table through a RecordRef (not pinned)
-SLC Tests::Refused_BufferOfOtherCompany	REFUSED a stale SLC Row buffer from its own write, of another company, after a LockTable of its table in a company that is not its own (not pinned)
+SLC Tests::E_OtherTableLockedThroughRecordRef	ASSUMED stale-buffer-lock-other-company (corpus PR 2325)
+SLC Tests::E_BothLocksThroughRecordRef	ASSUMED stale-buffer-lock-other-company (corpus PR 2325)
+SLC Tests::E_BufferOfOtherCompany	ASSUMED stale-buffer-lock-other-company (corpus PR 2325)

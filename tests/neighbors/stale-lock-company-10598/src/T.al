@@ -224,7 +224,7 @@ codeunit 53101 "SLC Tests"
     end;
 
     [Test]
-    procedure Refused_OtherTableLockedThroughRecordRef()
+    procedure E_OtherTableLockedThroughRecordRef()
     var
         Stale: Record "SLC Row";
         RR: RecordRef;
@@ -441,7 +441,7 @@ codeunit 53101 "SLC Tests"
     end;
 
     [Test]
-    procedure Refused_BufferOfOtherCompany()
+    procedure E_BufferOfOtherCompany()
     var
         Stale: Record "SLC Row";
         Writer: Record "SLC Row";
@@ -457,6 +457,40 @@ codeunit 53101 "SLC Tests"
         Writer.Modify(false);
         Commit();
         Own.LockTable();
+        ModifyRaises(Stale);
+    end;
+
+    // The lock is in the company of the buffer: written.
+    [Test]
+    procedure E_BufferAndLockInOtherCompany()
+    var
+        Stale: Record "SLC Row";
+        Writer: Record "SLC Row";
+    begin
+        Stale.ChangeCompany('SLC Other Co');
+        Stale.DeleteAll();
+        Stale."No." := 1;
+        Stale.Insert(false);
+        Writer.ChangeCompany('SLC Other Co');
+        Writer.Get(1);
+        Writer.Body := 'other';
+        Writer.Modify(false);
+        Commit();
+        Writer.LockTable();
+        Stale.Body := 'stale';
+        Stale.Modify(false);
+    end;
+
+    [Test]
+    procedure E_BothLocksThroughRecordRef()
+    var
+        Stale: Record "SLC Row";
+        RR: RecordRef;
+    begin
+        MakeStale(Stale);
+        RR.Open(Database::"SLC Side");
+        RR.LockTable();
+        LockByRef();
         ModifyRaises(Stale);
     end;
 
