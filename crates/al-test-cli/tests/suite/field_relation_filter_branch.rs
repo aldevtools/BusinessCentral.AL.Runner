@@ -1,5 +1,5 @@
 //! Field.RelationTableNo and RelationFieldNo of a TableRelation with one `if` branch, a filter condition and no `else` are 0,
-//! as those of every conditional relation (corpus PRs 2287 and 2324, open; al-runner issue 10396).
+//! as those of every conditional relation (corpus PR 2287, merged, and corpus PR 2324, open; al-runner issue 10396).
 //!
 //! Needs `System.app` of the pinned build in the artifact cache (`al_testfiles`).
 

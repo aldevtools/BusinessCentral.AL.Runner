@@ -67,7 +67,7 @@ pub(super) fn relation_columns(
             ([arm], _) if !arm.conditions.is_empty() => return Ok(None),
             ([arm], _) => Some((arm.table, arm.field, arm.table_name.clone())),
             // The same with a condition that leaves no arm the runtime understands: a `filter(...)`, or a `const(...)` on a blank
-            // option member or a DateTime. 0 and 0, also when the branch names a field (corpus PR 2287, open,
+            // option member or a DateTime. 0 and 0, also when the branch names a field (corpus PR 2287,
             // FieldRelationFieldNoMoreShapes.al, its FilterOneBranch cells; corpus PR 2324, open, FieldRelationFieldNoTypePairs.al,
             // FieldTable_FlowFilter, ConstBranch, BranchWhere, ModifyFilter and ExtensionFilter).
             ([], [m]) if !m.conditions.is_empty() => return Ok(Some(Assumption::RelationColumnsFilterBranch)),

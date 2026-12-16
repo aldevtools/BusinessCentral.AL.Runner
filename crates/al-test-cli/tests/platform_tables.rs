@@ -1457,7 +1457,7 @@ codeunit 50000 "T" { Subtype = Test;
   [Test] procedure ConditionalRelation() var F: Record "Field"; begin F.Get(50003, 6); if (F.RelationTableNo <> 0) or (F.RelationFieldNo <> 0) then Error('conditional relation reads 0/0'); end; }"#;
     let o = outcomes(src);
     // One `if` branch with a const and a filter condition reads 0 and 0 as every conditional relation does, through assumption
-    // `relation-columns-filter-branch` (corpus PR 2287, open: FieldRelationFieldNoMoreShapes.al, FieldTable_Conditional_ConstFilterOneBranch).
+    // `relation-columns-filter-branch` (corpus PR 2287: FieldRelationFieldNoMoreShapes.al, FieldTable_Conditional_ConstFilterOneBranch).
     let hits = ext_event_hits(src, None);
     for name in ["FieldRelation", "FieldRelationFieldNo"] {
         let (_, o, ids) = hits.iter().find(|(n, _, _)| n == name).expect(name);
