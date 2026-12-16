@@ -207,9 +207,6 @@ fn a_lock_in_another_company_is_no_contact() {
 #[test]
 fn a_shape_without_a_cell_beside_a_lock_in_another_company_is_refused() {
     let wrong = wrong(&[
-        ("locksideref", "modify", "after a lock other than LockTable"),
-        ("locksideref lock", "modify", "after a lock other than LockTable"),
-        ("lockref", "modify", "after a lock other than LockTable"),
         ("lockother getupdlock", "modify", "not pinned"),
         // A locking ReadIsolation and the RecordRef's lock, in both orders, through a Record and a RecordRef.
         ("getupdlock lockrefother", "modify", "not pinned"),
@@ -218,6 +215,34 @@ fn a_shape_without_a_cell_beside_a_lock_in_another_company_is_refused() {
         ("lockrefother refupdlock", "modify", "not pinned"),
     ]);
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A `RecordRef.LockTable` is a `Record.LockTable` for a stale buffer: each case here has the answer of the same steps with a Record lock
+/// (corpus PR 2335, "REC RefLm Tests", and corpus PR 2315, S5 and S7).
+#[test]
+fn a_recordref_lock_is_a_record_lock() {
+    let cases = [
+        // Measured: the write, the number of Commits, a lock of another table only, and one before the lock of this table.
+        ("lockref", "modify", "written"),
+        ("lockref", "modifytrue", "written"),
+        ("lockref", "delete", "written"),
+        ("twocommits lockref", "modify", "written"),
+        ("locksideref", "modify", "raised"),
+        ("locksideref lockref", "modify", "written"),
+        ("side lockref", "modify", "written"),
+        // By the rule: a Record lock and a RecordRef lock side by side, and a buffer of an own Modify or a Get.
+        ("locksideref lock", "modify", "written"),
+        ("ownmodify lockref", "modify", "written"),
+        ("getbuffer lockref", "modify", "written"),
+        ("ownmodify locksideref", "modify", "raised"),
+    ];
+    let wrong_ref = wrong(&cases);
+    assert!(wrong_ref.is_empty(), "{wrong_ref:#?}");
+    let with_record = |steps: &str| steps.replace("locksideref", "lockside").replace("lockref", "lock");
+    for (steps, write, expected) in cases {
+        let got = run("Answer", &[&with_record(steps), write]);
+        assert!(got.contains(expected), "{steps}, {write}: the Record lock gives {got}");
+    }
 }
 
 /// The company of the record decides, not the one of the session (corpus PR 2325, P1 to P3).
