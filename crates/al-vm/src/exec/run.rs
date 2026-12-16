@@ -392,8 +392,7 @@ impl Session {
                 Op::CapBegin { p } => self.cap_push_stmt(p),
                 Op::CapEnd { s } => {
                     self.cap_pop_stmt();
-                    let site = &chunk.cap_sites[s as usize];
-                    self.cap_after_writes(site.pos, &site.writes, f);
+                    self.cap_after_writes(&chunk.cap_sites[s as usize], f);
                 }
                 Op::CapPop => self.cap_pop_stmt(),
                 Op::CapLoopEnter { d } => {
