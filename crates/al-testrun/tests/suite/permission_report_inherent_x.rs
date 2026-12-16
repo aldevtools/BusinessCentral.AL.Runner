@@ -1274,11 +1274,12 @@ fn refused_granted(test: &str) {
     }
 }
 
-/// The test is refused for the report's property.
+/// The test is refused for the report's property: with the lowered arm's text for a start, with main's text for a builtin on a variable.
 fn refused(test: &str) {
     match &result(test).outcome {
         Outcome::NotRun(why) => assert!(
-            why.contains("declares InherentPermissions or InherentEntitlements, outside the starts served"),
+            why.contains("declares InherentPermissions or InherentEntitlements, outside the starts served")
+                || (why.contains("report property") && why.contains("is not supported yet")),
             "{test}: {why}"
         ),
         o => panic!("{test}: {o:?}"),

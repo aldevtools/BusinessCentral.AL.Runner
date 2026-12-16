@@ -226,6 +226,30 @@ impl Session {
         )
     }
 
+    /// Every builtin on a variable of a report that declares either property is refused with main's text, except the starts (`Run`,
+    /// `RunModal`, which read their gate) and `UseRequestPage`, whose one served step reads its own. Main refused a routine with such
+    /// a variable at lowering, so no builtin on it ran. The running report's own `CurrReport` is no variable. A routine that only
+    /// declares or passes the variable, or calls its procedures, runs.
+    pub(super) fn refuse_declaring_variable_use(
+        &self,
+        id: al_ir::BuiltinId,
+        receiver: &Option<Value>,
+        running: &Inst,
+    ) -> Result<(), Signal> {
+        let Some(Value::Codeunit(inst)) = receiver else {
+            return Ok(());
+        };
+        if Rc::ptr_eq(inst, running)
+            || matches!(
+                id,
+                ids::REPORT_RUN_1 | ids::REPORT_RUNMODAL_1 | ids::REPORT_USEREQUESTPAGE_1
+            )
+        {
+            return Ok(());
+        }
+        self.declaring_refused(inst.borrow().object as usize)
+    }
+
     /// The properties of the report (`ReportInherent`).
     pub(crate) fn report_inherent(&self, object: usize) -> ReportInherent {
         let (permissions, entitlements) = self.inherent_texts(object);

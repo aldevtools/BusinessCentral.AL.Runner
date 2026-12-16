@@ -191,6 +191,24 @@ const FORMS: &[Form] = &[
     Form { name: "DefaultLayoutVar", page: false, body: "Ans := Format(V.DefaultLayout());" },
     Form { name: "LanguageVar", page: false, body: "V.Language(1031); Ans := Format(V.Language());" },
     Form { name: "FormatRegionVar", page: false, body: "V.FormatRegion('de-DE'); Ans := V.FormatRegion();" },
+    // Every builtin on a variable of a declaring report (the builtins the runner does not implement refuse in the dispatch, before the report).
+    Form { name: "VarBreak", page: false, body: "V.Break();" },
+    Form { name: "VarSkip", page: false, body: "V.Skip();" },
+    Form { name: "VarQuit", page: false, body: "V.Quit();" },
+    Form { name: "VarPageNo", page: false, body: "Ans := Format(V.PageNo());" },
+    Form { name: "VarNewPage", page: false, body: "V.NewPage();" },
+    Form { name: "VarShowOutput", page: false, body: "Bl := V.ShowOutput();" },
+    Form { name: "VarCreateTotals", page: false, body: "V.CreateTotals(Row.Id);" },
+    Form { name: "VarTotalsCausedBy", page: false, body: "Ans := Format(V.TotalsCausedBy());" },
+    Form { name: "VarPrintOnlyIfDetail", page: false, body: "Bl := V.PrintOnlyIfDetail();" },
+    Form { name: "VarIsReadOnly", page: false, body: "Bl := V.IsReadOnly();" },
+    Form { name: "VarPreview", page: false, body: "Bl := V.Preview();" },
+    Form { name: "VarPaperSource", page: false, body: "Ans := Format(V.PaperSource(1));" },
+    Form { name: "VarSaveAsPdfFile", page: false, body: "V.SaveAsPdf('a.pdf');" },
+    Form { name: "StaticSaveAsPdfFile", page: false, body: "Report.SaveAsPdf({R}, 'a.pdf');" },
+    Form { name: "VarSaveAsExcelFile", page: false, body: "V.SaveAsExcel('a.xlsx');" },
+    Form { name: "VarSaveAsWordFile", page: false, body: "V.SaveAsWord('a.docx');" },
+    Form { name: "VarSaveAsHtmlFile", page: false, body: "V.SaveAsHtml('a.html');" },
 ];
 
 /// The forms only the kinds with a public procedure have.
@@ -232,14 +250,15 @@ const SERVED: &[(&str, &str, &str)] = &[
     ("K7v", "SaveXmlRef", "C2 :12487/:12497/:12507"),
     // The dropped result with a RecordRef, for the reports of the used cells: S1 (:12577), C2 (:13344-:13434), a report with OnPreReport
     // (R9 :13524) and the real report's shape (R8 :13644).
-    ("K7", "SaveXmlRefDropped", "R9 :13524/:13534/:13544, R8 :13644"),
+    ("K7", "SaveXmlRefDropped", "R9 :13524/:13534/:13544"),
     ("K7s", "SaveXmlRefDropped", "S1_Plain_ResultDropped :12577/:12587/:12597, C2 :13344"),
     ("K7c", "SaveXmlRefDropped", "C2 :13344-:13434"),
     ("K7v", "SaveXmlRefDropped", "C2 :13344-:13434"),
     // OnPreReport raises: the used call answers false with an empty stream, the dropped call raises (R9 :13584, :13614, R8 :13704, :13734).
-    // No cell ran a raising OnPreReport without a RecordRef: a chain of two measured steps, the form (R1-R4 :10321-:10761) and the
-    // error (R9 :13584, :13614).
-    ("K7f", "SaveXmlStatic", "chain: R1-R4 :10321-:10761 and R9 :13584/:13614"),
+    // No cell ran a raising OnPreReport without a RecordRef (ordered as round 9 of corpus PR 2136; the cells R9 and R8 used a RecordRef):
+    // the form without one is a chain of two measured steps, the form (R1-R4 :10321-:10761, no RecordRef) and the error (R9 :13584,
+    // :13614), until that cell is in.
+    ("K7f", "SaveXmlStatic", "chain: R1-R4 :10321-:10761 (no RecordRef) and R9 :13584/:13614 (the error, with a RecordRef)"),
     ("K7f", "SaveXmlRef", "R9 :13614, R8 :13734"),
     ("K7f", "SaveXmlRefDropped", "R9 :13584, R8 :13704"),
     // A top-level temporary item, the RecordRef forms only.
@@ -332,17 +351,19 @@ fn main_text(why: &str) -> bool {
 /// The gate served the form for this kind and letter: the start passed it and recorded the assumption. A refused form is not run and
 /// ends with main's text for the report's property; an earlier step of it (a `UseRequestPage(false)` before the refused `Run`) may have
 /// recorded the assumption.
-fn served(rt: &CorpusRuntime, test: &str) -> bool {
+/// `Err` when the outcome is neither a refusal with main's text nor a run under the assumption.
+fn served(rt: &CorpusRuntime, test: &str) -> Result<bool, String> {
     let r = result(rt, test);
     if matches!(&r.outcome, Outcome::NotRun(why) if main_text(why)) {
-        return false;
+        return Ok(false);
     }
-    assert!(
-        r.assumptions.contains(&Assumption::ReportInherentPermissionsExecute),
-        "{test}: neither refused with main's text nor under the assumption: {:?}",
+    if r.assumptions.contains(&Assumption::ReportInherentPermissionsExecute) {
+        return Ok(true);
+    }
+    Err(format!(
+        "{test}: neither main's text nor the assumption: {:?}",
         r.outcome
-    );
-    true
+    ))
 }
 
 /// The outcome without what names the report: its name and ids.
@@ -372,7 +393,14 @@ fn every_start_form_is_served_for_the_kinds_of_its_cells_and_refused_otherwise()
             let expected = SERVED.iter().any(|(key, form, _)| *key == k.key && *form == f.name);
             for (letter, _) in LETTERS.iter().take(3) {
                 let test = format!("{}_{letter}_{}", k.key, f.name);
-                if served(&rt, &test) != expected {
+                let got = match served(&rt, &test) {
+                    Ok(got) => got,
+                    Err(e) => {
+                        wrong.push(e);
+                        continue;
+                    }
+                };
+                if got != expected {
                     wrong.push(format!(
                         "{test}: {} ({:?})",
                         if expected {
@@ -405,8 +433,9 @@ fn every_start_form_is_served_for_the_kinds_of_its_cells_and_refused_otherwise()
     );
 }
 
-/// The gate refuses a start the probe did not make from test code, whatever the session: with an event subscriber on the call stack and
-/// from the code of another report (a refusal of main's text, nothing served).
+/// The gate refuses a start the cells did not make from test code, whatever the session: with an event subscriber on the call stack and
+/// from the code of another report. The refusal names its reason ("with an event subscriber on the call stack", "made by the code of a
+/// report"), not main's text; `Direct`, the start from test code, is the control that passes.
 #[test]
 fn a_start_below_a_subscriber_or_by_the_code_of_a_report_is_refused() {
     let app = r#"
