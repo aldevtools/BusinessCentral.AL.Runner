@@ -198,9 +198,14 @@ fn lowered() -> al_sema::lower::Lowered {
 
 type Read = Result<Arc<TableRows>, TableError>;
 
-/// A run whose restored company answers `read` for every table.
+/// A run whose restored company, of a whole database, answers `read` for every table.
 fn with_rows(l: al_sema::lower::Lowered, read: Read) -> Built {
-    struct Restored(Read);
+    with_source(l, read, true)
+}
+
+/// As [`with_rows`], from a whole database or, as a configuration package is, from a part of one.
+fn with_source(l: al_sema::lower::Lowered, read: Read, whole: bool) -> Built {
+    struct Restored(Read, bool);
     impl TableProvider for Restored {
         fn company(&self) -> &str {
             "C"
@@ -211,9 +216,12 @@ fn with_rows(l: al_sema::lower::Lowered, read: Read) -> Built {
         fn read(&self, _: &TableRequest) -> Read {
             self.0.clone()
         }
+        fn holds_every_row(&self) -> bool {
+            self.1
+        }
     }
     let mut engine = al_vm::Engine::new(l.program.clone(), al_testkit::blocked(&l));
-    Arc::get_mut(&mut engine).expect("not shared").test_data = Some(TestData::new(Arc::new(Restored(read))));
+    Arc::get_mut(&mut engine).expect("not shared").test_data = Some(TestData::new(Arc::new(Restored(read, whole))));
     Built {
         session: al_vm::Session::new(engine),
         lowered: l,
@@ -304,6 +312,29 @@ fn a_loaded_table_answers_by_its_rows() {
     };
     assert_eq!(al_testkit::text(holds("B")), "ok");
     let msg = al_testkit::error_message(holds("ZZ"));
+    assert!(msg.starts_with(DENIED), "{msg}");
+}
+
+/// A configuration package leaves out tables and rows, so a local row that does not match says nothing about BC's database
+/// (al-runner issue 7854, review of PR 10879). The same local rows with a whole database: a table it does not have is empty.
+#[test]
+fn a_source_that_is_not_a_whole_database_does_not_make_the_rows_known() {
+    let row = |code: &str| {
+        Ok(Arc::new(TableRows {
+            columns: vec!["Code".into()],
+            rows: vec![vec![Cell::Text(code.into())]],
+        }))
+    };
+    let read = |rows: Read, whole| with_source(lowered(), rows, whole).run_in("DR Probe", "RowsIsEmptyNoMatch");
+    for rows in [Err(TableError::Absent), row("B")] {
+        let r = read(rows.clone(), false);
+        assert!(
+            matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
+            "{r:?}"
+        );
+        assert_eq!(al_testkit::text(read(rows, true)), "ok");
+    }
+    let msg = al_testkit::error_message(read(row("ZZ"), true));
     assert!(msg.starts_with(DENIED), "{msg}");
 }
 

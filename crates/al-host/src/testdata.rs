@@ -252,6 +252,12 @@ pub trait TableProvider: Send + Sync {
     fn wants_fields(&self) -> bool {
         false
     }
+    /// Whether the source is a whole database: a table it reads is there with every row, and one it does not have
+    /// ([`TableError::Absent`]) is empty in each of [`companies`](Self::companies). A configuration package leaves out tables and
+    /// rows, so it says no, and so does a provider that does not answer. Additive.
+    fn holds_every_row(&self) -> bool {
+        false
+    }
     /// The number sequences of the restored database (a company's own and the global ones). Additive: a
     /// provider without any answers none.
     fn sequences(&self) -> Vec<TestSequence> {

@@ -874,6 +874,8 @@ mod tests {
             }),
             Err(TableError::Absent)
         );
+        // A package leaves out tables and rows, so it never stands for a whole database.
+        assert!(!p.holds_every_row());
         // A value that cannot be typed refuses the table with the column named.
         let bad = TableRequest {
             fields: vec![field(1, "Code", FieldKind::Integer)],

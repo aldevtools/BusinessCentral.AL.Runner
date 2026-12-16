@@ -483,10 +483,10 @@ fn shapes_without_a_cell_refuse_with_their_reason() {
     }
 }
 
-/// The shape corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete pins, in a session whose license limits another table: the license is
-/// asked before the pin (review of PR 10879).
+/// The shape corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete pins, under a license: a limit on another table changes nothing, and
+/// one on the read table has no cell (review of PR 10879).
 #[test]
-fn the_pinned_read_refuses_in_a_session_a_license_limits() {
+fn only_a_license_that_limits_the_read_table_refuses_the_pinned_read() {
     let run = |license| {
         let target = al_version::Target::for_bc(al_version::BcVersion::new(28, 5));
         let main = format!("{MAIN}{PINNED}");
@@ -499,18 +499,26 @@ fn the_pinned_read_refuses_in_a_session_a_license_limits() {
         (r.outcome.clone(), r.assumptions.len())
     };
     assert_eq!(run(None), (Outcome::Pass, 0));
-    let bytes = al_host::license::synthetic::file(
-        "Synthetic Licensee",
-        "1/2/2040",
-        &[
-            ("TableData", &[(1, 52511, 31), (52512, 52512, 449), (52513, 999999, 31)]),
-            ("Codeunit", &[(1, 999999, 31)]),
-            ("TableDescription", &[(1, 999999, 31)]),
-        ],
-    );
-    let license = std::sync::Arc::new(al_host::license::parse(&bytes).expect("the synthetic license parses"));
-    match run(Some(license)).0 {
-        Outcome::NotRun(why) if why.contains("a session that a license limits") => {}
+    let limits = |table: u32| {
+        let bytes = al_host::license::synthetic::file(
+            "Synthetic Licensee",
+            "1/2/2040",
+            &[
+                (
+                    "TableData",
+                    &[(1, table - 1, 31), (table, table, 449), (table + 1, 999999, 31)],
+                ),
+                ("Codeunit", &[(1, 999999, 31)]),
+                ("TableDescription", &[(1, 999999, 31)]),
+            ],
+        );
+        Some(std::sync::Arc::new(
+            al_host::license::parse(&bytes).expect("the synthetic license parses"),
+        ))
+    };
+    assert_eq!(run(limits(52512)), (Outcome::Pass, 0));
+    match run(limits(52531)).0 {
+        Outcome::NotRun(why) if why.contains("a license limits") => {}
         other => panic!("{other:?}"),
     }
 }

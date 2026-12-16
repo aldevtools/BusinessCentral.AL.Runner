@@ -28,6 +28,7 @@ fn the_company_is_picked_by_name_and_a_wrong_name_lists_the_companies() {
         let p = BackupProvider::open(&fixture(f), Some("tp")).unwrap();
         assert_eq!(p.company(), "TP", "{f}");
         assert_eq!(p.source(), f);
+        assert!(p.holds_every_row(), "{f}");
         let err = BackupProvider::open(&fixture(f), Some("Nope")).err().unwrap();
         assert!(err.contains("'ProbeCo'") && err.contains("'TP'"), "{err}");
         let err = BackupProvider::open(&fixture(f), None).err().unwrap();
