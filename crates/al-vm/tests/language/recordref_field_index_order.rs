@@ -139,8 +139,6 @@ fn the_key_fields_come_first_and_then_the_declared_order() {
         ("Flow", "4 1 5 2 3 "),
         ("ClusteredSecond", "2 1 3 "),
         ("FlowDeclared", "1 6 5 3 "),
-        // The extension with the lower id first, wherever it is in the source.
-        ("TwoExtensions", "1 69893 69892 "),
         // A key of an extension is not the primary key.
         ("ExtensionKey", "3 1 2 69894 "),
     ] {
@@ -153,14 +151,17 @@ fn the_key_fields_come_first_and_then_the_declared_order() {
 fn an_order_by_number_is_no_assumption() {
     assert_eq!(order("KeyFirst"), ("1 2 3 ".to_string(), false));
     assert_eq!(order("CountOnly"), ("4".to_string(), false));
+    // Two extensions: BC goes by their place in the source (Order_ThreeExtensions), and no cell has them in two files.
+    assert_eq!(order("TwoExtensions"), ("1 69892 69893 ".to_string(), false));
     // The table has another order, but not at this index.
     assert_eq!(order("ClusteredSecondAt3"), ("3".to_string(), false));
 }
 
-/// No cell read yet: an extension of another app than its table, extensions of two apps, and the FlowFields and FlowFilters of an
-/// extension keep the order by number, also for the table's own fields, without the assumption.
+/// An extension of another app than its table, and the FlowFields and FlowFilters of an extension, keep the declared order
+/// (Order_ExtensionOfOtherApp and Order_ExtensionFlow). A table with two extensions, here of two apps, stays by number, without the
+/// assumption.
 #[test]
-fn extensions_without_a_cell_stay_by_number() {
+fn extensions_of_another_app_and_with_flow_fields() {
     let app = |id: &str, deps: &[&str], src: &str| al_testkit::AppSource {
         id: id.into(),
         name: id.into(),
@@ -214,14 +215,14 @@ codeunit 69890 C
 }"#,
         ),
     ]));
-    for (procedure, want) in [
-        ("OtherApp", "1 3 5 69895 69896 "),
-        ("TwoApps", "1 5 69897 69898 69899 "),
-        ("OwnFlow", "1 5 69890 69891 69893 69892 69894 "),
+    for (procedure, want, assumed) in [
+        ("OtherApp", "3 5 1 69896 69895 ", true),
+        ("TwoApps", "1 5 69897 69898 69899 ", false),
+        ("OwnFlow", "5 1 69890 69893 69891 69894 69892 ", true),
     ] {
         assumptions::clear_hits();
         assert_eq!(text(b.run_in("C", procedure)), want, "{procedure}");
         let hits = assumptions::take_hits();
-        assert!(!hits.contains(&Assumption::RecordRefFieldIndexOrder), "{procedure}");
+        assert_eq!(hits.contains(&Assumption::RecordRefFieldIndexOrder), assumed, "{procedure}");
     }
 }

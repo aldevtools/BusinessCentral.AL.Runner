@@ -1,5 +1,5 @@
 // Neighbors of al-runner issue 10886: the order of RecordRef.FieldIndex on a table of an app. The answers are those of corpus PR 2321
-// (FieldIndexKeyOrder.al); the ones marked "no cell read yet" keep the order by number.
+// (FieldIndexKeyOrder.al); a table with two extensions keeps the order by number.
 codeunit 50860 "NFI Tests"
 {
     Subtype = Test;
@@ -75,17 +75,17 @@ codeunit 50860 "NFI Tests"
         CheckOrder(RR, '1,50870,50868,50867');
     end;
 
-    // No cell read yet: the table and its extension are in two apps.
+    // The table and its extension are in two apps (Order_ExtensionOfOtherApp).
     [Test]
     procedure Order_ExtensionOfOtherApp()
     var
         RR: RecordRef;
     begin
         RR.Open(Database::"NFI Base One Ext");
-        CheckOrder(RR, '1,3,5,50871,50872');
+        CheckOrder(RR, '3,5,1,50872,50871');
     end;
 
-    // No cell read yet: two apps extend the table of a third.
+    // Two extensions, of two apps, keep the order by number: no cell has that.
     [Test]
     procedure Order_ExtensionsOfTwoApps()
     var
@@ -95,14 +95,14 @@ codeunit 50860 "NFI Tests"
         CheckOrder(RR, '1,3,5,50851,50852,50873,50874');
     end;
 
-    // No cell read yet: an extension adds FlowFilters and FlowFields.
+    // An extension adds FlowFilters and FlowFields (Order_ExtensionFlow).
     [Test]
     procedure Order_ExtensionFlow()
     var
         RR: RecordRef;
     begin
         RR.Open(Database::"NFI Ext Flow");
-        CheckOrder(RR, '1,4,50875,50876,50878,50877,50879');
+        CheckOrder(RR, '1,4,50875,50878,50876,50879,50877');
     end;
 
     // A key that an extension adds is not the primary key.
