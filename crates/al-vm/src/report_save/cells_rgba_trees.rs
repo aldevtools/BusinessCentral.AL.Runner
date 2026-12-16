@@ -79,7 +79,7 @@ pub(super) fn tree_rgba_rows(t: &mut Vec<Cell>) {
     }
 }
 
-/// The facts of the measured trees: a Word layout the report declares, saved as Html to a stream with no selection row, two rows in the dataset,
+/// The facts of the measured trees: a Word layout the report declares (no `RDLCLayout` property beside `WordLayout`: `Declares::Other`), saved as Html to a stream with no selection row, two rows in the dataset,
 /// no `rgba(` in it, no report trigger, no report extension and no request page trigger.
 fn key(answer: AnswerForm, call: Call, decl: Decl, data_items: DataItems) -> Key {
     Key {
@@ -90,6 +90,7 @@ fn key(answer: AnswerForm, call: Call, decl: Decl, data_items: DataItems) -> Key
         kind: Is(Kind::Word),
         layout: Is(Layout::NotRdlc),
         decl: Is(decl),
+        declares: Is(Declares::Other),
         file: Is(LayoutFile::Present),
         processing_only: Is(false),
         data_items: Is(data_items),
