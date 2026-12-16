@@ -283,6 +283,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `main.rs`: The binary: run each oracle version, report. Entry: `main`.
 - `oracle.rs`: The oracle: JUnit and xUnit cases of real BC, identified by. Entry: `CaseId`.
 - `output.rs`: Renders a report as Markdown and the runtime's… Entry: `markdown`.
+- `pass_tests.rs`: Tests of how `passes` groups suites into passes. Entry: `suite_with`.
 - `pin.rs`: The per-version corpus pin check. Entry: `check`.
 - `report.rs`: The pass-rate report. Entry: `Outcome`.
 - `runner.rs`: The seam between the harness and the runtime. Entry: `Runner`.
