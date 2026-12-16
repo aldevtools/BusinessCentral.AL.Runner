@@ -213,3 +213,26 @@ tableextension 51489 "NB BBR SB Three" extends "NB BBR Three"
         Log.Add('SB.OnAfterRename');
     end;
 }
+
+tableextension 51760 "NB BBR SB ThreeOwn" extends "NB BBR ThreeOwn"
+{
+    fields
+    {
+        modify(Name)
+        {
+            trigger OnBeforeValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('SB.B');
+            end;
+
+            trigger OnAfterValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('SB.A');
+            end;
+        }
+    }
+}

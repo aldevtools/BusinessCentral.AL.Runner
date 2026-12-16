@@ -413,6 +413,45 @@ codeunit 51820 "NB BBR Tests"
         Check('SA1.B;SA2.B;SA3.B;SB.B;SA1.A;SA2.A;SA3.A;SB.A;');
     end;
 
+    // Validate of a field of a table, four extensions in one app: unmeasured, refused as on main (corpus PR 2284 measures up to three).
+    [Test]
+    procedure FourInOneApp_Validate()
+    var
+        Line: Record "NB BBR Four";
+    begin
+        Line."Line No." := 1;
+        Line.Insert(false);
+        Log.Reset();
+        Line.Validate(Name, 'x');
+        Check('F1.B;F2.B;F3.B;F4.B;F1.A;F2.A;F3.A;F4.A;');
+    end;
+
+    // Three extensions in SA whose names run against their ids: unmeasured (the cells have ids and names in one order), refused as on main.
+    [Test]
+    procedure ThreeInOneApp_NamesAgainstIds_Validate()
+    var
+        Line: Record "NB BBR ThreeRev";
+    begin
+        Line."Line No." := 1;
+        Line.Insert(false);
+        Log.Reset();
+        Line.Validate(Name, 'x');
+        Check('R3.B;R2.B;R1.B;R3.A;R2.A;R1.A;');
+    end;
+
+    // Three extensions in the table's own app next to one in SB: unmeasured (the cells' table is in no extension's app), refused as on main.
+    [Test]
+    procedure ThreeInTableApp_OneInOther_Validate()
+    var
+        Line: Record "NB BBR ThreeOwn";
+    begin
+        Line."Line No." := 1;
+        Line.Insert(false);
+        Log.Reset();
+        Line.Validate(Name, 'x');
+        Check('O1.B;O2.B;O3.B;SB.B;O1.A;O2.A;O3.A;SB.A;');
+    end;
+
     local procedure Check(Expected: Text)
     begin
         if Log.Taken() <> Expected then

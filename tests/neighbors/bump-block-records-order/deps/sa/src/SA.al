@@ -342,3 +342,164 @@ tableextension 51562 "NB BBR SA Three3" extends "NB BBR Three"
         Log.Add('SA3.OnAfterRename');
     end;
 }
+
+tableextension 51750 "NB BBR SA Four1" extends "NB BBR Four"
+{
+    fields
+    {
+        modify(Name)
+        {
+            trigger OnBeforeValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('F1.B');
+            end;
+
+            trigger OnAfterValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('F1.A');
+            end;
+        }
+    }
+}
+
+tableextension 51751 "NB BBR SA Four2" extends "NB BBR Four"
+{
+    fields
+    {
+        modify(Name)
+        {
+            trigger OnBeforeValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('F2.B');
+            end;
+
+            trigger OnAfterValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('F2.A');
+            end;
+        }
+    }
+}
+
+tableextension 51752 "NB BBR SA Four3" extends "NB BBR Four"
+{
+    fields
+    {
+        modify(Name)
+        {
+            trigger OnBeforeValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('F3.B');
+            end;
+
+            trigger OnAfterValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('F3.A');
+            end;
+        }
+    }
+}
+
+tableextension 51753 "NB BBR SA Four4" extends "NB BBR Four"
+{
+    fields
+    {
+        modify(Name)
+        {
+            trigger OnBeforeValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('F4.B');
+            end;
+
+            trigger OnAfterValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('F4.A');
+            end;
+        }
+    }
+}
+
+tableextension 51754 "NB BBR SA Rev3" extends "NB BBR ThreeRev"
+{
+    fields
+    {
+        modify(Name)
+        {
+            trigger OnBeforeValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('R3.B');
+            end;
+
+            trigger OnAfterValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('R3.A');
+            end;
+        }
+    }
+}
+
+tableextension 51755 "NB BBR SA Rev2" extends "NB BBR ThreeRev"
+{
+    fields
+    {
+        modify(Name)
+        {
+            trigger OnBeforeValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('R2.B');
+            end;
+
+            trigger OnAfterValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('R2.A');
+            end;
+        }
+    }
+}
+
+tableextension 51756 "NB BBR SA Rev1" extends "NB BBR ThreeRev"
+{
+    fields
+    {
+        modify(Name)
+        {
+            trigger OnBeforeValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('R1.B');
+            end;
+
+            trigger OnAfterValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('R1.A');
+            end;
+        }
+    }
+}
