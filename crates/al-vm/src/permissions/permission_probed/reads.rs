@@ -97,7 +97,8 @@ impl Session {
                 "a read of a table of a dependency app: BC's database may hold a demo row that matches (its test data is not loaded, or is no whole database)",
             );
         }
-        if !shape || !self.only_filtered(rec, access) {
+        // A denied read is denied whatever rows BC's database holds; an IsEmpty on such a table answers by them.
+        if !shape || !self.only_filtered(rec, access) || (!denied && self.demo_row_may_match(rec)) {
             assume(Assumption::ReadNoMatchWithoutGrant);
         }
         if !denied {
@@ -228,10 +229,9 @@ impl Session {
 
     /// Whether a read in [`Session::pinned_shape`] needs no assumption: a filter is all that the code gave the record variable, as in
     /// the measured reads (`T` of corpus:"LT PC Probes"/Op, a local variable), so it read no row, and no field, key, mark, company,
-    /// SecurityFiltering or load setting of it was set; and its table, of the app under test, has no inherent permission on its data.
+    /// SecurityFiltering or load setting of it was set; and its table has no inherent permission on its data.
     fn only_filtered(&self, rec: &crate::records::Rec, access: Access) -> bool {
         let r = rec.borrow();
-        let app = self.engine.program.objects.heads()[r.table as usize].app as usize;
         !r.temporary
             // Not `position`, which a filter set after the read forgets.
             && r.load.buffer.is_none()
@@ -245,7 +245,6 @@ impl Session {
             && r.marks.is_empty()
             && r.auto_calc.is_empty()
             && r.load.list.request().is_none()
-            && self.engine.program.apps.get(app).is_some_and(|a| !a.dependency)
             // The fifth level is Execute, which is no right on the data.
             && !self.inherent_right(access, r.table as usize, |l| l[..4].iter().any(|&l| l != 0))
     }

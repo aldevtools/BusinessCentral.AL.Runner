@@ -13,6 +13,10 @@ table 52500 "NR Dep"
     fields { field(1; Id; Integer) { } }
     keys { key(PK; Id) { Clustered = true; } }
 }
+
+table 52501 "NR Dep Other" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }
+
+permissionset 52502 "NR Dep None" { Assignable = true; Permissions = tabledata "NR Dep Other" = R; }
 "#;
 
 const MAIN: &str = r#"
@@ -168,12 +172,17 @@ codeunit 52516 "NR Steps"
         Inherent: Record "NR Inherent";
         Dep: Record "NR Dep";
     begin
+        Row.DeleteAll();
+        Inherent.DeleteAll();
+        Dep.DeleteAll();
         Mock.Start();
         Row.Id := 1;
         Row.Insert();
         Inherent.Id := 1;
         Inherent.Insert();
         Dep.Id := 1;
+        Dep.Insert();
+        Dep.Id := 2;
         Dep.Insert();
         Mock.Set(Role);
     end;
@@ -366,12 +375,8 @@ codeunit 52520 "NR Served"
     // The read of the pinned cell on a table of a dependency app, in a procedure of the test codeunit: answered as before this rule.
     [Test]
     procedure DependencyTableInThePinnedShape()
-    var
-        Dep: Record "NR Dep";
     begin
-        Dep.Id := 2;
-        Dep.Insert();
-        Steps.Lower('NR None');
+        Steps.Lower('NR Dep None');
         DependencyIsEmpty();
         Steps.Stop();
     end;

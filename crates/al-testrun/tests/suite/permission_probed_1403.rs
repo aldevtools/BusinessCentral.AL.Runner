@@ -855,8 +855,12 @@ fn measured_no_match_reads_pass_clean_and_neighbors_flagged() {
     assert_clean(28, "NoMatchIsEmptyAllowed");
     assert_clean(28, "NoMatchInTestMethod");
     assert_clean(28, "NoMatchThroughForwarder");
-    assert_refused(28, "NoMatchIsEmptyOfDependency", "its test data is not loaded");
-    for test in ["NoMatchThreeRows", "NoMatchOtherValue", "NoMatchOfPositionedRecord"] {
+    for test in [
+        "NoMatchIsEmptyOfDependency",
+        "NoMatchThreeRows",
+        "NoMatchOtherValue",
+        "NoMatchOfPositionedRecord",
+    ] {
         let r = result(28, test);
         assert_eq!(r.outcome, Outcome::Pass, "{test}");
         let ids: Vec<&str> = r.assumptions.iter().map(|a| a.info().id).collect();
