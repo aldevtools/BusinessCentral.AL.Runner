@@ -1,2 +1,13 @@
 # key	entry
 SLC Tests::Q2_LockInOtherCompany	ASSUMED stale-buffer-lock-other-company (corpus PR 2293)
+SLC Tests::Q3_LockInOtherCompany_Get	ASSUMED stale-buffer-lock-other-company (corpus PR 2313)
+SLC Tests::Q4_LockInOtherCompany_InsertOfOtherTable	ASSUMED stale-buffer-lock-other-company (corpus PR 2313)
+SLC Tests::Q5_LockInOtherCompany_LockOfOtherTable	ASSUMED stale-buffer-lock-other-company (corpus PR 2313)
+SLC Tests::Q6_LockInOtherCompany_ModifyTrue	ASSUMED stale-buffer-lock-other-company (corpus PR 2313)
+SLC Tests::Q7_LockInOtherCompany_Delete	ASSUMED stale-buffer-lock-other-company (corpus PR 2313)
+SLC Tests::Q8_LockInOtherCompany_AllSteps	ASSUMED stale-buffer-lock-other-company (corpus PR 2313)
+SLC Tests::Refused_Find	REFUSED a stale SLC Row buffer from its own write, after a LockTable of its table in another company, beside a read other than a Get of the row (not pinned)
+SLC Tests::Refused_Count	REFUSED a stale SLC Row buffer from its own write, after a LockTable of its table in another company, beside a read other than a Get of the row (not pinned)
+SLC Tests::Refused_GetOfAnotherTable	REFUSED a stale SLC Row buffer from its own write, after a LockTable of its table in another company, beside a read other than a Get of the row (not pinned)
+SLC Tests::Refused_DeleteTrue	REFUSED a stale SLC Row buffer from its own write, after a LockTable of its table in another company, by a write no cell has beside it (not pinned)
+SLC Tests::Refused_OtherTableLockedThroughRecordRef	REFUSED a stale SLC Row buffer from its own write, after a LockTable of its table in another company, beside a LockTable through a RecordRef (not pinned)
