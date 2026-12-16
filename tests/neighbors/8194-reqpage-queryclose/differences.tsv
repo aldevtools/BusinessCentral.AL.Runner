@@ -16,5 +16,5 @@ NB QCP Tests::OkTwice	ASSUMED request-page-query-close-false-handler (measured o
 NB QCP Tests::OkThenSetValue	ASSUMED request-page-query-close-false-handler (measured on a local BC of the three newest majors, same values; main refuses)
 NB QCP Tests::OkThenError	ASSUMED request-page-query-close-false-handler (measured on a local BC of the three newest majors, same values; main refuses)
 NB QCP Tests::LeaveOpen	ASSUMED request-page-query-close-false-handler (measured on a local BC of the three newest majors, same values; main refuses)
-NB QCP Tests::Two_Error	ASSUMED request-page-query-close-false-handler (measured on a local BC of the three newest majors, same values; main refuses)
-NB QCP Tests::Two_Ok	ASSUMED request-page-query-close-false-handler (measured on a local BC of the three newest majors, same values; main refuses)
+NB QCP Tests::Two_Error	ASSUMED request-page-query-close-false-handler,ran-after-refused-step (a refused cell of the codeunit runs before it, so the pass also carries ran-after-refused-step; measured on a local BC of the three newest majors, same values; main refuses)
+NB QCP Tests::Two_Ok	ASSUMED request-page-query-close-false-handler,ran-after-refused-step (a refused cell of the codeunit runs before it, so the pass also carries ran-after-refused-step; measured on a local BC of the three newest majors, same values; main refuses)
