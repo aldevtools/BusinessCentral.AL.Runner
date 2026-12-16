@@ -1714,9 +1714,9 @@ impl CorpusRuntime {
                             let stack = stacks.iter().find(|(n, _)| *n == name).map(|(_, s)| s.clone());
                             let marks = hits.iter().find(|(n, _)| *n == name).map(|(_, h)| h.clone());
                             let marks = marks.unwrap_or_default();
-                            if !marks.is_empty() {
-                                marks_by_test.insert((r.si, r.id, name.to_lowercase()), marks.clone());
-                            }
+                            // An empty set is recorded too: it says the test ran through no assumption, which
+                            // `recorded_assumptions_in` tells from a test the run recorded nothing for.
+                            marks_by_test.insert((r.si, r.id, name.to_lowercase()), marks.clone());
                             let time = times
                                 .iter()
                                 .find(|(n, _)| *n == name)
@@ -2055,13 +2055,19 @@ impl CorpusRuntime {
         self.details.get(&(si, case.codeunit, case.name.to_lowercase()))
     }
 
-    /// The unprobed assumptions `case` ran through in the run named `suite`; empty for a clean test.
+    /// The unprobed assumptions `case` ran through in the run named `suite`: `Some` (empty for a clean test) when the
+    /// run decided the case, `None` when it recorded nothing for it (a case it never started, or one it did not pick).
+    pub fn recorded_assumptions_in(&self, suite: &str, case: &CaseId) -> Option<&[Assumption]> {
+        let si = self.suites.iter().position(|s| s == suite)?;
+        self.marks
+            .get(&(si, case.codeunit, case.name.to_lowercase()))
+            .map(Vec::as_slice)
+    }
+
+    /// The unprobed assumptions `case` ran through in the run named `suite`; empty for a clean test and for a case
+    /// without a record (see [`recorded_assumptions_in`](Self::recorded_assumptions_in)).
     pub fn assumptions_in(&self, suite: &str, case: &CaseId) -> &[Assumption] {
-        self.suites
-            .iter()
-            .position(|s| s == suite)
-            .and_then(|si| self.marks.get(&(si, case.codeunit, case.name.to_lowercase())))
-            .map_or(&[], Vec::as_slice)
+        self.recorded_assumptions_in(suite, case).unwrap_or(&[])
     }
 
     /// How long `case` took in the first run.
