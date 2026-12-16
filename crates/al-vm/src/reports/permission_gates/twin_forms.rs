@@ -1,101 +1,42 @@
 //! The start forms and the kinds of report of corpus PR 2136's twin cells (`corpus-pr2136:"LT RIT Twin Tests"`,
-//! tests/al-language/permissions/report-substitute/ReportInherentTwins.al at 9da23f6361), and which form is served for which kind and
-//! letter (`Kind::serves`). One owner: a form is served for a kind of report only where a cell ran that form on a report of that kind,
-//! for the letters that cell ran. The same table, with the cell of every served row, is `tests/suite/permission_report_inherent_matrix.rs`;
-//! a widening of `Kind::serves` has to change that table.
+//! tests/al-language/permissions/report-substitute/ReportInherentTwins.al at 9da23f6361), and which form is served for which kind
+//! (`Kind::serves`). One owner: a form is served for a kind of report only where a cell ran exactly that form on a report of that kind.
+//! Every served row holds for each of the three letters (`InherentPermissions = X`, `InherentEntitlements = X`, both): the cells ran
+//! all three and each equals its twin. The same table, with the cell of every served row, is
+//! `tests/suite/permission_report_inherent_matrix.rs`; a widening of `Kind::serves` has to change that table.
 
-use crate::reports::report_features::Starts;
-
-/// `Report.Run` or `Report.RunModal`.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub(in crate::reports) enum RunMode {
-    Run,
-    RunModal,
-}
-
-/// The arguments of a static `Report.Run` or `Report.RunModal`: the id alone, `(Id, false)`, `(Id, false, false)` and
-/// `(Id, false, false, Rec)`.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub(in crate::reports) enum RunArgs {
-    Id,
-    IdFalse,
-    IdFalseFalse,
-    IdFalseFalseRec,
-}
+use super::report_features::Starts;
 
 /// The calls corpus PR 2136 measured in an UNRESTRICTED session on a declaring report and on its twin without the property (BC 29
-/// only so far): in every cell the declaring report equals its twin. A start form is one value here, the mode and the arguments of a
-/// Run included, because a cell ran one report with one form.
+/// only so far): in every cell the declaring report equals its twin. A start form is one value here.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(in crate::reports) enum Twin {
-    /// `Report.Run` and `Report.RunModal` by id with these arguments (:2602-2775, :3953-4123, :4747-5138, :10771-11013, :12359).
-    Static(RunMode, RunArgs),
-    /// `Run` and `RunModal` of a variable (:2656-2775). `prepared`: a procedure of the report ran on the variable before (P2, C1).
-    Variable { mode: RunMode, prepared: bool },
-    /// The first use of a variable by a procedure of the report, before its OnInitReport or the procedure runs: served wherever a
-    /// variable start is.
+    /// The static `Report.Run(Id, false)` (:3953-3973, :4878-4898, :5088-5108, :6569-7339, :10771-10791, :10832-10887, :10963-11013,
+    /// :12359-12381).
+    RunIdFalse,
+    /// `UseRequestPage(false)` on a variable after a procedure of the report ran on it, the step of `VariableRun` (:10801-10821,
+    /// :12392-12447).
+    VariableUseRequestPageFalse,
+    /// `Run()` of a variable after that procedure and that `UseRequestPage(false)`, once (:10801-10821, :12392-12447).
+    VariableRun,
+    /// The first use of a variable by a procedure of the report, before its OnInitReport or the procedure runs: served for the
+    /// kinds that serve `VariableRun`.
     FirstUse,
-    /// `Report.Execute(Id, '')` static (:2785).
-    Execute,
-    /// `Report.Execute(Id, Params)` static without a RecordRef (:4183, :7508-:7528; ProcessingOnly :5058-5078).
-    ExecuteParams,
-    /// `Report.Execute(Id, '', Rec)`, a RecordRef without parameters (:7478-:7498).
-    ExecuteRef,
-    /// `Report.Execute(Id, Params, Rec)`, filtered or not (:7538-:7588).
-    ExecuteParamsRef,
-    /// `Execute(Params)` on a variable (:4193).
-    ExecuteVariable,
-    /// SaveAs to Xml or Pdf, static and variable (:2805-2915).
-    SaveXmlOrPdf,
-    /// `Report.SaveAs(Id, '', Xml, OutStream)` static, the result used (:2805-2825 and the cells R1 to R4, C2).
-    SaveStaticXml,
-    /// `Report.SaveAs(Id, '', Xml, OutStream, RecordRef)` static, the result used (X alone :4233; every letter on the reports of the
-    /// cells R1 to R4 and C2).
-    SaveStaticXmlRef,
-    /// The same with the result of `SaveAs` dropped, the RecordRef made from a Variant by a helper codeunit (S1_Plain, every letter).
-    SaveStaticXmlRefDropped,
-    /// SaveAs to Html, Word or Excel, static and variable (:2925-2975).
-    SaveOther,
-    /// SaveAs by id to a stream with parameters (Pdf, :4223), X alone.
-    SaveWithArgs,
-    /// `SetTableView` on a variable, as the step of the cells that run the variable after it (:4133-4173, :4998-5048; X alone :3018).
-    SetTableView,
-    /// `UseRequestPage(Value)` on a variable, as the step of the cells that run the variable after it (:3028, :4133-4173, :4998-5048,
-    /// P2 and C1 after the procedure; X alone :3048).
-    UseRequestPageSet,
-    /// `RunRequestPage` static with the id alone, of a variable, of a variable with parameters (:2986-3008).
-    RunRequestPage,
-    /// `ObjectId` of a variable (:3038).
-    ObjectId,
-    /// `UseRequestPage` read on a variable (:3048).
-    UseRequestPage,
-    /// `WordXmlPart`, static and variable (:3058-3068).
-    WordXmlPart,
-    /// `RdlcLayout`, `WordLayout`, `ExcelLayout`, static and variable (:3078-3128).
-    Layout,
-    /// `DefaultLayout`, static (:3138).
-    DefaultLayout,
-    /// `Language` and `FormatRegion` of a variable (:3158).
-    LanguageOrRegion,
-}
-
-/// Which of the properties a report declares, as the twin cells name them.
-#[derive(Clone, Copy, PartialEq)]
-pub(in crate::reports) enum Letter {
-    /// `InherentPermissions = X` alone.
-    X,
-    /// `InherentEntitlements = X` alone.
-    E,
-    /// Both, each `X`.
-    B,
+    /// `Report.SaveAs(Id, '', Xml, OutStream)` static, the result used (:2805-2825, the cells R1 to R4, C2, C3).
+    SaveXml,
+    /// The same with a RecordRef, the result used (R1 to R4, C2, C3, S1).
+    SaveXmlRef,
+    /// The same with a RecordRef and the result dropped (S1 only, a report without a trigger; C2 and a report with OnPreReport are
+    /// not measured yet: WAITING FOR THE CELLS, not pushed before they are in).
+    SaveXmlRefDropped,
 }
 
 /// The kind of report whose cells ran a start form.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(in crate::reports) enum Kind {
-    /// ProcessingOnly, no data item: the Pin cells (:5088-5138).
+    /// ProcessingOnly, no data item: the Pin cells (:5088-5108).
     Pin,
-    /// ProcessingOnly with data items and no feature of round 6 or 7: the PO cells (:4747-5078).
+    /// ProcessingOnly with data items and no feature of round 6 or 7: the PO cells (:4878-4898).
     PoEarlier,
     /// RDLC with the features of the earlier rounds: the Main cells and the feature cells FIA to FCB.
     RdlcEarlier,
@@ -105,7 +46,7 @@ pub(in crate::reports) enum Kind {
     VariableRun,
     /// ProcessingOnly with a public procedure and other features (C1).
     StaticAndVariableRun,
-    /// RDLC with a feature of round 6 or 7, started by the static `SaveAs` to Xml (R1 to R4, C2, S1).
+    /// RDLC with a feature of round 6 or 7, started by the static `SaveAs` to Xml (R1 to R4, C2, C3, S1).
     StaticSaveXml,
 }
 
@@ -123,60 +64,19 @@ impl Kind {
         }
     }
 
-    /// Whether a cell ran `twin` on a report of this kind with this letter. `init_quits`: the report's OnInitReport quits (FIQ).
-    pub(in crate::reports) fn serves(self, twin: Twin, letter: Letter, init_quits: bool) -> bool {
-        use RunArgs::{Id, IdFalse, IdFalseFalseRec};
-        let run = RunMode::Run;
+    /// Whether a cell ran `twin` on a report of this kind. `s1`: the report is the S1 report (`report_features::s1_shape`).
+    pub(in crate::reports) fn serves(self, twin: Twin, s1: bool) -> bool {
+        use Kind::*;
         match (self, twin) {
-            (Kind::Pin, Twin::Static(_, IdFalse)) => true,
-            (Kind::PoEarlier, Twin::Static(_, Id | IdFalse | IdFalseFalseRec)) => true,
+            (Pin | PoEarlier | RdlcEarlier | StaticRun | StaticAndVariableRun, Twin::RunIdFalse) => true,
             (
-                Kind::PoEarlier,
-                Twin::Variable { .. } | Twin::SetTableView | Twin::UseRequestPageSet | Twin::ExecuteParams,
+                VariableRun | StaticAndVariableRun,
+                Twin::VariableUseRequestPageFalse | Twin::VariableRun | Twin::FirstUse,
             ) => true,
-            (Kind::StaticRun, Twin::Static(m, Id | IdFalse)) => m == run,
-            (Kind::VariableRun, Twin::Variable { mode, prepared }) => mode == run && prepared,
-            (Kind::VariableRun, Twin::UseRequestPageSet) => true,
-            (Kind::StaticAndVariableRun, Twin::Static(m, IdFalse)) => m == run,
-            (Kind::StaticAndVariableRun, Twin::Variable { mode, prepared }) => mode == run && prepared,
-            (Kind::StaticAndVariableRun, Twin::UseRequestPageSet) => true,
-            (Kind::PoEarlier | Kind::RdlcEarlier | Kind::VariableRun | Kind::StaticAndVariableRun, Twin::FirstUse) => {
-                true
-            }
-            (Kind::StaticSaveXml, Twin::SaveStaticXml | Twin::SaveStaticXmlRef | Twin::SaveStaticXmlRefDropped) => true,
-            (Kind::RdlcEarlier, t) => rdlc_earlier(t, letter == Letter::X, init_quits),
+            (RdlcEarlier, Twin::SaveXml) => true,
+            (StaticSaveXml, Twin::SaveXml | Twin::SaveXmlRef) => true,
+            (StaticSaveXml, Twin::SaveXmlRefDropped) => s1,
             _ => false,
         }
-    }
-}
-
-/// The forms of the Main cells: every letter for the Run family, the argument forms of Execute, the Xml and Pdf SaveAs and the steps of the
-/// variable chains; X alone for the rest (:2785-3158, :4183-4253).
-fn rdlc_earlier(twin: Twin, x: bool, init_quits: bool) -> bool {
-    match twin {
-        Twin::Static(..)
-        | Twin::Variable { .. }
-        | Twin::FirstUse
-        | Twin::SetTableView
-        | Twin::UseRequestPageSet
-        | Twin::ExecuteParams
-        | Twin::ExecuteRef
-        | Twin::ExecuteParamsRef
-        | Twin::SaveStaticXml
-        | Twin::SaveXmlOrPdf => true,
-        // Execute without parameters: every letter for a report whose OnInitReport quits (FIQ, :7349), X alone otherwise (:2785).
-        Twin::Execute => x || init_quits,
-        Twin::SaveStaticXmlRef
-        | Twin::ExecuteVariable
-        | Twin::SaveOther
-        | Twin::SaveWithArgs
-        | Twin::RunRequestPage
-        | Twin::ObjectId
-        | Twin::UseRequestPage
-        | Twin::WordXmlPart
-        | Twin::Layout
-        | Twin::DefaultLayout
-        | Twin::LanguageOrRegion => x,
-        Twin::SaveStaticXmlRefDropped => false,
     }
 }

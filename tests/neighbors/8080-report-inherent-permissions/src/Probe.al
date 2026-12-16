@@ -1207,3 +1207,39 @@ report 50909 "RIP Row Other X"
     rendering { layout(L) { Type = RDLC; LayoutFile = './src/RipLayout.rdlc'; } }
     trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'RIP pre'; Log.Insert(); end;
 }
+
+// Round 29: shapes the reduced gate refuses or serves by what its cells ran (ReportInherentTwins.al).
+// An RDLC report that quits in OnPreReport: no cell quits an RDLC report.
+report 50934 "RIP Quit RDLC X"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RIP Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/RipLayout.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'RIP pre'; Log.Insert(); CurrReport.Quit(); end;
+}
+
+// A report without the property whose code starts a served report: a start by the code of a report.
+report 50935 "RIP Starter"
+{
+    UsageCategory = None;
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    dataset { dataitem(Row; "RIP Row") { } }
+    trigger OnPreReport() begin Report.Run(Report::"RIP P1 X", false); end;
+}
+
+codeunit 50991 "RIP Pub"
+{
+    [IntegrationEvent(false, false)]
+    procedure OnGo() begin end;
+}
+
+codeunit 50992 "RIP Sub"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"RIP Pub", 'OnGo', '', false, false)]
+    local procedure Start() begin Report.Run(Report::"RIP P1 X", false); end;
+}
+

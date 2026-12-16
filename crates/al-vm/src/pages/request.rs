@@ -387,7 +387,6 @@ impl Session {
         self.report.request_only_page = outer;
         self.ui_state.page_handler_depth -= 1;
         if let Err(e) = handled {
-            self.po_handler_end(object, false)?;
             let open = st.borrow().open;
             if let (Signal::Error(err), true) = (&e, open) {
                 let closed = self.close_after_handler_error(&st, err);
@@ -397,7 +396,6 @@ impl Session {
             self.mark_closed(&st);
             return Err(e);
         }
-        let by_action = !st.borrow().open && st.borrow().closed_by == Some(ClosedBy::Action);
         if st.borrow().open {
             if let Err(e) = self.close_left_open_request_page(&st) {
                 if st.borrow().open {
@@ -407,7 +405,6 @@ impl Session {
             }
         }
         let result = st.borrow().result.clone();
-        self.po_handler_end(object, by_action && matches!(result.as_deref(), Some("OK" | "Cancel")))?;
         match result.as_deref() {
             Some("OK") => {
                 self.refuse_ext_save_values_close(&st, "OK")?;
@@ -567,7 +564,7 @@ impl Session {
         let (parameters_file, data_file) = (parameters_file.clone(), data_file.clone());
         let object = st.borrow().object as usize;
         let inst = st.borrow().instance.clone().expect("open page");
-        let schema = self.report_schema(&inst)?;
+        let schema = self.report_schema_of(&inst)?;
         if let Some(why) = schema.report().dataset_unsupported.first() {
             return unsupported(format!("SaveAsXml of \"{}\": {why}", schema.name()));
         }
@@ -614,7 +611,7 @@ impl Session {
         };
         let object = st.borrow().object as usize;
         let inst = st.borrow().instance.clone().expect("open page");
-        let schema = self.report_schema(&inst)?;
+        let schema = self.report_schema_of(&inst)?;
         // ADR-040 amendments of 2026-11-08 and 2026-11-11: a format the default layout gives writes a placeholder
         // (`report_save`).
         let target = crate::reports::SaveTarget::File(name);

@@ -17,18 +17,14 @@ impl Session {
         let (inst, schema, seed, pinned_call) = if id == ids::REPORT_RUNREQUESTPAGE_1 {
             let (inst, quit) = self.report_instance(receiver, InitQuit::Stops)?;
             if quit {
-                return self.request_page_after_quit(
-                    &self.report_schema_not_started(&inst, Some(super::permission_gates::Twin::RunRequestPage))?,
-                    false,
-                    args,
-                );
+                return self.request_page_after_quit(&self.report_schema_not_started(&inst, None)?, false, args);
             }
             // After a RunModal of the variable: the error, and no page opens
             // (corpus:"LT RpT Request Page"/UseRequestPageFalse_RunModalAndRunRequestPage).
             if self.report_run_modal_done_on(&inst) {
                 return Err(running::already_run());
             }
-            let schema = self.report_schema_not_started(&inst, Some(super::permission_gates::Twin::RunRequestPage))?;
+            let schema = self.report_schema_not_started(&inst, None)?;
             (inst, schema, args.first(), false)
         } else {
             // The static form raises SubstituteReport with RunMode ParametersOnly first, once, with an empty
@@ -49,7 +45,7 @@ impl Session {
                 Err(other) => return Err(other),
             };
             // With a subscriber's error pending, an error of the lookup is not reached: the subscriber's comes out.
-            let (inst, schema) = match self.request_page_lookup(id, number.as_ref(), args) {
+            let (inst, schema) = match self.report_by_number_not_started(id, number.as_ref().or(args.first())) {
                 Ok(found) => found,
                 Err(e) => return Err(raised.map_or(e, Signal::Error)),
             };

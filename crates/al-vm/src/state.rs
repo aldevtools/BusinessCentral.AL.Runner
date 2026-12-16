@@ -853,6 +853,9 @@ pub(crate) struct ReportState {
     pub(crate) report_init_depth: Option<usize>,
     /// The declaring report (object index) a static start admitted before its OnInitReport (`report_init_admitted`).
     pub(crate) admitted_twin: Option<usize>,
+    /// The variables of a declaring report a served `UseRequestPage(false)` made ready for their `Run()`, or that a served `Run()`
+    /// started (`reports/permission_gates.rs`).
+    pub(crate) variable_phases: Vec<(std::rc::Weak<RefCell<Instance>>, VariablePhase)>,
     pub(crate) report_quit: bool,
     /// The call depth of the report trigger being run and what it may ask of the report
     /// (`CurrReport.Skip`, `Break`, `Quit`), and the request it made (al-vm reports.rs).
@@ -1045,6 +1048,15 @@ pub(crate) struct RunningReport {
     /// The run entered a transaction world of a TransactionType = Update report: its writes run in that world's
     /// transaction, whatever the session's type (record/TxTypeUpdateReport.al TxU13 to TxU15 of corpus pull request 1488).
     pub(crate) update_world: bool,
+}
+
+/// How far a variable of a declaring report went in the one start sequence served for it (`ReportState::variable_phases`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum VariablePhase {
+    /// `UseRequestPage(false)` followed a procedure of the report, and nothing since.
+    Ready,
+    /// A served `Run()` started the variable: a second start is not measured.
+    Started,
 }
 
 /// How a running report body was started (`report_preview_pinned`).

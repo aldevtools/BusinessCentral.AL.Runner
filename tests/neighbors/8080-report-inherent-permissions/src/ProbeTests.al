@@ -383,6 +383,7 @@ codeunit 50851 "RIP Cells X"
         P2Var: Report "RIP P2 X";
         C1Var: Report "RIP C1 X";
         Saver: Codeunit "RIP Saver";
+        Pub: Codeunit "RIP Pub";
     begin
         case Which of
             128:
@@ -453,6 +454,14 @@ codeunit 50851 "RIP Cells X"
                 begin P2Var.UseRequestPage(false); P2Var.Run(); end;
             161:
                 Report.RunModal(Report::"RIP C1 X", false);
+            162:
+                Report.Run(Report::"RIP Quit RDLC X", false);
+            163:
+                Report.Run(Report::"RIP Starter", false);
+            164:
+                Pub.OnGo();
+            165:
+                begin P2Var.SetGlobal('G'); P2Var.UseRequestPage(false); P2Var.Run(); P2Var.SetGlobal('H'); P2Var.UseRequestPage(false); P2Var.Run(); end;
             124:
                 Report.Run(Report::"RIP Perm X");
             125:
@@ -2834,5 +2843,80 @@ codeunit 50984 "RIP NC 146"
         Cells: Codeunit "RIP Cells X";
     begin
         Error(Cells.Observe('-', '', 161));
+    end;
+}
+
+codeunit 50985 "RIP NC 147"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 29: CurrReport.Quit anywhere on an RDLC report is no cell: main refusal.
+    [Test]
+    procedure RDLC_QuitInOnPreReport_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 162));
+    end;
+}
+
+codeunit 50986 "RIP NC 148"
+{
+    Subtype = Test;
+    TestPermissions = Restrictive;
+
+    // Round 29: the cells ran in a test codeunit with TestPermissions = Disabled: another value keeps main refusal.
+    [Test]
+    procedure P1_RunIdFalse_TestPermissionsRestrictive()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 133));
+    end;
+}
+
+codeunit 50987 "RIP NC 149"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 29: a start with an event subscriber on the call stack: main refusal.
+    [Test]
+    procedure StartBelowSubscriber_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 164));
+    end;
+}
+
+codeunit 50988 "RIP NC 150"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 29: a start by the code of another report: main refusal.
+    [Test]
+    procedure StartByTheCodeOfAnotherReport_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 163));
+    end;
+}
+
+codeunit 50989 "RIP NC 151"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 29: a second start of the same variable is no cell: main refusal.
+    [Test]
+    procedure VariableRun_SecondStart_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 165));
     end;
 }

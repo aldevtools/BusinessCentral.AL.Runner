@@ -16,6 +16,11 @@ pub(super) enum RefCall {
 }
 
 impl Session {
+    /// The `Schema` of the report `inst` is an instance of.
+    pub(crate) fn report_schema_of(&self, inst: &Inst) -> Result<Schema, Signal> {
+        self.report_schema(inst)
+    }
+
     /// `Execute(Parameters, ?RecordRef)`: only the empty parameter string is pinned
     /// (corpus:"Test TxModel Report Exec"/TxReportExec_Test06_ExecuteUpdateReportWithPendingWriteIsRefused, corpus:"Test TxModel Report Exec"/TxReportExec_Test07_ExecuteUpdateReportCommitsItsOwnWrites, corpus:"Test TxModel Report Exec"/TxReportExec_Test08_ExecutePlainReportWithPendingWriteRunsAndIsNotACommit, corpus:"Test TxModel Report Exec"/TxReportExec_Test09_ExecuteRequestPageReportWithPendingWriteRunsAndIsNotACommit).
     pub(super) fn report_execute_args(
@@ -63,15 +68,16 @@ impl Session {
         record_ref: Option<&Value>,
         call: RefCall,
     ) -> Result<(), Signal> {
-        let parameters_given = parameters.is_some();
-        let deferred = self.report_record_ref(inst, schema, record_ref, parameters_given, call)?;
+        let deferred = self.report_record_ref(inst, schema, record_ref, parameters.is_some(), call)?;
         self.report.execute_parameters = parameters;
-        let how = super::permission_gates::Call::of_execute(
-            call == RefCall::StaticExecute,
-            self.report.execute_parameters.as_deref(),
-            record_ref.is_some(),
+        let ran = self.report_run(
+            inst,
+            schema,
+            Entry::Execute,
+            false,
+            deferred,
+            super::permission_gates::Call::Other,
         );
-        let ran = self.report_run(inst, schema, Entry::Execute, false, deferred, how);
         self.report.execute_parameters = None;
         ran
     }

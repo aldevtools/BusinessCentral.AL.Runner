@@ -20,17 +20,13 @@ RIP NC 50::RunRequestPage_Static_Entitlements_SetGrantsExecute	REFUSED the test 
 RIP NC 51::RunRequestPage_Static_Entitlements_SetWithoutExecute	REFUSED the test runner codeunit 130450
 RIP NC 52::ObjectId_Variable_X_SetGrantsExecute	REFUSED the test runner codeunit 130450
 RIP NC 53::RdlcLayout_Static_X_SetGrantsExecute	REFUSED the test runner codeunit 130450
-RIP NC 54::SetTableView_Unrestricted	ASSUMED report-inherent-permissions-execute,error-text-procedure-result (corpus PR 2136, ReportInherentTwins.al:3018)	29
 RIP NC 54::SetTableView_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
 RIP NC 54::SetTableView_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
-RIP NC 55::UseRequestPageGetter_Unrestricted	ASSUMED report-inherent-permissions-execute,error-text-procedure-result (corpus PR 2136, ReportInherentTwins.al:3048)	29
 RIP NC 55::UseRequestPageGetter_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
 RIP NC 55::UseRequestPageGetter_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
 RIP NC 56::PrintVariable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet
-RIP NC 57::WordXmlPartVariable_Unrestricted	ASSUMED report-inherent-permissions-execute,error-text-procedure-result (corpus PR 2136, ReportInherentTwins.al:3068)	29
 RIP NC 57::WordXmlPartVariable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
 RIP NC 57::WordXmlPartVariable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
-RIP NC 58::WordXmlPartStatic_Unrestricted	ASSUMED report-inherent-permissions-execute,error-text-procedure-result (corpus PR 2136, ReportInherentTwins.al:3058)	29
 RIP NC 58::WordXmlPartStatic_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
 RIP NC 58::WordXmlPartStatic_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
 RIP NC 59::PrintStatic_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet
@@ -42,11 +38,9 @@ RIP NC 64::ProcSetTableView_Unrestricted	REFUSED Report "RIP Proc": report prope
 RIP NC 65::ProcUseRequestPage_Restricted	REFUSED the test runner codeunit 130450
 RIP NC 66::ProcUseRequestPage_Unrestricted	REFUSED Report "RIP Proc": report property inherentpermissions is not supported yet
 # An unrestricted session serves what the twin cells of corpus PR 2136 measured (a declaring report equals its twin) and keeps main's refusal for the rest.
-RIP NC 67::Execute_X_Unrestricted	ASSUMED report-inherent-permissions-execute,report-run-without-output,error-text-procedure-result (corpus PR 2136, ReportInherentTwins.al:2785)	29
 RIP NC 67::Execute_X_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
 RIP NC 67::Execute_X_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
 RIP NC 68::Run_LowerCaseX_Unrestricted	REFUSED Report "RIP LX": report property inherentpermissions is not supported yet
-RIP NC 69::Run_InitReport_Unrestricted	ASSUMED error-text-procedure-result,report-inherent-permissions-execute,report-run-without-output (corpus PR 2136, ReportInherentTwins.al FIM :6629, an empty OnInitReport)	29
 RIP NC 69::Run_InitReport_Unrestricted	REFUSED Report "RIP IX": report property inherentpermissions is not supported yet	27
 RIP NC 69::Run_InitReport_Unrestricted	REFUSED Report "RIP IX": report property inherentpermissions is not supported yet	28
 RIP NC 70::Run_ProcessingOnly_Unrestricted	REFUSED Report "RIP PP": report property inherentpermissions is not supported yet
@@ -54,54 +48,38 @@ RIP NC 70::Run_ProcessingOnly_Unrestricted	REFUSED Report "RIP PP": report prope
 RIP NC 71::Run_IdFalse_Unrestricted	ASSUMED report-inherent-permissions-execute,report-run-without-output,error-text-procedure-result (corpus PR 2136, ReportInherentTwins.al:3953)	29
 RIP NC 71::Run_IdFalse_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
 RIP NC 71::Run_IdFalse_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
-RIP NC 72::Run_IdFalseFalseRecord_Unrestricted	ASSUMED report-inherent-permissions-execute,report-run-without-output,error-text-procedure-result (corpus PR 2136, ReportInherentTwins.al:4033)	29
 RIP NC 72::Run_IdFalseFalseRecord_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
 RIP NC 72::Run_IdFalseFalseRecord_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
 RIP NC 73::Run_IdTrue_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet
-RIP NC 74::Execute_Parameters_Unrestricted	ASSUMED report-inherent-permissions-execute,report-run-without-output,error-text-procedure-result (corpus PR 2136, ReportInherentTwins.al:4183)	29
 RIP NC 74::Execute_Parameters_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
 RIP NC 74::Execute_Parameters_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
 RIP NC 75::Execute_VariableEmpty_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet
-RIP NC 76::SaveAsPdf_Parameters_Unrestricted	ASSUMED report-inherent-permissions-execute,report-pdf-placeholder,error-text-procedure-result (corpus PR 2136, ReportInherentTwins.al:4223)	29
 RIP NC 76::SaveAsPdf_Parameters_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
 RIP NC 76::SaveAsPdf_Parameters_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
-RIP NC 77::DefaultLayout_Variable_Unrestricted	ASSUMED report-inherent-permissions-execute,error-text-procedure-result (corpus PR 2136, ReportInherentTwins.al:4253)	29
 RIP NC 77::DefaultLayout_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
 RIP NC 77::DefaultLayout_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
 # ProcessingOnly reports, unrestricted (corpus PR 2136, ReportInherentTwins.al:4747-5138).
 RIP NC 78::ProcessingOnly_SaveAs_Unrestricted	REFUSED Report "RIP PP": report property inherentpermissions is not supported yet
 RIP NC 79::ProcessingOnly_ExecuteEmpty_Unrestricted	REFUSED Report "RIP PP": report property inherentpermissions is not supported yet
-RIP NC 80::ProcessingOnly_ExecuteParameters_Unrestricted	ASSUMED report-inherent-permissions-execute,error-text-procedure-result (corpus PR 2136, ReportInherentTwins.al:5058)	29
 RIP NC 80::ProcessingOnly_ExecuteParameters_Unrestricted	REFUSED Report "RIP PP D": report property inherentpermissions is not supported yet	27
 RIP NC 80::ProcessingOnly_ExecuteParameters_Unrestricted	REFUSED Report "RIP PP D": report property inherentpermissions is not supported yet	28
-RIP NC 81::ProcessingOnly_RunModalIdFalse_Unrestricted	ASSUMED report-inherent-permissions-execute,error-text-procedure-result (corpus PR 2136, ReportInherentTwins.al:5118)	29
 RIP NC 81::ProcessingOnly_RunModalIdFalse_Unrestricted	REFUSED Report "RIP PP D": report property inherentpermissions is not supported yet	27
 RIP NC 81::ProcessingOnly_RunModalIdFalse_Unrestricted	REFUSED Report "RIP PP D": report property inherentpermissions is not supported yet	28
-RIP Tests::Report_InherentPermissions_Runs	ASSUMED report-inherent-permissions-execute (corpus PR 2136, ReportInherentTwins.al:5088, the shape of this test)	29
-RIP Tests::Report_InherentEntitlements_Runs	ASSUMED report-inherent-permissions-execute (corpus PR 2136, ReportInherentTwins.al:5098, the shape of this test)	29
-RIP Tests::Report_Both_RunModal	ASSUMED report-inherent-permissions-execute (corpus PR 2136, ReportInherentTwins.al:5138, the shape of this test)	29
 # A ProcessingOnly report with a request page, unrestricted: served when the handler ends by OK or Cancel (the cells :4747-4868); a handler that only returns keeps main (both refuse, no row).
-RIP NC 82::ProcessingOnly_RequestPageOk_Unrestricted	ASSUMED report-inherent-permissions-execute,error-text-procedure-result (corpus PR 2136, ReportInherentTwins.al:4747)	29
 RIP NC 82::ProcessingOnly_RequestPageOk_Unrestricted	REFUSED Report "RIP PR D": report property inherentpermissions is not supported yet	27
 RIP NC 82::ProcessingOnly_RequestPageOk_Unrestricted	REFUSED Report "RIP PR D": report property inherentpermissions is not supported yet	28
 RIP NC 83::ProcessingOnly_RequestPageHandlerReturns_Unrestricted	REFUSED Report "RIP PR D": report property inherentpermissions is not supported yet
 # Round 24 (the review of 54a731bfba): an unrestricted start of a report with an OnInitReport is admitted before the trigger runs (the cells FIL, FIM and FIQ of corpus PR 2136), so a CurrReport.Quit there cannot return success past the gate.
-RIP NC 84::OnInit_X_Run_Unrestricted	ASSUMED error-text-procedure-result,report-inherent-permissions-execute,report-run-without-output (corpus PR 2136, ReportInherentTwins.al FIL :6689, a logging OnInitReport)	29
 RIP NC 84::OnInit_X_Run_Unrestricted	REFUSED Report "RIP Init Log X": report property inherentpermissions is not supported yet	27
 RIP NC 84::OnInit_X_Run_Unrestricted	REFUSED Report "RIP Init Log X": report property inherentpermissions is not supported yet	28
-RIP NC 85::OnInit_X_Execute_Unrestricted	ASSUMED error-text-procedure-result,report-inherent-permissions-execute,report-run-without-output (corpus PR 2136, ReportInherentTwins.al FIL :6689 and :2785)	29
 RIP NC 85::OnInit_X_Execute_Unrestricted	REFUSED Report "RIP Init Log X": report property inherentpermissions is not supported yet	27
 RIP NC 85::OnInit_X_Execute_Unrestricted	REFUSED Report "RIP Init Log X": report property inherentpermissions is not supported yet	28
-RIP NC 86::OnInitQuit_E_Run_Unrestricted	ASSUMED error-text-procedure-result,report-inherent-permissions-execute (corpus PR 2136, ReportInherentTwins.al FIQ :6749, a CurrReport.Quit in OnInitReport)	29
 RIP NC 86::OnInitQuit_E_Run_Unrestricted	REFUSED Report "RIP Init Quit E": report property inherententitlements is not supported yet	27
 RIP NC 86::OnInitQuit_E_Run_Unrestricted	REFUSED Report "RIP Init Quit E": report property inherententitlements is not supported yet	28
-RIP NC 87::OnInitQuit_E_Execute_Unrestricted	ASSUMED error-text-procedure-result,report-inherent-permissions-execute (corpus PR 2136, ReportInherentTwins.al FIQ :7349, static Execute)	29
 RIP NC 87::OnInitQuit_E_Execute_Unrestricted	REFUSED Report "RIP Init Quit E": report property inherententitlements is not supported yet	27
 RIP NC 87::OnInitQuit_E_Execute_Unrestricted	REFUSED Report "RIP Init Quit E": report property inherententitlements is not supported yet	28
-RIP NC 88::OnInitQuit_B_Run_Unrestricted	ASSUMED error-text-procedure-result,report-inherent-permissions-execute (corpus PR 2136, ReportInherentTwins.al FIQ :6749, a CurrReport.Quit in OnInitReport)	29
 RIP NC 88::OnInitQuit_B_Run_Unrestricted	REFUSED Report "RIP Init Quit B": report property inherentpermissions is not supported yet	27
 RIP NC 88::OnInitQuit_B_Run_Unrestricted	REFUSED Report "RIP Init Quit B": report property inherentpermissions is not supported yet	28
-RIP NC 89::OnInitQuit_B_Execute_Unrestricted	ASSUMED error-text-procedure-result,report-inherent-permissions-execute (corpus PR 2136, ReportInherentTwins.al FIQ :7349, static Execute)	29
 RIP NC 89::OnInitQuit_B_Execute_Unrestricted	REFUSED Report "RIP Init Quit B": report property inherentpermissions is not supported yet	27
 RIP NC 89::OnInitQuit_B_Execute_Unrestricted	REFUSED Report "RIP Init Quit B": report property inherentpermissions is not supported yet	28
 # A variable made before the lowering and a fresh one meet the same gate; a lowered session ends at the test runner in both (main and head).
@@ -118,10 +96,8 @@ RIP NC 93::FreshVariable_Run_Lowered	REFUSED the test runner codeunit 130450	29
 RIP NC 93::FreshVariable_Run_Lowered	REFUSED Report "RIP Self": report property inherentpermissions is not supported yet	27
 RIP NC 93::FreshVariable_Run_Lowered	REFUSED Report "RIP Self": report property inherentpermissions is not supported yet	28
 # A start by the report's own code is refused in an unrestricted session too; a start from test code is the twin cell (corpus PR 2136, ReportInherentTwins.al:2602).
-RIP NC 94::OwnProcedureStart_Unrestricted	REFUSED a start of report id 50906 RIP Self that declares InherentPermissions or InherentEntitlements, made by the report's own code	29
 RIP NC 94::OwnProcedureStart_Unrestricted	REFUSED Report "RIP Self": report property inherentpermissions is not supported yet	27
 RIP NC 94::OwnProcedureStart_Unrestricted	REFUSED Report "RIP Self": report property inherentpermissions is not supported yet	28
-RIP NC 95::StartFromTestCode_Unrestricted	ASSUMED report-inherent-permissions-execute,report-run-without-output,error-text-procedure-result (corpus PR 2136, ReportInherentTwins.al:2602)	29
 RIP NC 95::StartFromTestCode_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
 RIP NC 95::StartFromTestCode_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
 # Report bodies that differ from the probe's (a column that calls a codeunit, a log record of another table, a data item over another table), under a set that grants Execute: refused in main and in head (the test runner of the lowered session ends the cell).
@@ -130,18 +106,14 @@ RIP NC 101::LogIntoOtherTable_Granted	REFUSED the test runner codeunit 130450
 RIP NC 102::DataItemOverOtherTable_Granted	REFUSED the test runner codeunit 130450
 # Execute with parameters that are no request page's XML, or on a variable with plain text: no cell, main's refusal. A static Execute with a RecordRef is a cell (H3, :7478-:7588).
 RIP NC 103::Execute_PlainText_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet
-RIP NC 104::Execute_RecordRef_Unrestricted	ASSUMED error-text-procedure-result,report-inherent-permissions-execute,report-run-without-output (corpus PR 2136, ReportInherentTwins.al H3 :7478, static Execute with a RecordRef)	29
 RIP NC 104::Execute_RecordRef_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
 RIP NC 104::Execute_RecordRef_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
-RIP NC 105::Execute_XmlAndRecordRef_Unrestricted	ASSUMED error-text-procedure-result,report-inherent-permissions-execute,report-run-without-output (corpus PR 2136, ReportInherentTwins.al H3 :7538, static Execute with parameters and a RecordRef)	29
 RIP NC 105::Execute_XmlAndRecordRef_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
 RIP NC 105::Execute_XmlAndRecordRef_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
 RIP NC 106::ExecuteVariable_PlainText_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet
 # Round 25: a variable start is admitted before its OnInitReport runs (the Run cell's gate and mark); the report's own trigger that starts the report through a helper codeunit is refused as an own start.
-RIP NC 107::VariableRun_InitLog_Unrestricted	ASSUMED error-text-procedure-result,report-inherent-permissions-execute,report-run-without-output (corpus PR 2136, ReportInherentTwins.al FIL :6689 with the variable Run cell)	29
 RIP NC 107::VariableRun_InitLog_Unrestricted	REFUSED Report "RIP Init Log X": report property inherentpermissions is not supported yet	27
 RIP NC 107::VariableRun_InitLog_Unrestricted	REFUSED Report "RIP Init Log X": report property inherentpermissions is not supported yet	28
-RIP NC 108::OwnTriggerStartThroughHelper_Unrestricted	REFUSED a start of report id 50910 RIP Self Helper that declares InherentPermissions or InherentEntitlements, made by the report's own code	29
 RIP NC 108::OwnTriggerStartThroughHelper_Unrestricted	REFUSED Report "RIP Self Helper": report property inherentpermissions is not supported yet	27
 RIP NC 108::OwnTriggerStartThroughHelper_Unrestricted	REFUSED Report "RIP Self Helper": report property inherentpermissions is not supported yet	28
 # Round 25: the report facts no cell states (Permissions, a ProcessingOnly report without a data item and with an OnInitReport, labels, DefaultLayout with RDLCLayout) are read by the gate: main's refusal.
@@ -191,7 +163,6 @@ RIP NC 127::C1_VariableSetterThenRun_Unrestricted	REFUSED Report "RIP C1 X": rep
 RIP NC 128::C2_SaveXml_Unrestricted	ASSUMED error-text-procedure-result,report-inherent-permissions-execute (corpus PR 2136, ReportInherentTwins.al, C2_SaveAs_XmlNoRef :12457)	29
 RIP NC 128::C2_SaveXml_Unrestricted	REFUSED Report "RIP C2 X": report property inherentpermissions is not supported yet	27
 RIP NC 128::C2_SaveXml_Unrestricted	REFUSED Report "RIP C2 X": report property inherentpermissions is not supported yet	28
-RIP NC 129::S1_DroppedHelperRecordRef_Unrestricted	ASSUMED error-text-procedure-result,report-inherent-permissions-execute (corpus PR 2136, ReportInherentTwins.al, S1_Plain_ResultDropped :12577)	29
 RIP NC 129::S1_DroppedHelperRecordRef_Unrestricted	REFUSED Report "RIP C2 X": report property inherentpermissions is not supported yet	27
 RIP NC 129::S1_DroppedHelperRecordRef_Unrestricted	REFUSED Report "RIP C2 X": report property inherentpermissions is not supported yet	28
 RIP NC 130::S1_UsedHelperRecordRef_Unrestricted	ASSUMED error-text-procedure-result,report-inherent-permissions-execute (corpus PR 2136, ReportInherentTwins.al, S1_Plain_ResultUsed :12607)	29
@@ -213,3 +184,44 @@ RIP NC 143::StaticRun_RunModalIdFalse_Unrestricted	REFUSED Report "RIP P4 X": re
 RIP NC 144::StaticRun_RunIdFalseFalse_Unrestricted	REFUSED Report "RIP P4 X": report property inherentpermissions is not supported yet
 RIP NC 145::VariableRun_NoProcedureBefore_Unrestricted	REFUSED Report "RIP P2 X": report property inherentpermissions is not supported yet
 RIP NC 146::StaticAndVariableRun_RunModalIdFalse_Unrestricted	REFUSED Report "RIP C1 X": report property inherentpermissions is not supported yet
+RIP NC 147::RDLC_QuitInOnPreReport_Unrestricted	REFUSED Report "RIP Quit RDLC X": report property inherentpermissions is not supported yet	27
+RIP NC 148::P1_RunIdFalse_TestPermissionsRestrictive	REFUSED Report "RIP P1 X": report property inherentpermissions is not supported yet	27
+RIP NC 149::StartBelowSubscriber_Unrestricted	REFUSED a start of report id 50924 RIP P1 X that declares InherentPermissions or InherentEntitlements, with an event subscriber on the call stack: the probe measured st	27
+RIP NC 150::StartByTheCodeOfAnotherReport_Unrestricted	REFUSED a start of report id 50924 RIP P1 X that declares InherentPermissions or InherentEntitlements, made by the code of a report: the probe measured starts from test	27
+RIP NC 151::VariableRun_SecondStart_Unrestricted	REFUSED Report "RIP P2 X": report property inherentpermissions is not supported yet	27
+RIP NC 147::RDLC_QuitInOnPreReport_Unrestricted	REFUSED Report "RIP Quit RDLC X": report property inherentpermissions is not supported yet	28
+RIP NC 148::P1_RunIdFalse_TestPermissionsRestrictive	REFUSED Report "RIP P1 X": report property inherentpermissions is not supported yet	28
+RIP NC 149::StartBelowSubscriber_Unrestricted	REFUSED a start of report id 50924 RIP P1 X that declares InherentPermissions or InherentEntitlements, with an event subscriber on the call stack: the probe measured st	28
+RIP NC 150::StartByTheCodeOfAnotherReport_Unrestricted	REFUSED a start of report id 50924 RIP P1 X that declares InherentPermissions or InherentEntitlements, made by the code of a report: the probe measured starts from test	28
+RIP NC 151::VariableRun_SecondStart_Unrestricted	REFUSED Report "RIP P2 X": report property inherentpermissions is not supported yet	28
+RIP NC 104::Execute_RecordRef_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29
+RIP NC 105::Execute_XmlAndRecordRef_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29
+RIP NC 107::VariableRun_InitLog_Unrestricted	REFUSED Report "RIP Init Log X": report property inherentpermissions is not supported yet	29
+RIP NC 108::OwnTriggerStartThroughHelper_Unrestricted	REFUSED Report "RIP Self Helper": report property inherentpermissions is not supported yet	29
+RIP NC 129::S1_DroppedHelperRecordRef_Unrestricted	REFUSED Report "RIP C2 X": report property inherentpermissions is not supported yet	29
+RIP NC 147::RDLC_QuitInOnPreReport_Unrestricted	REFUSED Report "RIP Quit RDLC X": report property inherentpermissions is not supported yet	29
+RIP NC 148::P1_RunIdFalse_TestPermissionsRestrictive	REFUSED Report "RIP P1 X": report property inherentpermissions is not supported yet	29
+RIP NC 149::StartBelowSubscriber_Unrestricted	REFUSED a start of report id 50924 RIP P1 X that declares InherentPermissions or InherentEntitlements, with an event subscriber on the call stack: the probe measured st	29
+RIP NC 150::StartByTheCodeOfAnotherReport_Unrestricted	REFUSED a start of report id 50924 RIP P1 X that declares InherentPermissions or InherentEntitlements, made by the code of a report: the probe measured starts from test	29
+RIP NC 151::VariableRun_SecondStart_Unrestricted	REFUSED Report "RIP P2 X": report property inherentpermissions is not supported yet	29
+RIP NC 54::SetTableView_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29
+RIP NC 55::UseRequestPageGetter_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29
+RIP NC 57::WordXmlPartVariable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29
+RIP NC 58::WordXmlPartStatic_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29
+RIP NC 67::Execute_X_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29
+RIP NC 69::Run_InitReport_Unrestricted	REFUSED Report "RIP IX": report property inherentpermissions is not supported yet	29
+RIP NC 72::Run_IdFalseFalseRecord_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29
+RIP NC 74::Execute_Parameters_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29
+RIP NC 76::SaveAsPdf_Parameters_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29
+RIP NC 77::DefaultLayout_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29
+RIP NC 80::ProcessingOnly_ExecuteParameters_Unrestricted	REFUSED Report "RIP PP D": report property inherentpermissions is not supported yet	29
+RIP NC 81::ProcessingOnly_RunModalIdFalse_Unrestricted	REFUSED Report "RIP PP D": report property inherentpermissions is not supported yet	29
+RIP NC 82::ProcessingOnly_RequestPageOk_Unrestricted	REFUSED Report "RIP PR D": report property inherentpermissions is not supported yet	29
+RIP NC 84::OnInit_X_Run_Unrestricted	REFUSED Report "RIP Init Log X": report property inherentpermissions is not supported yet	29
+RIP NC 85::OnInit_X_Execute_Unrestricted	REFUSED Report "RIP Init Log X": report property inherentpermissions is not supported yet	29
+RIP NC 86::OnInitQuit_E_Run_Unrestricted	REFUSED Report "RIP Init Quit E": report property inherententitlements is not supported yet	29
+RIP NC 87::OnInitQuit_E_Execute_Unrestricted	REFUSED Report "RIP Init Quit E": report property inherententitlements is not supported yet	29
+RIP NC 88::OnInitQuit_B_Run_Unrestricted	REFUSED Report "RIP Init Quit B": report property inherentpermissions is not supported yet	29
+RIP NC 89::OnInitQuit_B_Execute_Unrestricted	REFUSED Report "RIP Init Quit B": report property inherentpermissions is not supported yet	29
+RIP NC 94::OwnProcedureStart_Unrestricted	REFUSED a start of report id 50906 RIP Self that declares InherentPermissions or InherentEntitlements, made by the code of a report: the probe measured starts from test	29
+RIP NC 95::StartFromTestCode_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29
