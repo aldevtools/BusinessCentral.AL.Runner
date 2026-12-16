@@ -255,9 +255,9 @@ fn enumerable_fields<'a>(s: &'a Session, t: &TableDef) -> &'a FieldOrder {
 /// Then the normal fields, the FlowFilters and the FlowFields (metadata/platform-tables/CustomReportLayoutColumns.al, Columns_Schema and
 /// PW_FieldIndex_FlowFilterAmongNormalFields: `1, 3, 5, 7, 20`, then `2, 6`, then `4, 8`; Order_FlowFields of corpus PR 2321).
 ///
-/// The normal fields of a table of an app keep the order they are declared in (Order_DeclaredOrder of corpus PR 2321), and those of its
-/// table extensions follow (Order_KeyLast). No cell has several fields of table extensions, FlowFilters or FlowFields declared out of
-/// order: these stay by number, as a platform table's fields do.
+/// In a table of an app each of these groups keeps the order its fields are declared in (Order_DeclaredOrder and Order_FlowDeclared of
+/// corpus PR 2321), and the fields of its table extensions follow those of the table (Order_ExtensionDeclared), the extension with the
+/// lower id first (Order_TwoExtensions). No cell has extensions of two apps: their fields stay by number.
 fn field_order(s: &Session, t: &TableDef) -> FieldOrder {
     let mut fields: Vec<usize> = (0..t.fields.len())
         .filter(|&i| t.fields[i].id < SYSTEM_FIELD_BASE && s.field_enabled(t, i) && !s.field_removed(t, i))
@@ -280,15 +280,23 @@ fn field_order(s: &Session, t: &TableDef) -> FieldOrder {
         };
     }
     let schema = table.table.as_ref();
-    let extended = |i: usize| {
+    // The table extension that declares a field.
+    let extension = |i: usize| {
         let owner = schema.and_then(|s| s.fields.get(i)).and_then(|f| f.declared_in);
-        owner.is_some_and(|o| o != t.object)
+        (owner.filter(|&o| o != t.object)).map(|o| &s.engine.program.objects[o as usize])
     };
+    let mut apps = fields.iter().filter_map(|&i| extension(i)).map(|e| e.app);
+    let first = apps.next();
+    let one_app = apps.all(|app| Some(app) == first);
     fields.sort_by_key(|&i| (class(i), t.fields[i].id));
     let by_number = fields.clone();
     fields.sort_by_key(|&i| {
-        let declared = if class(i) == 0 && !extended(i) { i } else { usize::MAX };
-        (in_key(i), class(i), declared, t.fields[i].id)
+        let declared = match extension(i) {
+            None => (None, i),
+            Some(e) if one_app => (e.id, i),
+            Some(_) => (Some(u32::MAX), t.fields[i].id as usize),
+        };
+        (in_key(i), class(i), declared)
     });
     FieldOrder {
         assumed: fields.iter().zip(&by_number).map(|(f, n)| f != n).collect(),
