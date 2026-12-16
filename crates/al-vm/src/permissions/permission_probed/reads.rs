@@ -78,17 +78,17 @@ impl Session {
             (RecordOp::IsEmpty, []) => false,
             _ => return refuse("this method or these arguments, in a read that finds no row on a table that has rows"),
         };
-        if !self.no_match_pinned(rec, access, indirect, by, caller, rows)? {
-            if let Some(why) = self.read_without_cell(rec, access, caller) {
-                return refuse(why);
-            }
-            // With a matching row IsEmpty is denied, and the other reads have no cell when `indirect`. Without `indirect`
-            // they are denied with `Read` either way.
-            if (!denied || indirect) && self.demo_rows_unknown(rec) {
-                return refuse(
-                    "a read of a table of a dependency app: BC's database may hold a demo row that matches (its test data is not loaded)",
-                );
-            }
+        if let Some(why) = self.read_without_cell(rec, access, caller) {
+            return refuse(why);
+        }
+        // With a matching row IsEmpty is denied, and the other reads have no cell when `indirect`. Without `indirect` they are
+        // denied with `Read` either way.
+        if (!denied || indirect) && self.demo_rows_unknown(rec) {
+            return refuse(
+                "a read of a table of a dependency app: BC's database may hold a demo row that matches (its test data is not loaded)",
+            );
+        }
+        if !self.no_match_pinned(rec, access, indirect, by, rows)? {
             assume(Assumption::ReadNoMatchWithoutGrant);
         }
         if !denied {
@@ -162,7 +162,7 @@ impl Session {
             })
     }
 
-    /// Whether the read is in the shape corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete (ops 42-46) pins, which needs no
+    /// Whether the read, which [`Session::read_without_cell`] let through, is in the shape corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete (ops 42-46) pins, which needs no
     /// assumption: a Record variable of the test codeunit's procedure Op (:561), not the test method, whose object grants
     /// nothing on the table; the sets give nothing on it (`LT PC Only B`, :230, assigned by `Mock.Set`, :522-523).
     fn no_match_pinned(
@@ -171,14 +171,12 @@ impl Session {
         access: Access,
         indirect: bool,
         by: usize,
-        caller: RecordCaller,
         rows: usize,
     ) -> Result<bool, Signal> {
         let table = rec.borrow().table as usize;
         let target = self.no_match_target(rec, rows)?;
         let below_test_method = self.frames.len() > self.test_frame_base() + 1;
-        Ok(caller == RecordCaller::Record
-            && !indirect
+        Ok(!indirect
             && probed_read_target(&target)
             && self.levels_are(access, &[[0, 0, 0, 0]])
             && self.probed_sets(table)
