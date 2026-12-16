@@ -1,5 +1,6 @@
 //! al-runner issue 7854: a read whose filter matches no row of a table that has rows, when the session has no Read on the table.
 //! IsEmpty answers true, FindSet, FindLast, Find('-') and Count are denied (corpus PR 2294, open, `"LT NMR No Match Reads"`; corpus PR 2329, open, for the shapes of the record and of the table).
+//! Another company needs `--companies`, so its cells are in the neighbor app `7854-no-match-reads` only.
 //! The corpus has the measured cells; here are the shapes without a cell, which refuse, next to one served read of each kind.
 
 use super::permission_writes::{BASE, run_main_on_target};
@@ -362,60 +363,6 @@ codeunit 52520 "NR Served"
         Row.FindSet();
     end;
 
-    // Another company: the text names the company and the session.
-    [Test]
-    procedure OtherCompany()
-    var
-        Row: Record "NR Row";
-    begin
-        Row.ChangeCompany('NR Other Co');
-        Row.Id := 1;
-        Row.Insert();
-        Steps.Lower('NR None');
-        Row.SetRange(Id, 100);
-        if not Row.IsEmpty() then
-            Error('not empty');
-        asserterror Row.FindSet();
-        ExpectDeniedInOtherCompany();
-    end;
-
-    [Test]
-    procedure OtherCompanyIsEmptyMatch()
-    var
-        Row: Record "NR Row";
-    begin
-        Row.ChangeCompany('NR Other Co');
-        Row.Id := 1;
-        Row.Insert();
-        Steps.Lower('NR None');
-        Row.SetRange(Id, 1);
-        asserterror if Row.IsEmpty() then;
-        ExpectDeniedInOtherCompany();
-    end;
-
-    local procedure ExpectDeniedInOtherCompany()
-    begin
-        Steps.Stop();
-        if GetLastErrorText() <> 'You do not have the following permissions on TableData 52510 NR Row: Read for company NR Other Co.\\To view details about your permissions, see the Effective Permissions page. To report a problem, refer to the following server session ID: ''' + Format(SessionId()) + '''.' then
-            Error('text: %1', GetLastErrorText());
-        if GetLastErrorCode() <> 'DB:ClientReadDenied' then
-            Error('code: %1', GetLastErrorCode());
-    end;
-
-    // No cell for a FindFirst there: as before this rule, flagged.
-    [Test]
-    procedure OtherCompanyFindFirst()
-    var
-        Row: Record "NR Row";
-    begin
-        Row.ChangeCompany('NR Other Co');
-        Row.Id := 1;
-        Row.Insert();
-        Steps.Lower('NR None');
-        asserterror Row.FindFirst();
-        Steps.ExpectDenied('52510 NR Row Read');
-    end;
-
     // The read of the pinned cell on a table of a dependency app, in a procedure of the test codeunit: answered as before this rule.
     [Test]
     procedure DependencyTableInThePinnedShape()
@@ -562,9 +509,6 @@ fn reads_that_match_no_row_answer_as_the_cells() {
         "ThroughRecordRef",
         "TableWithInherentPermissions",
         "AttributeOnTheStack",
-        "OtherCompany",
-        "OtherCompanyIsEmptyMatch",
-        "OtherCompanyFindFirst",
         "DependencyTableInThePinnedShape",
         "PageAction",
     ] {
@@ -621,7 +565,7 @@ fn only_a_license_that_limits_the_read_table_refuses_the_pinned_read() {
             &[
                 (
                     "TableData",
-                    &[(1, table - 1, 31), (table, table, 449), (table + 1, 999999, 31)],
+                    &[(1, table - 1, 31), (table, table, 387), (table + 1, 999999, 31)],
                 ),
                 ("Codeunit", &[(1, 999999, 31)]),
                 ("TableDescription", &[(1, 999999, 31)]),

@@ -233,7 +233,8 @@ impl Session {
         let r = rec.borrow();
         let app = self.engine.program.objects.heads()[r.table as usize].app as usize;
         !r.temporary
-            && r.position.is_none()
+            // Not `position`, which a filter set after the read forgets.
+            && r.load.buffer.is_none()
             && !(r.touched || r.assigned || r.inserted || r.fields_from_other || r.change_company_called)
             // 0 is Validated, the value of a variable that sets none.
             && r.security_filtering == 0
