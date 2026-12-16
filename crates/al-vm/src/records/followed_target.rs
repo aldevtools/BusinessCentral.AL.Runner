@@ -119,7 +119,8 @@ impl Session {
     /// Whether no cell has the Modify of `rec`, whose row version `held` describes, with a target of the batch `target`, for a reason that
     /// could change BC's answer: it is not certain that BC sent the batch so ([`FollowedBatch::doubt`]); the buffer is in another company than
     /// the row that gave it its version, or the table is locked while it has the rows of another company; a global trigger may change
-    /// how BC sends the rows.
+    /// how BC sends the rows; the version is from the buffer's own Insert in an earlier batch of this transaction (W1 of corpus PR 2327 has
+    /// it in an earlier transaction, W2 and W3 an own Modify and Rename in this one; they raise).
     fn followed_without_cell(
         &mut self,
         t: &TableDef,
@@ -130,7 +131,9 @@ impl Session {
         let company = rec.borrow().company.clone();
         let locked = self.tx.open.locked_tables.iter().any(|l| l.table == t.object);
         let other_company = held.source.company != company || (company.is_some() && locked);
-        Ok(target.doubt || other_company || self.global_write_trigger(t)?)
+        let own_insert = (held.source.how, held.via) == (VersionHow::OwnInsert, VersionVia::Own);
+        let earlier_batch = own_insert && held.source.commits == self.commits;
+        Ok(target.doubt || other_company || earlier_batch || self.global_write_trigger(t)?)
     }
 }
 

@@ -353,11 +353,11 @@ codeunit 50704 "NFB Tests"
         Check('S/1 T/1 T/2 nocopy insert transfer modify', 'raised short');
     end;
 
-    // W1 to W3 of corpus PR 2327: an own write before the rows gives the buffer a version like a read does.
+    // No cell has it. W1 to W3 of corpus PR 2327, its neighbors, raise, so this answer of main is probably wrong.
     [Test]
     procedure Source_OwnInsertOfEarlierBatch()
     begin
-        Check('owninsert isempty T/1 T/2 movekey insert transfer modify', 'raised short');
+        Check('owninsert isempty T/1 T/2 movekey insert transfer modify', 'written');
     end;
 
     [Test]
