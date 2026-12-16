@@ -216,6 +216,7 @@ impl Session {
     /// - some app holds two or more and every extension of the table declares `name`, in every app exactly two (K7
     ///   `TwoExtensionsPerApp_InterleavedObjectIds_K7`) or for OnBeforeInsert, OnAfterInsert and OnAfterDelete, any number
     ///   (corpus PRs 1829 and 1928).
+    ///
     /// Whether an implied dependency moves the apps is in [`Listed::implied_edge`]; the caller marks it when it serves the list.
     fn ext_sorted(&self, table: usize, name: &str, triggers: &[(usize, usize)]) -> Option<Listed> {
         let lists = self.ext_lists(table)?;
