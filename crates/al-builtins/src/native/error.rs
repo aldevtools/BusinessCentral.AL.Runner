@@ -299,40 +299,6 @@ impl Signal {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Issue 9985: an error's frames cost one pointer and no allocation until it unwinds, and `Signal` (what moves through
-    /// every `Result` of the VM) does not grow with `AlError`, which it boxes. Measured on 64-bit: `AlError` 176 bytes
-    /// before the field, 184 with it; `Signal` 40 both times.
-    #[test]
-    #[cfg(target_pointer_width = "64")]
-    fn the_frames_cost_one_pointer_and_signal_keeps_its_size() {
-        assert_eq!(std::mem::size_of::<ErrorFrames>(), 8);
-        assert_eq!(std::mem::size_of::<Signal>(), 40);
-        assert!(AlError::default().frames().is_empty());
-    }
-
-    /// Issue 9985, review: two errors that differ only in their frames are equal. AL code cannot read the frames, and
-    /// the background-task code compares two errors to decide whether a later last-error read is flagged.
-    #[test]
-    fn errors_that_differ_only_in_their_frames_are_equal() {
-        let frame = |pos| ErrorFrame {
-            object: 1,
-            routine: 0,
-            pos,
-        };
-        let (mut a, mut b) = (AlError::default(), AlError::default());
-        a.push_frame(frame(3));
-        b.push_frame(frame(7));
-        assert_eq!(a, b);
-        assert_eq!(a, AlError::default());
-        b.message = "boom".into();
-        assert_ne!(a, b);
-    }
-}
-
 /// The builtins an error of `Error(<global Text or Code variable>)` leaves with its mark: the raise itself and the transfers the
 /// probe cells measured (corpus PR 2326, `GlobalTextErrorForms.al`): `Codeunit.Run`, a table trigger through `Insert`, `Modify`,
 /// `Delete`, `DeleteAll`, `Rename` or `Validate` (a table field's OnValidate), `Xmlport.Export`, a page's OnOpenPage and OnAfterGetRecord through `TestPage.OpenView`.
@@ -366,5 +332,39 @@ pub fn leave_builtin<T>(id: crate::builtin_id::BuiltinId, r: Result<T, Signal>) 
             })))
         }
         r => r,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Issue 9985: an error's frames cost one pointer and no allocation until it unwinds, and `Signal` (what moves through
+    /// every `Result` of the VM) does not grow with `AlError`, which it boxes. Measured on 64-bit: `AlError` 176 bytes
+    /// before the field, 184 with it; `Signal` 40 both times.
+    #[test]
+    #[cfg(target_pointer_width = "64")]
+    fn the_frames_cost_one_pointer_and_signal_keeps_its_size() {
+        assert_eq!(std::mem::size_of::<ErrorFrames>(), 8);
+        assert_eq!(std::mem::size_of::<Signal>(), 40);
+        assert!(AlError::default().frames().is_empty());
+    }
+
+    /// Issue 9985, review: two errors that differ only in their frames are equal. AL code cannot read the frames, and
+    /// the background-task code compares two errors to decide whether a later last-error read is flagged.
+    #[test]
+    fn errors_that_differ_only_in_their_frames_are_equal() {
+        let frame = |pos| ErrorFrame {
+            object: 1,
+            routine: 0,
+            pos,
+        };
+        let (mut a, mut b) = (AlError::default(), AlError::default());
+        a.push_frame(frame(3));
+        b.push_frame(frame(7));
+        assert_eq!(a, b);
+        assert_eq!(a, AlError::default());
+        b.message = "boom".into();
+        assert_ne!(a, b);
     }
 }
