@@ -1,5 +1,6 @@
 # key	entry
-# The reads corpus PR 2294 measures. Every other test is refused on both sides or keeps the result of main.
+# The reads corpus PR 2294 measures, and the neighbors of the pinned read that main answers without asking for the shapes it
+# refuses elsewhere. Every other test is refused on both sides or keeps the result of main.
 NMN Cell 01::FilterOutsideKey_FindSet	ASSUMED read-no-match-without-grant (corpus PR 2294)
 NMN Cell 02::FilterOutsideKey_IsEmpty	ASSUMED read-no-match-without-grant (corpus PR 2294)
 NMN Cell 03::TwoSets_FindSet	ASSUMED read-no-match-without-grant (corpus PR 2294)
@@ -14,3 +15,7 @@ NMN Cell 11::Granted_IsEmpty_NoMatch	ASSUMED read-no-match-without-grant (corpus
 NMN Cell 12::Granted_FindSet_NoMatch	ASSUMED read-no-match-without-grant (corpus PR 2294)
 NMN Cell 13::Granted_IsEmpty_Match	ASSUMED read-no-match-without-grant (corpus PR 2294)
 NMN Cell 14::DepTable_Count	ASSUMED read-no-match-without-grant (corpus PR 2294)
+NMN Cell 31::Pinned_SecurityFilteringIgnored	REFUSED a permission denial (read permission on object type 0 id 78724) whose error is not pinned yet (a read with another SecurityFiltering than Validated); the test is not run
+NMN Cell 32::Pinned_InherentInsert	REFUSED a permission denial (read permission on object type 0 id 78725) whose error is not pinned yet (a read with an inherent permission on the table); the test is not run
+NMN Cell 33::Pinned_OtherCompany	REFUSED a permission denial (read permission on object type 0 id 78724) whose error is not pinned yet (a read of another company's rows); the test is not run
+NMN Cell 34::Pinned_DependencyTable	REFUSED a permission denial (read permission on object type 0 id 78702) whose error is not pinned yet (a read of a table of a dependency app: BC's database may hold a demo row that matches (its test data is not loaded)); the test is not run

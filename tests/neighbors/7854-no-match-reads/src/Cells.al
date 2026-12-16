@@ -784,3 +784,174 @@ codeunit 78757 "NMN Cell 28"
         Error('NMN ok %1', G.Read('findset', false));
     end;
 }
+
+// Cells 29 to 34: the pinned shape, which needs no assumption, and beside it one other fact each.
+codeunit 78758 "NMN Cell 29"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Pinned_IsEmpty()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.SeedInt();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Int";
+    begin
+        R.SetRange(Id, 100);
+        Error('NMN ok %1', R.IsEmpty());
+    end;
+}
+
+codeunit 78759 "NMN Cell 30"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Pinned_FindSet()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.SeedInt();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Int";
+    begin
+        R.SetRange(Id, 100);
+        Error('NMN ok %1', R.FindSet());
+    end;
+}
+
+codeunit 78760 "NMN Cell 31"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Pinned_SecurityFilteringIgnored()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.SeedInt();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Int";
+    begin
+        R.SecurityFiltering(SecurityFilter::Ignored);
+        R.SetRange(Id, 100);
+        Error('NMN ok %1', R.IsEmpty());
+    end;
+}
+
+codeunit 78761 "NMN Cell 32"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Pinned_InherentInsert()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.SeedInt();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Int Inherent";
+    begin
+        R.SetRange(Id, 100);
+        Error('NMN ok %1', R.IsEmpty());
+    end;
+}
+
+codeunit 78762 "NMN Cell 33"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Pinned_OtherCompany()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.SeedInt();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Int";
+    begin
+        R.ChangeCompany('Contoso');
+        R.SetRange(Id, 100);
+        Error('NMN ok %1', R.IsEmpty());
+    end;
+}
+
+codeunit 78763 "NMN Cell 34"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Pinned_DependencyTable()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.SeedInt();
+        Steps.SetOnly('NMN Dep None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Dep Int";
+    begin
+        R.SetRange(Id, 100);
+        Error('NMN ok %1', R.IsEmpty());
+    end;
+}

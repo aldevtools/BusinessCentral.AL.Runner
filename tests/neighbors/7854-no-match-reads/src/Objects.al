@@ -48,6 +48,15 @@ table 78714 "NMN Inherent X"
     keys { key(PK; "Code") { Clustered = true; } }
 }
 
+// The table of the shape corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete pins: one Integer key, two rows, a filter on 100.
+table 78724 "NMN Int" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }
+table 78725 "NMN Int Inherent"
+{
+    InherentPermissions = I;
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
 permissionset 78715 "All Objects"
 {
     Assignable = true;
@@ -120,6 +129,28 @@ codeunit 78723 "NMN Steps"
         I.Insert();
         X."Code" := 'A';
         X.Insert();
+    end;
+
+    procedure SeedInt()
+    var
+        I: Record "NMN Int";
+        H2: Record "NMN Int Inherent";
+        D: Record "NMN Dep Int";
+        n: Integer;
+    begin
+        for n := 1 to 2 do begin
+            I.Id := n;
+            I.Insert();
+            H2.Id := n;
+            H2.Insert();
+            D.Id := n;
+            D.Insert();
+        end;
+        I.ChangeCompany('Contoso');
+        for n := 1 to 2 do begin
+            I.Id := n;
+            I.Insert();
+        end;
     end;
 
     procedure SetOnly(Role: Code[20])

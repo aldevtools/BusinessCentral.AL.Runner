@@ -341,3 +341,70 @@ fn shapes_without_a_cell_refuse_with_their_reason() {
         }
     }
 }
+
+/// The shape corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete pins, in a session whose license limits another table: the license is
+/// asked before the pin (review of PR 10879).
+#[test]
+fn the_pinned_read_refuses_in_a_session_a_license_limits() {
+    let run = |license| {
+        let target = al_version::Target::for_bc(al_version::BcVersion::new(28, 5));
+        let main = format!("{MAIN}{PINNED}");
+        let opts = RunOptions {
+            license,
+            ..Default::default()
+        };
+        let rt = run_main_on_target(&main, &format!("{BASE}{DEP}"), &opts, Some(&target));
+        let r = rt.results().iter().find(|r| r.test == "PinnedIsEmpty").expect("ran");
+        (r.outcome.clone(), r.assumptions.len())
+    };
+    assert_eq!(run(None), (Outcome::Pass, 0));
+    let bytes = al_host::license::synthetic::file(
+        "Synthetic Licensee",
+        "1/2/2040",
+        &[
+            ("TableData", &[(1, 52511, 31), (52512, 52512, 449), (52513, 999999, 31)]),
+            ("Codeunit", &[(1, 999999, 31)]),
+            ("TableDescription", &[(1, 999999, 31)]),
+        ],
+    );
+    let license = std::sync::Arc::new(al_host::license::parse(&bytes).expect("the synthetic license parses"));
+    match run(Some(license)).0 {
+        Outcome::NotRun(why) if why.contains("a session that a license limits") => {}
+        other => panic!("{other:?}"),
+    }
+}
+
+const PINNED: &str = r#"
+codeunit 52530 "NR Pinned"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure PinnedIsEmpty()
+    var
+        Mock: Codeunit "Permissions Mock";
+        Row: Record "NR Pin";
+    begin
+        Mock.Start();
+        Row.Id := 1;
+        Row.Insert();
+        Row.Id := 2;
+        Row.Insert();
+        Mock.Set('NR None');
+        Op();
+        Mock.Stop();
+    end;
+
+    local procedure Op()
+    var
+        Row: Record "NR Pin";
+    begin
+        Row.SetRange(Id, 100);
+        if not Row.IsEmpty() then
+            Error('not empty');
+    end;
+}
+
+table 52531 "NR Pin" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }
+"#;

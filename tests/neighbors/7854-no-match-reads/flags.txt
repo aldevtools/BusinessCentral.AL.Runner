@@ -1,2 +1,5 @@
 # The cells on a dependency table need a run without demo data: the same result whether or not a backup is found.
 --no-test-data
+# Cell 33 reads rows of another company.
+--companies
+CRONUS International Ltd.,Contoso
