@@ -78,6 +78,13 @@ codeunit 69890 C
     procedure KeyFirst(): Text begin exit(Order(Database::"FIO Key First", false)); end;
     procedure FlowDeclared(): Text begin exit(Order(Database::"FIO Flow Declared", false)); end;
 
+    procedure ClusteredSecondAt3(): Text
+    var RR: RecordRef;
+    begin
+        RR.Open(Database::"FIO Clustered Second");
+        exit(Format(RR.FieldIndex(3).Number(), 0, 9));
+    end;
+
     procedure CountOnly(): Text
     var RR: RecordRef;
     begin
@@ -116,6 +123,8 @@ fn the_key_fields_come_first_and_then_the_declared_order() {
 fn an_order_by_number_is_no_assumption() {
     assert_eq!(order("KeyFirst"), ("1 2 3 ".to_string(), false));
     assert_eq!(order("CountOnly"), ("4".to_string(), false));
+    // The table has another order, but not at this index.
+    assert_eq!(order("ClusteredSecondAt3"), ("3".to_string(), false));
 }
 
 /// No cell has two FlowFields, two FlowFilters or two fields of table extensions declared out of order: each of these groups stays in
