@@ -87,9 +87,19 @@ also carries that field (`al_vm::AssignedField`), on the wire `field` `{id, name
 - **Cost.** Nothing with capture off: the field is worked out only for the captured form. On, one more value is rendered
   per statement that assigns a field.
 
+## Amendment 2026-12-13: an Enum is its member name
+
+Tooling only (ADR-009). Decision 4 says an Enum is the member name; the code gave the caption, as `Format` does. It now gives the
+name, in `value`, in `fieldValue` and in the debugger, which shows the same values (ADR-048 decision 8).
+
+- **How the name is written.** As declared, without the quotes AL code needs, as for an Option. The blank name is one space.
+- **No name.** An ordinal no member has, and a member named `""`, give the ordinal as text (`"99"`), as `Format` does
+  (corpus:"LT OB Enum"/EnumBlank_FS_Format `f3`, EnumBlank_MQ_Format). A Caption on such a member is not shown, though `Format` gives it.
+- **Unchanged.** An Enum in a record's key stays the ordinal. What AL code sees (`Format`, `Message`, an error) stays the caption.
+
 ## Conformance
 
 `crates/al-testrun/tests/suite/capture.rs` (values, parameters, callee scopes, loop passes and tags, nesting across calls and
-`closedBy`, an error through a loop, each flag alone, the bound) and `capture_assigned_field.rs` beside it (the assigned field); `crates/alrunner-cli/src/capture.rs` (the JSON shapes);
+`closedBy`, an error through a loop, each flag alone, the bound) and `capture_assigned_field.rs` and `capture_enum.rs` beside it (the assigned field, the Enum values); `crates/alrunner-cli/src/capture.rs` (the JSON shapes);
 `crates/alrunner-cli/tests/serve.rs` (`execute` with both flags against the example of v2's documentation, and `runTests`
 lines).
