@@ -334,7 +334,7 @@ mod tests {
 }
 
 /// `r` as it leaves a boundary the probes did not measure (`AlError::at_unmeasured_boundary`).
-pub fn leave_unmeasured_boundary(r: Result<Value, Signal>) -> Result<Value, Signal> {
+pub fn leave_unmeasured_boundary<T>(r: Result<T, Signal>) -> Result<T, Signal> {
     match r {
         Err(Signal::Error(e)) => Err(Signal::Error(Box::new(e.at_unmeasured_boundary()))),
         r => r,
