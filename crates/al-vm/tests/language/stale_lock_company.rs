@@ -1,6 +1,6 @@
 //! Which LockTable lets a write through a stale own-write buffer pass (al-vm `records/stale_rule.rs` step 4): one in the record's
 //! own company, not one in another company. Corpus PR 2293 (open), "REC Stale Lock Company" Q1 and Q2, and corpus PR 2313 (open),
-//! "REC Stale Lock Company Beside" C1 to Q8; assumption `stale-buffer-lock-other-company`. The corpus run has one company, so the
+//! "REC Stale Lock Company Beside" C1 to Q8, and corpus PR 2325 (open), "REC FailEd Stale Lock Tests"; assumption `stale-buffer-lock-other-company`. The corpus run has one company, so the
 //! cases run here.
 
 use al_builtins::value::Value;
@@ -28,6 +28,8 @@ codeunit 69741 C
             Stale.Body := 'own';
             Stale.Modify();
         end;
+        if Steps.StartsWith('getbuffer') then
+            Stale.Get(1);
         if Steps.StartsWith('twocommits') then
             Commit();
         Any.Get(1);
@@ -54,8 +56,9 @@ codeunit 69741 C
                 'rowinother': begin InOther."No." := 5; InOther.Insert(false); end;
                 'lockside': Side.LockTable();
                 'locksideother': begin SideInOther.ChangeCompany('SLC B'); SideInOther.LockTable(); end;
+                'lockref': begin RR.Open(Database::"SLC Row"); RR.LockTable(); end;
                 'lockrefother': begin RR.Open(Database::"SLC Row", false, 'SLC B'); RR.LockTable(); end;
-                'locksideref': begin RR.Open(Database::"SLC Side"); RR.LockTable(); end;
+                'locksideref': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Side"); RR.LockTable(); end;
                 'write': begin Any.Get(2); Any.Body := 'new'; Any.Modify(); end;
             end;
         Stale.Body := 'stale';
@@ -71,6 +74,25 @@ codeunit 69741 C
         if GetLastErrorCode() = 'DB:RecordChanged' then
             exit('raised');
         exit(GetLastErrorText());
+    end;
+
+    procedure BufferOfOtherCompany(): Text
+    var Stale: Record "SLC Row"; Any: Record "SLC Row"; Own: Record "SLC Row"; Company: Record Company;
+    begin
+        Company.Name := 'SLC B';
+        Company.Insert();
+        Stale.ChangeCompany('SLC B');
+        Any.ChangeCompany('SLC B');
+        Stale."No." := 1;
+        Stale.Insert();
+        Any.Get(1);
+        Any.Body := 'other';
+        Any.Modify();
+        Commit();
+        Own.LockTable();
+        Stale.Body := 'stale';
+        Stale.Modify(false);
+        exit('written');
     end;
 
     procedure WithTrigger(): Text
@@ -113,13 +135,12 @@ fn wrong(cases: &[(&str, &str, &str)]) -> Vec<String> {
 }
 
 #[test]
-fn a_lock_in_another_company_counts_as_none_where_a_cell_has_it() {
+fn a_lock_in_another_company_is_no_contact() {
     let wrong = wrong(&[
-        // Corpus PR 2293 Q1 and Q2; corpus PR 2313 C1, C2 and Q2.
+        // Corpus PR 2293 Q1 and Q2; corpus PR 2313 C1 to Q8.
         ("", "modify", "raised"),
         ("lock", "modify", "written"),
         ("lockother", "modify", "raised"),
-        // Corpus PR 2313 Q3 to Q8.
         ("lockother get", "modify", "raised"),
         ("lockother side", "modify", "raised"),
         ("lockother lockside", "modify", "raised"),
@@ -127,60 +148,57 @@ fn a_lock_in_another_company_counts_as_none_where_a_cell_has_it() {
         ("lockother", "modifytrue", "raised"),
         ("lockother", "delete", "raised"),
         ("lockother get side lockside", "modify", "raised"),
-        // A lock or a write of the table in the own company decides, as without the other lock.
-        ("lock get", "modify", "written"),
+        // Corpus PR 2325: two Commits (K1), the reads (R1 to R7) and the writes after such steps (W1 to W11).
+        ("twocommits lockother", "modify", "raised"),
+        ("lockother find", "modify", "raised"),
+        ("lockother count", "modify", "raised"),
+        ("lockother getmiss", "modify", "raised"),
+        ("lockother getrow2", "modify", "raised"),
+        ("lockother getside", "modify", "raised"),
+        ("lockother", "deletetrue", "raised"),
+        ("lockother get", "modifytrue", "raised"),
+        ("lockother side", "delete", "raised"),
+        ("lockother lockside", "deletetrue", "raised"),
+        ("lock", "deletetrue", "written"),
+        // The lock is not the first step (O1 to O4, O7, O8), or the own company's table is written beside it (O6).
+        ("get lockother", "modify", "raised"),
+        ("count lockother", "modify", "raised"),
+        ("side lockother", "modify", "raised"),
+        ("lockside lockother", "modify", "raised"),
+        ("lock lockother", "modify", "written"),
         ("lockother lock", "modify", "written"),
+        ("write lockother", "modify", "written"),
         ("lockother write", "modify", "written"),
+        // Through a RecordRef (F1 to F3); a write in the other company (X1, X3); a buffer from a Modify or a Get (M, G).
+        ("lockrefother", "modify", "raised"),
+        ("lockside lockrefother", "modify", "raised"),
+        ("lockrefother get", "modify", "raised"),
+        ("rowinother", "modify", "raised"),
+        ("lockother rowinother", "modify", "raised"),
+        ("ownmodify lockother", "modify", "raised"),
+        ("ownmodify lockother get", "modify", "raised"),
+        ("getbuffer lockother", "modify", "raised"),
+        ("getbuffer lockother get", "modify", "raised"),
+        ("getbuffer lock", "modify", "written"),
+        // By the rule: the other table there, and a Delete and an Insert(true) of the other table here.
+        ("lockother locksideother", "modify", "raised"),
+        ("lockother sideinother", "modify", "raised"),
+        ("lockother sidedelete", "modify", "raised"),
+        ("lockother sidetrue", "modify", "raised"),
     ]);
     assert!(wrong.is_empty(), "{wrong:#?}");
+    assert_eq!(run("WithTrigger", &[]), "DB:RecordChanged");
 }
 
 #[test]
 fn a_shape_without_a_cell_beside_a_lock_in_another_company_is_refused() {
-    const READ: &str = "in another company, beside a read";
-    const WRITE: &str = "in another company, beside a write";
-    const LOCK: &str = "in another company, beside a LockTable";
-    const FINAL: &str = "in another company, by a write";
-    const REF: &str = "in another company, beside a LockTable through a RecordRef";
-    const FIRST: &str = "in another company, that came after";
-    const BUFFER: &str = "in another company, with a buffer";
     let wrong = wrong(&[
-        // Reads other than a Get of the row after the lock.
-        ("get lockother", "modify", READ),
-        ("lockother getrow2", "modify", READ),
-        ("lockother getmiss", "modify", READ),
-        ("lockother getinother", "modify", READ),
-        ("lockother getside", "modify", READ),
-        ("lockother getref", "modify", READ),
-        ("lockother find", "modify", READ),
-        ("lockother count", "modify", READ),
-        ("lockother get find", "modify", READ),
-        ("lockother get getrow2", "modify", READ),
-        ("lockother get getrow2 get", "modify", READ),
+        ("lockother locksideref", "modify", "one of another table through a RecordRef"),
+        ("lockrefother locksideref", "modify", "after a lock other than LockTable"),
+        ("lockref", "modify", "after a lock other than LockTable"),
         ("lockother getupdlock", "modify", "not pinned"),
-        // Writes other than an Insert(false) into another table of the own company.
-        ("lockother sidetrue", "modify", WRITE),
-        ("lockother sidedelete", "modify", WRITE),
-        ("lockother sideinother", "modify", WRITE),
-        ("lockother rowinother", "modify", WRITE),
-        ("lockother locksideother", "modify", LOCK),
-        // A lock through a RecordRef: the first of the transaction, a second one of the table, and one of the other table.
-        ("lockrefother", "modify", "after a lock other than LockTable"),
-        ("lockother lockrefother", "modify", REF),
-        ("lockother locksideref", "modify", REF),
-        // The lock in the other company comes first in every cell.
-        ("side lockother", "modify", FIRST),
-        ("lockside lockother", "modify", FIRST),
-        // The steps of Q3 to Q5 are measured before a Modify(false) only, and Delete(true) not at all.
-        ("lockother", "deletetrue", FINAL),
-        ("lockother get", "modifytrue", FINAL),
-        ("lockother side", "delete", FINAL),
-        ("lockother lockside", "delete", FINAL),
-        // The cells' buffer comes from an Insert one Commit back.
-        ("ownmodify lockother", "modify", BUFFER),
-        ("twocommits lockother", "modify", BUFFER),
     ]);
     assert!(wrong.is_empty(), "{wrong:#?}");
-    let trigger = run("WithTrigger", &[]);
-    assert!(trigger.contains(FINAL), "{trigger}");
+    let other = run("BufferOfOtherCompany", &[]);
+    assert!(other.contains("in a company that is not its own"), "{other}");
 }

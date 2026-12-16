@@ -1,6 +1,6 @@
 // A Modify through a buffer made stale by another variable's committed Modify, after a LockTable (al-runner issue 10598).
 // Q1 and Q2 are the cells of corpus PR 2293, "REC Stale Lock Company"; Q3 to Q8 those of corpus PR 2313, "REC Stale Lock Company Beside".
-// The Refused_ tests are shapes beside such a lock that no cell has.
+// E_ tests: the shapes of corpus PR 2325, "REC FailEd Stale Lock Tests". Refused_ tests: shapes beside such a lock that no cell has.
 table 53100 "SLC Row"
 {
     fields
@@ -155,7 +155,7 @@ codeunit 53101 "SLC Tests"
     end;
 
     [Test]
-    procedure Refused_Find()
+    procedure E_FindFirst()
     var
         Stale: Record "SLC Row";
         Any: Record "SLC Row";
@@ -170,7 +170,7 @@ codeunit 53101 "SLC Tests"
     end;
 
     [Test]
-    procedure Refused_Count()
+    procedure E_Count()
     var
         Stale: Record "SLC Row";
         Any: Record "SLC Row";
@@ -184,7 +184,7 @@ codeunit 53101 "SLC Tests"
     end;
 
     [Test]
-    procedure Refused_GetOfAnotherTable()
+    procedure E_GetOfAnotherTable()
     var
         Stale: Record "SLC Row";
         Any: Record "SLC Row";
@@ -198,7 +198,7 @@ codeunit 53101 "SLC Tests"
     end;
 
     [Test]
-    procedure Refused_DeleteTrue()
+    procedure E_DeleteTrue()
     var
         Stale: Record "SLC Row";
         Any: Record "SLC Row";
@@ -212,7 +212,7 @@ codeunit 53101 "SLC Tests"
     end;
 
     [Test]
-    procedure Refused_FirstLockThroughRecordRef()
+    procedure E_LockThroughRecordRef()
     var
         Stale: Record "SLC Row";
         RR: RecordRef;
@@ -236,6 +236,230 @@ codeunit 53101 "SLC Tests"
         ModifyRaises(Stale);
     end;
 
+    [Test]
+    procedure E_TwoCommits()
+    var
+        Stale: Record "SLC Row";
+        Any: Record "SLC Row";
+        Side: Record "SLC Side";
+        RR: RecordRef;
+    begin
+        MakeStale(Stale);
+        Commit();
+        LockInOther();
+        ModifyRaises(Stale);
+    end;
+
+    [Test]
+    procedure E_ThreeCommits()
+    var
+        Stale: Record "SLC Row";
+        Any: Record "SLC Row";
+        Side: Record "SLC Side";
+        RR: RecordRef;
+    begin
+        MakeStale(Stale);
+        Commit();
+        Side."No." := 1;
+        Side.Insert(false);
+        Commit();
+        LockInOther();
+        ModifyRaises(Stale);
+    end;
+
+    [Test]
+    procedure E_GetOfNoRow()
+    var
+        Stale: Record "SLC Row";
+        Any: Record "SLC Row";
+        Side: Record "SLC Side";
+        RR: RecordRef;
+    begin
+        MakeStale(Stale);
+        LockInOther();
+        if Any.Get(9) then;
+        ModifyRaises(Stale);
+    end;
+
+    [Test]
+    procedure E_GetOfAnotherRow()
+    var
+        Stale: Record "SLC Row";
+        Any: Record "SLC Row";
+        Side: Record "SLC Side";
+        RR: RecordRef;
+    begin
+        MakeStale(Stale);
+        LockInOther();
+        Any.Get(2);
+        ModifyRaises(Stale);
+    end;
+
+    [Test]
+    procedure E_IsEmpty()
+    var
+        Stale: Record "SLC Row";
+        Any: Record "SLC Row";
+        Side: Record "SLC Side";
+        RR: RecordRef;
+    begin
+        MakeStale(Stale);
+        LockInOther();
+        if Any.IsEmpty() then;
+        ModifyRaises(Stale);
+    end;
+
+    [Test]
+    procedure E_ModifyTrueAfterGet()
+    var
+        Stale: Record "SLC Row";
+        Any: Record "SLC Row";
+        Side: Record "SLC Side";
+        RR: RecordRef;
+    begin
+        MakeStale(Stale);
+        LockInOther();
+        Any.Get(1);
+        asserterror Stale.Modify(true);
+        RecordChanged();
+    end;
+
+    [Test]
+    procedure E_DeleteAfterInsertOfOtherTable()
+    var
+        Stale: Record "SLC Row";
+        Any: Record "SLC Row";
+        Side: Record "SLC Side";
+        RR: RecordRef;
+    begin
+        MakeStale(Stale);
+        LockInOther();
+        Side."No." := 1;
+        Side.Insert(false);
+        asserterror Stale.Delete(false);
+        RecordChanged();
+    end;
+
+    [Test]
+    procedure E_DeleteTrueAfterLockOfOtherTable()
+    var
+        Stale: Record "SLC Row";
+        Any: Record "SLC Row";
+        Side: Record "SLC Side";
+        RR: RecordRef;
+    begin
+        MakeStale(Stale);
+        LockInOther();
+        Side.LockTable();
+        asserterror Stale.Delete(true);
+        RecordChanged();
+    end;
+
+    [Test]
+    procedure E_LockAfterGet()
+    var
+        Stale: Record "SLC Row";
+        Any: Record "SLC Row";
+        Side: Record "SLC Side";
+        RR: RecordRef;
+    begin
+        MakeStale(Stale);
+        Any.Get(1);
+        LockInOther();
+        ModifyRaises(Stale);
+    end;
+
+    [Test]
+    procedure E_LockAfterInsertOfOtherTable()
+    var
+        Stale: Record "SLC Row";
+        Any: Record "SLC Row";
+        Side: Record "SLC Side";
+        RR: RecordRef;
+    begin
+        MakeStale(Stale);
+        Side."No." := 1;
+        Side.Insert(false);
+        LockInOther();
+        ModifyRaises(Stale);
+    end;
+
+    [Test]
+    procedure E_LockThroughRecordRefAfterLockOfOtherTable()
+    var
+        Stale: Record "SLC Row";
+        Any: Record "SLC Row";
+        Side: Record "SLC Side";
+        RR: RecordRef;
+    begin
+        MakeStale(Stale);
+        Side.LockTable();
+        RR.Open(Database::"SLC Row", false, 'SLC Other Co');
+        RR.LockTable();
+        ModifyRaises(Stale);
+    end;
+
+    [Test]
+    procedure E_InsertInOtherCompany()
+    var
+        Stale: Record "SLC Row";
+        Any: Record "SLC Row";
+        Side: Record "SLC Side";
+        RR: RecordRef;
+    begin
+        MakeStale(Stale);
+        LockInOther();
+        Any.ChangeCompany('SLC Other Co');
+        Any."No." := 1;
+        Any.Insert(false);
+        ModifyRaises(Stale);
+    end;
+
+    [Test]
+    procedure E_BufferFromModify()
+    var
+        Stale: Record "SLC Row";
+    begin
+        InsertRows(Stale);
+        Stale.Body := 'own';
+        Stale.Modify(false);
+        ModifyByOther();
+        LockInOther();
+        ModifyRaises(Stale);
+    end;
+
+    [Test]
+    procedure E_BufferFromGet()
+    var
+        Stale: Record "SLC Row";
+    begin
+        InsertRows(Stale);
+        Stale.Get(1);
+        ModifyByOther();
+        LockInOther();
+        ModifyRaises(Stale);
+    end;
+
+    [Test]
+    procedure Refused_BufferOfOtherCompany()
+    var
+        Stale: Record "SLC Row";
+        Writer: Record "SLC Row";
+        Own: Record "SLC Row";
+    begin
+        Stale.ChangeCompany('SLC Other Co');
+        Stale.DeleteAll();
+        Stale."No." := 1;
+        Stale.Insert(false);
+        Writer.ChangeCompany('SLC Other Co');
+        Writer.Get(1);
+        Writer.Body := 'other';
+        Writer.Modify(false);
+        Commit();
+        Own.LockTable();
+        ModifyRaises(Stale);
+    end;
+
     local procedure LockInOther()
     var
         InOther: Record "SLC Row";
@@ -245,15 +469,33 @@ codeunit 53101 "SLC Tests"
     end;
 
     local procedure MakeStale(var Stale: Record "SLC Row")
+    begin
+        InsertRows(Stale);
+        ModifyByOther();
+    end;
+
+    // Row 2, then row 1 by the variable itself.
+    local procedure InsertRows(var Stale: Record "SLC Row")
     var
-        Writer: Record "SLC Row";
+        InOther: Record "SLC Row";
+        Second: Record "SLC Row";
         Side: Record "SLC Side";
     begin
+        InOther.ChangeCompany('SLC Other Co');
+        InOther.DeleteAll();
         Stale.DeleteAll();
         Side.DeleteAll();
+        Second."No." := 2;
+        Second.Insert(false);
         Stale."No." := 1;
         Stale.Body := 'start';
         Stale.Insert(false);
+    end;
+
+    local procedure ModifyByOther()
+    var
+        Writer: Record "SLC Row";
+    begin
         Writer.Get(1);
         Writer.Body := 'other';
         Writer.Modify(false);
