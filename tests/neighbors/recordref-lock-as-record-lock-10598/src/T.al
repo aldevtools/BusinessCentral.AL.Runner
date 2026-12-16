@@ -1,6 +1,6 @@
 // A write through a buffer made old by another variable's committed Modify, after a RecordRef.LockTable (al-runner issue 10598).
-// S5 and S7 are cells of corpus PR 2315, the tests without a prefix those of corpus PR 2335, "REC RefLm Tests". E_ tests: shapes beside
-// them that follow from the rule "a RecordRef lock is a Record lock". Refused_ tests: shapes without a cell, refused as on main.
+// S5 and S7 are cells of corpus PR 2315, the others those of corpus PR 2335, "REC RefLm Tests". Refused_ tests: shapes without a cell,
+// refused as on main.
 table 53100 "RLR Row"
 {
     fields
@@ -85,45 +85,75 @@ codeunit 53101 "RLR Tests"
     end;
 
     [Test]
-    procedure E_RecordLockOfOtherTableThenRecordRefLock()
+    procedure OtherTableRecord_ThenThisRecordRef()
     begin
         Check('insert', 'lockside lockref', 'modify', 'written');
     end;
 
     [Test]
-    procedure E_RecordRefLockOfOtherTableThenRecordLock()
+    procedure OtherTableRecordRef_ThenThisRecord()
     begin
         Check('insert', 'lockrefside lock', 'modify', 'written');
     end;
 
     [Test]
-    procedure E_BufferFromOwnModify()
+    procedure OwnModifyBuffer()
     begin
         Check('ownmodify', 'lockref', 'modify', 'written');
     end;
 
     [Test]
-    procedure E_BufferFromGetInTheTransaction()
+    procedure GetInTransactionBuffer()
     begin
         Check('getown', 'lockref', 'modify', 'written');
     end;
 
     [Test]
-    procedure E_DeleteTrue()
+    procedure DeleteTrue()
     begin
         Check('insert', 'lockref', 'deletetrue', 'written');
     end;
 
     [Test]
-    procedure E_ReadBesideTheLock()
+    procedure ThenGet()
     begin
         Check('insert', 'lockref get', 'modify', 'written');
     end;
 
     [Test]
-    procedure E_FromGetTable()
+    procedure GetTableLock()
     begin
         Check('insert', 'locktableref', 'modify', 'written');
+    end;
+
+    [Test]
+    procedure ThenFindFirst()
+    begin
+        Check('insert', 'lockref find', 'modify', 'written');
+    end;
+
+    [Test]
+    procedure OtherTable_ThenGet()
+    begin
+        Check('insert', 'lockrefside get', 'modify', 'raised');
+    end;
+
+    [Test]
+    procedure ThisRecordRef_ThenOtherTableRecord()
+    begin
+        Check('insert', 'lockref lockside', 'modify', 'written');
+    end;
+
+    [Test]
+    procedure ThisRecordRef_ThenOtherTableRecordRef()
+    begin
+        Check('insert', 'lockref lockrefside', 'modify', 'written');
+    end;
+
+    [Test]
+    procedure ThisRecord_ThenOtherTableRecordRef()
+    begin
+        Check('insert', 'lock lockrefside', 'modify', 'written');
     end;
 
     [Test]
@@ -235,6 +265,8 @@ codeunit 53101 "RLR Tests"
                 end;
             'get':
                 Any.Get(1);
+            'find':
+                Any.FindFirst();
             'isolation':
                 begin
                     Any.ReadIsolation := IsolationLevel::UpdLock;

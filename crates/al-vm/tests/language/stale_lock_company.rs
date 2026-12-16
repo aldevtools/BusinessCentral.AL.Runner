@@ -57,7 +57,8 @@ codeunit 69741 C
                 'lockside': Side.LockTable();
                 'locksideother': begin SideInOther.ChangeCompany('SLC B'); SideInOther.LockTable(); end;
                 'refupdlock': begin Iso.Open(Database::"SLC Row"); Iso.ReadIsolation := IsolationLevel::UpdLock; if Iso.FindFirst() then; end;
-                'lockref': begin RR.Open(Database::"SLC Row"); RR.LockTable(); end;
+                'lockref': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Row"); RR.LockTable(); end;
+                'lockgettable': begin if RR.Number() <> 0 then RR.Close(); RR.GetTable(Any); RR.LockTable(); end;
                 'lockrefother': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Row", false, 'SLC B'); RR.LockTable(); end;
                 'locksideref': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Side"); RR.LockTable(); end;
                 'write': begin Any.Get(2); Any.Body := 'new'; Any.Modify(); end;
@@ -218,27 +219,36 @@ fn a_shape_without_a_cell_beside_a_lock_in_another_company_is_refused() {
 }
 
 /// A `RecordRef.LockTable` is a `Record.LockTable` for a stale buffer: each case here has the answer of the same steps with a Record lock
-/// (corpus PR 2335, "REC RefLm Tests", and corpus PR 2315, S5 and S7).
+/// (corpus PR 2335, "REC RefLm Tests", and corpus PR 2315, S5 to S7).
 #[test]
 fn a_recordref_lock_is_a_record_lock() {
     let cases = [
-        // Measured: the write, the number of Commits, a lock of another table only, and one before the lock of this table.
+        // The write, the number of Commits, where the RecordRef comes from, and the buffer.
         ("lockref", "modify", "written"),
         ("lockref", "modifytrue", "written"),
         ("lockref", "delete", "written"),
+        ("lockref", "deletetrue", "written"),
         ("twocommits lockref", "modify", "written"),
-        ("locksideref", "modify", "raised"),
-        ("locksideref lockref", "modify", "written"),
-        ("side lockref", "modify", "written"),
-        // By the rule: a Record lock and a RecordRef lock side by side, and a buffer of an own Modify or a Get.
-        ("locksideref lock", "modify", "written"),
+        ("lockgettable", "modify", "written"),
         ("ownmodify lockref", "modify", "written"),
         ("getbuffer lockref", "modify", "written"),
-        ("ownmodify locksideref", "modify", "raised"),
+        // A write before the lock and a read after it.
+        ("side lockref", "modify", "written"),
+        ("lockref get", "modify", "written"),
+        ("lockref find", "modify", "written"),
+        // Another table: alone, with a Get of the row, and beside the lock of this table, in both orders and both kinds.
+        ("locksideref", "modify", "raised"),
+        ("locksideref get", "modify", "raised"),
+        ("locksideref lockref", "modify", "written"),
+        ("locksideref lock", "modify", "written"),
+        ("lockside lockref", "modify", "written"),
+        ("lockref locksideref", "modify", "written"),
+        ("lockref lockside", "modify", "written"),
+        ("lock locksideref", "modify", "written"),
     ];
     let wrong_ref = wrong(&cases);
     assert!(wrong_ref.is_empty(), "{wrong_ref:#?}");
-    let with_record = |steps: &str| steps.replace("locksideref", "lockside").replace("lockref", "lock");
+    let with_record = |steps: &str| steps.replace("locksideref", "lockside").replace("lockgettable", "lock").replace("lockref", "lock");
     for (steps, write, expected) in cases {
         let got = run("Answer", &[&with_record(steps), write]);
         assert!(got.contains(expected), "{steps}, {write}: the Record lock gives {got}");
