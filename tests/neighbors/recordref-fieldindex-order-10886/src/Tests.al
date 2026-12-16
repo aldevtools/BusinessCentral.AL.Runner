@@ -65,7 +65,7 @@ codeunit 50860 "NFI Tests"
         CheckOrder(RR, '5,4,3');
     end;
 
-    // Predicted: FlowFilters and FlowFields in the declared order too. The runner keeps the order by number.
+    // The FlowFilters and the FlowFields keep the declared order too (Order_FlowDeclared of corpus PR 2321).
     [Test]
     procedure Order_FlowDeclaredOutOfOrder()
     var
@@ -75,7 +75,7 @@ codeunit 50860 "NFI Tests"
         CheckOrder(RR, '1,6,4,2,5,3');
     end;
 
-    // Predicted: the extension fields in the declared order too. The runner keeps the order by number.
+    // So do the fields of a table extension (Order_ExtensionDeclared).
     [Test]
     procedure Order_ExtensionDeclaredOutOfOrder()
     var

@@ -58,6 +58,19 @@ table 69896 "FIO Flow Declared"
     }
     keys { key(PK; A) { } }
 }
+table 69897 "FIO Two Extensions"
+{
+    fields { field(1; A; Integer) { } }
+    keys { key(PK; A) { } }
+}
+tableextension 69892 "FIO Second" extends "FIO Two Extensions"
+{
+    fields { field(69892; SecondAdded; Integer) { } }
+}
+tableextension 69891 "FIO First" extends "FIO Two Extensions"
+{
+    fields { field(69893; FirstAdded; Integer) { } }
+}
 codeunit 69890 C
 {
     procedure Order(Table: Integer; Temp: Boolean): Text
@@ -75,6 +88,7 @@ codeunit 69890 C
     procedure Declared(): Text begin exit(Order(Database::"FIO Declared", false)); end;
     procedure Flow(): Text begin exit(Order(Database::"FIO Flow", false)); end;
     procedure ClusteredSecond(): Text begin exit(Order(Database::"FIO Clustered Second", false)); end;
+    procedure TwoExtensions(): Text begin exit(Order(Database::"FIO Two Extensions", false)); end;
     procedure KeyFirst(): Text begin exit(Order(Database::"FIO Key First", false)); end;
     procedure FlowDeclared(): Text begin exit(Order(Database::"FIO Flow Declared", false)); end;
 
@@ -107,12 +121,15 @@ fn order(procedure: &str) -> (String, bool) {
 #[test]
 fn the_key_fields_come_first_and_then_the_declared_order() {
     for (procedure, want) in [
-        ("KeyLast", "3 1 2 69890 69891 "),
-        ("KeyLastTemporary", "3 1 2 69890 69891 "),
+        ("KeyLast", "3 1 2 69891 69890 "),
+        ("KeyLastTemporary", "3 1 2 69891 69890 "),
         ("TwoKeys", "4 2 1 3 "),
         ("Declared", "3 5 1 2 "),
         ("Flow", "4 1 5 2 3 "),
         ("ClusteredSecond", "2 1 3 "),
+        ("FlowDeclared", "1 6 5 3 "),
+        // The extension with the lower id first, wherever it is in the source.
+        ("TwoExtensions", "1 69893 69892 "),
     ] {
         assert_eq!(order(procedure), (want.to_string(), true), "{procedure}");
     }
@@ -127,9 +144,44 @@ fn an_order_by_number_is_no_assumption() {
     assert_eq!(order("ClusteredSecondAt3"), ("3".to_string(), false));
 }
 
-/// No cell has two FlowFields, two FlowFilters or two fields of table extensions declared out of order: each of these groups stays in
-/// the order of its numbers, as before.
+/// No cell has table extensions of two apps: their fields stay by number, as before.
 #[test]
-fn flowfields_stay_by_number() {
-    assert_eq!(order("FlowDeclared"), ("1 6 3 5 ".to_string(), false));
+fn extensions_of_two_apps_stay_by_number() {
+    let app = |id: &str, deps: &[&str], src: &str| al_testkit::AppSource {
+        id: id.into(),
+        name: id.into(),
+        dependencies: deps.iter().map(|d| d.to_string()).collect(),
+        files: vec![("f.al".into(), src.into())],
+    };
+    let mut b = al_testkit::Built::new(al_testkit::compile_apps(vec![
+        app(
+            "base",
+            &[],
+            r#"table 69890 "FIO Base" { fields { field(1; A; Integer) { } } keys { key(PK; A) { } } }"#,
+        ),
+        app(
+            "one",
+            &["base"],
+            r#"tableextension 69891 "FIO One" extends "FIO Base" { fields { field(69899; Nine; Integer) { } field(69898; Eight; Integer) { } } }"#,
+        ),
+        app(
+            "two",
+            &["base", "one"],
+            r#"
+tableextension 69892 "FIO Two" extends "FIO Base" { fields { field(69897; Seven; Integer) { } } }
+codeunit 69890 C
+{
+    procedure Order() Numbers: Text
+    var RR: RecordRef; I: Integer;
+    begin
+        RR.Open(Database::"FIO Base");
+        for I := 1 to RR.FieldCount() do
+            Numbers += Format(RR.FieldIndex(I).Number(), 0, 9) + ' ';
+    end;
+}"#,
+        ),
+    ]));
+    assumptions::clear_hits();
+    assert_eq!(text(b.run_in("C", "Order")), "1 69897 69898 69899 ");
+    assert!(!assumptions::take_hits().contains(&Assumption::RecordRefFieldIndexOrder));
 }
