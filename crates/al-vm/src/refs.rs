@@ -276,7 +276,9 @@ fn enumerable_fields<'a>(s: &'a Session, t: &TableDef) -> &'a FieldOrder {
 ///
 /// In a table of an app each of these groups keeps the order its fields are declared in (Order_DeclaredOrder and Order_FlowDeclared of
 /// corpus PR 2321), and the fields of its table extension follow those of the table (Order_ExtensionDeclared), also when the extension is
-/// of another app or adds Flow fields (Order_ExtensionOfOtherApp and Order_ExtensionFlow). With two or more extensions all stay by number.
+/// of another app or adds Flow fields (Order_ExtensionOfOtherApp and Order_ExtensionFlow). Several extensions of one app go by the name of
+/// their file and then by their place in it (Order_ThreeExtensions and Order_ThreeFiles): the order the program has them in, so the order
+/// of the fields. With extensions of two or more apps all stay by number.
 fn field_order(s: &Session, t: &TableDef) -> FieldOrder {
     let mut fields: Vec<usize> = (0..t.fields.len())
         .filter(|&i| t.fields[i].id < SYSTEM_FIELD_BASE && s.field_enabled(t, i) && !s.field_removed(t, i))
@@ -305,11 +307,10 @@ fn field_order(s: &Session, t: &TableDef) -> FieldOrder {
         (owner.filter(|&o| o != t.object)).map(|o| &s.engine.program.objects[o as usize])
     };
     fields.sort_by_key(|&i| (class(i), t.fields[i].id));
-    // Two or more extensions add fields: BC lists those of one file by their place in it, not by their ids (Order_ThreeExtensions of
-    // corpus PR 2321). No cell has them in several files or of several apps.
-    let mut extensions = fields.iter().filter_map(|&i| extension(i)).map(|e| (e.app, e.id));
-    let first = extensions.next();
-    if extensions.any(|e| Some(e) != first) {
+    // Extensions of several apps: no cell measures them.
+    let mut apps = fields.iter().filter_map(|&i| extension(i)).map(|e| e.app);
+    let first = apps.next();
+    if apps.any(|a| Some(a) != first) {
         return FieldOrder {
             fields: fields.into(),
             assumed: Box::default(),
