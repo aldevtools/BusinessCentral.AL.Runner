@@ -304,19 +304,17 @@ fn field_order(s: &Session, t: &TableDef) -> FieldOrder {
         let owner = schema.and_then(|s| s.fields.get(i)).and_then(|f| f.declared_in);
         (owner.filter(|&o| o != t.object)).map(|o| &s.engine.program.objects[o as usize])
     };
-    let mut apps = fields.iter().filter_map(|&i| extension(i)).map(|e| e.app);
-    let first = apps.next();
-    let one_app = apps.all(|app| Some(app) == first);
     fields.sort_by_key(|&i| (class(i), t.fields[i].id));
-    let by_number = fields.clone();
-    fields.sort_by_key(|&i| {
-        let declared = match extension(i) {
-            None => (None, i),
-            Some(e) if one_app => (e.id, i),
-            Some(_) => (Some(u32::MAX), t.fields[i].id as usize),
+    // No cell read yet: an extension of another app than its table, also of two apps, and one that adds a FlowFilter or a FlowField.
+    let unread = |&i: &usize| extension(i).is_some_and(|e| e.app != table.app || class(i) != 0);
+    if fields.iter().any(unread) {
+        return FieldOrder {
+            fields: fields.into(),
+            assumed: Box::default(),
         };
-        (in_key(i), class(i), declared)
-    });
+    }
+    let by_number = fields.clone();
+    fields.sort_by_key(|&i| (in_key(i), class(i), extension(i).map(|e| e.id), i));
     FieldOrder {
         assumed: fields.iter().zip(&by_number).map(|(f, n)| f != n).collect(),
         fields: fields.into(),
