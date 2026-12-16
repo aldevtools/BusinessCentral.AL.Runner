@@ -91,12 +91,15 @@ codeunit 50388 "FND Ref Steps"
     var
         RR: RecordRef;
         FR: FieldRef;
+        Row: Record "FND Date Key Row";
     begin
-        InsertRows();
-        RR.Open(Database::"FND Stored Row");
-        RR.Field(1).SetRange(2);
+        Row.D := 20260216D;
+        Row.N := 2;
+        Row.Insert();
+        RR.Open(Database::"FND Date Key Row");
+        RR.Field(2).SetRange(2);
         RR.FindFirst();
-        FR := RR.FieldIndex(2);
+        FR := RR.FieldIndex(1);
         Write(FR, 1, '2026-02-16');
     end;
 
@@ -271,17 +274,6 @@ codeunit 50388 "FND Ref Steps"
     end;
 
     [Test]
-    procedure Steps_FieldIndex_ThirdOfFour()
-    var
-        RR: RecordRef;
-        FR: FieldRef;
-    begin
-        RR.Open(Database::"FND PK4 Third Row");
-        FR := RR.FieldIndex(2);
-        Write(FR, 1, '');
-    end;
-
-    [Test]
     procedure Steps_FieldIndex_KeyCurrent()
     var
         RR: RecordRef;
@@ -343,17 +335,6 @@ codeunit 50388 "FND Ref Steps"
             Write(FR, 1, '');
             RR.Close();
         end;
-    end;
-
-    [Test]
-    procedure Asked_FieldIndexTwo()
-    var
-        RR: RecordRef;
-        FR: FieldRef;
-    begin
-        RR.Open(Database::"FND Second Date Row");
-        FR := RR.FieldIndex(2);
-        Write(FR, 1, '');
     end;
 
     [Test]

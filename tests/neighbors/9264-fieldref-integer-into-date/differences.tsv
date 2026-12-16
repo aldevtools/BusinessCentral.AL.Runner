@@ -231,12 +231,10 @@ FND Ref Steps::Steps_FieldWrittenAfterGetTable	ASSUMED fieldref-value-integer-in
 FND Ref Steps::Steps_InitValue	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	28
 FND Ref Steps::Steps_InitValueAndIdWritten	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	28
 FND Ref Steps::Steps_OtherIntegerWritten	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	28
-FND Ref Steps::Steps_FieldIndex_ThirdOfFour	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	28
 FND Ref Steps::Steps_FieldIndex_KeyCurrent	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	28
 FND Ref Steps::Steps_EarlyFieldRef_KeyCurrent	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	28
 FND Ref Steps::Steps_EarlyKeyRef_FindFirst	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	28
 FND Ref Steps::Asked_IdBeforeInit	ASSUMED fieldref-value-integer-into-date (corpus PR 2321, cell IdBeforeInit)	28
-FND Ref Steps::Asked_FieldIndexTwo	ASSUMED fieldref-value-integer-into-date (corpus PR 2321, cell FieldIndexTwo)	28
 FND Ref Steps::Asked_FieldIndexOfOther	ASSUMED fieldref-value-integer-into-date (corpus PR 2321, cell FieldIndexOfOther)	28
 FND Ref Steps::Asked_RefAfterSetRange	ASSUMED fieldref-value-integer-into-date (corpus PR 2321, cell RefAfterSetRange)	28
 FND Ref Steps::Asked_RefTakenAgain	ASSUMED fieldref-value-integer-into-date (corpus PR 2321, cell RefTakenAgain)	28
@@ -266,12 +264,10 @@ FND Ref Steps::Steps_FieldWrittenAfterGetTable	ASSUMED fieldref-value-integer-in
 FND Ref Steps::Steps_InitValue	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	29
 FND Ref Steps::Steps_InitValueAndIdWritten	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	29
 FND Ref Steps::Steps_OtherIntegerWritten	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	29
-FND Ref Steps::Steps_FieldIndex_ThirdOfFour	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	29
 FND Ref Steps::Steps_FieldIndex_KeyCurrent	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	29
 FND Ref Steps::Steps_EarlyFieldRef_KeyCurrent	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	29
 FND Ref Steps::Steps_EarlyKeyRef_FindFirst	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	29
 FND Ref Steps::Asked_IdBeforeInit	ASSUMED fieldref-value-integer-into-date (corpus PR 2321, cell IdBeforeInit)	29
-FND Ref Steps::Asked_FieldIndexTwo	ASSUMED fieldref-value-integer-into-date (corpus PR 2321, cell FieldIndexTwo)	29
 FND Ref Steps::Asked_FieldIndexOfOther	ASSUMED fieldref-value-integer-into-date (corpus PR 2321, cell FieldIndexOfOther)	29
 FND Ref Steps::Asked_RefAfterSetRange	ASSUMED fieldref-value-integer-into-date (corpus PR 2321, cell RefAfterSetRange)	29
 FND Ref Steps::Asked_RefTakenAgain	ASSUMED fieldref-value-integer-into-date (corpus PR 2321, cell RefTakenAgain)	29

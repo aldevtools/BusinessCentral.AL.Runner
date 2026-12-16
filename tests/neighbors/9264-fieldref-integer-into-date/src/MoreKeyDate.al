@@ -3364,6 +3364,17 @@ codeunit 50384 "FND Keys Without Cell"
     end;
 
     [Test]
+    procedure Steps_PrimaryAloneOtherKey()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND PK Other Key Row");
+        FR := RR.Field(2);
+        Write(FR, '');
+    end;
+
+    [Test]
     procedure Refused_PrimaryFirstOfFour()
     var
         RR: RecordRef;
@@ -3469,17 +3480,6 @@ codeunit 50384 "FND Keys Without Cell"
         FR: FieldRef;
     begin
         RR.Open(Database::"FND PK Code Row");
-        FR := RR.Field(2);
-        Write(FR, '');
-    end;
-
-    [Test]
-    procedure Steps_PrimaryAloneOtherKey()
-    var
-        RR: RecordRef;
-        FR: FieldRef;
-    begin
-        RR.Open(Database::"FND PK Other Key Row");
         FR := RR.Field(2);
         Write(FR, '');
     end;
