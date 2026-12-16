@@ -223,6 +223,10 @@ codeunit 69890 C
         assumptions::clear_hits();
         assert_eq!(text(b.run_in("C", procedure)), want, "{procedure}");
         let hits = assumptions::take_hits();
-        assert_eq!(hits.contains(&Assumption::RecordRefFieldIndexOrder), assumed, "{procedure}");
+        assert_eq!(
+            hits.contains(&Assumption::RecordRefFieldIndexOrder),
+            assumed,
+            "{procedure}"
+        );
     }
 }
