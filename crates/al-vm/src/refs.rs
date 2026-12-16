@@ -12,6 +12,7 @@ use crate::Session;
 use crate::blob_transfer::{BlobMove, Holder};
 use crate::permission_bulk_no_match::RecordCaller;
 use crate::recordid_key_values::KeyReader;
+use crate::state::UnpinnedLock;
 use crate::unopened_refs::record_not_open;
 use al_builtins::catalog::Catalog;
 use al_builtins::describe::Describe;
@@ -20,7 +21,7 @@ use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
 use al_builtins::recordref_closed::not_open;
-use al_builtins::value::{LibraryValue, RecordState, RtType, Value};
+use al_builtins::value::{LibraryValue, RecordState, RtType, Value, VersionHow, VersionVia};
 use al_data::{Store, TableDef};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -208,7 +209,7 @@ impl Session {
         // temporary table it starts none (corpus:"LT WC RecordRef Lock Table"/WC_RecordRef_LockTable_WriteTransaction, corpus:"LT WC RecordRef Lock Table"/WC_RecordRef_LockTable_False, corpus:"LT WC RecordRef Lock Table"/WC_RecordRef_LockTable_Temporary). What else follows from it
         // (the stale-buffer shapes and the rest that read `lock_tx`) is pinned for Record.LockTable only.
         let started = !locked && self.tx.open.locks.lock_tx;
-        self.lock_through_recordref(locked, "a RecordRef.LockTable");
+        self.lock_through_recordref(locked, UnpinnedLock::RecordRefLockTable);
         self.note_recordref_lock(rec, t);
         if started {
             self.tx.open.locks.recref_lock_tx = true;
@@ -216,10 +217,10 @@ impl Session {
         r
     }
 
-    fn lock_through_recordref(&mut self, locked_before: bool, what: &'static str) {
+    fn lock_through_recordref(&mut self, locked_before: bool, why: UnpinnedLock) {
         if !locked_before && self.tx.open.locks.lock_tx {
             self.tx.open.locks.lock_tx = false;
-            self.tx.open.locks.lock_unpinned = Some(crate::state::UnpinnedLock::Other(what));
+            self.tx.open.locks.note_unpinned(why);
         }
     }
 
@@ -1298,7 +1299,7 @@ impl Session {
             "ReadIsolation" => {
                 let locked = self.tx.open.locks.lock_tx;
                 let r = self.record_meta_op(RecordOp::ReadIsolation, &rec, &t, args);
-                self.lock_through_recordref(locked, "a locking RecordRef.ReadIsolation");
+                self.lock_through_recordref(locked, UnpinnedLock::Other("a locking RecordRef.ReadIsolation"));
                 r
             }
             "CountApprox" => {
@@ -1627,6 +1628,18 @@ impl Session {
                 source_temporary: s.temporary,
             };
             let before = self.replace_record_fields(dst, &mut d, s.fields.clone(), write);
+            // The row version comes over with the fields, and the read that gave it (FB5, GB5 and FB5t of corpus PR 2325, open,
+            // record/crud/FailedInsertEdgeShapes.al). One that a RecordRef read or a write gave is in no cell: it has no entry here.
+            let entry = s.version_entry.carried(VersionVia::SetTable);
+            let known = entry.0.as_ref().is_some_and(|h| {
+                matches!(
+                    h.source.how,
+                    VersionHow::Get | VersionHow::Find | VersionHow::GetBySystemId
+                )
+            });
+            if known && !d.temporary {
+                d.version_entry = entry;
+            }
             // The Blobs move as `BlobMove::set_table` says.
             if let Some(how) = BlobMove::set_table(args.len(), share) {
                 self.move_blobs(s.table as usize, &mut d.fields, Some(&before), how, self.holder(&s))?;
@@ -2462,7 +2475,7 @@ fn variant_record_into_ref(s: &Session, lib: &Lib, src: &Rc<RefCell<RecordState>
     }
     let mut copy = gettable_record_copy(s, src)?;
     // Through a Variant the row version's entry is not measured (`check_failed_insert_stale`).
-    copy.version_entry.now_via(al_builtins::value::VersionVia::Cloned);
+    copy.version_entry.now_via(VersionVia::Cloned);
     match copy.unpinned_buffer {
         Some(crate::records::RUN_PAGE_LINK_VARIANT) => copy.unpinned_buffer = None,
         Some(w @ (crate::records::RUN_PAGE_LINK_COPY | crate::records::RUN_PAGE_LINK_OPEN_COPY)) => {
@@ -2487,7 +2500,7 @@ pub(crate) fn gettable_record_copy(s: &Session, src: &Rc<RefCell<RecordState>>) 
     let mut copy = al_builtins::record_into_recordref::recordref_copy(&src.borrow());
     // The ref takes the version as the record had it, carried by the clone (corpus PR 1523,
     // record/crud/TestRecordFailedInsertMovedKey.al:907 R10).
-    copy.version_entry.now_via(al_builtins::value::VersionVia::GetTable);
+    copy.version_entry.now_via(VersionVia::GetTable);
     s.ref_source_step(&src.borrow(), &mut copy, crate::records::RefStep::GetTable);
     Ok(copy)
 }

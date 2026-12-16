@@ -91,7 +91,6 @@ impl Session {
             let v = if let Value::BigInteger(n) = &b.fields[i] { *n } else { 0 };
             b.failed_insert = Some(Rc::new(FailedInsert {
                 version: v,
-                key: t.primary_key(&b.fields),
                 writes: self.tx.write_counts.all,
                 commits: self.commits,
             }));

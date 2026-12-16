@@ -435,7 +435,6 @@ impl<'a> Render<'a> {
             failed_insert_before_copy,
             deleted,
             fields_replaced,
-            foreign_fields,
             carried_from,
         } = h;
         let al_builtins::value::VersionSource {
@@ -476,7 +475,7 @@ impl<'a> Render<'a> {
             failed_inserts,
             failed_insert_before_copy,
             deleted,
-            (fields_replaced, foreign_fields),
+            fields_replaced,
             carried_from,
         );
         format!(

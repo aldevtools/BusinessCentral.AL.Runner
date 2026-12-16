@@ -43,7 +43,6 @@ mod setfilter_empty_or_side;
 mod setrange_filter;
 mod sql_range;
 mod sql_range_code;
-#[cfg(test)]
 pub(crate) use followed_target::Unserved;
 pub(crate) use insert_buffer::{DeferredInsert, FollowedRows, InsertKind, InsertQueue, RestoredBatches};
 use sql_range::InsertShape;

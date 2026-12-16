@@ -497,8 +497,14 @@ fn what_changes_the_target() {
         ("S/1 T/1 T/2 findset commit mod:T/2 rollback insert transfer", SHORT),
         ("S/1 T/1 T/2 findset commit mod:T/1 rollback insert transfer", SHORT),
         // The rule for a target that is no row of a batch does not serve a Rename of it.
-        ("S/1 T/3 T/2 rename findset insert transfer", "in a shape no test measures"),
-        ("S/1 T/3 T/2 renamekey findset insert transfer", "in a shape no test measures"),
+        (
+            "S/1 T/3 T/2 rename findset insert transfer",
+            "in a shape no test measures",
+        ),
+        (
+            "S/1 T/3 T/2 renamekey findset insert transfer",
+            "in a shape no test measures",
+        ),
     ]);
 }
 
@@ -740,7 +746,10 @@ fn a_committed_find_of_a_last_row_is_served_only_as_measured() {
         ("S/1 T/1 commit findset insert transfer", "long|DB:RecordChanged"),
         ("S/1 T/1 commit findset commit insert transfer", MAIN),
         ("S/1 T/1 commit findset other insert transfer", MAIN),
-        ("S/1 X/3 X/2 modifyallXrows guarded:T/1 commit findset insert transfer", MAIN),
+        (
+            "S/1 X/3 X/2 modifyallXrows guarded:T/1 commit findset insert transfer",
+            MAIN,
+        ),
     ]);
 }
 

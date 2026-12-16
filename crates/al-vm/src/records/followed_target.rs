@@ -2,100 +2,77 @@
 //! Entry: `Session::followed_target`, asked first by `version_entry.rs` `version_after_table_write`. Which rows those are is
 //! known to `insert_buffer.rs` alone (`FollowedBatch`).
 //!
-//! With a buffer whose row version is below the target's the rule is, in this order:
+//! The target is the row that has the buffer's key at the Modify. With a buffer whose row version is below the target's the rule is, in
+//! this order:
 //! 1. the transaction holds a LockTable of the table in the session's company at the Modify: written. A Commit ends the lock;
-//! 2. the target was sent in one batch with a later row, and not modified since: DB:RecordChanged;
+//! 2. the target was sent in one batch with a later row, and not changed since: DB:RecordChanged. A ModifyAll that BC runs as one
+//!    statement and a Modify that changes nothing are no change; a Modify, a Rename and a trigger's Modify are one;
 //! 3. otherwise the rule of `version_entry.rs`, also for step 1 when the target is no such row.
 //!
-//! Corpus PRs 2275, 2285, 2293, 2314 and 2316 (aldevtools/BusinessCentral.AL.Language.Tests, open; record/crud/FailedInsertTargetNotLast.al,
-//! FailedInsertTargetNotLastLock.al, FailedInsertTargetNotLastShapes.al, FailedInsertTargetNotLastKeys.al, FailedInsertWaitingRowsSent.al and
-//! FailedInsertReadsSend.al, "the cells") measure it.
-//! The rule is served through the assumption `failed-insert-target-batched`, but for the shapes that [`Unserved`] lists.
+//! How the version came to the buffer, how many Inserts failed before and what ran since the failure does not matter. Corpus PRs 2275, 2285,
+//! 2293, 2314, 2315, 2316 and 2325 (aldevtools/BusinessCentral.AL.Language.Tests, open; record/crud/FailedInsert*.al, "the cells") measure
+//! it. The rule is served through the assumption `failed-insert-target-batched`, but for the shapes that [`Unserved`] lists.
 
 use super::insert_buffer::FollowedBatch;
 use super::*;
+use crate::state::UnpinnedLock;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::failed_insert::FailedInsert;
-use al_builtins::value::{VersionHow, VersionVia};
+use al_builtins::value::{HeldVersion, VersionHow, VersionVia};
+use al_data::Store;
 
 /// Every shape that refuses: no cell has it, and it could change the answer for the reason given.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Unserved {
     // BC may not have sent the rows as the batch that the queue here sends.
-    /// BC may send a row with a given SystemId on its own.
-    OwnSystemId,
-    /// BC may send a row that a RecordRef inserts on its own.
-    InsertByRecordRef,
     /// The platform's own Insert may end the batch or be a row of it.
     PlatformInsert,
-    /// The read sends the waiting rows on BC, and here it does not.
+    /// A read of SystemRowVersion by the variable sends the waiting rows (corpus PR 1831); one by a FieldRef may not.
     VersionRead,
-    /// The access sends the waiting rows on BC, and here it does not.
-    OtherCompany,
     // The target may not be as it was sent.
-    /// The write may count as a change of the target, or not.
-    TargetKept,
-    /// What BC keeps of a batch over a rollback or between tests is not known.
-    EarlierRow,
-    // The buffer is not the one of the cells.
-    /// The read that gave the buffer its version is not known, or one no cell has.
+    /// A ModifyAll row by row, or the Rename of a row that the target relates to, may count as a change of the target, or not.
+    TargetRewritten,
+    /// What BC holds of the batches of an earlier session is not known. A test cannot show it.
+    EarlierSession,
+    // The buffer is not one of the cells.
+    /// A RecordRef read the source row.
     Source,
     /// The buffer's own write may have sent or changed rows.
     OwnWrite,
-    /// The row that BC compares with may be the one whose fields were taken, when it was not TransferFields that took them.
-    ForeignFields,
-    /// The route may hand on another version than `:=` does.
-    Route,
-    /// The read was in another transaction state: another test or company, or before a rollback.
-    EarlierRead,
-    // The failure is not the one of the cells.
-    /// The second failure may give the buffer another version than the first.
-    SecondFailure,
-    /// The Modify reaches another row than the one that the Insert found.
-    KeyChanged,
-    /// With the source row's own key the target is a row deleted and inserted again.
+    /// The buffer has the rows of another company.
+    OtherCompany,
+    /// With the source row's own key the target is that row, rewritten since.
     KeyKept,
-    /// A Commit by the OnInsert of the failed Insert, or a write or Commit after it, may renew what BC holds of the row.
-    StepAfterFailure,
-    // The lock or the table is not the one of the cells.
+    // The lock or the table is not one of the cells.
     /// Whether such a lock lets the Modify through is not known.
     OtherLock,
-    /// A subscriber, a table extension's trigger or the global trigger may change how BC sends the rows.
-    Listeners,
-    /// The writes since the read are not all known here.
-    WritesUnknown,
+    /// The global trigger may change how BC sends the rows.
+    GlobalTrigger,
 }
 
 impl Unserved {
     fn text(self) -> &'static str {
         match self {
-            Unserved::OwnSystemId => "with a row of the batch that has a given SystemId",
-            Unserved::InsertByRecordRef => "with a row of the batch that a RecordRef inserted",
             Unserved::PlatformInsert => "with an Insert of the platform while the batch waited",
-            Unserved::VersionRead => "with a read of SystemRowVersion while the batch waited",
-            Unserved::OtherCompany => "with an access of another company while the batch waited",
-            Unserved::TargetKept => "after a ModifyAll, a Rename or an unchanged Modify of the row",
-            Unserved::EarlierRow => "with a row from before a rollback or the test",
-            Unserved::Source => "through a buffer of another read than Get or a Find method",
+            Unserved::VersionRead => "with a read of SystemRowVersion through a FieldRef while the batch waited",
+            Unserved::TargetRewritten => {
+                "after a ModifyAll that runs triggers or subscribers, or a Rename of a related row, rewrote the row"
+            }
+            Unserved::EarlierSession => "with a row from before the session",
+            Unserved::Source => "through a buffer whose row a RecordRef read",
             Unserved::OwnWrite => "through a buffer that the variable wrote itself",
-            Unserved::ForeignFields => "with the fields of another record than the one that was read",
-            Unserved::Route => "through a copy other than an assignment",
-            Unserved::EarlierRead => "through a buffer of another test, of another company or from before a rollback",
-            Unserved::SecondFailure => "after a second failed Insert",
-            Unserved::KeyChanged => "with another key than the failed Insert",
+            Unserved::OtherCompany => "through a buffer of another company",
             Unserved::KeyKept => "with the key of the row that was read",
-            Unserved::StepAfterFailure => "after a write or a Commit since the failed Insert",
-            Unserved::OtherLock => "under a LockTable through a RecordRef, of another table or in another company",
-            Unserved::Listeners => "with a subscriber, a table extension trigger or a global trigger",
-            Unserved::WritesUnknown => "after writes that are not all noted",
+            Unserved::OtherLock => "under a locking ReadIsolation of a RecordRef or another lock that no test measures",
+            Unserved::GlobalTrigger => "with a global trigger",
         }
     }
 }
 
 impl Session {
-    /// The Modify of `rec` after its failed Insert `failed`, with a row version below `theirs`, the stored row's. `Ok(false)`: the
-    /// target is no followed row, the rule of `version_after_table_write` decides. `Ok(true)`: written. An error: raised, or
-    /// refused.
+    /// The Modify of `rec` after its failed Insert `failed`, with a row version below `theirs`, the version that the stored row had
+    /// before the triggers of the Modify ran. `Ok(false)`: the target is no followed row, or no read or write of the buffer gave it its
+    /// version; the rule of `version_after_table_write` decides. `Ok(true)`: written. An error: raised, or refused.
     pub(crate) fn followed_target(
         &mut self,
         t: &TableDef,
@@ -107,13 +84,22 @@ impl Session {
         let Some(target) = self.tx.followed.of(t.object, &company, theirs) else {
             return Ok(false);
         };
+        let Some(held) = held_version(rec, failed.version) else {
+            return Ok(false);
+        };
         // The buffer of an Insert of the same batch shows the version of the batch's last row after the send
         // (session-system/row-version-writes/RowVersionBulkFlush.al:26 of corpus PR 1831), so on BC it is not below the target's.
         // With a doubt it is not certain that it was one batch.
-        if target.doubt.is_none() && failed.version >= target.first && own_insert_buffer(rec, failed.version) {
+        let own_insert = (held.source.how, held.via) == (VersionHow::OwnInsert, VersionVia::Own);
+        if target.doubt.is_none() && failed.version >= target.first && own_insert {
             return Ok(false);
         }
-        if let Some(why) = self.unserved(t, rec, failed, &target)? {
+        if self.stored_row_version(t, rec)? != Some(theirs) {
+            // A trigger or subscriber of this Modify changed the target: BC writes (T3 and T6 of corpus PR 2314, E6 and E12 of corpus PR
+            // 2325).
+            return Ok(false);
+        }
+        if let Some(why) = self.unserved(t, rec, &held, &target)? {
             return unsupported(format!(
                 "Modify after a failed Insert of a {} buffer older than the row, which was inserted in one batch with a later row, {} (not measured)",
                 t.name,
@@ -128,8 +114,9 @@ impl Session {
     }
 
     /// Whether a Modify(true) after a failed Insert through a Find buffer of a committed row goes on to
-    /// `version_after_table_write`: with a followed target, and with one that was the last row of its batch when the transaction
-    /// holds no lock and nothing was written or committed between the read and the failed Insert (I2, I5, L2). `theirs`: the stored row's version.
+    /// `version_after_table_write`: with a followed target, and with one that was the last row of its batch when the table has no
+    /// triggers, the transaction holds no lock, and nothing was written or committed between the read and the failed Insert (I2,
+    /// I5, L2). `theirs`: the stored row's version.
     pub(crate) fn serves_committed_find(
         &mut self,
         t: &TableDef,
@@ -141,10 +128,15 @@ impl Session {
         let Some(target) = self.tx.followed.batch(t.object, &company, theirs) else {
             return Ok(false);
         };
+        let Some(held) = held_version(rec, failed.version) else {
+            return Ok(false);
+        };
         let last = theirs == target.last;
-        if (last && (self.holds_lock_table(t) || !failed_right_after_read(rec, failed)))
-            || self.unserved(t, rec, failed, &target)?.is_some()
-        {
+        let at_read = (held.source.commits, held.source.writes[0]);
+        if last && (self.holds_lock_table(t) || at_read != (failed.commits, failed.writes) || self.write_hooks(t)?) {
+            return Ok(false);
+        }
+        if self.unserved(t, rec, &held, &target)?.is_some() {
             return Ok(false);
         }
         if last {
@@ -153,95 +145,55 @@ impl Session {
         Ok(true)
     }
 
-    /// Whether the open transaction holds a `Record.LockTable` of `t` in the session's company.
+    /// Whether the open transaction holds a LockTable of `t` in the session's company, through a Record or a RecordRef (F2 of corpus PR
+    /// 2315). One of another table or in another company does not count (Z5, Z5b, Z6, Z6b and Z6r of corpus PR 2325).
     fn holds_lock_table(&self, t: &TableDef) -> bool {
-        let locks = &self.tx.open.locked_tables;
-        (locks.iter()).any(|l| l.table == t.object && l.company.is_none() && !l.through_recordref)
+        (self.tx.open.locked_tables.iter()).any(|l| l.table == t.object && l.company.is_none())
     }
 
-    /// Why the Modify of `rec` after its failed Insert `failed` is not served, with a target of the batch `target`.
+    /// The row version of the stored row that has the key of `rec`, `None` without one.
+    fn stored_row_version(&self, t: &TableDef, rec: &Rec) -> Result<Option<i64>, Signal> {
+        let cx = self.cx_for(rec, t)?;
+        let key = Self::sql_key(rec, t, &rec.borrow().fields);
+        let row = (self.store.get(&cx, t, &key)).map_err(|e| Signal::unsupported(format!("{e}")))?;
+        Ok(row.map(|row| crate::version_entry::row_version(t, &row)))
+    }
+
+    /// Why the Modify of `rec`, whose row version `held` describes, is not served, with a target of the batch `target`.
     fn unserved(
         &mut self,
         t: &TableDef,
         rec: &Rec,
-        failed: &FailedInsert,
+        held: &HeldVersion,
         target: &FollowedBatch,
     ) -> Result<Option<Unserved>, Signal> {
         if target.doubt.is_some() {
             return Ok(target.doubt);
         }
-        let r = rec.borrow();
-        let key = t.primary_key(&r.fields);
-        let Some(h) = r
-            .version_entry
-            .0
-            .as_ref()
-            .filter(|h| h.source.version == failed.version)
-        else {
-            return Ok(Some(Unserved::Source));
+        let (company, key) = {
+            let r = rec.borrow();
+            (r.company.clone(), t.primary_key(&r.fields))
         };
-        let source = &h.source;
-        let locks = &self.tx.open.locks;
-        let other_lock = !self.tx.open.locked_tables.is_empty()
-            || locks.recref_lock_tx
-            || (locks.lock_unpinned).is_some_and(|l| l != crate::state::UnpinnedLock::LockingRead);
+        let source = &held.source;
+        let read = matches!(
+            source.how,
+            VersionHow::Get | VersionHow::Find | VersionHow::GetBySystemId
+        );
+        let other_lock = matches!(self.tx.open.locks.lock_unpinned, Some(UnpinnedLock::Other(_)));
         let checks = [
             (source.how == VersionHow::OtherRead, Unserved::Source),
-            (
-                !matches!(source.how, VersionHow::Get | VersionHow::Find),
-                Unserved::OwnWrite,
-            ),
-            (h.deleted, Unserved::OwnWrite),
-            (h.foreign_fields, Unserved::ForeignFields),
-            (
-                !matches!(
-                    (h.via, h.carried_from),
-                    (VersionVia::Own, None) | (VersionVia::Assigned, Some(VersionVia::Own))
-                ) || self.through_recordref,
-                Unserved::Route,
-            ),
-            (
-                source.company.is_some()
-                    || r.company.is_some()
-                    || (source.tests, source.rollbacks) != (self.pages.test_methods_started, self.rollbacks),
-                Unserved::EarlierRead,
-            ),
-            (
-                (h.failed_inserts, h.failed_insert_before_copy) != (1, false),
-                Unserved::SecondFailure,
-            ),
-            (
-                (failed.commits, failed.writes) != (self.commits, self.tx.write_counts.all),
-                Unserved::StepAfterFailure,
-            ),
-            (!same_key(&failed.key, &key), Unserved::KeyChanged),
+            (!read || held.deleted, Unserved::OwnWrite),
+            (source.company.is_some() || company.is_some(), Unserved::OtherCompany),
             (same_key(&source.key, &key), Unserved::KeyKept),
-            (!self.holds_lock_table(t) && other_lock, Unserved::OtherLock),
-            (!self.stale_writes_noted(), Unserved::WritesUnknown),
+            (other_lock && !self.holds_lock_table(t), Unserved::OtherLock),
+            (self.global_write_trigger(t)?, Unserved::GlobalTrigger),
         ];
-        let why = checks.into_iter().find_map(|(unserved, why)| unserved.then_some(why));
-        drop(r);
-        if why.is_none() && self.write_listeners(t)? {
-            return Ok(Some(Unserved::Listeners));
-        }
-        Ok(why)
+        Ok(checks.into_iter().find_map(|(unserved, why)| unserved.then_some(why)))
     }
 }
 
-/// Whether nothing was written or committed between the read of `rec`'s version and its failed Insert.
-fn failed_right_after_read(rec: &Rec, failed: &FailedInsert) -> bool {
+/// What `rec` holds of the row version `mine`, when a read or write of the buffer, or of the one it was copied from, gave it.
+fn held_version(rec: &Rec, mine: i64) -> Option<HeldVersion> {
     let r = rec.borrow();
-    let source = r
-        .version_entry
-        .0
-        .as_ref()
-        .map(|h| (h.source.commits, h.source.writes[0]));
-    source == Some((failed.commits, failed.writes))
-}
-
-/// Whether `rec` holds the version of its own Insert.
-fn own_insert_buffer(rec: &Rec, mine: i64) -> bool {
-    let r = rec.borrow();
-    let held = r.version_entry.0.as_ref().filter(|h| h.source.version == mine);
-    held.is_some_and(|h| (h.source.how, h.via) == (VersionHow::OwnInsert, VersionVia::Own))
+    (r.version_entry.0.clone()).filter(|h| h.source.version == mine)
 }

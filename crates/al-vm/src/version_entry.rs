@@ -58,7 +58,7 @@ pub(crate) fn note_own_delete(rec: &Rec) {
 }
 
 /// The SystemRowVersion in the fields of a row of `t`; 0 without one.
-fn row_version(t: &TableDef, fields: &[Value]) -> i64 {
+pub(crate) fn row_version(t: &TableDef, fields: &[Value]) -> i64 {
     let i = t.fields.iter().position(|f| f.id == 2_000_000_005);
     match i.map(|i| &fields[i]) {
         Some(Value::BigInteger(v)) => *v,
@@ -144,6 +144,7 @@ impl Session {
             _ if self.through_recordref => VersionHow::OtherRead,
             [true, false, false] => VersionHow::Get,
             [false, false, true] => VersionHow::Find,
+            [_, true, false] => VersionHow::GetBySystemId,
             _ => VersionHow::OtherRead,
         };
         let written = self.tx.open.table_writes.of(t.object, &r.company);
@@ -185,32 +186,15 @@ impl Session {
         self.stamp_own_write(t, rec, VersionHow::OwnModify, None);
     }
 
-    /// Before a Rename of `rec`: the noted writes, the store's change counter, the table's verdict and the stored row's
-    /// version (0 in a table without insert batches, where nothing asks for it). The buffer may have only the key.
-    pub(crate) fn rename_note(&self, rec: &Rec, t: &TableDef) -> (usize, u64, TableWritten, i64) {
-        let r = rec.borrow();
-        let verdict = self.tx.open.table_writes.of(t.object, &r.company);
-        let stored = (!r.temporary && self.has_batches(t.object, &r.company))
-            .then(|| {
-                self.store
-                    .get(&self.cx_for(rec, t).ok()?, t, &Self::sql_key(rec, t, &r.fields))
-                    .ok()?
-            })
-            .flatten();
-        let version = stored.map_or(0, |row| row_version(t, &row));
-        (self.tx.open.writes.len(), self.store.change_counter(), verdict, version)
+    /// Before a Rename of `rec`: the noted writes, the store's change counter and the table's verdict.
+    pub(crate) fn rename_note(&self, rec: &Rec, t: &TableDef) -> (usize, u64, TableWritten) {
+        let verdict = self.tx.open.table_writes.of(t.object, &rec.borrow().company);
+        (self.tx.open.writes.len(), self.store.change_counter(), verdict)
     }
 
     /// The variable's own Rename of `rec` was written (`note` from `rename_note`): a plain one, noted as one Rename
     /// write, is measured (R7 :813); one that rewrote related rows is not.
-    pub(crate) fn note_own_rename(&mut self, t: &TableDef, rec: &Rec, note: (usize, u64, TableWritten, i64)) {
-        let (now, company) = {
-            let r = rec.borrow();
-            (row_version(t, &r.fields), r.company.clone())
-        };
-        if !rec.borrow().temporary {
-            self.note_followed_row_kept(t.object, &company, note.3, now);
-        }
+    pub(crate) fn note_own_rename(&self, t: &TableDef, rec: &Rec, note: (usize, u64, TableWritten)) {
         let writes = &self.tx.open.writes;
         let plain = writes.len() == note.0 + 1 && writes.last().is_some_and(|w| w.kind == TxWriteKind::Rename);
         let how = if plain {
@@ -274,7 +258,8 @@ impl Session {
     ///   :760); a FindFirst (R2 :665) or FindSet and Next (R3 :688), assigned; the buffer's own Insert (P6 :283, Q6
     ///   :528) or plain Rename (R7 :813) of another key.
     /// - The copy that holds it: `:=` (the Q and R cells), Record.Copy (S3 :1078), a by-value parameter (S4 :1100),
-    ///   RecordRef.GetTable with the Modify through the ref (R10 :907), or none, the key moved on the read buffer (S1a
+    ///   RecordRef.GetTable with the Modify through the ref (R10 :907), RecordRef.SetTable (these five also after a FindSet: FB1t to
+    ///   FB6t of corpus PR 2325, open, FailedInsertEdgeShapes.al), or none, the key moved on the read buffer (S1a
     ///   :984, S1b :1011) or kept (R6 :784, the row changed by another variable after the read).
     /// - Before the version: an Insert, Modify, Delete, DeleteAll, ModifyAll or LockTable of the table
     ///   (`write_verdict`, `note_table_locked`), TARGET among them (S2b :1058). After it: Insert, Modify or Delete of
@@ -297,12 +282,11 @@ impl Session {
     ) -> Result<bool, Signal> {
         let e = &*held.source;
         use VersionHow::{Find, Get, OwnInsert, OwnRename};
-        use VersionVia::{Assigned, ByValue, Copied, GetTable, Own};
+        use VersionVia::{Assigned, ByValue, Copied, GetTable, Own, SetTable};
         let source = matches!(
             (e.how, held.via, moved),
-            (Get, Own | Assigned | Copied | ByValue | GetTable, true)
-                | (Get, Own, false)
-                | (Find, Assigned, true)
+            (Get, Own, _)
+                | (Get | Find, Assigned | Copied | ByValue | GetTable | SetTable, true)
                 | (OwnInsert | OwnRename, Own, true)
         );
         let read = matches!(e.how, Get | Find);
@@ -345,7 +329,7 @@ impl Session {
     /// Whether an Insert or Modify of `t` runs code of its own: a trigger, a table extension's trigger, an event
     /// subscriber or a global trigger. The measured table has none, and with none no code runs before the check, so
     /// `ret_used` is still the Modify's.
-    fn write_hooks(&mut self, t: &TableDef) -> Result<bool, Signal> {
+    pub(crate) fn write_hooks(&mut self, t: &TableDef) -> Result<bool, Signal> {
         if ["OnInsert", "OnModify"]
             .iter()
             .any(|n| self.table_trigger(t, n).is_some())
@@ -356,7 +340,7 @@ impl Session {
     }
 
     /// [`Session::write_hooks`] without the table's own triggers.
-    pub(crate) fn write_listeners(&mut self, t: &TableDef) -> Result<bool, Signal> {
+    fn write_listeners(&mut self, t: &TableDef) -> Result<bool, Signal> {
         let ext = [
             "OnBeforeInsert",
             "OnInsert",
@@ -378,6 +362,11 @@ impl Session {
                 return Ok(true);
             }
         }
+        self.global_write_trigger(t)
+    }
+
+    /// Whether an Insert or Modify of `t` runs a global trigger.
+    pub(crate) fn global_write_trigger(&mut self, t: &TableDef) -> Result<bool, Signal> {
         Ok(self.global_enabled(t, GlobalOp::Insert)? || self.global_enabled(t, GlobalOp::Modify)?)
     }
 }

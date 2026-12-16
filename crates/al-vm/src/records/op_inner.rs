@@ -420,9 +420,7 @@ impl Session {
                     }
                     // Another cause already recorded is kept: `lock_unpinned` names this read only while such reads are its
                     // only cause (see `read_of_others_only` in the stale-buffer decision).
-                    if locks.lock_unpinned.is_none_or(|w| w == UnpinnedLock::LockingRead) {
-                        locks.lock_unpinned = Some(UnpinnedLock::LockingRead);
-                    }
+                    locks.note_unpinned(UnpinnedLock::LockingRead);
                     locks.note_isolation_lock(t.object, rec.borrow().company.clone());
                 }
                 _ => {}
@@ -651,7 +649,7 @@ impl Session {
                         let plain = !run && auto.is_none() && rec.borrow().company.is_none();
                         self.sql.pre_insert(t.object, plain, pre_ops);
                         self.note_insert(rec, &t, before, run);
-                        self.queue_stored_row(rec, &t, keep_id);
+                        self.queue_stored_row(rec, &t);
                         Self::blobs_after_insert(rec, &t, empty_blob, &never_loaded);
                         rec.borrow_mut().inserted = true;
                         self.note_inserted_row(&t, rec);

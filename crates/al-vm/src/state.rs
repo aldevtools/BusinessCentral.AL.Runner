@@ -202,6 +202,8 @@ pub(crate) struct TxLocks {
 pub(crate) enum UnpinnedLock {
     /// A FindFirst, FindSet, FindLast or another Find under a ReadIsolation RepeatableRead or UpdLock set in an earlier transaction.
     LockingRead,
+    /// A `RecordRef.LockTable`, the first lock of its transaction.
+    RecordRefLockTable,
     /// Any other cause, by its refusal text.
     Other(&'static str),
 }
@@ -211,8 +213,22 @@ impl UnpinnedLock {
     pub(crate) fn text(self) -> &'static str {
         match self {
             UnpinnedLock::LockingRead => crate::records::UNPINNED_LOCKING_READ,
+            UnpinnedLock::RecordRefLockTable => "a RecordRef.LockTable",
             UnpinnedLock::Other(what) => what,
         }
+    }
+}
+
+impl TxLocks {
+    /// Notes the cause `why`. Beside another cause it is [`UnpinnedLock::Other`], under the text of the first but for a locking read's:
+    /// a rule that serves one cause alone does not see the two as that one.
+    pub(crate) fn note_unpinned(&mut self, why: UnpinnedLock) {
+        self.lock_unpinned = Some(match self.lock_unpinned {
+            None => why,
+            Some(first) if first == why => why,
+            Some(UnpinnedLock::LockingRead) => UnpinnedLock::Other(why.text()),
+            Some(first) => UnpinnedLock::Other(first.text()),
+        });
     }
 }
 
@@ -1080,16 +1096,14 @@ pub(crate) enum ReportStart {
 pub(crate) struct LockedTable {
     pub(crate) table: u32,
     pub(crate) company: Option<String>,
-    pub(crate) through_recordref: bool,
 }
 
 impl OpenTx {
     /// A LockTable through `r` ran.
-    pub(crate) fn note_locked_table(&mut self, r: &al_builtins::value::RecordState, through_recordref: bool) {
+    pub(crate) fn note_locked_table(&mut self, r: &al_builtins::value::RecordState) {
         self.locked_tables.push(LockedTable {
             table: r.table,
             company: r.company.clone(),
-            through_recordref,
         });
     }
 
@@ -1182,7 +1196,6 @@ mod open_tx_tests {
         tx.open.locked_tables.push(super::LockedTable {
             table: 7,
             company: None,
-            through_recordref: false,
         });
         tx.open.locks.lock_unpinned = Some(UnpinnedLock::LockingRead);
         assert!(!tx.open.is_clear());
@@ -1225,6 +1238,20 @@ mod open_tx_tests {
     fn an_unpinned_lock_names_its_cause() {
         assert_eq!(UnpinnedLock::LockingRead.text(), crate::records::UNPINNED_LOCKING_READ);
         assert_eq!(UnpinnedLock::Other("a lock").text(), "a lock");
+        // Two causes in either order are neither of them.
+        use UnpinnedLock::{LockingRead, Other, RecordRefLockTable};
+        let both = |first, second| {
+            let mut locks = super::TxLocks::default();
+            locks.note_unpinned(first);
+            locks.note_unpinned(second);
+            locks.lock_unpinned
+        };
+        let refused = Some(Other(RecordRefLockTable.text()));
+        assert_eq!(both(LockingRead, RecordRefLockTable), refused);
+        assert_eq!(both(RecordRefLockTable, LockingRead), refused);
+        assert_eq!(both(RecordRefLockTable, Other("a lock")), refused);
+        assert_eq!(both(Other("a lock"), RecordRefLockTable), Some(Other("a lock")));
+        assert_eq!(both(RecordRefLockTable, RecordRefLockTable), Some(RecordRefLockTable));
     }
 }
 
