@@ -482,7 +482,8 @@ impl Session {
     /// A read of `table` (object index) in `company` outside the record methods: a FlowField, a Query, CountApprox or
     /// GetBySystemId (`view`), or the TableRelation check of a Validate. The test session's read sends the queue of the table in
     /// that company, as its record methods do (pages/background-tasks/BgTaskInsertQueue.al:481, :708, :730, :747, :765, :783), and
-    /// marks it (`InsertQueue::restarted_by`); those of the table in other companies go too (`send_other_companies`). A
+    /// marks it (`InsertQueue::restarted_by`). The rows of the table that wait for other companies stay (al-testrun
+    /// companies_opt_in.rs `a_read_of_the_session_company_leaves_the_queue_of_the_other_company`). A
     /// page background task's worker makes the reads of `view` on a view without the queued rows (`hide_queued_in_view`,
     /// `hide_queued_from_worker`: :465, :606, :624, :640, :657); its TableRelation check while the queue holds rows is not
     /// measured, and refused.
@@ -510,9 +511,6 @@ impl Session {
                     "{read} of {name} by a page background task's worker while the test session's insert queue holds rows of it (not measured)"
                 ));
             }
-        }
-        if !worker {
-            self.send_other_companies(false, table as u32, &company.map(str::to_string));
         }
         Ok(())
     }
@@ -626,7 +624,7 @@ impl Session {
         self.tx.open.insert_buffer[i].restarted_by = Some(Assumption::FailedInsertTargetBatched);
     }
 
-    /// An access of `table` in `company` sends the rows of `table` that wait for other companies (O1 and O2 of corpus PR 2325, open,
+    /// A record method on `table` in `company` sends the rows of `table` that wait for other companies (O1 and O2 of corpus PR 2325, open,
     /// record/crud/FailedInsertEdgeShapes.al), and a queued Insert those of every table (`queued`; RowVersionBulkFlush.al:32-37 and
     /// :49-52 of corpus PR 1831, merged, not pinned).
     fn send_other_companies(&mut self, queued: bool, table: u32, company: &Option<String>) {
