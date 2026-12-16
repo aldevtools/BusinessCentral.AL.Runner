@@ -405,6 +405,7 @@ codeunit 78723 "NMN Steps"
     var
         H: DotNet PermissionTestHelper;
 
+    // A test that opens a page with a handler commits its rows: the next one finds them.
     procedure Seed()
     var
         R: Record "NMN Row";
@@ -413,13 +414,13 @@ codeunit 78723 "NMN Steps"
         X: Record "NMN Inherent X";
     begin
         R."Code" := 'A';
-        R.Insert();
+        if R.Insert() then;
         D."Code" := 'A';
-        D.Insert();
+        if D.Insert() then;
         I."Code" := 'A';
-        I.Insert();
+        if I.Insert() then;
         X."Code" := 'A';
-        X.Insert();
+        if X.Insert() then;
     end;
 
     procedure SeedInt()
