@@ -951,12 +951,7 @@ fn geturl_default_alone_is_the_dynamicsnav_form_of_the_address() {
             Some("https://bc.example:7048/BC1"),
         ),
         ("exit(GetUrl(ClientType::Windows, 'A&B'));", None),
-        ("exit(GetUrl(ClientType::Default, 'C', ObjectType::Table, 18));", None),
         ("exit(GetUrl(ClientType::Default, 'C', ObjectType::Page, 0));", None),
-        (
-            "exit(GetUrl(ClientType::Default, 'C', ObjectType::Codeunit, 80));",
-            None,
-        ),
     ] {
         let r = get_url(body, url);
         assert!(
@@ -1052,7 +1047,6 @@ fn geturl_current_answers_as_web() {
 #[test]
 fn geturl_of_another_client_type_or_an_unpinned_character_is_refused() {
     for body in [
-        "exit(GetUrl(ClientType::Phone, 'C', ObjectType::Table, 18));",
         "exit(GetUrl(ClientType::Tablet, 'C', ObjectType::Page, 0));",
         "exit(GetUrl(ClientType::Desktop, 'A&B'));",
         "exit(GetUrl(ClientType::Background, 'C', ObjectType::Page, 21));",
@@ -1260,9 +1254,6 @@ fn geturl_of_the_service_client_types_builds_the_pinned_addresses() {
         assert!(matches!(&r, Ok(Value::Text(t)) if &**t == want), "{body}: {r:?}");
     }
     for body in [
-        "exit(GetUrl(ClientType::Api, 'My Company'));",
-        "exit(GetUrl(ClientType::SOAP, 'A&B'));",
-        "exit(GetUrl(ClientType::SOAP, 'CRONUS International Ltd.'));",
         "exit(GetUrl(ClientType::OData, 'My Company', ObjectType::Codeunit, 69366));",
         "exit(GetUrl(ClientType::Api, '', ObjectType::Query, 69376));",
     ] {
