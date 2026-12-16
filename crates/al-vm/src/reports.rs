@@ -2303,8 +2303,7 @@ impl Session {
                 return Ok(result);
             }
             // An Xml SaveAs on a variable raises OnDocumentReady after the dataset and no SubstituteReport
-            // (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_SaveAsForms `saveas var xml`
-            // `OnDocumentReady(69860,in=No);`).
+            // (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_SaveAsForms `saveas var xml` `OnDocumentReady(69860,in=No);`).
             document_ready = self.save_as_raises_events(&schema, &format, &parameters, record_ref, &target, false);
             (inst, schema, quit)
         } else {
