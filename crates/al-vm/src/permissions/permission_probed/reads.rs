@@ -188,8 +188,8 @@ impl Session {
     }
 
     /// Whether the read, which [`Session::read_without_cell`] let through, is in the shape corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete (ops 42-46) pins, which needs no
-    /// assumption: a Record variable of the test codeunit's procedure Op (:561), not the test method, whose object grants
-    /// nothing on the table; the sets give nothing on it (`LT PC Only B`, :230, assigned by `Mock.Set`, :522-523).
+    /// assumption: a Record variable with nothing but the filter ([`only_filtered`]) in code of the test codeunit, whose object grants
+    /// nothing on the table (there the procedure Op, :561; which of its procedures reads changes neither the record nor a right); the sets give nothing on it (`LT PC Only B`, :230, assigned by `Mock.Set`, :522-523).
     fn no_match_pinned(
         &mut self,
         rec: &crate::records::Rec,
@@ -200,14 +200,27 @@ impl Session {
     ) -> Result<bool, Signal> {
         let table = rec.borrow().table as usize;
         let target = self.no_match_target(rec, rows)?;
-        let below_test_method = self.frames.len() > self.test_frame_base() + 1;
         Ok(!indirect
             && probed_read_target(&target)
             && self.levels_are(access, &[[0, 0, 0, 0]])
             && self.probed_sets(table)
             && self.test_codeunit_code(by)
-            && below_test_method)
+            && only_filtered(&rec.borrow()))
     }
+}
+
+/// Whether a filter is all that the code gave the record variable, as in the measured reads (`T` of corpus:"LT PC Probes"/Op, a
+/// local variable): it read no row, and no field, key, mark, company or load setting of it was set.
+fn only_filtered(r: &al_builtins::value::RecordState) -> bool {
+    !r.temporary
+        && r.position.is_none()
+        && !(r.touched || r.assigned || r.inserted || r.fields_from_other || r.change_company_called)
+        && r.key == 0
+        && r.ascending
+        && r.field_descending == 0
+        && r.marks.is_empty()
+        && r.auto_calc.is_empty()
+        && r.load.list.request().is_none()
 }
 
 /// The table and filter of the measured reads: "LT PC T" (corpus:table:"LT PC T"), per company, one key, its

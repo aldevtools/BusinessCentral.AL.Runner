@@ -30,3 +30,5 @@ NMN Cell 40::GrantedUpperR_IsEmpty_Match	ASSUMED read-no-match-without-grant (co
 NMN Cell 41::GrantedPage_FindSet_NoMatch	ASSUMED read-no-match-without-grant (corpus PR 2318)
 NMN Cell 42::GrantedPage_IsEmpty_NoMatch	ASSUMED read-no-match-without-grant (corpus PR 2318)
 NMN Cell 43::GrantedPage_IsEmpty_Match	ASSUMED read-no-match-without-grant (corpus PR 2318)
+NMN Cell 46::Positioned_IsEmpty	ASSUMED read-no-match-without-grant (corpus PR 2294)
+NMN Cell 47::Positioned_FindSet	ASSUMED read-no-match-without-grant (corpus PR 2294)
