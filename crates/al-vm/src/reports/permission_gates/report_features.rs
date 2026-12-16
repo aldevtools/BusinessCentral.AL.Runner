@@ -317,31 +317,3 @@ fn quit_unmeasured(engine: &crate::Engine, object: usize) -> bool {
     }
     false
 }
-
-/// The report of S1, the only cell of a SaveAs with the result dropped: `DefaultLayout` and `RDLCLayout`, `UseRequestPage = false`, one data
-/// item whose only property is its table view, no trigger, no procedure, no request page, no labels (corpus PR 2136, S1 at :24588).
-pub(super) fn s1_shape(o: &ir::Object, r: &ir::Report) -> bool {
-    let properties = o.properties.iter().all(|(n, _)| {
-        matches!(
-            n.to_ascii_lowercase().as_str(),
-            "usagecategory"
-                | "inherentpermissions"
-                | "inherententitlements"
-                | "userequestpage"
-                | "defaultlayout"
-                | "rdlclayout"
-        )
-    });
-    let columns = || r.items.iter().flat_map(|i| &i.columns);
-    properties
-        // Plain field columns only: every routine is the read of a column's field.
-        && o.routines.len() == columns().filter(|c| c.routine.is_some()).count()
-        && columns().all(|c| c.field.is_some() && c.unsupported.is_none())
-        && !r.has_request_page
-        && r.labels.is_empty()
-        && r.extensions.is_empty()
-        && matches!(r.items.as_slice(), [i] if i.parent.is_none()
-            && i.on_pre.is_none() && i.on_after_get.is_none() && i.on_post.is_none()
-            && i.stated_properties.iter().all(|p| p == "dataitemtableview")
-            && i.columns.iter().all(|c| c.stated_properties.is_empty()))
-}

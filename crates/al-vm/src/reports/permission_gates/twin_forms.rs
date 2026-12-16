@@ -17,9 +17,9 @@ pub(in crate::reports) enum Twin {
     FirstUse,
     /// Static `Report.SaveAs(Id, '', Xml, OutStream)`, result used (:2805, R1 to R4, C2, C3).
     SaveXml,
-    /// The same with a RecordRef (R1 to R4, C2, C3, S1).
+    /// The same with a RecordRef of a data item's table (R1 to R4, C2, C3, S1; R9 :13554, R8 :13674; an error :13614, :13734).
     SaveXmlRef,
-    /// The same with the result dropped: S1 only (:12577); the cells for C2 and a report with OnPreReport are open (WAITING).
+    /// The same with the result dropped (S1 :12577; C2 :13344-:13434; R9 :13524; R8 :13644; an error in OnPreReport :13584, :13704).
     SaveXmlRefDropped,
 }
 
@@ -56,8 +56,8 @@ impl Kind {
         }
     }
 
-    /// Whether a cell ran `twin` on a report of this kind. `s1`: the report is the S1 report (`report_features::s1_shape`).
-    pub(in crate::reports) fn serves(self, twin: Twin, s1: bool) -> bool {
+    /// Whether a cell ran `twin` on a report of this kind.
+    pub(in crate::reports) fn serves(self, twin: Twin) -> bool {
         use Kind::*;
         match (self, twin) {
             (Pin | PoEarlier | RdlcEarlier | StaticRun | StaticAndVariableRun, Twin::RunIdFalse) => true,
@@ -66,8 +66,7 @@ impl Kind {
                 Twin::VariableUseRequestPageFalse | Twin::VariableRun | Twin::FirstUse,
             ) => true,
             (RdlcEarlier, Twin::SaveXml) => true,
-            (StaticSaveXml, Twin::SaveXml | Twin::SaveXmlRef) => true,
-            (StaticSaveXml, Twin::SaveXmlRefDropped) => s1,
+            (StaticSaveXml, Twin::SaveXml | Twin::SaveXmlRef | Twin::SaveXmlRefDropped) => true,
             _ => false,
         }
     }

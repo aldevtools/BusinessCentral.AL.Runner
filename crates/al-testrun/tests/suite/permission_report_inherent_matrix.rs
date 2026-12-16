@@ -77,7 +77,7 @@ fn kinds() -> Vec<Kind> {
         Kind {
             key: "K7s",
             page: false,
-            body: leak(pair),
+            body: leak(pair.clone()),
         },
         // The same with RequestFilterFields: not S1's report (C2 has them), so a dropped result stays refused.
         Kind {
@@ -90,6 +90,12 @@ fn kinds() -> Vec<Kind> {
             key: "K7v",
             page: false,
             body: "UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {L} dataset { dataitem(Row; \"MX Row\") { column(Id; Id) { } column(Gl; Gl) { } } } var Gl: Text;",
+        },
+        // OnPreReport raises an error: the dropped call raises it, the used call answers false (R9 fail cells :13584, :13614).
+        Kind {
+            key: "K7f",
+            page: false,
+            body: leak(format!("{pair}trigger OnPreReport() begin Error('boom'); end;")),
         },
         Kind {
             key: "K8",
@@ -211,9 +217,18 @@ const SERVED: &[(&str, &str, &str)] = &[
     ("K7c", "SaveXmlRef", "C2 :12487/:12497/:12507"),
     ("K7v", "SaveXmlStatic", "C2 :12457/:12467/:12477"),
     ("K7v", "SaveXmlRef", "C2 :12487/:12497/:12507"),
-    // WAITING FOR THE CELLS: the dropped result with a RecordRef is measured by S1 only, a report without a trigger; C2 and a report with
-    // OnPreReport (K7) are ordered. Not pushed before they are in.
-    ("K7s", "SaveXmlRefDropped", "S1_Plain_ResultDropped :12577/:12587/:12597"),
+    // The dropped result with a RecordRef, for the reports of the used cells: S1 (:12577), C2 (:13344-:13434), a report with OnPreReport
+    // (R9 :13524) and the real report's shape (R8 :13644).
+    ("K7", "SaveXmlRefDropped", "R9 :13524/:13534/:13544, R8 :13644"),
+    ("K7s", "SaveXmlRefDropped", "S1_Plain_ResultDropped :12577/:12587/:12597, C2 :13344"),
+    ("K7c", "SaveXmlRefDropped", "C2 :13344-:13434"),
+    ("K7v", "SaveXmlRefDropped", "C2 :13344-:13434"),
+    // OnPreReport raises: the used call answers false with an empty stream, the dropped call raises (R9 :13584, :13614, R8 :13704, :13734).
+    // No cell ran a raising OnPreReport without a RecordRef: a chain of two measured steps, the form (R1-R4 :10321-:10761) and the
+    // error (R9 :13584, :13614).
+    ("K7f", "SaveXmlStatic", "chain: R1-R4 :10321-:10761 and R9 :13584/:13614"),
+    ("K7f", "SaveXmlRef", "R9 :13614, R8 :13734"),
+    ("K7f", "SaveXmlRefDropped", "R9 :13584, R8 :13704"),
     // An RDLC report with a request page that is not shown (FRP).
     ("K8", "RunIdFalse", "FRP :7171/:7181/:7191"),
     ("K8", "SaveXmlStatic", "FRP :7201/:7211/:7221"),

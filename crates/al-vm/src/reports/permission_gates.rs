@@ -436,8 +436,7 @@ impl Session {
             return self.declaring_refused(object);
         };
         let kind = Kind::of(starts, report.processing_only, report.items.is_empty());
-        let s1 = report_features::s1_shape(&self.engine.program.objects[object], report);
-        let measured = twin.is_some_and(|t| kind.serves(t, s1));
+        let measured = twin.is_some_and(|t| kind.serves(t));
         // The unlowered cells ran on BC 29: there 27 and 28 keep main's refusal, a later major inherits them (flagged, read last). The
         // lowered arm serves on every supported version (corpus-pr2075 measured each).
         let target = self.engine.target.as_ref();
