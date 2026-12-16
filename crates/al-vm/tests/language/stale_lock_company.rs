@@ -3,13 +3,14 @@
 //! "REC Stale Lock Company Beside" C1 to Q8, and corpus PR 2325 (open), "REC FailEd Stale Lock Tests"; assumption `stale-buffer-lock-other-company`. The corpus run has one company, so the
 //! cases run here.
 
+use al_builtins::assumptions::{Assumption, take_hits};
 use al_builtins::value::Value;
 use al_testkit::Built;
 
 const SRC: &str = r#"
 table 69740 "SLC Row" { fields { field(1; "No."; Integer) { } field(2; Body; Text[30]) { } } keys { key(PK; "No.") { Clustered = true; } } }
 table 69742 "SLC Side" { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
-table 69743 "SLC Trig" { fields { field(1; "No."; Integer) { } field(2; Body; Text[30]) { } } keys { key(PK; "No.") { Clustered = true; } } trigger OnModify() begin end; }
+table 69743 "SLC Trig" { fields { field(1; "No."; Integer) { } field(2; Body; Text[30]) { } field(3; Runs; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } trigger OnModify() begin Runs += 1; end; trigger OnDelete() begin Runs += 1; end; }
 table 2000000006 Company { DataPerCompany = false; fields { field(1; Name; Text[30]) { } field(2; "Evaluation Company"; Boolean) { } field(3; "Display Name"; Text[250]) { } field(8000; Id; Guid) { } field(8005; "Business Profile Id"; Text[250]) { } } keys { key(PK; Name) { } } }
 codeunit 69741 C
 {
@@ -49,6 +50,7 @@ codeunit 69741 C
                 'getref': begin RR.Open(Database::"SLC Row"); RR.Get(Any.RecordId()); end;
                 'find': begin Any.SetRange("No.", 1); Any.FindFirst(); end;
                 'count': N := Any.Count();
+                'findset': if Any.FindSet() then repeat until Any.Next() = 0;
                 'side': begin Side."No." := 2; Side.Insert(false); end;
                 'sidetrue': begin Side."No." := 3; Side.Insert(true); end;
                 'sidedelete': Side.Delete();
@@ -62,6 +64,7 @@ codeunit 69741 C
                 'lockrefother': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Row", false, 'SLC B'); RR.LockTable(); end;
                 'locksideref': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Side"); RR.LockTable(); end;
                 'write': begin Any.Get(2); Any.Body := 'new'; Any.Modify(); end;
+                'writerow': begin Any.Get(1); Any.Body := 'new'; Any.Modify(); end;
             end;
         Stale.Body := 'stale';
         asserterror begin
@@ -79,7 +82,7 @@ codeunit 69741 C
     end;
 
     procedure BufferOfOtherCompany(Lock: Text): Text
-    var Stale: Record "SLC Row"; Any: Record "SLC Row"; Own: Record "SLC Row"; Company: Record Company;
+    var Stale: Record "SLC Row"; Any: Record "SLC Row"; Own: Record "SLC Row"; Company: Record Company; RR: RecordRef;
     begin
         Company.Name := 'SLC B';
         Company.Insert();
@@ -94,6 +97,8 @@ codeunit 69741 C
         case Lock of
             'lock': Own.LockTable();
             'lockother': Any.LockTable();
+            'lockref': begin RR.Open(Database::"SLC Row"); RR.LockTable(); end;
+            'lockrefother': begin RR.Open(Database::"SLC Row", false, 'SLC B'); RR.LockTable(); end;
         end;
         Stale.Body := 'stale';
         asserterror begin
@@ -121,6 +126,42 @@ codeunit 69741 C
         Stale.Body := 'stale';
         asserterror Stale.Modify(true);
         exit(GetLastErrorCode());
+    end;
+
+    procedure TriggerRuns(Buffer: Text; Lock: Text; Write: Text): Text
+    var Stale: Record "SLC Trig"; Any: Record "SLC Trig"; Side: Record "SLC Side"; RR: RecordRef; Answer: Text;
+    begin
+        if Buffer = 'get' then begin
+            Any."No." := 1;
+            Any.Insert();
+            Commit();
+            Stale.Get(1);
+        end else begin
+            Stale."No." := 1;
+            Stale.Insert();
+        end;
+        Any.Get(1);
+        Any.Body := 'other';
+        Any.Modify();
+        Commit();
+        case Lock of
+            'lock': Any.LockTable();
+            'lockside': Side.LockTable();
+            'lockref': begin RR.Open(Database::"SLC Trig"); RR.LockTable(); end;
+            'locksideref': begin RR.Open(Database::"SLC Side"); RR.LockTable(); end;
+        end;
+        Stale.Body := 'stale';
+        asserterror begin
+            case Write of
+                'modifytrue': Stale.Modify(true);
+                'deletetrue': Stale.Delete(true);
+            end;
+            Error('written');
+        end;
+        Answer := GetLastErrorText();
+        if GetLastErrorCode() = 'DB:RecordChanged' then
+            Answer := 'raised';
+        exit(Answer + ' ' + Format(Stale.Runs));
     end;
 }
 "#;
@@ -236,6 +277,13 @@ fn a_recordref_lock_is_a_record_lock() {
         ("side lockref", "modify", "written"),
         ("lockref get", "modify", "written"),
         ("lockref find", "modify", "written"),
+        ("lockref count", "modify", "written"),
+        ("lockref findset", "modify", "written"),
+        // A Modify of another row or of the row itself by another variable: contact also beside a lock of another table.
+        ("lockref write", "modify", "written"),
+        ("locksideref write", "modify", "written"),
+        ("locksideref writerow", "modify", "written"),
+        ("locksideref side", "modify", "raised"),
         // Another table: alone, with a Get of the row, and beside the lock of this table, in both orders and both kinds.
         ("locksideref", "modify", "raised"),
         ("locksideref get", "modify", "raised"),
@@ -255,10 +303,62 @@ fn a_recordref_lock_is_a_record_lock() {
     }
 }
 
-/// The company of the record decides, not the one of the session (corpus PR 2325, P1 to P3).
+/// On a table with its own OnModify the trigger runs once, also where the write then raises (corpus PR 2335, `Trigger_` tests). The
+/// `Delete` through an old buffer of a table with an OnDelete stays refused, whatever the lock.
+#[test]
+fn a_trigger_runs_once_under_a_recordref_lock() {
+    for (buffer, locks, write, expected) in [
+        ("insert", ["lock", "lockref"], "modifytrue", "written 1"),
+        ("insert", ["lockside", "locksideref"], "modifytrue", "raised 1"),
+        ("get", ["lock", "lockref"], "modifytrue", "raised 1"),
+        ("insert", ["lock", "lockref"], "deletetrue", "with triggers or events: not pinned"),
+        ("insert", ["lockside", "locksideref"], "deletetrue", "with triggers or events: not pinned"),
+    ] {
+        for lock in locks {
+            let got = run("TriggerRuns", &[buffer, lock, write]);
+            assert!(got.contains(expected), "{buffer}, {lock}, {write}: {got}");
+        }
+    }
+}
+
+/// The company of the record decides, not the one of the session (corpus PR 2325, P1 to P3; through a RecordRef corpus PR 2335,
+/// `OtherCompanyBuffer_` tests).
 #[test]
 fn a_lock_in_the_company_of_the_buffer_is_contact() {
-    for (lock, expected) in [("", "raised"), ("lock", "raised"), ("lockother", "written")] {
+    for (lock, expected) in [
+        ("", "raised"),
+        ("lock", "raised"),
+        ("lockother", "written"),
+        ("lockref", "raised"),
+        ("lockrefother", "written"),
+    ] {
         assert_eq!(run("BufferOfOtherCompany", &[lock]), expected, "{lock}");
     }
+}
+
+/// Which assumption a RecordRef lock runs through, for both directions of the company: a lock in the other company alone is no contact
+/// and keeps `stale-buffer-lock-other-company`; every other answer is the one of `recordref-lock-as-record-lock`, also where the
+/// contact comes from a lock or a write in the buffer's own company beside it.
+#[test]
+fn a_recordref_lock_is_flagged_in_both_directions_of_the_company() {
+    let flags = |routine: &str, args: &[&str]| {
+        take_hits();
+        let got = run(routine, args);
+        let hits = take_hits();
+        let has = |a: Assumption| hits.contains(&a);
+        (
+            got,
+            has(Assumption::RecordRefLockAsRecordLock),
+            has(Assumption::StaleBufferLockOtherCompany),
+        )
+    };
+    let result = |text: &str, as_record: bool, other_company: bool| (text.to_string(), as_record, other_company);
+    // The buffer is of the session's company.
+    assert_eq!(flags("Answer", &["lockref", "modify"]), result("written", true, false));
+    assert_eq!(flags("Answer", &["lockrefother", "modify"]), result("raised", false, true));
+    assert_eq!(flags("Answer", &["lockrefother lock", "modify"]), result("written", true, false));
+    assert_eq!(flags("Answer", &["lockrefother write", "modify"]), result("written", true, false));
+    // The buffer is of the other company.
+    assert_eq!(flags("BufferOfOtherCompany", &["lockrefother"]), result("written", true, false));
+    assert_eq!(flags("BufferOfOtherCompany", &["lockref"]), result("raised", false, true));
 }
