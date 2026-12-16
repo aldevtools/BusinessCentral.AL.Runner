@@ -315,7 +315,6 @@ impl Session {
         engine.events.apps.mark_reached(st.borrow().object as usize);
         self.page_instance_gated(st, (as_part, mode, test_open), page)?;
         let language = al_builtins::format::FormatCtx::language(&*self);
-        let open_writes = self.write_mark();
         {
             let mut s = st.borrow_mut();
             let first_run = !s.ran;
@@ -331,7 +330,6 @@ impl Session {
             s.opened_by_test = test_open;
             s.mode_switched_since_open = false;
             s.forget_pinned_scenario();
-            s.open_writes = Some(open_writes);
             s.closed_by = None;
             s.never_stored = false;
             s.dirty = false;
@@ -1633,6 +1631,7 @@ impl Session {
     /// test method it opens in (`PageState::opened_in_test_method`).
     fn forget_flags_at_reopen(&self, s: &mut crate::pages::PageState, first_run: bool, now: (bool, PageMode)) {
         let earlier_test_method = std::mem::replace(&mut s.opened_in_test_method, self.pages.test_methods_started);
+        s.open_writes = Some(self.write_mark());
         if first_run {
             return;
         }
