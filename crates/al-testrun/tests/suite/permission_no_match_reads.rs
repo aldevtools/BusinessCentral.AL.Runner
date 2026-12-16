@@ -1,5 +1,5 @@
 //! al-runner issue 7854: a read whose filter matches no row of a table that has rows, when the session has no Read on the table.
-//! IsEmpty answers true, FindSet, FindLast, Find('-') and Count are denied (corpus PR 2294, open, `"LT NMR No Match Reads"`).
+//! IsEmpty answers true, FindSet, FindLast, Find('-') and Count are denied (corpus PR 2294, open, `"LT NMR No Match Reads"`; corpus PR 2329, open, for the shapes of the record and of the table).
 //! The corpus has the measured cells; here are the shapes without a cell, which refuse, next to one served read of each kind.
 
 use super::permission_writes::{BASE, run_main_on_target};
@@ -112,7 +112,9 @@ codeunit 52518 "NR Granted Up R"
 
 page 52519 "NR Granted Page"
 {
+    PageType = Card;
     Permissions = tabledata "NR Row" = rm;
+    actions { area(Processing) { action(ReadRows) { trigger OnAction() begin CountAt(100); end; } } }
 
     procedure IsEmptyAt(RowId: Integer): Boolean
     var
@@ -287,6 +289,170 @@ codeunit 52520 "NR Served"
         asserterror Dep.FindSet();
         Steps.ExpectDenied('52500 NR Dep Read');
     end;
+
+    // Corpus PR 2329: the value of SecurityFiltering does not matter.
+    [Test]
+    procedure SecurityFilteringSet()
+    var
+        Row: Record "NR Row";
+    begin
+        Steps.Lower('NR None');
+        Row.SecurityFiltering(SecurityFilter::Ignored);
+        Row.SetRange(Id, 100);
+        if not Row.IsEmpty() then
+            Error('not empty');
+        asserterror Row.FindSet();
+        Steps.ExpectDenied('52510 NR Row Read');
+    end;
+
+    [Test]
+    procedure SecurityFilteringDeclared()
+    var
+        [SecurityFiltering(SecurityFilter::Filtered)]
+        Row: Record "NR Row";
+    begin
+        Steps.Lower('NR None');
+        Row.SetRange(Id, 100);
+        asserterror Row.FindSet();
+        Steps.ExpectDenied('52510 NR Row Read');
+    end;
+
+    [Test]
+    procedure ThroughRecordRef()
+    var
+        Ref: RecordRef;
+    begin
+        Steps.Lower('NR None');
+        Ref.Open(Database::"NR Row");
+        Ref.Field(1).SetRange(100);
+        if not Ref.IsEmpty() then
+            Error('not empty');
+        asserterror Ref.FindSet();
+        Steps.ExpectDenied('52510 NR Row Read');
+    end;
+
+    // An inherent right that is not Read, of the table and of a procedure.
+    [Test]
+    procedure TableWithInherentPermissions()
+    var
+        Row: Record "NR Inherent";
+    begin
+        Steps.Lower('NR None');
+        Row.SetRange(Id, 100);
+        if not Row.IsEmpty() then
+            Error('not empty');
+        asserterror Row.FindSet();
+        Steps.ExpectDenied('52511 NR Inherent Read');
+    end;
+
+    [Test]
+    procedure AttributeOnTheStack()
+    begin
+        Steps.Lower('NR None');
+        asserterror FindSetUnderAttribute();
+        Steps.ExpectDenied('52510 NR Row Read');
+    end;
+
+    [InherentPermissions(PermissionObjectType::TableData, Database::"NR Row", 'I')]
+    local procedure FindSetUnderAttribute()
+    var
+        Row: Record "NR Row";
+    begin
+        Row.SetRange(Id, 100);
+        Row.FindSet();
+    end;
+
+    // Another company: the text names the company and the session.
+    [Test]
+    procedure OtherCompany()
+    var
+        Row: Record "NR Row";
+    begin
+        Row.ChangeCompany('NR Other Co');
+        Row.Id := 1;
+        Row.Insert();
+        Steps.Lower('NR None');
+        Row.SetRange(Id, 100);
+        if not Row.IsEmpty() then
+            Error('not empty');
+        asserterror Row.FindSet();
+        ExpectDeniedInOtherCompany();
+    end;
+
+    [Test]
+    procedure OtherCompanyIsEmptyMatch()
+    var
+        Row: Record "NR Row";
+    begin
+        Row.ChangeCompany('NR Other Co');
+        Row.Id := 1;
+        Row.Insert();
+        Steps.Lower('NR None');
+        Row.SetRange(Id, 1);
+        asserterror if Row.IsEmpty() then;
+        ExpectDeniedInOtherCompany();
+    end;
+
+    local procedure ExpectDeniedInOtherCompany()
+    begin
+        Steps.Stop();
+        if GetLastErrorText() <> 'You do not have the following permissions on TableData 52510 NR Row: Read for company NR Other Co.\\To view details about your permissions, see the Effective Permissions page. To report a problem, refer to the following server session ID: ''' + Format(SessionId()) + '''.' then
+            Error('text: %1', GetLastErrorText());
+        if GetLastErrorCode() <> 'DB:ClientReadDenied' then
+            Error('code: %1', GetLastErrorCode());
+    end;
+
+    // No cell for a FindFirst there: as before this rule, flagged.
+    [Test]
+    procedure OtherCompanyFindFirst()
+    var
+        Row: Record "NR Row";
+    begin
+        Row.ChangeCompany('NR Other Co');
+        Row.Id := 1;
+        Row.Insert();
+        Steps.Lower('NR None');
+        asserterror Row.FindFirst();
+        Steps.ExpectDenied('52510 NR Row Read');
+    end;
+
+    // The read of the pinned cell on a table of a dependency app, in a procedure of the test codeunit: answered as before this rule.
+    [Test]
+    procedure DependencyTableInThePinnedShape()
+    var
+        Dep: Record "NR Dep";
+    begin
+        Dep.Id := 2;
+        Dep.Insert();
+        Steps.Lower('NR None');
+        DependencyIsEmpty();
+        Steps.Stop();
+    end;
+
+    local procedure DependencyIsEmpty()
+    var
+        Dep: Record "NR Dep";
+    begin
+        Dep.SetRange(Id, 100);
+        if not Dep.IsEmpty() then
+            Error('not empty');
+    end;
+
+    // An action of an open page: the code says that a permission error came out of it.
+    [Test]
+    procedure PageAction()
+    var
+        Card: TestPage "NR Granted Page";
+    begin
+        Card.OpenView();
+        Steps.Lower('NR None');
+        asserterror Card.ReadRows.Invoke();
+        Steps.Stop();
+        if GetLastErrorText() <> 'Sorry, the current permissions prevented the action. (TableData 52510 NR Row IndirectRead: main)' then
+            Error('text: %1', GetLastErrorText());
+        if GetLastErrorCode() <> 'TestWrapped:Permission' then
+            Error('code: %1', GetLastErrorCode());
+    end;
 }
 
 codeunit 52521 "NR Refused"
@@ -318,70 +484,11 @@ codeunit 52521 "NR Refused"
     end;
 
     [Test]
-    procedure SecurityFilteringSet()
-    var
-        Row: Record "NR Row";
-    begin
-        Steps.Lower('NR None');
-        Row.SecurityFiltering(SecurityFilter::Ignored);
-        Row.SetRange(Id, 100);
-        if Row.IsEmpty() then;
-    end;
-
-    [Test]
-    procedure SecurityFilteringDeclared()
-    var
-        [SecurityFiltering(SecurityFilter::Filtered)]
-        Row: Record "NR Row";
-    begin
-        Steps.Lower('NR None');
-        Row.SetRange(Id, 100);
-        if Row.FindSet() then;
-    end;
-
-    [Test]
-    procedure ThroughRecordRef()
-    var
-        Ref: RecordRef;
-    begin
-        Steps.Lower('NR None');
-        Ref.Open(Database::"NR Row");
-        Ref.Field(1).SetRange(100);
-        if Ref.IsEmpty() then;
-    end;
-
-    [Test]
     procedure IndirectLevelInTheSets()
     var
         Row: Record "NR Row";
     begin
         Steps.Lower('NR Indirect');
-        Row.SetRange(Id, 100);
-        if Row.IsEmpty() then;
-    end;
-
-    [Test]
-    procedure TableWithInherentPermissions()
-    var
-        Row: Record "NR Inherent";
-    begin
-        Steps.Lower('NR None');
-        Row.SetRange(Id, 100);
-        if Row.IsEmpty() then;
-    end;
-
-    [Test]
-    procedure AttributeOnTheStack()
-    begin
-        Steps.Lower('NR None');
-        IsEmptyUnderAttribute();
-    end;
-
-    [InherentPermissions(PermissionObjectType::TableData, Database::"NR Row", 'M')]
-    local procedure IsEmptyUnderAttribute()
-    var
-        Row: Record "NR Row";
-    begin
         Row.SetRange(Id, 100);
         if Row.IsEmpty() then;
     end;
@@ -439,6 +546,7 @@ fn result(test: &str) -> &'static TestResult {
 
 #[test]
 fn reads_that_match_no_row_answer_as_the_cells() {
+    let mut wrong = Vec::new();
     for test in [
         "FilterOutsideTheKey",
         "GrantedIsEmptyNoMatch",
@@ -449,12 +557,24 @@ fn reads_that_match_no_row_answer_as_the_cells() {
         "GrantedUpperRMatch",
         "GrantedPage",
         "DependencyTableFindSet",
+        "SecurityFilteringSet",
+        "SecurityFilteringDeclared",
+        "ThroughRecordRef",
+        "TableWithInherentPermissions",
+        "AttributeOnTheStack",
+        "OtherCompany",
+        "OtherCompanyIsEmptyMatch",
+        "OtherCompanyFindFirst",
+        "DependencyTableInThePinnedShape",
+        "PageAction",
     ] {
         let r = result(test);
-        assert_eq!(r.outcome, Outcome::Pass, "{test}");
         let ids: Vec<&str> = r.assumptions.iter().map(|a| a.info().id).collect();
-        assert_eq!(ids, ["read-no-match-without-grant"], "{test}");
+        if r.outcome != Outcome::Pass || ids != ["read-no-match-without-grant"] {
+            wrong.push(format!("{test}: {:?} {ids:?}", r.outcome));
+        }
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 #[test]
@@ -462,12 +582,7 @@ fn shapes_without_a_cell_refuse_with_their_reason() {
     for (test, reason) in [
         ("DependencyTableIsEmpty", "may hold a demo row that matches"),
         ("GrantedDependencyTableCount", "may hold a demo row that matches"),
-        ("SecurityFilteringSet", "SecurityFiltering"),
-        ("SecurityFilteringDeclared", "SecurityFiltering"),
-        ("ThroughRecordRef", "through a RecordRef"),
         ("IndirectLevelInTheSets", "an indirect Read in the assigned sets"),
-        ("TableWithInherentPermissions", "an inherent permission on the table"),
-        ("AttributeOnTheStack", "an inherent permission on the table"),
         (
             "FindSetWithArgument",
             "a read that finds no row on a table that has rows",
