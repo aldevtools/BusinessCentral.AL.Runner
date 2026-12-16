@@ -232,51 +232,67 @@ fn key_count(t: &TableDef) -> usize {
     t.keys.len() + usize::from(key_fields(t, t.keys.len()).is_some())
 }
 
-/// A table's fields a caller can enumerate (`FieldCount`, `FieldIndex`): in
-/// field-number order, system fields left out. Worked out once per table: the order depends on the program alone, and
-/// working it out on every call cost a `FieldIndex` loop on a table with FlowFields 20 to 40 times BC's time (al-runner
-/// issue 5911).
-fn enumerable_fields<'a>(s: &'a Session, t: &TableDef) -> &'a [usize] {
-    s.engine.enumerable_fields[t.object as usize].get_or_init(|| enumerable_fields_of(s, t).into())
+/// The fields of a table that a caller can enumerate (`FieldCount`, `FieldIndex`), system fields left out.
+#[derive(Debug)]
+pub(crate) struct FieldOrder {
+    /// Field positions, in the order of `FieldIndex`.
+    fields: Box<[usize]>,
+    /// The order is not the one by number that the pinned corpus has: `Assumption::RecordRefFieldIndexOrder`.
+    assumed: bool,
 }
 
-fn enumerable_fields_of(s: &Session, t: &TableDef) -> Vec<usize> {
-    let mut v: Vec<usize> = (0..t.fields.len())
+/// [`FieldOrder`] of `t`. Worked out once per table: the order depends on the program alone, and working it out on every call cost a
+/// `FieldIndex` loop on a table with FlowFields 20 to 40 times BC's time (al-runner issue 5911).
+fn enumerable_fields<'a>(s: &'a Session, t: &TableDef) -> &'a FieldOrder {
+    s.engine.enumerable_fields[t.object as usize].get_or_init(|| field_order(s, t))
+}
+
+/// The fields of the primary key come first, in the order of the key: Active Session is `2, 3, 1, 4, ...` and Time Zone `3, 1, 2`
+/// (session-system/W6SessionTimeZone.al:ColumnNames_*, BC 27.5 and 29.0); for a table of an app corpus PR 2321 (open),
+/// recordref-fieldref/recordref/FieldIndexKeyOrder.al:Order_KeyLast, Order_TwoKeys and Order_ClusteredSecond.
+///
+/// Then the normal fields, the FlowFilters and the FlowFields (metadata/platform-tables/CustomReportLayoutColumns.al, Columns_Schema and
+/// PW_FieldIndex_FlowFilterAmongNormalFields: `1, 3, 5, 7, 20`, then `2, 6`, then `4, 8`; Order_FlowFields of corpus PR 2321).
+///
+/// The normal fields of a table of an app keep the order they are declared in (Order_DeclaredOrder of corpus PR 2321), and those of its
+/// table extensions follow (Order_KeyLast). No cell has several fields of table extensions, FlowFilters or FlowFields declared out of
+/// order: these stay by number, as a platform table's fields do.
+fn field_order(s: &Session, t: &TableDef) -> FieldOrder {
+    let mut fields: Vec<usize> = (0..t.fields.len())
         .filter(|&i| t.fields[i].id < SYSTEM_FIELD_BASE && s.field_enabled(t, i) && !s.field_removed(t, i))
         .collect();
-    v.sort_by_key(|&i| t.fields[i].id);
-    // A platform table lists its primary key fields first: Active Session is `2, 3, 1, 4, ...` and Time Zone
-    // `3, 1, 2` (session-system/W6SessionTimeZone.al:ColumnNames_*, BC 27.5 and 29.0). The order of a table of an app
-    // is by number, as before.
-    // The FlowFields come after the other fields: Custom Report Layout lists 1, 2, 4, ..., 15 and then its FlowField 3
-    // (corpus:"LT CRL Columns"/Columns_Schema). The FlowFilters come between the normal
-    // fields and the FlowFields (the same file, PW_FieldIndex_FlowFilterAmongNormalFields: `1, 3, 5, 7, 20`, then `2, 6`, then `4, 8`).
     let class = |i: usize| match s.field_property(t, i, "FieldClass") {
         Some(c) if c.trim().eq_ignore_ascii_case("FlowField") => 2,
         Some(c) if c.trim().eq_ignore_ascii_case("FlowFilter") => 1,
         _ => 0,
     };
-    // The FlowFields of a platform table come last there too: Permission lists 1, 3, 4, 6-11, then its FlowFields 2, 5, 12;
-    // Metadata Permission 1, 2, 4, 5, 7-12, 14, then 3, 6, 13, 15 (permissions/W6PermissionColumns.al:180-181).
-    if t.fields.first().is_some_and(|_| {
-        s.engine.program.objects[t.object as usize]
-            .id
-            .is_some_and(|id| id >= SYSTEM_FIELD_BASE)
-    }) {
-        let key = &t.keys[0];
-        v.sort_by_key(|&i| {
-            (
-                key.iter().position(|&k| k == i).unwrap_or(usize::MAX),
-                class(i) == 2,
-                t.fields[i].id,
-            )
-        });
-        return v;
+    let table = &s.engine.program.objects[t.object as usize];
+    let key = t.keys.first();
+    let in_key = |i: usize| key.and_then(|k| k.iter().position(|&f| f == i)).unwrap_or(usize::MAX);
+    if table.id.is_some_and(|id| id >= SYSTEM_FIELD_BASE) {
+        // The FlowFields of a platform table come last there too: Permission lists 1, 3, 4, 6-11, then its FlowFields 2, 5, 12;
+        // Metadata Permission 1, 2, 4, 5, 7-12, 14, then 3, 6, 13, 15 (permissions/W6PermissionColumns.al:180-181).
+        fields.sort_by_key(|&i| (in_key(i), class(i) == 2, t.fields[i].id));
+        return FieldOrder {
+            fields: fields.into(),
+            assumed: false,
+        };
     }
-    if v.iter().any(|&i| class(i) > 0) {
-        v.sort_by_key(|&i| (class(i), t.fields[i].id));
+    let schema = table.table.as_ref();
+    let extended = |i: usize| {
+        let owner = schema.and_then(|s| s.fields.get(i)).and_then(|f| f.declared_in);
+        owner.is_some_and(|o| o != t.object)
+    };
+    fields.sort_by_key(|&i| (class(i), t.fields[i].id));
+    let by_number = fields.clone();
+    fields.sort_by_key(|&i| {
+        let declared = if class(i) == 0 && !extended(i) { i } else { usize::MAX };
+        (in_key(i), class(i), declared, t.fields[i].id)
+    });
+    FieldOrder {
+        assumed: fields != by_number,
+        fields: fields.into(),
     }
-    v
 }
 
 impl Session {
@@ -1433,7 +1449,7 @@ impl Session {
                         && !self.field_removed(&t, i)
                 })))
             }
-            "FieldCount" => Ok(Value::Integer(enumerable_fields(self, &t).len() as i32)),
+            "FieldCount" => Ok(Value::Integer(enumerable_fields(self, &t).fields.len() as i32)),
             "FieldIndex" => {
                 let i = int_arg(args, 0)?;
                 // Past the count the index reaches the system fields in number order: $systemId,
@@ -1447,7 +1463,11 @@ impl Session {
                         return Ok(handle("FieldRef", LibraryValue::FieldRef(rec, pos)));
                     }
                 }
-                let normal = enumerable_fields(self, &t);
+                let order = enumerable_fields(self, &t);
+                if order.assumed {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RecordRefFieldIndexOrder);
+                }
+                let normal = &order.fields;
                 let reached = usize::try_from(i - 1).ok().and_then(|i| match normal.get(i) {
                     Some(&p) => Some(p),
                     None => {
