@@ -14,6 +14,9 @@ use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RtType, Value};
 
+/// The reason for a read that the Permissions property of its object grants in a way no cell has.
+const GRANT_WITHOUT_CELL: &str = "a read with another grant than `rm` of a codeunit";
+
 impl Session {
     /// BC's error for a denied read `method` that finds a row, by the code of object `by`; `indirect` when its Permissions
     /// property grants the read. See [`Session::read_denial_of`].
@@ -81,6 +84,9 @@ impl Session {
         if let Some(why) = self.read_without_cell(rec, access, caller) {
             return refuse(why);
         }
+        if indirect && !self.grant_measured(access, by) {
+            return refuse(GRANT_WITHOUT_CELL);
+        }
         // With a matching row IsEmpty is denied, and the other reads have no cell when `indirect`. Without `indirect` they are
         // denied with `Read` either way.
         if (!denied || indirect) && self.demo_rows_unknown(rec) {
@@ -110,8 +116,22 @@ impl Session {
         if let Some(why) = self.read_without_cell(rec, access, caller) {
             return Signal::unsupported(unpinned_denial(access, why));
         }
+        if !self.grant_measured(access, by) {
+            return Signal::unsupported(unpinned_denial(access, GRANT_WITHOUT_CELL));
+        }
         assume(Assumption::ReadNoMatchWithoutGrant);
         self.denial_error(access, "IndirectRead", "Read", by)
+    }
+
+    /// Whether object `by` is a codeunit whose Permissions property gives `rm` on the table, the grant of corpus PR 2294 (cells G,
+    /// GR, KR, U and UK). Corpus PR 2318 asks for other grants and for a page.
+    fn grant_measured(&self, access: Access, by: usize) -> bool {
+        let engine = &self.engine;
+        engine.program.objects.heads()[by].kind == al_ir::ObjKind::Codeunit
+            && matches!(
+                &*SetModel::of(engine).object_grants(engine, by),
+                Ok(c) if [0, 1, 2, 3].map(|p| c.named_level(access.kind, access.id, p)) == [2, 0, 2, 0]
+            )
     }
 
     /// Why a denied read of `rec` is in no shape corpus PR 2294 measures, whatever its method and filter; `None` when it is in one.
