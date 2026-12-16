@@ -111,5 +111,8 @@ NMN Cell 53::PageUpperRm_Handler_IsEmpty_Match	ASSUMED read-no-match-without-gra
 NMN Cell 54::OtherCompany_FindSet_NoMatch	ASSUMED read-no-match-without-grant (corpus PR 2329)
 NMN Cell 55::OtherCompany_IsEmpty_Match	ASSUMED read-no-match-without-grant (corpus PR 2329)
 NMN Cell 56::OtherCompany_FindFirst_Match	ASSUMED read-no-match-without-grant (corpus PR 2329)
+NMN Cell 59::OtherCompany_Get_Match	ASSUMED read-no-match-without-grant (corpus PR 2329)
+NMN Cell 60::OtherCompany_FindSet_Match	ASSUMED read-no-match-without-grant (corpus PR 2329)
+NMN Cell 61::OtherCompany_Count_Match	ASSUMED read-no-match-without-grant (corpus PR 2329)
 NMN Cell 57::RecordRef_FindSet_NoMatch	ASSUMED read-no-match-without-grant (corpus PR 2329)
 NMN Cell 58::Ignored_FindSet_NoMatch	ASSUMED read-no-match-without-grant (corpus PR 2329)

@@ -2041,7 +2041,7 @@ codeunit 78785 "NMN Cell 53"
     end;
 }
 
-// Cells 54 to 58: another company, whose error text names it, a RecordRef and SecurityFiltering (corpus PR 2329). No cell has the FindFirst.
+// Cells 54 to 58: another company, whose error text names it, a RecordRef and SecurityFiltering (corpus PR 2329). Cells 56 and 59 to 61 are the reads that find a row there.
 codeunit 78786 "NMN Cell 54"
 {
     Subtype = Test;
@@ -2109,14 +2109,11 @@ codeunit 78788 "NMN Cell 56"
     procedure OtherCompany_FindFirst_Match()
     var
         Steps: Codeunit "NMN Steps";
-        Observed: Text;
     begin
         Steps.SeedInt();
         Steps.SetOnly('NMN None');
         asserterror Op();
-        Observed := GetLastErrorText().Replace('''' + Format(SessionId()) + '''', '<session>') + '|' + GetLastErrorCode();
-        Steps.Restore();
-        Error(Observed);
+        Steps.CheckOtherCompany();
     end;
 
     local procedure Op()
@@ -2124,7 +2121,85 @@ codeunit 78788 "NMN Cell 56"
         R: Record "NMN Int";
     begin
         R.ChangeCompany('Contoso');
+        R.SetRange(Id, 1);
         Error('NMN ok %1', R.FindFirst());
+    end;
+}
+
+codeunit 78791 "NMN Cell 59"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure OtherCompany_Get_Match()
+    var
+        Steps: Codeunit "NMN Steps";
+    begin
+        Steps.SeedInt();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Steps.CheckOtherCompany();
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Int";
+    begin
+        R.ChangeCompany('Contoso');
+        Error('NMN ok %1', R.Get(1));
+    end;
+}
+
+codeunit 78792 "NMN Cell 60"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure OtherCompany_FindSet_Match()
+    var
+        Steps: Codeunit "NMN Steps";
+    begin
+        Steps.SeedInt();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Steps.CheckOtherCompany();
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Int";
+    begin
+        R.ChangeCompany('Contoso');
+        R.SetRange(Id, 1);
+        Error('NMN ok %1', R.FindSet());
+    end;
+}
+
+codeunit 78793 "NMN Cell 61"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure OtherCompany_Count_Match()
+    var
+        Steps: Codeunit "NMN Steps";
+    begin
+        Steps.SeedInt();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Steps.CheckOtherCompany();
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Int";
+    begin
+        R.ChangeCompany('Contoso');
+        R.SetRange(Id, 1);
+        Error('NMN ok %1', R.Count());
     end;
 }
 

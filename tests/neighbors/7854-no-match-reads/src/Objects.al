@@ -462,4 +462,17 @@ codeunit 78723 "NMN Steps"
     begin
         H.Clear();
     end;
+
+    // The text of corpus PR 2329, cells OC_get_match, OC_findfirst_match, OC_findset_match and OC_count_match. Ends the set that SetOnly gave.
+    procedure CheckOtherCompany()
+    var
+        Observed: Text;
+        Expected: Text;
+    begin
+        Observed := GetLastErrorText().Replace('''' + Format(SessionId()) + '''', '<session>') + '|' + GetLastErrorCode();
+        Restore();
+        Expected := 'You do not have the following permissions on TableData ' + Format(Database::"NMN Int") + ' NMN Int: Read for company Contoso.\\To view details about your permissions, see the Effective Permissions page. To report a problem, refer to the following server session ID: <session>.|DB:ClientReadDenied';
+        if Observed <> Expected then
+            Error('expected %1 but was %2', Expected, Observed);
+    end;
 }
