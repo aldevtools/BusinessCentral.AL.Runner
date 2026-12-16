@@ -79,49 +79,78 @@ pub(crate) fn unit_roots(lowered: &Lowered, oi: usize, onrun: bool) -> Vec<(usiz
 pub(crate) struct Resolved {
     /// (kind, routine index) of each handler.
     pub(crate) handlers: Vec<(UiKind, usize)>,
-    /// The kind of which the test binds two handlers ([`shadowed_pair`]).
-    pub(crate) shadowed: Option<UiKind>,
+    /// The list is one of the measured handler lists ([`measured_list`]).
+    pub(crate) listed: bool,
 }
 
-/// Whether `first` and `second`, both handlers of `kind` of `obj`, are the pair the probe of al-runner issue 9712 measures,
-/// so that the first takes every call and the second is reported as not executed (al-vm `ui/shadowed.rs`; assumption
-/// `shadowed-ui-handler`, corpus PR 1710, tests/al-language-isolation-probe/src/RpP9TwoHandlers.al:57-104, :113-118): a Message or a
-/// Confirm pair, listed as `'A,B'` (no space, the names as the procedures are declared) in the test's only
-/// `[HandlerFunctions]` attribute, which lists nothing else, each handler's first parameter a Text[1024] as in the cells
-/// (:160, :167, :181, :187). Neither name is part of the other: with such names BC does not
-/// report the handler it did not run (pages/background-tasks/BjNoClientRecords.al:14). Anything else keeps main's refusal.
-fn shadowed_pair(test: &al_ir::Routine, obj: &al_ir::Object, kind: UiKind, first: usize, second: usize) -> bool {
-    let (a, b) = (&obj.routines[first].name, &obj.routines[second].name);
+/// Whether the `[HandlerFunctions]` list of `test` is one the probe of corpus PR 2124 measures (assumption
+/// `shadowed-ui-handler`, tests/al-language-isolation-probe/src/RpP9HandlerLists.al, `RpP9TwoHandlers.al:57-157`), run in
+/// `isolation` under `model`. Each fact is an equality with a cell: the test's only `[HandlerFunctions]` attribute, one
+/// text written `A,B` or `A,B,C` as the procedures are declared (the lists L2, L3, C2, MC and MCM of the probe, in every
+/// list and declaration order); every name a `[MessageHandler]` or `[ConfirmHandler]` whose first parameter is a Text[1024]
+/// (the cells' handlers); the kinds two Messages, three Messages, two Confirms, one of each, or two Messages and one
+/// Confirm; no name part of another (with such names BC does not report the handler it did not run,
+/// pages/background-tasks/BjNoClientRecords.al:14); under TestIsolation = Codeunit or Function (the probe runners 61330 and 61331,
+/// every cell on both) with the default TransactionModel, and for a pair of Messages under every TransactionModel (row H). Anything else keeps main's refusal.
+fn measured_list(test: &al_ir::Routine, obj: &al_ir::Object, isolation: TestIsolation, model: al_vm::TxModel) -> bool {
+    use al_vm::TxModel::AutoCommit;
     let mut lists = test
         .attributes
         .iter()
         .filter(|x| x.name.eq_ignore_ascii_case("HandlerFunctions"));
-    let only = match (lists.next(), lists.next()) {
-        (Some(list), None) => list.args.as_slice() == [al_ir::Const::Text(format!("{a},{b}"))],
-        _ => false,
+    let (Some(list), None) = (lists.next(), lists.next()) else {
+        return false;
     };
+    let Some(names) = handler_names(list) else {
+        return false;
+    };
+    let routines: Vec<Option<usize>> = names.iter().map(|n| named_routine(obj, n)).collect();
+    let (2 | 3, Some(routines)) = (names.len(), routines.into_iter().collect::<Option<Vec<usize>>>()) else {
+        return false;
+    };
+    let declared: Vec<&str> = routines.iter().map(|&r| obj.routines[r].name.as_str()).collect();
+    let distinct = routines.iter().enumerate().all(|(i, r)| !routines[..i].contains(r));
     let text_1024 = |r: usize| {
         matches!(
             obj.routines[r].locals.first().map(|l| &l.ty),
             Some(al_builtins::value::RtType::Text(Some(1024)))
         )
     };
-    let (la, lb) = (a.to_ascii_lowercase(), b.to_ascii_lowercase());
-    matches!(kind, UiKind::Message | UiKind::Confirm)
-        && only
-        && text_1024(first)
-        && text_1024(second)
-        && !la.contains(&lb)
-        && !lb.contains(&la)
+    let kinds: Vec<Option<UiKind>> = routines
+        .iter()
+        .map(|&r| handler_attr(&obj.routines[r]).and_then(UiKind::from_attribute))
+        .collect();
+    let count = |k: UiKind| kinds.iter().filter(|x| **x == Some(k)).count();
+    let (messages, confirms) = (count(UiKind::Message), count(UiKind::Confirm));
+    let lower: Vec<String> = declared.iter().map(|n| n.to_ascii_lowercase()).collect();
+    let apart = lower
+        .iter()
+        .enumerate()
+        .all(|(i, a)| lower.iter().enumerate().all(|(j, b)| i == j || !a.contains(b.as_str())));
+    let measured_kinds = matches!((messages, confirms), (2, 0) | (3, 0) | (0, 2) | (1, 1) | (2, 1));
+    let messages_only = confirms == 0;
+    let environment = matches!(isolation, TestIsolation::Codeunit | TestIsolation::Function)
+        && (model == AutoCommit || (messages_only && messages == 2));
+    list.args.as_slice() == [al_ir::Const::Text(declared.join(","))]
+        && distinct
+        && routines.iter().all(|&r| text_1024(r))
+        && measured_kinds
+        && apart
+        && environment
 }
 
 /// The handler functions test routine `test` of `object` declares with
 /// `[HandlerFunctions('A,B')]`, or why the test cannot run with them. Handlers
 /// whose kind is not implemented are refused here, by name and kind (hard rule 4).
-pub(crate) fn resolve_handlers(lowered: &Lowered, object: usize, test: usize) -> Result<Resolved, String> {
+pub(crate) fn resolve_handlers(
+    lowered: &Lowered,
+    object: usize,
+    test: usize,
+    (isolation, model): (TestIsolation, al_vm::TxModel),
+) -> Result<Resolved, String> {
     let obj = &lowered.program.objects[object];
     let mut out: Vec<(UiKind, usize)> = Vec::new();
-    let mut shadowed = None;
+    let listed = measured_list(&obj.routines[test], obj, isolation, model);
     // Why handler routine `r` cannot run: code reachable from it is refused.
     let handler_blocked = |r: usize| {
         blocked_reason(lowered, object, r).map(|reason| format!("handler {}: {reason}", obj.routines[r].name))
@@ -170,8 +199,8 @@ pub(crate) fn resolve_handlers(lowered: &Lowered, object: usize, test: usize) ->
                 .iter()
                 .find(|(k, r)| *k == kind && (!is_page || page_of(&obj.routines[*r]) == page_of(routine)))
             {
-                if shadowed_pair(&obj.routines[test], obj, kind, *other, hr) {
-                    shadowed = Some(kind);
+                // Several handlers of one kind: only in a measured list, where the first listed takes every dialog of its kind.
+                if listed {
                     out.push((kind, hr));
                     continue;
                 }
@@ -200,10 +229,7 @@ pub(crate) fn resolve_handlers(lowered: &Lowered, object: usize, test: usize) ->
             return Err(why);
         }
     }
-    Ok(Resolved {
-        handlers: out,
-        shadowed,
-    })
+    Ok(Resolved { handlers: out, listed })
 }
 
 /// Binds the resolved handlers to the test codeunit's instance for one test method.
@@ -220,27 +246,5 @@ pub(crate) fn bind_handlers(
     for (kind, routine) in &resolved.handlers {
         bound.push(session.ui_handler(*kind, object, *routine, instance.clone())?);
     }
-    session.begin_ui_scope(bound, resolved.shadowed)
-}
-
-/// The end of a test that bound a shadowed pair ([`shadowed_pair`]): measured only for a test that ends without an error, under
-/// TestIsolation = Codeunit and the default TransactionModel (RpP9TwoHandlers.al:57-104, :113-118, run under Microsoft's runner). Any
-/// other end is refused, as main refuses the whole test.
-pub(crate) fn refuse_unmeasured_shadowed_end<T>(
-    result: Result<T, Signal>,
-    unexecuted: &al_vm::Unexecuted,
-    isolation: TestIsolation,
-    model: al_vm::TxModel,
-) -> Result<T, Signal> {
-    let measured = result.is_ok() && isolation == TestIsolation::Codeunit && model == al_vm::TxModel::AutoCommit;
-    if !unexecuted.shadowed() || matches!(result, Err(Signal::Unsupported(_))) {
-        return result;
-    }
-    if measured {
-        al_builtins::assumptions::assume(Assumption::ShadowedUiHandler);
-        return result;
-    }
-    Err(Signal::unsupported(
-        "a test that binds two handlers of one kind and ends with an error, under another TestIsolation or under another TransactionModel: what BC reports then is not measured",
-    ))
+    session.begin_ui_scope(bound, resolved.listed)
 }

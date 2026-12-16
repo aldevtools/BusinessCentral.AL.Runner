@@ -18,8 +18,8 @@ use al_builtins::value::{Instance, RtType, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-mod shadowed;
-pub use shadowed::Unexecuted;
+mod unexecuted;
+pub use unexecuted::Unexecuted;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UiKind {
@@ -142,18 +142,8 @@ pub(crate) struct UiScope {
     /// The kind and the error text of the last dialog no handler took (`dispatch_ui_returning`): which UI call an error with
     /// the code MissingUIHandler came from, for a rule pinned for one kind (`pages/page_run_close.rs`).
     last_unhandled: Option<(UiKind, String)>,
-    /// The kind of the test's two bound handlers of one kind, the first of which takes every call (`ui/shadowed.rs`).
-    pub(crate) shadowed: Option<UiKind>,
-}
-
-impl UiScope {
-    /// The object and instance of the first bound handler of `kind`.
-    pub(crate) fn first_of(&self, kind: UiKind) -> Option<(usize, *const RefCell<Instance>)> {
-        self.handlers
-            .iter()
-            .find(|h| h.kind == kind)
-            .map(|h| (h.object, Rc::as_ptr(&h.instance)))
-    }
+    /// The test's `[HandlerFunctions]` list is a measured one (`ui/unexecuted.rs`).
+    pub(crate) listed: bool,
 }
 
 impl Session {
@@ -305,23 +295,28 @@ impl Session {
     }
 
     /// Starts a test method: from here until `end_ui_scope`, UI calls go to
-    /// `handlers`, and any other UI call is "Unhandled UI". `shadowed`: the kind of which the test binds two handlers, the
-    /// first listed taking every call (`ui/shadowed.rs`); measured in a session with a client only, so refused with
-    /// `--no-client`.
-    pub fn begin_ui_scope(&mut self, handlers: Vec<UiHandler>, shadowed: Option<UiKind>) -> Result<(), String> {
-        if let Some(kind) = shadowed
-            && self.ui_state.clientless
-        {
-            return Err(format!(
-                "two {} handlers bound in a session without a client (--no-client): which one BC binds there is not measured",
-                kind.label()
-            ));
+    /// `handlers`, and any other UI call is "Unhandled UI". `listed`: the test's list is a measured one (`ui/unexecuted.rs`);
+    /// measured in a session with a client only: with `--no-client` a list of two handlers of one kind is refused, and any
+    /// other list keeps main's way.
+    pub fn begin_ui_scope(&mut self, handlers: Vec<UiHandler>, listed: bool) -> Result<(), String> {
+        let repeated = handlers
+            .iter()
+            .find(|h| handlers.iter().filter(|o| o.kind == h.kind).count() > 1)
+            .map(|h| h.kind);
+        if listed && self.ui_state.clientless {
+            if let Some(kind) = repeated {
+                return Err(format!(
+                    "two {} handlers bound in a session without a client (--no-client): which one BC binds there is not measured",
+                    kind.label()
+                ));
+            }
         }
+        let listed = listed && !self.ui_state.clientless;
         self.ui_state.scope = Some(UiScope {
             handlers,
             in_handler: false,
             last_unhandled: None,
-            shadowed,
+            listed,
         });
         Ok(())
     }
@@ -329,16 +324,20 @@ impl Session {
     /// Ends the test method; returns the declared handlers that never fired.
     pub fn end_ui_scope(&mut self) -> Unexecuted {
         let scope = self.ui_state.scope.take();
-        let shadowed = scope.as_ref().is_some_and(|s| s.shadowed.is_some());
-        let unfired: Vec<UiHandler> = scope
-            .map(|s| s.handlers.into_iter().filter(|h| !h.fired).collect())
+        let listed = scope.as_ref().is_some_and(|s| s.listed);
+        let count = scope.as_ref().map_or(0, |s| s.handlers.len());
+        let unfired: Vec<(usize, UiHandler)> = scope
+            .map(|s| s.handlers.into_iter().enumerate().filter(|(_, h)| !h.fired).collect())
             .unwrap_or_default();
         // A RequestPageHandler bound under `--no-client` is never called: that it ends in "not executed" there is the reporter's
         // measurement (al-runner issue 8154), not a pin.
-        if self.ui_state.clientless && unfired.iter().any(|h| h.kind == UiKind::RequestPage) {
+        if self.ui_state.clientless && unfired.iter().any(|(_, h)| h.kind == UiKind::RequestPage) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NoClientSession);
         }
-        Unexecuted::new(unfired.into_iter().map(|h| h.name).collect(), shadowed)
+        Unexecuted::new(
+            unfired.into_iter().map(|(i, h)| (h.name, i + 1 < count)).collect(),
+            listed,
+        )
     }
 
     /// Runs the handler of `kind` with `args`; returns the handler's final
@@ -359,7 +358,6 @@ impl Session {
         if let Some(why) = self.caption_dialog_refusal(kind.label(), kind == UiKind::Message) {
             return Err(Signal::unsupported(why));
         }
-        self.check_shadowed_caller(kind)?;
         let Some(scope) = self.ui_state.scope.as_mut() else {
             return Err(Signal::unsupported(format!(
                 "{} outside a test method (what the runner does then is not pinned)",
@@ -372,6 +370,9 @@ impl Session {
                 kind.label()
             )));
         }
+        // The first handler listed of a kind takes every dialog of that kind, whoever raises it (RpP9HandlerLists.al `Read_F_L3_TwoMsg`
+        // hits=2; rows D, `Read_D_Msg_Wrapper_L2` and the others): the one rule, here.
+        let shared = scope.listed && scope.handlers.iter().filter(|h| h.kind == kind).count() > 1;
         let Some(h) = scope.handlers.iter_mut().find(|h| h.kind == kind) else {
             if let Some(finals) = self.dev_endpoint_answer(kind, shown, &args) {
                 return Ok((Value::Boolean(true), finals));
@@ -389,6 +390,9 @@ impl Session {
                 ..Default::default()
             })));
         };
+        if shared {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ShadowedUiHandler);
+        }
         h.fired = true;
         let (object, routine, instance) = (h.object, h.routine, h.instance.clone());
         scope.in_handler = true;

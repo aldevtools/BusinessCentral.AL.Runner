@@ -1,14 +1,14 @@
 {
-  "id": "3a7c1e52-6b9d-4f08-9c21-971200000001",
-  "name": "Neighbors two-handlers-one-kind",
+  "id": "3a7c1e52-6b9d-4f08-9c21-986400000002",
+  "name": "Neighbors 9864 handler lists",
   "publisher": "AL Runner",
   "version": "1.0.0.0",
   "platform": "27.0.0.0",
   "runtime": "16.0",
   "idRanges": [
     {
-      "from": 97120,
-      "to": 97125
+      "from": 98640,
+      "to": 98699
     }
   ],
   "dependencies": []
