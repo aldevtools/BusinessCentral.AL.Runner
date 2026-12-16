@@ -573,8 +573,8 @@ fn a_rewritten_row_of_an_insert_batch_is_kept() {
     let image = image(&mut f.session);
     let twin = thaw(&f.session, &image);
     let doubt = |version| twin.tx.followed.of(7, &None, version).map(|b| b.doubt);
-    assert_eq!(doubt(12), Some(Some(crate::records::Unserved::PlatformInsert)));
-    assert_eq!((doubt(6), doubt(8), doubt(9)), (Some(None), Some(None), None));
+    assert_eq!(doubt(12), Some(true));
+    assert_eq!((doubt(6), doubt(8), doubt(9)), (Some(false), Some(false), None));
 }
 
 #[test]

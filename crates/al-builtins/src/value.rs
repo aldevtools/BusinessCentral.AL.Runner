@@ -2762,6 +2762,10 @@ mod version_entry_tests {
         let before = |e: &VersionEntry| e.0.as_ref().expect("an entry").failed_insert_before_copy;
         let assigned = fresh.carried(VersionVia::Assigned);
         let again = assigned.carried(VersionVia::Assigned);
+        // What came through a RecordRef.SetTable stays so in every copy.
+        let mut set = own.carried(VersionVia::SetTable).carried(VersionVia::Assigned);
+        set.now_via(VersionVia::ByValue);
+        assert_eq!(per_copy(&set).0, VersionVia::SetTable);
         assert_eq!((before(&fresh), before(&assigned), before(&again)), (false, true, true));
         let mut clean = own_entry(vec![Value::Integer(1)]);
         clean.0.as_mut().expect("an entry").failed_inserts = 0;

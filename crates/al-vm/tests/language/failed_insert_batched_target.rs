@@ -595,11 +595,8 @@ fn what_is_a_batch() {
         ("S/1 commit import T/1 findset insert transfer", "written|"),
         // A temporary row is none of the table's.
         ("S/1 T/1 importtemp findset insert transfer", "written|"),
-        // No cell shows whether the imported row counts as one of the five that send the queue.
-        (
-            "S/1 S/2 S/3 import T/1 T/2 findset insert transfer",
-            "with an Insert of the platform while the batch waited",
-        ),
+        // No cell shows whether the imported row counts as one of the five that send the queue: the older rule answers.
+        ("S/1 S/2 S/3 import T/1 T/2 findset insert transfer", "written|"),
     ]);
 }
 
@@ -726,6 +723,8 @@ fn the_way_to_the_buffer_does_not_matter() {
         ("S/1 T/1 T/2 getsysid insert transfer", SHORT),
         // S1 to S3n of corpus PR 2325 have the orders and marks of the read; another row's fields are another way.
         ("S/1 A/1 T/1 T/2 getown read settable insert transfer", SHORT),
+        // A shape that the older rule does not know: after a SetTable main raises.
+        ("S/1 T/3 T/2 rename findset settable insert transfer", SHORT),
     ]);
     for (way, want) in [
         ("value", SHORT),
@@ -780,13 +779,13 @@ fn what_gave_the_buffer_its_version_does_not_matter() {
     assert!(got.contains(SHORT), "{got}");
 }
 
-/// O1 of corpus PR 2327. No cell has a LockTable with it.
+/// O1 of corpus PR 2327. No cell has a LockTable with it: the older rule answers, which refuses another company.
 #[test]
 fn rows_of_another_company_raise() {
     for (lock, want) in [
         ("", "Sorry, we just updated this page"),
-        ("own", "through a buffer of another company"),
-        ("other", "through a buffer of another company"),
+        ("own", "in a shape no test measures"),
+        ("other", "in a shape no test measures"),
     ] {
         let got = answer_of("InOtherCompany", lock);
         assert!(got.contains(want), "{lock}: {got}");
@@ -809,10 +808,10 @@ fn a_rollback_takes_the_batch_back() {
     assert!(al_testkit::text(r).starts_with("written|"));
 }
 
-/// Rows that a baseline restores keep what is known of their batch: they come from before the session, and refuse. Without it
-/// the rule for other rows answered. The routes: the baseline itself, and one read back from its bytes.
+/// Rows that a baseline restores come from before the session: the older rule answers, through the assumption. The routes: the
+/// baseline itself, and one read back from its bytes.
 #[test]
-fn restored_rows_of_a_batch_refuse() {
+fn restored_rows_of_a_batch_keep_the_older_rule() {
     for through_bytes in [false, true] {
         let mut b = Built::from_source(SRC);
         let (oi, ri) = b.routine_in("C", "InsertAndCommit");
@@ -829,7 +828,7 @@ fn restored_rows_of_a_batch_refuse() {
             Err(s) => format!("{s:?}"),
         };
         assert!(
-            got.contains("with a row from before the session"),
+            got.contains(SHORT),
             "through bytes {through_bytes}: {got}"
         );
     }
@@ -866,15 +865,12 @@ fn a_relation_check_sends_the_waiting_rows() {
     }
 }
 
-/// The buffer of an Insert of the same batch keeps the older rule only when the batch is certain.
+/// The buffer of an Insert of the same batch keeps the older rule, and so does one of a batch in doubt.
 #[test]
-fn an_own_insert_buffer_of_a_batch_in_doubt_refuses() {
+fn an_own_insert_buffer_keeps_the_older_rule() {
     check(&[
         ("own versionref T/2 insert transfer", "written|"),
-        (
-            "own S/2 S/3 import T/1 T/2 insert transfer",
-            "with an Insert of the platform while the batch waited",
-        ),
+        ("own S/2 S/3 import T/1 T/2 insert transfer", "written|"),
     ]);
 }
 
@@ -931,11 +927,10 @@ fn fields_of_another_record_keep_the_version() {
 /// T0 to T6 of corpus PR 2314: a trigger that writes another table or another row changes nothing, and BC writes when one modified the
 /// target (T3, T6). G8 to G10 of corpus PR 2327: it raises when the source row was read before any write, is written when the buffer
 /// wrote its own row, and a ModifyAll in the trigger is no change. G2 and G3: a ModifyAll before the failed Insert changes the target only
-/// with its trigger. No cell has a trigger that deletes the target.
+/// with its trigger. No cell has a trigger that deletes the target: the older rule answers.
 #[test]
 fn a_trigger_that_changes_the_target_is_a_change() {
     const SORRY: &str = "Sorry, we just updated this page";
-    const DELETED: &str = "which a trigger of this Modify deleted";
     for (act, want) in [
         ("nothing", SORRY),
         ("insert other", SORRY),
@@ -950,7 +945,7 @@ fn a_trigger_that_changes_the_target_is_a_change() {
         ("modify all", SORRY),
         ("all nothing", SORRY),
         ("alltrue nothing", "written"),
-        ("modify delete", DELETED),
+        ("modify delete", "OLDER"),
         ("modify commit", SORRY),
     ] {
         let got = answer_of("WithATrigger", act);
