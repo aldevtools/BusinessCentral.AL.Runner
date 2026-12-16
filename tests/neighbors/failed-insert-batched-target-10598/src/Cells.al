@@ -60,6 +60,11 @@ table 50705 "NFB Trig"
                     Any.Act := 'changed';
                     Any.Modify();
                 end;
+            TriggerName + ' all':
+                begin
+                    Any.SetRange(Code, 'T');
+                    Any.ModifyAll(Act, 'all');
+                end;
             TriggerName + ' target':
                 begin
                     Any.Get('T');
@@ -129,10 +134,16 @@ codeunit 50703 "NFB Cells"
             NewRow.Code := CopyStr(RowCode, 1, 10);
             NewRow.Insert();
         end;
+        if Act.StartsWith('committed ') then
+            Commit();
         Row.Get('S');
         NewRow := Row;
+        if Act.StartsWith('own ') then begin
+            NewRow.Act := 'changed';
+            NewRow.Modify();
+        end;
         NewRow.Code := 'T';
-        NewRow.Act := CopyStr(Act, 1, 30);
+        NewRow.Act := CopyStr(Act.Replace('committed ', '').Replace('own ', ''), 1, 30);
         if NewRow.Insert(true) then
             Error('inserted');
         asserterror begin
@@ -142,7 +153,12 @@ codeunit 50703 "NFB Cells"
         Result := GetLastErrorText();
         if Result.StartsWith('Sorry, we just updated') then
             Result := 'raised short';
+        if Result.StartsWith('The changes to the') then
+            Result := 'raised long';
         ClearLastError();
+        Row.DeleteAll();
+        if Act.StartsWith('committed ') then
+            Commit();
     end;
 
     local procedure RunSteps(Steps: List of [Text]; var Row: Record "NFB Row"; var NewRow: Record "NFB Row")
@@ -262,6 +278,24 @@ codeunit 50703 "NFB Cells"
                         NewRow := Row;
                         NewRow.Grp := 'T';
                     end;
+                Step = 'settable':
+                    begin
+                        Row.SetRange(Grp, 'S');
+                        Row.FindSet();
+                        Ref.GetTable(Row);
+                        Ref.SetTable(NewRow);
+                        Ref.Close();
+                        NewRow.Grp := 'T';
+                    end;
+                Step = 'getsysid':
+                    begin
+                        Found.Get('S', 1);
+                        Row.GetBySystemId(Found.SystemId);
+                        NewRow := Row;
+                        NewRow.Grp := 'T';
+                    end;
+                Step = 'movekeyback':
+                    NewRow."Line No." := 1;
                 Step = 'copymethod':
                     begin
                         Row.Get('S', 1);

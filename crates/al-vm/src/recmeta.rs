@@ -14,7 +14,6 @@ use crate::Session;
 use crate::blob_transfer::BlobMove;
 use crate::permission_bulk_no_match::RecordCaller;
 use crate::recordid_key_values::{KeyReader, KeyText, split_key_text};
-use crate::records::Unserved;
 use crate::records::same_dep_cell::{BulkRow, BulkServe};
 use crate::records::transfer_removed::{
     AppRel, Layout, MoveState, Rows, TransferApps, enum_facts, removed_pair_measured,
@@ -1688,10 +1687,6 @@ impl Session {
             source_temporary: src.borrow().temporary,
         };
         self.note_fields_from_other_record(rec, &mut r, write);
-        if let Some(h) = r.version_entry.0.as_mut() {
-            let of_source = src.borrow().version_entry.0.as_ref().map(|s| s.source.version);
-            h.foreign_fields |= src_table != t.object as usize || of_source != Some(h.source.version);
-        }
         // The row version taken with the key is a copy of a field: the buffer neither read nor wrote that row, so the
         // Modify after a failed Insert keeps its raise (corpus PR 1523,
         // record/crud/TestRecordFailedInsertMovedKey.al:844 R8).
@@ -2133,7 +2128,8 @@ impl Session {
             return unsupported("GetBySystemId on a table without SystemId");
         };
         if !rec.borrow().temporary {
-            self.refuse_read_while_deferred(t.object as usize, "GetBySystemId")?;
+            let company = rec.borrow().company.clone();
+            self.refuse_unmeasured_read_while_deferred(t.object as usize, company.as_deref(), "GetBySystemId")?;
         }
         // A Text argument binds to the Guid parameter as a Text assigns to a Guid
         // (corpus:"PX Enum Probe"/RecordRef_GetBySystemId_FoundAndNotFound passes the null Guid as a text literal).
@@ -2173,14 +2169,6 @@ impl Session {
         } else {
             self.first_row_where(rec, t, i, al_builtins::filter::FilterExpr::Eq(Value::Guid(*g)))?
         };
-        if !rec.borrow().temporary {
-            let company = rec.borrow().company.clone();
-            let doubt = match caller {
-                RecordCaller::RecordRef => Some(Unserved::SentByRecordRef),
-                _ => found.is_none().then_some(Unserved::ReadFoundNothing),
-            };
-            self.note_indirect_read_of_queue(t.object as usize, company.as_deref(), true, doubt, "GetBySystemId")?;
-        }
         match found {
             Some(row) => {
                 // Through `load`: SetAutoCalcFields fields are calculated when a row is read.
@@ -2351,6 +2339,9 @@ impl Session {
             && !declared("onaftermodifyevent")
             && !self.global_enabled(t, crate::globaltriggers::GlobalOp::Modify)?;
         self.modify_all_sql_range(rec, t, pos, &value, (of_al, bulk, rows.is_empty()))?;
+        if !bulk && !rec.borrow().temporary && !self.through_recordref {
+            crate::version_entry::note_modify_all_by_row(&mut self.tx.write_counts);
+        }
         let outer = std::mem::replace(&mut self.bulk_modify, bulk);
         let r = self.modify_all_rows(rec, rows, pos, &value, (run_trigger, of_al), shared);
         self.bulk_modify = outer;

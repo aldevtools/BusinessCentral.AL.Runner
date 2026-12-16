@@ -21,7 +21,7 @@ use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
 use al_builtins::recordref_closed::not_open;
-use al_builtins::value::{LibraryValue, RecordState, RtType, Value};
+use al_builtins::value::{LibraryValue, RecordState, RtType, Value, VersionVia};
 use al_data::{Store, TableDef};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -1299,7 +1299,7 @@ impl Session {
             "ReadIsolation" => {
                 let locked = self.tx.open.locks.lock_tx;
                 let r = self.record_meta_op(RecordOp::ReadIsolation, &rec, &t, args);
-                self.lock_through_recordref(locked, UnpinnedLock::Other("a locking RecordRef.ReadIsolation"));
+                self.lock_through_recordref(locked, UnpinnedLock::RecordRefReadIsolation);
                 r
             }
             "CountApprox" => {
@@ -1628,6 +1628,12 @@ impl Session {
                 source_temporary: s.temporary,
             };
             let before = self.replace_record_fields(dst, &mut d, s.fields.clone(), write);
+            // The row version comes over with the fields, and the read that gave it or write that gave it (FB5, GB5 and FB5t of corpus PR
+            // 2325, open, record/crud/FailedInsertEdgeShapes.al: Get and FindSet; W5 and R1 of corpus PR 2327, open: a RecordRef).
+            let entry = s.version_entry.carried(VersionVia::SetTable);
+            if entry.0.is_some() && !d.temporary {
+                d.version_entry = entry;
+            }
             // The Blobs move as `BlobMove::set_table` says.
             if let Some(how) = BlobMove::set_table(args.len(), share) {
                 self.move_blobs(s.table as usize, &mut d.fields, Some(&before), how, self.holder(&s))?;
@@ -2463,7 +2469,7 @@ fn variant_record_into_ref(s: &Session, lib: &Lib, src: &Rc<RefCell<RecordState>
     }
     let mut copy = gettable_record_copy(s, src)?;
     // Through a Variant the row version's entry is not measured (`check_failed_insert_stale`).
-    copy.version_entry.now_via(al_builtins::value::VersionVia::Cloned);
+    copy.version_entry.now_via(VersionVia::Cloned);
     match copy.unpinned_buffer {
         Some(crate::records::RUN_PAGE_LINK_VARIANT) => copy.unpinned_buffer = None,
         Some(w @ (crate::records::RUN_PAGE_LINK_COPY | crate::records::RUN_PAGE_LINK_OPEN_COPY)) => {
@@ -2488,7 +2494,7 @@ pub(crate) fn gettable_record_copy(s: &Session, src: &Rc<RefCell<RecordState>>) 
     let mut copy = al_builtins::record_into_recordref::recordref_copy(&src.borrow());
     // The ref takes the version as the record had it, carried by the clone (corpus PR 1523,
     // record/crud/TestRecordFailedInsertMovedKey.al:907 R10).
-    copy.version_entry.now_via(al_builtins::value::VersionVia::GetTable);
+    copy.version_entry.now_via(VersionVia::GetTable);
     s.ref_source_step(&src.borrow(), &mut copy, crate::records::RefStep::GetTable);
     Ok(copy)
 }

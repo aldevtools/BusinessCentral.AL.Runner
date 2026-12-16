@@ -502,8 +502,6 @@ impl Session {
         });
         if let Some(h) = d.version_entry.0.as_mut() {
             h.fields_replaced = true;
-            // `transfer_fields` looks at its source itself.
-            h.foreign_fields |= writer != WholeWriter::TransferFields;
         }
         d.fields_from_other = true;
     }

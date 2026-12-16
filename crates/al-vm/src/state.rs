@@ -69,8 +69,11 @@ pub(crate) struct TxState {
     pub(crate) failed_sql_rename: Option<std::rc::Weak<std::cell::RefCell<al_builtins::value::RecordState>>>,
     /// Set by an Insert that AL code calls on a Record or a RecordRef, taken by the record method it starts
     /// (`Session::record_op_unprofiled`): only such an Insert goes into the insert queue. The platform's own inserts (an XmlPort
-    /// import, a page's new row, a FlowField's row, a record link) are not measured and stay out of it.
+    /// import, a page's new row, a FlowField's row, a record link) stay out of it.
     pub(crate) insert_from_al: bool,
+    /// Set by the save of an XmlPort import, taken where `insert_from_al` is: its row is one of the batch that waits
+    /// (`InsertKind::Import`).
+    pub(crate) insert_from_import: bool,
     /// Set by a Rename that AL code calls on a Record or a RecordRef, taken by the Rename arm of `record_op_inner`: only such
     /// a Rename is in a measured cell of `rename_blank_key.rs`. The page client's rename at close clears it.
     pub(crate) rename_from_al: bool,
@@ -204,6 +207,8 @@ pub(crate) enum UnpinnedLock {
     LockingRead,
     /// A `RecordRef.LockTable`, the first lock of its transaction.
     RecordRefLockTable,
+    /// A locking `RecordRef.ReadIsolation`, the first lock of its transaction.
+    RecordRefReadIsolation,
     /// Any other cause, by its refusal text.
     Other(&'static str),
 }
@@ -214,6 +219,7 @@ impl UnpinnedLock {
         match self {
             UnpinnedLock::LockingRead => crate::records::UNPINNED_LOCKING_READ,
             UnpinnedLock::RecordRefLockTable => "a RecordRef.LockTable",
+            UnpinnedLock::RecordRefReadIsolation => "a locking RecordRef.ReadIsolation",
             UnpinnedLock::Other(what) => what,
         }
     }
@@ -561,6 +567,7 @@ impl TxState {
             open: OpenTx::default(),
             failed_sql_rename: None,
             insert_from_al: false,
+            insert_from_import: false,
             rename_from_al: false,
             get_from_al: false,
             write_of_al: None,
@@ -1096,11 +1103,12 @@ pub(crate) enum ReportStart {
 pub(crate) struct LockedTable {
     pub(crate) table: u32,
     pub(crate) company: Option<String>,
+    /// Called through a RecordRef.
     pub(crate) through_recordref: bool,
 }
 
 impl OpenTx {
-    /// A LockTable through `r` ran.
+    /// A LockTable through `r` ran, `through_recordref` by a RecordRef.
     pub(crate) fn note_locked_table(&mut self, r: &al_builtins::value::RecordState, through_recordref: bool) {
         self.locked_tables.push(LockedTable {
             table: r.table,

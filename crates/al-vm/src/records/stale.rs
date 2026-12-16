@@ -515,22 +515,21 @@ impl Session {
             Some(old) if !self.bulk_modify => {
                 if let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_005) {
                     rec.borrow_mut().fields[i] = old[i].clone();
-                    self.note_modify_of_followed(t, rec, stored, true);
                 }
                 None
             }
             _ => {
                 let old = self.bump_row_version(t, rec);
-                self.note_modify_of_followed(t, rec, stored, false);
+                self.note_modify_of_followed(t, rec, stored);
                 old
             }
         }
     }
 
-    /// A Modify of the stored row `stored` gave `rec` its row version (`modify_row_version`): what a batch of Inserts left of
-    /// the row goes with it, but for a Modify that changed nothing and for one a ModifyAll makes
-    /// (`note_followed_row_kept`).
-    fn note_modify_of_followed(&mut self, t: &TableDef, rec: &Rec, stored: Option<&[Value]>, unchanged: bool) {
+    /// A Modify of the stored row `stored` gave `rec` a new row version (`modify_row_version`): what a batch of Inserts left of the
+    /// row goes with it, but for a ModifyAll that runs as one statement (`note_followed_row_kept`). One that writes row by row, for its
+    /// triggers or subscribers, is a Modify of each (G2 and G7 of corpus PR 2327, open, record/crud/FailedInsertOtherBuffers.al).
+    fn note_modify_of_followed(&mut self, t: &TableDef, rec: &Rec, stored: Option<&[Value]>) {
         let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_005) else {
             return;
         };
@@ -538,8 +537,8 @@ impl Session {
         let (Some(&Value::BigInteger(stored)), &Value::BigInteger(now)) = (stored.map(|s| &s[i]), &r.fields[i]) else {
             return;
         };
-        if !r.temporary && self.batched_row(t.object, &r.company, stored) && (unchanged || self.in_modify_all()) {
-            self.note_followed_row_kept(t.object, &r.company, stored, now);
+        if self.bulk_modify && !r.temporary && self.batched_row(t.object, &r.company, stored) {
+            self.note_followed_row_kept(t.object, &r.company, (stored, now));
         }
     }
 

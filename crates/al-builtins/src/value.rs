@@ -958,7 +958,7 @@ pub struct OwnReadAt {
 /// Where a buffer's row version came from, read by the Modify after a failed guarded Insert (al-vm
 /// `stale_own_modify.rs` `check_failed_insert_stale`, al-runner issue 8721) and by the xRec of a nested Validate (al-vm
 /// `records/nested_validate.rs` `buffer_version_measured`). A clone of the record state marks it
-/// [`VersionVia::Cloned`]; `:=`, Record.Copy, a by-value parameter and RecordRef.GetTable carry it as themselves
+/// [`VersionVia::Cloned`]; `:=`, Record.Copy, a by-value parameter, RecordRef.GetTable and RecordRef.SetTable carry it as themselves
 /// ([`VersionEntry::carried`]). Empty when no read or write of the buffer gave it its version (a TransferFields with
 /// the key copies one: the buffer neither read nor wrote that row).
 #[derive(Debug, Default)]
@@ -980,22 +980,20 @@ impl VersionEntry {
             failed_insert_before_copy: false,
             deleted: false,
             fields_replaced: false,
-            foreign_fields: false,
             carried_from: None,
         }))
     }
 
     /// The entry a copy of the buffer takes, made by `via`: the same source, no failed Insert of its own yet, and
-    /// whether the buffer or a copy it came from had one.
+    /// whether the buffer or a copy it came from had one. A copy of what came through a RecordRef.SetTable stays [`VersionVia::SetTable`].
     pub fn carried(&self, via: VersionVia) -> VersionEntry {
         VersionEntry(self.0.as_ref().map(|h| HeldVersion {
             source: Rc::clone(&h.source),
-            via,
+            via: h.via.then(via),
             failed_inserts: 0,
             failed_insert_before_copy: h.failed_insert_before_copy || h.failed_inserts > 0,
             deleted: h.deleted,
             fields_replaced: h.fields_replaced,
-            foreign_fields: h.foreign_fields,
             carried_from: Some(h.via),
         }))
     }
@@ -1003,7 +1001,7 @@ impl VersionEntry {
     /// This copy came by `via`: what [`VersionEntry::carried`] gives a copy that is already a clone of the buffer.
     pub fn now_via(&mut self, via: VersionVia) {
         if let Some(h) = self.0.as_mut() {
-            h.via = via;
+            h.via = h.via.then(via);
         }
     }
 }
@@ -1025,8 +1023,6 @@ pub struct HeldVersion {
     /// Another record's fields replaced the buffer's since it got the version, by a writer that keeps the version
     /// (al-vm `Session::note_fields_from_other_record`: RecordRef.SetTable, Page.GetRecord, Page.SetSelectionFilter, TransferFields; a copy keeps it).
     pub fields_replaced: bool,
-    /// Those fields came otherwise than by a TransferFields from a record that holds this same version.
-    pub foreign_fields: bool,
     /// The copy that this copy was made from held the version by this way (`None`: the version's own variable).
     pub carried_from: Option<VersionVia>,
 }
@@ -1040,8 +1036,6 @@ pub struct VersionSource {
     pub key: Rc<[Value]>,
     /// The read or the write that gave it.
     pub how: VersionHow,
-    /// A Find method read it through marks or in descending order.
-    pub other_view: bool,
     /// What the open transaction had written to the table then (the buffer's own write included).
     pub table_written: TableWritten,
     /// The buffer's company then (`None`: the session's own).
@@ -1064,7 +1058,9 @@ pub enum VersionHow {
     Get,
     /// FindFirst, FindLast, FindSet, Find or Next.
     Find,
-    /// Another read: GetBySystemId, a read through a RecordRef, any other load.
+    /// `GetBySystemId`.
+    GetBySystemId,
+    /// Another read: one through a RecordRef, any other load.
     OtherRead,
     /// The variable's own Insert, Modify or Rename (a plain Rename that rewrote no related row).
     OwnInsert,
@@ -1087,8 +1083,17 @@ pub enum VersionVia {
     ByValue,
     /// A RecordRef that took it by GetTable.
     GetTable,
+    /// A variable that took it by RecordRef.SetTable, or any copy of it.
+    SetTable,
     /// Any other copy of the record state.
     Cloned,
+}
+
+impl VersionVia {
+    /// The way of a copy made by `next` of a buffer that this way gave the version.
+    fn then(self, next: VersionVia) -> VersionVia {
+        if self == VersionVia::SetTable { self } else { next }
+    }
 }
 
 /// What the open transaction had written or locked of a table, in one company, since the last Commit or rollback (al-vm
@@ -2718,7 +2723,6 @@ mod version_entry_tests {
             version: 7,
             key: key.into(),
             how: VersionHow::Get,
-            other_view: false,
             table_written: TableWritten::Written,
             company: Some("CRONUS".into()),
             tests: 1,
@@ -2765,6 +2769,10 @@ mod version_entry_tests {
         let before = |e: &VersionEntry| e.0.as_ref().expect("an entry").failed_insert_before_copy;
         let assigned = fresh.carried(VersionVia::Assigned);
         let again = assigned.carried(VersionVia::Assigned);
+        // What came through a RecordRef.SetTable stays so in every copy.
+        let mut set = fresh.carried(VersionVia::SetTable).carried(VersionVia::Assigned);
+        set.now_via(VersionVia::ByValue);
+        assert_eq!(per_copy(&set).0, VersionVia::SetTable);
         assert_eq!((before(&fresh), before(&assigned), before(&again)), (false, true, true));
         let mut clean = own_entry(vec![Value::Integer(1)]);
         clean.0.as_mut().expect("an entry").failed_inserts = 0;

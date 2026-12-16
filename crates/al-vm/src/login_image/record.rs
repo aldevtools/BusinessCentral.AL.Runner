@@ -143,7 +143,6 @@ struct VersionNode {
     version: i64,
     key: Vec<Frozen>,
     how: al_builtins::value::VersionHow,
-    other_view: bool,
     table_written: al_builtins::value::TableWritten,
     company: Option<String>,
     tests: u32,
@@ -156,7 +155,6 @@ struct VersionNode {
     failed_insert_before_copy: bool,
     deleted: bool,
     fields_replaced: bool,
-    foreign_fields: bool,
     carried_from: Option<al_builtins::value::VersionVia>,
 }
 
@@ -421,14 +419,12 @@ impl Walker<'_> {
             failed_insert_before_copy,
             deleted,
             fields_replaced,
-            foreign_fields,
             carried_from,
         } = e;
         let VersionSource {
             version,
             key,
             how,
-            other_view,
             table_written,
             company,
             tests,
@@ -441,7 +437,6 @@ impl Walker<'_> {
             version: *version,
             key: self.field_values(key, &format!("{path} row version key"))?,
             how: *how,
-            other_view: *other_view,
             table_written: *table_written,
             company: company.clone(),
             tests: *tests,
@@ -454,7 +449,6 @@ impl Walker<'_> {
             failed_insert_before_copy: *failed_insert_before_copy,
             deleted: *deleted,
             fields_replaced: *fields_replaced,
-            foreign_fields: *foreign_fields,
             carried_from: *carried_from,
         })
     }
@@ -636,7 +630,6 @@ impl Maker<'_> {
                 version: e.version,
                 key: Rc::from(self.values(&e.key)),
                 how: e.how,
-                other_view: e.other_view,
                 table_written: e.table_written,
                 company: e.company.clone(),
                 tests: e.tests,
@@ -650,7 +643,6 @@ impl Maker<'_> {
             failed_insert_before_copy: e.failed_insert_before_copy,
             deleted: e.deleted,
             fields_replaced: e.fields_replaced,
-            foreign_fields: e.foreign_fields,
             carried_from: e.carried_from,
         }
     }
