@@ -1,6 +1,6 @@
 //! A Modify after a failed Insert whose target row was sent in one insert batch with a later row (al-runner issue 10598). The cells
-//! are measured by corpus PRs 2275, 2285, 2293 (open; record/crud/FailedInsertTargetNotLast*.al), 2314 and 2316 (open;
-//! FailedInsertWaitingRowsSent.al, FailedInsertReadsSend.al) and run through the assumption
+//! are measured by corpus PRs 2275, 2285, 2293 (open; record/crud/FailedInsertTargetNotLast*.al), 2314, 2316 and 2325 (open;
+//! FailedInsertWaitingRowsSent.al, FailedInsertReadsSend.al, FailedInsertEdgeShapes.al) and run through the assumption
 //! `failed-insert-target-batched`. This file has what no cell has: every shape that refuses (al-vm `records/followed_target.rs`
 //! `Unserved`), the neighbors that keep the rule of `failed-insert-after-table-write`, and the boundaries of a test, a rollback and
 //! a company; and one case per condition that the rule does not have.
@@ -211,10 +211,10 @@ codeunit 69733 C
             Step = 'same': begin Any.Get('T', 1); Any.Modify(); end;
             Step = 'modifyallS2': begin Any.SetRange(Grp, 'S'); Any.SetRange("Line No.", 2); Any.ModifyAll(Body, 'all'); end;
             Step = 'modifyallX': begin Any.SetRange(Grp, 'X'); Any.ModifyAll(Body, 'all'); end;
+            Step = 'modifyallXrows': begin Any.SetRange(Grp, 'X'); Any.SetRange("Line No.", 3); Any.ModifyAll(Body, 'all'); end;
             Step = 'deleteallX': begin Any.SetRange(Grp, 'X'); Any.DeleteAll(); end;
             Step = 'sameS': begin Any.Get('S', 1); Any.Modify(); end;
             Step = 'renamekey': begin Any.Grp := 'T'; Any."Line No." := 3; Any.Rename('T', 1); end;
-            Step = 'renameX': begin Any.Get('X', 3); Any.Rename('X', 1); end;
             Step.StartsWith('guarded:'): begin SetRow(Any, Step); if not Any.Insert() then Error('not inserted'); end;
             Step = 'sysidhit': begin InsertRow(Any, 'T/2', false); Found.GetBySystemId(Any.SystemId); end;
             Step = 'sysidmiss': if Found.GetBySystemId(CreateGuid()) then Error('found');
@@ -278,8 +278,70 @@ codeunit 69733 C
             Step = 'fresh': begin SetRow(NewRow, 'T/1'); NewRow.Body := 'fresh'; end;
             Step = 'insert': if NewRow.Insert(true) then Error('inserted');
             Step = 'transfer': NewRow.TransferFields(Row, false);
+            Step = 'othercompanyread': begin OtherCompany(Any); if Any.FindSet() then; end;
+            Step = 'othercompanytable':
+                begin
+                    OtherCompany(Any);
+                    Other.ChangeCompany('FBT B');
+                    Other.Code := 'C';
+                    Other.Insert();
+                end;
+            Step = 'lockrefother': begin Ref.Open(Database::"FBT Other"); Ref.LockTable(); end;
+            Step = 'lockrefcompany': begin OtherCompany(Any); Ref.Open(Database::"FBT Row", false, 'FBT B'); Ref.LockTable(); end;
+            Step = 'refupdlock': begin Ref.Open(Database::"FBT Row"); Ref.ReadIsolation := IsolationLevel::UpdLock; Ref.FindFirst(); end;
+            Step = 'twice': begin Take(Row, NewRow); Take(Row, NewRow); end;
+            Step = 'chain': begin Found := Row; Take(Found, NewRow); end;
+            Step = 'copied': begin NewRow.Copy(Row); NewRow.Reset(); NewRow.Grp := 'T'; end;
+            Step = 'read': begin Row.SetRange(Grp, 'S'); Row.FindSet(); end;
+            Step = 'again': begin InsertRow(Any, 'T/1', false); Any.Body := 'again'; Any.ModifyAll(Body, 'all'); end;
+            Step = 'guardedfails': begin SetRow(Any, 'T/1'); if Any.Insert() then Error('inserted'); end;
+            Step = 'rekeyback': NewRow."Line No." := 1;
+            Step = 'renamelast': begin Any.Get('T', 2); Any.Rename('T', 5); end;
+            Step = 'keepkey': NewRow := Row;
             else InsertRow(Any, Step, false);
         end;
+    end;
+
+    local procedure OtherCompany(var R: Record "FBT Row")
+    var Company: Record Company;
+    begin
+        Company.Name := 'FBT B';
+        if Company.Insert() then;
+        R.ChangeCompany('FBT B');
+    end;
+
+    /// The buffer is a parameter that got the source row by value, or the RecordRef of GetTable.
+    procedure HandedOn(Way: Text) Result: Text
+    var Row: Record "FBT Row"; NewRow: Record "FBT Row"; Ref: RecordRef; Step: Text; Rows: Text;
+    begin
+        Rows := 'S/1 T/1 T/2';
+        if Way.EndsWith(' last') then Rows := 'S/1 T/1';
+        foreach Step in (Rows + ' read').Split(' ') do
+            RunStep(Step, Row, NewRow);
+        asserterror begin
+            if Way.StartsWith('value') then
+                ModifyByValue(Row)
+            else begin
+                if Way.StartsWith('refread') then begin
+                    Ref.Open(Database::"FBT Row");
+                    Ref.Field(1).SetRange('S');
+                    Ref.FindFirst();
+                end else
+                    Ref.GetTable(Row);
+                Ref.Field(1).Value := 'T';
+                if Ref.Insert(true) then Error('inserted');
+                Ref.Modify(true);
+            end;
+            Error('written');
+        end;
+        Result := GetLastErrorText() + '|' + GetLastErrorCode();
+    end;
+
+    local procedure ModifyByValue(NewRow: Record "FBT Row")
+    begin
+        NewRow.Grp := 'T';
+        if NewRow.Insert(true) then Error('inserted');
+        NewRow.Modify(true);
     end;
 
     local procedure Take(var Row: Record "FBT Row"; var NewRow: Record "FBT Row")
@@ -392,43 +454,51 @@ fn what_the_rule_does_not_ask() {
     ]);
 }
 
-/// It is not certain that BC sent the rows as one batch.
+/// What BC sends with a batch, whoever inserted the rows (I1 to I4 of corpus PR 2325), and what sends it: an access of the table in another
+/// company sends the waiting rows of this one (O1, O2), and so does an Insert of any table there and a read of a waiting row's
+/// SystemRowVersion (corpus PR 1831, RowVersionBulkFlush.al:24-37 and :49-52).
 #[test]
-fn a_batch_in_doubt_refuses() {
+fn what_is_a_batch() {
     check(&[
-        (
-            "ref:S/1 ref:T/1 ref:T/2 findset insert transfer",
-            "that a RecordRef inserted",
-        ),
-        ("S/1 sysid:T/1 T/2 findset insert transfer", "that has a given SystemId"),
+        ("ref:S/1 ref:T/1 ref:T/2 findset insert transfer", SHORT),
+        ("S/1 T/1 ref:T/2 findset insert transfer", SHORT),
+        ("sysid:S/1 sysid:T/1 sysid:T/2 findset insert transfer", SHORT),
+        ("S/1 T/1 sysid:T/2 findset insert transfer", SHORT),
+        ("own sysid:T/1 T/2 insert transfer", "written|"),
+        ("S/1 T/1 othercompany T/2 findset insert transfer", "written|"),
+        ("S/1 T/1 othercompanyread T/2 findset insert transfer", "written|"),
+        ("S/1 T/1 othercompanytable T/2 findset insert transfer", "written|"),
+        ("S/1 T/1 T/2 othercompany findset insert transfer", SHORT),
+        ("S/1 version T/2 findset insert transfer", "written|"),
+        // Through FieldRef.Value the send is not measured.
         (
             "S/1 versionref T/2 findset insert transfer",
-            "a read of SystemRowVersion while",
-        ),
-        (
-            "S/1 version T/2 findset insert transfer",
-            "a read of SystemRowVersion while",
-        ),
-        (
-            "S/1 T/1 othercompany T/2 findset insert transfer",
-            "an access of another company while",
+            "a read of SystemRowVersion through a FieldRef while",
         ),
     ]);
 }
 
-/// It is not certain that nothing changed the target since.
+/// M1 to M7 and RB1 to RB4: a ModifyAll, an unchanged Modify and a change that is rolled back leave the target what it was. M8: a Rename
+/// does not.
 #[test]
-fn a_target_in_doubt_refuses() {
-    const KEPT: &str = "after a ModifyAll, a Rename or an unchanged Modify of the row";
+fn what_changes_the_target() {
     check(&[
-        ("S/1 T/1 T/2 modifyall findset insert transfer", KEPT),
-        ("S/1 T/1 T/2 findfirst modifyall findset insert transfer", KEPT),
-        ("S/1 T/1 T/2 same findset insert transfer", KEPT),
-        ("S/1 T/3 T/2 rename findset insert transfer", KEPT),
-        (
-            "S/1 T/1 T/2 commit X/1 get rollback insert transfer",
-            "after a rollback (not pinned)",
-        ),
+        ("S/1 T/1 T/2 findset modifyall insert transfer", SHORT),
+        ("S/1 T/1 T/2 modifyall findset insert transfer", SHORT),
+        ("S/1 T/1 T/2 findfirst modifyall findset insert transfer", SHORT),
+        ("S/1 again T/2 findset insert transfer", "written|"),
+        ("S/1 T/1 T/2 same findset insert transfer", SHORT),
+        ("S/1 T/1 T/2 findset sameS same insert transfer", SHORT),
+        ("S/1 T/1 T/2 same commit get insert transfer", SHORT),
+        ("S/1 T/1 T/2 findset renamelast insert transfer", SHORT),
+        ("S/1 T/1 T/2 modifyall mod:T/1 findset insert transfer", "written|"),
+        ("S/1 T/1 T/2 findset commit rollback insert transfer", SHORT),
+        ("S/1 T/1 T/2 findset commit other rollback insert transfer", SHORT),
+        ("S/1 T/1 T/2 findset commit mod:T/2 rollback insert transfer", SHORT),
+        ("S/1 T/1 T/2 findset commit mod:T/1 rollback insert transfer", SHORT),
+        // The rule for a target that is no row of a batch does not serve a Rename of it.
+        ("S/1 T/3 T/2 rename findset insert transfer", "in a shape no test measures"),
+        ("S/1 T/3 T/2 renamekey findset insert transfer", "in a shape no test measures"),
     ]);
 }
 
@@ -481,57 +551,100 @@ fn a_locking_read_and_an_ended_lock_raise() {
     ]);
 }
 
-/// A LockTable through a RecordRef, of another table or of the table in another company, without one of the table in the own company.
+/// Z5, Z5b, Z6, Z6b and Z6r: a LockTable of another table or in another company changes nothing. F2 of corpus PR 2315: one through a
+/// RecordRef is a LockTable. A locking ReadIsolation of a RecordRef is in no measured cell.
 #[test]
-fn another_lock_refuses() {
-    const OTHER: &str = "under a LockTable through a RecordRef, of another table or in another company";
+fn which_lock_is_one() {
     check(&[
-        ("S/1 T/1 T/2 lockref findset insert transfer", OTHER),
-        ("S/1 T/1 T/2 lockother findset insert transfer", OTHER),
-        ("S/1 T/1 T/2 lockother lockref findset insert transfer", OTHER),
-        ("S/1 T/1 T/2 lockcompany findset insert transfer", OTHER),
+        ("S/1 T/1 T/2 lockref findset insert transfer", "written|"),
+        ("S/1 T/1 T/2 lockother lockref findset insert transfer", "written|"),
+        ("S/1 T/1 T/2 lockother findset insert transfer", SHORT),
+        ("S/1 T/1 T/2 findset insert lockother transfer", SHORT),
+        ("S/1 T/1 T/2 lockrefother findset insert transfer", SHORT),
+        ("S/1 T/1 T/2 lockcompany findset insert transfer", SHORT),
+        ("S/1 T/1 T/2 findset insert lockcompany transfer", SHORT),
+        ("S/1 T/1 T/2 lockrefcompany findset insert transfer", SHORT),
+        (
+            "S/1 T/1 T/2 refupdlock findset insert transfer",
+            "under a locking ReadIsolation of a RecordRef",
+        ),
     ]);
 }
 
-/// The buffer or the failure is another one than in the cells.
+/// FB1 to FB6, GB1 to GB6 and FB1t to FB6t: the way from the variable that read the row to the buffer does not matter, for a target with a
+/// later row and for one without.
 #[test]
-fn another_buffer_or_failure_refuses() {
+fn the_way_to_the_buffer_does_not_matter() {
+    for way in ["twice", "chain", "copied", "settable"] {
+        check(&[
+            (&format!("S/1 T/1 T/2 read {way} insert transfer"), SHORT),
+            (&format!("S/1 T/1 read {way} insert transfer"), "written|"),
+        ]);
+    }
     check(&[
-        (
-            "S/1 T/1 T/2 getsysid insert transfer",
-            "another read than Get or a Find method",
-        ),
-        (
-            "S/1 T/1 T/2 copy insert transfer",
-            "through a copy other than an assignment",
-        ),
-        (
-            "own findfirst T/1 T/2 insert transfer",
-            "that the variable wrote itself",
-        ),
-        (
-            "lock own findfirst T/1 T/2 insert transfer",
-            "that the variable wrote itself",
-        ),
-        (
-            "S/1 T/1 T/2 findset insert insert transfer",
-            "after a second failed Insert",
-        ),
-        (
-            "S/1 T/1 T/2 T/3 findset insert rekey",
-            "with another key than the failed Insert",
-        ),
-        ("S/1 T/1 T/2 findset insert mod:T/2", "since the failed Insert"),
-        ("S/1 T/1 T/2 get insert commit transfer", "since the failed Insert"),
+        ("S/1 T/1 T/2 copy insert transfer", SHORT),
+        ("S/1 T/1 T/2 getsysid insert transfer", SHORT),
+        // S1 to S3n of corpus PR 2325 have the orders and marks of the read; another row's fields are another way.
+        ("S/1 A/1 T/1 T/2 getown read settable insert transfer", SHORT),
+    ]);
+    for (way, want) in [
+        ("value", SHORT),
+        ("value last", "written|"),
+        ("ref", SHORT),
+        ("ref last", "written|"),
+    ] {
+        let got = answer_of("HandedOn", way);
+        assert!(got.contains(want), "{way}: {got}");
+    }
+}
+
+/// X1 to X6: the last failure counts, and one of another variable changes nothing. Y1 to Y4: the row of the key at the Modify decides. Z1 to
+/// Z4, Z7 and Z8: a write, a Commit or an ended LockTable after the failure changes nothing.
+#[test]
+fn what_comes_after_the_failure() {
+    const OLDER: &str = "in a shape no test measures";
+    check(&[
+        ("S/1 T/1 T/2 findset insert insert transfer", SHORT),
+        ("S/1 T/1 T/2 findset insert findset insert transfer", SHORT),
+        ("S/1 T/1 T/2 findset rekey insert rekeyback insert transfer", SHORT),
+        ("S/1 T/1 T/2 findset insert guardedfails transfer", SHORT),
+        ("S/1 T/1 T/2 T/3 findset insert rekey", SHORT),
+        ("S/1 T/1 T/2 findset rekey insert rekeyback", SHORT),
+        ("S/1 T/1 T/2 findset insert other transfer", SHORT),
+        ("S/1 T/1 T/2 findset insert mod:T/2 transfer", SHORT),
+        ("S/1 T/1 T/2 findset insert A/1 transfer", SHORT),
+        ("S/1 T/1 T/2 findset insert othercompany transfer", SHORT),
+        ("S/1 T/1 T/2 get insert commit transfer", SHORT),
+        ("S/1 T/1 T/2 get insert other commit transfer", SHORT),
+        ("S/1 T/1 T/2 findset insert lock commit transfer", SHORT),
+        // X3: the target of the second failure is the last row. BC writes; the rule for such a target refuses a second failure.
+        ("S/1 T/1 T/2 findset insert rekey insert transfer", OLDER),
     ]);
 }
 
+/// The buffers that no measured cell has.
 #[test]
-fn a_table_with_a_subscriber_refuses() {
+fn another_buffer_refuses() {
+    const OWN: &str = "that the variable wrote itself";
+    check(&[
+        ("own findfirst T/1 T/2 insert transfer", OWN),
+        ("lock own findfirst T/1 T/2 insert transfer", OWN),
+        (
+            "S/1 S/2 T/1 read keepkey modifyallS insert transfer",
+            "with the key of the row that was read",
+        ),
+    ]);
+    let got = answer_of("HandedOn", "refread");
+    assert!(got.contains("whose row a RecordRef read"), "{got}");
+}
+
+/// E0 to E12 of corpus PR 2325 have a table extension and subscribers.
+#[test]
+fn a_table_with_a_subscriber_raises() {
     let mut b = Built::from_source(SRC);
     let (oi, ri) = b.routine_in("C", "WithASubscriber");
     let got = format!("{:?}", b.call(oi, ri, vec![]).map(|(v, _)| v));
-    assert!(got.contains("with a subscriber, a table extension trigger"), "{got}");
+    assert!(got.contains("Sorry, we just updated this page"), "{got}");
 }
 
 /// The rows of a transaction that was rolled back are no followed rows of the next one.
@@ -561,7 +674,7 @@ fn restored_rows_of_a_batch_refuse() {
             Err(s) => format!("{s:?}"),
         };
         assert!(
-            got.contains("with a row from before a rollback or the test"),
+            got.contains("with a row from before the session"),
             "through bytes {through_bytes}: {got}"
         );
     }
@@ -601,32 +714,25 @@ fn a_relation_check_sends_the_waiting_rows() {
 /// The buffer of an Insert of the same batch keeps the older rule only when the batch is certain.
 #[test]
 fn an_own_insert_buffer_of_a_batch_in_doubt_refuses() {
-    check(&[("own sysid:T/1 T/2 insert transfer", "that has a given SystemId")]);
+    check(&[(
+        "own versionref T/2 insert transfer",
+        "a read of SystemRowVersion through a FieldRef while",
+    )]);
 }
 
-/// An unchanged Modify, a ModifyAll or a Rename puts the row that it changes in doubt, and no other row of the batch.
+/// A row that another statement changed leaves the other rows of its batch what they were.
 #[test]
-fn a_write_puts_only_its_own_row_in_doubt() {
-    const KEPT: &str = "after a ModifyAll, a Rename or an unchanged Modify of the row";
+fn a_write_changes_only_its_own_row() {
     check(&[
         ("S/1 T/1 T/2 sameS findset insert transfer", SHORT),
         ("S/1 S/2 T/1 T/2 modifyallS2 findset insert transfer", SHORT),
         ("S/1 S/2 T/1 T/2 findfirst modifyallS2 findset insert transfer", SHORT),
-        ("S/1 T/1 T/2 sameS same findset insert transfer", KEPT),
-        // A Commit does not end the doubt.
-        ("S/1 T/1 T/2 same commit get insert transfer", KEPT),
-        // The older refusal of a Find buffer comes first when the rule does not serve it.
-        (
-            "S/1 T/1 T/2 same commit findset insert transfer",
-            "buffer from a Find (not pinned)",
-        ),
-        // A Rename through a buffer that has only the key.
-        ("S/1 T/3 T/2 renamekey findset insert transfer", KEPT),
+        ("S/1 S/2 T/1 T/2 mod:S/2 findset insert transfer", SHORT),
     ]);
 }
 
-/// I2 of the corpus file, and what it does not have: a Commit or a write between the read and the failed Insert, and a target that
-/// was in no batch, with the row version after that of a renamed row of one.
+/// I2 of the corpus file, and what it does not have: a Commit or a write between the read and the failed Insert, a table with a trigger, and
+/// a target that was in no batch.
 #[test]
 fn a_committed_find_of_a_last_row_is_served_only_as_measured() {
     const MAIN: &str = "buffer from a Find (not pinned)";
@@ -634,7 +740,7 @@ fn a_committed_find_of_a_last_row_is_served_only_as_measured() {
         ("S/1 T/1 commit findset insert transfer", "long|DB:RecordChanged"),
         ("S/1 T/1 commit findset commit insert transfer", MAIN),
         ("S/1 T/1 commit findset other insert transfer", MAIN),
-        ("S/1 X/3 X/2 renameX guarded:T/1 commit findset insert transfer", MAIN),
+        ("S/1 X/3 X/2 modifyallXrows guarded:T/1 commit findset insert transfer", MAIN),
     ]);
 }
 
@@ -648,8 +754,8 @@ fn a_marked_or_descending_source_read_raises() {
     ]);
 }
 
-/// F1 to F6 of corpus PR 2314: fields that TransferFields takes from another row or table bring no version with them. No cell has another
-/// way to take them.
+/// F1 to F6 of corpus PR 2314: fields that TransferFields takes from another row or table bring no version with them. Those of
+/// RecordRef.SetTable bring theirs (FB5 and GB5 of corpus PR 2325).
 #[test]
 fn fields_of_another_record_keep_the_version() {
     check(&[
@@ -657,31 +763,27 @@ fn fields_of_another_record_keep_the_version() {
         ("S/1 T/1 T/2 findset transferrow insert", SHORT),
         ("S/1 T/1 T/2 findset insert transfertable", SHORT),
         ("S/1 T/1 T/2 lock findset insert transferrow", "written|"),
-        (
-            "S/1 T/1 T/2 findset insert settable",
-            "with the fields of another record",
-        ),
+        ("S/1 T/1 T/2 findset settable insert", SHORT),
     ]);
 }
 
-/// T0 to T2 of corpus PR 2314: an OnInsert that writes another table or another row changes nothing. BC writes when a trigger changed the target
-/// (T3, T6), which the older rule refuses for a table with triggers. An OnModify that writes (T4, T5) refuses: the stored row is read before it. No
-/// cell has a trigger that commits.
+/// T0 to T5 of corpus PR 2314: a trigger that writes another table or another row changes nothing. BC writes when a trigger changed the
+/// target (T3, T6), which the older rule refuses for a table with triggers. No cell has a trigger that commits; Commits elsewhere change
+/// nothing.
 #[test]
-fn a_trigger_that_writes_is_served_only_in_oninsert() {
+fn a_trigger_that_changes_the_target_is_a_change() {
     const SORRY: &str = "Sorry, we just updated this page";
-    const SINCE: &str = "after a write or a Commit since the failed Insert";
     const OLDER: &str = "in a shape no test measures";
     for (act, want) in [
         ("nothing", SORRY),
         ("insert other", SORRY),
         ("insert row", SORRY),
         ("insert target", OLDER),
-        ("insert commit", SINCE),
-        ("modify other", SINCE),
-        ("modify row", SINCE),
-        ("modify target", SINCE),
-        ("modify commit", SINCE),
+        ("insert commit", SORRY),
+        ("modify other", SORRY),
+        ("modify row", SORRY),
+        ("modify target", OLDER),
+        ("modify commit", SORRY),
     ] {
         let got = answer_of("WithATrigger", act);
         assert!(got.contains(want), "{act}: {got}");

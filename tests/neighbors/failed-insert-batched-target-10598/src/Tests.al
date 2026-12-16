@@ -140,7 +140,7 @@ codeunit 50704 "NFB Tests"
     [Test]
     procedure Rows_RecordRef()
     begin
-        Check('ref:S/1 ref:T/1 ref:T/2 findset insert transfer modify', 'written');
+        Check('ref:S/1 ref:T/1 ref:T/2 findset insert transfer modify', 'raised short');
     end;
 
     [Test]
@@ -176,7 +176,7 @@ codeunit 50704 "NFB Tests"
     [Test]
     procedure Sent_ByVersionRead()
     begin
-        Check('S/1 T/1 T/2 readversion findset insert transfer modify', 'written');
+        Check('S/1 T/1 T/2 readversion findset insert transfer modify', 'raised short');
     end;
 
     [Test]
@@ -200,7 +200,7 @@ codeunit 50704 "NFB Tests"
     [Test]
     procedure After_ModifyAllOfTarget()
     begin
-        Check('S/1 T/1 T/2 modifyallT findset insert transfer modify', 'written');
+        Check('S/1 T/1 T/2 modifyallT findset insert transfer modify', 'raised short');
     end;
 
     [Test]
@@ -212,7 +212,7 @@ codeunit 50704 "NFB Tests"
     [Test]
     procedure After_UnchangedModifyOfTarget()
     begin
-        Check('S/1 T/1 T/2 same:T/1 findset insert transfer modify', 'written');
+        Check('S/1 T/1 T/2 same:T/1 findset insert transfer modify', 'raised short');
     end;
 
     [Test]
@@ -230,7 +230,7 @@ codeunit 50704 "NFB Tests"
     [Test]
     procedure After_Rollback()
     begin
-        Check('S/1 T/1 T/2 commit Q/1 get rollback insert transfer modify', 'written');
+        Check('S/1 T/1 T/2 commit Q/1 get rollback insert transfer modify', 'raised short');
     end;
 
     [Test]
@@ -296,7 +296,7 @@ codeunit 50704 "NFB Tests"
     [Test]
     procedure Lock_OtherTable()
     begin
-        Check('S/1 T/1 T/2 lockother findset insert transfer modify', 'written');
+        Check('S/1 T/1 T/2 lockother findset insert transfer modify', 'raised short');
     end;
 
     [Test]
@@ -344,7 +344,7 @@ codeunit 50704 "NFB Tests"
     [Test]
     procedure Source_CopyMethod()
     begin
-        Check('S/1 T/1 T/2 copymethod insert transfer modify', 'written');
+        Check('S/1 T/1 T/2 copymethod insert transfer modify', 'raised short');
     end;
 
     [Test]
@@ -374,7 +374,7 @@ codeunit 50704 "NFB Tests"
     [Test]
     procedure Modify_TwoFailedInserts()
     begin
-        Check('S/1 T/1 T/2 findset insert insert transfer modify', 'written');
+        Check('S/1 T/1 T/2 findset insert insert transfer modify', 'raised short');
     end;
 
     [Test]
@@ -386,7 +386,7 @@ codeunit 50704 "NFB Tests"
     [Test]
     procedure Rows_SystemId()
     begin
-        Check('S/1 sysid:T/1 T/2 findset insert transfer modify', 'written');
+        Check('S/1 sysid:T/1 T/2 findset insert transfer modify', 'raised short');
     end;
 
     [Test]
@@ -428,19 +428,19 @@ codeunit 50704 "NFB Tests"
     [Test]
     procedure Failure_OtherKeyAfter()
     begin
-        Check('S/1 T/1 T/2 T/3 findset insert rekey modify', 'written');
+        Check('S/1 T/1 T/2 T/3 findset insert rekey modify', 'raised short');
     end;
 
     [Test]
     procedure Failure_WriteAfter()
     begin
-        Check('S/1 T/1 T/2 findset insert mod:T/2 transfer modify', 'written');
+        Check('S/1 T/1 T/2 findset insert mod:T/2 transfer modify', 'raised short');
     end;
 
     [Test]
     procedure Failure_CommitAfter()
     begin
-        Check('S/1 T/1 T/2 get insert commit transfer modify', 'written');
+        Check('S/1 T/1 T/2 get insert commit transfer modify', 'raised short');
     end;
 
     [Test]
@@ -530,13 +530,13 @@ codeunit 50704 "NFB Tests"
     [Test]
     procedure Trigger_ModifyWritesOtherTable()
     begin
-        CheckTrigger('modify other', 'written');
+        CheckTrigger('modify other', 'raised short');
     end;
 
     [Test]
     procedure Trigger_ModifyWritesOtherRow()
     begin
-        CheckTrigger('modify row', 'written');
+        CheckTrigger('modify row', 'raised short');
     end;
 
     [Test]
@@ -555,5 +555,65 @@ codeunit 50704 "NFB Tests"
     procedure Sent_ByDeleteAllOfNoRow()
     begin
         Check('S/1 T/1 T/2 deleteallX findset insert transfer modify', 'raised short');
+    end;
+
+    [Test]
+    procedure Source_SetTable()
+    begin
+        Check('S/1 T/1 T/2 settable insert transfer modify', 'raised short');
+    end;
+
+    [Test]
+    procedure Source_SetTable_TargetLast()
+    begin
+        Check('S/1 T/1 settable insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Source_CopyMethod_TargetLast()
+    begin
+        Check('S/1 T/1 copymethod insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Source_GetBySystemId()
+    begin
+        Check('S/1 T/1 T/2 getsysid insert transfer modify', 'raised short');
+    end;
+
+    [Test]
+    procedure Failure_WriteOfOtherTableAfter()
+    begin
+        Check('S/1 T/1 T/2 findset insert other transfer modify', 'raised short');
+    end;
+
+    [Test]
+    procedure Failure_OfAnotherKeyBefore()
+    begin
+        Check('S/1 T/1 T/2 findset rekey insert movekeyback insert transfer modify', 'raised short');
+    end;
+
+    [Test]
+    procedure Lock_OtherTableAfterFailedInsert()
+    begin
+        Check('S/1 T/1 T/2 findset insert lockother transfer modify', 'raised short');
+    end;
+
+    [Test]
+    procedure Rows_LastByRecordRef()
+    begin
+        Check('S/1 T/1 ref:T/2 findset insert transfer modify', 'raised short');
+    end;
+
+    [Test]
+    procedure After_ModifyAllThenModify()
+    begin
+        Check('S/1 T/1 T/2 modifyallT mod:T/1 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure After_RollbackOfTargetModify()
+    begin
+        Check('S/1 T/1 T/2 findset commit mod:T/1 rollback insert transfer modify', 'raised short');
     end;
 }

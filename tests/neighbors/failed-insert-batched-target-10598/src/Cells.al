@@ -262,6 +262,24 @@ codeunit 50703 "NFB Cells"
                         NewRow := Row;
                         NewRow.Grp := 'T';
                     end;
+                Step = 'settable':
+                    begin
+                        Row.SetRange(Grp, 'S');
+                        Row.FindSet();
+                        Ref.GetTable(Row);
+                        Ref.SetTable(NewRow);
+                        Ref.Close();
+                        NewRow.Grp := 'T';
+                    end;
+                Step = 'getsysid':
+                    begin
+                        Found.Get('S', 1);
+                        Row.GetBySystemId(Found.SystemId);
+                        NewRow := Row;
+                        NewRow.Grp := 'T';
+                    end;
+                Step = 'movekeyback':
+                    NewRow."Line No." := 1;
                 Step = 'copymethod':
                     begin
                         Row.Get('S', 1);
