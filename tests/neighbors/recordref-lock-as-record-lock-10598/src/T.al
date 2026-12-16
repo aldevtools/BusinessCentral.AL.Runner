@@ -26,6 +26,25 @@ table 53102 "RLR Side"
     }
 }
 
+table 53103 "RLR Trig"
+{
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; Body; Text[30]) { }
+        field(3; Runs; Integer) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnModify()
+    begin
+        Rec.Runs += 1;
+    end;
+}
+
 codeunit 53101 "RLR Tests"
 {
     Subtype = Test;
@@ -157,6 +176,67 @@ codeunit 53101 "RLR Tests"
     end;
 
     [Test]
+    procedure ThenCount()
+    begin
+        Check('insert', 'lockref count', 'modify', 'written');
+    end;
+
+    [Test]
+    procedure ThenFindSet()
+    begin
+        Check('insert', 'lockref findset', 'modify', 'written');
+    end;
+
+    [Test]
+    procedure ThenModifyOtherRow()
+    begin
+        Check('insert', 'lockref modother', 'modify', 'written');
+    end;
+
+    [Test]
+    procedure OtherTable_ThenModifyOtherRow()
+    begin
+        Check('insert', 'lockrefside modother', 'modify', 'written');
+    end;
+
+    [Test]
+    procedure OtherTable_ThenModifyTheRow()
+    begin
+        Check('insert', 'lockrefside modrow', 'modify', 'written');
+    end;
+
+    [Test]
+    procedure OtherTable_ThenInsertOfOtherTable()
+    begin
+        Check('insert', 'lockrefside side', 'modify', 'raised');
+    end;
+
+    [Test]
+    procedure Trigger_ModifyTrue()
+    begin
+        CheckTrigger('lockref', false);
+    end;
+
+    [Test]
+    procedure Trigger_ModifyTrue_OtherTable()
+    begin
+        CheckTrigger('lockrefside', true);
+    end;
+
+    // The buffer is of the other company: a lock there is contact, one in the company of the session is not.
+    [Test]
+    procedure OtherCompanyBuffer_LockInBufferCompany()
+    begin
+        CheckOtherCompany(true);
+    end;
+
+    [Test]
+    procedure OtherCompanyBuffer_LockInSessionCompany()
+    begin
+        CheckOtherCompany(false);
+    end;
+
+    [Test]
     procedure Refused_IsolationThenLock()
     begin
         Check('insert', 'isolation lockref', 'modify', 'written');
@@ -198,6 +278,65 @@ codeunit 53101 "RLR Tests"
             Error('stored %1', Got);
     end;
 
+    local procedure CheckTrigger(Lock: Text; Raises: Boolean)
+    var
+        Row: Record "RLR Trig";
+        Other: Record "RLR Trig";
+        Ref: RecordRef;
+    begin
+        Row.DeleteAll();
+        Row."No." := 1;
+        Row.Insert(false);
+        Other.Get(1);
+        Other.Body := 'other';
+        Other.Modify(false);
+        Commit();
+        if Lock = 'lockref' then begin
+            Ref.Open(Database::"RLR Trig");
+            Ref.LockTable();
+        end else
+            RunStep(Lock);
+        Row.Body := 'old buffer';
+        if Raises then begin
+            asserterror Row.Modify(true);
+            if GetLastErrorCode() <> 'DB:RecordChanged' then
+                Error('code %1', GetLastErrorCode());
+        end else
+            Row.Modify(true);
+        if Row.Runs <> 1 then
+            Error('trigger runs %1', Row.Runs);
+    end;
+
+    local procedure CheckOtherCompany(LockInBufferCompany: Boolean)
+    var
+        Row: Record "RLR Row";
+        Other: Record "RLR Row";
+        Ref: RecordRef;
+    begin
+        Row.ChangeCompany('RLR Other Co');
+        Other.ChangeCompany('RLR Other Co');
+        Row.DeleteAll();
+        Row."No." := 1;
+        Row.Insert(false);
+        Other.Get(1);
+        Other.Body := 'other';
+        Other.Modify(false);
+        Commit();
+        if LockInBufferCompany then
+            Ref.Open(Database::"RLR Row", false, 'RLR Other Co')
+        else
+            Ref.Open(Database::"RLR Row");
+        Ref.LockTable();
+        Row.Body := 'old buffer';
+        if LockInBufferCompany then begin
+            Row.Modify(false);
+            exit;
+        end;
+        asserterror Row.Modify(false);
+        if GetLastErrorCode() <> 'DB:RecordChanged' then
+            Error('code %1', GetLastErrorCode());
+    end;
+
     local procedure MakeOld(var Row: Record "RLR Row"; Buffer: Text)
     var
         Side: Record "RLR Side";
@@ -205,6 +344,8 @@ codeunit 53101 "RLR Tests"
     begin
         Side.DeleteAll();
         Other.DeleteAll();
+        Other."No." := 2;
+        Other.Insert(false);
         Commit();
         if Buffer = 'get' then begin
             Other."No." := 1;
@@ -267,6 +408,25 @@ codeunit 53101 "RLR Tests"
                 Any.Get(1);
             'find':
                 Any.FindFirst();
+            'count':
+                if Any.Count() = 0 then
+                    Error('no rows');
+            'findset':
+                if Any.FindSet() then
+                    repeat
+                    until Any.Next() = 0;
+            'modother':
+                begin
+                    Any.Get(2);
+                    Any.Body := 'changed';
+                    Any.Modify(false);
+                end;
+            'modrow':
+                begin
+                    Any.Get(1);
+                    Any.Body := 'changed';
+                    Any.Modify(false);
+                end;
             'isolation':
                 begin
                     Any.ReadIsolation := IsolationLevel::UpdLock;

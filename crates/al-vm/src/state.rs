@@ -1103,17 +1103,14 @@ pub(crate) enum ReportStart {
 pub(crate) struct LockedTable {
     pub(crate) table: u32,
     pub(crate) company: Option<String>,
-    /// Called through a RecordRef.
-    pub(crate) through_recordref: bool,
 }
 
 impl OpenTx {
-    /// A LockTable through `r` ran, `through_recordref` by a RecordRef.
-    pub(crate) fn note_locked_table(&mut self, r: &al_builtins::value::RecordState, through_recordref: bool) {
+    /// A LockTable through `r`, a Record or a RecordRef, ran.
+    pub(crate) fn note_locked_table(&mut self, r: &al_builtins::value::RecordState) {
         self.locked_tables.push(LockedTable {
             table: r.table,
             company: r.company.clone(),
-            through_recordref,
         });
     }
 
@@ -1212,7 +1209,6 @@ mod open_tx_tests {
         tx.open.locked_tables.push(super::LockedTable {
             table: 7,
             company: None,
-            through_recordref: false,
         });
         tx.open.locks.lock_unpinned = Some(UnpinnedLock::LockingRead);
         assert!(!tx.open.is_clear());

@@ -796,7 +796,7 @@ impl Session {
                 if !rec.borrow().temporary {
                     self.tx.open.locks.lock_tx = true;
                     let table = rec.borrow().table;
-                    self.tx.open.note_locked_table(&rec.borrow(), self.through_recordref);
+                    self.tx.open.note_locked_table(&rec.borrow());
                     self.note_table_locked(rec, table);
                     self.note_row_lock_table(table);
                 }

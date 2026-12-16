@@ -187,7 +187,11 @@ impl Session {
         if tx.rolled_back {
             return Self::after_rollback(tx, (t, company, pk), row_touched, read_lock, write);
         }
-        if recref_lock && !Self::recref_locks_in_other_company(tx, t, company) {
+        // A lock of the table in another company only, and no contact: `stale-buffer-lock-other-company` below covers it, also through
+        // a RecordRef and beside RecordRef locks of other tables (corpus PR 2325 F1 to F6; corpus PR 2335
+        // OtherCompanyBuffer_ModifyFalse_SessionCompany_RecordRefLock).
+        let locked_elsewhere = tx.open.table_locked(t.object) && !tx.open.table_locked_in(t.object, company);
+        if recref_lock && (!locked_elsewhere || row_touched || table_written) {
             assume(Assumption::RecordRefLockAsRecordLock);
         }
         let read_lock_on_table = tx
@@ -227,15 +231,6 @@ impl Session {
         // Rule step 5: writes and LockTable of other tables only, reads, nothing (corpus:"REC StaleMx Probe" NoContact_*,
         // GuardedRun_*, RunStatement_*; corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_NothingAfterCommit, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetOnly, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetModifyUnchanged_ThenCommit; Y27StaleOwnInsertMore.al:650).
         Ok(Contact::Nothing)
-    }
-
-    /// Whether the transaction's RecordRef locks are of the shapes of `stale-buffer-lock-other-company` (corpus PR 2325): all lock
-    /// the buffer's table in another company (F1 to F3), or they stand beside such a lock and none in `company` (F4 to F6).
-    fn recref_locks_in_other_company(tx: &crate::state::TxState, t: &TableDef, company: &Option<String>) -> bool {
-        let open = &tx.open;
-        (open.table_locked(t.object) && !open.table_locked_in(t.object, company))
-            || (open.locked_tables.iter().filter(|l| l.through_recordref))
-                .all(|l| l.table == t.object && l.company != *company)
     }
 
     /// Four Commits after the buffer's own write, a read under ReadIsolation UpdLock (Find, as No. Series takes a number) of
