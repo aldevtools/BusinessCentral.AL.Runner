@@ -13,7 +13,6 @@ codeunit 69871 "LO C"
     var Lbl: Label 'a label text', Locked = true;
         ArgLbl: Label 'label with %1';
         GlobalText: Text;
-        GlobalCode: Code[20];
 
     procedure NoError(): Text begin exit(GetLastErrorText(true)); end;
 
@@ -29,7 +28,7 @@ codeunit 69871 "LO C"
     procedure EmptyLiteral(): Text begin asserterror Error(''); exit(GetLastErrorText(true)); end;
     procedure FromLabel(): Text begin asserterror Error(Lbl); exit(GetLastErrorText(true)); end;
     procedure FromLabelArgs(): Text begin asserterror Error(ArgLbl, 'x'); exit(GetLastErrorText(true)); end;
-    procedure FromGlobalCode(): Text begin GlobalCode := 'g'; asserterror Error(GlobalCode); exit(GetLastErrorText(true)); end;
+    procedure FromGlobalTextCodeOperand(): Text var Op: Code[10]; begin GlobalText := 'g %1'; Op := 'a'; asserterror Error(GlobalText, Op); exit(GetLastErrorText(true)); end;
     procedure FromLocalText(): Text var T: Text; begin T := 'v %1'; asserterror Error(T, 1); exit(GetLastErrorText(true)); end;
     procedure FromConcat(): Text var T: Text; begin T := 'v'; asserterror Error(T + ' w'); exit(GetLastErrorText(true)); end;
     procedure FromStrSubstNo(): Text begin asserterror Error(StrSubstNo(ArgLbl, 'y')); exit(GetLastErrorText(true)); end;
@@ -286,12 +285,12 @@ fn the_text_forms_of_error_and_fielderror_answer_the_pinned_texts() {
 
 #[test]
 fn an_error_text_of_an_unpinned_form_is_refused() {
-    // Error(<global Code variable>) is unpinned: only a global Text variable is (corpus:"LT SN LET More Forms"/ErrorOfGlobalFieldCallAndLocalLabel_ExcludeFlag).
+    // Error(<global Text variable>, <Code operand>) is unmeasured (error-global-text-forms measures Integer, Decimal, Boolean, Date and Text operands).
     // FieldError(Field, ErrorInfo) is pinned only on a Text field that holds a value, with a message that is not collectible
     // or with no message (corpus:"LT SN LET More Forms"/TryFieldErrorInfo, corpus:"LT SN LET More Forms"/FieldErrorInfoAndBlankDateTime_ExcludeFlag): an Option field, a collectible
     // ErrorInfo with a message and a blank Text field keep the refusal.
     for routine in [
-        "FromGlobalCode",
+        "FromGlobalTextCodeOperand",
         "FieldErrGlobalText",
         "FieldErrInfoOption",
         "FieldErrInfoCollectible",

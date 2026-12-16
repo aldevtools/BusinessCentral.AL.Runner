@@ -33,6 +33,11 @@ pub struct AlError {
     /// readers of the text do not. Set only for the Commit that AutoRollback refuses (al-vm `transactions.rs`
     /// `commit_builtin`, assumption `autorollback-commit-error-code`).
     pub code_read_hit: Option<crate::assumptions::Assumption>,
+    /// The assumption whose answer is the text `GetLastErrorText(true)` gives for this error, where the message is not empty:
+    /// only that reader marks it (`GetLastErrorText(false)` and `GetLastErrorCode` keep main's answer, and so does the true
+    /// reader of an empty message). Set only by `Error(<global Text variable>)` (`ErrorTextForm::GlobalText`, assumption
+    /// `error-global-text-forms`).
+    pub text_read_hit: Option<crate::assumptions::Assumption>,
     /// Where each line of `call_stack` stood, in the same order: al-vm `callstack.rs` pushes a frame where it pushes a
     /// line ([`AlError::push_frame`]). AL code cannot read it; tools get each frame's file, line and column from it
     /// (issue 9985).

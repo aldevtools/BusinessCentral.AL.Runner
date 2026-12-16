@@ -1,8 +1,10 @@
-// Error(<variable of the object>) read with GetLastErrorText(true). Pinned: a global Text variable of a codeunit, one argument,
-// in a TryFunction (corpus:"LT SN LET More Forms"/ErrorOfGlobalFieldCallAndLocalLabel_ExcludeFlag, errors/last-error/SnLastErrorTextMoreForms.al:49-104).
-// Assumed (error-global-text-forms, corpus PR 2326): the other catch routes, substitution arguments, a bounded Text, a retained
-// global, a SingleInstance codeunit and a table trigger. Neighbors: a global Code variable (unmeasured, refused as on main), a local
-// Text and a global Label (main), a record field and FieldError of a global Text (refused as on main).
+// Error(<variable of the object>) read with GetLastErrorText(true). Pinned: a global unbounded Text of a codeunit that states
+// Subtype = Test and TestPermissions = Disabled, one argument, assigned in the body of a local TryFunction whose result the caller
+// uses (corpus:"LT SN LET More Forms"/ErrorOfGlobalFieldCallAndLocalLabel_ExcludeFlag, errors/last-error/SnLastErrorTextMoreForms.al:49-104).
+// Assumed (error-global-text-forms, corpus PR 2326): every other catch route, a message retained from an earlier call, any number of
+// Integer, Decimal, Boolean, Date or Text substitution arguments, a bounded Text, a SingleInstance codeunit, a table (trigger or
+// procedure), a page trigger and an event subscriber. Clean as on main: an empty message, a read of the false form or the code alone.
+// Neighbors that keep main's refusal: a Code operand, a report trigger, a record field and FieldError of a global Text.
 
 table 78460 "NB Row"
 {
@@ -51,6 +53,71 @@ table 78463 "NB Trig Row"
     begin
         TrigMsg := 'Trigger global message';
         Error(TrigMsg);
+    end;
+
+    trigger OnModify()
+    begin
+        TrigMsg := 'Modify trigger message';
+        Error(TrigMsg);
+    end;
+
+    trigger OnDelete()
+    begin
+        TrigMsg := 'Delete trigger message';
+        Error(TrigMsg);
+    end;
+
+    procedure RaiseInProcedure()
+    begin
+        TrigMsg := 'Table procedure message';
+        Error(TrigMsg);
+    end;
+}
+
+page 78468 "NB Card"
+{
+    PageType = Card;
+    SourceTable = "NB Trig Row";
+
+    layout { area(Content) { field(Name; Rec.Name) { } } }
+
+    var
+        PageMsg: Text;
+
+    trigger OnOpenPage()
+    begin
+        PageMsg := 'Page trigger message';
+        Error(PageMsg);
+    end;
+}
+
+codeunit 78469 "NB Subscriber"
+{
+    EventSubscriberInstance = StaticAutomatic;
+
+    var
+        SubMsg: Text;
+
+    [EventSubscriber(ObjectType::Table, Database::"NB Trig Row", 'OnAfterRenameEvent', '', false, false)]
+    local procedure RaiseOnRename()
+    begin
+        SubMsg := 'Subscriber message';
+        Error(SubMsg);
+    end;
+}
+
+report 78470 "NB Report"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    var
+        ReportMsg: Text;
+
+    trigger OnPreReport()
+    begin
+        ReportMsg := 'Report trigger message';
+        Error(ReportMsg);
     end;
 }
 
@@ -105,6 +172,40 @@ codeunit 78464 "NB Lib"
     begin
         BoundMsg := 'Bounded %1';
         Error(BoundMsg, 5);
+    end;
+
+    procedure RaiseAssignThreeArgs()
+    begin
+        GlobalMsg := 'Failed %1 and %2 and %3';
+        Error(GlobalMsg, 7, 'x', 9);
+    end;
+
+    procedure RaiseAssignFiveMixedArgs()
+    begin
+        GlobalMsg := 'F %1 %2 %3 %4 %5';
+        Error(GlobalMsg, 7, 'x', 1.5, 20261231D, true);
+    end;
+
+    procedure RaiseAssignTenArgs()
+    begin
+        GlobalMsg := 'T %1 %2 %3 %4 %5 %6 %7 %8 %9 %10';
+        Error(GlobalMsg, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
+    end;
+
+    procedure RaiseCodeOperand()
+    var
+        Operand: Code[10];
+    begin
+        GlobalMsg := 'Code operand %1';
+        Operand := 'ABC';
+        Error(GlobalMsg, Operand);
+    end;
+
+
+    [TryFunction]
+    procedure TryNoAssign()
+    begin
+        Error(GlobalMsg);
     end;
 
     procedure RaiseCode()
@@ -359,6 +460,177 @@ codeunit 78467 "NB Global Text Forms"
         S.SetUnbounded();
         asserterror S.RaiseNoAssign();
         Expect('single retained', 'Single retained');
+    end;
+
+    [Test]
+    procedure DiscardedTryFunction_OuterAsserterror()
+    var
+        Lib: Codeunit "NB Lib";
+    begin
+        ClearLastError();
+        asserterror Lib.TryAssign();
+        Expect('discarded try', 'Try message');
+    end;
+
+    [Test]
+    procedure TryUsed_RetainedGlobal()
+    var
+        Lib: Codeunit "NB Lib";
+    begin
+        ClearLastError();
+        Lib.SetUnbounded();
+        if Lib.TryNoAssign() then
+            Error('not raised');
+        Expect('try retained', 'Retained message');
+    end;
+
+    [Test]
+    procedure PinnedShape_FalseReadOnly()
+    begin
+        ClearLastError();
+        if TryTestGlobal() then
+            Error('not raised');
+        if GetLastErrorText(false) <> 'Test global message' then
+            Error('false form: %1', GetLastErrorText(false));
+    end;
+
+    [Test]
+    procedure PinnedShape_CodeReadOnly()
+    begin
+        ClearLastError();
+        if TryTestGlobal() then
+            Error('not raised');
+        if GetLastErrorCode() <> 'Dialog' then
+            Error('code: %1', GetLastErrorCode());
+    end;
+
+    [Test]
+    procedure LibraryRaise_FalseReadOnly()
+    var
+        Lib: Codeunit "NB Lib";
+    begin
+        ClearLastError();
+        asserterror Lib.RaiseAssign();
+        if GetLastErrorText(false) <> 'Assigned message' then
+            Error('false form: %1', GetLastErrorText(false));
+    end;
+
+    [Test]
+    procedure LibraryRaise_CodeReadOnly()
+    var
+        Lib: Codeunit "NB Lib";
+    begin
+        ClearLastError();
+        asserterror Lib.RaiseAssign();
+        if GetLastErrorCode() <> 'Dialog' then
+            Error('code: %1', GetLastErrorCode());
+    end;
+
+    [Test]
+    procedure ThreeSubstitutionArguments()
+    var
+        Lib: Codeunit "NB Lib";
+    begin
+        ClearLastError();
+        asserterror Lib.RaiseAssignThreeArgs();
+        Expect('three arguments', 'Failed 7 and x and 9');
+    end;
+
+    [Test]
+    procedure FiveMixedOperandTypes()
+    var
+        Lib: Codeunit "NB Lib";
+    begin
+        ClearLastError();
+        asserterror Lib.RaiseAssignFiveMixedArgs();
+        Expect('five mixed', 'F 7 x 1.5 12/31/26 Yes');
+    end;
+
+    [Test]
+    procedure TenSubstitutionArguments()
+    var
+        Lib: Codeunit "NB Lib";
+    begin
+        ClearLastError();
+        asserterror Lib.RaiseAssignTenArgs();
+        Expect('ten arguments', 'T 1 2 3 4 5 6 7 8 9 10');
+    end;
+
+    [Test]
+    procedure CodeOperand_StaysRefused()
+    var
+        Lib: Codeunit "NB Lib";
+    begin
+        ClearLastError();
+        asserterror Lib.RaiseCodeOperand();
+        if GetLastErrorText(true) = '' then
+            Error('empty');
+    end;
+
+    [Test]
+    procedure TableOnModifyTrigger()
+    var
+        Row: Record "NB Trig Row";
+    begin
+        ClearLastError();
+        Row.Id := 2;
+        Row.Insert(false);
+        asserterror Row.Modify(true);
+        Expect('table OnModify', 'Modify trigger message');
+    end;
+
+    [Test]
+    procedure TableOnDeleteTrigger()
+    var
+        Row: Record "NB Trig Row";
+    begin
+        ClearLastError();
+        Row.Id := 3;
+        Row.Insert(false);
+        asserterror Row.Delete(true);
+        Expect('table OnDelete', 'Delete trigger message');
+    end;
+
+    [Test]
+    procedure TableProcedure()
+    var
+        Row: Record "NB Trig Row";
+    begin
+        ClearLastError();
+        asserterror Row.RaiseInProcedure();
+        Expect('table procedure', 'Table procedure message');
+    end;
+
+    [Test]
+    procedure PageOnOpenPageTrigger()
+    var
+        Card: TestPage "NB Card";
+    begin
+        ClearLastError();
+        asserterror Card.OpenView();
+        Expect('page trigger', 'Page trigger message');
+    end;
+
+    [Test]
+    procedure EventSubscriber()
+    var
+        Row: Record "NB Trig Row";
+        Sub: Codeunit "NB Subscriber";
+    begin
+        ClearLastError();
+        Row.Id := 4;
+        Row.Insert(false);
+        asserterror Row.Rename(5);
+        Expect('subscriber', 'Subscriber message');
+    end;
+
+    [Test]
+    procedure ReportTrigger_StaysRefused()
+    begin
+        ClearLastError();
+        asserterror Report.Run(Report::"NB Report");
+        if GetLastErrorText(true) = '' then
+            Error('empty');
     end;
 
     [Test]
