@@ -19,8 +19,8 @@ report 98710 "N85 Decl"
     UsageCategory = None;
     UseRequestPage = false;
     DefaultLayout = Word;
-    WordLayout = './src/N85Layout.docx';
-    RDLCLayout = './src/N85Rdlc.rdl';
+    WordLayout = './src/N85Layout01.docx';
+    RDLCLayout = './src/N85Rdlc02.rdl';
 
     dataset
     {
@@ -33,7 +33,7 @@ report 98711 "N85 PC Legacy"
     UsageCategory = None;
     UseRequestPage = false;
     DefaultLayout = Word;
-    WordLayout = './src/N85Static.docx';
+    WordLayout = './src/N85Static03.docx';
 
     dataset
     {
@@ -71,7 +71,7 @@ report 98712 "N85 PC Render"
     }
     rendering
     {
-        layout(L) { Type = Word; LayoutFile = './src/N85Static.docx'; }
+        layout(L) { Type = Word; LayoutFile = './src/N85Static04.docx'; }
     }
 }
 
@@ -80,7 +80,7 @@ report 98713 "N85 Fan Legacy"
     UsageCategory = None;
     UseRequestPage = false;
     DefaultLayout = Word;
-    WordLayout = './src/N85Static.docx';
+    WordLayout = './src/N85Static05.docx';
 
     dataset
     {
@@ -128,7 +128,7 @@ report 98714 "N85 Fan Render"
     }
     rendering
     {
-        layout(L) { Type = Word; LayoutFile = './src/N85Static.docx'; }
+        layout(L) { Type = Word; LayoutFile = './src/N85Static06.docx'; }
     }
 }
 
@@ -137,7 +137,7 @@ report 98715 "N85 PC ChildTrigger"
     UsageCategory = None;
     UseRequestPage = false;
     DefaultLayout = Word;
-    WordLayout = './src/N85Static.docx';
+    WordLayout = './src/N85Static07.docx';
 
     dataset
     {
@@ -160,7 +160,7 @@ report 98716 "N85 PC ChildVar"
     UsageCategory = None;
     UseRequestPage = false;
     DefaultLayout = Word;
-    WordLayout = './src/N85Static.docx';
+    WordLayout = './src/N85Static08.docx';
 
     dataset
     {
@@ -184,7 +184,7 @@ report 98717 "N85 Fan LineTrigger"
     UsageCategory = None;
     UseRequestPage = false;
     DefaultLayout = Word;
-    WordLayout = './src/N85Static.docx';
+    WordLayout = './src/N85Static09.docx';
 
     dataset
     {
@@ -212,7 +212,7 @@ report 98718 "N85 Fan HeadTrigger"
     UsageCategory = None;
     UseRequestPage = false;
     DefaultLayout = Word;
-    WordLayout = './src/N85Static.docx';
+    WordLayout = './src/N85Static10.docx';
 
     dataset
     {
@@ -240,7 +240,7 @@ report 98719 "N85 Fan LineVar"
     UsageCategory = None;
     UseRequestPage = false;
     DefaultLayout = Word;
-    WordLayout = './src/N85Static.docx';
+    WordLayout = './src/N85Static11.docx';
 
     dataset
     {
@@ -269,7 +269,7 @@ report 98720 "N85 Fan HeadVar"
     UsageCategory = None;
     UseRequestPage = false;
     DefaultLayout = Word;
-    WordLayout = './src/N85Static.docx';
+    WordLayout = './src/N85Static12.docx';
 
     dataset
     {
@@ -298,7 +298,7 @@ report 98721 "N85 Fan AltLink"
     UsageCategory = None;
     UseRequestPage = false;
     DefaultLayout = Word;
-    WordLayout = './src/N85Static.docx';
+    WordLayout = './src/N85Static13.docx';
 
     dataset
     {
@@ -325,7 +325,7 @@ report 98722 "N85 Fan KidLink"
     UsageCategory = None;
     UseRequestPage = false;
     DefaultLayout = Word;
-    WordLayout = './src/N85Static.docx';
+    WordLayout = './src/N85Static14.docx';
 
     dataset
     {
@@ -352,7 +352,7 @@ report 98723 "N85 Fan NoMatch"
     UsageCategory = None;
     UseRequestPage = false;
     DefaultLayout = Word;
-    WordLayout = './src/N85Static.docx';
+    WordLayout = './src/N85Static15.docx';
 
     dataset
     {
@@ -379,7 +379,7 @@ report 98724 "N85 Fan Ancestor"
     UsageCategory = None;
     UseRequestPage = false;
     DefaultLayout = Word;
-    WordLayout = './src/N85Static.docx';
+    WordLayout = './src/N85Static16.docx';
 
     dataset
     {
@@ -407,7 +407,7 @@ report 98725 "N85 Fan IntSiblings"
     UsageCategory = None;
     UseRequestPage = false;
     DefaultLayout = Word;
-    WordLayout = './src/N85Static.docx';
+    WordLayout = './src/N85Static17.docx';
 
     dataset
     {
@@ -439,7 +439,7 @@ report 98726 "N85 Fan Mixed7"
     UsageCategory = None;
     UseRequestPage = false;
     DefaultLayout = Word;
-    WordLayout = './src/N85Static.docx';
+    WordLayout = './src/N85Static18.docx';
 
     dataset
     {
@@ -512,8 +512,8 @@ report 98727 "N85 Fan RenderExtraWord"
     }
     rendering
     {
-        layout(L) { Type = Word; LayoutFile = './src/N85Static.docx'; }
-        layout(M) { Type = Word; LayoutFile = './src/N85Static.docx'; }
+        layout(L) { Type = Word; LayoutFile = './src/N85Static19.docx'; }
+        layout(M) { Type = Word; LayoutFile = './src/N85Extra20.docx'; }
     }
 }
 
@@ -543,8 +543,8 @@ report 98728 "N85 Fan RenderExtraRdlc"
     }
     rendering
     {
-        layout(L) { Type = Word; LayoutFile = './src/N85Static.docx'; }
-        layout(R) { Type = RDLC; LayoutFile = './src/N85Rdlc.rdl'; }
+        layout(L) { Type = Word; LayoutFile = './src/N85Static21.docx'; }
+        layout(R) { Type = RDLC; LayoutFile = './src/N85Rdlc22.rdl'; }
     }
 }
 
@@ -553,8 +553,8 @@ report 98729 "N85 Decl Trigger"
     UsageCategory = None;
     UseRequestPage = false;
     DefaultLayout = Word;
-    WordLayout = './src/N85Layout.docx';
-    RDLCLayout = './src/N85Rdlc.rdl';
+    WordLayout = './src/N85Layout23.docx';
+    RDLCLayout = './src/N85Rdlc24.rdl';
 
     dataset
     {
@@ -567,8 +567,8 @@ report 98730 "N85 Decl Var"
     UsageCategory = None;
     UseRequestPage = false;
     DefaultLayout = Word;
-    WordLayout = './src/N85Layout.docx';
-    RDLCLayout = './src/N85Rdlc.rdl';
+    WordLayout = './src/N85Layout25.docx';
+    RDLCLayout = './src/N85Rdlc26.rdl';
 
     dataset
     {

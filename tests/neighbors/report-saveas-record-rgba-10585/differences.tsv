@@ -9,3 +9,4 @@ N85 Tests::FanRender_UsedPlain	ASSUMED email-body-rgba-replace-keeps-content (co
 N85 Tests::PcLegacy_SelectionsForm	ASSUMED email-body-rgba-replace-keeps-content (corpus "RX Tenant Layout Body Tests"/TreePCLegacy_SelectionsForm_EmailBody)
 N85 Tests::PcLegacy_UsedPlain	ASSUMED email-body-rgba-replace-keeps-content (corpus "RX Tenant Layout Body Tests"/TreePCLegacy_EmailBody)
 N85 Tests::PcRender_SelectionsForm	ASSUMED email-body-rgba-replace-keeps-content (corpus "RX Tenant Layout Body Tests"/TreePCRender_SelectionsForm_EmailBody)
+N85 Tests::FanTrigger_SelectionsForm	ASSUMED email-body-rgba-replace-keeps-content (corpus pull request 2328, open: "RX Rvw Body Tests", RX Rvw Fan HeadTrigger and LineTrigger: an item trigger on a tree)

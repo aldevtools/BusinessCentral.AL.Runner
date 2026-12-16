@@ -5,8 +5,13 @@
 //! Report Selections form, an empty temporary selection and then the five-argument statement with a RecordRef (`..._SelectionsForm_EmailBody`).
 //! A tree is one data item inside one (`DataItems::ParentAndChild`) or one top-level item with a tree of two or more items below it
 //! (`DataItems::OneTopTree`). Measured the same on BC 27.5, 28.5 and 29.0 (RxTenantLayoutBodyTests.al:455-466): every tree and
-//! declaration renders its static texts once and `GetBody` replaces `rgba(1,2,3,1)` and `rgba(7, 8, 9, 1.0)`. The other form of
-//! each pair (the answer used with a RecordRef, the statement without one) and a temporary selection are not measured on a tree.
+//! declaration renders its static texts once and `GetBody` replaces `rgba(1,2,3,1)` and `rgba(7, 8, 9, 1.0)`.
+//! Review round 1 (corpus pull request 2328, standalone app tests/neighbors/report-saveas-record-rgba-10585-review-r1, BC 27.5, 28.5 and
+//! 29.0, the same on all three): a `OneTopTree` may also have item triggers, columns on variables, any link fields, a link that matches no
+//! row, a second Word or RDLC layout in the rendering section, and a RecordRef of a table any item reads, filtered or not; the body is
+//! replaced in each. The other form of each pair (the answer used with a RecordRef, the statement without one; BC replaces the body
+//! too), a temporary tenant layout selection, a stored Word row of the company and a Tenant Report Layout Selection row stay refused
+//! on a tree: they have no `Evidence` here yet.
 
 use super::Format;
 use super::cell::K::Is;

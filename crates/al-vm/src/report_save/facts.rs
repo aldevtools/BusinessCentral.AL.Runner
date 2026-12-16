@@ -98,7 +98,8 @@ pub(crate) enum DataItems {
     ThreeTopLevel,
     /// One top-level item with two or more items below it, in any depth and branching (`fact_report::one_top_tree`; corpus pull
     /// request 1952, reports/html-email-body/RxTreeFixtures.al, reports 80048-80057: fans of 2 and 7, a chain of 3, a middle
-    /// item with 2 and with 7 items below it).
+    /// item with 2 and with 7 items below it) and the trees with item triggers, variable columns and other links of review
+    /// round 1 (corpus pull request 2328).
     OneTopTree,
     Other,
 }
