@@ -156,17 +156,28 @@ impl Session {
                 };
                 let table = self.table(rec)?.object as usize;
                 let related = match (object.as_deref(), id) {
-                    (Some("Page"), id) => self.compiled_object(al_ir::ObjKind::Page, id).is_some_and(|p| {
-                        // Card and List pages are measured, an API page is not.
-                        matches!(
-                            self.engine.object_facts[p].page_type,
-                            Some(al_ir::PageType::Card | al_ir::PageType::List)
-                        ) && self.page_source_table_is(p, table)
-                    }),
-                    (Some("Table"), id) => id as usize == table,
-                    (Some("Codeunit"), id) => self.compiled_object(al_ir::ObjKind::Codeunit, id).is_some(),
-                    (Some("Report"), id) => self.compiled_object(al_ir::ObjKind::Report, id).is_some(),
-                    (Some("Query"), id) => self.compiled_object(al_ir::ObjKind::Query, id).is_some(),
+                    (Some("Page"), id) => (self.engine.program.objects.heads().iter())
+                        .position(|o| o.kind == al_ir::ObjKind::Page && o.id == Some(id as u32))
+                        .is_some_and(|p| {
+                            // Card and List pages are measured, an API page is not; the source table is read as the
+                            // `SourceTable` property names it, for a page of the platform too.
+                            let heads = self.engine.program.objects.heads();
+                            let source = heads[p]
+                                .properties
+                                .iter()
+                                .find(|(k, _)| k.eq_ignore_ascii_case("SourceTable"));
+                            matches!(
+                                self.engine.object_facts[p].page_type,
+                                Some(al_ir::PageType::Card | al_ir::PageType::List)
+                            ) && source.is_some_and(|(_, v)| {
+                                v.trim().trim_matches('"').eq_ignore_ascii_case(&heads[table].name)
+                            })
+                        }),
+                    (Some("Table"), id) => self.engine.program.objects.heads()[table].id == Some(id as u32),
+                    (Some("Codeunit"), id) => self.object_declared(al_ir::ObjKind::Codeunit, id),
+                    // A report or query of the platform is not a program object: its id is not checked (a record with a
+                    // report or query id no object has is not measured).
+                    (Some("Report" | "Query"), _) => true,
                     _ => false,
                 };
                 if !related {
