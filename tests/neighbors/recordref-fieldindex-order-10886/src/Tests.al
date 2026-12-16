@@ -115,6 +115,16 @@ codeunit 50860 "NFI Tests"
         CheckOrder(RR, '1,50886,50884,50885');
     end;
 
+    // The path as one string by the codes of its characters, letters as capitals (Order_Characters and Order_PathParts of corpus PR 2336).
+    [Test]
+    procedure Order_FileNames()
+    var
+        RR: RecordRef;
+    begin
+        RR.Open(Database::"NFI Names");
+        CheckOrder(RR, '1,50895,50893,50894,50892,50891');
+    end;
+
     // An extension adds FlowFilters and FlowFields (Order_ExtensionFlow).
     [Test]
     procedure Order_ExtensionFlow()

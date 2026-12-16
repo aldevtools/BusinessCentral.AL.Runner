@@ -204,3 +204,17 @@ table 50881 "NFI Files"
         key(PK; A) { }
     }
 }
+
+// Its extensions are in the files N-a.al, N.al, Na.al, N_a.al and N/X.al of the folder names.
+table 50890 "NFI Names"
+{
+    fields
+    {
+        field(1; A; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; A) { }
+    }
+}

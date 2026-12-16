@@ -332,3 +332,35 @@ fn the_files_go_by_their_path_without_case() {
     ];
     assert_eq!(order_of_files(case), "1 69898 69896 69897 ");
 }
+
+/// The path is compared by the codes of its characters with the letters as capitals, so `_` comes after `a` (Order_Characters of corpus
+/// PR 2336); small letters put it before.
+#[test]
+fn the_characters_of_a_file_name_go_by_their_codes() {
+    let files = vec![
+        ("N-a.al", 69893, "F", 69899),
+        ("N.a.al", 69898, "B", 69894),
+        ("N.al", 69892, "D", 69897),
+        ("N1.al", 69896, "E", 69893),
+        ("Na.al", 69894, "A", 69898),
+        ("N_a.al", 69897, "C", 69895),
+    ];
+    assert_eq!(order_of_files(files), "1 69899 69894 69897 69893 69898 69895 ");
+}
+
+/// The path is one string with `/` between the folders, not compared part by part (Order_PathParts of corpus PR 2336). A host that
+/// writes `\` gives the same order: as it stands, `\` comes after the digits and would put a1 before a.
+#[test]
+fn the_folders_are_parts_of_one_string_on_every_host() {
+    let files = [
+        ("a-b/X.al", 69896, "D", 69898),
+        ("a.al", 69897, "A", 69896),
+        ("a/X.al", 69894, "C", 69899),
+        ("a1/X.al", 69895, "B", 69897),
+    ];
+    let order = "1 69898 69896 69899 69897 ";
+    assert_eq!(order_of_files(files.to_vec()), order);
+    let windows = files.map(|(path, ..)| path.replace('/', "\\"));
+    let files = (windows.iter().zip(files)).map(|(path, (_, id, name, field))| (path.as_str(), id, name, field));
+    assert_eq!(order_of_files(files.collect()), order);
+}
