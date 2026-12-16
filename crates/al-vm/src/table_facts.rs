@@ -35,6 +35,8 @@ pub(crate) struct TableFacts {
     pub(crate) own_xrec_uses: std::sync::OnceLock<crate::records::insert_delete_xrec::OwnXrecUses>,
     /// The table is placed as in the cell of `records/same_dep_cell.rs` (`Session::same_dep_cell`). Worked out on first use.
     pub(crate) same_dep_cell: crate::records::same_dep_cell::SameDepCell,
+    /// The table extensions in the order they run (`ext_validate_order.rs` `Session::ext_lists`). Worked out on first use.
+    pub(crate) ext_order: crate::ext_validate_order::ExtOrder,
 }
 
 /// The facts of each object of `heads`, by object index; an object that is no table has the default ones.
@@ -47,6 +49,7 @@ pub(crate) fn of_heads(heads: &[ir::ObjectHead]) -> Vec<TableFacts> {
             xrec_named: Default::default(),
             own_xrec_uses: Default::default(),
             same_dep_cell: Default::default(),
+            ext_order: Default::default(),
             unresolved_init: o
                 .table
                 .as_ref()

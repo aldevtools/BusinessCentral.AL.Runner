@@ -107,6 +107,15 @@ fn written(w: &crate::install::CompanyOpenWrites) -> std::collections::BTreeSet<
     out
 }
 
+/// The tables the run's one held login wrote (`held`, the session's), empty without one: the tables of the login rows
+/// the probe read after a hub Disabled codeunit (corpus:"LGN RS After Writers Handler"/RS_ReadH_Rows 'LOGIN rows of the
+/// hub session' 1).
+pub(super) fn login_tables(held: Option<&al_vm::HeldLogin>) -> std::collections::BTreeSet<u32> {
+    held.and_then(held_opened)
+        .map(|opened| written(&opened.wrote))
+        .unwrap_or_default()
+}
+
 /// Whether a codeunit on the hub that starts from the run's one login (`held`) sees the rows that login wrote as the
 /// codeunits before it left them, as the probe measured: under Disabled isolation whether or not an earlier Disabled
 /// codeunit changed them (LgnDisabledLoginWrites.al:471, :636); under Codeunit or Function isolation only when the

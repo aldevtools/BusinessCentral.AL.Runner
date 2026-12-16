@@ -180,13 +180,10 @@ fn run(s: Shape) -> (String, Option<Assumption>) {
 }
 
 /// The measured placement: the table in A, the extensions in B and in the app under test. The visit order puts B (a
-/// dependency of W) first, against the id order: flagged (corpus PR 1802 `Multi3_*`, B before the test app).
+/// dependency of W) first, against the id order: pinned, so clean (corpus PR 1802 `Multi3_*`, B before the test app).
 #[test]
 fn extensions_outside_the_table_app_run_in_the_visit_order() {
-    assert_eq!(
-        run(SHAPE),
-        ("B;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
-    );
+    assert_eq!(run(SHAPE), ("B;W;".into(), None));
 }
 
 /// The table and an extension in dependency app A, one more in the app under test: A first, against the id order
@@ -300,27 +297,31 @@ fn a_subscriber_that_raises_keeps_the_error_in_the_cell() {
         subscriber: Sub::RaisingInW,
         ..SHAPE
     };
-    assert_eq!(
-        run(shape),
-        ("error".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
-    );
+    assert_eq!(run(shape), ("error".into(), None));
 }
 
-/// An extension in a Microsoft app: no order cell has one, so main's id order runs, unflagged (review of PR 9915 r5, H2),
-/// also next to an extension in the table's app.
+/// An extension in a Microsoft app: only corpus PR 2284 K6 (`Publisher_MicrosoftAppBetweenS1AndS2_K6`) measures it, so the
+/// walk's order runs under the assumption, never clean (the pinned cells of PRs 1802 and 1812 have no such app), also next
+/// to an extension in the table's app.
 #[test]
-fn an_extension_in_a_microsoft_app_keeps_the_id_order() {
+fn an_extension_in_a_microsoft_app_runs_flagged_never_clean() {
     let shape = Shape {
         b_publisher: "Microsoft",
         ..SHAPE
     };
-    assert_eq!(run(shape), ("W;B;".into(), None));
+    assert_eq!(
+        run(shape),
+        ("B;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
+    );
     let shape = Shape {
         in_a: true,
         b_publisher: "Microsoft",
         ..SHAPE
     };
-    assert_eq!(run(shape), ("W;A;B;".into(), None));
+    assert_eq!(
+        run(shape),
+        ("A;B;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
+    );
 }
 
 /// An extension whose trigger body is empty cannot show the order it runs in: where the extensions with code run in main's id
