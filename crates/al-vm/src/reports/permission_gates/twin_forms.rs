@@ -62,16 +62,20 @@ impl Kind {
     /// Whether a cell ran `twin` on a report of this kind.
     pub(in crate::reports) fn serves(self, twin: Twin) -> bool {
         use Kind::*;
-        match (self, twin) {
-            (Pin | PoEarlier | RdlcEarlier | StaticRun | StaticAndVariableRun, Twin::RunIdFalse) => true,
+        matches!(
+            (self, twin),
             (
+                Pin | PoEarlier | RdlcEarlier | StaticRun | StaticAndVariableRun,
+                Twin::RunIdFalse
+            ) | (
                 VariableRun | StaticAndVariableRun,
                 Twin::VariableUseRequestPageFalse | Twin::VariableRun | Twin::FirstUse,
-            ) => true,
-            (RdlcEarlier, Twin::SaveXml) => true,
-            (StaticSaveXml, Twin::SaveXml | Twin::SaveXmlRef | Twin::SaveXmlRefDropped) => true,
-            (StaticSaveXmlRef, Twin::SaveXmlRef | Twin::SaveXmlRefDropped) => true,
-            _ => false,
-        }
+            ) | (RdlcEarlier, Twin::SaveXml)
+                | (
+                    StaticSaveXml,
+                    Twin::SaveXml | Twin::SaveXmlRef | Twin::SaveXmlRefDropped
+                )
+                | (StaticSaveXmlRef, Twin::SaveXmlRef | Twin::SaveXmlRefDropped)
+        )
     }
 }

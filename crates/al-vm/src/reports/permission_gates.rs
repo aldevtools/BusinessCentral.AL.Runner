@@ -455,7 +455,7 @@ impl Session {
         let kind = Kind::of(starts, report.processing_only, report.items.is_empty());
         let measured = twin.is_some_and(|t| kind.serves(t));
         // The unlowered cells ran on BC 29: there 27 and 28 keep main's refusal, a later major inherits them (flagged, read last). The
-        // lowered arm serves on every supported version (corpus-pr2075 measured each).
+        // lowered arm serves on every supported version (the probe of PR 2075 measured each).
         let target = self.engine.target.as_ref();
         let version =
             || al_builtins::assumptions::measured_in(target, al_version::report_inherent_twins_measured(target));
