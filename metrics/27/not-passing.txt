@@ -3377,15 +3377,11 @@
 76912 SubstLabel_VarRun_OneRow
 76926 CalcSums_RowVersion
 76926 FieldError_Both
-76926 TestField_Fresh
 76927 DbRecord_TestField_FromTemp
 76927 FieldError_DbCopy
 76927 FieldError_ErrorInfo
 76927 FieldRef_CalcSum
 76927 FieldRef_FieldError
-76927 FieldRef_TestField
-76927 TestField_ErrorInfo
-76927 TestField_WithValue
 77099 CueExpressionFalse
 77099 CueExpressionNotEditable
 77099 CueExpressionNotEnabled
