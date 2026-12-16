@@ -95,6 +95,8 @@ pub(crate) struct InsertQueue {
     doubt: Option<Unserved>,
     /// How many rows of an XmlPort import wait with `keys`.
     imported: usize,
+    /// A page inserted a row while rows waited, and none was inserted since.
+    page_row: bool,
 }
 
 impl InsertQueue {
@@ -108,6 +110,7 @@ impl InsertQueue {
             versions: None,
             doubt: None,
             imported: 0,
+            page_row: false,
         }
     }
 
@@ -121,6 +124,7 @@ impl InsertQueue {
         self.restarted_by = None;
         self.doubt = None;
         self.imported = 0;
+        self.page_row = false;
     }
 
     /// Puts the waiting rows into `followed`.
@@ -139,22 +143,28 @@ impl InsertQueue {
 
     /// AL code inserted the row with the row version `version`, the newest but in a nested Insert of the same table.
     fn al_row(&mut self, version: i64) {
+        self.after_page_row();
         self.versions = Some(
             self.versions
                 .map_or((version, version), |(a, b)| (a.min(version), b.max(version))),
         );
     }
 
-    /// The platform inserted the row with the row version `version` while rows wait: an XmlPort import puts it into their batch, what
-    /// another Insert of the platform does is not measured.
+    /// The platform inserted the row with the row version `version`. The row of an XmlPort import is one of the batch, also its first
+    /// (Q4 to Q6 of corpus PR 2327). The row of a page is none of it (Q7).
     fn platform_row(&mut self, version: i64, import: bool) {
-        match &mut self.versions {
-            Some((_, last)) if import => {
-                *last = version.max(*last);
-                self.imported += 1;
-            }
-            Some(_) => self.doubt = Some(Unserved::PlatformInsert),
-            None => {}
+        if import {
+            self.al_row(version);
+            self.imported += 1;
+        } else {
+            self.page_row = self.versions.is_some();
+        }
+    }
+
+    /// A row comes into the queue. Whether it is in one batch with the rows from before a page's row is not measured.
+    fn after_page_row(&mut self) {
+        if std::mem::take(&mut self.page_row) {
+            self.doubt = Some(Unserved::PlatformInsert);
         }
     }
 
@@ -350,7 +360,7 @@ pub(crate) struct DeferredInsert {
 pub(crate) enum InsertKind {
     /// A statement-form Insert of AL code into a table BC queues.
     Queued,
-    /// The Insert of an XmlPort import: not counted, but a row of the waiting batch.
+    /// The Insert of an XmlPort import: not counted, but a row of the batch.
     Import,
     /// Another Insert the platform makes itself: outside the queue.
     Platform,
@@ -689,7 +699,7 @@ impl Session {
             self.tx.deferred_by = None;
         }
         // Nothing is queued in this transaction: a read or a write has nothing to send.
-        if insert != InsertKind::Queued && self.tx.open.insert_buffer.is_empty() {
+        if !matches!(insert, InsertKind::Queued | InsertKind::Import) && self.tx.open.insert_buffer.is_empty() {
             return r;
         }
         if rec.borrow().temporary || (method != RecordOp::Insert && !sends_queue(method)) {
@@ -701,12 +711,12 @@ impl Session {
         };
         let of_table = |q: &InsertQueue| q.table == table && q.company == company;
         if matches!(insert, InsertKind::Platform | InsertKind::Import) {
-            if r.is_ok() && self.tx.open.insert_buffer.iter().any(of_table) {
+            let import = insert == InsertKind::Import && self.insert_is_queued(rec);
+            if r.is_ok() && (import || self.tx.open.insert_buffer.iter().any(of_table)) {
                 let def = self.table(rec)?;
                 let version = crate::version_entry::row_version(&def, &rec.borrow().fields);
-                if let Some(q) = self.tx.open.insert_buffer.iter_mut().find(|q| of_table(q)) {
-                    q.platform_row(version, insert == InsertKind::Import);
-                }
+                let i = self.insert_queue_of(table, company);
+                self.tx.open.insert_buffer[i].platform_row(version, import);
             }
             return r;
         }

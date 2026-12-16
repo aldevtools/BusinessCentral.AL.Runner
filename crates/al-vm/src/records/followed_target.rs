@@ -25,7 +25,7 @@ use al_data::Store;
 /// Every shape that refuses: no cell has it, and it could change the answer for the reason given.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Unserved {
-    /// BC may have sent the rows in other batches than the queue here: a page inserted one, or with an imported row more than five waited.
+    /// BC may have sent the rows in other batches than the queue here: a page inserted one between them, or with an imported row more than five waited.
     PlatformInsert,
     /// What BC holds of the batches of an earlier session is not known. A test cannot show it.
     EarlierSession,
@@ -33,9 +33,6 @@ pub(crate) enum Unserved {
     TargetDeleted,
     /// The buffer is in another company than the row that gave it its version, or the table is locked while it has the rows of another one.
     OtherCompany,
-    /// Whether such a lock lets the Modify through is not known: RepeatableRead assigned again, a locking ReadIsolation on a temporary
-    /// record, or two locks of which one is through a RecordRef.
-    OtherLock,
     /// The global trigger may change how BC sends the rows.
     GlobalTrigger,
 }
@@ -47,7 +44,6 @@ impl Unserved {
             Unserved::EarlierSession => "with a row from before the session",
             Unserved::TargetDeleted => "which a trigger of this Modify deleted",
             Unserved::OtherCompany => "through a buffer of another company",
-            Unserved::OtherLock => "under a lock that no test measures",
             Unserved::GlobalTrigger => "with a global trigger",
         }
     }
@@ -170,11 +166,6 @@ impl Session {
         let locked = self.tx.open.locked_tables.iter().any(|l| l.table == t.object);
         if held.source.company != company || (company.is_some() && locked) {
             return Ok(Some(Unserved::OtherCompany));
-        }
-        // A locking ReadIsolation of a RecordRef alone is measured (L1 of corpus PR 2327).
-        let other_lock = matches!(self.tx.open.locks.lock_unpinned, Some(UnpinnedLock::Other(_)));
-        if other_lock && !self.holds_lock_table(t) {
-            return Ok(Some(Unserved::OtherLock));
         }
         Ok(self.global_write_trigger(t)?.then_some(Unserved::GlobalTrigger))
     }
