@@ -943,10 +943,17 @@ mod tests {
             }
         }
         let known = |read, company: &str| {
-            let l = al_testkit::compile("table 50100 Row { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }");
+            let l = al_testkit::compile(
+                "table 50100 Row { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }",
+            );
             let mut engine = Engine::new(l.program.clone(), al_testkit::blocked(&l));
             Arc::get_mut(&mut engine).expect("not shared").test_data = Some(TestData::new(Arc::new(Two(read))));
-            let row = engine.program.objects.iter().position(|o| o.name == "Row").expect("Row");
+            let row = engine
+                .program
+                .objects
+                .iter()
+                .position(|o| o.name == "Row")
+                .expect("Row");
             crate::Session::new(engine).database_rows_known(row as u32, company)
         };
         let loaded = Ok(Arc::new(TableRows {

@@ -321,6 +321,10 @@ permissionset 52428 "PQ Inc Ov"
 "#;
 
 const MAIN: &str = r#"
+// The probe's table and set are in the test app too (Y19PermExtAndCompose.al:22, :230).
+table 52440 "PQ Own" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }
+permissionset 52440 "PQ Own Only B" { Assignable = true; Permissions = tabledata "PQ B" = R; }
+
 codeunit 52430 "PQ Tests"
 {
     Subtype = Test;
@@ -371,9 +375,20 @@ codeunit 52430 "PQ Tests"
         T.FindLast();
     end;
 
+    local procedure SeedOwn()
+    var
+        T: Record "PQ Own";
+    begin
+        T.DeleteAll();
+        T.Id := 1;
+        T.Insert();
+        T.Id := 2;
+        T.Insert();
+    end;
+
     local procedure IsEmptyNoMatch(): Boolean
     var
-        T: Record "PQ T";
+        T: Record "PQ Own";
     begin
         T.SetRange(Id, 100);
         exit(T.IsEmpty());
@@ -393,8 +408,8 @@ codeunit 52430 "PQ Tests"
     procedure NoMatchIsEmptyAllowed()
     begin
         Mock.Start();
-        Seed(2);
-        Mock.Set('PQ Only B');
+        SeedOwn();
+        Mock.Set('PQ Own Only B');
         if not IsEmptyNoMatch() then
             Error('not empty');
         Mock.Stop();
@@ -731,6 +746,41 @@ codeunit 52431 "PQ Failing Tests"
     end;
 
 }
+
+// The pinned read on a table of a dependency app, whose demo rows are not known without test data.
+codeunit 52432 "PQ Dependency Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Mock: Codeunit "Permissions Mock";
+
+    local procedure IsEmptyNoMatch(): Boolean
+    var
+        T: Record "PQ T";
+    begin
+        T.SetRange(Id, 100);
+        exit(T.IsEmpty());
+    end;
+
+    [Test]
+    procedure NoMatchIsEmptyOfDependency()
+    var
+        T: Record "PQ T";
+    begin
+        Mock.Start();
+        T.DeleteAll();
+        T.Id := 1;
+        T.Insert();
+        T.Id := 2;
+        T.Insert();
+        Mock.Set('PQ Only B');
+        if not IsEmptyNoMatch() then
+            Error('not empty');
+        Mock.Stop();
+    end;
+}
 "#;
 
 fn results(major: u16) -> &'static CorpusRuntime {
@@ -767,6 +817,7 @@ fn assert_refused(major: u16, test: &str, reason: &str) {
 fn measured_no_match_reads_pass_clean_and_neighbors_flagged() {
     assert_clean(28, "NoMatchFindSetDenied");
     assert_clean(28, "NoMatchIsEmptyAllowed");
+    assert_refused(28, "NoMatchIsEmptyOfDependency", "its test data is not loaded");
     for test in ["NoMatchThreeRows", "NoMatchOtherValue", "NoMatchInTestMethod"] {
         let r = result(28, test);
         assert_eq!(r.outcome, Outcome::Pass, "{test}");

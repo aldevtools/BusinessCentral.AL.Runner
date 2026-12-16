@@ -15,7 +15,8 @@ use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RtType, Value};
 
 /// The reason for a read by code of a kind that has no cell.
-const GRANT_WITHOUT_CELL: &str = "a read granted by another object than a codeunit or a page, or made in a page's trigger";
+const GRANT_WITHOUT_CELL: &str =
+    "a read granted by another object than a codeunit or a page, or made in a page's trigger";
 
 impl Session {
     /// BC's error for a denied read `method` that finds a row, by the code of object `by`; `indirect` when its Permissions

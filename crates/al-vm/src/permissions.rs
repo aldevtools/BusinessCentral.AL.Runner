@@ -1438,8 +1438,9 @@ impl Session {
             id,
             op: Op::Read,
         };
-        let verdict =
-            crate::permission_shadow::apart(self.shadow_active, || self.permission_verdict(access, Some(table), true));
+        let verdict = crate::permission_shadow::apart(self.shadow_active, || {
+            self.permission_verdict(access, Some(table), true)
+        });
         match verdict {
             Verdict::Allow => Ok(false),
             Verdict::Refuse(why) if self.shadow_active => {

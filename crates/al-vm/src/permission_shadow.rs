@@ -110,7 +110,9 @@ impl Session {
         args: &[Value],
         caller: crate::permission_bulk_no_match::RecordCaller,
     ) -> Result<(), Signal> {
-        let r = apart(self.shadow_active, || self.permission_gate_record_decided(method, rec, args, caller));
+        let r = apart(self.shadow_active, || {
+            self.permission_gate_record_decided(method, rec, args, caller)
+        });
         self.shadow_unit("record", r)
     }
 
@@ -120,12 +122,16 @@ impl Session {
         table: usize,
         stack: &[crate::flowfields::CalcFrame],
     ) -> Result<(), Signal> {
-        let r = apart(self.shadow_active, || self.permission_gate_flowfield_decided(rec, table, stack));
+        let r = apart(self.shadow_active, || {
+            self.permission_gate_flowfield_decided(rec, table, stack)
+        });
         self.shadow_unit("flowfield", r)
     }
 
     pub(crate) fn permission_gate_object_read(&mut self, object: usize, tables: &[usize]) -> Result<(), Signal> {
-        let r = apart(self.shadow_active, || self.permission_gate_object_read_decided(object, tables));
+        let r = apart(self.shadow_active, || {
+            self.permission_gate_object_read_decided(object, tables)
+        });
         self.shadow_unit("object read", r)
     }
 
@@ -140,7 +146,9 @@ impl Session {
         routine: usize,
         instance: &Rc<RefCell<Instance>>,
     ) -> Result<(), Signal> {
-        let r = apart(self.shadow_active, || self.permission_gate_call_decided(object, routine, instance));
+        let r = apart(self.shadow_active, || {
+            self.permission_gate_call_decided(object, routine, instance)
+        });
         self.shadow_unit("call", r)
     }
 
@@ -192,7 +200,9 @@ impl Session {
 
     /// AccessByPermission: a control the runner's sets would leave off the page is noted and stays.
     pub(crate) fn access_by_permission_hidden(&self, guard: &str, opened_under: &[String]) -> Result<bool, Signal> {
-        match apart(self.shadow_active, || self.access_by_permission_hidden_decided(guard, opened_under)) {
+        match apart(self.shadow_active, || {
+            self.access_by_permission_hidden_decided(guard, opened_under)
+        }) {
             Ok(true) if self.shadow_active => {
                 self.shadow_note(
                     "would deny",
@@ -210,7 +220,9 @@ impl Session {
     }
 
     pub(crate) fn effective_permission_levels(&self, kind: i32, id: u32) -> Result<Option<Levels>, Signal> {
-        match apart(self.shadow_active, || self.effective_permission_levels_decided(kind, id)) {
+        match apart(self.shadow_active, || {
+            self.effective_permission_levels_decided(kind, id)
+        }) {
             Ok(Some(l)) if self.shadow_active => {
                 self.shadow_note(
                     "unknown",
@@ -269,9 +281,16 @@ codeunit 50103 Reader
         let mut s = Session::new(Engine::new(l.program.clone(), al_testkit::blocked(&l)));
         let reader = (s.engine.program.objects.iter().position(|o| o.name == "Reader")).expect("Reader");
         let run = |s: &mut Session, routine: &str| {
-            let r = (s.engine.program.objects[reader].routines.iter().position(|r| r.name == routine)).expect("routine");
+            let r = (s.engine.program.objects[reader]
+                .routines
+                .iter()
+                .position(|r| r.name == routine))
+            .expect("routine");
             let inst = s.codeunit_instance(reader);
-            format!("{:?}", s.call(reader, r, inst, vec![]).map(|(v, _)| v).expect("no error"))
+            format!(
+                "{:?}",
+                s.call(reader, r, inst, vec![]).map(|(v, _)| v).expect("no error")
+            )
         };
         run(&mut s, "Seed");
         if shadow {
