@@ -251,6 +251,11 @@ impl Session {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FailedInsertAfterTableWrite);
             return Ok(true);
         }
+        // Main raises after every RecordRef.SetTable. Without a cell that stays (al-runner issue 10598).
+        if e.via == VersionVia::SetTable {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FailedInsertAfterTableWrite);
+            return Ok(false);
+        }
         al_builtins::native::unsupported(format!(
             "Modify after a failed Insert of a {} buffer whose row version came after the open transaction wrote or \
              locked the table, in a shape no test measures",

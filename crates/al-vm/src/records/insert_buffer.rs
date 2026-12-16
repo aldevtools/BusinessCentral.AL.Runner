@@ -63,7 +63,6 @@
 //! The queue is also the one owner of which rows BC sent in one batch with a later row (`FollowedBatch`, al-runner issue 10598): a
 //! Modify after a failed Insert of such a row has a rule of its own (`followed_target.rs`).
 
-use super::followed_target::Unserved;
 use super::*;
 use crate::state::WriteOfAl;
 use al_builtins::assumptions::{Assumption, assume};
@@ -91,8 +90,8 @@ pub(crate) struct InsertQueue {
     restarted_by: Option<Assumption>,
     /// The lowest and the highest row version of the waiting rows.
     versions: Option<(i64, i64)>,
-    /// Why it is not certain that BC sends the waiting rows as one batch.
-    doubt: Option<Unserved>,
+    /// Whether it is not certain that BC sends the waiting rows as one batch.
+    doubt: bool,
     /// How many rows of an XmlPort import wait with `keys`.
     imported: usize,
     /// A page inserted a row while rows waited, and none was inserted since.
@@ -108,7 +107,7 @@ impl InsertQueue {
             hidden: Vec::new(),
             restarted_by: None,
             versions: None,
-            doubt: None,
+            doubt: false,
             imported: 0,
             page_row: false,
         }
@@ -122,7 +121,7 @@ impl InsertQueue {
         self.hidden.clear();
         self.versions = None;
         self.restarted_by = None;
-        self.doubt = None;
+        self.doubt = false;
         self.imported = 0;
         self.page_row = false;
     }
@@ -135,7 +134,7 @@ impl InsertQueue {
             let batch = FollowedBatch {
                 first,
                 last,
-                doubt: self.doubt.or(more.then_some(Unserved::PlatformInsert)),
+                doubt: self.doubt || more,
             };
             followed.tables.entry(self.table, &self.company).add(batch);
         }
@@ -164,7 +163,7 @@ impl InsertQueue {
     /// A row comes into the queue. Whether it is in one batch with the rows from before a page's row is not measured.
     fn after_page_row(&mut self) {
         if std::mem::take(&mut self.page_row) {
-            self.doubt = Some(Unserved::PlatformInsert);
+            self.doubt = true;
         }
     }
 
@@ -185,8 +184,8 @@ pub(crate) struct FollowedBatch {
     pub(crate) first: i64,
     /// The row version of the batch's last row, which is not followed.
     pub(crate) last: i64,
-    /// Why it is not certain that BC sent the batch so, or that nothing changed its rows since.
-    pub(crate) doubt: Option<Unserved>,
+    /// Whether it is not certain that BC sent the batch so, or that nothing changed its rows since.
+    pub(crate) doubt: bool,
 }
 
 /// The [`FollowedBatch`]es of the session, per table and company. Kept until the session's data is replaced.
@@ -209,7 +208,7 @@ struct FollowedTable {
     /// ranges of versions with both ends, and the doubt of each. A range is no batch: the version after it is of another row. A
     /// ModifyAll adds one range. A Commit and the end of a test keep them, as they keep the batches; a rollback drops those above
     /// the last Commit.
-    rewritten: Vec<(i64, i64, Option<Unserved>)>,
+    rewritten: Vec<(i64, i64, bool)>,
 }
 
 impl FollowedTable {
@@ -222,7 +221,7 @@ impl FollowedTable {
     }
 
     /// Notes that a followed row has the row version `version`, the newest one, after a write of [`FollowedTable::rewritten`].
-    fn rewrite(&mut self, version: i64, doubt: Option<Unserved>) {
+    fn rewrite(&mut self, version: i64, doubt: bool) {
         match self.rewritten.last_mut() {
             Some((_, to, why)) if (*to + 1, *why) == (version, doubt) => *to = version,
             _ => self.rewritten.push((version, version, doubt)),
@@ -275,9 +274,9 @@ impl FollowedRows {
         t.add(FollowedBatch {
             first: 5,
             last: 9,
-            doubt: None,
+            doubt: false,
         });
-        t.rewrite(12, Some(Unserved::PlatformInsert));
+        t.rewrite(12, true);
         rows
     }
 
@@ -300,7 +299,7 @@ impl FollowedRows {
         (version <= last).then_some(FollowedBatch {
             first,
             last,
-            doubt: Some(Unserved::EarlierSession),
+            doubt: true,
         })
     }
 
@@ -913,15 +912,13 @@ impl Session {
 
 #[cfg(test)]
 mod followed_tests {
-    use super::{FollowedBatch, FollowedRows, InsertQueue, Unserved};
-
-    const DOUBT: Option<Unserved> = Some(Unserved::PlatformInsert);
+    use super::{FollowedBatch, FollowedRows, InsertQueue};
 
     fn batch(first: i64, last: i64) -> FollowedBatch {
         FollowedBatch {
             first,
             last,
-            doubt: None,
+            doubt: false,
         }
     }
 
@@ -962,11 +959,11 @@ mod followed_tests {
         let mut rows = FollowedRows::default();
         let t = rows.tables.entry(7, &None);
         t.add(batch(5, 9));
-        t.rewrite(12, None);
-        t.rewrite(13, None);
-        t.rewrite(14, DOUBT);
-        t.rewrite(16, DOUBT);
-        assert_eq!(t.rewritten, [(12, 13, None), (14, 14, DOUBT), (16, 16, DOUBT)]);
+        t.rewrite(12, false);
+        t.rewrite(13, false);
+        t.rewrite(14, true);
+        t.rewrite(16, true);
+        assert_eq!(t.rewritten, [(12, 13, false), (14, 14, true), (16, 16, true)]);
         assert_eq!(followed(&rows, 0..20), [5, 6, 7, 8, 12, 13, 14, 16]);
         assert!(certain(&rows, 7) && certain(&rows, 13) && !certain(&rows, 14) && !certain(&rows, 16));
         assert!(rows.batch(7, &None, 15).is_none() && rows.batch(7, &None, 17).is_none());
@@ -978,14 +975,14 @@ mod followed_tests {
         let mut rows = FollowedRows::default();
         let t = rows.tables.entry(7, &None);
         t.add(batch(5, 9));
-        t.rewrite(12, None);
+        t.rewrite(12, false);
         let restored = FollowedRows::restored(&rows.for_baseline());
         assert_eq!(followed(&restored, 0..20), [5, 6, 7, 8, 12]);
         assert!((5..13).all(|v| !certain(&restored, v)));
     }
 
     fn certain(rows: &FollowedRows, version: i64) -> bool {
-        rows.of(7, &None, version).is_some_and(|b| b.doubt.is_none())
+        rows.of(7, &None, version).is_some_and(|b| !b.doubt)
     }
 
     /// A rollback drops what came after the last Commit; what came before it is as certain as it was.
@@ -995,8 +992,8 @@ mod followed_tests {
         let t = rows.tables.entry(7, &None);
         t.add(batch(1, 3));
         t.add(batch(5, 7));
-        t.rewrite(4, None);
-        t.rewrite(8, None);
+        t.rewrite(4, false);
+        t.rewrite(8, false);
         rows.rolled_back(4);
         assert_eq!(followed(&rows, 0..20), [1, 2, 4]);
         assert!(certain(&rows, 1));

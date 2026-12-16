@@ -985,11 +985,11 @@ impl VersionEntry {
     }
 
     /// The entry a copy of the buffer takes, made by `via`: the same source, no failed Insert of its own yet, and
-    /// whether the buffer or a copy it came from had one.
+    /// whether the buffer or a copy it came from had one. A copy of what came through a RecordRef.SetTable stays [`VersionVia::SetTable`].
     pub fn carried(&self, via: VersionVia) -> VersionEntry {
         VersionEntry(self.0.as_ref().map(|h| HeldVersion {
             source: Rc::clone(&h.source),
-            via,
+            via: h.via.then(via),
             failed_inserts: 0,
             failed_insert_before_copy: h.failed_insert_before_copy || h.failed_inserts > 0,
             deleted: h.deleted,
@@ -1001,7 +1001,7 @@ impl VersionEntry {
     /// This copy came by `via`: what [`VersionEntry::carried`] gives a copy that is already a clone of the buffer.
     pub fn now_via(&mut self, via: VersionVia) {
         if let Some(h) = self.0.as_mut() {
-            h.via = via;
+            h.via = h.via.then(via);
         }
     }
 }
@@ -1083,10 +1083,17 @@ pub enum VersionVia {
     ByValue,
     /// A RecordRef that took it by GetTable.
     GetTable,
-    /// A variable that took it by RecordRef.SetTable.
+    /// A variable that took it by RecordRef.SetTable, or any copy of it.
     SetTable,
     /// Any other copy of the record state.
     Cloned,
+}
+
+impl VersionVia {
+    /// The way of a copy made by `next` of a buffer that this way gave the version.
+    fn then(self, next: VersionVia) -> VersionVia {
+        if self == VersionVia::SetTable { self } else { next }
+    }
 }
 
 /// What the open transaction had written or locked of a table, in one company, since the last Commit or rollback (al-vm
@@ -2763,7 +2770,7 @@ mod version_entry_tests {
         let assigned = fresh.carried(VersionVia::Assigned);
         let again = assigned.carried(VersionVia::Assigned);
         // What came through a RecordRef.SetTable stays so in every copy.
-        let mut set = own.carried(VersionVia::SetTable).carried(VersionVia::Assigned);
+        let mut set = fresh.carried(VersionVia::SetTable).carried(VersionVia::Assigned);
         set.now_via(VersionVia::ByValue);
         assert_eq!(per_copy(&set).0, VersionVia::SetTable);
         assert_eq!((before(&fresh), before(&assigned), before(&again)), (false, true, true));

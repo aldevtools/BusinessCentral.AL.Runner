@@ -12,7 +12,8 @@
 //!
 //! How the version came to the buffer, how many Inserts failed before and what ran since the failure does not matter. Corpus PRs 2275, 2285,
 //! 2293, 2314, 2315, 2316, 2325 and 2327 (aldevtools/BusinessCentral.AL.Language.Tests, open; record/crud/FailedInsert*.al, "the cells") measure
-//! it. The rule is served through the assumption `failed-insert-target-batched`, but for the shapes that [`Unserved`] lists.
+//! it. The rule is served through the assumption `failed-insert-target-batched`. A shape that no cell has ([`Session::followed_without_cell`]) keeps
+//! the answer of step 3, also through that assumption.
 
 use super::insert_buffer::FollowedBatch;
 use super::*;
@@ -21,33 +22,6 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::failed_insert::FailedInsert;
 use al_builtins::value::{HeldVersion, VersionHow, VersionVia};
 use al_data::Store;
-
-/// Every shape that refuses: no cell has it, and it could change the answer for the reason given.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Unserved {
-    /// BC may have sent the rows in other batches than the queue here: a page inserted one between them, or with an imported row more than five waited.
-    PlatformInsert,
-    /// What BC holds of the batches of an earlier session is not known. A test cannot show it.
-    EarlierSession,
-    /// A trigger or subscriber of the Modify deleted the target.
-    TargetDeleted,
-    /// The buffer is in another company than the row that gave it its version, or the table is locked while it has the rows of another one.
-    OtherCompany,
-    /// The global trigger may change how BC sends the rows.
-    GlobalTrigger,
-}
-
-impl Unserved {
-    fn text(self) -> &'static str {
-        match self {
-            Unserved::PlatformInsert => "with an Insert of the platform while the batch waited",
-            Unserved::EarlierSession => "with a row from before the session",
-            Unserved::TargetDeleted => "which a trigger of this Modify deleted",
-            Unserved::OtherCompany => "through a buffer of another company",
-            Unserved::GlobalTrigger => "with a global trigger",
-        }
-    }
-}
 
 impl Session {
     /// The Modify of `rec` after its failed Insert `failed`, with a row version below `theirs`, the version that the stored row had
@@ -71,26 +45,17 @@ impl Session {
         // (session-system/row-version-writes/RowVersionBulkFlush.al:26 of corpus PR 1831), so on BC it is not below the target's.
         // With a doubt it is not certain that it was one batch.
         let own_insert = (held.source.how, held.via) == (VersionHow::OwnInsert, VersionVia::Own);
-        if target.doubt.is_none() && failed.version >= target.first && own_insert {
+        if !target.doubt && failed.version >= target.first && own_insert {
             return Ok(false);
         }
         // A trigger or subscriber of this Modify that changed the target makes it a row of the older rule (T3, T6 of corpus PR 2314, E6, E12
-        // of corpus PR 2325, G8, G9 of corpus PR 2327). After its ModifyAll the target is still followed (G10).
+        // of corpus PR 2325, G8, G9 of corpus PR 2327). After its ModifyAll the target is still followed (G10). No cell has a trigger that
+        // deletes it.
         let now = self.stored_row_version(t, rec)?;
-        if now.is_some_and(|now| self.tx.followed.of(t.object, &company, now).is_none()) {
+        let changed = now.is_none_or(|now| self.tx.followed.of(t.object, &company, now).is_none());
+        if changed || self.followed_without_cell(t, rec, &held, &target)? {
             assume(Assumption::FailedInsertTargetBatched);
             return Ok(false);
-        }
-        let why = match now {
-            None => Some(Unserved::TargetDeleted),
-            Some(_) => self.unserved(t, rec, &held, &target)?,
-        };
-        if let Some(why) = why {
-            return unsupported(format!(
-                "Modify after a failed Insert of a {} buffer older than the row, which was inserted in one batch with a later row, {} (not measured)",
-                t.name,
-                why.text()
-            ));
         }
         assume(Assumption::FailedInsertTargetBatched);
         if self.holds_lock_table(t) {
@@ -128,7 +93,7 @@ impl Session {
         if last && (!measured || self.write_hooks(t)?) {
             return Ok(false);
         }
-        if self.unserved(t, rec, &held, &target)?.is_some() {
+        if self.followed_without_cell(t, rec, &held, &target)? {
             return Ok(false);
         }
         if last {
@@ -151,23 +116,21 @@ impl Session {
         Ok(row.map(|row| crate::version_entry::row_version(t, &row)))
     }
 
-    /// Why the Modify of `rec`, whose row version `held` describes, is not served, with a target of the batch `target`.
-    fn unserved(
+    /// Whether no cell has the Modify of `rec`, whose row version `held` describes, with a target of the batch `target`, for a reason that
+    /// could change BC's answer: it is not certain that BC sent the batch so ([`FollowedBatch::doubt`]); the buffer is in another company than
+    /// the row that gave it its version, or the table is locked while it has the rows of another company; a global trigger may change
+    /// how BC sends the rows.
+    fn followed_without_cell(
         &mut self,
         t: &TableDef,
         rec: &Rec,
         held: &HeldVersion,
         target: &FollowedBatch,
-    ) -> Result<Option<Unserved>, Signal> {
-        if target.doubt.is_some() {
-            return Ok(target.doubt);
-        }
+    ) -> Result<bool, Signal> {
         let company = rec.borrow().company.clone();
         let locked = self.tx.open.locked_tables.iter().any(|l| l.table == t.object);
-        if held.source.company != company || (company.is_some() && locked) {
-            return Ok(Some(Unserved::OtherCompany));
-        }
-        Ok(self.global_write_trigger(t)?.then_some(Unserved::GlobalTrigger))
+        let other_company = held.source.company != company || (company.is_some() && locked);
+        Ok(target.doubt || other_company || self.global_write_trigger(t)?)
     }
 }
 
