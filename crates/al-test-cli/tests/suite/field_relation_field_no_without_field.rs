@@ -6,8 +6,10 @@
 //! Needs `System.app` of the pinned build in the artifact cache (`al_testfiles`).
 
 use super::field_extension_package_ids::run_alone;
-use super::field_relation_field_no::{assert_assumed, assert_clean_pass, assert_refused};
+use super::field_relation_field_no::{assert_assumed, assert_clean_pass, assert_refused, outcome};
+use al_builtins::assumptions::Assumption;
 use al_sema::workspace::AppKind;
+use al_test_cli::report::Outcome;
 
 const APP_ID: &str = "10396a00-0000-4000-8000-000000010396";
 const OTHER_ID: &str = "10396b00-0000-4000-8000-000000010396";
@@ -133,6 +135,11 @@ codeunit 50160 T
     [Test] procedure TestFieldOnCopy() var F: Record Field; Temp: Record Field temporary; begin F.Get(Database::Parcel, 11); Temp := F; Temp.TestField(RelationFieldNo, 0); end;
     [Test] procedure FieldRefOnCopy() var F: Record Field; Temp: Record Field temporary; R: RecordRef; N: Integer; begin F.Get(Database::Parcel, 11); Temp := F; R.GetTable(Temp); N := R.Field(22).Value; if N <> 0 then Error('field %1', N); end;
 
+    [Test] procedure FormatsCopyOfRow() var Temp: Record Field temporary; begin Temp.TableNo := Database::Parcel; Temp."No." := 11; if Format(Temp) = '' then Error('blank'); end;
+    [Test] procedure TransfersRowAndReads() var F: Record Field; Temp: Record Field temporary; begin F.Get(Database::Parcel, 11); Temp.TransferFields(F); Temp.Insert(); Temp.Get(Database::Parcel, 11); if Temp.RelationFieldNo <> 0 then Error('field %1', Temp.RelationFieldNo); end;
+    // Rests on the entry of the readers too.
+    [Test] procedure FieldRefAfterGetTable() var F: Record Field; R: RecordRef; N: Integer; begin F.Get(Database::Parcel, 11); R.GetTable(F); N := R.Field(22).Value; if N <> 0 then Error('field %1', N); end;
+
     // Within one app.
     [Test] procedure OneAppModifyWithWhere() begin Expect(Database::"Own Parcel", 3, '50120/0'); end;
     [Test] procedure OneAppObsoleteRelatedPinned() begin Expect(Database::Parcel, 30, '50121/0'); end;
@@ -223,15 +230,23 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
             "ModifyAddsToRelation",
             "ModifyAddsACondition",
             "ModifyAddsAConditionTableNo",
-        ],
-    );
-    assert_clean_pass(
-        &o,
-        &[
             "OneAppObsoleteRelatedPinned",
             "OneAppUnreadWherePinned",
             "OneAppTwoWheresOneUnreadPinned",
             "DependentModifyGivesPinnedRelation",
+            "FormatsCopyOfRow",
+            "TransfersRowAndReads",
+        ],
+    );
+    let (_, read, hits) = outcome(&o, "FieldRefAfterGetTable");
+    assert_eq!(*read, Outcome::Pass, "{read:?}");
+    assert!(
+        hits.contains(&Assumption::RelationFieldNoWithoutField),
+        "FieldRefAfterGetTable: {hits:?}"
+    );
+    assert_clean_pass(
+        &o,
+        &[
             "ReadsTableNoOnly",
             "ReadsFieldNameOnly",
             "FindsByTableNoOnly",
