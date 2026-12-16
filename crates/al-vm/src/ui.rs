@@ -422,6 +422,7 @@ impl Session {
         // An error raised inside a Message or Confirm handler comes out of the dialog call with the test framework's prefix
         // on its code (corpus:"Probe Unhandled Ui"/ErrorInsideHandler_ComesOutOfTheMessageCall_AsTestWrappedDialog: text as raised, code TestWrapped:Dialog). A StrMenu
         // handler's error keeps its own code (corpus:"LT PnC Unhandled Ui"/Handler_Error_StrMenu `Dialog`).
+        let result = al_builtins::native::leave_unmeasured_boundary(result);
         match result {
             Err(Signal::Error(mut e))
                 if matches!(kind, UiKind::Message | UiKind::Confirm) && !e.code.starts_with("TestWrapped") =>

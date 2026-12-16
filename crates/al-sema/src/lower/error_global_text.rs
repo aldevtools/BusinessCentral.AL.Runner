@@ -39,23 +39,23 @@ fn measured_operands(lw: &Lowerer<'_>, operands: &[SyntaxNode]) -> bool {
     })
 }
 
-/// The raise stands in a routine of a codeunit, a table or a page: a procedure, an `OnRun`, an event subscriber, a table trigger
-/// or a page trigger (probe: the library, `LT GTE Runner`, `LT GTE Subscriber`, table `LT GTE Row`, page `LT GTE Card`).
+/// The raise stands in a routine of a table, a page, or a codeunit that states no Subtype or `Subtype = Normal` or `Test`: a
+/// procedure, an `OnRun`, an event subscriber, a table, page or field trigger (probe: the library, `LT GTE Runner`,
+/// `LT GTE Subscriber`, table `LT GTE Row`, page `LT GTE Card`). A codeunit of Subtype TestRunner, Install or Upgrade keeps
+/// main's refusal: the error crosses a boundary no probe reaches.
 fn measured_site(lw: &Lowerer<'_>) -> bool {
-    matches!(
-        lw.ws.objects[lw.oi].kind,
-        ObjKind::Codeunit | ObjKind::Table | ObjKind::Page
-    )
+    match lw.ws.objects[lw.oi].kind {
+        ObjKind::Table | ObjKind::Page => true,
+        ObjKind::Codeunit => match object_properties(lw).iter().find(|(name, _)| name == "subtype") {
+            None => true,
+            Some((_, value)) => value == "normal" || value == "test",
+        },
+        _ => false,
+    }
 }
 
-/// The shape of corpus:"LT SN LET More Forms"/ErrorOfGlobalFieldCallAndLocalLabel_ExcludeFlag (SnLastErrorTextMoreForms.al:49-104,
-/// `TryGlobalText`): in a test codeunit that states `Subtype = Test` and `TestPermissions = Disabled` and nothing else, a local
-/// TryFunction with no other attribute raises `Error(GlobalMsg)` for an unbounded Text `GlobalMsg`, which a statement of the same
-/// body assigned before.
-fn pinned_shape(lw: &Lowerer<'_>, args: &[SyntaxNode], routine: &ast::Routine) -> bool {
-    let [a] = args else {
-        return false;
-    };
+/// The properties of the raising object as (lowercase name, lowercase trimmed value), sorted.
+fn object_properties(lw: &Lowerer<'_>) -> Vec<(String, String)> {
     let mut props: Vec<(String, String)> = lw
         .ws
         .object_ast(lw.oi)
@@ -68,6 +68,18 @@ fn pinned_shape(lw: &Lowerer<'_>, args: &[SyntaxNode], routine: &ast::Routine) -
         })
         .collect();
     props.sort();
+    props
+}
+
+/// The shape of corpus:"LT SN LET More Forms"/ErrorOfGlobalFieldCallAndLocalLabel_ExcludeFlag (SnLastErrorTextMoreForms.al:49-104,
+/// `TryGlobalText`): in a test codeunit that states `Subtype = Test` and `TestPermissions = Disabled` and nothing else, a local
+/// TryFunction with no other attribute raises `Error(GlobalMsg)` for an unbounded Text `GlobalMsg`, which a statement of the same
+/// body assigned before.
+fn pinned_shape(lw: &Lowerer<'_>, args: &[SyntaxNode], routine: &ast::Routine) -> bool {
+    let [a] = args else {
+        return false;
+    };
+    let props = object_properties(lw);
     let test_codeunit = lw.ws.objects[lw.oi].kind == ObjKind::Codeunit
         && props
             == [
@@ -78,7 +90,8 @@ fn pinned_shape(lw: &Lowerer<'_>, args: &[SyntaxNode], routine: &ast::Routine) -
     test_codeunit && only_try_function && matches!(lw.ty_of(a), Ty::Text(None)) && assigned_before(a, routine)
 }
 
-/// A statement of the routine's own body, before the statement that holds `a`, assigns the variable `a` names with `:=`.
+/// A statement of the routine's own body, before the statement that holds `a`, assigns a literal to the variable `a` names with `:=`
+/// (the pin assigns `'...'`; another source, a call or a `StrSubstNo`, is flagged).
 fn assigned_before(a: &SyntaxNode, routine: &ast::Routine) -> bool {
     let Some(name) = sig_tokens(a).first().map(|t| t.text().to_string()) else {
         return false;
@@ -96,5 +109,6 @@ fn assigned_before(a: &SyntaxNode, routine: &ast::Routine) -> bool {
         s.kind() == SyntaxKind::AssignStmt
             && lhs.is_some_and(|l| matches!(l.as_slice(), [n] if n.eq_ignore_ascii_case(&name)))
             && sig_tokens(&s).first().is_some_and(|op| op.kind() == SyntaxKind::Assign)
+            && s.children().nth(1).is_some_and(|rhs| rhs.kind() == SyntaxKind::Literal)
     })
 }

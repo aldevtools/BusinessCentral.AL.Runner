@@ -109,7 +109,7 @@ impl Session {
         };
         self.report.fresh_receiver = outer_fresh;
         self.note_report_method(on, &inst);
-        r
+        al_builtins::native::leave_unmeasured_boundary(r)
     }
 
     /// The report declaring `ExcelLayoutMultipleDataSheets = true` that the call `id` with `args` asks for as the probe

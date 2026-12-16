@@ -38,6 +38,9 @@ pub struct AlError {
     /// reader of an empty message). Set only by `Error(<global Text variable>)` (`ErrorTextForm::GlobalText`, assumption
     /// `error-global-text-forms`).
     pub text_read_hit: Option<crate::assumptions::Assumption>,
+    /// Raised by `Error(<global Text or Code variable>)`: at a boundary no probe measured the error takes main's origin
+    /// (`AlError::at_unmeasured_boundary`).
+    pub global_text: bool,
     /// Where each line of `call_stack` stood, in the same order: al-vm `callstack.rs` pushes a frame where it pushes a
     /// line ([`AlError::push_frame`]). AL code cannot read it; tools get each frame's file, line and column from it
     /// (issue 9985).
@@ -108,7 +111,19 @@ impl AlError {
         if let Some(origin) = e.main_origin.take() {
             e.origin = origin;
         }
-        e
+        e.at_unmeasured_boundary()
+    }
+
+    /// The error as it leaves a boundary the probes of `Error(<global Text variable>)` did not measure (a TestPage call but
+    /// OpenView, a Message or Confirm handler, a report call, a TestRunner's OnAfterTestRun): main's origin (refused for the true
+    /// reader) and no assumption mark. Any other error is unchanged. A test cannot run a TestRunner, so no probe reaches
+    /// OnAfterTestRun (events/platform-triggers/PTestRunnerTriggers.al:6).
+    pub fn at_unmeasured_boundary(mut self) -> AlError {
+        if self.global_text {
+            self.origin = ErrorOrigin::Unknown;
+            self.text_read_hit = None;
+        }
+        self
     }
 }
 
@@ -315,5 +330,13 @@ mod tests {
         assert_eq!(a, AlError::default());
         b.message = "boom".into();
         assert_ne!(a, b);
+    }
+}
+
+/// `r` as it leaves a boundary the probes did not measure (`AlError::at_unmeasured_boundary`).
+pub fn leave_unmeasured_boundary(r: Result<Value, Signal>) -> Result<Value, Signal> {
+    match r {
+        Err(Signal::Error(e)) => Err(Signal::Error(Box::new(e.at_unmeasured_boundary()))),
+        r => r,
     }
 }

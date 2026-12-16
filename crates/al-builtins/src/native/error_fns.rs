@@ -332,6 +332,7 @@ fn raise_error_text(
         origin,
         exception,
         text_read_hit,
+        global_text: !matches!(hit, GlobalTextHit::No),
         ..Default::default()
     })))
 }

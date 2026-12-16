@@ -328,7 +328,15 @@ impl al_builtins::native::Ctx for Session {
         args: &mut [Value],
     ) -> Result<Value, Signal> {
         self.note_page_call();
-        self.page_op(method, recv, args)
+        let opens_view = method.method() == al_builtins::page_op::PageMethod::OpenView;
+        let r = self.page_op(method, recv, args);
+        // Only TestPage.OpenView is measured (corpus PR 2326, `GlobalTextErrorForms.al`): Invoke, SetValue and OpenNew give a
+        // wrapped text and code.
+        if opens_view {
+            r
+        } else {
+            al_builtins::native::leave_unmeasured_boundary(r)
+        }
     }
 
     fn query(&mut self, method: &str, recv: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
