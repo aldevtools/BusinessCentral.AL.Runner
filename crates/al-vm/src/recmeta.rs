@@ -573,9 +573,10 @@ impl Session {
                         (ISOLATION_UPDLOCK | ISOLATION_REPEATABLE_READ, false) if before == *i => {
                             if *i == ISOLATION_REPEATABLE_READ
                                 && !self.tx.open.locks.lock_tx
-                                && self.tx.open.locks.lock_unpinned.is_none()
+                                && (self.tx.open.locks.lock_unpinned)
+                                    .is_none_or(|w| w == crate::state::UnpinnedLock::RecordRefLockTable)
                             {
-                                self.tx.open.locks.lock_unpinned = Some(crate::state::UnpinnedLock::Other(
+                                self.tx.open.locks.note_unpinned(crate::state::UnpinnedLock::Other(
                                     crate::records::REPEATABLE_READ_ASSIGNED_AGAIN,
                                 ));
                             }

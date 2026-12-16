@@ -170,7 +170,7 @@ impl Session {
         // the runtime marks as not pinned are not.
         let read_lock = self.locking_read_in_tx();
         // RecordRef.LockTable calls that all lock the buffer's table in another company count as that lock through a Record (corpus
-        // PR 2325 F1 to F3).
+        // PR 2325 F1 to F3). That cause stands alone (`TxLocks::note_unpinned`), and its lock is in `locked_tables`.
         let recref_in_other_company = tx.open.locks.lock_unpinned == Some(crate::state::UnpinnedLock::RecordRefLockTable)
             && (tx.open.locked_tables.iter().filter(|l| l.through_recordref))
                 .all(|l| l.table == t.object && l.company != *company);

@@ -460,6 +460,44 @@ codeunit 53101 "SLC Tests"
         ModifyRaises(Stale);
     end;
 
+    [Test]
+    procedure Refused_IsolationThenRecordRefLock()
+    var
+        Stale: Record "SLC Row";
+    begin
+        MakeStale(Stale);
+        ReadLocking();
+        LockByRef();
+        ModifyRaises(Stale);
+    end;
+
+    [Test]
+    procedure Refused_RecordRefLockThenIsolation()
+    var
+        Stale: Record "SLC Row";
+    begin
+        MakeStale(Stale);
+        LockByRef();
+        ReadLocking();
+        ModifyRaises(Stale);
+    end;
+
+    local procedure ReadLocking()
+    var
+        Any: Record "SLC Row";
+    begin
+        Any.ReadIsolation := IsolationLevel::UpdLock;
+        Any.FindFirst();
+    end;
+
+    local procedure LockByRef()
+    var
+        RR: RecordRef;
+    begin
+        RR.Open(Database::"SLC Row", false, 'SLC Other Co');
+        RR.LockTable();
+    end;
+
     local procedure LockInOther()
     var
         InOther: Record "SLC Row";

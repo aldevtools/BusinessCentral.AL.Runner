@@ -14,7 +14,7 @@ table 2000000006 Company { DataPerCompany = false; fields { field(1; Name; Text[
 codeunit 69741 C
 {
     procedure Answer(Steps: Text; Write: Text): Text
-    var Stale: Record "SLC Row"; Any: Record "SLC Row"; InOther: Record "SLC Row"; Side: Record "SLC Side"; SideInOther: Record "SLC Side"; Company: Record Company; RR: RecordRef; Step: Text; N: Integer;
+    var Stale: Record "SLC Row"; Any: Record "SLC Row"; InOther: Record "SLC Row"; Side: Record "SLC Side"; SideInOther: Record "SLC Side"; Company: Record Company; RR: RecordRef; Iso: RecordRef; Step: Text; N: Integer;
     begin
         Company.Name := 'SLC B';
         Company.Insert();
@@ -56,6 +56,7 @@ codeunit 69741 C
                 'rowinother': begin InOther."No." := 5; InOther.Insert(false); end;
                 'lockside': Side.LockTable();
                 'locksideother': begin SideInOther.ChangeCompany('SLC B'); SideInOther.LockTable(); end;
+                'refupdlock': begin Iso.Open(Database::"SLC Row"); Iso.ReadIsolation := IsolationLevel::UpdLock; if Iso.FindFirst() then; end;
                 'lockref': begin RR.Open(Database::"SLC Row"); RR.LockTable(); end;
                 'lockrefother': begin RR.Open(Database::"SLC Row", false, 'SLC B'); RR.LockTable(); end;
                 'locksideref': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Side"); RR.LockTable(); end;
@@ -197,6 +198,11 @@ fn a_shape_without_a_cell_beside_a_lock_in_another_company_is_refused() {
         ("lockrefother locksideref", "modify", "after a lock other than LockTable"),
         ("lockref", "modify", "after a lock other than LockTable"),
         ("lockother getupdlock", "modify", "not pinned"),
+        // A locking ReadIsolation and the RecordRef's lock, in both orders, through a Record and a RecordRef.
+        ("getupdlock lockrefother", "modify", "not pinned"),
+        ("lockrefother getupdlock", "modify", "not pinned"),
+        ("refupdlock lockrefother", "modify", "not pinned"),
+        ("lockrefother refupdlock", "modify", "not pinned"),
     ]);
     assert!(wrong.is_empty(), "{wrong:#?}");
     let other = run("BufferOfOtherCompany", &[]);

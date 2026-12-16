@@ -220,7 +220,7 @@ impl Session {
     fn lock_through_recordref(&mut self, locked_before: bool, why: UnpinnedLock) {
         if !locked_before && self.tx.open.locks.lock_tx {
             self.tx.open.locks.lock_tx = false;
-            self.tx.open.locks.lock_unpinned = Some(why);
+            self.tx.open.locks.note_unpinned(why);
         }
     }
 
