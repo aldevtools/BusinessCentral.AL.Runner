@@ -153,6 +153,8 @@ codeunit 50703 "NFB Cells"
         Result := GetLastErrorText();
         if Result.StartsWith('Sorry, we just updated') then
             Result := 'raised short';
+        if Result.StartsWith('The changes to the') then
+            Result := 'raised long';
         ClearLastError();
         Row.DeleteAll();
         if Act.StartsWith('committed ') then

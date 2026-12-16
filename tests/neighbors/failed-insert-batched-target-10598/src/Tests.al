@@ -353,10 +353,11 @@ codeunit 50704 "NFB Tests"
         Check('S/1 T/1 T/2 nocopy insert transfer modify', 'raised short');
     end;
 
+    // W1 to W3 of corpus PR 2327: an own write before the rows gives the buffer a version like a read does.
     [Test]
     procedure Source_OwnInsertOfEarlierBatch()
     begin
-        Check('owninsert isempty T/1 T/2 movekey insert transfer modify', 'written');
+        Check('owninsert isempty T/1 T/2 movekey insert transfer modify', 'raised short');
     end;
 
     [Test]
@@ -545,11 +546,11 @@ codeunit 50704 "NFB Tests"
         CheckTrigger('modify target', 'written');
     end;
 
-    // The answers of the next three are predictions: no cell of the corpus has been read for them.
+    // The answers of the next three are G8, G9 and G10 of corpus PR 2327.
     [Test]
     procedure Trigger_ModifyWritesTarget_ReadBeforeAnyWrite()
     begin
-        CheckTrigger('committed modify target', 'raised short');
+        CheckTrigger('committed modify target', 'raised long');
     end;
 
     [Test]
