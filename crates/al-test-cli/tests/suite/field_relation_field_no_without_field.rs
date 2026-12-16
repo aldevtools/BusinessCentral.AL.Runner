@@ -85,8 +85,9 @@ tableextension 50140 "Shelf Ext" extends Shelf
 tableextension 50142 "Shelf Ext Two" extends Shelf { fields { modify(BinTwice) { TableRelation = Box; } } }
 tableextension 50141 "Old Shelf Ext" extends "Old Shelf" { fields { field(50141; ExtBox; Code[10]) { TableRelation = Box; } } }
 
-table 50150 "Own Parcel" { fields { field(1; No; Code[20]) { } field(2; Short; Code[10]) { } field(3; ShortWhere; Code[10]) { } } keys { key(PK; No) { Clustered = true; } } }
-tableextension 50151 "Own Parcel Ext" extends "Own Parcel" { fields { modify(Short) { TableRelation = Box; } modify(ShortWhere) { TableRelation = Box where(Name = const('X')); } } }
+table 50150 "Own Parcel" { fields { field(1; No; Code[20]) { } field(2; Short; Code[10]) { } field(3; ShortWhere; Code[10]) { } field(4; BinThenWhere; Code[20]) { TableRelation = Bin; } field(5; WhereThenBox; Code[20]) { TableRelation = Bin where(Name = const('X')); } } keys { key(PK; No) { Clustered = true; } } }
+tableextension 50151 "Own Parcel Ext" extends "Own Parcel" { fields { modify(Short) { TableRelation = Box; } modify(ShortWhere) { TableRelation = Box where(Name = const('X')); } modify(BinThenWhere) { TableRelation = Box where(Name = const('X')); } modify(WhereThenBox) { TableRelation = Box; } } }
+table 50124 "Gone Parcel" { ObsoleteState = Removed; ObsoleteReason = 'x'; fields { field(1; No; Code[20]) { } field(2; BinRef; Code[20]) { TableRelation = Bin; } } keys { key(PK; No) { Clustered = true; } } }
 
 // A shape of corpus PR 1745 next to an obsolete related table.
 table 50123 "Old Pair" { ObsoleteState = Pending; ObsoleteReason = 'x'; fields { field(1; No; Integer) { } field(2; Code; Code[20]) { } } keys { key(PK; No, Code) { Clustered = true; } } }
@@ -163,8 +164,13 @@ codeunit 50160 T
     [Test] procedure ModifyAddsACondition() begin Expect(Database::Shelf, 7, '50100/0'); end;
     [Test] procedure ModifyAddsAConditionTableNo() var F: Record Field; begin F.Get(Database::Shelf, 7); if F.RelationTableNo <> 50100 then Error('table %1', F.RelationTableNo); end;
 
-    // A fact without a cell.
+    // Read by corpus PR 2324.
     [Test] procedure MediaSetSource() begin Expect(Database::Parcel, 29, '50120/0'); end;
+    [Test] procedure ModifyAddsAWhere() begin Expect(Database::"Own Parcel", 4, '50100/0'); end;
+    [Test] procedure ModifyAddsToAWhere() begin Expect(Database::"Own Parcel", 5, '50100/0'); end;
+    [Test] procedure RemovedSourceOntoOtherApp() begin Expect(50124, 2, '50100/0'); end;
+
+    // A fact without a cell.
     [Test] procedure OneFilterBranch() var F: Record Field; begin F.Get(Database::Parcel, 38); if F.RelationFieldNo = 0 then; end;
     [Test] procedure MovedRelatedOfOtherApp() begin Expect(Database::Parcel, 36, '50106/0'); end;
     [Test] procedure ExternalRelated() begin Expect(Database::Parcel, 37, '50107/0'); end;
@@ -236,6 +242,10 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
             "DependentModifyGivesPinnedRelation",
             "FormatsCopyOfRow",
             "TransfersRowAndReads",
+            "MediaSetSource",
+            "ModifyAddsAWhere",
+            "ModifyAddsToAWhere",
+            "RemovedSourceOntoOtherApp",
         ],
     );
     let (_, read, hits) = outcome(&o, "FieldRefAfterGetTable");
@@ -258,7 +268,6 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
     assert_refused(
         &o,
         &[
-            "MediaSetSource",
             "OneFilterBranch",
             "MovedRelatedOfOtherApp",
             "ExternalRelated",

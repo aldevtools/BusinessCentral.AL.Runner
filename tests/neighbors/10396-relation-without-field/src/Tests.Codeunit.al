@@ -325,17 +325,30 @@ codeunit 50150 "NB RWF Tests"
         Check(Database::"NBO Shelf", 6, Database::"NBO Bin", 0);
     end;
 
+    // Read by corpus PR 2324.
+    [Test]
+    procedure Shape_MediaSetSource()
+    begin
+        Check(Database::"NB RWF Parcel", 39, Database::"NB RWF Box", 0);
+    end;
+
+    [Test]
+    procedure Shape_ModifyAddsAWhere()
+    begin
+        Check(Database::"NB RWF Own Shelf", 4, Database::Vendor, 0);
+    end;
+
+    [Test]
+    procedure Shape_RemovedSourceTableOntoAnotherApp()
+    begin
+        Check(50112, 2, Database::Vendor, 0);
+    end;
+
     // No cell: refused on both.
     [Test]
     procedure Refused_InternalRelatedTableOfAnotherApp()
     begin
         Check(Database::"NB RWF Parcel", 28, Database::"NBO Hidden Bin", 0);
-    end;
-
-    [Test]
-    procedure Refused_MediaSetSource()
-    begin
-        Check(Database::"NB RWF Parcel", 39, Database::"NB RWF Box", 0);
     end;
 
     [Test]

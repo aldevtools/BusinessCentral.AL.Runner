@@ -52,7 +52,7 @@ table 50110 "NB RWF Parcel"
 
 table 50111 "NB RWF Own Shelf"
 {
-    fields { field(1; "No."; Code[20]) { } field(2; "No Relation 10"; Code[10]) { } field(3; "No Relation 20"; Code[20]) { } }
+    fields { field(1; "No."; Code[20]) { } field(2; "No Relation 10"; Code[10]) { } field(3; "No Relation 20"; Code[20]) { } field(4; "Vendor Then Where"; Code[20]) { TableRelation = Vendor; } }
     keys { key(PK; "No.") { Clustered = true; } }
 }
 
@@ -62,7 +62,16 @@ tableextension 50122 "NB RWF Own Shelf Ext" extends "NB RWF Own Shelf"
     {
         modify("No Relation 10") { TableRelation = "NB RWF Box"; }
         modify("No Relation 20") { TableRelation = "NB RWF Box"; }
+        modify("Vendor Then Where") { TableRelation = "NB RWF Box" where(Name = const('X')); }
     }
+}
+
+table 50112 "NB RWF Gone Parcel"
+{
+    ObsoleteState = Removed;
+    ObsoleteReason = 'Neighbor of issue 10396.';
+    fields { field(1; "No."; Code[20]) { } field(2; "Vendor Ref"; Code[20]) { TableRelation = Vendor; } }
+    keys { key(PK; "No.") { Clustered = true; } }
 }
 
 tableextension 50120 "NB RWF Shelf Ext" extends "NBO Shelf"
