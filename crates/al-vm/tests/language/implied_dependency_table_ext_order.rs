@@ -106,3 +106,76 @@ fn an_extension_order_that_is_the_same_without_the_implied_dependency_is_clean()
         );
     }
 }
+
+const MODIFY_TABLE_APP: &str = r#"
+codeunit 61400 "Mod Log"
+{
+    SingleInstance = true;
+    var Log: Text;
+    procedure Add(S: Text) begin Log += S + ';'; end;
+    procedure Take(): Text var R: Text; begin R := Log; Log := ''; exit(R); end;
+}
+table 61401 "Mod Row"
+{
+    fields { field(1; "No."; Integer) { } field(2; Qty; Integer) { } }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+codeunit 61403 "Mod Go"
+{
+    procedure Go(): Text
+    var R: Record "Mod Row"; L: Codeunit "Mod Log";
+    begin
+        R."No." := 1; R.Insert(false); L.Take();
+        R.Qty := 1; R.Modify(true);
+        exit(L.Take());
+    end;
+}
+"#;
+
+fn modify_ext(id: u32, tag: &str) -> String {
+    format!(
+        "tableextension {id} \"Mod Row {tag}\" extends \"Mod Row\" {{ trigger OnModify() var L: Codeunit \"Mod Log\"; begin L.Add('{tag}'); end; }}"
+    )
+}
+
+/// The marks of a `Modify` on a table with an extension in app "a" and one in app "b" (independent; "b" has the lower
+/// extension id), and an app "0" of the lowest id that extends nothing and depends on "b" only through an implied
+/// dependency. The list of the table's extensions is A then B with and without that edge (an app without an extension is
+/// no root); Modify is never pinned, so the pin check must not read the graph: no mark (review of PR 10793 r7, H5).
+#[test]
+fn an_implied_edge_of_an_app_without_extension_is_not_marked_on_a_modify_the_pin_cannot_serve() {
+    let app = |id: &str, name: &str, deps: &[&str], src: String| AppSource {
+        id: id.into(),
+        name: name.into(),
+        dependencies: deps.iter().map(|d| d.to_string()).collect(),
+        files: vec![(format!("{name}.al"), src)],
+    };
+    let apps = vec![
+        app("m-table", "Mod Table", &[], MODIFY_TABLE_APP.into()),
+        app("a-ext", "Mod A", &["m-table"], modify_ext(61420, "A")),
+        app("b-ext", "Mod B", &["m-table"], modify_ext(61410, "B")),
+        app(
+            "0-nothing",
+            "Mod Z",
+            &["m-table"],
+            "codeunit 61430 \"Mod Z Cu\" { }".into(),
+        ),
+    ];
+    let mut lowered = al_testkit::compile_apps(apps);
+    let program = Arc::make_mut(&mut lowered.program);
+    let at = program
+        .apps
+        .iter()
+        .position(|a| a.id == "0-nothing")
+        .expect("the app that extends nothing");
+    program.apps[at].implied_dependencies = vec!["b-ext".into()];
+    let mut b = al_testkit::Built::new(lowered);
+    assumptions::clear_hits();
+    let log = al_testkit::text(b.run_in("Mod Go", "Go"));
+    let hits = assumptions::take_hits();
+    assert_eq!(log, "A;B;");
+    assert!(
+        !hits.contains(&Assumption::ApplicationFloorImpliesDependencies),
+        "{hits:?}"
+    );
+}

@@ -329,3 +329,54 @@ table 51714 "NB BBR MixBef"
         key(PK; "Line No.") { Clustered = true; }
     }
 }
+
+table 51715 "NB BBR ChainFld"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Line No."; Integer) { }
+        field(2; Name; Text[30]) { }
+        field(3; Qty; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+    }
+}
+
+table 51716 "NB BBR ChainDecl"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Line No."; Integer) { }
+        field(2; Name; Text[30]) { }
+        field(3; Qty; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+    }
+}
+
+table 51717 "NB BBR ChainPart"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Line No."; Integer) { }
+        field(2; Name; Text[30]) { }
+        field(3; Qty; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+    }
+}

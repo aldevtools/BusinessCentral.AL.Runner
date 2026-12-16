@@ -62,6 +62,36 @@ codeunit 51900 "LT TX Matrix Tests"
         Observer.Verify();
     end;
 
+    // K2, the insert statement alone: ZX (field only, depends on S2) is no declaring app, yet it moves S2 before S1; the pin of
+    // the insert and delete cells has no such app, so the run stays flagged, not clean.
+    [Test]
+    procedure Root_ZxExtendsTableWithFieldOnly_K2_InsertAlone()
+    var
+        Log: Codeunit "LT TX Mx Log";
+        Observer: Codeunit "Probe Observer";
+        Row: Record "LT TX K2";
+    begin
+        Row.DeleteAll();
+        Row.Init(); Row."No." := 11; Row.Name := 'a'; Log.Take();
+        Row.Insert(true); Observer.Observe('insert', Log.Take());
+        Observer.Expect('insert', 'S2.BI S1.BI S2.I S1.I S2.AI S1.AI');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Root_ZxExtendsTableWithFieldOnly_K2_DeleteAlone()
+    var
+        Log: Codeunit "LT TX Mx Log";
+        Observer: Codeunit "Probe Observer";
+        Row: Record "LT TX K2";
+    begin
+        Row.DeleteAll();
+        Row.Init(); Row."No." := 12; Row.Name := 'a'; Row.Insert(false); Log.Take();
+        Row.Delete(true); Observer.Observe('delete', Log.Take());
+        Observer.Expect('delete', 'S2.BD S1.BD S2.D S1.D S2.AD S1.AD');
+        Observer.Verify();
+    end;
+
     [Test]
     procedure Root_ZxDeclaresInsertAndAfterValidate_K3()
     var

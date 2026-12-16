@@ -9,6 +9,58 @@ codeunit 51820 "NB BBR Tests"
     var
         Log: Codeunit "NB BBR Log";
 
+    // The extra extension in A (corpus PR 2284 has no cell of two in one app and one in the others for these triggers): main's
+    // answer stays. A holds a second extension that adds a field only; main ran A, B, C (the declaring apps, one each).
+    [Test]
+    procedure ChainFieldOnly_Insert()
+    var
+        Line: Record "NB BBR ChainFld";
+    begin
+        Line."Line No." := 1;
+        Log.Reset();
+        Line.Insert(true);
+        Check('A.OnInsert;B.OnInsert;C.OnInsert;');
+    end;
+
+    [Test]
+    procedure ChainFieldOnly_Delete()
+    var
+        Line: Record "NB BBR ChainFld";
+    begin
+        Line."Line No." := 2;
+        Line.Insert(false);
+        Log.Reset();
+        Line.Delete(true);
+        Check('A.OnDelete;B.OnDelete;C.OnDelete;');
+    end;
+
+    // The extra extension in A declares the trigger too: OnInsert is not measured with two in one app (main's id order stays);
+    // OnBeforeInsert is (corpus PRs 1829 and 1928: apps in the list).
+    [Test]
+    procedure ChainSecondDeclaring_Insert()
+    var
+        Line: Record "NB BBR ChainDecl";
+    begin
+        Line."Line No." := 3;
+        Log.Reset();
+        Line.Insert(true);
+        Check('A.OnBeforeInsert;A2.OnBeforeInsert;B.OnBeforeInsert;C.OnBeforeInsert;C.OnInsert;B.OnInsert;A.OnInsert;A2.OnInsert;');
+    end;
+
+    // Several per app with a partial declaration (the extra extension in A does not declare OnModify): main's id order stays.
+    [Test]
+    procedure ChainSecondNotDeclaring_Modify()
+    var
+        Line: Record "NB BBR ChainPart";
+    begin
+        Line."Line No." := 4;
+        Line.Insert(false);
+        Log.Reset();
+        Line.Qty := 1;
+        Line.Modify(true);
+        Check('C.OnModify;B.OnModify;A.OnModify;');
+    end;
+
     // A chain of three apps beside the table's app, no extension in the table's own app: A, B, C (corpus PR 2262 Cell_M2).
     [Test]
     procedure Chain_Insert()

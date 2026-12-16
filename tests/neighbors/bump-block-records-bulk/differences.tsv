@@ -1,2 +1,2 @@
 # key	entry
-NB BLK Tests::ModifyAll_TestDependsOnAll_RowKeyStored	ASSUMED cross-app-table-ext-trigger-order,table-ext-same-dependency-app (local matrix on BC 27.5, 28.5, 29.0: test app on T only, T+E, T+SUB and all apps give the primary key as the row key; this app: all; corpus issue 2261)
+NB BLK Tests::ModifyAll_TestDependsOnAll_RowKeyStored	ASSUMED table-ext-same-dependency-app (local matrix on BC 27.5, 28.5, 29.0: test app on T only, T+E, T+SUB and all apps give the primary key as the row key; this app: all; corpus issue 2261)
