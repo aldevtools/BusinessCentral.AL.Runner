@@ -67,7 +67,7 @@ codeunit 52515 "NR Granted"
     end;
 }
 
-// The same reads with a grant that corpus PR 2294 does not measure, and in a procedure of a page.
+// The same reads with another grant, and in a procedure of a page (corpus PR 2318).
 codeunit 52517 "NR Granted Low R"
 {
     Permissions = tabledata "NR Row" = r;
@@ -112,6 +112,29 @@ codeunit 52518 "NR Granted Up R"
 
 page 52519 "NR Granted Page"
 {
+    Permissions = tabledata "NR Row" = rm;
+
+    procedure IsEmptyAt(RowId: Integer): Boolean
+    var
+        Row: Record "NR Row";
+    begin
+        Row.SetRange(Id, RowId);
+        exit(Row.IsEmpty());
+    end;
+
+    procedure CountAt(RowId: Integer): Integer
+    var
+        Row: Record "NR Row";
+    begin
+        Row.SetRange(Id, RowId);
+        exit(Row.Count());
+    end;
+}
+
+// A report has no cell.
+report 52522 "NR Granted Report"
+{
+    ProcessingOnly = true;
     Permissions = tabledata "NR Row" = rm;
 
     procedure IsEmptyAt(RowId: Integer): Boolean
@@ -211,6 +234,46 @@ codeunit 52520 "NR Served"
     begin
         Steps.Lower('NR None');
         asserterror Granted.IsEmptyAt(1);
+        Steps.ExpectDenied('52510 NR Row IndirectRead');
+    end;
+
+    [Test]
+    procedure GrantedLowerR()
+    var
+        Reader: Codeunit "NR Granted Low R";
+    begin
+        Steps.Lower('NR None');
+        asserterror Reader.CountAt(100);
+        Steps.ExpectDenied('52510 NR Row IndirectRead');
+    end;
+
+    [Test]
+    procedure GrantedUpperR()
+    var
+        Reader: Codeunit "NR Granted Up R";
+    begin
+        Steps.Lower('NR None');
+        asserterror Reader.CountAt(100);
+        Steps.ExpectDenied('52510 NR Row IndirectRead');
+    end;
+
+    [Test]
+    procedure GrantedUpperRMatch()
+    var
+        Reader: Codeunit "NR Granted Up R";
+    begin
+        Steps.Lower('NR None');
+        asserterror Reader.IsEmptyAt(1);
+        Steps.ExpectDenied('52510 NR Row IndirectRead');
+    end;
+
+    [Test]
+    procedure GrantedPage()
+    var
+        Reader: Page "NR Granted Page";
+    begin
+        Steps.Lower('NR None');
+        asserterror Reader.IsEmptyAt(1);
         Steps.ExpectDenied('52510 NR Row IndirectRead');
     end;
 
@@ -352,36 +415,9 @@ codeunit 52521 "NR Refused"
     end;
 
     [Test]
-    procedure GrantedLowerR()
+    procedure GrantedReport()
     var
-        LowR: Codeunit "NR Granted Low R";
-    begin
-        Steps.Lower('NR None');
-        if LowR.CountAt(100) = 0 then;
-    end;
-
-    [Test]
-    procedure GrantedUpperR()
-    var
-        UpR: Codeunit "NR Granted Up R";
-    begin
-        Steps.Lower('NR None');
-        if UpR.IsEmptyAt(100) then;
-    end;
-
-    [Test]
-    procedure GrantedUpperRMatch()
-    var
-        UpR: Codeunit "NR Granted Up R";
-    begin
-        Steps.Lower('NR None');
-        if UpR.IsEmptyAt(1) then;
-    end;
-
-    [Test]
-    procedure GrantedPage()
-    var
-        Reader: Page "NR Granted Page";
+        Reader: Report "NR Granted Report";
     begin
         Steps.Lower('NR None');
         if Reader.IsEmptyAt(1) then;
@@ -408,6 +444,10 @@ fn reads_that_match_no_row_answer_as_the_cells() {
         "GrantedIsEmptyNoMatch",
         "GrantedCountNoMatch",
         "GrantedIsEmptyMatch",
+        "GrantedLowerR",
+        "GrantedUpperR",
+        "GrantedUpperRMatch",
+        "GrantedPage",
         "DependencyTableFindSet",
     ] {
         let r = result(test);
@@ -433,11 +473,8 @@ fn shapes_without_a_cell_refuse_with_their_reason() {
             "a read that finds no row on a table that has rows",
         ),
         ("FindLastText", "a read that finds no row on a table that has rows"),
+        ("GrantedReport", "granted by another object than a codeunit or a page"),
         ("GrantedCountMatch", "by code whose Permissions property grants it"),
-        ("GrantedLowerR", "another grant than `rm` of a codeunit"),
-        ("GrantedUpperR", "another grant than `rm` of a codeunit"),
-        ("GrantedUpperRMatch", "another grant than `rm` of a codeunit"),
-        ("GrantedPage", "another grant than `rm` of a codeunit"),
     ] {
         match &result(test).outcome {
             Outcome::NotRun(why) if why.contains(reason) => {}
