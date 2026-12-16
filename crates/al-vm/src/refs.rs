@@ -1629,14 +1629,9 @@ impl Session {
             };
             let before = self.replace_record_fields(dst, &mut d, s.fields.clone(), write);
             // The row version comes over with the fields, and the read that gave it (FB5, GB5 and FB5t of corpus PR 2325, open,
-            // record/crud/FailedInsertEdgeShapes.al). One that a RecordRef read or a write gave is in no cell: it has no entry here.
+            // record/crud/FailedInsertEdgeShapes.al: Get and FindSet). One that another read or a write gave is in no cell and stays behind.
             let entry = s.version_entry.carried(VersionVia::SetTable);
-            let known = entry.0.as_ref().is_some_and(|h| {
-                matches!(
-                    h.source.how,
-                    VersionHow::Get | VersionHow::Find | VersionHow::GetBySystemId
-                )
-            });
+            let known = (entry.0.as_ref()).is_some_and(|h| matches!(h.source.how, VersionHow::Get | VersionHow::Find));
             if known && !d.temporary {
                 d.version_entry = entry;
             }
