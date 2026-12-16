@@ -26,6 +26,115 @@ pub enum Class {
     Other,
 }
 
+/// How a value of a `Record.SetFilter` or `FieldRef.SetFilter` call is written, as far as the cells of corpus PR 1985
+/// (GuidSetFilterTextCells.al, GuidSetFilterMixedCells.al, GuidSetFilterShapeCells.al) tell sources apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Src {
+    /// A Text, Code or Guid variable named alone (al-sema `setrange_written`, `value_source`).
+    Variable,
+    /// A text literal.
+    Literal,
+    /// A Label.
+    Label,
+}
+
+/// The ids lowering gives a SetFilter call whose one or two values all have a measured source (al-sema `setrange_written`):
+/// the id, the id main's rules give the same call by the static types alone, and the source of each value. A reader that does
+/// not ask for the sources sees the call as the second id (`written_base`, al-vm `setrange_convert::catalog_id`).
+const SETFILTER_SRC: &[(BuiltinId, BuiltinId, &[Src])] = &[
+    (
+        ids::RECORD_SETFILTERSRCV_1,
+        ids::RECORD_SETFILTERTEXT_1,
+        &[Src::Variable],
+    ),
+    (
+        ids::RECORD_SETFILTERSRCL_1,
+        ids::RECORD_SETFILTERTEXT_1,
+        &[Src::Literal],
+    ),
+    (ids::RECORD_SETFILTERSRCB_1, ids::RECORD_SETFILTERTEXT_1, &[Src::Label]),
+    (
+        ids::RECORD_SETFILTERSRCVV_1,
+        ids::RECORD_SETFILTER_1,
+        &[Src::Variable, Src::Variable],
+    ),
+    (
+        ids::RECORD_SETFILTERSRCVL_1,
+        ids::RECORD_SETFILTER_1,
+        &[Src::Variable, Src::Literal],
+    ),
+    (
+        ids::RECORD_SETFILTERSRCLV_1,
+        ids::RECORD_SETFILTER_1,
+        &[Src::Literal, Src::Variable],
+    ),
+    (
+        ids::RECORD_SETFILTERSRCLL_1,
+        ids::RECORD_SETFILTER_1,
+        &[Src::Literal, Src::Literal],
+    ),
+    (
+        ids::RECORD_SETFILTERSRCBB_1,
+        ids::RECORD_SETFILTER_1,
+        &[Src::Label, Src::Label],
+    ),
+    (
+        ids::RECORD_SETFILTERSRCVB_1,
+        ids::RECORD_SETFILTER_1,
+        &[Src::Variable, Src::Label],
+    ),
+    (
+        ids::RECORD_SETFILTERSRCBV_1,
+        ids::RECORD_SETFILTER_1,
+        &[Src::Label, Src::Variable],
+    ),
+    (
+        ids::FIELDREF_SETFILTERSRCV_1,
+        ids::FIELDREF_SETFILTERTYPED_1,
+        &[Src::Variable],
+    ),
+    (
+        ids::FIELDREF_SETFILTERSRCL_1,
+        ids::FIELDREF_SETFILTERTYPED_1,
+        &[Src::Literal],
+    ),
+    (
+        ids::FIELDREF_SETFILTERSRCVV_1,
+        ids::FIELDREF_SETFILTERTYPED_1,
+        &[Src::Variable, Src::Variable],
+    ),
+    (
+        ids::FIELDREF_SETFILTERSRCVL_1,
+        ids::FIELDREF_SETFILTERTYPED_1,
+        &[Src::Variable, Src::Literal],
+    ),
+    (
+        ids::FIELDREF_SETFILTERSRCLV_1,
+        ids::FIELDREF_SETFILTERTYPED_1,
+        &[Src::Literal, Src::Variable],
+    ),
+    (
+        ids::FIELDREF_SETFILTERSRCLL_1,
+        ids::FIELDREF_SETFILTERTYPED_1,
+        &[Src::Literal, Src::Literal],
+    ),
+    (
+        ids::FIELDREF_SETFILTERSRCBB_1,
+        ids::FIELDREF_SETFILTER_1,
+        &[Src::Label, Src::Label],
+    ),
+    (
+        ids::FIELDREF_SETFILTERSRCVB_1,
+        ids::FIELDREF_SETFILTER_1,
+        &[Src::Variable, Src::Label],
+    ),
+    (
+        ids::FIELDREF_SETFILTERSRCBV_1,
+        ids::FIELDREF_SETFILTER_1,
+        &[Src::Label, Src::Variable],
+    ),
+];
+
 impl Class {
     /// The variant name, for the generated table.
     pub fn variant(self) -> &'static str {
@@ -101,12 +210,23 @@ impl BuiltinId {
         after.split('#').next().unwrap_or(after)
     }
 
+    /// For an id of `SETFILTER_SRC`: the id main's rules give the call, and the source of each value.
+    pub fn setfilter_sources(self) -> Option<(BuiltinId, &'static [Src])> {
+        SETFILTER_SRC
+            .iter()
+            .find(|(id, ..)| *id == self)
+            .map(|&(_, main, sources)| (main, sources))
+    }
+
     /// The overload AL code called, for an id lowering picks by how the values of `FieldRef.SetRange`, `FieldRef.SetFilter`,
     /// `Record.SetRange` and `Record.SetFilter` are written (al-sema `setrange_written`), and `System.Format#1` for
     /// `System.FormatRecordId#1`, the id lowering picks for an argument typed RecordId, and `FieldRef.Value#1` for
-    /// `FieldRef.ValueInteger#1`, the id it picks for a value of static type Integer (al-sema `lower/call.rs`); every
+    /// `FieldRef.ValueInteger#1`, the id it picks for a value of static type Integer (al-sema `lower/call.rs`); an id of `SETFILTER_SRC` is the base of the id main's rules give; every
     /// other id is itself. A reader that matches a call by its id or name matches this one.
     pub fn written_base(self) -> BuiltinId {
+        if let Some((main, _)) = self.setfilter_sources() {
+            return main.written_base();
+        }
         match self {
             ids::FIELDREF_SETRANGETYPED_1
             | ids::FIELDREF_SETRANGEVARIANT_1

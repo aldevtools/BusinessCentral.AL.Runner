@@ -290,6 +290,16 @@ pub trait Ctx: FormatCtx {
     fn record_setfilter_text(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
         self.record(crate::record_op::RecordOp::SetFilter, rec, args)
     }
+    /// `Record.SetFilter(Field, Text, X[, Y])` whose values lowering names by their source (`id`, one of the
+    /// `Record.SetFilterSrc..#1` ids of `builtin_id::SETFILTER_SRC`): the same.
+    fn record_setfilter_src(
+        &mut self,
+        _id: &'static str,
+        rec: Option<&mut Value>,
+        args: &mut [Value],
+    ) -> Result<Value, Signal> {
+        self.record(crate::record_op::RecordOp::SetFilter, rec, args)
+    }
     /// `Record.SetFilter(Field, Text, FR.Value())` (lowering picks `Record.SetFilterFieldRefValue#1`): the same.
     fn record_setfilter_fieldref_value(
         &mut self,

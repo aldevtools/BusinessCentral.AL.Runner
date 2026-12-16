@@ -13,6 +13,8 @@
 //! `Record.SetRange` and `FieldRef.SetFilter('<>%1' | '>%1')`, from a Text, Code, Label or one `FieldRef.Value()`, has its own (al-runner issue 9656, assumption
 //! guid-field-text-filter, corpus PR 2022; `GUID_TEXT_ROWS`). A pair of types they do not measure keeps that conversion.
 
+mod guid_setfilter;
+
 use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
@@ -41,6 +43,9 @@ pub(crate) enum Written {
     VariantFieldRefValue,
     /// One value, a Label (`FieldRef.SetFilter` only).
     Label,
+    /// A `Record.SetFilter` or `FieldRef.SetFilter` call whose values lowering names by their source: this id of al-builtins
+    /// `builtin_id::SETFILTER_SRC`. `Sourced::of` gives the way main's rules write the call and the sources.
+    Sourced(al_builtins::builtin_id::BuiltinId),
     /// One value, a Text, Code or Label (`Record.SetRange` and `Record.SetFilter` only).
     Text,
 }
@@ -59,9 +64,39 @@ pub(crate) fn catalog_id(id: &str) -> (&str, Option<Written>) {
         ids::FIELDREF_SETRANGEMIXED_1 => Some(Written::Mixed),
         ids::FIELDREF_SETRANGEFIELDREFVALUE_1 | ids::FIELDREF_SETFILTERFIELDREFVALUE_1 => Some(Written::FieldRefValue),
         ids::FIELDREF_SETFILTERLABEL_1 => Some(Written::Label),
-        _ => None,
+        _ => b.setfilter_sources().map(|_| Written::Sourced(b)),
     };
     (b.written_base().name(), written)
+}
+
+/// The values of a call as main's rules write them, and their sources where lowering names them.
+struct Sourced {
+    written: Option<Written>,
+    sources: Option<&'static [al_builtins::builtin_id::Src]>,
+}
+
+impl Sourced {
+    /// A source id is the id main's rules give the call (al-builtins `SETFILTER_SRC`) plus the sources; one Label of
+    /// `FieldRef.SetFilter` (`FieldRef.SetFilterLabel#1`, main's id) is the source Label; every other call has no sources.
+    fn of(written: Option<Written>) -> Sourced {
+        use al_builtins::builtin_id::{Src, ids};
+        match written {
+            Some(Written::Sourced(id)) => {
+                let (main, sources) = id.setfilter_sources().unzip();
+                let written = match main {
+                    Some(ids::RECORD_SETFILTERTEXT_1) => Some(Written::Text),
+                    Some(ids::FIELDREF_SETFILTERTYPED_1) => Some(Written::Typed),
+                    _ => None,
+                };
+                Sourced { written, sources }
+            }
+            Some(Written::Label) => Sourced {
+                written,
+                sources: Some(&[Src::Label]),
+            },
+            written => Sourced { written, sources: None },
+        }
+    }
 }
 
 /// The call a value is given to.
@@ -109,6 +144,9 @@ enum Pair {
     NumberLongerThanCode(Number),
     /// An Integer, BigInteger or Decimal of this kind into a Text field (`NUMBER_INTO_TEXT`).
     NumberIntoText(Number),
+    /// A Text, Code or Label into a Guid field in a cell of `guid_setfilter` (corpus PR 1985), where main's cells measure no
+    /// such value.
+    GuidSetFilter,
     /// A Text or Code into a Guid field in a call `GUID_TEXT_ROWS` names (corpus PR 2022).
     GuidText,
 }
@@ -185,6 +223,8 @@ enum Filter {
     Greater,
     /// `%1|%2`
     Or,
+    /// `<>%1&<>%2`
+    NotAnd,
     Other,
     /// Not read: no row of a number into a Code or Text field applies to the call.
     NotRead,
@@ -198,6 +238,7 @@ impl Filter {
             "<>%1" => Filter::NotEqual,
             ">%1" => Filter::Greater,
             "%1|%2" => Filter::Or,
+            "<>%1&<>%2" => Filter::NotAnd,
             _ => Filter::Other,
         }
     }
@@ -396,6 +437,8 @@ fn measured_call(at: CellAt, field: &RtType, state: State, pair: Pair) -> bool {
         Pair::NumberLongerThanCode(kind) => (NUMBER_LONGER_THAN_CODE, kind),
         Pair::NumberIntoText(kind) => (NUMBER_INTO_TEXT, kind),
         Pair::GuidText => return guid_text_row(at).is_some() && (GUID_TEXT_STATES.contains(&state)),
+        // The cell names the call (`guid_setfilter::cell`); its record state: stored, filter group 0 ("GSL Row").
+        Pair::GuidSetFilter => return state == STORED_GROUP_0,
     };
     let called = at.written.map(|written| key(at.call, written, at.values, at.filter));
     rows.iter().any(|row| {
@@ -562,6 +605,8 @@ impl Session {
         if values.is_empty() {
             return Ok(());
         }
+        let Sourced { written, sources } = Sourced::of(written);
+        let from28 = self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28);
         let t = self.table(rec)?;
         let Some(f) = t.fields.get(pos) else { return Ok(()) };
         // The filter text of a SetFilter call (`text`) is read only where a number-into-Code or -Text row may apply.
@@ -586,6 +631,10 @@ impl Session {
             written,
             values: values.len(),
             filter,
+            sourced: match sources {
+                Some(sources) if f.ty == RtType::Guid => Some(guid_setfilter::cell(filter, sources, values)),
+                _ => None,
+            },
         };
         // The probes' facts: an en-US session, a stored field of the table's own (no FlowField, FlowFilter or system field),
         // and the call and record state `measured_call` names for the pair.
@@ -601,9 +650,7 @@ impl Session {
             let (pair, too_long) = match (&f.ty, kind) {
                 (RtType::Code(_), Some(k)) => (Pair::NumberIntoCode(k), Some(Pair::NumberLongerThanCode(k))),
                 (RtType::Text(_), Some(k)) => (Pair::NumberIntoText(k), None),
-                (RtType::Guid, _) if matches!(v, Value::Text(_) | Value::Code(_)) && guid_text_row(at).is_some() => {
-                    (Pair::GuidText, None)
-                }
+                (RtType::Guid, _) => (guid_pair_of(v, at, from28), None),
                 _ => (Pair::Pr1552, None),
             };
             match self.setrange_cell(v, &f.ty, at) {
@@ -777,6 +824,9 @@ struct CellAt {
     written: Option<Written>,
     values: usize,
     filter: Filter,
+    /// For a Guid field and a call whose values lowering names by their source: its cell of `guid_setfilter`, `Some(None)`
+    /// where no cell measures it. `None` for every other call.
+    sourced: Option<Option<(guid_setfilter::Outcome, Assumption)>>,
 }
 
 /// `FieldRef.SetRange(V)`: one value, written as a Variant.
@@ -793,6 +843,32 @@ fn variant_setrange(at: CellAt) -> bool {
 /// corpus:"XP TSDC Tests"/TSDC_DeleteAllOtherApp, a Label in
 /// corpus:"LT Y35 Tenant Profile Setting"/C303_TenantProfileSetting_RowsAndWrites.
 fn guid_cell(s: &str, at: CellAt, from28: bool) -> Cell {
+    match (guid_main_cell(s, at, from28), at.sourced) {
+        (Cell::Unmeasured, Some(Some((guid_setfilter::Outcome::Guids, entry)))) => Cell::Main(entry),
+        (Cell::Unmeasured, Some(Some((guid_setfilter::Outcome::InvalidGuid, entry)))) => {
+            Cell::Raise(entry, al_builtins::native::invalid_guid_format::<()>().unwrap_err())
+        }
+        (cell, _) => cell,
+    }
+}
+
+/// The pair of a value into a Guid field: `GuidSetFilter` where `guid_cell` answers from a cell of `guid_setfilter`, else as
+/// before: `GuidText` for a Text or Code in a call of `GUID_TEXT_ROWS`, else the cells of corpus PR 1552.
+fn guid_pair_of(v: &Value, at: CellAt, from28: bool) -> Pair {
+    let (Value::Text(s) | Value::Code(s)) = v else {
+        return Pair::Pr1552;
+    };
+    if matches!(at.sourced, Some(Some(_))) && matches!(guid_main_cell(s, at, from28), Cell::Unmeasured) {
+        Pair::GuidSetFilter
+    } else if guid_text_row(at).is_some() {
+        Pair::GuidText
+    } else {
+        Pair::Pr1552
+    }
+}
+
+/// The cells of a Text or Code into a Guid field that are older than `guid_setfilter`.
+fn guid_main_cell(s: &str, at: CellAt, from28: bool) -> Cell {
     let guid = || hyphened_guid(s);
     let hex32 = || hex32_guid(s);
     match (at.call, at.written) {

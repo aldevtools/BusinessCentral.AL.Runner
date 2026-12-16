@@ -37,6 +37,33 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("FieldRef.SetFilterLabel#1", |c, r, a| {
         c.ref_op("FieldRef.SetFilterLabel#1", r, a)
     }),
+    ("FieldRef.SetFilterSrcV#1", |c, r, a| {
+        c.ref_op("FieldRef.SetFilterSrcV#1", r, a)
+    }),
+    ("FieldRef.SetFilterSrcL#1", |c, r, a| {
+        c.ref_op("FieldRef.SetFilterSrcL#1", r, a)
+    }),
+    ("FieldRef.SetFilterSrcVV#1", |c, r, a| {
+        c.ref_op("FieldRef.SetFilterSrcVV#1", r, a)
+    }),
+    ("FieldRef.SetFilterSrcVL#1", |c, r, a| {
+        c.ref_op("FieldRef.SetFilterSrcVL#1", r, a)
+    }),
+    ("FieldRef.SetFilterSrcLV#1", |c, r, a| {
+        c.ref_op("FieldRef.SetFilterSrcLV#1", r, a)
+    }),
+    ("FieldRef.SetFilterSrcLL#1", |c, r, a| {
+        c.ref_op("FieldRef.SetFilterSrcLL#1", r, a)
+    }),
+    ("FieldRef.SetFilterSrcBB#1", |c, r, a| {
+        c.ref_op("FieldRef.SetFilterSrcBB#1", r, a)
+    }),
+    ("FieldRef.SetFilterSrcVB#1", |c, r, a| {
+        c.ref_op("FieldRef.SetFilterSrcVB#1", r, a)
+    }),
+    ("FieldRef.SetFilterSrcBV#1", |c, r, a| {
+        c.ref_op("FieldRef.SetFilterSrcBV#1", r, a)
+    }),
     ("FieldRef.SetFilterVariant#1", |c, r, a| {
         c.ref_op("FieldRef.SetFilterVariant#1", r, a)
     }),
@@ -56,6 +83,36 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("Record.SetFilterVariant#1", |c, r, a| c.record_setfilter_variant(r, a)),
     ("Record.SetRangeText#1", |c, r, a| c.record_setrange_text(r, a)),
     ("Record.SetFilterText#1", |c, r, a| c.record_setfilter_text(r, a)),
+    ("Record.SetFilterSrcV#1", |c, r, a| {
+        c.record_setfilter_src("Record.SetFilterSrcV#1", r, a)
+    }),
+    ("Record.SetFilterSrcL#1", |c, r, a| {
+        c.record_setfilter_src("Record.SetFilterSrcL#1", r, a)
+    }),
+    ("Record.SetFilterSrcB#1", |c, r, a| {
+        c.record_setfilter_src("Record.SetFilterSrcB#1", r, a)
+    }),
+    ("Record.SetFilterSrcVV#1", |c, r, a| {
+        c.record_setfilter_src("Record.SetFilterSrcVV#1", r, a)
+    }),
+    ("Record.SetFilterSrcVL#1", |c, r, a| {
+        c.record_setfilter_src("Record.SetFilterSrcVL#1", r, a)
+    }),
+    ("Record.SetFilterSrcLV#1", |c, r, a| {
+        c.record_setfilter_src("Record.SetFilterSrcLV#1", r, a)
+    }),
+    ("Record.SetFilterSrcLL#1", |c, r, a| {
+        c.record_setfilter_src("Record.SetFilterSrcLL#1", r, a)
+    }),
+    ("Record.SetFilterSrcBB#1", |c, r, a| {
+        c.record_setfilter_src("Record.SetFilterSrcBB#1", r, a)
+    }),
+    ("Record.SetFilterSrcVB#1", |c, r, a| {
+        c.record_setfilter_src("Record.SetFilterSrcVB#1", r, a)
+    }),
+    ("Record.SetFilterSrcBV#1", |c, r, a| {
+        c.record_setfilter_src("Record.SetFilterSrcBV#1", r, a)
+    }),
     ("Record.SetFilterFieldRefValue#1", |c, r, a| {
         c.record_setfilter_fieldref_value(r, a)
     }),
