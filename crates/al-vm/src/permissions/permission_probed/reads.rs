@@ -90,9 +90,9 @@ impl Session {
         }
         // With a matching row IsEmpty is denied, and the other reads have no cell when `indirect`. Without `indirect` they are
         // denied with `Read` either way.
-        if (!denied || indirect) && self.demo_rows_unknown(rec) {
+        if (!denied || indirect) && self.demo_row_may_match(rec) {
             return refuse(
-                "a read of a table of a dependency app: BC's database may hold a demo row that matches (its test data is not loaded)",
+                "a read of a table of a dependency app: BC's database may hold a demo row that matches (its test data is not loaded, or is no whole database)",
             );
         }
         if !self.no_match_pinned(rec, access, indirect, by, rows)? {
@@ -157,8 +157,8 @@ impl Session {
         if r.security_filtering != 0 || r.security_filtering_unpinned {
             return Some("a read with another SecurityFiltering than Validated");
         }
-        if self.engine.license_caps() {
-            return Some("a read in a session that a license limits");
+        if self.engine.license_caps_table(access.id) {
+            return Some("a read of a table that a license limits");
         }
         if self.session_read_level(access) != 0 {
             return Some("a read with an indirect Read in the assigned sets");

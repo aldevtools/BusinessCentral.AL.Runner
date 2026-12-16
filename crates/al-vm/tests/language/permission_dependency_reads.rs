@@ -328,10 +328,7 @@ fn a_source_that_is_not_a_whole_database_does_not_make_the_rows_known() {
     let read = |rows: Read, whole| with_source(lowered(), rows, whole).run_in("DR Probe", "RowsIsEmptyNoMatch");
     for rows in [Err(TableError::Absent), row("B")] {
         let r = read(rows.clone(), false);
-        assert!(
-            matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
-            "{r:?}"
-        );
+        assert!(matches!(r, Err(al_builtins::native::Signal::Unsupported(_))), "{r:?}");
         assert_eq!(al_testkit::text(read(rows, true)), "ok");
     }
     let msg = al_testkit::error_message(read(row("ZZ"), true));

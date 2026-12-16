@@ -1746,6 +1746,14 @@ impl Session {
             && !self.database_rows_known(r.table, r.company.as_deref().unwrap_or(&self.cx.company))
     }
 
+    /// Whether BC's database may hold a demo row of `rec`'s table that the store, which has rows of it, lacks: as
+    /// [`Session::demo_rows_unknown`], or the test data is no whole database (`TableProvider::holds_every_row`).
+    pub(crate) fn demo_row_may_match(&self, rec: &crate::records::Rec) -> bool {
+        let app = self.engine.program.objects.heads()[rec.borrow().table as usize].app as usize;
+        let whole = (self.engine.test_data.as_ref()).is_some_and(|td| td.provider.holds_every_row());
+        self.demo_rows_unknown(rec) || (!whole && self.engine.program.apps.get(app).is_none_or(|a| a.dependency))
+    }
+
     /// A denied Read of a record method AL code calls (the checks of `write_denied` have passed). Pinned
     /// (corpus:"LT Y24 Perm Reads" Y24_P14_ReadShapesWithRows and Y24_P14_ReadShapesEmptyTable, BC 27.5, 28.5, 29.0):
     /// - on a table with rows, Get of an existing key, Find, FindLast, FindSet, IsEmpty, CountApprox, FindFirst after

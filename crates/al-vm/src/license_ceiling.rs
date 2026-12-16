@@ -36,18 +36,23 @@ impl Engine {
     /// the BC artifacts, which grants everything there: an unrestricted session then checks nothing.
     pub(crate) fn license_caps(&self) -> bool {
         *self.license_caps.get_or_init(|| {
-            let Some(lic) = self.license.as_deref() else {
-                return false;
-            };
-            self.program.objects.heads().iter().any(|o| {
-                let Some(id) = o.id.filter(|&id| id < SYSTEM_FIRST) else {
-                    return false;
-                };
-                if o.kind != al_ir::ObjKind::Table {
-                    return false;
-                }
-                !matches!(lic.levels("TableData", i64::from(id)), Ok(Some(l)) if l[..4].iter().all(|&l| l == Level::Yes))
-            })
+            self.license.is_some()
+                && self.program.objects.heads().iter().any(|o| {
+                    let Some(id) = o.id.filter(|&id| id < SYSTEM_FIRST) else {
+                        return false;
+                    };
+                    if o.kind != al_ir::ObjKind::Table {
+                        return false;
+                    }
+                    self.license_caps_table(id)
+                })
+        })
+    }
+
+    /// Whether the license gives table `id`, below the system range, less than Yes on Read, Insert, Modify or Delete.
+    pub(crate) fn license_caps_table(&self, id: u32) -> bool {
+        self.license.as_deref().is_some_and(|lic| {
+            !matches!(lic.levels("TableData", i64::from(id)), Ok(Some(l)) if l[..4].iter().all(|&l| l == Level::Yes))
         })
     }
 }
