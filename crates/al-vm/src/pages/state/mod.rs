@@ -29,7 +29,7 @@ mod row_keyed;
 mod stages;
 pub use after_go_to_key::AfterGoToKey;
 pub use calls_after_open::{AfterOpenCall, CallsAfterOpen};
-pub use close::CloseOutcome;
+pub use close::{CloseOutcome, veto_error};
 pub use control_onvalidate::{ControlOnValidate, CurrPageSave, RecCall};
 pub use list_view::ListViewSwitch;
 pub use lookup_left::LookupLeft;

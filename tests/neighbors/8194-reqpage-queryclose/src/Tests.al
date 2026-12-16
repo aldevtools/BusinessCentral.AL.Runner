@@ -1,0 +1,708 @@
+// Neighbors of the request page whose OnQueryClosePage answers false (runner issue 8194, corpus PR 2319).
+// A refused shape is not run, on main and on the head alike; the expected texts below are what the head answers for a shape it serves.
+codeunit 78501 "NB QCP Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    [HandlerFunctions('HOne')]
+    procedure Served_Error_Validate() // the handler raises the OnValidate error, QCP answers false
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP One";
+        Result: Text;
+    begin
+        Log.Reset('validate-error');
+        asserterror Report.Run(Report::"NB QCP One");
+        Log.Check('error', 'Validation error for Field: EndingDateField,  Message = ''You must specify an ending date.''', GetLastErrorText());
+        Log.Check('events', 'OnOpenPage > handler > OnValidate > OnQueryClosePage:Cancel', Log.GetEvents());
+    end;
+
+    [Test]
+    [HandlerFunctions('HOne')]
+    procedure Served_Error_Direct() // the handler raises its own error, QCP answers false
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP One";
+        Result: Text;
+    begin
+        Log.Reset('direct-error');
+        asserterror Report.Run(Report::"NB QCP One");
+        Log.Check('error', 'Handler failed on purpose.', GetLastErrorText());
+        Log.Check('events', 'OnOpenPage > handler > OnValidate > OnQueryClosePage:Cancel', Log.GetEvents());
+    end;
+
+    [Test]
+    [HandlerFunctions('HOne')]
+    procedure Served_Ok() // OK vetoed, the handler returns
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP One";
+        Result: Text;
+    begin
+        Log.Reset('ok');
+        Report.Run(Report::"NB QCP One");
+        Log.Check('error', 'The page cannot be closed at this time.', GetLastErrorText());
+        Log.Check('events', 'OnOpenPage > handler > OnValidate > OnQueryClosePage:OK > OK returned > OnQueryClosePage:Cancel > OnPreReport > OnPostReport', Log.GetEvents());
+    end;
+
+    [Test]
+    [HandlerFunctions('HOne')]
+    procedure Served_Cancel() // Cancel vetoed, the handler returns
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP One";
+        Result: Text;
+    begin
+        Log.Reset('cancel');
+        Report.Run(Report::"NB QCP One");
+        Log.Check('error', 'The page cannot be closed at this time.', GetLastErrorText());
+        Log.Check('events', 'OnOpenPage > handler > OnQueryClosePage:Cancel > Cancel returned > OnQueryClosePage:Cancel > OnPreReport > OnPostReport', Log.GetEvents());
+    end;
+
+    [Test]
+    [HandlerFunctions('HOne')]
+    procedure OkTwice() // OK invoked twice, both vetoed (a repeat of the measured step)
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP One";
+        Result: Text;
+    begin
+        Log.Reset('ok-twice');
+        Report.Run(Report::"NB QCP One");
+        Log.Check('error', 'The page cannot be closed at this time.', GetLastErrorText());
+        Log.Check('events', 'OnOpenPage > handler > OnQueryClosePage:OK > OnQueryClosePage:OK > OK returned > OnQueryClosePage:Cancel > OnPreReport > OnPostReport', Log.GetEvents());
+    end;
+
+    [Test]
+    [HandlerFunctions('HOne')]
+    procedure OkThenSetValue() // a SetValue after the veto, then the handler returns
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP One";
+        Result: Text;
+    begin
+        Log.Reset('ok-then-setvalue');
+        Report.Run(Report::"NB QCP One");
+        Log.Check('error', 'The page cannot be closed at this time.', GetLastErrorText());
+        Log.Check('events', 'OnOpenPage > handler > OnQueryClosePage:OK > OnValidate > SetValue returned > OnQueryClosePage:Cancel > OnPreReport > OnPostReport', Log.GetEvents());
+    end;
+
+    [Test]
+    [HandlerFunctions('HOne')]
+    procedure OkThenError() // the handler raises after the veto
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP One";
+        Result: Text;
+    begin
+        Log.Reset('ok-then-error');
+        asserterror Report.Run(Report::"NB QCP One");
+        Log.Check('error', '', GetLastErrorText());
+        Log.Check('events', '', Log.GetEvents());
+    end;
+
+    [Test]
+    [HandlerFunctions('HOne')]
+    procedure LeaveOpen() // the handler leaves the page open (corpus:"LT Y42 Rq Left Open"/RqOpen_QueryCloseAnswersFalse)
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP One";
+        Result: Text;
+    begin
+        Log.Reset('leave-open');
+        Report.Run(Report::"NB QCP One");
+        Log.Check('error', '', GetLastErrorText());
+        Log.Check('events', '', Log.GetEvents());
+    end;
+
+    [Test]
+    [HandlerFunctions('HOne')]
+    procedure RefusedThenError() // a refused entry stays and the handler raises its own error
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP One";
+        Result: Text;
+    begin
+        Log.Reset('refused-then-error');
+        asserterror Report.Run(Report::"NB QCP One");
+        Log.Check('error', '', GetLastErrorText());
+        Log.Check('events', '', Log.GetEvents());
+    end;
+
+    [Test]
+    [HandlerFunctions('HNotPO')]
+    procedure NotPO_Error() // a report that is not processing-only
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP NotPO";
+        Result: Text;
+    begin
+        Log.Reset('validate-error');
+        asserterror Report.Run(Report::"NB QCP NotPO");
+        Log.Check('error', '', GetLastErrorText());
+        Log.Check('events', '', Log.GetEvents());
+    end;
+
+    [Test]
+    [HandlerFunctions('HNotPO')]
+    procedure NotPO_Ok() // a report that is not processing-only
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP NotPO";
+        Result: Text;
+    begin
+        Log.Reset('ok');
+        Report.Run(Report::"NB QCP NotPO");
+        Log.Check('error', '', GetLastErrorText());
+        Log.Check('events', '', Log.GetEvents());
+    end;
+
+    [Test]
+    [HandlerFunctions('HTwo')]
+    procedure Two_Error() // two request page fields
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP Two";
+        Result: Text;
+    begin
+        Log.Reset('validate-error');
+        asserterror Report.Run(Report::"NB QCP Two");
+        Log.Check('error', '', GetLastErrorText());
+        Log.Check('events', '', Log.GetEvents());
+    end;
+
+    [Test]
+    [HandlerFunctions('HTwo')]
+    procedure Two_Ok() // two request page fields
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP Two";
+        Result: Text;
+    begin
+        Log.Reset('ok');
+        Report.Run(Report::"NB QCP Two");
+        Log.Check('error', '', GetLastErrorText());
+        Log.Check('events', '', Log.GetEvents());
+    end;
+
+    [Test]
+    [HandlerFunctions('HSave')]
+    procedure Save_Error() // SaveValues
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP Save";
+        Result: Text;
+    begin
+        Log.Reset('validate-error');
+        asserterror Report.Run(Report::"NB QCP Save");
+        Log.Check('error', '', GetLastErrorText());
+        Log.Check('events', '', Log.GetEvents());
+    end;
+
+    [Test]
+    [HandlerFunctions('HSave')]
+    procedure Save_Ok() // SaveValues
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP Save";
+        Result: Text;
+    begin
+        Log.Reset('ok');
+        Report.Run(Report::"NB QCP Save");
+        Log.Check('error', '', GetLastErrorText());
+        Log.Check('events', '', Log.GetEvents());
+    end;
+
+    [Test]
+    [HandlerFunctions('HExt')]
+    procedure Ext_Error() // a request page extension with a trigger
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP Ext";
+        Result: Text;
+    begin
+        Log.Reset('validate-error');
+        asserterror Report.Run(Report::"NB QCP Ext");
+        Log.Check('error', '', GetLastErrorText());
+        Log.Check('events', '', Log.GetEvents());
+    end;
+
+    [Test]
+    [HandlerFunctions('HExt')]
+    procedure Ext_Ok() // a request page extension with a trigger
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP Ext";
+        Result: Text;
+    begin
+        Log.Reset('ok');
+        Report.Run(Report::"NB QCP Ext");
+        Log.Check('error', '', GetLastErrorText());
+        Log.Check('events', '', Log.GetEvents());
+    end;
+
+    [Test]
+    [HandlerFunctions('HSub')]
+    procedure Sub_Error() // a subscriber to an event of the report
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP Sub";
+        Result: Text;
+    begin
+        Log.Reset('validate-error');
+        asserterror Report.Run(Report::"NB QCP Sub");
+        Log.Check('error', '', GetLastErrorText());
+        Log.Check('events', '', Log.GetEvents());
+    end;
+
+    [Test]
+    [HandlerFunctions('HSub')]
+    procedure Sub_Ok() // a subscriber to an event of the report
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP Sub";
+        Result: Text;
+    begin
+        Log.Reset('ok');
+        Report.Run(Report::"NB QCP Sub");
+        Log.Check('error', '', GetLastErrorText());
+        Log.Check('events', '', Log.GetEvents());
+    end;
+
+    [Test]
+    [HandlerFunctions('HOne')]
+    procedure RunModal_Error() // static RunModal
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP One";
+        Result: Text;
+    begin
+        Log.Reset('validate-error');
+        asserterror Report.RunModal(Report::"NB QCP One");
+        Log.Check('error', '', GetLastErrorText());
+        Log.Check('events', '', Log.GetEvents());
+    end;
+
+    [Test]
+    [HandlerFunctions('HOne')]
+    procedure RunModal_Ok() // static RunModal
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP One";
+        Result: Text;
+    begin
+        Log.Reset('ok');
+        Report.RunModal(Report::"NB QCP One");
+        Log.Check('error', '', GetLastErrorText());
+        Log.Check('events', '', Log.GetEvents());
+    end;
+
+    [Test]
+    [HandlerFunctions('HOne')]
+    procedure Variable_Error() // Run on a report variable
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP One";
+        Result: Text;
+    begin
+        Log.Reset('validate-error');
+        asserterror Rpt.Run();
+        Log.Check('error', '', GetLastErrorText());
+        Log.Check('events', '', Log.GetEvents());
+    end;
+
+    [Test]
+    [HandlerFunctions('HOne')]
+    procedure Variable_Ok() // Run on a report variable
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP One";
+        Result: Text;
+    begin
+        Log.Reset('ok');
+        Rpt.Run();
+        Log.Check('error', '', GetLastErrorText());
+        Log.Check('events', '', Log.GetEvents());
+    end;
+
+    [Test]
+    [HandlerFunctions('HOne')]
+    procedure RunWindow_Error() // static Run with RequestWindow true
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP One";
+        Result: Text;
+    begin
+        Log.Reset('validate-error');
+        asserterror Report.Run(Report::"NB QCP One", true);
+        Log.Check('error', '', GetLastErrorText());
+        Log.Check('events', '', Log.GetEvents());
+    end;
+
+    [Test]
+    [HandlerFunctions('HOne')]
+    procedure RunWindow_Ok() // static Run with RequestWindow true
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP One";
+        Result: Text;
+    begin
+        Log.Reset('ok');
+        Report.Run(Report::"NB QCP One", true);
+        Log.Check('error', '', GetLastErrorText());
+        Log.Check('events', '', Log.GetEvents());
+    end;
+
+    [Test]
+    [HandlerFunctions('HOne')]
+    procedure RunRequestPage_Error() // RunRequestPage
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP One";
+        Result: Text;
+    begin
+        Log.Reset('validate-error');
+        asserterror Result := Report.RunRequestPage(Report::"NB QCP One");
+        Log.Check('error', '', GetLastErrorText());
+        Log.Check('events', '', Log.GetEvents());
+    end;
+
+    [Test]
+    [HandlerFunctions('HOne')]
+    procedure RunRequestPage_Ok() // RunRequestPage
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP One";
+        Result: Text;
+    begin
+        Log.Reset('ok');
+        Result := Report.RunRequestPage(Report::"NB QCP One");
+        Log.Check('error', '', GetLastErrorText());
+        Log.Check('events', '', Log.GetEvents());
+    end;
+
+    [Test]
+    [HandlerFunctions('HOne')]
+    procedure QueryClosePageRaises() // OnQueryClosePage raises when the handler invokes OK
+    var
+        Log: Codeunit "NB QCP Log";
+    begin
+        Log.Reset('ok');
+        Log.RaiseInQueryClose();
+        Report.Run(Report::"NB QCP One");
+        Log.Check('events', '', Log.GetEvents());
+    end;
+
+    [RequestPageHandler]
+    procedure HOne(var RP: TestRequestPage "NB QCP One")
+    var
+        Log: Codeunit "NB QCP Log";
+    begin
+        Log.Add('handler');
+        case Log.Mode() of
+            'validate-error':
+                RP.EndingDateField.SetValue(0D);
+            'direct-error':
+                begin
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
+                    Error('Handler failed on purpose.');
+                end;
+            'refused-then-error':
+                begin
+                    asserterror RP.EndingDateField.SetValue(0D);
+                    Error('Handler failed on purpose.');
+                end;
+            'ok':
+                begin
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
+                    RP.OK().Invoke();
+                    Log.Add('OK returned');
+                end;
+            'ok-twice':
+                begin
+                    RP.OK().Invoke();
+                    RP.OK().Invoke();
+                    Log.Add('OK returned');
+                end;
+            'ok-then-setvalue':
+                begin
+                    RP.OK().Invoke();
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
+                    Log.Add('SetValue returned');
+                end;
+            'ok-then-error':
+                begin
+                    RP.OK().Invoke();
+                    Error('Handler failed on purpose.');
+                end;
+            'cancel':
+                begin
+                    RP.Cancel().Invoke();
+                    Log.Add('Cancel returned');
+                end;
+            'leave-open':
+                Log.Add('handler returned');
+        end;
+    end;
+
+    [RequestPageHandler]
+    procedure HNotPO(var RP: TestRequestPage "NB QCP NotPO")
+    var
+        Log: Codeunit "NB QCP Log";
+    begin
+        Log.Add('handler');
+        case Log.Mode() of
+            'validate-error':
+                RP.EndingDateField.SetValue(0D);
+            'direct-error':
+                begin
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
+                    Error('Handler failed on purpose.');
+                end;
+            'refused-then-error':
+                begin
+                    asserterror RP.EndingDateField.SetValue(0D);
+                    Error('Handler failed on purpose.');
+                end;
+            'ok':
+                begin
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
+                    RP.OK().Invoke();
+                    Log.Add('OK returned');
+                end;
+            'ok-twice':
+                begin
+                    RP.OK().Invoke();
+                    RP.OK().Invoke();
+                    Log.Add('OK returned');
+                end;
+            'ok-then-setvalue':
+                begin
+                    RP.OK().Invoke();
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
+                    Log.Add('SetValue returned');
+                end;
+            'ok-then-error':
+                begin
+                    RP.OK().Invoke();
+                    Error('Handler failed on purpose.');
+                end;
+            'cancel':
+                begin
+                    RP.Cancel().Invoke();
+                    Log.Add('Cancel returned');
+                end;
+            'leave-open':
+                Log.Add('handler returned');
+        end;
+    end;
+
+    [RequestPageHandler]
+    procedure HTwo(var RP: TestRequestPage "NB QCP Two")
+    var
+        Log: Codeunit "NB QCP Log";
+    begin
+        Log.Add('handler');
+        case Log.Mode() of
+            'validate-error':
+                RP.EndingDateField.SetValue(0D);
+            'direct-error':
+                begin
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
+                    Error('Handler failed on purpose.');
+                end;
+            'refused-then-error':
+                begin
+                    asserterror RP.EndingDateField.SetValue(0D);
+                    Error('Handler failed on purpose.');
+                end;
+            'ok':
+                begin
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
+                    RP.OK().Invoke();
+                    Log.Add('OK returned');
+                end;
+            'ok-twice':
+                begin
+                    RP.OK().Invoke();
+                    RP.OK().Invoke();
+                    Log.Add('OK returned');
+                end;
+            'ok-then-setvalue':
+                begin
+                    RP.OK().Invoke();
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
+                    Log.Add('SetValue returned');
+                end;
+            'ok-then-error':
+                begin
+                    RP.OK().Invoke();
+                    Error('Handler failed on purpose.');
+                end;
+            'cancel':
+                begin
+                    RP.Cancel().Invoke();
+                    Log.Add('Cancel returned');
+                end;
+            'leave-open':
+                Log.Add('handler returned');
+        end;
+    end;
+
+    [RequestPageHandler]
+    procedure HSave(var RP: TestRequestPage "NB QCP Save")
+    var
+        Log: Codeunit "NB QCP Log";
+    begin
+        Log.Add('handler');
+        case Log.Mode() of
+            'validate-error':
+                RP.EndingDateField.SetValue(0D);
+            'direct-error':
+                begin
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
+                    Error('Handler failed on purpose.');
+                end;
+            'refused-then-error':
+                begin
+                    asserterror RP.EndingDateField.SetValue(0D);
+                    Error('Handler failed on purpose.');
+                end;
+            'ok':
+                begin
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
+                    RP.OK().Invoke();
+                    Log.Add('OK returned');
+                end;
+            'ok-twice':
+                begin
+                    RP.OK().Invoke();
+                    RP.OK().Invoke();
+                    Log.Add('OK returned');
+                end;
+            'ok-then-setvalue':
+                begin
+                    RP.OK().Invoke();
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
+                    Log.Add('SetValue returned');
+                end;
+            'ok-then-error':
+                begin
+                    RP.OK().Invoke();
+                    Error('Handler failed on purpose.');
+                end;
+            'cancel':
+                begin
+                    RP.Cancel().Invoke();
+                    Log.Add('Cancel returned');
+                end;
+            'leave-open':
+                Log.Add('handler returned');
+        end;
+    end;
+
+    [RequestPageHandler]
+    procedure HExt(var RP: TestRequestPage "NB QCP Ext")
+    var
+        Log: Codeunit "NB QCP Log";
+    begin
+        Log.Add('handler');
+        case Log.Mode() of
+            'validate-error':
+                RP.EndingDateField.SetValue(0D);
+            'direct-error':
+                begin
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
+                    Error('Handler failed on purpose.');
+                end;
+            'refused-then-error':
+                begin
+                    asserterror RP.EndingDateField.SetValue(0D);
+                    Error('Handler failed on purpose.');
+                end;
+            'ok':
+                begin
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
+                    RP.OK().Invoke();
+                    Log.Add('OK returned');
+                end;
+            'ok-twice':
+                begin
+                    RP.OK().Invoke();
+                    RP.OK().Invoke();
+                    Log.Add('OK returned');
+                end;
+            'ok-then-setvalue':
+                begin
+                    RP.OK().Invoke();
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
+                    Log.Add('SetValue returned');
+                end;
+            'ok-then-error':
+                begin
+                    RP.OK().Invoke();
+                    Error('Handler failed on purpose.');
+                end;
+            'cancel':
+                begin
+                    RP.Cancel().Invoke();
+                    Log.Add('Cancel returned');
+                end;
+            'leave-open':
+                Log.Add('handler returned');
+        end;
+    end;
+
+    [RequestPageHandler]
+    procedure HSub(var RP: TestRequestPage "NB QCP Sub")
+    var
+        Log: Codeunit "NB QCP Log";
+    begin
+        Log.Add('handler');
+        case Log.Mode() of
+            'validate-error':
+                RP.EndingDateField.SetValue(0D);
+            'direct-error':
+                begin
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
+                    Error('Handler failed on purpose.');
+                end;
+            'refused-then-error':
+                begin
+                    asserterror RP.EndingDateField.SetValue(0D);
+                    Error('Handler failed on purpose.');
+                end;
+            'ok':
+                begin
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
+                    RP.OK().Invoke();
+                    Log.Add('OK returned');
+                end;
+            'ok-twice':
+                begin
+                    RP.OK().Invoke();
+                    RP.OK().Invoke();
+                    Log.Add('OK returned');
+                end;
+            'ok-then-setvalue':
+                begin
+                    RP.OK().Invoke();
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
+                    Log.Add('SetValue returned');
+                end;
+            'ok-then-error':
+                begin
+                    RP.OK().Invoke();
+                    Error('Handler failed on purpose.');
+                end;
+            'cancel':
+                begin
+                    RP.Cancel().Invoke();
+                    Log.Add('Cancel returned');
+                end;
+            'leave-open':
+                Log.Add('handler returned');
+        end;
+    end;
+}
