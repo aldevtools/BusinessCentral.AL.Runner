@@ -44,6 +44,7 @@ codeunit 78462 "NB Other Error Forms"
 
     var
         GlobalCode: Code[20];
+        GlobalMsg: Text;
         GlobalLabel: Label 'Global label message';
 
     [TryFunction]
@@ -66,6 +67,16 @@ codeunit 78462 "NB Other Error Forms"
     local procedure TryGlobalLabel()
     begin
         Error(GlobalLabel);
+    end;
+
+    [TryFunction]
+    local procedure TryFieldErrorGlobalText()
+    var
+        Row: Record "NB Row";
+    begin
+        Row.Name := 'x';
+        GlobalMsg := 'Field error message';
+        Row.FieldError(Name, GlobalMsg);
     end;
 
     [TryFunction]
@@ -115,5 +126,15 @@ codeunit 78462 "NB Other Error Forms"
             Error('not raised');
         if GetLastErrorText(true) <> 'Use ERROR with a text constant to improve telemetry details' then
             Error('true form: %1', GetLastErrorText(true));
+    end;
+
+    [Test]
+    procedure FieldErrorGlobalText_StaysRefused()
+    begin
+        ClearLastError();
+        if TryFieldErrorGlobalText() then
+            Error('not raised');
+        if GetLastErrorText(true) = '' then
+            Error('empty');
     end;
 }

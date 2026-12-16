@@ -1338,7 +1338,15 @@ impl Lowerer<'_> {
         if args.first().is_some_and(|a| self.is_user_proc_text(a)) {
             self.assume(al_builtins::assumptions::Assumption::ErrorTextProcedureResult);
         }
+        // `Error(<global Text variable>)` answers as a local Text variable does. Only `Error` is pinned: `FieldError` of
+        // a global Text variable and a global Code variable stay refused
+        // (corpus:"LT SN LET More Forms"/ErrorOfGlobalFieldCallAndLocalLabel_ExcludeFlag, errors/last-error/SnLastErrorTextMoreForms.al:49-104
+        // `TryGlobalText` `Error(GlobalMsg)`: global_true "Use ERROR with a text constant to improve telemetry details", code Dialog).
+        let global_text = args
+            .first()
+            .is_some_and(|a| matches!((self.res(a), self.ty_of(a)), (Some(Res::Global(_)), Ty::Text(_))));
         match args.first().map_or(ErrorTextForm::Other, |a| self.error_text_form(a)) {
+            ErrorTextForm::Other if global_text => "Dialog.ErrorComputed#1",
             ErrorTextForm::Constant => "Dialog.ErrorConstant#1",
             ErrorTextForm::Computed | ErrorTextForm::Literal => "Dialog.ErrorComputed#1",
             ErrorTextForm::Other => "Dialog.ErrorNotLiteral#1",
@@ -1401,12 +1409,7 @@ impl Lowerer<'_> {
             // A local Label or TextConst answers as a global one does, for every argument type and property
             // (corpus:"LT Err Text Exclude Label"/ExcludeFlag_LocalLabelNoArgsOneArgTwoArgs, corpus:"LT Err Text Exclude Label"/ExcludeFlag_LocalLabelArgumentTypes, corpus:"LT Err Text Exclude Label"/ExcludeFlag_LocalLabelCommentLockedMaxLengthCrLf, corpus:"LT Err Text Exclude Label"/ExcludeFlag_LabelHandedOnAsText, corpus:"LT Err Text Exclude Label"/ExcludeFlag_LocalLabelAsserterrorAndCodeunitRun; corpus:"LT LET TextConst"/ErrorTextConst_LocalTextConst_ExcludeFlag).
             (Some(Res::Global(_) | Res::Local(_)), Ty::Label) => ErrorTextForm::Constant,
-            // A global Text variable (not Code: unmeasured) answers as a local one does
-            // (corpus:"LT SN LET More Forms"/ErrorOfGlobalFieldCallAndLocalLabel_ExcludeFlag, errors/last-error/SnLastErrorTextMoreForms.al:49-104
-            // `TryGlobalText` `Error(GlobalMsg)`: global_true "Use ERROR with a text constant to improve telemetry details", code Dialog).
-            (Some(Res::Local(_)), Ty::Text(_) | Ty::Code(_)) | (Some(Res::Global(_)), Ty::Text(_)) => {
-                ErrorTextForm::Computed
-            }
+            (Some(Res::Local(_)), Ty::Text(_) | Ty::Code(_)) => ErrorTextForm::Computed,
             _ => ErrorTextForm::Other,
         }
     }
