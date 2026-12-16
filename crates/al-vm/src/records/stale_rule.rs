@@ -171,9 +171,12 @@ impl Session {
         let read_lock = self.locking_read_in_tx();
         // RecordRef.LockTable calls that all lock the buffer's table in another company count as that lock through a Record (corpus
         // PR 2325 F1 to F3). That cause stands alone (`TxLocks::note_unpinned`), and its lock is in `locked_tables`.
-        let recref_in_other_company = tx.open.locks.lock_unpinned == Some(crate::state::UnpinnedLock::RecordRefLockTable)
-            && (tx.open.locked_tables.iter().filter(|l| l.through_recordref))
-                .all(|l| l.table == t.object && l.company != *company);
+        // Beside a lock of the table in another company only, RecordRef locks of other tables change nothing either (F4 to F6).
+        let recref_in_other_company = tx.open.locks.lock_unpinned
+            == Some(crate::state::UnpinnedLock::RecordRefLockTable)
+            && ((tx.open.table_locked(t.object) && !tx.open.table_locked_in(t.object, company))
+                || (tx.open.locked_tables.iter().filter(|l| l.through_recordref))
+                    .all(|l| l.table == t.object && l.company != *company));
         let other_lock = !recref_in_other_company
             && (tx.open.locks.recref_lock_tx
                 || tx
@@ -218,15 +221,8 @@ impl Session {
             return Ok(Contact::Table);
         }
         // A LockTable of the table that is not in the record's own company is no contact, whatever else the transaction did (corpus
-        // PR 2325, "REC FailEd Stale Lock Tests"). Without a cell: a buffer of another company, and beside that lock one of
-        // another table through a RecordRef.
+        // PR 2325, "REC FailEd Stale Lock Tests"), also for a buffer of another company (P2).
         if tx.open.table_locked(t.object) {
-            if company.is_some() {
-                return Err("of another company, after a LockTable of its table in a company that is not its own");
-            }
-            if tx.open.locked_tables.iter().any(|l| l.through_recordref && l.table != t.object) {
-                return Err("after a LockTable of its table in another company and one of another table through a RecordRef");
-            }
             assume(Assumption::StaleBufferLockOtherCompany);
         }
         // Rule step 5: writes and LockTable of other tables only, reads, nothing (corpus:"REC StaleMx Probe" NoContact_*,
