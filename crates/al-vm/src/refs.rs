@@ -242,6 +242,25 @@ pub(crate) struct FieldOrder {
     assumed: Box<[bool]>,
 }
 
+impl FieldOrder {
+    /// The position of the field of `t` at `index` (1 is the first). Past the count the index reaches the system fields in number order:
+    /// $systemId, SystemCreatedAt, SystemCreatedBy, SystemModifiedAt, SystemModifiedBy (corpus
+    /// recordref-fieldref/recordref/TestRecordRefRuntimeContracts.al:RecordRef_FieldCount_ExcludesSystemFields_...); what follows them is
+    /// not pinned.
+    fn at(&self, t: &TableDef, index: i64) -> Option<usize> {
+        let place = usize::try_from(index - 1).ok()?;
+        if self.assumed.get(place) == Some(&true) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RecordRefFieldIndexOrder);
+        }
+        if let Some(&position) = self.fields.get(place) {
+            return Some(position);
+        }
+        let id = SYSTEM_FIELD_BASE + (place - self.fields.len()) as u32;
+        let system = id <= SYSTEM_FIELD_BASE + 4;
+        (t.fields.iter().position(|f| f.id == id)).filter(|_| system)
+    }
+}
+
 /// [`FieldOrder`] of `t`. Worked out once per table: the order depends on the program alone, and working it out on every call cost a
 /// `FieldIndex` loop on a table with FlowFields 20 to 40 times BC's time (al-runner issue 5911).
 fn enumerable_fields<'a>(s: &'a Session, t: &TableDef) -> &'a FieldOrder {
@@ -1461,10 +1480,6 @@ impl Session {
             "FieldCount" => Ok(Value::Integer(enumerable_fields(self, &t).fields.len() as i32)),
             "FieldIndex" => {
                 let i = int_arg(args, 0)?;
-                // Past the count the index reaches the system fields in number order: $systemId,
-                // SystemCreatedAt, SystemCreatedBy, SystemModifiedAt, SystemModifiedBy (corpus
-                // recordref-fieldref/recordref/TestRecordRefRuntimeContracts.al:RecordRef_FieldCount_ExcludesSystemFields_...);
-                // what follows them is not pinned.
                 // Index 0 is the timestamp field, number 0, on every major (misc/lt-probes-needed-4/
                 // corpus:"LT PnD Removed Field Ref"/FieldByIndex `index0`).
                 if i == 0 {
@@ -1472,22 +1487,7 @@ impl Session {
                         return Ok(handle("FieldRef", LibraryValue::FieldRef(rec, pos)));
                     }
                 }
-                let order = enumerable_fields(self, &t);
-                let place = usize::try_from(i - 1).ok();
-                if place.and_then(|i| order.assumed.get(i)) == Some(&true) {
-                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RecordRefFieldIndexOrder);
-                }
-                let normal = &order.fields;
-                let reached = place.and_then(|i| match normal.get(i) {
-                    Some(&p) => Some(p),
-                    None => {
-                        let id = SYSTEM_FIELD_BASE + (i - normal.len()) as u32;
-                        (id <= SYSTEM_FIELD_BASE + 4)
-                            .then(|| t.fields.iter().position(|f| f.id == id))
-                            .flatten()
-                    }
-                });
-                match reached {
+                match enumerable_fields(self, &t).at(&t, i) {
                     Some(pos) => Ok(handle("FieldRef", LibraryValue::FieldRef(rec, pos))),
                     // corpus:"Probe RowVer FieldActive"/FieldActive_FalseForADisabledField_TrueForPendingObsolete.
                     None => Err(Signal::Error(Box::new(al_builtins::native::AlError {
