@@ -1345,7 +1345,7 @@ codeunit 50993 "RIP NC 152"
     Subtype = Test;
     TestPermissions = Disabled;
 
-    // The variable's layout readers, `Language` and `FormatRegion` read no schema on main: a declaring report answers as main does.
+    // A routine that holds a variable of a declaring report: main refuses it at lowering ("report property inherentpermissions is not supported yet"), and so does head.
     [Test]
     procedure RdlcLayout_Variable_Unrestricted()
     var
@@ -1360,7 +1360,7 @@ codeunit 50994 "RIP NC 153"
     Subtype = Test;
     TestPermissions = Disabled;
 
-    // The variable's layout readers, `Language` and `FormatRegion` read no schema on main: a declaring report answers as main does.
+    // A routine that holds a variable of a declaring report: main refuses it at lowering ("report property inherentpermissions is not supported yet"), and so does head.
     [Test]
     procedure WordLayout_Variable_Unrestricted()
     var
@@ -1375,7 +1375,7 @@ codeunit 50995 "RIP NC 154"
     Subtype = Test;
     TestPermissions = Disabled;
 
-    // The variable's layout readers, `Language` and `FormatRegion` read no schema on main: a declaring report answers as main does.
+    // A routine that holds a variable of a declaring report: main refuses it at lowering ("report property inherentpermissions is not supported yet"), and so does head.
     [Test]
     procedure ExcelLayout_Variable_Unrestricted()
     var
@@ -1390,7 +1390,7 @@ codeunit 50996 "RIP NC 155"
     Subtype = Test;
     TestPermissions = Disabled;
 
-    // The variable's layout readers, `Language` and `FormatRegion` read no schema on main: a declaring report answers as main does.
+    // A routine that holds a variable of a declaring report: main refuses it at lowering ("report property inherentpermissions is not supported yet"), and so does head.
     [Test]
     procedure Language_Variable_Unrestricted()
     var
@@ -1405,7 +1405,7 @@ codeunit 50997 "RIP NC 156"
     Subtype = Test;
     TestPermissions = Disabled;
 
-    // The variable's layout readers, `Language` and `FormatRegion` read no schema on main: a declaring report answers as main does.
+    // A routine that holds a variable of a declaring report: main refuses it at lowering ("report property inherentpermissions is not supported yet"), and so does head.
     [Test]
     procedure FormatRegion_Variable_Unrestricted()
     var

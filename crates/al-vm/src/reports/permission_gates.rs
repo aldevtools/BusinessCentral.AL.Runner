@@ -365,7 +365,9 @@ impl Session {
             Value::Library(_, h) => match &*h.borrow() {
                 al_builtins::value::LibraryValue::RecordRef(rec) => {
                     let table = rec.borrow().table as usize;
-                    schema.report().items.iter().any(|i| i.table == Some(table))
+                    // A temporary item's table is no cell's RecordRef (R8's is the first item's).
+                    (schema.report().items.iter())
+                        .any(|i| i.table == Some(table) && !i.stated_properties.iter().any(|p| p == "usetemporary"))
                 }
                 _ => false,
             },
@@ -385,8 +387,14 @@ impl Session {
         Ok(Some(Value::Integer(new)))
     }
 
-    /// A bound SubstituteReport subscriber of the app under test or of a partner app that leaves the id as it was: no cell ran one on a
-    /// declaring report (the cells' apps had Microsoft's subscribers only, which every Base Application session has).
+    /// The apps whose SubstituteReport subscribers ran in the cells, by app id: the Base Application and the System Application (a
+    /// dependency app that names Microsoft as its publisher is no such app).
+    fn of_cells_app(&self, app: u32) -> bool {
+        self.of_base_application(app) || self.of_system_application(app)
+    }
+
+    /// A bound SubstituteReport subscriber of any other app that leaves the id as it was: no cell ran one on a declaring report (a
+    /// subscriber of a test app is ordered as a cell of corpus PR 2136, round 9).
     fn unchanged_substitution_refused(&self, id: i32) -> Result<(), Signal> {
         let outside = self
             .engine
@@ -394,7 +402,7 @@ impl Session {
             .subscribers_at(crate::events::REPORTING_TRIGGERS, "substitutereport")
             .is_some_and(|s| {
                 s.iter()
-                    .any(|s| !self.of_microsoft_app(self.engine.program.objects.heads()[s.object].app))
+                    .any(|s| !self.of_cells_app(self.engine.program.objects.heads()[s.object].app))
             });
         if outside {
             self.substituted_start_refused(None, id)

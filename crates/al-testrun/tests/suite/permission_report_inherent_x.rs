@@ -4,7 +4,7 @@
 //! one assigned set that grants no Execute; every other start of such a report is refused, because BC's answer there is not
 //! measured. A report without the property keeps the denial (corpus:"LT Y24 Perm Execute" tdonly_report_run).
 
-use super::permission_writes::run_main;
+use super::permission_writes::{BASE, run_main, run_main_on};
 use al_builtins::assumptions::Assumption;
 use al_testrun::Outcome;
 use al_testrun::runtime::{CorpusRuntime, RunOptions};
@@ -1802,6 +1802,36 @@ fn a_start_after_a_substitution_keeps_main_s_answer_for_a_declaring_report() {
             }
             o => panic!("{test}: {o:?}"),
         }
+    }
+}
+
+/// A SubstituteReport subscriber that leaves the id as it was refuses unless it is one of the Base Application or the System Application
+/// (the apps whose subscribers the cells ran with, by app id). A dependency app that names Microsoft as its publisher is no such app:
+/// here the subscriber of the cells above lives in the test's dependency app, whose id is neither. A served start (the Pin cells:
+/// `Report.Run(Id, false)` of a ProcessingOnly report with OnPreReport) is the control without a subscriber.
+#[test]
+fn a_bound_substitute_subscriber_of_a_dependency_app_named_microsoft_is_refused() {
+    let at = SUBSTITUTED.find("codeunit 51669 \"RX S Sub\"").expect("the subscriber");
+    let end = at + SUBSTITUTED[at..].find("codeunit 51620 \"RX Cell\"").expect("the cell");
+    let subscriber = &SUBSTITUTED[at..end];
+    let mut app = format!("{}{}", &SUBSTITUTED[..at], &SUBSTITUTED[end..]);
+    app += "report 51680 \"RX S Pin\" { ProcessingOnly = true; UseRequestPage = false; InherentPermissions = X; trigger OnPreReport() begin end; }\n";
+    app += "codeunit 51910 \"RX TP\" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Pin_Run() begin Report.Run(Report::\"RX S Pin\", false); end; }\n";
+    let _one_at_a_time = RUN_LOCK.lock();
+    al_builtins::value::set_born_restricted(false);
+    let served = run_main_on(&app, BASE, &RunOptions::default());
+    let r = served.results().iter().find(|r| r.test == "Pin_Run").expect("ran");
+    assert_eq!(r.outcome, Outcome::Pass, "the control");
+    assert!(r.assumptions.contains(&Assumption::ReportInherentPermissionsExecute));
+    al_builtins::value::set_born_restricted(false);
+    let rt = run_main_on(&app, &format!("{BASE}\n{subscriber}"), &RunOptions::default());
+    let r = rt.results().iter().find(|r| r.test == "Pin_Run").expect("ran");
+    match &r.outcome {
+        Outcome::NotRun(why) => assert_eq!(
+            why,
+            "Report \"RX S Pin\": report property inherentpermissions is not supported yet"
+        ),
+        o => panic!("{o:?}"),
     }
 }
 

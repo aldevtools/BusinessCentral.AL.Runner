@@ -97,12 +97,18 @@ fn kinds() -> Vec<Kind> {
             page: false,
             body: leak(format!("{pair}trigger OnPreReport() begin Error('boom'); end;")),
         },
-        // The real report's shape (R8 :13644-:13734): a second top-level item that is a temporary one, next to a Row with
-        // RequestFilterFields; started with a RecordRef only (no cell ran it without one).
+        // The real report's shape (R8 :13644-:13734): a non-temporary item with RequestFilterFields, then a temporary item over
+        // another table; started with a RecordRef of the first item's table (no cell ran it without one).
         Kind {
             key: "K7t",
             page: false,
-            body: "UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {L} dataset { dataitem(Row; \"MX Row\") { RequestFilterFields = Id; column(Id; Id) { } } dataitem(Tmp; \"MX Row\") { UseTemporary = true; column(TmpId; Id) { } } }",
+            body: "UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {L} dataset { dataitem(Row; \"MX Row\") { RequestFilterFields = Id; column(Id; Id) { } } dataitem(Tmp; \"MX Log\") { UseTemporary = true; column(TmpName; Name) { } } }",
+        },
+        // The same items in the other order (the temporary one first): no cell ran it.
+        Kind {
+            key: "K7r",
+            page: false,
+            body: "UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {L} dataset { dataitem(Tmp; \"MX Log\") { UseTemporary = true; column(TmpName; Name) { } } dataitem(Row; \"MX Row\") { RequestFilterFields = Id; column(Id; Id) { } } }",
         },
         Kind {
             key: "K8",

@@ -118,15 +118,20 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Starts, &
     let mut top_level_temporary = false;
     let mut request_filter = false;
     let mut column_properties = false;
-    for i in &r.items {
+    for (n, i) in r.items.iter().enumerate() {
         let nested_without_link = i.parent.is_some() && i.link.is_empty();
         // R2: the nested item is a temporary one, without a link.
         let temporary = i.stated_properties.iter().any(|p| p == "usetemporary");
         if nested_without_link && !(temporary && !po) {
             return Err("a nested data item without DataItemLink that is no temporary item of an RDLC report");
         }
-        // R8 (:13644-:13734): a temporary item beside a first item, both at the top level.
-        let top_temporary = temporary && !po && i.parent.is_none() && i.link.is_empty();
+        // R8 (:13644-:13734): a non-temporary item first, then a temporary one, both at the top level.
+        let top_temporary = temporary
+            && !po
+            && n == 1
+            && i.parent.is_none()
+            && i.link.is_empty()
+            && !r.items[0].stated_properties.iter().any(|p| p == "usetemporary");
         if temporary && !nested_without_link && !top_temporary {
             return Err("UseTemporary on a data item that is no item without a link of an RDLC report");
         }
