@@ -127,7 +127,12 @@ pub(super) fn decl_rows(t: &mut Vec<Cell>) {
         };
         Cell {
             rgba: true,
-            ..cell(key, Answer::Placeholder(Renders::Selected), Events::NotRaised(&[]), evidence)
+            ..cell(
+                key,
+                Answer::Placeholder(Renders::Selected),
+                Events::NotRaised(&[]),
+                evidence,
+            )
         }
     };
     for (answer, call, pins) in RGBA_FORMS {

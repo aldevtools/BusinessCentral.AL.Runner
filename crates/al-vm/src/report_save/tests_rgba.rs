@@ -69,7 +69,10 @@ fn report_save_the_decl_report_takes_the_rgba_replace_in_the_four_measured_forms
         assert!(takes_rgba(&decl(answer, call)), "{answer:?} {call:?}");
     }
     assert!(takes_rgba(&decl(AnswerForm::Used, Call::Other)), "main's answer");
-    assert!(!takes_rgba(&decl(AnswerForm::Statement, Call::Other)), "never measured, never served");
+    assert!(
+        !takes_rgba(&decl(AnswerForm::Statement, Call::Other)),
+        "never measured, never served"
+    );
 }
 
 #[test]
@@ -90,12 +93,22 @@ fn report_save_a_tree_takes_the_rgba_replace_in_the_two_measured_forms() {
         }
     }
     // Another tree is not measured.
-    let other = tree(Decl::Legacy, DataItems::Other, AnswerForm::Statement, Call::StaticRecordRef);
+    let other = tree(
+        Decl::Legacy,
+        DataItems::Other,
+        AnswerForm::Statement,
+        Call::StaticRecordRef,
+    );
     assert!(!takes_rgba(&other));
     // A tree under a temporary selection is two measured facts together.
     let temp = Facts {
         selection: Selection::TempWord,
-        ..tree(Decl::Legacy, DataItems::OneTopTree, AnswerForm::Statement, Call::StaticRecordRef)
+        ..tree(
+            Decl::Legacy,
+            DataItems::OneTopTree,
+            AnswerForm::Statement,
+            Call::StaticRecordRef,
+        )
     };
     assert!(!takes_rgba(&temp));
 }

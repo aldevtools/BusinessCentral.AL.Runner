@@ -150,7 +150,10 @@ fn one_top_tree(program: &al_ir::Program, report: &al_ir::Report) -> bool {
     let below = |i: &al_ir::ReportItem| {
         let integer = item_source(program, i, Some(TREE_VIEW_ONE)) && stated(i) == ["dataitemtableview"];
         let linked = app_table_without_type(program, i)
-            && matches!(stated(i).as_slice(), ["dataitemlink"] | ["dataitemlink", "dataitemlinkreference"]);
+            && matches!(
+                stated(i).as_slice(),
+                ["dataitemlink"] | ["dataitemlink", "dataitemlinkreference"]
+            );
         i.parent.is_some() && (integer || linked)
     };
     let [top, rest @ ..] = report.items.as_slice() else {
