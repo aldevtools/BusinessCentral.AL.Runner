@@ -136,7 +136,23 @@ codeunit 78727 "NMN Granted Up R"
 
 page 78728 "NMN Granted Page"
 {
+    PageType = Card;
     Permissions = tabledata "NMN Row" = rm;
+    actions
+    {
+        area(Processing)
+        {
+            action(ReadRows)
+            {
+                trigger OnAction()
+                var
+                    Current: Codeunit "NMN Current Read";
+                begin
+                    Error('NMN ok %1', Read(Current.GetMethod(), Current.GetValue()));
+                end;
+            }
+        }
+    }
 
     procedure Read(Method: Text; Value: Boolean): Text
     var
@@ -150,9 +166,217 @@ page 78728 "NMN Granted Page"
                 exit(Format(R.FindFirst()));
             'findset':
                 exit(Format(R.FindSet()));
+            'findlast':
+                exit(Format(R.FindLast()));
             'find-':
                 exit(Format(R.Find('-')));
+            'count':
+                exit(Format(R.Count()));
         end;
+    end;
+}
+
+page 78729 "NMN Granted Page r"
+{
+    PageType = Card;
+    Permissions = tabledata "NMN Row" = r;
+    actions
+    {
+        area(Processing)
+        {
+            action(ReadRows)
+            {
+                trigger OnAction()
+                var
+                    Current: Codeunit "NMN Current Read";
+                begin
+                    Error('NMN ok %1', Read(Current.GetMethod(), Current.GetValue()));
+                end;
+            }
+        }
+    }
+
+    procedure Read(Method: Text; Value: Boolean): Text
+    var
+        R: Record "NMN Row";
+    begin
+        R.SetRange(Active, Value);
+        case Method of
+            'isempty':
+                exit(Format(R.IsEmpty()));
+            'findfirst':
+                exit(Format(R.FindFirst()));
+            'findset':
+                exit(Format(R.FindSet()));
+            'findlast':
+                exit(Format(R.FindLast()));
+            'find-':
+                exit(Format(R.Find('-')));
+            'count':
+                exit(Format(R.Count()));
+        end;
+    end;
+}
+
+page 78730 "NMN Granted Page R U"
+{
+    PageType = Card;
+    Permissions = tabledata "NMN Row" = R;
+    actions
+    {
+        area(Processing)
+        {
+            action(ReadRows)
+            {
+                trigger OnAction()
+                var
+                    Current: Codeunit "NMN Current Read";
+                begin
+                    Error('NMN ok %1', Read(Current.GetMethod(), Current.GetValue()));
+                end;
+            }
+        }
+    }
+
+    procedure Read(Method: Text; Value: Boolean): Text
+    var
+        R: Record "NMN Row";
+    begin
+        R.SetRange(Active, Value);
+        case Method of
+            'isempty':
+                exit(Format(R.IsEmpty()));
+            'findfirst':
+                exit(Format(R.FindFirst()));
+            'findset':
+                exit(Format(R.FindSet()));
+            'findlast':
+                exit(Format(R.FindLast()));
+            'find-':
+                exit(Format(R.Find('-')));
+            'count':
+                exit(Format(R.Count()));
+        end;
+    end;
+}
+
+page 78731 "NMN Granted Page RM U"
+{
+    PageType = Card;
+    Permissions = tabledata "NMN Row" = RM;
+    actions
+    {
+        area(Processing)
+        {
+            action(ReadRows)
+            {
+                trigger OnAction()
+                var
+                    Current: Codeunit "NMN Current Read";
+                begin
+                    Error('NMN ok %1', Read(Current.GetMethod(), Current.GetValue()));
+                end;
+            }
+        }
+    }
+
+    procedure Read(Method: Text; Value: Boolean): Text
+    var
+        R: Record "NMN Row";
+    begin
+        R.SetRange(Active, Value);
+        case Method of
+            'isempty':
+                exit(Format(R.IsEmpty()));
+            'findfirst':
+                exit(Format(R.FindFirst()));
+            'findset':
+                exit(Format(R.FindSet()));
+            'findlast':
+                exit(Format(R.FindLast()));
+            'find-':
+                exit(Format(R.Find('-')));
+            'count':
+                exit(Format(R.Count()));
+        end;
+    end;
+}
+
+codeunit 78777 "NMN Granted RM U"
+{
+    Permissions = tabledata "NMN Row" = RM;
+
+    procedure Read(Method: Text; Value: Boolean): Text
+    var
+        R: Record "NMN Row";
+    begin
+        R.SetRange(Active, Value);
+        case Method of
+            'isempty':
+                exit(Format(R.IsEmpty()));
+            'findfirst':
+                exit(Format(R.FindFirst()));
+            'findset':
+                exit(Format(R.FindSet()));
+            'findlast':
+                exit(Format(R.FindLast()));
+            'find-':
+                exit(Format(R.Find('-')));
+            'count':
+                exit(Format(R.Count()));
+        end;
+    end;
+}
+
+codeunit 78778 "NMN Granted RIMD U"
+{
+    Permissions = tabledata "NMN Row" = RIMD;
+
+    procedure Read(Method: Text; Value: Boolean): Text
+    var
+        R: Record "NMN Row";
+    begin
+        R.SetRange(Active, Value);
+        case Method of
+            'isempty':
+                exit(Format(R.IsEmpty()));
+            'findfirst':
+                exit(Format(R.FindFirst()));
+            'findset':
+                exit(Format(R.FindSet()));
+            'findlast':
+                exit(Format(R.FindLast()));
+            'find-':
+                exit(Format(R.Find('-')));
+            'count':
+                exit(Format(R.Count()));
+        end;
+    end;
+}
+
+// What the action of an open page and a page handler read.
+codeunit 78779 "NMN Current Read"
+{
+    SingleInstance = true;
+
+    var
+        CurrentMethod: Text;
+        CurrentValue: Boolean;
+
+    procedure Put(Method: Text; Value: Boolean)
+    begin
+        CurrentMethod := Method;
+        CurrentValue := Value;
+    end;
+
+    procedure GetMethod(): Text
+    begin
+        exit(CurrentMethod);
+    end;
+
+    procedure GetValue(): Boolean
+    begin
+        exit(CurrentValue);
     end;
 }
 

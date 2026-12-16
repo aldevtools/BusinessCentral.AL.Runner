@@ -1614,7 +1614,12 @@ impl Session {
                      this read is neither",
                 );
             }
-            return self.read_denied(method, rec, args, access, indirect, by, caller);
+            let denied = self.read_denied(method, rec, args, access, indirect, by, caller);
+            if matches!(denied, Err(Signal::Error(_))) && self.reads_other_company(rec) {
+                // The text of the methods without a cell in another company (`read_denial_other_company`) is the one of the own company.
+                assume(Assumption::ReadNoMatchWithoutGrant);
+            }
+            return denied;
         }
         let word = match access.op {
             Op::Insert => "Insert",
@@ -1870,7 +1875,10 @@ impl Session {
             return self.read_no_match(method, rec, args, access, indirect, by, caller, total);
         }
         if method == R::IsEmpty && indirect {
-            return Err(self.is_empty_denied_with_grant(rec, access, by, caller));
+            return Err(self.is_empty_denied_with_grant(rec, access, by));
+        }
+        if method == R::IsEmpty && self.reads_other_company(rec) {
+            return Err(self.read_denial_other_company(rec, access, by));
         }
         match method {
             // Next on a fresh record: no filter and a blank key (`Customer_next`).

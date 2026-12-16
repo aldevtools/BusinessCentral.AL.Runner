@@ -1312,3 +1312,876 @@ codeunit 78776 "NMN Cell 47"
         Error('NMN ok %1', R.FindSet());
     end;
 }
+
+// Cells 48 to 53: the reads of a denied table that the Permissions property of the reading object grants (corpus PR 2329): a codeunit with
+// RM and RIMD, and a page with r, R, rm and RM, its procedure called directly and by an action of the open page, or by a page handler.
+codeunit 78780 "NMN Cell 48"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Steps: Codeunit "NMN Steps";
+        Current: Codeunit "NMN Current Read";
+
+    [Test]
+    procedure UpperRm_FindSet_NoMatch()
+    begin
+        ReadDirect('findset', true);
+    end;
+
+    [Test]
+    procedure UpperRm_FindLast_NoMatch()
+    begin
+        ReadDirect('findlast', true);
+    end;
+
+    [Test]
+    procedure UpperRm_FindMinus_NoMatch()
+    begin
+        ReadDirect('find-', true);
+    end;
+
+    [Test]
+    procedure UpperRm_Count_NoMatch()
+    begin
+        ReadDirect('count', true);
+    end;
+
+    [Test]
+    procedure UpperRm_IsEmpty_NoMatch()
+    begin
+        ReadDirect('isempty', true);
+    end;
+
+    [Test]
+    procedure UpperRm_IsEmpty_Match()
+    begin
+        ReadDirect('isempty', false);
+    end;
+
+    local procedure ReadDirect(Method: Text; Value: Boolean)
+    var
+        Reader: Codeunit "NMN Granted RM U";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Error('NMN ok %1', Reader.Read(Method, Value));
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+}
+
+codeunit 78781 "NMN Cell 49"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Steps: Codeunit "NMN Steps";
+        Current: Codeunit "NMN Current Read";
+
+    [Test]
+    procedure UpperRimd_FindSet_NoMatch()
+    begin
+        ReadDirect('findset', true);
+    end;
+
+    [Test]
+    procedure UpperRimd_FindLast_NoMatch()
+    begin
+        ReadDirect('findlast', true);
+    end;
+
+    [Test]
+    procedure UpperRimd_FindMinus_NoMatch()
+    begin
+        ReadDirect('find-', true);
+    end;
+
+    [Test]
+    procedure UpperRimd_Count_NoMatch()
+    begin
+        ReadDirect('count', true);
+    end;
+
+    [Test]
+    procedure UpperRimd_IsEmpty_NoMatch()
+    begin
+        ReadDirect('isempty', true);
+    end;
+
+    [Test]
+    procedure UpperRimd_IsEmpty_Match()
+    begin
+        ReadDirect('isempty', false);
+    end;
+
+    local procedure ReadDirect(Method: Text; Value: Boolean)
+    var
+        Reader: Codeunit "NMN Granted RIMD U";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Error('NMN ok %1', Reader.Read(Method, Value));
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+}
+
+codeunit 78782 "NMN Cell 50"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Steps: Codeunit "NMN Steps";
+        Current: Codeunit "NMN Current Read";
+
+    [Test]
+    procedure PageLowerR_Closed_FindSet_NoMatch()
+    begin
+        ReadDirect('findset', true);
+    end;
+
+    [Test]
+    procedure PageLowerR_Closed_FindLast_NoMatch()
+    begin
+        ReadDirect('findlast', true);
+    end;
+
+    [Test]
+    procedure PageLowerR_Closed_FindMinus_NoMatch()
+    begin
+        ReadDirect('find-', true);
+    end;
+
+    [Test]
+    procedure PageLowerR_Closed_Count_NoMatch()
+    begin
+        ReadDirect('count', true);
+    end;
+
+    [Test]
+    procedure PageLowerR_Closed_IsEmpty_NoMatch()
+    begin
+        ReadDirect('isempty', true);
+    end;
+
+    [Test]
+    procedure PageLowerR_Closed_IsEmpty_Match()
+    begin
+        ReadDirect('isempty', false);
+    end;
+
+    [Test]
+    procedure PageLowerR_Action_FindSet_NoMatch()
+    begin
+        ReadByAction('findset', true);
+    end;
+
+    [Test]
+    procedure PageLowerR_Action_FindLast_NoMatch()
+    begin
+        ReadByAction('findlast', true);
+    end;
+
+    [Test]
+    procedure PageLowerR_Action_FindMinus_NoMatch()
+    begin
+        ReadByAction('find-', true);
+    end;
+
+    [Test]
+    procedure PageLowerR_Action_Count_NoMatch()
+    begin
+        ReadByAction('count', true);
+    end;
+
+    [Test]
+    procedure PageLowerR_Action_IsEmpty_NoMatch()
+    begin
+        ReadByAction('isempty', true);
+    end;
+
+    [Test]
+    procedure PageLowerR_Action_IsEmpty_Match()
+    begin
+        ReadByAction('isempty', false);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlePage')]
+    procedure PageLowerR_Handler_FindSet_NoMatch()
+    begin
+        ReadInHandler('findset', true);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlePage')]
+    procedure PageLowerR_Handler_IsEmpty_NoMatch()
+    begin
+        ReadInHandler('isempty', true);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlePage')]
+    procedure PageLowerR_Handler_IsEmpty_Match()
+    begin
+        ReadInHandler('isempty', false);
+    end;
+
+    local procedure ReadDirect(Method: Text; Value: Boolean)
+    var
+        Reader: Page "NMN Granted Page r";
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Error('NMN ok %1', Reader.Read(Method, Value));
+        ShowError();
+    end;
+
+    local procedure ReadByAction(Method: Text; Value: Boolean)
+    var
+        Reader: TestPage "NMN Granted Page r";
+    begin
+        Steps.Seed();
+        Current.Put(Method, Value);
+        Reader.OpenView();
+        Steps.SetOnly('NMN None');
+        asserterror Reader.ReadRows.Invoke();
+        ShowError();
+    end;
+
+    local procedure ReadInHandler(Method: Text; Value: Boolean)
+    var
+        Reader: Page "NMN Granted Page r";
+    begin
+        Steps.Seed();
+        Commit();
+        Current.Put(Method, Value);
+        asserterror Reader.RunModal();
+        ShowError();
+    end;
+
+    [ModalPageHandler]
+    procedure HandlePage(var Reader: Page "NMN Granted Page r"; var Response: Action)
+    begin
+        Steps.SetOnly('NMN None');
+        Error('NMN ok %1', Reader.Read(Current.GetMethod(), Current.GetValue()));
+    end;
+
+    local procedure ShowError()
+    var
+        Observed: Text;
+    begin
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+}
+
+codeunit 78783 "NMN Cell 51"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Steps: Codeunit "NMN Steps";
+        Current: Codeunit "NMN Current Read";
+
+    [Test]
+    procedure PageUpperR_Closed_FindSet_NoMatch()
+    begin
+        ReadDirect('findset', true);
+    end;
+
+    [Test]
+    procedure PageUpperR_Closed_FindLast_NoMatch()
+    begin
+        ReadDirect('findlast', true);
+    end;
+
+    [Test]
+    procedure PageUpperR_Closed_FindMinus_NoMatch()
+    begin
+        ReadDirect('find-', true);
+    end;
+
+    [Test]
+    procedure PageUpperR_Closed_Count_NoMatch()
+    begin
+        ReadDirect('count', true);
+    end;
+
+    [Test]
+    procedure PageUpperR_Closed_IsEmpty_NoMatch()
+    begin
+        ReadDirect('isempty', true);
+    end;
+
+    [Test]
+    procedure PageUpperR_Closed_IsEmpty_Match()
+    begin
+        ReadDirect('isempty', false);
+    end;
+
+    [Test]
+    procedure PageUpperR_Action_FindSet_NoMatch()
+    begin
+        ReadByAction('findset', true);
+    end;
+
+    [Test]
+    procedure PageUpperR_Action_FindLast_NoMatch()
+    begin
+        ReadByAction('findlast', true);
+    end;
+
+    [Test]
+    procedure PageUpperR_Action_FindMinus_NoMatch()
+    begin
+        ReadByAction('find-', true);
+    end;
+
+    [Test]
+    procedure PageUpperR_Action_Count_NoMatch()
+    begin
+        ReadByAction('count', true);
+    end;
+
+    [Test]
+    procedure PageUpperR_Action_IsEmpty_NoMatch()
+    begin
+        ReadByAction('isempty', true);
+    end;
+
+    [Test]
+    procedure PageUpperR_Action_IsEmpty_Match()
+    begin
+        ReadByAction('isempty', false);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlePage')]
+    procedure PageUpperR_Handler_FindSet_NoMatch()
+    begin
+        ReadInHandler('findset', true);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlePage')]
+    procedure PageUpperR_Handler_IsEmpty_NoMatch()
+    begin
+        ReadInHandler('isempty', true);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlePage')]
+    procedure PageUpperR_Handler_IsEmpty_Match()
+    begin
+        ReadInHandler('isempty', false);
+    end;
+
+    local procedure ReadDirect(Method: Text; Value: Boolean)
+    var
+        Reader: Page "NMN Granted Page R U";
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Error('NMN ok %1', Reader.Read(Method, Value));
+        ShowError();
+    end;
+
+    local procedure ReadByAction(Method: Text; Value: Boolean)
+    var
+        Reader: TestPage "NMN Granted Page R U";
+    begin
+        Steps.Seed();
+        Current.Put(Method, Value);
+        Reader.OpenView();
+        Steps.SetOnly('NMN None');
+        asserterror Reader.ReadRows.Invoke();
+        ShowError();
+    end;
+
+    local procedure ReadInHandler(Method: Text; Value: Boolean)
+    var
+        Reader: Page "NMN Granted Page R U";
+    begin
+        Steps.Seed();
+        Commit();
+        Current.Put(Method, Value);
+        asserterror Reader.RunModal();
+        ShowError();
+    end;
+
+    [ModalPageHandler]
+    procedure HandlePage(var Reader: Page "NMN Granted Page R U"; var Response: Action)
+    begin
+        Steps.SetOnly('NMN None');
+        Error('NMN ok %1', Reader.Read(Current.GetMethod(), Current.GetValue()));
+    end;
+
+    local procedure ShowError()
+    var
+        Observed: Text;
+    begin
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+}
+
+codeunit 78784 "NMN Cell 52"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Steps: Codeunit "NMN Steps";
+        Current: Codeunit "NMN Current Read";
+
+    [Test]
+    procedure PageLowerRm_Closed_FindSet_NoMatch()
+    begin
+        ReadDirect('findset', true);
+    end;
+
+    [Test]
+    procedure PageLowerRm_Closed_FindLast_NoMatch()
+    begin
+        ReadDirect('findlast', true);
+    end;
+
+    [Test]
+    procedure PageLowerRm_Closed_FindMinus_NoMatch()
+    begin
+        ReadDirect('find-', true);
+    end;
+
+    [Test]
+    procedure PageLowerRm_Closed_Count_NoMatch()
+    begin
+        ReadDirect('count', true);
+    end;
+
+    [Test]
+    procedure PageLowerRm_Closed_IsEmpty_NoMatch()
+    begin
+        ReadDirect('isempty', true);
+    end;
+
+    [Test]
+    procedure PageLowerRm_Closed_IsEmpty_Match()
+    begin
+        ReadDirect('isempty', false);
+    end;
+
+    [Test]
+    procedure PageLowerRm_Action_FindSet_NoMatch()
+    begin
+        ReadByAction('findset', true);
+    end;
+
+    [Test]
+    procedure PageLowerRm_Action_FindLast_NoMatch()
+    begin
+        ReadByAction('findlast', true);
+    end;
+
+    [Test]
+    procedure PageLowerRm_Action_FindMinus_NoMatch()
+    begin
+        ReadByAction('find-', true);
+    end;
+
+    [Test]
+    procedure PageLowerRm_Action_Count_NoMatch()
+    begin
+        ReadByAction('count', true);
+    end;
+
+    [Test]
+    procedure PageLowerRm_Action_IsEmpty_NoMatch()
+    begin
+        ReadByAction('isempty', true);
+    end;
+
+    [Test]
+    procedure PageLowerRm_Action_IsEmpty_Match()
+    begin
+        ReadByAction('isempty', false);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlePage')]
+    procedure PageLowerRm_Handler_FindSet_NoMatch()
+    begin
+        ReadInHandler('findset', true);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlePage')]
+    procedure PageLowerRm_Handler_IsEmpty_NoMatch()
+    begin
+        ReadInHandler('isempty', true);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlePage')]
+    procedure PageLowerRm_Handler_IsEmpty_Match()
+    begin
+        ReadInHandler('isempty', false);
+    end;
+
+    local procedure ReadDirect(Method: Text; Value: Boolean)
+    var
+        Reader: Page "NMN Granted Page";
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Error('NMN ok %1', Reader.Read(Method, Value));
+        ShowError();
+    end;
+
+    local procedure ReadByAction(Method: Text; Value: Boolean)
+    var
+        Reader: TestPage "NMN Granted Page";
+    begin
+        Steps.Seed();
+        Current.Put(Method, Value);
+        Reader.OpenView();
+        Steps.SetOnly('NMN None');
+        asserterror Reader.ReadRows.Invoke();
+        ShowError();
+    end;
+
+    local procedure ReadInHandler(Method: Text; Value: Boolean)
+    var
+        Reader: Page "NMN Granted Page";
+    begin
+        Steps.Seed();
+        Commit();
+        Current.Put(Method, Value);
+        asserterror Reader.RunModal();
+        ShowError();
+    end;
+
+    [ModalPageHandler]
+    procedure HandlePage(var Reader: Page "NMN Granted Page"; var Response: Action)
+    begin
+        Steps.SetOnly('NMN None');
+        Error('NMN ok %1', Reader.Read(Current.GetMethod(), Current.GetValue()));
+    end;
+
+    local procedure ShowError()
+    var
+        Observed: Text;
+    begin
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+}
+
+codeunit 78785 "NMN Cell 53"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Steps: Codeunit "NMN Steps";
+        Current: Codeunit "NMN Current Read";
+
+    [Test]
+    procedure PageUpperRm_Closed_FindSet_NoMatch()
+    begin
+        ReadDirect('findset', true);
+    end;
+
+    [Test]
+    procedure PageUpperRm_Closed_FindLast_NoMatch()
+    begin
+        ReadDirect('findlast', true);
+    end;
+
+    [Test]
+    procedure PageUpperRm_Closed_FindMinus_NoMatch()
+    begin
+        ReadDirect('find-', true);
+    end;
+
+    [Test]
+    procedure PageUpperRm_Closed_Count_NoMatch()
+    begin
+        ReadDirect('count', true);
+    end;
+
+    [Test]
+    procedure PageUpperRm_Closed_IsEmpty_NoMatch()
+    begin
+        ReadDirect('isempty', true);
+    end;
+
+    [Test]
+    procedure PageUpperRm_Closed_IsEmpty_Match()
+    begin
+        ReadDirect('isempty', false);
+    end;
+
+    [Test]
+    procedure PageUpperRm_Action_FindSet_NoMatch()
+    begin
+        ReadByAction('findset', true);
+    end;
+
+    [Test]
+    procedure PageUpperRm_Action_FindLast_NoMatch()
+    begin
+        ReadByAction('findlast', true);
+    end;
+
+    [Test]
+    procedure PageUpperRm_Action_FindMinus_NoMatch()
+    begin
+        ReadByAction('find-', true);
+    end;
+
+    [Test]
+    procedure PageUpperRm_Action_Count_NoMatch()
+    begin
+        ReadByAction('count', true);
+    end;
+
+    [Test]
+    procedure PageUpperRm_Action_IsEmpty_NoMatch()
+    begin
+        ReadByAction('isempty', true);
+    end;
+
+    [Test]
+    procedure PageUpperRm_Action_IsEmpty_Match()
+    begin
+        ReadByAction('isempty', false);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlePage')]
+    procedure PageUpperRm_Handler_FindSet_NoMatch()
+    begin
+        ReadInHandler('findset', true);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlePage')]
+    procedure PageUpperRm_Handler_IsEmpty_NoMatch()
+    begin
+        ReadInHandler('isempty', true);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlePage')]
+    procedure PageUpperRm_Handler_IsEmpty_Match()
+    begin
+        ReadInHandler('isempty', false);
+    end;
+
+    local procedure ReadDirect(Method: Text; Value: Boolean)
+    var
+        Reader: Page "NMN Granted Page RM U";
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Error('NMN ok %1', Reader.Read(Method, Value));
+        ShowError();
+    end;
+
+    local procedure ReadByAction(Method: Text; Value: Boolean)
+    var
+        Reader: TestPage "NMN Granted Page RM U";
+    begin
+        Steps.Seed();
+        Current.Put(Method, Value);
+        Reader.OpenView();
+        Steps.SetOnly('NMN None');
+        asserterror Reader.ReadRows.Invoke();
+        ShowError();
+    end;
+
+    local procedure ReadInHandler(Method: Text; Value: Boolean)
+    var
+        Reader: Page "NMN Granted Page RM U";
+    begin
+        Steps.Seed();
+        Commit();
+        Current.Put(Method, Value);
+        asserterror Reader.RunModal();
+        ShowError();
+    end;
+
+    [ModalPageHandler]
+    procedure HandlePage(var Reader: Page "NMN Granted Page RM U"; var Response: Action)
+    begin
+        Steps.SetOnly('NMN None');
+        Error('NMN ok %1', Reader.Read(Current.GetMethod(), Current.GetValue()));
+    end;
+
+    local procedure ShowError()
+    var
+        Observed: Text;
+    begin
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+}
+
+// Cells 54 to 58: another company, whose error text names it, a RecordRef and SecurityFiltering (corpus PR 2329). No cell has the FindFirst.
+codeunit 78786 "NMN Cell 54"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure OtherCompany_FindSet_NoMatch()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.SeedInt();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText().Replace('''' + Format(SessionId()) + '''', '<session>') + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Int";
+    begin
+        R.ChangeCompany('Contoso');
+        R.SetRange(Id, 100);
+        Error('NMN ok %1', R.FindSet());
+    end;
+}
+
+codeunit 78787 "NMN Cell 55"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure OtherCompany_IsEmpty_Match()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.SeedInt();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText().Replace('''' + Format(SessionId()) + '''', '<session>') + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Int";
+    begin
+        R.ChangeCompany('Contoso');
+        R.SetRange(Id, 1);
+        Error('NMN ok %1', R.IsEmpty());
+    end;
+}
+
+codeunit 78788 "NMN Cell 56"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure OtherCompany_FindFirst_Match()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.SeedInt();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText().Replace('''' + Format(SessionId()) + '''', '<session>') + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Int";
+    begin
+        R.ChangeCompany('Contoso');
+        Error('NMN ok %1', R.FindFirst());
+    end;
+}
+
+codeunit 78789 "NMN Cell 57"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure RecordRef_FindSet_NoMatch()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.SeedInt();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText().Replace('''' + Format(SessionId()) + '''', '<session>') + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        RR: RecordRef;
+    begin
+        RR.Open(Database::"NMN Int");
+        RR.Field(1).SetRange(100);
+        Error('NMN ok %1', RR.FindSet());
+    end;
+}
+
+codeunit 78790 "NMN Cell 58"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Ignored_FindSet_NoMatch()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.SeedInt();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText().Replace('''' + Format(SessionId()) + '''', '<session>') + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Int";
+    begin
+        R.SecurityFiltering(SecurityFilter::Ignored);
+        R.SetRange(Id, 100);
+        Error('NMN ok %1', R.FindSet());
+    end;
+}

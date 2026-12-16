@@ -3,7 +3,8 @@
 //!
 //! FindFirst is pinned for a dependency table (corpus:"LT AE Dependency Reads" `Customer_filter_no_match`, in `permissions.rs`).
 //! The other reads: corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete pins one shape, and corpus PR 2294 (open) measures that the shape does
-//! not matter, so every other one runs through the assumption `read-no-match-without-grant` or refuses by name
+//! not matter, as corpus PR 2329 (open) does for SecurityFiltering, inherent rights, another company and a RecordRef. So every
+//! other one runs through the assumption `read-no-match-without-grant` or refuses by name
 //! (`Session::read_without_cell`). Entry points: `Session::read_denial`, `Session::read_no_match`,
 //! `Session::is_empty_denied_with_grant`.
 use crate::Session;
@@ -82,24 +83,28 @@ impl Session {
             (RecordOp::IsEmpty, []) => false,
             _ => return refuse("this method or these arguments, in a read that finds no row on a table that has rows"),
         };
-        if let Some(why) = self.read_without_cell(rec, access, caller) {
+        let shape = caller == RecordCaller::Record && self.pinned_shape(rec, access, indirect, by, rows)?;
+        if let Some(why) = self.read_without_cell(rec, access, indirect, shape) {
             return refuse(why);
         }
         if indirect && !self.grant_measured(by) {
             return refuse(GRANT_WITHOUT_CELL);
         }
         // With a matching row IsEmpty is denied, and the other reads have no cell when `indirect`. Without `indirect` they are
-        // denied with `Read` either way.
-        if (!denied || indirect) && self.demo_row_may_match(rec) {
+        // denied with `Read` either way. The pinned shape answers on such a table too, flagged: the runner did so before this rule.
+        if (!denied || indirect) && !shape && self.demo_row_may_match(rec) {
             return refuse(
                 "a read of a table of a dependency app: BC's database may hold a demo row that matches (its test data is not loaded, or is no whole database)",
             );
         }
-        if !self.no_match_pinned(rec, access, indirect, by, rows)? {
+        if !shape || !self.only_filtered(rec, access) {
             assume(Assumption::ReadNoMatchWithoutGrant);
         }
         if !denied {
             return Ok(());
+        }
+        if self.reads_other_company(rec) {
+            return Err(self.read_denial_other_company(rec, access, by));
         }
         let right = if indirect { "IndirectRead" } else { "Read" };
         Err(self.denial_error(access, right, "Read", by))
@@ -107,14 +112,8 @@ impl Session {
 
     /// BC's error for an IsEmpty that finds a row, in the code of object `by` whose Permissions property grants the read: denied
     /// with `IndirectRead` (corpus-pr2294:"LT NMR No Match Reads", cells KR and UK).
-    pub(crate) fn is_empty_denied_with_grant(
-        &self,
-        rec: &crate::records::Rec,
-        access: Access,
-        by: usize,
-        caller: RecordCaller,
-    ) -> Signal {
-        if let Some(why) = self.read_without_cell(rec, access, caller) {
+    pub(crate) fn is_empty_denied_with_grant(&self, rec: &crate::records::Rec, access: Access, by: usize) -> Signal {
+        if let Some(why) = self.read_without_cell(rec, access, true, false) {
             return Signal::unsupported(unpinned_denial(access, why));
         }
         if !self.grant_measured(by) {
@@ -139,23 +138,43 @@ impl Session {
         }
     }
 
-    /// Why a denied read of `rec` is in no shape corpus PR 2294 measures, whatever its method and filter; `None` when it is in one.
+    /// Whether `rec` reads the rows of another company than the session's.
+    pub(crate) fn reads_other_company(&self, rec: &crate::records::Rec) -> bool {
+        rec.borrow().company.as_deref().is_some_and(|c| c != &*self.cx.company)
+    }
+
+    /// BC's error for a denied read of another company's rows: FindSet with no match and IsEmpty with one
+    /// (corpus-pr2329:"REC DnRd Tests", cell OC). It names the company and the session, not the app that reads.
+    pub(crate) fn read_denial_other_company(&self, rec: &crate::records::Rec, access: Access, by: usize) -> Signal {
+        assume(Assumption::ReadNoMatchWithoutGrant);
+        let denial = self.denial_error(access, "Read", "Read", by);
+        if !matches!(denial, Signal::Error(_)) {
+            return denial;
+        }
+        let r = rec.borrow();
+        let name = &self.engine.program.objects.heads()[r.table as usize].name;
+        let company = r.company.as_deref().unwrap_or(&self.cx.company);
+        crate::transactions::al_error_code(
+            &format!(
+                "You do not have the following permissions on TableData {} {name}: Read for company {company}.\\\\To view details about your permissions, see the Effective Permissions page. To report a problem, refer to the following server session ID: '{}'.",
+                access.id,
+                self.session_id()
+            ),
+            "DB:ClientReadDenied",
+        )
+    }
+
+    /// Why a denied read of `rec` is in no shape that corpus PRs 2294, 2318 and 2329 measure, whatever its method and filter; `None`
+    /// when it is in one. `shape`: the read is in [`Session::pinned_shape`], which the runner answers whatever inherent right there is.
     fn read_without_cell(
         &self,
         rec: &crate::records::Rec,
         access: Access,
-        caller: RecordCaller,
+        indirect: bool,
+        shape: bool,
     ) -> Option<&'static str> {
-        if caller != RecordCaller::Record {
-            return Some("a read through a RecordRef");
-        }
-        let r = rec.borrow();
-        if r.company.as_deref().is_some_and(|c| c != &*self.cx.company) {
-            return Some("a read of another company's rows");
-        }
-        // 0 is Validated, the value of a variable that sets none.
-        if r.security_filtering != 0 || r.security_filtering_unpinned {
-            return Some("a read with another SecurityFiltering than Validated");
+        if indirect && self.reads_other_company(rec) {
+            return Some("a read of another company's rows that the Permissions property of the reading object grants");
         }
         if self.engine.license_caps_table(access.id) {
             return Some("a read of a table that a license limits");
@@ -163,34 +182,34 @@ impl Session {
         if self.session_read_level(access) != 0 {
             return Some("a read with an indirect Read in the assigned sets");
         }
-        self.inherent_data_right(access, r.table as usize)
-            .then_some("a read with an inherent permission on the table")
+        let table = rec.borrow().table as usize;
+        (!shape && self.inherent_right(access, table, |l| l[0] != 0))
+            .then_some("a read with an inherent Read on the table, or an inherent permission that is not known")
     }
 
-    /// Whether the InherentPermissions property of table object `table`, or an attribute of a routine on the stack, gives a right
-    /// on the table's data, or is not read.
-    fn inherent_data_right(&self, access: Access, table: usize) -> bool {
-        // The fifth level is Execute, which is no right on the data.
-        let gives = |levels: &[u8; 5]| levels[..4].iter().any(|&l| l != 0);
+    /// Whether the InherentPermissions property of table object `table`, or an attribute of a routine on the stack, gives levels on
+    /// the table for which `is` holds, or is not read. The levels are those of Read, Insert, Modify, Delete and Execute.
+    fn inherent_right(&self, access: Access, table: usize, is: fn(&[u8; 5]) -> bool) -> bool {
         let engine = &self.engine;
         let model = SetModel::of(engine);
-        crate::platform::table_inherent(engine, table).is_some_and(|p| p.map_or(true, |l| gives(&l)))
+        crate::platform::table_inherent(engine, table).is_some_and(|p| p.map_or(true, |l| is(&l)))
             || self.frames.iter().zip(&self.call_stack).any(|(&object, frame)| {
                 model
                     .inherent_of(engine, object, frame.routine)
                     .iter()
                     .any(|g| match g {
-                        Ok(Some((kind, id, l))) => *kind == access.kind && *id == access.id && gives(l),
+                        Ok(Some((kind, id, l))) => *kind == access.kind && *id == access.id && is(l),
                         Ok(None) => false,
                         Err(_) => true,
                     })
             })
     }
 
-    /// Whether the read, which [`Session::read_without_cell`] let through, is in the shape corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete (ops 42-46) pins, which needs no
-    /// assumption: a Record variable with nothing but the filter ([`only_filtered`]) in code of the test codeunit, whose object grants
-    /// nothing on the table (there the procedure Op, :561; which of its procedures reads changes neither the record nor a right); the sets give nothing on it (`LT PC Only B`, :230, assigned by `Mock.Set`, :522-523).
-    fn no_match_pinned(
+    /// Whether the read through a Record variable has the table, the filter, the sets and the code of
+    /// corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete (ops 42-46): code of the test codeunit, whose object grants nothing on the table (there
+    /// the procedure Op, :561; which of its procedures reads changes neither the record nor a right); the sets give nothing on it
+    /// (`LT PC Only B`, :230, assigned by `Mock.Set`, :522-523).
+    fn pinned_shape(
         &mut self,
         rec: &crate::records::Rec,
         access: Access,
@@ -204,23 +223,31 @@ impl Session {
             && probed_read_target(&target)
             && self.levels_are(access, &[[0, 0, 0, 0]])
             && self.probed_sets(table)
-            && self.test_codeunit_code(by)
-            && only_filtered(&rec.borrow()))
+            && self.test_codeunit_code(by))
     }
-}
 
-/// Whether a filter is all that the code gave the record variable, as in the measured reads (`T` of corpus:"LT PC Probes"/Op, a
-/// local variable): it read no row, and no field, key, mark, company or load setting of it was set.
-fn only_filtered(r: &al_builtins::value::RecordState) -> bool {
-    !r.temporary
-        && r.position.is_none()
-        && !(r.touched || r.assigned || r.inserted || r.fields_from_other || r.change_company_called)
-        && r.key == 0
-        && r.ascending
-        && r.field_descending == 0
-        && r.marks.is_empty()
-        && r.auto_calc.is_empty()
-        && r.load.list.request().is_none()
+    /// Whether a read in [`Session::pinned_shape`] needs no assumption: a filter is all that the code gave the record variable, as in
+    /// the measured reads (`T` of corpus:"LT PC Probes"/Op, a local variable), so it read no row, and no field, key, mark, company,
+    /// SecurityFiltering or load setting of it was set; and its table, of the app under test, has no inherent permission on its data.
+    fn only_filtered(&self, rec: &crate::records::Rec, access: Access) -> bool {
+        let r = rec.borrow();
+        let app = self.engine.program.objects.heads()[r.table as usize].app as usize;
+        !r.temporary
+            && r.position.is_none()
+            && !(r.touched || r.assigned || r.inserted || r.fields_from_other || r.change_company_called)
+            // 0 is Validated, the value of a variable that sets none.
+            && r.security_filtering == 0
+            && !r.security_filtering_unpinned
+            && r.key == 0
+            && r.ascending
+            && r.field_descending == 0
+            && r.marks.is_empty()
+            && r.auto_calc.is_empty()
+            && r.load.list.request().is_none()
+            && self.engine.program.apps.get(app).is_some_and(|a| !a.dependency)
+            // The fifth level is Execute, which is no right on the data.
+            && !self.inherent_right(access, r.table as usize, |l| l[..4].iter().any(|&l| l != 0))
+    }
 }
 
 /// The table and filter of the measured reads: "LT PC T" (corpus:table:"LT PC T"), per company, one key, its

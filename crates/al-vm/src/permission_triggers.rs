@@ -3,6 +3,7 @@
 
 use crate::Session;
 use crate::permissions::{Access, Op};
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::Value;
@@ -137,8 +138,15 @@ impl Session {
 
 /// Whether an error of an action's OnAction comes out of the test page's Invoke with the code `TestWrapped:Permission`: an Execute
 /// denial (corpus:"LT Y84 Perm Execute" Y84_Exec_PageAction) and an Insert denial (permissions/permission-sets/
-/// corpus:"LT P116 Page Perms"/P116_PageWithPermissions).
+/// corpus:"LT P116 Page Perms"/P116_PageWithPermissions). Under an assumption the denial of a read that the Permissions property of the
+/// page grants (corpus-pr2329:"REC DnRt Tests", cells LA, UA, MA and NA).
 pub(crate) fn wraps_as_permission(code: &str, message: &str) -> bool {
-    matches!(code, "DB:ExecuteObjDenied" | "DB:ClientInsertDenied")
-        && message.starts_with("Sorry, the current permissions prevented the action.")
+    if !message.starts_with("Sorry, the current permissions prevented the action.") {
+        return false;
+    }
+    let read = code == "DB:ClientReadDenied" && message.contains(" IndirectRead: ");
+    if read {
+        assume(Assumption::ReadNoMatchWithoutGrant);
+    }
+    read || matches!(code, "DB:ExecuteObjDenied" | "DB:ClientInsertDenied")
 }
