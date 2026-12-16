@@ -504,7 +504,10 @@ fn what_changes_the_target() {
         ("S/1 T/1 T/2 findset commit other rollback insert transfer", SHORT),
         ("S/1 T/1 T/2 findset commit mod:T/2 rollback insert transfer", SHORT),
         ("S/1 T/1 T/2 findset commit mod:T/1 rollback insert transfer", SHORT),
-        // The rule for a target that is no row of a batch does not serve a Rename of it.
+        ("S/1 T/3 T/2 findset rename insert transfer", "written|"),
+        // U3 of corpus PR 2293.
+        ("S/1 T/1 findset insert transfer used", "written|"),
+        // No cell has the Rename before the read.
         (
             "S/1 T/3 T/2 rename findset insert transfer",
             "in a shape no test measures",
@@ -616,7 +619,6 @@ fn the_way_to_the_buffer_does_not_matter() {
 /// Z4, Z7 and Z8: a write, a Commit or an ended LockTable after the failure changes nothing.
 #[test]
 fn what_comes_after_the_failure() {
-    const OLDER: &str = "in a shape no test measures";
     check(&[
         ("S/1 T/1 T/2 findset insert insert transfer", SHORT),
         ("S/1 T/1 T/2 findset insert findset insert transfer", SHORT),
@@ -631,8 +633,8 @@ fn what_comes_after_the_failure() {
         ("S/1 T/1 T/2 get insert commit transfer", SHORT),
         ("S/1 T/1 T/2 get insert other commit transfer", SHORT),
         ("S/1 T/1 T/2 findset insert lock commit transfer", SHORT),
-        // X3: the target of the second failure is the last row. BC writes; the rule for such a target refuses a second failure.
-        ("S/1 T/1 T/2 findset insert rekey insert transfer", OLDER),
+        // X3: the target of the second failure is the last row.
+        ("S/1 T/1 T/2 findset insert rekey insert transfer", "written|"),
     ]);
 }
 
@@ -785,22 +787,21 @@ fn fields_of_another_record_keep_the_version() {
 }
 
 /// T0 to T6 of corpus PR 2314: a trigger that writes another table or another row changes nothing, and BC writes when one modified the
-/// target (T3, T6), which the older rule refuses for a table with triggers. No cell has it with a source row read before any write, with a buffer that the variable wrote itself, or with another
+/// target (T3, T6). No cell has it with a source row read before any write, with a buffer that the variable wrote itself, or with another
 /// change of the target.
 #[test]
 fn a_trigger_that_changes_the_target_is_a_change() {
     const SORRY: &str = "Sorry, we just updated this page";
-    const OLDER: &str = "in a shape no test measures";
     const CHANGED: &str = "which a trigger of this Modify changed in a shape that no test has";
     for (act, want) in [
         ("nothing", SORRY),
         ("insert other", SORRY),
         ("insert row", SORRY),
-        ("insert target", OLDER),
+        ("insert target", "written"),
         ("insert commit", SORRY),
         ("modify other", SORRY),
         ("modify row", SORRY),
-        ("modify target", CHANGED),
+        ("modify target", "written"),
         ("committed modify target", CHANGED),
         ("own modify target", CHANGED),
         ("modify all", CHANGED),

@@ -25,7 +25,8 @@ use std::rc::Rc;
 type Rec = Rc<RefCell<RecordState>>;
 
 /// Whether a noted write of kind `kind` after a version reached a buffer is one no cell measures there. Measured
-/// through a Record variable: an Insert, a Modify and a Delete (S6 :1146, S8 :1195, R6 :784, Q8 :1225, Q9 :1250).
+/// through a Record variable: an Insert, a Modify and a Delete (S6 :1146, S8 :1195, R6 :784, Q8 :1225, Q9 :1250), and a plain Rename,
+/// which is noted as an unknown write first (`note_own_rename`).
 pub(crate) fn unmeasured_after(kind: TxWriteKind, through_recordref: bool) -> bool {
     through_recordref || !matches!(kind, TxWriteKind::Insert | TxWriteKind::Modify | TxWriteKind::Delete)
 }
@@ -194,9 +195,13 @@ impl Session {
 
     /// The variable's own Rename of `rec` was written (`note` from `rename_note`): a plain one, noted as one Rename
     /// write, is measured (R7 :813); one that rewrote related rows is not.
-    pub(crate) fn note_own_rename(&self, t: &TableDef, rec: &Rec, note: (usize, u64, TableWritten)) {
+    pub(crate) fn note_own_rename(&mut self, t: &TableDef, rec: &Rec, note: (usize, u64, TableWritten)) {
         let writes = &self.tx.open.writes;
         let plain = writes.len() == note.0 + 1 && writes.last().is_some_and(|w| w.kind == TxWriteKind::Rename);
+        if plain && !self.through_recordref {
+            // For a version read before it, it counts as a Modify does (M8 of corpus PR 2325).
+            self.tx.write_counts.unmeasured -= 1;
+        }
         let how = if plain {
             VersionHow::OwnRename
         } else {
@@ -263,16 +268,17 @@ impl Session {
     ///   :984, S1b :1011) or kept (R6 :784, the row changed by another variable after the read).
     /// - Before the version: an Insert, Modify, Delete, DeleteAll, ModifyAll or LockTable of the table
     ///   (`write_verdict`, `note_table_locked`), TARGET among them (S2b :1058). After it: Insert, Modify or Delete of
-    ///   the table's rows (S6 :1146, S8 :1195, Q8 :1225, Q9 :1250), a LockTable (S5 :1122), one rollback of a read
-    ///   version (S7 :1171), one Commit before any write after the version (Q4, Q6).
-    /// - Insert or Insert(true), Modify or Modify(true) (S1a, S1b), with TransferFields(Src, false) or not (S1a, R6,
-    ///   R10).
+    ///   the table's rows (S6 :1146, S8 :1195, Q8 :1225, Q9 :1250), a plain Rename of one to the target's key (M8 of corpus PR 2325), a
+    ///   LockTable (S5 :1122), one rollback of a read version (S7 :1171), one Commit before any write after the version (Q4, Q6).
+    /// - Insert or Insert(true), Modify or Modify(true) (S1a, S1b), its result used or not (U3 of corpus PR 2293), with
+    ///   TransferFields(Src, false) or not (S1a, R6, R10); after one failed Insert, or a second one on another key (X3 of corpus PR 2325).
+    /// - A table with triggers, table extension triggers or subscribers, which write nothing (Y1 of corpus PR 2293) or change the
+    ///   target (T3 of corpus PR 2314, E3 and E9 of corpus PR 2325).
     ///
     /// Measured for none of them, so refused: another company, a version carried into another test, an own write rolled
     /// back or followed by an own Delete, two rollbacks, two Commits or a Commit after a write that followed the
     /// version, a write of another table, a write that is not a Record write, or a write of a kind `unmeasured_after`
-    /// names after the version, the key kept with its row deleted or inserted since, a second failed Insert, a Modify
-    /// whose result is used, and a table with triggers, subscribers or global triggers.
+    /// names after the version, the key kept with its row deleted or inserted since, and a table with global triggers.
     pub(crate) fn measured_after_table_write(
         &mut self,
         t: &TableDef,
@@ -306,11 +312,9 @@ impl Session {
             && (moved || self.key_only_modified(t, e, company))
             && unmeasured == e.writes[1]
             && all - e.writes[0] == of_table - e.writes[2]
-            && held.failed_inserts == 1
             && (held.via == GetTable) == self.through_recordref
-            && !self.ret_used
             && self.stale_writes_noted();
-        Ok(shape && !self.write_hooks(t)?)
+        Ok(shape && !self.global_write_trigger(t)?)
     }
 
     /// The key kept (R6 :784): since the version, its row was only modified, in the same transaction. R6 measures one
@@ -327,8 +331,7 @@ impl Session {
     }
 
     /// Whether an Insert or Modify of `t` runs code of its own: a trigger, a table extension's trigger, an event
-    /// subscriber or a global trigger. The measured table has none, and with none no code runs before the check, so
-    /// `ret_used` is still the Modify's.
+    /// subscriber or a global trigger.
     pub(crate) fn write_hooks(&mut self, t: &TableDef) -> Result<bool, Signal> {
         if ["OnInsert", "OnModify"]
             .iter()
