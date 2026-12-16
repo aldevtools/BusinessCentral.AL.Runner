@@ -1,0 +1,12 @@
+# key	entry
+# Main lists the fields by number. Every test here passes with the order that corpus PR 2321 reads.
+# Order_DisabledAndRemoved has no cell of its own: both runners leave the two fields out, and the others follow the rule.
+NFI Tests::Order_DeclaredOrder	ASSUMED recordref-field-index-order (corpus PR 2321)
+NFI Tests::Order_DisabledAndRemoved	ASSUMED recordref-field-index-order (corpus PR 2321)
+NFI Tests::Order_ExtensionDeclaredOutOfOrder	ASSUMED recordref-field-index-order (corpus PR 2321)
+NFI Tests::Order_FlowDeclaredOutOfOrder	ASSUMED recordref-field-index-order (corpus PR 2321)
+NFI Tests::Order_GetTable_Variant	ASSUMED recordref-field-index-order (corpus PR 2321)
+NFI Tests::Order_KeyLast	ASSUMED recordref-field-index-order (corpus PR 2321)
+NFI Tests::Order_Temporary	ASSUMED recordref-field-index-order (corpus PR 2321)
+NFI Tests::Order_TwoKeys	ASSUMED recordref-field-index-order (corpus PR 2321)
+NFI Tests::Write_ThroughTheIndex	ASSUMED recordref-field-index-order (corpus PR 2321)
