@@ -547,7 +547,13 @@ fn walk_tree(xp: &ir::XmlPort, root: &Elem, names: Names) -> Option<Elem> {
                     let prefixed = e.name.contains(':');
                     // No cell declares a prefix beside the default namespace of a row or field element (`H_gate_attr_row` has an
                     // attribute `a` beside it): main's answer.
-                    let alone = e.attrs.iter().all(|(n, _)| !n.starts_with("xmlns:"));
+                    let alone = e.attrs.iter().all(|(n, _)| !n.starts_with("xmlns:"))
+                        // A row with an attribute beside its default namespace is measured with unprefixed field elements and
+                        // every namespace of the port declared on the root (`H_gate_attr_row`, port 62892).
+                        && (e.attrs.len() == 1
+                            || depth != 1
+                            || (e.elements().all(|c| !c.name.contains(':'))
+                                && xp.namespaces.iter().all(|(q, _)| scope.iter().any(|(p, _)| p == q))));
                     let served = names == Names::Written
                         && depth >= 1
                         && !prefixed
@@ -629,7 +635,9 @@ fn walk_tree(xp: &ir::XmlPort, root: &Elem, names: Names) -> Option<Elem> {
         }
         Some(out)
     }
-    text_measured(xp, root).then(|| resolve(xp, root, &[], 0, names)).flatten()
+    text_measured(xp, root)
+        .then(|| resolve(xp, root, &[], 0, names))
+        .flatten()
 }
 
 /// Whether the unprefixed element `e` of a port with one prefix, which declares the default namespace `uri`, is one the probe
@@ -680,7 +688,13 @@ pub(super) fn fields_only_rows(xp: &ir::XmlPort, root: Elem) -> Elem {
         e.elements().any(|c| declares(c) || deep(c, declares))
     }
     let rows_only = root.elements().any(declares) && !root.elements().any(|r| deep(r, &declares));
-    if !matches!(layout(xp), Some(Layout::FieldsOnly { .. })) || !rows_only {
+    // Main read only the port without triggers as a `FieldsOnly` layout: the port with the two insert triggers is answered
+    // by `xp_import_prefixed`, a document it declines keeps main's answer (no renaming here).
+    let triggerless = xp
+        .nodes
+        .iter()
+        .all(|n| n.kind != ir::XmlNodeKind::Table || n.triggers.is_empty());
+    if !triggerless || !matches!(layout(xp), Some(Layout::FieldsOnly { .. })) || !rows_only {
         return root;
     }
     match walk_tree(xp, &root, Names::PortPrefix) {
@@ -691,6 +705,56 @@ pub(super) fn fields_only_rows(xp: &ir::XmlPort, root: Elem) -> Elem {
         }
         None => root,
     }
+}
+
+/// Whether the namespace declarations below the root of `root` are exactly those of a cell of a `FieldsOnly` port with the two
+/// insert triggers (XpDefaultNsMatrix.al:7883-7943 `H_fo_*`, corpus PR 2281, xmlport 62929, `uri` its namespace). A row
+/// that binds the port's uri to another prefix is measured by `H_fo_x_row` (first field in that prefix, second in the port's),
+/// a field that does by `H_fo_x_field` (the first, no declaration elsewhere), a default namespace on a field by `H_fo_dflt_field`
+/// (the first, unprefixed) and on a row by `H_fo_dflt_row` (every field unprefixed). Any other declaration: main's answer.
+fn declarations_measured(xp: &ir::XmlPort, root: &Elem, uri: &str) -> bool {
+    let Some((port, _)) = xp.namespaces.iter().find(|(_, u)| u == uri) else {
+        return false;
+    };
+    let decls = |e: &Elem| {
+        e.attrs
+            .iter()
+            .filter(|(n, _)| declares_namespace(n))
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let bound = |d: &[(String, String)]| match d {
+        [(n, v)] if v == uri => n.strip_prefix("xmlns:").map(str::to_string),
+        _ => None,
+    };
+    let prefixed_with = |e: &Elem, q: &str| e.name.strip_prefix(q).is_some_and(|r| r.starts_with(':'));
+    root.elements().all(|row| {
+        let fields: Vec<&Elem> = row.elements().collect();
+        let field_decls: Vec<Vec<(String, String)>> = fields.iter().map(|f| decls(f)).collect();
+        let row_decls = decls(row);
+        let none = |d: &Vec<(String, String)>| d.is_empty();
+        if row_decls.is_empty() && field_decls.iter().all(none) {
+            return true;
+        }
+        if row_decls.is_empty() {
+            let (first, rest) = field_decls.split_first().expect("a declaration is on a field");
+            return rest.iter().all(none)
+                && match bound(first) {
+                    Some(q) => prefixed_with(fields[0], &q),
+                    None => {
+                        first.as_slice() == [("xmlns".to_string(), uri.to_string())] && !fields[0].name.contains(':')
+                    }
+                };
+        }
+        field_decls.iter().all(none)
+            && match bound(&row_decls) {
+                Some(q) => fields.len() == 2 && prefixed_with(fields[0], &q) && prefixed_with(fields[1], port),
+                None => {
+                    row_decls.as_slice() == [("xmlns".to_string(), uri.to_string())]
+                        && fields.iter().all(|f| !f.name.contains(':'))
+                }
+            }
+    })
 }
 
 /// The one default namespace of an unprefixed root that the probe measured outside the port's own (`G_*_R5_*`): the port's
@@ -734,7 +798,11 @@ impl Session {
             Layout::FieldsOnly { uri, .. } => {
                 // Measured on the port with exactly OnBeforeInsertRecord and OnAfterInsertRecord on the table element (XpDefaultNsMatrix.al
                 // `H_fo_*`, xmlport 62929); the port without triggers keeps main's answer until it is measured (issue 10890).
-                if !xp.nodes.iter().any(|n| n.kind == ir::XmlNodeKind::Table && table_triggers(n)) {
+                if !xp
+                    .nodes
+                    .iter()
+                    .any(|n| n.kind == ir::XmlNodeKind::Table && table_triggers(n))
+                {
                     return None;
                 }
                 let root = al_builtins::xmlport::parse_prefixed_root(text, "", "").ok()?;
@@ -748,6 +816,9 @@ impl Session {
                     .flat_map(|row| row.elements())
                     .any(|f| binds_other_uri(f, [uri].into_iter()))
                 {
+                    return None;
+                }
+                if !declarations_measured(xp, &root, uri) {
                     return None;
                 }
                 let tree = walk_tree(xp, &root, Names::Written)?;

@@ -726,11 +726,10 @@ impl Session {
         while let Some(ce) = rest.next() {
             // A row after a duplicate key failure of an earlier row of a UseLax import: BC leaves out the OnAfterInsert subscriber
             // call of the row, which the row step here calls (XpDefaultNsMatrix.al `B_L3_dup_pre1_tp_gap2`, `B_L3_dup_pre1_f2_gap2`;
-            // al-runner issue 10858). Not measured for the namespace shape: refused, main's answer for it was the empty-prefix error.
-            if schema.resolves() && schema.xp().use_lax && self.tx.open.deferred_insert.is_some() {
-                return unsupported(
-                    "XmlPort import with UseLax of a row after a duplicate key failure of an earlier row (not pinned, issue 10858)",
-                );
+            // al-runner issue 10858). Not measured for the namespace shape: the rest of the document goes main's way (elements
+            // by their written name), as for a document `xp_import_prefixed` declined.
+            if schema.resolves() && schema.xp().use_lax && self.deferred_insert_is_duplicate_key() {
+                schema.walked.set(false);
             }
             let Some(child) = seq.accept(schema, ce)? else {
                 continue;

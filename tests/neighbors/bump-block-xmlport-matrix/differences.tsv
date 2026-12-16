@@ -1,7 +1,7 @@
 # key	entry
 # Cells of corpus PR 2281 XpDefaultNsMatrix.al (692 tests, identical on BC 27.5, 28.5 and 29.0; axis H at 798e80b86) whose answer differs: main answers the empty-prefix error, a refusal or a failure, head answers the probe value.
 # Cells left out of this copy: G_L3_R2_C0-4 and G_L3_R6_C0-4 (a UseLax port, root without the port's prefix), the 30 D cells of rows 2 and 3 with a port with triggers that fail on main and head alike (D_T3_{tp,f3}_r2/r3_bad*, D_TL3_*_r2/r3_*) and H_dup_NoNs_* (a port without namespaces: main and head fail alike, issue 10858): they differ only by the ran-after-refused-step mark.
-# Head differs from BC, with a `Head differs from BC (finding)` entry: B_L3_dup_pre1_{tp,f2}_gap2 and H_dup_{L3,P3}_{5,6}rows (al-runner issue 10858: the OnAfterInsert subscriber call of the duplicate row is main's row step in all six shapes of the cells, not the namespace shape).
+# Head differs from BC, with a `Head differs from BC (finding)` entry: H_dup_{L3,P3}_{5,6}rows (al-runner issue 10858: the OnAfterInsert subscriber call of the duplicate row is main's row step in all six shapes of the cells, not the namespace shape).
 # A test that ran after a refused test of main (G_P3_R7_C2, ran-after-refused-step) carries that flag on main only.
 LT XpM Axis A1::A_L3_f2_r10_t0	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis A1::A_L3_f2_r10_t2	ASSUMED xmlport-prefixed-import (corpus PR 2281)
@@ -112,9 +112,9 @@ LT XpM Axis B1::B_L3_dup_pre0_f2_gap2	ASSUMED xmlport-prefixed-import (corpus PR
 LT XpM Axis B1::B_L3_dup_pre0_tp_gap0	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis B1::B_L3_dup_pre0_tp_gap2	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis B1::B_L3_dup_pre1_f2_gap0	ASSUMED xmlport-prefixed-import (corpus PR 2281)
-LT XpM Axis B1::B_L3_dup_pre1_f2_gap2	ASSUMED xmlport-prefixed-import (corpus PR 2281) Head differs from BC (finding): BC leaves out the OnAfterInsert subscriber of the 5th row after an earlier duplicate key in a UseLax port; the deferred insert is another owner (al-runner issue 10858)
+LT XpM Axis B1::B_L3_dup_pre1_f2_gap2	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis B1::B_L3_dup_pre1_tp_gap0	ASSUMED xmlport-prefixed-import (corpus PR 2281)
-LT XpM Axis B1::B_L3_dup_pre1_tp_gap2	ASSUMED xmlport-prefixed-import (corpus PR 2281) Head differs from BC (finding): BC leaves out the OnAfterInsert subscriber of the 5th row after an earlier duplicate key in a UseLax port; the deferred insert is another owner (al-runner issue 10858)
+LT XpM Axis B1::B_L3_dup_pre1_tp_gap2	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis B1::B_L3_same_conv_f3	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis B1::B_L3_same_conv_tp	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 LT XpM Axis B1::B_L3_same_dupkey_tp	ASSUMED xmlport-prefixed-import (corpus PR 2281)
