@@ -451,6 +451,18 @@ impl Session {
             .unwrap_or_else(|| t.fields[pos].name.clone())
     }
 
+    /// The name a TestField error gives field `pos`: `timestamp` for the SystemRowVersion field, `caption` for every other
+    /// (corpus PR 2297, session-system/TempRowVersionTriggerReads.al, `Persistent_ControlErrors`, `TempNew_TriggersErrors`:
+    /// `timestamp must have a value in ...`, `timestamp must be equal to '#'  in ...`; the same on a persistent and a temporary
+    /// record; main named it SystemRowVersion). Marks `temp-row-version-in-write-events`.
+    fn testfield_error_name(&self, t: &TableDef, pos: usize, caption: String) -> String {
+        if t.fields[pos].id != crate::hostvalues::SYSTEM_ROW_VERSION {
+            return caption;
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempRowVersionInWriteEvents);
+        "timestamp".into()
+    }
+
     /// Formats a value for an error message; kinds `Format` cannot render yet are refused.
     pub(crate) fn message_value(&self, v: &Value) -> Result<String, Signal> {
         match v {
@@ -1293,7 +1305,11 @@ impl Session {
                     }
                     let key = self.key_text(t, &row)?;
                     // The flag hides the key: corpus:"LT P86 Last Error"/TestField_Exclude, corpus:"LT P70 LastErr Flag Rt"/Flag_TestFieldForms.
-                    return Err(empty_field_error(&caption, &table, &key));
+                    return Err(empty_field_error(
+                        &self.testfield_error_name(t, pos, caption),
+                        &table,
+                        &key,
+                    ));
                 }
             }
             Some(want) => {
@@ -1440,6 +1456,7 @@ impl Session {
                     // corpus:"Probe Record Texts"/Record_TestField_MismatchTexts: the
                     // wanted and the current value are quoted, and two spaces precede "in".
                     // The flag hides the key and both values: corpus:"LT P86 Last Error"/TestField_Exclude, corpus:"LT P70 LastErr Flag Rt"/Flag_TestFieldForms.
+                    let caption = self.testfield_error_name(t, pos, caption);
                     return Err(error_redacted(
                         format!(
                             "{caption} must be equal to '{}'  in {table}: {key}. Current value is '{}'.",
