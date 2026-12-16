@@ -129,20 +129,27 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
 /// (reports/html-email-body/RxTreeFixtures.al, reports 80046-80057).
 const TREE_VIEW_ONE: &str = "sorting(Number) where(Number = const(1))";
 
-/// The data items of the six trees of corpus pull request 1952 (RxTreeFixtures.al, reports 80048-80057: a fan of 2 and of 7, a chain of 3, a
-/// middle item with 2 and with 7 items below it), whatever the depth and branching below the one top-level item:
+/// The data items of the trees of corpus pull request 1952 (RxTreeFixtures.al, reports 80048-80057: a fan of 2 and of 7, a chain of 3, a
+/// middle item with 2 and with 7 items below it) and the trees of the local BC observation of review round 1 of issue 10585
+/// (tests/neighbors/report-saveas-record-rgba-10585-review-r1: BC 27.5, 28.5 and 29.0, every one rendered the same static
+/// text), whatever the depth and branching below the one top-level item:
 /// - the report declares no label and no request page (`UseRequestPage = false`);
 /// - the top-level item reads a table of the app that states no TableType, with no property but its columns;
 /// - every item below it (two or more) is either an item on Integer that states `DataItemTableView` and no other property, through
 ///   exactly `TREE_VIEW_ONE`, or an item on a table of the app that states `DataItemLink` (and `DataItemLinkReference`) and no other
-///   property;
-/// - no item declares a trigger, and every item has one column that is a field of its record, with no IncludeCaption and no
-///   property.
+///   property, whatever the link's fields (the observation: the key of the item's table, another field, a link that matches no row, a
+///   link to the top-level item through `DataItemLinkReference`) and the mix of both kinds;
+/// - an item may declare a trigger (`OnAfterGetRecord`) and a column on a variable: the run executes them, and the dataset it
+///   writes is read after the run (`Rows`, `dataset_rgba`);
+/// - no column has IncludeCaption or a property.
 fn one_top_tree(program: &al_ir::Program, report: &al_ir::Report) -> bool {
     let plain_column = |i: &al_ir::ReportItem| {
-        matches!(i.columns.as_slice(), [c]
-            if c.field.is_some() && !c.include_caption && c.stated_properties.is_empty()
-                && c.unsupported.is_none() && c.value_unsupported.is_none())
+        i.columns.iter().all(|c| {
+            !c.include_caption
+                && c.stated_properties.is_empty()
+                && c.unsupported.is_none()
+                && c.value_unsupported.is_none()
+        })
     };
     fn stated(i: &al_ir::ReportItem) -> Vec<&str> {
         i.stated_properties.iter().map(String::as_str).collect()
@@ -164,7 +171,7 @@ fn one_top_tree(program: &al_ir::Program, report: &al_ir::Report) -> bool {
         && app_table_without_type(program, top)
         && top.view.is_none()
         && stated(top).is_empty()
-        && report.items.iter().all(|i| no_item_trigger(i) && plain_column(i))
+        && report.items.iter().all(plain_column)
         && rest.iter().all(below)
         && report.labels.is_empty()
         && report.use_request_page == Some(false)
