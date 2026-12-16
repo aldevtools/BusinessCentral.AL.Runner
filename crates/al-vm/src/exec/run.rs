@@ -392,8 +392,7 @@ impl Session {
                 Op::CapBegin { p } => self.cap_push_stmt(p),
                 Op::CapEnd { s } => {
                     self.cap_pop_stmt();
-                    let site = &chunk.cap_sites[s as usize];
-                    self.cap_after_writes(site.pos, &site.writes, f);
+                    self.cap_after_writes(&chunk.cap_sites[s as usize], f);
                 }
                 Op::CapPop => self.cap_pop_stmt(),
                 Op::CapLoopEnter { d } => {
@@ -1428,20 +1427,20 @@ impl Session {
         Ok(())
     }
 
-    /// `Op::Builtin`: runs the builtin on its short or full path, notes it on an error it raised (`AlError::note_raised_by`),
-    /// then lets the profiler book a pending tick to it.
+    /// `Op::Builtin`: runs the builtin on its short or full path, lets an error leave it (`leave_builtin`), then lets the
+    /// profiler book a pending tick to it.
     #[inline(always)]
     fn op_builtin(&mut self, site: &BuiltinSite, f: &mut Frame, nl: u16) -> Result<Value, Signal> {
-        let mut v = match (site.plain, site.native, site.stream_local) {
+        let v = match (site.plain, site.native, site.stream_local) {
             (true, Some(native), _) => self.run_plain_builtin(site, native, f, nl),
             (_, Some(native), Some(i)) if holds_stream(&f.locals[i as usize]) => {
                 self.run_stream_builtin(site, native, i as usize, f, nl)
             }
             _ => self.run_builtin(site, f, nl),
         };
-        if let Err(Signal::Error(e)) = &mut v {
-            e.note_raised_by(site.id);
-        }
+        // The one place an error crosses a builtin (al-builtins `leave_builtin`): it notes the call that raised it and keeps
+        // the answer of `Error(<global Text variable>)` only where measured.
+        let v = al_builtins::native::leave_builtin(site.id, v);
         if let Some(g) = site.single_write {
             self.single_written(&f.instance, g as usize);
         }
