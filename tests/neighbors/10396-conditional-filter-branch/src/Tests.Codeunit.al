@@ -154,23 +154,48 @@ codeunit 50150 "NB CFB Tests"
             Error('%1 fields', F.Count());
     end;
 
-    // Taken from the rule, no cell of their own.
+    // Corpus PR 2324 reads 0/0.
 
     [Test]
-    procedure Rule_FlowFilterSource()
+    procedure Measured_FlowFilterSource()
     begin
         Check(Database::"NB CFB Parcel", 16, 0, 0);
     end;
 
     [Test]
-    procedure Rule_ExtensionField()
+    procedure Measured_ExtensionField()
     begin
         Check(Database::"NB CFB Parcel", 50102, 0, 0);
     end;
 
     [Test]
-    procedure Rule_ModifyOfAFieldWithoutARelation()
+    procedure Measured_ModifyOfAFieldWithoutARelation()
     begin
         Check(Database::"NB CFB Parcel", 17, 0, 0);
+    end;
+
+    [Test]
+    procedure Measured_ExtensionFieldOfAnotherApp()
+    begin
+        Check(Database::"Item Category", 50103, 0, 0);
+    end;
+
+    [Test]
+    procedure Measured_BranchWithAFilterInItsWhere()
+    begin
+        Check(Database::"NB CFB Parcel", 18, 0, 0);
+    end;
+
+    // A const() condition that the runtime does not apply.
+    [Test]
+    procedure Measured_ConstOnABlankMember()
+    begin
+        Check(Database::"NB CFB Parcel", 21, 0, 0);
+    end;
+
+    [Test]
+    procedure Measured_ConstOnADateTime()
+    begin
+        Check(Database::"NB CFB Parcel", 22, 0, 0);
     end;
 }

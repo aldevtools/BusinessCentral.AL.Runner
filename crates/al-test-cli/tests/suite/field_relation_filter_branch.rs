@@ -1,5 +1,5 @@
 //! Field.RelationTableNo and RelationFieldNo of a TableRelation with one `if` branch, a filter condition and no `else` are 0,
-//! as those of every conditional relation (corpus PR 2287, open; al-runner issue 10396).
+//! as those of every conditional relation (corpus PRs 2287 and 2324, open; al-runner issue 10396).
 //!
 //! Needs `System.app` of the pinned build in the artifact cache (`al_testfiles`).
 
@@ -19,15 +19,31 @@ table 50101 "Parcel"
         field(1; Id; Integer) { }
         field(2; Kind; Option) { OptionMembers = A,B,C; }
         field(3; Level; Integer) { }
+        field(4; Place; Option) { OptionMembers = A," ",B; }
+        field(5; Moment; DateTime) { }
+        field(6; NoRelation; Code[20]) { }
         field(10; Plain; Code[20]) { TableRelation = if (Kind = filter(A | B)) Shelf; }
         field(11; Named; Code[20]) { TableRelation = if (Kind = filter(A | B)) Shelf.Aisle; }
         field(12; NamedWhere; Code[20]) { TableRelation = if (Kind = filter(<> A)) Shelf.Code where(Aisle = const('X')); }
         field(13; ConstAndFilter; Code[20]) { TableRelation = if (Kind = const(A), Level = filter(1 .. 5)) Shelf; }
+        field(14; OfAFlowFilter; Code[20]) { FieldClass = FlowFilter; TableRelation = if (Kind = filter(A | B)) Shelf; }
+        field(15; WhereField; Code[20]) { TableRelation = if (Kind = filter(A | B)) Shelf where(Aisle = field(Plain)); }
+        field(16; WhereFilterOfBranch; Code[20]) { TableRelation = if (Kind = filter(A | B)) Shelf where(Aisle = filter('X*')); }
+        field(17; ConstBlankMember; Code[20]) { TableRelation = if (Place = const(" ")) Shelf; }
+        field(18; ConstDateTime; Code[20]) { TableRelation = if (Moment = const(0DT)) Shelf; }
         field(20; ConstBranch; Code[20]) { TableRelation = if (Kind = const(A)) Shelf; }
         field(21; FilterElse; Code[20]) { TableRelation = if (Kind = filter(A | B)) Shelf.Code else Parcel; }
         field(22; WhereFilter; Code[20]) { TableRelation = Shelf.Code where(Aisle = filter('X*')); }
     }
     keys { key(PK; Id) { } }
+}
+tableextension 50101 "Parcel Ext" extends Parcel
+{
+    fields
+    {
+        field(50101; OfAnExtension; Code[20]) { TableRelation = if (Kind = filter(A | B)) Shelf; }
+        modify(NoRelation) { TableRelation = if (Kind = filter(A | B)) Shelf; }
+    }
 }
 codeunit 50120 T
 {
@@ -48,6 +64,13 @@ codeunit 50120 T
     [Test] procedure Named() begin Expect(11, '0/0'); end;
     [Test] procedure NamedWhere() begin Expect(12, '0/0'); end;
     [Test] procedure ConstAndFilter() begin Expect(13, '0/0'); end;
+    [Test] procedure OfAFlowFilter() begin Expect(14, '0/0'); end;
+    [Test] procedure WhereField() begin Expect(15, '0/0'); end;
+    [Test] procedure WhereFilterOfBranch() begin Expect(16, '0/0'); end;
+    [Test] procedure ConstBlankMember() begin Expect(17, '0/0'); end;
+    [Test] procedure ConstDateTime() begin Expect(18, '0/0'); end;
+    [Test] procedure OfAnExtension() begin Expect(50101, '0/0'); end;
+    [Test] procedure OfAModify() begin Expect(6, '0/0'); end;
     [Test] procedure ConstBranch() begin Expect(20, '0/0'); end;
     [Test] procedure FilterElse() begin Expect(21, '0/0'); end;
     [Test] procedure WhereFilter() begin Expect(22, '50100/1'); end;
@@ -60,7 +83,20 @@ fn issue_10396_one_filter_branch_reads_zero() {
     assert_clean_pass(&o, &["ConstBranch", "FilterElse", "WhereFilter"]);
     assert_assumed_by(
         &o,
-        &["Plain", "Named", "NamedWhere", "ConstAndFilter"],
+        &[
+            "Plain",
+            "Named",
+            "NamedWhere",
+            "ConstAndFilter",
+            "OfAFlowFilter",
+            "WhereField",
+            "WhereFilterOfBranch",
+            "OfAnExtension",
+            "OfAModify",
+            // A const() condition that the runtime does not apply.
+            "ConstBlankMember",
+            "ConstDateTime",
+        ],
         Assumption::RelationColumnsFilterBranch,
     );
 }

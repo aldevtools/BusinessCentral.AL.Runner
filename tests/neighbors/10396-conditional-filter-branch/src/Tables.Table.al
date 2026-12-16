@@ -28,8 +28,21 @@ table 50101 "NB CFB Parcel"
         field(15; TwoFilters; Code[20]) { TableRelation = if (Kind = filter(A | B), "Group Code" = filter(<> '')) "NB CFB Shelf"; }
         field(16; FlowFilterSource; Code[20]) { FieldClass = FlowFilter; TableRelation = if (Kind = filter(A | B)) "NB CFB Shelf"; }
         field(17; NoRelation; Code[20]) { }
+        field(18; FilterWhereFilter; Code[20]) { TableRelation = if (Kind = filter(A | B)) "NB CFB Shelf" where(Aisle = filter('A*')); }
+        field(19; Place; Option) { OptionMembers = A," ",B; }
+        field(20; Moment; DateTime) { }
+        field(21; ConstBlankMember; Code[20]) { TableRelation = if (Place = const(" ")) "NB CFB Shelf"; }
+        field(22; ConstDateTime; Code[20]) { TableRelation = if (Moment = const(0DT)) "NB CFB Shelf"; }
     }
     keys { key(PK; Id) { Clustered = true; } }
+}
+
+tableextension 50103 "NB CFB Category Ext" extends "Item Category"
+{
+    fields
+    {
+        field(50103; "NB CFB Filter Branch"; Code[20]) { TableRelation = if ("Parent Category" = filter(<> '')) "NB CFB Shelf"; }
+    }
 }
 
 tableextension 50102 "NB CFB Parcel Ext" extends "NB CFB Parcel"
