@@ -572,6 +572,8 @@ impl Session {
     /// The buffer and the stored row hold that one value from the start of the write, so code that runs inside the write reads it
     /// from every reader (pinned for the OnModify and OnDelete trigger: corpus:"TRV Shown Tests"/ModifyAll_Filtered_RunTrigger,
     /// DeleteAll_Filtered_RunTrigger). This is the only rule about a temporary row's version: no reader has one of its own.
+    /// A table extension's OnAfter trigger and an After subscriber read that value too, by the chain rule (CLAUDE.md rule 3): the
+    /// source step is pinned at TempRowVersionCopies.al:23-44 and the After reader adds no code of its own.
     pub(super) fn temp_never_stamps(&self, rec: &Rec) -> bool {
         rec.borrow().temporary
     }
