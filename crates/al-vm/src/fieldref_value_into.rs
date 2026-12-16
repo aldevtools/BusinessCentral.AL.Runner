@@ -180,8 +180,8 @@ impl Session {
     }
 }
 
-/// Whether the cells of corpus PRs 2220 (at c697211c), 2259 (at 902c51a2), 2273 (open, at 46a8f720, asserted, green in run
-/// 49407839671) and 2276 (open, at 71073498, asserted, green in run 49417345822) have the layout of the primary key of `t` that
+/// Whether the cells of corpus PRs 2220 (at c697211c), 2259 (at 902c51a2), 2273 (at 588ca7c1) and 2276 (at
+/// 728e01ec) have the layout of the primary key of `t` that
 /// holds the Date field `i`: the place of the field in a primary key the table itself declares, the properties of that key, the
 /// types of its other fields, and every secondary key of the table. Any other layout is refused. The record state, the route to
 /// the field and the order of the steps are no fact: those PRs vary them, and no cell answers differently.

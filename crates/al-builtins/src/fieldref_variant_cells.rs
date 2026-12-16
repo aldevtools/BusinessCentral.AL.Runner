@@ -251,15 +251,15 @@ pub struct FieldWrite {
 ///   FvcIntegerIntoDateKeyShapes.al:3766-4879) and other current keys and stored rows (FvcIntegerIntoKeyDateStates.al:193-2160);
 ///   corpus PR 2259 (open, at 902c51a2) more shapes of both (FvcIntegerIntoDateMoreKeyShapes.al:552-4787), the routes, current keys
 ///   and record states of a primary key (FvcIntegerIntoPrimaryKeyDateRoutes.al:208-2749) and keys of another app
-///   (FvcIntegerIntoDateOtherAppKey.al:108-453); corpus PR 2273 (open, at 46a8f720, asserted, green in run 49407839671) the other
+///   (FvcIntegerIntoDateOtherAppKey.al:108-453); corpus PR 2273 (merged at 588ca7c1, not yet pinned) the other
 ///   writes, record states, routes and key properties of a primary key (FvcIntegerIntoPkDateOtherWrites.al:537-4944,
 ///   FvcIntegerIntoPkDateStoredRows.al:257-7762, FvcIntegerIntoPkDateKeyProperties.al:536-4749); corpus
-///   PR 2276 (open, at 71073498, asserted, green in run 49417345822) the rest of its key routes, `FieldIndex`, a second write and a
+///   PR 2276 (merged at 728e01ec, not yet pinned) the rest of its key routes, `FieldIndex`, a second write and a
 ///   FieldRef taken before the read (FvcIntegerIntoPkDateKeyRouteWrites.al:261-6309).
 ///
 /// Both frames measured the same values, so one match serves both. The cells' Variant is not served (al-sema
 /// `fieldref_value_written_id` says why). The record state, the route and the steps before the write are no
-/// fact. In the primary key corpus PRs 2220, 2259, 2273 and 2276 vary them. Outside it 1979's nine states, 2084's five and the six steps of corpus PR 2021 (merged, not yet pinned, at 9cc33b52,
+/// fact. In the primary key corpus PRs 2220, 2259, 2273, 2276 and 2321 vary them. Outside it 1979's nine states, 2084's five and the six steps of corpus PR 2021 (merged, not yet pinned, at 9cc33b52,
 /// FvcIntegerIntoDateSteps.al:65-607, all 18 cells asserted: := X in both frames, Value(X) under asserterror) give the
 /// same answer. `None` for every other value, written form, field, record, frame, major or session: the caller converts
 /// as before. BC 27's conversion error (the `#else` readings of the same lines) is main's answer in [`temporal_into`].
