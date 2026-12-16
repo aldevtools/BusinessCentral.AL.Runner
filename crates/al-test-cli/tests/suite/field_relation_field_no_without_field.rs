@@ -20,7 +20,7 @@ table 50101 "Old Bin" { ObsoleteState = Pending; ObsoleteReason = 'x'; fields { 
 table 50102 "Hidden Bin" { Access = Internal; fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
 table 50103 "Shelf"
 {
-    fields { field(1; No; Code[20]) { } field(2; NoRelation; Code[20]) { } field(3; BinCode; Code[20]) { TableRelation = Bin; } field(4; ShortNoRelation; Code[10]) { } field(5; LongNoRelation; Code[20]) { } field(6; NoRelationWhere; Code[20]) { } field(7; BinThenCondition; Code[20]) { TableRelation = Bin; } field(8; BinTwice; Code[20]) { TableRelation = Bin; } }
+    fields { field(1; No; Code[20]) { } field(2; NoRelation; Code[20]) { } field(3; BinCode; Code[20]) { TableRelation = Bin; } field(4; ShortNoRelation; Code[10]) { } field(5; LongNoRelation; Code[20]) { } field(6; NoRelationWhere; Code[20]) { } field(7; BinThenCondition; Code[20]) { TableRelation = Bin; } field(8; BinTwice; Code[20]) { TableRelation = Bin; } field(9; NothingTwice; Code[20]) { } }
     keys { key(PK; No) { Clustered = true; } }
 }
 table 50104 "Old Shelf" { ObsoleteState = Pending; ObsoleteReason = 'x'; fields { field(1; No; Code[20]) { } } keys { key(PK; No) { Clustered = true; } } }
@@ -80,9 +80,10 @@ tableextension 50140 "Shelf Ext" extends Shelf
         modify(NoRelationWhere) { TableRelation = Box where(Name = const('X')); }
         modify(BinThenCondition) { TableRelation = if (No = const('A')) Box; }
         modify(BinTwice) { TableRelation = Box; }
+        modify(NothingTwice) { TableRelation = Box; }
     }
 }
-tableextension 50142 "Shelf Ext Two" extends Shelf { fields { modify(BinTwice) { TableRelation = Box; } } }
+tableextension 50142 "Shelf Ext Two" extends Shelf { fields { modify(BinTwice) { TableRelation = Box; } modify(NothingTwice) { TableRelation = Box; } } }
 tableextension 50141 "Old Shelf Ext" extends "Old Shelf" { fields { field(50141; ExtBox; Code[10]) { TableRelation = Box; } } }
 
 table 50150 "Own Parcel" { fields { field(1; No; Code[20]) { } field(2; Short; Code[10]) { } field(3; ShortWhere; Code[10]) { } field(4; BinThenWhere; Code[20]) { TableRelation = Bin; } field(5; WhereThenBox; Code[20]) { TableRelation = Bin where(Name = const('X')); } } keys { key(PK; No) { Clustered = true; } } }
@@ -175,6 +176,7 @@ codeunit 50160 T
     [Test] procedure MovedRelatedOfOtherApp() begin Expect(Database::Parcel, 36, '50106/0'); end;
     [Test] procedure ExternalRelated() begin Expect(Database::Parcel, 37, '50107/0'); end;
     [Test] procedure ModifyWithWhere() begin Expect(Database::Shelf, 6, '50120/0'); end;
+    [Test] procedure TwoExtensionsModifyAFieldWithoutARelation() begin Expect(Database::Shelf, 9, '50120/0'); end;
     [Test] procedure TwoExtensionsModify() begin Expect(Database::Shelf, 8, '50100/0'); end;
     [Test] procedure InternalRelatedOfOtherApp() begin Expect(Database::Parcel, 24, '50102/0'); end;
 
@@ -273,6 +275,7 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
             "ExternalRelated",
             "ModifyWithWhere",
             "TwoExtensionsModify",
+            "TwoExtensionsModifyAFieldWithoutARelation",
             "InternalRelatedOfOtherApp",
         ],
     );
