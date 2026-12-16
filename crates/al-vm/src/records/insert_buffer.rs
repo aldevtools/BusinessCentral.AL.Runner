@@ -416,7 +416,11 @@ impl Session {
         // An OnInsert that committed before its Insert failed counts as a Commit after the failure: no cell has it.
         if method == RecordOp::Insert
             && commits != self.commits
-            && let Some(f) = rec.borrow_mut().failed_insert.as_mut().filter(|f| f.commits == self.commits)
+            && let Some(f) = rec
+                .borrow_mut()
+                .failed_insert
+                .as_mut()
+                .filter(|f| f.commits == self.commits)
         {
             Rc::make_mut(f).commits = commits;
         }

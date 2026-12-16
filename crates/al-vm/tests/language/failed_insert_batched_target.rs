@@ -522,10 +522,7 @@ fn another_buffer_or_failure_refuses() {
             "with another key than the failed Insert",
         ),
         ("S/1 T/1 T/2 findset insert mod:T/2", "since the failed Insert"),
-        (
-            "S/1 T/1 T/2 get insert commit transfer",
-            "since the failed Insert",
-        ),
+        ("S/1 T/1 T/2 get insert commit transfer", "since the failed Insert"),
     ]);
 }
 
@@ -660,7 +657,10 @@ fn fields_of_another_record_keep_the_version() {
         ("S/1 T/1 T/2 findset transferrow insert", SHORT),
         ("S/1 T/1 T/2 findset insert transfertable", SHORT),
         ("S/1 T/1 T/2 lock findset insert transferrow", "written|"),
-        ("S/1 T/1 T/2 findset insert settable", "with the fields of another record"),
+        (
+            "S/1 T/1 T/2 findset insert settable",
+            "with the fields of another record",
+        ),
     ]);
 }
 
