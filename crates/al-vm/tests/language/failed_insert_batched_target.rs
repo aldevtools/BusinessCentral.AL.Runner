@@ -1,5 +1,5 @@
 //! A Modify after a failed Insert whose target row was sent in one insert batch with a later row (al-runner issue 10598). The cells
-//! are measured by corpus PRs 2275, 2285, 2293 (open; record/crud/FailedInsertTargetNotLast*.al), 2314, 2316 and 2325 (open;
+//! are measured by corpus PRs 2275 (merged), 2285, 2293 (open; record/crud/FailedInsertTargetNotLast*.al), 2314, 2316 and 2325 (open;
 //! FailedInsertWaitingRowsSent.al, FailedInsertReadsSend.al, FailedInsertEdgeShapes.al) and run through the assumption
 //! `failed-insert-target-batched`. This file has what no cell has: every shape that refuses (al-vm `records/followed_target.rs`
 //! `Unserved`), the neighbors that keep the rule of `failed-insert-after-table-write`, and the boundaries of a test, a rollback and
