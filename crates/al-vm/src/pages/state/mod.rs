@@ -7,7 +7,7 @@
 //! out of a value this code owns with `into_st`, and build a value with `page_value` (one new reference, as
 //! `Value::TestPage(st.clone())` was).
 //!
-//! The test client's state of one page (`PageState`, 321 fields, `Default`; `PageState::closed` names
+//! The test client's state of one page (`PageState`, 322 fields, `Default`; `PageState::closed` names
 //! only the starting values that are not the default), its helper types (`PageMode`, `LookupKind`
 //! (what put the page into lookup mode), `WindowRow`, `Cursor`, `ReadBackwards`, `ControlRef`,
 //! `ControlTarget`) and the bridge to the handles in a `Value` (ADR-072 decision 3; moved here from
@@ -31,7 +31,7 @@ mod stages;
 pub use after_go_to_key::AfterGoToKey;
 pub use calls_after_open::{AfterOpenCall, CallsAfterOpen};
 pub use caption_set::CaptionSet;
-pub use close::CloseOutcome;
+pub use close::{CloseOutcome, veto_error};
 pub use control_onvalidate::{ControlOnValidate, CurrPageSave, RecCall};
 pub use list_view::ListViewSwitch;
 pub use lookup_left::LookupLeft;
@@ -1241,6 +1241,8 @@ pub struct PageState {
     pub trapped_run: Option<super::page_run_close::PageRunCall>,
     /// What the page was when its last open ended (`post_left_new_line.rs`, `Session::note_open_end`).
     pub open_end: Option<crate::pages::post_left_new_line::OpenEnd>,
+    /// The store's write mark when the page opened (`request_query_close.rs`: a handler that wrote to the store is not measured).
+    pub open_writes: Option<(i64, u64)>,
 }
 
 // The page instance holds `CurrPage`, which points back here: print only the facts.
