@@ -96,6 +96,10 @@ pub(crate) enum DataItems {
     TwoTopLevel,
     /// Exactly three items, all top-level (the same file, report 75461).
     ThreeTopLevel,
+    /// One top-level item with two or more items below it, in any depth and branching (`fact_report::one_top_tree`; corpus pull
+    /// request 1952, reports/html-email-body/RxTreeFixtures.al, reports 80048-80057: fans of 2 and 7, a chain of 3, a middle
+    /// item with 2 and with 7 items below it).
+    OneTopTree,
     Other,
 }
 
@@ -333,6 +337,7 @@ describe!(DataItems {
     DataItems::TreeTopsBreakAndView => "a tree whose top-level items are all empty, by a Break and by an empty view",
     DataItems::TwoTopLevel => "two top-level",
     DataItems::ThreeTopLevel => "three top-level",
+    DataItems::OneTopTree => "one top-level item with a tree below it",
     DataItems::Other => "another tree",
 });
 describe!(Extensions {
