@@ -13,6 +13,7 @@ mod baseline_rule_carry;
 mod baseline_skip;
 mod capture;
 mod capture_assigned_field;
+mod capture_enum;
 mod chain_numbers;
 mod chain_numbers_handed_on;
 mod chain_singles;
