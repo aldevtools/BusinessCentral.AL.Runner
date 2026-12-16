@@ -158,7 +158,10 @@ fn a_write_has_its_key_its_changed_fields_and_the_statement() {
         ]
     );
     for e in &w {
-        assert!(e.ok && !e.temporary && !e.by_platform && !e.in_dependency && !e.error_deferred, "{e:?}");
+        assert!(
+            e.ok && !e.temporary && !e.by_platform && !e.in_dependency && !e.error_deferred,
+            "{e:?}"
+        );
         assert_eq!((e.table_id, e.run_trigger), (Some(50100), Some(false)));
         assert_eq!((e.scope.as_deref(), e.variable.as_deref()), (Some("OnRun"), Some("P")));
     }
@@ -198,7 +201,10 @@ fn the_writes_of_a_trigger_come_before_the_write_they_run_in() {
             "Delete Parcel[1] Weight:1>",
         ]
     );
-    assert_eq!((w[0].scope.as_deref(), w[0].variable.as_deref()), (Some("Log"), Some("Entry")));
+    assert_eq!(
+        (w[0].scope.as_deref(), w[0].variable.as_deref()),
+        (Some("Log"), Some("Entry"))
+    );
     assert_eq!((w[1].run_trigger, w[0].run_trigger), (Some(true), Some(false)));
 }
 
@@ -279,7 +285,10 @@ codeunit 50100 Sender
         ]
     );
     assert!(w.iter().all(|e| !e.error_deferred), "{w:#?}");
-    assert_eq!((w[2].scope.as_deref(), w[3].scope.as_deref()), (Some("BeforeModify"), Some("OnRun")));
+    assert_eq!(
+        (w[2].scope.as_deref(), w[3].scope.as_deref()),
+        (Some("BeforeModify"), Some("OnRun"))
+    );
 }
 
 /// A duplicate Insert in its statement form into a table without a Blob: BC raises its error at the next access of the table or the
@@ -326,7 +335,9 @@ fn a_write_of_many_rows_is_one_event_with_a_count() {
     const THREE: &str = "for i := 1 to 3 do begin P.\"No.\" := i; P.Insert(); end;";
     let w = writes(
         "P: Record Parcel; i: Integer;",
-        &format!("{THREE} P.SetFilter(\"No.\", '<3'); P.ModifyAll(Weight, 4, true); P.DeleteAll(); P.Reset(); P.DeleteAll(true);"),
+        &format!(
+            "{THREE} P.SetFilter(\"No.\", '<3'); P.ModifyAll(Weight, 4, true); P.DeleteAll(); P.Reset(); P.DeleteAll(true);"
+        ),
     );
     assert_eq!(
         lines(&w[3..]),
@@ -347,7 +358,10 @@ fn a_write_of_many_rows_is_one_event_with_a_count() {
 
 #[test]
 fn a_temporary_record_is_marked() {
-    let w = writes("P: Record Parcel temporary;", "P.\"No.\" := 1; P.Insert(); P.DeleteAll();");
+    let w = writes(
+        "P: Record Parcel temporary;",
+        "P.\"No.\" := 1; P.Insert(); P.DeleteAll();",
+    );
     assert_eq!(lines(&w), ["Insert Parcel[1]", "DeleteAll Parcel[] rows=1"]);
     assert!(w.iter().all(|e| e.temporary));
 }
@@ -413,7 +427,10 @@ fn values_messages_and_writes_share_one_order() {
     assert_eq!(r.outcome, Outcome::Pass);
     let c = &r.captured.as_ref().unwrap().captured;
     let e = events_of(&r);
-    assert_eq!((c.values.len(), c.messages.len()), (e.value_seq.len(), e.message_seq.len()));
+    assert_eq!(
+        (c.values.len(), c.messages.len()),
+        (e.value_seq.len(), e.message_seq.len())
+    );
     let mut all: Vec<u32> = e.writes.iter().map(|w| w.seq).collect();
     all.extend(&e.value_seq);
     all.extend(&e.message_seq);
@@ -421,7 +438,10 @@ fn values_messages_and_writes_share_one_order() {
     assert_eq!(all, (0..all.len() as u32).collect::<Vec<_>>());
     // The value a statement leaves in the record comes after the write the statement did, and both before the message.
     for (w, message) in e.writes.iter().zip(&e.message_seq) {
-        let value = c.values.iter().position(|v| v.statement == w.statement.unwrap() && v.iteration == w.iteration);
+        let value = c
+            .values
+            .iter()
+            .position(|v| v.statement == w.statement.unwrap() && v.iteration == w.iteration);
         let value = e.value_seq[value.unwrap()];
         assert!(w.seq < value && value < *message, "{w:?} {value} {message}");
     }
@@ -464,7 +484,10 @@ codeunit 50100 "Stop Tests" {{ Subtype = Test;
     assert_eq!(r.outcome, Outcome::Pass);
     let w = complete(&r);
     let page: Vec<&WriteEvent> = w.iter().filter(|e| e.table_name == "Stop").collect();
-    assert!(!page.is_empty() && page.iter().all(|e| e.by_platform && e.variable.is_none()), "{w:#?}");
+    assert!(
+        !page.is_empty() && page.iter().all(|e| e.by_platform && e.variable.is_none()),
+        "{w:#?}"
+    );
     assert!(!w[0].by_platform, "{w:#?}");
 }
 
@@ -479,21 +502,6 @@ fn a_write_rolled_back_later_stays() {
     assert!(w[0].ok);
 }
 
-/// The recorder changes nothing a test sees: the SQL counters of `SessionInformation` count the same with it and without it.
-#[test]
-fn recording_changes_no_counter_al_reads() {
-    let body = "S0 := SessionInformation.SqlStatementsExecuted(); R0 := SessionInformation.SqlRowsRead(); \
-        P.\"No.\" := 1; P.Insert(); P.Weight := 1; P.Modify(); P.Rename(2); P.Delete(); P.DeleteAll(); \
-        Message('%1 %2', SessionInformation.SqlStatementsExecuted() - S0, SessionInformation.SqlRowsRead() - R0);";
-    let vars = "P: Record Parcel; S0: BigInteger; R0: BigInteger;";
-    let (off, on) = (
-        run_with(vars, body, CaptureConfig::default()),
-        run_with(vars, body, EVENTS),
-    );
-    assert_eq!(off.outcome, on.outcome);
-    assert_eq!(off.messages, on.messages);
-}
-
 #[test]
 fn without_the_flag_there_are_no_events_and_with_it_the_list_has_an_end() {
     let vars = "S: Record Stop temporary; i: Integer;";
@@ -501,10 +509,7 @@ fn without_the_flag_there_are_no_events_and_with_it_the_list_has_an_end() {
         "for i := 1 to {} do begin S.\"Line No.\" := i; S.Insert(); end;",
         MAX_RECORD_EVENTS + 1
     );
-    let values = CaptureConfig {
-        events: false,
-        ..ALL
-    };
+    let values = CaptureConfig { events: false, ..ALL };
     let off = run_with("S: Record Stop;", "S.Insert();", values);
     assert!(off.captured.unwrap().events.is_none());
     let on = run_with(vars, &body, EVENTS);

@@ -481,7 +481,12 @@ impl Session {
         let parts = Parts {
             ok: true,
             key: self.cap_key(t, row),
-            fields: Some(self.cap_changes(t, before.as_deref(), after.as_deref(), call.operation == RecordOp::Rename)),
+            fields: Some(self.cap_changes(
+                t,
+                before.as_deref(),
+                after.as_deref(),
+                call.operation == RecordOp::Rename,
+            )),
             ..Parts::default()
         };
         let event = self.cap_event(call, parts);
@@ -497,13 +502,7 @@ impl Session {
 
     /// The row `before` of `t`, a table that relates to the one a Rename renames, became `after` (`Session::propagate_rename`).
     /// `renamed`: its primary key changed.
-    pub(crate) fn cap_related_row(
-        &mut self,
-        t: &TableDef,
-        before: &[Value],
-        after: Option<Vec<Value>>,
-        renamed: bool,
-    ) {
+    pub(crate) fn cap_related_row(&mut self, t: &TableDef, before: &[Value], after: Option<Vec<Value>>, renamed: bool) {
         let Some(after) = after else { return };
         let call = Call {
             operation: if renamed { RecordOp::Rename } else { RecordOp::Modify },
@@ -565,7 +564,7 @@ impl Session {
     fn cap_same(&self, a: &Value, b: &Value) -> bool {
         use al_builtins::format::format_value;
         if let (Value::Blob(a), Value::Blob(b)) = (a, b) {
-            return Rc::ptr_eq(a, b) || a.borrow().bytes == b.borrow().bytes;
+            return std::sync::Arc::ptr_eq(a, b) || a.borrow().bytes == b.borrow().bytes;
         }
         match ops::compare(a, b) {
             Ok(o) => o.is_eq(),

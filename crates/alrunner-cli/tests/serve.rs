@@ -1427,11 +1427,21 @@ fn record_events_are_on_the_test_lines_only_when_asked_for() {
     let lines = s.until_summary();
     let t = lines.iter().find(|l| l["type"] == "test").unwrap();
     assert!(t.get("recordEvents").is_none(), "{t}");
-    assert!(t["capturedValues"].as_array().unwrap().iter().all(|v| v.get("seq").is_none()), "{t}");
+    assert!(
+        t["capturedValues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|v| v.get("seq").is_none()),
+        "{t}"
+    );
     s.send(json!({"command": "execute", "sourcePaths": [a], "recordEvents": true}));
     let r = s.line();
     let ran = r["tests"].as_array().unwrap();
-    let t = ran.iter().find(|t| t["recordEvents"].is_array()).unwrap_or_else(|| panic!("{r}"));
+    let t = ran
+        .iter()
+        .find(|t| t["recordEvents"].is_array())
+        .unwrap_or_else(|| panic!("{r}"));
     assert_eq!(t["recordEvents"][0]["operation"], "insert", "{r}");
     assert_eq!(t["recordEvents"][0]["key"][0]["value"], 7, "{r}");
     s.send(json!({"command": "shutdown"}));

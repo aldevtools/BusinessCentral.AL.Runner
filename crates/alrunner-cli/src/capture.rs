@@ -255,8 +255,8 @@ pub fn json(c: &CapturedAt, cfg: CaptureConfig, base: u32, files: &dyn Fn(usize,
 #[cfg(test)]
 mod tests {
     use super::*;
-    use al_testrun::events::Loc;
     use al_builtins::record_op::RecordOp;
+    use al_testrun::events::Loc;
     use al_vm::{Captured, LoopRecord, MessageRecord, RecordEvents, ValueRecord};
 
     fn labels(_: usize, f: &str) -> Option<String> {
@@ -396,9 +396,15 @@ mod tests {
                 "file": "/w/a.al", "line": 4, "column": 9, "loop": 7, "iteration": 2
             }])
         );
-        assert_eq!((&j["capturedValues"][1]["seq"], &j["messages"][0]["seq"]), (&json!(2), &json!(3)));
+        assert_eq!(
+            (&j["capturedValues"][1]["seq"], &j["messages"][0]["seq"]),
+            (&json!(2), &json!(3))
+        );
         let off = json(&c, CaptureConfig { events: false, ..all }, 7, &labels);
-        assert!(off.get("recordEvents").is_none() && off["capturedValues"][1].get("seq").is_none(), "{off}");
+        assert!(
+            off.get("recordEvents").is_none() && off["capturedValues"][1].get("seq").is_none(),
+            "{off}"
+        );
     }
 
     #[test]

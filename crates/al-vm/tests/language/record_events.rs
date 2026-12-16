@@ -1,0 +1,54 @@
+//! The recorder of record events (`CaptureConfig::events`, al-runner issue 10894) only looks. What it records:
+//! al-testrun `tests/suite/capture_record_events.rs`.
+
+use al_testkit::Built;
+
+const SRC: &str = r#"
+table 50970 "RE Row"
+{
+    fields { field(1; Id; Integer) { } field(2; V; Integer) { } }
+    keys { key(PK; Id) { } }
+}
+codeunit 50971 "RE C"
+{
+    procedure Writes()
+    var
+        R: Record "RE Row";
+        T: Record "RE Row" temporary;
+    begin
+        R.Id := 1;
+        R.Insert();
+        R.V := 2;
+        R.Modify();
+        R.Rename(2);
+        R.Delete();
+        R.Insert();
+        R.ModifyAll(V, 3);
+        R.DeleteAll();
+        T.Insert();
+        T.V := 1;
+        T.Modify();
+        T.Delete();
+    end;
+}
+"#;
+
+/// The SQL counters AL reads compare `al_data::memory::store_ops`, so the recorder's own reads are none of them.
+#[test]
+fn recording_counts_no_operation_of_the_store() {
+    let ops = |events: bool| {
+        let mut b = Built::from_source(SRC);
+        b.session.enable_capture(al_vm::CaptureConfig {
+            values: !events,
+            loops: false,
+            events,
+        });
+        let before = al_data::memory::store_ops();
+        b.run_in("RE C", "Writes").unwrap();
+        let done = al_data::memory::store_ops() - before;
+        (done, b.session.take_record_events().map_or(0, |e| e.writes.len()))
+    };
+    let (without, with) = (ops(false), ops(true));
+    assert_eq!((without.1, with.1), (0, 10));
+    assert_eq!(without.0, with.0);
+}
