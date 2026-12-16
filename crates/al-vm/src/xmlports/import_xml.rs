@@ -233,7 +233,7 @@ impl Session {
             None => al_builtins::xmlport::parse(&text),
             Some(ns) => self.xp_parse_in_namespace(schema, top, table_root, &text, ns)?,
         };
-        let mut root = match parsed {
+        let root = match parsed {
             Ok(r) => r,
             // A port without namespaces does not find a root element that is in one, by a default namespace or a prefix
             // (corpus:"LT XpT Namespaces"/Import_NoNamespaceXmlportWithNamespacedInput and, for a
@@ -316,6 +316,7 @@ impl Session {
         }
         // A port without namespaces ignores a prefix that the root declares and no element uses
         // (corpus:"LT XpT Namespaces"/Import_NoNamespaceXmlportWithUnusedPrefixDecl, `xmlns:z` on the root: imported).
+        let mut root = prefixed_import::fields_only_rows(xp, root);
         if xp.namespaces.is_empty() {
             fn uses_prefix(e: &Elem, p: &str) -> bool {
                 e.name.split_once(':').is_some_and(|(q, _)| q == p) || e.elements().any(|c| uses_prefix(c, p))
@@ -723,6 +724,14 @@ impl Session {
         let mut linked: Vec<usize> = Vec::new();
         let mut rest = elem.elements();
         while let Some(ce) = rest.next() {
+            // A row after a duplicate key failure of an earlier row of a UseLax import: BC leaves out the OnAfterInsert subscriber
+            // call of the row, which the row step here calls (XpDefaultNsMatrix.al `B_L3_dup_pre1_tp_gap2`, `B_L3_dup_pre1_f2_gap2`;
+            // al-runner issue 10858). Not measured for the namespace shape: refused, main's answer for it was the empty-prefix error.
+            if schema.resolves() && schema.xp().use_lax && self.tx.open.deferred_insert.is_some() {
+                return unsupported(
+                    "XmlPort import with UseLax of a row after a duplicate key failure of an earlier row (not pinned, issue 10858)",
+                );
+            }
             let Some(child) = seq.accept(schema, ce)? else {
                 continue;
             };
@@ -730,13 +739,13 @@ impl Session {
                 ir::XmlNodeKind::Table => {
                     let first = !linked.contains(&child);
                     linked.push(child);
-                    self.xp_import_record(inst, schema, child, ce, RowAt::new(first))?;
+                    let row = self.xp_import_record(inst, schema, child, ce, RowAt::new(first))?;
                     if Self::xp_import_stopped(inst) {
                         // BC keeps reading the document and checks every later sibling against the schema: the element by its
                         // namespace and written name, the elements below it by their namespace alone (corpus PR 2281,
                         // XpDefaultNsMatrix.al `H_brk1_*`, `D_T3_tp_r2_brk1`, `D_T3_f2_r2_brk1`; no trigger runs, no
                         // end-of-content check).
-                        if prefixed_import::break_measured(schema.xp()) {
+                        if row == Row::InitBroke && prefixed_import::break_measured(schema) {
                             for ce in rest {
                                 if let Some(row) = seq.accept(schema, ce)? {
                                     let mut fields = Sequence::new(schema, row).without_spelling();

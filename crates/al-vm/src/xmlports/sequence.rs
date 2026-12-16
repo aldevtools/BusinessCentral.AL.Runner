@@ -186,7 +186,7 @@ impl Sequence {
     /// element after the last element of the sequence; elsewhere the list is not pinned and is refused. A `Prefixed` port reads
     /// the element by its resolved namespace instead (`accept_resolved`).
     pub(super) fn accept(&mut self, schema: &Schema, ce: &Elem) -> Result<Option<usize>, Signal> {
-        if self.naming.is_prefixed() && !self.naming.keeps_main(ce) {
+        if self.naming.is_prefixed() && schema.resolves() && !self.naming.keeps_main(ce) {
             return self.accept_resolved(schema, ce);
         }
         let name = ce.name.as_str();
@@ -224,7 +224,7 @@ impl Sequence {
         }
     }
 
-    /// The child `ce` of a `Prefixed` port, as BC decides it when its reader reaches the element (corpus PR 2281, 651 cells,
+    /// The child `ce` of a `Prefixed` port, as BC decides it when its reader reaches the element (corpus PR 2281, 692 tests,
     /// BC 27.5, 28.5 and 29.0 equal; pinned XpPrefixedImportWhole.al:1203):
     /// 1. the schema check on (namespace uri, local name) at the current place of the sequence, whatever prefix the document
     ///    writes and wherever a declaration stands: no node there is `The element '<parent>' has invalid child element ...`;
