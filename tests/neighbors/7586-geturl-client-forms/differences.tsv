@@ -11,3 +11,4 @@ N7586 Tests::OData_Company_Apostrophe	ASSUMED geturl-client-forms (corpus PR 232
 N7586 Tests::Api_Company_Missing_Punctuation	ASSUMED geturl-client-forms (corpus PR 2323, al-runner issue 7586)
 N7586 Tests::Api_Company_Own	ASSUMED geturl-client-forms (corpus PR 2323, al-runner issue 7586)
 N7586 Tests::Api_Table_Empty	ASSUMED geturl-client-forms (corpus PR 2323, al-runner issue 7586)
+N7586 Tests::SOAP_CodeunitRecord_Empty	PINNED corpus:"SS UrlSvc Record Tests"/ClientCases
