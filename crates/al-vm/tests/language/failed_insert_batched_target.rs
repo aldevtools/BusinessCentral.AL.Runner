@@ -2,7 +2,7 @@
 //! are measured by corpus PRs 2275 (merged), 2285, 2293 (open; record/crud/FailedInsertTargetNotLast*.al), 2314, 2316, 2325 and 2327 (open;
 //! FailedInsertWaitingRowsSent.al, FailedInsertReadsSend.al, FailedInsertEdgeShapes.al, FailedInsertOtherBuffers.al) and run through the assumption
 //! `failed-insert-target-batched`. This file has what no cell has: every shape that refuses (al-vm `records/followed_target.rs`
-//! `Unserved`), the neighbors that keep the rule of `failed-insert-after-table-write`, and the boundaries of a test, a rollback and
+//! `followed_without_cell`), the neighbors that keep the rule of `failed-insert-after-table-write`, and the boundaries of a test, a rollback and
 //! a company; and one case per condition that the rule does not have.
 //!
 //! A case is a sequence of steps, as in the corpus file: `S/1` inserts a row, S/1 is the source row and T/1 the target row.
@@ -75,7 +75,7 @@ codeunit 69733 C
                     Error('not modified');
             end else
                 NewRow.Modify(true);
-            Stored.Get('T', 1);
+            Stored.Get('T', NewRow."Line No.");
             if Stored.Body <> NewRow.Body then
                 Error('not stored');
             Error('written');
@@ -273,12 +273,7 @@ codeunit 69733 C
             Step = 'import': Import(Xmlport::"FBT Import", '<Row><Grp>A</Grp><LineNo>9</LineNo></Row>');
             Step = 'importtemp': Import(Xmlport::"FBT Import Temp", '<Row><Grp>A</Grp><LineNo>9</LineNo></Row>');
             Step = 'importtarget': Import(Xmlport::"FBT Import", '<Row><Grp>T</Grp><LineNo>1</LineNo></Row><Row><Grp>T</Grp><LineNo>2</LineNo></Row>');
-            Step = 'repeatagain':
-                begin
-                    Any.ReadIsolation := IsolationLevel::RepeatableRead;
-                    Commit();
-                    Any.ReadIsolation := IsolationLevel::RepeatableRead;
-                end;
+            Step = 'repeatread': Row.ReadIsolation := IsolationLevel::RepeatableRead;
             Step = 'templock': TempRow.ReadIsolation := IsolationLevel::UpdLock;
             Step.StartsWith('own:'): OwnStep(Step, Row, NewRow);
             Step = 'parentrows':
@@ -702,7 +697,10 @@ fn which_lock_is_one() {
         ("S/1 T/1 T/2 findset refupdlock insert transfer", SHORT),
         ("S/1 T/1 T/2 refupdlock lockref findset insert transfer", "written|"),
         // L3 to L5 of corpus PR 2327.
-        ("S/1 T/1 T/2 findset repeatagain insert transfer", SHORT),
+        (
+            "S/1 repeatread commit T/1 T/2 findset repeatread insert transfer",
+            SHORT,
+        ),
         ("S/1 T/1 T/2 findset refupdlock lockrefother insert transfer", SHORT),
         ("S/1 T/1 T/2 findset templock insert transfer", SHORT),
     ]);
@@ -724,7 +722,10 @@ fn the_way_to_the_buffer_does_not_matter() {
         // S1 to S3n of corpus PR 2325 have the orders and marks of the read; another row's fields are another way.
         ("S/1 A/1 T/1 T/2 getown read settable insert transfer", SHORT),
         // A shape that the older rule does not know: after a SetTable main raises.
-        ("S/1 T/3 T/2 rename findset settable insert transfer", SHORT),
+        (
+            "S/1 T/3 T/2 rename findset settable insert transfer",
+            "long|DB:RecordChanged",
+        ),
     ]);
     for (way, want) in [
         ("value", SHORT),
@@ -828,7 +829,7 @@ fn restored_rows_of_a_batch_keep_the_older_rule() {
             Err(s) => format!("{s:?}"),
         };
         assert!(
-            got.contains(SHORT),
+            got.contains("long|DB:RecordChanged"),
             "through bytes {through_bytes}: {got}"
         );
     }

@@ -958,7 +958,7 @@ pub struct OwnReadAt {
 /// Where a buffer's row version came from, read by the Modify after a failed guarded Insert (al-vm
 /// `stale_own_modify.rs` `check_failed_insert_stale`, al-runner issue 8721) and by the xRec of a nested Validate (al-vm
 /// `records/nested_validate.rs` `buffer_version_measured`). A clone of the record state marks it
-/// [`VersionVia::Cloned`]; `:=`, Record.Copy, a by-value parameter, RecordRef.GetTable and, after a read, RecordRef.SetTable carry it as themselves
+/// [`VersionVia::Cloned`]; `:=`, Record.Copy, a by-value parameter, RecordRef.GetTable and RecordRef.SetTable carry it as themselves
 /// ([`VersionEntry::carried`]). Empty when no read or write of the buffer gave it its version (a TransferFields with
 /// the key copies one: the buffer neither read nor wrote that row).
 #[derive(Debug, Default)]

@@ -50,6 +50,12 @@ pub(crate) fn note_bulk_changed(writes: &mut crate::state::TableWrites, table: u
     writes.note(table, company, TableWritten::Written);
 }
 
+/// The ModifyAll just noted writes row by row, with triggers or for subscribers: for a version read before it, it counts as a Modify of
+/// each row (G2 and G7 of corpus PR 2327, open, record/crud/FailedInsertOtherBuffers.al). One that runs as one statement stays unmeasured.
+pub(crate) fn note_modify_all_by_row(counts: &mut crate::state::WriteCounts) {
+    counts.unmeasured -= 1;
+}
+
 /// The variable's own Delete of `rec`. Its version keeps its source for the own-Modify rule (al-runner issue 7798,
 /// which reads no Delete fact); no cell of the assumption measures a version whose row the variable deleted.
 pub(crate) fn note_own_delete(rec: &Rec) {
@@ -273,7 +279,8 @@ impl Session {
     ///   :984, S1b :1011) or kept (R6 :784, the row changed by another variable after the read).
     /// - Before the version: an Insert, Modify, Delete, DeleteAll, ModifyAll or LockTable of the table
     ///   (`write_verdict`, `note_table_locked`), TARGET among them (S2b :1058). After it: Insert, Modify or Delete of
-    ///   the table's rows (S6 :1146, S8 :1195, Q8 :1225, Q9 :1250), a plain Rename of one to the target's key (M8 of corpus PR 2325), a
+    ///   the table's rows (S6 :1146, S8 :1195, Q8 :1225, Q9 :1250), a plain Rename of one to the target's key (M8 of corpus PR 2325),
+    ///   a ModifyAll that writes row by row (`note_modify_all_by_row`), a
     ///   LockTable (S5 :1122), one rollback of a read version (S7 :1171), one Commit before any write after the version (Q4, Q6).
     /// - Insert or Insert(true), Modify or Modify(true) (S1a, S1b), its result used or not (U3 of corpus PR 2293), with
     ///   TransferFields(Src, false) or not (S1a, R6, R10); after one failed Insert, or a second one on another key (X3 of corpus PR 2325).

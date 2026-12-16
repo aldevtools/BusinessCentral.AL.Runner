@@ -21,7 +21,7 @@ use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
 use al_builtins::recordref_closed::not_open;
-use al_builtins::value::{LibraryValue, RecordState, RtType, Value, VersionHow, VersionVia};
+use al_builtins::value::{LibraryValue, RecordState, RtType, Value, VersionVia};
 use al_data::{Store, TableDef};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -1628,11 +1628,10 @@ impl Session {
                 source_temporary: s.temporary,
             };
             let before = self.replace_record_fields(dst, &mut d, s.fields.clone(), write);
-            // The row version comes over with the fields, and the read that gave it (FB5, GB5 and FB5t of corpus PR 2325, open,
-            // record/crud/FailedInsertEdgeShapes.al: Get and FindSet). One that another read or a write gave is in no cell and stays behind.
+            // The row version comes over with the fields, and the read that gave it or write that gave it (FB5, GB5 and FB5t of corpus PR
+            // 2325, open, record/crud/FailedInsertEdgeShapes.al: Get and FindSet; W5 and R1 of corpus PR 2327, open: a RecordRef).
             let entry = s.version_entry.carried(VersionVia::SetTable);
-            let known = (entry.0.as_ref()).is_some_and(|h| matches!(h.source.how, VersionHow::Get | VersionHow::Find));
-            if known && !d.temporary {
+            if entry.0.is_some() && !d.temporary {
                 d.version_entry = entry;
             }
             // The Blobs move as `BlobMove::set_table` says.
