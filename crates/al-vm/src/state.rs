@@ -207,6 +207,8 @@ pub(crate) enum UnpinnedLock {
     LockingRead,
     /// A `RecordRef.LockTable`, the first lock of its transaction.
     RecordRefLockTable,
+    /// A locking `RecordRef.ReadIsolation`, the first lock of its transaction.
+    RecordRefReadIsolation,
     /// Any other cause, by its refusal text.
     Other(&'static str),
 }
@@ -217,6 +219,7 @@ impl UnpinnedLock {
         match self {
             UnpinnedLock::LockingRead => crate::records::UNPINNED_LOCKING_READ,
             UnpinnedLock::RecordRefLockTable => "a RecordRef.LockTable",
+            UnpinnedLock::RecordRefReadIsolation => "a locking RecordRef.ReadIsolation",
             UnpinnedLock::Other(what) => what,
         }
     }

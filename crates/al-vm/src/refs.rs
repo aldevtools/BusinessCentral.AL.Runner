@@ -1299,7 +1299,7 @@ impl Session {
             "ReadIsolation" => {
                 let locked = self.tx.open.locks.lock_tx;
                 let r = self.record_meta_op(RecordOp::ReadIsolation, &rec, &t, args);
-                self.lock_through_recordref(locked, UnpinnedLock::Other("a locking RecordRef.ReadIsolation"));
+                self.lock_through_recordref(locked, UnpinnedLock::RecordRefReadIsolation);
                 r
             }
             "CountApprox" => {
