@@ -353,11 +353,11 @@ codeunit 50704 "NFB Tests"
         Check('S/1 T/1 T/2 nocopy insert transfer modify', 'raised short');
     end;
 
-    // No cell has it. W1 to W3 of corpus PR 2327, its neighbors, raise, so this answer of main is probably wrong.
+    // O1 of corpus PR 2331.
     [Test]
     procedure Source_OwnInsertOfEarlierBatch()
     begin
-        Check('owninsert isempty T/1 T/2 movekey insert transfer modify', 'written');
+        Check('owninsert isempty T/1 T/2 movekey insert transfer modify', 'raised short');
     end;
 
     [Test]
@@ -635,5 +635,24 @@ codeunit 50704 "NFB Tests"
     procedure After_RollbackOfTargetModify()
     begin
         Check('S/1 T/1 T/2 findset commit mod:T/1 rollback insert transfer modify', 'raised short');
+    end;
+
+    // N1, N4 and P1 of corpus PR 2331.
+    [Test]
+    procedure Batch_ImportOfSixRows()
+    begin
+        Check('S/1 commit importsix findset insert transfer modify', 'raised short');
+    end;
+
+    [Test]
+    procedure Batch_ImportedRowIsOneOfFive()
+    begin
+        Check('S/1 commit S/2 S/3 S/4 importone T/1 T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure Batch_PageRowBetween()
+    begin
+        Check('S/1 T/1 pagerow T/2 findset insert transfer modify', 'written');
     end;
 }

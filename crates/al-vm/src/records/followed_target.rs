@@ -11,7 +11,7 @@
 //! 3. otherwise the rule of `version_entry.rs`, also for step 1 when the target is no such row.
 //!
 //! How the version came to the buffer, how many Inserts failed before and what ran since the failure does not matter. Corpus PRs 2275, 2285,
-//! 2293, 2314, 2315, 2316, 2325 and 2327 (aldevtools/BusinessCentral.AL.Language.Tests, open; record/crud/FailedInsert*.al, "the cells") measure
+//! 2293, 2314, 2315, 2316, 2325, 2327 and 2331 (aldevtools/BusinessCentral.AL.Language.Tests, open; record/crud/FailedInsert*.al, "the cells") measure
 //! it. The rule is served through the assumption `failed-insert-target-batched`. A shape that no cell has ([`Session::followed_without_cell`]) keeps
 //! the answer of step 3, also through that assumption.
 
@@ -49,8 +49,8 @@ impl Session {
             return Ok(false);
         }
         // A trigger or subscriber of this Modify that changed the target makes it a row of the older rule (T3, T6 of corpus PR 2314, E6, E12
-        // of corpus PR 2325, G8, G9 of corpus PR 2327). After its ModifyAll the target is still followed (G10). No cell has a trigger that
-        // deletes it.
+        // of corpus PR 2325, G8, G9 of corpus PR 2327). After its ModifyAll the target is still followed (G10). One that
+        // deletes it leaves no row to modify (E1 of corpus PR 2331).
         let now = self.stored_row_version(t, rec)?;
         let changed = now.is_none_or(|now| self.tx.followed.of(t.object, &company, now).is_none());
         if changed || self.followed_without_cell(t, rec, &held, &target)? {
@@ -119,8 +119,8 @@ impl Session {
     /// Whether no cell has the Modify of `rec`, whose row version `held` describes, with a target of the batch `target`, for a reason that
     /// could change BC's answer: it is not certain that BC sent the batch so ([`FollowedBatch::doubt`]); the buffer is in another company than
     /// the row that gave it its version, or the table is locked while it has the rows of another company; a global trigger may change
-    /// how BC sends the rows; the version is from the buffer's own Insert in an earlier batch of this transaction (W1 of corpus PR 2327 has
-    /// it in an earlier transaction, W2 and W3 an own Modify and Rename in this one; they raise).
+    /// how BC sends the rows. The buffer's own Insert, Modify or Rename is no such reason (W1 to W3 of corpus PR 2327, O1 and O2 of corpus
+    /// PR 2331).
     fn followed_without_cell(
         &mut self,
         t: &TableDef,
@@ -131,9 +131,7 @@ impl Session {
         let company = rec.borrow().company.clone();
         let locked = self.tx.open.locked_tables.iter().any(|l| l.table == t.object);
         let other_company = held.source.company != company || (company.is_some() && locked);
-        let own_insert = (held.source.how, held.via) == (VersionHow::OwnInsert, VersionVia::Own);
-        let earlier_batch = own_insert && held.source.commits == self.commits;
-        Ok(target.doubt || other_company || earlier_batch || self.global_write_trigger(t)?)
+        Ok(target.doubt || other_company || self.global_write_trigger(t)?)
     }
 }
 

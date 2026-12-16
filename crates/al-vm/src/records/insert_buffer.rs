@@ -88,14 +88,12 @@ pub(crate) struct InsertQueue {
     /// after the first is measured (:708); a duplicate that the count then raises or leaves pending is not, and runs through this
     /// assumption (`note_insert_buffer`).
     restarted_by: Option<Assumption>,
-    /// The lowest and the highest row version of the waiting rows.
+    /// The lowest and the highest row version of the rows that wait as one batch.
     versions: Option<(i64, i64)>,
-    /// Whether it is not certain that BC sends the waiting rows as one batch.
-    doubt: bool,
-    /// How many rows of an XmlPort import wait with `keys`.
-    imported: usize,
-    /// A page inserted a row while rows waited, and none was inserted since.
-    page_row: bool,
+    /// The Inserts of that batch, those of `keys` and the rows of an XmlPort import: the 5th ends it (N1 to N5 of corpus PR 2331, open,
+    /// record/crud/FailedInsertBatchShapes.al). The imported rows are not in `keys`: whether one brings a pending duplicate out is
+    /// not measured.
+    batched: usize,
 }
 
 impl InsertQueue {
@@ -107,42 +105,53 @@ impl InsertQueue {
             hidden: Vec::new(),
             restarted_by: None,
             versions: None,
-            doubt: false,
-            imported: 0,
-            page_row: false,
+            batched: 0,
         }
     }
 
     /// The queue is sent: its rows reach the database as one batch, other sessions see them, and the count of five starts
     /// again. They go to `followed`.
     fn send(&mut self, followed: &mut FollowedRows) {
-        self.seal(followed);
-        self.keys.clear();
-        self.hidden.clear();
-        self.versions = None;
-        self.restarted_by = None;
-        self.doubt = false;
-        self.imported = 0;
-        self.page_row = false;
+        self.end_batch(followed);
+        self.restart();
     }
 
-    /// Puts the waiting rows into `followed`.
-    fn seal(&self, followed: &mut FollowedRows) {
-        if let Some((first, last)) = self.versions.filter(|(first, last)| first < last) {
-            // No cell shows whether an imported row is one of the five that send the queue.
-            let more = self.imported > 0 && self.keys.len() + self.imported > SEND_AT;
-            let batch = FollowedBatch {
-                first,
-                last,
-                doubt: self.doubt || more,
-            };
-            followed.tables.entry(self.table, &self.company).add(batch);
+    /// The count of five starts again. The rows that wait as a batch stay: with imported rows among them it ends elsewhere.
+    fn restart(&mut self) {
+        self.keys.clear();
+        self.hidden.clear();
+        self.restarted_by = None;
+    }
+
+    /// The waiting rows are a batch: they go to `followed`, and the next row starts another.
+    fn end_batch(&mut self, followed: &mut FollowedRows) {
+        self.batched = 0;
+        if let Some((first, last)) = self.versions.take().filter(|(first, last)| first < last) {
+            let doubt = false;
+            (followed.tables.entry(self.table, &self.company)).add(FollowedBatch { first, last, doubt });
         }
     }
 
-    /// AL code inserted the row with the row version `version`, the newest but in a nested Insert of the same table.
+    /// The 5th Insert of a batch ends it.
+    fn end_full_batch(&mut self, followed: &mut FollowedRows) {
+        if self.batched >= SEND_AT {
+            self.end_batch(followed);
+        }
+    }
+
+    /// A queued Insert of the row with the primary key `key` is counted.
+    fn queue_key(&mut self, key: Vec<Value>) {
+        self.keys.push(key);
+        self.batched += 1;
+    }
+
+    /// Whether a row waits, queued by AL code or imported.
+    fn waits(&self) -> bool {
+        !self.keys.is_empty() || self.versions.is_some()
+    }
+
+    /// AL code or an import inserted the row with the row version `version`, the newest but in a nested Insert of the same table.
     fn al_row(&mut self, version: i64) {
-        self.after_page_row();
         self.versions = Some(
             self.versions
                 .map_or((version, version), |(a, b)| (a.min(version), b.max(version))),
@@ -150,20 +159,14 @@ impl InsertQueue {
     }
 
     /// The platform inserted the row with the row version `version`. The row of an XmlPort import is one of the batch, also its first
-    /// (Q4 to Q6 of corpus PR 2327). The row of a page is none of it (Q7).
-    fn platform_row(&mut self, version: i64, import: bool) {
+    /// (Q4 to Q6 of corpus PR 2327). The row of a page ends the batch and is none of it (Q7, and P1 of corpus PR 2331).
+    fn platform_row(&mut self, version: i64, import: bool, followed: &mut FollowedRows) {
         if import {
             self.al_row(version);
-            self.imported += 1;
+            self.batched += 1;
+            self.end_full_batch(followed);
         } else {
-            self.page_row = self.versions.is_some();
-        }
-    }
-
-    /// A row comes into the queue. Whether it is in one batch with the rows from before a page's row is not measured.
-    fn after_page_row(&mut self) {
-        if std::mem::take(&mut self.page_row) {
-            self.doubt = true;
+            self.end_batch(followed);
         }
     }
 
@@ -502,12 +505,12 @@ impl Session {
             .open
             .insert_buffer
             .iter_mut()
-            .filter(|q| q.table as usize == table && q.company.as_deref() == company && !q.keys.is_empty())
+            .filter(|q| q.table as usize == table && q.company.as_deref() == company && q.waits())
         {
             if !worker {
                 q.send(&mut self.tx.followed);
                 q.restarted_by = Some(Assumption::BgTaskInsertQueue);
-            } else if !view {
+            } else if !view && !q.keys.is_empty() {
                 return unsupported(format!(
                     "{read} of {name} by a page background task's worker while the test session's insert queue holds rows of it (not measured)"
                 ));
@@ -574,7 +577,7 @@ impl Session {
         let version = crate::version_entry::row_version(t, &rec.borrow().fields);
         let i = self.insert_queue_of(table, company);
         let q = &mut self.tx.open.insert_buffer[i];
-        q.keys.push(key.clone());
+        q.queue_key(key.clone());
         q.hidden.push(key);
         q.al_row(version);
         self.tx.queue_counted.push(own);
@@ -618,7 +621,7 @@ impl Session {
     fn send_queue_assumed(&mut self, i: usize) {
         let q = &self.tx.open.insert_buffer[i];
         let pending = (self.tx.open.deferred_insert.as_ref()).is_some_and(|d| d.table == q.table as usize);
-        if q.keys.is_empty() || pending {
+        if !q.waits() || pending {
             return;
         }
         self.send_queue(i);
@@ -730,7 +733,7 @@ impl Session {
                 let def = self.table(rec)?;
                 let version = crate::version_entry::row_version(&def, &rec.borrow().fields);
                 let i = self.insert_queue_of(table, company);
-                self.tx.open.insert_buffer[i].platform_row(version, import);
+                self.tx.open.insert_buffer[i].platform_row(version, import, &mut self.tx.followed);
             }
             return r;
         }
@@ -749,8 +752,9 @@ impl Session {
         // A duplicate key, or a value its SQL column cannot hold, never reached the store: it is counted here.
         if !counted {
             let key = self.table(rec)?.primary_key(&rec.borrow().fields);
-            self.tx.open.insert_buffer[i].keys.push(key);
+            self.tx.open.insert_buffer[i].queue_key(key);
         }
+        self.tx.open.insert_buffer[i].end_full_batch(&mut self.tx.followed);
         // Whether this Insert's own error stays pending or comes out with the 5th row hangs on a count of five that a read
         // outside the record methods started again: not measured.
         if duplicate && let Some(assumption) = self.tx.open.insert_buffer[i].restarted_by {
@@ -767,7 +771,7 @@ impl Session {
             // (corpus:"LT DB Duplicate Buffer"/Dup_6thInsert_OfCommittedRow_CommitAfter3).
             return r;
         }
-        self.send_queue(i);
+        self.tx.open.insert_buffer[i].restart();
         if !pending {
             return r;
         }
@@ -954,20 +958,19 @@ mod followed_tests {
         assert!(rows.of(8, &None, 5).is_none() && rows.of(7, &Some("B".into()), 5).is_none());
     }
 
-    /// Q7 of corpus PR 2327: a page's row is none of the waiting batch. Whether a row inserted after it still is one is not known.
+    /// Q7 of corpus PR 2327 and P1 of corpus PR 2331: a page's row ends the waiting batch and is none of it.
     #[test]
-    fn a_page_row_puts_only_a_batch_that_goes_on_in_doubt() {
+    fn a_page_row_ends_the_batch() {
         let mut rows = FollowedRows::default();
         let mut q = InsertQueue::new(7, None);
         q.al_row(5);
         q.al_row(6);
-        q.platform_row(7, false);
-        q.seal(&mut rows);
-        assert!(certain(&rows, 5) && rows.of(7, &None, 6).is_none());
+        q.platform_row(7, false, &mut rows);
         q.al_row(8);
-        let mut rows = FollowedRows::default();
-        q.seal(&mut rows);
-        assert!(rows.of(7, &None, 5).is_some() && !certain(&rows, 5));
+        q.al_row(9);
+        q.send(&mut rows);
+        assert_eq!(followed(&rows, 0..20), [5, 8]);
+        assert!(certain(&rows, 5) && certain(&rows, 8));
     }
 
     /// A rewritten row is followed under the version it has now, with the doubt of its batch. The version after it belongs to no batch.

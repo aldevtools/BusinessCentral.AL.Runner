@@ -75,6 +75,48 @@ table 50705 "NFB Trig"
     end;
 }
 
+// The two platform Inserts of corpus PR 2331: an import and a page.
+table 50707 "NFB Blob"
+{
+    fields { field(1; "Code"; Code[10]) { } field(2; Data; Blob) { } }
+    keys { key(PK; "Code") { } }
+}
+
+xmlport 50707 "NFB Import"
+{
+    Direction = Import;
+    Format = Xml;
+    UseRequestPage = false;
+
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Row; "NFB Row")
+            {
+                fieldelement(Grp; Row.Grp) { }
+                fieldelement(LineNo; Row."Line No.") { }
+            }
+        }
+    }
+}
+
+page 50707 "NFB Card"
+{
+    PageType = Card;
+    SourceTable = "NFB Row";
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Grp; Rec.Grp) { ApplicationArea = All; }
+            field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+        }
+    }
+}
+
 codeunit 50702 "NFB Commit"
 {
     trigger OnRun()
@@ -176,6 +218,12 @@ codeunit 50703 "NFB Cells"
             case true of
                 Step = 'commit':
                     Commit();
+                Step = 'importsix':
+                    Import('T', 1, 6);
+                Step = 'importone':
+                    Import('A', 9, 9);
+                Step = 'pagerow':
+                    InsertByPage();
                 Step = 'guardedrun':
                     if Codeunit.Run(Codeunit::"NFB Commit") then;
                 Step = 'rollback':
@@ -448,6 +496,33 @@ codeunit 50703 "NFB Cells"
                     Inserted.Insert();
                 end;
             end;
+    end;
+
+    // One import inserts the rows Grp/First to Grp/Last.
+    local procedure Import(Grp: Text; First: Integer; Last: Integer)
+    var
+        Blob: Record "NFB Blob" temporary;
+        InStr: InStream;
+        OutStr: OutStream;
+        LineNo: Integer;
+    begin
+        Blob.Data.CreateOutStream(OutStr);
+        OutStr.WriteText('<Root>');
+        for LineNo := First to Last do
+            OutStr.WriteText('<Row><Grp>' + Grp + '</Grp><LineNo>' + Format(LineNo) + '</LineNo></Row>');
+        OutStr.WriteText('</Root>');
+        Blob.Data.CreateInStream(InStr);
+        Xmlport.Import(Xmlport::"NFB Import", InStr);
+    end;
+
+    local procedure InsertByPage()
+    var
+        Card: TestPage "NFB Card";
+    begin
+        Card.OpenNew();
+        Card.Grp.SetValue('A');
+        Card."Line No.".SetValue(8);
+        Card.Close();
     end;
 
     local procedure GetRow(var Row: Record "NFB Row"; Step: Text)

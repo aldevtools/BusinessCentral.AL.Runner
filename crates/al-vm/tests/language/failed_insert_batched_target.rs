@@ -219,6 +219,12 @@ codeunit 69733 C
         exit('written');
     end;
 
+    local procedure ImportedRows(Grp: Text; First: Integer; Last: Integer) Rows: Text
+    var No: Integer;
+    begin
+        for No := First to Last do Rows += '<Row><Grp>' + Grp + '</Grp><LineNo>' + Format(No) + '</LineNo></Row>';
+    end;
+
     local procedure Import(Port: Integer; Rows: Text)
     var B: Record "FBT Blob" temporary; OutS: OutStream; InS: InStream;
     begin
@@ -273,6 +279,9 @@ codeunit 69733 C
             Step = 'import': Import(Xmlport::"FBT Import", '<Row><Grp>A</Grp><LineNo>9</LineNo></Row>');
             Step = 'importtemp': Import(Xmlport::"FBT Import Temp", '<Row><Grp>A</Grp><LineNo>9</LineNo></Row>');
             Step = 'importtarget': Import(Xmlport::"FBT Import", '<Row><Grp>T</Grp><LineNo>1</LineNo></Row><Row><Grp>T</Grp><LineNo>2</LineNo></Row>');
+            Step = 'importsix': Import(Xmlport::"FBT Import", ImportedRows('T', 1, 6));
+            Step = 'importone': Import(Xmlport::"FBT Import", ImportedRows('T', 1, 1));
+            Step = 'importfifth': Import(Xmlport::"FBT Import", ImportedRows('A', 1, 4) + ImportedRows('T', 1, 2));
             Step = 'repeatread': Row.ReadIsolation := IsolationLevel::RepeatableRead;
             Step = 'templock': TempRow.ReadIsolation := IsolationLevel::UpdLock;
             Step.StartsWith('own:'): OwnStep(Step, Row, NewRow);
@@ -590,8 +599,16 @@ fn what_is_a_batch() {
         ("S/1 commit import T/1 findset insert transfer", "written|"),
         // A temporary row is none of the table's.
         ("S/1 T/1 importtemp findset insert transfer", "written|"),
-        // No cell shows whether the imported row counts as one of the five that send the queue: the older rule answers.
+        // N1 to N5 of corpus PR 2331: the imported row is one of the five that end the batch.
+        ("S/1 commit importsix findset insert transfer", SHORT),
+        ("S/1 commit importfifth findset insert transfer", "written|"),
         ("S/1 S/2 S/3 import T/1 T/2 findset insert transfer", "written|"),
+        ("S/1 S/2 import T/1 T/2 findset insert transfer", SHORT),
+        // The batch after it starts with the next row, whoever inserted the fifth.
+        ("S/1 S/2 S/3 S/4 import T/1 T/2 findset insert transfer", SHORT),
+        ("S/1 S/2 S/3 import S/4 T/1 T/2 findset insert transfer", SHORT),
+        // A read outside the record methods sends rows that only an import inserted.
+        ("S/1 commit importone approx T/2 findset insert transfer", "written|"),
     ]);
 }
 
@@ -765,9 +782,9 @@ fn what_comes_after_the_failure() {
 #[test]
 fn what_gave_the_buffer_its_version_does_not_matter() {
     check(&[
-        // W1: the own Insert in an earlier transaction. In an earlier batch of the same one it is in no cell: main's answer stays.
+        // W1: the own Insert in an earlier transaction. O1 of corpus PR 2331: in an earlier batch of the same one.
         ("own commit T/1 T/2 insert transfer", SHORT),
-        ("own findfirst T/1 T/2 insert transfer", "written|"),
+        ("own findfirst T/1 T/2 insert transfer", SHORT),
         ("lock own findfirst T/1 T/2 insert transfer", "written|"),
         ("S/1 commit own:modify T/1 T/2 insert transfer", SHORT),
         ("S/1 commit own:rename T/1 T/2 insert transfer", SHORT),
@@ -868,10 +885,13 @@ fn a_relation_check_sends_the_waiting_rows() {
     }
 }
 
-/// The buffer of an Insert of the same batch keeps the older rule, and so does one of a batch in doubt.
+/// The buffer of an Insert of the same batch keeps the older rule. In an earlier batch its Insert is a source like any other (O1 and O2 of
+/// corpus PR 2331).
 #[test]
-fn an_own_insert_buffer_keeps_the_older_rule() {
+fn an_own_insert_buffer_keeps_the_older_rule_in_its_batch_only() {
     check(&[
+        ("own count T/1 T/2 insert transfer", SHORT),
+        ("own count T/1 insert transfer", "written|"),
         ("own versionref T/2 insert transfer", "written|"),
         ("own S/2 S/3 import T/1 T/2 insert transfer", "written|"),
     ]);
@@ -930,7 +950,7 @@ fn fields_of_another_record_keep_the_version() {
 /// T0 to T6 of corpus PR 2314: a trigger that writes another table or another row changes nothing, and BC writes when one modified the
 /// target (T3, T6). G8 to G10 of corpus PR 2327: it raises when the source row was read before any write, is written when the buffer
 /// wrote its own row, and a ModifyAll in the trigger is no change. G2 and G3: a ModifyAll before the failed Insert changes the target only
-/// with its trigger. No cell has a trigger that deletes the target: the older rule answers.
+/// with its trigger. A trigger that deletes the target leaves no row to modify (E1 of corpus PR 2331).
 #[test]
 fn a_trigger_that_changes_the_target_is_a_change() {
     const SORRY: &str = "Sorry, we just updated this page";
