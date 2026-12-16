@@ -1,5 +1,5 @@
 // Neighbors of al-runner issue 10897: the order in which AL sees the values of an enum with several enum extensions of one app. The answers
-// are the rule of corpus PR 2338 (ExtensionListOrder.al): by the object id of the extension. GetEnumValueCaption by index has no cell there.
+// are the rule of corpus PR 2338 (ExtensionListOrder.al): by the object id of the extension.
 codeunit 51150 "NEO Tests"
 {
     Subtype = Test;
