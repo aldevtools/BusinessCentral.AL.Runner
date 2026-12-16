@@ -10,7 +10,6 @@
 
 use crate::Session;
 use crate::blob_transfer::{BlobMove, Holder};
-use crate::fieldref_value_into::FieldRoute;
 use crate::permission_bulk_no_match::RecordCaller;
 use crate::recordid_key_values::KeyReader;
 use crate::unopened_refs::record_not_open;
@@ -328,13 +327,7 @@ impl Session {
                 if matches!(sig.name.as_str(), "SetRange" | "SetFilter") {
                     self.fieldref_setrange_convert(&sig.name, &lib, args, setrange)?;
                 }
-                let r = self.fieldref_op(&sig.name, &lib, args);
-                if let LibraryValue::FieldRef(rec, pos) | LibraryValue::KeyFieldRef(rec, pos) = &*lib.borrow() {
-                    let first = r.is_err() && self.first_of_two_date_writes(&sig.name, args);
-                    let refs = &mut rec.borrow_mut().methods.refs;
-                    refs.fieldref(&sig.name, args.len(), *pos, r.is_ok(), first);
-                }
-                r
+                self.fieldref_op(&sig.name, &lib, args)
             }
             "KeyRef" => self.keyref_op(&sig.name, &lib, args),
             "DataTransfer" => self.datatransfer_op(&sig.name, &lib, args),
@@ -1107,18 +1100,6 @@ impl Session {
         if new_ref_tried {
             crate::unopened_refs::after_open_attempt(method, lib, &r);
         }
-        if let LibraryValue::RecordRef(rec) = &*lib.borrow() {
-            let moved = !matches!(&r, Err(_) | Ok(Value::Boolean(false) | Value::Integer(0)));
-            let field = match &r {
-                Ok(Value::Library(_, l)) => match &*l.borrow() {
-                    LibraryValue::FieldRef(_, pos) => Some(*pos),
-                    _ => None,
-                },
-                _ => None,
-            };
-            let refs = &mut rec.borrow_mut().methods.refs;
-            refs.recordref(method, args.len(), moved, field);
-        }
         // What the ref read or wrote is what IsDirty compares with. A read that found nothing leaves the buffer alone.
         let snapshot = match (&r, method) {
             (Ok(Value::Boolean(false)), _) | (Ok(Value::Integer(0)), "Next") => None,
@@ -1848,7 +1829,7 @@ impl Session {
                     {
                         crate::recmeta::tdd_fits(f, v)?;
                     }
-                    let v = self.fieldref_value_into(&rec, &t, pos, FieldRoute::of(&lib.borrow()), &field.ty, v)?;
+                    let v = self.fieldref_value_into(&rec, &t, pos, &field.ty, v)?;
                     if let Value::Decimal(d) = &v {
                         self.decimal_field_range(&rec, pos, *d, ops::FieldWrite::FieldRefValue)?;
                     }

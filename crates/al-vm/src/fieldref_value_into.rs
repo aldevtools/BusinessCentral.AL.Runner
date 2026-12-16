@@ -1,9 +1,6 @@
 //! `FieldRef.Value := V`: the value converted into the field's type, or the error BC raises (moved out of `refs.rs`).
 
-mod key_states;
-
 use crate::Session;
-use al_builtins::fieldref_variant_cells::MeasuredWrites;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::value::{RtType, Value};
@@ -20,14 +17,13 @@ impl Session {
         rec: &crate::records::Rec,
         t: &TableDef,
         pos: usize,
-        route: FieldRoute,
         fty: &RtType,
         v: &Value,
     ) -> Result<Value, Signal> {
         let from28 = self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28);
         // The facts are read only for the one pair `integer_into_date_field` answers.
         if let (Value::Integer(_), RtType::Date) = (v, fty) {
-            let write = self.integer_into_date_write(rec, t, pos, route);
+            let write = self.integer_into_date_write(rec, t, pos);
             let cell = al_builtins::fieldref_variant_cells::integer_into_date_field(
                 v,
                 fty,
@@ -117,24 +113,18 @@ impl Session {
     /// the field is Normal (`stored`: al-sema `lower/tables.rs` stores no FlowField or FlowFilter), of a
     /// non-temporary record of the session's company, as the Date field of every cell is
     /// (FvcIntegerIntoDateRecordStates.al:59-121, FvcIntegerIntoDateAssertError.al:34-48, FvcIntegerIntoSecondaryKeyDate.al:40-56,
-    /// and the tables of the other key cells), and which writes the cells of that field have: outside the primary key all
-    /// twelve, in it those of its key shape ([`primary_key_cells`]), by the `route` to the field and the state of the
-    /// record; and the frame the write runs in.
+    /// and the tables of the other key cells), outside the primary key or in one of a layout with a cell
+    /// ([`measured_primary_key`]); and the frame the write runs in.
     fn integer_into_date_write(
         &self,
         rec: &crate::records::Rec,
         t: &TableDef,
         pos: usize,
-        route: FieldRoute,
     ) -> al_builtins::fieldref_variant_cells::FieldWrite {
         use al_builtins::fieldref_variant_cells::{FieldWrite, WriteFrame};
         let r = rec.borrow();
         let schema = self.engine.program.objects[t.object as usize].table.as_ref();
-        let writes = if t.keys[0].contains(&pos) {
-            schema.and_then(|s| primary_key_cells(t, s, pos)?.writes(t, s, &r, pos, route))
-        } else {
-            Some(MeasuredWrites::All)
-        };
+        let key = !t.keys[0].contains(&pos) || schema.is_some_and(|s| measured_primary_key(t, s, pos));
         let field = (t.fields[pos].stored, r.temporary, r.company.is_none()) == (true, false, true);
         let frame = match (self.own_used_try_alone(), self.own_lone_assert_alone()) {
             (true, false) => Some(WriteFrame::UsedTry),
@@ -143,19 +133,9 @@ impl Session {
         };
         FieldWrite {
             written: self.written_arg,
-            measured: writes.filter(|_| field),
+            measured_field: key && field,
             frame,
         }
-    }
-
-    /// The `FieldRef` call just made is the failed first write of corpus PR 2276's cell with two
-    /// (FvcIntegerIntoPkDateKeyRouteWrites.al:4830-5391): `FR.Value := X`, X the typed Integer 1, in a used TryFunction.
-    pub(crate) fn first_of_two_date_writes(&self, method: &str, args: &[Value]) -> bool {
-        use al_builtins::fieldref_variant_cells::WrittenArg::FieldRefValueAssignInteger as Assign;
-        method == "Value"
-            && matches!(args, [Value::Integer(1)])
-            && self.written_arg == Some(Assign)
-            && self.own_used_try_alone()
     }
 
     /// The write runs directly in the body of a TryFunction whose result its caller uses (`in_own_used_try`, which
@@ -200,11 +180,12 @@ impl Session {
     }
 }
 
-/// What the cells of corpus PRs 2220 (at c697211c), 2259 (at 902c51a2), 2273 (open, at 46a8f720, asserted, green in run
-/// 49407839671) and 2276 (open, at 71073498, asserted, green in run 49417345822) measured for the key shape the Date field `i` of
-/// the primary key of `t` is in: the place of the field in a primary key the table itself declares, the properties of that key, the
-/// types of its other fields, and every secondary key of the table. `None` for any other shape: refused.
-fn primary_key_cells(t: &TableDef, schema: &al_ir::Table, i: usize) -> Option<KeyCells> {
+/// Whether the cells of corpus PRs 2220 (at c697211c), 2259 (at 902c51a2), 2273 (open, at 46a8f720, asserted, green in run
+/// 49407839671) and 2276 (open, at 71073498, asserted, green in run 49417345822) have the layout of the primary key of `t` that
+/// holds the Date field `i`: the place of the field in a primary key the table itself declares, the properties of that key, the
+/// types of its other fields, and every secondary key of the table. Any other layout is refused. The record state, the route to
+/// the field and the order of the steps are no fact: those PRs vary them, and no cell answers differently.
+fn measured_primary_key(t: &TableDef, schema: &al_ir::Table, i: usize) -> bool {
     let own = |f: usize, ty: &RtType| own_field(t, schema, f, ty);
     let place = |k: usize| {
         let key = &schema.keys[k];
@@ -221,7 +202,7 @@ fn primary_key_cells(t: &TableDef, schema: &al_ir::Table, i: usize) -> Option<Ke
         p @ [_, _] if has_key_prop(p, "Clustered", "true") && has_key_prop(p, "MaintainSiftIndex", "false") => {
             PrimaryKey::OneProperty
         }
-        _ => return None,
+        _ => return false,
     };
     // A secondary key: its fields other than the Date are outside the primary key, as in every cell.
     let secondary = |k: usize| {
@@ -248,28 +229,25 @@ fn primary_key_cells(t: &TableDef, schema: &al_ir::Table, i: usize) -> Option<Ke
     };
     let secondaries: Vec<Secondary> = (1..schema.keys.len()).map(secondary).collect();
     if (schema.key_declared_in.first(), t.keys[0] == schema.keys[0]) != (Some(&Some(t.object)), true) {
-        return None;
+        return false;
     }
-    match (pk, place(0)?, secondaries.as_slice()) {
-        // Alone: opened (2220: FvcIntegerIntoPrimaryKeyDate.al:163-532; through the key, 2259:
-        // FvcIntegerIntoPrimaryKeyDateRoutes.al:208-589 and 2273: FvcIntegerIntoPkDateOtherWrites.al:2211-2592), and in every other
-        // state (2273: FvcIntegerIntoPkDateStoredRows.al:257-3827; 2276: FvcIntegerIntoPkDateKeyRouteWrites.al:261-2103 the other
-        // six writes of each key route, and :4026-6309 `FieldIndex`, a second write and a FieldRef taken before the read).
-        (PrimaryKey::Clustered, (1, 1), []) => Some(KeyCells::AloneInEveryState),
+    let Some(place) = place(0) else { return false };
+    matches!(
+        (pk, place, secondaries.as_slice()),
+        // Alone (2220: FvcIntegerIntoPrimaryKeyDate.al:163-532; 2273: FvcIntegerIntoPkDateStoredRows.al:257-3827; 2276:
+        // FvcIntegerIntoPkDateKeyRouteWrites.al:261-2103, :4026-6309).
+        (PrimaryKey::Clustered, (1, 1), [])
         // Alone beside a key on an Integer (2273: FvcIntegerIntoPkDateStoredRows.al:3854-7762; 2276:
         // FvcIntegerIntoPkDateKeyRouteWrites.al:2130-4023).
-        (PrimaryKey::Clustered, (1, 1), [Secondary::Integer]) => Some(KeyCells::AloneBesideKey),
+        | (PrimaryKey::Clustered, (1, 1), [Secondary::Integer])
         // Second of two, alone in a secondary key, and beside it a key on an Integer (2259:
         // FvcIntegerIntoPrimaryKeyDateRoutes.al:1000-2749, 2273: FvcIntegerIntoPkDateOtherWrites.al:3003-4944).
-        (PrimaryKey::Clustered, (2, 2), [Secondary::Date((1, 1)), Secondary::Integer]) => Some(KeyCells::States),
-        // Second of three, through the field (2259: FvcIntegerIntoDateMoreKeyShapes.al:739-922) and through the key
-        // (FvcIntegerIntoPrimaryKeyDateRoutes.al:592-973), both also 2273: FvcIntegerIntoPkDateOtherWrites.al:723-906, :2595-2976.
-        (PrimaryKey::Clustered, (2, 3), []) => Some(KeyCells::OpenedByEveryRoute),
+        | (PrimaryKey::Clustered, (2, 2), [Secondary::Date((1, 1)), Secondary::Integer])
         // Second and first of two (2220: FvcIntegerIntoPrimaryKeyDate.al:535-904, FvcIntegerIntoDateKeyShapes.al:3766-4135).
-        (PrimaryKey::Clustered, (2, 2) | (1, 2), [])
-        // First and third of three, third of four (2259: FvcIntegerIntoDateMoreKeyShapes.al:552-1293, 2273:
+        | (PrimaryKey::Clustered, (2, 2) | (1, 2), [])
+        // Each place of three, third of four (2259: FvcIntegerIntoDateMoreKeyShapes.al:552-1293, 2273:
         // FvcIntegerIntoPkDateOtherWrites.al:537-1278).
-        | (PrimaryKey::Clustered, (1 | 3, 3) | (3, 4), [])
+        | (PrimaryKey::Clustered, (1..=3, 3) | (3, 4), [])
         // Second of two, and alone in a secondary key (2220: FvcIntegerIntoDateKeyShapes.al:4138-4507).
         | (PrimaryKey::Clustered, (2, 2), [Secondary::Date((1, 1))])
         // First of two, and alone in a secondary key or second in one of two (2259: FvcIntegerIntoDateMoreKeyShapes.al:1296-1665,
@@ -284,105 +262,11 @@ fn primary_key_cells(t: &TableDef, schema: &al_ir::Table, i: usize) -> Option<Ke
         // FvcIntegerIntoPkDateOtherWrites.al:1839-2208 and FvcIntegerIntoPkDateKeyProperties.al:2148-4005).
         | (PrimaryKey::OneProperty, (1, 1), [])
         // Alone and second of two without a property (2273: FvcIntegerIntoPkDateKeyProperties.al:4008-4749).
-        | (PrimaryKey::Plain, (1, 1) | (2, 2), []) => Some(KeyCells::Opened),
-        _ => None,
-    }
+        | (PrimaryKey::Plain, (1, 1) | (2, 2), [])
+    )
 }
 
-/// The way AL reached the field of a FieldRef: `RecordRef.Field` (or `FieldIndex`, which [`KeyCells::writes`] tells from it), or
-/// `FieldIndex` of a key, a KeyRef variable or `RecordRef.KeyIndex(n)` alike.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum FieldRoute {
-    Field,
-    Key,
-}
-
-impl FieldRoute {
-    pub(crate) fn of(fieldref: &al_builtins::value::LibraryValue) -> FieldRoute {
-        match fieldref {
-            al_builtins::value::LibraryValue::KeyFieldRef(..) => FieldRoute::Key,
-            _ => FieldRoute::Field,
-        }
-    }
-}
-
-/// The records and routes the cells of a primary key shape measured, with all twelve writes where nothing else is said.
-enum KeyCells {
-    /// A RecordRef that only its Open touched, through `RecordRef.Field`.
-    Opened,
-    /// The same record, through `RecordRef.Field` and through the key.
-    OpenedByEveryRoute,
-    /// The same, and every other state of [`key_states::Built`] with the primary key current.
-    AloneInEveryState,
-    /// Every state but the opened one with the secondary key current, through every route; and, with the primary key current, a row
-    /// read by FindFirst, through `RecordRef.Field`, with the six writes of [`MeasuredWrites::Six`].
-    AloneBesideKey,
-    /// Every state but the opened one with either secondary key current, through `RecordRef.Field`.
-    States,
-}
-
-impl KeyCells {
-    /// The writes a cell has for the Date field `date` of `r`, a record of `t`, reached by `route`.
-    fn writes(
-        self,
-        t: &TableDef,
-        schema: &al_ir::Table,
-        r: &al_builtins::value::RecordState,
-        date: usize,
-        route: FieldRoute,
-    ) -> Option<MeasuredWrites> {
-        use FieldRoute::{Field, Key};
-        use MeasuredWrites::{All, Six};
-        use al_builtins::ref_steps::FailedWrites;
-        use key_states::Built;
-        // The Id field of the cells: the first primary key field beside the Date, or the table's first Integer in no key where the
-        // Date is alone (FvcIntegerIntoPkDateStoredRows.al:257-7762 filter and write no other).
-        let in_no_key = |f: &usize| !schema.keys.iter().any(|k| k.contains(f));
-        let mut outside = (0..schema.fields.len()).filter(in_no_key);
-        let first_outside = outside.find(|&f| own_field(t, schema, f, &RtType::Integer));
-        let id = |f: usize| match self {
-            KeyCells::States => schema.keys[0].first() == Some(&f),
-            _ => first_outside == Some(f),
-        };
-        let more_cells = route == Field && matches!(self, KeyCells::AloneInEveryState);
-        let init_value = schema.fields.iter().any(|f| f.init_text.is_some() || f.init.is_some());
-        let built = Built::of(r, date, id, init_value)?;
-        let steps = &r.methods.refs;
-        let (early, early_key) = steps.taken_early(date);
-        match (steps.field_index, steps.failed, early) {
-            (false, FailedWrites::None, false) => {}
-            // `RecordRef.FieldIndex` (FvcIntegerIntoPkDateKeyRouteWrites.al:4026-4827), a second write after a failed one (:4830-5391)
-            // and a FieldRef taken before the read (:5421-6309) have these cells only, each alone.
-            (true, FailedWrites::None, false) if matches!(built, Built::Opened | Built::FindFirst) && more_cells => {}
-            (false, FailedWrites::MeasuredFirst, false) if built == Built::FindFirst && more_cells => {}
-            (false, FailedWrites::None, true)
-                if matches!(built, Built::FindFirst | Built::FindSetNext) && more_cells => {}
-            _ => return None,
-        }
-        // No cell takes a KeyRef before the read.
-        if route == Key && early_key {
-            return None;
-        }
-        match (self, route, built, r.key) {
-            (KeyCells::Opened | KeyCells::OpenedByEveryRoute, Field, Built::Opened, 0) => Some(All),
-            (KeyCells::OpenedByEveryRoute, Key, Built::Opened, 0) => Some(All),
-            (KeyCells::AloneInEveryState, Field | Key, _, 0) => Some(All),
-            (KeyCells::AloneBesideKey, Field, Built::FindFirst, 0) => Some(Six),
-            (
-                KeyCells::AloneBesideKey,
-                Field | Key,
-                Built::FindFirst | Built::Get | Built::FindSetNext | Built::NewRecord,
-                1,
-            ) => Some(All),
-            (KeyCells::States, Field, Built::FindFirst | Built::Get | Built::FindSetNext | Built::NewRecord, 1 | 2) => {
-                Some(All)
-            }
-            _ => None,
-        }
-    }
-}
-
-/// The properties of a primary key the cells of [`primary_key_cells`] have.
+/// The properties of a primary key the cells of [`measured_primary_key`] have.
 enum PrimaryKey {
     /// No property written.
     Plain,
@@ -394,7 +278,7 @@ enum PrimaryKey {
     OneProperty,
 }
 
-/// A secondary key of a table of [`primary_key_cells`].
+/// A secondary key of a table of [`measured_primary_key`].
 enum Secondary {
     /// It holds the Date field, at this place of this many fields, and has no properties.
     Date((usize, usize)),

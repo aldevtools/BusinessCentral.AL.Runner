@@ -370,10 +370,7 @@ impl Lowerer<'_> {
     fn typed_argument_id(&self, id: &str, receiver: Option<&SyntaxNode>, args: &[SyntaxNode]) -> Option<&'static str> {
         self.record_id_argument_id(id, args)
             .or_else(|| self.variant_argument_id(id, args))
-            .or_else(|| {
-                (id == "FieldRef.Value#1")
-                    .then(|| self.fieldref_value_written_id(receiver, args.first(), "FieldRef.ValueInteger#1"))?
-            })
+            .or_else(|| (id == "FieldRef.Value#1").then(|| self.fieldref_value_written_id(receiver, args.first()))?)
     }
 
     /// The id of the implementation for a call whose argument is written as a Variant, where BC treats it apart.
@@ -399,8 +396,7 @@ impl Lowerer<'_> {
     }
 
     /// The id for the `FieldRef.Value#1` setter (`FR.Value(X)`, and `FR.Value := X` in `stmt.rs`, `assign`) by how the
-    /// write is written (issue 9264): `typed`, which is `FieldRef.ValueInteger#1` for the call and
-    /// `FieldRef.ValueAssignInteger#1` for the assignment, when, as the cells write it,
+    /// write is written (issue 9264): `FieldRef.ValueInteger#1` when, as the cells write it,
     /// - the receiver is a FieldRef named alone that is a local variable or a `var` parameter of the routine (the local
     ///   `FR0` of FvcIntegerIntoDateAssertError.al:48 and :115, the `var FR` parameter of
     ///   FvcIntegerIntoDateRecordStates.al:39-47),
@@ -418,7 +414,6 @@ impl Lowerer<'_> {
         &self,
         receiver: Option<&SyntaxNode>,
         value: Option<&SyntaxNode>,
-        typed: &'static str,
     ) -> Option<&'static str> {
         let declared = |n: &String| self.local_var_section_names.contains(n.as_str());
         let param = |n: &String, by_var: bool| {
@@ -434,7 +429,7 @@ impl Lowerer<'_> {
         });
         let value = value?;
         let local = named(value) && matches!(self.res(value), Some(Res::Local(n)) if declared(n) || param(n, false));
-        ((self.ty_of(value), fieldref, local) == (Ty::Integer, true, true)).then_some(typed)
+        ((self.ty_of(value), fieldref, local) == (Ty::Integer, true, true)).then_some("FieldRef.ValueInteger#1")
     }
 
     pub(crate) fn call(&mut self, node: &SyntaxNode, callee: &SyntaxNode, args: &[SyntaxNode]) -> L<ir::Expr> {

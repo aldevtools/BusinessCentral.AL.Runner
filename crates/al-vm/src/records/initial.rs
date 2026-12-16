@@ -220,22 +220,10 @@ pub(crate) fn state_with_fields(rec: &Rec, fields: Fields) -> RecordState {
 /// marks, not MarkedOnly, the primary key ascending, the session company, no buffer refused as unpinned, no RunPageLink, the
 /// default ReadIsolation, a full load, no auto-calculated fields and SecurityFiltering Validated, pinned.
 pub(crate) fn declared_view(rec: &RecordState) -> bool {
-    rec.key == 0 && declared_view_but_key(rec)
-}
-
-/// The record ran no record method, no field of it was written by name, and it read and wrote no row.
-pub(crate) fn ran_nothing(r: &RecordState) -> bool {
-    r.methods.others_are(&[])
-        && (r.touched, r.assigned) == (false, false)
-        && matches!(r.is_dirty_base, al_builtins::value::DirtyBase::Fresh)
-        && crate::state_stamp::no_row_io(r)
-}
-
-/// [`declared_view`], whichever key the table declares is the current one.
-pub(crate) fn declared_view_but_key(rec: &RecordState) -> bool {
     rec.filter_group == 0
         && rec.marks.is_empty()
         && !rec.marked_only
+        && rec.key == 0
         && rec.adhoc.is_none()
         && rec.ascending
         && rec.field_descending == 0

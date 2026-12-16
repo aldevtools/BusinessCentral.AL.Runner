@@ -78,7 +78,7 @@ pub(crate) use time_rollover::rolled_read_end_for_operands;
 mod guarded_run_body;
 mod initial;
 pub(crate) use guarded_run_body::GuardedBody;
-pub(crate) use initial::{InitialFields, declared_view, declared_view_but_key, ran_nothing, state_with_fields};
+pub(crate) use initial::{InitialFields, declared_view, state_with_fields};
 mod locking_read_cells;
 pub(crate) use locking_read_cells::{LockingReadNote, StaleWrite};
 mod write_notes;

@@ -200,10 +200,9 @@ fn never_temporal(v: &Value) -> bool {
 /// holds it while the call runs (`Ctx::set_written_arg`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WrittenArg {
-    /// `FieldRef.Value(X)`, `X` a local variable or by-value parameter of static type Integer (`FieldRef.ValueInteger#1`).
+    /// `FieldRef.Value(X)` or `FieldRef.Value := X`, `X` a local variable or by-value parameter of static type Integer
+    /// (`FieldRef.ValueInteger#1`).
     FieldRefValueInteger,
-    /// `FieldRef.Value := X`, `X` alike (`FieldRef.ValueAssignInteger#1`).
-    FieldRefValueAssignInteger,
 }
 
 /// The error trap a `FieldRef.Value` write runs directly in, as al-vm `fieldref_value_into` sees it.
@@ -220,24 +219,14 @@ pub enum WriteFrame {
     AssertError,
 }
 
-/// Which of the twelve writes (the Integers 0, 1 and 31, by `Value(X)` and by `:= X`, in both frames) were measured.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MeasuredWrites {
-    /// All twelve, as corpus PR 2220 writes each of its cells, and corpus PRs 2259, 2273 and 2276 together write theirs.
-    All,
-    /// Six: 0 by `:=` in a used TryFunction, 1 by both calls in both frames, 31 by `Value(X)` under asserterror. The control cell
-    /// of corpus PR 2273 (FvcIntegerIntoPkDateStoredRows.al:7549-7762) has these only.
-    Six,
-}
-
 /// The facts of a `FieldRef.Value` write that [`integer_into_date_field`] reads.
 #[derive(Debug, Clone, Copy)]
 pub struct FieldWrite {
     /// What lowering saw of the value (`None`: a value of another static type or form, or a write no AL call wrote).
     pub written: Option<WrittenArg>,
-    /// The writes measured into the field, of a non-temporary record of the session's company: `None` for a field that is not
-    /// Normal, and for a field of the primary key in a key shape, reached by a route or on a record no cell has.
-    pub measured: Option<MeasuredWrites>,
+    /// The field is Normal, of a non-temporary record of the session's company, and outside the primary key or in a primary key of
+    /// a layout with a cell.
+    pub measured_field: bool,
     /// The frame the write runs in (`None`: any other).
     pub frame: Option<WriteFrame>,
 }
@@ -247,8 +236,7 @@ pub struct FieldWrite {
 /// error of the value's text, code Evaluate:Conversion; the caller leaves the field unchanged (issue 9264, assumption
 /// `fieldref-value-integer-into-date`). Served by the facts of the write `w`, each by equality: `X` named by a local or
 /// by-value parameter of static type Integer (`w.written`), the field Normal, outside the primary
-/// key or where a cell has the primary key, of a non-temporary record of the session's company (`w.measured`, which also says
-/// which writes of a primary key field were measured), and the Integer 0, 1 or 31 in a frame each was measured in:
+/// key or in one of a layout with a cell, of a non-temporary record of the session's company (`w.measured_field`), and the Integer 0, 1 or 31 in a frame each was measured in:
 /// - [`WriteFrame::UsedTry`]: 0, 1 and 31, typed and in a Variant, by `Value(X)` and `:= X`, corpus PR 1629 (merged at
 ///   778b8fc1, not yet pinned), FvcTemporalIntoNumberPlaces.al:832-856, :860-884, :888-915 and :919-938; the typed 1 in nine
 ///   record states, corpus PR 1979 (merged at 3c7c62f8, not yet pinned), FvcIntegerIntoDateRecordStates.al:152-374; the
@@ -270,8 +258,8 @@ pub struct FieldWrite {
 ///   FieldRef taken before the read (FvcIntegerIntoPkDateKeyRouteWrites.al:261-6309).
 ///
 /// Both frames measured the same values, so one match serves both. The cells' Variant is not served (al-sema
-/// `fieldref_value_written_id` says why). Outside the primary key the record state and the steps before the write are no
-/// fact: 1979's nine states, 2084's five and the six steps of corpus PR 2021 (merged, not yet pinned, at 9cc33b52,
+/// `fieldref_value_written_id` says why). The record state, the route and the steps before the write are no
+/// fact. In the primary key corpus PRs 2220, 2259, 2273 and 2276 vary them. Outside it 1979's nine states, 2084's five and the six steps of corpus PR 2021 (merged, not yet pinned, at 9cc33b52,
 /// FvcIntegerIntoDateSteps.al:65-607, all 18 cells asserted: := X in both frames, Value(X) under asserterror) give the
 /// same answer. `None` for every other value, written form, field, record, frame, major or session: the caller converts
 /// as before. BC 27's conversion error (the `#else` readings of the same lines) is main's answer in [`temporal_into`].
@@ -286,25 +274,16 @@ pub fn integer_into_date_field(
     let (Value::Integer(n @ (0 | 1 | 31)), RtType::Date) = (v, t) else {
         return None;
     };
-    use WriteFrame::{AssertError, UsedTry};
-    use WrittenArg::{FieldRefValueAssignInteger as Assign, FieldRefValueInteger as Call};
-    let write = matches!(
-        (w.measured, w.written, w.frame, n),
-        (
-            Some(MeasuredWrites::All),
-            Some(Assign | Call),
-            Some(UsedTry | AssertError),
-            _
-        ) | (Some(MeasuredWrites::Six), Some(Assign), Some(UsedTry), 0)
-            | (
-                Some(MeasuredWrites::Six),
-                Some(Assign | Call),
-                Some(UsedTry | AssertError),
-                1
-            )
-            | (Some(MeasuredWrites::Six), Some(Call), Some(AssertError), 31)
-    );
-    let measured = (write, from28, supported_major, crate::format::en_us_session(ctx)) == (true, true, true, true);
+    let written = w.written == Some(WrittenArg::FieldRefValueInteger);
+    let frame = matches!(w.frame, Some(WriteFrame::UsedTry | WriteFrame::AssertError));
+    let measured = (
+        written,
+        frame,
+        w.measured_field,
+        from28,
+        supported_major,
+        crate::format::en_us_session(ctx),
+    ) == (true, true, true, true, true, true);
     measured.then(|| {
         crate::assumptions::assume(crate::assumptions::Assumption::FieldRefValueIntegerIntoDate);
         temporal_value_error("NavInteger", &n.to_string(), t, from28)

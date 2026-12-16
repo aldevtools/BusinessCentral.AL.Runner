@@ -358,7 +358,11 @@ fn site_row(r: &RecordState) -> SiteRow {
     if !unused_view {
         return SiteRow::Other;
     }
-    if crate::records::ran_nothing(r) {
+    let fresh = r.methods.others_are(&[])
+        && (r.touched, r.assigned) == (false, false)
+        && matches!(r.is_dirty_base, DirtyBase::Fresh)
+        && crate::state_stamp::no_row_io(r);
+    if fresh {
         return SiteRow::Fresh;
     }
     // The origin of the variable's own Insert, with no Modify and no read since.

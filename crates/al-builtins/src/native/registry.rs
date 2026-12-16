@@ -71,15 +71,6 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
             a,
         )
     }),
-    ("FieldRef.ValueAssignInteger#1", |c, r, a| {
-        with_written_arg(
-            c,
-            crate::fieldref_variant_cells::WrittenArg::FieldRefValueAssignInteger,
-            "FieldRef.Value#1",
-            r,
-            a,
-        )
-    }),
     // `TestField.SetValue(V)` with a Variant argument (lowering picks it): an Enum or Option control reads a Text in it by
     // ordinal digits (corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_VariantTexts_FromBlank).
     ("TestField.SetValueVariant#1", |c, r, a| {

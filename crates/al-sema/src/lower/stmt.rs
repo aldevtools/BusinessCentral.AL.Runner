@@ -1661,7 +1661,7 @@ impl Lowerer<'_> {
                 let id = match id.as_str() {
                     "FieldRef.Value#1" => {
                         let recv = member.then(|| kids[0].children().next()).flatten();
-                        self.fieldref_value_written_id(recv.as_ref(), Some(&kids[1]), "FieldRef.ValueAssignInteger#1")
+                        self.fieldref_value_written_id(recv.as_ref(), Some(&kids[1]))
                             .map_or(id, str::to_string)
                     }
                     _ => id,
