@@ -160,6 +160,15 @@ fn table_triggers(n: &ir::XmlNode) -> bool {
     names == ["onafterinsertrecord", "onbeforeinsertrecord"]
 }
 
+/// Whether no table element of the port has a trigger: the `FieldsOnly` port main read as a layout. The port with the two insert
+/// triggers is a layout for the walk of `xp_import_prefixed` (the six `H_fo_*` documents) and for `Naming::of` in a document
+/// the walk took (`Schema::resolves`); every other consumer of the layout keeps main's answer for it.
+fn triggerless(xp: &ir::XmlPort) -> bool {
+    xp.nodes
+        .iter()
+        .all(|n| n.kind != ir::XmlNodeKind::Table || n.triggers.is_empty())
+}
+
 /// The schema the ports of XpPrefixedImport.al:30-177 have, as (root, table, the two leaves): an Xml port with Direction =
 /// Both, without DefaultNamespace, UseDefaultNamespace, UseLax, InlineSchema, PreserveWhiteSpace, XmlVersionNo = V11,
 /// FormatEvaluate or DefaultFieldsValidation = false; a root text element; one table element below it with AutoSave and
@@ -234,6 +243,10 @@ pub(super) fn fields_only_root(xp: &ir::XmlPort, top: usize, local: &str, ns: &s
     let Some(Layout::FieldsOnly { uri, .. }) = layout(xp) else {
         return None;
     };
+    // The port with the two insert triggers: no cell measures a root in its uri, main's answer.
+    if !triggerless(xp) {
+        return None;
+    }
     if ns != uri || local != xp.nodes[top].xml_name {
         return None;
     }
@@ -346,7 +359,8 @@ impl Naming {
             },
             // XpPrefixedImport.al:447 `doc 8`, XpPrefixedImportWhole.al:1444 FieldsOnly_ChildNaming_Positions: `The element
             // 'Items' has invalid child element 'Item' in namespace 'urn:xp'. List of possible elements expected: 'Item'.`
-            Some(Layout::FieldsOnly { prefix, uri }) => Naming {
+            // The port with the two insert triggers is named so only in a document the walk took (`Schema::resolves`).
+            Some(Layout::FieldsOnly { prefix, uri }) if triggerless(xp) || schema.resolves() => Naming {
                 parent_ns: None,
                 child_ns: vec![(prefix.to_string(), uri.to_string())],
                 prefixed: true,
@@ -690,11 +704,7 @@ pub(super) fn fields_only_rows(xp: &ir::XmlPort, root: Elem) -> Elem {
     let rows_only = root.elements().any(declares) && !root.elements().any(|r| deep(r, &declares));
     // Main read only the port without triggers as a `FieldsOnly` layout: the port with the two insert triggers is answered
     // by `xp_import_prefixed`, a document it declines keeps main's answer (no renaming here).
-    let triggerless = xp
-        .nodes
-        .iter()
-        .all(|n| n.kind != ir::XmlNodeKind::Table || n.triggers.is_empty());
-    if !triggerless || !matches!(layout(xp), Some(Layout::FieldsOnly { .. })) || !rows_only {
+    if !triggerless(xp) || !matches!(layout(xp), Some(Layout::FieldsOnly { .. })) || !rows_only {
         return root;
     }
     match walk_tree(xp, &root, Names::PortPrefix) {
@@ -748,7 +758,9 @@ fn declarations_measured(xp: &ir::XmlPort, root: &Elem, uri: &str) -> bool {
         }
         field_decls.iter().all(none)
             && match bound(&row_decls) {
-                Some(q) => fields.len() == 2 && prefixed_with(fields[0], &q) && prefixed_with(fields[1], port),
+                Some(q) => {
+                    fields.len() == xp.nodes.len() - 2 && prefixed_with(fields[0], &q) && prefixed_with(fields[1], port)
+                }
                 None => {
                     row_decls.as_slice() == [("xmlns".to_string(), uri.to_string())]
                         && fields.iter().all(|f| !f.name.contains(':'))
@@ -798,11 +810,7 @@ impl Session {
             Layout::FieldsOnly { uri, .. } => {
                 // Measured on the port with exactly OnBeforeInsertRecord and OnAfterInsertRecord on the table element (XpDefaultNsMatrix.al
                 // `H_fo_*`, xmlport 62929); the port without triggers keeps main's answer until it is measured (issue 10890).
-                if !xp
-                    .nodes
-                    .iter()
-                    .any(|n| n.kind == ir::XmlNodeKind::Table && table_triggers(n))
-                {
+                if triggerless(xp) {
                     return None;
                 }
                 let root = al_builtins::xmlport::parse_prefixed_root(text, "", "").ok()?;
