@@ -43,8 +43,19 @@ codeunit 69881 "GT Test"
     procedure RetainedUsed(): Text begin GlobalMsg := 'retained'; if not TryNoAssign() then exit(GetLastErrorText(true)); end;
 }
 
+table 69883 "GT Row"
+{
+    fields { field(1; Id; Integer) { } field(2; Name; Text[30]) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+    var GlobalMsg: Text;
+    trigger OnInsert() begin GlobalMsg := 'ins'; Error(GlobalMsg); end;
+    trigger OnModify() begin GlobalMsg := 'mod'; Error(GlobalMsg); end;
+}
+
 codeunit 69882 "GT Callers"
 {
+    procedure ViaInsert(): Text var R: Record "GT Row"; begin asserterror R.Insert(true); exit(GetLastErrorText(true)); end;
+    procedure ViaModifyAll(): Text var R: Record "GT Row"; begin R.Id := 1; R.Insert(false); asserterror R.ModifyAll(Name, 'x', true); exit(GetLastErrorText(true)); end;
     procedure Direct(): Text var L: Codeunit "GT Lib"; begin asserterror L.RaiseAssign(); exit(GetLastErrorText(true)); end;
     procedure False_(): Text var L: Codeunit "GT Lib"; begin asserterror L.RaiseAssign(); exit(GetLastErrorText(false)); end;
     procedure Code_(): Text var L: Codeunit "GT Lib"; begin asserterror L.RaiseAssign(); exit(GetLastErrorCode()); end;
@@ -97,6 +108,15 @@ fn the_pinned_shape_is_clean_where_its_try_function_catches_and_flagged_elsewher
 #[test]
 fn an_operand_of_an_unmeasured_type_keeps_the_refusal() {
     let (r, h) = run("GT Callers", "CodeOperand");
+    assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
+    assert!(h.is_empty());
+}
+
+#[test]
+fn an_error_leaves_only_the_builtins_the_cells_measured_with_its_mark() {
+    // Insert is measured (table OnInsert); ModifyAll is a boundary no cell reached: main's refusal stays, no mark.
+    served("GT Callers", "ViaInsert", HINT, FORMS);
+    let (r, h) = run("GT Callers", "ViaModifyAll");
     assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
     assert!(h.is_empty());
 }

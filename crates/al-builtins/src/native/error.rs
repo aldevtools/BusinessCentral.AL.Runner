@@ -114,10 +114,10 @@ impl AlError {
         e.at_unmeasured_boundary()
     }
 
-    /// The error as it leaves a boundary the probes of `Error(<global Text variable>)` did not measure (a TestPage call but
-    /// OpenView, a Message or Confirm handler, a report call, a TestRunner's OnAfterTestRun): main's origin (refused for the true
-    /// reader) and no assumption mark. Any other error is unchanged. A test cannot run a TestRunner, so no probe reaches
-    /// OnAfterTestRun (events/platform-triggers/PTestRunnerTriggers.al:6).
+    /// The error as it leaves a boundary the probes of `Error(<global Text variable>)` did not measure ([`leave_builtin`] names
+    /// the measured ones; a TestRunner's OnAfterTestRun is none: a test cannot run a TestRunner, so no probe reaches it,
+    /// events/platform-triggers/PTestRunnerTriggers.al:6): main's origin (refused for the true reader) and no assumption mark.
+    /// Any other error is unchanged.
     pub fn at_unmeasured_boundary(mut self) -> AlError {
         if self.global_text {
             self.origin = ErrorOrigin::Unknown;
@@ -333,10 +333,38 @@ mod tests {
     }
 }
 
-/// `r` as it leaves a boundary the probes did not measure (`AlError::at_unmeasured_boundary`).
-pub fn leave_unmeasured_boundary<T>(r: Result<T, Signal>) -> Result<T, Signal> {
+/// The builtins an error of `Error(<global Text or Code variable>)` leaves with its mark: the raise itself and the transfers the
+/// probe cells measured (corpus PR 2326, `GlobalTextErrorForms.al`): `Codeunit.Run`, a table trigger through `Insert`, `Modify`,
+/// `Delete`, `DeleteAll`, `Rename` or `Validate` (a table field's OnValidate), `Xmlport.Export`, a page's OnOpenPage and OnAfterGetRecord through `TestPage.OpenView`.
+/// A procedure call, an event, `asserterror` and a TryFunction are no builtin and keep the mark. Every other builtin (a Message
+/// or Confirm handler, `TestPage.Invoke`, `SetValue` or `OpenNew`, a report, an xmlport, a query, `RecordRef` and `FieldRef`
+/// operations ...) is a boundary no cell measured: the mark goes.
+const MARK_KEPT_BY: &[&str] = &[
+    "Dialog.ErrorGlobalText",
+    "Dialog.ErrorGlobalTextPinned",
+    "Codeunit.Run",
+    "Record.Insert",
+    "Record.Modify",
+    "Record.Delete",
+    "Record.Validate",
+    "Record.Rename",
+    "Record.DeleteAll",
+    "Xmlport.Export",
+    "TestPage.OpenView",
+];
+
+/// `r`, the result of builtin `id`, as the error leaves it: an error of a global Text or Code variable keeps its answer only
+/// through the builtins of [`MARK_KEPT_BY`] (`AlError::at_unmeasured_boundary` drops it).
+pub fn leave_builtin<T>(id: crate::builtin_id::BuiltinId, r: Result<T, Signal>) -> Result<T, Signal> {
     match r {
-        Err(Signal::Error(e)) => Err(Signal::Error(Box::new(e.at_unmeasured_boundary()))),
+        Err(Signal::Error(e)) if e.global_text => {
+            let name = id.name().split('#').next().unwrap_or_default();
+            Err(Signal::Error(Box::new(if MARK_KEPT_BY.contains(&name) {
+                *e
+            } else {
+                e.at_unmeasured_boundary()
+            })))
+        }
         r => r,
     }
 }
