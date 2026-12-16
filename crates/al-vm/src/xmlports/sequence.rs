@@ -1,6 +1,7 @@
 //! The child-order check of an imported element against the schema.
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 
 /// Checks the child elements of an imported element against the schema's sequence: the children
 /// in declaration order, each once (a table element any number of times) unless it is optional
@@ -154,7 +155,7 @@ impl Sequence {
             // All in the namespace of a `Prefixed` port: `'Name, Qty' in namespace 'urn:xp'` (XpPrefixedImportWhole.al:1022
             // MinOccursZero_AllPrefixed `doc Name missing, plain Name present`).
             _ if self.naming.parent_ns.is_some() && expected.iter().all(|e| e.ends_with(&self.naming.shown_ns())) => {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportPrefixedImport);
+                assume(Assumption::XmlportPrefixedImport);
                 let suffix = self.naming.shown_ns();
                 let names: Vec<&str> = expected
                     .iter()
@@ -248,8 +249,13 @@ impl Sequence {
                     .or_else(|| super::prefixed_import::field_attribute_error(schema, self.decl[j], ce));
                 return Err(attribute.unwrap_or_else(|| self.spelling_error(schema, &ce.name)));
             }
+            // Another spelling that a UseLax port imports: the namespace decided, not the written name.
+            if self.names[j] != ce.name {
+                assume(Assumption::XmlportPrefixedImport);
+            }
             return Ok(Some(self.take(j)));
         }
+        assume(Assumption::XmlportPrefixedImport);
         if self.lax && !ce.ns.is_empty() && !self.naming.is_port_uri(&ce.ns) {
             self.skip();
             return Ok(None);
@@ -273,7 +279,7 @@ impl Sequence {
     /// (`accept_resolved` step 2): the first element not optional from the current place is the one expected (the current
     /// one only before it was read).
     fn spelling_error(&self, schema: &Schema, written: &str) -> Signal {
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportPrefixedImport);
+        assume(Assumption::XmlportPrefixedImport);
         let required = (self.pos..self.decl.len()).find(|&j| !self.optional[j] && (j > self.pos || self.seen == 0));
         match required {
             Some(j) => xerr(

@@ -285,6 +285,11 @@ fn declares_namespace(name: &str) -> bool {
     name == "xmlns" || name.starts_with("xmlns:")
 }
 
+/// Whether `e` or an element below it declares a namespace.
+fn declares_below(e: &Elem) -> bool {
+    e.attrs.iter().any(|(n, _)| declares_namespace(n)) || e.elements().any(declares_below)
+}
+
 /// The schema error of a row of a `Prefixed` port whose table element has only field elements below it and that carries an
 /// attribute: BC raises it before OnAfterInitRecord of that row (XpPrefixedImportWhole.al:1383
 /// RowErrors_AfterGoodRow_SubscriberCount `unknown attribute on a row` 'foo', `prefixed attribute on a row` 'urn:xp:foo', both
@@ -819,7 +824,13 @@ impl Session {
                     return None;
                 }
                 let tree = walk_tree(xp, &root)?;
-                assume(Assumption::XmlportPrefixedImport);
+                // The port's own document imports by its written names, without the assumption, as before this module read
+                // the layout (XpPrefixedImport.al:447 `doc 8`). The assumption is passed where the namespace an element is in
+                // decides: at a declaration below the root here, at another spelling or a schema error in
+                // `Sequence::accept_resolved`.
+                if root.elements().any(declares_below) {
+                    assume(Assumption::XmlportPrefixedImport);
+                }
                 return Some(self.xp_import_container(inst, schema, top, &tree));
             }
             // A strict `FieldsOnly` port fails like this one without UseLax in its schema check only; with UseLax the schema
