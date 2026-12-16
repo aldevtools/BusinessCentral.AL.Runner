@@ -137,6 +137,14 @@ impl InsertQueue {
         }
     }
 
+    /// AL code inserted the row with the row version `version`, the newest but in a nested Insert of the same table.
+    fn al_row(&mut self, version: i64) {
+        self.versions = Some(
+            self.versions
+                .map_or((version, version), |(a, b)| (a.min(version), b.max(version))),
+        );
+    }
+
     /// The platform inserted the row with the row version `version` while rows wait: an XmlPort import puts it into their batch, what
     /// another Insert of the platform does is not measured.
     fn platform_row(&mut self, version: i64, import: bool) {
@@ -560,11 +568,7 @@ impl Session {
         let q = &mut self.tx.open.insert_buffer[i];
         q.keys.push(key.clone());
         q.hidden.push(key);
-        // The version is the newest but in a nested Insert of the same table.
-        q.versions = Some(
-            q.versions
-                .map_or((version, version), |(a, b)| (a.min(version), b.max(version))),
-        );
+        q.al_row(version);
         self.tx.queue_counted.push(own);
     }
 
@@ -899,7 +903,7 @@ impl Session {
 
 #[cfg(test)]
 mod followed_tests {
-    use super::{FollowedBatch, FollowedRows, Unserved};
+    use super::{FollowedBatch, FollowedRows, InsertQueue, Unserved};
 
     const DOUBT: Option<Unserved> = Some(Unserved::PlatformInsert);
 
@@ -924,6 +928,22 @@ mod followed_tests {
         t.add(batch(9, 10));
         assert_eq!(followed(&rows, 0..20), [5, 6, 9]);
         assert!(rows.of(8, &None, 5).is_none() && rows.of(7, &Some("B".into()), 5).is_none());
+    }
+
+    /// Q7 of corpus PR 2327: a page's row is none of the waiting batch. Whether a row inserted after it still is one is not known.
+    #[test]
+    fn a_page_row_puts_only_a_batch_that_goes_on_in_doubt() {
+        let mut rows = FollowedRows::default();
+        let mut q = InsertQueue::new(7, None);
+        q.al_row(5);
+        q.al_row(6);
+        q.platform_row(7, false);
+        q.seal(&mut rows);
+        assert!(certain(&rows, 5) && rows.of(7, &None, 6).is_none());
+        q.al_row(8);
+        let mut rows = FollowedRows::default();
+        q.seal(&mut rows);
+        assert!(rows.of(7, &None, 5).is_some() && !certain(&rows, 5));
     }
 
     /// A rewritten row is followed under the version it has now, with the doubt of its batch. The version after it belongs to no batch.

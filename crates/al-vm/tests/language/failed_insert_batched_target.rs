@@ -219,11 +219,11 @@ codeunit 69733 C
         exit('written');
     end;
 
-    local procedure Import(Port: Integer)
+    local procedure Import(Port: Integer; Rows: Text)
     var B: Record "FBT Blob" temporary; OutS: OutStream; InS: InStream;
     begin
         B.Data.CreateOutStream(OutS);
-        OutS.WriteText('<Root><Row><Grp>A</Grp><LineNo>9</LineNo></Row></Root>');
+        OutS.WriteText('<Root>' + Rows + '</Root>');
         B.Data.CreateInStream(InS);
         Xmlport.Import(Port, InS);
     end;
@@ -270,8 +270,9 @@ codeunit 69733 C
     begin
         case true of
             Step = 'commit': Commit();
-            Step = 'import': Import(Xmlport::"FBT Import");
-            Step = 'importtemp': Import(Xmlport::"FBT Import Temp");
+            Step = 'import': Import(Xmlport::"FBT Import", '<Row><Grp>A</Grp><LineNo>9</LineNo></Row>');
+            Step = 'importtemp': Import(Xmlport::"FBT Import Temp", '<Row><Grp>A</Grp><LineNo>9</LineNo></Row>');
+            Step = 'importtarget': Import(Xmlport::"FBT Import", '<Row><Grp>T</Grp><LineNo>1</LineNo></Row><Row><Grp>T</Grp><LineNo>2</LineNo></Row>');
             Step = 'repeatagain':
                 begin
                     Any.ReadIsolation := IsolationLevel::RepeatableRead;
@@ -589,6 +590,9 @@ fn what_is_a_batch() {
         ("S/1 versionref T/2 findset insert transfer", "written|"),
         ("S/1 T/1 import T/2 findset insert transfer", SHORT),
         ("S/1 T/1 import findset insert transfer", SHORT),
+        // Q6: the import inserts the target itself, while no row waits.
+        ("S/1 commit importtarget findset insert transfer", SHORT),
+        ("S/1 commit import T/1 findset insert transfer", "written|"),
         // A temporary row is none of the table's.
         ("S/1 T/1 importtemp findset insert transfer", "written|"),
         // No cell shows whether the imported row counts as one of the five that send the queue.
@@ -688,7 +692,6 @@ fn a_locking_read_and_an_ended_lock_raise() {
 /// RecordRef is a LockTable. L1 of corpus PR 2327: a locking ReadIsolation of a RecordRef is none.
 #[test]
 fn which_lock_is_one() {
-    const OTHER: &str = "under a lock that no test measures";
     check(&[
         ("S/1 T/1 T/2 lockref findset insert transfer", "written|"),
         ("S/1 T/1 T/2 lockother lockref findset insert transfer", "written|"),
@@ -701,10 +704,10 @@ fn which_lock_is_one() {
         ("S/1 T/1 T/2 refupdlock findset insert transfer", SHORT),
         ("S/1 T/1 T/2 findset refupdlock insert transfer", SHORT),
         ("S/1 T/1 T/2 refupdlock lockref findset insert transfer", "written|"),
-        // L3 to L5 of corpus PR 2327 have these and are not read yet.
-        ("S/1 T/1 T/2 findset repeatagain insert transfer", OTHER),
-        ("S/1 T/1 T/2 findset refupdlock lockrefother insert transfer", OTHER),
-        ("S/1 T/1 T/2 findset templock insert transfer", OTHER),
+        // L3 to L5 of corpus PR 2327.
+        ("S/1 T/1 T/2 findset repeatagain insert transfer", SHORT),
+        ("S/1 T/1 T/2 findset refupdlock lockrefother insert transfer", SHORT),
+        ("S/1 T/1 T/2 findset templock insert transfer", SHORT),
     ]);
 }
 
