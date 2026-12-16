@@ -237,8 +237,9 @@ fn key_count(t: &TableDef) -> usize {
 pub(crate) struct FieldOrder {
     /// Field positions, in the order of `FieldIndex`.
     fields: Box<[usize]>,
-    /// The order is not the one by number that the pinned corpus has: `Assumption::RecordRefFieldIndexOrder`.
-    assumed: bool,
+    /// Per place in `fields`, whether the order by number that the pinned corpus has gives another field there:
+    /// `Assumption::RecordRefFieldIndexOrder`. Empty: at no place.
+    assumed: Box<[bool]>,
 }
 
 /// [`FieldOrder`] of `t`. Worked out once per table: the order depends on the program alone, and working it out on every call cost a
@@ -275,7 +276,7 @@ fn field_order(s: &Session, t: &TableDef) -> FieldOrder {
         fields.sort_by_key(|&i| (in_key(i), class(i) == 2, t.fields[i].id));
         return FieldOrder {
             fields: fields.into(),
-            assumed: false,
+            assumed: Box::default(),
         };
     }
     let schema = table.table.as_ref();
@@ -290,7 +291,7 @@ fn field_order(s: &Session, t: &TableDef) -> FieldOrder {
         (in_key(i), class(i), declared, t.fields[i].id)
     });
     FieldOrder {
-        assumed: fields != by_number,
+        assumed: fields.iter().zip(&by_number).map(|(f, n)| f != n).collect(),
         fields: fields.into(),
     }
 }
@@ -1464,11 +1465,12 @@ impl Session {
                     }
                 }
                 let order = enumerable_fields(self, &t);
-                if order.assumed {
+                let place = usize::try_from(i - 1).ok();
+                if place.and_then(|i| order.assumed.get(i)) == Some(&true) {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RecordRefFieldIndexOrder);
                 }
                 let normal = &order.fields;
-                let reached = usize::try_from(i - 1).ok().and_then(|i| match normal.get(i) {
+                let reached = place.and_then(|i| match normal.get(i) {
                     Some(&p) => Some(p),
                     None => {
                         let id = SYSTEM_FIELD_BASE + (i - normal.len()) as u32;
