@@ -139,7 +139,7 @@ impl Session {
             match same_app_order(objects, &of_app) {
                 SameAppOrder::Pinned => {}
                 SameAppOrder::Assumed if assumed_shape => assumed = true,
-                SameAppOrder::Assumed
+                SameAppOrder::Assumed | SameAppOrder::Unknown
                     if ids_in_name_order_apart(objects, &of_app, table_app, field.declared_in == Some(t.object)) =>
                 {
                     measured_apart = true
