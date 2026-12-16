@@ -7,6 +7,9 @@
 //! - corpus:"LT P95 GetUrl Objects"/GetUrl_Object_Types_Web, corpus:"LT P95 GetUrl Objects"/GetUrl_Object_Ids_Web and corpus:"LT GetUrl Shape"/GetUrl_Web_ObjectTypesAndIds, corpus:"LT GetUrl Shape"/GetUrl_Web_WithRecord (object type and id),
 //! - corpus:"LT GUB GetUrl Bookmark Filter" (bookmark of the key, filter text, UseFilters), corpus:"LT P95 GetUrl Record", corpus:"LT P95 GetUrl Layout".
 //!
+//! The object part of Default, Windows, Phone, Tablet and Desktop addresses is `forms.rs`; the SOAP, OData, ODataV4 and Api cells the
+//! corpus does not pin yet are `service_forms.rs` (assumption `geturl-client-forms`, corpus PR 2323).
+//!
 //! `GetUrl` for `ClientType::Web`, Default, Windows, Phone, Tablet, Desktop, Background, Management,
 //! NAS, SOAP, OData, ODataV4 and Api with a company, an object, a record bookmark or filters
 //! (ADR-042).
@@ -17,7 +20,9 @@ use al_builtins::describe::Describe;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::{LibraryValue, RtType, Value};
 
+mod forms;
 mod no_client;
+mod service_forms;
 
 impl Session {
     /// Whether the program declares an object of `kind` with id `id`.
@@ -194,7 +199,7 @@ impl Session {
             }
             other => return unsupported(format!("GetUrl with company {}", other.describe())),
         };
-        let mut url = format!("dynamicsnav://{}/{company}/", rest.trim_end_matches('/'));
+        let host = rest.trim_end_matches('/');
         if args.len() > 2 {
             let id = match args.get(3) {
                 Some(Value::Integer(n)) if *n > 0 => *n,
@@ -216,48 +221,9 @@ impl Session {
                     ));
                 }
             };
-            match (member(args.get(2)).as_deref(), args.len()) {
-                (Some("Page"), 4) => url.push_str(&format!("runpage?page={id}")),
-                (Some("Report"), 4) => url.push_str(&format!("runreport?report={id}")),
-                (Some("Page"), 6) if matches!(args.get(5), Some(Value::Boolean(false))) => {
-                    let rec = record_arg(self, args.get(4))?;
-                    url.push_str(&format!("runpage?page={id}"));
-                    if let Some(part) = self.url_record_part(&rec, false)? {
-                        url.push('&');
-                        url.push_str(&part);
-                    }
-                }
-                // UseFilters true: nothing without a filter, else `&$filter=` and the encoded filter text of the Web form
-                // (corpus:"R7002 GetUrl Default Company": Default_Cronus_PageRecord_UseFilters `record true no filter`, `record true
-                // filter`, `empty company true filter`, `recordref true`). Windows the same, with a filter (corpus:"LT P95 GetUrl Objects"
-                // GetUrl_DefaultClientTypeFunction_PageRecord_1, _2: a Record and a RecordRef, DefaultClientType() and
-                // ClientType::Windows).
-                (Some("Page"), 6) if matches!(args.get(5), Some(Value::Boolean(true))) => {
-                    let rec = record_arg(self, args.get(4))?;
-                    url.push_str(&format!("runpage?page={id}"));
-                    if let Some(part) = self.url_record_part(&rec, true)? {
-                        let Some(filter) = part.strip_prefix("filter=") else {
-                            return unsupported("GetUrl(ClientType::Default) record part that is not a filter");
-                        };
-                        url.push_str("&$filter=");
-                        url.push_str(filter);
-                    }
-                }
-                // A report with a record has no address for Windows, UseFilters true and false (corpus:"LT P95 GetUrl Objects"
-                // GetUrl_DefaultClientTypeFunction_PageRecord_3 `fn_report_recref_true`, `_false`); not probed for Default.
-                (Some("Report"), 6) if windows && matches!(args.get(5), Some(Value::Boolean(_))) => {
-                    record_arg(self, args.get(4))?;
-                    return Ok(Value::Text("".into()));
-                }
-                (kind, n) => {
-                    return unsupported(format!(
-                        "GetUrl(ClientType::Default or Windows) of object type {} with {n} arguments (only a page or a report, and a page with a record and UseFilters false, or true for Default, are pinned)",
-                        kind.unwrap_or("?")
-                    ));
-                }
-            }
+            return self.object_form(forms::Family::Default { windows }, args, id, &company, host);
         }
-        Ok(Value::Text(url.into()))
+        Ok(Value::Text(format!("dynamicsnav://{host}/{company}/").into()))
     }
     /// `GetUrl(ClientType, Company, ObjectType, ObjectId, Record|RecordRef, UseFilters, Layout)`: `args` is the call's arguments.
     pub(crate) fn get_url(&mut self, args: &[Value]) -> Result<Value, Signal> {
@@ -333,7 +299,7 @@ impl Session {
                 if !t.has_marker()
                     && t.as_str()
                         .chars()
-                        .all(|c| c.is_ascii_alphanumeric() || c == ' ' || (c == '.' && args.len() > 2)) =>
+                        .all(|c| service_forms::company_char_measured(c, args.len() > 2)) =>
             {
                 t.as_str().to_string()
             }
@@ -352,10 +318,14 @@ impl Session {
             // `odata_table`).
             // A Web Service or Tenant Web Service row for the object gives an address with the service name
             // (corpus:"SS UrlSvc Record Tests"/GetUrl_ServiceClients_PagePublishedAsTenantWebService, ODataV4 and OData of a tenant web service page); that is not built.
-            if let (Some(ty), Some(n)) = (service_row_type(object.as_deref()), id)
-                && n > 0
-                && self.web_service_row_names(ty, n)?
-            {
+            let published = match (service_row_type(object.as_deref()), id) {
+                (Some(ty), Some(n)) if n > 0 => self.web_service_row_names(ty, n)?,
+                _ => false,
+            };
+            if published {
+                if let Some(answer) = self.service_object_form(kind, args, &company, published)? {
+                    return Ok(answer);
+                }
                 return unsupported(format!(
                     "GetUrl(ClientType::{kind}) of an object published as a web service: the address with its service name is not built"
                 ));
@@ -378,6 +348,9 @@ impl Session {
                 _ => false,
             };
             if !pinned {
+                if let Some(answer) = self.service_object_form(kind, args, &company, published)? {
+                    return Ok(answer);
+                }
                 return refuse("this object type or argument list");
             }
             if args.len() > 4 {
@@ -385,7 +358,7 @@ impl Session {
             }
             return Ok(Value::Text("".into()));
         }
-        self.service_address(kind, &company.replace(' ', "%20"), args.len())
+        self.service_company_address(kind, &company, args.len())
     }
 
     /// The address of service type `kind` with no object: the web address with the service port, then `/WS/Services`,
@@ -438,26 +411,6 @@ impl Session {
         if let Some(company) = args.get(1) {
             mobile_company(company)?;
         }
-        let pinned_form = match args.len() {
-            1 | 2 => true,
-            4 => {
-                matches!(member(args.get(2)).as_deref(), Some("Page") | Some("Report"))
-                    && matches!(args.get(3), Some(Value::Integer(n)) if *n > 0)
-            }
-            6 => {
-                member(args.get(2)).as_deref() == Some("Page")
-                    && matches!(args.get(3), Some(Value::Integer(n)) if *n > 0)
-                    && matches!(args.get(5), Some(Value::Boolean(false)))
-            }
-            _ => false,
-        };
-        if !pinned_form {
-            return unsupported(format!(
-                "GetUrl({}; the call had {} arguments): for Phone, Tablet and Desktop only a company, a page or report with a positive id, and a page with a record and UseFilters false are pinned",
-                args.first().describe(),
-                args.len()
-            ));
-        }
         let base = self.host.identity.server_base_url();
         let Some(rest) = base.strip_prefix("http://") else {
             return unsupported(format!(
@@ -465,6 +418,20 @@ impl Session {
             ));
         };
         let rest = rest.trim_end_matches('/').to_string();
+        if args.len() > 2 {
+            let id = match args.get(3) {
+                Some(Value::Integer(n)) if *n > 0 => *n,
+                _ => {
+                    return unsupported(format!(
+                        "GetUrl({}; the call had {} arguments): for Phone, Tablet and Desktop only an object with a positive id is pinned",
+                        args.first().describe(),
+                        args.len()
+                    ));
+                }
+            };
+            let company = Self::mobile_company_text(args)?;
+            return self.object_form(forms::Family::Mobile, args, id, &company, &rest);
+        }
         let web = match self.get_url_web(args)? {
             Value::Text(t) => t.as_str().to_string(),
             other => return unsupported(format!("GetUrl result {}", other.describe())),
