@@ -40,7 +40,7 @@ permissionset 52514 "NR Indirect" { Assignable = true; Permissions = tabledata "
 
 codeunit 52515 "NR Granted"
 {
-    Permissions = tabledata "NR Row" = r, tabledata "NR Dep" = r;
+    Permissions = tabledata "NR Row" = rm, tabledata "NR Dep" = rm;
 
     procedure DepCountAt(RowId: Integer): Integer
     var
@@ -49,6 +49,70 @@ codeunit 52515 "NR Granted"
         Dep.SetRange(Id, RowId);
         exit(Dep.Count());
     end;
+
+    procedure IsEmptyAt(RowId: Integer): Boolean
+    var
+        Row: Record "NR Row";
+    begin
+        Row.SetRange(Id, RowId);
+        exit(Row.IsEmpty());
+    end;
+
+    procedure CountAt(RowId: Integer): Integer
+    var
+        Row: Record "NR Row";
+    begin
+        Row.SetRange(Id, RowId);
+        exit(Row.Count());
+    end;
+}
+
+// The same reads with a grant that corpus PR 2294 does not measure, and in a procedure of a page.
+codeunit 52517 "NR Granted Low R"
+{
+    Permissions = tabledata "NR Row" = r;
+
+    procedure IsEmptyAt(RowId: Integer): Boolean
+    var
+        Row: Record "NR Row";
+    begin
+        Row.SetRange(Id, RowId);
+        exit(Row.IsEmpty());
+    end;
+
+    procedure CountAt(RowId: Integer): Integer
+    var
+        Row: Record "NR Row";
+    begin
+        Row.SetRange(Id, RowId);
+        exit(Row.Count());
+    end;
+}
+
+codeunit 52518 "NR Granted Up R"
+{
+    Permissions = tabledata "NR Row" = R;
+
+    procedure IsEmptyAt(RowId: Integer): Boolean
+    var
+        Row: Record "NR Row";
+    begin
+        Row.SetRange(Id, RowId);
+        exit(Row.IsEmpty());
+    end;
+
+    procedure CountAt(RowId: Integer): Integer
+    var
+        Row: Record "NR Row";
+    begin
+        Row.SetRange(Id, RowId);
+        exit(Row.Count());
+    end;
+}
+
+page 52519 "NR Granted Page"
+{
+    Permissions = tabledata "NR Row" = rm;
 
     procedure IsEmptyAt(RowId: Integer): Boolean
     var
@@ -286,6 +350,42 @@ codeunit 52521 "NR Refused"
         Steps.Lower('NR None');
         if Granted.CountAt(1) = 0 then;
     end;
+
+    [Test]
+    procedure GrantedLowerR()
+    var
+        LowR: Codeunit "NR Granted Low R";
+    begin
+        Steps.Lower('NR None');
+        if LowR.CountAt(100) = 0 then;
+    end;
+
+    [Test]
+    procedure GrantedUpperR()
+    var
+        UpR: Codeunit "NR Granted Up R";
+    begin
+        Steps.Lower('NR None');
+        if UpR.IsEmptyAt(100) then;
+    end;
+
+    [Test]
+    procedure GrantedUpperRMatch()
+    var
+        UpR: Codeunit "NR Granted Up R";
+    begin
+        Steps.Lower('NR None');
+        if UpR.IsEmptyAt(1) then;
+    end;
+
+    [Test]
+    procedure GrantedPage()
+    var
+        Reader: Page "NR Granted Page";
+    begin
+        Steps.Lower('NR None');
+        if Reader.IsEmptyAt(1) then;
+    end;
 }
 "#;
 
@@ -334,6 +434,10 @@ fn shapes_without_a_cell_refuse_with_their_reason() {
         ),
         ("FindLastText", "a read that finds no row on a table that has rows"),
         ("GrantedCountMatch", "by code whose Permissions property grants it"),
+        ("GrantedLowerR", "another grant than `rm` of a codeunit"),
+        ("GrantedUpperR", "another grant than `rm` of a codeunit"),
+        ("GrantedUpperRMatch", "another grant than `rm` of a codeunit"),
+        ("GrantedPage", "another grant than `rm` of a codeunit"),
     ] {
         match &result(test).outcome {
             Outcome::NotRun(why) if why.contains(reason) => {}

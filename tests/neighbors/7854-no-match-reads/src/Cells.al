@@ -955,3 +955,247 @@ codeunit 78763 "NMN Cell 34"
         Error('NMN ok %1', R.IsEmpty());
     end;
 }
+
+// Cells 35 to 43: the reads of cells 11 to 13 with another grant of the reading object, and in a page.
+codeunit 78764 "NMN Cell 35"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure GrantedLowerR_FindSet_NoMatch()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        G: Codeunit "NMN Granted Low R";
+    begin
+        Error('NMN ok %1', G.Read('findset', true));
+    end;
+}
+
+codeunit 78765 "NMN Cell 36"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure GrantedLowerR_IsEmpty_NoMatch()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        G: Codeunit "NMN Granted Low R";
+    begin
+        Error('NMN ok %1', G.Read('isempty', true));
+    end;
+}
+
+codeunit 78766 "NMN Cell 37"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure GrantedLowerR_IsEmpty_Match()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        G: Codeunit "NMN Granted Low R";
+    begin
+        Error('NMN ok %1', G.Read('isempty', false));
+    end;
+}
+
+codeunit 78767 "NMN Cell 38"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure GrantedUpperR_FindSet_NoMatch()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        G: Codeunit "NMN Granted Up R";
+    begin
+        Error('NMN ok %1', G.Read('findset', true));
+    end;
+}
+
+codeunit 78768 "NMN Cell 39"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure GrantedUpperR_IsEmpty_NoMatch()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        G: Codeunit "NMN Granted Up R";
+    begin
+        Error('NMN ok %1', G.Read('isempty', true));
+    end;
+}
+
+codeunit 78769 "NMN Cell 40"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure GrantedUpperR_IsEmpty_Match()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        G: Codeunit "NMN Granted Up R";
+    begin
+        Error('NMN ok %1', G.Read('isempty', false));
+    end;
+}
+
+codeunit 78770 "NMN Cell 41"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure GrantedPage_FindSet_NoMatch()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        G: Page "NMN Granted Page";
+    begin
+        Error('NMN ok %1', G.Read('findset', true));
+    end;
+}
+
+codeunit 78771 "NMN Cell 42"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure GrantedPage_IsEmpty_NoMatch()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        G: Page "NMN Granted Page";
+    begin
+        Error('NMN ok %1', G.Read('isempty', true));
+    end;
+}
+
+codeunit 78772 "NMN Cell 43"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure GrantedPage_IsEmpty_Match()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        G: Page "NMN Granted Page";
+    begin
+        Error('NMN ok %1', G.Read('isempty', false));
+    end;
+}

@@ -69,7 +69,74 @@ permissionset 78719 "NMN Insert Only" { Assignable = true; Permissions = tableda
 
 codeunit 78720 "NMN Granted"
 {
+    Permissions = tabledata "NMN Row" = rm;
+
+    procedure Read(Method: Text; Value: Boolean): Text
+    var
+        R: Record "NMN Row";
+    begin
+        R.SetRange(Active, Value);
+        case Method of
+            'isempty':
+                exit(Format(R.IsEmpty()));
+            'findfirst':
+                exit(Format(R.FindFirst()));
+            'findset':
+                exit(Format(R.FindSet()));
+            'find-':
+                exit(Format(R.Find('-')));
+        end;
+    end;
+}
+
+// The same reads with another grant, and in a procedure of a page that is not open.
+codeunit 78726 "NMN Granted Low R"
+{
     Permissions = tabledata "NMN Row" = r;
+
+    procedure Read(Method: Text; Value: Boolean): Text
+    var
+        R: Record "NMN Row";
+    begin
+        R.SetRange(Active, Value);
+        case Method of
+            'isempty':
+                exit(Format(R.IsEmpty()));
+            'findfirst':
+                exit(Format(R.FindFirst()));
+            'findset':
+                exit(Format(R.FindSet()));
+            'find-':
+                exit(Format(R.Find('-')));
+        end;
+    end;
+}
+
+codeunit 78727 "NMN Granted Up R"
+{
+    Permissions = tabledata "NMN Row" = R;
+
+    procedure Read(Method: Text; Value: Boolean): Text
+    var
+        R: Record "NMN Row";
+    begin
+        R.SetRange(Active, Value);
+        case Method of
+            'isempty':
+                exit(Format(R.IsEmpty()));
+            'findfirst':
+                exit(Format(R.FindFirst()));
+            'findset':
+                exit(Format(R.FindSet()));
+            'find-':
+                exit(Format(R.Find('-')));
+        end;
+    end;
+}
+
+page 78728 "NMN Granted Page"
+{
+    Permissions = tabledata "NMN Row" = rm;
 
     procedure Read(Method: Text; Value: Boolean): Text
     var
