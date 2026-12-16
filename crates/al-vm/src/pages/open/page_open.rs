@@ -1636,6 +1636,7 @@ impl Session {
         if s.close.save_failed_assumed() {
             s.close.save_failure_cleared();
         }
+        s.open_writes = Some(self.write_mark());
         if first_run {
             return;
         }
