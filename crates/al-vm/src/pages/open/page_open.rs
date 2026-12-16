@@ -315,6 +315,7 @@ impl Session {
         engine.events.apps.mark_reached(st.borrow().object as usize);
         self.page_instance_gated(st, (as_part, mode, test_open), page)?;
         let language = al_builtins::format::FormatCtx::language(&*self);
+        let open_writes = self.write_mark();
         {
             let mut s = st.borrow_mut();
             let first_run = !s.ran;
@@ -330,6 +331,7 @@ impl Session {
             s.opened_by_test = test_open;
             s.mode_switched_since_open = false;
             s.forget_pinned_scenario();
+            s.open_writes = Some(open_writes);
             s.closed_by = None;
             s.never_stored = false;
             s.dirty = false;

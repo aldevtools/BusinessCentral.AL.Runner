@@ -22,8 +22,6 @@ pub struct CloseOutcome {
     error: bool,
     /// The last close was refused because the page's own OnQueryClosePage (or a part's, of a modal page) answered false.
     vetoed: bool,
-    /// The close action ("OK", "Cancel") whose query the page's own OnQueryClosePage answered false; `None` after any other answer.
-    vetoed_action: Option<String>,
     /// A `TestPage.Close()` of this Card failed on the save of its row.
     save_failed: bool,
     /// The save failed at a SetValue instead (`insert_failed_at_set_value`): only a field read and Close are pinned after it.
@@ -38,7 +36,6 @@ impl CloseOutcome {
     /// A close starts: an earlier veto no longer counts; an earlier error stays until the query is asked again.
     pub fn close_started(&mut self) {
         self.vetoed = false;
-        self.vetoed_action = None;
     }
 
     /// A `TestPage.Close()` starts: an earlier error of OnQueryClosePage no longer counts.
@@ -56,18 +53,6 @@ impl CloseOutcome {
     pub fn query_answered(&mut self, vetoed: bool) {
         self.error = false;
         self.vetoed = vetoed;
-        self.vetoed_action = None;
-    }
-
-    /// [`CloseOutcome::query_answered`] for the close `action` of the page's own OnQueryClosePage.
-    pub fn query_answered_for(&mut self, vetoed: bool, action: &str) {
-        self.query_answered(vetoed);
-        self.vetoed_action = vetoed.then(|| action.to_string());
-    }
-
-    /// The close action whose query the page's own OnQueryClosePage refused, while that veto is the last answer.
-    pub fn vetoed_action(&self) -> Option<&str> {
-        self.vetoed_action.as_deref()
     }
 
     /// A part's OnQueryClosePage refused the close of a modal page.

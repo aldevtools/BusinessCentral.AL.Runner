@@ -434,7 +434,7 @@ impl Session {
         // A veto of a modal page with open parts answers as one without parts: the parts are asked first, with None, once per
         // close attempt (PageModalQueryCloseVeto.al:448 RP_ListWithFactBox_HandlerDoesNothing_HostVetoes, :463 _HandlerOk_HostVetoes,
         // :509 RP_CardWithListPart_HostVetoes; al-runner issue 5762).
-        st.borrow_mut().close.query_answered_for(veto == Some(false), action);
+        st.borrow_mut().close.query_answered(veto == Some(false));
         if veto == Some(false) {
             self.refuse_veto_after_previous_on_top_row(st)?;
             self.refuse_relation_close_veto(st)?;

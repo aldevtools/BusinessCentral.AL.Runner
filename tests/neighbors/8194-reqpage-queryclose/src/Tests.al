@@ -15,6 +15,7 @@ codeunit 78501 "NB QCP Tests"
         Log.Reset('validate-error');
         asserterror Report.Run(Report::"NB QCP One");
         Log.Check('error', 'Validation error for Field: EndingDateField,  Message = ''You must specify an ending date.''', GetLastErrorText());
+        Log.Check('code', 'TestValidation', GetLastErrorCode());
         Log.Check('events', 'OnOpenPage > handler > OnValidate > OnQueryClosePage:Cancel', Log.GetEvents());
     end;
 
@@ -29,6 +30,7 @@ codeunit 78501 "NB QCP Tests"
         Log.Reset('direct-error');
         asserterror Report.Run(Report::"NB QCP One");
         Log.Check('error', 'Handler failed on purpose.', GetLastErrorText());
+        Log.Check('code', 'Dialog', GetLastErrorCode());
         Log.Check('events', 'OnOpenPage > handler > OnValidate > OnQueryClosePage:Cancel', Log.GetEvents());
     end;
 
@@ -43,6 +45,7 @@ codeunit 78501 "NB QCP Tests"
         Log.Reset('ok');
         Report.Run(Report::"NB QCP One");
         Log.Check('error', 'The page cannot be closed at this time.', GetLastErrorText());
+        Log.Check('code', 'FormCloseNotAllowed', GetLastErrorCode());
         Log.Check('events', 'OnOpenPage > handler > OnValidate > OnQueryClosePage:OK > OK returned > OnQueryClosePage:Cancel > OnPreReport > OnPostReport', Log.GetEvents());
     end;
 
@@ -57,6 +60,7 @@ codeunit 78501 "NB QCP Tests"
         Log.Reset('cancel');
         Report.Run(Report::"NB QCP One");
         Log.Check('error', 'The page cannot be closed at this time.', GetLastErrorText());
+        Log.Check('code', 'FormCloseNotAllowed', GetLastErrorCode());
         Log.Check('events', 'OnOpenPage > handler > OnQueryClosePage:Cancel > Cancel returned > OnQueryClosePage:Cancel > OnPreReport > OnPostReport', Log.GetEvents());
     end;
 
@@ -71,6 +75,7 @@ codeunit 78501 "NB QCP Tests"
         Log.Reset('caught-then-ok');
         Report.Run(Report::"NB QCP One");
         Log.Check('error', 'The page cannot be closed at this time.', GetLastErrorText());
+        Log.Check('code', 'FormCloseNotAllowed', GetLastErrorCode());
     end;
 
     [Test]
@@ -84,6 +89,8 @@ codeunit 78501 "NB QCP Tests"
         Log.Reset('ok-only');
         Report.Run(Report::"NB QCP One");
         Log.Check('error', 'The page cannot be closed at this time.', GetLastErrorText());
+        Log.Check('code', 'FormCloseNotAllowed', GetLastErrorCode());
+        Log.Check('events', 'OnOpenPage > handler > OnQueryClosePage:OK > OK returned > OnQueryClosePage:Cancel > OnPreReport > OnPostReport', Log.GetEvents());
     end;
 
     [Test]
@@ -97,6 +104,8 @@ codeunit 78501 "NB QCP Tests"
         Log.Reset('valid-twice-ok');
         Report.Run(Report::"NB QCP One");
         Log.Check('error', 'The page cannot be closed at this time.', GetLastErrorText());
+        Log.Check('code', 'FormCloseNotAllowed', GetLastErrorCode());
+        Log.Check('events', 'OnOpenPage > handler > OnValidate > OnValidate > OnQueryClosePage:OK > OK returned > OnQueryClosePage:Cancel > OnPreReport > OnPostReport', Log.GetEvents());
     end;
 
     [Test]
@@ -110,6 +119,8 @@ codeunit 78501 "NB QCP Tests"
         Log.Reset('read-then-ok');
         Report.Run(Report::"NB QCP One");
         Log.Check('error', 'The page cannot be closed at this time.', GetLastErrorText());
+        Log.Check('code', 'FormCloseNotAllowed', GetLastErrorCode());
+        Log.Check('events', 'OnOpenPage > handler > OnValidate > 1/1/2026 > OnQueryClosePage:OK > OK returned > OnQueryClosePage:Cancel > OnPreReport > OnPostReport', Log.GetEvents());
     end;
 
     [Test]
@@ -123,6 +134,8 @@ codeunit 78501 "NB QCP Tests"
         Log.Reset('ok-then-read');
         Report.Run(Report::"NB QCP One");
         Log.Check('error', 'The page cannot be closed at this time.', GetLastErrorText());
+        Log.Check('code', 'FormCloseNotAllowed', GetLastErrorCode());
+        Log.Check('events', 'OnOpenPage > handler > OnValidate > OnQueryClosePage:OK > 1/1/2026 > OnQueryClosePage:Cancel > OnPreReport > OnPostReport', Log.GetEvents());
     end;
 
     [Test]
@@ -136,6 +149,8 @@ codeunit 78501 "NB QCP Tests"
         Log.Reset('caught-twice-ok');
         Report.Run(Report::"NB QCP One");
         Log.Check('error', 'The page cannot be closed at this time.', GetLastErrorText());
+        Log.Check('code', 'FormCloseNotAllowed', GetLastErrorCode());
+        Log.Check('events', 'OnOpenPage > handler > OnValidate > OnValidate > OnValidate > OnQueryClosePage:OK > OK returned > OnQueryClosePage:Cancel > OnPreReport > OnPostReport', Log.GetEvents());
     end;
 
     [Test]
@@ -149,6 +164,8 @@ codeunit 78501 "NB QCP Tests"
         Log.Reset('error-only');
         asserterror Report.Run(Report::"NB QCP One");
         Log.Check('error', 'Handler failed on purpose.', GetLastErrorText());
+        Log.Check('code', 'Dialog', GetLastErrorCode());
+        Log.Check('events', 'OnOpenPage > handler > OnQueryClosePage:Cancel', Log.GetEvents());
     end;
 
     [Test]
@@ -162,6 +179,8 @@ codeunit 78501 "NB QCP Tests"
         Log.Reset('read-then-error');
         asserterror Report.Run(Report::"NB QCP One");
         Log.Check('error', 'Handler failed on purpose.', GetLastErrorText());
+        Log.Check('code', 'Dialog', GetLastErrorCode());
+        Log.Check('events', 'OnOpenPage > handler >  > OnQueryClosePage:Cancel', Log.GetEvents());
     end;
 
     [Test]
@@ -175,6 +194,8 @@ codeunit 78501 "NB QCP Tests"
         Log.Reset('two-setvalues-error');
         asserterror Report.Run(Report::"NB QCP One");
         Log.Check('error', 'Handler failed on purpose.', GetLastErrorText());
+        Log.Check('code', 'Dialog', GetLastErrorCode());
+        Log.Check('events', 'OnOpenPage > handler > OnValidate > OnValidate > OnQueryClosePage:Cancel', Log.GetEvents());
     end;
 
     [Test]
@@ -188,7 +209,8 @@ codeunit 78501 "NB QCP Tests"
         Log.Reset('ok-twice');
         Report.Run(Report::"NB QCP One");
         Log.Check('error', 'The page cannot be closed at this time.', GetLastErrorText());
-        Log.Check('events', 'OnOpenPage > handler > OnQueryClosePage:OK > OnQueryClosePage:OK > OK returned > OnQueryClosePage:Cancel > OnPreReport > OnPostReport', Log.GetEvents());
+        Log.Check('code', 'FormCloseNotAllowed', GetLastErrorCode());
+        Log.Check('events', 'OnOpenPage > handler > OnValidate > OnQueryClosePage:OK > OnQueryClosePage:OK > OK returned > OnQueryClosePage:Cancel > OnPreReport > OnPostReport', Log.GetEvents());
     end;
 
     [Test]
@@ -202,7 +224,8 @@ codeunit 78501 "NB QCP Tests"
         Log.Reset('ok-then-setvalue');
         Report.Run(Report::"NB QCP One");
         Log.Check('error', 'The page cannot be closed at this time.', GetLastErrorText());
-        Log.Check('events', 'OnOpenPage > handler > OnQueryClosePage:OK > OnValidate > SetValue returned > OnQueryClosePage:Cancel > OnPreReport > OnPostReport', Log.GetEvents());
+        Log.Check('code', 'FormCloseNotAllowed', GetLastErrorCode());
+        Log.Check('events', 'OnOpenPage > handler > OnValidate > OnQueryClosePage:OK > OnValidate > SetValue returned > OnQueryClosePage:Cancel > OnPreReport > OnPostReport', Log.GetEvents());
     end;
 
     [Test]
@@ -215,8 +238,9 @@ codeunit 78501 "NB QCP Tests"
     begin
         Log.Reset('ok-then-error');
         asserterror Report.Run(Report::"NB QCP One");
-        Log.Check('error', '', GetLastErrorText());
-        Log.Check('events', '', Log.GetEvents());
+        Log.Check('error', 'Handler failed on purpose.', GetLastErrorText());
+        Log.Check('code', 'Dialog', GetLastErrorCode());
+        Log.Check('events', 'OnOpenPage > handler > OnValidate > OnQueryClosePage:OK > OnQueryClosePage:Cancel', Log.GetEvents());
     end;
 
     [Test]
@@ -229,8 +253,9 @@ codeunit 78501 "NB QCP Tests"
     begin
         Log.Reset('leave-open');
         Report.Run(Report::"NB QCP One");
-        Log.Check('error', '', GetLastErrorText());
-        Log.Check('events', '', Log.GetEvents());
+        Log.Check('error', 'The page cannot be closed at this time.', GetLastErrorText());
+        Log.Check('code', 'FormCloseNotAllowed', GetLastErrorCode());
+        Log.Check('events', 'OnOpenPage > handler > handler returned > OnQueryClosePage:Cancel > OnPreReport > OnPostReport', Log.GetEvents());
     end;
 
     [Test]
@@ -285,8 +310,9 @@ codeunit 78501 "NB QCP Tests"
     begin
         Log.Reset('validate-error');
         asserterror Report.Run(Report::"NB QCP Two");
-        Log.Check('error', '', GetLastErrorText());
-        Log.Check('events', '', Log.GetEvents());
+        Log.Check('error', 'Validation error for Field: EndingDateField,  Message = ''You must specify an ending date.''', GetLastErrorText());
+        Log.Check('code', 'TestValidation', GetLastErrorCode());
+        Log.Check('events', 'OnOpenPage > handler > OnValidate > OnQueryClosePage:Cancel', Log.GetEvents());
     end;
 
     [Test]
@@ -299,8 +325,9 @@ codeunit 78501 "NB QCP Tests"
     begin
         Log.Reset('ok');
         Report.Run(Report::"NB QCP Two");
-        Log.Check('error', '', GetLastErrorText());
-        Log.Check('events', '', Log.GetEvents());
+        Log.Check('error', 'The page cannot be closed at this time.', GetLastErrorText());
+        Log.Check('code', 'FormCloseNotAllowed', GetLastErrorCode());
+        Log.Check('events', 'OnOpenPage > handler > OnValidate > OnQueryClosePage:OK > OK returned > OnQueryClosePage:Cancel > OnPreReport > OnPostReport', Log.GetEvents());
     end;
 
     [Test]
@@ -538,18 +565,21 @@ codeunit 78501 "NB QCP Tests"
                 end;
             'ok-twice':
                 begin
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
                     RP.OK().Invoke();
                     RP.OK().Invoke();
                     Log.Add('OK returned');
                 end;
             'ok-then-setvalue':
                 begin
-                    RP.OK().Invoke();
                     RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
+                    RP.OK().Invoke();
+                    RP.EndingDateField.SetValue(DMY2Date(1, 2, 2026));
                     Log.Add('SetValue returned');
                 end;
             'ok-then-error':
                 begin
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
                     RP.OK().Invoke();
                     Error('Handler failed on purpose.');
                 end;
@@ -646,18 +676,21 @@ codeunit 78501 "NB QCP Tests"
                 end;
             'ok-twice':
                 begin
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
                     RP.OK().Invoke();
                     RP.OK().Invoke();
                     Log.Add('OK returned');
                 end;
             'ok-then-setvalue':
                 begin
-                    RP.OK().Invoke();
                     RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
+                    RP.OK().Invoke();
+                    RP.EndingDateField.SetValue(DMY2Date(1, 2, 2026));
                     Log.Add('SetValue returned');
                 end;
             'ok-then-error':
                 begin
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
                     RP.OK().Invoke();
                     Error('Handler failed on purpose.');
                 end;
@@ -698,18 +731,21 @@ codeunit 78501 "NB QCP Tests"
                 end;
             'ok-twice':
                 begin
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
                     RP.OK().Invoke();
                     RP.OK().Invoke();
                     Log.Add('OK returned');
                 end;
             'ok-then-setvalue':
                 begin
-                    RP.OK().Invoke();
                     RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
+                    RP.OK().Invoke();
+                    RP.EndingDateField.SetValue(DMY2Date(1, 2, 2026));
                     Log.Add('SetValue returned');
                 end;
             'ok-then-error':
                 begin
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
                     RP.OK().Invoke();
                     Error('Handler failed on purpose.');
                 end;
@@ -750,18 +786,21 @@ codeunit 78501 "NB QCP Tests"
                 end;
             'ok-twice':
                 begin
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
                     RP.OK().Invoke();
                     RP.OK().Invoke();
                     Log.Add('OK returned');
                 end;
             'ok-then-setvalue':
                 begin
-                    RP.OK().Invoke();
                     RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
+                    RP.OK().Invoke();
+                    RP.EndingDateField.SetValue(DMY2Date(1, 2, 2026));
                     Log.Add('SetValue returned');
                 end;
             'ok-then-error':
                 begin
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
                     RP.OK().Invoke();
                     Error('Handler failed on purpose.');
                 end;
@@ -802,18 +841,21 @@ codeunit 78501 "NB QCP Tests"
                 end;
             'ok-twice':
                 begin
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
                     RP.OK().Invoke();
                     RP.OK().Invoke();
                     Log.Add('OK returned');
                 end;
             'ok-then-setvalue':
                 begin
-                    RP.OK().Invoke();
                     RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
+                    RP.OK().Invoke();
+                    RP.EndingDateField.SetValue(DMY2Date(1, 2, 2026));
                     Log.Add('SetValue returned');
                 end;
             'ok-then-error':
                 begin
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
                     RP.OK().Invoke();
                     Error('Handler failed on purpose.');
                 end;
@@ -854,18 +896,21 @@ codeunit 78501 "NB QCP Tests"
                 end;
             'ok-twice':
                 begin
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
                     RP.OK().Invoke();
                     RP.OK().Invoke();
                     Log.Add('OK returned');
                 end;
             'ok-then-setvalue':
                 begin
-                    RP.OK().Invoke();
                     RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
+                    RP.OK().Invoke();
+                    RP.EndingDateField.SetValue(DMY2Date(1, 2, 2026));
                     Log.Add('SetValue returned');
                 end;
             'ok-then-error':
                 begin
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
                     RP.OK().Invoke();
                     Error('Handler failed on purpose.');
                 end;
