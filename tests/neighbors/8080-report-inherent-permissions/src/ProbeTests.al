@@ -1460,6 +1460,186 @@ codeunit 51000 "RIP NC 159"
     end;
 }
 
+codeunit 51010 "RIP NC 160"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // A builtin on a variable of a declaring report: main refuses the routine at lowering, head refuses the builtin with main's reason.
+    [Test]
+    procedure Break_Variable_Unrestricted()
+    var
+        Cells: Codeunit "RIP Layout Cells";
+    begin
+        Error(Cells.BreakOf());
+    end;
+}
+
+codeunit 51011 "RIP NC 161"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // A builtin on a variable of a declaring report: main refuses the routine at lowering, head refuses the builtin with main's reason.
+    [Test]
+    procedure Skip_Variable_Unrestricted()
+    var
+        Cells: Codeunit "RIP Layout Cells";
+    begin
+        Error(Cells.SkipOf());
+    end;
+}
+
+codeunit 51012 "RIP NC 162"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // A builtin on a variable of a declaring report: main refuses the routine at lowering, head refuses the builtin with main's reason.
+    [Test]
+    procedure Quit_Variable_Unrestricted()
+    var
+        Cells: Codeunit "RIP Layout Cells";
+    begin
+        Error(Cells.QuitOf());
+    end;
+}
+
+codeunit 51013 "RIP NC 163"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // A builtin on a variable of a declaring report: main refuses the routine at lowering, head refuses the builtin with main's reason.
+    [Test]
+    procedure PageNo_Variable_Unrestricted()
+    var
+        Cells: Codeunit "RIP Layout Cells";
+    begin
+        Error(Cells.PageNoOf());
+    end;
+}
+
+codeunit 51014 "RIP NC 164"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // A builtin on a variable of a declaring report: main refuses the routine at lowering, head refuses the builtin with main's reason.
+    [Test]
+    procedure NewPage_Variable_Unrestricted()
+    var
+        Cells: Codeunit "RIP Layout Cells";
+    begin
+        Error(Cells.NewPageOf());
+    end;
+}
+
+codeunit 51015 "RIP NC 165"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // A builtin on a variable of a declaring report: main refuses the routine at lowering, head refuses the builtin with main's reason.
+    [Test]
+    procedure ShowOutput_Variable_Unrestricted()
+    var
+        Cells: Codeunit "RIP Layout Cells";
+    begin
+        Error(Cells.ShowOutputOf());
+    end;
+}
+
+codeunit 51016 "RIP NC 166"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // A builtin on a variable of a declaring report: main refuses the routine at lowering, head refuses the builtin with main's reason.
+    [Test]
+    procedure CreateTotals_Variable_Unrestricted()
+    var
+        Cells: Codeunit "RIP Layout Cells";
+    begin
+        Error(Cells.CreateTotalsOf());
+    end;
+}
+
+codeunit 51017 "RIP NC 167"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // A builtin on a variable of a declaring report: main refuses the routine at lowering, head refuses the builtin with main's reason.
+    [Test]
+    procedure TotalsCausedBy_Variable_Unrestricted()
+    var
+        Cells: Codeunit "RIP Layout Cells";
+    begin
+        Error(Cells.TotalsCausedByOf());
+    end;
+}
+
+codeunit 51018 "RIP NC 168"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // A builtin on a variable of a declaring report: main refuses the routine at lowering, head refuses the builtin with main's reason.
+    [Test]
+    procedure PrintOnlyIfDetail_Variable_Unrestricted()
+    var
+        Cells: Codeunit "RIP Layout Cells";
+    begin
+        Error(Cells.PrintOnlyIfDetailOf());
+    end;
+}
+
+codeunit 51019 "RIP NC 169"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // A builtin on a variable of a declaring report: main refuses the routine at lowering, head refuses the builtin with main's reason.
+    [Test]
+    procedure IsReadOnly_Variable_Unrestricted()
+    var
+        Cells: Codeunit "RIP Layout Cells";
+    begin
+        Error(Cells.IsReadOnlyOf());
+    end;
+}
+
+codeunit 51020 "RIP NC 170"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // A builtin on a variable of a declaring report: main refuses the routine at lowering, head refuses the builtin with main's reason.
+    [Test]
+    procedure Preview_Variable_Unrestricted()
+    var
+        Cells: Codeunit "RIP Layout Cells";
+    begin
+        Error(Cells.PreviewOf());
+    end;
+}
+
+codeunit 51021 "RIP NC 171"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // A builtin on a variable of a declaring report: main refuses the routine at lowering, head refuses the builtin with main's reason.
+    [Test]
+    procedure PaperSource_Variable_Unrestricted()
+    var
+        Cells: Codeunit "RIP Layout Cells";
+    begin
+        Error(Cells.PaperSourceOf());
+    end;
+}
+
 // Each form in a routine of its own: a routine with a declaring report variable and nothing else.
 codeunit 51001 "RIP Layout Cells"
 {
@@ -1511,5 +1691,113 @@ codeunit 51001 "RIP Layout Cells"
     begin
         V.FormatRegion('de-DE');
         exit(V.FormatRegion());
+    end;
+
+    procedure BreakOf(): Text
+    var
+        V: Report "RIP AP";
+        Ans: Text;
+    begin
+        V.Break();
+        exit(Ans);
+    end;
+
+    procedure SkipOf(): Text
+    var
+        V: Report "RIP AP";
+        Ans: Text;
+    begin
+        V.Skip();
+        exit(Ans);
+    end;
+
+    procedure QuitOf(): Text
+    var
+        V: Report "RIP AP";
+        Ans: Text;
+    begin
+        V.Quit();
+        exit(Ans);
+    end;
+
+    procedure PageNoOf(): Text
+    var
+        V: Report "RIP AP";
+        Ans: Text;
+    begin
+        Ans := Format(V.PageNo());
+        exit(Ans);
+    end;
+
+    procedure NewPageOf(): Text
+    var
+        V: Report "RIP AP";
+        Ans: Text;
+    begin
+        V.NewPage();
+        exit(Ans);
+    end;
+
+    procedure ShowOutputOf(): Text
+    var
+        V: Report "RIP AP";
+        Ans: Text;
+    begin
+        Ans := Format(V.ShowOutput());
+        exit(Ans);
+    end;
+
+    procedure CreateTotalsOf(): Text
+    var
+        V: Report "RIP AP";
+        Ans: Text;
+    begin
+        V.CreateTotals(1);
+        exit(Ans);
+    end;
+
+    procedure TotalsCausedByOf(): Text
+    var
+        V: Report "RIP AP";
+        Ans: Text;
+    begin
+        Ans := Format(V.TotalsCausedBy());
+        exit(Ans);
+    end;
+
+    procedure PrintOnlyIfDetailOf(): Text
+    var
+        V: Report "RIP AP";
+        Ans: Text;
+    begin
+        Ans := Format(V.PrintOnlyIfDetail());
+        exit(Ans);
+    end;
+
+    procedure IsReadOnlyOf(): Text
+    var
+        V: Report "RIP AP";
+        Ans: Text;
+    begin
+        Ans := Format(V.IsReadOnly());
+        exit(Ans);
+    end;
+
+    procedure PreviewOf(): Text
+    var
+        V: Report "RIP AP";
+        Ans: Text;
+    begin
+        Ans := Format(V.Preview());
+        exit(Ans);
+    end;
+
+    procedure PaperSourceOf(): Text
+    var
+        V: Report "RIP AP";
+        Ans: Text;
+    begin
+        Ans := Format(V.PaperSource(1));
+        exit(Ans);
     end;
 }

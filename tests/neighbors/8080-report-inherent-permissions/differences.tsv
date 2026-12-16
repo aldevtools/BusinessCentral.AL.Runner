@@ -169,3 +169,39 @@ RIP NC 158::S1_DroppedRecordRefOfOtherTable_Unrestricted	REFUSED Report "RIP S1 
 RIP NC 159::S1Variable_DroppedRecordRef_Unrestricted	ASSUMED error-text-procedure-result,report-inherent-permissions-execute (corpus PR 2136, ReportInherentTwins.al, C2 :13344-:13434)	29
 RIP NC 159::S1Variable_DroppedRecordRef_Unrestricted	REFUSED Report "RIP S1V X": report property inherentpermissions is not supported yet	27
 RIP NC 159::S1Variable_DroppedRecordRef_Unrestricted	REFUSED Report "RIP S1V X": report property inherentpermissions is not supported yet	28
+RIP NC 160::Break_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
+RIP NC 160::Break_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
+RIP NC 160::Break_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29
+RIP NC 161::Skip_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
+RIP NC 161::Skip_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
+RIP NC 161::Skip_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29
+RIP NC 162::Quit_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
+RIP NC 162::Quit_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
+RIP NC 162::Quit_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29
+RIP NC 163::PageNo_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
+RIP NC 163::PageNo_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
+RIP NC 163::PageNo_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29
+RIP NC 164::NewPage_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
+RIP NC 164::NewPage_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
+RIP NC 164::NewPage_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29
+RIP NC 165::ShowOutput_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
+RIP NC 165::ShowOutput_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
+RIP NC 165::ShowOutput_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29
+RIP NC 166::CreateTotals_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
+RIP NC 166::CreateTotals_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
+RIP NC 166::CreateTotals_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29
+RIP NC 167::TotalsCausedBy_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
+RIP NC 167::TotalsCausedBy_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
+RIP NC 167::TotalsCausedBy_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29
+RIP NC 168::PrintOnlyIfDetail_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
+RIP NC 168::PrintOnlyIfDetail_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
+RIP NC 168::PrintOnlyIfDetail_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29
+RIP NC 169::IsReadOnly_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
+RIP NC 169::IsReadOnly_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
+RIP NC 169::IsReadOnly_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29
+RIP NC 170::Preview_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
+RIP NC 170::Preview_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
+RIP NC 170::Preview_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29
+RIP NC 171::PaperSource_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
+RIP NC 171::PaperSource_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
+RIP NC 171::PaperSource_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29

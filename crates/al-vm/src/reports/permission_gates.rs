@@ -226,11 +226,23 @@ impl Session {
         )
     }
 
+    /// The refusals of a Report method on a variable that come before it runs: a declaring report's (below), and a variable that kept a
+    /// `CurrReport.Quit` of its OnInitReport.
+    pub(super) fn refuse_variable_method(
+        &self,
+        id: al_ir::BuiltinId,
+        receiver: &Option<Value>,
+        running: &Inst,
+    ) -> Result<(), Signal> {
+        self.refuse_declaring_variable_use(id, receiver, running)?;
+        self.refuse_method_after_kept_quit(id, receiver)
+    }
+
     /// Every builtin on a variable of a report that declares either property is refused with main's text, except the starts (`Run`,
     /// `RunModal`, which read their gate) and `UseRequestPage`, whose one served step reads its own. Main refused a routine with such
     /// a variable at lowering, so no builtin on it ran. The running report's own `CurrReport` is no variable. A routine that only
     /// declares or passes the variable, or calls its procedures, runs.
-    pub(super) fn refuse_declaring_variable_use(
+    fn refuse_declaring_variable_use(
         &self,
         id: al_ir::BuiltinId,
         receiver: &Option<Value>,

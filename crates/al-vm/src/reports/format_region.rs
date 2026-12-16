@@ -14,7 +14,6 @@ impl Session {
     /// The index of `inst` in `variable_culture`, added when missing. A variable whose language or region a SaveAs already
     /// used is refused: what it keeps after that run is not pinned.
     pub(super) fn variable_culture(&mut self, inst: &Inst) -> Result<usize, Signal> {
-        self.declaring_refused(inst.borrow().object as usize)?;
         self.report.variable_culture.retain(|c| c.inst.strong_count() > 0);
         if let Some(i) = self
             .report

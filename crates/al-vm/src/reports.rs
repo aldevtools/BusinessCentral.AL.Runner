@@ -122,8 +122,7 @@ impl Session {
                 .and_then(|b| b.upgrade())
                 .unwrap_or_else(|| running.clone())
         };
-        self.refuse_declaring_variable_use(id, &receiver, &running)?;
-        self.refuse_method_after_kept_quit(id, &receiver)?;
+        self.refuse_variable_method(id, &receiver, &running)?;
         match id {
             // `IsReadOnly()` of the running report is No, in a procedure of a variable never run and in OnPreReport
             // (corpus:"LT Y36 BRM Tests"/Y36_BareGetter_OnUnrunVariable, corpus:"LT Y36 BRM Tests"/Y36_BareGetter_InsideRun_NoRequestWindow, corpus:"LT Y36 BRM Tests"/Y36_BareGetter_InsideRun_RequestWindow `readonly=No/No`, a processing-only report). A report variable is not pinned.
@@ -694,7 +693,6 @@ impl Session {
         let Some(r) = self.engine.program.objects[object].report.as_ref() else {
             return unsupported(format!("Report.{what} on an object that is not a report"));
         };
-        self.declaring_refused(object)?;
         if !rc.borrow().initialized && (r.on_init.is_some() || !r.extensions.is_empty()) {
             return unsupported(format!(
                 "Report.{what} on a report variable before its first use, of a report with OnInitReport or a reportextension (whether it runs OnInitReport is not pinned)"
