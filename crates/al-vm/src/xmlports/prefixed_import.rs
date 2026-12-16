@@ -30,10 +30,8 @@ pub(super) enum Layout<'a> {
     FieldInRootNs { uri: &'a str, field: &'a str },
     /// Both field elements only (xmlport 71781 "LT XpP Fields Only").
     FieldsOnly { prefix: &'a str, uri: &'a str },
-    /// The `FieldsOnly` shape with UseLax and exactly OnBeforeInsertRecord and OnAfterInsertRecord on the table element:
-    /// the schema does not compile, every well-formed import fails naming `field`, the first field element, in `uri`
-    /// (XpDefaultNsMatrix.al:9716 `H2_fol_ctl` to :9991 `H2_fol_f1_other_same_r2`, :8580 `H_fo_ctl` to :8635
-    /// `H_fo_dflt_row`; `Session::xp_import_prefixed`).
+    /// The same port with UseLax (xmlport 62935 "LT XpM FOL"): the schema does not compile, every import fails naming
+    /// `field`, the first field element, in `uri` (`Session::xp_import_prefixed`).
     FieldsOnlyLax { uri: &'a str, field: &'a str },
     /// The root text element only (xmlport 71779 "LT XpP Root Only").
     RootOnly,
@@ -58,8 +56,7 @@ pub(super) fn layout(xp: &ir::XmlPort) -> Option<Layout<'_>> {
     let lax = xp.use_lax;
     match (at(root), at(table)) {
         (None, None) if fields_only && leaf_prefixes == [p, p] && !lax => Some(Layout::FieldsOnly { prefix, uri }),
-        // The UseLax cells (`Layout::FieldsOnlyLax`) all have exactly OnBeforeInsertRecord and OnAfterInsertRecord on the table
-        // element; any other trigger set keeps main's answer.
+        // XpDefaultNsMatrix.al:931 xmlport 62935: the table element has exactly OnBeforeInsertRecord and OnAfterInsertRecord.
         (None, None) if fields_only && leaf_prefixes == [p, p] && lax && table_triggers(&xp.nodes[table]) => {
             Some(Layout::FieldsOnlyLax {
                 uri,
@@ -170,8 +167,8 @@ fn prefixed_nodes(xp: &ir::XmlPort) -> Option<Layout<'_>> {
     }
 }
 
-/// Whether the table element's triggers are exactly OnBeforeInsertRecord and OnAfterInsertRecord (the `FieldsOnly` cells
-/// `H_fo_*`, `H2_fol_*` of XpDefaultNsMatrix.al, corpus PR 2281).
+/// Whether the table element's triggers are exactly OnBeforeInsertRecord and OnAfterInsertRecord (XpDefaultNsMatrix.al:825
+/// xmlport 62929 "LT XpM FO", corpus PR 2281: the `FieldsOnly` port of the `H_fo_*` cells).
 fn table_triggers(n: &ir::XmlNode) -> bool {
     let mut names: Vec<&str> = n.triggers.iter().map(|(t, _)| t.as_str()).collect();
     names.sort_unstable();
@@ -616,52 +613,25 @@ fn walk_tree(xp: &ir::XmlPort, root: &Elem) -> Option<Elem> {
     text_measured(xp, root).then(|| resolve(xp, root, &[], 0)).flatten()
 }
 
-/// Whether a Break in OnAfterInitRecord of the row element leaves the rest of the document to the schema check, as BC does
-/// on the shapes the cells measured (corpus PR 2281, XpDefaultNsMatrix.al): a `Prefixed` port whose root text element has no
-/// triggers and whose one table element has the field elements below it, with the UseLax flag, prefix count, table element
-/// triggers, field element triggers and field count of one row of `MEASURED`. Any other port keeps main's answer, the
-/// import ends at the Break.
+/// Whether a Break in OnAfterInitRecord of the row element leaves the rest of the document to the schema check, as BC does on
+/// the four ports the cells measured (corpus PR 2281, XpDefaultNsMatrix.al): a root text element without triggers and one
+/// table element with the field elements below it, each port as the row of `MEASURED` says. Any other port keeps main's
+/// answer, the import ends at the Break.
 pub(super) fn break_measured(xp: &ir::XmlPort) -> bool {
     /// (UseLax, prefixes, the table element's triggers, the field elements' triggers, field elements), by cell:
-    /// Row 1: `D_T3_tp_r2_brk1` (:4060), `D_T3_f2_r2_brk1` (:4093), `H_brk1_r2_ctl` (:8503) to `H_brk1_bogus_row` (:8569).
-    /// Row 2: `H2_brk1_B_r2_ctl` (:10002) to `H2_brk1_B_bogus_row` (:10079). Row 3 (UseLax): `H2_brk1_L_r2_ctl` (:10090)
-    /// to `H2_brk1_L_bogus_row` (:10167). Row 4 (one prefix): `H2_brk1_O_r2_ctl` (:10178) to `H2_brk1_O_bogus_row`
-    /// (:10255). All in XpDefaultNsMatrix.al of corpus PR 2281.
-    /// One measured shape: UseLax, the number of prefixes, the table element's triggers, the field elements' triggers
-    /// (each of them), the number of field elements.
-    struct Shape {
-        lax: bool,
-        prefixes: usize,
-        on_table: &'static [&'static str],
-        on_field: &'static [&'static str],
-        fields: usize,
-    }
-    const fn shape(
-        lax: bool,
-        prefixes: usize,
-        on_table: &'static [&'static str],
-        on_field: &'static [&'static str],
-        fields: usize,
-    ) -> Shape {
-        Shape {
-            lax,
-            prefixes,
-            on_table,
-            on_field,
-            fields,
-        }
-    }
-    const MEASURED: [Shape; 4] = [
-        shape(
+    /// `H_brk1_*`, `D_T3_tp_r2_brk1`, `D_T3_f2_r2_brk1` (xmlport 62899); `H2_brk1_B_*` (62936); `H2_brk1_L_*` (62937);
+    /// `H2_brk1_O_*` (62938).
+    const MEASURED: [(bool, usize, &[&str], &[&str], usize); 4] = [
+        (
             false,
             2,
             &["onafterinitrecord", "onafterinsertrecord", "onbeforeinsertrecord"],
             &["onafterassignfield"],
             3,
         ),
-        shape(false, 2, &["onafterinitrecord"], &[], 2),
-        shape(true, 2, &["onafterinitrecord"], &[], 3),
-        shape(false, 1, &["onafterinitrecord"], &[], 3),
+        (false, 2, &["onafterinitrecord"], &[], 2),
+        (true, 2, &["onafterinitrecord"], &[], 3),
+        (false, 1, &["onafterinitrecord"], &[], 3),
     ];
     fn triggers(n: &ir::XmlNode) -> Vec<&str> {
         let mut names: Vec<&str> = n.triggers.iter().map(|(t, _)| t.as_str()).collect();
@@ -672,12 +642,12 @@ pub(super) fn break_measured(xp: &ir::XmlPort) -> bool {
         && matches!(&xp.nodes[..], [root, table, fields @ ..]
         if triggers(root).is_empty()
             && fields.iter().all(|f| f.kind == ir::XmlNodeKind::Field)
-            && MEASURED.iter().any(|m| {
-                xp.use_lax == m.lax
-                    && xp.namespaces.len() == m.prefixes
-                    && triggers(table) == m.on_table
-                    && fields.len() == m.fields
-                    && fields.iter().all(|f| triggers(f) == m.on_field)
+            && MEASURED.iter().any(|&(lax, prefixes, on_table, on_field, count)| {
+                xp.use_lax == lax
+                    && xp.namespaces.len() == prefixes
+                    && triggers(table) == on_table
+                    && fields.len() == count
+                    && fields.iter().all(|f| triggers(f) == on_field)
             }));
     if measured {
         assume(Assumption::XmlportPrefixedImport);
@@ -781,7 +751,8 @@ pub(super) fn field_attribute_error(schema: &Schema, node: usize, elem: &Elem) -
 /// root is not found in it. An unprefixed root in another uri is not measured: main's answer.
 const FOREIGN: &str = "urn:z";
 
-/// The rest of the schema error of a UseLax `FieldsOnly` port (XpDefaultNsMatrix.al:9716 `H2_fol_ctl`, all 16 `H2_fol_*` cells, corpus PR 2281).
+/// The rest of the schema error of a UseLax `FieldsOnly` port (XpDefaultNsMatrix.al:9668 `H2_fol_ctl`, all 16 `H2_fol_*` and
+/// `H_fo_*` cells of port 62935, corpus PR 2281).
 const AMBIGUOUS_MODEL: &str = "A content model must be formed such that during validation of an element information item sequence, the particle contained directly, indirectly or implicitly therein with which to attempt to validate each item in the sequence in turn can be uniquely determined without examining the content or attributes of that item, and without any information about the items in the remainder of the sequence.";
 
 impl Session {
@@ -816,7 +787,7 @@ impl Session {
                 )));
             }
             // A strict port whose field elements alone carry the prefix: its root is read like an unprefixed one, its rows and
-            // fields by the same per-element rule as a `Prefixed` port (XpDefaultNsMatrix.al:8580 `H_fo_ctl` to :8635 `H_fo_dflt_row`, corpus PR 2281;
+            // fields by the same per-element rule as a `Prefixed` port (XpDefaultNsMatrix.al:8308 `H_fo_*`, corpus PR 2281;
             // XpPrefixedImport.al:447 "LT XpP Import Fields Only"). A document the walk does not measure keeps `import_xml.rs`.
             Layout::FieldsOnly { .. } => {
                 let root = al_builtins::xmlport::parse_prefixed_root(text, "", "").ok()?;
@@ -835,7 +806,7 @@ impl Session {
             }
             // A strict `FieldsOnly` port fails like this one without UseLax in its schema check only; with UseLax the schema
             // does not compile: every document that is well-formed fails the same way, the port's own export too
-            // (XpDefaultNsMatrix.al:9716 `H2_fol_ctl` to :9991 `H2_fol_f1_other_same_r2`, corpus PR 2281). A document that is not
+            // (XpDefaultNsMatrix.al:8308 `H2_fol_*`, `H_fo_*` on port 62935, corpus PR 2281). A document that is not
             // well-formed is not measured.
             Layout::FieldsOnlyLax { uri, field } => {
                 al_builtins::xmlport::parse_prefixed_root(text, "", "").ok()?;
