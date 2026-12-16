@@ -6,6 +6,7 @@
 //! company, ADR-020) is loaded: then the store holds the database's full content. Without test data BC's database may
 //! hold demo rows the runtime does not have, so the read refuses.
 
+use al_host::testdata::{Cell, TableError, TableProvider, TableRequest, TableRows, TestData};
 use al_sema::workspace::AppKind;
 use al_testkit::{AppSource, Built};
 use std::sync::Arc;
@@ -167,6 +168,14 @@ codeunit 50200 "DR Probe"
 const DENIED: &str = "Sorry, the current permissions prevented the action. (TableData 50200 DR Dep Read";
 
 fn built(test_data: bool) -> Built {
+    let l = lowered();
+    if !test_data {
+        return Built::new(l);
+    }
+    with_rows(l, Err(TableError::Absent))
+}
+
+fn lowered() -> al_sema::lower::Lowered {
     let apps = vec![
         AppSource {
             id: "base".into(),
@@ -184,24 +193,27 @@ fn built(test_data: bool) -> Built {
     let kinds = vec![AppKind::Dependency, AppKind::Workspace];
     let (ws, l) = al_sema::lower::compile_apps_with(apps, kinds, &Default::default(), None, Default::default());
     assert!(ws.diagnostics.is_empty(), "{:?}", ws.diagnostics);
-    if !test_data {
-        return Built::new(l);
-    }
-    use al_host::testdata::{TableError, TableProvider, TableRequest, TableRows, TestData};
-    struct Empty;
-    impl TableProvider for Empty {
+    l
+}
+
+type Read = Result<Arc<TableRows>, TableError>;
+
+/// A run whose restored company answers `read` for every table.
+fn with_rows(l: al_sema::lower::Lowered, read: Read) -> Built {
+    struct Restored(Read);
+    impl TableProvider for Restored {
         fn company(&self) -> &str {
             "C"
         }
         fn source(&self) -> String {
-            "empty".into()
+            "restored".into()
         }
-        fn read(&self, _: &TableRequest) -> Result<Arc<TableRows>, TableError> {
-            Err(TableError::Absent)
+        fn read(&self, _: &TableRequest) -> Read {
+            self.0.clone()
         }
     }
     let mut engine = al_vm::Engine::new(l.program.clone(), al_testkit::blocked(&l));
-    Arc::get_mut(&mut engine).expect("not shared").test_data = Some(TestData::new(Arc::new(Empty)));
+    Arc::get_mut(&mut engine).expect("not shared").test_data = Some(TestData::new(Arc::new(Restored(read))));
     Built {
         session: al_vm::Session::new(engine),
         lowered: l,
@@ -255,6 +267,44 @@ fn rows_deny_each_pinned_shape() {
 fn is_empty_that_matches_no_row_needs_test_data() {
     ok("RowsIsEmptyNoMatch", true);
     refused("RowsIsEmptyNoMatch", false);
+}
+
+/// The backup names the table, but its rows did not load: the store reads as empty, and BC's database may hold a row that
+/// matches (al-runner issue 7854, review of PR 10879).
+#[test]
+fn a_table_whose_rows_did_not_load_is_not_known() {
+    let unreadable = || Err(TableError::Reader("page 7 is torn".into()));
+    // No column of the rows is a field of the table, so they are not converted.
+    let unconverted = || {
+        Ok(Arc::new(TableRows {
+            columns: vec!["Nothing".into()],
+            rows: vec![vec![Cell::Int(1)]],
+        }))
+    };
+    for routine in ["EmptyFindFirst", "RowsIsEmptyNoMatch"] {
+        for read in [unreadable(), unconverted()] {
+            let r = with_rows(lowered(), read).run_in("DR Probe", routine);
+            assert!(
+                matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
+                "{routine}: {r:?}"
+            );
+        }
+    }
+}
+
+/// The same read with the rows loaded: a row of the backup that matches is denied, and one that does not match is known not to.
+#[test]
+fn a_loaded_table_answers_by_its_rows() {
+    let holds = |code: &str| {
+        let rows = TableRows {
+            columns: vec!["Code".into()],
+            rows: vec![vec![Cell::Text(code.into())]],
+        };
+        with_rows(lowered(), Ok(Arc::new(rows))).run_in("DR Probe", "RowsIsEmptyNoMatch")
+    };
+    assert_eq!(al_testkit::text(holds("B")), "ok");
+    let msg = al_testkit::error_message(holds("ZZ"));
+    assert!(msg.starts_with(DENIED), "{msg}");
 }
 
 #[test]
