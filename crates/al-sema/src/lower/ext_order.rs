@@ -24,8 +24,9 @@
 //! The order report extensions that change a run apply in (dataset, triggers, Report.WordXmlPart):
 //! object id within an app, dependency order along a path, app id for two independent apps
 //! (assumption `report-ext-independent-app-order`); and `page_extension_key`, the order page
-//! extensions apply in (the merge in `build_shared` and the join order of the linked page). Entry
-//! points: `report_extension_order`, `page_extension_key`.
+//! extensions apply in (the merge in `build_shared` and the join order of the linked page); and
+//! `table_extensions_by_file`, the order in which BC compiles the files of table extensions. Entry
+//! points: `report_extension_order`, `page_extension_key`, `table_extensions_by_file`.
 
 use crate::workspace::Workspace;
 use al_builtins::assumptions::Assumption;
@@ -121,4 +122,25 @@ pub(crate) fn page_extension_key(ws: &Workspace, e: usize) -> (u32, u32, u32) {
     let o = &ws.objects[e];
     let id = o.id.map_or(0, |x| x.saturating_add(1));
     (ws.app_depth(o.app) as u32, id, o.offset as u32)
+}
+
+/// The key BC orders the files of an app by: the path inside the app as one string, upper and lower case alike. Corpus PR 2336 (open),
+/// recordref-fieldref/recordref/FieldIndexFolders.al: Order_Folders (a/Ext3.al, a/sub/Ext2.al, aa.al, b/Ext1.al) and Order_FileCase
+/// (alpha.al, Beta.al, gamma.al). The workspace holds its files by the bytes of their paths, where Beta.al comes first.
+fn file_key(path: &str) -> String {
+    path.to_uppercase()
+}
+
+/// The table extensions of every table that has two or more, by app, then by file ([`file_key`]), then by place in the file (corpus
+/// PR 2321, recordref-fieldref/recordref/FieldIndexKeyOrder.al: Order_ThreeExtensions, Order_ThreeFiles).
+pub(crate) fn table_extensions_by_file(ws: &Workspace) -> Vec<u32> {
+    let mut exts: Vec<usize> = (0..ws.objects.len())
+        .filter(|&e| ws.objects[e].kind == al_ir::ObjKind::TableExtension)
+        .filter(|&e| (ws.extension_target(e)).is_some_and(|t| ws.extensions_of(t).len() > 1))
+        .collect();
+    exts.sort_by_cached_key(|&e| {
+        let o = &ws.objects[e];
+        (o.app, file_key(&ws.files[o.file].path), o.offset)
+    });
+    exts.into_iter().map(|e| e as u32).collect()
 }

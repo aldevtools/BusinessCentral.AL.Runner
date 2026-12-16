@@ -61,6 +61,10 @@ pub struct Program {
     /// `app_graph.rs`).
     #[serde(default)]
     pub implied_compile_apps: Vec<u32>,
+    /// The table extensions (index into `objects`) of every table that has two or more, in the order BC compiles their files (al-sema
+    /// `lower/ext_order.rs`, `table_extensions_by_file`). Within an app it is the order RecordRef.FieldIndex lists their fields in.
+    #[serde(default)]
+    pub table_extensions_by_file: Vec<u32>,
 }
 
 /// An event subscriber that is declared but not compiled (see [`Program::uncompiled_subscribers`]).
@@ -2697,6 +2701,7 @@ mod tests {
             tdd_stubs: vec!["C: procedure \"P\"()".into()],
             assumes: vec![al_builtins::assumptions::Assumption::MovedTableStubOfDependency],
             implied_compile_apps: vec![1],
+            table_extensions_by_file: vec![2, 1],
             sources: vec![],
             positions: Default::default(),
             uncompiled_subscribers: vec![UncompiledSubscriber {
