@@ -1,7 +1,7 @@
 //! `captureValues` and `iterationTracking` (ADR-030): what a test's code did, as the JSON of AL Runner v2's `execute`.
 
 use al_testrun::events::CapturedAt;
-use al_vm::{CaptureConfig, ClosedBy, Rendered};
+use al_vm::{CaptureConfig, ClosedBy, FieldChange, FieldValue, Rendered, WriteEvent};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeSet;
 
@@ -44,10 +44,102 @@ fn place(m: &mut Map<String, Value>, c: &CapturedAt, statement: u32, files: &dyn
     }
 }
 
+/// The operation of a record event, as clients read it (docs/manual/tool-protocol.md, section 4c).
+fn operation(w: &WriteEvent) -> String {
+    let mut name = w.operation.name().to_string();
+    if let Some(first) = name.get_mut(..1) {
+        first.make_ascii_lowercase();
+    }
+    name
+}
+
+/// Puts the value `v` under `key`, and why it has none under `error`.
+fn put(m: &mut Map<String, Value>, key: &str, error: &str, v: &Rendered) {
+    let (value, why) = rendered(v);
+    m.insert(key.into(), value);
+    if let Some(why) = why {
+        m.insert(error.into(), json!(why));
+    }
+}
+
+fn key_field(f: &FieldValue) -> Value {
+    let mut m = Map::new();
+    m.insert("id".into(), json!(f.id));
+    m.insert("name".into(), json!(f.name));
+    put(&mut m, "value", "captureError", &f.value);
+    Value::Object(m)
+}
+
+fn changed_field(f: &FieldChange) -> Value {
+    let mut m = Map::new();
+    m.insert("id".into(), json!(f.id));
+    m.insert("name".into(), json!(f.name));
+    if let Some(v) = &f.before {
+        put(&mut m, "before", "captureError", v);
+    }
+    if let Some(v) = &f.after {
+        put(&mut m, "after", "captureError", v);
+    }
+    Value::Object(m)
+}
+
+/// One record event (al-runner issue 10894). What does not apply is left out, and a marker is there only when it is true.
+fn write_event(w: &WriteEvent, c: &CapturedAt, base: u32, files: &dyn Fn(usize, &str) -> Option<String>) -> Value {
+    let mut m = Map::new();
+    m.insert("seq".into(), json!(w.seq));
+    m.insert("kind".into(), json!("write"));
+    m.insert("operation".into(), json!(operation(w)));
+    m.insert("ok".into(), json!(w.ok));
+    for (name, set) in [
+        ("errorDeferred", w.error_deferred),
+        ("incomplete", w.incomplete),
+        ("byPlatform", w.by_platform),
+        ("inDependency", w.in_dependency),
+    ] {
+        if set {
+            m.insert(name.into(), json!(true));
+        }
+    }
+    if let Some(run) = w.run_trigger {
+        m.insert("runTrigger".into(), json!(run));
+    }
+    m.insert("table".into(), json!({"id": w.table_id, "name": w.table_name}));
+    m.insert("temporary".into(), json!(w.temporary));
+    if !w.key.is_empty() {
+        m.insert("key".into(), w.key.iter().map(key_field).collect());
+    }
+    if let Some(fields) = &w.fields {
+        m.insert("fields".into(), fields.iter().map(changed_field).collect());
+    }
+    if let Some(rows) = w.rows {
+        m.insert("rows".into(), json!(rows));
+    }
+    if let Some(scope) = &w.scope {
+        m.insert("scopeName".into(), json!(scope));
+    }
+    if let Some(variable) = &w.variable {
+        m.insert("variableName".into(), json!(variable));
+    }
+    if let Some(s) = w.statement {
+        m.insert("statementId".into(), json!(s));
+        place(&mut m, c, s, files);
+    }
+    tag(&mut m, base, w.loop_id, w.iteration);
+    Value::Object(m)
+}
+
+/// `seq` on a value or a message, when the request asked for record events too.
+fn number_of(m: &mut Map<String, Value>, seq: Option<&u32>) {
+    if let Some(seq) = seq {
+        m.insert("seq".into(), json!(seq));
+    }
+}
+
 /// The capture of one test as v2 puts it into a test result: `capturedValues` with `captureValues`, `loops` with
 /// `iterationTracking`, and (with `iterationTracking`) `messages`, the tagged `Message` calls. The value of a statement that
 /// assigned one field of a record has `field` and `fieldValue` too. Each value and message has
-/// the place of its statement, as a loop has. Loop ids are `base` and above, so the ids of a response do not repeat.
+/// the place of its statement, as a loop has. `recordEvents` with `recordEvents`: the writes of records, and then `seq` on each
+/// value and message. Loop ids are `base` and above, so the ids of a response do not repeat.
 /// `files` names the files (`coverage::AppFiles::absolute`); `None` leaves a place out.
 pub fn json(c: &CapturedAt, cfg: CaptureConfig, base: u32, files: &dyn Fn(usize, &str) -> Option<String>) -> Value {
     let mut out = Map::new();
@@ -55,11 +147,20 @@ pub fn json(c: &CapturedAt, cfg: CaptureConfig, base: u32, files: &dyn Fn(usize,
     if cap.truncated {
         out.insert("capturedValuesTruncated".into(), json!(true));
     }
+    let events = c.events.as_ref().filter(|_| cfg.events);
+    if let Some(e) = events {
+        if e.truncated {
+            out.insert("recordEventsTruncated".into(), json!(true));
+        }
+        let writes = e.writes.iter().map(|w| write_event(w, c, base, files)).collect();
+        out.insert("recordEvents".into(), writes);
+    }
     if cfg.values {
         let values: Vec<Value> = cap
             .values
             .iter()
-            .map(|v| {
+            .enumerate()
+            .map(|(i, v)| {
                 let (value, error) = rendered(&v.value);
                 let mut m = Map::new();
                 m.insert("scopeName".into(), json!(v.scope));
@@ -79,6 +180,7 @@ pub fn json(c: &CapturedAt, cfg: CaptureConfig, base: u32, files: &dyn Fn(usize,
                     }
                 }
                 tag(&mut m, base, v.loop_id, v.iteration);
+                number_of(&mut m, events.and_then(|e| e.value_seq.get(i)));
                 Value::Object(m)
             })
             .collect();
@@ -131,7 +233,8 @@ pub fn json(c: &CapturedAt, cfg: CaptureConfig, base: u32, files: &dyn Fn(usize,
         let messages: Vec<Value> = cap
             .messages
             .iter()
-            .map(|msg| {
+            .enumerate()
+            .map(|(i, msg)| {
                 let mut m = Map::new();
                 m.insert("text".into(), json!(msg.text));
                 m.insert("scopeName".into(), json!(msg.scope));
@@ -140,6 +243,7 @@ pub fn json(c: &CapturedAt, cfg: CaptureConfig, base: u32, files: &dyn Fn(usize,
                     place(&mut m, c, s, files);
                 }
                 tag(&mut m, base, msg.loop_id, msg.iteration);
+                number_of(&mut m, events.and_then(|e| e.message_seq.get(i)));
                 Value::Object(m)
             })
             .collect();
@@ -152,7 +256,8 @@ pub fn json(c: &CapturedAt, cfg: CaptureConfig, base: u32, files: &dyn Fn(usize,
 mod tests {
     use super::*;
     use al_testrun::events::Loc;
-    use al_vm::{Captured, LoopRecord, MessageRecord, ValueRecord};
+    use al_builtins::record_op::RecordOp;
+    use al_vm::{Captured, LoopRecord, MessageRecord, RecordEvents, ValueRecord};
 
     fn labels(_: usize, f: &str) -> Option<String> {
         Some(format!("/w/{f}"))
@@ -164,6 +269,7 @@ mod tests {
         let both = CaptureConfig {
             values: true,
             loops: true,
+            events: false,
         };
         let j = json(&sample(), both, 0, &|_, _| None);
         let v = &j["capturedValues"][0];
@@ -229,8 +335,70 @@ mod tests {
                     iteration: Some(2),
                 }],
             },
+            events: None,
             locations,
         }
+    }
+
+    /// Al-runner issue 10894: a record event, and `seq` on what else the test line has.
+    #[test]
+    fn a_record_event_has_its_shape_and_the_values_and_messages_their_numbers() {
+        let mut c = sample();
+        c.events = Some(RecordEvents {
+            writes: vec![WriteEvent {
+                seq: 1,
+                operation: RecordOp::Modify,
+                ok: true,
+                error_deferred: false,
+                incomplete: false,
+                run_trigger: Some(true),
+                table_id: Some(50100),
+                table_name: "Event Row".into(),
+                temporary: false,
+                by_platform: false,
+                in_dependency: false,
+                key: vec![FieldValue {
+                    id: 1,
+                    name: "No.".into(),
+                    value: Rendered::Text("A1".into()),
+                }],
+                fields: Some(vec![FieldChange {
+                    id: 2,
+                    name: "Amount".into(),
+                    before: Some(Rendered::Num("0".into())),
+                    after: Some(Rendered::Num("2.5".into())),
+                }]),
+                rows: None,
+                scope: Some("OnRun".into()),
+                variable: Some("R".into()),
+                statement: Some(11),
+                loop_id: Some(0),
+                iteration: Some(2),
+            }],
+            value_seq: vec![0, 2],
+            message_seq: vec![3],
+            truncated: false,
+        });
+        let all = CaptureConfig {
+            values: true,
+            loops: true,
+            events: true,
+        };
+        let j = json(&c, all, 7, &labels);
+        assert_eq!(
+            j["recordEvents"],
+            json!([{
+                "seq": 1, "kind": "write", "operation": "modify", "ok": true, "runTrigger": true,
+                "table": {"id": 50100, "name": "Event Row"}, "temporary": false,
+                "key": [{"id": 1, "name": "No.", "value": "A1"}],
+                "fields": [{"id": 2, "name": "Amount", "before": 0.0, "after": 2.5}],
+                "scopeName": "OnRun", "variableName": "R", "statementId": 11,
+                "file": "/w/a.al", "line": 4, "column": 9, "loop": 7, "iteration": 2
+            }])
+        );
+        assert_eq!((&j["capturedValues"][1]["seq"], &j["messages"][0]["seq"]), (&json!(2), &json!(3)));
+        let off = json(&c, CaptureConfig { events: false, ..all }, 7, &labels);
+        assert!(off.get("recordEvents").is_none() && off["capturedValues"][1].get("seq").is_none(), "{off}");
     }
 
     #[test]
@@ -238,6 +406,7 @@ mod tests {
         let both = CaptureConfig {
             values: true,
             loops: true,
+            events: false,
         };
         let j = json(&sample(), both, 7, &labels);
         assert_eq!(
@@ -276,6 +445,7 @@ mod tests {
         let both = CaptureConfig {
             values: true,
             loops: true,
+            events: false,
         };
         let j = json(&c, both, 0, &labels);
         assert_eq!(
@@ -296,6 +466,7 @@ mod tests {
             CaptureConfig {
                 values: true,
                 loops: false,
+                events: false,
             },
             0,
             &labels,
@@ -308,6 +479,7 @@ mod tests {
             CaptureConfig {
                 values: false,
                 loops: true,
+                events: false,
             },
             0,
             &labels,

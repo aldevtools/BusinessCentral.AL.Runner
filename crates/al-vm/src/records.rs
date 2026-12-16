@@ -71,6 +71,7 @@ mod platform_rows;
 mod restamped;
 mod stale;
 mod stale_rule;
+mod store_write;
 mod tenant_media_rows;
 mod time_rollover;
 pub(crate) use stale_rule::{TrappedRollback, same_key};
@@ -1273,11 +1274,7 @@ impl Session {
             }
         };
         let before = self.store.change_counter();
-        match self
-            .store_for(rec)?
-            .delete(&cx, t, &pk)
-            .map_err(|e| Signal::unsupported(format!("{e}")))?
-        {
+        match self.store_delete(rec, &cx, t, &pk)? {
             WriteOutcome::Done => {
                 self.writes.delete();
                 self.note_write(
@@ -2515,11 +2512,15 @@ impl Session {
         // On the store as it is: a view without the queued rows would show a change of the table (`bg_watched_read`).
         self.bg_watched_read(method, rec)?;
         let hidden = self.hide_queued_from_worker(method, rec)?;
+        let recorded = self.cap_write_open(method, rec, args);
         let r = if self.coverage.profiler.is_some() {
             self.record_op_profiled(method, rec, args)
         } else {
             self.record_op_unprofiled(method, rec, args)
         };
+        if recorded {
+            self.cap_write_close(rec, &r);
+        }
         self.show_queued_to_test_session(hidden);
         if let Some(tally) = self.pages.action_tally.as_mut() {
             tally.note_record_op(method, rec.borrow().table as usize, args.is_empty());

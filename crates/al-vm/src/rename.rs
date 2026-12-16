@@ -268,6 +268,7 @@ impl Session {
                 // The write gives the related row the stamp's write mark (`row_writes.rs`).
                 self.store.mark_next_write(mark);
                 let in_key = child.keys[0].contains(&r.pos);
+                let after = self.cap_row_copy(&changed);
                 let done = if in_key {
                     match self
                         .store
@@ -292,6 +293,7 @@ impl Session {
                         t.name, child.name
                     ));
                 }
+                self.cap_related_row(&child, &row, after, in_key);
             }
         }
         Ok(())
