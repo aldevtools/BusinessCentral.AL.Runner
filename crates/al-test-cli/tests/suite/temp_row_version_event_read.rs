@@ -196,6 +196,21 @@ codeunit 50302 "TRV Tests"
     end;
 
     [Test]
+    procedure TestField_PersistentErrorNamesTimestamp()
+    var
+        Tmp: Record "TRV Row";
+    begin
+        Tmp.Id := 1;
+        asserterror Tmp.TestField(SystemRowVersion);
+        if GetLastErrorText() <> 'timestamp must have a value in TRV Row: Id=1. It cannot be zero or empty.' then
+            Error(GetLastErrorText());
+        ClearLastError();
+        asserterror Tmp.TestField(SystemRowVersion, 7);
+        if GetLastErrorText() <> 'timestamp must be equal to ''7''  in TRV Row: Id=1. Current value is ''0''.' then
+            Error(GetLastErrorText());
+    end;
+
+    [Test]
     procedure Subscriber_ReadsVersion() begin InsertTemp(1); end;
 
     [Test]
@@ -223,5 +238,6 @@ fn only_a_read_of_the_version_marks_the_test() {
     assert!(flagged("Subscriber_FieldRefTestFieldOfVersion"));
     assert!(!flagged("Subscriber_TestFieldOfOtherField"));
     assert!(!flagged("CallerReadAfterTheWrite"));
-    assert!(flagged("TestField_ErrorNamesTimestamp"));
+    assert!(!flagged("TestField_ErrorNamesTimestamp"));
+    assert!(flagged("TestField_PersistentErrorNamesTimestamp"));
 }

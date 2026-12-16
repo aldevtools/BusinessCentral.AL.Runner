@@ -123,4 +123,59 @@ codeunit 63200 "NBB Tests"
         if T <> '0' then
             Error(T);
     end;
+
+    // Pinned: corpus tests/al-language/record/temporary/TempRowVersionCopies.al:1085-1094 (TestField_Fresh), the text names `timestamp`.
+    [Test]
+    procedure TestField_TemporaryRowVersion_NamesTimestamp()
+    var
+        Row: Record "NBB Row" temporary;
+    begin
+        Row."No." := 'T';
+        Row.Insert();
+        asserterror Row.TestField(SystemRowVersion);
+        if GetLastErrorText() <> 'timestamp must have a value in NBB Row: No.=T. It cannot be zero or empty.' then
+            Error(GetLastErrorText());
+        ClearLastError();
+        asserterror Row.TestField(SystemRowVersion, 7);
+        if GetLastErrorText() <> 'timestamp must be equal to ''7''  in NBB Row: No.=T. Current value is ''0''.' then
+            Error(GetLastErrorText());
+    end;
+
+    // Assumed (corpus PR 2297, Persistent_ControlErrors): the same names on a persistent record.
+    [Test]
+    procedure TestField_PersistentRowVersion_NamesTimestamp()
+    var
+        Row: Record "NBB Row";
+    begin
+        Row."No." := 'P';
+        asserterror Row.TestField(SystemRowVersion);
+        if GetLastErrorText() <> 'timestamp must have a value in NBB Row: No.=P. It cannot be zero or empty.' then
+            Error(GetLastErrorText());
+    end;
+
+    // Neighbor: another field of the same record keeps its own name.
+    [Test]
+    procedure TestField_OtherField_KeepsName()
+    var
+        Row: Record "NBB Row" temporary;
+    begin
+        Row."No." := 'T';
+        Row.Insert();
+        asserterror Row.TestField(Name);
+        if GetLastErrorText() <> 'Name must have a value in NBB Row: No.=T. It cannot be zero or empty.' then
+            Error(GetLastErrorText());
+    end;
+
+    // Neighbor: an SQLTimestamp field keeps its own name.
+    [Test]
+    procedure TestField_SqlTimestampField_KeepsName()
+    var
+        Row: Record "NBB Stamped Row" temporary;
+    begin
+        Row."No." := 'T';
+        Row.Insert();
+        asserterror Row.TestField(Stamp, 7);
+        if StrPos(GetLastErrorText(), 'Stamp must be equal to') <> 1 then
+            Error(GetLastErrorText());
+    end;
 }

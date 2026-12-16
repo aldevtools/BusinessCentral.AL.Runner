@@ -451,15 +451,18 @@ impl Session {
             .unwrap_or_else(|| t.fields[pos].name.clone())
     }
 
-    /// The name a TestField error gives field `pos`: `timestamp` for the SystemRowVersion field, `caption` for every other
-    /// (corpus PR 2297, session-system/TempRowVersionTriggerReads.al, `Persistent_ControlErrors`, `TempNew_TriggersErrors`:
-    /// `timestamp must have a value in ...`, `timestamp must be equal to '#'  in ...`; the same on a persistent and a temporary
-    /// record; main named it SystemRowVersion). Marks `temp-row-version-in-write-events`.
-    fn testfield_error_name(&self, t: &TableDef, pos: usize, caption: String) -> String {
+    /// The name a TestField error gives field `pos`: `timestamp` for the SystemRowVersion field, `caption` for every other.
+    /// Pinned for a temporary record: corpus:"TRV Reader Tests"/TestField_Fresh (`timestamp must have a value in TRV Row: Id=A.
+    /// It cannot be zero or empty.`) and corpus:"TRV Shown Tests"/TestField_WithValue (`timestamp must be equal to '<db>'  in
+    /// TRV Row: ...`); main named it SystemRowVersion. A persistent record gives the same text only by corpus PR 2297
+    /// (`Persistent_ControlErrors`): it marks `temp-row-version-in-write-events`.
+    fn testfield_error_name(&self, t: &TableDef, pos: usize, temporary: bool, caption: String) -> String {
         if t.fields[pos].id != crate::hostvalues::SYSTEM_ROW_VERSION {
             return caption;
         }
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempRowVersionInWriteEvents);
+        if !temporary {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempRowVersionInWriteEvents);
+        }
         "timestamp".into()
     }
 
@@ -1279,11 +1282,11 @@ impl Session {
             return unsupported("TestField with an ErrorInfo");
         }
         let pos = arg_pos(args, 0)?;
-        let (current, row) = {
+        let (current, row, temporary) = {
             let r = rec.borrow();
             // TestField compares the buffer's row version with the value (Record and FieldRef).
             self.temp_write_version_read(&r, pos);
-            (r.fields[pos].clone(), r.fields.clone())
+            (r.fields[pos].clone(), r.fields.clone(), r.temporary)
         };
         let caption = self.field_caption(t, pos);
         let table = self.caption(t);
@@ -1306,7 +1309,7 @@ impl Session {
                     let key = self.key_text(t, &row)?;
                     // The flag hides the key: corpus:"LT P86 Last Error"/TestField_Exclude, corpus:"LT P70 LastErr Flag Rt"/Flag_TestFieldForms.
                     return Err(empty_field_error(
-                        &self.testfield_error_name(t, pos, caption),
+                        &self.testfield_error_name(t, pos, temporary, caption),
                         &table,
                         &key,
                     ));
@@ -1456,7 +1459,7 @@ impl Session {
                     // corpus:"Probe Record Texts"/Record_TestField_MismatchTexts: the
                     // wanted and the current value are quoted, and two spaces precede "in".
                     // The flag hides the key and both values: corpus:"LT P86 Last Error"/TestField_Exclude, corpus:"LT P70 LastErr Flag Rt"/Flag_TestFieldForms.
-                    let caption = self.testfield_error_name(t, pos, caption);
+                    let caption = self.testfield_error_name(t, pos, temporary, caption);
                     return Err(error_redacted(
                         format!(
                             "{caption} must be equal to '{}'  in {table}: {key}. Current value is '{}'.",
