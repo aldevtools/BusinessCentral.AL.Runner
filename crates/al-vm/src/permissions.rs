@@ -1734,11 +1734,13 @@ impl Session {
         Ok(total == 0)
     }
 
-    /// Whether BC's database may hold demo rows of table object `table` that the store lacks: a table of a dependency app, when no
-    /// test data is loaded.
-    fn demo_rows_unknown(&self, table: usize) -> bool {
-        let app = self.engine.program.objects.heads()[table].app as usize;
-        self.engine.test_data.is_none() && self.engine.program.apps.get(app).is_none_or(|a| a.dependency)
+    /// Whether BC's database may hold demo rows of `rec`'s table that the store lacks: a table of a dependency app whose rows in
+    /// the record's company are not known ([`Session::database_rows_known`]).
+    fn demo_rows_unknown(&self, rec: &crate::records::Rec) -> bool {
+        let r = rec.borrow();
+        let app = self.engine.program.objects.heads()[r.table as usize].app as usize;
+        self.engine.program.apps.get(app).is_none_or(|a| a.dependency)
+            && !self.database_rows_known(r.table, r.company.as_deref().unwrap_or(&self.cx.company))
     }
 
     /// A denied Read of a record method AL code calls (the checks of `write_denied` have passed). Pinned
@@ -1774,9 +1776,9 @@ impl Session {
             // With test data loaded (the restored company, ADR-020) the store holds the database's full content for every table
             // the backup offers, so an empty table is empty in BC's database too: corpus:"LT AE Dependency Reads"
             // Read_StdCost_SetOwnOnly_Part1 and _Part2 (Standard Cost Worksheet, empty in Cronus): typed reads raise nothing.
-            if self.demo_rows_unknown(t.object as usize) {
+            if self.demo_rows_unknown(rec) {
                 return refuse(
-                    "a read of an empty table of a dependency app, which BC's database may fill with demo rows (no test data is loaded)",
+                    "a read of an empty table of a dependency app, which BC's database may fill with demo rows (its test data is not loaded)",
                 );
             }
             return Ok(());

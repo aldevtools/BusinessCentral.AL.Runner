@@ -452,6 +452,14 @@ impl LoadStats {
             .map(|(_, (_, _, o))| o.clone())
     }
 
+    /// The outcome recorded for this table in `company` (empty for a shared table); `None` when nothing asked for it there.
+    pub fn outcome_in(&self, company: &str, object: u32) -> Option<Outcome> {
+        let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        g.tables
+            .get(&(company.to_lowercase(), object))
+            .map(|(_, _, o)| o.clone())
+    }
+
     /// The counts of the run so far.
     pub fn summary(&self) -> Summary {
         let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
@@ -675,6 +683,8 @@ mod tests {
         assert!(s.record_for_company("", 8, "Company", loaded(4)));
         assert!(!s.record_for_company("", 8, "Company", loaded(99)));
         assert_eq!(s.summary().rows, 12);
+        assert_eq!(s.outcome_in("other", 7), Some(loaded(5)));
+        assert_eq!(s.outcome_in("Third", 7), None);
     }
 
     #[test]

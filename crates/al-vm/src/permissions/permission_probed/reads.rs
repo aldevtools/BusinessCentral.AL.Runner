@@ -84,9 +84,9 @@ impl Session {
             }
             // With a matching row IsEmpty is denied, and the other reads have no cell when `indirect`. Without `indirect`
             // they are denied with `Read` either way.
-            if (!denied || indirect) && self.demo_rows_unknown(rec.borrow().table as usize) {
+            if (!denied || indirect) && self.demo_rows_unknown(rec) {
                 return refuse(
-                    "a read of a table of a dependency app: BC's database may hold a demo row that matches (no test data is loaded)",
+                    "a read of a table of a dependency app: BC's database may hold a demo row that matches (its test data is not loaded)",
                 );
             }
             assume(Assumption::ReadNoMatchWithoutGrant);

@@ -864,6 +864,31 @@ impl Backing for TestBacking {
     }
 }
 
+impl crate::Session {
+    /// Whether the store holds what BC's database holds of table object `object` in `company`: its rows were loaded, or the
+    /// restored database has none, also because it has no such company. Not without test data, nor when the load of the
+    /// table was refused: the store then reads as empty.
+    pub(crate) fn database_rows_known(&self, object: u32, company: &str) -> bool {
+        let Some(td) = &self.engine.test_data else {
+            return false;
+        };
+        let table = self.engine.tables.get(object as usize).and_then(|t| t.as_ref());
+        let company = if table.is_some_and(|t| !t.per_company) {
+            "".into()
+        } else {
+            self.store.copy_source(company)
+        };
+        // The load, when no read made it: a baseline read from bytes holds the tables the install code wrote to.
+        self.store.backed_rows(&company, object);
+        match td.stats.outcome_in(&company, object) {
+            Some(Outcome::Refused(_)) => false,
+            Some(Outcome::Loaded { .. } | Outcome::Empty) => true,
+            // A company nothing was loaded for: one the database has and the run did not select, or none of it.
+            None => !td.provider.companies().iter().any(|c| eq_ci(c, &company)),
+        }
+    }
+}
+
 /// The database a new session works on: virtual tables from the platform providers, backed by the restored test data
 /// when the run has some.
 pub(crate) fn session_store(
@@ -898,6 +923,44 @@ mod tests {
 
     fn conv(cell: Cell, ty: &RtType) -> Result<Value, String> {
         convert(&cell, &kind_of_field(ty, true), &Value::default_for(ty))
+    }
+
+    #[test]
+    fn the_rows_of_a_table_are_known_by_its_load_in_the_company() {
+        struct Two(Result<Arc<TableRows>, TableError>);
+        impl al_host::testdata::TableProvider for Two {
+            fn company(&self) -> &str {
+                "C"
+            }
+            fn companies(&self) -> Vec<String> {
+                vec!["C".into(), "Not selected".into()]
+            }
+            fn source(&self) -> String {
+                "two".into()
+            }
+            fn read(&self, _: &TableRequest) -> Result<Arc<TableRows>, TableError> {
+                self.0.clone()
+            }
+        }
+        let known = |read, company: &str| {
+            let l = al_testkit::compile("table 50100 Row { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }");
+            let mut engine = Engine::new(l.program.clone(), al_testkit::blocked(&l));
+            Arc::get_mut(&mut engine).expect("not shared").test_data = Some(TestData::new(Arc::new(Two(read))));
+            let row = engine.program.objects.iter().position(|o| o.name == "Row").expect("Row");
+            crate::Session::new(engine).database_rows_known(row as u32, company)
+        };
+        let loaded = Ok(Arc::new(TableRows {
+            columns: vec!["Id".into()],
+            rows: vec![vec![Cell::Int(1)]],
+        }));
+        assert!(known(loaded, "C"));
+        assert!(known(Err(TableError::Absent), "C"));
+        assert!(!known(Err(TableError::Reader("torn".into())), "C"));
+        assert!(!known(Err(TableError::Ambiguous("two tables".into())), "C"));
+        // The database has the company, and its rows were not read.
+        assert!(!known(Err(TableError::Absent), "Not selected"));
+        // The database has no such company, so it holds no row there.
+        assert!(known(Err(TableError::Reader("torn".into())), "Made by the test"));
     }
 
     #[test]
