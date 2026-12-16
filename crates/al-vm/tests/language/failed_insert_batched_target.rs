@@ -782,9 +782,9 @@ fn what_comes_after_the_failure() {
 #[test]
 fn what_gave_the_buffer_its_version_does_not_matter() {
     check(&[
-        // W1: the own Insert in an earlier transaction. In an earlier batch of the same one it is in no cell: main's answer stays.
+        // W1: the own Insert in an earlier transaction. O1 of corpus PR 2331: in an earlier batch of the same one.
         ("own commit T/1 T/2 insert transfer", SHORT),
-        ("own findfirst T/1 T/2 insert transfer", "written|"),
+        ("own findfirst T/1 T/2 insert transfer", SHORT),
         ("lock own findfirst T/1 T/2 insert transfer", "written|"),
         ("S/1 commit own:modify T/1 T/2 insert transfer", SHORT),
         ("S/1 commit own:rename T/1 T/2 insert transfer", SHORT),
