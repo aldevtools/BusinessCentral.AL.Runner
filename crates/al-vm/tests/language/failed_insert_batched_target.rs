@@ -21,6 +21,11 @@ xmlport 69730 "FBT Import"
 }
 table 69731 "FBT Other" { fields { field(1; "Code"; Code[10]) { } } keys { key(PK; "Code") { Clustered = true; } } }
 table 2000000006 Company { DataPerCompany = false; fields { field(1; Name; Text[30]) { } field(2; "Evaluation Company"; Boolean) { } field(3; "Display Name"; Text[250]) { } field(8000; Id; Guid) { } field(8005; "Business Profile Id"; Text[250]) { } } keys { key(PK; Name) { } } }
+xmlport 69731 "FBT Import Temp"
+{
+    Direction = Import; Format = Xml; UseRequestPage = false;
+    schema { textelement(Root) { tableelement(Row; "FBT Row") { UseTemporary = true; fieldelement(Grp; Row.Grp) { } fieldelement(LineNo; Row."Line No.") { } } } }
+}
 codeunit 69732 "FBT Commit" { trigger OnRun() begin end; }
 table 69734 "FBT Heard" { fields { field(1; "Code"; Code[10]) { } field(2; Body; Text[30]) { } } keys { key(PK; "Code") { Clustered = true; } } }
 codeunit 69735 "FBT Hears" { [EventSubscriber(ObjectType::Table, Database::"FBT Heard", 'OnAfterModifyEvent', '', false, false)] local procedure Hear() begin end; }
@@ -214,13 +219,13 @@ codeunit 69733 C
         exit('written');
     end;
 
-    local procedure Import()
+    local procedure Import(Port: Integer)
     var B: Record "FBT Blob" temporary; OutS: OutStream; InS: InStream;
     begin
         B.Data.CreateOutStream(OutS);
         OutS.WriteText('<Root><Row><Grp>A</Grp><LineNo>9</LineNo></Row></Root>');
         B.Data.CreateInStream(InS);
-        Xmlport.Import(Xmlport::"FBT Import", InS);
+        Xmlport.Import(Port, InS);
     end;
 
     /// The buffer reads or writes S/1 itself; its key is T/1 then.
@@ -261,11 +266,19 @@ codeunit 69733 C
     end;
 
     local procedure RunStep(Step: Text; var Row: Record "FBT Row"; var NewRow: Record "FBT Row")
-    var Any: Record "FBT Row"; Found: Record "FBT Row"; Company: Record Company; Other: Record "FBT Other"; Head: Record "FBT Head"; Parent: Record "FBT Parent"; Ref: RecordRef; V: BigInteger;
+    var Any: Record "FBT Row"; Found: Record "FBT Row"; Company: Record Company; Other: Record "FBT Other"; Head: Record "FBT Head"; Parent: Record "FBT Parent"; TempRow: Record "FBT Row" temporary; Ref: RecordRef; V: BigInteger;
     begin
         case true of
             Step = 'commit': Commit();
-            Step = 'import': Import();
+            Step = 'import': Import(Xmlport::"FBT Import");
+            Step = 'importtemp': Import(Xmlport::"FBT Import Temp");
+            Step = 'repeatagain':
+                begin
+                    Any.ReadIsolation := IsolationLevel::RepeatableRead;
+                    Commit();
+                    Any.ReadIsolation := IsolationLevel::RepeatableRead;
+                end;
+            Step = 'templock': TempRow.ReadIsolation := IsolationLevel::UpdLock;
             Step.StartsWith('own:'): OwnStep(Step, Row, NewRow);
             Step = 'parentrows':
                 begin
@@ -576,6 +589,8 @@ fn what_is_a_batch() {
         ("S/1 versionref T/2 findset insert transfer", "written|"),
         ("S/1 T/1 import T/2 findset insert transfer", SHORT),
         ("S/1 T/1 import findset insert transfer", SHORT),
+        // A temporary row is none of the table's.
+        ("S/1 T/1 importtemp findset insert transfer", "written|"),
         // No cell shows whether the imported row counts as one of the five that send the queue.
         (
             "S/1 S/2 S/3 import T/1 T/2 findset insert transfer",
@@ -673,6 +688,7 @@ fn a_locking_read_and_an_ended_lock_raise() {
 /// RecordRef is a LockTable. L1 of corpus PR 2327: a locking ReadIsolation of a RecordRef is none.
 #[test]
 fn which_lock_is_one() {
+    const OTHER: &str = "under a lock that no test measures";
     check(&[
         ("S/1 T/1 T/2 lockref findset insert transfer", "written|"),
         ("S/1 T/1 T/2 lockother lockref findset insert transfer", "written|"),
@@ -685,6 +701,10 @@ fn which_lock_is_one() {
         ("S/1 T/1 T/2 refupdlock findset insert transfer", SHORT),
         ("S/1 T/1 T/2 findset refupdlock insert transfer", SHORT),
         ("S/1 T/1 T/2 refupdlock lockref findset insert transfer", "written|"),
+        // L3 to L5 of corpus PR 2327 have these and are not read yet.
+        ("S/1 T/1 T/2 findset repeatagain insert transfer", OTHER),
+        ("S/1 T/1 T/2 findset refupdlock lockrefother insert transfer", OTHER),
+        ("S/1 T/1 T/2 findset templock insert transfer", OTHER),
     ]);
 }
 
