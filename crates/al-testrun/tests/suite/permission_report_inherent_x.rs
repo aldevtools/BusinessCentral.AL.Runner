@@ -1669,13 +1669,6 @@ report 51671 "RX S ReplBoth"
     dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
     rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
 }
-// A declaring report a bound subscriber leaves as it was: no cell ran a start with a subscriber bound that changes nothing.
-report 51673 "RX S OrigU"
-{
-    UseRequestPage = false; DefaultRenderingLayout = L; InherentPermissions = X;
-    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
-    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
-}
 codeunit 51672 "RX S Printers"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'SetupPrinters', '', false, false)]
@@ -1749,10 +1742,6 @@ const SUBSTITUTED_CELLS: &[(&str, u32, u32, &str, &str)] = &[
     ("X", 51664, 4, "RX S OrigX", "inherentpermissions"),
     ("F", 51670, 1, "RX S ReplBoth", "inherententitlements"),
     ("F", 51670, 4, "RX S ReplBoth", "inherententitlements"),
-    ("U", 51673, 1, "RX S OrigU", "inherentpermissions"),
-    ("U", 51673, 2, "RX S OrigU", "inherentpermissions"),
-    ("U", 51673, 3, "RX S OrigU", "inherentpermissions"),
-    ("U", 51673, 4, "RX S OrigU", "inherentpermissions"),
 ];
 
 /// RunRequestPage raises SetupPrinters before the replacement is looked up, and an error of a subscriber there comes out first, as on main.
@@ -1806,33 +1795,29 @@ fn a_start_after_a_substitution_keeps_main_s_answer_for_a_declaring_report() {
     }
 }
 
-/// A SubstituteReport subscriber that leaves the id as it was refuses unless it is one of the Base Application or the System Application
-/// (the apps whose subscribers the cells ran with, by app id). A dependency app that names Microsoft as its publisher is no such app:
-/// here the subscriber of the cells above lives in the test's dependency app, whose id is neither. A served start (the Pin cells:
-/// `Report.Run(Id, false)` of a ProcessingOnly report with OnPreReport) is the control without a subscriber.
+/// A bound SubstituteReport subscriber that leaves the id as it was changes nothing of a served start (corpus PR 2136 round 9: a
+/// subscriber of a test app that logs, and one that assigns the id it was given, leave the run as without one), whichever app holds it.
+/// The control and the subscriber in the app under test and in a dependency app run the same start (the Pin cells:
+/// `Report.Run(Id, false)` of a ProcessingOnly report with OnPreReport).
 #[test]
-fn a_bound_substitute_subscriber_of_a_dependency_app_named_microsoft_is_refused() {
+fn a_bound_substitute_subscriber_that_leaves_the_id_does_not_change_a_served_start() {
     let at = SUBSTITUTED.find("codeunit 51669 \"RX S Sub\"").expect("the subscriber");
     let end = at + SUBSTITUTED[at..].find("codeunit 51620 \"RX Cell\"").expect("the cell");
-    let subscriber = &SUBSTITUTED[at..end];
+    let subscriber = "codeunit 51669 \"RX S Same\" { [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Reporting Triggers\", 'SubstituteReport', '', false, false)] local procedure OnSubstitute(ReportId: Integer; RunMode: Option Normal,ParametersOnly,Execute,Print,SaveAs,RunModal; RequestPageXml: Text; RecordRef: RecordRef; var NewReportId: Integer) begin NewReportId := ReportId; end; }\n";
     let mut app = format!("{}{}", &SUBSTITUTED[..at], &SUBSTITUTED[end..]);
     app += "report 51680 \"RX S Pin\" { ProcessingOnly = true; UseRequestPage = false; InherentPermissions = X; trigger OnPreReport() begin end; }\n";
     app += "codeunit 51910 \"RX TP\" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Pin_Run() begin Report.Run(Report::\"RX S Pin\", false); end; }\n";
     let _one_at_a_time = RUN_LOCK.lock();
-    al_builtins::value::set_born_restricted(false);
-    let served = run_main_on(&app, BASE, &RunOptions::default());
-    let r = served.results().iter().find(|r| r.test == "Pin_Run").expect("ran");
-    assert_eq!(r.outcome, Outcome::Pass, "the control");
-    assert!(r.assumptions.contains(&Assumption::ReportInherentPermissionsExecute));
-    al_builtins::value::set_born_restricted(false);
-    let rt = run_main_on(&app, &format!("{BASE}\n{subscriber}"), &RunOptions::default());
-    let r = rt.results().iter().find(|r| r.test == "Pin_Run").expect("ran");
-    match &r.outcome {
-        Outcome::NotRun(why) => assert_eq!(
-            why,
-            "Report \"RX S Pin\": report property inherentpermissions is not supported yet"
-        ),
-        o => panic!("{o:?}"),
+    for (main, base) in [
+        (app.clone(), BASE.to_string()),
+        (format!("{app}{subscriber}"), BASE.to_string()),
+        (app.clone(), format!("{BASE}\n{subscriber}")),
+    ] {
+        al_builtins::value::set_born_restricted(false);
+        let rt = run_main_on(&main, &base, &RunOptions::default());
+        let r = rt.results().iter().find(|r| r.test == "Pin_Run").expect("ran");
+        assert_eq!(r.outcome, Outcome::Pass);
+        assert!(r.assumptions.contains(&Assumption::ReportInherentPermissionsExecute));
     }
 }
 

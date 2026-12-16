@@ -386,6 +386,7 @@ impl Session {
         let plain_xml = by_id && format == "Xml" && parameters.is_empty() && matches!(target, SaveTarget::Stream(_));
         let twin = match (plain_xml, result_used, ref_of_item) {
             (true, true, None) => Some(Twin::SaveXml),
+            (true, false, None) => Some(Twin::SaveXmlDropped),
             (true, true, Some(true)) => Some(Twin::SaveXmlRef),
             (true, false, Some(true)) => Some(Twin::SaveXmlRefDropped),
             _ => None,
@@ -415,36 +416,12 @@ impl Session {
     /// `substituted_start_refused` says for every run mode but ParametersOnly (1); a SaveAs (4) also names the original.
     pub(super) fn substituted_choice(&self, n: i32, new: i32, run_mode: i32) -> Result<Option<Value>, Signal> {
         if new == -1 || new == n {
-            return self.unchanged_substitution_refused(n).map(|()| None);
+            return Ok(None);
         }
         if run_mode != 1 {
             self.substituted_start_refused((run_mode == 4).then_some(n), new)?;
         }
         Ok(Some(Value::Integer(new)))
-    }
-
-    /// The apps whose SubstituteReport subscribers ran in the cells, by app id: the Base Application and the System Application (a
-    /// dependency app that names Microsoft as its publisher is no such app).
-    fn of_cells_app(&self, app: u32) -> bool {
-        self.of_base_application(app) || self.of_system_application(app)
-    }
-
-    /// A bound SubstituteReport subscriber of any other app that leaves the id as it was: no cell ran one on a declaring report (a
-    /// subscriber of a test app is ordered as a cell of corpus PR 2136, round 9).
-    fn unchanged_substitution_refused(&self, id: i32) -> Result<(), Signal> {
-        let outside = self
-            .engine
-            .events
-            .subscribers_at(crate::events::REPORTING_TRIGGERS, "substitutereport")
-            .is_some_and(|s| {
-                s.iter()
-                    .any(|s| !self.of_cells_app(self.engine.program.objects.heads()[s.object].app))
-            });
-        if outside {
-            self.substituted_start_refused(None, id)
-        } else {
-            Ok(())
-        }
     }
 
     /// A start after a SubstituteReport that selected another report keeps main's answer for a declaring report, whichever start and
@@ -496,7 +473,12 @@ impl Session {
         let Ok(starts) = report_features::covered(&self.engine, object) else {
             return self.declaring_refused(object);
         };
-        let kind = Kind::of(starts, report.processing_only, report.items.is_empty());
+        let kind = Kind::of(
+            starts,
+            report.processing_only,
+            report.items.is_empty(),
+            report.on_pre.is_some(),
+        );
         let measured = twin.is_some_and(|t| kind.serves(t));
         // The unlowered cells ran on BC 29: there 27 and 28 keep main's refusal, a later major inherits them (flagged, read last). The
         // lowered arm serves on every supported version (the probe of PR 2075 measured each).
@@ -541,9 +523,8 @@ impl Session {
     pub(super) fn raise_substitute_save(&mut self, schema: &Schema, xml: Value) -> Result<Option<i32>, Signal> {
         let original = self.object_id_of(schema.object as u32)? as i32;
         let new = self.raise_substitute_report(schema, xml)?;
-        match new {
-            Some(n) => self.substituted_start_refused(Some(original), n)?,
-            None => self.unchanged_substitution_refused(original)?,
+        if let Some(n) = new {
+            self.substituted_start_refused(Some(original), n)?;
         }
         Ok(new)
     }

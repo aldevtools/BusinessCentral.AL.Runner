@@ -19,6 +19,8 @@ pub(in crate::reports) enum Twin {
     SaveXml,
     /// The same with a RecordRef of a data item's table (R1 to R4, C2, C3, S1; R9 :13554, R8 :13674; an error :13614, :13734).
     SaveXmlRef,
+    /// Without a RecordRef and the result dropped (R9 :13871, an error in OnPreReport :13931): a report with an OnPreReport.
+    SaveXmlDropped,
     /// The same with the result dropped (S1 :12577; C2 :13344-:13434; R9 :13524; R8 :13644; an error in OnPreReport :13584, :13704).
     SaveXmlRefDropped,
 }
@@ -40,17 +42,20 @@ pub(in crate::reports) enum Kind {
     StaticAndVariableRun,
     /// RDLC with a feature of round 6 or 7, started by the static `SaveAs` to Xml (R1 to R4, C2, C3, S1).
     StaticSaveXml,
+    /// The same, with an OnPreReport (R9): also the dropped result without a RecordRef.
+    StaticSaveXmlPre,
     /// The same with a temporary item at the top level: the RecordRef forms only (R8).
     StaticSaveXmlRef,
 }
 
 impl Kind {
     /// The kind of a report from what `report_features::covered` says of it.
-    pub(in crate::reports) fn of(starts: Starts, processing_only: bool, no_item: bool) -> Self {
+    pub(in crate::reports) fn of(starts: Starts, processing_only: bool, no_item: bool, pre_report: bool) -> Self {
         match starts {
             Starts::StaticRun => Kind::StaticRun,
             Starts::VariableRun => Kind::VariableRun,
             Starts::StaticAndVariableRun => Kind::StaticAndVariableRun,
+            Starts::StaticSaveXml if pre_report => Kind::StaticSaveXmlPre,
             Starts::StaticSaveXml => Kind::StaticSaveXml,
             Starts::StaticSaveXmlRef => Kind::StaticSaveXmlRef,
             Starts::Earlier if no_item => Kind::Pin,
@@ -72,9 +77,10 @@ impl Kind {
                 Twin::VariableUseRequestPageFalse | Twin::VariableRun | Twin::FirstUse,
             ) | (RdlcEarlier, Twin::SaveXml)
                 | (
-                    StaticSaveXml,
+                    StaticSaveXml | StaticSaveXmlPre,
                     Twin::SaveXml | Twin::SaveXmlRef | Twin::SaveXmlRefDropped
                 )
+                | (StaticSaveXmlPre, Twin::SaveXmlDropped)
                 | (StaticSaveXmlRef, Twin::SaveXmlRef | Twin::SaveXmlRefDropped)
         )
     }

@@ -239,7 +239,7 @@ const SERVED: &[(&str, &str, &str)] = &[
     ("K6", "RunIdFalse", "C1_RunIdFalse :12359/:12370/:12381"),
     ("K6", "VarProcThenRun", "C1_Var_ConfirmYes :12392/:12403/:12414, C1_Var_ConfirmNo :12425/:12436/:12447"),
     // StaticSaveXml (R1 to R4, C2).
-    ("K7", "SaveXmlStatic", "R1-R4 NoRef :10321-:10761, C2 :12457/:12467/:12477"),
+    ("K7", "SaveXmlStatic", "R1-R4 NoRef :10321-:10761, C2 :12457/:12467/:12477, R9 :13901"),
     ("K7", "SaveXmlRef", "R1-R4 :10291-:10751, C2 :12487/:12497/:12507"),
     // A report without a trigger: S1's, and one with RequestFilterFields (C2).
     ("K7s", "SaveXmlStatic", "C2 :12457/:12467/:12477"),
@@ -255,10 +255,11 @@ const SERVED: &[(&str, &str, &str)] = &[
     ("K7c", "SaveXmlRefDropped", "C2 :13344-:13434"),
     ("K7v", "SaveXmlRefDropped", "C2 :13344-:13434"),
     // OnPreReport raises: the used call answers false with an empty stream, the dropped call raises (R9 :13584, :13614, R8 :13704, :13734).
-    // No cell ran a raising OnPreReport without a RecordRef (ordered as round 9 of corpus PR 2136; the cells R9 and R8 used a RecordRef):
-    // the form without one is a chain of two measured steps, the form (R1-R4 :10321-:10761, no RecordRef) and the error (R9 :13584,
-    // :13614), until that cell is in.
-    ("K7f", "SaveXmlStatic", "chain: R1-R4 :10321-:10761 (no RecordRef) and R9 :13584/:13614 (the error, with a RecordRef)"),
+    // Without a RecordRef (the empty Variant of the helper), a report with an OnPreReport: R9 dropped :13871 and used :13901; an error
+    // in OnPreReport: dropped :13931 (raises), used :13961 (false, nothing written).
+    ("K7", "SaveXmlDropped", "R9 :13871"),
+    ("K7f", "SaveXmlStatic", "R9 :13961"),
+    ("K7f", "SaveXmlDropped", "R9 :13931"),
     ("K7f", "SaveXmlRef", "R9 :13614, R8 :13734"),
     ("K7f", "SaveXmlRefDropped", "R9 :13584, R8 :13704"),
     // A top-level temporary item, the RecordRef forms only.
