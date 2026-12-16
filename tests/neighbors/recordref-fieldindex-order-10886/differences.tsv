@@ -7,6 +7,7 @@ NFI Tests::Order_ExtensionFlow	ASSUMED recordref-field-index-order (corpus PR 23
 NFI Tests::Order_ExtensionOfOtherApp	ASSUMED recordref-field-index-order (corpus PR 2321)
 NFI Tests::Order_ExtensionKey	ASSUMED recordref-field-index-order (corpus PR 2321)
 NFI Tests::Order_FlowDeclaredOutOfOrder	ASSUMED recordref-field-index-order (corpus PR 2321)
+NFI Tests::Order_FoldersAndCase	ASSUMED recordref-field-index-order (corpus PR 2336)
 NFI Tests::Order_GetTable_Variant	ASSUMED recordref-field-index-order (corpus PR 2321)
 NFI Tests::Order_KeyLast	ASSUMED recordref-field-index-order (corpus PR 2321)
 NFI Tests::Order_Temporary	ASSUMED recordref-field-index-order (corpus PR 2321)

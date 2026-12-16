@@ -190,3 +190,17 @@ table 50880 "NFI Several"
         key(PK; A) { }
     }
 }
+
+// Its extensions are in the files a/Ext.al, Beta.al and gamma.al of the folder files.
+table 50881 "NFI Files"
+{
+    fields
+    {
+        field(1; A; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; A) { }
+    }
+}

@@ -277,3 +277,58 @@ codeunit 69890 C
     assert_eq!(text(b.run_in("C", "Order")), "1 69897 69896 69899 69898 ");
     assert!(assumptions::take_hits().contains(&Assumption::RecordRefFieldIndexOrder));
 }
+
+/// The order of FieldIndex(1) to FieldIndex(FieldCount) on a table with one extension per file of `files` (path, extension id, name, field),
+/// compiled in the order a folder is read in: by the bytes of the path.
+fn order_of_files(mut files: Vec<(&str, u32, &str, u32)>) -> String {
+    files.sort();
+    let mut sources = vec![(
+        "Table.al".to_string(),
+        r#"
+table 69890 "FIO Files" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
+codeunit 69890 C
+{
+    procedure Order() Numbers: Text
+    var RR: RecordRef; I: Integer;
+    begin
+        RR.Open(Database::"FIO Files");
+        for I := 1 to RR.FieldCount() do
+            Numbers += Format(RR.FieldIndex(I).Number(), 0, 9) + ' ';
+    end;
+}"#
+        .to_string(),
+    )];
+    for (path, id, name, field) in files {
+        let src = format!(
+            r#"tableextension {id} "FIO {name}" extends "FIO Files" {{ fields {{ field({field}; {name}; Integer) {{ }} }} }}"#
+        );
+        sources.push((path.to_string(), src));
+    }
+    sources.sort();
+    let mut b = al_testkit::Built::new(al_testkit::compile_apps(vec![al_testkit::AppSource {
+        id: "app".into(),
+        name: "app".into(),
+        dependencies: vec![],
+        files: sources,
+    }]));
+    text(b.run_in("C", "Order"))
+}
+
+/// The files go by their whole path as one string, upper and lower case alike (Order_Folders and Order_FileCase of corpus PR 2336). The
+/// ids, the names and the field numbers give other orders, and so do the bytes of the path in the second case: Beta, alpha, gamma.
+#[test]
+fn the_files_go_by_their_path_without_case() {
+    let folders = vec![
+        ("a/Ext3.al", 69895, "D", 69899),
+        ("a/sub/Ext2.al", 69893, "A", 69898),
+        ("aa.al", 69896, "B", 69897),
+        ("b/Ext1.al", 69894, "C", 69896),
+    ];
+    assert_eq!(order_of_files(folders), "1 69899 69898 69897 69896 ");
+    let case = vec![
+        ("case/Beta.al", 69895, "B", 69896),
+        ("case/alpha.al", 69894, "C", 69898),
+        ("case/gamma.al", 69893, "A", 69897),
+    ];
+    assert_eq!(order_of_files(case), "1 69898 69896 69897 ");
+}

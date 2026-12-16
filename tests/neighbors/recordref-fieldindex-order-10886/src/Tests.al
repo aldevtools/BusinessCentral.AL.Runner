@@ -105,6 +105,16 @@ codeunit 50860 "NFI Tests"
         CheckOrder(RR, '1,50882,50881,50880');
     end;
 
+    // By the path of the file, upper and lower case alike (Order_Folders and Order_FileCase of corpus PR 2336).
+    [Test]
+    procedure Order_FoldersAndCase()
+    var
+        RR: RecordRef;
+    begin
+        RR.Open(Database::"NFI Files");
+        CheckOrder(RR, '1,50886,50884,50885');
+    end;
+
     // An extension adds FlowFilters and FlowFields (Order_ExtensionFlow).
     [Test]
     procedure Order_ExtensionFlow()
