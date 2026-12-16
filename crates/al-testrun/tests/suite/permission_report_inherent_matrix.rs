@@ -97,6 +97,13 @@ fn kinds() -> Vec<Kind> {
             page: false,
             body: leak(format!("{pair}trigger OnPreReport() begin Error('boom'); end;")),
         },
+        // The real report's shape (R8 :13644-:13734): a second top-level item that is a temporary one, next to a Row with
+        // RequestFilterFields; started with a RecordRef only (no cell ran it without one).
+        Kind {
+            key: "K7t",
+            page: false,
+            body: "UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {L} dataset { dataitem(Row; \"MX Row\") { RequestFilterFields = Id; column(Id; Id) { } } dataitem(Tmp; \"MX Row\") { UseTemporary = true; column(TmpId; Id) { } } }",
+        },
         Kind {
             key: "K8",
             page: false,
@@ -229,6 +236,9 @@ const SERVED: &[(&str, &str, &str)] = &[
     ("K7f", "SaveXmlStatic", "chain: R1-R4 :10321-:10761 and R9 :13584/:13614"),
     ("K7f", "SaveXmlRef", "R9 :13614, R8 :13734"),
     ("K7f", "SaveXmlRefDropped", "R9 :13584, R8 :13704"),
+    // A top-level temporary item, the RecordRef forms only.
+    ("K7t", "SaveXmlRef", "R8 :13674"),
+    ("K7t", "SaveXmlRefDropped", "R8 :13644"),
     // An RDLC report with a request page that is not shown (FRP).
     ("K8", "RunIdFalse", "FRP :7171/:7181/:7191"),
     ("K8", "SaveXmlStatic", "FRP :7201/:7211/:7221"),

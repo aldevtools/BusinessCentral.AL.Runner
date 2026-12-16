@@ -21,6 +21,8 @@ pub(super) enum Starts {
     StaticAndVariableRun,
     /// RDLC with a feature of round 6: the static `SaveAs` to Xml (R1 to R4).
     StaticSaveXml,
+    /// RDLC with a temporary item at the top level (R8): the static `SaveAs` to Xml with a RecordRef, no cell ran it without one.
+    StaticSaveXmlRef,
 }
 
 /// The starts of the declaring report `object`, or the first feature that no cell measured.
@@ -113,6 +115,7 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Starts, &
         return Err("a report without a data item");
     }
     let mut temporary_item = false;
+    let mut top_level_temporary = false;
     let mut request_filter = false;
     let mut column_properties = false;
     for i in &r.items {
@@ -122,10 +125,13 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Starts, &
         if nested_without_link && !(temporary && !po) {
             return Err("a nested data item without DataItemLink that is no temporary item of an RDLC report");
         }
-        if temporary && !nested_without_link {
-            return Err("UseTemporary on a data item that is no nested item without a link");
+        // R8 (:13644-:13734): a temporary item beside a first item, both at the top level.
+        let top_temporary = temporary && !po && i.parent.is_none() && i.link.is_empty();
+        if temporary && !nested_without_link && !top_temporary {
+            return Err("UseTemporary on a data item that is no item without a link of an RDLC report");
         }
         temporary_item |= temporary;
+        top_level_temporary |= top_temporary;
         if !i.stated_properties.iter().all(|p| {
             matches!(
                 p.as_str(),
@@ -218,6 +224,8 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Starts, &
     }
     Ok(if po_round6 {
         Starts::StaticRun
+    } else if rdlc_round6 && top_level_temporary {
+        Starts::StaticSaveXmlRef
     } else if rdlc_round6 {
         Starts::StaticSaveXml
     } else {

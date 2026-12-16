@@ -40,6 +40,8 @@ pub(in crate::reports) enum Kind {
     StaticAndVariableRun,
     /// RDLC with a feature of round 6 or 7, started by the static `SaveAs` to Xml (R1 to R4, C2, C3, S1).
     StaticSaveXml,
+    /// The same with a temporary item at the top level: the RecordRef forms only (R8).
+    StaticSaveXmlRef,
 }
 
 impl Kind {
@@ -50,6 +52,7 @@ impl Kind {
             Starts::VariableRun => Kind::VariableRun,
             Starts::StaticAndVariableRun => Kind::StaticAndVariableRun,
             Starts::StaticSaveXml => Kind::StaticSaveXml,
+            Starts::StaticSaveXmlRef => Kind::StaticSaveXmlRef,
             Starts::Earlier if no_item => Kind::Pin,
             Starts::Earlier if processing_only => Kind::PoEarlier,
             Starts::Earlier => Kind::RdlcEarlier,
@@ -67,6 +70,7 @@ impl Kind {
             ) => true,
             (RdlcEarlier, Twin::SaveXml) => true,
             (StaticSaveXml, Twin::SaveXml | Twin::SaveXmlRef | Twin::SaveXmlRefDropped) => true,
+            (StaticSaveXmlRef, Twin::SaveXmlRef | Twin::SaveXmlRefDropped) => true,
             _ => false,
         }
     }
