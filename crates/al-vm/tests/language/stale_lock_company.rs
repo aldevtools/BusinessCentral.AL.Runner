@@ -53,12 +53,12 @@ codeunit 69741 C
                 'sidetrue': begin Side."No." := 3; Side.Insert(true); end;
                 'sidedelete': Side.Delete();
                 'sideinother': begin SideInOther.ChangeCompany('SLC B'); SideInOther."No." := 2; SideInOther.Insert(false); end;
-                'rowinother': begin InOther."No." := 5; InOther.Insert(false); end;
+                'rowinother': begin InOther.ChangeCompany('SLC B'); InOther."No." := 5; InOther.Insert(false); end;
                 'lockside': Side.LockTable();
                 'locksideother': begin SideInOther.ChangeCompany('SLC B'); SideInOther.LockTable(); end;
                 'refupdlock': begin Iso.Open(Database::"SLC Row"); Iso.ReadIsolation := IsolationLevel::UpdLock; if Iso.FindFirst() then; end;
                 'lockref': begin RR.Open(Database::"SLC Row"); RR.LockTable(); end;
-                'lockrefother': begin RR.Open(Database::"SLC Row", false, 'SLC B'); RR.LockTable(); end;
+                'lockrefother': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Row", false, 'SLC B'); RR.LockTable(); end;
                 'locksideref': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Side"); RR.LockTable(); end;
                 'write': begin Any.Get(2); Any.Body := 'new'; Any.Modify(); end;
             end;
