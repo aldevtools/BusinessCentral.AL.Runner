@@ -221,8 +221,8 @@ impl Log {
     }
 
     /// A step runs that no cell of [`statements_kept`] has beside a draw: a Codeunit.Run, an isolated event's subscriber, a
-    /// report, an XMLport, a page or TestPage operation, a trapped error that rolls back, or a draw under a TransactionModel
-    /// other than AutoCommit.
+    /// report, an XMLport, a page or TestPage operation, an error AL code traps (asserterror, a TryFunction), or a draw under
+    /// a TransactionModel other than AutoCommit.
     pub(crate) fn other_step(&mut self) {
         self.running().other_step = true;
     }
@@ -415,8 +415,8 @@ pub(crate) fn left(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
 ///   Next each (Q27), ten with a Range each (Q26), three that mix Next, Range, rows and Commit() (H1 to H3), one that wrote a row
 ///   without and with a Commit() (H5, H4), one that only read (E1, E2), empty ones (Q5 to Q7, Z7).
 ///
-/// Refused by name ([`Log::other_step`]): runs, isolated events, reports, XMLports and pages, a trapped error that rolls
-/// back, another TransactionModel.
+/// Refused by name ([`Log::other_step`]): runs, isolated events, reports, XMLports and pages, a trapped error (asserterror, a
+/// TryFunction that fails), another TransactionModel.
 fn statements_kept(f: &Facts, on_run: &Stretch, test: &Stretch) -> bool {
     f.range_commit_cells
         && f.kind == Kind::Sequence
