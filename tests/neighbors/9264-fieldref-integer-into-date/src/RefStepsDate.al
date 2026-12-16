@@ -1,7 +1,8 @@
 // The steps through a RecordRef before FieldRef.Value := X or FieldRef.Value(X) with X an Integer on a Date field of the primary key
 // (al-runner issue 9264). Measured_: the cells of corpus PR 2276 (at 71073498), FvcIntegerIntoPkDateKeyRouteWrites.al:4026-6309, on
-// the Date field alone in the primary key of a table with no other key: main refuses them from BC 28, head serves them. Refused_: a
-// step or a layout no cell has, refused on main and head.
+// the Date field alone in the primary key of a table with no other key. Steps_: steps no cell has, on a measured key layout. Asked_: the
+// cells of corpus PR 2321, FvcIntegerIntoPkDateSteps.al, the steps the third review of al-runner pull request 10784 names. Main
+// refuses all of them from BC 28; head serves them, because the steps are no fact of the rule.
 table 50413 "FND InitValue Row"
 {
     fields
@@ -9,6 +10,21 @@ table 50413 "FND InitValue Row"
         field(1; Id; Integer) { InitValue = 9; }
         field(2; D2; Date) { }
         field(3; N; Integer) { }
+    }
+    keys
+    {
+        key(PK; D2) { Clustered = true; }
+    }
+}
+
+table 50414 "FND Second Date Row"
+{
+    fields
+    {
+        field(1; Flag; Boolean) { }
+        field(2; D2; Date) { }
+        field(3; Id; Integer) { }
+        field(4; OtherDate; Date) { }
     }
     keys
     {
@@ -128,7 +144,7 @@ codeunit 50388 "FND Ref Steps"
     end;
 
     [Test]
-    procedure Refused_NextZero()
+    procedure Steps_NextZero()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -142,7 +158,7 @@ codeunit 50388 "FND Ref Steps"
     end;
 
     [Test]
-    procedure Refused_NextTwo()
+    procedure Steps_NextTwo()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -156,7 +172,7 @@ codeunit 50388 "FND Ref Steps"
     end;
 
     [Test]
-    procedure Refused_NextAtTheEnd()
+    procedure Steps_NextAtTheEnd()
     var
         Row: Record "FND Stored Row";
         RR: RecordRef;
@@ -173,7 +189,7 @@ codeunit 50388 "FND Ref Steps"
     end;
 
     [Test]
-    procedure Refused_FindSetForUpdate()
+    procedure Steps_FindSetForUpdate()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -187,7 +203,7 @@ codeunit 50388 "FND Ref Steps"
     end;
 
     [Test]
-    procedure Refused_DateWrittenAfterGetTable()
+    procedure Steps_DateWrittenAfterGetTable()
     var
         Row: Record "FND Stored Row";
         RR: RecordRef;
@@ -202,7 +218,7 @@ codeunit 50388 "FND Ref Steps"
     end;
 
     [Test]
-    procedure Refused_FieldWrittenAfterGetTable()
+    procedure Steps_FieldWrittenAfterGetTable()
     var
         Row: Record "FND Stored Row";
         RR: RecordRef;
@@ -217,7 +233,7 @@ codeunit 50388 "FND Ref Steps"
     end;
 
     [Test]
-    procedure Refused_InitValue()
+    procedure Steps_InitValue()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -229,7 +245,7 @@ codeunit 50388 "FND Ref Steps"
     end;
 
     [Test]
-    procedure Refused_InitValueAndIdWritten()
+    procedure Steps_InitValueAndIdWritten()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -242,7 +258,7 @@ codeunit 50388 "FND Ref Steps"
     end;
 
     [Test]
-    procedure Refused_OtherIntegerWritten()
+    procedure Steps_OtherIntegerWritten()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -255,7 +271,7 @@ codeunit 50388 "FND Ref Steps"
     end;
 
     [Test]
-    procedure Refused_FieldIndex_ThirdOfFour()
+    procedure Steps_FieldIndex_ThirdOfFour()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -266,7 +282,7 @@ codeunit 50388 "FND Ref Steps"
     end;
 
     [Test]
-    procedure Refused_FieldIndex_KeyCurrent()
+    procedure Steps_FieldIndex_KeyCurrent()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -281,7 +297,7 @@ codeunit 50388 "FND Ref Steps"
     end;
 
     [Test]
-    procedure Refused_EarlyFieldRef_KeyCurrent()
+    procedure Steps_EarlyFieldRef_KeyCurrent()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -296,7 +312,7 @@ codeunit 50388 "FND Ref Steps"
     end;
 
     [Test]
-    procedure Refused_EarlyKeyRef_FindFirst()
+    procedure Steps_EarlyKeyRef_FindFirst()
     var
         RR: RecordRef;
         KR: KeyRef;
@@ -309,6 +325,144 @@ codeunit 50388 "FND Ref Steps"
         RR.FindFirst();
         FR := KR.FieldIndex(1);
         Write(FR, 1, '2026-02-16');
+    end;
+
+    [Test]
+    procedure Asked_IdBeforeInit()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        CurrentKey: Integer;
+    begin
+        for CurrentKey := 1 to 3 do begin
+            RR.Open(Database::"FND State Row");
+            RR.CurrentKeyIndex(CurrentKey);
+            RR.Field(1).Value := 9;
+            RR.Init();
+            FR := RR.Field(2);
+            Write(FR, 1, '');
+            RR.Close();
+        end;
+    end;
+
+    [Test]
+    procedure Asked_FieldIndexTwo()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND Second Date Row");
+        FR := RR.FieldIndex(2);
+        Write(FR, 1, '');
+    end;
+
+    [Test]
+    procedure Asked_FieldIndexOfOther()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        Other: FieldRef;
+    begin
+        RR.Open(Database::"FND Second Date Row");
+        Other := RR.FieldIndex(4);
+        FR := RR.Field(2);
+        Write(FR, 1, '');
+    end;
+
+    [Test]
+    procedure Asked_RefAfterSetRange()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        InsertSecondRows();
+        RR.Open(Database::"FND Second Date Row");
+        RR.Field(3).SetRange(2);
+        FR := RR.Field(2);
+        RR.FindFirst();
+        Write(FR, 1, '2026-02-16');
+    end;
+
+    [Test]
+    procedure Asked_RefTakenAgain()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        Other: FieldRef;
+    begin
+        InsertSecondRows();
+        RR.Open(Database::"FND Second Date Row");
+        Other := RR.Field(2);
+        RR.Field(3).SetRange(2);
+        RR.FindFirst();
+        FR := RR.Field(2);
+        Write(FR, 1, '2026-02-16');
+    end;
+
+    [Test]
+    procedure Asked_FailedWriteToOther()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        Other: FieldRef;
+    begin
+        InsertSecondRows();
+        RR.Open(Database::"FND Second Date Row");
+        RR.Field(3).SetRange(2);
+        RR.FindFirst();
+        Other := RR.Field(4);
+        Write(Other, 1, '2026-04-01');
+        FR := RR.Field(2);
+        Write(FR, 1, '2026-02-16');
+    end;
+
+    [Test]
+    procedure Asked_RecordIdThenVariant()
+    var
+        Row: Record "FND Second Date Row";
+        Source: RecordRef;
+        RR: RecordRef;
+        FR: FieldRef;
+        V: Variant;
+    begin
+        InsertSecondRows();
+        Row.Get(20260216D);
+        Source.Open(Database::"FND Second Date Row");
+        Source.Get(Row.RecordId());
+        V := Source;
+        RR.GetTable(V);
+        FR := RR.Field(2);
+        Write(FR, 1, '2026-02-16');
+    end;
+
+    [Test]
+    procedure Asked_RecordThenVariant()
+    var
+        Row: Record "FND Second Date Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        V: Variant;
+    begin
+        InsertSecondRows();
+        Row.Get(20260216D);
+        V := Row;
+        RR.GetTable(V);
+        FR := RR.Field(2);
+        Write(FR, 1, '2026-02-16');
+    end;
+
+    local procedure InsertSecondRows()
+    var
+        Row: Record "FND Second Date Row";
+        Id: Integer;
+    begin
+        Row.DeleteAll();
+        for Id := 1 to 3 do begin
+            Row.D2 := DMY2Date(14 + Id, Id, 2026);
+            Row.Id := Id;
+            Row.OtherDate := 20260401D;
+            Row.Insert();
+        end;
     end;
 
     local procedure InsertStateRow()

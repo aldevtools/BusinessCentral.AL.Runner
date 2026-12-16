@@ -11,9 +11,9 @@
 // - "FND PK Stored Rows": the Date alone in the primary key, on new and stored rows (FvcIntegerIntoPkDateStoredRows.al:257-7762). KeyIndex
 //   and KeyRef have six of the twelve writes there, and the other six in corpus PR 2276 (FvcIntegerIntoPkDateKeyRouteWrites.al:261-4023).
 // - "FND PK Key Properties": other clustered keys, sums, no property (FvcIntegerIntoPkDateKeyProperties.al:660-4749).
-// "FND Keys Without Cell" has what no cell measured: Served_ (secondary keys) and Refused_ (the primary key), both as on
-// main. Refused_: a key shape of the primary key no cell has, and a measured one with a write, a route, a current key or a record
-// state no cell of the same shape has.
+// "FND Keys Without Cell" has what no cell measured. Served_ (secondary keys) and Refused_ (a key shape of the primary key no cell
+// has) are as on main. Steps_: a measured key shape with a write, a route, a current key or a record state no cell of the same
+// shape has. These are no fact of the rule, so head serves them; main refuses them from BC 28.
 table 50360 "FND More Key Row"
 {
     fields
@@ -3176,7 +3176,7 @@ codeunit 50384 "FND Keys Without Cell"
     end;
 
     [Test]
-    procedure Refused_PrimaryCurrent_FindFirst()
+    procedure Steps_PrimaryCurrent_FindFirst()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -3190,7 +3190,7 @@ codeunit 50384 "FND Keys Without Cell"
     end;
 
     [Test]
-    procedure Refused_PrimaryCurrent_Get()
+    procedure Steps_PrimaryCurrent_Get()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -3204,7 +3204,7 @@ codeunit 50384 "FND Keys Without Cell"
     end;
 
     [Test]
-    procedure Refused_PrimaryCurrent_FindSetNext()
+    procedure Steps_PrimaryCurrent_FindSetNext()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -3218,7 +3218,7 @@ codeunit 50384 "FND Keys Without Cell"
     end;
 
     [Test]
-    procedure Refused_PrimaryCurrent_NewRecord()
+    procedure Steps_PrimaryCurrent_NewRecord()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -3232,7 +3232,7 @@ codeunit 50384 "FND Keys Without Cell"
     end;
 
     [Test]
-    procedure Refused_Control_Write0_Value_Try()
+    procedure Steps_Control_Write0_Value_Try()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -3246,7 +3246,7 @@ codeunit 50384 "FND Keys Without Cell"
     end;
 
     [Test]
-    procedure Refused_Control_Write0_Assign_Assert()
+    procedure Steps_Control_Write0_Assign_Assert()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -3260,7 +3260,7 @@ codeunit 50384 "FND Keys Without Cell"
     end;
 
     [Test]
-    procedure Refused_Control_Write0_Value_Assert()
+    procedure Steps_Control_Write0_Value_Assert()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -3274,7 +3274,7 @@ codeunit 50384 "FND Keys Without Cell"
     end;
 
     [Test]
-    procedure Refused_Control_Write31_Assign_Try()
+    procedure Steps_Control_Write31_Assign_Try()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -3288,7 +3288,7 @@ codeunit 50384 "FND Keys Without Cell"
     end;
 
     [Test]
-    procedure Refused_Control_Write31_Value_Try()
+    procedure Steps_Control_Write31_Value_Try()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -3302,7 +3302,7 @@ codeunit 50384 "FND Keys Without Cell"
     end;
 
     [Test]
-    procedure Refused_Control_Write31_Assign_Assert()
+    procedure Steps_Control_Write31_Assign_Assert()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -3316,7 +3316,7 @@ codeunit 50384 "FND Keys Without Cell"
     end;
 
     [Test]
-    procedure Refused_PrimaryFirstOfTwoStored()
+    procedure Steps_PrimaryFirstOfTwoStored()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -3329,7 +3329,7 @@ codeunit 50384 "FND Keys Without Cell"
     end;
 
     [Test]
-    procedure Refused_PrimarySecondOfTwoKeyIndex()
+    procedure Steps_PrimarySecondOfTwoKeyIndex()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -3340,7 +3340,7 @@ codeunit 50384 "FND Keys Without Cell"
     end;
 
     [Test]
-    procedure Refused_PrimaryAloneFindLast()
+    procedure Steps_PrimaryAloneFindLast()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -3353,7 +3353,7 @@ codeunit 50384 "FND Keys Without Cell"
     end;
 
     [Test]
-    procedure Refused_StoredKeyOpened()
+    procedure Steps_StoredKeyOpened()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -3474,7 +3474,7 @@ codeunit 50384 "FND Keys Without Cell"
     end;
 
     [Test]
-    procedure Refused_PrimaryAloneOtherKey()
+    procedure Steps_PrimaryAloneOtherKey()
     var
         RR: RecordRef;
         FR: FieldRef;

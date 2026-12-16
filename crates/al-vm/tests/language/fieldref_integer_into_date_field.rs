@@ -1472,7 +1472,7 @@ fn key_position(table: i32, route: &str, field: i32, current: i32) -> Result<Val
 }
 
 /// Outside the primary key no key is a fact of the rule: main serves them all. In the primary key the shapes corpus PR 2220
-/// measured are served ([`PRIMARY_KEYS`] has those of corpus PRs 2259 and 2273, `fieldref_integer_into_primary_key_date.rs` the record states).
+/// measured are served ([`PRIMARY_KEYS`] has those of corpus PRs 2259 and 2273, `fieldref_integer_into_primary_key_date.rs` the record states and routes).
 #[test]
 fn a_date_field_is_served_in_every_measured_key_position_and_with_every_current_key() {
     const ROW: i32 = 50731;
@@ -1536,9 +1536,12 @@ fn date_keys(keys: &str) -> Result<Value, al_builtins::native::Signal> {
     al_testkit::run_with(&format!("{SRC}\n{table}"), "C", "KeyPosition", args).map(|r| r.0)
 }
 
-/// The primary keys of corpus PR 2259 (FvcIntegerIntoDateMoreKeyShapes.al, the tables :108-277 at 902c51a2) and of corpus PR 2273
-/// (FvcIntegerIntoPkDateKeyProperties.al, the tables :69-257 at 46a8f720).
-const PRIMARY_KEYS: [&str; 20] = [
+/// The primary keys of corpus PR 2259 (FvcIntegerIntoDateMoreKeyShapes.al, the tables :108-277 at 902c51a2, and the one of
+/// FvcIntegerIntoPrimaryKeyDateRoutes.al with two secondary keys) and of corpus PR 2273 (FvcIntegerIntoPkDateKeyProperties.al, the
+/// tables :69-257 at 46a8f720, and the one of FvcIntegerIntoPkDateStoredRows.al beside a key).
+const PRIMARY_KEYS: [&str; 22] = [
+    "key(PK; D) { Clustered = true; } key(S; A) { }",
+    "key(PK; A, D) { Clustered = true; } key(S; D) { } key(T; B) { }",
     "key(PK; D, A, B) { Clustered = true; }",
     "key(PK; A, D, B) { Clustered = true; }",
     "key(PK; A, B, D) { Clustered = true; }",
@@ -1562,7 +1565,7 @@ const PRIMARY_KEYS: [&str; 20] = [
 ];
 
 /// Primary keys no cell has: each keeps main's refusal.
-const UNMEASURED_PRIMARY_KEYS: [&str; 54] = [
+const UNMEASURED_PRIMARY_KEYS: [&str; 53] = [
     // Another place or length.
     "key(PK; D, A, B, C) { Clustered = true; }",
     "key(PK; A, D, B, C) { Clustered = true; }",
@@ -1617,7 +1620,6 @@ const UNMEASURED_PRIMARY_KEYS: [&str; 54] = [
     "key(PK; D, A) { Clustered = true; } key(S; H, D) { }",
     "key(PK; H, D) { Clustered = false; } key(S; A) { Clustered = true; }",
     // A secondary key that does not hold the Date, where the cells have none, or another one than the cells'.
-    "key(PK; D) { Clustered = true; } key(S; A) { }",
     "key(PK; D, A) { Clustered = true; } key(S; D) { } key(T; B) { }",
     "key(PK; D) { Clustered = true; SumIndexFields = F; } key(S; A) { }",
     "key(PK; A, D) { Clustered = true; } key(T; B) { }",
