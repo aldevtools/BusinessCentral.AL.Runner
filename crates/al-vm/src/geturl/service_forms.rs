@@ -55,7 +55,9 @@ impl Session {
     }
 
     /// Api with a company: the company's id in `companies(...)`, the empty text for a company that does not exist
-    /// (only names with a character beyond letters and digits, a space included, are measured as missing).
+    /// (measured only with names that have a character beyond letters and digits, a space included; a plain-letter missing
+    /// company keeps main's refusal until the probe cell of corpus PR 2323 measures it, it is not a measured rule that the
+    /// result depends on the character class).
     fn api_company_address(
         &mut self,
         company: &str,
