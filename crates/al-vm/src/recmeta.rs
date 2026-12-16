@@ -451,19 +451,17 @@ impl Session {
             .unwrap_or_else(|| t.fields[pos].name.clone())
     }
 
-    /// The name a TestField error gives field `pos`: `timestamp` for the SystemRowVersion field, `caption` for every other.
-    /// Pinned for a temporary record: corpus:"TRV Reader Tests"/TestField_Fresh (`timestamp must have a value in TRV Row: Id=A.
-    /// It cannot be zero or empty.`) and corpus:"TRV Shown Tests"/TestField_WithValue (`timestamp must be equal to '<db>'  in
-    /// TRV Row: ...`); main named it SystemRowVersion. A persistent record gives the same text only by corpus PR 2297
-    /// (`Persistent_ControlErrors`): it marks `temp-row-version-in-write-events`.
-    fn testfield_error_name(&self, t: &TableDef, pos: usize, temporary: bool, caption: String) -> String {
-        if t.fields[pos].id != crate::hostvalues::SYSTEM_ROW_VERSION {
-            return caption;
+    /// The name a TestField or FieldError text gives field `pos`: `timestamp` for the SystemRowVersion field, the caption for
+    /// every other. Pinned for a temporary and for a database record: corpus:"TRV Reader Tests"/TestField_Fresh (`timestamp must
+    /// have a value in TRV Row: Id=A. It cannot be zero or empty.`), corpus:"TRV Shown Tests"/TestField_WithValue (`timestamp
+    /// must be equal to '<db>'  in TRV Row: ...`), corpus:"TRV Shown Tests"/FieldError_DbCopy (`timestamp must not be <db> in
+    /// TRV Row Id='D1'.`, `timestamp is wrong in ...`), corpus:"TRV Shown Tests"/DbRecord_TestField_FromTemp.
+    fn error_field_name(&self, t: &TableDef, pos: usize) -> String {
+        if t.fields[pos].id == crate::hostvalues::SYSTEM_ROW_VERSION {
+            "timestamp".into()
+        } else {
+            self.field_caption(t, pos)
         }
-        if !temporary {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempRowVersionInWriteEvents);
-        }
-        "timestamp".into()
     }
 
     /// Formats a value for an error message; kinds `Format` cannot render yet are refused.
@@ -1282,11 +1280,9 @@ impl Session {
             return unsupported("TestField with an ErrorInfo");
         }
         let pos = arg_pos(args, 0)?;
-        let (current, row, temporary) = {
+        let (current, row) = {
             let r = rec.borrow();
-            // TestField compares the buffer's row version with the value (Record and FieldRef).
-            self.temp_write_version_read(&r, pos);
-            (r.fields[pos].clone(), r.fields.clone(), r.temporary)
+            (r.fields[pos].clone(), r.fields.clone())
         };
         let caption = self.field_caption(t, pos);
         let table = self.caption(t);
@@ -1308,11 +1304,7 @@ impl Session {
                     }
                     let key = self.key_text(t, &row)?;
                     // The flag hides the key: corpus:"LT P86 Last Error"/TestField_Exclude, corpus:"LT P70 LastErr Flag Rt"/Flag_TestFieldForms.
-                    return Err(empty_field_error(
-                        &self.testfield_error_name(t, pos, temporary, caption),
-                        &table,
-                        &key,
-                    ));
+                    return Err(empty_field_error(&self.error_field_name(t, pos), &table, &key));
                 }
             }
             Some(want) => {
@@ -1459,7 +1451,7 @@ impl Session {
                     // corpus:"Probe Record Texts"/Record_TestField_MismatchTexts: the
                     // wanted and the current value are quoted, and two spaces precede "in".
                     // The flag hides the key and both values: corpus:"LT P86 Last Error"/TestField_Exclude, corpus:"LT P70 LastErr Flag Rt"/Flag_TestFieldForms.
-                    let caption = self.testfield_error_name(t, pos, temporary, caption);
+                    let caption = self.error_field_name(t, pos);
                     return Err(error_redacted(
                         format!(
                             "{caption} must be equal to '{}'  in {table}: {key}. Current value is '{}'.",
@@ -2798,16 +2790,12 @@ impl Session {
                 row[pos],
                 Value::Text(_) | Value::Code(_) | Value::Date(..) | Value::DateTime(_)
             );
+        let name = self.error_field_name(t, pos);
         let full = match what.take() {
-            Some(w) => format!("{} {w} in {} {key}.", self.field_caption(t, pos), self.caption(t)),
-            None if blank_value => format!(
-                "You must specify {} in {} {key}.",
-                self.field_caption(t, pos),
-                self.caption(t)
-            ),
+            Some(w) => format!("{name} {w} in {} {key}.", self.caption(t)),
+            None if blank_value => format!("You must specify {name} in {} {key}.", self.caption(t)),
             None => format!(
-                "{} must not be {} in {} {key}.",
-                self.field_caption(t, pos),
+                "{name} must not be {} in {} {key}.",
                 self.message_value(&row[pos])?,
                 self.caption(t)
             ),

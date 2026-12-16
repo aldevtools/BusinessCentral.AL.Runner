@@ -1,0 +1,11 @@
+{
+  "id": "7c1f0a52-3b1e-4d0c-9a57-0e5d1c7a1077",
+  "name": "Neighbors Bump Block Builtins R7",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "15.0",
+  "idRanges": [ { "from": 50170, "to": 50179 } ],
+  "dependencies": [],
+  "target": "OnPrem"
+}

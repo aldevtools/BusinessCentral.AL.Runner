@@ -1071,10 +1071,6 @@ pub struct Session {
     /// How many `Randomize()` calls without a seed the session has seen.
     pub(crate) unseeded_randomizes: i32,
     pub(crate) next_row_version: i64,
-    /// The writes of a temporary record that are running, from the write's row version to the end of its record operation
-    /// (`Session::bump_row_version`, `record_op_windowed`): a read of the row version of a record of such a table marks assumption
-    /// `temp-row-version-in-write-events` (`temp_write_version_read`).
-    pub(crate) temp_write_window: Vec<crate::records::TempWrite>,
     /// The write clock (al-data `row_writes.rs`): every write that stamps a row, every Delete and DeleteAll call that found a
     /// row and every Truncate call (on an empty table too) moves it; page code reads it to tell whether code wrote.
     pub(crate) writes: al_data::memory::WriteClock,
@@ -1602,7 +1598,6 @@ impl Session {
             carried_draws: 0,
             unseeded_randomizes: 0,
             next_row_version: restored_row_version,
-            temp_write_window: Vec::new(),
             writes: al_data::memory::WriteClock::default(),
             rollbacks: 0,
             install_row_version: restored_row_version,

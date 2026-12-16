@@ -75,7 +75,6 @@ mod own_rolled_back_modify;
 mod platform_rows;
 mod restamped;
 mod stale;
-pub(crate) use stale::TempWrite;
 mod stale_rule;
 mod tenant_media_rows;
 mod time_rollover;
@@ -860,7 +859,7 @@ impl Session {
     /// Runs the extension trigger `name`, if any, with the record and `xrec`.
     fn run_ext_trigger(&mut self, t: &TableDef, name: &str, rec: &Rec, xrec: Option<&Rec>) -> Result<(), Signal> {
         for (o, r) in self.ext_triggers_in_order(t, name) {
-            self.at_main_stamp(t, rec, name, |s| s.run_trigger(o, r, rec, xrec))?;
+            self.run_trigger(o, r, rec, xrec)?;
         }
         Ok(())
     }
@@ -2299,7 +2298,7 @@ impl Session {
     /// `method` on `rec` with its `RecordState::unpinned_buffer` mark lifted for the call.
     fn record_op_unflagged(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         let flag = rec.borrow_mut().unpinned_buffer.take();
-        let r = self.record_op_windowed(method, rec, args);
+        let r = self.record_op_inner(method, rec, args);
         rec.borrow_mut().unpinned_buffer = flag;
         r
     }
@@ -2391,7 +2390,7 @@ impl Session {
             return unsupported(why);
         }
         let flag = rec.borrow_mut().unpinned_buffer.take();
-        let r = self.record_op_windowed(method, rec, args);
+        let r = self.record_op_inner(method, rec, args);
         let refilled = refill && matches!(r, Ok(Value::Boolean(true)));
         if !refilled {
             rec.borrow_mut().unpinned_buffer = flag;
@@ -2446,7 +2445,7 @@ impl Session {
         }
         // Pinned by corpus:"LT QR XP Container Tests" TS_Again_SameData, TS_Again_AssignBetween, TS_Again_TransferFieldsBetween, TS_Again_InitBetween, TS_Again_KeyBetween, TS_Again_LineFilter, TS_View_SecondExport, TS_Again_TrBooking, TS_Again_TrMember (was assumption `xmlport-export-again`).
         let flag = rec.borrow_mut().unpinned_buffer.take();
-        let r = self.record_op_windowed(method, rec, args);
+        let r = self.record_op_inner(method, rec, args);
         rec.borrow_mut().unpinned_buffer = match method {
             RecordOp::Reset if r.is_ok() => None,
             RecordOp::SetView if r.is_ok() => Some(XP_BUFFER_AFTER_EXPORT),
@@ -2485,7 +2484,7 @@ impl Session {
             return unsupported(format!("Rec.{}() on {why}", method.name()));
         }
         let flag = rec.borrow_mut().unpinned_buffer.take();
-        let r = self.record_op_windowed(method, rec, args);
+        let r = self.record_op_inner(method, rec, args);
         rec.borrow_mut().unpinned_buffer = flag;
         r
     }
@@ -2500,7 +2499,7 @@ impl Session {
             return unsupported(format!("Record.{}(): {why}", method.name()));
         }
         let flag = rec.borrow_mut().unpinned_buffer.take();
-        let r = self.record_op_windowed(method, rec, args);
+        let r = self.record_op_inner(method, rec, args);
         // SetCurrentKey sets the mark again itself when the new key is on Media fields too.
         if !(rekeys && r.is_ok()) {
             rec.borrow_mut().unpinned_buffer = flag;

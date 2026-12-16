@@ -270,7 +270,6 @@ impl Session {
             media: _,
             media_removed: _,
             bulk_modify: _,
-            temp_write_window: _,
             variant_refs: _,
             set_value_from_variant: _,
             written_arg: _,

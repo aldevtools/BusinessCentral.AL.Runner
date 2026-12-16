@@ -390,7 +390,6 @@ macro_rules! session_fields {
                 query_receiver => |s: &Session| s.query_receiver.is_none(),
                 keyref_receiver_local => |s: &Session| !s.keyref_receiver_local,
                 bulk_modify => |s: &Session| !s.bulk_modify,
-                temp_write_window => |s: &Session| s.temp_write_window.is_empty(),
                 set_value_from_variant => |s: &Session| !s.set_value_from_variant,
                 written_arg => |s: &Session| s.written_arg.is_none(),
                 lone_assert => |s: &Session| s.lone_assert.is_none(),

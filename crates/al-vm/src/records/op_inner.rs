@@ -118,19 +118,6 @@ impl Session {
         Ok(t)
     }
 
-    pub(crate) fn record_op_windowed(
-        &mut self,
-        method: RecordOp,
-        rec: &Rec,
-        args: &mut [Value],
-    ) -> Result<Value, Signal> {
-        // A write of a temporary record opens the window of `temp_write_version_read` at its row version and closes it here.
-        let window = self.temp_write_window.len();
-        let r = self.record_op_inner(method, rec, args);
-        self.temp_write_window.truncate(window);
-        r
-    }
-
     pub(crate) fn record_op_inner(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         self.connection_check(rec)?;
         if rec.borrow().unpinned_buffer.is_some() && !self.by_value_view_runs(method, rec)? {
@@ -2249,28 +2236,6 @@ impl Session {
         let t = self.engine.tables.get(r.table as usize).and_then(|t| t.as_deref());
         if t.and_then(|t| t.fields.get(pos)).map(|f| f.id) == Some(2_000_000_000) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FailedInsertSystemIdTempAndWithId);
-        }
-    }
-
-    /// A read of field `pos` of `r`, a record of the table a temporary record's write runs on (`temp_write_window`; a copy of the
-    /// buffer in a database record variable reads what the buffer held, so every record of the table counts): the
-    /// SystemRowVersion of a temporary row is what the buffer held before the write, in the table trigger, the extension trigger,
-    /// the Before and After subscribers and in the caller after it (0 for a new row, the database row's exact version for a
-    /// transferred one; Insert, Modify, Rename and Delete; corpus PR 2297, session-system/TempRowVersionEvents.al `TempNew_Ops`,
-    /// `TempTransferred_Ops`, `TestField_TempNew`; the caller's read after the write is pinned, `temp_never_stamps`). The read
-    /// marks `temp-row-version-in-write-events`; main stamped the row inside the write. Read by a Record field (`interp.rs`), by
-    /// `FieldRef.Value` (`refs.rs`) and by `TestField` (`recmeta.rs`); the other readers are not hooked (value-marks ADR).
-    pub(crate) fn temp_write_version_read(&self, r: &al_builtins::value::RecordState, pos: usize) {
-        if !self
-            .temp_write_window
-            .iter()
-            .any(|w| w.table == r.table && !w.main_answer)
-        {
-            return;
-        }
-        let t = self.engine.tables.get(r.table as usize).and_then(|t| t.as_deref());
-        if t.and_then(|t| t.fields.get(pos)).map(|f| f.id) == Some(2_000_000_005) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempRowVersionInWriteEvents);
         }
     }
 

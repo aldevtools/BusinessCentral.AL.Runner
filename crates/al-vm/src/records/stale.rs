@@ -16,16 +16,6 @@ pub(crate) struct BulkMark {
     before: u64,
 }
 
-/// A write of a temporary record that is running (`Session::temp_write_window`).
-#[derive(Clone, Copy)]
-pub(crate) struct TempWrite {
-    pub(crate) table: u32,
-    /// The version main stamped into the row.
-    pub(crate) stamp: i64,
-    /// A table extension After trigger runs with the stamp in the row (`Session::at_main_stamp`): its reads mark nothing.
-    pub(crate) main_answer: bool,
-}
-
 impl Session {
     /// Every write gets a new, increasing SystemRowVersion.
     /// Returns the previous value, so a refused write can give it back
@@ -533,15 +523,8 @@ impl Session {
             self.tx.open.row_versions.handed_out += 1;
             self.tx.open.row_versions.last = self.next_row_version;
         }
-        // The write of a temporary record counts a version as on main, but the buffer keeps its own (`temp_never_stamps`).
+        // The write of a temporary record counts a version and marks its row (`marked`) as on main, but the buffer keeps its own.
         if self.temp_never_stamps(rec) {
-            // Main stamped the row here: a read of its version until the operation ends marks the test (`temp_write_version_read`).
-            self.temp_write_window.push(TempWrite {
-                table: t.object,
-                stamp: self.next_row_version,
-                main_answer: false,
-            });
-            // The write still marks its row (`marked`), as on main.
             return Some((i, rec.borrow().fields[i].clone()));
         }
         let old = std::mem::replace(
@@ -549,35 +532,6 @@ impl Session {
             Value::BigInteger(self.next_row_version),
         );
         Some((i, old))
-    }
-
-    /// Runs `f`, the table extension trigger `name` of a record of `t`, as main ran it. A temporary row's After triggers
-    /// (OnAfterInsert, OnAfterModify, OnAfterRename of a table extension) read the version main stamped into it: no cell of corpus
-    /// PR 2297 measures that reader (it reads the OnInsert, OnModify, OnRename and OnDelete triggers, the subscribers and the
-    /// caller), so it keeps main's answer, and a read there marks nothing. The caller's and the subscribers' reads are pinned and
-    /// measured (`temp_never_stamps`, `temp_write_version_read`).
-    pub(crate) fn at_main_stamp<T>(
-        &mut self,
-        t: &TableDef,
-        rec: &Rec,
-        name: &str,
-        f: impl FnOnce(&mut Self) -> T,
-    ) -> T {
-        let write = self.temp_write_window.iter().rposition(|w| w.table == t.object);
-        let version = t.fields.iter().position(|f| f.id == 2_000_000_005);
-        let after = ["OnAfterInsert", "OnAfterModify", "OnAfterRename"].contains(&name);
-        let (Some(w), Some(i), true) = (write, version, after && rec.borrow().temporary) else {
-            return f(self);
-        };
-        let held = std::mem::replace(
-            &mut rec.borrow_mut().fields[i],
-            Value::BigInteger(self.temp_write_window[w].stamp),
-        );
-        self.temp_write_window[w].main_answer = true;
-        let out = f(self);
-        self.temp_write_window[w].main_answer = false;
-        rec.borrow_mut().fields[i] = held;
-        out
     }
 
     /// A BigInteger field with `SQLTimestamp = true` reads the row version: above 0 after the Insert, greater after a Modify,
@@ -615,6 +569,9 @@ impl Session {
     /// without an SQLTimestamp field (corpus:"LT QR Temp Timestamp"/QR_Temp_InsertModifyGet, QR_Temp_ModifyAllStamp;
     /// corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44 codeunits 76924-76927 and 76931,
     /// TempRowVersionSingleInstance.al codeunit 76933; corpus:"LT FTS Timestamp Tests"/Field0_NotInsertedAndTemporary).
+    /// The buffer and the stored row hold that one value from the start of the write, so code that runs inside the write reads it
+    /// from every reader (pinned for the OnModify and OnDelete trigger: corpus:"TRV Shown Tests"/ModifyAll_Filtered_RunTrigger,
+    /// DeleteAll_Filtered_RunTrigger). This is the only rule about a temporary row's version: no reader has one of its own.
     pub(super) fn temp_never_stamps(&self, rec: &Rec) -> bool {
         rec.borrow().temporary
     }
