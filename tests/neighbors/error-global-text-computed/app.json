@@ -1,0 +1,10 @@
+{
+  "id": "6c1f3d8b-a4e5-4f2a-9b7c-3e8d0f5a7a10",
+  "name": "Neighbors error global text computed",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [ { "from": 78460, "to": 78469 } ]
+}
