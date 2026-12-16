@@ -185,7 +185,7 @@ impl Sequence {
     /// element after the last element of the sequence; elsewhere the list is not pinned and is refused. A `Prefixed` port reads
     /// the element by its resolved namespace instead (`accept_resolved`).
     pub(super) fn accept(&mut self, schema: &Schema, ce: &Elem) -> Result<Option<usize>, Signal> {
-        if self.naming.is_prefixed() && !self.naming.keeps_main(ce) {
+        if self.naming.is_prefixed() {
             return self.accept_resolved(schema, ce);
         }
         let name = ce.name.as_str();
@@ -242,9 +242,11 @@ impl Sequence {
         };
         if let Some(j) = self.locate(here) {
             if self.spelling && self.names[j] != ce.name {
-                // An attribute the row does not declare fails before the spelling does (XpDefaultNsMatrix.al `H_gate_attr_row`).
-                return Err(super::prefixed_import::row_attribute_error(schema, self.decl[j], ce)
-                    .unwrap_or_else(|| self.spelling_error(schema, &ce.name)));
+                // An attribute the element does not declare fails before the spelling does (XpDefaultNsMatrix.al `H_gate_attr_row`,
+                // `H2_op_attr_f2`).
+                let attribute = super::prefixed_import::row_attribute_error(schema, self.decl[j], ce)
+                    .or_else(|| super::prefixed_import::field_attribute_error(schema, self.decl[j], ce));
+                return Err(attribute.unwrap_or_else(|| self.spelling_error(schema, &ce.name)));
             }
             return Ok(Some(self.take(j)));
         }
@@ -260,6 +262,11 @@ impl Sequence {
             "The element '{}' has invalid child element '{shown}'.",
             self.parent
         ))?))
+    }
+
+    /// The head of the error for text before the first element of this element, with the elements expected there.
+    pub(super) fn cannot_contain_text(&self) -> Result<String, Signal> {
+        self.list(format!("The element '{}' cannot contain text.", self.parent))
     }
 
     /// The error of an element the schema accepts here that the port does not find by its written name `written`

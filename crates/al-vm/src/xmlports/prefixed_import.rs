@@ -30,6 +30,9 @@ pub(super) enum Layout<'a> {
     FieldInRootNs { uri: &'a str, field: &'a str },
     /// Both field elements only (xmlport 71781 "LT XpP Fields Only").
     FieldsOnly { prefix: &'a str, uri: &'a str },
+    /// The same port with UseLax (xmlport 62935 "LT XpM FOL"): the schema does not compile, every import fails naming
+    /// `field`, the first field element, in `uri` (`Session::xp_import_prefixed`).
+    FieldsOnlyLax { uri: &'a str, field: &'a str },
     /// The root text element only (xmlport 71779 "LT XpP Root Only").
     RootOnly,
     /// The table element only (xmlport 71780 "LT XpP Table Only").
@@ -50,10 +53,22 @@ pub(super) fn layout(xp: &ir::XmlPort) -> Option<Layout<'_>> {
     let leaf_prefixes: Vec<Option<&str>> = leaves.iter().map(|&i| at(i)).collect();
     let fields_only = leaves.iter().all(|&i| xp.nodes[i].kind == ir::XmlNodeKind::Field);
     let no_triggers = xp.nodes[table].triggers.is_empty();
+    let lax = xp.use_lax;
     match (at(root), at(table)) {
-        (None, None) if fields_only && leaf_prefixes == [p, p] => Some(Layout::FieldsOnly { prefix, uri }),
-        (r, None) if r == p && fields_only && leaf_prefixes == [None, None] && no_triggers => Some(Layout::RootOnly),
-        (None, t) if t == p && fields_only && leaf_prefixes == [None, None] && no_triggers => Some(Layout::TableOnly),
+        (None, None) if fields_only && leaf_prefixes == [p, p] && !lax => Some(Layout::FieldsOnly { prefix, uri }),
+        // XpDefaultNsMatrix.al:931 xmlport 62935: the table element has exactly OnBeforeInsertRecord and OnAfterInsertRecord.
+        (None, None) if fields_only && leaf_prefixes == [p, p] && lax && table_triggers(&xp.nodes[table]) => {
+            Some(Layout::FieldsOnlyLax {
+                uri,
+                field: &xp.nodes[leaves[0]].xml_name,
+            })
+        }
+        (r, None) if r == p && fields_only && leaf_prefixes == [None, None] && no_triggers && !lax => {
+            Some(Layout::RootOnly)
+        }
+        (None, t) if t == p && fields_only && leaf_prefixes == [None, None] && no_triggers && !lax => {
+            Some(Layout::TableOnly)
+        }
         _ => None,
     }
 }
@@ -161,12 +176,12 @@ fn table_triggers(n: &ir::XmlNode) -> bool {
 }
 
 /// The schema the ports of XpPrefixedImport.al:30-177 have, as (root, table, the two leaves): an Xml port with Direction =
-/// Both, without DefaultNamespace, UseDefaultNamespace, UseLax, InlineSchema, PreserveWhiteSpace, XmlVersionNo = V11,
+/// Both, without DefaultNamespace, UseDefaultNamespace, InlineSchema, PreserveWhiteSpace, XmlVersionNo = V11,
 /// FormatEvaluate or DefaultFieldsValidation = false; a root text element; one table element below it with AutoSave and
 /// nothing else set; two field elements (or a field attribute, then a field element) below that. No node has an XmlName,
 /// a trigger (the table element of a `FieldsOnly` port: `table_triggers`) or a MinOccurs, MaxOccurs, Occurrence, Width, AutoCalcField, Unbound or FieldValidate.
 fn measured_nodes(xp: &ir::XmlPort) -> Option<(usize, usize, [usize; 2])> {
-    let port = measured_port(xp) && !xp.format_evaluate_declared && !xp.use_lax;
+    let port = measured_port(xp) && !xp.format_evaluate_declared;
     // The table element of a `FieldsOnly` port may also have OnBeforeInsertRecord and OnAfterInsertRecord (`table_triggers`).
     let plain = |n: &ir::XmlNode| {
         n.xml_name == n.name
@@ -301,13 +316,6 @@ pub(super) fn long_date_error(xp: &ir::XmlPort) -> bool {
     prefixed
 }
 
-/// Whether `e` binds a prefix to a uri not in `uris`.
-fn binds_other_uri<'a>(e: &Elem, uris: impl Iterator<Item = &'a str> + Clone) -> bool {
-    e.attrs
-        .iter()
-        .any(|(n, v)| n.starts_with("xmlns:") && !uris.clone().any(|u| u == v))
-}
-
 /// How the child-order check (`sequence.rs`) names elements in a measured layout.
 pub(super) struct Naming {
     /// The namespace of the parent element, for a parent that carries a prefix (`Prefixed`).
@@ -315,10 +323,9 @@ pub(super) struct Naming {
     /// The port's prefixes and their namespaces: a child written `p:Name` is shown as `Name` in that namespace (`Prefixed`,
     /// `FieldsOnly`).
     child_ns: Vec<(String, String)>,
-    /// The port is a `Prefixed` layout: its children are read by their resolved namespace (`Sequence::accept_resolved`).
+    /// The port is a `Prefixed` or `FieldsOnly` layout: its children are read by their resolved namespace
+    /// (`Sequence::accept_resolved`).
     prefixed: bool,
-    /// The port is a `FieldsOnly` layout.
-    fields_only: bool,
 }
 
 impl Naming {
@@ -336,7 +343,6 @@ impl Naming {
                     .map(|(_, u)| u.clone()),
                 child_ns: xp.namespaces.clone(),
                 prefixed: true,
-                fields_only: false,
             },
             // XpPrefixedImport.al:447 `doc 8`, XpPrefixedImportWhole.al:1444 FieldsOnly_ChildNaming_Positions: `The element
             // 'Items' has invalid child element 'Item' in namespace 'urn:xp'. List of possible elements expected: 'Item'.`
@@ -344,13 +350,11 @@ impl Naming {
                 parent_ns: None,
                 child_ns: vec![(prefix.to_string(), uri.to_string())],
                 prefixed: true,
-                fields_only: true,
             },
             _ => Naming {
                 parent_ns: None,
                 child_ns: Vec::new(),
                 prefixed: false,
-                fields_only: false,
             },
         }
     }
@@ -358,13 +362,6 @@ impl Naming {
     /// Whether the children are read by their resolved namespace.
     pub(super) fn is_prefixed(&self) -> bool {
         self.prefixed
-    }
-
-    /// Whether `ce` is a child of a `FieldsOnly` port that binds a prefix to a uri other than the port's: no cell of
-    /// XpDefaultNsMatrix.al (`H_fo_*`) measures it, so it keeps the answer main gave (assumption `XmlportPrefixedImport`, probe
-    /// PR 2281; the matrix field cells bind the port's uri only), by its written name.
-    pub(super) fn keeps_main(&self, ce: &Elem) -> bool {
-        self.fields_only && binds_other_uri(ce, self.child_ns.iter().map(|(_, u)| u.as_str()))
     }
 
     /// Whether `ns` is a namespace of a `Prefixed` port.
@@ -519,27 +516,29 @@ fn holds_the_fields(xp: &ir::XmlPort, row: &Elem) -> bool {
 fn walk_tree(xp: &ir::XmlPort, root: &Elem) -> Option<Elem> {
     fn resolve(xp: &ir::XmlPort, e: &Elem, scope: &[(String, String)], depth: usize) -> Option<Elem> {
         let mut scope = scope.to_vec();
-        let two_prefixes = xp.namespaces.len() == 2;
         for (name, value) in &e.attrs {
             match name.strip_prefix("xmlns:") {
                 Some(p) => scope.insert(0, (p.to_string(), value.clone())),
-                // A declaration of the root and a default namespace on a prefixed element are not measured: main's answer. On
-                // a port with two prefixes an unprefixed element below the root is read in the namespace it declares,
-                // whichever it is, empty included (XpDefaultNsMatrix.al `H_emp_*`, `H_gate_*`, corpus PR 2281, ports
-                // 62892, 62897, 62899). On a port with one prefix no cell measures that: only `default_ns_measured`.
+                // A declaration of the root and a default namespace on a prefixed element are not measured: main's answer. An
+                // unprefixed element below the root is read in the namespace it declares, whichever it is, empty included
+                // (XpDefaultNsMatrix.al `H_emp_*`, `H_gate_*` on ports with two prefixes, `H2_op_*`, `H2_opl_*` and `H2_op_emp_*`
+                // on ports with one, corpus PR 2281).
                 None if name == "xmlns" => {
                     let prefixed = e.name.contains(':');
-                    let served = depth >= 1 && !prefixed && (two_prefixes || default_ns_measured(xp, e, value));
+                    // The one default namespace on a prefixed element that a cell measures: the port's uri on a field element
+                    // that holds one element (`H2_op_below_p_field`, `H2_opl_below_p_field`).
+                    let below_field = depth == 2
+                        && prefixed
+                        && field_element_port(xp)
+                        && *value == xp.namespaces[0].1
+                        && e.elements().count() == 1;
+                    let served = depth >= 1 && !prefixed || below_field;
                     if !served && (depth == 0 || !value.is_empty() || !prefixed) {
                         return None;
                     }
                 }
                 None => {}
             }
-        }
-        // On a port with one prefix, an unprefixed element that inherits a default namespace carries no attribute either.
-        if !two_prefixes && !e.name.contains(':') && !e.ns.is_empty() && e.attrs.iter().any(|(n, _)| n != "xmlns") {
-            return None;
         }
         // The port's prefix of the namespace that `p` is bound to here, with that namespace.
         let port_name = |p: &str| {
@@ -549,10 +548,22 @@ fn walk_tree(xp: &ir::XmlPort, root: &Elem) -> Option<Elem> {
                 ns.clone(),
             ))
         };
-        // An element below a field element, and an attribute of a field element, are measured on BC (:1383 `element child
-        // inside a field element`, `unknown attribute on a field element`) but not served: main's answer.
-        if depth >= 3 || (depth == 2 && e.attrs.iter().any(|(n, _)| !declares_namespace(n))) {
-            return None;
+        // An element below a field element, and an attribute of a field element, are measured on a port with one prefix and no
+        // trigger: one attribute, or one empty element without attribute in the port's namespace (`field_element_check`).
+        // Elsewhere main's answer.
+        if depth == 2 {
+            let attrs = e.attrs.iter().any(|(n, _)| !declares_namespace(n));
+            let below = e.elements().count();
+            let measured = (below == 0 && !attrs)
+                || (field_element_port(xp)
+                    && ((attrs && below == 0)
+                        || (!attrs
+                            && below == 1
+                            && e.children.iter().all(|c| matches!(c, Node::Elem(_)))
+                            && e.elements().all(|c| simple_child(xp, c)))));
+            if !measured {
+                return None;
+            }
         }
         // A row's attribute that the table element does not declare fails before OnAfterInitRecord on BC (:1383 `unknown
         // attribute on a row`, `prefixed attribute on a row`): `row_attribute_error` checks it there when the table element has
@@ -597,59 +608,147 @@ fn walk_tree(xp: &ir::XmlPort, root: &Elem) -> Option<Elem> {
     text_measured(xp, root).then(|| resolve(xp, root, &[], 0)).flatten()
 }
 
-/// Whether the unprefixed element `e` of a port with one prefix, which declares the default namespace `uri`, is one the probe
-/// measured: `uri` is a namespace of the port or `FOREIGN` (corpus PR 2263, XpDefaultNsShapes.al), and the element carries no other attribute.
-fn default_ns_measured(xp: &ir::XmlPort, e: &Elem, uri: &str) -> bool {
-    e.attrs.len() == 1 && (uri == FOREIGN || xp.namespaces.iter().any(|(_, u)| u == uri))
-}
-
 /// Whether a Break in OnAfterInitRecord of the row element leaves the rest of the document to the schema check, as BC does on
-/// the one port the cells measured (XpDefaultNsMatrix.al `H_brk1_*`, `D_T3_tp_r2_brk1`, `D_T3_f2_r2_brk1`, xmlport 62899, corpus
-/// PR 2281): a strict `Prefixed` port with two prefixes, a root text element without triggers, one table element with exactly
-/// OnAfterInitRecord, OnBeforeInsertRecord and OnAfterInsertRecord, and three field elements with exactly OnAfterAssignField. Any
-/// other port keeps main's answer, the import ends at the Break.
+/// the four ports the cells measured (corpus PR 2281, XpDefaultNsMatrix.al): a root text element without triggers and one
+/// table element with the field elements below it, each port as the row of `MEASURED` says. Any other port keeps main's
+/// answer, the import ends at the Break.
 pub(super) fn break_measured(xp: &ir::XmlPort) -> bool {
+    /// (UseLax, prefixes, the table element's triggers, the field elements' triggers, field elements), by cell:
+    /// `H_brk1_*`, `D_T3_tp_r2_brk1`, `D_T3_f2_r2_brk1` (xmlport 62899); `H2_brk1_B_*` (62936); `H2_brk1_L_*` (62937);
+    /// `H2_brk1_O_*` (62938).
+    const MEASURED: [(bool, usize, &[&str], &[&str], usize); 4] = [
+        (
+            false,
+            2,
+            &["onafterinitrecord", "onafterinsertrecord", "onbeforeinsertrecord"],
+            &["onafterassignfield"],
+            3,
+        ),
+        (false, 2, &["onafterinitrecord"], &[], 2),
+        (true, 2, &["onafterinitrecord"], &[], 3),
+        (false, 1, &["onafterinitrecord"], &[], 3),
+    ];
     fn triggers(n: &ir::XmlNode) -> Vec<&str> {
         let mut names: Vec<&str> = n.triggers.iter().map(|(t, _)| t.as_str()).collect();
         names.sort_unstable();
         names
     }
     let measured = layout(xp) == Some(Layout::Prefixed)
-        && !xp.use_lax
-        && xp.namespaces.len() == 2
         && matches!(&xp.nodes[..], [root, table, fields @ ..]
-            if triggers(root).is_empty()
-                && triggers(table) == ["onafterinitrecord", "onafterinsertrecord", "onbeforeinsertrecord"]
-                && fields.len() == 3
-                && fields.iter().all(|f| f.kind == ir::XmlNodeKind::Field && triggers(f) == ["onafterassignfield"]));
+        if triggers(root).is_empty()
+            && fields.iter().all(|f| f.kind == ir::XmlNodeKind::Field)
+            && MEASURED.iter().any(|&(lax, prefixes, on_table, on_field, count)| {
+                xp.use_lax == lax
+                    && xp.namespaces.len() == prefixes
+                    && triggers(table) == on_table
+                    && fields.len() == count
+                    && fields.iter().all(|f| triggers(f) == on_field)
+            }));
     if measured {
         assume(Assumption::XmlportPrefixedImport);
     }
     measured
 }
 
-/// Whether the document `root`, which declares a default namespace below its root, holds no text beside elements other than
-/// white space: white space between the elements changes nothing (XpDefaultNsMatrix.al `H_gate_ws_dflt`, `H_gate_ws_dflt_lax`,
-/// corpus PR 2281); other text beside elements is not measured, main's answer.
+/// Whether the document `root` holds no text beside elements that BC does not read as measured: white space between the
+/// elements changes nothing (XpDefaultNsMatrix.al `H_gate_ws_dflt`, `H_gate_ws_dflt_lax`, `H2_op_ws_*`, `H2_opl_ws_*`, corpus
+/// PR 2281), and text first in a row of a port with one prefix is an error of its own (`row_text_check`). Other text beside
+/// elements is measured in a document without a default namespace below its root only (it changes nothing there); with
+/// one it is not measured, main's answer.
 fn text_measured(xp: &ir::XmlPort, root: &Elem) -> bool {
     fn declares(e: &Elem) -> bool {
         e.elements()
             .any(|c| (!c.name.contains(':') && c.attr("xmlns").is_some_and(|d| !d.is_empty())) || declares(c))
     }
-    fn mixed(e: &Elem, white_space_counts: bool) -> bool {
-        // The cells with white space between the elements are of ports with two prefixes (`H_gate_ws_*`).
+    fn mixed(xp: &ir::XmlPort, e: &Elem, depth: usize) -> bool {
         let text = e
             .children
             .iter()
-            .any(|c| matches!(c, Node::Text(t) if white_space_counts || !t.trim().is_empty()));
-        (text && e.elements().next().is_some()) || e.elements().any(|c| mixed(c, white_space_counts))
+            .any(|c| matches!(c, Node::Text(t) if !t.trim().is_empty()));
+        (text && e.elements().next().is_some() && !(depth == 1 && row_text_first(xp, e)))
+            || e.elements().any(|c| mixed(xp, c, depth + 1))
     }
-    !declares(root) || !mixed(root, xp.namespaces.len() != 2)
+    let row_text = root.elements().any(|row| row_text_first(xp, row));
+    (!declares(root) && !row_text) || !mixed(xp, root, 0)
+}
+
+/// The facts of the ports that `H2_op_*`, `H2_opl_*` measure: a `Prefixed` port with one prefix and no trigger on any node.
+fn field_element_port(xp: &ir::XmlPort) -> bool {
+    layout(xp) == Some(Layout::Prefixed) && xp.namespaces.len() == 1 && xp.nodes.iter().all(|n| n.triggers.is_empty())
+}
+
+/// Whether `c`, the only element below a field element of a `field_element_port`, is the measured one: in the port's uri,
+/// empty, without an attribute or a declaration (`H2_op_below_*`, `H2_opl_below_*`).
+fn simple_child(xp: &ir::XmlPort, c: &Elem) -> bool {
+    c.ns == xp.namespaces[0].1 && c.attrs.is_empty() && c.children.is_empty()
+}
+
+/// Whether the row element `e` of a `field_element_port` starts with text other than white space, has an element, and has no
+/// attribute (`H2_op_text_*`, `H2_opl_text_*`).
+fn row_text_first(xp: &ir::XmlPort, e: &Elem) -> bool {
+    let text = |c: &Node| matches!(c, Node::Text(t) if !t.trim().is_empty());
+    field_element_port(xp)
+        && e.elements().next().is_some()
+        && e.attrs.iter().all(|(n, _)| declares_namespace(n))
+        && e.children.first().is_some_and(text)
+        && !e.children.iter().skip(1).any(text)
+}
+
+/// The schema error of a row of a `field_element_port` that starts with text (XpDefaultNsMatrix.al `H2_op_text_p_row`,
+/// `H2_opl_text_p_row`, `H2_opl_text_tp`: `The element 'Item' in namespace 'urn:xp' cannot contain text.` and the elements
+/// expected first), before any field is read. A strict port that finds the row by another spelling fails on that first
+/// (`H2_op_text_tp`, in `Sequence::accept_resolved`).
+pub(super) fn row_text_check(schema: &Schema, node: usize, elem: &Elem) -> Result<(), Signal> {
+    if schema.node(node).kind != ir::XmlNodeKind::Table || !row_text_first(schema.xp(), elem) {
+        return Ok(());
+    }
+    assume(Assumption::XmlportPrefixedImport);
+    Err(schema_error(Sequence::new(schema, node).cannot_contain_text()?))
+}
+
+/// The error of a field element of a `field_element_port` that carries an attribute or an element: `The 'a' attribute is not
+/// declared.` (`H2_op_attr_p_field`, `H2_op_attr_f2`, `H2_opl_attr_*`), or `The element 'urn:xp:Code' cannot contain child
+/// element 'urn:xp:x' because the parent element's content model is text only.` (`H2_op_below_p_field`, `H2_opl_below_*`),
+/// before the field is assigned.
+pub(super) fn field_element_check(schema: &Schema, node: usize, elem: &Elem) -> Result<(), Signal> {
+    let xp = schema.xp();
+    if schema.node(node).kind != ir::XmlNodeKind::Field || !field_element_port(xp) {
+        return Ok(());
+    }
+    if let Some(e) = field_attribute_error(schema, node, elem) {
+        return Err(e);
+    }
+    let [child] = &elem.elements().collect::<Vec<_>>()[..] else {
+        return Ok(());
+    };
+    let local = |name: &str| name.rsplit_once(':').map_or(name.to_string(), |(_, l)| l.to_string());
+    assume(Assumption::XmlportPrefixedImport);
+    Err(schema_error(format!(
+        "The element '{}:{}' cannot contain child element '{}:{}' because the parent element's content model is text only.",
+        xp.namespaces[0].1,
+        schema.node(node).xml_name,
+        child.ns,
+        local(&child.name)
+    )))
+}
+
+/// The error of the first attribute of the field element `elem` of a `field_element_port`, `None` without one.
+pub(super) fn field_attribute_error(schema: &Schema, node: usize, elem: &Elem) -> Option<Signal> {
+    if schema.node(node).kind != ir::XmlNodeKind::Field || !field_element_port(schema.xp()) {
+        return None;
+    }
+    let (name, _) = elem.attrs.iter().find(|(n, _)| !declares_namespace(n))?;
+    assume(Assumption::XmlportPrefixedImport);
+    Some(attribute_not_declared(name))
 }
 
 /// The one default namespace of an unprefixed root that the probe measured outside the port's own (`G_*_R5_*`): the port's
 /// root is not found in it. An unprefixed root in another uri is not measured: main's answer.
 const FOREIGN: &str = "urn:z";
+
+/// The rest of the schema error of a UseLax `FieldsOnly` port (XpDefaultNsMatrix.al:9668 `H2_fol_ctl`, all 16 `H2_fol_*` and
+/// `H_fo_*` cells of port 62935, corpus PR 2281).
+const AMBIGUOUS_MODEL: &str = "A content model must be formed such that during validation of an element information item sequence, the particle contained directly, indirectly or implicitly therein with which to attempt to validate each item in the sequence in turn can be uniquely determined without examining the content or attributes of that item, and without any information about the items in the remainder of the sequence.";
 
 impl Session {
     /// An import into a port of a measured `layout` that this module answers, `None` to keep the rules of `import_xml.rs`.
@@ -685,23 +784,28 @@ impl Session {
             // A strict port whose field elements alone carry the prefix: its root is read like an unprefixed one, its rows and
             // fields by the same per-element rule as a `Prefixed` port (XpDefaultNsMatrix.al:8308 `H_fo_*`, corpus PR 2281;
             // XpPrefixedImport.al:447 "LT XpP Import Fields Only"). A document the walk does not measure keeps `import_xml.rs`.
-            Layout::FieldsOnly { uri, .. } => {
+            Layout::FieldsOnly { .. } => {
                 let root = al_builtins::xmlport::parse_prefixed_root(text, "", "").ok()?;
                 if root.name != xp.nodes[top].xml_name {
-                    return None;
-                }
-                // A field element that binds a prefix to another uri is measured by no cell (`H_fo_*` bind the port's uri only):
-                // main's answer, by `Naming::keeps_main` in the generic path.
-                if root
-                    .elements()
-                    .flat_map(|row| row.elements())
-                    .any(|f| binds_other_uri(f, [uri].into_iter()))
-                {
                     return None;
                 }
                 let tree = walk_tree(xp, &root)?;
                 assume(Assumption::XmlportPrefixedImport);
                 return Some(self.xp_import_container(inst, schema, top, &tree));
+            }
+            // A strict `FieldsOnly` port fails like this one without UseLax in its schema check only; with UseLax the schema
+            // does not compile: every document that is well-formed fails the same way, the port's own export too
+            // (XpDefaultNsMatrix.al:8308 `H2_fol_*`, `H_fo_*` on port 62935, corpus PR 2281). A document that is not
+            // well-formed is not measured.
+            Layout::FieldsOnlyLax { uri, field } => {
+                al_builtins::xmlport::parse_prefixed_root(text, "", "").ok()?;
+                assume(Assumption::XmlportPrefixedImport);
+                return Some(Err(xerr(
+                    format!(
+                        "Wildcard '##other' allows element '{uri}:{field}', and causes the content model to become ambiguous. {AMBIGUOUS_MODEL}"
+                    ),
+                    "XmlPortImport:XmlSchema",
+                )));
             }
             _ => return None,
         }
