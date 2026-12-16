@@ -162,3 +162,54 @@ tableextension 51499 "NB BBR SB MixBef" extends "NB BBR MixBef"
         Log.Add('SB.OnBeforeInsert');
     end;
 }
+
+tableextension 51489 "NB BBR SB Three" extends "NB BBR Three"
+{
+    fields
+    {
+        modify(Name)
+        {
+            trigger OnBeforeValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('SB.B');
+            end;
+
+            trigger OnAfterValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('SB.A');
+            end;
+        }
+    }
+
+    trigger OnModify()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('SB.OnModify');
+    end;
+
+    trigger OnBeforeRename()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('SB.OnBeforeRename');
+    end;
+
+    trigger OnRename()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('SB.OnRename');
+    end;
+
+    trigger OnAfterRename()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('SB.OnAfterRename');
+    end;
+}

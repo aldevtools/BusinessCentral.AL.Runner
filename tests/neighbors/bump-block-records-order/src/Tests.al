@@ -374,6 +374,45 @@ codeunit 51820 "NB BBR Tests"
         Check('SA1.OnBeforeInsert;SA2.OnBeforeInsert;SB.OnBeforeInsert;');
     end;
 
+    // Three extensions in SA and one in SB (the shape the local measurement covers, BC 27.5, 28.5, 29.0, SB's id between SA's):
+    // the one list, SA by object id, then SB, on OnModify, the three rename triggers and the Validate triggers.
+    [Test]
+    procedure ThreeInOneApp_Modify()
+    var
+        Line: Record "NB BBR Three";
+    begin
+        Line."Line No." := 1;
+        Line.Insert(false);
+        Log.Reset();
+        Line.Qty := 1;
+        Line.Modify(true);
+        Check('SA1.OnModify;SA2.OnModify;SA3.OnModify;SB.OnModify;');
+    end;
+
+    [Test]
+    procedure ThreeInOneApp_Rename()
+    var
+        Line: Record "NB BBR Three";
+    begin
+        Line."Line No." := 2;
+        Line.Insert(false);
+        Log.Reset();
+        Line.Rename(3);
+        Check('SA1.OnBeforeRename;SA2.OnBeforeRename;SA3.OnBeforeRename;SB.OnBeforeRename;SA1.OnRename;SA2.OnRename;SA3.OnRename;SB.OnRename;SA1.OnAfterRename;SA2.OnAfterRename;SA3.OnAfterRename;SB.OnAfterRename;');
+    end;
+
+    [Test]
+    procedure ThreeInOneApp_Validate()
+    var
+        Line: Record "NB BBR Three";
+    begin
+        Line."Line No." := 4;
+        Line.Insert(false);
+        Log.Reset();
+        Line.Validate(Name, 'x');
+        Check('SA1.B;SA2.B;SA3.B;SB.B;SA1.A;SA2.A;SA3.A;SB.A;');
+    end;
+
     local procedure Check(Expected: Text)
     begin
         if Log.Taken() <> Expected then

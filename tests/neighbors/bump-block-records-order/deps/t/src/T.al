@@ -380,3 +380,20 @@ table 51717 "NB BBR ChainPart"
         key(PK; "Line No.") { Clustered = true; }
     }
 }
+
+table 51718 "NB BBR Three"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Line No."; Integer) { }
+        field(2; Name; Text[30]) { }
+        field(3; Qty; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+    }
+}
