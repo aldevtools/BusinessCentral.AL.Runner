@@ -1,5 +1,5 @@
 // Neighbors of al-runner issue 10886: the order of RecordRef.FieldIndex on a table of an app. The answers are those of corpus PR 2321
-// (FieldIndexKeyOrder.al); a table with two extensions keeps the order by number.
+// (FieldIndexKeyOrder.al); a table with extensions of two apps keeps the order by number.
 codeunit 50860 "NFI Tests"
 {
     Subtype = Test;
@@ -93,6 +93,16 @@ codeunit 50860 "NFI Tests"
     begin
         RR.Open(Database::"NFI Base Two Exts");
         CheckOrder(RR, '1,3,5,50851,50852,50873,50874');
+    end;
+
+    // Three extensions of one app, in two files: by file, then by the place in it (Order_ThreeExtensions and Order_ThreeFiles).
+    [Test]
+    procedure Order_SeveralExtensions()
+    var
+        RR: RecordRef;
+    begin
+        RR.Open(Database::"NFI Several");
+        CheckOrder(RR, '1,50882,50881,50880');
     end;
 
     // An extension adds FlowFilters and FlowFields (Order_ExtensionFlow).

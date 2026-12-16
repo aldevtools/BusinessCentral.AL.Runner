@@ -176,3 +176,17 @@ tableextension 50870 "NFI Ext Key Ext" extends "NFI Ext Key"
         key(ByKeyed; "NFI Keyed") { }
     }
 }
+
+// Three extensions of this app: two in ExtensionsA.al, one in ExtensionsB.al.
+table 50880 "NFI Several"
+{
+    fields
+    {
+        field(1; A; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; A) { }
+    }
+}

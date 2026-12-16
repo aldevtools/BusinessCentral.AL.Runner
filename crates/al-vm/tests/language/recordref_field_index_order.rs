@@ -151,14 +151,14 @@ fn the_key_fields_come_first_and_then_the_declared_order() {
 fn an_order_by_number_is_no_assumption() {
     assert_eq!(order("KeyFirst"), ("1 2 3 ".to_string(), false));
     assert_eq!(order("CountOnly"), ("4".to_string(), false));
-    // Two extensions: BC goes by their place in the source (Order_ThreeExtensions), and no cell has them in two files.
+    // Two extensions whose place in the file gives the order by number too.
     assert_eq!(order("TwoExtensions"), ("1 69892 69893 ".to_string(), false));
     // The table has another order, but not at this index.
     assert_eq!(order("ClusteredSecondAt3"), ("3".to_string(), false));
 }
 
 /// An extension of another app than its table, and the FlowFields and FlowFilters of an extension, keep the declared order
-/// (Order_ExtensionOfOtherApp and Order_ExtensionFlow). A table with two extensions, here of two apps, stays by number, without the
+/// (Order_ExtensionOfOtherApp and Order_ExtensionFlow). A table with extensions of two apps stays by number, without the
 /// assumption.
 #[test]
 fn extensions_of_another_app_and_with_flow_fields() {
@@ -229,4 +229,51 @@ codeunit 69890 C
             "{procedure}"
         );
     }
+}
+
+/// The extensions of one app go by the name of their file and then by their place in it (Order_ThreeFiles of corpus PR 2321), not by
+/// their ids, names or field numbers: each of these gives another order here.
+#[test]
+fn the_extensions_of_one_app_go_by_file_and_place() {
+    let mut b = al_testkit::Built::new(al_testkit::compile_apps(vec![al_testkit::AppSource {
+        id: "app".into(),
+        name: "app".into(),
+        dependencies: vec![],
+        files: [
+            (
+                "Ext1.al",
+                r#"
+tableextension 69896 "FIO D" extends "FIO Files" { fields { field(69897; D; Integer) { } } }
+tableextension 69894 "FIO C" extends "FIO Files" { fields { field(69896; C; Integer) { } } }"#,
+            ),
+            (
+                "Ext2.al",
+                r#"tableextension 69895 "FIO A" extends "FIO Files" { fields { field(69899; A; Integer) { } } }"#,
+            ),
+            (
+                "Ext3.al",
+                r#"tableextension 69893 "FIO B" extends "FIO Files" { fields { field(69898; B; Integer) { } } }"#,
+            ),
+            (
+                "Table.al",
+                r#"
+table 69890 "FIO Files" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
+codeunit 69890 C
+{
+    procedure Order() Numbers: Text
+    var RR: RecordRef; I: Integer;
+    begin
+        RR.Open(Database::"FIO Files");
+        for I := 1 to RR.FieldCount() do
+            Numbers += Format(RR.FieldIndex(I).Number(), 0, 9) + ' ';
+    end;
+}"#,
+            ),
+        ]
+        .map(|(file, src)| (file.into(), src.into()))
+        .to_vec(),
+    }]));
+    assumptions::clear_hits();
+    assert_eq!(text(b.run_in("C", "Order")), "1 69897 69896 69899 69898 ");
+    assert!(assumptions::take_hits().contains(&Assumption::RecordRefFieldIndexOrder));
 }
