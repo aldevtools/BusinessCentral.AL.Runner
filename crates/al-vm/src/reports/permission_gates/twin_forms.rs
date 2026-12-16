@@ -19,7 +19,8 @@ pub(in crate::reports) enum Twin {
     SaveXml,
     /// The same with a RecordRef of a data item's table (R1 to R4, C2, C3, S1; R9 :13554, R8 :13674; an error :13614, :13734).
     SaveXmlRef,
-    /// Without a RecordRef and the result dropped (R9 :13871, an error in OnPreReport :13931): a report with an OnPreReport.
+    /// Static `SaveAs` to Xml into a stream, no RecordRef and the result dropped, of an RDLC report of `Kind::StaticSaveXmlPre`: one with
+    /// an OnPreReport trigger and no feature of the other kinds (R9 :13871; an error raised in OnPreReport :13931).
     SaveXmlDropped,
     /// The same with the result dropped (S1 :12577; C2 :13344-:13434; R9 :13524; R8 :13644; an error in OnPreReport :13584, :13704).
     SaveXmlRefDropped,

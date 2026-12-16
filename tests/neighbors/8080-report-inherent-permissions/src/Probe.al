@@ -920,6 +920,19 @@ report 50881 "RIP S1V X"
     var Gl: Text;
 }
 
+report 50883 "RIP T1 X"
+{
+    UseRequestPage = false;
+    DefaultLayout = RDLC;
+    RDLCLayout = './src/RipLayout.rdlc';
+    InherentPermissions = X;
+    dataset
+    {
+        dataitem(Row; "RIP Row") { RequestFilterFields = Id; column(Id; Id) { } }
+        dataitem(Tmp; "RIP Row") { UseTemporary = true; column(TmpId; Id) { } }
+    }
+}
+
 report 50882 "RIP R9 X"
 {
     UseRequestPage = false;

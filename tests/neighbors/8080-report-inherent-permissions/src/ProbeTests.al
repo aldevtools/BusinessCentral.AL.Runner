@@ -396,6 +396,12 @@ codeunit 50851 "RIP Cells X"
                 begin Ref.GetTable(Row); Report.SaveAs(Report::"RIP S1V X", '', ReportFormat::Xml, OutS, Ref); end;
             174:
                 Report.SaveAs(Report::"RIP R9 X", '', ReportFormat::Xml, OutS);
+            175:
+                begin Ref.GetTable(Row); Report.SaveAs(Report::"RIP T1 X", '', ReportFormat::Xml, OutS, Ref); end;
+            176:
+                begin P2Var.SetGlobal('G'); P2Var.UseRequestPage(true); P2Var.Run(); end;
+            177:
+                begin P2Var.SetGlobal('G'); Result := P2Var.UseRequestPage(); end;
 
         end;
         Commit();
@@ -1654,6 +1660,51 @@ codeunit 51030 "RIP NC 172"
         Cells: Codeunit "RIP Cells X";
     begin
         Error(Cells.Observe('-', '', 174));
+    end;
+}
+
+codeunit 51031 "RIP NC 173"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // R8 ran a temporary item over another table (corpus PR 2136, R8 :13644); over the table of the first item no cell ran it.
+    [Test]
+    procedure TemporaryItemOverTheSameTable_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 175));
+    end;
+}
+
+codeunit 51032 "RIP NC 174"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // UseRequestPage(true) on a variable: only UseRequestPage(false) after a procedure is served (P2 :10801).
+    [Test]
+    procedure UseRequestPageTrue_Variable_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 176));
+    end;
+}
+
+codeunit 51033 "RIP NC 175"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // The getter form UseRequestPage() on a variable: no cell ran it.
+    [Test]
+    procedure UseRequestPageGetter_Variable_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 177));
     end;
 }
 

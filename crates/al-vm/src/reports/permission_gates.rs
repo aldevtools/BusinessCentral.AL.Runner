@@ -373,7 +373,8 @@ impl Session {
     }
 
     /// The start of a SaveAs. Lowered: `Report.SaveAs(Id, '', Xml, OutStream)`, result used. Unlowered: the same, static, to a stream:
-    /// `Twin::SaveXml` (result used), `SaveXmlRef` (with a RecordRef), `SaveXmlRefDropped` (RecordRef, result dropped).
+    /// `Twin::SaveXml` (no RecordRef, result used), `SaveXmlDropped` (no RecordRef, result dropped, an RDLC report with an OnPreReport
+    /// only), `SaveXmlRef` (with a RecordRef), `SaveXmlRefDropped` (RecordRef, result dropped).
     pub(super) fn report_save_start(
         &self,
         by_id: bool,
@@ -415,6 +416,10 @@ impl Session {
     /// The report a SubstituteReport subscriber set for the static call on `n` (`new`; -1 or `n` itself: none), refused as
     /// `substituted_start_refused` says for every run mode but ParametersOnly (1); a SaveAs (4) also names the original.
     pub(super) fn substituted_choice(&self, n: i32, new: i32, run_mode: i32) -> Result<Option<Value>, Signal> {
+        // A subscriber that leaves the id changes nothing of a served start: the Base Application's own subscriber to SubstituteReport
+        // (codeunit "Report Management", it only raises OnAfterSubstituteReport) is bound in every session, so every cell ran with one;
+        // a test app's that logs or assigns the id it was given was measured too (corpus PR 2136 round 9, ReportInherentTwins.al :14021-:14111).
+        // What a subscriber reads from its RecordRef argument is not measured: this runtime passes an empty one.
         if new == -1 || new == n {
             return Ok(None);
         }
@@ -495,6 +500,8 @@ impl Session {
     /// The schema for `SetTableView`, `ObjectId` or `UseRequestPage` (`id`) on `inst`, `running` being the report whose code runs. The
     /// one use served is `UseRequestPage(false)` on a variable from outside the report, after a procedure of the report ran on it and
     /// before its first start (`Twin::VariableUseRequestPageFalse`); it makes the variable ready for its `Run()`.
+    /// Every other use goes to `report_schema`, which refuses a declaring report with main's text: `UseRequestPage(true)`, the getter
+    /// form `UseRequestPage()`, a call with no procedure before it, a second call, `SetTableView`, `ObjectId`.
     pub(super) fn report_getter_schema(
         &mut self,
         inst: &Inst,

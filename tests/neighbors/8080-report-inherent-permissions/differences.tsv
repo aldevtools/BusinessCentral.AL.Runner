@@ -205,3 +205,12 @@ RIP NC 171::PaperSource_Variable_Unrestricted	REFUSED Report "RIP AP": report pr
 RIP NC 172::R9_DroppedNoRecordRef_Unrestricted	ASSUMED error-text-procedure-result,report-inherent-permissions-execute (corpus PR 2136, ReportInherentTwins.al, R9_R9NRDrop :13871)	29
 RIP NC 172::R9_DroppedNoRecordRef_Unrestricted	REFUSED Report "RIP R9 X": report property inherentpermissions is not supported yet	27
 RIP NC 172::R9_DroppedNoRecordRef_Unrestricted	REFUSED Report "RIP R9 X": report property inherentpermissions is not supported yet	28
+RIP NC 173::TemporaryItemOverTheSameTable_Unrestricted	REFUSED Report "RIP T1 X": report property inherentpermissions is not supported yet	27
+RIP NC 173::TemporaryItemOverTheSameTable_Unrestricted	REFUSED Report "RIP T1 X": report property inherentpermissions is not supported yet	28
+RIP NC 173::TemporaryItemOverTheSameTable_Unrestricted	REFUSED Report "RIP T1 X": report property inherentpermissions is not supported yet	29
+RIP NC 174::UseRequestPageTrue_Variable_Unrestricted	REFUSED Report "RIP P2 X": report property inherentpermissions is not supported yet	27
+RIP NC 174::UseRequestPageTrue_Variable_Unrestricted	REFUSED Report "RIP P2 X": report property inherentpermissions is not supported yet	28
+RIP NC 174::UseRequestPageTrue_Variable_Unrestricted	REFUSED Report "RIP P2 X": report property inherentpermissions is not supported yet	29
+RIP NC 175::UseRequestPageGetter_Variable_Unrestricted	REFUSED Report "RIP P2 X": report property inherentpermissions is not supported yet	27
+RIP NC 175::UseRequestPageGetter_Variable_Unrestricted	REFUSED Report "RIP P2 X": report property inherentpermissions is not supported yet	28
+RIP NC 175::UseRequestPageGetter_Variable_Unrestricted	REFUSED Report "RIP P2 X": report property inherentpermissions is not supported yet	29

@@ -1397,6 +1397,149 @@ fn a_declaring_report_is_refused_for_every_use_that_is_no_start_in_a_restricted_
     }
 }
 
+/// Receivers of a builtin on a variable of a declaring report (`refuse_declaring_variable_use`): a global variable, a `var` parameter of a
+/// procedure in another codeunit and an array element are refused as a local variable is (main refused each routine at lowering), for
+/// SaveAs, Execute, Print and one getter.
+const RECEIVERS: &str = r#"
+table 51900 "RV Row" { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } keys { key(PK; Id) { Clustered = true; } } }
+
+report 51901 "RV X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RV Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+}
+
+codeunit 51902 "RV Use"
+{
+    procedure ByParameter(var R: Report "RV X"; Form: Integer)
+    begin
+        Use(R, Form);
+    end;
+
+    procedure Use(var R: Report "RV X"; Form: Integer)
+    var
+        OutS: OutStream;
+        Tmp: Record "RV Row" temporary;
+        Res: Boolean;
+        Bl: Boolean;
+    begin
+        Tmp.Data.CreateOutStream(OutS);
+        case Form of
+            1: Res := R.SaveAs('', ReportFormat::Xml, OutS);
+            2: R.Execute('');
+            3: R.Print('');
+            4: Bl := R.UseRequestPage();
+        end;
+    end;
+}
+
+codeunit 51903 "RV Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Glob: Report "RV X";
+        Arr: array[2] of Report "RV X";
+
+    local procedure FromGlobal(Form: Integer)
+    var
+        UseCu: Codeunit "RV Use";
+    begin
+        UseCu.Use(Glob, Form);
+    end;
+
+    local procedure FromParameter(Form: Integer)
+    var
+        UseCu: Codeunit "RV Use";
+        Rep: Report "RV X";
+    begin
+        UseCu.ByParameter(Rep, Form);
+    end;
+
+    local procedure FromArray(Form: Integer)
+    var
+        UseCu: Codeunit "RV Use";
+    begin
+        UseCu.Use(Arr[2], Form);
+    end;
+
+    local procedure GlobalDirect(Form: Integer)
+    var
+        OutS: OutStream;
+        Tmp: Record "RV Row" temporary;
+        Res: Boolean;
+        Bl: Boolean;
+    begin
+        Tmp.Data.CreateOutStream(OutS);
+        case Form of
+            1: Res := Glob.SaveAs('', ReportFormat::Xml, OutS);
+            2: Glob.Execute('');
+            3: Glob.Print('');
+            4: Bl := Glob.UseRequestPage();
+        end;
+    end;
+
+    local procedure ArrayDirect(Form: Integer)
+    var
+        OutS: OutStream;
+        Tmp: Record "RV Row" temporary;
+        Res: Boolean;
+        Bl: Boolean;
+    begin
+        Tmp.Data.CreateOutStream(OutS);
+        case Form of
+            1: Res := Arr[1].SaveAs('', ReportFormat::Xml, OutS);
+            2: Arr[1].Execute('');
+            3: Arr[1].Print('');
+            4: Bl := Arr[1].UseRequestPage();
+        end;
+    end;
+
+    [Test] procedure Param_SaveAs() begin FromParameter(1); end;
+    [Test] procedure Param_Execute() begin FromParameter(2); end;
+    [Test] procedure Param_Print() begin FromParameter(3); end;
+    [Test] procedure Param_Getter() begin FromParameter(4); end;
+    [Test] procedure GlobalPassed_SaveAs() begin FromGlobal(1); end;
+    [Test] procedure GlobalPassed_Execute() begin FromGlobal(2); end;
+    [Test] procedure GlobalPassed_Print() begin FromGlobal(3); end;
+    [Test] procedure GlobalPassed_Getter() begin FromGlobal(4); end;
+    [Test] procedure ArrayPassed_SaveAs() begin FromArray(1); end;
+    [Test] procedure ArrayPassed_Execute() begin FromArray(2); end;
+    [Test] procedure ArrayPassed_Print() begin FromArray(3); end;
+    [Test] procedure ArrayPassed_Getter() begin FromArray(4); end;
+    [Test] procedure GlobalDirect_SaveAs() begin GlobalDirect(1); end;
+    [Test] procedure GlobalDirect_Execute() begin GlobalDirect(2); end;
+    [Test] procedure GlobalDirect_Print() begin GlobalDirect(3); end;
+    [Test] procedure GlobalDirect_Getter() begin GlobalDirect(4); end;
+    [Test] procedure ArrayDirect_SaveAs() begin ArrayDirect(1); end;
+    [Test] procedure ArrayDirect_Execute() begin ArrayDirect(2); end;
+    [Test] procedure ArrayDirect_Print() begin ArrayDirect(3); end;
+    [Test] procedure ArrayDirect_Getter() begin ArrayDirect(4); end;
+}
+"#;
+
+#[test]
+fn a_builtin_on_a_global_a_parameter_or_an_array_element_of_a_declaring_report_is_refused() {
+    let rt = run_app(RECEIVERS);
+    assert_eq!(rt.results().len(), 20);
+    for r in rt.results() {
+        match &r.outcome {
+            Outcome::NotRun(why) => assert!(
+                why.contains("report property inherentpermissions is not supported yet")
+                    || why.contains("declares InherentPermissions or InherentEntitlements, outside the starts served"),
+                "{}: {why}",
+                r.test
+            ),
+            o => panic!("{}: {o:?}", r.test),
+        }
+        assert_eq!(r.assumptions.len(), 0, "{}: nothing is assumed", r.test);
+    }
+}
+
 /// The static layout readers and `GetSubstituteReportId` read no schema on main: they answer for a declaring report as for any, in a
 /// restricted and an unrestricted session, with nothing refused and nothing assumed (corpus PR 2136 :3078-3148 measured them, but the
 /// answer is main's whatever the cells say).

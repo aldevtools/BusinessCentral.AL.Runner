@@ -104,6 +104,12 @@ fn kinds() -> Vec<Kind> {
             page: false,
             body: "UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {L} dataset { dataitem(Row; \"MX Row\") { RequestFilterFields = Id; column(Id; Id) { } } dataitem(Tmp; \"MX Log\") { UseTemporary = true; column(TmpName; Name) { } } }",
         },
+        // The same with the temporary item over the first item's own table: R8's items are over two tables, no cell ran one table.
+        Kind {
+            key: "K7u",
+            page: false,
+            body: "UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {L} dataset { dataitem(Row; \"MX Row\") { RequestFilterFields = Id; column(Id; Id) { } } dataitem(Tmp; \"MX Row\") { UseTemporary = true; column(TmpId; Id) { } } }",
+        },
         // The same items in the other order (the temporary one first): no cell ran it.
         Kind {
             key: "K7r",
@@ -183,6 +189,9 @@ const FORMS: &[Form] = &[
     Form { name: "ObjectIdVar", page: false, body: "Ans := V.ObjectId(false);" },
     Form { name: "UrpGetter", page: false, body: "Bl := V.UseRequestPage();" },
     Form { name: "UrpSetter", page: false, body: "V.UseRequestPage(false);" },
+    // The one served step is UseRequestPage(false) after a procedure of the report; `true` and a step with no procedure before reach `report_schema`, which refuses.
+    Form { name: "UrpTrue", page: false, body: "V.UseRequestPage(true);" },
+    Form { name: "VarProcThenUrpTrueRun", page: false, body: "V.SetGlobal('a'); V.UseRequestPage(true); V.Run();" },
     Form { name: "WordXmlPartStatic", page: false, body: "Ans := Report.WordXmlPart({R});" },
     Form { name: "WordXmlPartVar", page: false, body: "Ans := V.WordXmlPart();" },
     Form { name: "RdlcLayoutVar", page: false, body: "V.RdlcLayout(InS);" },
@@ -218,6 +227,7 @@ const PROCEDURE_FORMS: &[&str] = &[
     "VarProcThenRunModal",
     "VarProcThenRunNoUrp",
     "VarProcUrpProcRun",
+    "VarProcThenUrpTrueRun",
 ];
 
 /// One served row: the kind, the start form, and the cells that ran it (ReportInherentTwins.al at 7dd3814e1d, the lines of the X, E and
@@ -350,7 +360,8 @@ fn main_text(why: &str) -> bool {
 }
 
 /// The gate served the form for this kind and letter: the start passed it and recorded the assumption. A refused form is not run and
-/// ends with main's text for the report's property; an earlier step of it (a `UseRequestPage(false)` before the refused `Run`) may have
+/// ends with main's text for the report's property (the start gates' own reasons, for a subscriber or a report on the stack, have their
+/// own test below); an earlier step of it (a `UseRequestPage(false)` before the refused `Run`) may have
 /// recorded the assumption.
 /// `Err` when the outcome is neither a refusal with main's text nor a run under the assumption.
 fn served(rt: &CorpusRuntime, test: &str) -> Result<bool, String> {
