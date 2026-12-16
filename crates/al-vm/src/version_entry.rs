@@ -18,7 +18,7 @@ use al_builtins::native::Signal;
 use al_builtins::value::{
     HeldVersion, RecordState, TableWritten, Value, VersionEntry, VersionHow, VersionSource, VersionVia,
 };
-use al_data::{Store, TableDef};
+use al_data::TableDef;
 use std::cell::RefCell;
 use std::rc::Rc;
 

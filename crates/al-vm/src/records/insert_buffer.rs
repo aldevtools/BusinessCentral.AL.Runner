@@ -698,7 +698,8 @@ impl Session {
         let of_table = |q: &InsertQueue| q.table == table && q.company == company;
         if matches!(insert, InsertKind::Platform | InsertKind::Import) {
             if r.is_ok() && self.tx.open.insert_buffer.iter().any(of_table) {
-                let version = crate::version_entry::row_version(&self.table(rec)?, &rec.borrow().fields);
+                let def = self.table(rec)?;
+                let version = crate::version_entry::row_version(&def, &rec.borrow().fields);
                 if let Some(q) = self.tx.open.insert_buffer.iter_mut().find(|q| of_table(q)) {
                     q.platform_row(version, insert == InsertKind::Import);
                 }
