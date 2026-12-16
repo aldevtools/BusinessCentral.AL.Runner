@@ -614,7 +614,7 @@ fn only_a_license_that_limits_the_read_table_refuses_the_pinned_read() {
         (r.outcome.clone(), r.assumptions.len())
     };
     assert_eq!(run(None), (Outcome::Pass, 0));
-    let limits = |table: u32| {
+    let limits = |table: i64| {
         let bytes = al_host::license::synthetic::file(
             "Synthetic Licensee",
             "1/2/2040",
