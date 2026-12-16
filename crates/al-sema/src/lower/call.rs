@@ -1338,13 +1338,18 @@ impl Lowerer<'_> {
         if args.first().is_some_and(|a| self.is_user_proc_text(a)) {
             self.assume(al_builtins::assumptions::Assumption::ErrorTextProcedureResult);
         }
-        // `Error(<global Text variable>)` answers as a local Text variable does. Only `Error` is pinned: `FieldError` of
-        // a global Text variable and a global Code variable stay refused
+        // `Error(<global Text variable>)` answers as a local Text variable does. Only `Error` is served: `FieldError` of
+        // a global Text variable keeps its refusal. The pinned shape is one argument, an unbounded Text, raised in a
+        // local TryFunction of a codeunit that is not SingleInstance
         // (corpus:"LT SN LET More Forms"/ErrorOfGlobalFieldCallAndLocalLabel_ExcludeFlag, errors/last-error/SnLastErrorTextMoreForms.al:49-104
         // `TryGlobalText` `Error(GlobalMsg)`: global_true "Use ERROR with a text constant to improve telemetry details", code Dialog).
+        // Any other shape is served through `error-global-text-forms`.
         let global_text = args
             .first()
             .is_some_and(|a| matches!((self.res(a), self.ty_of(a)), (Some(Res::Global(_)), Ty::Text(_))));
+        if global_text && !self.is_pinned_global_text_error(args) {
+            self.assume(al_builtins::assumptions::Assumption::ErrorGlobalTextForms);
+        }
         match args.first().map_or(ErrorTextForm::Other, |a| self.error_text_form(a)) {
             ErrorTextForm::Other if global_text => "Dialog.ErrorComputed#1",
             ErrorTextForm::Constant => "Dialog.ErrorConstant#1",
@@ -1352,6 +1357,26 @@ impl Lowerer<'_> {
             ErrorTextForm::Other => "Dialog.ErrorNotLiteral#1",
         }
         .to_string()
+    }
+
+    /// `Error(<global Text variable>)` as the corpus pins it: one argument, an unbounded Text, in a local TryFunction of a
+    /// codeunit that is not SingleInstance (corpus:"LT SN LET More Forms"/ErrorOfGlobalFieldCallAndLocalLabel_ExcludeFlag).
+    fn is_pinned_global_text_error(&self, args: &[SyntaxNode]) -> bool {
+        let [a] = args else {
+            return false;
+        };
+        let object = self.ws.object_ast(self.oi);
+        let in_try_function = a
+            .ancestors()
+            .find_map(ast::Routine::cast)
+            .is_some_and(|r| r.is_try_function() && r.is_local());
+        let single_instance = object
+            .properties()
+            .any(|p| p.name().eq_ignore_ascii_case("SingleInstance") && p.value_text().trim().eq_ignore_ascii_case("true"));
+        matches!(self.ty_of(a), Ty::Text(None))
+            && self.ws.objects[self.oi].kind == ObjKind::Codeunit
+            && !single_instance
+            && in_try_function
     }
 
     /// The catalog id of `FieldError(Field, Text)`: as for `Error`, the flag's text depends on how the text is written.

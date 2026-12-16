@@ -190,8 +190,8 @@ pub(super) fn error_text(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [V
     error_text_with(ctx, args, ErrorTextForm::Literal)
 }
 
-/// `Error(Text, ...)` with a text written in a form whose flag text the corpus does not pin (a global Text variable, a
-/// field, a procedure's result, a local Label).
+/// `Error(Text, ...)` with a text written in a form whose flag text the corpus does not pin (a field, a global Code
+/// variable, a local Label). A global Text variable takes the computed handler of the catalog (`Dialog.ErrorComputed#1`).
 pub(super) fn error_text_not_literal(
     ctx: &mut dyn Ctx,
     _: Option<&mut Value>,
@@ -211,8 +211,8 @@ pub(super) fn error_text_constant(
     error_text_with(ctx, args, ErrorTextForm::Constant)
 }
 
-/// `Error(Text, ...)` of a local Text or Code variable, a concatenation or a `StrSubstNo` call: the flag answers what it
-/// answers for a literal (corpus:"LT LET TextVar"/ErrorTextVariable_TryFunction_ExcludeFlag, corpus:"LT LET TextVar"/ErrorTextVariable_Asserterror_ExcludeFlag; corpus:"LT Err Text Exclude Label"/ExcludeFlag_LabelWithArgs).
+/// `Error(Text, ...)` of a local Text or Code variable, a global Text variable, a concatenation or a `StrSubstNo` call: the flag
+/// answers what it answers for a literal (corpus:"LT SN LET More Forms"/ErrorOfGlobalFieldCallAndLocalLabel_ExcludeFlag for the global one; other shapes: `error-global-text-forms`; corpus:"LT LET TextVar"/ErrorTextVariable_TryFunction_ExcludeFlag, corpus:"LT LET TextVar"/ErrorTextVariable_Asserterror_ExcludeFlag; corpus:"LT Err Text Exclude Label"/ExcludeFlag_LabelWithArgs).
 pub(super) fn error_text_computed(
     ctx: &mut dyn Ctx,
     _: Option<&mut Value>,
