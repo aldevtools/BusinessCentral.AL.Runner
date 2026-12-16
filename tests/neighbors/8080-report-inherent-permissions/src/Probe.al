@@ -919,3 +919,13 @@ report 50881 "RIP S1V X"
     dataset { dataitem(Row; "RIP Row") { column(Id; Id) { } column(Gl; Gl) { } } }
     var Gl: Text;
 }
+
+report 50882 "RIP R9 X"
+{
+    UseRequestPage = false;
+    DefaultLayout = RDLC;
+    RDLCLayout = './src/RipLayout.rdlc';
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RIP Row") { column(Id; Id) { } } }
+    trigger OnPreReport() begin end;
+}

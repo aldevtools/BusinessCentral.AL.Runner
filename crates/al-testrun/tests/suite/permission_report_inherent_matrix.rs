@@ -1,5 +1,5 @@
 //! The gate of an unlowered session as a table (assumption `report-inherent-permissions-execute`, corpus PR 2136,
-//! `corpus-pr2136:"LT RIT Twin Tests"`, tests/al-language/permissions/report-substitute/ReportInherentTwins.al at fa7013b388): one
+//! `corpus-pr2136:"LT RIT Twin Tests"`, tests/al-language/permissions/report-substitute/ReportInherentTwins.al at 7dd3814e1d): one
 //! representative report per kind of `report_features::Starts` and one test per start form and letter (X = InherentPermissions,
 //! E = InherentEntitlements, B = both), and the twin N of each report without the property. A start form is served for a kind only where
 //! `SERVED` lists it, with the cell that ran that form on a report of that kind; every other form of that kind is refused with main's
@@ -220,7 +220,7 @@ const PROCEDURE_FORMS: &[&str] = &[
     "VarProcUrpProcRun",
 ];
 
-/// One served row: the kind, the start form, and the cells that ran it (ReportInherentTwins.al at fa7013b388, the lines of the X, E and
+/// One served row: the kind, the start form, and the cells that ran it (ReportInherentTwins.al at 7dd3814e1d, the lines of the X, E and
 /// B tests). Every row holds for X, E and B. Every (kind, form) not listed is refused.
 #[rustfmt::skip]
 const SERVED: &[(&str, &str, &str)] = &[

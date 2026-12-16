@@ -394,6 +394,8 @@ codeunit 50851 "RIP Cells X"
                 begin Ref.GetTable(Log); Report.SaveAs(Report::"RIP S1 X", '', ReportFormat::Xml, OutS, Ref); end;
             173:
                 begin Ref.GetTable(Row); Report.SaveAs(Report::"RIP S1V X", '', ReportFormat::Xml, OutS, Ref); end;
+            174:
+                Report.SaveAs(Report::"RIP R9 X", '', ReportFormat::Xml, OutS);
 
         end;
         Commit();
@@ -1637,6 +1639,21 @@ codeunit 51021 "RIP NC 171"
         Cells: Codeunit "RIP Layout Cells";
     begin
         Error(Cells.PaperSourceOf());
+    end;
+}
+
+codeunit 51030 "RIP NC 172"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // A report with OnPreReport, SaveAs to Xml without a RecordRef and the result dropped: measured (corpus PR 2136, R9 :13871).
+    [Test]
+    procedure R9_DroppedNoRecordRef_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 174));
     end;
 }
 

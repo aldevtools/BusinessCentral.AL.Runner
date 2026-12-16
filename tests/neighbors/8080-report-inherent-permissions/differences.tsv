@@ -187,9 +187,6 @@ RIP NC 164::NewPage_Variable_Unrestricted	REFUSED Report "RIP AP": report proper
 RIP NC 165::ShowOutput_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
 RIP NC 165::ShowOutput_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
 RIP NC 165::ShowOutput_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29
-RIP NC 166::CreateTotals_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
-RIP NC 166::CreateTotals_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
-RIP NC 166::CreateTotals_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29
 RIP NC 167::TotalsCausedBy_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
 RIP NC 167::TotalsCausedBy_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
 RIP NC 167::TotalsCausedBy_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29
@@ -205,3 +202,6 @@ RIP NC 170::Preview_Variable_Unrestricted	REFUSED Report "RIP AP": report proper
 RIP NC 171::PaperSource_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
 RIP NC 171::PaperSource_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
 RIP NC 171::PaperSource_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29
+RIP NC 172::R9_DroppedNoRecordRef_Unrestricted	ASSUMED error-text-procedure-result,report-inherent-permissions-execute (corpus PR 2136, ReportInherentTwins.al, R9_R9NRDrop :13871)	29
+RIP NC 172::R9_DroppedNoRecordRef_Unrestricted	REFUSED Report "RIP R9 X": report property inherentpermissions is not supported yet	27
+RIP NC 172::R9_DroppedNoRecordRef_Unrestricted	REFUSED Report "RIP R9 X": report property inherentpermissions is not supported yet	28

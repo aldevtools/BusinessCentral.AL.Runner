@@ -435,7 +435,7 @@ report 50917 "RSU ReplBoth"
     end;
 }
 
-// A declaring report the bound subscriber leaves as it was: no cell ran it.
+// A declaring report the bound subscriber leaves as it was: served (corpus PR 2136 round 9, :14021-:14111).
 report 50921 "RSU OrigU"
 {
     UsageCategory = None;
