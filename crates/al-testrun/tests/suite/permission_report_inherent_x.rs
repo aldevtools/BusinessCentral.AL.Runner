@@ -1231,11 +1231,9 @@ codeunit 51694 "RX T94" { Subtype = Test; TestPermissions = Disabled; [Test] pro
 
 static RUN_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-/// One app run: the runs of this file lower the session's permissions and do not overlap, and a refused test of an earlier
-/// run on this thread may have left the thread's instance stamp set, so a run starts from a cleared one.
+/// One app run: the runs of this file lower the session's permissions and do not overlap.
 pub(super) fn run_app(app: &str) -> CorpusRuntime {
     let _one_at_a_time = RUN_LOCK.lock();
-    al_builtins::value::set_born_restricted(false);
     run_main(app, &RunOptions::default())
 }
 
@@ -1956,7 +1954,6 @@ fn a_bound_substitute_subscriber_that_leaves_the_id_does_not_change_a_served_sta
         (format!("{app}{subscriber}"), BASE.to_string()),
         (app.clone(), format!("{BASE}\n{subscriber}")),
     ] {
-        al_builtins::value::set_born_restricted(false);
         let rt = run_main_on(&main, &base, &RunOptions::default());
         let r = rt.results().iter().find(|r| r.test == "Pin_Run").expect("ran");
         assert_eq!(r.outcome, Outcome::Pass);
