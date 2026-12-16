@@ -71,6 +71,16 @@ tableextension 69891 "FIO First" extends "FIO Two Extensions"
 {
     fields { field(69893; FirstAdded; Integer) { } }
 }
+table 69898 "FIO Extension Key"
+{
+    fields { field(1; A; Integer) { } field(2; B; Integer) { } field(3; C; Integer) { } }
+    keys { key(PK; C) { } }
+}
+tableextension 69893 "FIO Extension Key Ext" extends "FIO Extension Key"
+{
+    fields { field(69894; Keyed; Integer) { } }
+    keys { key(ByKeyed; Keyed) { } }
+}
 codeunit 69890 C
 {
     procedure Order(Table: Integer; Temp: Boolean): Text
@@ -89,6 +99,7 @@ codeunit 69890 C
     procedure Flow(): Text begin exit(Order(Database::"FIO Flow", false)); end;
     procedure ClusteredSecond(): Text begin exit(Order(Database::"FIO Clustered Second", false)); end;
     procedure TwoExtensions(): Text begin exit(Order(Database::"FIO Two Extensions", false)); end;
+    procedure ExtensionKey(): Text begin exit(Order(Database::"FIO Extension Key", false)); end;
     procedure KeyFirst(): Text begin exit(Order(Database::"FIO Key First", false)); end;
     procedure FlowDeclared(): Text begin exit(Order(Database::"FIO Flow Declared", false)); end;
 
@@ -130,6 +141,8 @@ fn the_key_fields_come_first_and_then_the_declared_order() {
         ("FlowDeclared", "1 6 5 3 "),
         // The extension with the lower id first, wherever it is in the source.
         ("TwoExtensions", "1 69893 69892 "),
+        // A key of an extension is not the primary key.
+        ("ExtensionKey", "3 1 2 69894 "),
     ] {
         assert_eq!(order(procedure), (want.to_string(), true), "{procedure}");
     }
@@ -144,9 +157,10 @@ fn an_order_by_number_is_no_assumption() {
     assert_eq!(order("ClusteredSecondAt3"), ("3".to_string(), false));
 }
 
-/// No cell has table extensions of two apps: their fields stay by number, as before.
+/// No cell read yet: an extension of another app than its table, extensions of two apps, and the FlowFields and FlowFilters of an
+/// extension keep the order by number, also for the table's own fields, without the assumption.
 #[test]
-fn extensions_of_two_apps_stay_by_number() {
+fn extensions_without_a_cell_stay_by_number() {
     let app = |id: &str, deps: &[&str], src: &str| al_testkit::AppSource {
         id: id.into(),
         name: id.into(),
@@ -157,31 +171,57 @@ fn extensions_of_two_apps_stay_by_number() {
         app(
             "base",
             &[],
-            r#"table 69890 "FIO Base" { fields { field(1; A; Integer) { } } keys { key(PK; A) { } } }"#,
+            r#"
+table 69890 "FIO Base" { fields { field(5; E; Integer) { } field(1; A; Integer) { } field(3; C; Integer) { } } keys { key(PK; C) { } } }
+table 69891 "FIO Base Two" { fields { field(5; E; Integer) { } field(1; A; Integer) { } } keys { key(PK; E) { } } }"#,
         ),
         app(
             "one",
             &["base"],
-            r#"tableextension 69891 "FIO One" extends "FIO Base" { fields { field(69899; Nine; Integer) { } field(69898; Eight; Integer) { } } }"#,
+            r#"tableextension 69891 "FIO One" extends "FIO Base Two" { fields { field(69899; Nine; Integer) { } field(69898; Eight; Integer) { } } }"#,
         ),
         app(
             "two",
             &["base", "one"],
             r#"
-tableextension 69892 "FIO Two" extends "FIO Base" { fields { field(69897; Seven; Integer) { } } }
+tableextension 69892 "FIO Two" extends "FIO Base Two" { fields { field(69897; Seven; Integer) { } } }
+tableextension 69893 "FIO Other" extends "FIO Base" { fields { field(69896; Six; Integer) { } field(69895; Five; Integer) { } } }
+table 69892 "FIO Own" { fields { field(5; E; Integer) { } field(1; A; Integer) { } } keys { key(PK; E) { } } }
+tableextension 69894 "FIO Own Flow" extends "FIO Own"
+{
+    fields
+    {
+        field(69894; Rows2; Integer) { FieldClass = FlowField; CalcFormula = count("FIO Base"); }
+        field(69893; Filter2; Integer) { FieldClass = FlowFilter; }
+        field(69892; Rows1; Integer) { FieldClass = FlowField; CalcFormula = count("FIO Base"); }
+        field(69891; Filter1; Integer) { FieldClass = FlowFilter; }
+        field(69890; Plain; Integer) { }
+    }
+}
 codeunit 69890 C
 {
-    procedure Order() Numbers: Text
+    procedure Order(Table: Integer) Numbers: Text
     var RR: RecordRef; I: Integer;
     begin
-        RR.Open(Database::"FIO Base");
+        RR.Open(Table);
         for I := 1 to RR.FieldCount() do
             Numbers += Format(RR.FieldIndex(I).Number(), 0, 9) + ' ';
     end;
+
+    procedure OtherApp(): Text begin exit(Order(Database::"FIO Base")); end;
+    procedure TwoApps(): Text begin exit(Order(Database::"FIO Base Two")); end;
+    procedure OwnFlow(): Text begin exit(Order(Database::"FIO Own")); end;
 }"#,
         ),
     ]));
-    assumptions::clear_hits();
-    assert_eq!(text(b.run_in("C", "Order")), "1 69897 69898 69899 ");
-    assert!(!assumptions::take_hits().contains(&Assumption::RecordRefFieldIndexOrder));
+    for (procedure, want) in [
+        ("OtherApp", "1 3 5 69895 69896 "),
+        ("TwoApps", "1 5 69897 69898 69899 "),
+        ("OwnFlow", "1 5 69890 69891 69893 69892 69894 "),
+    ] {
+        assumptions::clear_hits();
+        assert_eq!(text(b.run_in("C", procedure)), want, "{procedure}");
+        let hits = assumptions::take_hits();
+        assert!(!hits.contains(&Assumption::RecordRefFieldIndexOrder), "{procedure}");
+    }
 }

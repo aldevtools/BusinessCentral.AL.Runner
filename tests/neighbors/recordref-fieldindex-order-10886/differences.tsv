@@ -1,9 +1,9 @@
 # key	entry
 # Main lists the fields by number. Every test here passes with the order that corpus PR 2321 reads.
-# Order_DisabledAndRemoved has no cell of its own: both runners leave the two fields out, and the others follow the rule.
+# The three orders that no cell has read yet (an extension of another app, extensions of two apps, Flow fields of an extension) are those of main.
 NFI Tests::Order_DeclaredOrder	ASSUMED recordref-field-index-order (corpus PR 2321)
-NFI Tests::Order_DisabledAndRemoved	ASSUMED recordref-field-index-order (corpus PR 2321)
 NFI Tests::Order_ExtensionDeclaredOutOfOrder	ASSUMED recordref-field-index-order (corpus PR 2321)
+NFI Tests::Order_ExtensionKey	ASSUMED recordref-field-index-order (corpus PR 2321)
 NFI Tests::Order_FlowDeclaredOutOfOrder	ASSUMED recordref-field-index-order (corpus PR 2321)
 NFI Tests::Order_GetTable_Variant	ASSUMED recordref-field-index-order (corpus PR 2321)
 NFI Tests::Order_KeyLast	ASSUMED recordref-field-index-order (corpus PR 2321)

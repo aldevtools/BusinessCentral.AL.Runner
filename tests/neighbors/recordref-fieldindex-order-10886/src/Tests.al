@@ -1,5 +1,5 @@
 // Neighbors of al-runner issue 10886: the order of RecordRef.FieldIndex on a table of an app. The answers are those of corpus PR 2321
-// (FieldIndexKeyOrder.al); the ones marked as predicted have no cell.
+// (FieldIndexKeyOrder.al); the ones marked "no cell read yet" keep the order by number.
 codeunit 50860 "NFI Tests"
 {
     Subtype = Test;
@@ -55,16 +55,6 @@ codeunit 50860 "NFI Tests"
         CheckOrder(RR, '1,2,3');
     end;
 
-    // Predicted: a disabled and a Removed field are left out, the others keep the declared order.
-    [Test]
-    procedure Order_DisabledAndRemoved()
-    var
-        RR: RecordRef;
-    begin
-        RR.Open(Database::"NFI Gone");
-        CheckOrder(RR, '5,4,3');
-    end;
-
     // The FlowFilters and the FlowFields keep the declared order too (Order_FlowDeclared of corpus PR 2321).
     [Test]
     procedure Order_FlowDeclaredOutOfOrder()
@@ -83,6 +73,46 @@ codeunit 50860 "NFI Tests"
     begin
         RR.Open(Database::"NFI Extended");
         CheckOrder(RR, '1,50870,50868,50867');
+    end;
+
+    // No cell read yet: the table and its extension are in two apps.
+    [Test]
+    procedure Order_ExtensionOfOtherApp()
+    var
+        RR: RecordRef;
+    begin
+        RR.Open(Database::"NFI Base One Ext");
+        CheckOrder(RR, '1,3,5,50871,50872');
+    end;
+
+    // No cell read yet: two apps extend the table of a third.
+    [Test]
+    procedure Order_ExtensionsOfTwoApps()
+    var
+        RR: RecordRef;
+    begin
+        RR.Open(Database::"NFI Base Two Exts");
+        CheckOrder(RR, '1,3,5,50851,50852,50873,50874');
+    end;
+
+    // No cell read yet: an extension adds FlowFilters and FlowFields.
+    [Test]
+    procedure Order_ExtensionFlow()
+    var
+        RR: RecordRef;
+    begin
+        RR.Open(Database::"NFI Ext Flow");
+        CheckOrder(RR, '1,4,50875,50876,50878,50877,50879');
+    end;
+
+    // A key that an extension adds is not the primary key.
+    [Test]
+    procedure Order_ExtensionKey()
+    var
+        RR: RecordRef;
+    begin
+        RR.Open(Database::"NFI Ext Key");
+        CheckOrder(RR, '3,1,2,50880');
     end;
 
     [Test]

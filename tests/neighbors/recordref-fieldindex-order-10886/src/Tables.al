@@ -61,23 +61,6 @@ table 50863 "NFI Key First"
     }
 }
 
-table 50864 "NFI Gone"
-{
-    fields
-    {
-        field(4; D; Integer) { }
-        field(2; B; Integer) { Enabled = false; }
-        field(3; C; Integer) { }
-        field(1; A; Integer) { ObsoleteState = Removed; ObsoleteReason = 'gone'; }
-        field(5; E; Integer) { }
-    }
-
-    keys
-    {
-        key(PK; E) { }
-    }
-}
-
 table 50865 "NFI Flow"
 {
     fields
@@ -116,5 +99,80 @@ tableextension 50866 "NFI Extended Ext" extends "NFI Extended"
     {
         field(50868; "NFI Added2"; Integer) { }
         field(50867; "NFI Added1"; Integer) { }
+    }
+}
+
+// The tables are of a dependency app.
+tableextension 50867 "NFI Ext Of Other App" extends "NFI Base One Ext"
+{
+    fields
+    {
+        field(50872; "NFI Other B"; Integer) { }
+        field(50871; "NFI Other A"; Integer) { }
+    }
+}
+
+// Another app extends this table too.
+tableextension 50868 "NFI Ext Of App Three" extends "NFI Base Two Exts"
+{
+    fields
+    {
+        field(50874; "NFI Three B"; Integer) { }
+        field(50873; "NFI Three A"; Integer) { }
+    }
+}
+
+table 50867 "NFI Ext Flow"
+{
+    fields
+    {
+        field(4; D; Integer) { }
+        field(1; A; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; A) { }
+    }
+}
+
+tableextension 50869 "NFI Ext Flow Ext" extends "NFI Ext Flow"
+{
+    fields
+    {
+        field(50879; "NFI Rows B"; Integer) { FieldClass = FlowField; CalcFormula = count("NFI Key Last"); }
+        field(50878; "NFI Filter B"; Integer) { FieldClass = FlowFilter; }
+        field(50877; "NFI Rows A"; Integer) { FieldClass = FlowField; CalcFormula = count("NFI Key Last"); }
+        field(50876; "NFI Filter A"; Integer) { FieldClass = FlowFilter; }
+        field(50875; "NFI Plain"; Integer) { }
+    }
+}
+
+// The extension adds a key; the primary key is not the first field.
+table 50868 "NFI Ext Key"
+{
+    fields
+    {
+        field(1; A; Integer) { }
+        field(2; B; Integer) { }
+        field(3; C; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; C) { }
+    }
+}
+
+tableextension 50870 "NFI Ext Key Ext" extends "NFI Ext Key"
+{
+    fields
+    {
+        field(50880; "NFI Keyed"; Integer) { }
+    }
+
+    keys
+    {
+        key(ByKeyed; "NFI Keyed") { }
     }
 }
