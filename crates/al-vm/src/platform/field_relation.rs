@@ -66,14 +66,11 @@ pub(super) fn relation_columns(
             // EnumConditionRef; a `where(...)` clause does not make a relation conditional, :FilterConditionRef).
             ([arm], _) if !arm.conditions.is_empty() => return Ok(None),
             ([arm], _) => Some((arm.table, arm.field, arm.table_name.clone())),
-            // The same with a `filter(...)` condition, which leaves no arm the runtime understands: 0 and 0, also when the
-            // branch names a field (corpus PR 2287, FieldRelationFieldNoMoreShapes.al, its FilterOneBranch cells).
-            ([], [m]) if !m.conditions.is_empty() => {
-                return Ok(m
-                    .filters
-                    .contains(&true)
-                    .then_some(Assumption::RelationColumnsFilterBranch));
-            }
+            // The same with a condition that leaves no arm the runtime understands: a `filter(...)`, or a `const(...)` on a blank
+            // option member or a DateTime. 0 and 0, also when the branch names a field (corpus PR 2287, open,
+            // FieldRelationFieldNoMoreShapes.al, its FilterOneBranch cells; corpus PR 2324, open, FieldRelationFieldNoTypePairs.al,
+            // FieldTable_FlowFilter, ConstBranch, BranchWhere, ModifyFilter and ExtensionFilter).
+            ([], [m]) if !m.conditions.is_empty() => return Ok(Some(Assumption::RelationColumnsFilterBranch)),
             ([], [m]) => Some((Some(m.table), m.field, c.objects[m.table].name.clone())),
             // A conditional relation (if ... else if ...) reads 0 and 0 (record/
             // corpus:"Probe Metadata Declaration"/Field_RelationTableAndField_PlainAndConditional, corpus:"Probe Metadata Declaration"/Key_MaintainSIFTIndexAndObsoleteState_FromTheDeclaration).
