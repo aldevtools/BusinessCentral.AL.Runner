@@ -1199,3 +1199,116 @@ codeunit 78772 "NMN Cell 43"
         Error('NMN ok %1', G.Read('isempty', false));
     end;
 }
+
+// Cells 44 to 47: the read of cells 29 and 30 in the test method, behind one more procedure, and with a record that a FindFirst
+// positioned before it.
+codeunit 78773 "NMN Cell 44"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Direct_IsEmpty()
+    var
+        Steps: Codeunit "NMN Steps";
+        R: Record "NMN Int";
+        Observed: Text;
+    begin
+        Steps.SeedInt();
+        Steps.SetOnly('NMN None');
+        R.SetRange(Id, 100);
+        asserterror Error('NMN ok %1', R.IsEmpty());
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+}
+
+codeunit 78774 "NMN Cell 45"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Forwarded_IsEmpty()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.SeedInt();
+        Steps.SetOnly('NMN None');
+        asserterror Forward();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Forward()
+    begin
+        Op();
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Int";
+    begin
+        R.SetRange(Id, 100);
+        Error('NMN ok %1', R.IsEmpty());
+    end;
+}
+
+codeunit 78775 "NMN Cell 46"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Positioned_IsEmpty()
+    var
+        Steps: Codeunit "NMN Steps";
+        R: Record "NMN Int";
+        Observed: Text;
+    begin
+        Steps.SeedInt();
+        R.FindFirst();
+        Steps.SetOnly('NMN None');
+        asserterror Op(R);
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op(var R: Record "NMN Int")
+    begin
+        R.SetRange(Id, 100);
+        Error('NMN ok %1', R.IsEmpty());
+    end;
+}
+
+codeunit 78776 "NMN Cell 47"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Positioned_FindSet()
+    var
+        Steps: Codeunit "NMN Steps";
+        R: Record "NMN Int";
+        Observed: Text;
+    begin
+        Steps.SeedInt();
+        R.FindFirst();
+        Steps.SetOnly('NMN None');
+        asserterror Op(R);
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op(var R: Record "NMN Int")
+    begin
+        R.SetRange(Id, 100);
+        Error('NMN ok %1', R.FindSet());
+    end;
+}

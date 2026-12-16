@@ -518,7 +518,7 @@ codeunit 52430 "PQ Tests"
 
     // The refused neighbor shapes come after the measured ones: every test after a refused test of the codeunit is
     // flagged (ADR-083 decision 3), and the measured ones are checked clean.
-    // The read in the test method itself (the probe read in a procedure below it): corpus PR 2294, cell TA.
+    // The same fresh record and read in the test method itself: the same answer, clean as in the procedure of the probe.
     [Test]
     procedure NoMatchInTestMethod()
     var
@@ -530,6 +530,42 @@ codeunit 52430 "PQ Tests"
         T.SetRange(Id, 100);
         asserterror T.FindSet();
         Expect('Sorry, the current permissions prevented the action. (TableData 52400 PQ T Read: main)', 'DB:ClientReadDenied');
+    end;
+
+    // The same read one procedure further down.
+    [Test]
+    procedure NoMatchThroughForwarder()
+    begin
+        Mock.Start();
+        Seed(2);
+        Mock.Set('PQ Only B');
+        asserterror ForwardFindSetNoMatch();
+        Expect('Sorry, the current permissions prevented the action. (TableData 52400 PQ T Read: main)', 'DB:ClientReadDenied');
+    end;
+
+    local procedure ForwardFindSetNoMatch()
+    begin
+        FindSetNoMatch();
+    end;
+
+    // A record that a FindFirst positioned before the same filter (the probe reads with a fresh one).
+    [Test]
+    procedure NoMatchOfPositionedRecord()
+    var
+        T: Record "PQ T";
+    begin
+        Mock.Start();
+        Seed(2);
+        T.FindFirst();
+        Mock.Set('PQ Only B');
+        asserterror FindSetNoMatchOf(T);
+        Expect('Sorry, the current permissions prevented the action. (TableData 52400 PQ T Read: main)', 'DB:ClientReadDenied');
+    end;
+
+    local procedure FindSetNoMatchOf(var T: Record "PQ T")
+    begin
+        T.SetRange(Id, 100);
+        T.FindSet();
     end;
 
     // Three rows (the probe seeded two): corpus PR 2294, cell B.
@@ -817,8 +853,10 @@ fn assert_refused(major: u16, test: &str, reason: &str) {
 fn measured_no_match_reads_pass_clean_and_neighbors_flagged() {
     assert_clean(28, "NoMatchFindSetDenied");
     assert_clean(28, "NoMatchIsEmptyAllowed");
+    assert_clean(28, "NoMatchInTestMethod");
+    assert_clean(28, "NoMatchThroughForwarder");
     assert_refused(28, "NoMatchIsEmptyOfDependency", "its test data is not loaded");
-    for test in ["NoMatchThreeRows", "NoMatchOtherValue", "NoMatchInTestMethod"] {
+    for test in ["NoMatchThreeRows", "NoMatchOtherValue", "NoMatchOfPositionedRecord"] {
         let r = result(28, test);
         assert_eq!(r.outcome, Outcome::Pass, "{test}");
         let ids: Vec<&str> = r.assumptions.iter().map(|a| a.info().id).collect();
