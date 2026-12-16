@@ -18,6 +18,18 @@ fn load(files: &[&str]) -> Workspace {
     )
 }
 
+/// The `code message` lines of a compile of `files`, in report order.
+pub(super) fn code_messages(files: &[&str]) -> Vec<String> {
+    let ws = load(files);
+    let m = crate::members::build(&ws);
+    let r = crate::check::check(&ws, &m, &Catalog::load());
+    r.diagnostics
+        .iter()
+        .filter(|d| d.code.starts_with("AL"))
+        .map(|d| format!("{} {}", d.code, d.message))
+        .collect()
+}
+
 /// The AL codes of a compile of `files`, sorted.
 fn codes(files: &[&str]) -> Vec<String> {
     let ws = load(files);

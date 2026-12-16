@@ -1000,6 +1000,7 @@ pub fn types() -> Vec<RegistryType> {
     all.extend(super::blob_stream::types());
     all.extend(super::drawing::types());
     all.extend(super::staged_dir::types());
+    all.extend(super::permission_set_relations::types());
     all.extend(super::query_metadata::types());
     all.extend(super::business_chart_data::types());
     all.extend(super::key_vault::types());
@@ -1295,6 +1296,7 @@ fn user_account_helper() -> RegistryType {
                 Pin::Corpus("session-system/RvPermissionSetAssigned.al:74-200".into()),
                 is_permission_set_assigned,
             ),
+            super::permission_set_relations::helper_member(),
             member(
                 "GetEffectivePermissionForObject",
                 Pin::Corpus("session-system/TestSessionCompanyInfoExperienceClose.al:62-90".into()),
