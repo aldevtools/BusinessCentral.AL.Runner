@@ -946,7 +946,7 @@ fn a_trigger_that_changes_the_target_is_a_change() {
         ("modify all", SORRY),
         ("all nothing", SORRY),
         ("alltrue nothing", "written"),
-        ("modify delete", "OLDER"),
+        ("modify delete", "The FBT Trig does not exist."),
         ("modify commit", SORRY),
     ] {
         let got = answer_of("WithATrigger", act);
