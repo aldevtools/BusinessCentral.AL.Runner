@@ -262,8 +262,7 @@ impl Session {
                     self.tx.open.row_versions.handed_out += 1;
                     self.tx.open.row_versions.last = self.next_row_version;
                     if let Value::BigInteger(stored) = row[i] {
-                        let why = Some(crate::records::Unserved::TargetRewritten);
-                        self.note_followed_row_kept(child.object, &None, (stored, self.next_row_version), why);
+                        self.note_followed_row_kept(child.object, &None, (stored, self.next_row_version));
                     }
                     changed[i] = Value::BigInteger(self.next_row_version);
                 }

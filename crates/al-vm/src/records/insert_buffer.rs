@@ -12,7 +12,8 @@
 //!
 //! Not measured, and so outside the queue or refused:
 //! - an Insert the platform makes itself (an XmlPort import, the row of a page, of a FlowField, a record link): it is not
-//!   counted, sends nothing and raises nothing here. Its duplicate key stays pending as before the queue (an XmlPort import:
+//!   counted, sends nothing and raises nothing here. The row of an XmlPort import goes into the batch of the rows that wait (Q4 and Q5
+//!   of corpus PR 2327, open, record/crud/FailedInsertOtherBuffers.al). Its duplicate key stays pending as before the queue (an XmlPort import:
 //!   corpus:"LT XpT Import Basic" Import_DuplicateKeyExisting, Import_DuplicateKeyWithinInput);
 //! - a valid row that sends the queue while a duplicate is pending (`K1, K2, K1, K3, K4`): in every measured cell the Insert
 //!   that sends the queue is itself a duplicate. Whether the valid row stays written is not known: refused;
@@ -92,6 +93,8 @@ pub(crate) struct InsertQueue {
     versions: Option<(i64, i64)>,
     /// Why it is not certain that BC sends the waiting rows as one batch.
     doubt: Option<Unserved>,
+    /// How many rows of an XmlPort import wait with `keys`.
+    imported: usize,
 }
 
 impl InsertQueue {
@@ -104,6 +107,7 @@ impl InsertQueue {
             restarted_by: None,
             versions: None,
             doubt: None,
+            imported: 0,
         }
     }
 
@@ -116,24 +120,33 @@ impl InsertQueue {
         self.versions = None;
         self.restarted_by = None;
         self.doubt = None;
+        self.imported = 0;
     }
 
     /// Puts the waiting rows into `followed`.
     fn seal(&self, followed: &mut FollowedRows) {
         if let Some((first, last)) = self.versions.filter(|(first, last)| first < last) {
+            // No cell shows whether an imported row is one of the five that send the queue.
+            let more = self.imported > 0 && self.keys.len() + self.imported > SEND_AT;
             let batch = FollowedBatch {
                 first,
                 last,
-                doubt: self.doubt,
+                doubt: self.doubt.or(more.then_some(Unserved::PlatformInsert)),
             };
             followed.tables.entry(self.table, &self.company).add(batch);
         }
     }
 
-    /// Notes `why`, unless the waiting rows have a doubt already or none wait.
-    fn doubt(&mut self, why: Unserved) {
-        if self.versions.is_some() {
-            self.doubt.get_or_insert(why);
+    /// The platform inserted the row with the row version `version` while rows wait: an XmlPort import puts it into their batch, what
+    /// another Insert of the platform does is not measured.
+    fn platform_row(&mut self, version: i64, import: bool) {
+        match &mut self.versions {
+            Some((_, last)) if import => {
+                *last = version.max(*last);
+                self.imported += 1;
+            }
+            Some(_) => self.doubt = Some(Unserved::PlatformInsert),
+            None => {}
         }
     }
 
@@ -147,7 +160,7 @@ impl InsertQueue {
 /// Rows of a table that BC sent in one batch with a row inserted after them, and that nothing wrote since. The entry names them by
 /// their row versions: a write gives a row a new one, which is above every version handed out before, and a rollback that
 /// brings the version back brings the fact back. Between the first and the last version of a batch only its own rows have one:
-/// a read or write of the table sends what waits. The platform's own Inserts do not, and leave the batch in doubt.
+/// a read or write of the table sends what waits. The platform's own Inserts do not (`InsertQueue::platform_row`).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct FollowedBatch {
     /// The row version of the first row.
@@ -246,7 +259,7 @@ impl FollowedRows {
             last: 9,
             doubt: None,
         });
-        t.rewrite(12, Some(Unserved::TargetRewritten));
+        t.rewrite(12, Some(Unserved::PlatformInsert));
         rows
     }
 
@@ -329,7 +342,9 @@ pub(crate) struct DeferredInsert {
 pub(crate) enum InsertKind {
     /// A statement-form Insert of AL code into a table BC queues.
     Queued,
-    /// An Insert the platform makes itself: outside the queue.
+    /// The Insert of an XmlPort import: not counted, but a row of the waiting batch.
+    Import,
+    /// Another Insert the platform makes itself: outside the queue.
     Platform,
     /// Every other record method, and an Insert of AL code that is not queued (its result is used, a temporary or CRM
     /// record, a table with a Blob or AutoIncrement field, the page client).
@@ -573,15 +588,17 @@ impl Session {
         }
     }
 
-    /// `FieldRef.Value` read field `pos` of `rec`: whether a read of SystemRowVersion sends the queue there is not measured, so
-    /// the waiting rows are in doubt.
+    /// `FieldRef.Value` read field `pos` of `rec`: a read of SystemRowVersion sends the queue as one by the variable does (Q2 of corpus PR
+    /// 2327, open, record/crud/FailedInsertOtherBuffers.al).
     pub(crate) fn note_fieldref_read_of_queue(&mut self, rec: &Rec, t: &TableDef, pos: usize) {
         if self.tx.open.insert_buffer.is_empty() || t.fields[pos].id != 2_000_000_005 || rec.borrow().temporary {
             return;
         }
-        for q in self.tx.open.insert_buffer.iter_mut().filter(|q| q.table == t.object) {
-            q.doubt(Unserved::VersionRead);
-        }
+        let (company, version) = {
+            let r = rec.borrow();
+            (r.company.clone(), crate::version_entry::row_version(t, &r.fields))
+        };
+        self.note_version_read_of_queue(t.object, &company, version);
     }
 
     /// Sends the queue at `i` for an access that only the cells of `followed_target.rs` show to send it. While a duplicate of its table is
@@ -615,28 +632,16 @@ impl Session {
     }
 
     /// A write gave the row of `table` with the row version `stored` the version `now`, and BC still raises for it as for the
-    /// row it was: a ModifyAll (M1, M3 and M4 of corpus PR 2325, open, record/crud/FailedInsertEdgeShapes.al). `doubt`: why that is
-    /// not certain. A row can still wait here, as the queue is sent after the statement (`note_insert_buffer`): the statement sends it.
-    pub(crate) fn note_followed_row_kept(
-        &mut self,
-        table: u32,
-        company: &Option<String>,
-        (stored, now): (i64, i64),
-        doubt: Option<Unserved>,
-    ) {
+    /// row it was: a ModifyAll that runs as one statement (M1, M3 and M4 of corpus PR 2325, open, record/crud/FailedInsertEdgeShapes.al)
+    /// and the Rename of a row it relates to (Q3 of corpus PR 2327, open, FailedInsertOtherBuffers.al). A row can still wait here, as the queue is sent after the statement (`note_insert_buffer`): the statement sends it.
+    pub(crate) fn note_followed_row_kept(&mut self, table: u32, company: &Option<String>, (stored, now): (i64, i64)) {
         if let Some(i) = (self.tx.open.insert_buffer.iter()).position(|q| q.holds(table, company, stored)) {
             self.send_queue(i);
         }
         let followed = &mut self.tx.followed;
         if let Some(batch) = followed.of(table, company, stored) {
-            (followed.tables.entry(table, company)).rewrite(now, batch.doubt.or(doubt));
+            (followed.tables.entry(table, company)).rewrite(now, batch.doubt);
         }
-    }
-
-    /// Whether the Modify running writes a row for a ModifyAll. Scans the write log: only asked for a followed row.
-    pub(crate) fn in_modify_all(&self) -> bool {
-        self.bulk_modify
-            || (self.tx.open.writes.iter()).any(|w| w.kind == crate::state::TxWriteKind::ModifyAll && w.bulk.is_none())
     }
 
     /// The position of the insert queue of table `table` (object index) and `company`, made when there is none.
@@ -691,9 +696,12 @@ impl Session {
             (s.table, s.company.clone())
         };
         let of_table = |q: &InsertQueue| q.table == table && q.company == company;
-        if insert == InsertKind::Platform {
-            if let Some(q) = self.tx.open.insert_buffer.iter_mut().find(|q| of_table(q)) {
-                q.doubt(Unserved::PlatformInsert);
+        if matches!(insert, InsertKind::Platform | InsertKind::Import) {
+            if r.is_ok() && self.tx.open.insert_buffer.iter().any(of_table) {
+                let version = crate::version_entry::row_version(&self.table(rec)?, &rec.borrow().fields);
+                if let Some(q) = self.tx.open.insert_buffer.iter_mut().find(|q| of_table(q)) {
+                    q.platform_row(version, insert == InsertKind::Import);
+                }
             }
             return r;
         }
@@ -892,7 +900,7 @@ impl Session {
 mod followed_tests {
     use super::{FollowedBatch, FollowedRows, Unserved};
 
-    const DOUBT: Option<Unserved> = Some(Unserved::TargetRewritten);
+    const DOUBT: Option<Unserved> = Some(Unserved::PlatformInsert);
 
     fn batch(first: i64, last: i64) -> FollowedBatch {
         FollowedBatch {
@@ -917,7 +925,7 @@ mod followed_tests {
         assert!(rows.of(8, &None, 5).is_none() && rows.of(7, &Some("B".into()), 5).is_none());
     }
 
-    /// A rewritten row is followed under the version it has now, with the doubt of its write. The version after it belongs to no batch.
+    /// A rewritten row is followed under the version it has now, with the doubt of its batch. The version after it belongs to no batch.
     #[test]
     fn a_rewritten_row_has_its_own_doubt() {
         let mut rows = FollowedRows::default();

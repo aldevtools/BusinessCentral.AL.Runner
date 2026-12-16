@@ -6,16 +6,16 @@
 //! this order:
 //! 1. the transaction holds a LockTable of the table in the session's company at the Modify: written. A Commit ends the lock;
 //! 2. the target was sent in one batch with a later row, and not changed since: DB:RecordChanged. A ModifyAll that BC runs as one
-//!    statement and a Modify that changes nothing are no change; a Modify, a Rename and a trigger's Modify are one;
+//!    statement, the Rename of a row that the target relates to and a Modify that changes nothing are no change; a Modify, a Rename, a
+//!    ModifyAll that runs triggers or subscribers and a trigger's Modify are one;
 //! 3. otherwise the rule of `version_entry.rs`, also for step 1 when the target is no such row.
 //!
 //! How the version came to the buffer, how many Inserts failed before and what ran since the failure does not matter. Corpus PRs 2275, 2285,
-//! 2293, 2314, 2315, 2316 and 2325 (aldevtools/BusinessCentral.AL.Language.Tests, open; record/crud/FailedInsert*.al, "the cells") measure
+//! 2293, 2314, 2315, 2316, 2325 and 2327 (aldevtools/BusinessCentral.AL.Language.Tests, open; record/crud/FailedInsert*.al, "the cells") measure
 //! it. The rule is served through the assumption `failed-insert-target-batched`, but for the shapes that [`Unserved`] lists.
 
 use super::insert_buffer::FollowedBatch;
 use super::*;
-use crate::state::UnpinnedLock;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::failed_insert::FailedInsert;
 use al_builtins::value::{HeldVersion, VersionHow, VersionVia};
@@ -24,30 +24,14 @@ use al_data::Store;
 /// Every shape that refuses: no cell has it, and it could change the answer for the reason given.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Unserved {
-    // BC may not have sent the rows as the batch that the queue here sends.
-    /// The platform's own Insert may end the batch or be a row of it.
+    /// BC may have sent the rows in other batches than the queue here: a page inserted one, or with an imported row more than five waited.
     PlatformInsert,
-    /// A read of SystemRowVersion by the variable sends the waiting rows (corpus PR 1831); one by a FieldRef may not.
-    VersionRead,
-    // The target may not be as it was sent.
-    /// A ModifyAll row by row, or the Rename of a row that the target relates to, may count as a change of the target, or not.
-    TargetRewritten,
-    /// A trigger or subscriber of the Modify changed the target, and no cell has the buffer or the kind of change.
-    TriggerChange,
     /// What BC holds of the batches of an earlier session is not known. A test cannot show it.
     EarlierSession,
-    // The buffer is not one of the cells.
-    /// A RecordRef read the source row.
-    Source,
-    /// The buffer's own write may have sent or changed rows.
-    OwnWrite,
-    /// The buffer has the rows of another company.
+    /// A trigger or subscriber of the Modify deleted the target.
+    TargetDeleted,
+    /// The buffer is in another company than the row that gave it its version, or the table is locked while it has the rows of another one.
     OtherCompany,
-    /// With the source row's own key the target is that row, rewritten since.
-    KeyKept,
-    // The lock or the table is not one of the cells.
-    /// Whether such a lock lets the Modify through is not known.
-    OtherLock,
     /// The global trigger may change how BC sends the rows.
     GlobalTrigger,
 }
@@ -56,17 +40,9 @@ impl Unserved {
     fn text(self) -> &'static str {
         match self {
             Unserved::PlatformInsert => "with an Insert of the platform while the batch waited",
-            Unserved::VersionRead => "with a read of SystemRowVersion through a FieldRef while the batch waited",
-            Unserved::TargetRewritten => {
-                "after a ModifyAll that runs triggers or subscribers, or a Rename of a related row, rewrote the row"
-            }
-            Unserved::TriggerChange => "which a trigger of this Modify changed in a shape that no test has",
             Unserved::EarlierSession => "with a row from before the session",
-            Unserved::Source => "through a buffer whose row a RecordRef read",
-            Unserved::OwnWrite => "through a buffer that the variable wrote itself",
+            Unserved::TargetDeleted => "which a trigger of this Modify deleted",
             Unserved::OtherCompany => "through a buffer of another company",
-            Unserved::KeyKept => "with the key of the row that was read",
-            Unserved::OtherLock => "under a locking ReadIsolation of a RecordRef or another lock that no test measures",
             Unserved::GlobalTrigger => "with a global trigger",
         }
     }
@@ -97,14 +73,16 @@ impl Session {
         if target.doubt.is_none() && failed.version >= target.first && own_insert {
             return Ok(false);
         }
+        // A trigger or subscriber of this Modify that changed the target makes it a row of the older rule (T3, T6 of corpus PR 2314, E6, E12
+        // of corpus PR 2325, G8, G9 of corpus PR 2327). After its ModifyAll the target is still followed (G10).
         let now = self.stored_row_version(t, rec)?;
-        let why = if now == Some(theirs) {
-            self.unserved(t, rec, &held, &target)?
-        } else if self.written_after_trigger_change(t, rec, &held, now)? {
+        if now.is_some_and(|now| self.tx.followed.of(t.object, &company, now).is_none()) {
             assume(Assumption::FailedInsertTargetBatched);
-            return Ok(true);
-        } else {
-            Some(Unserved::TriggerChange)
+            return Ok(false);
+        }
+        let why = match now {
+            None => Some(Unserved::TargetDeleted),
+            Some(_) => self.unserved(t, rec, &held, &target)?,
         };
         if let Some(why) = why {
             return unsupported(format!(
@@ -118,26 +96,6 @@ impl Session {
             return Ok(true);
         }
         Err(Self::row_just_updated())
-    }
-
-    /// Whether the Modify of `rec` is written after its own trigger or subscriber gave the target the version `now` (`None`: it has no
-    /// row any more). Measured for a Modify of the target and a source row read after the first Insert (T6 of corpus PR 2314, E6 and E12
-    /// of corpus PR 2325). A change that leaves the row followed (`FollowedTable::rewritten`) is another one.
-    fn written_after_trigger_change(
-        &mut self,
-        t: &TableDef,
-        rec: &Rec,
-        held: &HeldVersion,
-        now: Option<i64>,
-    ) -> Result<bool, Signal> {
-        let (company, key) = {
-            let r = rec.borrow();
-            (r.company.clone(), t.primary_key(&r.fields))
-        };
-        let modified = now.is_some_and(|now| self.tx.followed.of(t.object, &company, now).is_none());
-        let read = matches!(held.source.how, VersionHow::Get | VersionHow::Find);
-        let moved = !same_key(&held.source.key, &key);
-        Ok(modified && read && moved && self.measured_after_table_write(t, held, moved, &company)?)
     }
 
     /// Whether a Modify(true) after a failed Insert through a Find buffer of a committed row goes on to
@@ -160,7 +118,13 @@ impl Session {
         };
         let last = theirs == target.last;
         let at_read = (held.source.commits, held.source.writes[0]);
-        if last && (self.holds_lock_table(t) || at_read != (failed.commits, failed.writes) || self.write_hooks(t)?) {
+        let locked = self.holds_lock_table(t)
+            || matches!(
+                self.tx.open.locks.lock_unpinned,
+                Some(crate::state::UnpinnedLock::Other(_))
+            );
+        let measured = company.is_none() && !locked && at_read == (failed.commits, failed.writes);
+        if last && (!measured || self.write_hooks(t)?) {
             return Ok(false);
         }
         if self.unserved(t, rec, &held, &target)?.is_some() {
@@ -197,25 +161,12 @@ impl Session {
         if target.doubt.is_some() {
             return Ok(target.doubt);
         }
-        let (company, key) = {
-            let r = rec.borrow();
-            (r.company.clone(), t.primary_key(&r.fields))
-        };
-        let source = &held.source;
-        let read = matches!(
-            source.how,
-            VersionHow::Get | VersionHow::Find | VersionHow::GetBySystemId
-        );
-        let other_lock = matches!(self.tx.open.locks.lock_unpinned, Some(UnpinnedLock::Other(_)));
-        let checks = [
-            (source.how == VersionHow::OtherRead, Unserved::Source),
-            (!read || held.deleted, Unserved::OwnWrite),
-            (source.company.is_some() || company.is_some(), Unserved::OtherCompany),
-            (same_key(&source.key, &key), Unserved::KeyKept),
-            (other_lock && !self.holds_lock_table(t), Unserved::OtherLock),
-            (self.global_write_trigger(t)?, Unserved::GlobalTrigger),
-        ];
-        Ok(checks.into_iter().find_map(|(unserved, why)| unserved.then_some(why)))
+        let company = rec.borrow().company.clone();
+        let locked = self.tx.open.locked_tables.iter().any(|l| l.table == t.object);
+        if held.source.company != company || (company.is_some() && locked) {
+            return Ok(Some(Unserved::OtherCompany));
+        }
+        Ok(self.global_write_trigger(t)?.then_some(Unserved::GlobalTrigger))
     }
 }
 
