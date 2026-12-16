@@ -31,6 +31,8 @@ table 69736 "FBT Trig"
             Act = Trig + ' row': begin Any.Get('U'); Any.Act := 'changed'; Any.Modify(); end;
             Act = Trig + ' target': begin Any.Get('T'); Any.Act := 'changed'; Any.Modify(); end;
             Act = Trig + ' commit': Commit();
+            Act = Trig + ' all': begin Any.SetRange(Code, 'T'); Any.ModifyAll(Act, 'all'); end;
+            Act = Trig + ' delete': begin Any.Get('T'); Any.Delete(); end;
         end;
     end;
 }
@@ -86,19 +88,25 @@ codeunit 69733 C
     end;
 
     /// The failed Insert(true) and the Modify(true) of a table whose trigger does `Act`.
-    procedure WithATrigger(Act: Text)
+    procedure WithATrigger(Act: Text): Text
     var Row: Record "FBT Trig"; NewRow: Record "FBT Trig"; Key: Text;
     begin
         foreach Key in 'S T U'.Split(' ') do begin
             NewRow.Code := CopyStr(Key, 1, 10);
             NewRow.Insert();
         end;
+        if Act.StartsWith('committed ') then Commit();
         Row.Get('S');
         NewRow := Row;
+        if Act.StartsWith('own ') then begin
+            NewRow.Act := 'changed';
+            NewRow.Modify();
+        end;
         NewRow.Code := 'T';
-        NewRow.Act := CopyStr(Act, 1, 30);
+        NewRow.Act := CopyStr(Act.Replace('committed ', '').Replace('own ', ''), 1, 30);
         if NewRow.Insert(true) then Error('inserted');
         NewRow.Modify(true);
+        exit('written');
     end;
 
     /// The waiting rows are sent by the TableRelation check of `Value`.
@@ -776,13 +784,14 @@ fn fields_of_another_record_keep_the_version() {
     ]);
 }
 
-/// T0 to T5 of corpus PR 2314: a trigger that writes another table or another row changes nothing. BC writes when a trigger changed the
-/// target (T3, T6), which the older rule refuses for a table with triggers. No cell has a trigger that commits; Commits elsewhere change
-/// nothing.
+/// T0 to T6 of corpus PR 2314: a trigger that writes another table or another row changes nothing, and BC writes when one modified the
+/// target (T3, T6), which the older rule refuses for a table with triggers. No cell has it with a source row read before any write, with a buffer that the variable wrote itself, or with another
+/// change of the target.
 #[test]
 fn a_trigger_that_changes_the_target_is_a_change() {
     const SORRY: &str = "Sorry, we just updated this page";
     const OLDER: &str = "in a shape no test measures";
+    const CHANGED: &str = "which a trigger of this Modify changed in a shape that no test has";
     for (act, want) in [
         ("nothing", SORRY),
         ("insert other", SORRY),
@@ -791,7 +800,11 @@ fn a_trigger_that_changes_the_target_is_a_change() {
         ("insert commit", SORRY),
         ("modify other", SORRY),
         ("modify row", SORRY),
-        ("modify target", OLDER),
+        ("modify target", CHANGED),
+        ("committed modify target", CHANGED),
+        ("own modify target", CHANGED),
+        ("modify all", CHANGED),
+        ("modify delete", CHANGED),
         ("modify commit", SORRY),
     ] {
         let got = answer_of("WithATrigger", act);

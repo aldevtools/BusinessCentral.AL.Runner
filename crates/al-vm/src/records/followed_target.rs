@@ -32,6 +32,8 @@ pub(crate) enum Unserved {
     // The target may not be as it was sent.
     /// A ModifyAll row by row, or the Rename of a row that the target relates to, may count as a change of the target, or not.
     TargetRewritten,
+    /// A trigger or subscriber of the Modify changed the target, and no cell has the buffer or the kind of change.
+    TriggerChange,
     /// What BC holds of the batches of an earlier session is not known. A test cannot show it.
     EarlierSession,
     // The buffer is not one of the cells.
@@ -58,6 +60,7 @@ impl Unserved {
             Unserved::TargetRewritten => {
                 "after a ModifyAll that runs triggers or subscribers, or a Rename of a related row, rewrote the row"
             }
+            Unserved::TriggerChange => "which a trigger of this Modify changed in a shape that no test has",
             Unserved::EarlierSession => "with a row from before the session",
             Unserved::Source => "through a buffer whose row a RecordRef read",
             Unserved::OwnWrite => "through a buffer that the variable wrote itself",
@@ -94,12 +97,16 @@ impl Session {
         if target.doubt.is_none() && failed.version >= target.first && own_insert {
             return Ok(false);
         }
-        if self.stored_row_version(t, rec)? != Some(theirs) {
-            // A trigger or subscriber of this Modify changed the target: BC writes (T3 and T6 of corpus PR 2314, E6 and E12 of corpus PR
-            // 2325).
-            return Ok(false);
-        }
-        if let Some(why) = self.unserved(t, rec, &held, &target)? {
+        let now = self.stored_row_version(t, rec)?;
+        let why = if now == Some(theirs) {
+            self.unserved(t, rec, &held, &target)?
+        } else if self.written_after_trigger_change(t, rec, &held, now)? {
+            assume(Assumption::FailedInsertTargetBatched);
+            return Ok(true);
+        } else {
+            Some(Unserved::TriggerChange)
+        };
+        if let Some(why) = why {
             return unsupported(format!(
                 "Modify after a failed Insert of a {} buffer older than the row, which was inserted in one batch with a later row, {} (not measured)",
                 t.name,
@@ -111,6 +118,26 @@ impl Session {
             return Ok(true);
         }
         Err(Self::row_just_updated())
+    }
+
+    /// Whether the Modify of `rec` is written after its own trigger or subscriber gave the target the version `now` (`None`: it has no
+    /// row any more). Measured for a Modify of the target and a source row read after the first Insert (T6 of corpus PR 2314, E6 and E12
+    /// of corpus PR 2325). A change that leaves the row followed (`FollowedTable::rewritten`) is another one.
+    fn written_after_trigger_change(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        held: &HeldVersion,
+        now: Option<i64>,
+    ) -> Result<bool, Signal> {
+        let (company, key) = {
+            let r = rec.borrow();
+            (r.company.clone(), t.primary_key(&r.fields))
+        };
+        let modified = now.is_some_and(|now| self.tx.followed.of(t.object, &company, now).is_none());
+        let read = matches!(held.source.how, VersionHow::Get | VersionHow::Find);
+        let moved = !same_key(&held.source.key, &key);
+        Ok(modified && read && moved && self.measured_after_table_write(t, held, moved, &company)?)
     }
 
     /// Whether a Modify(true) after a failed Insert through a Find buffer of a committed row goes on to

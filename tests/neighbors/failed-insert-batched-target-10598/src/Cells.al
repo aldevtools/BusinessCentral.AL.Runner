@@ -60,6 +60,11 @@ table 50705 "NFB Trig"
                     Any.Act := 'changed';
                     Any.Modify();
                 end;
+            TriggerName + ' all':
+                begin
+                    Any.SetRange(Code, 'T');
+                    Any.ModifyAll(Act, 'all');
+                end;
             TriggerName + ' target':
                 begin
                     Any.Get('T');
@@ -129,10 +134,16 @@ codeunit 50703 "NFB Cells"
             NewRow.Code := CopyStr(RowCode, 1, 10);
             NewRow.Insert();
         end;
+        if Act.StartsWith('committed ') then
+            Commit();
         Row.Get('S');
         NewRow := Row;
+        if Act.StartsWith('own ') then begin
+            NewRow.Act := 'changed';
+            NewRow.Modify();
+        end;
         NewRow.Code := 'T';
-        NewRow.Act := CopyStr(Act, 1, 30);
+        NewRow.Act := CopyStr(Act.Replace('committed ', '').Replace('own ', ''), 1, 30);
         if NewRow.Insert(true) then
             Error('inserted');
         asserterror begin
@@ -143,6 +154,9 @@ codeunit 50703 "NFB Cells"
         if Result.StartsWith('Sorry, we just updated') then
             Result := 'raised short';
         ClearLastError();
+        Row.DeleteAll();
+        if Act.StartsWith('committed ') then
+            Commit();
     end;
 
     local procedure RunSteps(Steps: List of [Text]; var Row: Record "NFB Row"; var NewRow: Record "NFB Row")

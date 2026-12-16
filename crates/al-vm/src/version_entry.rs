@@ -273,7 +273,7 @@ impl Session {
     /// version, a write of another table, a write that is not a Record write, or a write of a kind `unmeasured_after`
     /// names after the version, the key kept with its row deleted or inserted since, a second failed Insert, a Modify
     /// whose result is used, and a table with triggers, subscribers or global triggers.
-    fn measured_after_table_write(
+    pub(crate) fn measured_after_table_write(
         &mut self,
         t: &TableDef,
         held: &HeldVersion,

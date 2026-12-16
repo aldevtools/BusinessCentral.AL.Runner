@@ -545,6 +545,25 @@ codeunit 50704 "NFB Tests"
         CheckTrigger('modify target', 'written');
     end;
 
+    // The answers of the next three are predictions: no cell of the corpus has been read for them.
+    [Test]
+    procedure Trigger_ModifyWritesTarget_ReadBeforeAnyWrite()
+    begin
+        CheckTrigger('committed modify target', 'raised short');
+    end;
+
+    [Test]
+    procedure Trigger_ModifyWritesTarget_BufferWroteItsRow()
+    begin
+        CheckTrigger('own modify target', 'written');
+    end;
+
+    [Test]
+    procedure Trigger_ModifyAllOfTarget()
+    begin
+        CheckTrigger('modify all', 'raised short');
+    end;
+
     [Test]
     procedure Sent_ByModifyAllOfNoRow()
     begin
