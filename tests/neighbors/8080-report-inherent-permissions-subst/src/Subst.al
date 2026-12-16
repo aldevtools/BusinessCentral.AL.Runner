@@ -435,6 +435,32 @@ report 50917 "RSU ReplBoth"
     end;
 }
 
+// A declaring report the bound subscriber leaves as it was: no cell ran it.
+report 50921 "RSU OrigU"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+
+    dataset
+    {
+        dataitem(Row; "RSU Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RsuLayout.rdlc';
+        }
+    }
+}
+
 codeunit 50905 "RSU Subscriber"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'SubstituteReport', '', false, false)]
@@ -478,7 +504,7 @@ codeunit 50906 "RSU Cells"
     var
         Lower: Codeunit "RSU Lower";
 
-    // Pair: 1 A, 2 B, 3 C, 4 D, 5 E, 6 F (both properties, InherentEntitlements first). Start: 0 GetSubstituteReportId, 1 Run, 2 RunModal, 3 Execute, 4 SaveAs, 5 RunRequestPage, 6 RunRequestPage with a SetupPrinters subscriber that calls Error.
+    // Pair: 1 A, 2 B, 3 C, 4 D, 5 E, 6 F (both properties, InherentEntitlements first), 7 U (InherentPermissions = X, never substituted). Start: 0 GetSubstituteReportId, 1 Run, 2 RunModal, 3 Execute, 4 SaveAs, 5 RunRequestPage, 6 RunRequestPage with a SetupPrinters subscriber that calls Error.
     procedure Observe(Role: Code[20]; Pair: Integer; Start: Integer): Text
     var
         Seeded: Record "RSU Row";
@@ -505,6 +531,8 @@ codeunit 50906 "RSU Cells"
                 Id := Report::"RSU OrigE";
             6:
                 Id := Report::"RSU OrigF";
+            7:
+                Id := Report::"RSU OrigU";
         end;
         Obs.SetBoom(Start = 6);
         if Role <> '' then
@@ -745,3 +773,41 @@ codeunit 50926 "RSU Tests 50926"
     end;
 }
 
+codeunit 50922 "RSU Tests 50922"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // No difference: a bound SubstituteReport subscriber that leaves the id of a declaring report as it was is main's refusal.
+    [Test]
+    procedure Run_Unchanged_Unlowered()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('', 7, 1));
+    end;
+
+    [Test]
+    procedure RunModal_Unchanged_Unlowered()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('', 7, 2));
+    end;
+
+    [Test]
+    procedure Execute_Unchanged_Unlowered()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('', 7, 3));
+    end;
+
+    [Test]
+    procedure SaveAs_Unchanged_Unlowered()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('', 7, 4));
+    end;
+}

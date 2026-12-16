@@ -2363,7 +2363,8 @@ impl Session {
             }
             (inst, schema, false)
         };
-        let start = self.report_save_start(at != 0, result_used, &format, &parameters, record_ref, &target);
+        let ref_of_item = Self::ref_of_item(&schema, record_ref);
+        let start = self.report_save_start(at != 0, result_used, &format, &parameters, ref_of_item, &target);
         self.report_start_gate(&inst, &schema, start)?;
         let custom = if format == "Xml" {
             None

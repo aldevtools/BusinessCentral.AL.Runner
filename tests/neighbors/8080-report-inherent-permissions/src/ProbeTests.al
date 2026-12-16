@@ -388,6 +388,13 @@ codeunit 50851 "RIP Cells X"
                 Report.Run(Report::"RIP IX");
             43:
                 Report.Run(Report::"RIP AE");
+            171:
+                begin Ref.GetTable(Row); Report.SaveAs(Report::"RIP S1 X", '', ReportFormat::Xml, OutS, Ref); end;
+            172:
+                begin Ref.GetTable(Log); Report.SaveAs(Report::"RIP S1 X", '', ReportFormat::Xml, OutS, Ref); end;
+            173:
+                begin Ref.GetTable(Row); Report.SaveAs(Report::"RIP S1V X", '', ReportFormat::Xml, OutS, Ref); end;
+
         end;
         Commit();
         Error('RIP no error %1', Result);
@@ -682,9 +689,9 @@ codeunit 50844 "RIP NC 77"
     [Test]
     procedure DefaultLayout_Variable_Unrestricted()
     var
-        Cells: Codeunit "RIP Cells X";
+        Cells: Codeunit "RIP Layout Cells";
     begin
-        Error(Cells.Observe('-', '', 95));
+        Error(Cells.DefaultLayoutOf());
     end;
 }
 
@@ -1330,5 +1337,179 @@ codeunit 50989 "RIP NC 151"
         Cells: Codeunit "RIP Cells X";
     begin
         Error(Cells.Observe('-', '', 165));
+    end;
+}
+
+codeunit 50993 "RIP NC 152"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // The variable's layout readers, `Language` and `FormatRegion` read no schema on main: a declaring report answers as main does.
+    [Test]
+    procedure RdlcLayout_Variable_Unrestricted()
+    var
+        Cells: Codeunit "RIP Layout Cells";
+    begin
+        Error(Cells.RdlcLayoutOf());
+    end;
+}
+
+codeunit 50994 "RIP NC 153"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // The variable's layout readers, `Language` and `FormatRegion` read no schema on main: a declaring report answers as main does.
+    [Test]
+    procedure WordLayout_Variable_Unrestricted()
+    var
+        Cells: Codeunit "RIP Layout Cells";
+    begin
+        Error(Cells.WordLayoutOf());
+    end;
+}
+
+codeunit 50995 "RIP NC 154"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // The variable's layout readers, `Language` and `FormatRegion` read no schema on main: a declaring report answers as main does.
+    [Test]
+    procedure ExcelLayout_Variable_Unrestricted()
+    var
+        Cells: Codeunit "RIP Layout Cells";
+    begin
+        Error(Cells.ExcelLayoutOf());
+    end;
+}
+
+codeunit 50996 "RIP NC 155"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // The variable's layout readers, `Language` and `FormatRegion` read no schema on main: a declaring report answers as main does.
+    [Test]
+    procedure Language_Variable_Unrestricted()
+    var
+        Cells: Codeunit "RIP Layout Cells";
+    begin
+        Error(Cells.LanguageOf());
+    end;
+}
+
+codeunit 50997 "RIP NC 156"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // The variable's layout readers, `Language` and `FormatRegion` read no schema on main: a declaring report answers as main does.
+    [Test]
+    procedure FormatRegion_Variable_Unrestricted()
+    var
+        Cells: Codeunit "RIP Layout Cells";
+    begin
+        Error(Cells.FormatRegionOf());
+    end;
+}
+
+codeunit 50998 "RIP NC 157"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // the report of S1 (no trigger, one item, plain field columns) with the result dropped and a RecordRef of its table: measured (corpus PR 2136, S1_Plain_ResultDropped :12577).
+    [Test]
+    procedure S1_DroppedRecordRefOfItemTable_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 171));
+    end;
+}
+
+codeunit 50999 "RIP NC 158"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // the same with a RecordRef of a table no data item reads: no cell ran it, main refusal.
+    [Test]
+    procedure S1_DroppedRecordRefOfOtherTable_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 172));
+    end;
+}
+
+codeunit 51000 "RIP NC 159"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // the same report with a column over a variable: not S1, main refusal.
+    [Test]
+    procedure S1Variable_DroppedRecordRef_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 173));
+    end;
+}
+
+// Each form in a routine of its own: a routine with a declaring report variable and nothing else.
+codeunit 51001 "RIP Layout Cells"
+{
+    procedure DefaultLayoutOf(): Text
+    var
+        V: Report "RIP AP";
+    begin
+        exit(Format(V.DefaultLayout()));
+    end;
+
+    procedure RdlcLayoutOf(): Text
+    var
+        V: Report "RIP AP";
+        Ins: InStream;
+    begin
+        V.RdlcLayout(Ins);
+        exit('read');
+    end;
+
+    procedure WordLayoutOf(): Text
+    var
+        V: Report "RIP AP";
+        Ins: InStream;
+    begin
+        V.WordLayout(Ins);
+        exit('read');
+    end;
+
+    procedure ExcelLayoutOf(): Text
+    var
+        V: Report "RIP AP";
+        Ins: InStream;
+    begin
+        V.ExcelLayout(Ins);
+        exit('read');
+    end;
+
+    procedure LanguageOf(): Text
+    var
+        V: Report "RIP AP";
+    begin
+        V.Language(1031);
+        exit(Format(V.Language()));
+    end;
+
+    procedure FormatRegionOf(): Text
+    var
+        V: Report "RIP AP";
+    begin
+        V.FormatRegion('de-DE');
+        exit(V.FormatRegion());
     end;
 }

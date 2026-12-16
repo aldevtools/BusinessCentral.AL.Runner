@@ -1263,11 +1263,11 @@ fn served(test: &str) {
     );
 }
 
-/// The test is refused: a form no probe measured, under a set that grants Execute (no denial happened).
+/// The test is refused with main's text: a form no probe measured, under a set that grants Execute (no denial happened).
 fn refused_granted(test: &str) {
     match &result(test).outcome {
         Outcome::NotRun(why) => assert!(
-            why.contains("in a form no probe measured under a set that grants Execute"),
+            why.contains("report property") && why.contains("is not supported yet"),
             "{test}: {why}"
         ),
         o => panic!("{test}: {o:?}"),
@@ -1361,31 +1361,24 @@ fn a_declaring_report_is_refused_for_every_use_that_is_no_start_in_a_restricted_
         ("PrintStatic", page),
         ("WordXmlPartVariable", page),
         ("WordXmlPartStatic", page),
+        ("RdlcLayoutVariable", page),
+        ("LanguageVariable", page),
+        ("FormatRegionVariable", page),
         ("RunRequestPageStatic", page),
         ("RunRequestPageVariable", page),
         ("RunRequestPageQuit", "RX Quit X"),
         ("ProcObjectId", "RX Proc X"),
         ("ProcSetTableView", "RX Proc X"),
         ("ProcUseRequestPage", "RX Proc X"),
-        ("RdlcLayoutVariable", page),
-        ("LanguageVariable", page),
-        ("FormatRegionVariable", page),
     ] {
         let text = format!("Report \"{report}\": report property inherentpermissions is not supported yet");
         let test = format!("{w}_Restricted");
         match &result(&test).outcome {
-            // A restricted first use of a report with OnInitReport is refused at the admission, before OnInitReport, as every
-            // start of such a report is (`report_admission`): the use is not known there, so the reason names the start.
-            Outcome::NotRun(why) if test == "RunRequestPageQuit_Restricted" => assert!(
-                why.starts_with("a start of report id 51631 RX Quit X that declares InherentPermissions"),
-                "{test}: {why}"
-            ),
             Outcome::NotRun(why) => assert_eq!(why, &text, "{test}"),
             o => panic!("{test}: {o:?}"),
         }
     }
-    // A report that reads CurrReport.ObjectId in its OnPreReport (or in a reportextension's) is refused, in either session: by the
-    // gate under lowered permissions (its OnPreReport is not the probe's), at the read of the schema in an unlowered one.
+    // A report that reads CurrReport.ObjectId in its OnPreReport (or in a reportextension's) is refused with main's text, in either session.
     let text = "Report \"RX Curr X\": report property inherentpermissions is not supported yet";
     let ext = "Report \"RX Ext Curr X\": report property inherentpermissions is not supported yet";
     for test in [
@@ -1396,9 +1389,6 @@ fn a_declaring_report_is_refused_for_every_use_that_is_no_start_in_a_restricted_
     ] {
         let text = if test.starts_with("Ext") { ext } else { text };
         match &result(test).outcome {
-            Outcome::NotRun(why) if test.ends_with("Running") || test.ends_with("_Restricted") => {
-                assert!(why.starts_with("a start of report id 516"), "{test}: {why}")
-            }
             Outcome::NotRun(why) => assert_eq!(why, text, "{test}"),
             o => panic!("{test}: {o:?}"),
         }
@@ -1678,6 +1668,13 @@ report 51671 "RX S ReplBoth"
     dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
     rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
 }
+// A declaring report a bound subscriber leaves as it was: no cell ran a start with a subscriber bound that changes nothing.
+report 51673 "RX S OrigU"
+{
+    UseRequestPage = false; DefaultRenderingLayout = L; InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+}
 codeunit 51672 "RX S Printers"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'SetupPrinters', '', false, false)]
@@ -1751,6 +1748,10 @@ const SUBSTITUTED_CELLS: &[(&str, u32, u32, &str, &str)] = &[
     ("X", 51664, 4, "RX S OrigX", "inherentpermissions"),
     ("F", 51670, 1, "RX S ReplBoth", "inherententitlements"),
     ("F", 51670, 4, "RX S ReplBoth", "inherententitlements"),
+    ("U", 51673, 1, "RX S OrigU", "inherentpermissions"),
+    ("U", 51673, 2, "RX S OrigU", "inherentpermissions"),
+    ("U", 51673, 3, "RX S OrigU", "inherentpermissions"),
+    ("U", 51673, 4, "RX S OrigU", "inherentpermissions"),
 ];
 
 /// RunRequestPage raises SetupPrinters before the replacement is looked up, and an error of a subscriber there comes out first, as on main.

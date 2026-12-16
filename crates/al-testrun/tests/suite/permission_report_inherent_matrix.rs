@@ -85,6 +85,12 @@ fn kinds() -> Vec<Kind> {
             page: false,
             body: "UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {L} dataset { dataitem(Row; \"MX Row\") { RequestFilterFields = Id; column(Id; Id) { } } }",
         },
+        // The report of S1 with a column over a variable instead of a field: not S1's report, so a dropped result stays refused.
+        Kind {
+            key: "K7v",
+            page: false,
+            body: "UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {L} dataset { dataitem(Row; \"MX Row\") { column(Id; Id) { } column(Gl; Gl) { } } } var Gl: Text;",
+        },
         Kind {
             key: "K8",
             page: false,
@@ -135,6 +141,9 @@ const FORMS: &[Form] = &[
     Form { name: "SaveXmlStatic", page: false, body: "Res := Report.SaveAs({R}, '', ReportFormat::Xml, OutS);" },
     Form { name: "SaveXmlRef", page: false, body: "Ref.GetTable(Row); Res := Report.SaveAs({R}, '', ReportFormat::Xml, OutS, Ref);" },
     Form { name: "SaveXmlRefDropped", page: false, body: "Ref.GetTable(Row); Report.SaveAs({R}, '', ReportFormat::Xml, OutS, Ref);" },
+    // A RecordRef of a table no data item reads: the cells' RecordRef is the item's table.
+    Form { name: "SaveXmlRefOtherTable", page: false, body: "Ref.Open(53001); Res := Report.SaveAs({R}, '', ReportFormat::Xml, OutS, Ref);" },
+    Form { name: "SaveXmlRefDroppedOtherTable", page: false, body: "Ref.Open(53001); Report.SaveAs({R}, '', ReportFormat::Xml, OutS, Ref);" },
     Form { name: "SaveXmlDropped", page: false, body: "Report.SaveAs({R}, '', ReportFormat::Xml, OutS);" },
     Form { name: "SavePdfStatic", page: false, body: "Res := Report.SaveAs({R}, '', ReportFormat::Pdf, OutS);" },
     Form { name: "SavePdfParams", page: false, body: "Res := Report.SaveAs({R}, Params, ReportFormat::Pdf, OutS);" },
@@ -200,6 +209,8 @@ const SERVED: &[(&str, &str, &str)] = &[
     ("K7s", "SaveXmlRef", "C2 :12487/:12497/:12507, S1_Plain_ResultUsed :12607/:12617/:12627"),
     ("K7c", "SaveXmlStatic", "C2 :12457/:12467/:12477"),
     ("K7c", "SaveXmlRef", "C2 :12487/:12497/:12507"),
+    ("K7v", "SaveXmlStatic", "C2 :12457/:12467/:12477"),
+    ("K7v", "SaveXmlRef", "C2 :12487/:12497/:12507"),
     // WAITING FOR THE CELLS: the dropped result with a RecordRef is measured by S1 only, a report without a trigger; C2 and a report with
     // OnPreReport (K7) are ordered. Not pushed before they are in.
     ("K7s", "SaveXmlRefDropped", "S1_Plain_ResultDropped :12577/:12587/:12597"),
@@ -306,6 +317,12 @@ fn served(rt: &CorpusRuntime, test: &str) -> bool {
 /// The outcome without what names the report: its name and ids.
 fn shape(outcome: &Outcome, name: &str) -> String {
     let text = format!("{outcome:?}").replace(name, "REPORT");
+    // The harness appends the earlier refused tests to a failure; they are no part of the outcome.
+    let text = text
+        .split("\\nran after refused test")
+        .next()
+        .unwrap_or_default()
+        .to_string();
     let mut out = String::new();
     for c in text.chars() {
         if !c.is_ascii_digit() || !out.ends_with('#') {
@@ -364,6 +381,8 @@ fn a_start_below_a_subscriber_or_by_the_code_of_a_report_is_refused() {
     let app = r#"
 report 53700 "MX Target" { ProcessingOnly = true; UseRequestPage = false; InherentPermissions = X; trigger OnPreReport() var Log: Record "MX Log"; begin Log.Name := 'a'; if Log.Insert() then; end; }
 report 53701 "MX Starter" { ProcessingOnly = true; UseRequestPage = false; trigger OnPreReport() begin Report.Run(Report::"MX Target", false); end; }
+report 53705 "MX Proc Target" { ProcessingOnly = true; UseRequestPage = false; InherentPermissions = X; trigger OnPreReport() var Log: Record "MX Log"; begin Log.Name := 'a'; if Log.Insert() then; end; procedure SetGlobal(NewValue: Text) begin Gl := NewValue; end; var Gl: Text; }
+codeunit 53706 "MX Var Subscriber" { [EventSubscriber(ObjectType::Codeunit, Codeunit::"MX Publisher", 'OnGo', '', false, false)] local procedure StartVar() var V: Report "MX Proc Target"; begin V.SetGlobal('a'); V.UseRequestPage(false); V.Run(); end; }
 codeunit 53702 "MX Publisher" { [IntegrationEvent(false, false)] procedure OnGo() begin end; procedure Go() begin OnGo(); end; }
 codeunit 53703 "MX Subscriber" { [EventSubscriber(ObjectType::Codeunit, Codeunit::"MX Publisher", 'OnGo', '', false, false)] local procedure Start() begin Report.Run(Report::"MX Target", false); end; }
 table 53001 "MX Log" { fields { field(1; Name; Text[50]) { } } keys { key(PK; Name) { Clustered = true; } } }

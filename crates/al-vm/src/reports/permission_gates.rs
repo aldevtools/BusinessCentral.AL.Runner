@@ -1,11 +1,12 @@
 //! Starts of a report that declares `InherentPermissions` or `InherentEntitlements`. Everything else about such a report keeps main's
 //! refusal (`declaring_refused`); `Session::report_schema` refuses every use that is no start, so only the starts below read the schema
 //! through `report_schema_started`, after their gate.
-//! - Lowered session, one assigned set (`SetExactPermissionSet`): `Report.Run(Id)`, `Report.RunModal(Id)` and `Report.SaveAs(Id, '', Xml,
+//! - Lowered session, one assigned set (`SetExactPermissionSet`), test codeunit with `TestPermissions = Disabled`: `Report.Run(Id)`, `Report.RunModal(Id)` and `Report.SaveAs(Id, '', Xml,
 //!   OutStream)` with the result used, of the 2075 report (`measured_report`), from test code with no subscriber on the stack
 //!   (`corpus-pr2075:"LT RI Report Execute"`).
 //! - Unlowered session: the start forms of the twin cells on a report of a kind whose cells ran them (`twin_forms`, `report_features`),
-//!   in a test codeunit with `TestPermissions = Disabled`, on the newest supported major (corpus PR 2136).
+//!   in a test codeunit with `TestPermissions = Disabled`, on the newest supported major (corpus PR 2136); BC 27 and 28 keep main's
+//!   refusal there. The lowered arm above serves on every supported major.
 //!
 //! Every served start carries the assumption `report-inherent-permissions-execute`. The checks no start form changes run in
 //! `report_admission`, before OnInitReport, so a `CurrReport.Quit` there cannot skip them.
@@ -343,24 +344,41 @@ impl Session {
         result_used: bool,
         format: &str,
         parameters: &str,
-        record_ref: Option<&Value>,
+        ref_of_item: Option<bool>,
         target: &SaveTarget,
     ) -> ReportStart {
         let plain_xml = by_id && format == "Xml" && parameters.is_empty() && matches!(target, SaveTarget::Stream(_));
-        let twin = match (plain_xml, result_used, record_ref.is_some()) {
-            (true, true, false) => Some(Twin::SaveXml),
-            (true, true, true) => Some(Twin::SaveXmlRef),
-            (true, false, true) => Some(Twin::SaveXmlRefDropped),
+        let twin = match (plain_xml, result_used, ref_of_item) {
+            (true, true, None) => Some(Twin::SaveXml),
+            (true, true, Some(true)) => Some(Twin::SaveXmlRef),
+            (true, false, Some(true)) => Some(Twin::SaveXmlRefDropped),
             _ => None,
         };
-        ReportStart::save(plain_xml && result_used && record_ref.is_none(), twin)
+        ReportStart::save(plain_xml && result_used && ref_of_item.is_none(), twin)
+    }
+
+    /// Whether a SaveAs's RecordRef is of the table of a data item of the report: `None` without a RecordRef. The cells' RecordRef is the
+    /// table of the report's data item.
+    pub(super) fn ref_of_item(schema: &Schema, record_ref: Option<&Value>) -> Option<bool> {
+        let v = record_ref?;
+        Some(match v {
+            Value::Library(_, h) => match &*h.borrow() {
+                al_builtins::value::LibraryValue::RecordRef(rec) => {
+                    let table = rec.borrow().table as usize;
+                    schema.report().items.iter().any(|i| i.table == Some(table))
+                }
+                _ => false,
+            },
+            _ => false,
+        })
     }
 
     /// The report a SubstituteReport subscriber set for the static call on `n` (`new`; -1 or `n` itself: none), refused as
     /// `substituted_start_refused` says for every run mode but ParametersOnly (1); a SaveAs (4) also names the original.
     pub(super) fn substituted_choice(&self, n: i32, new: i32, run_mode: i32) -> Result<Option<Value>, Signal> {
         if new == -1 || new == n {
-            return Ok(None);
+            // A bound subscriber that leaves the id as it was: no cell ran one on a declaring report.
+            return self.substituted_start_refused(None, n).map(|()| None);
         }
         if run_mode != 1 {
             self.substituted_start_refused((run_mode == 4).then_some(n), new)?;
@@ -392,9 +410,10 @@ impl Session {
         )))
     }
 
-    /// Whether the session's permissions are lowered now (not the `Born` stamp of the variable).
+    /// Whether the session's permissions are lowered now (not the `Born` stamp of the variable). The runner's shadow set is not a
+    /// lowering: no cell ran under it.
     fn report_restricted(&self) -> bool {
-        self.permissions.is_some()
+        self.permissions.is_some() && !self.shadow_active
     }
 
     /// Unlowered session: the twin call `twin` goes on as on the twin, under the assumption, when the letter is `X` or `E`, every feature of
@@ -419,7 +438,8 @@ impl Session {
         let kind = Kind::of(starts, report.processing_only, report.items.is_empty());
         let s1 = report_features::s1_shape(&self.engine.program.objects[object], report);
         let measured = twin.is_some_and(|t| kind.serves(t, s1));
-        // The cells ran on BC 29: 27 and 28 keep main's refusal, a later major inherits them (flagged, read last).
+        // The unlowered cells ran on BC 29: there 27 and 28 keep main's refusal, a later major inherits them (flagged, read last). The
+        // lowered arm serves on every supported version (corpus-pr2075 measured each).
         let target = self.engine.target.as_ref();
         let version =
             || al_builtins::assumptions::measured_in(target, al_version::report_inherent_twins_measured(target));
@@ -451,6 +471,7 @@ impl Session {
         if !step || self.report_restricted() || self.report_inherent(object) == ReportInherent::Absent {
             return self.report_schema(inst);
         }
+        self.start_context_refused(object)?;
         self.twin_served(object, Some(Twin::VariableUseRequestPageFalse))?;
         self.set_variable_phase(inst, VariablePhase::Ready);
         self.report_schema_started(inst)
@@ -460,8 +481,9 @@ impl Session {
     pub(super) fn raise_substitute_save(&mut self, schema: &Schema, xml: Value) -> Result<Option<i32>, Signal> {
         let original = self.object_id_of(schema.object as u32)? as i32;
         let new = self.raise_substitute_report(schema, xml)?;
-        if let Some(n) = new {
-            self.substituted_start_refused(Some(original), n)?;
+        match new {
+            Some(n) => self.substituted_start_refused(Some(original), n)?,
+            None => self.substituted_start_refused(None, original)?,
         }
         Ok(new)
     }
@@ -487,7 +509,7 @@ impl Session {
             return self.twin_served(object, start.twin);
         }
         self.admit_declaring(object)?;
-        let served = start.served && measured_report(&self.engine, object);
+        let served = start.served && self.measured_lowered(object);
         match inherent {
             ReportInherent::X if served && self.grant_execute_by_inherent_x(inst, object) => Ok(()),
             ReportInherent::Entitlements if served && self.permission_roles.len() == 1 => {
@@ -525,6 +547,12 @@ impl Session {
             return refuse("made by the code of a report");
         }
         Ok(())
+    }
+
+    /// The 2075 report under a lowered session of a test codeunit with `TestPermissions = Disabled`, as every cell of corpus PR 2075 ran
+    /// (`corpus-pr2075:"LT RI Report Execute"`, `TestPermissions = Disabled`).
+    fn measured_lowered(&self, object: usize) -> bool {
+        measured_report(&self.engine, object) && self.test_permissions_disabled()
     }
 
     /// The lowered arm's admission: the start context, and a verdict that is known (`Verdict::Refuse` is not measured, whatever the arm).
@@ -569,22 +597,20 @@ impl Session {
             return self.twin_served(object, Some(Twin::FirstUse));
         }
         self.admit_declaring(object)?;
-        if measured_report(&self.engine, object) {
+        if self.measured_lowered(object) {
             return Ok(());
         }
         self.execute_declaring(object, false)
     }
 
     /// The Execute check of a declaring report, refusing where the verdict is not BC's. `measured`: a start of group C of corpus PR 2075
-    /// (a set that grants Execute): any other start refuses. A start it lets through carries the entry (not under the shadow set).
+    /// (a set that grants Execute): any other start refuses. A start it lets through carries the entry.
     fn execute_declaring(&mut self, object: usize, measured: bool) -> Result<(), Signal> {
         self.permission_gate_execute_refusing(object)?;
         if !measured {
-            return self.permission_gate_execute_unmeasured(object);
+            return self.declaring_refused(object);
         }
-        if !self.shadow_active {
-            assume(Assumption::ReportInherentPermissionsExecute);
-        }
+        assume(Assumption::ReportInherentPermissionsExecute);
         Ok(())
     }
 

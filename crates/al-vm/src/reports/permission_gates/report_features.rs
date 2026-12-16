@@ -332,8 +332,11 @@ pub(super) fn s1_shape(o: &ir::Object, r: &ir::Report) -> bool {
                 | "rdlclayout"
         )
     });
+    let columns = || r.items.iter().flat_map(|i| &i.columns);
     properties
-        && o.routines.iter().all(|x| x.name.starts_with("__column_"))
+        // Plain field columns only: every routine is the read of a column's field.
+        && o.routines.len() == columns().filter(|c| c.routine.is_some()).count()
+        && columns().all(|c| c.field.is_some() && c.unsupported.is_none())
         && !r.has_request_page
         && r.labels.is_empty()
         && r.extensions.is_empty()

@@ -19,7 +19,8 @@ fn measured_on(spans: &[(Span, ())], target: Option<&Target>) -> Option<Resolved
     target.map(|t| resolve(spans, Key::of(t, 0)))
 }
 
-/// Whether the twin cells of reports that declare `InherentPermissions` or `InherentEntitlements` (open corpus PR 2136,
+/// Whether the twin cells of reports that declare `InherentPermissions` or `InherentEntitlements` (the unlowered arm; the lowered arm
+/// serves on every major; open corpus PR 2136,
 /// tests/al-language/permissions/report-substitute/ReportInherentTwins.al, a local BC 29) answer for the target: measured on 29
 /// alone. A later major inherits them ([`measured_on`], flagged); 27 and 28 are `None` (main's refusal stands until the corpus CI
 /// has run the cells there). No target runs as the newest major, measured (as `crate::has` does) (assumption
