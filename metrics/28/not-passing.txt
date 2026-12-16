@@ -422,7 +422,6 @@
 69366 Validate_Static_OwnRdlcLayout
 69366 Validate_Static_UnknownReport_Errors
 69366 Validate_Static_WrongLayoutType_Errors
-69381 TV_GetUrl_ClientApi
 69387 Names
 69387 OpenByFqn
 69387 OpenByName
@@ -883,10 +882,6 @@
 73909 This_PageExtension_Calls
 73973 Page_LiteralClasses
 73973 TableField_Captions
-73975 GetUrl_Api
-73975 GetUrl_OData
-73975 GetUrl_ODataV4
-73975 GetUrl_SOAP
 74024 CodeCoverageLoadOnly
 74026 CodeCoverageIncludeObj
 74039 P133_ConfirmHandler_RaisesMessage
