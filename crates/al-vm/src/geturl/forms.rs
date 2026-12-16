@@ -10,11 +10,11 @@
 //!   for UseFilters true without a filter.
 //! - A `Report`, `Query`, `Table` or `Codeunit` with a record, UseFilters absent, false or true: the empty text.
 //!
-//! Pinned by corpus:"LT T GetUrl Tests"/GetUrl_ClientDefault, corpus:"LT P95 GetUrl Objects" and corpus:"R7002 GetUrl Default
-//! Company" (Default and Windows: a page and a report, a page with a record and UseFilters false or true, a Windows report
+//! Pinned by corpus:"LT T GetUrl Tests"/GetUrl_ClientDefault, corpus:"LT P95 GetUrl Objects" and
+//! corpus:"R7002 GetUrl Default Company" (Default and Windows: a page and a report, a page with a record and UseFilters false or true, a Windows report
 //! with a record) and metadata/session-system/TGetUrl.al:248-285 (Phone, Tablet and Desktop: a page and a report, a page
 //! with a record and UseFilters false). Every other cell of the rule is assumption `geturl-client-forms` (corpus PR 2323,
-//! corpus:"GU7586 Desktop Clients": Default, Windows, Phone, Tablet and Desktop x codeunit, query, table, page, report, with and
+//! the case "GU7586 Desktop Clients": Default, Windows, Phone, Tablet and Desktop x codeunit, query, table, page, report, with and
 //! without a company, with a Record, UseFilters absent, false and true, and an id no object has). Entry: `Session::object_form`.
 
 use super::{encode, member, record_arg};

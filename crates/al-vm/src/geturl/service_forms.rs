@@ -1,6 +1,6 @@
 //! `GetUrl` for `ClientType::SOAP`, OData, ODataV4 and Api: the company and the object cells that metadata/session-system/
 //! TGetUrl.al:481-559 and corpus:"SS UrlSvc Record Tests" do not pin. Assumption `geturl-client-forms` (corpus PR 2323,
-//! corpus:"GU7586 Service Clients"):
+//! the case "GU7586 Service Clients"):
 //! - a company with no object is percent-encoded (`encode`; OData and ODataV4 double the apostrophe first) into `/WS/<company>/Services`
 //!   or `/ODataV4/Company('<company>')`; measured characters: letters, digits, space and `. , & ' / + ( ) %` and `Ü`;
 //! - Api with a company gives `/api//companies(<id>)` when the company exists (`Session::company_id_of`) and the empty text when it
@@ -147,6 +147,29 @@ impl Session {
                 let stored = matches!(args.get(4), Some(Value::Record(r)) if !r.borrow().temporary);
                 let flag = matches!(args.get(5), None | Some(Value::Boolean(_)));
                 if !stored || !flag {
+                    return Ok(None);
+                }
+                // The probe measured a Card or List page over the record's table and the record's own table (Customer); another table
+                // keeps main's refusal.
+                let Some(Value::Record(rec)) = args.get(4) else {
+                    return Ok(None);
+                };
+                let table = self.table(rec)?.object as usize;
+                let related = match (object.as_deref(), id) {
+                    (Some("Page"), id) => self.compiled_object(al_ir::ObjKind::Page, id).is_some_and(|p| {
+                        // Card and List pages are measured, an API page is not.
+                        matches!(
+                            self.engine.object_facts[p].page_type,
+                            Some(al_ir::PageType::Card | al_ir::PageType::List)
+                        ) && self.page_source_table_is(p, table)
+                    }),
+                    (Some("Table"), id) => id as usize == table,
+                    (Some("Codeunit"), id) => self.compiled_object(al_ir::ObjKind::Codeunit, id).is_some(),
+                    (Some("Report"), id) => self.compiled_object(al_ir::ObjKind::Report, id).is_some(),
+                    (Some("Query"), id) => self.compiled_object(al_ir::ObjKind::Query, id).is_some(),
+                    _ => false,
+                };
+                if !related {
                     return Ok(None);
                 }
                 Value::Text("".into())
