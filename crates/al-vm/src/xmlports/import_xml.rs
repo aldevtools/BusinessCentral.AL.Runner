@@ -1022,7 +1022,6 @@ impl Session {
         node: usize,
         ce: &Elem,
     ) -> Result<(usize, Option<Flow>), Signal> {
-        prefixed_import::field_element_check(schema, node, ce)?;
         let text = ce.text();
         let keep_blank =
             schema.xp().preserve_whitespace && !text.is_empty() && text.trim().is_empty() && Self::xp_blank_cdata(ce)?;

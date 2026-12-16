@@ -580,3 +580,17 @@ codeunit 50480 "NXP Row Attributes Before Init"
         Helper.Check(50467, '<p:Items xmlns:p=''urn:xp''><p:Item Code=''Q1''><p:Name>n</p:Name></p:Item></p:Items>', 'error:init ran|Dialog');
     end;
 }
+
+codeunit 50481 "NXP Fields Only Field Decl"
+{
+    Subtype = Test;
+
+    // fields only, a field element binds p to urn:other: no cell of XpDefaultNsMatrix.al measures it, keeps main's answer (imports the row)
+    [Test]
+    procedure FieldsOnly_FieldRedeclaresOtherUri_KeepsMain()
+    var
+        Helper: Codeunit "NXP Helper";
+    begin
+        Helper.Check(50458, '<Items xmlns:p=''urn:xp''><Item><p:Code xmlns:p=''urn:other''>Q1</p:Code><p:Name>n</p:Name></Item></Items>', 'ok:Q1=n;');
+    end;
+}
