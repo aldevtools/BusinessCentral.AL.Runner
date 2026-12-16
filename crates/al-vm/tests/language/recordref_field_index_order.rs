@@ -364,3 +364,87 @@ fn the_folders_are_parts_of_one_string_on_every_host() {
     let files = (windows.iter().zip(files)).map(|(path, (_, id, name, field))| (path.as_str(), id, name, field));
     assert_eq!(order_of_files(files.collect()), order);
 }
+
+/// The keys of several extensions of one app go by file, upper and lower case alike, in `KeyIndex` and in `CurrentKeyIndex`, after those of
+/// the table and before `$systemId` (Keys_Files of corpus PR 2338). Only an index where the order of the program gives another key is
+/// marked.
+#[test]
+fn the_keys_of_several_extensions_go_by_file() {
+    let ext = |id: u32, name: &str| {
+        format!(
+            r#"tableextension {id} "FIO {name}" extends "FIO Keys" {{ fields {{ field({id}; F{id}; Integer) {{ }} }} keys {{ key(K{id}; F{id}) {{ }} }} }}"#
+        )
+    };
+    let mut b = al_testkit::Built::new(al_testkit::compile_apps(vec![al_testkit::AppSource {
+        id: "app".into(),
+        name: "app".into(),
+        dependencies: vec![],
+        files: vec![
+            ("Beta.al".into(), ext(69892, "B")),
+            (
+                "Table.al".into(),
+                r#"
+table 69890 "FIO Keys" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
+codeunit 69890 C
+{
+    procedure At(Index: Integer): Text
+    var RR: RecordRef; KR: KeyRef;
+    begin
+        RR.Open(Database::"FIO Keys");
+        KR := RR.KeyIndex(Index);
+        exit(Format(KR.FieldIndex(1).Number(), 0, 9));
+    end;
+
+    procedure Select(Index: Integer): Text
+    var RR: RecordRef;
+    begin
+        RR.Open(Database::"FIO Keys");
+        RR.CurrentKeyIndex(Index);
+        exit(RR.CurrentKey());
+    end;
+
+    procedure Tell(Field: Integer): Text
+    var RR: RecordRef; R: Record "FIO Keys";
+    begin
+        if Field = 1 then R.SetCurrentKey(F69891) else R.SetCurrentKey(F69892);
+        RR.GetTable(R);
+        exit(Format(RR.CurrentKeyIndex(), 0, 9));
+    end;
+
+    procedure At1(): Text begin exit(At(1)); end;
+    procedure At2(): Text begin exit(At(2)); end;
+    procedure At3(): Text begin exit(At(3)); end;
+    procedure At4(): Text begin exit(At(4)); end;
+    procedure At5(): Text begin exit(At(5)); end;
+    procedure Select2(): Text begin exit(Select(2)); end;
+    procedure Select4(): Text begin exit(Select(4)); end;
+    procedure TellAlpha(): Text begin exit(Tell(1)); end;
+    procedure TellBeta(): Text begin exit(Tell(2)); end;
+}"#
+                .into(),
+            ),
+            ("alpha.al".into(), ext(69891, "A")),
+            ("gamma.al".into(), ext(69893, "C")),
+        ],
+    }]));
+    for (procedure, want, assumed) in [
+        ("At1", "1", false),
+        ("At2", "69891", true),
+        ("At3", "69892", true),
+        ("At4", "69893", false),
+        ("At5", "2000000000", false),
+        ("Select2", "F69891", true),
+        ("Select4", "F69893", false),
+        ("TellAlpha", "2", true),
+        ("TellBeta", "3", true),
+    ] {
+        assumptions::clear_hits();
+        assert_eq!(text(b.run_in("C", procedure)), want, "{procedure}");
+        let hits = assumptions::take_hits();
+        assert_eq!(
+            hits.iter().any(|a| a.info().id == "recordref-key-index-order"),
+            assumed,
+            "{procedure}"
+        );
+    }
+}

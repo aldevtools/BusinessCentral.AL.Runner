@@ -1,5 +1,5 @@
-// Neighbors of al-runner issue 10886: the order of RecordRef.FieldIndex on a table of an app. The answers are those of corpus PR 2321
-// (FieldIndexKeyOrder.al); a table with extensions of two apps keeps the order by number.
+// Neighbors of al-runner issue 10886: the order of RecordRef.FieldIndex and KeyIndex on a table of an app. The answers are those of corpus
+// PRs 2321 (FieldIndexKeyOrder.al), 2336 (FieldIndexFolders.al) and 2338 (ExtensionListOrder.al); a table with extensions of two apps keeps the order by number.
 codeunit 50860 "NFI Tests"
 {
     Subtype = Test;
@@ -13,6 +13,22 @@ codeunit 50860 "NFI Tests"
             if I > 1 then
                 Numbers += ',';
             Numbers += Format(RR.FieldIndex(I).Number(), 0, 9);
+        end;
+        if Numbers <> Expected then
+            Error('expected %1 but was %2', Expected, Numbers);
+    end;
+
+    local procedure CheckKeys(var RR: RecordRef; Expected: Text)
+    var
+        KR: KeyRef;
+        Numbers: Text;
+        I: Integer;
+    begin
+        for I := 1 to RR.KeyCount() do begin
+            KR := RR.KeyIndex(I);
+            if I > 1 then
+                Numbers += ',';
+            Numbers += Format(KR.FieldIndex(1).Number(), 0, 9);
         end;
         if Numbers <> Expected then
             Error('expected %1 but was %2', Expected, Numbers);
@@ -164,6 +180,54 @@ codeunit 50860 "NFI Tests"
         Any := Row;
         RR.GetTable(Any);
         CheckOrder(RR, '3,5,1,2');
+    end;
+
+    // The keys of several extensions go by the path of the file too, upper and lower case alike; $systemId is last (Keys_Files of corpus
+    // PR 2338).
+    [Test]
+    procedure Keys_FoldersAndCase()
+    var
+        RR: RecordRef;
+    begin
+        RR.Open(Database::"NFI Files");
+        CheckKeys(RR, '1,50886,50884,50885,2000000000');
+    end;
+
+    // Two files whose names give one order in either case, and two extensions in the first (Keys_OneFile).
+    [Test]
+    procedure Keys_SeveralExtensions()
+    var
+        RR: RecordRef;
+    begin
+        RR.Open(Database::"NFI Several");
+        CheckKeys(RR, '1,50882,50881,50880,2000000000');
+    end;
+
+    // Extensions of two apps: no cell has that.
+    [Test]
+    procedure Keys_ExtensionsOfTwoApps()
+    var
+        RR: RecordRef;
+    begin
+        RR.Open(Database::"NFI Base Two Exts");
+        CheckKeys(RR, '3,50851,50873,2000000000');
+    end;
+
+    // CurrentKeyIndex counts the keys as KeyIndex does, when it selects a key and when it tells the current one.
+    [Test]
+    procedure Keys_CurrentKeyIndex()
+    var
+        RR: RecordRef;
+        I: Integer;
+        Selected: Text;
+    begin
+        RR.Open(Database::"NFI Files");
+        for I := 1 to RR.KeyCount() do begin
+            RR.CurrentKeyIndex(I);
+            Selected += RR.CurrentKey() + '=' + Format(RR.CurrentKeyIndex(), 0, 9) + ';';
+        end;
+        if Selected <> 'A=1;NFI File 50886=2;NFI File 50884=3;NFI File 50885=4;System ID=5;' then
+            Error('was %1', Selected);
     end;
 
     // A row is filled through FieldIndex and read through the names.
