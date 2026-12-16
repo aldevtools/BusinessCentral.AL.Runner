@@ -336,7 +336,7 @@ nothing changes in the output or in the work a run does. It needs neither `captu
 | `operation` | `insert`, `modify`, `delete`, `rename`, `modifyAll`, `deleteAll` or `truncate`. |
 | `ok` | `false`: the call failed, with an error or with the answer `false`. |
 | `errorDeferred` | `true`: the insert failed on a key that exists, and BC raises the error later, at the next access of the table, at a `Commit` or at the end. `ok` is `false`, though the code goes on. |
-| `incomplete` | `true`: the write succeeded, but the recorder did not see its row. `key` is the variable's and there are no `fields`. Please report a case. |
+| `incomplete` | `true`: the write succeeded, but the recorder saw no row of it. `key` is the variable's and there are no `fields`. Known cases: a `modify` that writes nothing because an earlier `modify` of the same unchanged record was rolled back, and the `delete` of a Tenant Media row. Please report any other. |
 | `byPlatform` | `true`: no AL statement called the method. A page saved its row, an XMLport wrote it, or the row followed a `rename` of a row it relates to. |
 | `inDependency` | `true`: a routine of a dependency app wrote. The place is the statement of the app under test that led there. |
 | `runTrigger` | The RunTrigger argument; not on `rename` and `truncate`. |
@@ -369,8 +369,8 @@ At most 50 000 events are kept per test; past that the line has `recordEventsTru
 
 - `DataTransfer` (`CopyRows`, `CopyFields`).
 - The rows of the task scheduler (`TaskScheduler.CreateTask` and the like).
-- A page row that the runner writes after its `OnInsertRecord` or `OnModifyRecord` settled it.
-- Rows the platform writes beside a write to the User, profile, permission set, media and company tables.
+- The Object Options row with the saved values of a report's request page.
+- Rows the platform writes beside a write to the User, profile, permission set, profile page, media and company tables.
 - What happens before the test starts: install code and test data.
 
 ## 5. Exit codes
