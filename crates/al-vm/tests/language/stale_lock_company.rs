@@ -296,7 +296,12 @@ fn a_recordref_lock_is_a_record_lock() {
     ];
     let wrong_ref = wrong(&cases);
     assert!(wrong_ref.is_empty(), "{wrong_ref:#?}");
-    let with_record = |steps: &str| steps.replace("locksideref", "lockside").replace("lockgettable", "lock").replace("lockref", "lock");
+    let with_record = |steps: &str| {
+        steps
+            .replace("locksideref", "lockside")
+            .replace("lockgettable", "lock")
+            .replace("lockref", "lock")
+    };
     for (steps, write, expected) in cases {
         let got = run("Answer", &[&with_record(steps), write]);
         assert!(got.contains(expected), "{steps}, {write}: the Record lock gives {got}");
@@ -311,8 +316,18 @@ fn a_trigger_runs_once_under_a_recordref_lock() {
         ("insert", ["lock", "lockref"], "modifytrue", "written 1"),
         ("insert", ["lockside", "locksideref"], "modifytrue", "raised 1"),
         ("get", ["lock", "lockref"], "modifytrue", "raised 1"),
-        ("insert", ["lock", "lockref"], "deletetrue", "with triggers or events: not pinned"),
-        ("insert", ["lockside", "locksideref"], "deletetrue", "with triggers or events: not pinned"),
+        (
+            "insert",
+            ["lock", "lockref"],
+            "deletetrue",
+            "with triggers or events: not pinned",
+        ),
+        (
+            "insert",
+            ["lockside", "locksideref"],
+            "deletetrue",
+            "with triggers or events: not pinned",
+        ),
     ] {
         for lock in locks {
             let got = run("TriggerRuns", &[buffer, lock, write]);
@@ -355,10 +370,25 @@ fn a_recordref_lock_is_flagged_in_both_directions_of_the_company() {
     let result = |text: &str, as_record: bool, other_company: bool| (text.to_string(), as_record, other_company);
     // The buffer is of the session's company.
     assert_eq!(flags("Answer", &["lockref", "modify"]), result("written", true, false));
-    assert_eq!(flags("Answer", &["lockrefother", "modify"]), result("raised", false, true));
-    assert_eq!(flags("Answer", &["lockrefother lock", "modify"]), result("written", true, false));
-    assert_eq!(flags("Answer", &["lockrefother write", "modify"]), result("written", true, false));
+    assert_eq!(
+        flags("Answer", &["lockrefother", "modify"]),
+        result("raised", false, true)
+    );
+    assert_eq!(
+        flags("Answer", &["lockrefother lock", "modify"]),
+        result("written", true, false)
+    );
+    assert_eq!(
+        flags("Answer", &["lockrefother write", "modify"]),
+        result("written", true, false)
+    );
     // The buffer is of the other company.
-    assert_eq!(flags("BufferOfOtherCompany", &["lockrefother"]), result("written", true, false));
-    assert_eq!(flags("BufferOfOtherCompany", &["lockref"]), result("raised", false, true));
+    assert_eq!(
+        flags("BufferOfOtherCompany", &["lockrefother"]),
+        result("written", true, false)
+    );
+    assert_eq!(
+        flags("BufferOfOtherCompany", &["lockref"]),
+        result("raised", false, true)
+    );
 }
