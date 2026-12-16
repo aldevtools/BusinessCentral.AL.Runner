@@ -1,5 +1,6 @@
 //! A Modify after a failed Insert whose target row was sent in one insert batch with a later row (al-runner issue 10598). The cells
-//! are measured by corpus PRs 2275, 2285 and 2293 (open; record/crud/FailedInsertTargetNotLast*.al) and run through the assumption
+//! are measured by corpus PRs 2275, 2285, 2293 (open; record/crud/FailedInsertTargetNotLast*.al), 2314 and 2316 (open;
+//! FailedInsertWaitingRowsSent.al, FailedInsertReadsSend.al) and run through the assumption
 //! `failed-insert-target-batched`. This file has what no cell has: every shape that refuses (al-vm `records/followed_target.rs`
 //! `Unserved`), the neighbors that keep the rule of `failed-insert-after-table-write`, and the boundaries of a test, a rollback and
 //! a company; and one case per condition that the rule does not have.
@@ -225,6 +226,28 @@ codeunit 69733 C
             Step = 'approx': if Any.CountApprox() = 0 then Error('no rows');
             Step = 'flowfield': begin Head.Grp := 'T'; Head.CalcFields(Rows); end;
             Step = 'descsend': begin Any.Ascending(false); Any.FindSet(); end;
+            Step = 'sortsend': begin Any.SetAscending("Line No.", false); Any.FindSet(); end;
+            Step = 'markedsend': begin SetRow(Any, 'S/1'); Any.Mark(true); Any.MarkedOnly(true); Any.FindSet(); end;
+            Step = 'findsetX': begin Any.SetRange(Grp, 'X'); if Any.FindSet() then Error('rows'); end;
+            Step = 'findfirstX': begin Any.SetRange(Grp, 'X'); if Any.FindFirst() then Error('rows'); end;
+            Step = 'findlastX': begin Any.SetRange(Grp, 'X'); if Any.FindLast() then Error('rows'); end;
+            Step = 'findX': begin Any.SetRange(Grp, 'X'); if Any.Find('-') then Error('rows'); end;
+            Step = 'nextX': begin Any.SetRange(Grp, 'X'); if Any.Next() <> 0 then Error('rows'); end;
+            Step = 'approxX': begin Any.SetRange(Grp, 'X'); if Any.CountApprox() <> 0 then Error('rows'); end;
+            Step = 'flowfieldX': begin Head.Grp := 'X'; Head.CalcFields(Rows); end;
+            Step = 'refgetid': begin SetRow(Any, 'S/1'); Ref.Open(Database::"FBT Row"); Ref.Get(Any.RecordId()); end;
+            Step = 'refisemptyX': begin Ref.Open(Database::"FBT Row"); Ref.Field(1).SetRange('X'); if not Ref.IsEmpty() then Error('rows'); end;
+            Step = 'refdeleteallX': begin Ref.Open(Database::"FBT Row"); Ref.Field(1).SetRange('X'); Ref.DeleteAll(); end;
+            Step.StartsWith('up:'):
+                begin
+                    SetRow(Any, Step);
+                    if not Found.Get(Any.Grp, Any."Line No.") then begin
+                        SetRow(Found, Step);
+                        Found.Insert();
+                    end;
+                end;
+            Step = 'findsetsort': begin Row.SetRange(Grp, 'S'); Row.SetAscending("Line No.", false); Row.FindSet(); Take(Row, NewRow); end;
+            Step = 'settable': begin Ref.GetTable(Row); Ref.Field(1).Value := 'T'; Ref.SetTable(NewRow); end;
             Step = 'findsetdesc': begin Row.SetRange(Grp, 'S'); Row.Ascending(false); Row.FindSet(); Take(Row, NewRow); end;
             Step = 'findsetmarked':
                 begin
@@ -338,6 +361,7 @@ fn other_targets_keep_their_answer() {
         ("S/1 T/1 commit get insert transfer", "long|DB:RecordChanged"),
         ("S/1 T/1 T/2 fresh insert", "written|"),
         ("own T/1 T/2 insert transfer", "written|"),
+        ("own T/1 T/2 refget insert transfer", "written|"),
         ("S/1 T/1 lock findset insert transfer", "written|"),
     ]);
 }
@@ -388,14 +412,6 @@ fn a_batch_in_doubt_refuses() {
         (
             "S/1 T/1 othercompany T/2 findset insert transfer",
             "an access of another company while",
-        ),
-        (
-            "S/1 T/1 T/2 getmiss findset insert transfer",
-            "a read that found no row while",
-        ),
-        (
-            "S/1 T/1 T/2 refget findset insert transfer",
-            "a read through a RecordRef while",
         ),
     ]);
 }
@@ -505,10 +521,10 @@ fn another_buffer_or_failure_refuses() {
             "S/1 T/1 T/2 T/3 findset insert rekey",
             "with another key than the failed Insert",
         ),
-        ("S/1 T/1 T/2 findset insert mod:T/2", "that followed the failed Insert"),
+        ("S/1 T/1 T/2 findset insert mod:T/2", "since the failed Insert"),
         (
             "S/1 T/1 T/2 get insert commit transfer",
-            "that followed the failed Insert",
+            "since the failed Insert",
         ),
     ]);
 }
@@ -554,47 +570,41 @@ fn restored_rows_of_a_batch_refuse() {
     }
 }
 
-/// Only the batch that a measured read sent is certain. GetBySystemId sends as BgTaskInsertQueue.al:765 has it, when it finds a row
-/// through a Record.
+/// Every read and bulk write sends the waiting rows, with a row or without one: corpus PR 2314 N1 to N6 and H1 to H7, corpus PR 2316.
+/// After the two rows the Modify raises; between them it writes, as T/1 was the last row of its batch.
 #[test]
-fn a_batch_sent_by_another_read_refuses() {
-    const NOTHING: &str = "a read that found no row while";
-    const REF: &str = "a read through a RecordRef while";
-    const UNKNOWN: &str = "a FlowField, a Query or CountApprox while";
-    check(&[
-        ("S/1 T/1 sysidhit findset insert transfer", SHORT),
-        ("S/1 T/1 T/2 count findset insert transfer", SHORT),
-        ("S/1 T/1 T/2 sysidmiss findset insert transfer", NOTHING),
-        ("S/1 T/1 refsysidhit findset insert transfer", REF),
-        ("S/1 T/1 T/2 refsysidmiss findset insert transfer", REF),
-        ("S/1 T/1 T/2 isemptyX findset insert transfer", NOTHING),
-        ("S/1 T/1 T/2 countX findset insert transfer", NOTHING),
-        ("S/1 T/1 T/2 deleteallX findset insert transfer", NOTHING),
-        ("S/1 T/1 T/2 modifyallX findset insert transfer", NOTHING),
-        // One that finds a row of another batch, or sends nothing.
-        ("X/1 findfirst S/1 T/1 T/2 deleteallX findset insert transfer", SHORT),
-        ("S/1 T/1 T/2 findfirst deleteallX findset insert transfer", SHORT),
-        ("S/1 T/1 T/2 approx findset insert transfer", UNKNOWN),
-        ("S/1 T/1 T/2 flowfield findset insert transfer", UNKNOWN),
-    ]);
+fn every_read_sends_the_waiting_rows() {
+    let reads = "findfirst count getmiss findsetX findfirstX findlastX findX nextX isemptyX countX modifyallX deleteallX sysidmiss refsysidmiss approx \
+                 approxX flowfield flowfieldX refget refgetid refisemptyX descsend sortsend markedsend";
+    let mut cases = Vec::new();
+    for read in reads.split_whitespace() {
+        cases.push((format!("S/1 T/1 T/2 {read} findset insert transfer"), SHORT));
+        cases.push((format!("S/1 T/1 {read} T/2 findset insert transfer"), "written|"));
+    }
+    // These two steps insert T/2 themselves.
+    cases.push(("S/1 T/1 sysidhit findset insert transfer".into(), SHORT));
+    cases.push(("S/1 T/1 refsysidhit findset insert transfer".into(), SHORT));
+    // G2: the Get before each Insert sends the row before it.
+    cases.push(("up:S/1 up:T/1 up:T/2 findset insert transfer".into(), "written|"));
+    // Between the rows the older rule refuses a write through a RecordRef (`version_entry.rs` `write_verdict`).
+    cases.push(("S/1 T/1 T/2 refdeleteallX findset insert transfer".into(), SHORT));
+    let cases: Vec<_> = cases.iter().map(|(steps, want)| (steps.as_str(), *want)).collect();
+    check(&cases);
 }
 
-/// BgTaskInsertQueue.al:783 measures a TableRelation check that finds its row.
+/// BgTaskInsertQueue.al:783 has a TableRelation check that finds its row, L1 of corpus PR 2316 one that fails.
 #[test]
-fn a_batch_sent_by_a_relation_check_is_certain_only_when_it_finds_a_row() {
-    let hit = answer_of("SentByARelation", "S");
-    assert!(hit.contains("Sorry, we just updated this page"), "{hit}");
-    let miss = answer_of("SentByARelation", "X");
-    assert!(miss.contains("a read that found no row while"), "{miss}");
+fn a_relation_check_sends_the_waiting_rows() {
+    for value in ["S", "X"] {
+        let got = answer_of("SentByARelation", value);
+        assert!(got.contains("Sorry, we just updated this page"), "{value}: {got}");
+    }
 }
 
 /// The buffer of an Insert of the same batch keeps the older rule only when the batch is certain.
 #[test]
 fn an_own_insert_buffer_of_a_batch_in_doubt_refuses() {
-    check(&[
-        ("own sysid:T/1 T/2 insert transfer", "that has a given SystemId"),
-        ("own T/1 T/2 refget insert transfer", "a read through a RecordRef while"),
-    ]);
+    check(&[("own sysid:T/1 T/2 insert transfer", "that has a given SystemId")]);
 }
 
 /// An unchanged Modify, a ModifyAll or a Rename puts the row that it changes in doubt, and no other row of the batch.
@@ -631,53 +641,57 @@ fn a_committed_find_of_a_last_row_is_served_only_as_measured() {
     ]);
 }
 
-/// No cell reads the source row, or sends the batch, through marks or in descending order.
+/// V1 and V2 of corpus PR 2314 and D2 of corpus PR 2316: the order and the marks of the source read do not matter.
 #[test]
-fn a_marked_or_descending_read_refuses() {
-    const VIEW: &str = "through marks or in descending order";
+fn a_marked_or_descending_source_read_raises() {
     check(&[
-        ("S/1 T/1 T/2 findsetdesc insert transfer", VIEW),
-        ("S/1 T/1 T/2 findfirst findsetmarked insert transfer", VIEW),
-        ("S/1 T/1 T/2 descsend findset insert transfer", VIEW),
+        ("S/1 T/1 T/2 findsetdesc insert transfer", SHORT),
+        ("S/1 T/1 T/2 findfirst findsetmarked insert transfer", SHORT),
+        ("S/1 T/1 T/2 findfirst findsetsort insert transfer", SHORT),
     ]);
 }
 
-/// U1, U4 and U5 of the corpus files have the fields of the source row, or one field assigned.
+/// F1 to F6 of corpus PR 2314: fields that TransferFields takes from another row or table bring no version with them. No cell has another
+/// way to take them.
 #[test]
-fn fields_of_another_record_refuse() {
-    const OTHER: &str = "with the fields of another record";
+fn fields_of_another_record_keep_the_version() {
     check(&[
-        ("S/1 T/1 T/2 findset insert transferrow", OTHER),
-        ("S/1 T/1 T/2 findset transferrow insert", OTHER),
-        ("S/1 T/1 T/2 findset insert transfertable", OTHER),
-        ("S/1 T/1 T/2 lock findset insert transferrow", OTHER),
+        ("S/1 T/1 T/2 findset insert transferrow", SHORT),
+        ("S/1 T/1 T/2 findset transferrow insert", SHORT),
+        ("S/1 T/1 T/2 findset insert transfertable", SHORT),
+        ("S/1 T/1 T/2 lock findset insert transferrow", "written|"),
+        ("S/1 T/1 T/2 findset insert settable", "with the fields of another record"),
     ]);
 }
 
-/// Y2 has triggers that write nothing. One that writes or commits refuses, whichever row it writes.
+/// T0 to T2 of corpus PR 2314: an OnInsert that writes another table or another row changes nothing. BC writes when a trigger changed the target
+/// (T3, T6), which the older rule refuses for a table with triggers. An OnModify that writes (T4, T5) refuses: the stored row is read before it. No
+/// cell has a trigger that commits.
 #[test]
-fn a_trigger_that_writes_refuses() {
-    const INSERT: &str = "after an OnInsert trigger of the failed Insert that wrote or committed";
-    const MODIFY: &str = "that followed the failed Insert";
+fn a_trigger_that_writes_is_served_only_in_oninsert() {
+    const SORRY: &str = "Sorry, we just updated this page";
+    const SINCE: &str = "after a write or a Commit since the failed Insert";
+    const OLDER: &str = "in a shape no test measures";
     for (act, want) in [
-        ("nothing", "Sorry, we just updated this page"),
-        ("insert other", INSERT),
-        ("insert row", INSERT),
-        ("insert commit", INSERT),
-        ("modify other", MODIFY),
-        ("modify row", MODIFY),
-        ("modify target", MODIFY),
-        ("modify commit", MODIFY),
+        ("nothing", SORRY),
+        ("insert other", SORRY),
+        ("insert row", SORRY),
+        ("insert target", OLDER),
+        ("insert commit", SINCE),
+        ("modify other", SINCE),
+        ("modify row", SINCE),
+        ("modify target", SINCE),
+        ("modify commit", SINCE),
     ] {
         let got = answer_of("WithATrigger", act);
         assert!(got.contains(want), "{act}: {got}");
     }
 }
 
-/// A deferred duplicate key at the two reads that send the waiting rows after they ran: a TableRelation check raises its own error or
-/// none, and the next read of the table raises the duplicate; a GetBySystemId refuses. Green before and after the sends moved.
+/// A deferred duplicate key at two reads outside the record methods: a TableRelation check raises its own error or
+/// none, and the next read of the table raises the duplicate; a GetBySystemId refuses.
 #[test]
-fn a_deferred_duplicate_at_a_read_that_sends_after_it() {
+fn a_deferred_duplicate_at_an_indirect_read() {
     assert_eq!(answer_of("RelationWhileDeferred", "S"), "valid|DB:RecordExists");
     let miss = answer_of("RelationWhileDeferred", "X");
     assert!(

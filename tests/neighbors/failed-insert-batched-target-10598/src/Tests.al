@@ -392,13 +392,13 @@ codeunit 50704 "NFB Tests"
     [Test]
     procedure Sent_GetOfNoRow()
     begin
-        Check('S/1 T/1 T/2 getmiss findset insert transfer modify', 'written');
+        Check('S/1 T/1 T/2 getmiss findset insert transfer modify', 'raised short');
     end;
 
     [Test]
     procedure Sent_ByRecordRefRead()
     begin
-        Check('S/1 T/1 T/2 refread findset insert transfer modify', 'written');
+        Check('S/1 T/1 T/2 refread findset insert transfer modify', 'raised short');
     end;
 
     [Test]
@@ -410,13 +410,13 @@ codeunit 50704 "NFB Tests"
     [Test]
     procedure Source_Descending()
     begin
-        Check('S/1 T/1 T/2 readdescending insert transfer modify', 'written');
+        Check('S/1 T/1 T/2 readdescending insert transfer modify', 'raised short');
     end;
 
     [Test]
     procedure Source_MarkedOnly()
     begin
-        Check('S/1 T/1 T/2 readmarked insert transfer modify', 'written');
+        Check('S/1 T/1 T/2 readmarked insert transfer modify', 'raised short');
     end;
 
     [Test]
@@ -464,25 +464,25 @@ codeunit 50704 "NFB Tests"
     [Test]
     procedure Sent_BySystemId_NoRow()
     begin
-        Check('S/1 T/1 T/2 sysidmiss findset insert transfer modify', 'written');
+        Check('S/1 T/1 T/2 sysidmiss findset insert transfer modify', 'raised short');
     end;
 
     [Test]
     procedure Sent_ByRecordRefSystemId()
     begin
-        Check('S/1 T/1 T/2 refsysidhit findset insert transfer modify', 'written');
+        Check('S/1 T/1 T/2 refsysidhit findset insert transfer modify', 'raised short');
     end;
 
     [Test]
     procedure Sent_ByRecordRefSystemId_NoRow()
     begin
-        Check('S/1 T/1 T/2 refsysidmiss findset insert transfer modify', 'written');
+        Check('S/1 T/1 T/2 refsysidmiss findset insert transfer modify', 'raised short');
     end;
 
     [Test]
     procedure Sent_ByIsEmptyOfNoRow()
     begin
-        Check('S/1 T/1 T/2 isemptyX findset insert transfer modify', 'written');
+        Check('S/1 T/1 T/2 isemptyX findset insert transfer modify', 'raised short');
     end;
 
     [Test]
@@ -506,19 +506,25 @@ codeunit 50704 "NFB Tests"
     [Test]
     procedure Failure_TransferOtherRow()
     begin
-        Check('S/1 T/1 T/2 findset insert transferrow modify', 'written');
+        Check('S/1 T/1 T/2 findset insert transferrow modify', 'raised short');
     end;
 
     [Test]
     procedure Failure_TransferOtherTable()
     begin
-        Check('S/1 T/1 T/2 findset insert transfertable modify', 'written');
+        Check('S/1 T/1 T/2 findset insert transfertable modify', 'raised short');
     end;
 
     [Test]
     procedure Trigger_InsertWritesOtherTable()
     begin
-        CheckTrigger('insert other', 'written');
+        CheckTrigger('insert other', 'raised short');
+    end;
+
+    [Test]
+    procedure Trigger_InsertWritesOtherRow()
+    begin
+        CheckTrigger('insert row', 'raised short');
     end;
 
     [Test]
@@ -542,12 +548,12 @@ codeunit 50704 "NFB Tests"
     [Test]
     procedure Sent_ByModifyAllOfNoRow()
     begin
-        Check('S/1 T/1 T/2 modifyallX findset insert transfer modify', 'written');
+        Check('S/1 T/1 T/2 modifyallX findset insert transfer modify', 'raised short');
     end;
 
     [Test]
     procedure Sent_ByDeleteAllOfNoRow()
     begin
-        Check('S/1 T/1 T/2 deleteallX findset insert transfer modify', 'written');
+        Check('S/1 T/1 T/2 deleteallX findset insert transfer modify', 'raised short');
     end;
 }
