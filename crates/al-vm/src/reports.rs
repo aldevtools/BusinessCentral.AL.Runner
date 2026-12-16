@@ -2363,11 +2363,10 @@ impl Session {
         let ref_of_item = Self::ref_of_item(&schema, record_ref);
         let start = self.report_save_start(at != 0, result_used, &format, &parameters, ref_of_item, &target);
         self.report_start_gate(&inst, &schema, start)?;
-        let custom = if format == "Xml" {
-            None
-        } else {
-            self.custom_layout(&schema)?
-        };
+        let custom = (format != "Xml")
+            .then(|| self.custom_layout(&schema))
+            .transpose()?
+            .flatten();
         let filter_views = match custom {
             Some(_) => self.custom_layout_filter_views(&inst, &schema, &parameters, record_ref)?,
             None => Ok("[]".into()),
