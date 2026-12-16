@@ -275,8 +275,8 @@ fn enumerable_fields<'a>(s: &'a Session, t: &TableDef) -> &'a FieldOrder {
 /// PW_FieldIndex_FlowFilterAmongNormalFields: `1, 3, 5, 7, 20`, then `2, 6`, then `4, 8`; Order_FlowFields of corpus PR 2321).
 ///
 /// In a table of an app each of these groups keeps the order its fields are declared in (Order_DeclaredOrder and Order_FlowDeclared of
-/// corpus PR 2321), and the fields of its table extensions follow those of the table (Order_ExtensionDeclared), the extension with the
-/// lower id first (Order_TwoExtensions). No cell has extensions of two apps: their fields stay by number.
+/// corpus PR 2321), and the fields of its table extension follow those of the table (Order_ExtensionDeclared), also when the extension is
+/// of another app or adds Flow fields (Order_ExtensionOfOtherApp and Order_ExtensionFlow). With two or more extensions all stay by number.
 fn field_order(s: &Session, t: &TableDef) -> FieldOrder {
     let mut fields: Vec<usize> = (0..t.fields.len())
         .filter(|&i| t.fields[i].id < SYSTEM_FIELD_BASE && s.field_enabled(t, i) && !s.field_removed(t, i))
@@ -305,16 +305,18 @@ fn field_order(s: &Session, t: &TableDef) -> FieldOrder {
         (owner.filter(|&o| o != t.object)).map(|o| &s.engine.program.objects[o as usize])
     };
     fields.sort_by_key(|&i| (class(i), t.fields[i].id));
-    // No cell read yet: an extension of another app than its table, also of two apps, and one that adds a FlowFilter or a FlowField.
-    let unread = |&i: &usize| extension(i).is_some_and(|e| e.app != table.app || class(i) != 0);
-    if fields.iter().any(unread) {
+    // Two or more extensions add fields: BC lists those of one file by their place in it, not by their ids (Order_ThreeExtensions of
+    // corpus PR 2321). No cell has them in several files or of several apps.
+    let mut extensions = fields.iter().filter_map(|&i| extension(i)).map(|e| (e.app, e.id));
+    let first = extensions.next();
+    if extensions.any(|e| Some(e) != first) {
         return FieldOrder {
             fields: fields.into(),
             assumed: Box::default(),
         };
     }
     let by_number = fields.clone();
-    fields.sort_by_key(|&i| (in_key(i), class(i), extension(i).map(|e| e.id), i));
+    fields.sort_by_key(|&i| (in_key(i), class(i), extension(i).is_some(), i));
     FieldOrder {
         assumed: fields.iter().zip(&by_number).map(|(f, n)| f != n).collect(),
         fields: fields.into(),
