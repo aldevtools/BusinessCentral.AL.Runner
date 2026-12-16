@@ -13,7 +13,6 @@
 use super::objects::{Catalog, prop};
 use super::pos;
 use al_builtins::assumptions::Assumption;
-use al_builtins::library_kind::LibraryKind;
 use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
 use al_ir::{Field, ObjectHead as Object, RelationArm, RelationWhere, Table};
@@ -185,26 +184,26 @@ impl WithoutField<'_> {
         if !in_database(table) || !in_database(related) {
             return Some("a table of an external TableType");
         }
-        if matches!(f.ty, RtType::Library(LibraryKind::MediaSet)) {
-            return Some("the source type");
-        }
         if !field_prop_in(f, "ObsoleteState", &["No", "Pending", "Removed"]) {
             return Some("a field that is to move");
         }
-        // Main served these two within one app, and there they stay served (issue 10396).
-        if f.relation_texts.is_empty() && related.app == table.app {
+        // Within one app a removed table and a modify() with a where() read as any other (corpus PR 2324, open,
+        // FieldRelationFieldNoTypePairs.al: FieldTable_RemovedSource, FieldTable_RemovedField and FieldTable_ModifyWhere).
+        if related.app == table.app {
             return None;
         }
-        let live = |o| table_prop_in(o, "ObsoleteState", &["No", "Pending"]);
-        if !live(table) || !live(related) {
-            return Some("a removed or moved table");
+        if !table_prop_in(table, "ObsoleteState", &["No", "Pending", "Removed"])
+            || !table_prop_in(related, "ObsoleteState", &["No", "Pending"])
+        {
+            return Some("a moved table, or a removed one of another app");
         }
         let has_where = self
             .arm
             .is_some_and(|arm| arm.wheres.as_ref().is_none_or(|w| !w.is_empty()))
             || f.relation_texts.iter().any(|t| t.to_lowercase().contains("where"));
-        if f.relation_modified && has_where {
-            return Some("modify() with a where()");
+        // One that modify() adds to the field's own relation changes neither column (FieldTable_ModifyWhere, the two Vendor cells).
+        if f.relation_modified && f.relation_texts.len() < 2 && has_where {
+            return Some("modify() that gives the field a where() onto a table of another app");
         }
         if self.declaring != Some(related.app) && !table_prop_in(related, "Access", &["Public"]) {
             return Some("a table of another app that is not Public");
