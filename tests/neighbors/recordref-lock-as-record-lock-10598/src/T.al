@@ -1,0 +1,263 @@
+// A write through a buffer made old by another variable's committed Modify, after a RecordRef.LockTable (al-runner issue 10598).
+// S5 and S7 are cells of corpus PR 2315, the tests without a prefix those of corpus PR 2335, "REC RefLm Tests". E_ tests: shapes beside
+// them that follow from the rule "a RecordRef lock is a Record lock". Refused_ tests: shapes without a cell, refused as on main.
+table 53100 "RLR Row"
+{
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; Body; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+}
+
+table 53102 "RLR Side"
+{
+    fields
+    {
+        field(1; "No."; Integer) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+}
+
+codeunit 53101 "RLR Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure S5_ModifyFalse()
+    begin
+        Check('insert', 'lockref', 'modify', 'written');
+    end;
+
+    [Test]
+    procedure S7_AfterInsertOfOtherTable()
+    begin
+        Check('insert', 'side lockref', 'modify', 'written');
+    end;
+
+    [Test]
+    procedure ModifyTrue()
+    begin
+        Check('insert', 'lockref', 'modifytrue', 'written');
+    end;
+
+    [Test]
+    procedure Delete()
+    begin
+        Check('insert', 'lockref', 'delete', 'written');
+    end;
+
+    [Test]
+    procedure TwoCommits()
+    begin
+        Check('insert2', 'lockref', 'modify', 'written');
+    end;
+
+    [Test]
+    procedure OtherTable()
+    begin
+        Check('insert', 'lockrefside', 'modify', 'raised');
+    end;
+
+    [Test]
+    procedure OtherTable_ThenThis()
+    begin
+        Check('insert', 'lockrefside lockref', 'modify', 'written');
+    end;
+
+    [Test]
+    procedure ThenCommit()
+    begin
+        Check('insert', 'lockref commit', 'modify', 'raised');
+    end;
+
+    [Test]
+    procedure GetBuffer()
+    begin
+        Check('get', 'lockref', 'modify', 'raised');
+    end;
+
+    [Test]
+    procedure E_RecordLockOfOtherTableThenRecordRefLock()
+    begin
+        Check('insert', 'lockside lockref', 'modify', 'written');
+    end;
+
+    [Test]
+    procedure E_RecordRefLockOfOtherTableThenRecordLock()
+    begin
+        Check('insert', 'lockrefside lock', 'modify', 'written');
+    end;
+
+    [Test]
+    procedure E_BufferFromOwnModify()
+    begin
+        Check('ownmodify', 'lockref', 'modify', 'written');
+    end;
+
+    [Test]
+    procedure E_BufferFromGetInTheTransaction()
+    begin
+        Check('getown', 'lockref', 'modify', 'written');
+    end;
+
+    [Test]
+    procedure E_DeleteTrue()
+    begin
+        Check('insert', 'lockref', 'deletetrue', 'written');
+    end;
+
+    [Test]
+    procedure E_ReadBesideTheLock()
+    begin
+        Check('insert', 'lockref get', 'modify', 'written');
+    end;
+
+    [Test]
+    procedure E_FromGetTable()
+    begin
+        Check('insert', 'locktableref', 'modify', 'written');
+    end;
+
+    [Test]
+    procedure Refused_IsolationThenLock()
+    begin
+        Check('insert', 'isolation lockref', 'modify', 'written');
+    end;
+
+    [Test]
+    procedure Refused_LockThenIsolation()
+    begin
+        Check('insert', 'lockref isolation', 'modify', 'written');
+    end;
+
+    local procedure Check(Buffer: Text; Steps: Text; Write: Text; Expected: Text)
+    var
+        Row: Record "RLR Row";
+        Stored: Record "RLR Row";
+        Step: Text;
+        Got: Text;
+    begin
+        MakeOld(Row, Buffer);
+        foreach Step in Steps.Split(' ') do
+            RunStep(Step);
+        Row.Body := 'old buffer';
+        if Expected = 'raised' then begin
+            asserterror RunWrite(Row, Write);
+            if GetLastErrorCode() <> 'DB:RecordChanged' then
+                Error('code %1', GetLastErrorCode());
+            exit;
+        end;
+        RunWrite(Row, Write);
+        if Stored.Get(1) then
+            Got := Stored.Body
+        else
+            Got := 'no row';
+        if Write.StartsWith('delete') then
+            Expected := 'no row'
+        else
+            Expected := 'old buffer';
+        if Got <> Expected then
+            Error('stored %1', Got);
+    end;
+
+    local procedure MakeOld(var Row: Record "RLR Row"; Buffer: Text)
+    var
+        Side: Record "RLR Side";
+        Other: Record "RLR Row";
+    begin
+        Side.DeleteAll();
+        Other.DeleteAll();
+        Commit();
+        if Buffer = 'get' then begin
+            Other."No." := 1;
+            Other.Insert(false);
+            Commit();
+            Row.Get(1);
+        end else begin
+            Row."No." := 1;
+            Row.Insert(false);
+        end;
+        case Buffer of
+            'insert2':
+                Commit();
+            'ownmodify':
+                begin
+                    Row.Body := 'own';
+                    Row.Modify(false);
+                end;
+            'getown':
+                Row.Get(1);
+        end;
+        Other.Get(1);
+        Other.Body := 'other';
+        Other.Modify(false);
+        Commit();
+    end;
+
+    local procedure RunStep(Step: Text)
+    var
+        Any: Record "RLR Row";
+        Side: Record "RLR Side";
+        Ref: RecordRef;
+    begin
+        case Step of
+            'lock':
+                Any.LockTable();
+            'lockside':
+                Side.LockTable();
+            'lockref':
+                begin
+                    Ref.Open(Database::"RLR Row");
+                    Ref.LockTable();
+                end;
+            'lockrefside':
+                begin
+                    Ref.Open(Database::"RLR Side");
+                    Ref.LockTable();
+                end;
+            'locktableref':
+                begin
+                    Ref.GetTable(Any);
+                    Ref.LockTable();
+                end;
+            'side':
+                begin
+                    Side."No." := 1;
+                    Side.Insert(false);
+                end;
+            'get':
+                Any.Get(1);
+            'isolation':
+                begin
+                    Any.ReadIsolation := IsolationLevel::UpdLock;
+                    Any.FindFirst();
+                end;
+            'commit':
+                Commit();
+            else
+                Error('unknown step %1', Step);
+        end;
+    end;
+
+    local procedure RunWrite(var Row: Record "RLR Row"; Write: Text)
+    begin
+        case Write of
+            'modify':
+                Row.Modify(false);
+            'modifytrue':
+                Row.Modify(true);
+            'delete':
+                Row.Delete(false);
+            'deletetrue':
+                Row.Delete(true);
+        end;
+    end;
+}

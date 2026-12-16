@@ -10,7 +10,8 @@
 //! 3. Row contact (the row modified through any variable, or read by Get under LockTable): written, the stale buffer winning.
 //! 4. Table contact (LockTable on the table in the record's own company, or an Insert, Modify, Delete, Rename, ModifyAll or
 //!    DeleteAll that wrote another row of the table): written. A LockTable of the table in another company is no contact
-//!    (assumption `stale-buffer-lock-other-company`).
+//!    (assumption `stale-buffer-lock-other-company`). A RecordRef.LockTable counts as a Record.LockTable
+//!    (assumption `recordref-lock-as-record-lock`).
 //! 5. Otherwise refused with DB:RecordChanged (`Session::record_changed`); Modify(true) runs OnModify first
 //!    (`Session::stale_own_insert_modify_refused`).
 //!
@@ -166,18 +167,13 @@ impl Session {
         if theirs > tx.committed_row_version && !row_touched {
             return Err("after its row was written in the open transaction by a write that is not a Modify");
         }
-        // Locks: LockTable (`locked_tables`) and a locking ReadIsolation read are measured; a RecordRef lock and the other locks
-        // the runtime marks as not pinned are not.
+        // Locks: LockTable (`locked_tables`) and a locking ReadIsolation read are measured; the other locks the runtime marks as not
+        // pinned are not.
         let read_lock = self.locking_read_in_tx();
-        // RecordRef.LockTable calls that all lock the buffer's table in another company count as that lock through a Record (corpus
-        // PR 2325 F1 to F3). That cause stands alone (`TxLocks::note_unpinned`), and its lock is in `locked_tables`.
-        // Beside a lock of the table in another company only, RecordRef locks of other tables change nothing either (F4 to F6).
-        let recref_in_other_company = tx.open.locks.lock_unpinned
-            == Some(crate::state::UnpinnedLock::RecordRefLockTable)
-            && ((tx.open.table_locked(t.object) && !tx.open.table_locked_in(t.object, company))
-                || (tx.open.locked_tables.iter().filter(|l| l.through_recordref))
-                    .all(|l| l.table == t.object && l.company != *company));
-        let other_lock = !recref_in_other_company
+        // A RecordRef.LockTable is in `locked_tables` as a Record's is, and steps 3 to 5 read it there. As a cause it stands alone
+        // (`TxLocks::note_unpinned`): beside a locking read or another unpinned lock the input stays refused.
+        let recref_lock = tx.open.locks.lock_unpinned == Some(crate::state::UnpinnedLock::RecordRefLockTable);
+        let other_lock = !recref_lock
             && (tx.open.locks.recref_lock_tx
                 || tx
                     .open
@@ -190,6 +186,9 @@ impl Session {
         }
         if tx.rolled_back {
             return Self::after_rollback(tx, (t, company, pk), row_touched, read_lock, write);
+        }
+        if recref_lock && !Self::recref_locks_in_other_company(tx, t, company) {
+            assume(Assumption::RecordRefLockAsRecordLock);
         }
         let read_lock_on_table = tx
             .open
@@ -228,6 +227,15 @@ impl Session {
         // Rule step 5: writes and LockTable of other tables only, reads, nothing (corpus:"REC StaleMx Probe" NoContact_*,
         // GuardedRun_*, RunStatement_*; corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_NothingAfterCommit, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetOnly, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetModifyUnchanged_ThenCommit; Y27StaleOwnInsertMore.al:650).
         Ok(Contact::Nothing)
+    }
+
+    /// Whether the transaction's RecordRef locks are of the shapes of `stale-buffer-lock-other-company` (corpus PR 2325): all lock
+    /// the buffer's table in another company (F1 to F3), or they stand beside such a lock and none in `company` (F4 to F6).
+    fn recref_locks_in_other_company(tx: &crate::state::TxState, t: &TableDef, company: &Option<String>) -> bool {
+        let open = &tx.open;
+        (open.table_locked(t.object) && !open.table_locked_in(t.object, company))
+            || (open.locked_tables.iter().filter(|l| l.through_recordref))
+                .all(|l| l.table == t.object && l.company != *company)
     }
 
     /// Four Commits after the buffer's own write, a read under ReadIsolation UpdLock (Find, as No. Series takes a number) of
