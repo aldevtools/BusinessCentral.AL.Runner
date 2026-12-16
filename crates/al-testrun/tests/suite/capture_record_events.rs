@@ -237,6 +237,51 @@ fn a_failed_write_is_an_event_without_fields() {
     assert_eq!(lines(&complete(&r)), ["Modify Parcel[2] failed"]);
 }
 
+/// A write that fails and is trapped inside another write leaves the outer one as it is: each result belongs to its own call.
+#[test]
+fn a_trapped_failure_inside_a_write_does_not_mark_the_outer_one() {
+    let code = format!(
+        r#"{TABLES}
+codeunit 50101 "Parcel Watch"
+{{
+    [EventSubscriber(ObjectType::Table, Database::Parcel, 'OnBeforeModifyEvent', '', false, false)]
+    local procedure BeforeModify(var Rec: Record Parcel; var xRec: Record Parcel; RunTrigger: Boolean)
+    var S: Record Stop;
+    begin
+        S."Line No." := 1;
+        if not S.Insert() then;
+    end;
+}}
+codeunit 50100 Sender
+{{
+    trigger OnRun()
+    var P: Record Parcel; S: Record Stop;
+    begin
+        S."Line No." := 1;
+        S.Insert();
+        P."No." := 1;
+        P.Insert();
+        P.Weight := 2;
+        P.Modify();
+    end;
+}}"#
+    );
+    let r = run_apps(vec![app("a", &[], code)], vec![AppKind::Workspace], true, EVENTS);
+    assert_eq!(r.outcome, Outcome::Pass);
+    let w = complete(&r);
+    assert_eq!(
+        lines(&w),
+        [
+            "Insert Stop[1]",
+            "Insert Parcel[1]",
+            "Insert Stop[1] failed",
+            "Modify Parcel[1] Weight:0>2",
+        ]
+    );
+    assert!(w.iter().all(|e| !e.error_deferred), "{w:#?}");
+    assert_eq!((w[2].scope.as_deref(), w[3].scope.as_deref()), (Some("BeforeModify"), Some("OnRun")));
+}
+
 /// A duplicate Insert in its statement form into a table without a Blob: BC raises its error at the next access of the table or the
 /// Commit (`records/insert_buffer.rs`). The row never arrives, which the event says at once.
 const TWICE: &str = "S.\"Line No.\" := 1; S.Insert(); S.Insert();";
