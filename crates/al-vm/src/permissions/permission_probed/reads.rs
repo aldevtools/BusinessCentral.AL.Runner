@@ -14,8 +14,8 @@ use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RtType, Value};
 
-/// The reason for a read that the Permissions property of its object grants in a way no cell has.
-const GRANT_WITHOUT_CELL: &str = "a read with another grant than `rm` of a codeunit";
+/// The reason for a read by code of a kind that has no cell.
+const GRANT_WITHOUT_CELL: &str = "a read granted by another object than a codeunit or a page, or made in a page's trigger";
 
 impl Session {
     /// BC's error for a denied read `method` that finds a row, by the code of object `by`; `indirect` when its Permissions
@@ -84,7 +84,7 @@ impl Session {
         if let Some(why) = self.read_without_cell(rec, access, caller) {
             return refuse(why);
         }
-        if indirect && !self.grant_measured(access, by) {
+        if indirect && !self.grant_measured(by) {
             return refuse(GRANT_WITHOUT_CELL);
         }
         // With a matching row IsEmpty is denied, and the other reads have no cell when `indirect`. Without `indirect` they are
@@ -116,22 +116,26 @@ impl Session {
         if let Some(why) = self.read_without_cell(rec, access, caller) {
             return Signal::unsupported(unpinned_denial(access, why));
         }
-        if !self.grant_measured(access, by) {
+        if !self.grant_measured(by) {
             return Signal::unsupported(unpinned_denial(access, GRANT_WITHOUT_CELL));
         }
         assume(Assumption::ReadNoMatchWithoutGrant);
         self.denial_error(access, "IndirectRead", "Read", by)
     }
 
-    /// Whether object `by` is a codeunit whose Permissions property gives `rm` on the table, the grant of corpus PR 2294 (cells G,
-    /// GR, KR, U and UK). Corpus PR 2318 asks for other grants and for a page.
-    fn grant_measured(&self, access: Access, by: usize) -> bool {
-        let engine = &self.engine;
-        engine.program.objects.heads()[by].kind == al_ir::ObjKind::Codeunit
-            && matches!(
-                &*SetModel::of(engine).object_grants(engine, by),
-                Ok(c) if [0, 1, 2, 3].map(|p| c.named_level(access.kind, access.id, p)) == [2, 0, 2, 0]
-            )
+    /// Whether the code of object `by`, which the object's Permissions property grants the read, is of a kind with a cell: a
+    /// codeunit (corpus PR 2294, cells G, GR, KR, U and UK) or a procedure of a page (corpus PR 2318, cell PG). The letters of the
+    /// grant do not matter: `r` and `R` read the same (cells LR and UR), and so do `r`, `rm` and `rimd` (LR, RM and RIMD). Inferred
+    /// from the two: a capital `R` beside other letters.
+    fn grant_measured(&self, by: usize) -> bool {
+        let o = &self.engine.program.objects[by];
+        match o.kind {
+            al_ir::ObjKind::Codeunit => true,
+            al_ir::ObjKind::Page => (self.call_stack.last())
+                .and_then(|f| o.routines.get(f.routine))
+                .is_some_and(|r| !r.is_trigger),
+            _ => false,
+        }
     }
 
     /// Why a denied read of `rec` is in no shape corpus PR 2294 measures, whatever its method and filter; `None` when it is in one.
