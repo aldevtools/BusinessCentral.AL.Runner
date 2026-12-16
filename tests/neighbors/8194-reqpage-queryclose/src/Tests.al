@@ -62,6 +62,123 @@ codeunit 78501 "NB QCP Tests"
 
     [Test]
     [HandlerFunctions('HOne')]
+    procedure Served_CaughtThenOk() // a SetValue that raised and was caught, a valid SetValue, OK vetoed
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP One";
+        Result: Text;
+    begin
+        Log.Reset('caught-then-ok');
+        Report.Run(Report::"NB QCP One");
+        Log.Check('error', 'The page cannot be closed at this time.', GetLastErrorText());
+    end;
+
+    [Test]
+    [HandlerFunctions('HOne')]
+    procedure OkWithoutSetValue() // OK vetoed with no SetValue before it
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP One";
+        Result: Text;
+    begin
+        Log.Reset('ok-only');
+        Report.Run(Report::"NB QCP One");
+        Log.Check('error', 'The page cannot be closed at this time.', GetLastErrorText());
+    end;
+
+    [Test]
+    [HandlerFunctions('HOne')]
+    procedure ValidTwiceThenOk() // two valid SetValues, OK vetoed
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP One";
+        Result: Text;
+    begin
+        Log.Reset('valid-twice-ok');
+        Report.Run(Report::"NB QCP One");
+        Log.Check('error', 'The page cannot be closed at this time.', GetLastErrorText());
+    end;
+
+    [Test]
+    [HandlerFunctions('HOne')]
+    procedure ReadThenOk() // a SetValue, a read of the field, OK vetoed
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP One";
+        Result: Text;
+    begin
+        Log.Reset('read-then-ok');
+        Report.Run(Report::"NB QCP One");
+        Log.Check('error', 'The page cannot be closed at this time.', GetLastErrorText());
+    end;
+
+    [Test]
+    [HandlerFunctions('HOne')]
+    procedure OkThenRead() // OK vetoed, then a read of the field
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP One";
+        Result: Text;
+    begin
+        Log.Reset('ok-then-read');
+        Report.Run(Report::"NB QCP One");
+        Log.Check('error', 'The page cannot be closed at this time.', GetLastErrorText());
+    end;
+
+    [Test]
+    [HandlerFunctions('HOne')]
+    procedure CaughtTwiceThenOk() // two SetValues that raised and were caught, a valid SetValue, OK vetoed
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP One";
+        Result: Text;
+    begin
+        Log.Reset('caught-twice-ok');
+        Report.Run(Report::"NB QCP One");
+        Log.Check('error', 'The page cannot be closed at this time.', GetLastErrorText());
+    end;
+
+    [Test]
+    [HandlerFunctions('HOne')]
+    procedure ErrorWithoutCall() // the handler raises with no call on the page
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP One";
+        Result: Text;
+    begin
+        Log.Reset('error-only');
+        asserterror Report.Run(Report::"NB QCP One");
+        Log.Check('error', 'Handler failed on purpose.', GetLastErrorText());
+    end;
+
+    [Test]
+    [HandlerFunctions('HOne')]
+    procedure ReadThenError() // a read of the field, then the handler raises
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP One";
+        Result: Text;
+    begin
+        Log.Reset('read-then-error');
+        asserterror Report.Run(Report::"NB QCP One");
+        Log.Check('error', 'Handler failed on purpose.', GetLastErrorText());
+    end;
+
+    [Test]
+    [HandlerFunctions('HOne')]
+    procedure TwoSetValuesThenError() // two valid SetValues, then the handler raises
+    var
+        Log: Codeunit "NB QCP Log";
+        Rpt: Report "NB QCP One";
+        Result: Text;
+    begin
+        Log.Reset('two-setvalues-error');
+        asserterror Report.Run(Report::"NB QCP One");
+        Log.Check('error', 'Handler failed on purpose.', GetLastErrorText());
+    end;
+
+    [Test]
+    [HandlerFunctions('HOne')]
     procedure OkTwice() // OK invoked twice, both vetoed (a repeat of the measured step)
     var
         Log: Codeunit "NB QCP Log";
@@ -440,6 +557,62 @@ codeunit 78501 "NB QCP Tests"
                 begin
                     RP.Cancel().Invoke();
                     Log.Add('Cancel returned');
+                end;
+            'caught-then-ok':
+                begin
+                    asserterror RP.EndingDateField.SetValue(0D);
+                    ClearLastError();
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
+                    RP.OK().Invoke();
+                    Log.Add('OK returned');
+                end;
+            'ok-only':
+                begin
+                    RP.OK().Invoke();
+                    Log.Add('OK returned');
+                end;
+            'valid-twice-ok':
+                begin
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
+                    RP.EndingDateField.SetValue(DMY2Date(1, 2, 2026));
+                    RP.OK().Invoke();
+                    Log.Add('OK returned');
+                end;
+            'read-then-ok':
+                begin
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
+                    Log.Add(Format(RP.EndingDateField.Value()));
+                    RP.OK().Invoke();
+                    Log.Add('OK returned');
+                end;
+            'ok-then-read':
+                begin
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
+                    RP.OK().Invoke();
+                    Log.Add(Format(RP.EndingDateField.Value()));
+                end;
+            'caught-twice-ok':
+                begin
+                    asserterror RP.EndingDateField.SetValue(0D);
+                    ClearLastError();
+                    asserterror RP.EndingDateField.SetValue(0D);
+                    ClearLastError();
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
+                    RP.OK().Invoke();
+                    Log.Add('OK returned');
+                end;
+            'error-only':
+                Error('Handler failed on purpose.');
+            'read-then-error':
+                begin
+                    Log.Add(Format(RP.EndingDateField.Value()));
+                    Error('Handler failed on purpose.');
+                end;
+            'two-setvalues-error':
+                begin
+                    RP.EndingDateField.SetValue(DMY2Date(1, 1, 2026));
+                    RP.EndingDateField.SetValue(DMY2Date(1, 2, 2026));
+                    Error('Handler failed on purpose.');
                 end;
             'leave-open':
                 Log.Add('handler returned');

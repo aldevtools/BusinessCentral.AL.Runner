@@ -3,5 +3,4 @@ NB QCP Tests::Served_Error_Validate	ASSUMED request-page-query-close-false-handl
 NB QCP Tests::Served_Error_Direct	ASSUMED request-page-query-close-false-handler (corpus PR 2319 HandlerError_DirectError_QueryCloseFalse: main refuses; the cell serves it)
 NB QCP Tests::Served_Ok	ASSUMED request-page-query-close-false-handler (corpus PR 2319 HandlerError_ValidOk_QueryCloseFalse: main refuses; the cell serves it)
 NB QCP Tests::Served_Cancel	ASSUMED request-page-query-close-false-handler (corpus PR 2319 HandlerError_Cancel_QueryCloseFalse: main refuses; the cell serves it)
-NB QCP Tests::OkTwice	ASSUMED request-page-query-close-false-handler (corpus PR 2319 a repeat of the measured OK veto: main refuses; the cell serves it)
-NB QCP Tests::OkThenSetValue	ASSUMED request-page-query-close-false-handler (corpus PR 2319 a SetValue after the veto is not read by the gate: main refuses; the cell serves it; probe wanted)
+NB QCP Tests::Served_CaughtThenOk	ASSUMED request-page-query-close-false-handler (corpus PR 2319 HandlerError_CaughtThenOk_QueryCloseFalse: main refuses; the cell serves it)
