@@ -494,6 +494,19 @@ codeunit 53101 "SLC Tests"
         ModifyRaises(Stale);
     end;
 
+    // Without a lock of the table in another company: no cell, refused as on main.
+    [Test]
+    procedure Refused_OnlyAnotherTableLockedThroughRecordRef()
+    var
+        Stale: Record "SLC Row";
+        RR: RecordRef;
+    begin
+        MakeStale(Stale);
+        RR.Open(Database::"SLC Side");
+        RR.LockTable();
+        ModifyRaises(Stale);
+    end;
+
     [Test]
     procedure Refused_IsolationThenRecordRefLock()
     var
