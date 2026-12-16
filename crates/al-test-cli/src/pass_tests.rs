@@ -29,7 +29,8 @@ fn alone_suites_share_one_pass_of_their_own() {
         suite_with("plain", "alone", false),
         suite_with("b", "alone", true),
     ]);
-    let shape: Vec<(bool, bool, Vec<&str>)> = passes(&version)
+    let all = passes(&version);
+    let shape: Vec<(bool, bool, Vec<&str>)> = all
         .iter()
         .map(|(v, p)| (p.main, p.alone, v.suites.iter().map(|s| s.name.as_str()).collect()))
         .collect();
@@ -46,7 +47,8 @@ fn an_own_environment_suite_runs_in_a_pass_of_its_own() {
         suite_with("install", "own_environment", true),
         suite_with("plain", "own_environment", false),
     ]);
-    let shape: Vec<(bool, Vec<&str>)> = passes(&version)
+    let all = passes(&version);
+    let shape: Vec<(bool, Vec<&str>)> = all
         .iter()
         .map(|(v, p)| (p.main, v.suites.iter().map(|s| s.name.as_str()).collect()))
         .collect();
