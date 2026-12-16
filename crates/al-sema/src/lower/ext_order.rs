@@ -124,11 +124,13 @@ pub(crate) fn page_extension_key(ws: &Workspace, e: usize) -> (u32, u32, u32) {
     (ws.app_depth(o.app) as u32, id, o.offset as u32)
 }
 
-/// The key BC orders the files of an app by: the path inside the app as one string, upper and lower case alike. Corpus PR 2336 (open),
-/// recordref-fieldref/recordref/FieldIndexFolders.al: Order_Folders (a/Ext3.al, a/sub/Ext2.al, aa.al, b/Ext1.al) and Order_FileCase
-/// (alpha.al, Beta.al, gamma.al). The workspace holds its files by the bytes of their paths, where Beta.al comes first.
+/// The key BC orders the files of an app by: the path inside the app as one string, its letters as capitals, by the codes of its
+/// characters. Corpus PR 2336 (open), recordref-fieldref/recordref/FieldIndexFolders.al: Order_Folders (a/Ext3.al, a/sub/Ext2.al, aa.al,
+/// b/Ext1.al), Order_FileCase (alpha.al, Beta.al, gamma.al), Order_Characters (N-a.al, N.a.al, N.al, N1.al, Na.al, N_a.al; small letters
+/// put N_a before Na) and Order_PathParts (a-b/X.al, a.al, a/X.al, a1/X.al). The workspace holds its files by the bytes of their paths,
+/// where Beta.al comes first. The corpus compiles on Linux, so `/` stands between the folders here whatever the host writes.
 fn file_key(path: &str) -> String {
-    path.to_uppercase()
+    path.replace('\\', "/").to_uppercase()
 }
 
 /// The table extensions of every table that has two or more, by app, then by file ([`file_key`]), then by place in the file (corpus
