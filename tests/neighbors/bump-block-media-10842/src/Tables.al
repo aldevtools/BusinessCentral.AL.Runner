@@ -95,3 +95,46 @@ codeunit 50237 "NB DAM Subscriber"
     begin
     end;
 }
+
+// Neighbors of the round that bounds the rule (filter group, load list, OnDelete callee with a dialog): main's answer.
+table 50246 "NB DAM Sr"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Pic; Media) { }
+        field(3; Pics; MediaSet) { }
+    }
+    keys { key(PK; Id) { Clustered = true; } }
+    trigger OnDelete()
+    begin
+        Rec.SetRange(Id, Rec.Id);
+    end;
+}
+
+table 50247 "NB DAM Confirm"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Pic; Media) { }
+        field(3; Pics; MediaSet) { }
+    }
+    keys { key(PK; Id) { Clustered = true; } }
+    trigger OnDelete()
+    var
+        Asker: Codeunit "NB DAM Asker";
+    begin
+        Asker.Ask();
+    end;
+}
+
+codeunit 50248 "NB DAM Asker"
+{
+    procedure Ask()
+    begin
+        if Confirm('Delete the row?') then;
+    end;
+}

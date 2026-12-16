@@ -1,5 +1,6 @@
 NB DAM Tests::Trigger_DeleteAll_TwoRows	PINNED corpus:"REC RPU Probe"/DeleteAll_MediaRows_TenantMedia#'deleteall|tenant media pic/set'
 NB DAM Tests::Trigger_DeleteAllTrue_TwoRows	PINNED corpus:"REC RPU Probe"/DeleteAll_MediaRows_TenantMedia#'deleteall_true|tenant media pic/set'
+NB DAM Tests::Trigger_DeleteAll_OtherTableHoldsSetOfRow1	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetHoldersTests.al Holders_OtherTable 'other table holds set id of row 1'; flagged, never clean: a row outside the statement holds the released set)
 NB DAM Tests::Plain_DeleteAll_ThreeRows	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Plain_UnfilteredRows)
 NB DAM Tests::Plain_DeleteAllTrue_ThreeRows	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Plain_UnfilteredRows)
 NB DAM Tests::Plain_Filtered_PrimaryKeyRange	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Plain_FilteredRows)

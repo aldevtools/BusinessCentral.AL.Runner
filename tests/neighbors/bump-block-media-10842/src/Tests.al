@@ -27,7 +27,11 @@ codeunit 50238 "NB DAM Tests"
         Ext: Record "NB DAM Ext";
         PicOnly: Record "NB DAM PicOnly";
         Two: Record "NB DAM TwoSets";
+        Sr: Record "NB DAM Sr";
+        Cfm: Record "NB DAM Confirm";
     begin
+        Sr.DeleteAll();
+        Cfm.DeleteAll();
         Plain.DeleteAll();
         Trig.DeleteAll();
         Sub.DeleteAll();
@@ -55,6 +59,8 @@ codeunit 50238 "NB DAM Tests"
         Ext: Record "NB DAM Ext";
         PicOnly: Record "NB DAM PicOnly";
         Two: Record "NB DAM TwoSets";
+        Sr: Record "NB DAM Sr";
+        Cfm: Record "NB DAM Confirm";
         TempBlob: Codeunit "Temp Blob";
         Ins: InStream;
         r: Integer;
@@ -64,6 +70,30 @@ codeunit 50238 "NB DAM Tests"
         for r := 1 to Rows do begin
             WithSet := CopyStr(Mask, r, 1) <> '0';
             case How of
+                'sr':
+                    begin
+                        Sr.Init();
+                        Sr.Id := r;
+                        Png(TempBlob, Ins);
+                        Sr.Pic.ImportStream(Ins, 'pic');
+                        Png(TempBlob, Ins);
+                        Sr.Pics.ImportStream(Ins, 'set');
+                        Sr.Insert();
+                        PicIds.Add(Sr.Pic.MediaId());
+                        Note('r' + Format(r), Sr.Pics.Item(1));
+                    end;
+                'confirm':
+                    begin
+                        Cfm.Init();
+                        Cfm.Id := r;
+                        Png(TempBlob, Ins);
+                        Cfm.Pic.ImportStream(Ins, 'pic');
+                        Png(TempBlob, Ins);
+                        Cfm.Pics.ImportStream(Ins, 'set');
+                        Cfm.Insert();
+                        PicIds.Add(Cfm.Pic.MediaId());
+                        Note('r' + Format(r), Cfm.Pics.Item(1));
+                    end;
                 'plain':
                     begin
                         Plain.Init();
@@ -356,5 +386,66 @@ codeunit 50238 "NB DAM Tests"
         RecRef.Open(Database::"NB DAM Plain");
         RecRef.DeleteAll();
         Check('[r2 r3 ]');
+    end;
+
+    // The round that bounds the rule: a statement outside the measured facts keeps main's answer (no differences row).
+
+    [Test]
+    procedure FilterGroup2Active_SrBody()
+    var
+        Sr: Record "NB DAM Sr";
+    begin
+        Seed('sr', 3, '111');
+        Sr.FilterGroup(2);
+        Sr.SetRange(Id, 1, 3);
+        Sr.DeleteAll();
+        Check('[r2 r3 ]');
+    end;
+
+    [Test]
+    procedure LoadList_NotPrimaryKey()
+    var
+        Plain: Record "NB DAM Plain";
+    begin
+        Seed('plain', 3, '111');
+        Plain.SetLoadFields(Pic);
+        Plain.DeleteAll();
+        Check('[r2 r3 ]');
+    end;
+
+    [Test]
+    [HandlerFunctions('ConfirmYes')]
+    procedure OnDeleteCallee_HandledConfirm()
+    var
+        Cfm: Record "NB DAM Confirm";
+    begin
+        Seed('confirm', 3, '111');
+        Cfm.DeleteAll();
+        Check('[r2 r3 ]');
+    end;
+
+    [ConfirmHandler]
+    procedure ConfirmYes(Question: Text[1024]; var Reply: Boolean)
+    begin
+        Reply := true;
+    end;
+
+    // Two rows of the pinned cell and a row of another table that holds the set id of row 1: served by the assumption, never
+    // a clean pass (a holder outside the statement).
+    [Test]
+    procedure Trigger_DeleteAll_OtherTableHoldsSetOfRow1()
+    var
+        Trig: Record "NB DAM Trig";
+        Sub: Record "NB DAM Sub";
+    begin
+        Seed('trig', 2, '11');
+        Trig.Get(1);
+        Sub.Init();
+        Sub.Id := 1;
+        Sub.Pics := Trig.Pics;
+        Sub.Insert();
+        Trig.Reset();
+        Trig.DeleteAll();
+        Check('[r2 ]');
     end;
 }

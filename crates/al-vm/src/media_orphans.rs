@@ -27,43 +27,10 @@ impl Session {
                 }
             }
         }
-        let tables: Vec<_> = self.engine.tables.iter().flatten().cloned().collect();
         let mut held = MediaHolders::default();
-        for t in tables {
-            let fields: Vec<(usize, bool)> = t
-                .fields
-                .iter()
-                .enumerate()
-                .filter_map(|(i, f)| match f.ty {
-                    RtType::Library(LibraryKind::Media) => Some((i, false)),
-                    RtType::Library(LibraryKind::MediaSet) => Some((i, true)),
-                    _ => None,
-                })
-                .collect();
-            // A platform table nothing provides cannot be written, so it holds nothing (its reads are refused); the rows of a
-            // virtual one are the platform's lists (a report layout's media is no Tenant Media row).
-            let o = &self.engine.program.objects[t.object as usize];
-            let provider = o.id.and_then(al_builtins::platform::provider);
-            let unprovided = provider.is_none()
-                && self.engine.program.apps.get(o.app as usize).is_some_and(|a| {
-                    a.id.eq_ignore_ascii_case(crate::platform::objects::al_sema_platform_app_id())
-                });
-            let virtual_rows = matches!(provider, Some(al_builtins::platform::Provider::Virtual(_)));
-            if fields.is_empty() || unprovided || virtual_rows {
-                continue;
-            }
-            if let Some(why) = self.install_unknown(t.object) {
-                return Err(Signal::unsupported(format!(
-                    "FindOrphans: the rows of {} are not known ({why})",
-                    t.name
-                )));
-            }
-            if self.is_unseeded(&t) {
-                return Err(Signal::unsupported(format!(
-                    "FindOrphans: the rows of {} could not be created (ADR-013 decision 5){}",
-                    t.name,
-                    self.unseeded_cause(&t)
-                )));
+        for (t, fields) in self.holder_tables() {
+            if let Some(refusal) = self.holders_refusal(&t) {
+                return Err(refusal);
             }
             let scan_in: Vec<&String> = if t.per_company {
                 companies.iter().collect()
@@ -91,5 +58,59 @@ impl Session {
             }
         }
         Ok(held)
+    }
+
+    /// Every table whose stored rows can hold Media or a MediaSet, with its (field position, is a MediaSet) pairs. A platform
+    /// table nothing provides cannot be written, so it holds nothing (its reads are refused); the rows of a virtual one are
+    /// the platform's lists (a report layout's media is no Tenant Media row).
+    fn holder_tables(&self) -> Vec<(std::sync::Arc<al_data::TableDef>, Vec<(usize, bool)>)> {
+        let mut out = Vec::new();
+        for t in self.engine.tables.iter().flatten() {
+            let fields: Vec<(usize, bool)> = t
+                .fields
+                .iter()
+                .enumerate()
+                .filter_map(|(i, f)| match f.ty {
+                    RtType::Library(LibraryKind::Media) => Some((i, false)),
+                    RtType::Library(LibraryKind::MediaSet) => Some((i, true)),
+                    _ => None,
+                })
+                .collect();
+            let o = &self.engine.program.objects[t.object as usize];
+            let provider = o.id.and_then(al_builtins::platform::provider);
+            let unprovided = provider.is_none()
+                && self.engine.program.apps.get(o.app as usize).is_some_and(|a| {
+                    a.id.eq_ignore_ascii_case(crate::platform::objects::al_sema_platform_app_id())
+                });
+            let virtual_rows = matches!(provider, Some(al_builtins::platform::Provider::Virtual(_)));
+            if !(fields.is_empty() || unprovided || virtual_rows) {
+                out.push((t.clone(), fields));
+            }
+        }
+        out
+    }
+
+    /// The refusal of a scan of the rows of `t`: they are not known (install) or could not be created.
+    fn holders_refusal(&self, t: &al_data::TableDef) -> Option<Signal> {
+        if let Some(why) = self.install_unknown(t.object) {
+            return Some(Signal::unsupported(format!(
+                "FindOrphans: the rows of {} are not known ({why})",
+                t.name
+            )));
+        }
+        self.is_unseeded(t).then(|| {
+            Signal::unsupported(format!(
+                "FindOrphans: the rows of {} could not be created (ADR-013 decision 5){}",
+                t.name,
+                self.unseeded_cause(t)
+            ))
+        })
+    }
+
+    /// `media_holders` finds the rows of every table (it refuses none): for a caller that decides before it scans.
+    pub(crate) fn holders_known(&self) -> bool {
+        self.holder_tables()
+            .iter()
+            .all(|(t, _)| self.holders_refusal(t).is_none())
     }
 }

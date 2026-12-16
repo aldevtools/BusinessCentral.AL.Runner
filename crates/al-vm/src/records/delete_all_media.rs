@@ -8,11 +8,11 @@
 //! Pins and probes (corpus `tests/al-language/record/crud/RecordPathsUnpinned.al:328` `DeleteAll_MediaRows_TenantMedia`,
 //! `deleteall` and `deleteall_true` '0/1' against `delete_each` '0/0': two rows with one Media and one set item each, an
 //! empty OnDelete, unfiltered, primary key, ascending). The rest is corpus PR 2262 `DeleteAllMediaSetItemsTests.al`
-//! (`Matrix_*`) and `DeleteAllMediaSetHoldersTests.al` (measured on 27.5, 28.5 and 29.0, identical): 1 to 10 rows, sets of
-//! 1 to 9 and of 11111111 items (the first and a later set vary on their own: no cap), the primary key, a secondary key of
+//! (`Matrix_*`) and `DeleteAllMediaSetHoldersTests.al` (measured on 27.5, 28.5 and 29.0, identical): 1 to 10 rows, set
+//! sizes 1 to 9, up to eight rows (the first and a later set vary on their own; a count is no shape), the primary key, a secondary key of
 //! an Integer or Time field in both directions (ties in the order of the primary key, the same direction; a Time stored
-//! as 23:59:59.999 sorts last), any filter on the primary key (range, `|`, `<>`, a second filter group), a load list (it
-//! changes nothing), a set emptied by `Remove` (does not count as the first set), and the holders after the statement
+//! as 23:59:59.999 sorts last), any filter on the primary key (range, `|`, `<>`, a second filter group, filter group 0 active),
+//! a load list of none or of the primary key (`SetLoadFields(<primary key>)`), a set emptied by `Remove` (does not count as the first set), and the holders after the statement
 //! (`release_first_set`).
 //!
 //! `Session::set_rule` is the one predicate for those facts. A statement that has them collects its rows in a
@@ -78,6 +78,8 @@ pub(super) struct StatementMedia {
     items_seen: RefCell<Vec<[u8; 16]>>,
     /// No item is held by the sets of two deleted rows.
     distinct_items: Cell<bool>,
+    /// No Media id is held by two deleted rows.
+    distinct_media: Cell<bool>,
     /// A set of the statement holds Media or items.
     held_any: Cell<bool>,
 }
@@ -92,6 +94,7 @@ impl StatementMedia {
             candidates: RefCell::default(),
             items_seen: RefCell::default(),
             distinct_items: Cell::new(true),
+            distinct_media: Cell::new(true),
             held_any: Cell::new(false),
         }
     }
@@ -171,7 +174,16 @@ impl Session {
             && t.keys
                 .get(r.key)
                 .is_some_and(|k| k.len() == 1 && matches!(t.fields[k[0]].ty, RtType::Integer | RtType::Time));
+        // The measured cells call `FilterGroup(0)` before the statement (`Holders.al:331`, `Matrix.al:320`) and have no load
+        // list or `SetLoadFields(<primary key>)` (`Holders.al:345`): any other group or list keeps main's answer.
+        let load_measured = r.load.list.request().is_none_or(|l| *l == t.keys[0]);
+        // An item listed by two sets of the store: the holders of the sets decide what stays, so they must be known before the
+        // statement (`release_first_set`), else main's answer.
+        let shared_unknown = self.item_in_two_sets() && !self.holders_known();
         let measured = facts.rows_of_al
+            && r.filter_group == 0
+            && load_measured
+            && !shared_unknown
             && !r.temporary
             && r.company.is_none()
             && !r.change_company_called
@@ -209,6 +221,13 @@ impl Session {
         Ok(())
     }
 
+    /// An item of the store is listed by two sets.
+    fn item_in_two_sets(&self) -> bool {
+        let sets = self.media.sets.borrow();
+        let mut seen = std::collections::HashSet::new();
+        sets.values().flatten().any(|item| !seen.insert(*item))
+    }
+
     /// The set `set` holds items: the first of the rows with such a set is the one that lets its items go.
     fn items_in(&self, set: [u8; 16]) -> usize {
         self.media.sets.borrow().get(&set).map_or(0, Vec::len)
@@ -221,6 +240,11 @@ impl Session {
         rule.one_each.set(rule.one_each.get() && one_each);
         rule.held_any
             .set(rule.held_any.get() || !held.media.is_empty() || !held.sets.is_empty());
+        for &(_, id) in &held.media {
+            if rule.media.borrow().iter().any(|&(_, m)| m == id) {
+                rule.distinct_media.set(false);
+            }
+        }
         rule.media.borrow_mut().extend(held.media);
         for (i, set) in held.sets {
             for item in self.media.sets.borrow().get(&set).into_iter().flatten() {
@@ -268,9 +292,10 @@ impl Session {
         rule: &StatementMedia,
     ) -> Result<(), Signal> {
         let media = rule.media.take();
-        for (i, id) in media {
+        for &(i, id) in &media {
             self.release_media(cx, t, i, id)?;
         }
+        let mut released = None;
         // A set that a surviving row of the table holds is skipped as an emptied one is: the next set lets go (corpus PR 2262
         // `Holders_SurvivingRow`, the `da` and `dat` cells of "set id of row 1 survives").
         let mut kept_by_holder = false;
@@ -280,6 +305,7 @@ impl Session {
                 continue;
             }
             kept_by_holder |= self.release_first_set(set)?;
+            released = Some(set);
             break;
         }
         if rule.held_any.get() {
@@ -287,12 +313,25 @@ impl Session {
                 && rule.rows.get() == 2
                 && rule.one_each.get()
                 && rule.distinct_items.get()
-                && !kept_by_holder;
+                && rule.distinct_media.get()
+                && !kept_by_holder
+                && self.no_outside_holder(&media, released);
             if !pinned {
                 assume(Assumption::DeleteAllMediaSetFirstRow);
             }
         }
         Ok(())
+    }
+
+    /// No row of the session's company, after the statement, holds a Media id of `media` or the released set `set`: the
+    /// pinned cell has none (`Holders_*` cells are open probes). Holders that are not known: not clean.
+    fn no_outside_holder(&mut self, media: &[(usize, [u8; 16])], set: Option<[u8; 16]>) -> bool {
+        if !self.holders_known() {
+            return false;
+        }
+        self.media_holders(false).is_ok_and(|h| {
+            !media.iter().any(|(_, id)| h.media.contains(id)) && !set.is_some_and(|s| h.sets.contains(&s))
+        })
     }
 
     /// Lets go of the items of `set` (the first set of the statement that no surviving row of its table holds), but the
@@ -370,7 +409,11 @@ impl Session {
                     try_call: false,
                     ..
                 } => {
+                    // A dialog or a guarded Record write of the callee is not in the measured callee (`Cfg.LogRow`,
+                    // `Matrix.al:137`): `lasting_effect_reading_collections` lets both through.
                     args.iter().all(|a| matches!(a, al_ir::Arg::Value(_)))
+                        && self.engine.walked_dialog(*object, *routine).is_none()
+                        && self.engine.caption_checked_write(*object, *routine).is_none()
                         && self.engine.program.objects[*object].kind == al_ir::ObjKind::Codeunit
                         && matches!(
                             self.engine.lasting_effect_reading_collections(*object, *routine),
