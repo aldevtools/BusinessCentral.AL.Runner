@@ -184,6 +184,8 @@ impl crate::Session {
                     isolation_lock_tables,
                     locking_reads,
                     db_reads: _,
+                    // Each is one of the database reads.
+                    gets_beside_other_company_lock: _,
                     locking_read_tx_unpinned,
                 },
             moment,

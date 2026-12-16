@@ -210,20 +210,89 @@ impl Session {
         if tx.open.table_locked_in(t.object, company) || table_written {
             return Ok(Contact::Table);
         }
-        // A LockTable of the same table in another company counts as none: measured for a Modify(false) with nothing else in the
-        // transaction (corpus PR 2293, "REC Stale Lock Company" Q2).
+        // A LockTable of the same table in another company counts as none, where a cell has it.
         if tx.open.table_locked(t.object) {
-            let nothing_else = tx.open.locks.db_reads == 0
-                && tx.open.writes.is_empty()
-                && tx.open.locked_tables.iter().all(|l| l.table == t.object);
-            if !nothing_else || write != (StaleWrite::Modify { run_trigger: false }) {
-                return Err("after a LockTable of its table in another company, beside another read, write or lock");
-            }
+            self.other_company_lock_cell(t, company, pk, o, write)?;
             assume(Assumption::StaleBufferLockOtherCompany);
         }
         // Rule step 5: writes and LockTable of other tables only, reads, nothing (corpus:"REC StaleMx Probe" NoContact_*,
         // GuardedRun_*, RunStatement_*; corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_NothingAfterCommit, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetOnly, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetModifyUnchanged_ThenCommit; Y27StaleOwnInsertMore.al:650).
         Ok(Contact::Nothing)
+    }
+
+    /// Whether corpus PR 2293 ("REC Stale Lock Company" Q2) or corpus PR 2313 ("REC Stale Lock Company Beside" Q2 to Q8) has the
+    /// `write` through a buffer of origin `o` after a LockTable of its table `t` in another company: the buffer from the variable's
+    /// Insert one Commit back, in the session's company, and the lock the first step. After it, each cell has only a Get of the
+    /// row, an `Insert(false)` into another table or a LockTable of another table, all in the session's company, before a
+    /// `Modify(false)` (Q3, Q4, Q5, and Q8 all three); or nothing, before a `Modify(true)` (Q6) or a `Delete(false)` (Q7) of a
+    /// table without triggers. `Err` names what no cell has.
+    fn other_company_lock_cell(
+        &self,
+        t: &TableDef,
+        company: &Option<String>,
+        pk: &[Value],
+        o: RowOrigin,
+        write: StaleWrite,
+    ) -> Result<(), &'static str> {
+        let open = &self.tx.open;
+        let own_insert = (o.own_write, o.own_modified, o.read_in_write_tx) == (true, false, false);
+        if !own_insert || o.commits + 1 != self.commits || company.is_some() {
+            return Err(
+                "after a LockTable of its table in another company, with a buffer not from an Insert one Commit back",
+            );
+        }
+        if !(open.locked_tables.first()).is_some_and(|l| l.table == t.object && l.writes_before == 0) {
+            return Err("after a LockTable of its table in another company, that came after another write or lock");
+        }
+        // The first lock of a transaction through a RecordRef is refused before this (`recref_lock_tx`), a later one only here.
+        if open.locked_tables.iter().any(|l| l.through_recordref) {
+            return Err("after a LockTable of its table in another company, beside a LockTable through a RecordRef");
+        }
+        let gets = &open.locks.gets_beside_other_company_lock;
+        if gets.of(t.object, company, pk) != open.locks.db_reads {
+            return Err("after a LockTable of its table in another company, beside a read other than a Get of the row");
+        }
+        let plain_insert = |w: &TxWrite| {
+            (w.kind, w.table != t.object, &w.company, w.through_recordref)
+                == (TxWriteKind::Insert, true, company, false)
+                && w.by.as_ref().is_some_and(|by| !by.run_trigger)
+        };
+        if !open.writes.iter().all(plain_insert) {
+            return Err(
+                "after a LockTable of its table in another company, beside a write other than an Insert(false) into another table",
+            );
+        }
+        let mut others = open.locked_tables.iter().filter(|l| l.table != t.object);
+        if others.clone().any(|l| l.company != *company) {
+            return Err("after a LockTable of its table in another company, beside a LockTable of another table there");
+        }
+        let alone = open.locks.db_reads == 0 && open.writes.is_empty() && others.next().is_none();
+        let trigger = || {
+            let on_table = self.table_trigger(t, "OnModify").is_some();
+            on_table
+                || ["OnBeforeModify", "OnModify", "OnAfterModify"]
+                    .iter()
+                    .any(|n| !self.ext_triggers(t, n).is_empty())
+        };
+        let measured = match write {
+            StaleWrite::Modify { run_trigger: false } => true,
+            StaleWrite::Modify { run_trigger: true } => alone && !trigger(),
+            StaleWrite::Delete { run_trigger } => alone && !run_trigger,
+        };
+        if !measured {
+            return Err("after a LockTable of its table in another company, by a write no cell has beside it");
+        }
+        Ok(())
+    }
+
+    /// Notes a Get of the stored row `pk` into `rec` while only LockTables in other companies hold its table, as the cells of
+    /// [`Self::other_company_lock_cell`] read it: called by AL code on a Record variable (`TxState::get_from_al`), without a ReadIsolation.
+    pub(crate) fn note_get_beside_other_company_lock(&mut self, t: &TableDef, rec: &Rec, pk: &[Value]) {
+        let r = rec.borrow();
+        if r.read_isolation == 0 && self.tx.get_from_al {
+            let gets = &mut self.tx.open.locks.gets_beside_other_company_lock;
+            gets.note(t.object, &r.company, pk);
+        }
     }
 
     /// Four Commits after the buffer's own write, a read under ReadIsolation UpdLock (Find, as No. Series takes a number) of

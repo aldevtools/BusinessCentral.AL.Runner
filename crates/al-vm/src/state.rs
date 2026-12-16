@@ -191,10 +191,65 @@ pub(crate) struct TxLocks {
     pub(crate) locking_reads: Vec<crate::records::LockingReadNote>,
     /// How many database reads (record methods that read a table that is not temporary) ran since the last Commit or rollback.
     pub(crate) db_reads: u32,
+    /// Those of them that are a Get through a Record variable, without a ReadIsolation, after a LockTable of its table in another
+    /// company only (`records/stale_rule.rs`).
+    pub(crate) gets_beside_other_company_lock: GetsOfOneRow,
     /// A read under UpdLock or RepeatableRead whose effect on the write transaction is not pinned ran since the last Commit
     /// (a FindFirst, FindSet, FindLast or another Find under an isolation set in an earlier transaction): `lock_unpinned`
     /// then refuses IsInWriteTransaction. Without it, the pinned reads that set `lock_unpinned` open no write transaction.
     pub(crate) locking_read_tx_unpinned: bool,
+}
+
+/// Gets that all read one stored row, or the fact that they did not.
+#[derive(Debug, Default)]
+pub(crate) enum GetsOfOneRow {
+    #[default]
+    None,
+    /// `count` of them, all of this row.
+    Row {
+        table: u32,
+        company: Option<String>,
+        pk: Vec<Value>,
+        count: u32,
+    },
+    /// They read two rows or more.
+    MoreRows,
+}
+
+impl GetsOfOneRow {
+    /// Notes a Get of the row `pk` of `table` in `company`.
+    pub(crate) fn note(&mut self, table: u32, company: &Option<String>, pk: &[Value]) {
+        match self {
+            GetsOfOneRow::None => {
+                *self = GetsOfOneRow::Row {
+                    table,
+                    company: company.clone(),
+                    pk: pk.to_vec(),
+                    count: 1,
+                }
+            }
+            GetsOfOneRow::Row { count, .. } => {
+                *count += 1;
+                if self.of(table, company, pk) == 0 {
+                    *self = GetsOfOneRow::MoreRows;
+                }
+            }
+            GetsOfOneRow::MoreRows => {}
+        }
+    }
+
+    /// How many Gets read the row `pk` of `table` in `company`, 0 when one read another row.
+    pub(crate) fn of(&self, table: u32, company: &Option<String>, pk: &[Value]) -> u32 {
+        match self {
+            GetsOfOneRow::Row {
+                table: t,
+                company: c,
+                pk: k,
+                count,
+            } if *t == table && c == company && crate::records::same_key(k, pk) => *count,
+            _ => 0,
+        }
+    }
 }
 
 /// Why a lock's effect on the write transaction is not pinned (`TxLocks::lock_unpinned`).
@@ -1081,6 +1136,8 @@ pub(crate) struct LockedTable {
     pub(crate) table: u32,
     pub(crate) company: Option<String>,
     pub(crate) through_recordref: bool,
+    /// The Record writes noted in [`OpenTx::writes`] before it.
+    pub(crate) writes_before: usize,
 }
 
 impl OpenTx {
@@ -1090,6 +1147,7 @@ impl OpenTx {
             table: r.table,
             company: r.company.clone(),
             through_recordref,
+            writes_before: self.writes.len(),
         });
     }
 
@@ -1129,6 +1187,7 @@ impl OpenTx {
                     isolation_lock_tables,
                     locking_reads,
                     db_reads,
+                    gets_beside_other_company_lock,
                     locking_read_tx_unpinned,
                 },
             // `Session::start_test_method` sets them before any test code runs.
@@ -1158,6 +1217,7 @@ impl OpenTx {
             && isolation_lock_tables.is_empty()
             && locking_reads.is_empty()
             && *db_reads == 0
+            && matches!(gets_beside_other_company_lock, GetsOfOneRow::None)
             && !locking_read_tx_unpinned
     }
 }
@@ -1189,6 +1249,7 @@ mod open_tx_tests {
             table: 7,
             company: None,
             through_recordref: false,
+            writes_before: 0,
         });
         tx.open.locks.lock_unpinned = Some(UnpinnedLock::LockingRead);
         assert!(!tx.open.is_clear());
