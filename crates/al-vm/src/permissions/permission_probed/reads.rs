@@ -144,8 +144,24 @@ impl Session {
         rec.borrow().company.as_deref().is_some_and(|c| c != &*self.cx.company)
     }
 
-    /// BC's error for a denied read of another company's rows: FindSet with no match and IsEmpty with one
-    /// (corpus-pr2329:"REC DnRd Tests", cell OC). It names the company and the session, not the app that reads.
+    /// Whether `method` of `rec` with `args`, which finds a row of another company, has a cell there: IsEmpty, Get, FindFirst, FindSet and
+    /// Count (corpus-pr2329:"REC DnRd Tests", OC_isempty_match to OC_count_match). `args` is empty for a Get, whose key the caller has read.
+    pub(crate) fn match_denied_by_company(
+        &self,
+        method: RecordOp,
+        rec: &crate::records::Rec,
+        args: &[Value],
+        indirect: bool,
+    ) -> bool {
+        use RecordOp as R;
+        !indirect
+            && args.is_empty()
+            && matches!(method, R::IsEmpty | R::Get | R::FindFirst | R::FindSet | R::Count)
+            && self.reads_other_company(rec)
+    }
+
+    /// BC's error for a denied read of another company's rows: FindSet with no match (corpus-pr2329:"REC DnRd Tests", OC_findset_none)
+    /// and the reads of [`Session::match_denied_by_company`]. It names the company and the session, not the app that reads.
     pub(crate) fn read_denial_other_company(&self, rec: &crate::records::Rec, access: Access, by: usize) -> Signal {
         assume(Assumption::ReadNoMatchWithoutGrant);
         let denial = self.denial_error(access, "Read", "Read", by);

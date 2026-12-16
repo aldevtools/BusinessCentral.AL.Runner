@@ -1616,7 +1616,7 @@ impl Session {
             }
             let denied = self.read_denied(method, rec, args, access, indirect, by, caller);
             if matches!(denied, Err(Signal::Error(_))) && self.reads_other_company(rec) {
-                // The text of the methods without a cell in another company (`read_denial_other_company`) is the one of the own company.
+                // A read without a cell in another company (`match_denied_by_company`) keeps the text of the own company.
                 assume(Assumption::ReadNoMatchWithoutGrant);
             }
             return denied;
@@ -1816,6 +1816,9 @@ impl Session {
             let found = al_data::Store::get(&*self.store_for(rec)?, &cx, &t, &pk)
                 .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
             return if found.is_some() {
+                if self.match_denied_by_company(method, rec, &[], indirect) {
+                    return Err(self.read_denial_other_company(rec, access, by));
+                }
                 Err(self.read_denial(method, access, indirect, by))
             } else {
                 Ok(())
@@ -1877,7 +1880,7 @@ impl Session {
         if method == R::IsEmpty && indirect {
             return Err(self.is_empty_denied_with_grant(rec, access, by));
         }
-        if method == R::IsEmpty && self.reads_other_company(rec) {
+        if self.match_denied_by_company(method, rec, args, indirect) {
             return Err(self.read_denial_other_company(rec, access, by));
         }
         match method {
