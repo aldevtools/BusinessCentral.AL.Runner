@@ -377,13 +377,30 @@ impl Session {
     /// `substituted_start_refused` says for every run mode but ParametersOnly (1); a SaveAs (4) also names the original.
     pub(super) fn substituted_choice(&self, n: i32, new: i32, run_mode: i32) -> Result<Option<Value>, Signal> {
         if new == -1 || new == n {
-            // A bound subscriber that leaves the id as it was: no cell ran one on a declaring report.
-            return self.substituted_start_refused(None, n).map(|()| None);
+            return self.unchanged_substitution_refused(n).map(|()| None);
         }
         if run_mode != 1 {
             self.substituted_start_refused((run_mode == 4).then_some(n), new)?;
         }
         Ok(Some(Value::Integer(new)))
+    }
+
+    /// A bound SubstituteReport subscriber of the app under test or of a partner app that leaves the id as it was: no cell ran one on a
+    /// declaring report (the cells' apps had Microsoft's subscribers only, which every Base Application session has).
+    fn unchanged_substitution_refused(&self, id: i32) -> Result<(), Signal> {
+        let outside = self
+            .engine
+            .events
+            .subscribers_at(crate::events::REPORTING_TRIGGERS, "substitutereport")
+            .is_some_and(|s| {
+                s.iter()
+                    .any(|s| !self.of_microsoft_app(self.engine.program.objects.heads()[s.object].app))
+            });
+        if outside {
+            self.substituted_start_refused(None, id)
+        } else {
+            Ok(())
+        }
     }
 
     /// A start after a SubstituteReport that selected another report keeps main's answer for a declaring report, whichever start and
@@ -482,7 +499,7 @@ impl Session {
         let new = self.raise_substitute_report(schema, xml)?;
         match new {
             Some(n) => self.substituted_start_refused(Some(original), n)?,
-            None => self.substituted_start_refused(None, original)?,
+            None => self.unchanged_substitution_refused(original)?,
         }
         Ok(new)
     }

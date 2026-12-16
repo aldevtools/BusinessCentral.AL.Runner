@@ -1450,7 +1450,7 @@ codeunit 51000 "RIP NC 159"
     Subtype = Test;
     TestPermissions = Disabled;
 
-    // the same report with a column over a variable: not S1, main refusal.
+    // the same report with a column over a variable: served like the used form (corpus PR 2136, C2 :13344-:13434).
     [Test]
     procedure S1Variable_DroppedRecordRef_Unrestricted()
     var

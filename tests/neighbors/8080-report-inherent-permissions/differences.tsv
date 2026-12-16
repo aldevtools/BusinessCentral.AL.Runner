@@ -166,4 +166,6 @@ RIP NC 157::S1_DroppedRecordRefOfItemTable_Unrestricted	ASSUMED error-text-proce
 RIP NC 157::S1_DroppedRecordRefOfItemTable_Unrestricted	REFUSED Report "RIP S1 X": report property inherentpermissions is not supported yet	27
 RIP NC 157::S1_DroppedRecordRefOfItemTable_Unrestricted	REFUSED Report "RIP S1 X": report property inherentpermissions is not supported yet	28
 RIP NC 158::S1_DroppedRecordRefOfOtherTable_Unrestricted	REFUSED Report "RIP S1 X": report property inherentpermissions is not supported yet
-RIP NC 159::S1Variable_DroppedRecordRef_Unrestricted	REFUSED Report "RIP S1V X": report property inherentpermissions is not supported yet
+RIP NC 159::S1Variable_DroppedRecordRef_Unrestricted	ASSUMED error-text-procedure-result,report-inherent-permissions-execute (corpus PR 2136, ReportInherentTwins.al, C2 :13344-:13434)	29
+RIP NC 159::S1Variable_DroppedRecordRef_Unrestricted	REFUSED Report "RIP S1V X": report property inherentpermissions is not supported yet	27
+RIP NC 159::S1Variable_DroppedRecordRef_Unrestricted	REFUSED Report "RIP S1V X": report property inherentpermissions is not supported yet	28
