@@ -1,6 +1,6 @@
 // A TryFunction that fails beside the draws, with an error that is no draw: a literal Error (L), an Insert into a temporary record
-// and then an Error (J), a Get without a row (M), an error in a procedure its argument calls (Q). Refused at the first read of a
-// later test, as on main. Try Error Before: in the test before the draw. Next Try Error: Next alone keeps its own entry.
+// and then an Error (J), a Get without a row (M), an error in a procedure its argument calls (Q). All are served
+// but Q, refused as on main. Try Error Before: in the test before the draw. Next Try Error: Next alone keeps its own entry.
 codeunit 55688 "RC Try Error C"
 {
     Subtype = Test;

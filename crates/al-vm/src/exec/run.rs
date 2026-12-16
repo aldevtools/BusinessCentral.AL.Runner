@@ -550,6 +550,8 @@ impl Session {
             Err(Signal::Error(mut e)) => {
                 self.cap_stmt_truncate(open);
                 self.add_top_frame(&mut e);
+                // No cell of `runner_rollback::statements_kept` has an error in the arguments.
+                self.runner_log_other_step();
                 self.catch_error(*e)?;
                 set(&mut f.locals[d as usize], Value::Boolean(false));
                 Ok(stop + 1)

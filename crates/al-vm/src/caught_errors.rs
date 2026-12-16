@@ -29,8 +29,6 @@ impl Session {
     /// The record of a Rename that raised the SQL range error of its new key still lives where the error is caught: what it
     /// holds then is not measured (corpus:"LT SD Floor 1753"/Rename_DateKey_1, corpus:"LT SD Floor 1753"/Rename_DateKey_2, corpus:"LT SD Floor 1753"/Rename_DateKey_NextAccess_1, corpus:"LT SD Floor 1753"/Rename_DateKey_NextAccess_2, corpus:"LT SD Floor 1753"/Rename_DateTimeKey_1, corpus:"LT SD Floor 1753"/Rename_DateTimeKey_2 reads only the stored row), so that is refused.
     pub(crate) fn catch_error(&mut self, e: AlError) -> Result<(), Signal> {
-        // No cell of `runner_rollback::statements_kept` traps an error beside a draw.
-        self.runner_log_other_step();
         self.refuse_live_failed_rename()?;
         if self.bg_catch_keeps_last_error() {
             self.clear_trigger_origin();
