@@ -1,4 +1,4 @@
-// Neighbors of al-runner issue 10886: the order in which AL sees the values of an enum with several enum extensions of one app. The answers
+// Neighbors of al-runner issue 10897: the order in which AL sees the values of an enum with several enum extensions of one app. The answers
 // for Ordinals() and GetEnumValueOrdinal are the rule of corpus PR 2338 (ExtensionListOrder.al): by the object id of the extension.
 codeunit 51150 "NEO Tests"
 {

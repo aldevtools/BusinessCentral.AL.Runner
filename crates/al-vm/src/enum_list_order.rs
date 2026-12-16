@@ -1,4 +1,4 @@
-//! The order in which AL sees the values of an enum that several enum extensions extend (al-runner issue 10886): the one place that puts a
+//! The order in which AL sees the values of an enum that several enum extensions extend (al-runner issue 10897): the one place that puts a
 //! list of values in BC's order. `Object::enum_values` keeps the order of the program; a reader that looks a value up by its ordinal, name
 //! or caption reads it there, and a reader that shows the list, or counts in it, comes here.
 //!

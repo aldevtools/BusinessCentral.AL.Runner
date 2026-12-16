@@ -1,5 +1,5 @@
 //! The order in which AL sees the values of an enum with several enum extensions of one app: by the object id of the extension (al-runner
-//! issue 10886; corpus PR 2338, table-objects/extensions/extension-list-order/ExtensionListOrder.al).
+//! issue 10897; corpus PR 2338, table-objects/extensions/extension-list-order/ExtensionListOrder.al).
 
 use al_builtins::assumptions;
 use al_testkit::{AppSource, Built, compile_apps, text};

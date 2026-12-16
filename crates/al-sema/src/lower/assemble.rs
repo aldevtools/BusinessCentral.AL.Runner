@@ -911,6 +911,28 @@ fn dotnet_decl(d: &crate::workspace::DotNetSym) -> ir::DotNetDecl {
     }
 }
 
+/// The apps of the program, as far as the workspace knows them: the runner reads the rest from the manifests.
+fn app_infos(ws: &Workspace) -> Vec<ir::AppInfo> {
+    ws.apps
+        .iter()
+        .enumerate()
+        .map(|(i, a)| ir::AppInfo {
+            id: a.id.clone(),
+            name: a.name.clone(),
+            publisher: String::new(),
+            version: String::new(),
+            dependencies: a.dependencies.clone(),
+            resources: Vec::new(),
+            dependency: ws.kinds[i] == crate::workspace::AppKind::Dependency,
+            include_source: false,
+            target: None,
+            logo: None,
+            description: None,
+            ..Default::default()
+        })
+        .collect()
+}
+
 fn program_assumes(ws: &Workspace) -> Vec<al_builtins::assumptions::Assumption> {
     use al_builtins::assumptions::Assumption;
     [
@@ -965,25 +987,7 @@ pub(crate) fn lower_core(
     };
     let mut program = ir::Program {
         objects: Default::default(),
-        apps: ws
-            .apps
-            .iter()
-            .enumerate()
-            .map(|(i, a)| ir::AppInfo {
-                id: a.id.clone(),
-                name: a.name.clone(),
-                publisher: String::new(),
-                version: String::new(),
-                dependencies: a.dependencies.clone(),
-                resources: Vec::new(),
-                dependency: ws.kinds[i] == crate::workspace::AppKind::Dependency,
-                include_source: false,
-                target: None,
-                logo: None,
-                description: None,
-                ..Default::default()
-            })
-            .collect(),
+        apps: app_infos(ws),
         dotnet_types: ws.dotnet.iter().map(dotnet_decl).collect(),
         enum_value_order: super::ext_order::enum_value_order(ws),
         uncompiled_subscribers,
