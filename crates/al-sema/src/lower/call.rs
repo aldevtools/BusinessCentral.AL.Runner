@@ -1365,17 +1365,13 @@ impl Lowerer<'_> {
         let [a] = args else {
             return false;
         };
-        let object = self.ws.object_ast(self.oi);
         let in_try_function = a
             .ancestors()
             .find_map(ast::Routine::cast)
             .is_some_and(|r| r.is_try_function() && r.is_local());
-        let single_instance = object
-            .properties()
-            .any(|p| p.name().eq_ignore_ascii_case("SingleInstance") && p.value_text().trim().eq_ignore_ascii_case("true"));
         matches!(self.ty_of(a), Ty::Text(None))
             && self.ws.objects[self.oi].kind == ObjKind::Codeunit
-            && !single_instance
+            && !super::ext_request_page::is_single_instance(self.ws, self.oi)
             && in_try_function
     }
 

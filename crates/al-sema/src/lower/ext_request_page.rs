@@ -226,10 +226,14 @@ pub(super) fn single_instance_codeunit(ws: &Workspace, e: usize, ty: &ast::TypeR
     let Resolution::Found(cu) = ws.resolve_ref(ws.objects[e].file, ObjKind::Codeunit, &ty.object_name_parts()) else {
         return None;
     };
-    ws.object_ast(cu)
+    is_single_instance(ws, cu).then_some(cu)
+}
+
+/// Object `oi` states `SingleInstance = true`.
+pub(super) fn is_single_instance(ws: &Workspace, oi: usize) -> bool {
+    ws.object_ast(oi)
         .properties()
         .any(|p| p.name().eq_ignore_ascii_case("SingleInstance") && p.value_text().trim().eq_ignore_ascii_case("true"))
-        .then_some(cu)
 }
 
 /// The request page `section` states `SaveValues = true`.
