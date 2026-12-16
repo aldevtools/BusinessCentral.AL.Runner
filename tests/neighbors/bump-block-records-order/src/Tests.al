@@ -34,8 +34,7 @@ codeunit 51820 "NB BBR Tests"
         Check('A.OnDelete;B.OnDelete;C.OnDelete;');
     end;
 
-    // The extra extension in A declares the trigger too: OnInsert is not measured with two in one app (main's id order stays);
-    // OnBeforeInsert is (corpus PRs 1829 and 1928: apps in the list).
+    // The extra extension in A declares the trigger too: the one list, app by app, by object id inside A, for every trigger.
     [Test]
     procedure ChainSecondDeclaring_Insert()
     var
@@ -44,10 +43,10 @@ codeunit 51820 "NB BBR Tests"
         Line."Line No." := 3;
         Log.Reset();
         Line.Insert(true);
-        Check('A.OnBeforeInsert;A2.OnBeforeInsert;B.OnBeforeInsert;C.OnBeforeInsert;C.OnInsert;B.OnInsert;A.OnInsert;A2.OnInsert;');
+        Check('A.OnBeforeInsert;A2.OnBeforeInsert;B.OnBeforeInsert;C.OnBeforeInsert;A.OnInsert;A2.OnInsert;B.OnInsert;C.OnInsert;');
     end;
 
-    // Several per app with a partial declaration (the extra extension in A does not declare OnModify): main's id order stays.
+    // Several per app with a partial declaration (the extra extension in A does not declare OnModify): it is skipped, the list stays.
     [Test]
     procedure ChainSecondNotDeclaring_Modify()
     var
@@ -58,7 +57,7 @@ codeunit 51820 "NB BBR Tests"
         Log.Reset();
         Line.Qty := 1;
         Line.Modify(true);
-        Check('C.OnModify;B.OnModify;A.OnModify;');
+        Check('A.OnModify;B.OnModify;C.OnModify;');
     end;
 
     // A chain of three apps beside the table's app, no extension in the table's own app: A, B, C (corpus PR 2262 Cell_M2).
@@ -186,9 +185,9 @@ codeunit 51820 "NB BBR Tests"
         Check('A.OnModify;B.OnModify;');
     end;
 
-    // Two extensions in A and one in B, OnModify: not measured (corpus PR 2284 K7 has two in every app): main's id order stays.
+    // Two extensions in A and one in B, OnModify: the one list (the number of extensions in an app is no shape).
     [Test]
-    procedure TwoInOneApp_Modify_MainsOrder()
+    procedure TwoInOneApp_Modify()
     var
         Line: Record "NB BBR Two";
     begin
@@ -197,7 +196,7 @@ codeunit 51820 "NB BBR Tests"
         Log.Reset();
         Line.Qty := 1;
         Line.Modify(true);
-        Check('B.OnModify;A.OnModify;A2.OnModify;');
+        Check('A.OnModify;A2.OnModify;B.OnModify;');
     end;
 
     // The order does not read the caller: the install code of this app (Modify after Insert), and the same Modify in this test.
@@ -349,9 +348,9 @@ codeunit 51820 "NB BBR Tests"
         Check('SB.OnInsert;Z.OnInsert;SA.OnInsert;');
     end;
 
-    // SA two extensions (ids 51598, 51570) and SB one, OnModify: not measured (K7 has two in every app), main's id order SB (51498), SA2 (51570), SA1 (51598) stays.
+    // SA two extensions (ids 51598, 51570) and SB one (51498), OnModify: the one list, SA before SB by app id, by object id inside SA.
     [Test]
-    procedure Mixed_OneAndTwoInOneApp_Modify_MainsOrder()
+    procedure Mixed_OneAndTwoInOneApp_Modify()
     var
         Line: Record "NB BBR MixMod";
     begin
@@ -360,7 +359,7 @@ codeunit 51820 "NB BBR Tests"
         Log.Reset();
         Line.Qty := 1;
         Line.Modify(true);
-        Check('SB.OnModify;SA2.OnModify;SA1.OnModify;');
+        Check('SA2.OnModify;SA1.OnModify;SB.OnModify;');
     end;
 
     // The same shape for OnBeforeInsert, measured for any number per app (corpus PRs 1829 and 1928): the apps in the list.
