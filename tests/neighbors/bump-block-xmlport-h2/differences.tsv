@@ -1,0 +1,6 @@
+# key	entry
+# 18 of the 22 tests keep main's answer: the cells of corpus PR 2281 do not measure them. The four below are default-namespace shapes the cells do measure (a port with one prefix and OnAfterInitRecord: H2_opt_tp_xp, H2_opt_tp_other; two prefixes: H_gate_tp_other, H_gate_f2_other).
+NXH Kept::OneTrig_DefaultNsOnRow	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+NXH Kept::OneTrig_FieldOtherDefaultNs	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+NXH Kept::TwoPrefixes_DefaultNsOnRow	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+NXH Kept::TwoPrefixes_FieldOtherDefaultNs	ASSUMED xmlport-prefixed-import (corpus PR 2281)

@@ -4519,56 +4519,12 @@ codeunit 62923 "LT XpM Axis D1"
     end;
 
     [Test]
-    procedure D_TL3_tp_r2_brk1()
-    var
-        Observer: Codeunit "Probe Observer";
-        H: Codeunit "LT XpM Helper";
-    begin
-        Observer.Observe('import', H.ImportB(62900, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item><p:Code>R1</p:Code><p:Name>n1</p:Name><p:Qty>1</p:Qty></p:Item><Item xmlns="urn:xp"><Code>R2</Code><Name>n2</Name><Qty>2</Qty></Item><p:Item><p:Code>R3</p:Code><p:Name>n3</p:Name><p:Qty>3</p:Qty></p:Item></p:Items>', 1));
-        Observer.Expect('import', 'ok ## rows=S0=s:0:0; ## trace=init 1,');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure D_TL3_tp_r3_brk1()
-    var
-        Observer: Codeunit "Probe Observer";
-        H: Codeunit "LT XpM Helper";
-    begin
-        Observer.Observe('import', H.ImportB(62900, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item><p:Code>R1</p:Code><p:Name>n1</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><p:Name>n2</p:Name><p:Qty>2</p:Qty></p:Item><Item xmlns="urn:xp"><Code>R3</Code><Name>n3</Name><Qty>3</Qty></Item><p:Item><p:Code>R4</p:Code><p:Name>n4</p:Name><p:Qty>4</p:Qty></p:Item></p:Items>', 1));
-        Observer.Expect('import', 'ok ## rows=S0=s:0:0; ## trace=init 1,');
-        Observer.Verify();
-    end;
-
-    [Test]
     procedure D_TL3_f2_r1_brk1()
     var
         Observer: Codeunit "Probe Observer";
         H: Codeunit "LT XpM Helper";
     begin
         Observer.Observe('import', H.ImportB(62900, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item><p:Code>R1</p:Code><Name xmlns="urn:xp">n1</Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><p:Name>n2</p:Name><p:Qty>2</p:Qty></p:Item></p:Items>', 1));
-        Observer.Expect('import', 'ok ## rows=S0=s:0:0; ## trace=init 1,');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure D_TL3_f2_r2_brk1()
-    var
-        Observer: Codeunit "Probe Observer";
-        H: Codeunit "LT XpM Helper";
-    begin
-        Observer.Observe('import', H.ImportB(62900, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item><p:Code>R1</p:Code><p:Name>n1</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><Name xmlns="urn:xp">n2</Name><p:Qty>2</p:Qty></p:Item><p:Item><p:Code>R3</p:Code><p:Name>n3</p:Name><p:Qty>3</p:Qty></p:Item></p:Items>', 1));
-        Observer.Expect('import', 'ok ## rows=S0=s:0:0; ## trace=init 1,');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure D_TL3_f2_r3_brk1()
-    var
-        Observer: Codeunit "Probe Observer";
-        H: Codeunit "LT XpM Helper";
-    begin
-        Observer.Observe('import', H.ImportB(62900, '<p:Items xmlns:p="urn:xp" xmlns:q="urn:xq"><p:Item><p:Code>R1</p:Code><p:Name>n1</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><p:Name>n2</p:Name><p:Qty>2</p:Qty></p:Item><p:Item><p:Code>R3</p:Code><Name xmlns="urn:xp">n3</Name><p:Qty>3</p:Qty></p:Item><p:Item><p:Code>R4</p:Code><p:Name>n4</p:Name><p:Qty>4</p:Qty></p:Item></p:Items>', 1));
         Observer.Expect('import', 'ok ## rows=S0=s:0:0; ## trace=init 1,');
         Observer.Verify();
     end;
@@ -8045,61 +8001,6 @@ codeunit 62927 "LT XpM Axis G1"
     end;
 
     [Test]
-    procedure G_L3_R2_C0()
-    var
-        Observer: Codeunit "Probe Observer";
-        H: Codeunit "LT XpM Helper";
-    begin
-        Observer.Observe('import', H.Import(62897, '<Items xmlns="urn:xp" xmlns:p="urn:xp"><p:Item><p:Code>R1</p:Code><p:Name>n1</p:Name><p:Qty>1</p:Qty></p:Item></Items>'));
-        Observer.Expect('import', 'ok ## rows=R1=n1:1:0;S0=s:0:0; ## trace=V.Name n1,V.Qty 1,T.OnInsert R1,S.OnAfterInsert R1,');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure G_L3_R2_C1()
-    var
-        Observer: Codeunit "Probe Observer";
-        H: Codeunit "LT XpM Helper";
-    begin
-        Observer.Observe('import', H.Import(62897, '<Items xmlns="urn:xp" xmlns:p="urn:xp"><Item><Code>R1</Code><Name>n1</Name><Qty>1</Qty></Item></Items>'));
-        Observer.Expect('import', 'ok ## rows=R1=n1:1:0;S0=s:0:0; ## trace=V.Name n1,V.Qty 1,T.OnInsert R1,S.OnAfterInsert R1,');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure G_L3_R2_C2()
-    var
-        Observer: Codeunit "Probe Observer";
-        H: Codeunit "LT XpM Helper";
-    begin
-        Observer.Observe('import', H.Import(62897, '<Items xmlns="urn:xp" xmlns:p="urn:xp"><Item xmlns="urn:xp"><Code>R1</Code><Name>n1</Name><Qty>1</Qty></Item></Items>'));
-        Observer.Expect('import', 'ok ## rows=R1=n1:1:0;S0=s:0:0; ## trace=V.Name n1,V.Qty 1,T.OnInsert R1,S.OnAfterInsert R1,');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure G_L3_R2_C3()
-    var
-        Observer: Codeunit "Probe Observer";
-        H: Codeunit "LT XpM Helper";
-    begin
-        Observer.Observe('import', H.Import(62897, '<Items xmlns="urn:xp" xmlns:p="urn:xp"><Item xmlns="urn:xp"><p:Code>R1</p:Code><p:Name>n1</p:Name><p:Qty>1</p:Qty></Item></Items>'));
-        Observer.Expect('import', 'ok ## rows=R1=n1:1:0;S0=s:0:0; ## trace=V.Name n1,V.Qty 1,T.OnInsert R1,S.OnAfterInsert R1,');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure G_L3_R2_C4()
-    var
-        Observer: Codeunit "Probe Observer";
-        H: Codeunit "LT XpM Helper";
-    begin
-        Observer.Observe('import', H.Import(62897, '<Items xmlns="urn:xp" xmlns:p="urn:xp"><p:Item><Code>R1</Code><Name>n1</Name><Qty>1</Qty></p:Item></Items>'));
-        Observer.Expect('import', 'ok ## rows=R1=n1:1:0;S0=s:0:0; ## trace=V.Name n1,V.Qty 1,T.OnInsert R1,S.OnAfterInsert R1,');
-        Observer.Verify();
-    end;
-
-    [Test]
     procedure G_L3_R3_C0()
     var
         Observer: Codeunit "Probe Observer";
@@ -8265,61 +8166,6 @@ codeunit 62927 "LT XpM Axis G1"
     end;
 
     [Test]
-    procedure G_L3_R6_C0()
-    var
-        Observer: Codeunit "Probe Observer";
-        H: Codeunit "LT XpM Helper";
-    begin
-        Observer.Observe('import', H.Import(62897, '<Items xmlns:p="urn:xp"><p:Item><p:Code>R1</p:Code><p:Name>n1</p:Name><p:Qty>1</p:Qty></p:Item></Items>'));
-        Observer.Expect('import', 'ok ## rows=R1=n1:1:0;S0=s:0:0; ## trace=V.Name n1,V.Qty 1,T.OnInsert R1,S.OnAfterInsert R1,');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure G_L3_R6_C1()
-    var
-        Observer: Codeunit "Probe Observer";
-        H: Codeunit "LT XpM Helper";
-    begin
-        Observer.Observe('import', H.Import(62897, '<Items xmlns:p="urn:xp"><Item><Code>R1</Code><Name>n1</Name><Qty>1</Qty></Item></Items>'));
-        Observer.Expect('import', 'ok ## rows=R1=n1:1:0;S0=s:0:0; ## trace=V.Name n1,V.Qty 1,T.OnInsert R1,S.OnAfterInsert R1,');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure G_L3_R6_C2()
-    var
-        Observer: Codeunit "Probe Observer";
-        H: Codeunit "LT XpM Helper";
-    begin
-        Observer.Observe('import', H.Import(62897, '<Items xmlns:p="urn:xp"><Item xmlns="urn:xp"><Code>R1</Code><Name>n1</Name><Qty>1</Qty></Item></Items>'));
-        Observer.Expect('import', 'ok ## rows=R1=n1:1:0;S0=s:0:0; ## trace=V.Name n1,V.Qty 1,T.OnInsert R1,S.OnAfterInsert R1,');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure G_L3_R6_C3()
-    var
-        Observer: Codeunit "Probe Observer";
-        H: Codeunit "LT XpM Helper";
-    begin
-        Observer.Observe('import', H.Import(62897, '<Items xmlns:p="urn:xp"><Item xmlns="urn:xp"><p:Code>R1</p:Code><p:Name>n1</p:Name><p:Qty>1</p:Qty></Item></Items>'));
-        Observer.Expect('import', 'ok ## rows=R1=n1:1:0;S0=s:0:0; ## trace=V.Name n1,V.Qty 1,T.OnInsert R1,S.OnAfterInsert R1,');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure G_L3_R6_C4()
-    var
-        Observer: Codeunit "Probe Observer";
-        H: Codeunit "LT XpM Helper";
-    begin
-        Observer.Observe('import', H.Import(62897, '<Items xmlns:p="urn:xp"><p:Item><Code>R1</Code><Name>n1</Name><Qty>1</Qty></p:Item></Items>'));
-        Observer.Expect('import', 'ok ## rows=R1=n1:1:0;S0=s:0:0; ## trace=V.Name n1,V.Qty 1,T.OnInsert R1,S.OnAfterInsert R1,');
-        Observer.Verify();
-    end;
-
-    [Test]
     procedure G_L3_R7_C0()
     var
         Observer: Codeunit "Probe Observer";
@@ -8337,17 +8183,6 @@ codeunit 62927 "LT XpM Axis G1"
         H: Codeunit "LT XpM Helper";
     begin
         Observer.Observe('import', H.Import(62897, '<Other xmlns:p="urn:xp"><Item><Code>R1</Code><Name>n1</Name><Qty>1</Qty></Item></Other>'));
-        Observer.Expect('import', 'error:The element <Items> cannot be found in the object description.|XmlPortElementNotFound ## rows=S0=s:0:0; ## trace=');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure G_L3_R7_C2()
-    var
-        Observer: Codeunit "Probe Observer";
-        H: Codeunit "LT XpM Helper";
-    begin
-        Observer.Observe('import', H.Import(62897, '<Other xmlns:p="urn:xp"><Item xmlns="urn:xp"><Code>R1</Code><Name>n1</Name><Qty>1</Qty></Item></Other>'));
         Observer.Expect('import', 'error:The element <Items> cannot be found in the object description.|XmlPortElementNotFound ## rows=S0=s:0:0; ## trace=');
         Observer.Verify();
     end;
@@ -8818,27 +8653,6 @@ codeunit 62932 "LT XpM Axis H1"
         Observer.Verify();
     end;
 
-    [Test]
-    procedure H_dup_NoNs_5rows()
-    var
-        Observer: Codeunit "Probe Observer";
-        H: Codeunit "LT XpM Helper";
-    begin
-        Observer.Observe('import', H.ImportB(62931, '<Items><Item><Code>R1</Code><Name>n1</Name><Qty>1</Qty></Item><Item><Code>R1</Code><Name>n2</Name><Qty>2</Qty></Item><Item><Code>R3</Code><Name>n3</Name><Qty>3</Qty></Item><Item><Code>R4</Code><Name>n4</Name><Qty>4</Qty></Item><Item><Code>R5</Code><Name>n5</Name><Qty>5</Qty></Item></Items>', 0));
-        Observer.Expect('import', 'error:The record in table LT XpM Item already exists. Identification fields and values: Code=''R1''|DB:RecordExists ## rows=S0=s:0:0; ## trace=V.Name n1,V.Qty 1,T.OnInsert R1,S.OnAfterInsert R1,V.Name n2,V.Qty 2,T.OnInsert R1,S.OnAfterInsert R1,V.Name n3,V.Qty 3,T.OnInsert R3,S.OnAfterInsert R3,V.Name n4,V.Qty 4,T.OnInsert R4,S.OnAfterInsert R4,V.Name n5,V.Qty 5,T.OnInsert R5,');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure H_dup_NoNs_6rows()
-    var
-        Observer: Codeunit "Probe Observer";
-        H: Codeunit "LT XpM Helper";
-    begin
-        Observer.Observe('import', H.ImportB(62931, '<Items><Item><Code>R1</Code><Name>n1</Name><Qty>1</Qty></Item><Item><Code>R1</Code><Name>n2</Name><Qty>2</Qty></Item><Item><Code>R3</Code><Name>n3</Name><Qty>3</Qty></Item><Item><Code>R4</Code><Name>n4</Name><Qty>4</Qty></Item><Item><Code>R5</Code><Name>n5</Name><Qty>5</Qty></Item><Item><Code>R6</Code><Name>n6</Name><Qty>6</Qty></Item></Items>', 0));
-        Observer.Expect('import', 'error:The record in table LT XpM Item already exists. Identification fields and values: Code=''R1''|DB:RecordExists ## rows=S0=s:0:0; ## trace=V.Name n1,V.Qty 1,T.OnInsert R1,S.OnAfterInsert R1,V.Name n2,V.Qty 2,T.OnInsert R1,S.OnAfterInsert R1,V.Name n3,V.Qty 3,T.OnInsert R3,S.OnAfterInsert R3,V.Name n4,V.Qty 4,T.OnInsert R4,S.OnAfterInsert R4,V.Name n5,V.Qty 5,T.OnInsert R5,');
-        Observer.Verify();
-    end;
 }
 
 codeunit 62941 "LT XpM Axis H2"
