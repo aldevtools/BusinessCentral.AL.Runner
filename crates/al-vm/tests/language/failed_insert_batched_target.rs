@@ -1,6 +1,6 @@
 //! A Modify after a failed Insert whose target row was sent in one insert batch with a later row (al-runner issue 10598). The cells
-//! are measured by corpus PRs 2275 (merged), 2285, 2293 (open; record/crud/FailedInsertTargetNotLast*.al), 2314, 2316 and 2325 (open;
-//! FailedInsertWaitingRowsSent.al, FailedInsertReadsSend.al, FailedInsertEdgeShapes.al) and run through the assumption
+//! are measured by corpus PRs 2275 (merged), 2285, 2293 (open; record/crud/FailedInsertTargetNotLast*.al), 2314, 2316, 2325 and 2327 (open;
+//! FailedInsertWaitingRowsSent.al, FailedInsertReadsSend.al, FailedInsertEdgeShapes.al, FailedInsertOtherBuffers.al) and run through the assumption
 //! `failed-insert-target-batched`. This file has what no cell has: every shape that refuses (al-vm `records/followed_target.rs`
 //! `Unserved`), the neighbors that keep the rule of `failed-insert-after-table-write`, and the boundaries of a test, a rollback and
 //! a company; and one case per condition that the rule does not have.
@@ -11,7 +11,14 @@ use al_builtins::value::Value;
 use al_testkit::Built;
 
 const SRC: &str = r#"
-table 69730 "FBT Row" { fields { field(1; Grp; Code[10]) { } field(2; "Line No."; Integer) { } field(3; Body; Text[30]) { } } keys { key(PK; Grp, "Line No.") { Clustered = true; } } }
+table 69730 "FBT Row" { fields { field(1; Grp; Code[10]) { } field(2; "Line No."; Integer) { } field(3; Body; Text[30]) { } field(4; Parent; Code[10]) { TableRelation = "FBT Parent"; } } keys { key(PK; Grp, "Line No.") { Clustered = true; } } }
+table 69739 "FBT Parent" { fields { field(1; "Code"; Code[10]) { } } keys { key(PK; "Code") { Clustered = true; } } }
+table 69740 "FBT Blob" { fields { field(1; "Code"; Code[10]) { } field(2; Data; Blob) { } } keys { key(PK; "Code") { } } }
+xmlport 69730 "FBT Import"
+{
+    Direction = Import; Format = Xml; UseRequestPage = false;
+    schema { textelement(Root) { tableelement(Row; "FBT Row") { fieldelement(Grp; Row.Grp) { } fieldelement(LineNo; Row."Line No.") { } } } }
+}
 table 69731 "FBT Other" { fields { field(1; "Code"; Code[10]) { } } keys { key(PK; "Code") { Clustered = true; } } }
 table 2000000006 Company { DataPerCompany = false; fields { field(1; Name; Text[30]) { } field(2; "Evaluation Company"; Boolean) { } field(3; "Display Name"; Text[250]) { } field(8000; Id; Guid) { } field(8005; "Business Profile Id"; Text[250]) { } } keys { key(PK; Name) { } } }
 codeunit 69732 "FBT Commit" { trigger OnRun() begin end; }
@@ -89,7 +96,7 @@ codeunit 69733 C
 
     /// The failed Insert(true) and the Modify(true) of a table whose trigger does `Act`.
     procedure WithATrigger(Act: Text): Text
-    var Row: Record "FBT Trig"; NewRow: Record "FBT Trig"; Key: Text;
+    var Row: Record "FBT Trig"; NewRow: Record "FBT Trig"; Any: Record "FBT Trig"; Key: Text;
     begin
         foreach Key in 'S T U'.Split(' ') do begin
             NewRow.Code := CopyStr(Key, 1, 10);
@@ -98,12 +105,15 @@ codeunit 69733 C
         if Act.StartsWith('committed ') then Commit();
         Row.Get('S');
         NewRow := Row;
+        Any.SetRange(Code, 'T');
+        if Act.StartsWith('all ') then Any.ModifyAll(Act, 'all');
+        if Act.StartsWith('alltrue ') then Any.ModifyAll(Act, 'all', true);
         if Act.StartsWith('own ') then begin
             NewRow.Act := 'changed';
             NewRow.Modify();
         end;
         NewRow.Code := 'T';
-        NewRow.Act := CopyStr(Act.Replace('committed ', '').Replace('own ', ''), 1, 30);
+        NewRow.Act := CopyStr(Act.Replace('committed ', '').Replace('own ', '').Replace('alltrue ', '').Replace('all ', ''), 1, 30);
         if NewRow.Insert(true) then Error('inserted');
         NewRow.Modify(true);
         exit('written');
@@ -166,8 +176,9 @@ codeunit 69733 C
         Head.Validate("Other Code", CopyStr(Value, 1, 10));
     end;
 
-    procedure WithASubscriber()
-    var Row: Record "FBT Heard"; NewRow: Record "FBT Heard"; Key: Text;
+    /// With `all` a ModifyAll over the target runs before the failed Insert.
+    procedure WithASubscriber(Way: Text): Text
+    var Row: Record "FBT Heard"; NewRow: Record "FBT Heard"; Any: Record "FBT Heard"; Key: Text;
     begin
         foreach Key in 'S T U'.Split(' ') do begin
             NewRow.Code := CopyStr(Key, 1, 10);
@@ -175,16 +186,99 @@ codeunit 69733 C
         end;
         Row.Get('S');
         NewRow := Row;
+        Any.SetRange(Code, 'T');
+        if Way = 'all' then Any.ModifyAll(Body, 'all');
         NewRow.Code := 'T';
         if NewRow.Insert() then Error('inserted');
         NewRow.Modify();
+        exit('written');
+    end;
+
+    /// The rows and the buffer are in another company; `Lock`: in which one the table is locked.
+    procedure InOtherCompany(Lock: Text): Text
+    var Company: Record Company; NewRow: Record "FBT Plain"; Any: Record "FBT Plain"; Key: Text;
+    begin
+        Company.Name := 'FBT B';
+        if Company.Insert() then;
+        NewRow.ChangeCompany('FBT B');
+        if Lock = 'other' then Any.ChangeCompany('FBT B');
+        foreach Key in 'S T U'.Split(' ') do begin
+            NewRow.Code := CopyStr(Key, 1, 10);
+            NewRow.Insert();
+        end;
+        NewRow.Get('S');
+        if Lock <> '' then Any.LockTable();
+        NewRow.Code := 'T';
+        if NewRow.Insert() then Error('inserted');
+        NewRow.Modify();
+        exit('written');
+    end;
+
+    local procedure Import()
+    var B: Record "FBT Blob" temporary; OutS: OutStream; InS: InStream;
+    begin
+        B.Data.CreateOutStream(OutS);
+        OutS.WriteText('<Root><Row><Grp>A</Grp><LineNo>9</LineNo></Row></Root>');
+        B.Data.CreateInStream(InS);
+        Xmlport.Import(Xmlport::"FBT Import", InS);
+    end;
+
+    /// The buffer reads or writes S/1 itself; its key is T/1 then.
+    local procedure OwnStep(Step: Text; var Row: Record "FBT Row"; var NewRow: Record "FBT Row")
+    var Any: Record "FBT Row"; Ref: RecordRef;
+    begin
+        case Step of
+            'own:modify': begin NewRow.Get('S', 1); NewRow.Body := 'own'; NewRow.Modify(); end;
+            'own:rename': begin NewRow.Get('S', 1); NewRow.Rename('S', 15); end;
+            'own:delete': begin NewRow.Get('S', 1); NewRow.Delete(); end;
+            'own:refmodify':
+                begin
+                    NewRow.Get('S', 1);
+                    Ref.GetTable(NewRow);
+                    Ref.Field(3).Value := 'own';
+                    Ref.Modify();
+                    Ref.SetTable(NewRow);
+                end;
+            'own:refread':
+                begin
+                    Ref.Open(Database::"FBT Row");
+                    Ref.Field(1).SetRange('S');
+                    Ref.FindFirst();
+                    Ref.SetTable(NewRow);
+                    NewRow.Reset();
+                end;
+            'own:otherrow':
+                begin
+                    NewRow.Get('S', 1);
+                    Any.Get('A', 1);
+                    Ref.GetTable(Any);
+                    Ref.SetTable(NewRow);
+                end;
+        end;
+        Row := NewRow;
+        NewRow.Grp := 'T';
+        NewRow."Line No." := 1;
     end;
 
     local procedure RunStep(Step: Text; var Row: Record "FBT Row"; var NewRow: Record "FBT Row")
-    var Any: Record "FBT Row"; Found: Record "FBT Row"; Company: Record Company; Other: Record "FBT Other"; Head: Record "FBT Head"; Ref: RecordRef; V: BigInteger;
+    var Any: Record "FBT Row"; Found: Record "FBT Row"; Company: Record Company; Other: Record "FBT Other"; Head: Record "FBT Head"; Parent: Record "FBT Parent"; Ref: RecordRef; V: BigInteger;
     begin
         case true of
             Step = 'commit': Commit();
+            Step = 'import': Import();
+            Step.StartsWith('own:'): OwnStep(Step, Row, NewRow);
+            Step = 'parentrows':
+                begin
+                    Parent.Code := 'P1';
+                    Parent.Insert();
+                    SetRow(Any, 'T/1');
+                    Any.Parent := 'P1';
+                    Any.Insert();
+                    SetRow(Any, 'T/2');
+                    Any.Insert();
+                end;
+            Step = 'renameparent': begin Parent.Get('P1'); Parent.Rename('P2'); end;
+            Step = 'sourceagain': begin Any.Get('S', 1); Any.Delete(); InsertRow(Any, 'S/1', false); InsertRow(Any, 'S/2', false); end;
             Step = 'run': if Codeunit.Run(Codeunit::"FBT Commit") then;
             Step = 'rollback': asserterror Error('');
             Step = 'lock': Any.LockTable();
@@ -478,10 +572,14 @@ fn what_is_a_batch() {
         ("S/1 T/1 othercompanytable T/2 findset insert transfer", "written|"),
         ("S/1 T/1 T/2 othercompany findset insert transfer", SHORT),
         ("S/1 version T/2 findset insert transfer", "written|"),
-        // Through FieldRef.Value the send is not measured.
+        // Q2, Q4 and Q5 of corpus PR 2327: a read through FieldRef.Value sends too, and a row that an XMLport import inserts is one of the batch.
+        ("S/1 versionref T/2 findset insert transfer", "written|"),
+        ("S/1 T/1 import T/2 findset insert transfer", SHORT),
+        ("S/1 T/1 import findset insert transfer", SHORT),
+        // No cell shows whether the imported row counts as one of the five that send the queue.
         (
-            "S/1 versionref T/2 findset insert transfer",
-            "a read of SystemRowVersion through a FieldRef while",
+            "S/1 S/2 S/3 import T/1 T/2 findset insert transfer",
+            "with an Insert of the platform while the batch waited",
         ),
     ]);
 }
@@ -499,6 +597,9 @@ fn what_changes_the_target() {
         ("S/1 T/1 T/2 findset sameS same insert transfer", SHORT),
         ("S/1 T/1 T/2 same commit get insert transfer", SHORT),
         ("S/1 T/1 T/2 findset renamelast insert transfer", SHORT),
+        // Q3 of corpus PR 2327: the Rename of a row that the target relates to is none either.
+        ("S/1 parentrows findset renameparent insert transfer", SHORT),
+        ("S/1 parentrows renameparent findset insert transfer", SHORT),
         ("S/1 T/1 T/2 modifyall mod:T/1 findset insert transfer", "written|"),
         ("S/1 T/1 T/2 findset commit rollback insert transfer", SHORT),
         ("S/1 T/1 T/2 findset commit other rollback insert transfer", SHORT),
@@ -569,7 +670,7 @@ fn a_locking_read_and_an_ended_lock_raise() {
 }
 
 /// Z5, Z5b, Z6, Z6b and Z6r: a LockTable of another table or in another company changes nothing. F2 of corpus PR 2315: one through a
-/// RecordRef is a LockTable. A locking ReadIsolation of a RecordRef is in no measured cell.
+/// RecordRef is a LockTable. L1 of corpus PR 2327: a locking ReadIsolation of a RecordRef is none.
 #[test]
 fn which_lock_is_one() {
     check(&[
@@ -581,10 +682,9 @@ fn which_lock_is_one() {
         ("S/1 T/1 T/2 lockcompany findset insert transfer", SHORT),
         ("S/1 T/1 T/2 findset insert lockcompany transfer", SHORT),
         ("S/1 T/1 T/2 lockrefcompany findset insert transfer", SHORT),
-        (
-            "S/1 T/1 T/2 refupdlock findset insert transfer",
-            "under a locking ReadIsolation of a RecordRef",
-        ),
+        ("S/1 T/1 T/2 refupdlock findset insert transfer", SHORT),
+        ("S/1 T/1 T/2 findset refupdlock insert transfer", SHORT),
+        ("S/1 T/1 T/2 refupdlock lockref findset insert transfer", "written|"),
     ]);
 }
 
@@ -638,29 +738,45 @@ fn what_comes_after_the_failure() {
     ]);
 }
 
-/// The buffers that no measured cell has.
+/// W1 to W5, R1, R3, K1 and K2 of corpus PR 2327: which read or write gave the buffer its version, and whether its key moved, does not matter.
 #[test]
-fn another_buffer_refuses() {
-    const OWN: &str = "that the variable wrote itself";
+fn what_gave_the_buffer_its_version_does_not_matter() {
     check(&[
-        ("own findfirst T/1 T/2 insert transfer", OWN),
-        ("lock own findfirst T/1 T/2 insert transfer", OWN),
-        (
-            "S/1 S/2 T/1 read keepkey modifyallS insert transfer",
-            "with the key of the row that was read",
-        ),
+        ("own findfirst T/1 T/2 insert transfer", SHORT),
+        ("lock own findfirst T/1 T/2 insert transfer", "written|"),
+        ("S/1 commit own:modify T/1 T/2 insert transfer", SHORT),
+        ("S/1 commit own:rename T/1 T/2 insert transfer", SHORT),
+        ("S/1 commit own:delete T/1 T/2 insert transfer", SHORT),
+        ("S/1 commit own:refmodify T/1 T/2 insert transfer", SHORT),
+        ("S/1 T/1 T/2 own:refread insert transfer", SHORT),
+        ("S/1 A/1 T/1 T/2 own:otherrow insert transfer", SHORT),
+        ("S/1 S/2 T/1 read keepkey modifyallS insert transfer", SHORT),
+        ("S/1 T/1 T/2 read keepkey sourceagain insert transfer", SHORT),
     ]);
     let got = answer_of("HandedOn", "refread");
-    assert!(got.contains("whose row a RecordRef read"), "{got}");
+    assert!(got.contains(SHORT), "{got}");
 }
 
-/// E0 to E12 of corpus PR 2325 have a table extension and subscribers.
+/// O1 of corpus PR 2327. No cell has a LockTable with it.
+#[test]
+fn rows_of_another_company_raise() {
+    for (lock, want) in [
+        ("", "Sorry, we just updated this page"),
+        ("own", "through a buffer of another company"),
+        ("other", "through a buffer of another company"),
+    ] {
+        let got = answer_of("InOtherCompany", lock);
+        assert!(got.contains(want), "{lock}: {got}");
+    }
+}
+
+/// E0 to E12 of corpus PR 2325 have a table extension and subscribers. G7 of corpus PR 2327: with a subscriber a ModifyAll writes row by
+/// row, and changes the target.
 #[test]
 fn a_table_with_a_subscriber_raises() {
-    let mut b = Built::from_source(SRC);
-    let (oi, ri) = b.routine_in("C", "WithASubscriber");
-    let got = format!("{:?}", b.call(oi, ri, vec![]).map(|(v, _)| v));
+    let got = answer_of("WithASubscriber", "");
     assert!(got.contains("Sorry, we just updated this page"), "{got}");
+    assert_eq!(answer_of("WithASubscriber", "all"), "written");
 }
 
 /// The rows of a transaction that was rolled back are no followed rows of the next one.
@@ -730,10 +846,13 @@ fn a_relation_check_sends_the_waiting_rows() {
 /// The buffer of an Insert of the same batch keeps the older rule only when the batch is certain.
 #[test]
 fn an_own_insert_buffer_of_a_batch_in_doubt_refuses() {
-    check(&[(
-        "own versionref T/2 insert transfer",
-        "a read of SystemRowVersion through a FieldRef while",
-    )]);
+    check(&[
+        ("own versionref T/2 insert transfer", "written|"),
+        (
+            "own S/2 S/3 import T/1 T/2 insert transfer",
+            "with an Insert of the platform while the batch waited",
+        ),
+    ]);
 }
 
 /// A row that another statement changed leaves the other rows of its batch what they were.
@@ -787,12 +906,13 @@ fn fields_of_another_record_keep_the_version() {
 }
 
 /// T0 to T6 of corpus PR 2314: a trigger that writes another table or another row changes nothing, and BC writes when one modified the
-/// target (T3, T6). No cell has it with a source row read before any write, with a buffer that the variable wrote itself, or with another
-/// change of the target.
+/// target (T3, T6). G8 to G10 of corpus PR 2327: it raises when the source row was read before any write, is written when the buffer
+/// wrote its own row, and a ModifyAll in the trigger is no change. G2 and G3: a ModifyAll before the failed Insert changes the target only
+/// with its trigger. No cell has a trigger that deletes the target.
 #[test]
 fn a_trigger_that_changes_the_target_is_a_change() {
     const SORRY: &str = "Sorry, we just updated this page";
-    const CHANGED: &str = "which a trigger of this Modify changed in a shape that no test has";
+    const DELETED: &str = "which a trigger of this Modify deleted";
     for (act, want) in [
         ("nothing", SORRY),
         ("insert other", SORRY),
@@ -802,10 +922,12 @@ fn a_trigger_that_changes_the_target_is_a_change() {
         ("modify other", SORRY),
         ("modify row", SORRY),
         ("modify target", "written"),
-        ("committed modify target", CHANGED),
-        ("own modify target", CHANGED),
-        ("modify all", CHANGED),
-        ("modify delete", CHANGED),
+        ("committed modify target", "The changes to the"),
+        ("own modify target", "written"),
+        ("modify all", SORRY),
+        ("all nothing", SORRY),
+        ("alltrue nothing", "written"),
+        ("modify delete", DELETED),
         ("modify commit", SORRY),
     ] {
         let got = answer_of("WithATrigger", act);
