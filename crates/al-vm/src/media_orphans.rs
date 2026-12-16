@@ -9,6 +9,9 @@ use al_builtins::native::Signal;
 use al_builtins::value::{RtType, Value};
 use al_data::AccessContext;
 
+/// A table that can hold Media, with its (field position, is a MediaSet) pairs.
+type HolderTable = (std::sync::Arc<al_data::TableDef>, Vec<(usize, bool)>);
+
 impl Session {
     pub(crate) fn media_holders_impl(&mut self) -> Result<MediaHolders, Signal> {
         self.media_holders(true)
@@ -63,7 +66,7 @@ impl Session {
     /// Every table whose stored rows can hold Media or a MediaSet, with its (field position, is a MediaSet) pairs. A platform
     /// table nothing provides cannot be written, so it holds nothing (its reads are refused); the rows of a virtual one are
     /// the platform's lists (a report layout's media is no Tenant Media row).
-    fn holder_tables(&self) -> Vec<(std::sync::Arc<al_data::TableDef>, Vec<(usize, bool)>)> {
+    fn holder_tables(&self) -> Vec<HolderTable> {
         let mut out = Vec::new();
         for t in self.engine.tables.iter().flatten() {
             let fields: Vec<(usize, bool)> = t
