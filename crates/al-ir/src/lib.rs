@@ -62,7 +62,8 @@ pub struct Program {
     #[serde(default)]
     pub implied_compile_apps: Vec<u32>,
     /// The table extensions (index into `objects`) of every table that has two or more, in the order BC compiles their files (al-sema
-    /// `lower/ext_order.rs`, `table_extensions_by_file`). Within an app it is the order RecordRef.FieldIndex lists their fields in.
+    /// `lower/ext_order.rs`, `table_extensions_by_file`). Within an app it is the order RecordRef.FieldIndex lists their fields in
+    /// and KeyIndex their keys.
     #[serde(default)]
     pub table_extensions_by_file: Vec<u32>,
 }

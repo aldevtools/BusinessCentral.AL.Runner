@@ -1,6 +1,9 @@
 # key	entry
-# Main lists the fields by number. Every test here passes with the order that corpus PR 2321 reads.
+# Main lists the fields by number and the keys by the bytes of the file paths. Every test here passes with the order that corpus PRs
+# 2321, 2336 and 2338 read.
 # A table with extensions of two apps keeps the order of main: no cell has that.
+NFI Tests::Keys_CurrentKeyIndex	ASSUMED recordref-key-index-order (corpus PR 2338)
+NFI Tests::Keys_FoldersAndCase	ASSUMED recordref-key-index-order (corpus PR 2338)
 NFI Tests::Order_DeclaredOrder	ASSUMED recordref-field-index-order (corpus PR 2321)
 NFI Tests::Order_ExtensionDeclaredOutOfOrder	ASSUMED recordref-field-index-order (corpus PR 2321)
 NFI Tests::Order_ExtensionFlow	ASSUMED recordref-field-index-order (corpus PR 2321)

@@ -306,14 +306,9 @@ fn field_order(s: &Session, t: &TableDef) -> FieldOrder {
         let owner = schema.and_then(|s| s.fields.get(i)).and_then(|f| f.declared_in);
         owner.filter(|&o| o != t.object)
     };
-    // Its place among the extensions of the table; a table with one extension is not in the list.
-    let by_file = &s.engine.program.table_extensions_by_file;
-    let place = |i: usize| extension(i).map(|e| by_file.iter().position(|&x| x == e).unwrap_or(0));
+    let place = |i: usize| extension(i).map(|e| extension_place(s, e));
     fields.sort_by_key(|&i| (class(i), t.fields[i].id));
-    // Extensions of several apps: no cell measures them.
-    let mut apps = fields.iter().filter_map(|&i| extension(i)).map(|e| s.engine.program.objects[e as usize].app);
-    let first = apps.next();
-    if apps.any(|a| Some(a) != first) {
+    if several_apps(s, fields.iter().filter_map(|&i| extension(i))) {
         return FieldOrder {
             fields: fields.into(),
             assumed: Box::default(),
@@ -325,6 +320,71 @@ fn field_order(s: &Session, t: &TableDef) -> FieldOrder {
         assumed: fields.iter().zip(&by_number).map(|(f, n)| f != n).collect(),
         fields: fields.into(),
     }
+}
+
+/// The place of table extension `ext` among those of its table, by file and then by its place in the file. A table with one extension is
+/// not in the list.
+fn extension_place(s: &Session, ext: u32) -> usize {
+    let by_file = &s.engine.program.table_extensions_by_file;
+    by_file.iter().position(|&x| x == ext).unwrap_or(0)
+}
+
+/// Whether the table extensions `exts` are of two or more apps: no cell measures their order.
+fn several_apps(s: &Session, exts: impl Iterator<Item = u32>) -> bool {
+    let mut apps = exts.map(|e| s.engine.program.objects[e as usize].app);
+    let first = apps.next();
+    apps.any(|a| Some(a) != first)
+}
+
+/// How `RecordRef.KeyIndex` and `CurrentKeyIndex` number the declared keys of a table.
+#[derive(Debug, Default)]
+pub(crate) struct KeyOrder {
+    /// The position in the keys of the table of each key, by its number less one. Empty: the numbers are the positions.
+    keys: Box<[usize]>,
+}
+
+impl KeyOrder {
+    /// The position of the key with number `index + 1`. The hidden key on SystemId keeps its place after the declared ones.
+    fn position(&self, index: usize) -> usize {
+        Self::marked(index, self.keys.get(index).copied())
+    }
+
+    /// The number, less one, of the declared key at `position`.
+    fn index(&self, position: usize) -> usize {
+        Self::marked(position, self.keys.iter().position(|&k| k == position))
+    }
+
+    /// `to`, or `from` where the order does not move it. A moved key rests on the assumption.
+    fn marked(from: usize, to: Option<usize>) -> usize {
+        let to = to.unwrap_or(from);
+        if to != from {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RecordRefKeyIndexOrder);
+        }
+        to
+    }
+}
+
+/// [`KeyOrder`] of `t`, worked out once per table as [`enumerable_fields`] is.
+fn key_numbers<'a>(s: &'a Session, t: &TableDef) -> &'a KeyOrder {
+    s.engine.key_numbers[t.object as usize].get_or_init(|| key_order(s, t))
+}
+
+/// The keys of the table come first, as declared, then those of its table extensions: several of one app by their file and then by their
+/// place in it, as their fields do (corpus PR 2338 (open), table-objects/extensions/extension-list-order/ExtensionListOrder.al: Keys_OneFile
+/// and Keys_Files). The keys of an extension stay as declared. With extensions of two or more apps the keys keep the order of the program.
+fn key_order(s: &Session, t: &TableDef) -> KeyOrder {
+    let table = &s.engine.program.objects[t.object as usize];
+    let Some(schema) = &table.table else {
+        return KeyOrder::default();
+    };
+    // The table extension that declares a key.
+    let extension = |k: usize| (schema.key_declared_in.get(k).copied().flatten()).filter(|&o| o != t.object);
+    let mut keys: Vec<usize> = (0..schema.keys.len()).collect();
+    if several_apps(s, keys.iter().filter_map(|&k| extension(k))) {
+        return KeyOrder::default();
+    }
+    keys.sort_by_cached_key(|&k| (extension(k).map(|e| extension_place(s, e)), k));
+    KeyOrder { keys: keys.into() }
 }
 
 impl Session {
@@ -1504,48 +1564,17 @@ impl Session {
             }
             "KeyCount" => Ok(Value::Integer(key_count(&self.base_table(&t)) as i32)),
             "CurrentKey" => self.record_meta_op(RecordOp::CurrentKey, &rec, &t, args),
-            // corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_NumbersTheKeysAndTheHiddenSystemIdKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_OutsideTheKeys_RaisesKeyNotFound, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_KeepsTheDirection_AndResetGoesBackToTheFirstKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_AfterGetTable_FollowsTheRecordsCurrentKey, corpus:"Probe RecordRef Key Index"/SeedComposite. Keys number from 1 in
-            // declaration order and the hidden SystemId key is last; an index outside them raises
-            // DB:KeyNotFound; a current key of fields no declared key starts with reports -1.
-            "CurrentKeyIndex" => {
-                let bt = self.base_table(&t);
-                let base = bt.keys.len();
-                if let Some(v) = args.first() {
-                    let i = int_arg(std::slice::from_ref(v), 0)?;
-                    let count = key_count(&bt) as i64;
-                    if i < 1 || i > count {
-                        return Err(Signal::Error(Box::new(AlError {
-                            message: format!("The {} table does not have an active key at index {i}.", t.name),
-                            code: "DB:KeyNotFound".into(),
-                            call_stack: String::new(),
-                            ..Default::default()
-                        })));
-                    }
-                    let mut r = rec.borrow_mut();
-                    if (i as usize) <= base {
-                        r.key = i as usize - 1;
-                        r.adhoc = None;
-                    } else {
-                        let fields = key_fields(&bt, base).expect("a counted key");
-                        r.key = base;
-                        r.adhoc = Some((base, fields));
-                    }
-                    return Ok(Value::Integer(i as i32));
-                }
-                let r = rec.borrow();
-                Ok(Value::Integer(match &r.adhoc {
-                    _ if r.key < base => r.key as i32 + 1,
-                    Some((_, f)) if r.key == base && key_fields(&bt, base).as_ref() == Some(f) => base as i32 + 1,
-                    _ => -1,
-                }))
-            }
+            "CurrentKeyIndex" => self.current_key_index(&rec, &t, args),
             "KeyIndex" => {
                 let i = int_arg(args, 0)?;
                 match usize::try_from(i - 1)
                     .ok()
                     .filter(|k| *k < key_count(&self.base_table(&t)))
                 {
-                    Some(k) => Ok(handle("KeyRef", LibraryValue::KeyRef(rec, k))),
+                    Some(k) => {
+                        let position = key_numbers(self, &t).position(k);
+                        Ok(handle("KeyRef", LibraryValue::KeyRef(rec, position)))
+                    }
                     None => unsupported(format!(
                         "RecordRef.KeyIndex({i}) out of range (error text not pinned yet)"
                     )),
@@ -1557,6 +1586,43 @@ impl Session {
             "SetTable" => self.rr_set_table(&rec, lib, args),
             other => unsupported(format!("RecordRef.{other}")),
         }
+    }
+
+    /// `RecordRef.CurrentKeyIndex([NewIndex])`.
+    /// corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_NumbersTheKeysAndTheHiddenSystemIdKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_OutsideTheKeys_RaisesKeyNotFound, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_KeepsTheDirection_AndResetGoesBackToTheFirstKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_AfterGetTable_FollowsTheRecordsCurrentKey, corpus:"Probe RecordRef Key Index"/SeedComposite. Keys number from 1 in
+    /// declaration order and the hidden SystemId key is last; an index outside them raises
+    /// DB:KeyNotFound; a current key of fields no declared key starts with reports -1.
+    fn current_key_index(&self, rec: &Rec, t: &TableDef, args: &[Value]) -> Result<Value, Signal> {
+        let bt = self.base_table(t);
+        let base = bt.keys.len();
+        if let Some(v) = args.first() {
+            let i = int_arg(std::slice::from_ref(v), 0)?;
+            let count = key_count(&bt) as i64;
+            if i < 1 || i > count {
+                return Err(Signal::Error(Box::new(AlError {
+                    message: format!("The {} table does not have an active key at index {i}.", t.name),
+                    code: "DB:KeyNotFound".into(),
+                    call_stack: String::new(),
+                    ..Default::default()
+                })));
+            }
+            let mut r = rec.borrow_mut();
+            if (i as usize) <= base {
+                r.key = key_numbers(self, t).position(i as usize - 1);
+                r.adhoc = None;
+            } else {
+                let fields = key_fields(&bt, base).expect("a counted key");
+                r.key = base;
+                r.adhoc = Some((base, fields));
+            }
+            return Ok(Value::Integer(i as i32));
+        }
+        let r = rec.borrow();
+        Ok(Value::Integer(match &r.adhoc {
+            _ if r.key < base => key_numbers(self, t).index(r.key) as i32 + 1,
+            Some((_, f)) if r.key == base && key_fields(&bt, base).as_ref() == Some(f) => base as i32 + 1,
+            _ => -1,
+        }))
     }
 
     /// `RecordRef.SetTable(Rec [, ShareTable])` and `RecordRef.SetTable(Variant)`; after it, whatever it gave, the record of the
