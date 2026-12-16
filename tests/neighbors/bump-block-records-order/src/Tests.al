@@ -413,7 +413,7 @@ codeunit 51820 "NB BBR Tests"
         Check('SA1.B;SA2.B;SA3.B;SB.B;SA1.A;SA2.A;SA3.A;SB.A;');
     end;
 
-    // Validate of a field of a table, four extensions in one app: unmeasured, refused as on main (corpus PR 2284 measures up to three).
+    // Validate of a field of a table, four extensions in one app: served by the one list (the count is no shape; corpus PR 2284 measures one to three).
     [Test]
     procedure FourInOneApp_Validate()
     var

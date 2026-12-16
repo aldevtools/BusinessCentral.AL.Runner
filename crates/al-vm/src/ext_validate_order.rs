@@ -26,8 +26,8 @@
 //!   triggers, the table's app first), XRecPartialDepTests.al and XRecMsMultiAppsTests.al (insert and delete triggers, B,
 //!   D, C; six apps); XRecMsTablesTests.al `Many8_*`, `Many10_*` and corpus PR 1928 XRecExtOrderTests.al (two to four
 //!   extensions in an app, one next to several). [`Session::ext_triggers_in_order`] and [`Session::ext_validate_order`]
-//!   run that list for every table: there is no second order to fall back to. Three extensions of one app on Validate are
-//!   served only by [`three_in_name_order_apart`]; the cells TxCountTests.al C0 to C6 measure up to three per app.
+//!   run that list for every table: there is no second order to fall back to. Several extensions of one app on Validate (names in id order, table in another app) are
+//!   served by [`ids_in_name_order_apart`]; the cells TxCountTests.al C0 to C6 measure one to three per app, the count is no shape.
 //! - Marks, each from the order that runs ([`Session::ext_listed`]): assumption `cross-app-table-ext-trigger-order` where
 //!   the bodies with code ([`Session::order_of_code`]) run in another order than the one main ran clean (the id order
 //!   for a table-level trigger; for Validate the visit order from every app, the Y20 pin);
@@ -75,13 +75,14 @@ fn same_app_order(objects: &Objects, exts: &[usize]) -> SameAppOrder {
     }
 }
 
-/// Three extensions of one app whose name order is their id order, on a field of a table of another app: ascending object
-/// id, next to any number of apps with up to three such extensions (corpus PR 2284 (open) TxCountTests.al, codeunit
-/// "LT TX Count Tests": `ThreeInOneApp_NoOtherApp_C0`, `ThreeInOneApp_OneInOtherApp_C3`, `ThreeInOneApp_InSecondApp_C4`,
-/// `Mixed_TwoAndThree_C5` and `Mixed_ThreeAndThree_C6`, field Name, all of the table T's field with S1a, S1b, S1c in id and
-/// name order; assumption `cross-app-table-ext-trigger-order`). `exts` are of one app, `table_app` the table's.
-fn three_in_name_order_apart(objects: &Objects, exts: &[usize], table_app: usize, field_of_table: bool) -> bool {
-    if exts.len() != 3 || !field_of_table || objects[exts[0]].app as usize == table_app {
+/// Extensions of one app whose name order is their id order, on a field of a table of another app: ascending object id,
+/// whatever their number and the other apps hold (corpus PR 2284 (open) TxCountTests.al, codeunit "LT TX Count Tests":
+/// `ThreeInOneApp_NoOtherApp_C0`, `ThreeInOneApp_OneInOtherApp_C3`, `ThreeInOneApp_InSecondApp_C4`, `Mixed_TwoAndThree_C5`,
+/// `Mixed_ThreeAndThree_C6`; the field Name of the table T, extensions S1a, S1b, S1c in id and name order; the count is no
+/// shape: one, two and three per app run by the one rule; assumption `cross-app-table-ext-trigger-order`). Unmeasured and
+/// refused: names against ids, the table in the app of the extensions. `exts` are of one app, `table_app` the table's.
+fn ids_in_name_order_apart(objects: &Objects, exts: &[usize], table_app: usize, field_of_table: bool) -> bool {
+    if !field_of_table || objects[exts[0]].app as usize == table_app {
         return false;
     }
     let mut by_id = exts.to_vec();
@@ -139,7 +140,7 @@ impl Session {
                 SameAppOrder::Pinned => {}
                 SameAppOrder::Assumed if assumed_shape => assumed = true,
                 SameAppOrder::Assumed
-                    if three_in_name_order_apart(objects, &of_app, table_app, field.declared_in == Some(t.object)) =>
+                    if ids_in_name_order_apart(objects, &of_app, table_app, field.declared_in == Some(t.object)) =>
                 {
                     measured_apart = true
                 }
