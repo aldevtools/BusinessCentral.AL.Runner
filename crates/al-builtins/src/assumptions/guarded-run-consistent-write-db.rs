@@ -1,0 +1,11 @@
+GuardedRunConsistentWriteDb => {
+    id: "guarded-run-consistent-write-db",
+    assumed: "On the Post cell of guarded-run-consistent-preview (al-vm `consistent_marks/preview_args.rs`), a guarded Codeunit.Run that fails with Error() while the one mark it set is held ends the same (it returns false with the inner error, code Dialog, and the marks and every database write of the run are gone) whatever database writes variables that never mark ran after the run's first mark: ModifyAll(Field, Value[, true]) and DeleteAll([true]) with a filter on the key or without one; provided Codeunit.Run is called by a procedure of the table of the page's Rec (not a trigger, not an event subscriber) under CommitBehavior Allow, with exactly one Commit since the start and before the mark was set, the run's record argument is the Rec of an Invoice document page opened by OpenEdit, the run set one mark by a database variable that called Consistent(false) twice and never Consistent(true), and no variable that marks ran any other record method or field write. The record methods other variables ran are those of `probed_method` (al-vm `consistent_marks/other_vars.rs`); Rename, a record assignment, RecordRef.SetTable, Evaluate, a var argument's write-back, a compound assignment, a field assignment, an IsolatedStorage write and an OutStream write after the first mark stay refused. Refused: every other path, count of Commits, mark state, end of the run and any record method of other variables that `probed_method` does not name.",
+    tests: "No Microsoft test: the 7 Microsoft tests of al-runner issue 10623 write buffers by record assignment, compound assignment and var write-back on other variables, which no probe measures.",
+    probe: "Corpus PR 2125 (open; commit cd8cd0fed), tests/al-language/errors/ConsistentGuardedRunWriteDb.al, codeunit GWM Tests: the WM_Post_<kind>_<holder><table>_HeldErr cells for the kinds None, mall, mallt, dall, dallt, mallu and dallu on the holders L and D of the tables GWM V and GWM U; identical on the three measured majors. Not measured: Post path arms other than HeldErr served here, other Commit counts, a Commit inside the run after the mark, other documents' cards.",
+    awaiting: Awaiting {
+        issues: &[10623],
+        cases: &[r#"corpus-pr2125:"GWM Tests""#],
+        since: "2026-12-11",
+    },
+}

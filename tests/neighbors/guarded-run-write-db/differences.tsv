@@ -1,0 +1,9 @@
+# key	entry
+NB Tests::Served_None_HeldErr	ASSUMED guarded-run-consistent-write-db (corpus PR 2125, cells WM_Post_<kind>_<holder><table>_HeldErr)
+NB Tests::Served_ModifyAll_Local_Marked_HeldErr	ASSUMED guarded-run-consistent-write-db (corpus PR 2125, cells WM_Post_<kind>_<holder><table>_HeldErr)
+NB Tests::Served_ModifyAllTrigger_Local_Marked_HeldErr	ASSUMED guarded-run-consistent-write-db (corpus PR 2125, cells WM_Post_<kind>_<holder><table>_HeldErr)
+NB Tests::Served_DeleteAllTrigger_Local_Other_HeldErr	ASSUMED guarded-run-consistent-write-db (corpus PR 2125, cells WM_Post_<kind>_<holder><table>_HeldErr)
+NB Tests::Served_ModifyAllNoFilter_Deep_Marked_HeldErr	ASSUMED guarded-run-consistent-write-db (corpus PR 2125, cells WM_Post_<kind>_<holder><table>_HeldErr)
+NB Tests::Served_DeleteAllNoFilter_Deep_Other_HeldErr	ASSUMED guarded-run-consistent-write-db (corpus PR 2125, cells WM_Post_<kind>_<holder><table>_HeldErr)
+NB Tests::Post_ModifyAll_InvoiceCardOfOwnTable	ASSUMED guarded-run-consistent-write-db,ran-after-refused-step (corpus PR 2125; same cell on the Invoice card of an own table)
+NB Tests::Preview_ModifyAll_Local_Marked_HeldErr	ASSUMED guarded-run-consistent-arg,guarded-run-consistent-end (the Preview arm is unchanged; main's extra id ran-after-refused-step came from an earlier refused test that head now serves)
