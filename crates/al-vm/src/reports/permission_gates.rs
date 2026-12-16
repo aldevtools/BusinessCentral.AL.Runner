@@ -1,24 +1,14 @@
-//! Execute on a report under lowered permissions, where a report declares `InherentPermissions` or `InherentEntitlements`.
-//! Served, when no event subscriber is on the call stack (a boundary the probe did not cross), under an Execute verdict that is
-//! known (not `Verdict::Refuse`) and under one assigned set: `Report.Run(Id)`, `Report.RunModal(Id)` and
-//! `Report.SaveAs(Id, '', Xml, OutStream)` with the result used and no SubstituteReport, of a report of the probe's shape
-//! (`measured_report`: an RDLC layout, one data item, no request page, no reportextension, OnPreReport its only trigger), whose
-//! properties are exactly one of: `InherentPermissions = X` alone or with `InherentEntitlements = X`, or `InherentEntitlements = X`
-//! alone. Where the set grants no Execute: the first two run (OnPreReport runs), the third is main's denial (Run and RunModal raise
-//! it, SaveAs answers false). Where the set grants Execute (group C): the same three starts run. Measured by corpus PR 2075
-//! (`corpus-pr2075:"LT RI Report Execute"`, three BC versions) under `SetExactPermissionSet`; every served start carries the
-//! assumption `report-inherent-permissions-execute`. Everything else refuses, before any routine of the report runs: any other start
-//! form (`report_start_gate` on every Run and every SaveAs start; `execute_declaring` under a set that grants Execute, whose reason
-//! names the start; `report_denial_refused` where a denial would be raised), a start of a report that reads its own schema in its
-//! code (`reads_schema_itself`), every use that is no start (a request page alone, `SetTableView`, `ObjectId`, `UseRequestPage`,
-//! `Print`, `WordXmlPart`: `not_started_refused`) and a start after a SubstituteReport, all with `declaring_refused`, main's
-//! reason, under any session and for any receiver.
-//! The checks no start form changes (a subscriber on the stack, a start by the code of a report, an unknown verdict) and the shape
-//! check run in `report_admission` before OnInitReport, so a CurrReport.Quit there cannot skip them.
-//! In a session no test lowered, a start is served only as a form of the twin cells of corpus PR 2136 (`twin_forms::Twin`) on a report
-//! of a kind whose cells ran it (`twin_forms::Kind`, `report_features`), in a test codeunit with `TestPermissions = Disabled`, on the
-//! version those cells ran on. Everything else keeps main's refusal (`declaring_refused`).
-//! A report without either property keeps the denial.
+//! Starts of a report that declares `InherentPermissions` or `InherentEntitlements`. Everything else about such a report keeps main's
+//! refusal (`declaring_refused`); `Session::report_schema` refuses every use that is no start, so only the starts below read the schema
+//! through `report_schema_started`, after their gate.
+//! - Lowered session, one assigned set (`SetExactPermissionSet`): `Report.Run(Id)`, `Report.RunModal(Id)` and `Report.SaveAs(Id, '', Xml,
+//!   OutStream)` with the result used, of the 2075 report (`measured_report`), from test code with no subscriber on the stack
+//!   (`corpus-pr2075:"LT RI Report Execute"`).
+//! - Unlowered session: the start forms of the twin cells on a report of a kind whose cells ran them (`twin_forms`, `report_features`),
+//!   in a test codeunit with `TestPermissions = Disabled`, on the newest supported major (corpus PR 2136).
+//!
+//! Every served start carries the assumption `report-inherent-permissions-execute`. The checks no start form changes run in
+//! `report_admission`, before OnInitReport, so a `CurrReport.Quit` there cannot skip them.
 
 use super::*;
 use crate::permissions::Verdict;
@@ -30,9 +20,8 @@ use al_builtins::value::Born;
 use twin_forms::Kind;
 pub(super) use twin_forms::Twin;
 
-/// The shape of the probe's reports (ReportInherentObjects.al): an RDLC layout, a dataset of one data item with no trigger
-/// of its own, no request page, no reportextension, OnPreReport the only trigger (OnInitReport, OnPostReport and
-/// OnPreRendering are not measured) and no procedure.
+/// The 2075 report: RDLC, one item over `RIP Row`, no request page, OnPreReport (a log insert) its only trigger, no procedure, and only the
+/// report properties of ReportInherentObjects.al (none on an item or column).
 fn measured_report(engine: &crate::Engine, object: usize) -> bool {
     let o = &engine.program.objects[object];
     let Some(report) = o.report.as_ref() else {
@@ -112,8 +101,7 @@ fn is_log_table(engine: &crate::Engine, table: usize) -> bool {
         .is_some_and(|t| matches!(declared_types(t).as_slice(), [RtType::Text(Some(50))]) && t.keys == [vec![0]])
 }
 
-/// The OnPreReport of the probe: it assigns a text to the first field of a local record and inserts the record, nothing else
-/// (ReportInherentObjects.al, corpus PR 2075). A body that differs in any statement is not the measured cell.
+/// OnPreReport of the 2075 report: assigns a text to the first field of a local log record and inserts it, nothing else.
 fn log_insert_only(engine: &crate::Engine, routine: &ir::Routine) -> bool {
     use al_builtins::builtin_id::ids;
     use ir::{Expr, Place, Stmt};
@@ -139,60 +127,6 @@ fn log_insert_only(engine: &crate::Engine, routine: &ir::Routine) -> bool {
             && matches!(**recv, ir::Arg::Ref(Place::Local(0)))
             && args.is_empty()
     )
-}
-
-/// Whether a routine of the report or of one of its reportextensions calls a use that is no start on its own report
-/// (`CurrReport.ObjectId`, a bare `SetTableView`, `UseRequestPage`, `Print`, `WordXmlPart`, `RunRequestPage`): the bodies are read, so
-/// a start never reaches `not_started_refused` in the middle of its run. The nine builtins are refused because they read the report's
-/// schema, which main refused for a declaring report. The report's own OnPreReport must also equal the probe's (`log_insert_only`),
-/// so no other statement of a served start is unmeasured.
-fn reads_schema_itself(engine: &crate::Engine, object: usize) -> bool {
-    let Some(report) = engine.program.objects[object].report.as_ref() else {
-        return false;
-    };
-    *report
-        .reads_own_schema
-        .get_or_init(|| scan_for_schema_reads(engine, object))
-}
-
-fn scan_for_schema_reads(engine: &crate::Engine, object: usize) -> bool {
-    use al_builtins::builtin_id::ids;
-    let mut found = false;
-    let extensions = engine.program.objects[object]
-        .report
-        .iter()
-        .flat_map(|r| r.extensions.iter().copied());
-    for r in std::iter::once(object)
-        .chain(extensions)
-        .flat_map(|o| &engine.program.objects[o].routines)
-    {
-        al_ir::types::for_each_expr_post(r.body.stmts(), &mut |e| {
-            found |= matches!(e, ir::Expr::Builtin { id, .. } if [
-                ids::REPORT_OBJECTID_1,
-                ids::REPORT_SETTABLEVIEW_1,
-                ids::REPORT_USEREQUESTPAGE_1,
-                ids::REPORT_PRINT_1,
-                ids::REPORT_PRINT_2,
-                ids::REPORT_WORDXMLPART_1,
-                ids::REPORT_WORDXMLPART_2,
-                ids::REPORT_RUNREQUESTPAGE_1,
-                ids::REPORT_RUNREQUESTPAGE_2,
-                ids::REPORT_RDLCLAYOUT_1,
-                ids::REPORT_RDLCLAYOUT_2,
-                ids::REPORT_WORDLAYOUT_1,
-                ids::REPORT_WORDLAYOUT_2,
-                ids::REPORT_EXCELLAYOUT_1,
-                ids::REPORT_EXCELLAYOUT_2,
-                ids::REPORT_DEFAULTLAYOUT_1,
-                ids::REPORT_DEFAULTLAYOUT_2,
-                ids::REPORT_LAYOUTLISTEXPORTSTREAM_1,
-                ids::REPORT_GETSUBSTITUTEREPORTID_1,
-                ids::REPORT_LANGUAGE_1,
-                ids::REPORT_FORMATREGION_1,
-            ].contains(id));
-        });
-    }
-    found
 }
 
 /// What a report's two properties decide for its Execute: this is the one owner of the rule. Only the texts `X` are measured
@@ -274,6 +208,15 @@ impl ReportStart {
 }
 
 impl Session {
+    /// `report_by_number` of a start (static Execute, SaveAs): see `report_schema_started`.
+    pub(super) fn report_start_by_number(
+        &mut self,
+        id: al_ir::BuiltinId,
+        arg: Option<&Value>,
+    ) -> Result<(Inst, Schema), Signal> {
+        self.report_of_run(id, arg, 0, true)
+    }
+
     /// The texts of InherentPermissions and InherentEntitlements of a report (the one place both are read).
     fn inherent_texts(&self, object: usize) -> (Option<String>, Option<String>) {
         (
@@ -293,9 +236,8 @@ impl Session {
         }
     }
 
-    /// The Execute denial on the report refuses instead of raising BC's denial: the report declares a property, and it is not
-    /// an `Entitlements` report of the probe's shape. Such a report raises the denial, because every start of it passes
-    /// `report_start_gate` before a routine of the report runs, and that gate refuses the starts the probe did not make.
+    /// Whether the Execute denial of the report refuses instead of raising: it declares a property and is no `Entitlements` report of the
+    /// 2075 shape. Its starts pass `report_start_gate`, which refuses what the probe did not make.
     pub(crate) fn report_denial_refused(&self, object: usize) -> bool {
         match self.report_inherent(object) {
             ReportInherent::Absent => false,
@@ -304,9 +246,8 @@ impl Session {
         }
     }
 
-    /// The one assigned set of the session grants no Execute on the report, and the report's `InherentPermissions = X`
-    /// grants it (corpus-pr2075:"LT RI Report Execute"/Report_Run_ExactSetWithoutExecute, ap_run and ab_run). The calls of
-    /// the report's own triggers are not checked again (OnPreReport ran in those cells), so the instance is marked unchecked.
+    /// One assigned set without Execute, and `InherentPermissions = X` grants it (corpus-pr2075:"LT RI Report Execute"/
+    /// Report_Run_ExactSetWithoutExecute, ap_run, ab_run); the report's own triggers are not checked again (OnPreReport ran in those cells).
     fn grant_execute_by_inherent_x(&mut self, inst: &Inst, object: usize) -> bool {
         let granted = self.permission_roles.len() == 1 && matches!(self.execute_verdict(object), Verdict::Deny { .. });
         if granted {
@@ -323,9 +264,8 @@ impl Session {
         self.report_start_gate(inst, schema, ReportStart::run(how.is_id_alone(), twin))
     }
 
-    /// `report_init` of a static Run or RunModal. A declaring report in an unlowered session is passed through the start gate first (the
-    /// features, the version, the assumption), so a `CurrReport.Quit` of a local procedure in its OnInitReport cannot return success past
-    /// the gate, and the trigger runs only for a start a cell measured.
+    /// `report_init` of a static start: a declaring report in an unlowered session passes the start gate first, so the trigger (and a
+    /// `CurrReport.Quit` in it) runs only for a start a cell measured.
     pub(super) fn report_init_admitted(&mut self, inst: &Inst, schema: &Schema, how: Call) -> Result<bool, Signal> {
         if self.report_inherent(schema.object) != ReportInherent::Absent && !self.report_restricted() {
             self.report_run_gate(inst, schema, how)?;
@@ -339,8 +279,7 @@ impl Session {
         self.report_init_with(inst, true)
     }
 
-    /// `report_init`; `admitted`: the start gate of a declaring report has passed for this static start (so its trigger may run, a
-    /// Quit in it included). The flag is set around the trigger only.
+    /// `report_init`; `admitted`: the start gate has passed for this static start (set around the trigger only).
     fn report_init_with(&mut self, inst: &Inst, admitted: bool) -> Result<bool, Signal> {
         if admitted {
             self.report.admitted_twin = Some(inst.borrow().object as usize);
@@ -350,11 +289,10 @@ impl Session {
         quit
     }
 
-    /// The start of a variable `Run` or `RunModal`: the schema of `inst`, after the start gate of a declaring report (a variable run
-    /// has no `report_run`). A report without either property is main's. Served only as `Twin::VariableRun`: the `Run()` of a
-    /// variable whose `UseRequestPage(false)` followed a procedure of the report (`VariablePhase::Ready`), once.
+    /// The start of a variable `Run` or `RunModal`: served only as `Twin::VariableRun`, the `Run()` after a procedure and
+    /// `UseRequestPage(false)` (`VariablePhase::Ready`), once.
     pub(super) fn report_variable_run_schema(&mut self, inst: &Inst, modal: bool) -> Result<Schema, Signal> {
-        let schema = self.report_schema(inst)?;
+        let schema = self.report_schema_started(inst)?;
         if self.report_inherent(schema.object) != ReportInherent::Absent {
             let ready = !modal && self.variable_phase(inst) == Some(VariablePhase::Ready);
             let twin = ready.then_some(Twin::VariableRun);
@@ -383,24 +321,22 @@ impl Session {
         self.report.variable_phases.push((Rc::downgrade(inst), phase));
     }
 
-    /// The variable holds a new instance after its `Run` (`report_fresh_instance`): a start it was served keeps its mark, so a second
-    /// start of the variable is not served.
+    /// The variable holds a new instance after its `Run`: it keeps its phase, so a second start is not served.
     pub(super) fn variable_continues(&mut self, old: &Inst, fresh: &Inst) {
         if let Some(phase) = self.variable_phase(old) {
             self.set_variable_phase(fresh, phase);
         }
     }
 
-    /// A procedure of the report ran on the variable: a `UseRequestPage(false)` before it no longer directly precedes the `Run()`.
+    /// A procedure ran on the variable: a `UseRequestPage(false)` before it no longer directly precedes the `Run()`.
     pub(super) fn variable_procedure_ran(&mut self, inst: &Inst) {
         if self.variable_phase(inst) == Some(VariablePhase::Ready) {
             self.forget_variable_phase(inst);
         }
     }
 
-    /// The start of a SaveAs: `by_id` is `Report.SaveAs(Id, ...)`. Served in a lowered session: `Report.SaveAs(Id, '', Xml, OutStream)`
-    /// with the result used. Measured in an unlowered session: the same, static, to a stream, with the result used (`Twin::SaveXml`),
-    /// with a RecordRef (`Twin::SaveXmlRef`) or with a RecordRef and the result dropped (`Twin::SaveXmlRefDropped`).
+    /// The start of a SaveAs. Lowered: `Report.SaveAs(Id, '', Xml, OutStream)`, result used. Unlowered: the same, static, to a stream:
+    /// `Twin::SaveXml` (result used), `SaveXmlRef` (with a RecordRef), `SaveXmlRefDropped` (RecordRef, result dropped).
     pub(super) fn report_save_start(
         &self,
         by_id: bool,
@@ -432,11 +368,8 @@ impl Session {
         Ok(Some(Value::Integer(new)))
     }
 
-    /// A start after a SubstituteReport that selected another report keeps main's answer, whichever start (Run, RunModal, Execute,
-    /// RunRequestPage, SaveAs) and whatever the session: a report that declares InherentPermissions or InherentEntitlements is
-    /// refused with the reason of its schema on main. Not served in this PR (corpus PR 2136 measured Run, RunModal and Execute; a
-    /// follow-up serves them). `original` is the report a SaveAs resolved before the substitution; Run, RunModal, Execute and
-    /// RunRequestPage never resolve it. When both properties are declared the reason names the first in source order, as on main.
+    /// A start after a SubstituteReport that selected another report keeps main's answer for a declaring report, whichever start and
+    /// session (corpus PR 2136 measured it; a follow-up serves it). `original`: the report a SaveAs resolved before the substitution.
     pub(super) fn substituted_start_refused(&self, original: Option<i32>, replacement: i32) -> Result<(), Signal> {
         for id in original.into_iter().chain([replacement]) {
             if let Some(object) = report_numbered(&self.engine.program.objects, id) {
@@ -446,9 +379,8 @@ impl Session {
         Ok(())
     }
 
-    /// Main's refusal of the schema of a report that declares either property (`Report "X": report property ... is not supported yet`):
-    /// the answer of every use of it that this PR does not serve (a use that is no start, a start after a SubstituteReport, a start
-    /// of a report that reads its own schema), under any session. When both properties are declared the reason names the first in source order, as on main.
+    /// Main's refusal of a report that declares either property (`Report "X": report property ... is not supported yet`; the first in
+    /// source order, as on main): the answer of every use this PR does not serve.
     pub(super) fn declaring_refused(&self, object: usize) -> Result<(), Signal> {
         if self.report_inherent(object) == ReportInherent::Absent {
             return Ok(());
@@ -460,27 +392,14 @@ impl Session {
         )))
     }
 
-    /// Whether the session's permissions are lowered now. A declaring report is classified by this state, not by the stamp of the
-    /// variable (`Born`): a variable made before `SetExactPermissionSet` meets the same gate as a fresh one.
+    /// Whether the session's permissions are lowered now (not the `Born` stamp of the variable).
     fn report_restricted(&self) -> bool {
         self.permissions.is_some()
     }
 
-    /// A use that is no start (a getter, `SetTableView`, `UseRequestPage`, `Print`, `WordXmlPart`, `RunRequestPage`) of a report that
-    /// declares either property is refused with main's text, in any session and for any receiver, before anything of it is noted or
-    /// assumed: no probe measured one. The start gate refuses a start whose report reads its own schema this way (`reads_schema_itself`),
-    /// so a served start never reaches this refusal in the middle of its run.
-    fn not_started_refused(&self, inst: &Inst, twin: Option<Twin>) -> Result<(), Signal> {
-        let object = inst.borrow().object as usize;
-        if self.report_restricted() {
-            return self.declaring_refused(object);
-        }
-        self.twin_served(object, twin)
-    }
-
-    /// What an unlowered session does with a declaring report: a call of the twin cells (`Twin`) goes on as on the twin, under the
-    /// assumption; every other call, and a report that is not of the twin cells' shape, keeps main's refusal. A report without either
-    /// property is main's. The cells ran in a test codeunit with `TestPermissions = Disabled`, in each of the three letters.
+    /// Unlowered session: the twin call `twin` goes on as on the twin, under the assumption, when the letter is `X` or `E`, every feature of
+    /// the report is measured (`report_features`), a cell ran this form on this kind (`Kind::serves`), the test codeunit has
+    /// `TestPermissions = Disabled` and the version is measured. Anything else is main's refusal.
     pub(super) fn twin_served(&self, object: usize, twin: Option<Twin>) -> Result<(), Signal> {
         // `X` alone, `E` alone or both with the text `X`: the three reports of every cell.
         if !matches!(
@@ -522,58 +441,19 @@ impl Session {
         args: &[Value],
     ) -> Result<Schema, Signal> {
         use al_builtins::builtin_id::ids;
+        let object = inst.borrow().object as usize;
         let prepared = (self.report.prepared.iter()).any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)));
         let step = id == ids::REPORT_USEREQUESTPAGE_1
             && matches!(args, [Value::Boolean(false)])
             && !Rc::ptr_eq(inst, running)
             && prepared
             && self.variable_phase(inst).is_none();
-        let schema = self.report_schema_not_started(inst, step.then_some(Twin::VariableUseRequestPageFalse))?;
-        if step && self.report_inherent(schema.object) != ReportInherent::Absent {
-            self.set_variable_phase(inst, VariablePhase::Ready);
+        if !step || self.report_restricted() || self.report_inherent(object) == ReportInherent::Absent {
+            return self.report_schema(inst);
         }
-        Ok(schema)
-    }
-
-    /// The schema of `inst`'s report for a use that is no start (`not_started_refused`). The starts the gate serves use `report_schema`.
-    pub(super) fn report_schema_not_started(&self, inst: &Inst, twin: Option<Twin>) -> Result<Schema, Signal> {
-        self.not_started_refused(inst, twin)?;
-        self.report_schema(inst)
-    }
-
-    /// The report of a static call that is no start (`Print`, `WordXmlPart`, `RunRequestPage`): found as `report_by_number` finds it,
-    /// then refused as `not_started_refused` says, so a step main takes before it (SubstituteReport, SetupPrinters) comes first.
-    pub(super) fn report_by_number_not_started(
-        &mut self,
-        id: al_ir::BuiltinId,
-        arg: Option<&Value>,
-    ) -> Result<(Inst, Schema), Signal> {
-        let found = self.report_by_number(id, arg)?;
-        self.not_started_refused(&found.0, None)?;
-        Ok(found)
-    }
-
-    /// The getters of a variable that read no schema of a report that declares either property (the layout getters, `DefaultLayout`,
-    /// `LayoutListExportStream`, `Language`, `FormatRegion`): refused with main's text in any session, no cell measured one. The static
-    /// forms by id (the layout readers, `DefaultLayout(Id)`, `GetSubstituteReportId`) read no schema on main and answer for a declaring
-    /// report as for any: main's answer, whatever the session, nothing refused or marked. `CurrReport` (no receiver) is the report whose
-    /// code runs: a served start reads none of these (`reads_schema_itself`).
-    pub(super) fn layout_use_refused(&self, id: al_ir::BuiltinId, receiver: &Option<Value>) -> Result<(), Signal> {
-        use al_builtins::builtin_id::ids;
-        let variable_getter = [
-            ids::REPORT_DEFAULTLAYOUT_1,
-            ids::REPORT_RDLCLAYOUT_1,
-            ids::REPORT_WORDLAYOUT_1,
-            ids::REPORT_EXCELLAYOUT_1,
-            ids::REPORT_LANGUAGE_1,
-            ids::REPORT_FORMATREGION_1,
-            ids::REPORT_LAYOUTLISTEXPORTSTREAM_1,
-        ]
-        .contains(&id);
-        match receiver {
-            Some(Value::Codeunit(inst)) if variable_getter => self.declaring_refused(inst.borrow().object as usize),
-            _ => Ok(()),
-        }
+        self.twin_served(object, Some(Twin::VariableUseRequestPageFalse))?;
+        self.set_variable_phase(inst, VariablePhase::Ready);
+        self.report_schema_started(inst)
     }
 
     /// `raise_substitute_report` of an Xml SaveAs that goes on with the report a subscriber set: refused as `substituted_start_refused`.
@@ -586,28 +466,14 @@ impl Session {
         Ok(new)
     }
 
-    /// ADR-062 stage 3: Execute on a report made under restricted permissions (corpus:"LT Y24 Perm Execute" tdonly_report_run),
-    /// decided at the start of every Run, RunModal, Execute, Print and SaveAs, before a routine of the report runs. Of a report
-    /// that declares neither property it is main's: a Run raises the denial and a SaveAs goes on. Of a report that declares
-    /// one, under one assigned set (corpus-pr2075:"LT RI Report Execute"; a set that grants Execute serves the same three starts,
-    /// group C, and refuses every other form with its own reason, `execute_declaring`):
-    /// - a served start (`ReportStart::served`, no SubstituteReport) of a report of the probe's shape (`measured_report`) with
-    ///   `InherentPermissions = X` alone or with `InherentEntitlements = X` goes on, its triggers unchecked
-    ///   (Report_Run_ExactSetWithoutExecute, Report_Modal_ExactSetWithoutExecute and Report_Save_ExactSetWithoutExecute: ap_ and ab_);
-    /// - a served start of such a report with `InherentEntitlements = X` alone is main's (the Run raises the denial, the
-    ///   SaveAs answers false: ae_run, ae_modal, ae_save);
-    /// - every start with an event subscriber on the call stack, and every start whose Execute verdict is not known (sets not fully
-    ///   composed) refuses, whichever arm, before the verdict is read;
-    /// - every other start refuses: another start form, another value of either property, a report outside the probe's
-    ///   shape, and a start after a SubstituteReport that selected another report is refused for a declaring report (`substituted_start_refused`).
+    /// The Execute check of a start (ADR-062 stage 3; corpus:"LT Y24 Perm Execute" tdonly_report_run), before a routine of the report runs.
+    /// A report with neither property: main's (a Run raises the denial, a SaveAs goes on). A declaring report, unlowered: `twin_served`.
+    /// Lowered, one assigned set (corpus-pr2075:"LT RI Report Execute"): a served start of the 2075 report goes on, its triggers unchecked
+    /// (ap_, ab_ with `X`; ae_ with `E` alone raises the denial in a Run and answers false in a SaveAs); every other start refuses, and so
+    /// does every start with a subscriber on the stack, an unknown verdict or a SubstituteReport that chose another report.
     pub(super) fn report_start_gate(&mut self, inst: &Inst, schema: &Schema, start: ReportStart) -> Result<(), Signal> {
         let object = schema.object;
         let inherent = self.report_inherent(object);
-        // A report that reads its own schema in its code (`ObjectId`, `SetTableView`, ...) is refused here, as main refuses it, before
-        // anything of it runs or is noted: its start is no shape the probe measured.
-        if inherent != ReportInherent::Absent && reads_schema_itself(&self.engine, object) {
-            return self.declaring_refused(object);
-        }
         if inherent == ReportInherent::Absent {
             // A report without either property keeps main's stamp test: a variable made before the lowering is unchecked.
             return if self.report_restricted() && inst.borrow().born.0 {
@@ -637,11 +503,8 @@ impl Session {
         }
     }
 
-    /// What no start form changes, for a report that declares either property, in any session: the probe started every report from test
-    /// code. A start with an event subscriber on the call stack (whose calls the routine check skips, so a trigger would run) and a start
-    /// by the code of a report, its own or another's, anywhere on the stack (a procedure of a variable, a trigger, a helper codeunit
-    /// they call) are not measured. The Execute shortcut for the calls an object's own code makes is for routine calls: such a start
-    /// is a fresh start.
+    /// What no start form changes, in any session: the probe started every report from test code, so a start with an event subscriber on
+    /// the call stack, or by the code of a report anywhere on it, is refused.
     fn start_context_refused(&self, object: usize) -> Result<(), Signal> {
         let objects = &self.engine.program.objects;
         let refuse = |by: &str| {
@@ -688,12 +551,9 @@ impl Session {
         self.report_admission(object)
     }
 
-    /// The admission of a report before its first trigger, whichever start reaches it (`report_init_by`, before OnInitReport: a
-    /// CurrReport.Quit there returns from the start without reaching `report_start_gate`). Lowered session: the checks of every
-    /// start form, and the Execute denial of a report outside the probe's shape, which no start form serves (`measured_report` has no
-    /// OnInitReport). Unlowered session: the twin cells' reports have no OnInitReport (`ReportInherentTwins.al`), so the OnInitReport of
-    /// a declaring report that a start reaches (`ReportStart::Init`, not the first use by a procedure call) is main's refusal,
-    /// before the trigger runs and before any assumption is recorded, so a CurrReport.Quit there cannot return past the gate.
+    /// The admission before the first trigger of the report, whichever start reaches it (`CurrReport.Quit` in OnInitReport returns before
+    /// the start gate). Lowered: the checks of every start form, and the denial of a report outside the 2075 shape. Unlowered: the twin
+    /// cells' reports have no OnInitReport, so an OnInitReport reached by a start no gate admitted is main's refusal.
     pub(super) fn report_admission(&mut self, object: usize) -> Result<(), Signal> {
         if self.report_inherent(object) == ReportInherent::Absent {
             return Ok(());
@@ -705,9 +565,6 @@ impl Session {
             if self.report.admitted_twin == Some(object) {
                 return Ok(());
             }
-            if reads_schema_itself(&self.engine, object) {
-                return self.declaring_refused(object);
-            }
             self.start_context_refused(object)?;
             return self.twin_served(object, Some(Twin::FirstUse));
         }
@@ -718,11 +575,8 @@ impl Session {
         self.execute_declaring(object, false)
     }
 
-    /// The Execute check of a report that declares either property, refusing where the verdict is not BC's. `measured`: a start of
-    /// group C of corpus PR 2075 (Run, RunModal, Xml SaveAs with the result used, the probe's shape, one assigned set); under a set that
-    /// grants Execute any other start refuses, as main refuses every such report. A start it lets through runs a report that main
-    /// refuses, so it carries the entry (not under the
-    /// runner's shadow set, where a refusal is a note and the run is the unrestricted one).
+    /// The Execute check of a declaring report, refusing where the verdict is not BC's. `measured`: a start of group C of corpus PR 2075
+    /// (a set that grants Execute): any other start refuses. A start it lets through carries the entry (not under the shadow set).
     fn execute_declaring(&mut self, object: usize, measured: bool) -> Result<(), Signal> {
         self.permission_gate_execute_refusing(object)?;
         if !measured {

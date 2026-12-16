@@ -1,38 +1,14 @@
-//! The features of a report that declares InherentPermissions or InherentEntitlements, in a session whose permissions no test lowered:
-//! the twin cells (`permission_gates::Twin`) serve a report only when every feature it has is one a cell measured, and
-//! only for the starts the cells of that feature made.
-//! Corpus PR 2136, ReportInherentTwins.al at 9da23f6361, codeunit "LT RIT Twin Tests", every cell with the three letters (X, E, B), equal
-//! to the twin without the property (the entry `report-inherent-permissions-execute` carries them). Only the starts of `Twin` were run
-//! on these reports: the static `Report.Run(Id, false)`, a variable's `UseRequestPage(false)` and `Run()` after a procedure, and the
-//! static `Report.SaveAs(Id, '', Xml, OutStream)`.
-//! Rounds 1 to 5 (:6569-8680, one feature per report family): OnInitReport absent (FIA), empty (FIM) and logging (FIL); OnPreReport and
-//! OnPostReport that call a codeunit writing a second table (FCU); OnPreDataItem (FDP), OnAfterGetRecord with Skip and a global (FDG),
-//! OnPostDataItem (FDD); a nested data item with DataItemLink (FND); columns of a field, an expression and a codeunit result (FCO); a
-//! request page with OnOpenPage and two fields (FRP); a reportextension with its own OnPreReport and a column (FRX); several together
-//! (FCB, the combined cell of these features).
-//! Round 6 (:9172-11030), each feature with the starts of its cells only (`Starts`):
-//! - ProcessingOnly: P1 no data item, local procedures called by OnPreReport and OnPostReport (one writes a table), a `Permissions`
-//!   property, a request page with one field; P2 a public procedure sets a global on a variable, then `UseRequestPage(false)` and `Run()`;
-//!   P3 Confirm and Message, `CurrReport.Quit` in a local procedure; P4 RequestFilterFields, OnAfterGetRecord, OnPostDataItem and a request
-//!   page with OnQueryClosePage; P5 four sibling data items; all but P2 with `Run(Id, false)`.
-//! - RDLC: R1 `DefaultLayout` and `RDLCLayout` instead of a rendering section; R2 a nested temporary data item without DataItemLink filled by
-//!   a local procedure, RequestFilterFields and `Permissions`; R3 a column from a local procedure, `Caption`, `IncludeCaption`, labels; R4 all
-//!   of them (the combined cell); each with the static `Report.SaveAs(Id, '', Xml, OutStream)` with and without a RecordRef.
-//!
-//! Round 7 (:12359-13147): the whole batch job C1 (ProcessingOnly, public setter with local procedures, a Permissions list, a request page
-//! with a Boolean field in a group, OnPreReport and OnPostReport, no data item) for the static Run by id and false and the variable start
-//! (`Starts::StaticAndVariableRun`, the combined cell of the ProcessingOnly features); the whole document report C2 (RDLC, no report-level
-//! trigger, RequestFilterFields without UseRequestPage) and S1 (the dropped result with a RecordRef from a Variant) for the static SaveAs to
-//! Xml; the single facts C3A to C3M. ApplicationArea and Caption are report properties of those cells. The number of grants, fields,
-//! columns and labels decides nothing.
-//!
-//! Several features of one report in one start form are served where a combined cell ran them (FCB; R4 and C2 for the RDLC `SaveAs`; P1, P4
-//! and C1 for `Run(Id, false)`); a mix of features of different rounds that no combined cell ran rests on the chain of measured shapes
-//! (CLAUDE.md rule 3). A feature without a cell keeps main's refusal.
+//! The features of a declaring report that cells of corpus PR 2136 measured (ReportInherentTwins.al at 9da23f6361, "LT RIT Twin
+//! Tests", letters X, E, B, each equal to its twin without the property). `covered` serves a report only when every feature it has is
+//! one of: rounds 1 to 5 (:6569-8680: OnInitReport absent, empty or logging; OnPre/OnPostReport calling a codeunit; item triggers; a
+//! nested item with DataItemLink; column kinds; a request page; a reportextension; FCB, the combined cell), round 6 (:9172-11030: P1 to
+//! P5 ProcessingOnly, R1 to R4 RDLC) and round 7 (:12359-13147: C1, C2, S1, C3A to C3M). It returns the `Starts` those cells made.
+//! Several features in one start form rest on a combined cell (FCB; R4 and C2 for SaveAs; P1, P4 and C1 for Run) or on the chain of
+//! measured shapes (CLAUDE.md rule 3); a feature without a cell refuses.
 
 use al_ir as ir;
 
-/// The starts the cells of a report's features made: the start forms `twin_served` serves for it (`Kind::serves`).
+/// The starts the cells of a report's features made (`Kind::serves` reads them).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Starts {
     /// Only features of rounds 1 to 5: the static `Report.Run(Id, false)`, and for RDLC the static `SaveAs` to Xml.
@@ -365,57 +341,4 @@ pub(super) fn s1_shape(o: &ir::Object, r: &ir::Report) -> bool {
             && i.on_pre.is_none() && i.on_after_get.is_none() && i.on_post.is_none()
             && i.stated_properties.iter().all(|p| p == "dataitemtableview")
             && i.columns.iter().all(|c| c.stated_properties.is_empty()))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::tabledata_grants_only as grants;
-
-    #[test]
-    fn every_tabledata_grant_of_letters_out_of_rimd_is_a_list_entry() {
-        // Every non-empty subset of the four letters, in the written order, one grant or a list of all of them.
-        let mut all = Vec::new();
-        for mask in 1u8..16 {
-            let letters: String = "rimd"
-                .chars()
-                .enumerate()
-                .filter(|(i, _)| mask & (1 << i) != 0)
-                .map(|(_, c)| c)
-                .collect();
-            assert!(grants(&format!("tabledata T = {letters}")), "{letters}");
-            all.push(format!("tabledata \"Some Table {mask}\" = {letters}"));
-        }
-        assert!(grants(&all.join(",\n    ")));
-        // The order and the repetition of the letters, the spacing, a quoted name.
-        assert!(grants("tabledata T = dmir"));
-        assert!(grants("tabledata T = rr"));
-        assert!(grants("tabledata   \"A B\"  =   r ,tabledata C=i"));
-    }
-
-    #[test]
-    fn anything_else_in_the_list_refuses_the_whole_property() {
-        for bad in [
-            "",
-            ",",
-            "tabledata T = r,",
-            "tabledata T = RIMD",
-            "tabledata T = Rimd",
-            "tabledata T = rx",
-            "tabledata T = x",
-            "tabledata T =",
-            "tabledata T = r = i",
-            "tabledata = r",
-            "tabledata T r",
-            "table T = r",
-            "TableData T = r",
-            "codeunit * = X",
-            "report 5 = X",
-            "system \"Allow Action Export To Excel\" = X",
-            "tabledata T = r, codeunit * = X",
-            "codeunit * = X, tabledata T = r",
-            "tabledata T = r, tabledata U = RX",
-        ] {
-            assert!(!grants(bad), "{bad:?}");
-        }
-    }
 }

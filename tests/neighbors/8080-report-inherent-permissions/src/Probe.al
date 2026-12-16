@@ -229,35 +229,6 @@ report 50824 "RIP PN"
     end;
 }
 
-report 50852 "RIP PR"
-{
-    // ProcessingOnly with a request page: InherentPermissions = X.
-    ProcessingOnly = true;
-    InherentPermissions = X;
-
-    requestpage
-    {
-        layout
-        {
-            area(Content)
-            {
-                field(ReqText; ReqText) { ApplicationArea = All; }
-            }
-        }
-    }
-
-    var
-        ReqText: Text;
-
-    trigger OnPreReport()
-    var
-        Log: Record "RIP Log";
-    begin
-        Log.Name := 'RIP PR';
-        Log.Insert();
-    end;
-}
-
 // The ProcessingOnly reports of the unrestricted cells have a data item (the cells' reports do; a ProcessingOnly report without one has no cell).
 report 50911 "RIP PP D"
 {
@@ -348,46 +319,6 @@ report 50920 "RIP R1 X"
     RDLCLayout = './src/RipLayout.rdlc';
     InherentPermissions = X;
     dataset { dataitem(Row; "RIP Row") { column(Id; Id) { } } }
-    trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'x'; Log.Insert(); end;
-}
-
-report 50921 "RIP R2 X"
-{
-    UsageCategory = None;
-    UseRequestPage = false;
-    DefaultRenderingLayout = L;
-    InherentPermissions = X;
-    Permissions = tabledata "RIP Row" = rimd;
-    dataset
-    {
-        dataitem(Row; "RIP Row")
-        {
-            RequestFilterFields = Id;
-            column(Id; Id) { }
-            dataitem(Tmp; "RIP Row")
-            {
-                UseTemporary = true;
-                DataItemTableView = sorting(Id);
-                column(TmpId; Id) { }
-            }
-            trigger OnAfterGetRecord() begin Fill(Id); end;
-        }
-    }
-    rendering { layout(L) { Type = RDLC; LayoutFile = './src/RipLayout.rdlc'; } }
-    local procedure Fill(N: Integer) begin Tmp.DeleteAll(); Tmp.Id := N * 10; Tmp.Insert(); end;
-    trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'x'; Log.Insert(); end;
-}
-
-report 50922 "RIP R3 X"
-{
-    UsageCategory = None;
-    UseRequestPage = false;
-    DefaultRenderingLayout = L;
-    InherentPermissions = X;
-    dataset { dataitem(Row; "RIP Row") { column(Id; Id) { IncludeCaption = true; } column(Twice; Twice(Id)) { } } }
-    rendering { layout(L) { Type = RDLC; LayoutFile = './src/RipLayout.rdlc'; } }
-    labels { LblHello = 'Hello'; }
-    local procedure Twice(N: Integer): Integer begin exit(N * 2); end;
     trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'x'; Log.Insert(); end;
 }
 
@@ -537,18 +468,6 @@ report 50932 "RIP Grants Let X"
     trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'x'; Log.Insert(); end;
 }
 
-report 50933 "RIP Grants Up X"
-{
-    UsageCategory = None;
-    UseRequestPage = false;
-    DefaultRenderingLayout = L;
-    InherentPermissions = X;
-    Permissions = tabledata "RIP Row" = RIMD;
-    dataset { dataitem(Row; "RIP Row") { column(Id; Id) { } } }
-    rendering { layout(L) { Type = RDLC; LayoutFile = './src/RipLayout.rdlc'; } }
-    trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'x'; Log.Insert(); end;
-}
-
 codeunit 50990 "RIP Saver"
 {
     procedure SaveDropped(ReportId: Integer; var Out: OutStream; RecVar: Variant)
@@ -566,16 +485,6 @@ codeunit 50990 "RIP Saver"
         Ref.GetTable(RecVar);
         exit(Report.SaveAs(ReportId, '', ReportFormat::Xml, Out, Ref));
     end;
-}
-
-report 50917 "RIP Pin Init X"
-{
-    UsageCategory = None;
-    ProcessingOnly = true;
-    UseRequestPage = false;
-    InherentPermissions = X;
-    trigger OnInitReport() begin end;
-    trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'RIP pre'; Log.Insert(); end;
 }
 
 report 50825 "RIP PP"
@@ -629,74 +538,6 @@ report 50826 "RIP LX"
     end;
 }
 
-report 50827 "RIP RX"
-{
-    // InherentPermissions = RX.
-    UsageCategory = None;
-    UseRequestPage = false;
-    DefaultRenderingLayout = L;
-    InherentPermissions = RX;
-
-    dataset
-    {
-        dataitem(Row; "RIP Row")
-        {
-            column(Id; Id) { }
-        }
-    }
-
-    rendering
-    {
-        layout(L)
-        {
-            Type = RDLC;
-            LayoutFile = './src/RipLayout.rdlc';
-        }
-    }
-
-    trigger OnPreReport()
-    var
-        Log: Record "RIP Log";
-    begin
-        Log.Name := 'RIP RX';
-        Log.Insert();
-    end;
-}
-
-report 50828 "RIP RR"
-{
-    // InherentPermissions = R.
-    UsageCategory = None;
-    UseRequestPage = false;
-    DefaultRenderingLayout = L;
-    InherentPermissions = R;
-
-    dataset
-    {
-        dataitem(Row; "RIP Row")
-        {
-            column(Id; Id) { }
-        }
-    }
-
-    rendering
-    {
-        layout(L)
-        {
-            Type = RDLC;
-            LayoutFile = './src/RipLayout.rdlc';
-        }
-    }
-
-    trigger OnPreReport()
-    var
-        Log: Record "RIP Log";
-    begin
-        Log.Name := 'RIP RR';
-        Log.Insert();
-    end;
-}
-
 report 50829 "RIP BX"
 {
     // InherentPermissions = X and no trigger at all.
@@ -721,32 +562,6 @@ report 50829 "RIP BX"
             LayoutFile = './src/RipLayout.rdlc';
         }
     }
-}
-
-report 50832 "RIP ED"
-{
-    // InherentPermissions = X and no dataset.
-    UsageCategory = None;
-    UseRequestPage = false;
-    DefaultRenderingLayout = L;
-    InherentPermissions = X;
-
-    rendering
-    {
-        layout(L)
-        {
-            Type = RDLC;
-            LayoutFile = './src/RipLayout.rdlc';
-        }
-    }
-
-    trigger OnPreReport()
-    var
-        Log: Record "RIP Log";
-    begin
-        Log.Name := 'RIP ED';
-        Log.Insert();
-    end;
 }
 
 report 50833 "RIP EB"
@@ -859,151 +674,6 @@ report 50854 "RIP EN"
     }
 }
 
-report 50855 "RIP XL"
-{
-    // InherentPermissions = X with InherentEntitlements = x.
-    UsageCategory = None;
-    UseRequestPage = false;
-    DefaultRenderingLayout = L;
-    InherentPermissions = X;
-    InherentEntitlements = x;
-
-    dataset
-    {
-        dataitem(Row; "RIP Row")
-        {
-            column(Id; Id) { }
-        }
-    }
-
-    rendering
-    {
-        layout(L)
-        {
-            Type = RDLC;
-            LayoutFile = './src/RipLayout.rdlc';
-        }
-    }
-
-    trigger OnPreReport()
-    var
-        Log: Record "RIP Log";
-    begin
-        Log.Name := 'RIP XL';
-        Log.Insert();
-    end;
-}
-
-report 50856 "RIP XR"
-{
-    // InherentPermissions = X with InherentEntitlements = R.
-    UsageCategory = None;
-    UseRequestPage = false;
-    DefaultRenderingLayout = L;
-    InherentPermissions = X;
-    InherentEntitlements = R;
-
-    dataset
-    {
-        dataitem(Row; "RIP Row")
-        {
-            column(Id; Id) { }
-        }
-    }
-
-    rendering
-    {
-        layout(L)
-        {
-            Type = RDLC;
-            LayoutFile = './src/RipLayout.rdlc';
-        }
-    }
-
-    trigger OnPreReport()
-    var
-        Log: Record "RIP Log";
-    begin
-        Log.Name := 'RIP XR';
-        Log.Insert();
-    end;
-}
-
-report 50857 "RIP PX"
-{
-    // InherentPermissions = X and an OnPostReport trigger.
-    UsageCategory = None;
-    UseRequestPage = false;
-    DefaultRenderingLayout = L;
-    InherentPermissions = X;
-
-    dataset
-    {
-        dataitem(Row; "RIP Row")
-        {
-            column(Id; Id) { }
-        }
-    }
-
-    rendering
-    {
-        layout(L)
-        {
-            Type = RDLC;
-            LayoutFile = './src/RipLayout.rdlc';
-        }
-    }
-    trigger OnPostReport()
-    begin
-    end;
-
-    trigger OnPreReport()
-    var
-        Log: Record "RIP Log";
-    begin
-        Log.Name := 'RIP PX';
-        Log.Insert();
-    end;
-}
-
-report 50858 "RIP IT"
-{
-    // InherentPermissions = X and a trigger on its data item.
-    UsageCategory = None;
-    UseRequestPage = false;
-    DefaultRenderingLayout = L;
-    InherentPermissions = X;
-
-    dataset
-    {
-        dataitem(Row; "RIP Row")
-        {
-            column(Id; Id) { }
-
-            trigger OnAfterGetRecord()
-            begin
-            end;
-        }
-    }
-
-    rendering
-    {
-        layout(L)
-        {
-            Type = RDLC;
-            LayoutFile = './src/RipLayout.rdlc';
-        }
-    }
-
-    trigger OnPreReport()
-    var
-        Log: Record "RIP Log";
-    begin
-        Log.Name := 'RIP IT';
-        Log.Insert();
-    end;
-}
-
 report 50859 "RIP Curr"
 {
     // InherentPermissions = X; the trigger reads CurrReport.
@@ -1114,18 +784,6 @@ report 50903 "RIP Init Log X"
     dataset { dataitem(Row; "RIP Row") { column(Id; Id) { } } }
     rendering { layout(L) { Type = RDLC; LayoutFile = './src/RipLayout.rdlc'; } }
     trigger OnInitReport() var Log: Record "RIP Log"; begin Log.Name := 'RIP init'; Log.Insert(); end;
-    trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'RIP pre'; Log.Insert(); end;
-}
-
-report 50904 "RIP Init Quit E"
-{
-    UsageCategory = None;
-    UseRequestPage = false;
-    DefaultRenderingLayout = L;
-    InherentEntitlements = X;
-    dataset { dataitem(Row; "RIP Row") { column(Id; Id) { } } }
-    rendering { layout(L) { Type = RDLC; LayoutFile = './src/RipLayout.rdlc'; } }
-    trigger OnInitReport() var Log: Record "RIP Log"; begin Log.Name := 'RIP init'; Log.Insert(); CurrReport.Quit(); end;
     trigger OnPreReport() var Log: Record "RIP Log"; begin Log.Name := 'RIP pre'; Log.Insert(); end;
 }
 
@@ -1242,4 +900,3 @@ codeunit 50992 "RIP Sub"
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"RIP Pub", 'OnGo', '', false, false)]
     local procedure Start() begin Report.Run(Report::"RIP P1 X", false); end;
 }
-

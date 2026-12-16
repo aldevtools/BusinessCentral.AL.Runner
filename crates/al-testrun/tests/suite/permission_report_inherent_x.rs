@@ -1789,8 +1789,8 @@ fn a_declaring_report_is_refused_for_every_use_that_is_no_start_in_a_restricted_
             o => panic!("{test}: {o:?}"),
         }
     }
-    // A start whose report reads CurrReport.ObjectId in its OnPreReport (or in a reportextension's) is refused at the start, in either
-    // session, not in the middle of its run.
+    // A report that reads CurrReport.ObjectId in its OnPreReport (or in a reportextension's) is refused, in either session: by the
+    // gate under lowered permissions (its OnPreReport is not the probe's), at the read of the schema in an unlowered one.
     let text = "Report \"RX Curr X\": report property inherentpermissions is not supported yet";
     let ext = "Report \"RX Ext Curr X\": report property inherentpermissions is not supported yet";
     for test in [
@@ -1801,6 +1801,9 @@ fn a_declaring_report_is_refused_for_every_use_that_is_no_start_in_a_restricted_
     ] {
         let text = if test.starts_with("Ext") { ext } else { text };
         match &result(test).outcome {
+            Outcome::NotRun(why) if test.ends_with("Running") || test.ends_with("_Restricted") => {
+                assert!(why.starts_with("a start of report id 516"), "{test}: {why}")
+            }
             Outcome::NotRun(why) => assert_eq!(why, text, "{test}"),
             o => panic!("{test}: {o:?}"),
         }

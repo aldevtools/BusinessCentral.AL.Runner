@@ -538,7 +538,7 @@ impl Session {
                 let number = self.substitute_static(args.first(), mode, "")?;
                 // A number SubstituteReport set is no form the missing-object caller measures (0 arguments).
                 let run_args = if number.is_none() { args.len() } else { 0 };
-                let (inst, schema) = self.report_of_run(id, number.as_ref().or(args.first()), run_args)?;
+                let (inst, schema) = self.report_of_run(id, number.as_ref().or(args.first()), run_args, true)?;
                 // An explicit RequestWindow decides, in both directions, as UseRequestPage does on a variable: `true` shows the
                 // page of a report declaring `UseRequestPage = false` (corpus:"LT PnH UseRp Tests"/NoRP_Static_Run_RunModal_ShowNoPage), `false`
                 // hides it and `CurrReport.UseRequestPage()` answers false
@@ -590,7 +590,7 @@ impl Session {
             }
             ids::REPORT_EXECUTE_1 => {
                 let (inst, quit) = self.report_instance(receiver, InitQuit::Stops)?;
-                let schema = self.report_schema(&inst)?;
+                let schema = self.report_schema_started(&inst)?;
                 let parameters = self.report_execute_args(id, args.first(), args.get(1))?;
                 let is = |list: &Vec<std::rc::Weak<RefCell<Instance>>>| {
                     list.iter().any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, &inst)))
@@ -629,7 +629,7 @@ impl Session {
                 // corpus master), and without parameters as well (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_ProcessingOnlyRuns
                 // PW_RaisedEvents_ProcessingOnlyRuns `SubstituteReport(86147,Execute,in=-1)`).
                 let number = self.substitute_static(args.first(), 2, parameters.as_deref().unwrap_or(""))?;
-                let (inst, schema) = self.report_by_number(id, number.as_ref().or(args.first()))?;
+                let (inst, schema) = self.report_start_by_number(id, number.as_ref().or(args.first()))?;
                 if self.report_init_admitted(&inst, &schema, permission_gates::Call::Other)? {
                     return Ok(Value::Null);
                 }
@@ -654,9 +654,9 @@ impl Session {
             ids::REPORT_PRINT_1 | ids::REPORT_PRINT_2 => {
                 let schema = if id == ids::REPORT_PRINT_1 {
                     let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
-                    self.report_schema_not_started(&inst, None)?
+                    self.report_schema(&inst)?
                 } else {
-                    self.report_by_number_not_started(id, args.first())?.1
+                    self.report_by_number(id, args.first())?.1
                 };
                 // Print never shows the request page, so only the TransactionType term applies
                 // (corpus:"Test TxModel Report Exec"/TxReportExec_Test11_PrintUpdateReportWithPendingWriteIsRefused, Test11).
@@ -683,52 +683,6 @@ impl Session {
         }
     }
 
-    /// The report variable `receiver` when no report runs: `Language` and `FormatRegion` are kept with it.
-    fn variable_outside_run(&self, receiver: &Option<Value>) -> Option<Inst> {
-        match receiver {
-            Some(Value::Codeunit(rc)) if self.report.report_preview_pinned.is_empty() => Some(rc.clone()),
-            _ => None,
-        }
-    }
-
-    /// The index of `inst` in `variable_culture`, added when missing. A variable whose language or region a SaveAs already
-    /// used is refused: what it keeps after that run is not pinned.
-    fn variable_culture(&mut self, inst: &Inst) -> Result<usize, Signal> {
-        self.report.variable_culture.retain(|c| c.inst.strong_count() > 0);
-        if let Some(i) = self
-            .report
-            .variable_culture
-            .iter()
-            .position(|c| c.inst.upgrade().is_some_and(|x| Rc::ptr_eq(&x, inst)))
-        {
-            if self.report.variable_culture[i].spent {
-                return unsupported(
-                    "Language or FormatRegion of a report variable after a SaveAs that used them (not pinned)",
-                );
-            }
-            return Ok(i);
-        }
-        self.report.variable_culture.push(crate::state::VariableCulture {
-            inst: Rc::downgrade(inst),
-            language: None,
-            region: None,
-            spent: false,
-        });
-        Ok(self.report.variable_culture.len() - 1)
-    }
-
-    /// The language and region set on report variable `inst` outside a run, if any.
-    fn variable_culture_of(&self, inst: &Inst) -> Option<(usize, Option<i32>, Option<String>)> {
-        self.report
-            .variable_culture
-            .iter()
-            .position(|c| c.inst.upgrade().is_some_and(|x| Rc::ptr_eq(&x, inst)))
-            .map(|i| {
-                let c = &self.report.variable_culture[i];
-                (i, c.language, c.region.clone())
-            })
-    }
-
     /// The report object of a report variable for a method that reads the report's metadata. Whether the call runs
     /// OnInitReport is not pinned: a report (or an extension of it) that declares one is refused.
     fn report_variable_object(&self, receiver: &Option<Value>, what: &str) -> Result<usize, Signal> {
@@ -739,6 +693,7 @@ impl Session {
         let Some(r) = self.engine.program.objects[object].report.as_ref() else {
             return unsupported(format!("Report.{what} on an object that is not a report"));
         };
+        self.declaring_refused(object)?;
         if !rc.borrow().initialized && (r.on_init.is_some() || !r.extensions.is_empty()) {
             return unsupported(format!(
                 "Report.{what} on a report variable before its first use, of a report with OnInitReport or a reportextension (whether it runs OnInitReport is not pinned)"
@@ -844,8 +799,15 @@ impl Session {
         Ok(self.report_extension_state(&base, ext))
     }
 
-    /// The schema of `inst`'s object; refuses a report the runtime cannot run.
+    /// The schema of `inst`'s object for a use that is no start; refuses a report the runtime cannot run, and a report that declares
+    /// InherentPermissions or InherentEntitlements (main's text). The starts a gate serves read it with `report_schema_started`.
     fn report_schema(&self, inst: &Inst) -> Result<Schema, Signal> {
+        self.declaring_refused(inst.borrow().object as usize)?;
+        self.report_schema_started(inst)
+    }
+
+    /// The schema of a start's report (`permission_gates`: the start gates decide such a report's start after it).
+    fn report_schema_started(&self, inst: &Inst) -> Result<Schema, Signal> {
         let object = inst.borrow().object as usize;
         self.note_report(object);
         let schema = Schema {
@@ -869,11 +831,17 @@ impl Session {
 
     /// The report that runs after SubstituteReport, for a static call: its instance claims the call's admission.
     fn report_by_number(&mut self, id: al_ir::BuiltinId, arg: Option<&Value>) -> Result<(Inst, Schema), Signal> {
-        self.report_of_run(id, arg, 0)
+        self.report_of_run(id, arg, 0, false)
     }
 
     /// [`Session::report_by_number`] of a static run with `args` arguments (`Session::missing_report`).
-    fn report_of_run(&mut self, id: BuiltinId, arg: Option<&Value>, args: usize) -> Result<(Inst, Schema), Signal> {
+    fn report_of_run(
+        &mut self,
+        id: BuiltinId,
+        arg: Option<&Value>,
+        args: usize,
+        started: bool,
+    ) -> Result<(Inst, Schema), Signal> {
         let Some(Value::Integer(n)) = arg else {
             return unsupported(format!("{id} with an id that is not an integer"));
         };
@@ -891,7 +859,11 @@ impl Session {
         // `instance` hands out a made instance: OnInitReport has not run on it yet.
         inst.borrow_mut().initialized = false;
         self.claim_excel_sheets(object, &inst);
-        let schema = self.report_schema(&inst)?;
+        let schema = if started {
+            self.report_schema_started(&inst)?
+        } else {
+            self.report_schema(&inst)?
+        };
         if id != ids::REPORT_SAVEAS_2 {
             dependency_items::require_pinned_entry(schema.report(), false)?;
         }
@@ -2324,7 +2296,7 @@ impl Session {
         let mut document_ready = false;
         let (inst, schema, quit) = if at == 0 {
             let (inst, quit) = self.report_instance(receiver, InitQuit::Stops)?;
-            let schema = self.report_schema(&inst)?;
+            let schema = self.report_schema_started(&inst)?;
             // A SaveAs on a variable that already ran (an earlier SaveAs that wrote its dataset or stopped at the missing
             // layout) answers false with this text (corpus:"LT PnB SaveAs Xml"/OtherFormats_NoLayout;
             // corpus:"LT PnB SaveAs Xml"/SecondSaveAs_OnOneVariable). With the answer dropped, and after an earlier SaveAs that ended any other
@@ -2338,7 +2310,7 @@ impl Session {
             document_ready = self.save_as_raises_events(&schema, &format, &parameters, record_ref, &target, false);
             (inst, schema, quit)
         } else {
-            let (mut inst, mut schema) = self.report_by_number(id, args.first())?;
+            let (mut inst, mut schema) = self.report_start_by_number(id, args.first())?;
             let pinned = dependency_items::check_static_save(&schema, &format, &parameters, record_ref, &target)?;
             // An Xml SaveAs to a stream of a processing-only report raises SubstituteReport (RunMode SaveAs, the
             // parameters as RequestPageXml), and a report a subscriber sets is the one that runs and fails as processing-only
@@ -2351,7 +2323,7 @@ impl Session {
                 && schema.report().processing_only
             {
                 if let Some(n) = self.substitute_static(args.first(), 4, &parameters)? {
-                    (inst, schema) = self.report_by_number(id, Some(&n))?;
+                    (inst, schema) = self.report_start_by_number(id, Some(&n))?;
                 }
             }
             // An Html SaveAs of a report with an RDLC layout raises SubstituteReport with the parameters as RequestPageXml before it
@@ -2376,7 +2348,7 @@ impl Session {
             if self.save_as_raises_events(&schema, &format, &parameters, record_ref, &target, true) {
                 let xml = Value::Text(parameters.to_string().into());
                 if let Some(new_id) = self.raise_substitute_save(&schema, xml)? {
-                    let (i, s) = self.report_by_number(id, Some(&Value::Integer(new_id)))?;
+                    let (i, s) = self.report_start_by_number(id, Some(&Value::Integer(new_id)))?;
                     dependency_items::require_pinned_entry(s.report(), pinned)?;
                     if !self.save_as_raises_events(&s, &format, &parameters, record_ref, &target, true) {
                         return unsupported(format!(

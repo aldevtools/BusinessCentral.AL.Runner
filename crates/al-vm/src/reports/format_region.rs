@@ -3,6 +3,53 @@
 use super::*;
 
 impl Session {
+    /// The report variable `receiver` when no report runs: `Language` and `FormatRegion` are kept with it.
+    pub(super) fn variable_outside_run(&self, receiver: &Option<Value>) -> Option<Inst> {
+        match receiver {
+            Some(Value::Codeunit(rc)) if self.report.report_preview_pinned.is_empty() => Some(rc.clone()),
+            _ => None,
+        }
+    }
+
+    /// The index of `inst` in `variable_culture`, added when missing. A variable whose language or region a SaveAs already
+    /// used is refused: what it keeps after that run is not pinned.
+    pub(super) fn variable_culture(&mut self, inst: &Inst) -> Result<usize, Signal> {
+        self.declaring_refused(inst.borrow().object as usize)?;
+        self.report.variable_culture.retain(|c| c.inst.strong_count() > 0);
+        if let Some(i) = self
+            .report
+            .variable_culture
+            .iter()
+            .position(|c| c.inst.upgrade().is_some_and(|x| Rc::ptr_eq(&x, inst)))
+        {
+            if self.report.variable_culture[i].spent {
+                return unsupported(
+                    "Language or FormatRegion of a report variable after a SaveAs that used them (not pinned)",
+                );
+            }
+            return Ok(i);
+        }
+        self.report.variable_culture.push(crate::state::VariableCulture {
+            inst: Rc::downgrade(inst),
+            language: None,
+            region: None,
+            spent: false,
+        });
+        Ok(self.report.variable_culture.len() - 1)
+    }
+
+    /// The language and region set on report variable `inst` outside a run, if any.
+    pub(super) fn variable_culture_of(&self, inst: &Inst) -> Option<(usize, Option<i32>, Option<String>)> {
+        self.report
+            .variable_culture
+            .iter()
+            .position(|c| c.inst.upgrade().is_some_and(|x| Rc::ptr_eq(&x, inst)))
+            .map(|i| {
+                let c = &self.report.variable_culture[i];
+                (i, c.language, c.region.clone())
+            })
+    }
+
     /// The getter and the setter of `FormatRegion` on the running report. Each arm cites the corpus test that pins it.
     pub(super) fn report_format_region(&mut self, args: &[Value]) -> Result<Value, Signal> {
         // A region the platform does not know raises at the assignment, in a report started by Run and in a SaveAs: the blank
