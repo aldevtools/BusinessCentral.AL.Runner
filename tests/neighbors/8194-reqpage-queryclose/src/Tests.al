@@ -1,5 +1,8 @@
 // Neighbors of the request page whose OnQueryClosePage answers false (runner issue 8194, corpus PR 2319).
-// A refused shape is not run, on main and on the head alike; the expected texts below are what the head answers for a shape it serves.
+// A refused shape is not run, on main and on the head alike.
+// Observe form: the expected texts are empty on purpose. Run on a local BC (observe.sh --app-dir of this folder, BC 27.5, 28.5 and 29.0,
+// 2026-12-16) every test fails with the text of what BC did; the 37 outcomes are the same on the three majors. The assert form of
+// the same shapes with BC's values is in ../8194-reqpage-queryclose-review-r1 and -review-r2 (passes on all three majors).
 codeunit 78501 "NB QCP Tests"
 {
     Subtype = Test;

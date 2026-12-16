@@ -32,13 +32,37 @@ impl Session {
             && !self.save_values(st)
             && page.extensions.is_empty()
             && page.controls.iter().any(|c| c.kind == ir::ControlKind::Field)
-            && page
-                .controls
-                .iter()
-                .all(|c| matches!(c.kind, ir::ControlKind::Field | ir::ControlKind::DataItem))
+            && (0..page.controls.len()).all(|i| self.control_value_measured(st, i))
             && !engine.events.any_subscriber_of(object)
             && self.global_language() == 1033
             && st.borrow().open_writes == Some(self.write_mark())
+    }
+
+    /// A field control is measured when it is bound to a variable of a Date, Text, Code, Decimal, Boolean or Option type
+    /// (the report reads the value the page holds after a vetoed OK or Cancel: neighbor cells `Vals_*`, `ValsOpen_*`); a
+    /// data item control has no value of its own (`Filter_*`: no filter reaches the report). Another type (Integer,
+    /// DateTime, a source field, an expression) is not measured and keeps the refusal.
+    fn control_value_measured(&self, st: &St, idx: usize) -> bool {
+        let engine = self.engine();
+        let control = &page_of(&engine, st).controls[idx];
+        match control.kind {
+            ir::ControlKind::DataItem => true,
+            ir::ControlKind::Field => {
+                matches!(control.binding, ir::Binding::Var(_))
+                    && matches!(
+                        self.control_type(st, idx, &Value::Null),
+                        Some(
+                            RtType::Date
+                                | RtType::Text(_)
+                                | RtType::Code(_)
+                                | RtType::Decimal
+                                | RtType::Boolean
+                                | RtType::Option(_)
+                        )
+                    )
+            }
+            _ => false,
+        }
     }
 
     /// Whether every call the handler made on the page is one the cells measured: a read or a SetValue of a field (a
