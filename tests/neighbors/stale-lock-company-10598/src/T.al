@@ -30,6 +30,28 @@ codeunit 53101 "SLC Tests"
 {
     Subtype = Test;
 
+    // First: main refuses some of the others, and flags a test that runs after one.
+    // The lock is in the company of the buffer: written.
+    [Test]
+    procedure E_BufferAndLockInOtherCompany()
+    var
+        Stale: Record "SLC Row";
+        Writer: Record "SLC Row";
+    begin
+        Stale.ChangeCompany('SLC Other Co');
+        Stale.DeleteAll();
+        Stale."No." := 1;
+        Stale.Insert(false);
+        Writer.ChangeCompany('SLC Other Co');
+        Writer.Get(1);
+        Writer.Body := 'other';
+        Writer.Modify(false);
+        Commit();
+        Writer.LockTable();
+        Stale.Body := 'stale';
+        Stale.Modify(false);
+    end;
+
     [Test]
     procedure Q1_NothingBetween()
     var
@@ -458,27 +480,6 @@ codeunit 53101 "SLC Tests"
         Commit();
         Own.LockTable();
         ModifyRaises(Stale);
-    end;
-
-    // The lock is in the company of the buffer: written.
-    [Test]
-    procedure E_BufferAndLockInOtherCompany()
-    var
-        Stale: Record "SLC Row";
-        Writer: Record "SLC Row";
-    begin
-        Stale.ChangeCompany('SLC Other Co');
-        Stale.DeleteAll();
-        Stale."No." := 1;
-        Stale.Insert(false);
-        Writer.ChangeCompany('SLC Other Co');
-        Writer.Get(1);
-        Writer.Body := 'other';
-        Writer.Modify(false);
-        Commit();
-        Writer.LockTable();
-        Stale.Body := 'stale';
-        Stale.Modify(false);
     end;
 
     [Test]
