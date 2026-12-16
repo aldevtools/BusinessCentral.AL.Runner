@@ -713,7 +713,7 @@ fn walk_field<V: RefVisitor>(f: &mut Field, v: &mut V) {
         relation_meta,
         relation_runtime,
         relation_texts: _,
-        relation_modified: _,
+        relation_modifies: _,
         flow_filter: _,
         tdd_length_unknown: _,
         calc,

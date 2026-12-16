@@ -177,7 +177,7 @@ impl WithoutField<'_> {
         if self.arm.is_none() && f.relation_texts.is_empty() {
             return Some("a relation the runtime does not understand");
         }
-        if f.relation_texts.len() > 2 {
+        if f.relation_modifies > 1 {
             return Some("modify() by two tableextensions");
         }
         let in_database = |o| table_prop_in(o, "TableType", &["Normal", "Temporary"]);
@@ -188,7 +188,8 @@ impl WithoutField<'_> {
             return Some("a field that is to move");
         }
         // Within one app a removed table and a modify() with a where() read as any other (corpus PR 2324, open,
-        // FieldRelationFieldNoTypePairs.al: FieldTable_RemovedSource, FieldTable_RemovedField and FieldTable_ModifyWhere).
+        // FieldRelationFieldNoTypePairs.al: FieldTable_RemovedSource, FieldTable_RemovedField and FieldTable_ModifyWhere). A moved table and one that is to move
+        // have no cell there: 0 is main's answer for them.
         if related.app == table.app {
             return None;
         }
@@ -202,7 +203,7 @@ impl WithoutField<'_> {
             .is_some_and(|arm| arm.wheres.as_ref().is_none_or(|w| !w.is_empty()))
             || f.relation_texts.iter().any(|t| t.to_lowercase().contains("where"));
         // One that modify() adds to the field's own relation changes neither column (FieldTable_ModifyWhere, the two Vendor cells).
-        if f.relation_modified && f.relation_texts.len() < 2 && has_where {
+        if f.relation_modifies == 1 && f.relation_texts.is_empty() && has_where {
             return Some("modify() that gives the field a where() onto a table of another app");
         }
         if self.declaring != Some(related.app) && !table_prop_in(related, "Access", &["Public"]) {
@@ -250,7 +251,7 @@ impl WithoutField<'_> {
             && field_prop_in(f, "TestTableRelation", &["true"])
             && field_prop_in(f, "ObsoleteState", &["No"])
             && field_prop_in(f, "Enabled", &["true"])
-            && !f.relation_modified
+            && f.relation_modifies == 0
             && plain(table)
             && plain(related)
             && outside_key

@@ -1502,7 +1502,7 @@ codeunit 50000 "T" { Subtype = Test;
 /// A tableextension `modify(..) { TableRelation }` on a field whose base relation is unconditional: the Field row keeps
 /// the base's table when the extension adds an unconditional relation (corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Unconditional_ValidateUsesWhichTable)
 /// or a conditional one with an else arm (corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseUnconditional_ExtElseArm_XY). With an extension relation without an else arm it keeps it too, and its RelationFieldNo is 0,
-/// both through assumption `relation-field-no-without-field` (corpus PR 2287, open: FieldRelationFieldNoMoreShapes.al, FieldTable_Modify_VendorThenVendor and FieldTable_Modify_VendorThenConditional).
+/// both through assumption `relation-field-no-without-field` (corpus PR 2287: FieldRelationFieldNoMoreShapes.al, FieldTable_Modify_VendorThenVendor and FieldTable_Modify_VendorThenConditional).
 /// A conditional base relation reads 0 (corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseConditional_ExtUnconditional_XY, corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseElseArm_ExtConditional_XY, corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_TwoExtensions_Conditional_XY, corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_TwoExtensions_Unconditional_XY).
 #[test]
 fn field_row_of_an_unconditional_base_relation_modified_by_an_extension() {

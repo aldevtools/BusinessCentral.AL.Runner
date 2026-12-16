@@ -912,7 +912,7 @@ impl Lowerer<'_> {
                     }
                     _ => (None, None),
                 };
-                let (relation_texts, relation_modified) = f.modified_relation();
+                let (relation_texts, relation_modifies) = f.modified_relation();
                 let (arms, runtime_arms, meta) = if self.early_relations {
                     self.field_relations(oi, f)
                 } else {
@@ -971,7 +971,7 @@ impl Lowerer<'_> {
                     relation_runtime: runtime_arms,
                     relation_meta: meta,
                     relation_texts,
-                    relation_modified,
+                    relation_modifies,
                     on_validate: match (f.declared_in, f.on_validate) {
                         (Some(o), Some(off)) => routine_at.get(&(o, off)).map(|r| (o, r)),
                         _ => None,

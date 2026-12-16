@@ -67,11 +67,11 @@ impl FieldInfo {
     }
 
     /// What a table extension's `modify` did to the relation, for `ir::Field`: every `TableRelation` text when there is more than
-    /// one (`relation_texts`), and whether a `modify` set one (`relation_modified`).
-    pub(crate) fn modified_relation(&self) -> (Vec<String>, bool) {
+    /// one (`relation_texts`), and how many of them a `modify` set (`relation_modifies`).
+    pub(crate) fn modified_relation(&self) -> (Vec<String>, u32) {
         let texts: Vec<String> = self.relation_texts().map(|(t, _)| t.to_string()).collect();
-        let modified = self.relation_scopes.iter().any(Option::is_some);
-        (if texts.len() > 1 { texts } else { Vec::new() }, modified)
+        let modifies = self.relation_scopes.iter().flatten().count() as u32;
+        (if texts.len() > 1 { texts } else { Vec::new() }, modifies)
     }
 }
 

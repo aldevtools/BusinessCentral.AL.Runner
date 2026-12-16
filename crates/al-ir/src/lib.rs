@@ -1891,9 +1891,9 @@ pub struct Field {
     /// extension's. Empty when the field has at most one. Only the Field platform table reads them.
     #[serde(default)]
     pub relation_texts: Vec<String>,
-    /// A table extension's `modify(..)` sets the `TableRelation`, or one of them. Only the Field platform table reads it.
+    /// How many table extensions set a `TableRelation` of the field by `modify(..)`. Only the Field platform table reads it.
     #[serde(default)]
-    pub relation_modified: bool,
+    pub relation_modifies: u32,
     /// `--tdd` (ADR-051 decision 10): the field is a stub Text or Code field whose real length is not known yet; a
     /// write longer than its declared length raises `Signal::Unsupported` with this reason (FieldRef, TransferFields;
     /// assignment and Validate use `Expr::TddFit`). `None` without `--tdd`.

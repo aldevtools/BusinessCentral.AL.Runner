@@ -1444,8 +1444,8 @@ fn a_relation_a_table_extension_adds_by_modify_is_marked_in_the_lowered_program(
     let source = l.program.objects.iter().find(|o| o.name == "Source").expect("compiled");
     let fields = &source.table.as_ref().unwrap().fields;
     let field = |name: &str| fields.iter().find(|f| f.name == name).unwrap();
-    assert!(field("Ref").relation_modified);
-    assert!(!field("Own").relation_modified);
+    assert_eq!(field("Ref").relation_modifies, 1);
+    assert_eq!(field("Own").relation_modifies, 0);
 }
 
 // Base Application's `AdjustAddReportingCurrency.Report.al` declares
