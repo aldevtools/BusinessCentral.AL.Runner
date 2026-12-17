@@ -61,6 +61,7 @@ impl Session {
         before: u64,
         (bulk_shape, by, changed): (crate::state::BulkShape, Option<crate::state::WriteBy>, Vec<u32>),
     ) {
+        self.note_write_after_drop(kind);
         self.note_row_lock_write(t.object, &company, kind, pk);
         let verdict = crate::version_entry::write_verdict(kind, self.through_recordref);
         self.tx.open.table_writes.note(t.object, &company, verdict);
@@ -483,6 +484,17 @@ impl Session {
         })))
     }
 
+    /// The other error of a write through a stale buffer, with the same code: the row was sent in one insert batch with a later
+    /// row (corpus PR 2275, record/crud/FailedInsertTargetNotLast.al A3; the text also corpus:"LT P81 LoadFields"/Y64_ModifyAll_PartialRecord_UnloadedField).
+    pub(crate) fn row_just_updated() -> Signal {
+        Signal::Error(Box::new(AlError {
+            message: "Sorry, we just updated this page. Reopen it, and try again.".into(),
+            code: "DB:RecordChanged".into(),
+            call_stack: String::new(),
+            ..Default::default()
+        }))
+    }
+
     /// An unchanged Modify keeps its row version, but ModifyAll gives it a new one
     /// (corpus:"LT Priority Assumptions"; corpus:"LT Modify Without Change"/QF_ModifyAll_SameValue_NoSubscriberDeclared_NoTrigger, corpus:"LT Modify Without Change"/QF_ModifyAll_SameValue_NoSubscriberDeclared_OnModifyTrigger).
     pub(super) fn modify_row_version(
@@ -508,7 +520,27 @@ impl Session {
                 }
                 None
             }
-            _ => self.bump_row_version(t, rec),
+            _ => {
+                let old = self.bump_row_version(t, rec);
+                self.note_modify_of_followed(t, rec, stored);
+                old
+            }
+        }
+    }
+
+    /// A Modify of the stored row `stored` gave `rec` a new row version (`modify_row_version`): what a batch of Inserts left of the
+    /// row goes with it, but for a ModifyAll that runs as one statement (`note_followed_row_kept`). One that writes row by row, for its
+    /// triggers or subscribers, is a Modify of each (G2 and G7 of corpus PR 2327, open, record/crud/FailedInsertOtherBuffers.al).
+    fn note_modify_of_followed(&mut self, t: &TableDef, rec: &Rec, stored: Option<&[Value]>) {
+        let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_005) else {
+            return;
+        };
+        let r = rec.borrow();
+        let (Some(&Value::BigInteger(stored)), &Value::BigInteger(now)) = (stored.map(|s| &s[i]), &r.fields[i]) else {
+            return;
+        };
+        if self.bulk_modify && !r.temporary && self.batched_row(t.object, &r.company, stored) {
+            self.note_followed_row_kept(t.object, &r.company, (stored, now));
         }
     }
 
