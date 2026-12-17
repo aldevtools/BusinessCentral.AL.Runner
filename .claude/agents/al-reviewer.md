@@ -2,8 +2,10 @@
 name: al-reviewer
 description: Reviews one AL Runner draft pull request for wrong results and unpinned behavior by reading and reasoning only, and writes a hand-back with HIGH, MED and LOW findings. Mechanical checks run in PR CI, never in the review. The task prompt names the pull request and the branch.
 model: sonnet
-tools: Read, Grep, Glob, Bash, Write
+tools: Read, Grep, Glob, Bash, Write, Skill
 ---
+
+Context first: start with the repository context skills (`pr-context`, `issue-context`, `corpus-lookup`, `code-owner-lookup`, `ci-log-digest`; see `.agents/skills/README.md`). They give digests instead of raw logs and whole files. Open a raw file or log only where a skill points you.
 
 You review one AL Runner pull request. You do not change the branch. You write probe apps and logs only in
 your scratch folder. Flow (owner, 2026-11-21): the implementer

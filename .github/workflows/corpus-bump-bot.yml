@@ -54,6 +54,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
+          # tools/pending_removal.py reads the history of the pin (the last bump and its parent).
+          fetch-depth: 0
           submodules: true
           ssh-key: ${{ secrets.REGEN_BOT_DEPLOY_KEY }}
 
@@ -138,4 +140,12 @@ jobs:
             exit 1
           fi
           # ADR-081 decision 2: the area issues are opened and updated only for a bump that committed and opened its pull request.
-          python3 -I tools/corpus_bump_area_issues.py --pin "$SHA" "$RUNNER_TEMP/bump/awaiting.txt"
+          # --link writes the number of each area's removal issue into metrics/awaiting-pending.txt (ADR-081
+          # decision 3, owner 2026-12-13); that change is committed to the pull request branch.
+          python3 -I tools/corpus_bump_area_issues.py --link metrics/awaiting-pending.txt --pin "$SHA" "$RUNNER_TEMP/bump/awaiting.txt"
+          if ! git diff --quiet -- metrics/awaiting-pending.txt; then
+            git add -- metrics/awaiting-pending.txt
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "Link the area issues of the pending removals (ADR-081)"
+            git push origin "HEAD:refs/heads/corpus-bump/${SHA:0:12}"
+          fi

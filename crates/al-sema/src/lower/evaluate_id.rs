@@ -82,9 +82,7 @@ impl Lowerer<'_> {
         let Some(Res::Local(n)) = (a.kind() == SyntaxKind::NameRef).then(|| self.res(a)).flatten() else {
             return false;
         };
-        self.locals
-            .get(n)
-            .is_some_and(|&slot| slot >= self.var_params.len() && Some(slot) != self.named_ret)
+        self.locals.get(n).is_some_and(|&slot| self.is_var_section_slot(slot))
     }
 
     /// `a` names a `var` parameter of the routine.
