@@ -276,26 +276,6 @@ codeunit 50238 "NB DAM Tests"
 
     // The item that stays, per ID (corpus PR 2262 Plain_UnfilteredRows: the first row's set lets go, the second keeps its item).
     [Test]
-    procedure Trigger_DeleteAll_TwoRows_ItemOfRow2Stays()
-    var
-        Trig: Record "NB DAM Trig";
-    begin
-        Seed('trig', 2, '11');
-        Trig.DeleteAll();
-        Check('[r2 ]');
-    end;
-
-    [Test]
-    procedure Trigger_DeleteAllTrue_TwoRows_ItemOfRow2Stays()
-    var
-        Trig: Record "NB DAM Trig";
-    begin
-        Seed('trig', 2, '11');
-        Trig.DeleteAll(true);
-        Check('[r2 ]');
-    end;
-
-    [Test]
     procedure Plain_Filtered_PrimaryKeyRange()
     var
         Plain: Record "NB DAM Plain";

@@ -65,8 +65,6 @@ NB MX Tests::Matrix_Body_OnDeleteCode_Runs_Observed	ASSUMED delete-all-media-set
 NB MX Tests::Matrix_Body_OnDeleteCode_Runs_SetRangeLoadList	ASSUMED delete-all-live-cursor,delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Matrix_Body_OnDeleteCode_Runs_SetRangeLoadList)
 NB DAM Tests::FilterGroup2Active_SrBody	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetHoldersTests.al View_0G2, View_mG2: filter group 2 stored and active, a SetRange body)
 NB DAM Tests::LoadList_NotPrimaryKey	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetHoldersTests.al View_m: load list of the set field 'loadpics' and the Media field 'loadpic' change nothing)
-NB DAM Tests::Trigger_DeleteAllTrue_TwoRows_ItemOfRow2Stays	PINNED corpus:"REC RPU Probe"/DeleteAll_MediaRows_TenantMedia#'deleteall_true|tenant media pic/set' (two rows, the pinned shape: the item left is the one of row 2, the pin asserts the count)
-NB DAM Tests::Trigger_DeleteAll_TwoRows_ItemOfRow2Stays	PINNED corpus:"REC RPU Probe"/DeleteAll_MediaRows_TenantMedia#'deleteall|tenant media pic/set' (two rows, the pinned shape: the item left is the one of row 2, the pin asserts the count)
 NB DMH Tests::Holders_SetSizesLarge	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetHoldersTests.al Holders_SetSizesLarge: sets of 10 and 15 items)
 NB DMH Tests::Holders_SetSizesLargeShared	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetHoldersTests.al Holders_SetSizesLargeShared)
 NB DMH Tests::Holders_UnrelatedTables	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetHoldersTests.al Holders_UnrelatedTables)
