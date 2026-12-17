@@ -307,7 +307,9 @@ impl Log {
     pub(crate) fn note_ended(&mut self, test: Option<Stretch>, end: Option<TestEnd>) {
         let passed = end == Some(TestEnd::Passed);
         self.other_before |= !passed || !test.as_ref().is_some_and(Stretch::only_draws_and_rows);
-        self.beyond_before = self.beyond_before.max(test.as_ref().map_or(Beyond::Nothing, |t| t.beyond));
+        self.beyond_before = self
+            .beyond_before
+            .max(test.as_ref().map_or(Beyond::Nothing, |t| t.beyond));
         if self.tests_ended == 0 {
             self.first = test;
         }
@@ -1229,7 +1231,10 @@ mod tests {
         assert_eq!(after(&|log| (trap(log), run(log)).1), Some(Beyond::TrappedError));
         // A step no cell has, a draw that failed and the end of a transaction world, beside them.
         assert_eq!(after(&|log| (run(log), log.other_step()).1), None);
-        assert_eq!(after(&|log| (trap(log), log.call(Kind::Sequence, "Range", key("c"))).1), None);
+        assert_eq!(
+            after(&|log| (trap(log), log.call(Kind::Sequence, "Range", key("c"))).1),
+            None
+        );
         assert_eq!(after(&|log| (run(log), log.commit(Committed::World)).1), None);
     }
 
