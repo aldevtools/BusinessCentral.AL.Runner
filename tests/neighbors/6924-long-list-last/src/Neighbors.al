@@ -1373,6 +1373,22 @@ codeunit 63510 "NB LL Tests"
     end;
 
     [Test]
+    procedure NoPart_OpenView_40Rows_Last()
+    begin
+        OpenView_NoPart(40);
+        Check('shown', '40', ShownId);
+    end;
+
+    [Test]
+    [HandlerFunctions('LastThenOk_NoPart')]
+    procedure NoPart_LookupVar_120Rows_Last()
+    begin
+        Lookup_NoPart(120, false);
+        Check('shown', '120', ShownId);
+        Check('action', 'LookupOK', Format(Action));
+    end;
+
+    [Test]
     procedure NoPart_OpenView_120Rows_Last()
     begin
         OpenView_NoPart(120);

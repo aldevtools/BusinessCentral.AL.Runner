@@ -114,7 +114,7 @@ impl Session {
     /// - the page (page 63432, :92): PageType List; no property but its source table; a stored table without code, in its
     ///   primary key, ascending, no filter, no marks; its only code the page trigger OnAfterGetRecord; a repeater of fields of
     ///   Rec; no part, no action, no page extension, no subscriber (`page_code_is`); not a tree; on its own, not a part;
-    /// - how it opened and how many rows the view holds: `TestPage.OpenView` with 41 to 100 rows (:253 41 rows `22: 20..41`,
+    /// - how it opened and how many rows the view holds (the pin's page; a page with code takes every row count past two windows, where main refuses a second full block): `TestPage.OpenView` with 41 to 100 rows (:253 41 rows `22: 20..41`,
     ///   :269 61 rows `42: 20..61`, :285 100 rows `81: 20..100`); `TestPage.OpenEdit` with 100 rows (:306); a Page variable
     ///   after `Editable(false)` and `LookupMode(true)`, run modally, with 41 to 100 rows (:341, :362, :383); the static
     ///   `Page.RunModal(Page::X, Rec)` with 100 rows (:411);
@@ -138,9 +138,9 @@ impl Session {
                 .all(|c| matches!(c, TestCall::Read | TestCall::Page(PageMethod::Editable))),
             _ => false,
         };
-        // The row counts each way to open the page is pinned for, and whether the page without code of the corpus pin may
-        // be opened that way (`LongViewCode::Plain`); every way is also measured for the pages with code (`long_view_code.rs`).
-        let rows = {
+        // The row counts each way to open the page is pinned for (`plain_rows`, the corpus pin's page without code), and whether a
+        // page with code may be opened that way (`coded_open`; every row count past two windows, see `long_view_code.rs`).
+        let (plain_rows, coded_open) = {
             let s = st.borrow();
             let blank_line = s.new_line;
             match (
@@ -151,17 +151,16 @@ impl Session {
                 s.modal_run,
                 s.editable_preset,
             ) {
-                (true, PageMode::View, false, false, ModalRun::Other, None) if !blank_line => Some((41..=100, true)),
-                (true, PageMode::Edit, false, false, ModalRun::Other, None) if blank_line => Some((100..=100, true)),
+                (true, PageMode::View, false, false, ModalRun::Other, None) if !blank_line => (Some(41..=100), true),
+                (true, PageMode::Edit, false, false, ModalRun::Other, None) if blank_line => (Some(100..=100), false),
                 (false, PageMode::Edit, true, true, ModalRun::Variable, Some(false)) if !blank_line => {
-                    Some((41..=100, true))
+                    (Some(41..=100), true)
                 }
-                (false, PageMode::Edit, true, true, ModalRun::Static, None) if !blank_line => Some((100..=100, true)),
-                _ => self.long_view_code_opening(st).map(|rows| (rows, false)),
+                (false, PageMode::Edit, true, true, ModalRun::Static, None) if !blank_line => {
+                    (Some(100..=100), false)
+                }
+                _ => (None, self.long_view_code_opening(st)),
             }
-        };
-        let Some((rows, plain_open)) = rows else {
-            return Ok(None);
         };
         let shape = calls
             && !find_page
@@ -170,14 +169,17 @@ impl Session {
             && st.borrow().host.is_none()
             && !rec.borrow().temporary
             && self.rec_view_is(st, 0);
-        // The page's code: the one page of the corpus pin, else a page with code that corpus PR 2357 measures (assumed).
-        let plain = shape && plain_open && self.page_code_is(st, &CODE)?;
-        let coded = shape && !plain && self.long_view_code_is(st)?;
-        if !(plain || coded) || !self.stands_on_first_row_of_unread_view(st)? {
+        if !shape || !(plain_rows.is_some() || coded_open) {
             return Ok(None);
         }
         let n = self.view_row_count(st)?;
-        Ok(rows.contains(&n).then(|| LongView {
+        // The page's code: the one page of the corpus pin, else a page with code that corpus PR 2357 measures (assumed).
+        let plain = plain_rows.is_some_and(|r| r.contains(&n)) && self.page_code_is(st, &CODE)?;
+        let coded = !plain && coded_open && n as usize > 2 * Self::WINDOW && self.long_view_code_is(st)?;
+        if !(plain || coded) || !self.stands_on_first_row_of_unread_view(st)? {
+            return Ok(None);
+        }
+        Ok(Some(LongView {
             rows_past_window: n as usize - Self::WINDOW,
             coded,
         }))

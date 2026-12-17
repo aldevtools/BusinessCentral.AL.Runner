@@ -13,7 +13,6 @@
 use super::long_view_triggers::triggers_keep_rows;
 use super::pinned_shape::{NextEnd, PinnedEnd, Reads};
 use super::*;
-use std::ops::RangeInclusive;
 
 /// The page properties of the cells' lists and part (corpus-pr2357:page:"PNL LC List Ext"): the ones of the plain pin and
 /// `Editable`, which must be `false` when it is there.
@@ -31,20 +30,19 @@ const ROW_TRIGGERS: [&str; 2] = ["onaftergetcurrrecord", "onaftergetrecord"];
 const EXTENSION_TRIGGER: &str = "onaftergetrecord";
 
 impl Session {
-    /// The row counts of the Page variable with `LookupMode(true)` and `RunModal`, no `Editable(false)` before it, the one way
+    /// Whether the Page variable with `LookupMode(true)` and `RunModal`, no `Editable(false)` before it, the one way
     /// of opening that `long_view.rs` has no pin for (corpus-pr2357:"PNL Last On Long List Code"/NoPart_LookupVar_41Rows_Last
-    /// and its 61 and 100 rows cells; the page says `Editable = false` itself, `long_view_code_is`). The other two ways
+    /// and its 61 and 100 rows cells; every count past two windows is served, measured at 41, 61 and 100 with no difference; the page says `Editable = false` itself, `long_view_code_is`). The other two ways
     /// (`OpenView`, the lookup after `Editable(false)`) are the pinned ones of `long_view.rs`.
-    pub(super) fn long_view_code_opening(&self, st: &St) -> Option<RangeInclusive<i32>> {
+    pub(super) fn long_view_code_opening(&self, st: &St) -> bool {
         let s = st.borrow();
-        (!s.opened_by_test
+        !s.opened_by_test
             && s.mode == PageMode::Edit
             && s.modal
             && s.lookup
             && s.modal_run == ModalRun::Variable
             && s.editable_preset.is_none()
-            && !s.new_line)
-            .then_some(41..=100)
+            && !s.new_line
     }
 
     /// The `Last` of a page that `long_view_code_is` read ran: the run is flagged, and the page lets through only the calls the
