@@ -7,6 +7,8 @@
 //! (`Session::release_media`, `MediaSet.Insert`).
 
 use super::*;
+use al_builtins::assumptions::{self, Assumption};
+use al_ir::{ObjKind, PublisherRef};
 
 impl Session {
     /// Whether `t` is the platform table Tenant Media.
@@ -98,13 +100,17 @@ impl Session {
         if !measured_call {
             return unsupported("an Insert into Tenant Media other than the measured Insert(false) (not pinned)");
         }
+        let mut null_id = false;
         let measured_row = {
             let record = rec.borrow();
             t.fields
                 .iter()
                 .zip(&record.fields)
                 .all(|(field, value)| match (field.id, value) {
-                    (1, Value::Guid(id)) => *id != [0; 16],
+                    (1, Value::Guid(id)) => {
+                        null_id = *id == [0; 16];
+                        !null_id || self.empty_media_insert_caller(&record)
+                    }
                     (2, Value::Text(text)) => !text.is_empty(),
                     (3, Value::Blob(blob)) => {
                         let content = blob.borrow();
@@ -130,7 +136,41 @@ impl Session {
         if exists {
             return unsupported("an Insert into Tenant Media of an ID that has a row (not pinned)");
         }
+        if null_id {
+            assumptions::assume(Assumption::TenantMediaEmptyId);
+        }
         Ok(())
+    }
+
+    /// TM Empty ID Tests, Record_Insert_NullGuidDescription_ReadsBack and
+    /// Record_Insert_EmptyMediaIdSubscriber_ReadsBack (native BC 27.5, 28.5 and 29.0, run 49940755935).
+    /// A fresh description-only record keeps the null GUID. No key is generated.
+    fn empty_media_insert_caller(&self, record: &RecordState) -> bool {
+        if record.inserted
+            || record.change_company_called
+            || !record.filters.is_empty()
+            || self.used_try_write_applies()
+        {
+            return false;
+        }
+        let (Some(&object), Some(call)) = (self.frames.last(), self.call_stack.last()) else {
+            return false;
+        };
+        let owner = &self.engine.program.objects[object];
+        if self.of_microsoft_app(owner.app) {
+            return false;
+        }
+        if self.is_test_method(object, call.routine) {
+            return true;
+        }
+        self.is_bound_object(object)
+            && owner.routines[call.routine].attributes.iter().any(|a| {
+                let PublisherRef::Only(publisher) = &a.publisher else {
+                    return false;
+                };
+                self.engine.program.objects[*publisher as usize].kind == ObjKind::Table
+                    && a.name.eq_ignore_ascii_case("EventSubscriber")
+            })
     }
 
     /// `Delete()` without an argument (corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack), a Record statement, and no delete subscriber or global delete trigger.
