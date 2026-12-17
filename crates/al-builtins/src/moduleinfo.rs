@@ -617,8 +617,8 @@ fn is_pinned_call(filter: &str, names: &[String]) -> bool {
 
 /// A glob over characters, `*` matching any run of characters, `/` too.
 ///
-/// `pinned == true`: every other character, `?` and `\` included, stands for itself in the case it is written (corpus:"LT NRS
-/// Resource Tests"/ListResources_GlobalFilters_TestSession and ListResources_PathFilters_TestSession, session-system/NavAppResourceListJson.al:377-412:
+/// `pinned == true`: every other character, `?` and `\` included, stands for itself in the case it is written
+/// (corpus:"LT NRS Resource Tests"/ListResources_GlobalFilters_TestSession and ListResources_PathFilters_TestSession, session-system/NavAppResourceListJson.al:377-412:
 /// `*.YAML` finds only `nrs/Upper.YAML`, `NRS/*`, `nrs\*`, `nrs/A.yaml`, `nrs/?.yaml` and `nrs/a.yam?` find nothing).
 /// `pinned == false`: main's matcher, `?` any character and case ignored, for the shapes no cell measures
 /// (corpus:"Test Misc Complete"/NavApp_ListResources_WithFilter_Succeeds only calls it).
