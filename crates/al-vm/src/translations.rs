@@ -10,7 +10,7 @@
 //! languages only keep the source texts (`translates_into`).
 //!
 //! An app without a translation file keeps the source text in every language, as the corpus pins under 1031 for its own
-//! apps, which ship none (record/filters/EnumFilterByCaption.al, pages/controls/AaFieldProps.al).
+//! apps, which ship none (corpus:"LT EFCap Filter", corpus:"LT AA Field Tests").
 
 use super::*;
 use al_builtins::format::TRANSLATED_CAPTIONS_PROBE_LANGUAGE;
@@ -18,10 +18,10 @@ use al_builtins::format::TRANSLATED_CAPTIONS_PROBE_LANGUAGE;
 /// Whether app `a` may translate a text in `language`: it ships a translation file of that language (any culture), or one
 /// whose language is not known (a package, whose files are not read; a file that could not be read; a language without a
 /// known culture). An app whose files are all of other languages keeps its source texts, as an app without a file does:
-/// localization/app-xliff/TaXliff.al:230 TA_Captions_Language_Without_File (nl-NL file, 1031: field caption, table
+/// corpus:"LT TA Xliff Tests"/TA_Captions_Language_Without_File (nl-NL file, 1031: field caption, table
 /// caption and option caption keep the source) and the corpus cases that read captions, CaptionML, option captions and
 /// control captions under 1031 in the corpus app that ships the nl-NL file (for example misc/lt-probes-needed-5/
-/// PnE10Formats.al OptionField_CaptionDiffersFromMember_German, testpage/ApTestPageTests.al Ap17_NotBlank_List).
+/// corpus:"LT PnE Format Option" OptionField_CaptionDiffersFromMember_German, corpus:"LT AP TestPage Tests" Ap17_NotBlank_List).
 fn translates_into(a: &al_ir::AppInfo, language: i32) -> bool {
     if !a.translations {
         return false;
@@ -39,7 +39,7 @@ fn translates_into(a: &al_ir::AppInfo, language: i32) -> bool {
 }
 
 /// The cultures whose file is pinned to give the units of another culture of its language that has no file of its own: the
-/// nl-NL file under nl-BE (localization/app-xliff/TaXliff.al:146, :176). Other languages wait for corpus probe
+/// nl-NL file under nl-BE (corpus:"LT TA Xliff Tests"/TA_Enum_Format_And_Evaluate, corpus:"LT TA Xliff Tests"/TA_Label_Text). Other languages wait for corpus probe
 /// TlTranslationCells.al (fr-FR under fr-BE, fr-CA and fr-CH; en-GB under en-AU) and stay refused.
 const PINNED_FALLBACKS: &[&str] = &["nl-NL"];
 
@@ -65,7 +65,7 @@ fn read_files(a: &al_ir::AppInfo) -> impl Iterator<Item = &al_ir::TranslationFil
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum RecordIdCaptionShape {
     /// A table in a namespace whose own app ships no translation file of the language in force; an app that ships one extends
-    /// it (Item and Sales Invoice Header in R7184BaseAppCaption.al).
+    /// it (Item and Sales Invoice Header in corpus:"LT R7184 Base App Caption").
     ExtendedByTranslatingApp,
     /// A table outside any namespace whose own app ships a translation file of the language in force, and no extension
     /// extends it (LT TA Item).
@@ -104,7 +104,7 @@ impl Session {
     /// The measured shape of the table with object index `object` whose caption [`Self::translated_read_refusal`] refuses, for
     /// `Format` of a RecordId; `None` for any other table. Both shapes are a table that declares its own `Caption` and no
     /// `CaptionML`, of which no table extension declares a Caption or CaptionML, measured
-    /// under 1043 in localization/app-xliff/lt-r7144-ext-caption/R7184BaseAppCaption.al: the extended tables there are in a
+    /// under 1043 in corpus:"LT R7184 Base App Caption": the extended tables there are in a
     /// namespace (Item, Sales Invoice Header), the corpus app's own table is not (LT TA Item).
     fn record_id_caption_shape(&self, object: usize) -> Option<RecordIdCaptionShape> {
         let p = &self.engine.program;
@@ -147,7 +147,7 @@ impl Session {
     /// Whether `Format(RecordId, 0, 9)` of the table with object index `object` runs although [`Self::translated_read_refusal`]
     /// refuses the table's caption. Format 9 names the table and never shows its caption (al-runner issue 8123): only for
     /// [`RecordIdCaptionShape::ExtendedByTranslatingApp`], the shape localization/app-xliff/lt-r7144-ext-caption/
-    /// R7184BaseAppCaption.al:249-250, :254-255 measures (Item and Sales Invoice Header, without and with a cross-app unit for
+    /// corpus:"LT R7184 Base App Caption"/R8123_RecordIdFormat9_ExtendedBaseAppTables_Dutch_EnglishText measures (Item and Sales Invoice Header, without and with a cross-app unit for
     /// the table caption, under 1043). Any other refused caption keeps format 9 refused.
     pub(crate) fn record_id_name_measured(&self, object: usize) -> bool {
         self.record_id_caption_shape(object) == Some(RecordIdCaptionShape::ExtendedByTranslatingApp)
@@ -238,7 +238,7 @@ impl Session {
     /// the unit's target, `Err` the reason the read is refused. In 1033, or for an app that ships no translation file, the
     /// source text stays (as in step 1). Otherwise the app's file for exactly the language's culture gives the target, and a
     /// unit without one gives the source; a language with no file of its own language keeps the source too
-    /// (localization/app-xliff/TaXliff.al: TA_Enum_Format_And_Evaluate, TA_Label_Text and TA_Captions_And_Options under
+    /// (corpus:"LT TA Xliff Tests": TA_Enum_Format_And_Evaluate, TA_Label_Text and TA_Captions_And_Options under
     /// 1043, TA_Captions_Language_Without_File under 1031; al-runner issue 5772). With no file of the culture and exactly one
     /// of the same language for another culture that has the unit, that file gives the target where it is pinned
     /// ([`PINNED_FALLBACKS`]: the nl-NL file under 2067). The files come from an app folder or, read on the first ask, from a package (`al_ir::AppInfo::translation_heads`).
@@ -291,7 +291,7 @@ impl Session {
         };
         let (own, others) = (pick(true), pick(false));
         // A file of the same language for another culture matters only when it has the unit: without one the source text
-        // stays whichever file BC picks (format-evaluate/EvalLanguageBoolean.al EL_Enum_NLB_2067: the enum has no unit in the
+        // stays whichever file BC picks (corpus:"LT EL Evaluate Language" EL_Enum_NLB_2067: the enum has no unit in the
         // app's nl-NL file; read under nl-BE).
         let mut others_with_unit = Vec::new();
         let mut fallback = true;
@@ -382,8 +382,8 @@ impl Session {
 
     /// The app and XLIFF unit that give the caption of value `name` (`ordinal`) of enum `o`, which enum extensions extend:
     /// a value the enum declares reads the enum's own app's unit, a value an extension in a second app adds reads that
-    /// app's `EnumExtension` unit (localization/enum-ext-xliff/RxXlStatusExtTests.al:77-101 for Format under 1043 and
-    /// 2067, :119-134 for Evaluate). Measured with the enum's app shipping a translation file of the language in force and
+    /// app's `EnumExtension` unit (corpus:"RX Xl Status Ext Tests"/Format_Dutch, corpus:"RX Xl Status Ext Tests"/Format_Belgian for Format under 1043 and
+    /// 2067, corpus:"RX Xl Status Ext Tests"/Evaluate_Dutch for Evaluate). Measured with the enum's app shipping a translation file of the language in force and
     /// the extension app's file holding only its own unit; an extension app with no file keeps its values' source captions
     /// as any app without a file does (ADR-053 step 1, `translates_into`). A value an extension in the enum's own app adds
     /// reads the merged unit `Enum <enum> - EnumValue <value>` of that app, never its `EnumExtension` unit; an enum with a
@@ -490,7 +490,7 @@ impl Session {
             return Ok(None);
         }
         // An extension that does not `modify` the caption leaves the table's unit in force
-        // (localization/app-xliff/lt-r7144-ext-caption/R7187PageCaption.al:56-72: "LT R7144 Row"."No." is read as `Rijnummer`
+        // (corpus:"LT R7187 Page Caption"/R7187_PageControlCaptions_Dutch, corpus:"LT R7187 Page Caption"/R7187_PageControlCaptions_English: "LT R7144 Row"."No." is read as `Rijnummer`
         // while an extension of the same app adds a field); one that does is not pinned.
         let modified = o
             .table
@@ -616,7 +616,7 @@ impl Session {
     /// R7184BaseAppCaption.al:91-122, :145-165 and Sales Line in R7187PageCaption.al, al-runner issue 7184). For a page it
     /// decides the controls the extensions leave alone (`control_caption_translation`, which reads the extensions' own units
     /// for the captions they set): Base Application's Payment Methods and Territories, extended by an app with an nl-NL file
-    /// under 1043 (localization/app-xliff/BaseAppPageExtCaption.al:205-219, :240-251, al-runner issue 7327). Not decided here
+    /// under 1043 (corpus:"LPX Base Page Caption"/LPX_ExtendedPage_ControlCaptions_Dutch, corpus:"LPX Base Page Caption"/LPX_ActionOnlyExtensionAndPlainPage_ControlCaptions_Dutch, al-runner issue 7327). Not decided here
     /// (stays refused): an extension app whose files are not read (a package, a file that could not be read) or are of the
     /// same language for another culture.
     pub(crate) fn only_foreign_translating_extensions(&self, object: usize) -> bool {
@@ -650,7 +650,7 @@ impl Session {
     }
 
     /// [`Self::only_foreign_translating_extensions`] for an enum. Values an enum extension adds read their source caption
-    /// when no unit of the file names an enum extension (none does in R7184BaseAppCaption.al); a file with such a unit keeps
+    /// when no unit of the file names an enum extension (none does in corpus:"LT R7184 Base App Caption"); a file with such a unit keeps
     /// the refusal, since which unit BC reads for an extension's value is not pinned.
     fn only_foreign_translating_extensions_enum(&self, id: usize) -> bool {
         if !self.only_foreign_translating_extensions(id) {
@@ -682,7 +682,7 @@ impl Session {
 
     /// The caption of field `pos` of `t` that table extension `ext` declares, from the translation file of the extension's app:
     /// the unit `TableExtension <ext> - Field <field> - Property Caption`, as for a field of the app's own table
-    /// (localization/app-xliff/lt-r7144-ext-caption/R7144ExtFieldCaption.al:68-145, corpus PR 1156, al-runner issue 7144: a table extension of
+    /// (corpus:"LT R7144 Ext Field Caption", corpus PR 1156, al-runner issue 7144: a table extension of
     /// Base Application's Sales Invoice Header, read with FieldCaption and FieldRef.Caption under 1043; the source caption
     /// under 1031, which has no file, and 1033). An extension of a table of its own app keeps the source caption (below).
     /// Refused (`why`): a field with `CaptionML` or `CaptionClass`, and a table another extension in an app that translates
@@ -707,7 +707,7 @@ impl Session {
             return Err(why);
         }
         // An extension of a table of its own app keeps the source caption although its TableExtension unit is in the file
-        // (R7144ExtFieldCaption.al:83, :103: 'Extension code' under 1043). A unit under the table's own id for the field
+        // (corpus:"LT R7144 Ext Field Caption"/R7144_FieldCaption_Dutch, corpus:"LT R7144 Ext Field Caption"/R7144_FieldRefCaption_Dutch: 'Extension code' under 1043). A unit under the table's own id for the field
         // (`Table <table> - Field <field>`, which the compiler does not write for it) is not pinned: refused.
         if let Some(base) = p.objects.get(t.object as usize).filter(|b| b.app == e.app) {
             if other_translating_extension {
@@ -736,7 +736,7 @@ impl Session {
         })?;
         // Another extension of an app that translates into the language could `modify` the caption (not pinned for a
         // field an extension declares). With no unit for the field in the file the source caption is read either way
-        // (localization/app-xliff/lt-r7144-ext-caption/R7184BaseAppCaption.al:98-100, :145 and R7187PageCaption.al:219,
+        // (corpus:"LT R7184 Base App Caption"/R7184_ItemFieldCaptions_English, corpus:"LT R7184 Base App Caption"/R7184_BaseAppEnumValue_Dutch and corpus:"LT R7187 Page Caption"/R7187_SalesLineCaptionClassField_Dutch,
         // al-runner issue 7184: extension fields of Item and Sales Line, no unit); with a unit it stays refused.
         if other_translating_extension && unit.is_some() {
             return Err(why);
@@ -746,8 +746,8 @@ impl Session {
 
     /// The caption of table `object` in the language in force, for a read step 1 refuses with `why`
     /// (`Session::caption_refused`): `Ok(None)` for the source caption. The unit `Table <table> - Property Caption` of the
-    /// table's app gives it (localization/app-xliff/TaXliff.al:216 TableCaption and :223 RecordRef.Caption under 1043, the
-    /// source under 1031 at :242). Refused: a table with `CaptionML`, a table an extension extends, and a caption step 1
+    /// table's app gives it (corpus:"LT TA Xliff Tests"/TA_Captions_And_Options TableCaption and corpus:"LT TA Xliff Tests"/TA_Captions_And_Options RecordRef.Caption under 1043, the
+    /// source under 1031 at corpus:"LT TA Xliff Tests"/TA_Captions_Language_Without_File). Refused: a table with `CaptionML`, a table an extension extends, and a caption step 1
     /// refuses for another reason (`al_ir::CAPTION_REFUSED`).
     pub(crate) fn table_caption_translation(&self, object: usize, why: String) -> Result<Option<String>, String> {
         let Some(o) = self.engine.program.objects.get(object) else {
@@ -774,7 +774,7 @@ impl Session {
 
     /// The OptionCaption of field `pos` of `t` in the language in force, for a read step 1 refuses with `why`: `Ok(None)` for
     /// the source captions. The unit `Table <table> - Field <field> - Property OptionCaption` of the table's app gives the list
-    /// (localization/app-xliff/TaXliff.al:222 FieldRef.OptionCaption `Eerste,Tweede,Derde` under 1043; :243 the source under
+    /// (corpus:"LT TA Xliff Tests"/TA_Captions_And_Options FieldRef.OptionCaption `Eerste,Tweede,Derde` under 1043; corpus:"LT TA Xliff Tests"/TA_Captions_Language_Without_File the source under
     /// 1031). Refused when a unit exists: a field with OptionCaptionML, a field a table extension declares (unit `TableExtension
     /// <ext> - Field <field> - Property OptionCaption` of the extension's app), and a field of a table an extension extends.
     pub(crate) fn option_caption_translation(
@@ -791,7 +791,7 @@ impl Session {
             return Err(why);
         }
         // The unit is looked up first: a field without one keeps its own text (a value without a unit keeps its source,
-        // TaXliff.al:138), whether it is Locked, has OptionCaptionML, or its table is extended.
+        // corpus:"LT TA Xliff Tests"/TA_Enum_Format_And_Evaluate), whether it is Locked, has OptionCaptionML, or its table is extended.
         let declaring = self.declaring_extension(t, pos);
         let (app, kind, owner) = match declaring.and_then(|e| self.engine.program.objects.get(e)) {
             Some(e) => (e.app, "TableExtension", &e.name),
@@ -808,7 +808,7 @@ impl Session {
         })?;
         // With a unit, not pinned: a field a table extension declares, a field of a table an extension extends, and a field
         // with OptionCaptionML (which keeps its own text of the language without a unit, format-evaluate/
-        // EvalLanguageBoolean.al EL_Option_NLB_2067, EL_Option_NLD_1043).
+        // corpus:"LT EL Evaluate Language" EL_Option_NLB_2067, EL_Option_NLD_1043).
         if unit.is_some()
             && (declaring.is_some()
                 || self.extended(object)
@@ -870,7 +870,7 @@ impl Session {
 }
 
 /// The text unit `unit` gives (`None`: no unit, the source text stays). A unit without a state gives its target
-/// (TaXliff.al:170); one with any `state` gives it too, as ADR-053 decision 1 says, flagged until the corpus probe
+/// (corpus:"LT TA Xliff Tests"/TA_Label_Text); one with any `state` gives it too, as ADR-053 decision 1 says, flagged until the corpus probe
 /// TlTranslationCells.al TL_UnitForms_Dutch pins the states (assumption `xliff-unit-state`).
 fn unit_text(unit: Option<(&str, &al_ir::UnitState)>) -> Result<Option<String>, String> {
     use al_builtins::assumptions::{Assumption, assume};

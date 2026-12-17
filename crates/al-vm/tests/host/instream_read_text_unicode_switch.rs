@@ -1,12 +1,12 @@
 //! InStream.ReadText through a UTF-8 or UTF-16 stream on a Blob that an earlier ReadText already read with the other of
-//! the two encodings, as streams/instream-outstream/StreamWrittenText.al (codeunit 71575) observes it. BC then does not
-//! decode as the new stream's encoding says (:88, :127, :165), and no rule the corpus pins explains what it does.
+//! the two encodings, as corpus:"LT P175 Stream Written" (codeunit 71575) observes it. BC then does not
+//! decode as the new stream's encoding says (corpus:"LT P175 Stream Written"/P175_Written_None, corpus:"LT P175 Stream Written"/P175_Written_Utf8, corpus:"LT P175 Stream Written"/P175_Written_Utf16), and no rule the corpus pins explains what it does.
 
 use al_builtins::native::Signal;
 
-/// Writes the corpus `Sample` text (StreamWrittenText.al:15-24) through an OutStream with no encoding, reads it with ReadText
+/// Writes the corpus `Sample` text (corpus:"LT P175 Stream Written"/Sample) through an OutStream with no encoding, reads it with ReadText
 /// through each stream in `reads` (TextEncoding members, each on a new InStream of the same Blob) and describes the last read
-/// as the corpus `Describe` does (:51-59).
+/// as the corpus `Describe` does (corpus:"LT P175 Stream Written"/Describe).
 fn run(reads: &[&str]) -> Result<al_builtins::value::Value, Signal> {
     let mut steps = String::new();
     for r in reads {
@@ -53,8 +53,8 @@ codeunit 50198 C
 
 #[test]
 fn utf16_read_text_after_a_utf8_read_text_of_the_same_blob_is_refused() {
-    // StreamWrittenText.al:88 P175_Written_None: after `readText utf8` raised, `readText utf16` of the 7 bytes raises too,
-    // where the same bytes on a Blob read only as UTF-16 decode with the odd byte dropped (streams/StTEncodings.al
+    // corpus:"LT P175 Stream Written"/P175_Written_None#'readText utf16' P175_Written_None: after `readText utf8` raised, `readText utf16` of the 7 bytes raises too,
+    // where the same bytes on a Blob read only as UTF-16 decode with the odd byte dropped (corpus:"LT StT Encodings"
     // CrossEncodingWindowsToOthers `windows-as-utf16`).
     match run(&["UTF8", "UTF16"]) {
         Err(Signal::Unsupported(m)) => assert!(m.contains("ReadText"), "{m}"),

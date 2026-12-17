@@ -258,7 +258,7 @@ fn blank_text_into_a_first_member_with_a_blank_caption_names_it() {
     assert_eq!(text(al_testkit::run_in(SRC, "C", "SpaceRoundTrip")), "[ ]Yes|0");
 }
 
-// Pinned shapes keep working: a member named " " (corpus format-evaluate/EvalLanguageBoolean.al WA_BlankEnum2).
+// Pinned shapes keep working: a member named " " (corpus:"LT EL Evaluate Language" WA_BlankEnum2).
 #[test]
 fn the_pinned_blank_members_still_read_blank_text() {
     assert_eq!(text(al_testkit::run_in(SRC, "C", "PinnedFromSpace")), "[ ]Yes|0");
@@ -325,9 +325,9 @@ fn blank_text_into_option_members_named_empty_with_empty_captions_is_rejected() 
     assert!(refused("ReporterOptionCaptionML").contains("blank member names and captions"));
 }
 
-// A member name still reads (types/ProbeTypeFormsAndFilters.al Enum_Evaluate_Forms; recordref-fieldref/P128EvalBasic.al
+// A member name still reads (corpus:"Probe Type Forms" Enum_Evaluate_Forms; corpus:"LT P128 Eval Basic"
 // P128_Evaluate_IntoOptionField_NumericCaptions `Two`), and so does the blank text into a member named " " with a blank
-// caption (format-evaluate/P131EvalOption.al:107-108).
+// caption (corpus:"LT P131 Eval Opt"/P131_EvaluateOption_FieldWithCaptions).
 #[test]
 fn the_pinned_forms_of_these_shapes_still_read() {
     assert_eq!(text(al_testkit::run_in(SRC, "C", "EmptyFromName")), "Yes|0");

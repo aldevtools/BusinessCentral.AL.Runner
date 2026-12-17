@@ -30,8 +30,8 @@ use al_host::render::{RenderNeed, WordMerge};
 /// What the real Html of a Word layout needs of the run's renderer: BC's merger, then its Html converter.
 pub const WORD_HTML_NEEDS: [RenderNeed; 2] = [RenderNeed::Merge, RenderNeed::Html];
 
-/// The facts of the save itself, each by equality with every probe cell (RxHtmlHashTests.al:192, :218, :395, :433 and :471,
-/// RxHtmlWidenTests.al:394, :440, :482, :568 and :614, through `HashCell`): its whole fact vector after the run is the
+/// The facts of the save itself, each by equality with every probe cell (corpus:"RX Html Hash Tests"/Hash_WordAlpha_TwoRows, corpus:"RX Html Hash Tests"/Hash_WordRgba_TwoRows, corpus:"RX Html Hash Tests"/Bound_OneRow, corpus:"RX Html Hash Tests"/Bound_ThreeRows, corpus:"RX Html Hash Tests"/Bound_RowCountChangesHash,
+/// corpus:"RX Html Widen Tests"/Plain_TwoRows, corpus:"RX Html Widen Tests"/Styles_ArialParagraphStyle, corpus:"RX Html Widen Tests"/Theme_FontScheme, corpus:"RX Html Widen Tests"/Header_FromSectPr, corpus:"RX Html Widen Tests"/Caption_RxCap_PlainBoundLayout, through `HashCell`): its whole fact vector after the run is the
 /// cells' (`html_cell`, from `report_save`), its call is the cells' (`call::MEASURED_CALL`), it renders with the report's
 /// own default layout (`Renders::Default`), on a major of `shape::BUILDS`.
 pub(crate) fn save_is_measured(html_cell: bool, call: SaveCall, renders: Renders, major: Option<u16>) -> bool {
@@ -67,7 +67,7 @@ impl Session {
             return Ok(None);
         };
         // A Caption a translation file could change in the call's language 1033 is not the measured title
-        // (RxHtmlWidenTests.al:648, measured in an app that ships no file of that language).
+        // (corpus:"RX Html Widen Tests"/Caption_RxCap_PlainBoundLayout, measured in an app that ships no file of that language).
         let translated = title.caption && self.app_translates_into(schema.object(), call::MEASURED_CALL.language);
         if !shape::shape_is_measured(shape::SHAPES, &save) || translated {
             return Ok(None);
@@ -113,7 +113,7 @@ impl Session {
             return Ok(None);
         }
         // BC writes these bytes: RxHtmlHashTests.al:192, :218, :395, :433 and :471 assert their SHA-256 and length, and
-        // RxHtmlWidenTests.al:394, :440, :482, :568 and :614 assert the Html's facts.
+        // corpus:"RX Html Widen Tests"/Plain_TwoRows, corpus:"RX Html Widen Tests"/Styles_ArialParagraphStyle, corpus:"RX Html Widen Tests"/Theme_FontScheme, corpus:"RX Html Widen Tests"/Header_FromSectPr, corpus:"RX Html Widen Tests"/Caption_RxCap_PlainBoundLayout assert the Html's facts.
         Ok(Some(html))
     }
 }

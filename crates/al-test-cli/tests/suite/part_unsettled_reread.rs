@@ -1,7 +1,7 @@
 //! A ListPart without OnAfterGetCurrRecord on the last row of two, after a page-variable control's OnValidate ran
 //! `CurrPage.Update()` on a Document host (crates/al-vm/src/pages/part_unsettled.rs). Only a new row the part started with
-//! `New()`, left untouched until the host closes, is pinned (pages/parts/PartNewRowPageVariable.al:1218). A stored row, and a
-//! new row the part or the host moved off before the close, keep the reads of the shape before (ThPartUpdateCursor.al).
+//! `New()`, left untouched until the host closes, is pinned (corpus:"PG NV New Row Page Variable"/Split_NewRow_RecordFieldsThenVariableWithUpdate). A stored row, and a
+//! new row the part or the host moved off before the close, keep the reads of the shape before (corpus:"LT TH Part Update Cursor").
 
 use al_testrun::Outcome;
 

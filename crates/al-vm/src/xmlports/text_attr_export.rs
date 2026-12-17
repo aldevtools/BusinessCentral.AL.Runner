@@ -1,5 +1,5 @@
 //! Export of a text element with one field attribute and its own text below a temporary table element (al-runner issue 7865):
-//! the shapes xmlports/shapes-properties/XpTextElemFieldAttrExport.al:468-533 measures. al-sema `xmlports/measured_shapes.rs`
+//! the shapes corpus:"XP TEA Tests" measures. al-sema `xmlports/measured_shapes.rs`
 //! `text_attr_export` decides the shape and marks the element (`ir::XmlNode::text_attr_export`).
 
 use super::*;

@@ -1,18 +1,18 @@
 //! The Session, Active Session and Server Instance tables: one row, the session that is reading and its server instance.
 //!
-//! Pinned by corpus session-system/TestSessionVirtualTable.al (one row, flagged `My Session`, keyed by
+//! Pinned by corpus:"Test Session Virtual Table" (one row, flagged `My Session`, keyed by
 //! `SessionId()`, user `UserId()`, a login date and time, a host name, `Application Name` the
 //! text of the Active Session `Client Type`, `Database Name` the Active Session one) and
-//! session-system/TestActiveSessionTable.al (one row keyed by `ServiceInstanceId()` and `SessionId()`
+//! corpus:"Test Active Session Table" (one row keyed by `ServiceInstanceId()` and `SessionId()`
 //! with the user id and security id, a login date time and a session unique id). A session id
-//! that belongs to no session finds nothing (TestSessionVirtualTable.al "GetOnAConnectionIdThat
-//! IsNoSession", TestActiveSessionTable.al "GetOnASessionIdThatIsNoSession").
+//! that belongs to no session finds nothing (corpus:"Test Session Virtual Table" "GetOnAConnectionIdThat
+//! IsNoSession", corpus:"Test Active Session Table" "GetOnASessionIdThatIsNoSession").
 //!
 //! Server Instance: one row (al-language-onprem metadata/platform-tables/Y21EnvColumnsOnPrem.al:276-301), whose instance
 //! and computer names are those of the Active Session row.
 //!
 //! "Client Computer Name" is not in `PINNED_COLUMNS`: the row holds it
-//! unknown, so a read is refused (it is the test runner's, TestActiveSessionHostColumnsContracts.al:9).
+//! unknown, so a read is refused (it is the test runner's, the file header of corpus:"Probe Active Session Host").
 //!
 //! The Session and Active Session tables.
 
@@ -23,13 +23,13 @@ use al_data::{Row, TableDef};
 const MS_PER_DAY: i64 = 86_400_000;
 
 /// The name of the database the session reads: not blank, and the same in the Session and the Active Session row
-/// (session-system/W6SessionTimeZone.al:ActiveSession_OwnRow_HostColumns and ActiveSession_DatabaseName_EqualsSessionDatabaseName,
-/// BC 27.5 and 29.0). The name is the one of the oracle's database, `CRONUS` (metadata/platform-tables/AwTests.al:49
-/// for Session, :71 for Active Session).
+/// (corpus:"W6 Session TimeZone"/ActiveSession_OwnRow_HostColumns and ActiveSession_DatabaseName_EqualsSessionDatabaseName,
+/// BC 27.5 and 29.0). The name is the one of the oracle's database, `CRONUS` (corpus:"LT AW Session Tests"/Session_OwnRow_HostColumnValues
+/// for Session, corpus:"LT AW Session Tests"/ActiveSession_OwnRow_HostColumnValues for Active Session).
 const DATABASE_NAME: &str = "CRONUS";
 
 /// "Server Instance Name" of the Active Session row and of the Server Instance row: `BC`, and the same in both
-/// (al-language-onprem metadata/platform-tables/Y21EnvColumnsOnPrem.al:288, :294-295: the Server Instance row reads `BC`
+/// (al-language-onprem corpus:"LT Y21 Env Columns OnPrem"/Y21_ServerInstance_OwnRow: the Server Instance row reads `BC`
 /// and equals the session's).
 const SERVER_INSTANCE_NAME: &str = "BC";
 
@@ -67,7 +67,7 @@ pub(super) fn session_row(t: &TableDef, i: &Ident) -> Row {
     r[pos(t, 16)] = Value::Text(DATABASE_NAME.into());
     r[pos(t, 17)] = Value::Text(client_type_ordinal(i.client_type).1.into());
     // "Login Type": the web client session of the tests logs in by user name and password (session/
-    // W6SessionTimeZone.al:22-23). Another client type's login is not pinned: unknown.
+    // corpus:"W6 Session TimeZone"/Session_OwnRow_HostColumns). Another client type's login is not pinned: unknown.
     r[pos(t, 18)] = match i.client_type {
         al_host::ClientType::Web => option(t, 18, 2),
         _ => super::unknown(t, 18, "a session that is not a web client session"),
@@ -81,7 +81,7 @@ pub(super) fn active_session_row(t: &TableDef, i: &Ident) -> Row {
     r[pos(t, 1)] = Value::Guid(i.user_sid);
     r[pos(t, 2)] = Value::Integer(i.instance_id);
     r[pos(t, 3)] = Value::Integer(i.session_id);
-    // "Server Computer Name" is not blank; only its shape is pinned (session-system/TestActiveSessionHostColumnsContracts.al).
+    // "Server Computer Name" is not blank; only its shape is pinned (corpus:"Probe Active Session Host").
     r[pos(t, 4)] = Value::Text(SERVER_INSTANCE_NAME.into());
     r[pos(t, 5)] = Value::Text(i.host_name.clone().into());
     r[pos(t, 6)] = Value::Text(i.user_id.clone().into());

@@ -1,10 +1,10 @@
 //! Own-area CaptionClass texts (an area that is not a number, resolved by an OnResolveCaptionClass subscriber) of a page's source
-//! table fields, on the pages record/captions/CaptionClassOwnArea.al pins (al-runner issues 7410 and 7431; BC 27, 28 and 29).
+//! table fields, on the pages corpus:"CCA Own Area Tests" pins (al-runner issues 7410 and 7431; BC 27, 28 and 29).
 //!
-//! - The literal texts (:587-633 `OwnArea_Issue7410_Card_LiteralCaptionReadTwice`): the open of the Card raises
+//! - The literal texts (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice `OwnArea_Issue7410_Card_LiteralCaptionReadTwice`): the open of the Card raises
 //!   OnResolveCaptionClass for every field of the source table with such a text, in field order, also for the field without a
-//!   control (:622 `(CCAOCL|2,1|s)(CCAOCM|2,1|s)`), once per session and text (:628, the second open raises nothing).
-//!   `Caption()` of the control raises nothing, before and after a SetValue (:623-626, :629). A first OpenView raises at the open
+//!   control (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice `(CCAOCL|2,1|s)(CCAOCM|2,1|s)`), once per session and text (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice, the second open raises nothing).
+//!   `Caption()` of the control raises nothing, before and after a SetValue (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice). A first OpenView raises at the open
 //!   too (record/captions/WcExtFieldAfterResolve.al:403, :411 `log-open`). Every other page keeps main's path: the caption is
 //!   resolved at the first `Caption()` (`read_literal_field_caption`).
 //! - An expression (:315-357 `ReadCard`, `ReadList`, :543-583 the Card of issue 7431): the control shows the subscriber's
@@ -14,7 +14,7 @@
 //! Each path requires every fact of its pin by equality (`own_area_pinned_page`, `own_area_session_pinned`,
 //! `own_area_calls_pinned`).
 //!
-//! Own-area CaptionClass texts on the pages record/captions/CaptionClassOwnArea.al pins, each gate an
+//! Own-area CaptionClass texts on the pages corpus:"CCA Own Area Tests" pins, each gate an
 //! allowlist of the pin's facts (page shape `own_area_pinned_page`, session
 //! `own_area_session_pinned`, test calls `own_area_calls_pinned`). The literal of every source table
 //! field resolved at the open of the pinned Card (al-runner issue 7410), and `Caption()` reading the
@@ -37,8 +37,8 @@ enum PinnedCall {
     Write,
 }
 
-/// The test calls on the literal Card after its first open (CaptionClassOwnArea.al:600-608: Caption, Caption, SetValue, Caption;
-/// then Close). The second open reads once (:612).
+/// The test calls on the literal Card after its first open (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice: Caption, Caption, SetValue, Caption;
+/// then Close). The second open reads once (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice).
 const LITERAL_CARD_CALLS: [PinnedCall; 4] = [
     PinnedCall::Caption,
     PinnedCall::Caption,
@@ -74,6 +74,7 @@ impl Session {
         st.borrow_mut().literal_classes_at_open = LiteralClassesAtOpen::Resolved {
             revision: self.events.caption_context_revision,
         };
+        self.note_own_area_bindings();
         // The pin's subscriber shows no dialog and raises no error; what BC does with one at the open is not measured.
         self.with_caption_dialogs(CaptionDialogs::Refused, |this| {
             classes
@@ -83,16 +84,16 @@ impl Session {
     }
 
     /// `Caption()` of a control over a field whose literal CaptionClass the open resolved (`LiteralClassesAtOpen::Resolved`):
-    /// the session's translation of `class`, raising nothing (CaptionClassOwnArea.al:623-626, :629). `None` on any other page.
+    /// the session's translation of `class`, raising nothing (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice). `None` on any other page.
     /// Refused unless every test call since the open is one of the pinned sequence (`LITERAL_CARD_CALLS`) and succeeded, and
-    /// the session still has the open's caption context (language, bindings: `caption_context_revision`), no bound
-    /// subscription, language 1033 and the translation (SelectLatestVersion drops it).
+    /// the session still has the open's caption context (language, bindings: `caption_context_revision`), the literal path's
+    /// session (`own_area_literal_session_pinned`) and the translation (SelectLatestVersion drops it).
     pub(super) fn literal_field_caption_after_open(&self, st: &St, class: &str) -> Option<Result<String, Signal>> {
         let LiteralClassesAtOpen::Resolved { revision } = st.borrow().literal_classes_at_open.clone() else {
             return None;
         };
         let kept = (revision == self.events.caption_context_revision
-            && self.own_area_session_pinned()
+            && self.own_area_literal_session_pinned()
             && Self::own_area_calls_pinned(st, &LITERAL_CARD_CALLS))
         .then(|| {
             self.caption_translations
@@ -102,7 +103,10 @@ impl Session {
         })
         .flatten();
         Some(match kept {
-            Some(caption) => Ok(caption),
+            Some(caption) => {
+                self.note_own_area_bindings();
+                Ok(caption)
+            }
             None => unsupported(
                 "Caption() of a field CaptionClass the page resolved at the open, after a test call, a language, a binding or a dropped translation the pin does not have (not pinned)",
             ),
@@ -110,13 +114,13 @@ impl Session {
     }
 
     /// The literal CaptionClass texts of the source table's fields, in field order, when page `st` is the pinned Card of
-    /// CaptionClassOwnArea.al:144-156 and :210-224 at the open's own fill, every fact required:
-    /// - the page is a pinned Card (`own_area_pinned_page`), opened with OpenEdit (:598) or OpenView (:610;
+    /// corpus:table:"CCA Own Literal Row", corpus:page:"CCA Own Literal Card" at the open's own fill, every fact required:
+    /// - the page is a pinned Card (`own_area_pinned_page`), opened with OpenEdit (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice) or OpenView (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice;
     ///   WcExtFieldAfterResolve.al:403), and the test made no call on it yet;
     /// - the source table has no trigger, procedure, table extension or subscriber (table 62402 at :144-156);
     /// - every field of the table declares nothing or a literal CaptionClass alone (:150-152): a normal, enabled field that is not
     ///   obsolete; each text has an area that is not a number, not empty and not 3, before a comma (:151-152); at least one;
-    /// - the session: no bound subscription and language 1033 (`own_area_session_pinned`);
+    /// - the session: language 1033 and no bound OnAfterCaptionClassResolve subscriber (`own_area_literal_session_pinned`);
     /// - no text would refuse its translation (`caption_class_translate_refuses_now`): the open then keeps main's path instead of
     ///   carrying that refusal to a test that reads no caption.
     fn literal_field_classes_open_pin(&mut self, st: &St) -> Result<Option<Vec<String>>, Signal> {
@@ -124,7 +128,7 @@ impl Session {
             let s = st.borrow();
             (s.test_open_edit() || s.test_open_view()) && s.tree_calls.is_empty() && !s.tree_calls_unknown
         };
-        if !at_open || !self.has_source(st) || !self.own_area_session_pinned() {
+        if !at_open || !self.has_source(st) || !self.own_area_literal_session_pinned() {
             return Ok(None);
         }
         let table = self.page_rec(st).borrow().table as usize;
@@ -270,10 +274,47 @@ impl Session {
             .flatten())
     }
 
-    /// The session facts of every CaptionClassOwnArea.al pin: its one subscriber is static (:65), so no subscription is bound, and
-    /// the session language is the default one (`s` at :622), 1033.
+    /// The session facts of every corpus:"CCA Own Area Tests" pin: the session language is the default one (`s` at :622), 1033, and
+    /// the bindings are the pin's (`own_area_bindings_pinned`).
     fn own_area_session_pinned(&self) -> bool {
-        self.global_language() == 1033 && self.bound_subscriptions().is_empty()
+        self.global_language() == 1033 && self.own_area_bindings_pinned()
+    }
+
+    /// The bindings of every CaptionClassOwnArea.al pin: its one subscriber is static (:65), so the test binds nothing and the
+    /// live bindings are the ones its login left (`only_login_bindings`): Base Application's binder, whose subscribers are of
+    /// table events, so none is a subscriber of a caption class event the runtime raises (`al_ir::RAISED_CAPTION_CLASS_EVENTS`).
+    fn own_area_bindings_pinned(&self) -> bool {
+        self.only_login_bindings()
+            && al_ir::RAISED_CAPTION_CLASS_EVENTS
+                .iter()
+                .all(|event| !self.caption_event_bound(&event.to_ascii_lowercase()))
+    }
+
+    /// The session facts of the literal Card (CaptionClassOwnArea.al:587-633): language 1033 (`s` at :622), and bindings the pin
+    /// has or corpus PR 1942 measures (assumption `own-area-caption-bound-subscriber`, `note_own_area_bindings`): a manual
+    /// subscriber of a table event or of OnResolveCaptionClass, left by the login or bound by the test. A bound
+    /// OnAfterCaptionClassResolve subscriber is in neither.
+    fn own_area_literal_session_pinned(&self) -> bool {
+        self.global_language() == 1033 && !self.caption_event_bound("onaftercaptionclassresolve")
+    }
+
+    /// The literal Card serves a session whose bindings are not the pin's (`own_area_bindings_pinned`): corpus PR 1942
+    /// (tests/al-language/record/captions/CaptionClassOwnAreaBinding.al:305, :342, :379, :416; tests/al-language-login-session/
+    /// LoginCaptionBinding.al:245, :281, :355) measures that the open still raises OnResolveCaptionClass once per field and
+    /// subscriber, static subscriber first, and Caption(), Close and FieldCaption raise nothing.
+    fn note_own_area_bindings(&self) {
+        if !self.own_area_bindings_pinned() {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OwnAreaCaptionBoundSubscriber);
+        }
+    }
+
+    /// Whether a manual subscriber of the Caption Class codeunit's `event` (lower case) has a bound instance.
+    fn caption_event_bound(&self, event: &str) -> bool {
+        let engine = self.engine();
+        engine
+            .events
+            .subscribers_at(crate::events::CAPTION_CLASS, event)
+            .is_some_and(|subs| subs.iter().any(|s| s.manual && self.is_bound_object(s.object)))
     }
 
     /// Whether the test calls on page `st` since it opened, the running one last, are a prefix of `pinned` and every one before

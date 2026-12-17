@@ -1,8 +1,8 @@
 //! The "Page Action" rows of a page's `area(Promoted)`. Pinned: no row is named after an actionref or after the area, and the
-//! action an actionref names has its one row in the area that declares it (record/Y72PageActionControlRows.al
+//! action an actionref names has its one row in the area that declares it (corpus:"LT Y72 Action Control Rows"
 //! header, PageAction_FilterByName_ActionRef `Tools` 1, `Tools_Promoted` empty, `Promoted` empty; PageAction_ActionRef_Rows `rows
 //! named *_Promoted` 0). Which other rows the area adds is not pinned: a page that declares no group there lists the groups
-//! Category_New to Category_Category20 and rows without a name (record/TestPageActionVirtualTable.al QZ_PageAction_CaptionColumn),
+//! Category_New to Category_Category20 and rows without a name (corpus:"Test Page Action Virtual Table" QZ_PageAction_CaptionColumn),
 //! and a group the area declares has a row of its own (Y72 `Category_Process` 1, type ActionGroup, caption 'Task'). So the area
 //! answers a lookup by a name it cannot hold (none) and refuses one by a name it may hold ('', a group's or action's name, a
 //! Category_ name) and every read of another shape.

@@ -2,8 +2,8 @@
 //! guarded `Codeunit.Run`, and the inconsistency error both raise.
 //!
 //! A mark belongs to the record variable that set it. `Consistent(true)` on that variable lifts it
-//! (errors/CuCommitTests.al:393-401, :422-433). `Consistent(true)` on another variable of the table does not: a guarded
-//! `Codeunit.Run` after it still raises the inconsistency error (errors/ConsistentGuardedRun.al:272-289).
+//! (corpus:"LT CU Commit Tests"/InconsistentThenConsistentCommit, corpus:"LT CU Commit Tests"/Consistent_FalseThenTrue_ThenCommit). `Consistent(true)` on another variable of the table does not: a guarded
+//! `Codeunit.Run` after it still raises the inconsistency error (corpus:"ERR Consist Run Tests"/Consistent_FalseOnOneVariable_TrueOnAnother_GuardedRun).
 //!
 //! Beyond those pins, the shapes of corpus PR 1568 (errors/ConsistentGuardedRunEnd.al, codeunit 75788; the cells its CI
 //! confirmed on BC 27.5, 28.5 and 29.0) run through the assumption `guarded-run-consistent-end`: a guarded run that fails
@@ -17,7 +17,9 @@
 //! The record argument is read once, for every entry, by `arg_facts.rs`; the argument shapes these entries serve that no
 //! corpus cell measures yet (al-runner issues 9151, 9157, 9184) also run through `guarded-run-consistent-arg`. Every other
 //! shape is refused. The posting preview and Post action shapes of corpus PR 1709 (errors/ConsistentGuardedRunPreviewArgs.al)
-//! run through `guarded-run-consistent-preview` (`preview_args.rs`).
+//! run through `guarded-run-consistent-preview` (`preview_args.rs`). The nested guarded run with a record argument or any
+//! CommitBehavior, and its outer run's ends, of corpus PR 2340 (merged, pin pending) run through
+//! `guarded-run-nested-drop-cells` (`nested_drop.rs`).
 //!
 //! Entry points: `Session::set_consistent`; `mark_snapshot`, `refuse_write_and_mark_at_run_start` and
 //! `guarded_run_end_marks` (by `codeunit_run`); `commit_mark_error` (by `commit_builtin`); `inconsistent_error`; `refuse_inconsistent_end` (an unguarded run, a
@@ -36,6 +38,7 @@ use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 mod arg_facts;
+mod nested_drop;
 mod other_vars;
 mod page_args;
 mod page_view;
@@ -43,6 +46,7 @@ mod posting_entry;
 mod preview_args;
 mod set_site;
 use arg_facts::{ArgFacts, ArgMarks, ArgTable};
+pub(crate) use nested_drop::DropCells;
 pub(crate) use page_view::{
     page_view_copied, page_view_ended, page_view_group0_follow, page_view_group0_kept, page_view_into_variant,
     page_view_opened,
@@ -258,6 +262,8 @@ pub(crate) struct RunStart<'a> {
     pub(crate) arg_record: Option<&'a ArgRecord>,
     /// A guarded run nested in this one failed and dropped its marks (`GuardedBody::marks_dropped_inside`).
     pub(crate) marks_dropped_inside: bool,
+    /// How the cells of corpus PR 2340 serve that drop (`GuardedBody::drop_cells`).
+    pub(crate) drop_cells: DropCells,
     /// A guarded run started inside this one (`GuardedBody::runs_inside`).
     pub(crate) runs_inside: bool,
     /// What variables that had called `Consistent` on a mark did after it (`GuardedBody::marker_uses`).
@@ -407,7 +413,7 @@ impl FailProbeArg {
 
 impl Session {
     /// `Record.Consistent(Value)` on `rec`: marks, lifts or changes the mark of its table for the open transaction
-    /// (errors/CuCommitTests.al:382-433). A temporary record marks the database table, and only `Consistent(true)` on
+    /// (corpus:"LT CU Commit Tests"/InconsistentInsertCommit, corpus:"LT CU Commit Tests"/InconsistentThenConsistentCommit, corpus:"LT CU Commit Tests"/Consistent_False_ThenCommit, corpus:"LT CU Commit Tests"/Consistent_FalseThenTrue_ThenCommit). A temporary record marks the database table, and only `Consistent(true)` on
     /// the same temporary variable lifts it (ConsistentGuardedRunEnd.al Commit_CallerMarksTemporary,
     /// Commit_TemporaryMarkedThenUnmarked, Commit_TemporaryMarked_DatabaseVariableUnmarks).
     pub(crate) fn set_consistent(&mut self, rec: &Rec, consistent: bool) -> Result<(), Signal> {
@@ -497,10 +503,10 @@ impl Session {
     /// does not trap; `None` nothing (no mark, or the marks set inside a failed run, which its rollback drops). `before`
     /// are the marks at the start, `arg` the record argument.
     ///
-    /// Pinned (errors/ConsistentGuardedRun.al), without a record argument: one table marked before the run by the caller
+    /// Pinned (corpus:"ERR Consist Run Tests"), without a record argument: one table marked before the run by the caller
     /// (and released or not by another variable before it), unchanged by the run, which succeeds or fails with an `Error`
-    /// (:170-236, :272-289); or no mark before the run and one the inner codeunit set and kept, when the run succeeds
-    /// (:238-252). The error is the one of a Commit: the pin reads its text (:181).
+    /// (corpus:"ERR Consist Run Tests", corpus:"ERR Consist Run Tests"/Consistent_FalseOnOneVariable_TrueOnAnother_GuardedRun); or no mark before the run and one the inner codeunit set and kept, when the run succeeds
+    /// (corpus:"ERR Consist Run Tests"/GuardedRun_InnerMarksAndInserts). The error is the one of a Commit: the pin reads its text (corpus:"ERR Consist Run Tests"/Consistent_False_GuardedRun_InsertsMarkedTable).
     ///
     /// Assumed (`guarded-run-consistent-end`, ConsistentGuardedRunEnd.al), outside another guarded run and with no Commit
     /// since the run started (every cell; the cells with an inner Commit commit under the mark and are refused), unless noted:
@@ -529,7 +535,7 @@ impl Session {
         let top_level = self.tx.guarded_runs.is_empty();
         let no_commit = self.commits == start.commits;
         if start.marks_dropped_inside {
-            self.outer_end_after_nested_drop(top_level && no_commit, arg, before, &after, end)?;
+            self.outer_end_after_nested_drop(top_level && no_commit, &start, before, &after, end)?;
         }
         if before.is_empty() && after.is_empty() {
             return Ok(None);
@@ -577,6 +583,25 @@ impl Session {
                 && o.commit_behavior_at_start != CommitBehavior::Error
         });
         let first_drop = outer.as_ref().is_none_or(|o| !o.marks_dropped_inside);
+        // A nested drop the cells of corpus PR 2340 measure and `drop_scope_measured` does not (`nested_drop.rs`).
+        let cells_shape = outer
+            .as_ref()
+            .is_some_and(|o| nested_drop::cells(o.commit_behavior_at_start, &facts, after.len()));
+        let cells_too = drop_scope_measured && cells_shape && dropped && end == RunEnd::Failed("Dialog");
+        let nested_cells = !drop_scope_measured
+            && cells_shape
+            && dropped
+            && no_commit
+            && first_drop
+            && end == RunEnd::Failed("Dialog");
+        if nested_cells {
+            assume(Assumption::GuardedRunNestedDropCells);
+            if let Some(o) = outer {
+                o.marks_dropped_inside = true;
+                o.drop_cells = DropCells::New;
+            }
+            return Ok(None);
+        }
         if facts.end_shape() && no_commit && first_drop && drop_scope_measured && (dropped || raised) {
             assume(Assumption::GuardedRunConsistentEnd);
             if !facts.end_measured(before, &after, end, page_view) {
@@ -584,6 +609,9 @@ impl Session {
             }
             if let Some(o) = outer {
                 o.marks_dropped_inside = true;
+                if cells_too {
+                    o.drop_cells = DropCells::Shared;
+                }
             }
             return Ok(raised.then(|| self.inconsistent_error(after[0].0 as usize)));
         }
@@ -624,14 +652,24 @@ impl Session {
     fn outer_end_after_nested_drop(
         &self,
         top_level_no_commit: bool,
-        arg: RunArg,
+        start: &RunStart,
         before: &[(u32, MarkState)],
         after: &[(u32, MarkState)],
         end: RunEnd,
     ) -> Result<(), Signal> {
+        // A drop the nested-run cells of corpus PR 2340 served: the outer ends they measure (`nested_drop.rs`).
+        if start.drop_cells == DropCells::NewRefused {
+            return self.outer_end_by_nested_cells(start, end);
+        }
+        if start.drop_cells != DropCells::No && top_level_no_commit && before.is_empty() && after.is_empty() {
+            // `Shared`: main serves a failed end; the normal end is the cells' alone.
+            if start.drop_cells == DropCells::New || end == RunEnd::Succeeded {
+                return self.outer_end_by_nested_cells(start, end);
+            }
+        }
         if top_level_no_commit && before.is_empty() && after.is_empty() && end == RunEnd::Failed("Dialog") {
             assume(Assumption::GuardedRunConsistentEnd);
-            let measured_arg = arg == RunArg::None;
+            let measured_arg = start.arg == RunArg::None;
             if !measured_arg {
                 assume(Assumption::GuardedRunConsistentArg);
             }
@@ -648,7 +686,7 @@ impl Session {
     /// input the probe does not measure (ConsistentGuardedRunEnd.al:965 GuardedRunId_CallerStartsState_InnerFails, :983
     /// GuardedRunId_CallerStartsAndStopsState_InnerFails: the pending-write error in CI run 45353497570, the
     /// inconsistency error in some legs of run 45358869670). Without a mark the pending-write error stays
-    /// (codeunits/TestCodeunitRunWriteTransaction.al:GuardedRun_WithUncommittedWrite_IsRefused_AndCodeunitNeverRuns).
+    /// (corpus:"Test Codeunit Run Write Tx"/GuardedRun_WithUncommittedWrite_IsRefused_AndCodeunitNeverRuns).
     pub(crate) fn refuse_write_and_mark_at_run_start(&self) -> Result<(), Signal> {
         self.inconsistent_table().map_or(Ok(()), |name| {
             Err(Signal::unsupported(format!(
@@ -663,7 +701,7 @@ impl Session {
         &self.engine.program.objects[table as usize].name
     }
 
-    /// The error of a Commit while a mark is set, `None` without one (errors/CuCommitTests.al:405-419). After
+    /// The error of a Commit while a mark is set, `None` without one (corpus:"LT CU Commit Tests"/Consistent_False_ThenCommit). After
     /// `Consistent(true)` on another variable the Commit raises it too (ConsistentGuardedRunEnd.al
     /// Commit_FalseOnOneVariable_TrueOnAnother, Commit_StateStartedAndStopped); any other call by another variable is
     /// refused.
@@ -682,7 +720,7 @@ impl Session {
         Some(self.inconsistent_error(m.table as usize))
     }
 
-    /// The inconsistency error of table `table` (errors/CuCommitTests.al:405-419, code DB:TableInConsistent). It names
+    /// The inconsistency error of table `table` (corpus:"LT CU Commit Tests"/Consistent_False_ThenCommit, code DB:TableInConsistent). It names
     /// the table by its own Caption (ConsistentGuardedRunEnd.al Commit_CallerMarksCaptioned,
     /// GuardedRunId_InnerMarksCaptioned_Succeeds); a caption a tableextension or a translation sets is refused.
     pub(crate) fn inconsistent_error(&self, table: usize) -> Signal {
@@ -719,7 +757,7 @@ impl Session {
     }
 
     /// A transaction that ends other than by `Commit()` while `Consistent(false)` marks a table: what BC does is not
-    /// pinned (only `Commit()` is, errors/CuCommitTests.al:405-419), so it is refused.
+    /// pinned (only `Commit()` is, corpus:"LT CU Commit Tests"/Consistent_False_ThenCommit), so it is refused.
     pub(crate) fn refuse_inconsistent_end(&self, how: &str) -> Result<(), Signal> {
         self.inconsistent_table().map_or(Ok(()), |name| {
             Err(Signal::unsupported(format!(

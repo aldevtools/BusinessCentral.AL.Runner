@@ -237,6 +237,8 @@ contributor back a broad license to their own contribution.
   commenting the sentence it shows. You only sign once.
 - **As part of your job:** your employer most likely owns your code. Then your employer signs
   the [Entity version](docs/contributor-agreement/ENTITY.md) by email first, as described at its
-  end.
+  end. We record the GitHub accounts of the employees you name, and their pull requests need no
+  signature comment. Employees of a signed entity who are not yet named: ask your employer to add
+  your account by email.
 
 A pull request is not merged until every author has signed.

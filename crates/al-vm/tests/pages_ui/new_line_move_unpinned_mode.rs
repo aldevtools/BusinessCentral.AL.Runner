@@ -1,4 +1,4 @@
-//! A move off the line `New()` started, in shapes next to the pins of testpage/NewRowThenMove.al that the corpus does not pin
+//! A move off the line `New()` started, in shapes next to the pins of corpus:"PNL New Row Then Move" that the corpus does not pin
 //! (pages/leave_new_line.rs `off_new_line_pinned`): they are refused before anything changes.
 
 const SRC: &str = r#"

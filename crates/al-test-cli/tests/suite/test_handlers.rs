@@ -104,7 +104,7 @@ codeunit 50102 "TH Source" implements ITestDataSource
 }
 "#;
 
-/// A handler as BiTestHandlerDefault.al:111-157 writes it: every callback logs `<prefix>.<callback>(proc|case|n=<count>)`, the
+/// A handler as corpus:"LT BI DH Default" writes it: every callback logs `<prefix>.<callback>(proc|case|n=<count>)`, the
 /// After callbacks with Success; OnBeforeTestProcedureRun sets the marker.
 fn handler(id: u32, name: &str, prefix: &str) -> String {
     let mut s = format!("codeunit {id} \"{name}\" implements ITestHandler\n{{\n    var\n        Counter: Integer;\n");
@@ -411,7 +411,7 @@ codeunit 50124 "TH Skips"
     assert_eq!(got[2].1, Outcome::Pass, "{got:?}");
 }
 
-// OnAfterTestCodeunitRun is not pinned for an error (BiTestHandler.al:11-12 only says its effects were not seen by a later
+// OnAfterTestCodeunitRun is not pinned for an error (the file header of corpus:"LT BI TF Tests" only says its effects were not seen by a later
 // codeunit): an error there makes the passing tests of the codeunit not run, never a silent pass.
 #[test]
 fn an_error_in_on_after_test_codeunit_run_is_refused_not_ignored() {
@@ -510,7 +510,7 @@ codeunit 50140 T
 }
 "#;
 
-// BiTestHandlerCrossApp.al:9-14 (codeunits 81646, 81647, al-runner 7181): the default handlers of every installed app run for
+// the file header of corpus:"LT BI XH Plain" (codeunits 81646, 81647, al-runner 7181): the default handlers of every installed app run for
 // a test codeunit of any app, in every callback. Order seen there: the apps that hold no tests and are no dependency
 // (XH Handler D, then C), then the dependency's (A), then the test app's own default handler. All of that order also
 // follows app name descending and enum value id descending, so a test of one of the two alone is not pinned (below).

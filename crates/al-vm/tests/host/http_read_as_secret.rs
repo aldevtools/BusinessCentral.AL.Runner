@@ -1,5 +1,5 @@
 //! `HttpContent.ReadAs(var SecretText)` as a statement and on the content of a request that has none: the call sequences
-//! al-language-onprem/http/N4ReadAsSecretStatement.al measures and the sequence of http/CzHttpNoNetwork.al:25-57 run without an
+//! corpus:"N4 ReadAs Secret Statement" measures and the sequence of corpus:"LT CZ Http No Network"/DescribeContent, corpus:"LT CZ Http No Network"/TryCreateSecret, corpus:"LT CZ Http No Network"/TryCreateSecretWithType run without an
 //! assumption, and every other one keeps main's refusal.
 
 use al_builtins::assumptions::take_hits;
@@ -889,7 +889,7 @@ fn refused(routine: &str, want: &str) {
 
 #[test]
 fn the_probe_sequences_on_content_variables_are_pinned() {
-    // N4ReadAsSecretStatement.al:120-132.
+    // corpus:"N4 ReadAs Secret Statement"/N4_ReadAsSecret_Statement_Contents.
     assert_eq!(
         pinned("Contents"),
         "ok|No|s3cret body;ok|No|plain body;ok|Yes|;ok|Yes|;ok|No|s3cret body;"
@@ -898,7 +898,7 @@ fn the_probe_sequences_on_content_variables_are_pinned() {
 
 #[test]
 fn the_probe_sequence_on_a_request_with_content_is_pinned() {
-    // N4ReadAsSecretStatement.al:167-183.
+    // corpus:"N4 ReadAs Secret Statement"/N4_ReadAsSecret_RequestWithContent.
     assert_eq!(
         pinned("RequestWithContent"),
         "ok|No|token=abc;Yes|No|token=abc;ok|No|{\"a\":1};Yes|No|{\"a\":1};ok|No|token=abc;Yes|No|token=abc;"
@@ -907,7 +907,7 @@ fn the_probe_sequence_on_a_request_with_content_is_pinned() {
 
 #[test]
 fn the_probe_sequences_on_a_request_without_content_are_pinned() {
-    // N4ReadAsSecretStatement.al:193-206 and :216-223.
+    // corpus:"N4 ReadAs Secret Statement"/N4_ReadAsSecret_RequestWithoutContent_TryFunction, corpus:"N4 ReadAs Secret Statement"/N4_ReadAsSecret_RequestWithoutContent_Plain.
     assert_eq!(
         pinned("RequestWithoutContent"),
         "NotInitialized|No|before;No|No|before;NotInitialized|No|before;No|No|before;"
@@ -917,7 +917,7 @@ fn the_probe_sequences_on_a_request_without_content_are_pinned() {
 
 #[test]
 fn the_pinned_http_content_impl_sequence_runs() {
-    // CzHttpNoNetwork.al:34 with :80 pins `empty=No`. The header the sequence adds runs through its own assumption.
+    // corpus:"LT CZ Http No Network"/DescribeContent with corpus:"LT CZ Http No Network"/HttpContentCodeunit_CreateFromSecretText pins `empty=No`. The header the sequence adds runs through its own assumption.
     take_hits();
     let got = al_testkit::text(al_testkit::run_in(SRC, "C", "ImplShape"));
     assert_eq!(
@@ -929,7 +929,7 @@ fn the_pinned_http_content_impl_sequence_runs() {
 
 #[test]
 fn a_cleared_variable_is_a_new_content() {
-    // http/client/UfHttpClear.al:83-104: after `Clear(Cnt)` the content reads, lists its headers and takes a body as a new one.
+    // corpus:"LT UF Http Clear"/ClearContent_AfterFilling: after `Clear(Cnt)` the content reads, lists its headers and takes a body as a new one.
     assert_eq!(pinned("AfterClearVariable"), "");
 }
 
@@ -1024,7 +1024,7 @@ fn a_used_read_without_content_and_without_evidence_keeps_the_refusal() {
 
 #[test]
 fn a_used_read_of_a_content_with_a_body_is_answered_as_on_main() {
-    // xml/xml/P97ContentSecret.al:21-28 with :83-150: the result-used form gives the body; it is not part of the assumption.
+    // corpus:"LT P97 Content Secret"/TryReadSecret with corpus:"LT P97 Content Secret": the result-used form gives the body; it is not part of the assumption.
     take_hits();
     assert_eq!(
         al_testkit::text(al_testkit::run_in(SRC, "C", "UsedAfterAnything")),

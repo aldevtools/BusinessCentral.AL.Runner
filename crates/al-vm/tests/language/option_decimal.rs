@@ -1,7 +1,7 @@
 //! An Option against a Decimal: `=`, `<>`, `<`, `>`, `<=`, `>=` compare the ordinal with the Decimal, in both orders
-//! (corpus types/PROptionInteger.al:175-218 QS_OptionVariable_VersusDecimal, :220-251 QS_OptionMember_VersusDecimalConstant,
-//! :253-271 QS_OptionField_VersusDecimalField); `case D of O::X:` matches by ordinal, a fraction matches no member
-//! (:273-305 QS_Case_DecimalSelector_OptionLabel); `case O of D:` with D = 1 matches (:308-322
+//! (corpus:"PR Option Integer Probe"/QsCompare, corpus:"PR Option Integer Probe"/QS_OptionVariable_VersusDecimal, corpus:"PR Option Integer Probe"/QS_OptionMember_VersusDecimalConstant QS_OptionVariable_VersusDecimal, corpus:"PR Option Integer Probe"/QS_OptionMember_VersusDecimalConstant, corpus:"PR Option Integer Probe"/QS_OptionField_VersusDecimalField QS_OptionMember_VersusDecimalConstant,
+//! corpus:"PR Option Integer Probe"/QS_OptionField_VersusDecimalField QS_OptionField_VersusDecimalField); `case D of O::X:` matches by ordinal, a fraction matches no member
+//! (corpus:"PR Option Integer Probe"/QS_Case_DecimalSelector_OptionLabel QS_Case_DecimalSelector_OptionLabel); `case O of D:` with D = 1 matches (corpus:"PR Option Integer Probe"/QS_Case_OptionSelector_DecimalVariableLabel
 //! QS_Case_OptionSelector_DecimalVariableLabel). A Decimal label with a fraction against an Option selector is not pinned
 //! (the corpus notes an overflow error on the Linux container) and stays refused.
 

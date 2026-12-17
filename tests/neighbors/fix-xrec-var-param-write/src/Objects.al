@@ -76,6 +76,12 @@ table 51780 "NXV Row"
                 Rec.PPageRunOut(xRec);
             'ignore':
                 Rec.PIgnore(xRec);
+            'paramread':
+                Rec.PParamRead(xRec);
+            'xrecwrite':
+                Rec.PXRecWriteParamRead(xRec);
+            'parampair':
+                Rec.PParamWriteRead(xRec);
         end;
         Log.Add('T! x=' + xRec.V);
     end;
@@ -143,6 +149,23 @@ table 51780 "NXV Row"
     begin
         Rec.PVar(xRec);
         Log.Add('n x=' + xRec.V);
+    end;
+
+    procedure PParamRead(var X: Record "NXV Row")
+    begin
+        Log.Add('r x=' + X.V);
+    end;
+
+    procedure PXRecWriteParamRead(var X: Record "NXV Row")
+    begin
+        xRec.V := 'xch';
+        Log.Add('r x=' + X.V);
+    end;
+
+    procedure PParamWriteRead(var X: Record "NXV Row")
+    begin
+        X.V := 'xch';
+        Log.Add('r x=' + X.V);
     end;
 
     procedure PRead()

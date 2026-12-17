@@ -503,3 +503,23 @@ tableextension 50229 "NB B XBDMain B2" extends "NB ETO XBDMain"
         Log.Add('B2.AD=' + xRec.Name);
     end;
 }
+
+tableextension 50230 "NB B XSameAppB B1" extends "NB ETO XSameAppB"
+{
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('B1.I=' + xRec.Name);
+    end;
+}
+
+tableextension 50231 "NB B XSameAppB B2" extends "NB ETO XSameAppB"
+{
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB ETO Log";
+    begin
+        Log.Add('B2.I=' + xRec.Name);
+    end;
+}

@@ -1,0 +1,4 @@
+{ "id": "7914a000-0000-4000-8000-0000000000b1", "name": "NB Moved Stub", "publisher": "Neighbor 7914", "version": "1.0.0.0",
+  "platform": "27.0.0.0", "runtime": "15.0",
+  "idRanges": [ { "from": 50380, "to": 50389 } ],
+  "dependencies": [ { "id": "7914a000-0000-4000-8000-0000000000a1", "name": "NB Moved Live", "publisher": "Neighbor 7914", "version": "1.0.0.0" } ] }

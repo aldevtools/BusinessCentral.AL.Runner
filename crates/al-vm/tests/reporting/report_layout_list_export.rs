@@ -1,6 +1,6 @@
 //! `Media.ExportStream` of the Layout of a Report Layout List row writes the bytes of the layout file the app holds,
-//! answers true and leaves HasValue No, the same bytes a second time (reports/layouts-saveas/Y17LayoutExportTests.al:70
-//! RDLC, :88 Word, :129 Excel, :146 twice; corpus master). The platform table is not in the test workspace: a table of its
+//! answers true and leaves HasValue No, the same bytes a second time (corpus:"LT Y17 Layout Export Tests"/Export_Rdlc_RenderingSection
+//! RDLC, corpus:"LT Y17 Layout Export Tests"/Export_Word_RenderingSection Word, corpus:"LT Y17 Layout Export Tests"/Export_Excel Excel, corpus:"LT Y17 Layout Export Tests"/Export_Twice twice; corpus master). The platform table is not in the test workspace: a table of its
 //! number and name stands in.
 
 use al_builtins::native::Signal;
@@ -200,7 +200,7 @@ fn a_layout_file_the_package_serves_on_demand_is_exported() {
 }
 
 /// An RDLC file with one data set whose Fields list names `fields`, in the shape the compiler writes
-/// (Y17LayoutExportTests.al:83: CRLF, two spaces per level, DataSet_Result, the DataSource query).
+/// (corpus:"LT Y17 Layout Export Tests"/Export_Rdlc_RenderingSection: CRLF, two spaces per level, DataSet_Result, the DataSource query).
 fn rdlc(fields: &[&str]) -> Vec<u8> {
     let mut f = String::new();
     for n in fields {
@@ -231,7 +231,7 @@ fn assert_rewrite_refused(r: Result<Value, Signal>) {
 }
 
 // A legacy RDLC file whose DataSet section is the one the compiler writes for the report exports its bytes
-// (Y17LayoutExportTests.al:105-124: the file alc wrote, exported unchanged).
+// (corpus:"LT Y17 Layout Export Tests"/Export_LegacyProperties: the file alc wrote, exported unchanged).
 #[test]
 fn a_legacy_rdlc_file_as_the_compiler_writes_it_exports_its_bytes() {
     match export_of(50203, 0, vec![("x/sync.rdl".into(), rdlc(&["N"]))]) {
@@ -298,7 +298,7 @@ fn utf16(text: &str) -> Vec<u8> {
 }
 
 /// The data set part of report 50204 as `Report.WordXmlPart` gives it on BC 29, with LF line ends as the compiler writes it
-/// (Y17LayR2.docx, Y17LayoutExportTests.al:9).
+/// (Y17LayR2.docx, the file header of corpus:"LT Y17 Layout Export Tests").
 fn part(extended: bool) -> String {
     part_as_word_xml_part(extended).replace("\r\n", "\n")
 }
@@ -317,7 +317,7 @@ fn docx(parts: &[(&str, String)]) -> Vec<(String, Vec<u8>)> {
 }
 
 // A legacy Word file whose two data set parts are the ones the compiler writes for the report exports its bytes
-// (Y17LayoutExportTests.al:105-124: the entries customXml/item.xml and customXml/item2.xml of the file alc wrote).
+// (corpus:"LT Y17 Layout Export Tests"/Export_LegacyProperties: the entries customXml/item.xml and customXml/item2.xml of the file alc wrote).
 #[test]
 fn a_legacy_word_file_as_the_compiler_writes_it_exports_its_bytes() {
     let files = docx(&[("customXml/item.xml", part(false)), ("customXml/item2.xml", part(true))]);

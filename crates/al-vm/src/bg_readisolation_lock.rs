@@ -123,7 +123,7 @@ impl CodeunitRowLocks {
 }
 
 /// The lock timeout of a read that waited on another session's lock on a row of `table`, each line break of the message written
-/// as `line_break` (NDBCS:LockTimeout; `\\` in the test session, session-system/isolated-storage/IsolatedStorageInBackgroundTask.al:326;
+/// as `line_break` (NDBCS:LockTimeout; `\\` in the test session, corpus:"LT ISB Written In Test"/WrittenNotCommitted_StatementForm;
 /// CR LF read in a worker, corpus PR 1498 BgTaskReadIsolationLock.al:70-71, :76-86).
 pub(crate) fn lock_timeout(table: &str, line_break: &str) -> Signal {
     crate::transactions::al_error_code(
@@ -404,7 +404,7 @@ impl Session {
             "a table with a Caption other than its name"
         } else if s.company.is_some() || s.change_company_called {
             "a record of ChangeCompany"
-        } else if s.load.request.is_some() || !s.auto_calc.is_empty() || s.marked_only || s.key != 0 {
+        } else if s.load.list.request().is_some() || !s.auto_calc.is_empty() || s.marked_only || s.key != 0 {
             "SetLoadFields, SetAutoCalcFields, MarkedOnly or a current key other than the primary key"
         } else if method == RecordOp::Get && !s.filters.is_empty() {
             "a Get of a record with filters"

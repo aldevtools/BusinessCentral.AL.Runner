@@ -1,7 +1,7 @@
 //! Pins of misc/lt-y14-triage (corpus master, writer Y14) that need test codeunits with handlers: a SubstituteReport
 //! subscriber that swaps the report for the static RunRequestPage, Run, RunModal, Execute and SaveAs
-//! (Y14ReportSubstitute.al), a Page-typed PageHandler for Page.Run (Y14PageTriage.al:383), SetValue of a Decimal on a text
-//! control (Y14Small.al:237) and the record's filters after OK fails on Page.RunModal(0, Rec) (Y14LookupNoRow.al:148).
+//! (corpus:"LT Y14 Rep Tests"), a Page-typed PageHandler for Page.Run (corpus:"LT Y14 PG Tests"/PageTypedPageHandler_PageRun), SetValue of a Decimal on a text
+//! control (corpus:"LT Y14 SM Tests"/TestPage_SetValue_DecimalOnTextControl) and the record's filters after OK fails on Page.RunModal(0, Rec) (corpus:"LT Y14 LK Tests"/Lookup_ViewMatchesNoRow_TableWithRows).
 
 use al_testkit::outcomes_in;
 use al_testrun::Outcome;

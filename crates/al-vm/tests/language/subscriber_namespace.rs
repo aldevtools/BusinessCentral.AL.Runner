@@ -1,13 +1,14 @@
 //! An event subscriber names its publisher by a name two namespaces declare (al-runner issue 8171). The subscriber's file decides
 //! which object it names, as alc resolves it: the file's own namespace, then its `using`s; a qualified name names that namespace
 //! only. The reporter's repro: alc 18.1 compiles `Codeunit::"Shared Name"` through `using Repro.Copy;` to codeunit 51655. Probe:
-//! events/subscriber-namespace/ (SnUsingTests.al:28-55, SnOwnNamespaceTests.al:25-53, SnOwnOverUsingTests.al:26-54). The pinned
+//! events/subscriber-namespace/ (corpus:"LT SN Using Tests"/SubscriberViaUsing_PingAlpha, corpus:"LT SN Using Tests"/SubscriberViaUsing_PingBeta, corpus:"LT SN Own Ns Tests"/SubscriberViaOwnNamespace_PingAlpha, corpus:"LT SN Own Ns Tests"/SubscriberViaOwnNamespace_PingBeta, corpus:"LT SN Own Using Tests"/SubscriberOwnNamespaceAndUsing_PingAlpha, corpus:"LT SN Own Using Tests"/SubscriberOwnNamespaceAndUsing_PingBeta). The pinned
 //! shapes run unmarked.
 
 use al_builtins::assumptions;
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
 use al_sema::workspace::AppSource;
+use al_testkit::refusal as refused;
 
 fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
     AppSource {
@@ -127,13 +128,6 @@ fn a_name_one_object_has_binds_as_before_without_a_mark() {
     assert!(hits.is_empty());
 }
 
-fn refused(r: Result<Value, Signal>) -> String {
-    match r {
-        Err(Signal::Unsupported(why)) => why.to_string(),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
-}
-
 /// Files whose plain name the AL compilers of BC 28 and 29 reject (corpus PR 1423, must-not-compile 3171 to 3173: AL0275 and
 /// AL0118), and a file without a namespace whose `using` alc ignores (AL0789): the subscriber is bound to no twin, and raising
 /// the event of either twin refuses.
@@ -157,7 +151,7 @@ fn a_plain_name_the_file_does_not_resolve_to_one_twin_refuses_the_event_of_each_
 
 /// A subscriber binds only to an object its own app sees: a dependency app's subscriber to "Twin Pub" is not bound to the codeunit
 /// of that name a dependent app declares in its own namespace (Microsoft's "Config. Validate Management" subscribes to table 8613
-/// "Config. Package Table"; the corpus app declares a table of that name too, _fixtures/ALTRelationNameCollisionTables.al:28).
+/// "Config. Package Table"; the corpus app declares a table of that name too, corpus:table:"Config. Package Table").
 #[test]
 fn a_subscriber_binds_only_to_an_object_its_app_sees() {
     let dep = "codeunit 51670 \"Twin Pub\"\n{\n    procedure Ping() begin OnPing(); end;\n    \

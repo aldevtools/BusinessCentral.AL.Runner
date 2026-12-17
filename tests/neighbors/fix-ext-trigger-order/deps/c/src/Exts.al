@@ -559,3 +559,10 @@ tableextension 50334 "NB C XTwoApps C3" extends "NB ETO XTwoApps"
         Log.Add('C3.AD=' + xRec.Name);
     end;
 }
+
+tableextension 50335 "NB C XSameAppB C1" extends "NB ETO XSameAppB"
+{
+    trigger OnInsert()
+    begin
+    end;
+}

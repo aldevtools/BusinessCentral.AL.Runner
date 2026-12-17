@@ -1,0 +1,15 @@
+{
+ "id": "f0062d00-0000-4000-8000-0000000000a0",
+ "name": "NB U",
+ "publisher": "Neighbor 10062",
+ "version": "1.0.0.0",
+ "platform": "27.0.0.0",
+ "runtime": "15.0",
+ "idRanges": [
+  {
+   "from": 50310,
+   "to": 50310
+  }
+ ],
+ "dependencies": []
+}

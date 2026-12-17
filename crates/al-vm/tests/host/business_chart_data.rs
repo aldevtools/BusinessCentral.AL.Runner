@@ -1,11 +1,12 @@
 //! `Microsoft.Dynamics.Nav.Client.BusinessChart.BusinessChartData` as System Application's "Business Chart Impl." uses it
 //! behind Base Application's "Business Chart Buffer": Initialize constructs it and clears its measures, SetXAxis sets
 //! `XDimension`, GetXCaption reads it back, AddMeasure adds a measure (corpus
-//! tests/al-language/streams/AuEdgeTests.al:608 BusinessChartBuffer_Initialize_InTest, real BC 27-29:
+//! corpus:"LT AU Edge Tests"/BusinessChartBuffer_Initialize_InTest BusinessChartBuffer_Initialize_InTest, real BC 27-29:
 //! GetXCaption answers 'Month' after SetXAxis('Month')). The AL below is my own minimal version of that sequence.
 
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
+use al_testkit::refusal as unsupported;
 use al_testkit::text;
 
 const SRC: &str = r#"
@@ -26,13 +27,6 @@ codeunit 50100 C
 fn run(body: &str) -> Result<Value, Signal> {
     let src = SRC.replace("__BODY__", body);
     al_testkit::run_in(&src, "C", "F")
-}
-
-fn unsupported(r: Result<Value, Signal>) -> String {
-    match r {
-        Err(Signal::Unsupported(why)) => why.into_reason(),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
 }
 
 #[test]

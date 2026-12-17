@@ -1,7 +1,7 @@
 //! `FilterGroup(-1)` is the "OR group" in BC: filters set in it on different fields are alternatives
-//! (pinned by corpus record/PWFilterGroupOr.al; issue 17: Base Application's
+//! (pinned by corpus:"PW FilterGroup Or Probe"; issue 17: Base Application's
 //! `FilterBlankSalesDiscountAccounts`). Other negative groups are stored when no filter is set in them
-//! (P68F_FilterGroup.al); a filter set in one is refused, not guessed.
+//! (corpus:"LT P68 FilterGroup Set"); a filter set in one is refused, not guessed.
 
 use al_test_cli::report::Outcome;
 
@@ -38,9 +38,9 @@ fn the_or_group_selects_alternatives_and_other_negative_groups_are_stored() {
              R.FilterGroup(2); R.SetRange(A, 'x'); R.FilterGroup(0);
              if R.FilterGroup() <> 0 then Error('group'); end;",
     );
-    // corpus record/PWFilterGroupOr.al pins the OR group in full.
+    // corpus:"PW FilterGroup Or Probe" pins the OR group in full.
     assert_eq!(o[0].1, Outcome::Pass, "{:?}", o[0]);
-    // A bare FilterGroup(-2) is stored and read back (record/filters/P68F_FilterGroup.al).
+    // A bare FilterGroup(-2) is stored and read back (corpus:"LT P68 FilterGroup Set").
     assert_eq!(o[1].1, Outcome::Pass, "{:?}", o[1]);
     assert_eq!(o[2].1, Outcome::Pass, "{:?}", o[2]);
 }

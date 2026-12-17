@@ -77,7 +77,7 @@ pub fn load(path: &Path, build: Option<&str>) -> Result<AppInput, String> {
     let mut manifest = Manifest {
         publisher: m.publisher.clone(),
         version: m.version.to_string(),
-        // A package file's own resources, for NavApp.GetResource of the test app (session-system/TestNavAppGetResource.al:26-69);
+        // A package file's own resources, for NavApp.GetResource of the test app (corpus:"Test NavApp GetResource");
         // a folder's are read with its app.json below.
         resources: if path.is_file() {
             al_deps::load::package_resources_at(path, build)?
@@ -103,6 +103,9 @@ pub fn load(path: &Path, build: Option<&str>) -> Result<AppInput, String> {
         web_services: al_deps::load::web_services_xml(path),
         // al-runner keeps its own rule for an app with floors and names no implied dependencies (al-runner issue 10028).
         implied_dependencies: Vec::new(),
+        // A package's manifest value is not read; a folder's app.json replaces this below.
+        propagate_dependencies: None,
+        listed_dependencies: Some(m.listed_dependencies()),
         translation_files: Vec::new(),
         // A package's translation files are read on demand; a folder's are read with its app.json below.
         translation_source: (path.is_file() && al_deps::load::ships_translations(path)).then(|| {

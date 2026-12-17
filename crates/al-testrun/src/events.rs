@@ -19,6 +19,52 @@ pub struct Loc {
     pub end_line: u32,
 }
 
+impl Loc {
+    /// Where statement position `id` of `program` is; `order` maps an app index of the program to the caller's. `None`
+    /// for a position the program has no source file for.
+    pub fn of(program: &al_ir::Program, order: &[usize], id: u32) -> Option<Loc> {
+        let p = program.pos(id)?;
+        let f = program.sources.get(p.file as usize)?;
+        Some(Loc {
+            app: order.get(f.app as usize).copied().unwrap_or(f.app as usize),
+            file: f.path.clone(),
+            line: p.line,
+            column: p.col,
+            end_line: p.end_line,
+        })
+    }
+}
+
+/// One frame of a failed test's call stack, innermost first, as a tool reads it (issue 9985): the routine and where its
+/// running statement is. One per line of the stack text (`al_builtins::native::AlError::frames`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FrameAt {
+    pub object_kind: al_ir::ObjKind,
+    pub object_id: Option<u32>,
+    pub object_name: String,
+    pub routine: String,
+    /// `None` where the program has no source of the statement (an object of a package without source).
+    pub at: Option<Loc>,
+}
+
+impl FrameAt {
+    /// The frames of an error, placed in `program`; `order` as for [`Loc::of`].
+    pub fn of_error(program: &al_ir::Program, order: &[usize], e: &al_builtins::native::AlError) -> Vec<FrameAt> {
+        (e.frames().iter())
+            .filter_map(|f| {
+                let o = program.objects.get(f.object as usize)?;
+                Some(FrameAt {
+                    object_kind: o.kind,
+                    object_id: o.id,
+                    object_name: o.name.clone(),
+                    routine: o.routines.get(f.routine as usize)?.name.clone(),
+                    at: Loc::of(program, order, f.pos),
+                })
+            })
+            .collect()
+    }
+}
+
 /// What a capture saw (`RunOptions::capture`), with where the statements it names are.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CapturedAt {
@@ -35,6 +81,8 @@ pub struct TestEvent {
     pub test: String,
     pub outcome: Outcome,
     pub call_stack: String,
+    /// The frames of `call_stack`, placed (issue 9985).
+    pub frames: Vec<FrameAt>,
     pub time: std::time::Duration,
     /// The time the test's `Sleep` calls asked for, in milliseconds (`TestResult::slept_ms`).
     pub slept_ms: u64,
@@ -65,6 +113,7 @@ impl TestEvent {
             test: test.to_string(),
             outcome: crate::Outcome::NotRun(why.to_string()),
             call_stack: String::new(),
+            frames: Vec::new(),
             time: std::time::Duration::ZERO,
             slept_ms: 0,
             coverage: Vec::new(),
@@ -293,5 +342,57 @@ pub(crate) fn report(e: TestEvent) {
     });
     if let Some(h) = hook {
         h(e);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use al_builtins::native::{AlError, ErrorFrame};
+
+    /// Issue 9985: a frame names its object and routine; it has a place only where the program has the statement's
+    /// source, and a frame of no object of the program is left out.
+    #[test]
+    fn a_frame_has_a_place_only_where_the_program_has_its_source() {
+        let src = "codeunit 50300 ProbeLib\n{\n    procedure Boom()\n    begin\n        Error('boom');\n    end;\n}\n";
+        let program = al_sema::lower::compile(
+            vec![al_sema::workspace::AppSource {
+                id: "a".into(),
+                name: "a".into(),
+                dependencies: vec![],
+                files: vec![("src/Lib.al".into(), src.into())],
+            }],
+            &Default::default(),
+        )
+        .1
+        .program;
+        let object = (0..program.objects.heads().len())
+            .find(|&i| program.objects.heads()[i].name == "ProbeLib")
+            .unwrap();
+        let routines = &program.objects.get(object).unwrap().routines;
+        let routine = routines.iter().position(|r| r.name == "Boom").unwrap();
+        let frame = |object: usize, pos: u32| ErrorFrame {
+            object: object as u32,
+            routine: routine as u32,
+            pos,
+        };
+        let mut e = AlError::default();
+        e.push_frame(frame(object, routines[routine].pos));
+        e.push_frame(frame(object, al_ir::NO_POS));
+        e.push_frame(frame(program.objects.heads().len(), 0));
+        let frames = FrameAt::of_error(&program, &[7], &e);
+        assert_eq!(frames.len(), 2, "{frames:?}");
+        assert_eq!(
+            (
+                frames[0].object_kind,
+                frames[0].object_id,
+                frames[0].object_name.as_str(),
+                frames[0].routine.as_str()
+            ),
+            (al_ir::ObjKind::Codeunit, Some(50300), "ProbeLib", "Boom")
+        );
+        let at = frames[0].at.as_ref().unwrap();
+        assert_eq!((at.app, at.file.as_str(), at.line, at.column), (7, "src/Lib.al", 3, 5));
+        assert_eq!(frames[1].at, None);
     }
 }

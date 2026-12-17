@@ -1,4 +1,4 @@
-//! What the DataCaptionExpression of a page in a cell of pages/properties/DataCaptionGetOpen.al may do, checked on the compiled
+//! What the DataCaptionExpression of a page in a cell of corpus:"DCG Tests" may do, checked on the compiled
 //! code before the expression runs at the open (`data_caption_get_open.rs`). The measured bodies (DataCaptionGetOpen.al :83-98,
 //! :184-198, the DCG Log procedures :222-240) read a local record with a Get whose result is the condition of an If, keyed by a
 //! constant (:90 `Other.Get('K1')`) or by a field of Rec on a record of the page's table (:191 `Twin.Get(Rec."Code")`, page DCG
@@ -24,7 +24,7 @@ struct BodyWalk<'a> {
     /// The page object and the slots of its Rec and xRec.
     page: usize,
     rec_slots: [Option<usize>; 2],
-    /// A field of Rec may be the key of a guarded Get (Run and Trap, DataCaptionGetOpen.al:184-198 measured with page DCG WS Own;
+    /// A field of Rec may be the key of a guarded Get (Run and Trap, corpus:page:"DCG WS Own"/Cap measured with page DCG WS Own;
     /// no cell reads Rec under RunModal, the Own cells are Run and Trap only).
     rec_field_reads: bool,
     /// The table of the page's Rec.
@@ -201,8 +201,8 @@ impl BodyWalk<'_> {
     }
 
     /// A Get that is the condition of an If, as the measured bodies have it: on a local record of the routine, keyed by one
-    /// constant (DataCaptionGetOpen.al:90 `if Other.Get('K1') then`) or, where `rec_field_reads` allows it, by one field of Rec on
-    /// a record of the page's table (:191 `if Twin.Get(Rec."Code") then`).
+    /// constant (corpus:page:"DCG WS Get"/Cap `if Other.Get('K1') then`) or, where `rec_field_reads` allows it, by one field of Rec on
+    /// a record of the page's table (corpus:page:"DCG WS Own"/Cap `if Twin.Get(Rec."Code") then`).
     fn guarded_get(&mut self, receiver: Option<&Arg>, args: &[Arg], at: (usize, usize)) -> Checked {
         let Some(Arg::Ref(Place::Local(n)) | Arg::Value(Expr::Load(Place::Local(n)))) = receiver else {
             return Err("calls Get on a record that is not a local of the procedure");
@@ -256,8 +256,8 @@ impl BodyWalk<'_> {
 
 impl Session {
     /// Whether the DataCaptionExpression of page `st` (routine `routine` of the page object) and every procedure it calls do
-    /// only what the bodies of DataCaptionGetOpen.al do (see the module comment); with `modal` (the ModalPageHandler run) without
-    /// reading Rec at all, as the measured RunModal cells (Get_*_RunModal, page DCG WS Get, :83-98) have it. `Err`: what the
+    /// only what the bodies of corpus:"DCG Tests" do (see the module comment); with `modal` (the ModalPageHandler run) without
+    /// reading Rec at all, as the measured RunModal cells (Get_*_RunModal, page DCG WS Get, corpus:page:"DCG WS Get"/Cap) have it. `Err`: what the
     /// code does outside the cells.
     pub(super) fn data_caption_body_in_cells(&self, st: &St, routine: usize, modal: bool) -> Result<(), &'static str> {
         let engine = self.engine();

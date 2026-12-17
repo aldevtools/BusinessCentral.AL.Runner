@@ -447,6 +447,8 @@ fn install_code_selects_the_tests_that_use_a_table_it_writes() {
 fn select_in_run(base: &str) -> (Vec<Option<String>>, Option<Vec<String>>) {
     let manifest = |p: &str| Manifest {
         implied_dependencies: Vec::new(),
+        propagate_dependencies: None,
+        listed_dependencies: None,
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],
@@ -545,6 +547,8 @@ fn a_subscriber_the_install_code_can_reach_but_did_not_reach_selects_as_usual() 
 fn traced() -> CorpusRuntime {
     let manifest = |p: &str| Manifest {
         implied_dependencies: Vec::new(),
+        propagate_dependencies: None,
+        listed_dependencies: None,
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],

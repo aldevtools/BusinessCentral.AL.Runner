@@ -1,5 +1,5 @@
 //! `XmlDocument.ReadFrom(InStream, XmlReadOptions, var XmlDocument)` (al-runner issue 6049).
-//! PreserveWhitespace true: xml/XmlDocReadWrite.al:290-307 ReadFrom_InStream_Options. PreserveWhitespace false and a
+//! PreserveWhitespace true: corpus:"LT XmT Doc ReadWrite"/ReadFrom_InStream_Options ReadFrom_InStream_Options. PreserveWhitespace false and a
 //! document that does not parse: writer TJ's branch al-runtime-rs-staging-pub-tj, xml/XmlDocReadWrite.al:330-389
 //! (assumption xml-readfrom-stream-options).
 
@@ -49,7 +49,7 @@ fn text(r: Result<Value, Signal>) -> String {
 
 #[test]
 fn preserve_whitespace_true_reads_as_the_stream_form_does() {
-    // xml/XmlDocReadWrite.al:290-307 ReadFrom_InStream_Options: pinned on master, no assumption.
+    // corpus:"LT XmT Doc ReadWrite"/ReadFrom_InStream_Options ReadFrom_InStream_Options: pinned on master, no assumption.
     take_hits();
     assert_eq!(
         text(read("<a>~ <b/></a>", true, false)),

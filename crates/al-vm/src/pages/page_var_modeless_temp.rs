@@ -9,10 +9,10 @@ use al_builtins::record_op::RecordOp;
 
 impl Session {
     /// After a Page variable's `Run()` of a page over a temporary source, the variable's Rec holds no row and is blank: the rows
-    /// its procedure put there before the run and the row the handler typed are gone (pages/run-modal/PageVarOpenRow.al:738
-    /// TempPick_Empty_VariableRun_HandlerTypesRow `page rec after` = `on : `, :929 TempWs_SecondaryKeyView_FilledBeforeRun_Run,
-    /// :985 TempWs_SecondaryKeyView_LastInsertedIsFirstOfView_Run). `CurrPage.Run()` in the page's own procedure keeps them
-    /// (:718 TempPick_Empty_CurrPageRun_HandlerTypesRow `on : T1=new;`), and so does `RunModal()` (:956). The variable's other
+    /// its procedure put there before the run and the row the handler typed are gone (corpus:"PNL Page Var Open Row"/TempPick_Empty_VariableRun_HandlerTypesRow
+    /// TempPick_Empty_VariableRun_HandlerTypesRow `page rec after` = `on : `, corpus:"PNL Page Var Open Row"/TempWs_SecondaryKeyView_FilledBeforeRun_Run,
+    /// corpus:"PNL Page Var Open Row"/TempWs_SecondaryKeyView_LastInsertedIsFirstOfView_Run). `CurrPage.Run()` in the page's own procedure keeps them
+    /// (corpus:"PNL Page Var Open Row"/TempPick_Empty_CurrPageRun_HandlerTypesRow `on : T1=new;`), and so does `RunModal()` (corpus:"PNL Page Var Open Row"/TempWs_SecondaryKeyView_FilledBeforeRun_RunModal). The variable's other
     /// globals are left as they are (not pinned).
     pub(crate) fn empty_temp_rec_after_variable_run(&mut self, st: &St) -> Result<(), Signal> {
         let shape = {

@@ -1,6 +1,6 @@
 //! xRec inside a table procedure that a field's OnValidate calls on Rec (`Rec.MyProc()`): the procedure sees the same
 //! before-image the trigger sees (al-runner issue 7785, the reporter's repro). Pinned for `Rec.`, `this.` and the unqualified
-//! call by record/validate/XRecTableProcCalls.al:186-251 (and record/TestXRecContracts.al:52, :255 for the unqualified call).
+//! call by corpus:"XTP XRec Table Proc Tests" (and corpus:table:"LT BP xRec Proc Row", corpus:"Test xRec Contracts"/TableProcedure_xRecAndCurrFieldNo_ExternalAndInternalCall_BP for the unqualified call).
 
 use al_testkit::outcomes_in;
 use al_testrun::Outcome;

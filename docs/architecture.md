@@ -110,7 +110,7 @@ The IR is compiled to register bytecode per routine on its first call (ADR-034);
   shares the records. `RunModal` of a one-table builder goes to the bound
   `[FilterPageHandler]` (`UiKind::FilterPage`), which gets a RecordRef on the control's
   record; without one it answers false and sets the last error.
-- **Culture.** Fixed en-US, which matches the oracle.
+- **Culture.** en-US by default, which matches the oracle. A session culture option exists; under another culture, culture-dependent builtins refuse until a corpus probe measures them (ADR-012, amendment 2026-12-08).
 - **DotNet (ADR-014).** A `dotnet { assembly(..) { type(..; Alias) } }` block declares
   aliases; `X: DotNet Alias` lowers to `RtType::DotNet` and member uses to `Expr::DotNet`
   (constructor, call, property get and set), whose results have no static type and are coerced

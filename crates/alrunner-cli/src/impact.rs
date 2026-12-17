@@ -1791,6 +1791,7 @@ mod tests {
             test: test.into(),
             outcome,
             call_stack: String::new(),
+            frames: Vec::new(),
             assumptions: Vec::new(),
             time: std::time::Duration::ZERO,
             coverage,

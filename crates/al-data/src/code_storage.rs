@@ -1,6 +1,6 @@
 //! Code fields the database stores as a number (`SQLDataType` Integer, BigInteger, Variant): their key order and the filters on
-//! them. Pinned by the corpus writer's probe (needs corpus bump) tests/al-language/record/system-fields/ Y82PkTests.al
-//! (`Pk*_NumericOrder`, `Pk*_Blank`, `Pk*_Mixed`, `Pk*_FilterLetters_*`) and Y82SecTests.al (`Sec*_NumericOrder`).
+//! them. Pinned by the corpus writer's probe (needs corpus bump) tests/al-language/record/system-fields/ corpus:"LT Y82 Pk Tests"
+//! (`Pk*_NumericOrder`, `Pk*_Blank`, `Pk*_Mixed`, `Pk*_FilterLetters_*`) and corpus:"LT Y82 Sec Tests" (`Sec*_NumericOrder`).
 
 use crate::*;
 use al_builtins::filter::{FieldFilter, FilterExpr as E, code_number};
@@ -9,7 +9,7 @@ use std::cmp::Ordering;
 use std::sync::Arc;
 
 /// The order of two values of a field stored as `s`. `Integer` and `BigInteger`: by number, the empty value first. `Variant`:
-/// the empty value, then the texts that are no number, then the numbers (Y82PkTests.al `PkVnt_Mixed`: blank, 1A, A, A1, B, 9, 10).
+/// the empty value, then the texts that are no number, then the numbers (corpus:"LT Y82 Pk Tests" `PkVnt_Mixed`: blank, 1A, A, A1, B, 9, 10).
 pub fn cmp_code(s: CodeStorage, a: &Value, b: &Value) -> Ordering {
     // `TableDef::check_key_values` keeps every value that does not compare out of the store (al-runner issue 7644).
     let text_order = || al_builtins::ops::compare_key_value(a, b).unwrap_or(Ordering::Equal);
@@ -88,7 +88,7 @@ pub fn cmp_pk(storage: &[CodeStorage], a: &[Value], b: &[Value]) -> Ordering {
 }
 
 /// A filter expression for a field stored as a number: the bounds are numbers and `NumCode` compares the number the cell is. For
-/// Integer and BigInteger a bound that is no number (`A..B`, `1A`) matches no row (Y82PkTests.al `Pk*_FilterLetters_*`). For
+/// Integer and BigInteger a bound that is no number (`A..B`, `1A`) matches no row (corpus:"LT Y82 Pk Tests" `Pk*_FilterLetters_*`). For
 /// Variant a text bound is kept as text, so an equality finds the text cells; any other comparison with a text bound is refused
 /// (where a text stands to a number is pinned only by the order of the key).
 fn map_expr(e: &E, field: &str, variant: bool) -> Result<E, StoreError> {
@@ -99,7 +99,7 @@ fn map_expr(e: &E, field: &str, variant: bool) -> Result<E, StoreError> {
     };
     let bound = |v: &Value, eq: bool| -> Result<Option<Value>, StoreError> {
         match v {
-            // The empty value is the number 0 (Y82SecTests.al `SecFInt_NumericOrder`: `<10` and `..9` keep it, `<>''` drops it).
+            // The empty value is the number 0 (corpus:"LT Y82 Sec Tests" `SecFInt_NumericOrder`: `<10` and `..9` keep it, `<>''` drops it).
             Value::Code(s) | Value::Text(s) if s.trim().is_empty() => Ok(Some(Value::BigInteger(0))),
             Value::Code(_) | Value::Text(_) => match code_number(v) {
                 Some(n) => Ok(Some(Value::BigInteger(n))),
@@ -132,7 +132,7 @@ fn map_expr(e: &E, field: &str, variant: bool) -> Result<E, StoreError> {
         E::Range(lo, hi) => {
             let same =
                 matches!((lo, hi), (Some(a), Some(b)) if al_builtins::ops::compare(a, b).ok() == Some(Ordering::Equal));
-            // A Variant range of two texts keeps the texts of the range (Y82SecTests.al `SecFVnt_Mixed` `range A..B`).
+            // A Variant range of two texts keeps the texts of the range (corpus:"LT Y82 Sec Tests" `SecFVnt_Mixed` `range A..B`).
             let texts = |v: &Option<Value>| {
                 matches!(v, Some(Value::Code(_) | Value::Text(_))) && v.as_ref().and_then(code_number).is_none()
             };

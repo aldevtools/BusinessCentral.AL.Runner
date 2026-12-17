@@ -1,7 +1,7 @@
 //! A Variant assigned from another Variant that holds a temporary record (al-runner issue 8070). The cells of
-//! types/variant/VariantFromVariantTempRecord.al (codeunit 96471) share the table and run clean (no assumption); the other shapes of a temporary record going from a Variant into a Variant
+//! corpus:"LT VFV Tests" (codeunit 96471) share the table and run clean (no assumption); the other shapes of a temporary record going from a Variant into a Variant
 //! keep main's by-value copy, whose field values read as on main and whose rows refuse; a record put into a Variant from a
-//! record variable keeps main's by-value copy (recordref-fieldref/recordref/PWRecordMisc.al:234-250).
+//! record variable keeps main's by-value copy (corpus:"PW Record Misc Probe"/TempRecord_AssignedToVariantVariable).
 
 use al_testkit::text;
 
@@ -666,7 +666,7 @@ fn the_reporters_shapes_keep_the_temporary_rows() {
     assert_eq!(run("ParameterCopied"), ("2/2".into(), false));
 }
 
-/// The other cells of VariantFromVariantTempRecord.al (codeunit 96471): a var parameter (C3), a
+/// The other cells of corpus:"LT VFV Tests" (codeunit 96471): a var parameter (C3), a
 /// local (C4), a global target (C5), a filtered record (C7), a target holding an Integer (C9); C1 in a `[Test]` method.
 #[test]
 fn the_probes_cells_keep_the_temporary_rows() {
@@ -691,7 +691,7 @@ fn both_holders_share_one_table() {
     assert_eq!(run("SharedThenCallerReads"), ("1".into(), false));
 }
 
-/// Main's results: a record variable into a Variant is a copy over an empty table (PWRecordMisc.al:234-250), a stored
+/// Main's results: a record variable into a Variant is a copy over an empty table (corpus:"PW Record Misc Probe"/TempRecord_AssignedToVariantVariable), a stored
 /// record keeps reading the stored rows (C8), a value that is no record is copied.
 #[test]
 fn shapes_outside_the_cells_keep_mains_result() {

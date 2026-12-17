@@ -196,7 +196,7 @@ fn only_a_record_validate_from_al_code_is_a_clean_pass() {
     let mut wrong = Vec::new();
     for (codeunit, flagged) in [
         // Pinned: Record.Validate from code, from the table's field and from a table extension's field
-        // (XRecTableProcCalls.al:186, :252).
+        // (corpus:"XTP XRec Table Proc Tests"/Stored_RecProc, corpus:"XTP XRec Table Proc Tests"/Stored_ExtField_RecProc).
         ("Z Code Tests", false),
         ("Z Code Ext Field", false),
         // Not pinned, as before: the assumption from the table's own OnValidate.

@@ -1,5 +1,5 @@
 //! What a test leaves on its result beyond its outcome, taken from the session when the test ends and moved onto its
-//! `TestResult`: the `--tdd` stubs it reached, the UI calls `--dev-endpoint-ui` answered for it, and whether an option of
+//! `TestResult`: the frames of its failure's call stack, the `--tdd` stubs it reached, the UI calls `--dev-endpoint-ui` answered for it, and whether an option of
 //! the run left it out (`TestResult::skipped_by_option`).
 use super::{Scratch, TestResult};
 use al_vm::Session;
@@ -21,6 +21,30 @@ impl Scratch {
             self.cells.push((name.to_string(), c));
         }
         (reached, answered)
+    }
+
+    /// Keeps the call stack of the test `name` that failed with `e`: its text in `stacks`, and its frames placed in
+    /// `program` (`TestResult::frames`, issue 9985). Nothing for an error without a stack.
+    pub(super) fn keep_stack(
+        &mut self,
+        name: &str,
+        e: &al_builtins::native::AlError,
+        program: &al_ir::Program,
+        stacks: &mut Vec<(String, String)>,
+    ) {
+        if !e.call_stack.is_empty() {
+            stacks.push((name.to_string(), e.call_stack.clone()));
+            let frames = crate::events::FrameAt::of_error(program, &self.order, e);
+            self.frames.push((name.to_string(), frames));
+        }
+    }
+
+    /// The frames kept last for the test `name` (`keep_stack`); empty when none were.
+    pub(super) fn frames_of(&self, name: &str) -> Vec<crate::events::FrameAt> {
+        (self.frames.iter().rev())
+            .find(|(n, _)| n == name)
+            .map(|(_, f)| f.clone())
+            .unwrap_or_default()
     }
 
     /// The outcome of the test `name` that `skip_after_timeout` or a stop (`stop.rs`) leaves out for `why`; the
@@ -45,6 +69,9 @@ impl Scratch {
         };
         if let Some(i) = self.stubbed.iter().position(|(n, _)| n == name) {
             r.stubs = std::mem::take(&mut self.stubbed[i].1);
+        }
+        if let Some(i) = self.frames.iter().rposition(|(n, _)| n == name) {
+            r.frames = std::mem::take(&mut self.frames[i].1);
         }
         if let Some(i) = self.cells.iter().position(|(n, _)| n == name) {
             r.cells = Some(self.cells.swap_remove(i).1);

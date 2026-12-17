@@ -106,11 +106,7 @@ pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<
     let file = ws.objects[oi].file;
     // The routines the workspace spliced in for expression properties, by where their text was added: a procedure of the
     // author's may carry a name of the same form (`__visible_12`), and the AL compilers judge it.
-    let added = ws.synthetic(file);
-    let authored = |r: &ast::Routine| {
-        let at: usize = r.syntax().text_range().start().into();
-        !added.iter().any(|&(start, end)| start <= at && at < end)
-    };
+    let authored = |r: &ast::Routine| !ws.is_synthetic_at(file, r.syntax().text_range().start().into());
     let bodies = obj
         .syntax()
         .descendants()

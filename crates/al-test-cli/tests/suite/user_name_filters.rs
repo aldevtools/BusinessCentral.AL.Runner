@@ -1,6 +1,6 @@
 //! Filters on the user-name system FlowFields (SystemCreatedByUserName 2000000005 to SystemModifiedByFullName 2000000008, BC 29)
 //! filter on the value the field calculates for each row: the user name or full name of the user in SystemCreatedBy or
-//! SystemModifiedBy (record/system-fields/Y64UserNameFilters.al; al-runner issue 6645). With the corpus symbol
+//! SystemModifiedBy (corpus:"LT Y64 UN Filter Tests"; al-runner issue 6645). With the corpus symbol
 //! BC29PLUS the schema of every table holds the four fields.
 
 use al_sema::workspace::{AppKind, AppSource};
@@ -104,7 +104,7 @@ fn filters_on_the_user_name_flow_fields_filter_the_rows() {
     }
 }
 
-/// `Sleep := 1` is the call `Sleep(1)` (record/ProbePropertyAssignmentForms.al:564 Y29_Collections_Text_Sleep_AssignForms).
+/// `Sleep := 1` is the call `Sleep(1)` (corpus:"Probe Property Assign Forms"/Y29_Collections_Text_Sleep_AssignForms Y29_Collections_Text_Sleep_AssignForms).
 #[test]
 fn sleep_assignment_form_is_the_call() {
     let o = run("

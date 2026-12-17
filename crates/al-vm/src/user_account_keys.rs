@@ -3,7 +3,7 @@
 //! `TryGetWebServicesKey` and `GetAuthenticationStatus`.
 //!
 //! Measured on BC 27.5, 28.5 and 29.0 (corpus PR 1330, al-language-onprem
-//! session-system/database-and-blob-operations/SetUserPasswordStatement.al:323): for a user row AL inserted (User Name,
+//! corpus:"LT SUP SetUserPassword Stmt"/SetUserPasswordStmt_UserCardIdentityFacts): for a user row AL inserted (User Name,
 //! License Type, State only), for that user after `SetUserPassword`, and for the session user, GetACSStatus formats as 0
 //! (both Try calls succeed with a blank authentication key and a blank name identifier), GetWebServiceExpiryDate is blank
 //! and GetWebServicesKey is blank (TryGetWebServicesKey succeeds with a blank key and 0DT), and GetAuthenticationStatus is 0.
@@ -26,18 +26,18 @@ const WEB_SERVICES_KEY: &[&str] = &["WebServices Key", "WebServices Key Expiry D
 const AUTHENTICATION_STATUS: &[&str] = &["Authentication Object ID"];
 
 impl Session {
-    /// `TryGetAuthenticationKey(UserSecurityId, var Key)`: true, Key blank (SetUserPasswordStatement.al:323, acs=0).
+    /// `TryGetAuthenticationKey(UserSecurityId, var Key)`: true, Key blank (corpus:"LT SUP SetUserPassword Stmt"/SetUserPasswordStmt_UserCardIdentityFacts, acs=0).
     pub(crate) fn try_get_authentication_key(&mut self, args: &mut [Value]) -> Result<Value, Signal> {
         self.blank_key_answer("NavUserAccountHelper.TryGetAuthenticationKey", args, AUTHENTICATION_KEY)
     }
 
-    /// `TryGetNameIdentifier(UserSecurityId, var NameID)`: true, NameID blank (SetUserPasswordStatement.al:323, acs=0).
+    /// `TryGetNameIdentifier(UserSecurityId, var NameID)`: true, NameID blank (corpus:"LT SUP SetUserPassword Stmt"/SetUserPasswordStmt_UserCardIdentityFacts, acs=0).
     pub(crate) fn try_get_name_identifier(&mut self, args: &mut [Value]) -> Result<Value, Signal> {
         self.blank_key_answer("NavUserAccountHelper.TryGetNameIdentifier", args, NAME_IDENTIFIER)
     }
 
     /// `TryGetWebServicesKey(UserSecurityId, var Key, var ExpiryDate)`: true, Key blank, ExpiryDate 0DT
-    /// (SetUserPasswordStatement.al:323, expiry= and key blank=Yes key len=0).
+    /// (corpus:"LT SUP SetUserPassword Stmt"/SetUserPasswordStmt_UserCardIdentityFacts, expiry= and key blank=Yes key len=0).
     pub(crate) fn try_get_web_services_key(&mut self, args: &mut [Value]) -> Result<Value, Signal> {
         const WHAT: &str = "NavUserAccountHelper.TryGetWebServicesKey";
         let [Value::Guid(sid), key, expiry] = args else {
@@ -57,7 +57,7 @@ impl Session {
         Ok(Value::Boolean(true))
     }
 
-    /// `GetAuthenticationStatus(UserSecurityId)`: 0 (SetUserPasswordStatement.al:323, auth=0).
+    /// `GetAuthenticationStatus(UserSecurityId)`: 0 (corpus:"LT SUP SetUserPassword Stmt"/SetUserPasswordStmt_UserCardIdentityFacts, auth=0).
     pub(crate) fn get_authentication_status(&mut self, args: &[Value]) -> Result<Value, Signal> {
         const WHAT: &str = "NavUserAccountHelper.GetAuthenticationStatus";
         let [Value::Guid(sid)] = args else {

@@ -12,6 +12,8 @@ mod baseline_cache;
 mod baseline_rule_carry;
 mod baseline_skip;
 mod capture;
+mod capture_assigned_field;
+mod capture_enum;
 mod chain_numbers;
 mod chain_numbers_handed_on;
 mod chain_singles;
@@ -57,6 +59,7 @@ mod login_work_date_lean;
 mod media_export_file_lazy;
 mod memory_threads;
 mod modify_without_change;
+mod moved_stub_runtime;
 mod no_client_geturl;
 mod no_client_session;
 mod observer_cells;
@@ -188,3 +191,4 @@ fn no_module_of_the_suite_changes_a_setting_of_the_process() {
 }
 mod enum_caption_ml_readers;
 mod layout_files_legacy;
+mod manifest_listed_dependencies;

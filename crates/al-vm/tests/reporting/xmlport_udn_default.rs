@@ -1,5 +1,5 @@
 //! An Xml port with `Namespaces`, `DefaultNamespace` and `UseDefaultNamespace = true` (al-runner issue 7131; corpus
-//! xmlports/shapes-properties/XpUseDefaultNsWithDefault.al from corpus PR 1158). The export writes the root
+//! corpus:"LT XDN Namespace Tests" from corpus PR 1158). The export writes the root
 //! without its prefix, with `xmlns` set to the uri of that prefix (the DefaultNamespace for a root without a prefix); an element
 //! without a prefix is in the DefaultNamespace and declares it where the namespace in scope differs.
 
@@ -138,7 +138,7 @@ fn a_table_root_drops_its_prefix() {
 }
 
 // XDN_TableRoot_Import, XDN_TextLeaf_Import, XDN_Item_Import: every import fails the same way, whatever the document (corpus
-// PR 1158 and 1169, XpUseDefaultNsWithDefault.al, BC 27.5, 28.5, 29.0).
+// PR 1158 and 1169, corpus:"LT XDN Namespace Tests", BC 27.5, 28.5, 29.0).
 #[test]
 fn every_import_fails_with_the_undefined_prefix_error() {
     for schema in [TABLE_ROOT.to_string(), in_input_msg(ITEM)] {

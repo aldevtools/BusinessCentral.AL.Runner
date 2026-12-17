@@ -1,6 +1,6 @@
 //! GoToKey in a ModalPageHandler on a list that opened on the last row of its descending view in a secondary key (al-runner issue
-//! 8172; corpus testpage/WdModalGoToKeyDescSecondary.al). The corpus measures two cells of rows held and rows above them: 21 held
-//! with 9 above (30 rows, :146 and :165) and 5 held with none above (5 rows, :184). Every other count is refused.
+//! 8172; corpus:"LT WD Modal GoToKey Desc"). The corpus measures two cells of rows held and rows above them: 21 held
+//! with 9 above (30 rows, corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_Last, corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_First) and 5 held with none above (5 rows, corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_FiveRows). Every other count is refused.
 
 use al_test_cli::report::Outcome;
 
@@ -27,7 +27,7 @@ page 62792 "GKU Docs"
 }
 "#;
 
-/// The corpus test's shape (WdModalGoToKeyDescSecondary.al:131-160, :220-230: a blank record handed to RunModal) for `rows` rows and the wanted key `want`.
+/// The corpus test's shape (corpus:"LT WD Modal GoToKey Desc"/Seed, corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_Last, corpus:"LT WD Modal GoToKey Desc"/PickDescHandler: a blank record handed to RunModal) for `rows` rows and the wanted key `want`.
 fn outcome(rows: u32, want: &str) -> Outcome {
     outcome_from(rows, want, "Clear(Doc);")
 }

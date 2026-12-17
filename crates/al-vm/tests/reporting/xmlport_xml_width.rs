@@ -1,5 +1,5 @@
 //! A Width on a field attribute or field element of an Xml port changes nothing in the export: no padding, no cut (corpus
-//! xmlports/shapes-properties/AyXmlPortAttributeWidth.al:199 Width_Xml_FieldAttribute_Export).
+//! corpus:"LT AY Width Tests"/Width_Xml_FieldAttribute_Export Width_Xml_FieldAttribute_Export).
 
 use al_testkit::{run, text};
 

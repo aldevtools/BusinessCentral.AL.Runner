@@ -59,7 +59,7 @@ impl Session {
         const CUSTOM: i32 = 13;
         let (format, country_line) =
             if country.is_empty() && city.is_empty() && post_code.is_empty() && county.is_empty() {
-                // Nothing the format places: no city line in any format, as before the local format was read (AhDatasetHeader.al:
+                // Nothing the format places: no city line in any format, as before the local format was read (corpus:"LT AH Dataset Header":
                 // 155-156 `all_empty`, `only_country`).
                 (POST_CODE_CITY, None)
             } else if country.is_empty() {
@@ -131,7 +131,7 @@ impl Session {
     }
 
     /// The Custom Address Format rows of `country` are the ones Validate("Address Format", Custom) writes for a country of the
-    /// City+Post Code format (AhDatasetHeader.al:366-380): lines 1-7 Name, Name 2, Contact Person, Address, Address 2, a line of
+    /// City+Post Code format (corpus:"LT AH Dataset Header"/RB_Header_AddressFormat_BlankLinePostCodeCity, corpus:"LT AH Dataset Header"/RB_Header_AddressFormat_CustomAndUnknownCode): lines 1-7 Name, Name 2, Contact Person, Address, Address 2, a line of
     /// City and Post Code without separators, and the country. Any other shape is refused.
     fn custom_address_format_pinned(&mut self, country: &str) -> Result<(), Signal> {
         let refuse = || {
@@ -255,7 +255,7 @@ impl Session {
             )
         };
         // BC 29 and later: the company address lines of the header, all empty while Company Information has no row
-        // (reports/W3ReportDataset.al:174 Header_CompanyInformation_NameAndAddress); see `company_address_lines`.
+        // (corpus:"W3 Dataset Probe"/Header_CompanyInformation_NameAndAddress); see `company_address_lines`.
         let mut company_lines = Vec::new();
         let mut company_values: Vec<(&'static str, String)> = Vec::new();
         if self.has(al_version::Gate::ReportSaveAsXmlHeaderHasCompanyBlock) {
@@ -268,7 +268,7 @@ impl Session {
                         if al_builtins::ops::truthy(&self.record_op(RecordOp::FindFirst, &rec, &mut [])?)? {
                             company_lines = self.company_address_lines(&rec, &t)?;
                             let value = |i: usize| al_builtins::native::text_of(&rec.borrow().fields[i]);
-                            // The other elements write the value of their field (text/PnBReportSaveAs.al:568-592).
+                            // The other elements write the value of their field (corpus:"LT PnB SaveAs Xml"/PW_Dump_Lines033To048, corpus:"LT PnB SaveAs Xml"/PW_Dump_Lines049To064).
                             // The logo is the Picture field's bytes in base64 as they were written, a PNG and bytes that are no
                             // picture alike, with no line breaks; empty without a picture (reports/dataset/
                             // AhDatasetHeader.al:218-248 QV_Header_CompanyLogo_PictureVariants, BC 29; AL Runner issue 5681).
@@ -329,7 +329,7 @@ impl Session {
             about_title: report.about_title.clone().unwrap_or_default(),
             about_text: report.about_text.clone().unwrap_or_default(),
             // The manifest of both apps the corpus measured states no contextSensitiveHelpUrl, and the
-            // page then states none either (xml/TestReportDatasetHelpLink.al).
+            // page then states none either (corpus:"Test Report Dataset HelpLink").
             help_link: String::new(),
             company_name: self.cx.company.to_string(),
             company_id: id,
@@ -341,7 +341,7 @@ impl Session {
 }
 
 /// The ExtensionName of the dataset header: the app's name, " by " and its publisher (reports/dataset/
-/// ReportDatasetHeaderRaw.al:174, text/PnBReportSaveAs.al:162). An app without a publisher (only the
+/// corpus:"LT Hdr Lines"/Lines_Window1, corpus:"LT PnB SaveAs Xml"/Header_Lines). An app without a publisher (only the
 /// runtime's own tests build one) keeps the bare name.
 pub(super) fn header_extension_name(name: &str, publisher: &str) -> String {
     if publisher.is_empty() {

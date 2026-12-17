@@ -1,7 +1,7 @@
 //! XmlPort Metadata and Query Metadata: one row per xmlport or query object, from the object's own
 //! declaration (shells included), keyed by object id.
 //!
-//! Pinned by xmlports/TestXmlPortMetadataVirtualTable.al and queries/TestQueryMetadataVirtualTable.al.
+//! Pinned by corpus:"Test XmlPort Metadata VT" and corpus:"Test Query Metadata VT".
 //! A property the object does not declare reads its documented default; those defaults are not
 //! pinned by the corpus and are recorded in docs/probes-needed.md.
 
@@ -55,7 +55,7 @@ pub(super) fn xmlport_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             r[pos(t, 4)] = Value::Boolean(prop(o, "UseRequestPage").is_none_or(truthy));
             r[pos(t, 5)] = option(t, 5, ordinal(o, "TransactionType", TRANSACTION_TYPES, 0)?);
             r[pos(t, 6)] = option(t, 6, ordinal(o, "Direction", DIRECTIONS, 2)?);
-            // A left-out `Encoding` reads UTF16 (xmlports/TestPlatformMetadataDefaultsContracts.al:93). A
+            // A left-out `Encoding` reads UTF16 (corpus:"Probe Metadata Defaults"/XmlPortMetadata_PropertiesLeftOut_HaveTheirDefaults). A
             // declared one reads the member of the column that it names; a name the column lacks is not
             // pinned.
             let Value::Option(_, members) = option(t, 7, 0) else {
@@ -93,7 +93,7 @@ pub(super) fn xmlport_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
 
 /// Query Metadata: ID (1), Name (2), Caption (3), APIPublisher (4), APIGroup (5), APIVersion (6),
 /// EntitySetName (7), EntityName (8), "App ID" (10). A query that is not an API query leaves the
-/// API columns blank, but for APIVersion, which reads `beta` (TestQueryMetadataVirtualTable.al:107-115, queries/W7QueryFilters.al). An API query that declares no
+/// API columns blank, but for APIVersion, which reads `beta` (corpus:"Test Query Metadata VT"/Record_QueryMetadata_AppId_IsThisExtensionsOwnAppId, corpus:"W7 Query Filters"). An API query that declares no
 /// version is not pinned and is refused.
 pub(super) fn query_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
     let engine = p.engine();
@@ -150,7 +150,7 @@ pub(super) fn query_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
 
 /// Event Subscription: "Subscriber Codeunit ID" (1), "Subscriber Function" (2), "Event Type" (3),
 /// "Publisher Object Type" (4), "Publisher Object ID" (5), "Published Function" (6), Active (7).
-/// One row per `[EventSubscriber]` routine of a compiled codeunit (record/TestEventSubscriptionVirtualTable.al).
+/// One row per `[EventSubscriber]` routine of a compiled codeunit (corpus:"Test Event Subscription VT").
 ///
 /// A codeunit of a dependency that was not compiled may declare subscribers the program does not
 /// hold, so each is one poisoned row with an empty function: a read that its key filters exclude is
@@ -191,7 +191,10 @@ pub(super) fn event_subscription_rows(p: &Providers, t: &TableDef) -> Vec<Entry>
             key[pos(t, 2)] = Value::Text(truncate(&r.name, 250).into());
             let mut row = key.clone();
             match subscription_row(&c, o, &r.name, a, t, &mut row) {
-                Ok(()) => out.push(Entry::ok(row)),
+                Ok(None) => out.push(Entry::ok(row)),
+                Ok(Some((a, cols))) => {
+                    out.push(Entry::ok(row).assuming_in(a, cols.iter().map(|c| pos(t, *c)).collect()))
+                }
                 // The columns worked out before the refusal are real: a filter on the publisher's
                 // object type rules the row out without reading the part that is not pinned.
                 Err(Unworked { why, known, assumed }) => {
@@ -214,15 +217,15 @@ fn subscription_row(
     a: &al_ir::Attribute,
     t: &TableDef,
     r: &mut al_data::Row,
-) -> Result<(), Unworked> {
+) -> Result<Option<Assumed>, Unworked> {
     let what = || format!("subscriber '{}' of codeunit '{}'", routine, o.name);
     let manual = al_ir::ObjectFacts::of_properties(&o.properties).manual_subscriber;
     // "Subscriber Instance" reads Static-Automatic or Manual, "Error Information" is blank (record/
-    // TestEventSubscriptionColumnsReportLayoutListContracts.al:98-107). "Number of Calls" and
+    // corpus:"Probe ES Columns Layouts"/Row). "Number of Calls" and
     // "Active Manual Instances" are the session's, added when a row is read.
     r[pos(t, 12)] = Value::Text(if manual { "Manual" } else { "Static-Automatic" }.into());
     // "Originating App Name" is the name of the app that declares the subscriber (events/platform-triggers/
-    // EventSubscriptionTriggerRows.al:187-190 and the rows after it, `AL Language Coverage Tests`).
+    // corpus:"LT ESR Event Sub Rows"/EventSubscription_TableAfterInsertRow, corpus:"LT ESR Event Sub Rows"/EventSubscription_TableBeforeDeleteRow and the rows after it, `AL Language Coverage Tests`).
     r[pos(t, 11)] = Value::Text(
         truncate(
             &c.apps.get(o.app as usize).map(|x| x.name.clone()).unwrap_or_default(),
@@ -231,7 +234,7 @@ fn subscription_row(
         .into(),
     );
     // "Originating Package ID": a Guid that changes with every publish of the subscriber's app, so the corpus scrubs it
-    // (recordref-fieldref/PnE11EventSub.al:99, :128, :130; _fixtures/ProbeObserver.Codeunit.al:88). The runtime gives
+    // (corpus:"LT PnE Event Sub Rows"/EventSubscription_PageFieldSubscriber, corpus:"LT PnE Event Sub Rows"/EventSubscription_TableFieldAndPageOpenSubscriber; corpus:"Probe Observer"/Scrub). The runtime gives
     // the package id it gives the app's objects in AllObj (`ids::package_id`).
     if let Some(col) = t.fields.iter().position(|f| f.id == 10) {
         r[col] = Value::Guid(super::objects::package_ids(c, o).0);
@@ -281,17 +284,19 @@ fn subscription_row(
         })
     });
     // A table trigger event bound to a field is published as `<event> - <field>`
-    // (xmlports/TestPlatformMetadataDefaultsContracts.al:113-124, `OnBeforeValidateEvent` with `'Txt'`).
+    // (corpus:"Probe Metadata Defaults"/EventSubscription_TableEvents_AreTriggerEventsNamedAsWritten, `OnBeforeValidateEvent` with `'Txt'`).
     // For another trigger event the element is not pinned.
     let element = args.get(3).map(|e| crate::events::unquote(e)).unwrap_or_default();
-    let (published, event_type) = match declared {
-        Some(d) => d,
-        None if kind == al_ir::ObjKind::Table && is_trigger_event(&event) && element.is_empty() => (event.clone(), 0),
+    let (published, event_type, assumed) = match declared {
+        Some((published, event_type)) => (published, event_type, None),
+        None if kind == al_ir::ObjKind::Table && is_trigger_event(&event) && element.is_empty() => {
+            (event.clone(), 0, None)
+        }
         None if kind == al_ir::ObjKind::Table
             && is_trigger_event(&event)
             && event.to_ascii_lowercase().ends_with("validateevent") =>
         {
-            (format!("{event} - {element}"), 0)
+            (format!("{event} - {element}"), 0, None)
         }
         None if kind == al_ir::ObjKind::Table && is_trigger_event(&event) => {
             return Err(Unworked::new(
@@ -303,12 +308,12 @@ fn subscription_row(
             ));
         }
         // A page action event's row has Event Type = Trigger and Active = Yes (events/platform-triggers/
-        // EventSubscriptionTriggerRows.al:222 for OnAfterActionEvent; record/WdActionEventRow.al:61-70 and :106-110 for
+        // corpus:"LT ESR Event Sub Rows"/EventSubscription_PageAfterActionRow for OnAfterActionEvent; record/WdActionEventRow.al:61-70 and :106-110 for
         // OnBeforeActionEvent, also as filters; corpus branch al-runtime-rs-staging-1030c, al-runner issue 6293). Its Published
         // Function is `<event> - <number>`, the number the id of the action's control: FNV-1a of the declaring object's id and the
         // action name (`pages::control_id`), the page extension's id for an action an extension adds, under the base page
-        // (corpus master, corpus PR 886: events/platform-triggers/ActionEventPublishedFunction.al:244-257, twelve
-        // numbers; EventSubscriptionTriggerRows.al:222). An action the runtime cannot find on the page leaves that column refused.
+        // (corpus master, corpus PR 886: corpus:"LT Y7 Action Published Fn"/Y7_ActionEvent_PublishedFunction_PerAction, twelve
+        // numbers; corpus:"LT ESR Event Sub Rows"/EventSubscription_PageAfterActionRow). An action the runtime cannot find on the page leaves that column refused.
         None if kind == al_ir::ObjKind::Page && is_action_event(&event) => {
             r[pos(t, 3)] = option(t, 3, 0);
             r[pos(t, 4)] = option(t, 4, object_type);
@@ -322,14 +327,14 @@ fn subscription_row(
                 ),
             };
             r[pos(t, 7)] = Value::Boolean(true);
-            return Ok(());
+            return Ok(None);
         }
         // A page trigger event's row has Event Type = Trigger and Active = Yes. A field's validate event publishes as
         // `<event> - <number>`, the number the id of the field's control as for an action (`pages::control_id` of the declaring
         // object, the page extension's for a field it adds, and the control name), the same for Before and After
-        // (events/platform-triggers/PageTriggerEventRows.al:241-259; events/page-events/
-        // PageEventNumbers.al; recordref-fieldref/PnE11EventSub.al:99). A page-level trigger event publishes under its
-        // own name (PageTriggerEventRows.al:271-303; PnE11EventSub.al:130). A field the runtime cannot find on the page leaves
+        // (corpus:"LT Y11 PTE Rows"/PageTriggerRows_FieldValidateCard, corpus:"LT Y11 PTE Rows"/PageTriggerRows_FieldValidateGroupExtAndList; events/page-events/
+        // corpus:"LT PEN Tests"; corpus:"LT PnE Event Sub Rows"/EventSubscription_PageFieldSubscriber). A page-level trigger event publishes under its
+        // own name (corpus:"LT Y11 PTE Rows"/PageTriggerRows_RecordTriggers, corpus:"LT Y11 PTE Rows"/PageTriggerRows_OpenClose, corpus:"LT Y11 PTE Rows"/PageTriggerRows_NewInsertModifyDelete; corpus:"LT PnE Event Sub Rows"/EventSubscription_TableFieldAndPageOpenSubscriber). A field the runtime cannot find on the page leaves
         // that column refused.
         None if kind == al_ir::ObjKind::Page && page_trigger_event(&event).is_some() => {
             r[pos(t, 3)] = option(t, 3, 0);
@@ -348,23 +353,31 @@ fn subscription_row(
                 Value::Text(truncate(&event, 250).into())
             };
             r[pos(t, 7)] = Value::Boolean(true);
-            return Ok(());
+            return Ok(None);
         }
         // An event an extension of the publisher declares, in a measured cell (`ext_event_row`; events/extension-events/
-        // ExtensionEventSubscriptionRows.al:178-281): Event Type and Published Function as declared, Active Yes and the blank
-        // Error Information worked out above. In a cell only Microsoft's tests measure, Active and Error Information alone, on
-        // assumption `extension-event-subscriber-active`.
+        // corpus:"LT EER Rows"): Event Type and Published Function as declared, Active Yes and the blank
+        // Error Information worked out above; in a cell of corpus PR 1947 the same, on assumption
+        // `extension-event-subscriber-active`. In the cell only Microsoft's tests measure, Active and Error Information alone,
+        // on that assumption.
         None => {
             use super::ext_event_row::Measured;
             match publisher.and_then(|p| super::ext_event_row::measured(c.objects, o, manual, p, &event, &args)) {
-                // ExtensionEventSubscriptionRows.al never reads "Number of Calls" (8), and reads "Active Manual Instances" (13)
-                // only with no instance of the subscriber codeunit bound (:159-168, :244-252): both stay unknown here, and
+                // corpus:"LT EER Rows" never reads "Number of Calls" (8), and reads "Active Manual Instances" (13)
+                // only with no instance of the subscriber codeunit bound (corpus:"LT EER Rows"/Dump, corpus:"LT EER Rows"/EER_TableExtIntegration_ManualSubscriber): both stay unknown here, and
                 // `Providers::with_event_stats` gives 13 its 0 only while no instance is bound.
-                Some(Measured::Row { published, event_type }) => {
+                Some(Measured::Row {
+                    published,
+                    event_type,
+                    assumed,
+                }) => {
                     r[pos(t, 8)] = super::unknown(t, 8, &format!("{}, whose event an extension declares", what()));
                     r[pos(t, 13)] =
                         super::unknown(t, 13, &format!("{} while an instance of its codeunit is bound", what()));
-                    (published, event_type)
+                    // A cell of corpus PR 1947 (`ext_event_row::ASSUMED_ROW_CELLS`): Event Type, Published Function, Active and
+                    // Error Information rest on the assumption.
+                    let a = al_builtins::assumptions::Assumption::ExtensionEventSubscriberActive;
+                    (published, event_type, assumed.then(|| (a, vec![3, 6, 7, 9])))
                 }
                 Some(Measured::ActiveOnly { extension }) => {
                     r[pos(t, 7)] = Value::Boolean(true);
@@ -395,9 +408,9 @@ fn subscription_row(
     r[pos(t, 4)] = option(t, 4, object_type);
     r[pos(t, 5)] = Value::Integer(publisher_id as i32);
     r[pos(t, 6)] = Value::Text(truncate(&published, 250).into());
-    // A statically bound subscriber that resolved is active (TestEventSubscriptionVirtualTable.al:`_Row_DescribesTheSubscription`).
+    // A statically bound subscriber that resolved is active (corpus:"Test Event Subscription VT":`_Row_DescribesTheSubscription`).
     r[pos(t, 7)] = Value::Boolean(true);
-    Ok(())
+    Ok(assumed)
 }
 
 /// A subscriber row whose columns could not all be worked out: why, the field ids whose values are real, and the assumption
@@ -405,8 +418,11 @@ fn subscription_row(
 struct Unworked {
     why: String,
     known: Vec<u32>,
-    assumed: Option<(al_builtins::assumptions::Assumption, Vec<u32>)>,
+    assumed: Option<Assumed>,
 }
+
+/// An assumption and the field ids of a subscriber row whose values rest on it (a filter on one of them marks it).
+type Assumed = (al_builtins::assumptions::Assumption, Vec<u32>);
 
 impl Unworked {
     fn new(why: String, known: Vec<u32>) -> Unworked {
@@ -482,7 +498,7 @@ fn is_trigger_event(event: &str) -> bool {
 /// Page Action: "Page ID" (1), "Action Index" (2), "Action ID" (3), Indentation (4), "Parent Action ID" (5),
 /// "Action Type" (6), Name (8), RunObjectID (16). One row per `area(...)` of `actions` (an action
 /// container, type 0), then one per action (1) and action group (3) below it, depth first
-/// (record/TestPageActionVirtualTable.al).
+/// (corpus:"Test Page Action Virtual Table").
 ///
 /// The corpus pins that a group's parent is a row of the table at indentation 0, that its
 /// actions sit one level deeper with the group as parent, and that the three types differ. It does
@@ -546,7 +562,7 @@ fn page_actions(
         r[pos(t, 5)] = Value::Integer(0);
         r[pos(t, 6)] = option(t, 6, 0);
         // An action container has no name: no row is named after its area (pages/lt-y72-page-probes/
-        // Y72PageActionControlRows.al PageAction_FilterByName_ActionRef `Promoted` empty; record/TestPageActionVirtualTable.al
+        // corpus:"LT Y72 Action Control Rows" PageAction_FilterByName_ActionRef `Promoted` empty; corpus:"Test Page Action Virtual Table"
         // QZ_PageAction_CaptionColumn, the first row `=[|]`).
         r[pos(t, 8)] = Value::Text("".into());
         rows.push(Entry::ok(r));
@@ -611,7 +627,7 @@ fn page_actions(
 /// Table Relations Metadata: "Table ID" (1), "Field No." (2), "Relation No." (3), "Condition No." (4),
 /// "Related Table ID" (5), "Related Field No." (6), "Condition Field No." (8). One row per arm of a
 /// field's `TableRelation`, or per condition of an arm that has some; `where(...)` filters are not
-/// conditions (record/TestTableRelationsMetadataVirtualTable.al). The arms number from 1 in
+/// conditions (corpus:"Test Table Relations Metadata"). The arms number from 1 in
 /// declaration order; "Condition No." counts a row's condition from 1 and is 0 for an arm with none,
 /// and a row with no condition reports "Condition Field No." 0 (not pinned: docs/probes-needed.md).
 pub(super) fn table_relations_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
@@ -646,7 +662,7 @@ pub(super) fn table_relations_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
                 r[pos(t, 5)] = Value::Integer(2_000_000_120);
                 r[pos(t, 6)] = Value::Integer(1);
                 r[pos(t, 10)] = Value::Boolean(true);
-                // The names of these rows are not pinned (json/PnE09Platform.al pins own relations only).
+                // The names of these rows are not pinned (corpus:"LT PnE Platform Probes" pins own relations only).
                 for col in 12..=15 {
                     if t.fields.iter().any(|x| x.id == col) {
                         r[pos(t, col)] = super::unknown(t, col, &format!("the {} row of table '{}'", f.name, o.name));
@@ -798,7 +814,7 @@ fn field_relations(
     let what = format!("field '{}' of table '{}'", f.name, o.name);
     let mut rows = Vec::new();
     // ValidateTableRelation = false is declared; a relation validates otherwise. Test Table
-    // Relation is No for every declared relation (record/TestTableRelationsSequenceMetadataContracts.al:63-71).
+    // Relation is No for every declared relation (corpus:page:"Probe TR Page").
     let validate = al_ir::FieldFacts::of(f).validate_relation;
     for (n, arm) in arms_of(c, table, f, &what)?.iter().enumerate() {
         let mut row = fkey.clone();
@@ -806,7 +822,7 @@ fn field_relations(
         row[pos(t, 5)] = Value::Integer(arm.related_table as i32);
         row[pos(t, 6)] = Value::Integer(arm.related_field as i32);
         row[pos(t, 11)] = Value::Boolean(validate);
-        // The declared names of the own table and field and of the related ones (json/PnE09Platform.al:
+        // The declared names of the own table and field and of the related ones (corpus:"LT PnE Platform Probes":
         // 122-125, `Table Name=LT PnE Rel Source;Field Name=Ref;Related Table Name=LT PnE Rel Target;Related Field Name=Code`).
         let related = c
             .objects
@@ -842,7 +858,7 @@ fn field_relations(
                 r[pos(t, 9)] = Value::Text(v.clone().into());
             }
             if filter {
-                // Condition Type: CONST is the first member, FILTER the second (session-system/PWPlatformTables.al:109-123).
+                // Condition Type: CONST is the first member, FILTER the second (corpus:"PW Platform Tables Probe"/TableRelationsMetadata_FilterCondition).
                 r[pos(t, 7)] = option(t, 7, 1);
             }
             rows.push(match arm.assumes.get(k).copied().flatten() {

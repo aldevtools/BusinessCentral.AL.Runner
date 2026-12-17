@@ -1,5 +1,5 @@
 //! The row triggers and the DataCaptionExpression runs of a Worksheet the test opens itself (`ws_trigger_order.rs`, corpus PR
-//! 1401 pages/properties/WorksheetTriggersOpen.al, al-runner issue 8109). These tests hold the refusals of the new path (the probe's
+//! 1401 corpus:"TRG Tests", al-runner issue 8109). These tests hold the refusals of the new path (the probe's
 //! own pages, copied, with calls the probe does not make), the refusals of the same shape outside the cells, and the shapes next to
 //! them to main's outcome. The measured cells themselves are the corpus cases.
 
@@ -388,7 +388,7 @@ fn calls_after_a_measured_open_that_the_probe_does_not_make_refuse() {
         "{o}"
     );
     let outcomes = outcomes_in(PROBE, "TRG Values");
-    // The open of the measured cell (Cap_Three_Edit, WorksheetTriggersOpen.al:315) with the caption read right after it.
+    // The open of the measured cell (Cap_Three_Edit, corpus:"TRG Tests"/Cap_Three_Edit) with the caption read right after it.
     let o = outcome(&outcomes, "Cell_Edit_Three_Log");
     assert!(
         o.contains(

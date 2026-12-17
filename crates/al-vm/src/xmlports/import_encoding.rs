@@ -1,6 +1,6 @@
 //! The text encoding a VariableText import decodes its source with: the encoding in force when the port reads, which is the
 //! declared one unless the program set another with TextEncoding(...) (al-runner issue 7775; pinned by
-//! xmlports/import/XpVarTextWindowsImport.al, BC 27.5, 28.5 and 29.0 alike).
+//! corpus:"XP VTW Tests", BC 27.5, 28.5 and 29.0 alike).
 
 use super::*;
 use al_builtins::stream::Encoding;
@@ -56,9 +56,9 @@ pub(super) fn decode_windows_source(bytes: &[u8]) -> Result<String, Signal> {
 /// OnPreXmlPort until the import decodes them.
 const RAW_SOURCE: u8 = 18;
 
-/// Whether the import reads its source before OnPreXmlPort (P112XpCsv.al:P112_Import_EmptySource) but decodes it after: a
+/// Whether the import reads its source before OnPreXmlPort (corpus:"LT P112 Csv Tests"/P112_Import_EmptySource) but decodes it after: a
 /// VariableText port that declares WINDOWS decodes with the encoding in force when it reads, also one OnPreXmlPort set
-/// (XpVarTextWindowsImport.al:337 VTW_Columns_Utf8File_SetUtf8_Semicolon_Import, :385 VTW_Columns_WindowsFile_SetUtf8_Semicolon_Import).
+/// (corpus:"XP VTW Tests"/VTW_Columns_Utf8File_SetUtf8_Semicolon_Import, corpus:"XP VTW Tests"/VTW_Columns_WindowsFile_SetUtf8_Semicolon_Import).
 pub(super) fn defers_decoding(xp: &ir::XmlPort) -> bool {
     xp.format == ir::XmlFormat::VariableText && xp.text_encoding.as_deref() == Some("windows")
 }
@@ -136,7 +136,7 @@ pub(super) fn take_raw_decoded(inst: &Inst, xp: &ir::XmlPort) -> Result<Option<S
                     "a VariableText import under TextEncoding UTF8 set over a declared WINDOWS of a source with a byte order mark (not pinned)",
                 );
             }
-            // XpVarTextWindowsImport.al:385: U+FFFD for each byte that is not UTF-8.
+            // corpus:"XP VTW Tests"/VTW_Columns_WindowsFile_SetUtf8_Semicolon_Import: U+FFFD for each byte that is not UTF-8.
             Ok(Some(String::from_utf8_lossy(&bytes).into_owned()))
         }
         _ => unsupported("a VariableText import into a port that declares WINDOWS decoded otherwise (not pinned)"),

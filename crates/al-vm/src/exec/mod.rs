@@ -83,6 +83,12 @@ pub(crate) enum Op {
         /// (`ir::Expr::CompoundFieldValue`): its operator (`Store::AssignCompound`). `None` for an explicit `field := field op x`.
         own: Option<ir::BinOp>,
     },
+    /// `place p := a`, `a` the value `Variant.Into#1` gives a Record slot at an assignment (`Record := Variant`,
+    /// `Session::store_record_of_variant`).
+    StoreRecordOfVariant {
+        p: u32,
+        a: u16,
+    },
     /// `place p := a`, `a` the value of a variable of the `var` section stored into an element of an array of memberless
     /// Options (`ir::Expr::VarSectionValue`, `Session::store_var_section`).
     StoreVarSectionValue {
@@ -361,9 +367,11 @@ pub(crate) enum Op {
         d: u16,
     },
     /// `asserterror`: the body is the code up to `end`; a caught error rolls back, anything else leaves as it would.
+    /// `lone`: the body is one `FieldRef.Value` write (`fieldref_value_into::lone_write`).
     Assert {
         end: u32,
         from: u16,
+        lone: bool,
     },
     /// `foreach`: evaluates the collection in `a` once into the items held in the site's register.
     ForeachInit {
@@ -617,7 +625,7 @@ pub(crate) struct ForeachSite {
     pub items: u16,
     pub at: u16,
     /// Registers that hold the List being run over and its version at the start: a change to the list ends the loop with an error
-    /// (collections/RefSemantics.al:Foreach_ListAddWhileIterating).
+    /// (corpus:"LT ClT Ref Semantics"/Foreach_ListAddWhileIterating).
     pub watch: u16,
     pub ver: u16,
     /// The collection when it is a variable (the text of the error of a .NET variable that holds nothing).
@@ -665,13 +673,15 @@ pub(crate) struct ForSite {
     pub cap_loop: Option<u16>,
 }
 
-/// The compiled form of one routine.
-/// A statement a capture watches: its marker and the locals it writes by its shape.
+/// A statement a capture watches: its marker, the locals it writes and the field it assigns by its shape.
 pub(crate) struct CapSite {
     pub pos: u32,
     pub writes: Vec<usize>,
+    /// The record local and the position of the field (`capture::assigned_field`).
+    pub field: Option<(usize, usize)>,
 }
 
+/// The compiled form of one routine.
 pub(crate) struct Chunk {
     pub code: Vec<Op>,
     pub cap_sites: Vec<CapSite>,

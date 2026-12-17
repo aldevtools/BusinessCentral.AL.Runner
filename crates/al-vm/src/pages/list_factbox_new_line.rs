@@ -10,9 +10,9 @@
 //! - on the `Next()` after it, onto the new line, runs the part's OnAfterGetCurrRecord on the blank record (:183
 //!   `next2log=F.AGCR();`).
 //!
-//! pages/currpage/ListNewLineCodeInsertUpdate.al shows the same at the
+//! corpus:"LT NI Tests" shows the same at the
 //! open, `New()` and these moves on another host (two CardPart FactBoxes on a two-field key, AutoSplitKey, a control's
-//! OnValidate; :713-740 `open=F.AGCR();`, `newparts=A/`, `nextlog=F.AGR(X);F.AGCR(X);`, `nextlog=T.M(X/V);F.AGCR();`), which
+//! OnValidate; corpus:"LT NI Tests"/ListNewLine_PartsHost_FieldValidateInserts_Update_RowBefore_PartsFollowTheLine, corpus:"LT NI Tests"/ListNewLine_PartsHost_FieldValidateInserts_Update_EmptyView_PartsFollowTheLine `open=F.AGCR();`, `newparts=A/`, `nextlog=F.AGR(X);F.AGCR(X);`, `nextlog=T.M(X/V);F.AGCR();`), which
 //! this module does not admit: its open refuses (`code_inserted_new_line.rs` `refuse_code_inserted_parts_host`).
 //!
 //! Each step runs only on the probe's page shapes (`factbox_line_pages`) and after the probe's earlier steps
@@ -22,7 +22,7 @@
 //! (`factbox_line_call`).
 //!
 //! A top-level List page's CardPart FactBox, linked to the key, around the new line (al-runner issue
-//! 8188, pages/parts/ListHostFactBoxNewLine.al): on the probe's page shapes only
+//! 8188, corpus:"LT FB Tests"): on the probe's page shapes only
 //! (`factbox_line_pages`) and after the probe's earlier steps (`FactboxLine` on
 //! `PageState::factbox_line`, `steps_are`), the open of an empty view, the key's SetValue on the new
 //! line and the Next onto it run the part's OnAfterGetCurrRecord on the blank record
@@ -58,7 +58,7 @@ pub(crate) enum FactboxLine {
     Back,
 }
 
-/// The calls of the RowBefore test up to each step, reads left out (ListHostFactBoxNewLine.al:184-202): `New()`, the key's
+/// The calls of the RowBefore test up to each step, reads left out (corpus:"LT FB Tests"/ListHostFactBox_RowBefore_New_PartKeepsTheRowUntilTheNextSetValue): `New()`, the key's
 /// SetValue, the SetValue of another field, `Previous()`, `Next()` and `Next()`.
 enum Seq {
     New,

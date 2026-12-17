@@ -2,13 +2,13 @@
 //! that its gate needs. The marks themselves are
 //! `Session::render_pending_files` (`ctx.rs`).
 //!
-//! The delete runs for one call sequence only, the one al-language-onprem/reports/layouts-saveas/HtmlServerFileRoundTrip.al
-//! pins (the delete answers Yes and the file is gone, :186-187):
+//! The delete runs for one call sequence only, the one corpus:"LT HSF Round Trip"
+//! pins (the delete answers Yes and the file is gone, corpus:"LT HSF Round Trip"/HSF_Html_TempBlobToServerFile_RoundTrip):
 //!
-//! 1. `Report.SaveAs` of a report whose default layout is a Word layout, as Html or Pdf, into a stream (:51, :85, :164, :225);
-//! 2. the export, File Management.InstreamExportToServerFile or BLOBExportToServerFile on a path that has no file (:160,
-//!    :201-204; by hand :314-318): `WriteMode(true)`, `Create(Name)`, one `CreateOutStream`, `CopyStream`, `Close`;
-//! 3. the import, File Management.BLOBImportFromServerFile (:139; by hand :322-326): `Open(Name)`, one `CreateInStream`,
+//! 1. `Report.SaveAs` of a report whose default layout is a Word layout, as Html or Pdf, into a stream (corpus:report:"LT HSF Word Rpt", corpus:"LT HSF Round Trip"/TrySave, corpus:"LT HSF Round Trip"/HSF_Html_TempBlobToServerFile_RoundTrip, corpus:"LT HSF Round Trip"/HSF_Pdf_TempBlobToServerFile_RoundTrip);
+//! 2. the export, File Management.InstreamExportToServerFile or BLOBExportToServerFile on a path that has no file (corpus:"LT HSF Round Trip"/TempBlobToServerFile,
+//!    corpus:"LT HSF Round Trip"/HSF_Html_BLOBExportToServerFile_RoundTrip; by hand corpus:"LT HSF Round Trip"/HSF_Html_ByHandWithFile_RoundTrip): `WriteMode(true)`, `Create(Name)`, one `CreateOutStream`, `CopyStream`, `Close`;
+//! 3. the import, File Management.BLOBImportFromServerFile (corpus:"LT HSF Round Trip"/ImportFacts; by hand corpus:"LT HSF Round Trip"/HSF_Html_ByHandWithFile_RoundTrip): `Open(Name)`, one `CreateInStream`,
 //!    `CopyStream`, `Close`;
 //! 4. File Management.DeleteServerFile (:149): `Exists`, then the DotNet delete.
 //!
@@ -63,7 +63,7 @@ use crate::ctx::pending_key;
 use crate::report_placeholder::Format;
 
 /// The handle of File Management.InstreamExportToServerFile and BLOBExportToServerFile at its `Close`
-/// (HtmlServerFileRoundTrip.al:160, :204, :314-318).
+/// (corpus:"LT HSF Round Trip"/TempBlobToServerFile, corpus:"LT HSF Round Trip"/HSF_Html_BLOBExportToServerFile_RoundTrip, corpus:"LT HSF Round Trip"/HSF_Html_ByHandWithFile_RoundTrip).
 const EXPORT: FileHandle = FileHandle {
     created: true,
     new_file: true,
@@ -74,7 +74,7 @@ const EXPORT: FileHandle = FileHandle {
     in_streams: 0,
 };
 
-/// The handle of File Management.BLOBImportFromServerFile at its `Close` (HtmlServerFileRoundTrip.al:139, :322-326). Whether
+/// The handle of File Management.BLOBImportFromServerFile at its `Close` (corpus:"LT HSF Round Trip"/ImportFacts, corpus:"LT HSF Round Trip"/HSF_Html_ByHandWithFile_RoundTrip). Whether
 /// the stream was read is not a fact of the handle.
 const IMPORT: FileHandle = FileHandle {
     created: false,
@@ -342,13 +342,13 @@ fn own_class(path: &str) -> Option<String> {
 impl Session {
     /// DotNet `System.IO.File.Delete` of a file that holds a placeholder report output: `Ok(true)` when it was one and the
     /// delete may go on, `Ok(false)` when the path holds none. Only the sequence of the module comment runs
-    /// (HtmlServerFileRoundTrip.al:149 with :186-187); every other file holding a placeholder refuses.
+    /// (corpus:"LT HSF Round Trip"/DeleteFacts with corpus:"LT HSF Round Trip"/HSF_Html_TempBlobToServerFile_RoundTrip); every other file holding a placeholder refuses.
     pub(crate) fn dotnet_delete_placeholder_file(&mut self, path: &str) -> Result<bool, Signal> {
         let Some(mark) = self.placeholder_file_mark(path) else {
             return Ok(false);
         };
         let key = pending_key(path);
-        // Html and Pdf (HtmlServerFileRoundTrip.al:164, :225), and the bytes the stream copy alone leaves in the file.
+        // Html and Pdf (corpus:"LT HSF Round Trip"/HSF_Html_TempBlobToServerFile_RoundTrip, corpus:"LT HSF Round Trip"/HSF_Pdf_TempBlobToServerFile_RoundTrip), and the bytes the stream copy alone leaves in the file.
         let format = match () {
             () if po::is_html(&mark) => Some(Format::Html),
             () if po::is_pdf(&mark) => Some(Format::Pdf),

@@ -1,6 +1,6 @@
 //! A List an action opens through RunPageLink hands Rec, in OnAfterGetCurrRecord, to a procedure that takes it as a Variant
 //! (RecordRef.GetTable, then Get(RecordId)) and to one that takes it by value (Get). al-runner issue 7138 (Base Application's
-//! Purchase Order List and its attachment FactBox) and the probe testpage/R7138RunPageLinkCopyGet.al of the corpus.
+//! Purchase Order List and its attachment FactBox) and the probe corpus:"TP R7138 Probe" of the corpus.
 
 use al_testkit::outcomes_in;
 
@@ -199,7 +199,7 @@ fn issue_7138_get_of_the_record_id_finds_the_row() {
     assert_eq!(format!("{o:?}"), r#"[("ListOpenedThroughLinkFindsItsRow", Pass)]"#);
 }
 
-/// The objects of testpage/R7138RunPageLinkCopyGet.al with the Probe Observer replaced by Error on a difference.
+/// The objects of corpus:"TP R7138 Probe" with the Probe Observer replaced by Error on a difference.
 const PROBE: &str = r##"
 table 95980 "TP R7138 Project"
 {
@@ -453,7 +453,7 @@ codeunit 95985 "TP R7138 Log"
 }
 "##;
 
-/// R7138RunPageLinkCopyGet.al:210 TP7138_RunPageLinkList_WalkFirstNext_CopyGet and :224 TP7138_RunPageLinkList_ShownRowOnly_CopyGet.
+/// corpus:"TP R7138 Probe"/TP7138_RunPageLinkList_WalkFirstNext_CopyGet TP7138_RunPageLinkList_WalkFirstNext_CopyGet and corpus:"TP R7138 Probe"/TP7138_RunPageLinkList_ShownRowOnly_CopyGet TP7138_RunPageLinkList_ShownRowOnly_CopyGet.
 #[test]
 fn probe_7138_copies_of_rec_and_their_get() {
     let o = outcomes_in(PROBE, "TP R7138 Probe");

@@ -7,9 +7,9 @@ impl Session {
     pub(super) fn report_format_region(&mut self, args: &[Value]) -> Result<Value, Signal> {
         // A region the platform does not know raises at the assignment, in a report started by Run and in a SaveAs: the blank
         // text (`Invalid language ID supplied: 0.`, Argument), `zz-ZZ` and the neutral culture `de` (`An unsupported language was
-        // selected`, ReportFormatCultureNotFound); the log stops after `before=` (reports/runtime/BdRegionTests.al:
-        // 773-801 BdSetter_ZzZZ and BdSetter_Blank, :910-925 BdSetter_Neutral). `zz-ZZ` is fine as the property
-        // (YReportPropsTests.al:FormatRegion_UnknownRegion_XmlOrError); other texts are not pinned.
+        // selected`, ReportFormatCultureNotFound); the log stops after `before=` (corpus:"BD Region Tests":
+        // 773-801 BdSetter_ZzZZ and BdSetter_Blank, corpus:"BD Region Tests"/BdSetter_Neutral, corpus:"BD Region Tests"/BdSetterLanguage_1031_EnUS BdSetter_Neutral). `zz-ZZ` is fine as the property
+        // (corpus:"LT Y Report Props Tests"/FormatRegion_UnknownRegion_XmlOrError); other texts are not pinned.
         if let Some(Value::Text(t) | Value::Code(t)) = args.first()
             && let Some(error) = region_setter_error(t)
             && matches!(
@@ -30,10 +30,10 @@ impl Session {
                     None if t == "en-US" => self.report.format_region = None,
                     None => self.report.format_region = Some(t),
                     // `en-US` after 1031, 1036 or 1033: the run goes on, the region reads back empty and Format keeps
-                    // following the language (reports/runtime/BdRegionTests.al:942, :1036, :1065
+                    // following the language (corpus:"BD Region Tests"/BdSetterLanguage_1031_EnUS_Run, corpus:"BD Region Tests"/BdSetterLanguage_1036_EnUS_Run, corpus:"BD Region Tests"/BdSetterLanguage_1033_EnUS_Run
                     // `after=... language=N region=[]`).
                     Some(1031 | 1036 | 1033) if t == "en-US" => self.report.format_region = None,
-                    // `de-DE` after `CurrReport.Language := 1031` (PnC06ReportLanguage.al:58-65 `region1:de-DE`), and the pairs of
+                    // `de-DE` after `CurrReport.Language := 1031` (corpus:report:"LT PnC Rpt Lang"/OnPreReport `region1:de-DE`), and the pairs of
                     // `language_region_pinned`: the region is kept and reads back.
                     Some(l) if language_region_pinned(l, &t) => self.report.format_region = Some(t),
                     Some(l) => {
@@ -50,7 +50,7 @@ impl Session {
             ),
             // `CurrReport.FormatRegion :=` in a trigger of a SaveAs Xml (OnPreReport) before the first data item opens: the region of
             // the formats from then on, the `formatRegion` of the header and the data items and the culture of the columns
-            // (reports/runtime/BdRegionTests.al:582-925 BdSetter_*: `after=... region=[nl-NL]`, header, columns; :1109-1200 in a report with the property).
+            // (corpus:"BD Region Tests"/BdSetter_EnGB, corpus:"BD Region Tests"/BdSetter_JaJP, corpus:"BD Region Tests"/BdSetter_NlNL, corpus:"BD Region Tests"/BdSetter_DeCH, corpus:"BD Region Tests"/BdSetter_ItIT, corpus:"BD Region Tests"/BdSetter_SvSE, corpus:"BD Region Tests"/BdSetter_EnUS, corpus:"BD Region Tests"/BdSetter_EnUS_Run, corpus:"BD Region Tests"/BdSetter_ZzZZ, corpus:"BD Region Tests"/BdSetter_Blank, corpus:"BD Region Tests"/BdSetter_DeDE, corpus:"BD Region Tests"/BdSetter_FrFR, corpus:"BD Region Tests"/BdSetter_DaDK, corpus:"BD Region Tests"/BdSetter_Lower, corpus:"BD Region Tests"/BdSetter_Neutral, corpus:"BD Region Tests"/BdSetterLanguage_1031_EnUS BdSetter_*: `after=... region=[nl-NL]`, header, columns; corpus:"BD Region Tests"/BdSetterInPropertyReport_FrFR, corpus:"BD Region Tests"/BdSetterInPropertyReport_EnUS, corpus:"BD Region Tests"/BdSetterInPropertyReport_Blank, corpus:"BD Region Tests"/BdSetterInPropertyReport_None, corpus:"BD Region Tests"/BdSetterInPropertyReport_JaJP in a report with the property).
             // After a language a trigger set, only the pairs of `language_region_pinned` (BdSetterLanguage_*, Y89_Lang_*_D).
             Some(Value::Text(t) | Value::Code(t))
                 if (t.as_str() != "en-US" || self.report.region_property)
@@ -67,11 +67,11 @@ impl Session {
                 let r = al_builtins::format::Region::parse_setter(&t).expect("checked");
                 let ds = self.report.dataset.as_mut().expect("checked");
                 ds.region = Some((t.clone(), r));
-                // A language that a trigger set before is pinned with this region (BdRegionTests.al:1712-1912 Y89_Lang_*_D).
+                // A language that a trigger set before is pinned with this region (corpus:"BD Region Tests"/Y89_Lang_DaDK_1030_D, corpus:"BD Region Tests"/Y89_Lang_DaDK_1030_R, corpus:"BD Region Tests"/Y89_Lang_NlNL_1043_D, corpus:"BD Region Tests"/Y89_Lang_NlNL_1043_R, corpus:"BD Region Tests"/Y89_Lang_EsES_1034_D, corpus:"BD Region Tests"/Y89_Lang_EsES_1034_R, corpus:"BD Region Tests"/Y89_Lang_SvSE_1053_D, corpus:"BD Region Tests"/Y89_Lang_SvSE_1053_R, corpus:"BD Region Tests"/Y89_Lang_NbNO_1044_D, corpus:"BD Region Tests"/Y89_Lang_NbNO_1044_R, corpus:"BD Region Tests"/Y89_Lang_EnGB_2057_D, corpus:"BD Region Tests"/Y89_Lang_EnGB_2057_R, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_D, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_R Y89_Lang_*_D).
                 ds.language_wants_region = None;
                 self.report.format_region = Some(t);
                 // In a report with the property the new region replaces it, `en-US` included, which then reads back as typed
-                // (BdRegionTests.al:1134-1150 BdSetterInPropertyReport_EnUS `region=[en-US]`): it reads like a variable's.
+                // (corpus:"BD Region Tests"/BdSetterInPropertyReport_EnUS `region=[en-US]`): it reads like a variable's.
                 if std::mem::take(&mut self.report.region_property) {
                     self.report.variable_region = true;
                 }
@@ -87,11 +87,11 @@ impl Session {
             None if self.report.report_preview_pinned.last() == Some(&crate::state::ReportStart::Run)
                 || (self.report.region_property && self.report.region_in_init.is_none()) =>
             {
-                // `en-US` as the property reads back empty (BdRegionTests.al:256-271 `region=[]`).
+                // `en-US` as the property reads back empty (corpus:"BD Region Tests"/BdProperty_Us_DatasetAndFormat `region=[]`).
                 let region = self.report.format_region.clone().filter(|r| r != "en-US");
                 Ok(Value::Text(region.unwrap_or_default().into()))
             }
-            // The region a SaveAs got from its variable reads back in its triggers (W3ReportObjectIdPreviewLanguage.al:912
+            // The region a SaveAs got from its variable reads back in its triggers (corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableFormatRegionDeDE
             // `pre ... region=[de-DE]`).
             None if self.report.variable_region || self.report.format_region.is_some() => Ok(Value::Text(
                 self.report.format_region.clone().unwrap_or_default().into(),
@@ -102,8 +102,8 @@ impl Session {
     }
 
     /// `CurrReport.Language := n` in a trigger of a SaveAs: the dataset names the language's culture on its top data items and in
-    /// its header: `de-DE` for 1031 (reports/W3ReportObjectIdPreviewLanguage.al:605 Language_Set1031_FormatAndColumns `item
-    /// language=de-DE`; reports/runtime/BdRegionTests.al:928 the header), and the cultures of [`language_culture`], whose datasets
+    /// its header: `de-DE` for 1031 (corpus:"W3 ObjId Probe"/Language_Set1031_FormatAndColumns `item
+    /// language=de-DE`; corpus:"BD Region Tests"/BdSetterLanguage_1031_EnUS the header), and the cultures of [`language_culture`], whose datasets
     /// are pinned only with a region a trigger sets after the language (BdRegionTests.al:1350-1460, :1712-1912: `language="es-ES"`
     /// for 1034, `da-DK` for 1030). Another language, a language set after the first data item was written, a language of that
     /// list without its region and the Labels block in another language are not pinned: the dataset is refused when it is written.
@@ -125,7 +125,7 @@ impl Session {
             1033 => None,
             1031 => Some("de-DE"),
             // 2067 without a region: `language="nl-BE" formatRegion="en-US"` on the data item and the column values in en-US
-            // (reports/runtime/ReportLanguageNotRunFormats.al:243-247, SaveAs of a report variable and the static SaveAs).
+            // (corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067, SaveAs of a report variable and the static SaveAs).
             2067 => Some("nl-BE"),
             _ => match language_culture(n) {
                 Some(c) => Some(c),
@@ -139,7 +139,7 @@ impl Session {
             },
         };
         let why = if ds.rows > 0 {
-            // The same language again, row after row (streams/TestReportCurrReportLanguage.al:44 sets 1031 in every
+            // The same language again, row after row (corpus:"Test Report CurrReport Lang"/TestReport_SettingCurrReportLanguage_RunsAndIsReadableBack sets 1031 in every
             // OnAfterGetRecord), changes nothing.
             (ds.language.as_deref() != target)
                 .then(|| format!("CurrReport.Language := {n} after the dataset's first data item was written"))
@@ -149,7 +149,7 @@ impl Session {
                 format!("the SaveAs dataset after CurrReport.Language := {n} without a FormatRegion set after it (not pinned)")
             });
             // Kept, not pinned: on BC 29 the company captions of the header stay en-US (refusing them would lose
-            // streams/TestReportCurrReportLanguage.al:44 TestReport_SettingCurrReportLanguage_RunsAndIsReadableBack, which does
+            // corpus:"Test Report CurrReport Lang"/TestReport_SettingCurrReportLanguage_RunsAndIsReadableBack, which does
             // not read the dataset).
             (labels && target.is_some()).then(|| {
                 format!("CurrReport.Language := {n} with a Labels block (its texts in that language are not pinned)")

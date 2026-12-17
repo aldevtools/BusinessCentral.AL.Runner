@@ -1,5 +1,5 @@
 //! `modify(Field) { TableRelation = ...; }` in a table extension adds its arms after the base field's arms; the first arm
-//! that applies decides (corpus table-objects/extensions/TestTableExtFieldTableRelation.al:241-298, objects in
+//! that applies decides (corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Unconditional_ValidateUsesWhichTable, corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Conditional_ValidatePerCondition, objects in
 //! table-objects/BsObjects.al): an unconditional base relation keeps deciding, and a conditional one is
 //! extended by the extension's condition. Other combinations are not pinned and are refused.
 

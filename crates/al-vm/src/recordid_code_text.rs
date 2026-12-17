@@ -1,5 +1,5 @@
 //! `Evaluate(RecordId, 'Table: A,B')` on a table whose primary key is a Code field and a Text field
-//! (errors/Y68Small.al:65-121 Q5_Evaluate_RecordId_CodeAndText_Forms, :123-180 the round trips; corpus
+//! (corpus:"LT Y68 Small Tests"/Q5_Evaluate_RecordId_CodeAndText_Forms, corpus:"LT Y68 Small Tests"/Q5_Format_RecordId_CodeAndText_Rows, corpus:"LT Y68 Small Tests"/AddKey, corpus:"LT Y68 Small Tests"/Rows the round trips; corpus
 //! master 0d01b0cc, BC 27.5, 28.5, 29.0).
 
 use al_builtins::value::{RtType, Value};

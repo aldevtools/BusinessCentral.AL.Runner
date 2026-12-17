@@ -15,7 +15,7 @@ fn cu(body: &str) -> String {
     format!("codeunit 50100 C {{ {body} }}")
 }
 
-// types/PUContinue.al, Continue_InForToDownto
+// corpus:"PU Continue Probe", Continue_InForToDownto
 #[test]
 fn continue_in_for_keeps_the_counter_moving() {
     let r = text(run(
@@ -94,7 +94,7 @@ fn a_variable_called_continue_still_works() {
     assert_eq!(r, "3");
 }
 
-// types/PVLabelSplitForeach.al, Label_Split_OneAndSeveralSeparators
+// corpus:"PV Label Foreach Probe", Label_Split_OneAndSeveralSeparators
 #[test]
 fn label_split_is_text_split() {
     let r = text(run(
@@ -161,7 +161,7 @@ fn lock_timeout_duration_is_positive() {
 }
 
 // ---- Base64Convert, the platform's [Native] codeunit (System.app 2000000024) ----------------------
-// types/PVBase64.al on the staging branch. The test declares the codeunit as System.app does.
+// corpus:"PV Base64 Probe" on the staging branch. The test declares the codeunit as System.app does.
 
 const BASE64: &str = r#"
 codeunit 50101 Base64Convert
@@ -250,7 +250,7 @@ fn a_native_without_implementation_refuses_only_when_called() {
 // ---- XPath predicates joined by `and` (a Pageworks column lookup) --------------------------------
 // `.//*[local-name()="Column" and @name="Col"]` was read as local-name() = 'Column" and @name="Col' (the
 // quotes around the whole rest taken as one literal) and found nothing, so every column lookup of the
-// project came back empty. XPath 1.0 `and` of the pinned predicate forms (corpus xml/TestXmlRuntimeContracts.al:283
+// project came back empty. XPath 1.0 `and` of the pinned predicate forms (corpus:"Probe Xml Contracts"/XmlDocument_SelectNodes_XPathSupport
 // local-name(), @name='v'); the conjunction itself is the W3C operator, recorded as an assumption in
 // docs/probes-needed.md.
 #[test]
@@ -354,7 +354,7 @@ fn data_items_are_listed_by_their_name_attribute() {
 }
 
 // Pageworks' `DataItemXPath`: `(.//*[local-name()="DataItem" and @name="X"])[1]` and steps after it. The corpus pins the
-// parenthesised path with steps after it (xml/TestXmlRuntimeContracts.al), not a predicate after the parenthesis: the
+// parenthesised path with steps after it (corpus:"Probe Xml Contracts"), not a predicate after the parenthesis: the
 // W3C XPath 1.0 filter expression (docs/probes-needed.md "XPath predicates joined by `and`").
 #[test]
 fn a_predicate_after_a_parenthesised_path_picks_by_position_then_steps_follow() {

@@ -7,9 +7,9 @@ use al_syntax::ast::NodeText;
 
 impl Lowerer<'_> {
     /// The expression's declared type is IsolationLevel and it is one of the sources the pins measure: a literal
-    /// `IsolationLevel::X` (format-evaluate/AxFormatOption.al:221), a variable or parameter by name (PnAPlatformOptions.al:19,81-84;
-    /// W4PlatformOptions.al:23-24), `Record.ReadIsolation` (record/CvReadIsolationState.al:44-47, record/crud/RcBMeta.al:430-431)
-    /// or `RecordRef.ReadIsolation` (recordref-fieldref/recordref/P92ReadIsolation.al:21-22). A return value, an array element and
+    /// `IsolationLevel::X` (corpus:"LT AX Format Option"/IsolationLevel_Format), a variable or parameter by name (corpus:"LT PnA PlatformOptions"/Il, corpus:"LT PnA PlatformOptions"/IsolationLevel_Members;
+    /// corpus:"W4 Platform Option Tests"/TryEvalIsolation), `Record.ReadIsolation` (corpus:"LT CV Read Isolation Tests"/GetterAfterRecordOperations, corpus:"LT RcB Meta Test"/ReadIsolation_Assign)
+    /// or `RecordRef.ReadIsolation` (corpus:"LT P92 ReadIsolation"/ReadIsolation_AllLevels). A return value, an array element and
     /// an Option declared with the same members are not.
     pub(super) fn declared_isolation_level(&self, a: &SyntaxNode) -> bool {
         let named =
@@ -34,7 +34,7 @@ impl Lowerer<'_> {
     /// The value argument `a` of `Format` (`System.Format#1` or `#2`, arguments `args`): an Option field with its captions
     /// (`format_option_field`), then wrapped in `System.FromIsolationLevel#1` for `System.Format#1` when `declared_isolation_level`
     /// holds, which al-builtins `format::isolation_level_text` is gated on
-    /// (corpus:"LT AX Format Option"/IsolationLevel_Format, format-evaluate/AxFormatOption.al:221-227).
+    /// (corpus:"LT AX Format Option"/IsolationLevel_Format, corpus:"LT AX Format Option"/IsolationLevel_Format).
     pub(super) fn format_value_arg(&mut self, id: &str, args: &[SyntaxNode], a: &SyntaxNode) -> L<ir::Expr> {
         let number9 = args.len() == 3 && args[1].text_string().trim() == "0" && args[2].text_string().trim() == "9";
         let value = self.format_option_field(args.len() == 1, number9, a)?;

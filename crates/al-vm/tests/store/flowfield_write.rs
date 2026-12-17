@@ -1,5 +1,5 @@
 //! Writes into a FlowField: Validate, TransferFields and a temporary record
-//! (record/flowfields/DiFwWriteTests.al).
+//! (corpus:"LT DI FW Write Tests").
 
 use al_testkit::{run_in, text};
 
@@ -185,7 +185,7 @@ codeunit 50302 T
 }
 "#;
 
-// DiFwWriteTests.al:284, :439, :693-694: Validate on a Count, Exist or Lookup FlowField raises FlowFieldValidation.
+// corpus:"LT DI FW Write Tests"/DI_ValidateFlowField, corpus:"LT DI FW Write Tests"/DI_FieldRefWrite, corpus:"LT DI FW Write Tests"/DI_ExistAndLookupAssigned: Validate on a Count, Exist or Lookup FlowField raises FlowFieldValidation.
 #[test]
 fn validate_on_a_count_or_exist_flowfield_raises() {
     assert_eq!(
@@ -198,7 +198,7 @@ fn validate_on_a_count_or_exist_flowfield_raises() {
     );
 }
 
-// Validate on a Decimal Max FlowField raises the "must start with 'Sum(...'" error (record/flowfields/FfmOperations.al:551).
+// Validate on a Decimal Max FlowField raises the "must start with 'Sum(...'" error (corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group2).
 #[test]
 fn validate_on_a_max_flowfield_raises() {
     assert_eq!(
@@ -207,7 +207,7 @@ fn validate_on_a_max_flowfield_raises() {
     );
 }
 
-// DiFwWriteTests.al:812-819: Validate on a Sum FlowField inserts the difference into the source table.
+// corpus:"LT DI FW Write Tests"/DI_ValidateSumFlowFieldSourceRow: Validate on a Sum FlowField inserts the difference into the source table.
 #[test]
 fn validate_on_a_sum_flowfield_writes_the_difference_into_the_source_table() {
     let base = "1|1|A|10|2026-01-10;2|1|B|20|2026-02-10;3|3|D|5|2026-01-15;";
@@ -232,13 +232,13 @@ fn validate_with_one_argument_on_a_sum_flowfield_uses_the_value_it_holds() {
     );
 }
 
-// DiFwWriteTests.al:504-506: TransferFields within one table copies an assigned FlowField value.
+// corpus:"LT DI FW Write Tests"/DI_TransferFieldsAndAssign: TransferFields within one table copies an assigned FlowField value.
 #[test]
 fn transferfields_within_a_table_copies_a_flowfield() {
     assert_eq!(text(run_in(SRC, "T", "TransferSameTable")), "2/7");
 }
 
-// DiFwWriteTests.al:625-630: a temporary row keeps the FlowField value a Modify wrote, not the one of an Insert.
+// corpus:"LT DI FW Write Tests"/DI_TemporaryRecord: a temporary row keeps the FlowField value a Modify wrote, not the one of an Insert.
 #[test]
 fn a_temporary_row_keeps_the_flowfield_value_of_a_modify() {
     assert_eq!(text(run_in(SRC, "T", "TemporaryRow")), "0/7/2/7");
@@ -273,7 +273,7 @@ codeunit 50341 T
 }
 "#;
 
-// record/PWFilterGroupOr.al:OrGroup_FlowFieldFilter_BQ: a FlowField filter in the OR group is dropped.
+// corpus:"PW FilterGroup Or Probe"/OrGroup_FlowFieldFilter_BQ: a FlowField filter in the OR group is dropped.
 #[test]
 fn a_flowfield_filter_in_the_or_group_is_dropped() {
     assert_eq!(text(run_in(OR, "T", "F")), "Name: ''|1");
@@ -309,7 +309,7 @@ codeunit 50351 T
 }
 "#;
 
-// record/crud/RcBTriggers.al:ModifyAll_Equal_Value_Rows_BQ: ModifyAll(.., false) stamps a row that keeps its value.
+// corpus:"LT RcB Triggers"/ModifyAll_Equal_Value_Rows_BQ: ModifyAll(.., false) stamps a row that keeps its value.
 #[test]
 fn modifyall_without_triggers_stamps_a_row_that_keeps_its_value() {
     assert_eq!(text(run_in(BULK, "T", "F")), "No/Yes");
@@ -344,7 +344,7 @@ codeunit 50361 T
 }
 "#;
 
-// metadata/platform-tables/CustomReportLayoutColumns.al:PW_FieldIndex_FlowFilterAmongNormalFields.
+// corpus:"LT CRL Columns"/PW_FieldIndex_FlowFilterAmongNormalFields.
 #[test]
 fn fieldindex_lists_normal_fields_then_flowfilters_then_flowfields() {
     assert_eq!(text(run_in(ORDER, "T", "F")), "1;3;2;4;");
@@ -382,7 +382,7 @@ codeunit 50371 T
 }
 "#;
 
-// recordref-fieldref/CwVariantChangeCompany.al:CW_Variant_KeepsOrDropsChangeCompany: through a Variant, GetTable drops the company.
+// corpus:"LT CW Variant ChangeCompany"/CW_Variant_KeepsOrDropsChangeCompany: through a Variant, GetTable drops the company.
 #[test]
 fn gettable_through_a_variant_drops_the_company_and_keeps_the_filters() {
     assert_eq!(text(run_in(VARIANT, "T", "F")), "Yes|Yes|Id: >=2");
@@ -448,7 +448,7 @@ codeunit 50385 T
 }
 "#;
 
-// events/ClEventLeads.al:70 (`ins.temporary temp=Yes count=0 id=103`): an OnAfterInsertEvent subscriber whose Rec
+// corpus:"LT CL Event Leads"/TableEvent_TemporaryRecord_SubscriberRecWithoutVar (`ins.temporary temp=Yes count=0 id=103`): an OnAfterInsertEvent subscriber whose Rec
 // is declared temporary gets a temporary copy of the stored record over an empty table.
 #[test]
 fn a_stored_record_handed_to_a_temporary_subscriber_parameter_is_an_empty_temporary_copy() {
@@ -497,7 +497,7 @@ codeunit 50393 T
 }
 "#;
 
-// testpage/CfPageLeads.al:EditableFlowField_SetValue: OnValidate first, then the source row with its OnInsert.
+// corpus:"LT CF Page Leads"/EditableFlowField_SetValue: OnValidate first, then the source row with its OnInsert.
 #[test]
 fn validate_on_a_sum_flowfield_runs_onvalidate_then_inserts_with_the_trigger() {
     assert_eq!(text(run_in(SUM_TRIGGERS, "T", "F")), "OnValidate:50/30,OnInsert:2/20,");
@@ -601,7 +601,7 @@ fn a_stored_record_handed_to_a_temporary_parameter_has_no_marks() {
 }
 
 // al-runner issue 5857: a temporary row keeps the FlowFilter value its Insert wrote; a Modify does not write a new one
-// (record/flowfields/DiFwWriteTests.al:937 SF_FlowFilter_TemporaryTableType_InsertThenRead, :975
+// (corpus:"LT DI FW Write Tests"/SF_FlowFilter_TemporaryTableType_InsertThenRead SF_FlowFilter_TemporaryTableType_InsertThenRead, corpus:"LT DI FW Write Tests"/SF_FlowFilter_TemporaryVariable_InsertThenRead
 // SF_FlowFilter_TemporaryVariable_InsertThenRead). A Rename of such a row is not pinned.
 const TEMP_FF: &str = r#"
 table 50320 TB

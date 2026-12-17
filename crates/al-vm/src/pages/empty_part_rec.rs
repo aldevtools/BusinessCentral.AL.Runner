@@ -9,7 +9,7 @@
 //! host (:558, :573, :588), opened for view or for edit (:388), after GoToRecord of a host opened for view to a row without
 //! lines (:509), on the new row of OpenNew (:528 `act=75160//0/`, the host's No. is blank), and again at a second action
 //! (:634). The fields outside the link stay blank. The part's OnAfterGetCurrRecord sees the same values
-//! (pages/parts/SelectionFilterLinkedPartNoRow.al:153).
+//! (corpus:"LT SFL Tests"/SetSelectionFilter_LinkedPartOnNoRow_TableHasOtherRows).
 //!
 //! Only that shape is changed. Every link field is a key field and the link is the part's only filter; the part has no
 //! SourceTableView, no PopulateAllFields and no OnNewRecord (trigger or subscriber); the host is a top-level Card or Document
@@ -24,7 +24,7 @@
 //! `empty_list_part_rec_outside_the_measured_shape`).
 //!
 //! The List host (al-runner issue 6924, comment 6822249976: the reporter's host is a List page) is pinned by
-//! tests/al-language/pages/parts/EmptyPartRecLinkList.al in the cells that file measures; its allowlist is
+//! corpus:"PG EPL Tests" in the cells that file measures; its allowlist is
 //! `empty_part_rec_list.rs`. There the landing leaves the fields the part's filters name unknown, and Rec holds the values
 //! only while a read the cell measured runs: a test Invoke of an action of the part right after the landing, which ends at
 //! any other test call on the host or its parts that starts inside it (`Session::reading_empty_list_rec`,
@@ -36,7 +36,7 @@
 //! part's only filter, no SourceTableView, PopulateAllFields or OnNewRecord, a top-level Card or
 //! Document host on a stored row or the OpenNew row, the part landing as the host opens or after a
 //! GoToRecord of a host opened for view that left the row (al-runner issue 6924, page 1178's
-//! OpenInDetail; corpus pull request 1335 pages/parts/EmptyPartRecLink.al), or a List-host cell
+//! OpenInDetail; corpus pull request 1335 corpus:"PG EPR Tests"), or a List-host cell
 //! (`empty_part_rec_list.rs`). A part of a top-level List host outside the cells gets the fields its
 //! filters name as `Value::Unknown` (a read is refused with the first fact outside the cells); in a
 //! cell the fields the filters name are unknown too, and Rec holds the values only while a read the
@@ -61,9 +61,9 @@ impl Session {
     /// module). On a top-level List host outside the measured cells, what BC puts on the fields the part's filters name is not
     /// known: each of them holds a `Value::Unknown` whose read is refused, with the first fact that left the cells (al-runner
     /// issue 6924: the blank record was a wrong result there). The other fields are blank, as in every measured cell
-    /// (EmptyPartRecLink.al:373 `act=75160/A/0/`, the Line No. outside the link). A part of another host outside the measured
-    /// shape keeps the blank record: on a ListPlus host, R6889RealShape.al:1405 (the part's action reads the link field and
-    /// falls back to its filter) and TestStandardEmptyPages.Codeunit.al:33 (page 380's AutoFormatExpression reads it) pass
+    /// (corpus:"PG EPR Tests"/EmptyPart_CardOpenView_FactBoxConstField_ActionReadsRec `act=75160/A/0/`, the Line No. outside the link). A part of another host outside the measured
+    /// shape keeps the blank record: on a ListPlus host, corpus:"PG R6889 RS Probe"/PG6889RS_Step4_EmptyPartFilteredHostTypeResetsFields (the part's action reads the link field and
+    /// falls back to its filter) and corpus:"TPG Standard Empty Pages"/BankReconciliation_OpenView_ExposesCaption (page 380's AutoFormatExpression reads it) pass
     /// through it on BC.
     pub(super) fn empty_part_rec(&mut self, st: &St) -> Result<(), Signal> {
         let rec = self.page_rec(st);
@@ -93,8 +93,8 @@ impl Session {
                 });
                 // A part in edit mode (its host opened for edit with CurrPage.Editable true) lands here without running
                 // OnAfterGetCurrRecord on its way; a part in view mode ran it already (`land`). On a host with the page triggers of
-                // probe 1378 BC runs it once, with the link values on Rec (EmptyPartRecListHostTriggers.al:608 `open | hcur |
-                // pcur=76860/A/0 | act=...`, the host opened for edit and editable; :2038 the reporter's form).
+                // probe 1378 BC runs it once, with the link values on Rec (corpus:"PG EPT Tests"/EmptyPart_ListBoth_EditableNoNotify_OpenEdit_ActionReadsRec `open | hcur |
+                // pcur=76860/A/0 | act=...`, the host opened for edit and editable; corpus:"PG EPT Tests"/EmptyPart_RepOpenOnly_Editable_OpenEdit_ActionReadsRec the reporter's form).
                 if cell.triggers && st.borrow().mode == PageMode::Edit {
                     self.trigger_cell_curr_record(st)?;
                 }
@@ -113,7 +113,7 @@ impl Session {
 
     /// Runs `f`, the test's call `call` on a control of page `st`. When `st` is a part that landed in a List-host cell
     /// (`empty_part_rec`) and the call is a read the cells measured (`measured_read`), Rec holds the link's single values
-    /// while `f` runs (EmptyPartRecLinkList.al, the action reads after each landing); before and after, the fields the part's filters name
+    /// while `f` runs (corpus:"PG EPL Tests", the action reads after each landing); before and after, the fields the part's filters name
     /// are unknown and a read of one is refused. A test call on the host or its parts that starts while `f` runs (from a UI
     /// handler) ends the read first (`end_read_at_test_call`). So host code that a test call runs, a control's source
     /// expression, a trigger outside such a call and any later call cannot read the values; code `f` itself runs can.
@@ -141,7 +141,7 @@ impl Session {
         // A landing inside `f` withheld the values itself and is not `reading`; a part that read a row holds no landing.
         let still_reading = st.borrow().empty_list_landing.is_some_and(|l| l.reading);
         // On a host with the page triggers of probe 1378 the part runs its OnAfterGetCurrRecord once more after the action, with
-        // the link values still on Rec (EmptyPartRecListHostTriggers.al:608 `... | act=76860/A/0/ | pcur=76860/A/0`, :2038).
+        // the link values still on Rec (corpus:"PG EPT Tests"/EmptyPart_ListBoth_EditableNoNotify_OpenEdit_ActionReadsRec `... | act=76860/A/0/ | pcur=76860/A/0`, corpus:"PG EPT Tests"/EmptyPart_RepOpenOnly_Editable_OpenEdit_ActionReadsRec).
         if landing.triggers && still_reading && st.borrow().cursor == Cursor::None && r.is_ok() {
             r = self.curr_record_trigger(st).and(r);
         }
@@ -157,10 +157,10 @@ impl Session {
     }
 
     /// Whether the test's call `call` is a read of Rec the List-host cells measured after `landing` of part `st`
-    /// (EmptyPartRecLinkList.al at commit 831ae544). Every fact is required as the cells hold it:
+    /// (corpus:"PG EPL Tests" at commit 831ae544). Every fact is required as the cells hold it:
     /// - the call is an Invoke of an action of the part, and every step on the host and its parts since the landing is such an
-    ///   Invoke, up to the reads the cell measured (:1800-2031 OpenEdit or OpenView, at most one GoToRecord, then
-    ///   `P.Box.ReadRec.Invoke()`; :1370 the same read-only action twice; a read of the part's controls or of its filter is no
+    ///   Invoke, up to the reads the cell measured (corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_PartDocBoth_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToRecord_PartDocBoth_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_OneHead_GoToSameRow_PartDocBoth_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_OneHead_GoToSameRow_PartDocBoth_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_Reporter_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_Reporter_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToLastRow_Reporter_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_GoToLastRow_Reporter_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToLastRow_ReporterCaptionOnly_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_GoToLastRow_ReporterCaptionOnly_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToLastRow_ReporterNotEditable_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_GoToLastRow_ReporterNotEditable_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToLastRow_ReporterCardPage_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_GoToLastRow_ReporterCardPage_FactBox_ActionReadsRec OpenEdit or OpenView, at most one GoToRecord, then
+    ///   `P.Box.ReadRec.Invoke()`; corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToRecord_FactBoxConstField_ActionTwice the same read-only action twice; a read of the part's controls or of its filter is no
     ///   step, `Session::part_steps`);
     /// - the store is as the landing found it (`landing_store_state`), and no call on the host or its parts since the host
     ///   opened has raised (no cell writes, rolls back or fails between the landing and its read; the probe's action only
@@ -217,7 +217,7 @@ impl Session {
     /// The test makes call `call` on page `st` (`None`: page code calls a method of the page). A test call on the host or on
     /// any of its parts while a part of that page tree runs a measured read (`reading_empty_list_rec`) ends that part's
     /// landing first: in every List-host cell the read is the only test call running on the page tree (the probe's action
-    /// only appends to a codeunit's text, EmptyPartRecLinkList.al:630), so a UI handler of the test that calls the page
+    /// only appends to a codeunit's text, corpus:"PG EPL Log"/AddAction), so a UI handler of the test that calls the page
     /// again inside the read gets the fields unknown.
     pub(super) fn end_read_at_test_call(&mut self, st: &St, call: Option<TestCall>) {
         if call.is_none() {
@@ -324,8 +324,8 @@ impl Session {
         let Ok(cell) = list_cell else {
             return Ok(Shape::Measured);
         };
-        // Every List-host cell that runs links a host value that is not blank (EmptyPartRecLinkList.al: heads A, B, RA..RC;
-        // the cell with no host row, :1322, does not run).
+        // Every List-host cell that runs links a host value that is not blank (corpus:"PG EPL Tests": heads A, B, RA..RC;
+        // the cell with no host row, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_NoHeads_FactBoxConstField_ActionReadsRec, does not run).
         let blank_link = r.filters.iter().any(|f| {
             f.group == LINK_GROUP
                 && matches!(&f.expr, FilterExpr::Range(Some(Value::Code(a) | Value::Text(a)), _) if a.is_empty())

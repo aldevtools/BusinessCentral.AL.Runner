@@ -1,6 +1,6 @@
 //! al-runner issue 7821, the reporter's variants of the journal whose Post left another primary key in Rec on its new-row line:
 //! the page with one more field, two and three rows, one more row in another batch, and subscribers to the Post action. The
-//! objects and tests are the pinned corpus file testpage/R7821JournalPostVariants.al, unchanged, with the corpus's Probe
+//! objects and tests are the pinned corpus file corpus:"TP R7821V Tests", unchanged, with the corpus's Probe
 //! Observer (crates/al-vm/src/pages/post_left_new_line.rs). Each neighbor below changes one fact of a measured cell and keeps
 //! main's refusal.
 

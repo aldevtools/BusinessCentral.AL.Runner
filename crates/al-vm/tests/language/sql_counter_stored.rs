@@ -1,5 +1,5 @@
 //! A SQL counter value stored in an Integer, a Decimal, a Dictionary or a List value, and formatted for telemetry (al-runner
-//! issue 6924). The corpus pins (session-system/session/SqlCounters.al, the P6924 tests) that such storage raises no error,
+//! issue 6924). The corpus pins (corpus:"LT BL Sql Counters", the P6924 tests) that such storage raises no error,
 //! keeps the value not negative and a later read not smaller, and that Format and `Session.LogMessage` with the formatted
 //! value in a custom dimension raise no error. The digits themselves are not pinned: every use that reads them is refused.
 
@@ -39,7 +39,7 @@ fn refused(r: Result<al_builtins::value::Value, Signal>, needle: &str) {
     }
 }
 
-/// SqlCounters.al P6924_Counters_StoredInInteger_NotNegative: a read stored in an Integer is not negative, and it is an
+/// corpus:"LT BL Sql Counters" P6924_Counters_StoredInInteger_NotNegative: a read stored in an Integer is not negative, and it is an
 /// Integer after the assignment.
 #[test]
 fn a_read_in_an_integer_is_not_negative() {
@@ -52,7 +52,7 @@ fn a_read_in_an_integer_is_not_negative() {
     assert_eq!(text(run(&s, "F")), "YesYesNo");
 }
 
-/// SqlCounters.al P6924_Counters_StoredInDecimal_NotNegativeAndWhole: a read in a Decimal is not negative, whole, and a later
+/// corpus:"LT BL Sql Counters" P6924_Counters_StoredInDecimal_NotNegativeAndWhole: a read in a Decimal is not negative, whole, and a later
 /// read minus it is not negative.
 #[test]
 fn a_read_in_a_decimal_is_not_negative_and_whole() {
@@ -64,7 +64,7 @@ fn a_read_in_a_decimal_is_not_negative_and_whole() {
     assert!(boolean(run(&s, "F")));
 }
 
-/// SqlCounters.al P6924_Counters_DictionaryOfGuidInteger_AddGetAndLaterDifference: stored in a Dictionary of [Guid, Integer]
+/// corpus:"LT BL Sql Counters" P6924_Counters_DictionaryOfGuidInteger_AddGetAndLaterDifference: stored in a Dictionary of [Guid, Integer]
 /// value, the later read minus the stored value keeps the sign of the change (a Get on a table after a Commit adds to it).
 #[test]
 fn a_read_in_a_dictionary_value_keeps_the_sign_of_the_change() {
@@ -94,7 +94,7 @@ fn a_read_in_a_list_value_keeps_the_sign_of_the_change() {
     assert!(boolean(run(&s, "F")));
 }
 
-/// SqlCounters.al P6924_Counters_FormattedInTelemetryDimension_NoError: the formatted difference goes into a custom dimension
+/// corpus:"LT BL Sql Counters" P6924_Counters_FormattedInTelemetryDimension_NoError: the formatted difference goes into a custom dimension
 /// of `Session.LogMessage` without an error.
 #[test]
 fn a_formatted_read_goes_to_telemetry() {
@@ -110,8 +110,8 @@ fn a_formatted_read_goes_to_telemetry() {
     assert!(boolean(run(&s, "F")));
 }
 
-/// Al-runner issue 7129: `StrSubstNo` fills `%n` and `#n` with `Format` of the value (format-evaluate/P86StrSubstNo.al), so a
-/// counter value or its formatted text gives a marked text that may be logged, as `Format` of it may (SqlCounters.al
+/// Al-runner issue 7129: `StrSubstNo` fills `%n` and `#n` with `Format` of the value (corpus:"LT P86 StrSubstNo"), so a
+/// counter value or its formatted text gives a marked text that may be logged, as `Format` of it may (corpus:"LT BL Sql Counters"
 /// P6924_Counters_Format_DigitsOnly, P6924_Counters_FormattedInTelemetryDimension_NoError).
 #[test]
 fn a_counter_in_strsubstno_goes_to_telemetry() {

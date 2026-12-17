@@ -1,6 +1,6 @@
 //! The `<Options>` of a report parameters text: its `Field` elements and the value each one gives the variable a request page
-//! control shows (`apply_request_parameters`). Pinned by reports/request-page/ReportParametersBareRoot.al, reports/runtime/Y68SelfClosingParams.al (corpus
-//! master 0d01b0cc, BC 27.5, 28.5, 29.0) and reports/request-page/RptRequestPage.al:878-893; the rest is refused.
+//! control shows (`apply_request_parameters`). Pinned by corpus:"LT RPB Bare Root", corpus:"LT Y68 SC Tests" (corpus
+//! master 0d01b0cc, BC 27.5, 28.5, 29.0) and corpus:"LT RpT Request Page"/RunRequestPage_ThenExecute_AppliesValues; the rest is refused.
 
 use super::*;
 use al_builtins::describe::Describe;
@@ -45,19 +45,19 @@ impl ParamsCall {
     }
 
     /// Whether a data item view under a root without name and id is read. SaveAs and Execute apply it
-    /// (reports/request-page/ReportParametersBareRoot.al:279-291 RPB_BareRoot_DataItemsView `rows=1`); RunRequestPage: not
+    /// (corpus:"LT RPB Bare Root"/RPB_BareRoot_DataItemsView `rows=1`); RunRequestPage: not
     /// pinned, refused.
     fn reads_view_under_root_without_name(self) -> bool {
         self != ParamsCall::RunRequestPage
     }
 
-    /// What the call does with a Field that names no shown variable. Execute skips it (reports/WdReportExecuteParams.al:69-77
-    /// WD_ReportExecute_UnknownField; under a root without name and id ReportParametersBareRoot.al:312-326 `bare unknown`).
+    /// What the call does with a Field that names no shown variable. Execute skips it (corpus:"LT WD Report Execute Params"/WD_ReportExecute_OptionsFields
+    /// WD_ReportExecute_UnknownField; under a root without name and id corpus:"LT RPB Bare Root"/RPB_Execute_BareRoot_FieldSelfClosingUnknown `bare unknown`).
     /// SaveAs under a root without name and id skips an unknown name, a global no control shows, a name that differs from a
-    /// shown variable only in letter case and the name of a control (ReportParametersBareRoot.al:222-259 `bare unknown`,
+    /// shown variable only in letter case and the name of a control (corpus:"LT RPB Bare Root"/RPB_SaveAs_BareRoot_FieldSelfClosingUnknown, corpus:"LT RPB Bare Root"/RPB_SaveAs_BareRoot_NamesTheReportHasOtherwise `bare unknown`,
     /// `hidden global`, `letter case`, `control name`: the option keeps its value); a name of a report extension is not
-    /// measured there. SaveAs under a named root (`named unknown`, :239-240) and RunRequestPage under a root without name and
-    /// id (:343-360 `bare unknown`: the returned text has no such Field) skip a name the report has nowhere. RunRequestPage
+    /// measured there. SaveAs under a named root (`named unknown`, corpus:"LT RPB Bare Root"/RPB_SaveAs_BareRoot_FieldSelfClosingUnknown) and RunRequestPage under a root without name and
+    /// id (corpus:"LT RPB Bare Root"/RPB_RunRequestPage_BareRoot_FieldSelfClosingUnknown `bare unknown`: the returned text has no such Field) skip a name the report has nowhere. RunRequestPage
     /// under a named root: not pinned, refused.
     pub(crate) fn unknown_field(self, root_without_name: bool) -> UnknownField {
         match (self, root_without_name) {
@@ -68,12 +68,12 @@ impl ParamsCall {
         }
     }
 
-    /// Execute skips a data item name the report does not have (corpus PR 886: ExecuteParamsTwiceAndViews.al:217).
+    /// Execute skips a data item name the report does not have (corpus PR 886: corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_DataItemView_Forms).
     pub(crate) fn skips_unknown_data_item(self) -> bool {
         self == ParamsCall::Execute
     }
 
-    /// Execute applies a view also where the request page hides the filters (session-system/company/Y22CopyCompany.al:301-323:
+    /// Execute applies a view also where the request page hides the filters (corpus:"LT Y22 Copy Report Tests"/Y22_CopyCompany_Report:
     /// report 357 "Copy Company" has `ShowFilter = false` and copies only the company its parameters' view names).
     pub(crate) fn applies_hidden_view(self) -> bool {
         self == ParamsCall::Execute
@@ -82,8 +82,8 @@ impl ParamsCall {
 
 /// The Options text of a parameters string whose root has no name and id, `None` for a string in another form. Only the forms
 /// the corpus shows are read: the declaration, the bare root holding exactly one `<Options>` element
-/// (reports/request-page/ReportParametersBareRoot.al:222-241 SaveAs, :312-326 Execute, :343-360 RunRequestPage), followed under
-/// SaveAs and Execute by one `<DataItems>` element (:279-291). Other content is refused (not pinned).
+/// (corpus:"LT RPB Bare Root"/RPB_SaveAs_BareRoot_FieldSelfClosingUnknown SaveAs, corpus:"LT RPB Bare Root"/RPB_Execute_BareRoot_FieldSelfClosingUnknown Execute, corpus:"LT RPB Bare Root"/RPB_RunRequestPage_BareRoot_FieldSelfClosingUnknown RunRequestPage), followed under
+/// SaveAs and Execute by one `<DataItems>` element (corpus:"LT RPB Bare Root"/RPB_BareRoot_DataItemsView). Other content is refused (not pinned).
 pub(crate) fn bare_root_options(xml: &str, call: ParamsCall) -> Option<Result<&str, String>> {
     let body = xml
         .strip_prefix(PARAMETERS_DECLARATION)?
@@ -118,8 +118,8 @@ pub(crate) fn bare_root_options(xml: &str, call: ParamsCall) -> Option<Result<&s
 /// `encoding="utf-16"`, on BC as in this runtime).
 const WRITTEN_DECLARATION: &str = "<?xml version=\"1.0\" encoding=\"utf-16\" standalone=\"yes\"?>";
 
-/// A parameters string in a form al-language/reports/request-page/ReportParametersStrings.al pins under `Report.SaveAs` (the
-/// utf-16 one line, :226 with :276-277; the `WriteTo` layout, :234 with :284-285), as the string in the pinned
+/// A parameters string in a form corpus:"LT RPStr Strings" pins under `Report.SaveAs` (the
+/// utf-16 one line, corpus:"LT RPStr Strings"/RunOneLine with corpus:"LT RPStr Strings"/RPS_SaveAs_DeclarationShapes; the `WriteTo` layout, corpus:"LT RPStr Strings"/RunIndented with corpus:"LT RPStr Strings"/RPS_SaveAs_DeclarationShapes), as the string in the pinned
 /// form ([`PARAMETERS_DECLARATION`], no whitespace between the elements) that BC treats alike: under `Report.SaveAs` only, the
 /// declaration `XmlDocument.WriteTo(Text)` writes, then a root without name and id holding one `<Options>` element of `Field`
 /// elements and no `<DataItems>`, in exactly one of the two measured layouts: one line with nothing between the elements, or
@@ -184,7 +184,7 @@ fn written_fields(one_line: &str) -> Option<Vec<&str>> {
 }
 
 /// The layout `XmlDocument.WriteTo(Text)` gives the parameters document after its declaration: CR LF before every element,
-/// two spaces per depth (ReportParametersStrings.al RPS_XmlDocument_WriteTo_Shape).
+/// two spaces per depth (corpus:"LT RPStr Strings" RPS_XmlDocument_WriteTo_Shape).
 fn written_layout(fields: &[&str]) -> String {
     let fields: String = fields.iter().map(|f| format!("\r\n    {f}")).collect();
     format!("\r\n<ReportParameters>\r\n  <Options>{fields}\r\n  </Options>\r\n</ReportParameters>")
@@ -219,7 +219,7 @@ pub(crate) fn no_declaration_error(xml: &str, call: ParamsCall) -> Result<Signal
 }
 
 /// The `Field` elements of an Options text, as (name, text). `<Field name="X" />` and `<Field name="X"></Field>` both give an
-/// empty text (Y68SelfClosingParams.al:263-343: RunRequestPage writes the first form for an empty value). Anything else
+/// empty text (corpus:"LT Y68 SC Tests"/Q1_Execute_SelfClosing_TextLike, corpus:"LT Y68 SC Tests"/Q1_Execute_SelfClosing_OtherTypes, corpus:"LT Y68 SC Tests"/Q1_Execute_EmptyWithEndTag_AndMixed: RunRequestPage writes the first form for an empty value). Anything else
 /// between or after the elements (another element, a Field in another form such as single quotes or a second attribute) is
 /// refused, not dropped: no corpus test pins how BC reads it.
 pub(crate) fn option_fields(options: &str) -> Result<Vec<(String, String)>, String> {
@@ -301,13 +301,13 @@ impl Session {
                 )),
             };
         }
-        // The forms RunRequestPage writes (Y68SelfClosingParams.al:345-371 `filled all`, :446-470 `seeded returned`).
+        // The forms RunRequestPage writes (corpus:"LT Y68 SC Tests"/Q1_Execute_Filled_AllTypes `filled all`, corpus:"LT Y68 SC Tests"/Q1_RunRequestPage_WithSelfClosing_AndRoundTrip, corpus:"LT Y68 SC Tests"/ParamsHandler `seeded returned`).
         match current {
             Value::Text(_) => Ok(Value::Text(text.into())),
             // A Code is uppercased (`xy` gives `XY`).
             Value::Code(_) => Ok(Value::Code(text.to_uppercase().as_str().into())),
             Value::Boolean(_) if text == "true" || text == "false" => Ok(Value::Boolean(text == "true")),
-            // `yyyy-MM-dd` (also RptRequestPage.al:878-893 RunRequestPage_ThenExecute_AppliesValues).
+            // `yyyy-MM-dd` (also corpus:"LT RpT Request Page"/RunRequestPage_ThenExecute_AppliesValues).
             Value::Date(..) => match al_builtins::iso::parse_date(text) {
                 Some(d) if text.len() == 10 => Ok(Value::Date(d, false)),
                 _ => refuse(),

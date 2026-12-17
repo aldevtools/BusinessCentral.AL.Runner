@@ -1,6 +1,6 @@
 //! The key an import gives the record of a table element without LinkTable below another table element that has a
 //! SourceTableView: the view's sorting for the first row, the primary key after it (corpus branch al-runtime-rs-staging-r6924x,
-//! corpus PR 1144, xmlports/shapes-properties/R6924xNestedView.al NestedView_Import_RowsOutsideTheView: `ins p1 f= k=Kind;ins p3
+//! corpus PR 1144, corpus:"LT R6924x Nested View Tests" NestedView_Import_RowsOutsideTheView: `ins p1 f= k=Kind;ins p3
 //! f= k=Entry;ins h1;ins p2 f= k=Entry`). The view filters nothing on import (the same test stores rows with Qty 0 and -1) and
 //! GetFilters reads empty in OnBeforeInsertRecord.
 

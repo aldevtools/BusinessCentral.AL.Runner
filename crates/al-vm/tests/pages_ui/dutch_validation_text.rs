@@ -87,7 +87,7 @@ pageextension 62440 "LPX Payment Methods Ext" extends "Payment Methods"
 }
 "#;
 
-/// The TableRelation error of a TestPage SetValue under 1043 is refused, as on main: BaseAppPageExtCaption.al:276 measures
+/// The TableRelation error of a TestPage SetValue under 1043 is refused, as on main: corpus:"LPX Base Page Caption"/LPX_ExtendedPage_SetValueError_UntouchedAndModified_Dutch measures
 /// the Dutch sentence on one table only, which states no rule for a page or a table.
 #[test]
 fn dutch_relation_text_on_unextended_payment_methods_page_keeps_main_refusal() {
@@ -154,7 +154,7 @@ fn pinned_relation(translate_related_caption: bool) -> al_testkit::Built {
     al_testkit::Built::new(lowered)
 }
 
-/// The shape of BaseAppPageExtCaption.al:271-276 itself (the extension's `modify` caption without a unit): the Dutch
+/// The shape of corpus:"LPX Base Page Caption"/LPX_ExtendedPage_SetValueError_UntouchedAndModified_Dutch itself (the extension's `modify` caption without a unit): the Dutch
 /// relation sentence stays refused until a probe measures it on a second table.
 #[test]
 fn dutch_relation_sentence_on_the_probe_shape_stays_refused() {
@@ -162,7 +162,7 @@ fn dutch_relation_sentence_on_the_probe_shape_stays_refused() {
     refused(built.run_in("C", "Text"), "GlobalLanguage 1043");
 }
 
-/// BaseAppPageExtCaption.al:276 pins `TestValidation` for the relation error of a TestPage; a caption that can translate
+/// corpus:"LPX Base Page Caption"/LPX_ExtendedPage_SetValueError_UntouchedAndModified_Dutch pins `TestValidation` for the relation error of a TestPage; a caption that can translate
 /// leaves no part of the case pinned, so its code is not read either: the whole case is refused, as on main.
 #[test]
 fn dutch_testpage_relation_with_translatable_caption_refuses_its_code() {
@@ -394,7 +394,7 @@ codeunit 69804 C
 }
 "#;
 
-/// localization/app-xliff/BaseAppPageExtCaption.al:271-274 pins a Boolean SetValue parse failure on a table field of a list
+/// corpus:"LPX Base Page Caption"/LPX_ExtendedPage_SetValueError_UntouchedAndModified_Dutch pins a Boolean SetValue parse failure on a table field of a list
 /// under language 1043.
 #[test]
 fn dutch_boolean_table_field_list_error_remains_available() {
@@ -404,7 +404,7 @@ fn dutch_boolean_table_field_list_error_remains_available() {
     );
 }
 
-/// W2ValueControls' entry errors do not pin Time or Duration; `BaseAppPageExtCaption.al` pins a Boolean/Enum list field only.
+/// W2ValueControls' entry errors do not pin Time or Duration; `corpus:"LPX Base Page Caption"` pins a Boolean/Enum list field only.
 #[test]
 fn dutch_time_entry_keeps_main_refusal() {
     refused(
@@ -462,7 +462,7 @@ fn dutch_relation_text_for_another_table_field_keeps_main_refusal() {
     );
 }
 
-/// BaseAppPageExtCaption.al:271-274 pins the bare entry sentence on a PageType List page; a Worksheet has a repeater too,
+/// corpus:"LPX Base Page Caption"/LPX_ExtendedPage_SetValueError_UntouchedAndModified_Dutch pins the bare entry sentence on a PageType List page; a Worksheet has a repeater too,
 /// but is not one.
 #[test]
 fn dutch_boolean_entry_on_a_worksheet_keeps_main_refusal() {
@@ -472,7 +472,7 @@ fn dutch_boolean_entry_on_a_worksheet_keeps_main_refusal() {
     );
 }
 
-/// R7187PageCaption.al:107-122, :152-166 pin the Dutch Integer entry text without a Refresh hint (a draft row); a card
+/// corpus:"LT R7187 Page Caption"/R7187_SetValueError_OwnControl_Dutch, corpus:"LT R7187 Page Caption"/R7187_SetValueError_OwnControl_English, corpus:"LT R7187 Page Caption"/R7187_SetValueError_FieldControlCode_Dutch pin the Dutch Integer entry text without a Refresh hint (a draft row); a card
 /// with a stored row adds the hint, which is not pinned under 1043.
 #[test]
 fn dutch_integer_entry_with_a_refresh_hint_is_refused() {

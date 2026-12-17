@@ -1,5 +1,5 @@
 //! The caller's record after a failed `Codeunit.Run(Id, Rec)` whose result is used (al-runner issue 6924).
-//! Corpus: codeunits/run-onrun/RunFailedRecordState.al:287-484.
+//! Corpus: corpus:"LT RFR Run Failed Record"/CodeunitRun_FailedRun_RecordByForm, corpus:"LT RFR Run Failed Record"/CodeunitRun_FailedRun_FieldChanges, corpus:"LT RFR Run Failed Record"/CodeunitRun_FailedRun_KeyChanges, corpus:"LT RFR Run Failed Record"/CodeunitRun_FailedRun_FilterChanges, corpus:"LT RFR Run Failed Record"/CodeunitRun_FailedRun_KindOfFailure, corpus:"LT RFR Run Failed Record"/CodeunitRun_FailedRun_CodeunitVariableState, corpus:"LT RFR Run Failed Record"/TempRows, corpus:"LT RFR Run Failed Record"/TempCase, corpus:"LT RFR Run Failed Record"/CodeunitRun_FailedRun_TemporaryRecord.
 
 use al_testkit::{run_in, text};
 

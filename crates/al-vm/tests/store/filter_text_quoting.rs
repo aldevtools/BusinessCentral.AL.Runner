@@ -1,4 +1,4 @@
-//! `GetFilter` after `SetFilter(F, '%1', Value)` with a text that holds filter characters (record/filters/W4Filters.al
+//! `GetFilter` after `SetFilter(F, '%1', Value)` with a text that holds filter characters (corpus:"W4 Filter Tests"
 //! SetFilterPercent1_GreaterThanAndDoubleQuote and _WildcardTogetherWithOperators): a value with `| & < > = ( )` or `..` is
 //! quoted, also when it holds `*` or `?`; a double quote stays as it is; a lone `*` shows as `='*'`.
 

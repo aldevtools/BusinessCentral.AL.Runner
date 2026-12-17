@@ -1,5 +1,5 @@
 //! `GetUrl(ClientType::Current, ...)` in the test session under `--no-client` (al-runner issue 9707). ClientType::Current is the
-//! client type of the session (session-system/session/GetUrlShape.al:414-415); that session is a web-service session whose
+//! client type of the session (corpus:"LT GetUrl Shape"/GU6924_Current_EqualsWhichForm); that session is a web-service session whose
 //! client type has one owner, `Session::no_client_client_type` (ODataV4, `clientless.rs`). Measured in a web-service action
 //! and in a test method, Current gives what ODataV4 gives, the same on each of the three majors: the probe app
 //! tests/al-language-webservice-geturl of corpus PR 1718 (WsGetUrlCurrentTests.al, one assert per cell) and the reporter of the
@@ -239,7 +239,7 @@ impl Session {
             (v @ Some(Value::Library(_, l)), None | Some(Value::Boolean(_)))
                 if matches!(&*l.borrow(), LibraryValue::RecordRef(_)) =>
             {
-                record_arg(v)?
+                record_arg(self, v)?
             }
             _ => return Ok(Err("this argument list")),
         };

@@ -1,8 +1,8 @@
 //! An empty value in a WHERE condition of a view given to `SetView` (the Retention Policy filter views of the System
-//! Application, gap G5-14). Pinned by record/views/Y51SetViewShapes.al:141-154 (SetView_EmptyFilterValue):
+//! Application, gap G5-14). Pinned by corpus:"LT Y51 SetView Shapes"/SetView_EmptyFilterValue (SetView_EmptyFilterValue):
 //! `1()` and `FILTER()` on a Text, Date or Integer field set a filter BC writes back as `==` and that keeps every row;
 //! `CONST()` on a Text field selects the blank value. `CONST()` on an Integer is an Evaluate error, read by the parser
-//! (format-evaluate/P86SetView.al:139). Other field types keep the parser's refusal, except `FILTER()` on a Code field given to
+//! (corpus:"LT P86 SetView"/SetView_IntegerPlaces). Other field types keep the parser's refusal, except `FILTER()` on a Code field given to
 //! Record.SetView (assumed, [`empty_filter_keeps_every_row`]).
 //! `1(==)` and `FILTER(==)`, the text GetView writes for that filter, are the same filter when set again; `CONST(==)` on a
 //! Text field is the literal text `==` (Y51SetViewShapes.al:269-345, SetView_DoubleEquals*).
@@ -13,7 +13,7 @@ use al_builtins::native::Signal;
 use al_builtins::value::RtType;
 
 /// An empty `1()` or `FILTER()` value on a field of type `ty` sets the filter BC writes back as `==`, which keeps every row:
-/// on a Text, Date or Integer field (Y51SetViewShapes.al:141-154), and `FILTER()` on a Code field in a view given to
+/// on a Text, Date or Integer field (corpus:"LT Y51 SetView Shapes"/SetView_EmptyFilterValue), and `FILTER()` on a Code field in a view given to
 /// Record.SetView (`record_set_view`; assumption `set-view-malformed-record`, corpus PR 1838 SetView_EmptyFilterValue).
 pub(crate) fn empty_filter_keeps_every_row(kind: &str, ty: &RtType, record_set_view: bool) -> bool {
     match (kind, ty) {

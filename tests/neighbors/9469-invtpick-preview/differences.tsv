@@ -1,0 +1,5 @@
+# key	entry
+GRV Tests::A3_ThreeKeyInvtPick_ReleasedThenHeld	ASSUMED guarded-run-consistent-preview-invt-pick (corpus PR 1748)
+GRV Tests::A3_ThreeKeyInvtPickPurch_ReleasedThenHeld	ASSUMED guarded-run-consistent-preview-invt-pick (corpus PR 1748)
+GRV Tests::A3_ThreeKeyInvtSales_ReleasedThenHeld	ASSUMED guarded-run-consistent-preview-invt-pick (corpus PR 1748)
+GRV Tests::A3_ThreeKeyPickSales_ReleasedThenHeld	ASSUMED guarded-run-consistent-preview-invt-pick (corpus PR 1748)

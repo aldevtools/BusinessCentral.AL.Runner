@@ -4,7 +4,7 @@
 
 use al_testrun::Outcome;
 
-/// AutoSplitKey on a part read in another order (`split_key_view.rs`, pin pages/parts/PartSplitKeyOtherSortKey.al).
+/// AutoSplitKey on a part read in another order (`split_key_view.rs`, pin corpus:"PG SK Split Key Other Order").
 const SPLIT: &str = r#"
 table 70200 "RX Head" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { } } }
 table 70201 "RX Line"
@@ -100,7 +100,7 @@ codeunit 70300 "RX S"
 "#;
 
 /// A new part row after a variable control's OnValidate ran CurrPage.Update() (`part_unsettled.rs`, pin
-/// pages/parts/PartNewRowPageVariable.al).
+/// corpus:"PG NV New Row Page Variable").
 const UNSETTLED: &str = r#"
 table 70200 "RX Head" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { } } }
 table 70201 "RX Line"
@@ -224,7 +224,7 @@ codeunit 70290 "RX U"
 "#;
 
 /// First() and Last() that read nothing on a find ListPart after a TestPart filter (`end_move_no_read.rs`,
-/// `part_filter_find.rs`, pin testpage/parts/PartFilterExpressionControl.al).
+/// `part_filter_find.rs`, pin corpus:"TP PF Part Filter Expression").
 const FIND: &str = r#"
 table 70400 "RY Item" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { } } }
 table 70401 "RY Entry"
@@ -384,7 +384,7 @@ fn find_part_end_moves_read_nothing_only_after_the_pinned_calls() {
             wrong.push(format!("{name}: {f}\n  want: {want}"));
         }
     };
-    // The pinned calls (PartFilterExpressionControl.al:676 EntriesFind_FilterOneDay_First_Read).
+    // The pinned calls (corpus:"TP PF Part Filter Expression"/EntriesFind_FilterOneDay_First_Read EntriesFind_FilterOneDay_First_Read).
     check(
         "F0_Pinned",
         "[find(-) agr2 next(1) agr3 next(1) agr2 find(=) agr2 agcr2 ] first=Yes []",

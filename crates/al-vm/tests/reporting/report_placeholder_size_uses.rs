@@ -10,6 +10,12 @@ use al_testkit::Built;
 const SRC: &str = r#"
 dotnet { assembly("mscorlib") { type("System.String"; DnString) { } } }
 
+table 50993 "RPS Attachment"
+{
+    fields { field(1; Id; Integer) { } field(2; Length; Integer) { } field(3; Txt; Text[50]) { } }
+    keys { key(PK; Id) { } }
+}
+
 table 50990 "RPS Row"
 {
     fields { field(1; Id; Integer) { } field(2; Data; Blob) { } }
@@ -38,6 +44,23 @@ codeunit 50992 "RPS Tests"
         Tmp.Data.CreateOutStream(Out);
         Report.SaveAs(Report::"RPS Word", '', ReportFormat::Html, Out);
         exit(Tmp.Data.Length());
+    end;
+
+    // The size of a Pdf placeholder, held in a record field and read back (System Application's Email Message Attachment.Length).
+    local procedure PdfSizeThroughField(): Integer
+    var Att: Record "RPS Attachment"; R: Record "RPS Row"; Tmp: Record "RPS Row" temporary; Out: OutStream;
+    begin
+        R.DeleteAll();
+        R.Id := 50; R.Insert();
+        Tmp.Id := 9;
+        Tmp.Data.CreateOutStream(Out);
+        Report.SaveAs(Report::"RPS Word", '', ReportFormat::Pdf, Out);
+        Att.Init();
+        Att.Id := 1;
+        Att.Length := Tmp.Data.Length();
+        Att.Insert();
+        Att.Get(1);
+        exit(Att.Length);
     end;
 
     // As System Application's Temp Blob.Length() returns Blob.Length through a procedure.
@@ -107,6 +130,38 @@ codeunit 50992 "RPS Tests"
         exit(R.Count());
     end;
     procedure DotNetArgument(): Text var S: DotNet DnString; N: Integer; begin N := Size(); S := 'abcdef'; exit(S.Substring(N)); end;
+
+    // The size as a value of StrSubstNo, the text only logged as telemetry (System Application's EmailDispatcher.LogAttachments).
+    procedure SubstLogged(): Boolean
+    begin
+        Session.LogMessage('0000CTS', StrSubstNo('Sending email with attachment file size: %1, Content type: %2', PdfSizeThroughField(), 'application/pdf'), Verbosity::Normal, DataClassification::SystemMetadata, TelemetryScope::ExtensionPublisher, 'Category', 'Email');
+        exit(true);
+    end;
+    procedure SubstKeptAndLogged(): Text
+    var T: Text;
+    begin
+        T := StrSubstNo('size %1', PdfSizeThroughField());
+        Session.LogMessage('0000CTS', T, Verbosity::Normal, DataClassification::SystemMetadata, TelemetryScope::ExtensionPublisher, 'Category', 'Email');
+        exit('kept');
+    end;
+    procedure SubstStrLen(): Integer begin exit(StrLen(StrSubstNo('size %1', PdfSizeThroughField()))); end;
+    procedure SubstMessage() begin Message(StrSubstNo('size %1', PdfSizeThroughField())); end;
+    procedure SubstError() begin Error(StrSubstNo('size %1', PdfSizeThroughField())); end;
+    procedure SubstField(): Text begin exit(StrSubstNo('#1####', PdfSizeThroughField())); end;
+    procedure SubstAsTemplate(): Text begin exit(StrSubstNo(PdfSizeThroughField(), 'x')); end;
+    procedure MessageWithSize() begin Message('size %1', PdfSizeThroughField()); end;
+    procedure FormatOfSize(): Text begin exit(Format(PdfSizeThroughField())); end;
+    // Review round 1: the text is no value of Message, Error or Confirm, no Text[n] and no record field, with SQL counters inactive.
+    procedure SubstAsMessageValue() begin Message('%1', StrSubstNo('size %1', PdfSizeThroughField())); end;
+    procedure SubstAsErrorValue() begin Error('%1', StrSubstNo('size %1', PdfSizeThroughField())); end;
+    procedure SubstAsConfirmValue(): Boolean begin exit(Confirm('%1', false, StrSubstNo('size %1', PdfSizeThroughField()))); end;
+    procedure SubstIntoShortText(): Text var S: Text[5]; begin S := StrSubstNo('a long text of more than five %1', PdfSizeThroughField()); exit(S); end;
+    procedure SubstIntoField()
+    var Att: Record "RPS Attachment";
+    begin
+        Att.Txt := StrSubstNo('size %1', PdfSizeThroughField());
+    end;
+    procedure SubstOrdinary(): Text begin exit(StrSubstNo('size %1', 5)); end;
 
     // Neighbors that keep their answers: an ordinary number in the same filter and List after a size was made, the size against
     // 0, and the type of a Variant that holds it (Library Assert's AreNotEqual asks it).
@@ -181,4 +236,37 @@ fn report_placeholder_size_is_refused_as_a_dotnet_argument() {
 #[test]
 fn report_placeholder_size_leaves_ordinary_numbers_and_the_comparison_with_0() {
     assert_eq!(al_testkit::text(run("OrdinaryNumbersStillAnswer")), "2|Yes|Yes|Yes");
+}
+
+// Corpus has no case that hands BC's size to StrSubstNo; the digits are unknown and the result is a marked text that no text function
+// reads, so it may go to telemetry (as a formatted SQL counter value does, corpus:"LT BL Sql Counters"/P6924_Counters_FormattedInTelemetryDimension_NoError).
+// Format(Integer) never raises (corpus:"LT ScT Fmt Integer"/Integer_Extremes).
+#[test]
+fn report_placeholder_size_in_strsubstno_only_logged_runs() {
+    assert!(matches!(run("SubstLogged"), Ok(Value::Boolean(true))));
+    assert_eq!(al_testkit::text(run("SubstKeptAndLogged")), "kept");
+    assert_eq!(al_testkit::text(run("SubstOrdinary")), "size 5");
+}
+
+#[test]
+fn report_placeholder_size_in_strsubstno_is_refused_where_its_digits_would_be_read() {
+    for p in [
+        "SubstStrLen",
+        "SubstMessage",
+        "SubstError",
+        "SubstField",
+        "SubstAsTemplate",
+        "MessageWithSize",
+        "FormatOfSize",
+        "SubstAsMessageValue",
+        "SubstAsErrorValue",
+        "SubstAsConfirmValue",
+        "SubstIntoShortText",
+        "SubstIntoField",
+    ] {
+        match run(p) {
+            Err(Signal::Unsupported(_)) => {}
+            other => panic!("{p}: expected a refusal, got {other:?}"),
+        }
+    }
 }

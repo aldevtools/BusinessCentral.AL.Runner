@@ -1,0 +1,7 @@
+# key	entry
+NB SVFR Tests::R1_StoresCommitsAndFails	ASSUMED page-save-values-function-isolation (corpus PR 2030 commit 1041a6289, "LT SD SV Failed Request" FQ1, BC 27, 28, 29: opens blank after the failed R0 (main: v0 stays); fails on purpose after Commit as FQ1 does)
+NB SVFR Tests::R2_AfterFailedCommittedTest	ASSUMED page-save-values-function-isolation (corpus PR 2030 commit 1041a6289, "LT SD SV Failed Request" FQ2, BC 27, 28, 29: opens blank after the failed test that committed (main: va))
+NB SVFR Tests::R3_StoresWithoutCommitAndFails	ASSUMED page-save-values-function-isolation (corpus PR 2030 commit 1041a6289, "LT SD SV Failed Request" FQ3, BC 27, 28, 29: opens blank after the failed R2 end; fails on purpose as FQ3 does)
+NB SVFR Tests::R4_AfterFailedUncommittedTest	ASSUMED page-save-values-function-isolation (corpus PR 2030 commit 1041a6289, "LT SD SV Failed Request" FQ4, BC 27, 28, 29: opens blank after the failed test that did not commit (main: vb))
+NB SVFR Tests::R5_OpensAndStoresAndPasses	ASSUMED page-save-values-function-isolation (corpus PR 2030 commit 1041a6289, "LT SD SV Failed Request" FQ5, BC 27, 28, 29: opens blank (main: vb))
+NB SVFR Tests::R6_AfterPassedTest	ASSUMED page-save-values-function-isolation (corpus PR 2030 commit 1041a6289, "LT SD SV Failed Request" FQ6, BC 27, 28, 29: opens blank after the passed test that stored (main: vz))

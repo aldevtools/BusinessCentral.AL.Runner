@@ -1,0 +1,1 @@
+Comments only: old File.al:line corpus citations in crates/al-sema, al-version, al-data, al-deps, al-host, al-ir, alrunner-cli and al-syntax become citation tokens by name; no runtime code changes.

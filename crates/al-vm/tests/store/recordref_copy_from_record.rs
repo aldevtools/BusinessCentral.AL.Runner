@@ -1,6 +1,6 @@
 //! RecordRef.Copy(Record) into an opened RecordRef takes the record's filters, key and view, as Copy from a RecordRef does
-//! (recordref-fieldref/PnF27RecordRefCopy.al:117-158 Copy_FromRecord, Copy_FromRecord_WithView). Into a RecordRef opened
-//! as temporary, from a Record that is temporary or not, it stays temporary (record/temporary/Y51RecRefCopyTemp.al).
+//! (corpus:"LT PnF RecRef Copy"/Copy_FromRecord, corpus:"LT PnF RecRef Copy"/Copy_FromRecord_WithView Copy_FromRecord, Copy_FromRecord_WithView). Into a RecordRef opened
+//! as temporary, from a Record that is temporary or not, it stays temporary (corpus:"LT Y51 RecRef Copy Temp").
 //! A temporary Record into a non-temporary RecordRef is not pinned and stays refused.
 
 use al_builtins::native::Signal;
@@ -39,7 +39,7 @@ fn a_temporary_record_into_a_non_temporary_ref_stays_refused() {
     assert!(matches!(run(false, true), Err(Signal::Unsupported(_))));
 }
 
-/// The Quality Management loop: Copy(Row, false) then Insert into a temporary RecordRef (Y51RecRefCopyTemp.al,
+/// The Quality Management loop: Copy(Row, false) then Insert into a temporary RecordRef (corpus:"LT Y51 RecRef Copy Temp",
 /// RecRefCopy_RecordIntoTemporary_LoopInsert: the ref stays temporary, takes the filter, the real table keeps its rows).
 #[test]
 fn copy_from_a_record_into_a_temporary_ref_then_insert() {

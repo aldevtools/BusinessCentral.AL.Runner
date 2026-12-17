@@ -1,5 +1,5 @@
 //! An Integer next to a one-character text literal under `+`, `-`, `=` and `>`: the literal is a Char, so the two add, subtract
-//! and compare as numbers (types/text-code-char/WcIntegerCharLiteral.al, al-runner issue 6300).
+//! and compare as numbers (corpus:"LT WC Int Char Literal", al-runner issue 6300).
 
 use al_testkit::text;
 
@@ -27,7 +27,7 @@ codeunit 50488 C
 }
 "#;
 
-/// WcIntegerCharLiteral.al:13-42 WC_Integer_Plus_CharLiteral.
+/// corpus:"LT WC Int Char Literal"/WC_Integer_Plus_CharLiteral WC_Integer_Plus_CharLiteral.
 #[test]
 fn an_integer_and_a_one_character_literal_add_as_numbers() {
     assert_eq!(
@@ -36,7 +36,7 @@ fn an_integer_and_a_one_character_literal_add_as_numbers() {
     );
 }
 
-/// WcIntegerCharLiteral.al:44-57 WC_Integer_CharLiteral_Compare.
+/// corpus:"LT WC Int Char Literal"/WC_Integer_CharLiteral_Compare WC_Integer_CharLiteral_Compare.
 #[test]
 fn an_integer_and_a_one_character_literal_compare_as_numbers() {
     assert_eq!(text(al_testkit::run_in(SRC, "C", "Compare")), "Yes|No");

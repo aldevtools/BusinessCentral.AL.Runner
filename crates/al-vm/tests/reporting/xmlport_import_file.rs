@@ -1,5 +1,5 @@
 //! `ImportFile()` in OnPreXmlPort and OnPostXmlPort: true while the port imports, false while it exports (corpus
-//! xmlports/import/XmlPortFixtures.al:265, :275; XpTImportOptions.al:268 Import_TextElementsAndAttributes).
+//! corpus:xmlport:"LT XpT Xml Text"/OnPreXmlPort, corpus:xmlport:"LT XpT Xml Text"/OnPostXmlPort; corpus:"LT XpT Import Options"/Import_TextElementsAndAttributes Import_TextElementsAndAttributes).
 
 use al_testkit::run;
 

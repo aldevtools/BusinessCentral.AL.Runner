@@ -1,6 +1,6 @@
 //! `Evaluate` into a TableFilter field whose condition is on an Enum field, or a list, `<>` or range on an Option field
 //! (al-runner issue 6951). Pinned by corpus branch al-runtime-rs-staging-r6951
-//! format-evaluate/tablefilter-neutral/TableFilterEnumForms.al (BC 29 Linux CI): TableFilterEvaluate_EnumMemberForms,
+//! corpus:"LT R6951 Tests" (BC 29 Linux CI): TableFilterEvaluate_EnumMemberForms,
 //! _EnumExpressions, _OptionExpressions, _EnumRoundTrip. Every member is stored by its caption.
 
 use al_builtins::native::Signal;
@@ -108,7 +108,9 @@ fn option_lists_not_equal_and_ranges_are_stored_by_caption() {
 // master format-evaluate/tablefilter-neutral/TableFilterEnumForms.al:468 TableFilter_Evaluate_QuotedBlankEnum_SelectsBlankMember
 // and :485 TableFilter_Evaluate_NotEqualQuotedBlankCode_SelectsNonemptyCode (corpus pull request 1152): the stored text, fed to
 // the Base Application page "Table Filter" (which hands each field filter to FieldRef.SetFilter as written), selects exactly the
-// one row. The test reads the filter after `=` as that page does and sets it on a RecordRef.
+// one row. The test reads the filter after `=` as that page does and sets it on a RecordRef. The stored text `' '` of `''` on an
+// Enum whose first member is (0, " ", " ") is corpus PR 1947, format-evaluate/tablefilter-neutral/TableFilterBlankAndQuoted.al:82
+// (assumption tablefilter-quoted-blank-kept).
 const BLANK_OBJECTS: &str = "enum 69004 \"FMT Blank Member Choice\" { Extensible = false;
         value(0; \" \") { Caption = ' '; } value(1; Marked) { Caption = 'Marked'; } }
     table 69024 \"FMT Blank Filter Row\" { fields { field(1; Code; Code[20]) { } field(2; Choice; Enum \"FMT Blank Member Choice\") { } }
@@ -138,7 +140,7 @@ fn a_quoted_blank_on_an_enum_with_a_blank_member_selects_the_blank_member() {
         "FMT Blank Filter Row: Choice=''",
         2,
     );
-    assert_eq!(got, "FMT Blank Filter Row: Choice=''|1|BLANK42");
+    assert_eq!(got, "FMT Blank Filter Row: Choice=' '|1|BLANK42");
 }
 
 #[test]

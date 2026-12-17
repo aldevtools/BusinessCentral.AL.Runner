@@ -1,4 +1,4 @@
-//! Permission cells that tests/al-language/permissions/testpermissions/Y19PermExtAndCompose.al and Y19InherentAttrIndirect.al
+//! Permission cells that corpus:"LT PC Probes" and corpus:"LT IA Inherent Lower Case"
 //! pin, each run in the measured shapes only:
 //! lower-case `[InherentPermissions]` letters and the `IndirectRead` text (`inherent_letter`), denied reads (`reads`), and the
 //! object grant of extension code (`extension_code`). Al-language-testlibraries/test-framework/testpermissions/BiTp*.al pin the

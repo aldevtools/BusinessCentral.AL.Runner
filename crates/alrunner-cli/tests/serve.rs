@@ -642,6 +642,212 @@ codeunit 50160 "Helper"
 }
 "#;
 
+/// The library of the frames test: the `Error` is on line 5, column 9 of `src/Lib.al`.
+const FRAMES_LIB: &str = "codeunit 50300 \"ProbeLib\"
+{
+    procedure Boom()
+    begin
+        Error('boom %1', 5);
+    end;
+}
+";
+
+/// The tests of the frames test: the call of `Boom` is on line 10, column 9 of `src/T.al`.
+const FRAMES_TESTS: &str = "codeunit 50301 \"Probe Tests\"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Fails()
+    var
+        Lib: Codeunit \"ProbeLib\";
+    begin
+        Lib.Boom();
+    end;
+}
+";
+
+/// Issue 9985: a failed test's line has `frames`, one object per line of `stackFrames`, with the file, line and column of
+/// the statement each frame was running; `stackFrames` and `stackTrace` stay as they were.
+#[test]
+fn a_failed_test_line_has_its_frames_with_file_line_and_column() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(d.path(), "frames", FRAMES_TESTS);
+    write(&a, "src/Lib.al", FRAMES_LIB);
+    let file = |name: &str| {
+        let p = std::path::absolute(a.join("src").join(name)).unwrap();
+        p.to_string_lossy().replace('\\', "/")
+    };
+    let mut s = started();
+    s.send(json!({"command": "runTests", "sourcePaths": [a]}));
+    let lines = s.until_summary();
+    let t = lines.iter().find(|l| l["type"] == "test").unwrap();
+    assert_eq!(t["status"], "fail", "{t}");
+    assert_eq!(t["stackFrames"].as_array().unwrap().len(), 2, "{t}");
+    assert!(
+        t["stackTrace"]
+            .as_str()
+            .unwrap()
+            .starts_with("\"ProbeLib\"(CodeUnit 50300).Boom line 2"),
+        "{t}"
+    );
+    assert_eq!(
+        t["frames"],
+        json!([
+            {"name": "ProbeLib.Boom", "objectType": "CodeUnit", "objectId": 50300, "routine": "Boom",
+             "file": file("Lib.al"), "line": 5, "column": 9},
+            {"name": "Probe Tests.Fails", "objectType": "CodeUnit", "objectId": 50301, "routine": "Fails",
+             "file": file("T.al"), "line": 10, "column": 9},
+        ]),
+        "{t}"
+    );
+    // A test that passes has none.
+    write(&a, "src/Lib.al", &FRAMES_LIB.replace("Error('boom %1', 5);", ""));
+    s.send(json!({"command": "runTests", "sourcePaths": [a]}));
+    let lines = s.until_summary();
+    let t = lines.iter().find(|l| l["type"] == "test").unwrap();
+    assert_eq!(t["status"], "pass", "{t}");
+    assert!(t.get("frames").is_none(), "{t}");
+    // `execute` gives the frames of its failing OnRun on its test.
+    s.send(json!({
+        "command": "execute",
+        "code": "codeunit 50102 X\n{\n    trigger OnRun()\n    begin\n        Error('no');\n    end;\n}\n"
+    }));
+    let r = s.line();
+    let f = &r["tests"][0]["frames"];
+    assert_eq!(
+        (f[0]["name"].as_str(), f[0]["line"].as_i64(), f[0]["column"].as_i64()),
+        (Some("X.OnRun"), Some(5), Some(9)),
+        "{r}"
+    );
+    assert!(f[0]["file"].as_str().unwrap().ends_with("/Inline.al"), "{r}");
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
+/// A dependency app's procedure that raises: the `Error` is on line 5, column 9 of its `src/Dep.al`.
+const DEP_LIB: &str = "codeunit 50400 \"DepLib\"
+{
+    procedure Boom()
+    begin
+        Error('dep boom');
+    end;
+}
+";
+
+/// The absolute name of `rel` under `dir`, with forward slashes, as `coverage[].file` names a file.
+fn slashed(dir: &Path, rel: &str) -> String {
+    std::path::absolute(dir.join(rel))
+        .unwrap()
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
+/// Issue 9985, review: a frame in a dependency app compiled from source (`--dep`) is placed in that app's file, and the
+/// call site in the app under test follows it.
+#[test]
+fn a_failed_test_line_has_the_frame_of_a_dependency_app_first() {
+    let d = tempfile::tempdir().unwrap();
+    let dep = d.path().join("dep");
+    write(
+        &dep,
+        "app.json",
+        r#"{"id":"44444444-0000-0000-0000-000000000001","name":"Dep","publisher":"Test","version":"1.0.0.0"}"#,
+    );
+    write(&dep, "src/Dep.al", DEP_LIB);
+    let a = d.path().join("app");
+    write(
+        &a,
+        "app.json",
+        r#"{"id":"44444444-0000-0000-0000-000000000002","name":"App","publisher":"Test","version":"1.0.0.0","dependencies":[{"id":"44444444-0000-0000-0000-000000000001","name":"Dep","publisher":"Test","version":"1.0.0.0"}]}"#,
+    );
+    write(&a, "src/T.al", &FRAMES_TESTS.replace("\"ProbeLib\"", "\"DepLib\""));
+    let dep_arg = dep.to_string_lossy().into_owned();
+    let mut s = Server::start(&["--no-download", "--no-test-data", "--dep", &dep_arg]);
+    assert_eq!(s.line(), json!({"ready": true}));
+    s.send(json!({"command": "runTests", "sourcePaths": [a]}));
+    let lines = s.until_summary();
+    let t = lines.iter().find(|l| l["type"] == "test").unwrap();
+    assert_eq!(
+        (t["status"].as_str(), t["message"].as_str()),
+        (Some("fail"), Some("dep boom")),
+        "{t}"
+    );
+    assert_eq!(
+        t["frames"],
+        json!([
+            {"name": "DepLib.Boom", "objectType": "CodeUnit", "objectId": 50400, "routine": "Boom",
+             "file": slashed(&dep, "src/Dep.al"), "line": 5, "column": 9},
+            {"name": "Probe Tests.Fails", "objectType": "CodeUnit", "objectId": 50301, "routine": "Fails",
+             "file": slashed(&a, "src/T.al"), "line": 10, "column": 9},
+        ]),
+        "{t}"
+    );
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
+/// Issue 9985, review: `execute` with `sourcePaths` gives the frames of a dependency package compiled from source (here
+/// in the app's `.alpackages`) too: the package's file is named `<package>!/<path>`.
+#[test]
+fn execute_gives_the_frame_of_a_dependency_package_first() {
+    let d = tempfile::tempdir().unwrap();
+    let lib = d.path().join("lib");
+    write(
+        &lib,
+        "app.json",
+        r#"{"id":"44444444-0000-0000-0000-000000000004","name":"Lib","publisher":"Test","version":"1.0.0.0","dependencies":[{"id":"44444444-0000-0000-0000-000000000003","name":"Dep","publisher":"Fixture","version":"1.0.0.0"}]}"#,
+    );
+    write(
+        &lib,
+        "src/L.al",
+        "codeunit 50200 \"Lib Cu\"\n{\n    procedure Go()\n    var\n        D: Codeunit \"DepLib\";\n    begin\n        D.Boom();\n    end;\n}\n",
+    );
+    let package = lib.join(".alpackages/Fixture_Dep_1.0.0.0.Source.zip");
+    std::fs::create_dir_all(package.parent().unwrap()).unwrap();
+    std::fs::write(
+        &package,
+        support::app("44444444-0000-0000-0000-000000000003", "Dep", DEP_LIB),
+    )
+    .unwrap();
+    let mut s = started();
+    s.send(json!({
+        "command": "execute", "sourcePaths": [lib],
+        "code": "codeunit 50102 X\n{\n    trigger OnRun()\n    var\n        L: Codeunit \"Lib Cu\";\n    begin\n        L.Go();\n    end;\n}\n"
+    }));
+    let r = s.line();
+    let t = &r["tests"][0];
+    assert_eq!(
+        (t["status"].as_str(), t["message"].as_str()),
+        (Some("fail"), Some("dep boom")),
+        "{r}"
+    );
+    let f = t["frames"].as_array().unwrap();
+    let place = |i: usize| (f[i]["name"].as_str(), f[i]["line"].as_i64(), f[i]["column"].as_i64());
+    assert_eq!(
+        (place(0), place(1), place(2)),
+        (
+            (Some("DepLib.Boom"), Some(5), Some(9)),
+            (Some("Lib Cu.Go"), Some(7), Some(9)),
+            (Some("X.OnRun"), Some(7), Some(9))
+        ),
+        "{r}"
+    );
+    let package_abs = std::path::absolute(&package)
+        .unwrap()
+        .to_string_lossy()
+        .replace('\\', "/");
+    assert_eq!(
+        f[0]["file"].as_str(),
+        Some(format!("{package_abs}!/src/Code.al").as_str()),
+        "{r}"
+    );
+    assert_eq!(f[1]["file"].as_str(), Some(slashed(&lib, "src/L.al").as_str()), "{r}");
+    assert!(f[2]["file"].as_str().unwrap().ends_with("/Inline.al"), "{r}");
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
 /// LethAL: the `test` line carries `sleptMs`, the summed time the test's `Sleep` calls asked for, as `--output-json` does.
 #[test]
 fn a_test_line_has_the_slept_time_of_the_test() {
@@ -870,6 +1076,46 @@ fn execute_runs_inline_code_against_the_apps_under_source_paths() {
     s.line();
 }
 
+/// Issue 10210: a statement list whose wrapper keeps its id (the app under `sourcePaths` has no codeunit 50100) runs
+/// its `OnRun` each time it is sent, the same request twice in a row first. The path is also spelled several ways (a
+/// trailing separator, `.` and `..` segments, and on Windows a `\\?\` prefix), as the maintainer's comment on the
+/// issue asked: the answer does not depend on the spelling.
+#[test]
+fn a_statement_list_whose_wrapper_keeps_its_id_runs_each_time_it_is_sent() {
+    let d = tempfile::tempdir().unwrap();
+    let lib = app(
+        d.path(),
+        "lib",
+        "codeunit 50300 Lib { procedure Two(): Integer begin exit(2); end; }",
+    );
+    let sep = std::path::MAIN_SEPARATOR;
+    let mut spellings = vec![
+        lib.display().to_string(),
+        lib.display().to_string(),
+        format!("{}{sep}", lib.display()),
+        format!("{}{sep}.{sep}lib", d.path().display()),
+        format!("{}{sep}lib{sep}..{sep}lib", d.path().display()),
+    ];
+    if cfg!(windows) {
+        spellings.push(format!(r"\\?\{}", lib.display()));
+    }
+    let mut s = started();
+    for (round, path) in spellings.iter().chain(spellings.iter()).enumerate() {
+        s.send(json!({"command": "execute", "sourcePaths": [path], "code": "Message('hi');"}));
+        let r = s.line();
+        assert_eq!(r["exitCode"], 0, "round {round}, {path}: {r}");
+        let tests = r["tests"].as_array().unwrap();
+        assert_eq!(tests.len(), 1, "round {round}, {path}: {r}");
+        assert_eq!(
+            (tests[0]["name"].as_str(), tests[0]["messages"].clone()),
+            (Some("AL Runner Inline Execute.OnRun"), json!(["hi"])),
+            "round {round}, {path}: {r}"
+        );
+    }
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
 /// Issue 9987, review: the codeunit a statement list is wrapped in takes an id no codeunit of the compiled workspace
 /// has, those of a dependency package of an app under `sourcePaths` included (here one in the app's `.alpackages`).
 #[test]
@@ -1071,6 +1317,104 @@ fn run_tests_puts_the_capture_on_the_test_line() {
     let lines = s.until_summary();
     let t = lines.iter().find(|l| l["type"] == "test").unwrap();
     assert!(t.get("capturedValues").is_none() && t.get("loops").is_none(), "{t}");
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
+const ASSIGNED_FIELD_TESTS: &str = r#"
+table 50300 "Capture Line"
+{
+    fields
+    {
+        field(1; "Header No."; Code[20]) { }
+        field(2; "Line No."; Integer) { }
+        field(3; Amount; Decimal) { }
+        field(4; Category; Code[10]) { }
+        field(5; Picture; Blob) { }
+    }
+    keys { key(PK; "Header No.", "Line No.") { } }
+}
+codeunit 50301 "Assigned Field Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Lines()
+    var
+        L: Record "Capture Line";
+        i: Integer;
+    begin
+        for i := 1 to 2 do begin
+            L.Init();
+            L."Header No." := 'H2';
+            L."Line No." := i;
+            L.Amount := i * 10;
+            if i mod 2 = 0 then
+                L.Category := 'EVEN'
+            else
+                L.Category := '';
+            L.Insert(false);
+        end;
+        L.Picture := L.Picture;
+    end;
+}
+"#;
+
+/// `field` and `fieldValue` (ADR-030, amendment 2026-12-13): the field an assignment assigned, beside the key in `value`.
+#[test]
+fn an_assignment_to_a_field_has_the_field_and_its_value() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(d.path(), "assigned", ASSIGNED_FIELD_TESTS);
+    let mut s = started();
+    s.send(json!({"command": "runTests", "sourcePaths": [a], "captureValues": true, "iterationTracking": true}));
+    let lines = s.until_summary();
+    let t = lines.iter().find(|l| l["type"] == "test").unwrap();
+    assert_eq!(t["status"], "pass", "{t}");
+    let of = |line: u64, pass: Option<u64>| -> Value {
+        let found: Vec<&Value> = t["capturedValues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|v| v["variableName"] == "L" && v["line"] == line && v["iteration"].as_u64() == pass)
+            .collect();
+        assert_eq!(found.len(), 1, "line {line}: {found:?}");
+        let mut v = found[0].clone();
+        for k in [
+            "statementId",
+            "file",
+            "column",
+            "loop",
+            "iteration",
+            "scopeName",
+            "variableName",
+            "line",
+        ] {
+            v.as_object_mut().unwrap().remove(k);
+        }
+        v
+    };
+    assert_eq!(
+        of(28, Some(2)),
+        json!({"value": "H2, 2", "field": {"id": 3, "name": "Amount"}, "fieldValue": 20.0})
+    );
+    assert_eq!(
+        of(30, Some(2)),
+        json!({"value": "H2, 2", "field": {"id": 4, "name": "Category"}, "fieldValue": "EVEN"})
+    );
+    assert_eq!(
+        of(32, Some(1)),
+        json!({"value": "H2, 1", "field": {"id": 4, "name": "Category"}, "fieldValue": ""})
+    );
+    // `Init` and `Insert` assign no field.
+    assert_eq!(of(25, Some(2)), json!({"value": "H2, 1"}));
+    assert_eq!(of(33, Some(2)), json!({"value": "H2, 2"}));
+    assert_eq!(
+        of(35, None),
+        json!({
+            "value": "H2, 2", "field": {"id": 5, "name": "Picture"}, "fieldValue": null,
+            "fieldCaptureError": "the content of a Blob field is not captured"
+        })
+    );
     s.send(json!({"command": "shutdown"}));
     s.line();
 }
@@ -5559,6 +5903,8 @@ fn capabilities_names_the_protocol_additions_and_the_build() {
             "executeCompilationErrors",
             "absoluteCompilationErrorFiles",
             "compileErrorsBeforeNoTest",
+            "testLineFrames",
+            "capturedAssignedField",
         ]
     );
     s.send(json!({"command": "capabilities", "extra": 1}));

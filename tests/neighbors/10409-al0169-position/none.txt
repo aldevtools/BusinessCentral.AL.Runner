@@ -1,0 +1,1 @@
+Diagnostic position only: AL0169 now points at the property's value, as alc does (al-runner issue 10409); its code, its text and every compile verdict are unchanged, so no test outcome can differ. The position is pinned by the al-sema test al0169_is_reported_at_the_value.

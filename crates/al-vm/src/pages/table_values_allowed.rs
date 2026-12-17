@@ -1,12 +1,12 @@
 //! TestPage SetValue on a control over a TABLE field that declares ValuesAllowed (al-runner issue 6672).
 //!
-//! Measured by corpus writer Y65 on BC 29 (pages/values-allowed-table-field/Y65ValuesAllowedTableField.al:236-574 on corpus
+//! Measured by corpus writer Y65 on BC 29 (corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_EnumValues, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_EnumTextAndInteger, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_OptionAndInteger, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_DecimalAndControlList, corpus:"LT Y65 VA Tests"/TrySetCard, corpus:"LT Y65 VA Tests"/GetCard, corpus:"LT Y65 VA Tests"/TryCloseCard, corpus:"LT Y65 VA Tests"/CaseCard, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Card_EnumValues, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Card_EnumTextAndInteger, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Card_OptionAndInteger, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Card_DecimalAndControlList, corpus:"LT Y65 VA Tests"/TrySetList, corpus:"LT Y65 VA Tests"/GetList, corpus:"LT Y65 VA Tests"/TryCloseList, corpus:"LT Y65 VA Tests"/CaseList, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_List_EnumValues, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_List_EnumTextAndInteger, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_List_OptionAndInteger on corpus
 //! branch al-runtime-rs-staging-y65, not pinned yet; assumption `table-field-values-allowed-setvalue`), each case on a freshly
 //! opened NavigatePage over a temporary table, Card or List with a row:
 //! - an Enum or Option field: an Enum value or an Integer in the list is taken; another (also an Integer that is no value) is a
 //!   TestValidation error `Your entry of '<n>' ...` where `<n>` is the ordinal the control HOLDS, and Value then shows that
-//!   ordinal (:236-306); a member name as a Text in a Variant (`'None'`, `'published only'`, `'D'`) is `The value "<t>" can't be
-//!   evaluated into type Option.` (Evaluate:Format) and the control keeps its value (:251-286);
+//!   ordinal (corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_EnumValues, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_EnumTextAndInteger, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_OptionAndInteger, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_DecimalAndControlList); a member name as a Text in a Variant (`'None'`, `'published only'`, `'D'`) is `The value "<t>" can't be
+//!   evaluated into type Option.` (Evaluate:Format) and the control keeps its value (corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_EnumTextAndInteger, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_OptionAndInteger);
 //! - an Integer field: `Value '3' is not a valid value. The following values can be used: 1;5.` (:280-286);
 //! - a Decimal field: `Value '2.00' ...: 1.5;2.` although 2 is listed, and `Value '1.70' ...` (:292-306);
 //! - an Enum field whose control has a ValuesAllowed of its own: the control's list replaces the field's (:292-306).
@@ -18,12 +18,12 @@ use super::*;
 
 impl Session {
     /// The hint a TestValidation error of control `idx` ends with: a table-field control with a row on a page that is not a
-    /// list adds ` (Select Refresh to discard errors)` (testpage/TestPageErrTeardown_Tests.al, TestPageBooleanSpelling_Tests.al:210;
-    /// a list adds none, testpage/PnC07TestPage.al). A NavigatePage adds none (Y65ValuesAllowedTableField.al:243,
-    /// :262, :282, :296) for a control over a table field with ValuesAllowed.
+    /// list adds ` (Select Refresh to discard errors)` (corpus:"TestPage ErrTeardown Tests", corpus:"TPB Bool Tests"/TestPageField_SetValue_TrueFalseSpelling_IsRefused;
+    /// a list adds none, testpage/PnC07TestPage.al). A NavigatePage adds none (corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_EnumValues,
+    /// corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_EnumTextAndInteger, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_OptionAndInteger) for a control over a table field with ValuesAllowed.
     /// Whether control `idx` shows an Integer field of the primary key on a draft row (a card opened with OpenNew): the
     /// SetValue of a text it cannot take then gives the bare message, with no Refresh hint (localization/app-xliff/
-    /// lt-r7144-ext-caption/R7187PageCaption.al:107-122 and :166-175, both languages, al-runner issue 7187). Other draft shapes
+    /// corpus:"LT R7187 Page Caption"/R7187_SetValueError_OwnControl_Dutch, corpus:"LT R7187 Page Caption"/R7187_SetValueError_OwnControl_English, corpus:"LT R7187 Page Caption"/R7187_SetValueError_FieldControlCode_Dutch, corpus:"LT R7187 Page Caption"/R7187_SetValueError_FieldControlText_English, both languages, al-runner issue 7187). Other draft shapes
     /// are not pinned and keep the hint.
     pub(super) fn draft_integer_key(&self, st: &St, idx: usize) -> bool {
         if !st.borrow().draft || !self.has_source(st) {
@@ -100,7 +100,7 @@ impl Session {
         from_variant: bool,
     ) -> Result<(), Signal> {
         // A one-character literal in a Variant is a Char here; on an Integer or Decimal field it is the text typed (`'1'` is taken
-        // as 1, Y65ValuesAllowedTableField.al:276, :385, :531 `int text 1`).
+        // as 1, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_OptionAndInteger, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Card_EnumValues, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_List_EnumValues `int text 1`).
         if let (Value::Char(c), RtType::Integer | RtType::Decimal) = (&*arg, ty) {
             if from_variant
                 && self
@@ -122,7 +122,7 @@ impl Session {
             (Value::Integer(n), _) => *n,
             (Value::Enum(a, o), RtType::Enum(id)) if a == id => *o,
             (Value::Option(o, _), RtType::Option(_)) => *o,
-            // A member name in a Variant (Y65ValuesAllowedTableField.al:251-262 `'None'`, `'published only'`, :271 `'D'`, `'A'`).
+            // A member name in a Variant (corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_EnumTextAndInteger `'None'`, `'published only'`, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_EnumTextAndInteger `'D'`, `'A'`).
             (Value::Text(_) | Value::Code(_) | Value::Char(_), _) if from_variant && member_name(arg).is_some() => {
                 let t = member_name(arg).unwrap_or_default();
                 return Err(if self.has(al_version::Gate::ConversionErrorTextsFrom28) {
@@ -260,8 +260,8 @@ impl Session {
             }
             // A Text or Code field of quoted values on a card with a row: an entry outside the list, and also the empty text
             // although '' is listed, is a TestValidation error that lists the values with `;`; `A` is taken
-            // (testpage/CdTestPageLeads.al:396-423, Item56_ValuesAllowedEmpty_SetValueEmptyAfterA,
-            // Item56_ValuesAllowed_SetValueNotAllowed). Validate in code does not check it (:426-444). An entry that matches only
+            // (corpus:"LT CD TestPage Leads"/Item56_ValuesAllowedEmpty_SetValueEmptyAfterA, corpus:"LT CD TestPage Leads"/Item56_ValuesAllowed_SetValueNotAllowed, Item56_ValuesAllowedEmpty_SetValueEmptyAfterA,
+            // Item56_ValuesAllowed_SetValueNotAllowed). Validate in code does not check it (corpus:"LT CD TestPage Leads"/Item56_ValuesAllowed_ValidateInCode). An entry that matches only
             // when the case is ignored, or that a Code field upper-cases, and the empty text on a list without '' are not pinned.
             _ => {
                 let card_row = rec_bound && !no_row && !self.is_list(st);
@@ -300,8 +300,8 @@ impl Session {
     }
 
     /// What Value shows for an Enum or Option control `idx` whose value `v` is outside its ValuesAllowed: the ordinal. Pinned for
-    /// the control's own list on a list (pages/values-allowed-set-value/Y37ValuesAllowedSetValue.al:302, :322 `4` for Finished) and
-    /// for the table field's list on a NavigatePage (Y65ValuesAllowedTableField.al:271-276 `now 0` for Opt A of `B, D`); elsewhere
+    /// the control's own list on a list (corpus:"LT Y37 VA Tests"/LT_C315_List_RepeaterRecField `4` for Finished) and
+    /// for the table field's list on a NavigatePage (corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_EnumTextAndInteger, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_OptionAndInteger `now 0` for Opt A of `B, D`); elsewhere
     /// the table field's list is not measured and the caption shows as before. `Ok(None)` when the caption shows.
     pub(super) fn outside_values_allowed_shown(
         &mut self,

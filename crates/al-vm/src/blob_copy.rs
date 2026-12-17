@@ -6,7 +6,7 @@ use al_data::TableDef;
 
 impl Session {
     /// The unloaded copy of a stored row's Blob field `pos`, marked when the field says `Compressed = false`: its stored size is then the
-    /// content's (record/flowfields/BlobStoredSizeSign.al StoredSize_*_Result).
+    /// content's (corpus:"LT BSS Probe" StoredSize_*_Result).
     pub(crate) fn copy_blob_db_row(&self, t: &TableDef, pos: usize, b: &BlobRef) -> BlobRef {
         let uncompressed = self
             .field_property(t, pos, "Compressed")

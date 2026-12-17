@@ -1,5 +1,5 @@
 //! An action widens the view of a list that stands on its last row (pages/actions.rs `read_list_again_from_row_as`; al-runner
-//! issue 6469). testpage/Y15ActionWidensView.al:322-423 pins how many rows the refresh reads: 25 for 21 rows or more.
+//! issue 6469). corpus:"LT Y15 WV Tests"/Y15_WV_SmallTable, corpus:"LT Y15 WV Tests"/ObserveWidenFromLast, corpus:"LT Y15 WV Tests"/Y15_WV_FromLast25, corpus:"LT Y15 WV Tests"/Y15_WV_FromLast20, corpus:"LT Y15 WV Tests"/Y15_WV_FromLast21, corpus:"LT Y15 WV Tests"/Y15_WV_FromLast40 pins how many rows the refresh reads: 25 for 21 rows or more.
 
 const SRC: &str = r#"
 codeunit 69960 "WV Log"
@@ -44,7 +44,7 @@ fn widen(total: i32) -> String {
     al_testkit::text(Ok(v))
 }
 
-/// Y15ActionWidensView.al:365-418: the action reads 25 rows for a view of 21, 25 and 40 rows, the first A02 and the last A01.
+/// corpus:"LT Y15 WV Tests"/Y15_WV_FromLast25, corpus:"LT Y15 WV Tests"/Y15_WV_FromLast20, corpus:"LT Y15 WV Tests"/Y15_WV_FromLast21, corpus:"LT Y15 WV Tests"/Y15_WV_FromLast40: the action reads 25 rows for a view of 21, 25 and 40 rows, the first A02 and the last A01.
 #[test]
 fn the_refresh_reads_one_window_and_the_way_back() {
     for total in [21, 25, 40] {

@@ -290,6 +290,45 @@ codeunit 51783 "NXV Tests"
             Error('log: %1', Log.Dump());
     end;
 
+    [Test]
+    procedure Modify_TPVarParamRead()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('paramread');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'r x=sto ; T! x=sto' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_TPVarWriteXRecReadParam()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('xrecwrite');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'r x=xch ; T! x=xch' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_TPVarWriteParamReadParam()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('parampair');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'r x=xch ; T! x=xch' then
+            Error('log: %1', Log.Dump());
+    end;
+
     local procedure Seed(var R: Record "NXV Row")
     begin
         R.DeleteAll();

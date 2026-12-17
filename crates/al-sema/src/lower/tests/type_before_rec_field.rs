@@ -411,7 +411,7 @@ fn routine_ir(l: &Lowered, object: &str, name: &str) -> String {
 #[test]
 fn a_field_named_like_a_system_function_read_bare_in_a_procedure_calls_the_system_function() {
     // In a procedure of a codeunit (no Subtype) with TableNo the bare or quoted name is the system function
-    // (codeunits/TableNoBareSystemFunction.al:337-417, :435-456): it binds the builtin, not the field, with no assumption.
+    // (corpus:"TNBSF Tests", corpus:"TNBSF Tests"/Subscriber_BareNames_Source): it binds the builtin, not the field, with no assumption.
     for (body, builtin) in [
         ("procedure P(): Text begin exit(\"UserId\"); end;", "UserId"),
         ("procedure P(): Date begin exit(\"Today\"); end;", "Today"),
@@ -452,7 +452,7 @@ fn a_field_named_like_a_system_function_read_bare_in_a_procedure_calls_the_syste
     let (_, l) = lower_files(&[("t.al", SYSTEM_NAMES_TABLE), ("c.al", &src)], false);
     assert!(refusals(&l).is_empty(), "{:?}", refusals(&l));
     assert!(!routine_ir(&l, "Probe Handler", "OnRun").contains("Assume("));
-    // A codeunit that also declares a global `Rec` (TableNoBareSystemFunction.al:459-482): the bare and quoted names in a
+    // A codeunit that also declares a global `Rec` (corpus:"TNBSF Tests"/GlobalRecVariable_BareNames_Source): the bare and quoted names in a
     // procedure call the system function too.
     for body in [
         "procedure P(): Text begin exit(UserId); end;",
@@ -526,7 +526,7 @@ fn a_declared_global_rec_is_its_own_variable_in_a_procedure_of_a_codeunit_withou
 
 #[test]
 fn a_declared_global_rec_outside_a_plain_global_procedure_refuses() {
-    // TableNoBareSystemFunction.al:459-482 measured `Rec` only in global procedures written without an attribute or an
+    // corpus:"TNBSF Tests"/GlobalRecVariable_BareNames_Source measured `Rec` only in global procedures written without an attribute or an
     // access modifier (SetGlobalRec, ProcRead). Main's one slot would read the run record after Codeunit.Run in the other
     // procedure kinds; what BC reads there is not measured, so they refuse.
     for body in [

@@ -135,7 +135,9 @@ CI runs ran get those runs' results; every other case keeps the current oracle. 
 not green, a BC version is missing, a shared fixture changed, or it cannot show the run tested the merged
 files. `--dry-run` shows what it would take, `--body FILE` writes the pull request body (which runs the
 oracle came from). The next bump from a master run corrects anything only master shows. After the oracle, a
-bump also regenerates the golden files (`pinned_columns.rs`, `expected-unresolved.txt`; commit them with the bump),
+bump also regenerates the tables derived from corpus files (`tools/corpus_tables.sh`: `catalog/signatures.txt`,
+`builtin_ids.rs`, `windows_language_rows.rs`, `conv/rows.rs`) before the first list pass and the golden files
+(`pinned_columns.rs`, `expected-unresolved.txt`) after it (commit them all with the bump),
 prunes the lists again, runs `cargo test -p al-version`, and prints what a person must fix (a regression, a case
 without an outcome, a gate to extend) as a to-do list before it exits 1.
 

@@ -1,6 +1,6 @@
 //! TestField.Lookup with a deferred refresh (`defer_lookup_refresh`) on the part layouts writer Y87 measured beyond issue 6806's:
 //! four ListParts with the linked one second or third, the linked ListPart with two FactBox CardParts, and three ListParts with
-//! two CardParts (corpus testpage/Y87LookupParts.al Y87_{ALBC,ABLC,LKM,ABLKM}_ReadEach and _ReadReverse: `resource no` `R2`,
+//! two CardParts (corpus:"LT Y87 Lookup Part Tests" Y87_{ALBC,ABLC,LKM,ABLKM}_ReadEach and _ReadReverse: `resource no` `R2`,
 //! every part `R1`). The fixture is the one of `lookup_deferred_refresh_many_parts.rs` with more hosts.
 
 use al_testkit::outcomes_in;

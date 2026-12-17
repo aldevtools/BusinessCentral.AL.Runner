@@ -137,7 +137,7 @@ fn the_new_view_wins_in_another_codeunit_by_var_and_by_value() {
 }
 
 /// A temporary record on either side: the Variant holds the new record whole, as a Variant that held nothing would
-/// (recordref-fieldref/recordref/Y23VariantRecordView.al:289-303 Y23_SecondRecordTemporary `temp`, `real after temp`).
+/// (corpus:"LT Y23 Variant Record View"/Y23_SecondRecordTemporary Y23_SecondRecordTemporary `temp`, `real after temp`).
 #[test]
 fn a_temporary_record_on_either_side_replaces_the_record_the_variant_holds() {
     assert_eq!(

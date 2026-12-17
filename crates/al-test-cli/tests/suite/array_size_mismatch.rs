@@ -1,9 +1,9 @@
 //! An array passed to a parameter declared with more elements than the argument has (Tests-ERM
 //! codeunit 134831 passes an `array[2]` variable to `var DimensionValue: array[9]`) panicked in the
 //! interpreter (issue 18). BC raises `Index out of bounds.` (code IndexOutOfBounds) for an element beyond the argument
-//! (types/arrays/PnE01Arrays.al:SmallerArray_VarParameter, SmallerArray_ByValue, Integer arrays), with the elements
+//! (corpus:"LT PnE Array Arg"/SmallerArray_VarParameter, SmallerArray_ByValue, Integer arrays), with the elements
 //! that exist reading and writing as before. `ArrayLen` inside the procedure is the
-//! argument's length (types/W7VarArray.al), so a loop up to `ArrayLen` stays within it.
+//! argument's length (corpus:"W7 Var Array"), so a loop up to `ArrayLen` stays within it.
 
 use al_test_cli::report::Outcome;
 
@@ -47,7 +47,7 @@ fn an_element_beyond_the_argument_raises_the_index_error_not_a_panic() {
 }
 
 /// A parameter declared `array[14]` takes the caller's `array[16]`; `Clear` of it keeps the argument's length and the loop to
-/// `ArrayLen` writes every element (Tests-Cash Flow ERMCashFlowUnitTests: CalculateAllAmounts; types/W7VarArray.al).
+/// `ArrayLen` writes every element (Tests-Cash Flow ERMCashFlowUnitTests: CalculateAllAmounts; corpus:"W7 Var Array").
 #[test]
 fn clear_of_a_larger_argument_keeps_its_length() {
     let o = outcomes(

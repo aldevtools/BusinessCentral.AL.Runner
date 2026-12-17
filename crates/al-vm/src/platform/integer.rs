@@ -1,7 +1,7 @@
 //! The `Integer` table (2000000026): one row per whole number, `Number` from -1000000000 to
 //! 1000000000, computed on read.
 //!
-//! Pinned by corpus record/TestIntegerVirtualTable.al: the bounds (lines 246-260: `Get` answers
+//! Pinned by corpus:"Test Integer Virtual Table": the bounds (lines 246-260: `Get` answers
 //! true at +/-1000000000 and false one past), ranges far from zero (110-150), open-ended filters
 //! (152-181), the union of several ranges (184-243), an inverted range (96-106).
 

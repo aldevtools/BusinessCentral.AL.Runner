@@ -1,8 +1,8 @@
 //! RecordRef.Field(FieldName) and RecordRef.FieldExist(FieldName) find a field by its name, case-insensitively and
 //! without trimming; a caption is not a name. Field raises FieldNotFound with the supplied text
-//! (recordref-fieldref/P107RecRefNames.al:14-97). A field number a table lacks raises the
-//! same error (recordref-fieldref/recordref/RfTMeta.al:90-123), and so does SetLoadFields/AddLoadFields with one unknown number
-//! (P107RecRefNames.al:159-171).
+//! (corpus:"LT P107 RecRef Names"/P107_FieldByName, corpus:"LT P107 RecRef Names"/P107_FieldExistByName). A field number a table lacks raises the
+//! same error (corpus:"LT RfT Meta"/Field_Invalid_Numbers), and so does SetLoadFields/AddLoadFields with one unknown number
+//! (corpus:"LT P107 RecRef Names"/P107_LoadFields).
 
 const TABLE: &str = "table 50721 \"LT Name Rec\" { fields { field(1; \"Code\"; Code[20]) { Caption = 'Code Cap'; }
     field(2; Name; Text[50]) { Caption = 'Name Cap'; } field(3; Qty; Integer) { } } keys { key(PK; \"Code\") { } } }";
@@ -71,7 +71,7 @@ fn load_fields_with_an_unknown_number_raise_field_not_found() {
     );
 }
 
-/// SetTable(Rec, ShareTable) (P107RecRefNames.al:175-253).
+/// SetTable(Rec, ShareTable) (corpus:"LT P107 RecRef Names"/P107_SetTableShare, corpus:"LT P107 RecRef Names"/P107_SetTableShareTemporary, corpus:"LT P107 RecRef Names"/P107_SetTableWrongTable).
 #[test]
 fn set_table_with_share_table() {
     let src = format!(
@@ -96,7 +96,7 @@ fn set_table_with_share_table() {
 }
 
 /// RecordRef.Open with a Variant takes Open(Integer): an Integer, a BigInteger and a numeric Text open the table, a table
-/// name raises TypeConversion:Format, 0 opens nothing (P107RecRefNames.al:255-305).
+/// name raises TypeConversion:Format, 0 opens nothing (corpus:"LT P107 RecRef Names"/BM_OpenVariantArgument, corpus:"LT P107 RecRef Names"/TryOpenVariant, corpus:"LT P107 RecRef Names"/TryOpen).
 #[test]
 fn open_with_a_variant() {
     let src = format!(
@@ -123,7 +123,7 @@ fn open_with_a_variant() {
     );
 }
 
-/// FieldIndex(0) is the timestamp field, number 0 (recordref-fieldref/PnD12_RemovedFieldRecordRef.al:120-136).
+/// FieldIndex(0) is the timestamp field, number 0 (corpus:"LT PnD Removed Field Ref"/FieldByIndex).
 #[test]
 fn field_index_zero_is_the_timestamp() {
     assert_eq!(

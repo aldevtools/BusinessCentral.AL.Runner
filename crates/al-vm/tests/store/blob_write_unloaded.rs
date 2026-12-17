@@ -1,6 +1,6 @@
 //! A stream write to a Blob of a record read with `Get` and no `CalcFields`, over stored content (AL Runner issue 5681).
 //! The first write stores exactly the new bytes; after that, and after `CalcFields`, a stream writes in place
-//! (record/flowfields/BlobCalcFieldsLength.al:222-350). What a temporary record or a `CalcFields` between
+//! (corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_ShorterWrite_Modify, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_LongerWrite_Modify, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_EmptyStoredBlob_Write_Modify, corpus:"LT BlobCalc"/RF_CalcFieldsBeforeWrite_ShorterWrite_Modify, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_TwoWrites, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_OutStreamNotWritten_Modify). What a temporary record or a `CalcFields` between
 //! `CreateOutStream` and the write does is not pinned: a look at the Blob is refused there.
 
 use al_testkit::{int, run_in, text};
@@ -268,10 +268,10 @@ codeunit 50121 C
 
 #[test]
 fn first_write_after_get_without_calcfields_stores_only_the_new_bytes() {
-    // BlobCalcFieldsLength.al:222 RF_GetWithoutCalcFields_ShorterWrite_Modify: 'new' over 'a long stored value' is 'new'.
+    // corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_ShorterWrite_Modify RF_GetWithoutCalcFields_ShorterWrite_Modify: 'new' over 'a long stored value' is 'new'.
     assert_eq!(text(run_in(SRC, "C", "WriteAfterGet")), "BB");
     assert_eq!(int(run_in(SRC, "C", "LengthAfterShortWrite")), 2);
-    // :250 RF_GetWithoutCalcFields_LongerWrite_Modify.
+    // corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_LongerWrite_Modify RF_GetWithoutCalcFields_LongerWrite_Modify.
     assert_eq!(text(run_in(SRC, "C", "WriteLongerAfterGet")), "BBBBBBBBBBBB");
 }
 
@@ -312,7 +312,7 @@ fn unpinned_shapes_are_refused() {
 
 #[test]
 fn write_after_calcfields_overwrites_the_leading_bytes() {
-    // streams/TestStreamsRuntimeContracts.al:197 BlobField_CreateOutStream_DoesNotEmptyExistingData.
+    // corpus:"Probe Streams Contracts"/BlobField_CreateOutStream_DoesNotEmptyExistingData BlobField_CreateOutStream_DoesNotEmptyExistingData.
     assert_eq!(text(run_in(SRC, "C", "WriteAfterCalcFields")), "BBAAAAAAAA");
 }
 

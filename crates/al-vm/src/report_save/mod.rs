@@ -260,7 +260,7 @@ impl Session {
                 BeforeRun::Run(plan) => SaveOutput::Rendered(Box::new(plan)),
                 BeforeRun::Dataset => SaveOutput::Dataset,
                 BeforeRun::Discard => SaveOutput::Discard,
-                // A statement raises the error (reports/html-email-body/RxdDeclLayoutTests.al:284, :409).
+                // A statement raises the error (corpus:"RXD Decl Layout Tests"/SaveAs_RdlcCompany_TempEmpty_Html, corpus:"RXD Decl Layout Tests"/SaveAs_NoRow_TempGuid_Excel).
                 BeforeRun::False(e) if answer == AnswerForm::Statement => return Err(Signal::Error(Box::new(e))),
                 BeforeRun::False(e) => return Ok(Err(e)),
             },
@@ -325,8 +325,8 @@ impl Session {
     }
 
     /// Whether a static SaveAs as `format` is one the default layout cannot give, so it raises SubstituteReport and nothing
-    /// after it (reports/layouts-saveas/AMRdlcOutput.al:TextRdlc_SaveAsHtml_IsRefused `SubstituteReport(79256,SaveAs,req=Yes);`;
-    /// AMReportOutputTests.al:221 and :257 `SubstituteReport(7925N,SaveAs,req=Yes);`): a row of the table answers it with
+    /// after it (corpus:"LT AM Rdlc Output Tests"/TextRdlc_SaveAsHtml_IsRefused `SubstituteReport(79256,SaveAs,req=Yes);`;
+    /// corpus:"LT AM Report Output Tests"/WordLayout_SaveAsExcel, corpus:"LT AM Report Output Tests"/ExcelLayout_SaveAsPdf `SubstituteReport(7925N,SaveAs,req=Yes);`): a row of the table answers it with
     /// `ReportUnsupportedFormat` without reading the selection.
     pub(crate) fn format_unsupported_by_layout(&self, schema: &Schema, format: &str) -> bool {
         let Some(format) = Format::from_name(format) else {

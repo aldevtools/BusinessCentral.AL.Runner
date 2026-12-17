@@ -3,8 +3,8 @@
 //! of the system enum TestHandler, 2000000023). Lowering resolves the names; the test runner calls the callbacks
 //! (al-testrun `runtime/test_handlers.rs`).
 //!
-//! Pins: corpus al-language-testlibraries/test-framework/data-driven-tests-and-handlers/BiTestHandlerCrossApp.al:9-14 (default
-//! handlers of other apps run for every test codeunit, in a fixed order), al-language-testlibraries/test-framework/data-driven-tests-and-handlers/BiTestHandlerDefault.al:12-21 (a
+//! Pins: corpus the file header of corpus:"LT BI XH Plain" (default
+//! handlers of other apps run for every test codeunit, in a fixed order), the file header of corpus:"LT BI DD Only" (a
 //! default handler reaches a codeunit without TestHandlers and one with only data-driven procedures; default handlers run
 //! before the TestHandlers handlers), BiTestHandlerBehavior.al:382-441 (two TestHandlers values run in the order listed).
 
@@ -78,7 +78,7 @@ fn implementation(
 
 /// The values of DefaultTestHandler with the app that declares each, in the order BC runs them. Every installed app's
 /// default handler runs for every test codeunit, whichever app declares it (corpus
-/// al-language-testlibraries/test-framework/data-driven-tests-and-handlers/BiTestHandlerCrossApp.al:9-14, codeunits 81646
+/// the file header of corpus:"LT BI XH Plain", codeunits 81646
 /// and 81647, probed on BC 29: handlers of apps D and C, which hold no tests and are no dependency, then the dependency A,
 /// then the test app's own). That order is both the value id descending and the app name descending; the probe cannot tell
 /// the two rules apart, so an order is used only when both rules give it. Two values of one app, or any two where the rules

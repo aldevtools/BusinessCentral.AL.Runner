@@ -47,7 +47,7 @@ codeunit 69911 BC
 }
 "#;
 
-// al-language-onprem/types/ByteFormat.al:13-31 and :44-79: a Byte assigned to a character of a Text[1] reads back as the
+// corpus:"LT Byte Format"/Show, corpus:"LT Byte Format"/Format_Bytes_AroundTheAsciiBoundary, corpus:"LT Byte Format"/Format_Bytes_ByteOrderMark: a Byte assigned to a character of a Text[1] reads back as the
 // same code Format of the byte shows (128 is 199, 239 is 217).
 #[test]
 fn a_byte_from_0x80_assigned_to_a_text_character_maps_as_format_does() {
@@ -86,7 +86,7 @@ codeunit 69912 PW
 }
 "#;
 
-// types/CqOddLeads.al:419-446 (Item40_PowerPrecision).
+// corpus:"LT CQ Odd Leads"/Item40_PowerPrecision (Item40_PowerPrecision).
 #[test]
 fn power_results_keep_18_significant_digits() {
     assert_eq!(text(run_in(POWER, "PW", "Item40")), "Yes|No|0|1|0|0|0|Yes");
@@ -122,7 +122,7 @@ codeunit 69913 PB
 }
 "#;
 
-// types/decimal-integer/Round.al:370-409 (LT_BU_Power_LargeResultPrecision).
+// corpus:"LT SyT Round"/LT_BU_Power_LargeResultPrecision (LT_BU_Power_LargeResultPrecision).
 #[test]
 fn power_results_keep_18_significant_digits_into_big_integer() {
     assert_eq!(
@@ -156,7 +156,7 @@ codeunit 69914 UD
 "#;
 
 // Negative sums and comparisons of more than 18 significant digits round as the non-negative ones do
-// (types/decimal-integer/DecimalDigits.al:179-346, QE_Decimal_SumDifference_SignsAndTies, QE_Decimal_BigIntegerOperands).
+// (corpus:"LT P163 Decimal Digits"/QE_Decimal_SumDifference_SignsAndTies, corpus:"LT P163 Decimal Digits"/QE_Decimal_BigIntegerOperands, QE_Decimal_SumDifference_SignsAndTies, QE_Decimal_BigIntegerOperands).
 #[test]
 fn negative_results_of_more_than_18_digits_keep_18() {
     assert_eq!(text(run_in(SIGNED_DIGITS, "UD", "NegativeSum")), "Yes");

@@ -1,5 +1,5 @@
 //! `Xmlport.Run` of an existing port: the static form after its id and direction checks, and the instance `Run()`
-//! (xmlports/shapes-properties/Y40XmlPortRequestPage.al, corpus master ac3499d6).
+//! (corpus:"LT Y40 XRP Tests", corpus master ac3499d6).
 
 use super::*;
 
@@ -13,7 +13,7 @@ impl Session {
         schema: &Schema,
     ) -> Result<Value, Signal> {
         // Pinned for an export port with a request page with content (xmlports/shapes-properties/
-        // Y40XmlPortRequestPage.al:383-423, corpus master ac3499d6): with the request window the page opens after
+        // corpus:"LT Y40 XRP Tests", corpus master ac3499d6): with the request window the page opens after
         // OnInitXmlPort and no handler can take it; without it the port runs (`init;pre only=0;row 1;...;post;`), and
         // what it writes goes to a file on the service tier no test reads. The rest is not pinned.
         let window = match args.get(1) {
@@ -58,7 +58,7 @@ impl Session {
 
     /// A run with the request window of a port with a request page: OnInitXmlPort runs (once per instance, as for an export),
     /// then the page opens and, as a RequestPageHandler cannot be typed on an xmlport (must-not-compile case 2513), the test
-    /// ends in `Unhandled UI: RequestPage <id>` (MissingUIHandler), inside a TryFunction too (Y40XmlPortRequestPage.al:383-423,
+    /// ends in `Unhandled UI: RequestPage <id>` (MissingUIHandler), inside a TryFunction too (corpus:"LT Y40 XRP Tests",
     /// log `init;`). A Quit in OnInitXmlPort there is not pinned.
     fn xp_run_request_window(&mut self, inst: &Inst, schema: &Schema) -> Result<Value, Signal> {
         self.clientless_xmlport_window_guard(schema.name())?;
@@ -89,7 +89,7 @@ impl Session {
         }
     }
 
-    /// What the property UseRequestPage does to Xmlport.Run is not pinned (Y40XmlPortRequestPage.al runs a port without it).
+    /// What the property UseRequestPage does to Xmlport.Run is not pinned (corpus:"LT Y40 XRP Tests" runs a port without it).
     fn xp_run_use_request_page_refused(schema: &Schema) -> Result<(), Signal> {
         let o = &schema.engine.program.objects[schema.object];
         if o.properties

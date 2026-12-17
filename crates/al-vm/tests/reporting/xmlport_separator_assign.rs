@@ -1,5 +1,5 @@
 //! `currXMLport.FieldSeparator := v` and the other separator and encoding members set by assignment in a VariableText port
-//! (corpus xmlports/shapes-properties/Y67XpSeparators.al:314-472). The assignment is the setter: a Text, a Char or a
+//! (corpus:"LT Y67 Sep Tests"). The assignment is the setter: a Text, a Char or a
 //! Code value is used as it is, a token such as `<TAB>` or `<CR/LF>` is written literally, an empty text leaves the
 //! separator out. TextEncoding set so changes the bytes of the export. The getter reads back what was assigned.
 
@@ -60,7 +60,7 @@ fn export(apply: &str) -> String {
 
 #[test]
 fn an_assigned_field_separator_is_used_as_it_is() {
-    // Y67XpSeparators.al:314 FieldSeparator_AssignForms_Export: m1 text, m5 Char, m6 Code[1], m4 Tab char, m2 several chars.
+    // corpus:"LT Y67 Sep Tests"/FieldSeparator_AssignForms_Export FieldSeparator_AssignForms_Export: m1 text, m5 Char, m6 Code[1], m4 Tab char, m2 several chars.
     assert_eq!(
         export("currXMLport.FieldSeparator := ';';"),
         "18 \"1\";\"a\"{10}\"2\";\"b\" [;|\"|\n]"

@@ -11,8 +11,8 @@
 //! value.
 //!
 //! Where it comes from: the bytes after the table number are the bytes of `Format(RecordId, 0, 10)` (corpus-pinned for
-//! Code, Integer, Option and Enum keys, `al_builtins::bookmark`: format-evaluate/Y49RecordIdFormat10.al,
-//! metadata/platform-tables/GetUrlBookmarkEnumKey.al and GetUrlBookmarkDigitCode.al). The stored form, the Text tag and
+//! Code, Integer, Option and Enum keys, `al_builtins::bookmark`: corpus:"LT Y49 RecordId Format10",
+//! corpus:"LT SC GetUrl Enum Key" and corpus:"LT Y6 GetUrl Digit Code"). The stored form, the Text tag and
 //! the Guid tag were measured on a restored BC 24 database (owner's local copy, not in the repository): all 3 123 075 rows
 //! of its Change Log Entry table decode to the table number and the key values the row's own `Table No.` and
 //! `Primary Key` fields hold (Code, Option, Integer, Text and Guid keys, tables 17, 36 to 39, 402, 403, 9001, 9002 and

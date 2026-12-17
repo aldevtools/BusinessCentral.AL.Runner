@@ -1,0 +1,7 @@
+# key	entry
+NKV Tests::Card_RefillOnI1_GoToRecordI2_NoRow	ASSUMED part-view-kept-at-host-move (corpus PR 1924, open: PartRefillCurrRec.al GoToRecord_CurrRecCard_OpenEdit_RefillOnI1_PartFindsNoRow)
+NKV Tests::Card_RefillOnI2_Previous_NoRow	ASSUMED part-view-kept-at-host-move (corpus PR 1924, open: PartRefillCurrRec.al Previous_CurrRecCard_RefillOnI2_PartFindsNoRow)
+NKV Tests::Card_RefillOnI1_GoToRecordI2_PartNextFalse	ASSUMED part-view-kept-at-host-move (corpus PR 1924, open: PartRefillCurrRec.al GoToRecord_CurrRecCard_RefillOnI1_PartNextFalse)
+NKV Tests::WideCard_RefillOnI1_GoToRecordI2_NoRow	ASSUMED part-view-kept-at-host-move (corpus PR 1924, open: PartRefillCurrRec.al GoToRecord_WideCard_RefillOnI1_PartFindsNoRow)
+NKV Tests::ActionCard_RefillOnI1_GoToRecordI2_NoRow	ASSUMED part-view-kept-at-host-move (corpus PR 1924, open: PartRefillCurrRec.al GoToRecord_ActionCard_RefillOnI1_PartFindsNoRow)
+NKV Tests::SaveCard_RefillOnI1_GoToRecordI2_NoRow	ASSUMED part-view-kept-at-host-move (corpus PR 1924, open: PartRefillCurrRec.al GoToRecord_SaveCard_RefillOnI1_PartFindsNoRow)

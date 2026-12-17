@@ -38,7 +38,7 @@ const METHODS: &[(&str, &str)] = &[
     ("Decimal", "ToText"),
     (
         "Dialog",
-        "Close Confirm Error ErrorComputed ErrorConstant ErrorNotLiteral HideSubsequentDialogs \
+        "Close Confirm Error ErrorComputed ErrorConstant ErrorGlobalText ErrorGlobalTextPinned ErrorNotLiteral HideSubsequentDialogs \
          LogInternalError Message Open StrMenu Update",
     ),
     ("Dictionary", "Add ContainsKey Count Get Keys Remove Set Values"),
@@ -60,9 +60,9 @@ const METHODS: &[(&str, &str)] = &[
         "Active CalcField CalcSum Caption Class EnumValueCount FieldError GetEnumValueCaption \
          GetEnumValueCaptionFromOrdinalValue GetEnumValueName GetEnumValueNameFromOrdinalValue \
          GetEnumValueOrdinal GetFilter GetRangeMax GetRangeMin IsEnum IsOptimizedForTextSearch Length Name \
-         Number OptionCaption OptionMembers OptionString Record Relation SetFilter SetFilterTyped \
-         SetFilterVariant SetRange SetRangeFieldRefValue SetRangeMixed SetRangeTyped SetRangeVariant TestField Type Validate \
-         Value",
+         Number OptionCaption OptionMembers OptionString Record Relation SetFilter SetFilterFieldRefValue SetFilterLabel \
+         SetFilterTyped SetFilterVariant SetRange SetRangeFieldRefValue SetRangeMixed SetRangeTyped SetRangeVariant TestField Type Validate \
+         Value ValueInteger ValueVariant",
     ),
     (
         "File",

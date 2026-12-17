@@ -74,7 +74,7 @@ impl Session {
     }
 
     /// The app that owns the running code, by program index, with its name as BC gives it
-    /// (session-system/W5NavAppResources.al:GetResourceAsText_NameMatching: `<name> by <publisher> <version>`).
+    /// (corpus:"W5 NavApp Resource Tests"/GetResourceAsText_NameMatching: `<name> by <publisher> <version>`).
     fn resource_app(&self) -> Option<(usize, &al_ir::AppInfo, String)> {
         let obj = *self.frames.last()?;
         let index = self.engine.program.objects[obj].app as usize;

@@ -1,0 +1,65 @@
+{
+ "id": "10062d00-0000-4000-8000-000000000050",
+ "name": "NB Deps Tests",
+ "publisher": "Neighbor 10062",
+ "version": "1.0.0.0",
+ "platform": "27.0.0.0",
+ "application": "27.0.0.0",
+ "runtime": "15.0",
+ "idRanges": [
+  {
+   "from": 50320,
+   "to": 50329
+  }
+ ],
+ "dependencies": [
+  {
+   "id": "10062d00-0000-4000-8000-000000000051",
+   "name": "NB S",
+   "publisher": "Neighbor 10062",
+   "version": "1.0.0.0"
+  },
+  {
+   "id": "10062d00-0000-4000-8000-000000000052",
+   "name": "NB T",
+   "publisher": "Neighbor 10062",
+   "version": "1.0.0.0"
+  },
+  {
+   "id": "f0062d00-0000-4000-8000-0000000000a0",
+   "name": "NB U",
+   "publisher": "Neighbor 10062",
+   "version": "1.0.0.0"
+  },
+  {
+   "id": "10062d00-0000-4000-8000-000000000053",
+   "name": "NB P",
+   "publisher": "Neighbor 10062",
+   "version": "1.0.0.0"
+  },
+  {
+   "id": "10062d00-0000-4000-8000-000000000054",
+   "name": "NB A",
+   "publisher": "Neighbor 10062",
+   "version": "1.0.0.0"
+  },
+  {
+   "id": "10062d00-0000-4000-8000-000000000055",
+   "name": "NB N",
+   "publisher": "Neighbor 10062",
+   "version": "1.0.0.0"
+  },
+  {
+   "id": "10062d00-0000-4000-8000-000000000056",
+   "name": "NB O",
+   "publisher": "Neighbor 10062",
+   "version": "1.0.0.0"
+  },
+  {
+   "id": "10062d00-0000-4000-8000-000000000057",
+   "name": "NB Q",
+   "publisher": "Neighbor 10062",
+   "version": "1.0.0.0"
+  }
+ ]
+}

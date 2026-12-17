@@ -148,11 +148,11 @@ fn oracle_with_29_recorded_for(commit: &str) -> (tempfile::TempDir, PathBuf) {
 #[test]
 fn an_oracle_recorded_for_a_corpus_commit_that_changed_existing_tests_is_refused() {
     require_corpus();
-    // 9df7c23 .. pin changes tests/al-language/record/TestAutoIncrementExplicitKey.al (ADR-007).
+    // 9df7c23 .. pin changes corpus:"Test AutoInc Explicit Key" (ADR-007).
     let (_dir, bad) = oracle_with_29_recorded_for("9df7c23c91095f6747ace1cefaebec7dd882410a");
     let (code, _, err) = cli(&["--bc-version", "29", "--oracle", bad.to_str().unwrap()]);
     assert_eq!(code, 2, "{err}");
-    // The list shows the first ten changed files; since corpus bump 28 (25 files) TestAutoIncrementExplicitKey.al is past them.
+    // The list shows the first ten changed files; since corpus bump 28 (25 files) corpus:"Test AutoInc Explicit Key" is past them.
     assert!(
         err.contains("changes or removes existing test files") && err.contains("  M tests/") && err.contains("29"),
         "{err}"
@@ -1183,7 +1183,7 @@ const ENV_APP_ID: &str = "0a1b2c3d-0000-4000-8000-0000000000e1";
 /// installed. The suite names that app in `extra_apps`; the app itself is in `env-lib/` of the root (outside the
 /// corpus), to be passed with `--deps`.
 fn root_with_an_environment_suite() -> tempfile::TempDir {
-    // Codeunit.Run of an id no installed app has raises an error (corpus codeunits/TestCodeunitRunMissing.al:45).
+    // Codeunit.Run of an id no installed app has raises an error (corpus:"Test Codeunit Run Missing"/CodeunitRun_MissingId_RaisesObjectDoesNotExist).
     let probe = |cu: u32, name: &str, test: &str, installed: bool| {
         let call = if installed { "" } else { "asserterror " };
         format!(
@@ -1491,31 +1491,31 @@ fn all_versions_runs_each_oracle_writes_per_version_files_and_compares() {
     // Corpus bump 28 adds 31 more (the BC28PLUS and BC29PLUS guards that al-version/src/gates.rs cites for bump 28), which make it 154.
     // Corpus bump 29 adds 10 more (the BC28PLUS and BC29PLUS guards that al-version/src/gates.rs cites for bump 29), which make it 164.
     // Corpus bump 30 adds 22 more (the BC28PLUS and BC29PLUS guards that al-version/src/gates.rs cites for bump 30), which make it 186.
-    // Corpus bumps 31 and 32 add 12 more: the PYD_IsDirty tests of codeunit 77504 in record/ACRecordIsDirty.al, whose
+    // Corpus bumps 31 and 32 add 12 more: the PYD_IsDirty tests of codeunit 77504 in corpus:"LT AC Record Is Dirty", whose
     // `#if BC29PLUS` guard the gate RecordIsDirtyFrom29 cites (Record.IsDirty exists from BC 29), which make it 198.
     // Corpus bumps 33 and 34 make it 195. Six leave: the BC 27 only tests of 85660 and 85661 in
     // http/client/LtDaSendFailure.al are now compiled under `#if BC28PLUS and LT_HELD_BCLINUX_165`, which the
     // Linux CI does not define, so no major has them. Three come: PW_RaisedEvents_OtherFormats and PW_RaisedEvents_RunRunModal
     // of 25077 (events/platform-triggers/PeVTests.al:750, the RDLC holds lifted to `#if BC28PLUS`) and 85312
-    // CodeunitRun_ByQualifiedName (session-system/isolated-storage/CuWriteTxTests.al, hold LT_HELD_BCLINUX_159 lifted inside its BC28PLUS
-    // guard). Corpus bump 42 makes it 196: PW_RaisedEvents_Execute of 25077 (PeVTests.al:725, hold LT_HELD_BCLINUX_158 lifted
+    // CodeunitRun_ByQualifiedName (corpus:"LT CU Write Tx Tests", hold LT_HELD_BCLINUX_159 lifted inside its BC28PLUS
+    // guard). Corpus bump 42 makes it 196: PW_RaisedEvents_Execute of 25077 (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal, hold LT_HELD_BCLINUX_158 lifted
     // inside the BC28PLUS guard) now runs on BC 28 and 29. Corpus bump 43 makes it 202: the six tests of 85660 and 85661 in
     // LtDaSendFailure.al come back under `#if BC28PLUS` (hold LT_HELD_BCLINUX_165 lifted), on BC 28 and 29 only.
     // The multi-app corpus bump (corpus PR 710) makes it 203: 78603 QV_Header_CompanyLogo_PictureVariants
-    // (reports/dataset/AhDatasetHeader.al:220, inside the file's `#if BC29PLUS`) runs on BC 29 only.
-    // Corpus bump 55 makes it 209: the six RB_Header_AddressFormat_* tests of 25077 (AhDatasetHeader.al:309-430), BC 29 only.
-    // Corpus bump to master 2db2dbd5 makes it 211: the two tests of 99830 in collections/SsCallerModulesTestRunner.al run on
+    // (corpus:"LT AH Dataset Header"/QV_Header_CompanyLogo_PictureVariants, inside the file's `#if BC29PLUS`) runs on BC 29 only.
+    // Corpus bump 55 makes it 209: the six RB_Header_AddressFormat_* tests of 25077 (corpus:"LT AH Dataset Header"), BC 29 only.
+    // Corpus bump to master 2db2dbd5 makes it 211: the two tests of 99830 in corpus:"LT SS Caller Modules" run on
     // BC 27 only (`#if not BC28PLUS`, the Test Runner app path of the CI; gate TestRunnerHubRequiredIsolationFrom28).
-    // Corpus bump to master 28de3f39 makes it 214: the three tests of 90645 in metadata/WcFieldRowCopy.al run on BC 29
+    // Corpus bump to master 28de3f39 makes it 214: the three tests of 90645 in corpus:"LT WC Field Row Copy" run on BC 29
     // only (`#if BC29PLUS`; gate PlatformMetadataColumnsFrom29).
-    // Corpus bump to master 09855762 makes it 224: the nine Y8_IsDirty_* tests of 91415 in record/Y8RecordIsDirtyShapes.al run
+    // Corpus bump to master 09855762 makes it 224: the nine Y8_IsDirty_* tests of 91415 in corpus:"LT Y8 Record Is Dirty Shapes" run
     // on BC 29 only (`#if BC29PLUS`; gate RecordIsDirtyFrom29), and 90775 WD_BareNameExt_ValueReadError in
-    // testpage/WdBareQuotedField.al on BC 28 and 29 only (`#if BC28PLUS`; gate ExtControlBareQuotedSourceNotFoundFrom28).
+    // corpus:"LT WD Bare Quoted Field" on BC 28 and 29 only (`#if BC28PLUS`; gate ExtControlBareQuotedSourceNotFoundFrom28).
     // Corpus bump to master 92031e20 makes it 238: five tests of 25077 (Y17_TenantReportLayoutCfg_InsertModifyDelete, _Shapes,
     // Y40_TenantReportLayoutOverride_InsertModifyDelete, _SeenByReportLayoutList, _TypedRecord) and nine BigInteger and Enum
     // conversions of the Y31 conversion matrix (types/operators-expressions/, `#if BC29PLUS`; gate
     // BigIntegerToEnumVariableFrom29) run on BC 29 only. Corpus bump to master 7f7cdc2a makes it 239:
-    // Y47_SelectTokens_ArrayFilter (json/DbJPathLeads.al, `#if BC28PLUS`; gate JsonSelectTokensListFrom28)
+    // Y47_SelectTokens_ArrayFilter (corpus:"LT DB JPath Leads", `#if BC28PLUS`; gate JsonSelectTokensListFrom28)
     // runs on BC 28 and 29 only. Corpus bump to master 4b6013d0 makes it 244: the new BC28PLUS and BC29PLUS guards of writers
     // Y64, Y65, Y68 and Y70 that the probed-values gates cite. Corpus bump to master 34ca226f makes it 249: the BC28PLUS and
     // BC29PLUS guards of writers Y71 and Y66 (gates FieldRefTextNumberEvaluateErrorFrom28, McpConfigurationFrom29,
@@ -1523,12 +1523,12 @@ fn all_versions_runs_each_oracle_writes_per_version_files_and_compares() {
     // Corpus bump to master 941cd813 makes it 283: the bump to 9cce33bd (writers Y76 to Y81, which did not update this count)
     // and the Y79 fix and Y85 pins after it add BC28PLUS and BC29PLUS guards that the probed-values gates cite.
     // Corpus bump to master c8bb6694 makes it 298: the Y90 BC28PLUS guards (gate PermissionShapeProbesFrom28) and the other new cases.
-    // Corpus bump to master eccb1330 makes it 300: the two tests of codeunits/interfaces/R6924dThisInDefaultBody.al (`#if BC29PLUS`;
+    // Corpus bump to master eccb1330 makes it 300: the two tests of corpus:"LT R6924d This Default" (`#if BC29PLUS`;
     // gate DefaultInterfaceMethodsFrom29) run on BC 29 only.
     // Corpus bump to master f2d5ea33 makes it 302: Card_LeftOpenAtTestEnd_ClosePageConfirmUnhandled_Write and _Read of
-    // pages/close-errors/CemTestPageCloseTests.al (`#if BC28PLUS`; gate ProbedValuesDifferFrom28) run on BC 28 and 29 only.
+    // corpus:"CEM TestPage Close Tests" (`#if BC28PLUS`; gate ProbedValuesDifferFrom28) run on BC 28 and 29 only.
     // Corpus bump to master 56ca92b3 makes it 306: the four ToBase64_OutStream* tests of 75240 in
-    // streams/Base64LineBreaks.al:255-405 (`#if BC28PLUS`; gate ProbedValuesDifferFrom28) run on BC 28 and 29 only.
+    // corpus:"B64 LineBreaks InStream"/ByteCodes, corpus:"B64 LineBreaks InStream"/ObserveOutStream, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream57Bytes_OneFullLine, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream100Bytes_TwoLines, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream120Bytes_ThreeLines, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream_ReadBackEmptyAndAppend (`#if BC28PLUS`; gate ProbedValuesDifferFrom28) run on BC 28 and 29 only.
     assert!(out.contains("oracle: 306 case(s) differ between versions"), "{out}");
     // The known BC 29 differences are gated (ADR-015 3.4), so the runtime passes the same cases on every version, among the
     // cases every oracle has. One difference is known and open (corpus bump 10, backlog): the runtime passes
@@ -1537,12 +1537,12 @@ fn all_versions_runs_each_oracle_writes_per_version_files_and_compares() {
     // BM_CalcFormula_IntegerFilterFromBigInteger is refused on BC 29 (a BigInteger above the Integer range in an Integer filter).
     // 79926 Byte10 and Byte200 pass on every version since branch lane-bump28-failures, 72786
     // BN_With_ImplicitWithInTableNoCodeunit since branch lane-record-isdirty (Record.IsDirty).
-    // Corpus bump 29 adds one, a new case: 84275 Expr_BigIntegerLiteral_Enabled (testpage/CcPageLeads.al:801) passes
+    // Corpus bump 29 adds one, a new case: 84275 Expr_BigIntegerLiteral_Enabled (corpus:"LT CC Page Leads"/Expr_BigIntegerLiteral_Enabled) passes
     // from BC 28; on BC 27 real BC fails to compile the dynamic control expression `0L <> Big`, and the runtime refuses the
     // page there (gate BigIntegerLiteralInControlExpressionFrom28), so the case is not run on 27.
     // Corpus bump 30 adds three new cases that pass on BC 27 only: 79926 PX_ByteValues and PX_ByteValues_High
-    // (record/testfield/AsTestFieldTexts.al:153: from BC 28 the TestField of a Byte has an escaped form that is not pinned,
-    // so they are refused there), and 85180 List_OfRecordRef (collections/CsCollections.al:594: from BC 28 the
+    // (corpus:"LT AS TestField Texts"/PxObserveBytes: from BC 28 the TestField of a Byte has an escaped form that is not pinned,
+    // so they are refused there), and 85180 List_OfRecordRef (corpus:"LT CS Collections"/List_OfRecordRef: from BC 28 the
     // test reads more of a global that an earlier refused test of the codeunit could change, so it is not run there).
     // Corpus bump 64 adds 13, all of codeunits/run-onrun/RqIsolationModes.al, which pass on BC 27 only: there
     // runner 130450 runs every codeunit and StartSession fails as pinned. On BC 28 and 29 the hub runs 88510 under Disabled,
@@ -1568,25 +1568,25 @@ fn all_versions_runs_each_oracle_writes_per_version_files_and_compares() {
     // Train 1102q makes it 18: 93335 Y64_UserNameFields_Exist (RecordRef.FieldExist of 2000000005 to 2000000008) now
     // passes on BC 27 and 28 too, so it no longer differs between versions.
     // Corpus bump to master b2a88adc makes it 32: the 14 Y89_Old_Property_* and Y89_Old_Setter_* cases of 81070
-    // (reports/runtime/BdRegionTests.al:1521) pass on BC 29 only; on 27 and 28 the format with a FormatRegion
+    // (corpus:"BD Region Tests"/Y89_Old_Property_Dk) pass on BC 29 only; on 27 and 28 the format with a FormatRegion
     // other than the default is not pinned and refused (the same refusal as BdProperty_*_DatasetAndFormat).
-    // Train 1104e makes it 33: 95042 StoredSize_SmallText_Result (record/flowfields/BlobStoredSizeSign.al:224, al-runner
+    // Train 1104e makes it 33: 95042 StoredSize_SmallText_Result (corpus:"LT BSS Probe"/StoredSize_SmallText_Result, al-runner
     // issue 6896) passes on BC 29 only; on 27 and 28 the stored size of 1 byte in a compressed field is not pinned (gate
     // ProbedValuesDifferFrom29) and the case is refused.
     // Corpus bump to master 92da8280 makes it 35: 95439 OtherRecordOption_OneRow_Values and
-    // OtherRecordOption_TwoRows_AfterNext_Values (pages/controls/OtherRecordOptionMembers.al:146, :194, al-runner issue 7005)
+    // OtherRecordOption_TwoRows_AfterNext_Values (corpus:"PAG OtherRecOpt Tests"/OtherRecordOption_OneRow_Values, corpus:"PAG OtherRecOpt Tests"/OtherRecordOption_TwoRows_AfterNext_Values, al-runner issue 7005)
     // pass on BC 29 only, where the control shows the OptionCaption (gate OtherRecordOptionCaptionFrom29); before BC 29 a
     // control bound to another record's Option field is refused.
     // Train 1105f makes it 36: the runtime pull request for issue 7005 shows the member names on BC 28 (confirmed on Windows)
     // and a blank control on a list without rows, so the three 95439 OtherRecordOption_* cases pass on BC 28 and 29; BC 27 is a
     // Linux suspect and stays refused.
     // Branch fix-6975-record-validate-variant makes it 37: 60670 TemporalSetValue_ValidateRefusesTextCarriedInAVariant
-    // (testpage/TestPageTemporalSetValue_Tests.al:303) passes on BC 27 only: Record.Validate with a Variant now converts as
+    // (corpus:"Test TestPage Temporal Value"/TemporalSetValue_ValidateRefusesTextCarriedInAVariant) passes on BC 27 only: Record.Validate with a Variant now converts as
     // FieldRef.Validate does, whose error on 27 names the type for any text; from 28 a text into a Date field is not pinned.
-    // This branch makes it 38: 67605 N582_Evaluate_FieldRef_Guid_ResultUsedAndFormat9 (recordref-fieldref/N582EvalFieldRefUnused.al,
+    // This branch makes it 38: 67605 N582_Evaluate_FieldRef_Guid_ResultUsedAndFormat9 (corpus:"LT N582 Eval FieldRef",
     // al-runner issue 6924) passes on BC 28 and 29; on 27 the last error stays set when Evaluate into a Guid FieldRef
     // answers false (the `#else` arms), which the runtime does not do, so it stays listed there.
-    // Corpus bump to master 3f82e513 makes it 39: 69340 EnvironmentInformation_PreviewRings (types/PVEnvironment.al:49-68)
+    // Corpus bump to master 3f82e513 makes it 39: 69340 EnvironmentInformation_PreviewRings (corpus:"PV Environment Probe"/EnvironmentInformation_PreviewRings)
     // passes on BC 27 only in this run without Microsoft's apps: there its body is guarded out (gate
     // EnvironmentPreviewRingsFrom28); on 28 and 29 it calls Environment Information of the System Application.
     // Branch rt-notrun-7 (FormatRegion after Language) leaves it at 39 in this run: CI on the merge train reported 39, the
@@ -1598,7 +1598,7 @@ fn all_versions_runs_each_oracle_writes_per_version_files_and_compares() {
     // CallstackRunnerFrames_Plain_* cases of 69950: a codeunit without handlers has no runner frames from BC 28 on.
     // Branch batch-carried-state makes it 47: the ten RqIsolationModes.al cases of 88512-88515 pass on BC 28 and 29 too.
     // An OnRun now joins the chain by what its reach inserts (the 130450 codeunits 60161-60194 call ALTFixtureCleanup), so
-    // the last carry before 88512 is a 130450 one; the hub leg runs before the 130450 leg (RqIsolationModes.al:12).
+    // the last carry before 88512 is a 130450 one; the hub leg runs before the 130450 leg (the file header of corpus:"LT RQ Codeunit A").
     assert!(out.contains("runtime: 47 case(s) differ between versions"), "{out}");
     assert!(out.contains("71500 Get_Uses_Primary_Key_Not_Current_Key: 27"), "{out}");
 }

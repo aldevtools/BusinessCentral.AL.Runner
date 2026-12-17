@@ -1,19 +1,19 @@
 //! The bytes `Query.SaveAsXml` and `Query.SaveAsJson` write for the rows of a query.
 //!
 //! SaveAsXml writes a .NET DataSet: a UTF-8 byte order mark, then lines ended by CR LF and indented by two spaces per
-//! level, a schema with one element per column and a `Result` element per row (queries/read-lifecycle/QuerySaveAs.al:116-120,
-//! 1330 bytes, first byte 239, 34 CR and 34 LF; reports/request-page/P105QryXmlContentSM.al:53-54, the whole text, the
+//! level, a schema with one element per column and a `Result` element per row (corpus:"LT P160 Query SaveAs"/SaveAsXml_RawBytes,
+//! 1330 bytes, first byte 239, 34 CR and 34 LF; corpus:"LT SM QryXml Content"/SaveAsXml_Default_Content, the whole text, the
 //! three byte order mark characters read apart). The query's locale is empty (`msdata:Locale=""`, same line).
 //!
 //! SaveAsJson writes one line without a byte order mark: an array of objects keyed by column name
-//! (QuerySaveAs.al:150-155).
+//! (corpus:"LT P160 Query SaveAs"/SaveAsJson_RawBytes).
 //!
 //! The column types pinned by those files: Integer (`xs:int`, a JSON number), Text (`xs:string`, `<Name />` and `""` when
 //! empty, `<>&` escaped in XML and not in JSON, a quote escaped in JSON only), Decimal (`xs:decimal`, the value as it is:
 //! `12.5`, `0`, `-5`, `30.25`), Date (`xs:dateTime` with `msdata:DateTimeMode="Local"`, `2024-03-05T00:00:00+00:00` in
 //! XML and `"2024-03-05T00:00:00Z"` in JSON, left out of both when blank) and Boolean (`xs:boolean`, `true` and `false`).
 //! A Code column is `xs:string` like a Code column of a report data file (data_file_types.rs `declared`); its values are
-//! pinned by streams/ChQueryLeads.al:350-389 (`<Grp>B</Grp>`). Every other type, a closing date, and a text with a
+//! pinned by corpus:"LT CH Query Leads"/SaveAsXml_AfterOpenAndOneRead_ThenRead, corpus:"LT CH Query Leads"/SaveAsXml_WithoutOpen_ThenRead, corpus:"LT CH Query Leads"/SaveAsXml_Twice (`<Grp>B</Grp>`). Every other type, a closing date, and a text with a
 //! control character or (in JSON) a backslash are refused: how .NET writes them there is not pinned.
 //!
 //! the bytes Query.SaveAsXml (a .NET DataSet) and SaveAsJson write. Entry points: `render`.
@@ -178,7 +178,7 @@ fn render_xml(columns: &[(&str, &RtType)], types: &[&'static str], rows: &[Vec<C
         }
         out.push_str("  </Result>\r\n");
     }
-    // No line end after the last line: 34 CR LF for 35 lines (QuerySaveAs.al:118-120).
+    // No line end after the last line: 34 CR LF for 35 lines (corpus:"LT P160 Query SaveAs"/SaveAsXml_RawBytes).
     out.push_str("</DataSet>");
     let mut bytes = vec![0xEF, 0xBB, 0xBF];
     bytes.extend_from_slice(out.as_bytes());

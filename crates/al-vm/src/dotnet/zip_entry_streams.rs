@@ -1,8 +1,8 @@
 //! The stream `ZipArchiveEntry.Open()` returns is closed at the end of the statement when no variable keeps it: a later
 //! `CreateEntry` of the same archive then works. A stream kept in a variable stays open, also after `CopyStream` into it
-//! (al-language-onprem-dotnet/dotnet/zip-create/Y44ZipCreateMode.al, corpus PR 962: Zip_TwoEntries_CopyStreamIntoOpen :244-255
-//! `CopyStream(ZipArchiveEntry.Open(), InS)` three times, Zip_OpenTemporaryNoCopy_SecondCreate :293-294
-//! `ZipArchiveEntry.Open().WriteByte(65)`, Zip_OpenKeptInVariable_SecondCreate :274-277 a kept stream blocks the next CreateEntry).
+//! (corpus:"LT Y44 Zip Create Mode", corpus PR 962: Zip_TwoEntries_CopyStreamIntoOpen corpus:"LT Y44 Zip Create Mode"/Zip_TwoEntries_CopyStreamIntoOpen
+//! `CopyStream(ZipArchiveEntry.Open(), InS)` three times, Zip_OpenTemporaryNoCopy_SecondCreate corpus:"LT Y44 Zip Create Mode"/Zip_OpenTemporaryNoCopy_SecondCreate
+//! `ZipArchiveEntry.Open().WriteByte(65)`, Zip_OpenKeptInVariable_SecondCreate corpus:"LT Y44 Zip Create Mode"/Zip_OpenKeptInVariable_SecondCreate a kept stream blocks the next CreateEntry).
 //!
 //! A value nobody else holds (its `Rc` count is one when it is used) is the statement's temporary. Only the streams of
 //! `ZipArchiveEntry.Open` are closed this way; what BC does with other temporaries is not pinned.
@@ -69,8 +69,8 @@ impl Session {
     }
 
     /// CopyStream from a .NET stream that is no MemoryStream: only a temporary entry stream (nothing read it before), read
-    /// whole, is pinned (Y44ZipCreateMode.al ReadZip `CopyStream(BufOut, ZipArchiveEntry.Open())`, Zip_TwoEntries_CopyStreamIntoOpen
-    /// :246-255 `content_<i>`). Anything else is refused.
+    /// whole, is pinned (corpus:"LT Y44 Zip Create Mode" ReadZip `CopyStream(BufOut, ZipArchiveEntry.Open())`, Zip_TwoEntries_CopyStreamIntoOpen
+    /// corpus:"LT Y44 Zip Create Mode"/Zip_TwoEntries_CopyStreamIntoOpen `content_<i>`). Anything else is refused.
     pub(super) fn entry_stream_read_allowed(
         &self,
         src: &Value,

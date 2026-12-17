@@ -5,8 +5,8 @@
 //! is raised: each frame it unwinds through adds its own line, innermost first, and the frame
 //! that catches it (`asserterror`, a TryFunction call, a guarded `Codeunit.Run`) adds the last.
 //!
-//! The corpus pins the text (codeunits/TestCodeunitAlCallStack.al, and on BC 27.5
-//! session-system/TestSessionInformationCallstackContracts.al for codeunit, table, field-trigger and event
+//! The corpus pins the text (corpus:"Test Codeunit Al Call Stack", and on BC 27.5
+//! corpus:"Probe Session Callstack" for codeunit, table, field-trigger and event
 //! frames and for the line counting):
 //!
 //! ```text
@@ -27,14 +27,14 @@
 //! `frame_line`.
 
 use crate::{CallFrame, Session};
-use al_builtins::native::{AlError, UNTRACKED_CALL_STACK};
+use al_builtins::native::{AlError, ErrorFrame, UNTRACKED_CALL_STACK};
 use al_ir as ir;
 
 impl Session {
     /// Adds the frame at the top of the call stack to the error's stack, then the frames below it. Called where an error is caught
     /// (`asserterror`, a TryFunction call, a guarded `Codeunit.Run`): BC keeps the whole stack of the raise, so the text of
     /// `GetLastErrorCallStack` after it also holds the frames of the catcher's callers, down to the test procedure
-    /// (session-system/callstack/CallstackFullText.al, `lasttry` and `lastassert` of every context: own=3 in a test
+    /// (corpus:"LT AG Callstack Full Text", `lasttry` and `lastassert` of every context: own=3 in a test
     /// procedure, 4 in a Codeunit.Run, 6 in an event subscriber, 4 in a page trigger). No frame, no change.
     pub(crate) fn add_top_frame(&self, e: &mut AlError) {
         for (&object, &frame) in self.frames.iter().zip(&self.call_stack).rev() {
@@ -74,13 +74,13 @@ impl Session {
     /// The frames of the test runner below the test in a call stack text, with a backslash after each. The run sets them
     /// per test codeunit by its routing (`al-testrun` `runner_frames`): six where Microsoft's runner 130450 runs the codeunit, none
     /// on BC 28 and later for a codeunit on the TestRunnerHub leg (session-system/callstack/CallstackRunnerFrames.al,
-    /// CallstackFullText.al:116-122).
+    /// corpus:"LT AG Cs Holder"/Shape).
     pub(crate) fn runner_text_frames(&self) -> String {
         self.runner_frames.clone()
     }
 
     /// `ErrorInfo.Callstack` of an error collected now: the live frames, innermost first, a CR LF after each, then the runner's
-    /// frames, CR LF after each (session-system/callstack/CallstackFullText.al:204-208, :231-236, :257-262, :283-288: the
+    /// frames, CR LF after each (corpus:page:"LT AG Cs Card", corpus:"LT AG Callstack Full Text"/CallstackFullText_ReadInTestProcedure, corpus:"LT AG Callstack Full Text"/CallstackFullText_ReadInCodeunitRun, corpus:"LT AG Callstack Full Text"/CallstackFullText_ReadInEventSubscriber: the
     /// text ends with the last frame of the test app and CR LF, and the runner's frames follow, see `runner_text_frames`).
     /// A frame whose format is not pinned stands as `UNTRACKED_CALL_STACK`, so no text function reads past it; inside an
     /// event of an unpinned kind the text is the mark alone.
@@ -103,7 +103,8 @@ impl Session {
         out
     }
 
-    /// Adds the line of routine `frame` of `object` to the error's stack.
+    /// Adds the line of routine `frame` of `object` to the error's stack, and its place to the error's frames
+    /// (`AlError::frames`, one per line, for tools: issue 9985).
     pub(crate) fn add_frame(&self, e: &mut AlError, object: usize, frame: CallFrame) {
         if !e.call_stack.is_empty() {
             e.call_stack.push('\n');
@@ -112,6 +113,11 @@ impl Session {
             Some(line) => e.call_stack.push_str(&line),
             None => e.call_stack.push_str(UNTRACKED_CALL_STACK),
         }
+        e.push_frame(ErrorFrame {
+            object: object as u32,
+            routine: frame.routine as u32,
+            pos: statement_pos(&self.engine.program, object, frame),
+        });
     }
 
     /// An error leaves routine `frame` of `object`: it takes the routine's frame, and a failing page background task's error
@@ -140,13 +146,22 @@ pub(crate) fn frame_head(program: &ir::Program, object: usize, routine: usize) -
     line.find(" line ").map(|i| line[..i].to_string())
 }
 
+/// The position id a frame stands at: the statement that was running. The event frame of a publisher stands at its
+/// `end` (corpus:"Probe Session Callstack"/CharAt: an empty publisher is line 2).
+fn statement_pos(program: &ir::Program, object: usize, frame: CallFrame) -> u32 {
+    match program.objects[object].routines.get(frame.routine) {
+        Some(routine) if frame.event => routine.end_pos,
+        _ => frame.pos,
+    }
+}
+
 /// The text of one frame; `None` where the format is not known.
 ///
-/// Measured (session-system/TestSessionCallstackSourcesContracts.al:Callstack_FromTablePageReportAndExtensionCode,
+/// Measured (corpus:"Probe Callstack Sources"/Callstack_FromTablePageReportAndExtensionCode,
 /// BC 27.5): the object type is `CodeUnit`, `Table`, `Page`, `PageExtension`, `Report` or `ReportExtension`; a
 /// trigger of an action or of a report data item is named `"<action or item> - <trigger>"` with `(Trigger)`
 /// after it; a procedure with a name that is not a plain identifier is quoted
-/// (recordref-fieldref/PWRefusedBuiltins.al:Callstack_QuotedProcedureName). A trigger inside any other control, query,
+/// (corpus:"PW Refused Builtins Probe"/Callstack_QuotedProcedureName). A trigger inside any other control, query,
 /// xmlport and the other object types have not been measured.
 fn frame_line(program: &ir::Program, object: usize, frame: CallFrame) -> Option<String> {
     let obj = &program.objects[object];
@@ -160,9 +175,9 @@ fn frame_line(program: &ir::Program, object: usize, frame: CallFrame) -> Option<
         ObjKind::PageExtension => "PageExtension",
         ObjKind::Report => "Report",
         ObjKind::ReportExtension => "ReportExtension",
-        // session-system/callstack/P128Callstack.al:263-264 (procedures), lt-ms-refusals-129/P129CallstackQuery.al:105
-        // (OnBeforeOpen), P129CallstackXmlPort.al:147-153 and lt-ms-refusals-135/P135CallstackXmlportEtc.al:187-189.
-        // table-objects/P129CallstackTableExt.al: the extension's own OnInsert, OnModify, OnDelete and OnRename,
+        // corpus:"LT P128 CS Tests"/P128_Callstack_QueryAndXmlportProcedures (procedures), corpus:"LT P129 CS Query Test"/P129_Callstack_QueryOnBeforeOpen
+        // (OnBeforeOpen), corpus:"LT P129 CS XmlPort"/P129_Callstack_XmlPortTriggersAndProcedures and corpus:"LT P135 CS Tests Xml"/P135_Callstack_XmlportElements.
+        // corpus:"LT P129 CS Table Ext": the extension's own OnInsert, OnModify, OnDelete and OnRename,
         // an OnValidate of its field and a procedure.
         ObjKind::TableExtension => "TableExtension",
         ObjKind::Query => "Query",
@@ -199,9 +214,7 @@ fn frame_line(program: &ir::Program, object: usize, frame: CallFrame) -> Option<
     {
         return None;
     }
-    // The event frame of a publisher stands at its `end` (corpus
-    // session-system/TestSessionInformationCallstackContracts.al:187: an empty publisher is line 2).
-    let stmt = program.pos(if frame.event { routine.end_pos } else { frame.pos })?;
+    let stmt = program.pos(statement_pos(program, object, frame))?;
     let signature = program.pos(routine.pos)?;
     let line = stmt.line.checked_sub(signature.line)?;
     let name = match (routine.field, &routine.container) {
@@ -222,8 +235,8 @@ fn frame_line(program: &ir::Program, object: usize, frame: CallFrame) -> Option<
             format!("\"{} - {}\"", field.name, routine.name)
         }
         (None, Some((section, owner))) if routine.is_trigger => {
-            // A page field's OnValidate, OnLookup, OnDrillDown and OnAssistEdit (P128Callstack.al:226-228,
-            // P129CallstackPageControls.al:255-261) and the xmlport element triggers checked above.
+            // A page field's OnValidate, OnLookup, OnDrillDown and OnAssistEdit (corpus:"LT P128 CS Tests"/P128_Callstack_PageControlTriggers,
+            // corpus:"LT P129 CS Page Controls"/P129_Callstack_PageFieldTriggers) and the xmlport element triggers checked above.
             let page_field = section == "field"
                 && matches!(obj.kind, ObjKind::Page)
                 && matches!(

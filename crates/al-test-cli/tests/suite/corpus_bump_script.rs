@@ -635,7 +635,16 @@ fn the_bump_reports_the_old_pin_first_and_prints_the_pass_loss_and_pending_lists
         !script.contains(r#"python3 -I "$here/corpus_bump_area_issues.py""#),
         "the hand bump writes no issue"
     );
-    assert!(script.contains(r#"tools/corpus_bump_area_issues.py --pin $sha $kept"#));
+    assert!(
+        script.contains(r#"tools/corpus_bump_area_issues.py --link metrics/awaiting-pending.txt --pin $sha $kept"#)
+    );
+    // ADR-081 decision 3 (owner, 2026-12-13): the count of the pending removals and its trend are printed, listed in the
+    // pull request body, and a count that grew at two bumps in a row is a to-do.
+    assert!(
+        script.contains(r#""$here/pending_removal_step.sh" "$root""#)
+            && script.contains("## Pending removal (ADR-081)")
+    );
+    assert!(script.contains("ask the owner before landing: the pending-removal count grew"));
 }
 
 /// The bump finishes itself: golden files regenerated and named for the commit, the lists pruned again after them,
@@ -655,6 +664,26 @@ fn the_bump_regenerates_golden_prunes_again_checks_gates_and_prints_a_todo_list(
     assert!(script.contains(r#"[ "$rc" -gt 1 ]"#) && script.contains("--baseline-diff"));
     assert!(!script.contains("gates.rs\" "), "gates are never edited by the script");
     assert!(!script.contains("sed -i") || !script.contains("gates.rs"));
+}
+
+/// The tables the runtime derives from corpus files (`tools/corpus_tables.sh`) are regenerated against the new pin
+/// after the citation rewrite and before the build of the first list pass: a stale table gives the old pin's values
+/// (the bump to fbf82892: Windows Language 1067 failed on BC 28 because `windows_language_rows.rs` still held the
+/// older `65001`). The citation rewrite runs first, so it cannot change a generated file after its generator.
+#[test]
+fn the_bump_regenerates_the_tables_derived_from_the_corpus_before_the_first_list_pass() {
+    let script = std::fs::read_to_string(root().join("tools/corpus_bump.sh")).unwrap();
+    let at = |needle: &str| script.find(needle).unwrap_or_else(|| panic!("missing: {needle}"));
+    let rewrite = at("--rewrite-citations \"$old\"");
+    let regen = at("bash \"$here/corpus_tables.sh\" regenerate \"$root\"");
+    let build = regen
+        + script[regen..]
+            .find("cargo build --release -q")
+            .expect("a build after the tables");
+    let first = at("list_pass --list-new-cases HEAD --prune-not-passing");
+    assert!(rewrite < regen && regen < build && build < first);
+    // One owner of the list: the script names no generator test of a table itself.
+    assert!(!script.contains("--test windows_language_rows") && !script.contains("--test conv_matrix_rows"));
 }
 
 /// The citations by name move to the new pin before the first list pass: the strict-order list

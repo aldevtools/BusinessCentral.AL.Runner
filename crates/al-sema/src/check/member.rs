@@ -87,7 +87,7 @@ impl<'a> Checker<'a> {
     pub(crate) fn member(&mut self, sc: &Scope, t: &Ty, name: &str) -> Option<E> {
         match t {
             // `CurrReport.RequestOptionsPage` is the request page, as the bare name is (the checker reports AL0161 outside the
-            // request page's code: `currreport_request_options_page`; reports/request-page/Y86RequestCaption.al).
+            // request page's code: `currreport_request_options_page`; corpus:"LT Y86 Caption Tests").
             Ty::Object(ObjKind::Report, _) if name.eq_ignore_ascii_case("RequestOptionsPage") => {
                 return Some(E::Val(Ty::Builtin("RequestPage".into())));
             }
@@ -162,7 +162,7 @@ impl<'a> Checker<'a> {
                     .map(|p| proc_cand(p))
                     .collect();
                 // `Rec.BwSame()` in a third table extension of the twin extension's app runs that extension's body
-                // (BwCrossAppTests.al:214, see `same_app_ext_twin`); the other twin is no candidate then.
+                // (corpus:"LT BW Cross App Tests"/TableExt_ThirdExtensionInSameAppCallsSameName_WhichBodyRuns, see `same_app_ext_twin`); the other twin is no candidate then.
                 let object_of = |c: &Cand| match c.target {
                     Res::Proc { object, .. } => Some(object),
                     _ => None,
@@ -185,11 +185,11 @@ impl<'a> Checker<'a> {
                     // A table procedure named like a built-in Record method hides it only for a call that fits the procedure:
                     // the built-in runs when the call takes another number of arguments or types the procedure cannot take,
                     // and the procedure wins a call both fit (`pick` takes the first of equals, and the procedures come
-                    // first). Pinned by record/builtin-name-procedures/Y36BuiltinNameSameArity.al:131-283 (Get(1, 2)
+                    // first). Pinned by corpus:"LT Y36 SameArity" (Get(1, 2)
                     // next to own Get(Record; Record) and Delete(true) next to own Delete(Text) are the built-ins, Delete('why')
                     // and Get('A') next to own Get(Code[20]) the procedures, bare Insert() and Get(1) in table code the
-                    // built-ins), BmBuiltinNameProcedures.al:107-140 (own Count(), Insert(), Modify(Boolean), Get() win; Insert(true)
-                    // and Get(2) reach the built-in) and record/crud/RcBInit.al:445,475 (own Init(A; B) next to Init()).
+                    // built-ins), corpus:"LT BM Builtin Names"/BM_TableProcedure_NamedLikeBuiltin, corpus:"LT BM Builtin Names"/StoredNote (own Count(), Insert(), Modify(Boolean), Get() win; Insert(true)
+                    // and Get(2) reach the built-in) and corpus:"LT RcB Init"/QZ_TableInitOverload_NextToBuiltin, corpus:"LT RcB Init"/QZ_TableInitSameSignature_HidesBuiltin (own Init(A; B) next to Init()).
                     // A call no candidate fits is checked against the procedure (must-not-compile 2500: AL0133).
                     let mut procs = procs;
                     if let Some(recv) = receiver_of(t) {
@@ -217,8 +217,13 @@ impl<'a> Checker<'a> {
                     .filter(|p| !(builtin_named && p.local && p.declared_in == oi))
                     .map(|p| proc_cand(p))
                     .collect();
+                if outside {
+                    for c in &mut procs {
+                        self.qualify_ret(sc, c);
+                    }
+                }
                 // An interface also has the procedures of the interfaces it extends
-                // (codeunits/TestInterfaceRuntimeContracts.al:Interface_ExtendedInterface_IsAndAs).
+                // (corpus:"Probe Interface Contracts"/Interface_ExtendedInterface_IsAndAs).
                 // A base overload of a name the derived interface declares again with other parameters is a candidate too,
                 // as alc compiles it (al-runner issue 6249); one with the same parameter types is the derived one's.
                 if *kind == ObjKind::Interface {
@@ -343,6 +348,38 @@ impl<'a> Checker<'a> {
             }
         }
         None
+    }
+
+    /// The record a procedure returns is named in the namespace of the object that declares it: a caller in another
+    /// namespace whose own reading of the name finds another table reads the members of the declaring file's table
+    /// (assumption `return-type-declaring-namespace`). The name is then made fully qualified. Other return types, and a
+    /// caller that finds no table by the name, keep the caller's reading of it.
+    fn qualify_ret(&self, sc: &Scope, c: &mut Cand) {
+        let Res::Proc { object, .. } = c.target else { return };
+        let Ty::Record { table: name, .. } = &c.ret else { return };
+        let file = self.ws.objects[object].file;
+        let crate::workspace::Resolution::Found(ti) =
+            self.ws
+                .resolve_ref(file, ObjKind::Table, &crate::types::qualified_parts(name))
+        else {
+            return;
+        };
+        // Only when the caller finds another table by the name; else the name is kept as written (overloads compare the
+        // names, `fits`).
+        if self.resolve(sc, ObjKind::Table, name).is_none_or(|o| o == ti) {
+            return;
+        }
+        let t = &self.ws.objects[ti];
+        let Some(ns) = &t.namespace else { return };
+        let q: crate::types::Name = ns
+            .split('.')
+            .chain(std::iter::once(t.name.as_str()))
+            .collect::<Vec<_>>()
+            .join(crate::types::QUAL_SEP)
+            .into();
+        if let Ty::Record { table, .. } = &mut c.ret {
+            *table = q;
+        }
     }
 
     /// The type of field `name` of the table behind `t` (a record, a test

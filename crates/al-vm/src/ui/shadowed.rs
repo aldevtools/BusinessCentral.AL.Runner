@@ -40,7 +40,7 @@ impl Unexecuted {
     }
 
     /// The failure of a test that ended without an error while a bound handler never ran. The prefix is pinned
-    /// (ui-handlers/TestPageQueryCloseMessageHandler_Tests.al:51); for a shadowed pair the whole text is the probe's reading,
+    /// (corpus:"QCM Query Close Msg Tests"/NoErrorInQueryClosePage_ClosesNormallyAndKeepsThePagesWrite); for a shadowed pair the whole text is the probe's reading,
     /// the names in list order and joined by a comma alone (RpP9TwoHandlers.al:244 `MsgH1,MsgH2`, :268 `MsgH2,MsgH1`).
     /// What follows the prefix for any other test is not pinned (docs/probes-needed.md, "Handlers"): main's `: ` and the
     /// names joined by `, `.

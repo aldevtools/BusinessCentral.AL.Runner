@@ -2,10 +2,10 @@
 //! CurrPage.Update(false) or Update(true) (al-runner issue 6945). The page shows a blank row and runs no OnAfterGetCurrRecord.
 //! After the update OnAfterGetRecord runs for rows of the old view the new one no longer holds: on BC 27 and 29 once, for the row
 //! before the row the page stood on (the row after it when there is none); on BC 28 for every other row, from the row before it up
-//! to the first, then the rows after it (corpus pages/actions/ActionFilterEmptyView.al:226 Action_NoRowsLeft_UpdateFalse_Moves
-//! `[|]:R1;a1;u1;R2`, 28.5 `R1;a1;u1;R2;R3;R4`; :322 Action_NoRowsLeft_FromLaterRow_UpdateFalse `R3;a3;u3;R2`, 28.5
+//! to the first, then the rows after it (corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_UpdateFalse_Moves
+//! `[|]:R1;a1;u1;R2`, 28.5 `R1;a1;u1;R2;R3;R4`; corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_FromLaterRow_UpdateFalse `R3;a3;u3;R2`, 28.5
 //! `R3;a3;u3;R2;R1;R4`; _UpdateTrue alike). First, Next, Last, Previous, GoToRecord and GoToKey then answer false on the blank
-//! row (:226, :251 _Moves, :276, :299 _GoTo).
+//! row (corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_UpdateFalse_Moves, corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_UpdateTrue_Moves _Moves, corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_UpdateFalse_GoTo, corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_UpdateTrue_GoTo _GoTo).
 //!
 //! Pinned for a list whose view had no filter before the action, read from a row of fewer rows than a window; any other shape is
 //! refused.
@@ -15,7 +15,7 @@
 //! `row_left_view`), and rows stored into an empty AutoSplitKey list with Rec left on one (al-runner issue 8344,
 //! `refuse_rows_stored_with_rec_on_one`).
 //!
-//! a list an action left without rows (al-runner issue 6945, ActionFilterEmptyView.al), and the
+//! a list an action left without rows (al-runner issue 6945, corpus:"PAG ActEmpty Tests"), and the
 //! refusals after an action of al-runner issues 8343 and 8344: the first row of a list with exactly
 //! one row trigger moved out of the view, with OnAfterGetCurrRecord alone only when the action left
 //! the view as it was (`refuse_first_row_left_view_after_action`, by `action_invoke_body` before the
@@ -29,15 +29,16 @@ use al_builtins::record_op::RecordOp;
 impl Session {
     /// Whether control `idx` reads blank: a control bound to the page's record on a page that shows no row (`shows_no_row`), and
     /// after an action left the view without rows any control in the repeater, a page variable too
-    /// (pages/actions/ActionFilterEmptyView.al:226 Action_NoRowsLeft_UpdateFalse_Moves `[|]`).
+    /// (corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_UpdateFalse_Moves `[|]`).
     /// On the read-only temporary List of `temp_list_refill` with no row (an action refilled it with none, or a filter no row
     /// matches) every control of the repeater reads blank, an expression and a page variable too (testpage/
-    /// TempListExpressionRefill.al:347, :426-431, :442-447, :488, :532-537).
+    /// corpus:"TP TmpExpr Tests"/OpenView_ThreeOtherRows_FilterWithoutMatch, corpus:"TP TmpExpr Tests"/OpenView_NoRow_FilterAndFirst, corpus:"TP TmpExpr Tests"/OpenView_NoRowWithUpdate_FilterAndFirst, corpus:"TP TmpExpr Tests"/RunModal_ThreeOtherRows_FilterWithoutMatch, corpus:"TP TmpExpr Tests"/RunModal_NoRow_FilterAndFirst).
     pub(super) fn value_reads_blank(&self, st: &St, idx: usize) -> bool {
         let no_row = st.borrow().cursor == Cursor::None;
         let blank_row = st.borrow().empty_after_action && no_row;
         ((blank_row || (no_row && self.temp_list_refill_pinned(st))) && self.in_repeater(st, idx))
             || self.shows_no_row(st, idx)
+            || self.failed_step_reads_blank(st, idx)
     }
 
     pub(super) fn empty_view_after_action(&mut self, st: &St, rec: &Rec) -> Result<(), Signal> {
@@ -59,7 +60,7 @@ impl Session {
             r.ascending = ascending;
             Rc::new(RefCell::new(r))
         };
-        // Every other row on BC 28, one row on BC 27 and from BC 29 (ActionFilterEmptyView.al:226, :322).
+        // Every other row on BC 28, one row on BC 27 and from BC 29 (corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_UpdateFalse_Moves, corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_FromLaterRow_UpdateFalse).
         let every_row = self.has(al_version::Gate::EmptyActionViewEveryRowFrom28)
             && !self.has(al_version::Gate::EmptyActionViewOneRowAgainFrom29);
         let mut reads = Vec::new();
@@ -102,8 +103,8 @@ impl Session {
     }
 
     /// The row a list settles on when the action's filter left the stored row it stood on outside the view: the next row of the
-    /// view, else the one before it (pages/list-order/AiListOrderTests.al:335 DropCurrent_RowsAfter_Plain and :301 _FindOnly
-    /// read R1003 first, :501 DropCurrent_NoRowsAfter_Plain and :467 _FindOnly read R1005 first). `None` when the row is in the
+    /// view, else the one before it (corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_Plain and corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_FindOnly _FindOnly
+    /// read R1003 first, corpus:"LT AI List Update Order"/DropCurrent_NoRowsAfter_Plain and corpus:"LT AI List Update Order"/DropCurrent_NoRowsAfter_FindOnly _FindOnly read R1005 first). `None` when the row is in the
     /// view; a view left with no row is refused.
     pub(super) fn row_after_view_left(&mut self, rec: &Rec) -> Result<Option<Vec<Value>>, Signal> {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
@@ -129,7 +130,7 @@ impl Session {
 
     /// Whether the list stands on the first row of a window read from the start of its view, and the action put no row before
     /// it; an action that changed the view can put rows before it, and then the list reads as on a later row (al-runner issue
-    /// 6470: testpage/Y15ActionWidensView.al:199 `after action` `A20/6 28:A20-A01`).
+    /// 6470: corpus:"LT Y15 WV Tests"/Y15_WV_ReporterShape `after action` `A20/6 28:A20-A01`).
     pub(super) fn stands_on_first_of_view(&mut self, st: &St, rec: &Rec, key: &[Value]) -> Result<bool, Signal> {
         let first = {
             let s = st.borrow();
@@ -207,7 +208,7 @@ impl Session {
 
     /// Whether the view of `rec` (its filters, read from the table) no longer holds the row `rec` stands on, as a second
     /// variable with the same filters sees it: without the record's own position, which lets `Find('=')` find a row its
-    /// variable moved out of the filter (record/TestFindSetSortKeyModify.al:OwnFilter_ModifiedOutOfIt_FindStillFindsTheRow).
+    /// variable moved out of the filter (corpus:"FSK Tests"/OwnFilter_ModifiedOutOfIt_FindStillFindsTheRow).
     pub(super) fn row_left_view(&mut self, rec: &Rec) -> Result<bool, Signal> {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         probe.borrow_mut().position = None;

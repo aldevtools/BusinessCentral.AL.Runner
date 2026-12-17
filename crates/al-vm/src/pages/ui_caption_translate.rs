@@ -1,9 +1,9 @@
 //! `CaptionClassTranslate` of the platform codeunit `UI Helper Triggers`.
 //!
-//! Pinned by events/platform-triggers/P114GlobalTriggerEvents.al:309-330 (`P114_CaptionClassTranslateCall`): the
+//! Pinned by corpus:"LT P114 Global Events"/P114_CaptionClassTranslateCall (`P114_CaptionClassTranslateCall`): the
 //! `CaptionClassTranslate` statement raises it with (session language, the class text, the translation before the event), where
 //! the translation is the text after the comma for area 3 and the whole text for an unclaimed area or a text with no comma.
-//! FieldCaption of a table field raises nothing (events/platform-triggers/PtObserve.al:135-150 `Captions`, `fieldcap`).
+//! FieldCaption of a table field raises nothing (corpus:"LT W Pt Observe"/Captions `Captions`, `fieldcap`).
 //!
 //! Not pinned, so refused when a subscriber would see it: a subscriber that changes `Translation`; the same text translated
 //! again; the empty text; a translation that other subscribers (OnResolveCaptionClass, OnAfterCaptionClassResolve) changed
@@ -92,7 +92,7 @@ impl Session {
             names: &names,
             sender: None,
         };
-        // The platform declares `CaptionExpr: Text[1024]` and `var Translation: Text[1024]` (PtFixtures.al:174-175).
+        // The platform declares `CaptionExpr: Text[1024]` and `var Translation: Text[1024]` (corpus:"LT W Pt Subs"/CaptionClassTranslate).
         self.events.publisher_var_lens = vec![None, None, Some(1024)];
         self.events.skip_dependency_subscribers = true;
         let raised = self.raise(&call, &mut args);

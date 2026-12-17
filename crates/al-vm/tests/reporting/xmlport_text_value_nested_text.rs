@@ -1,5 +1,5 @@
 //! A text element with content (a value element, or a field element and a value element) nested in a text element that also holds a
-//! table element, inside the row of a table element (al-runner issue 7349; corpus xmlports/shapes-properties/XpTextValueNestedTable.al
+//! table element, inside the row of a table element (al-runner issue 7349; corpus:"LT X63 Tests"
 //! XTN_*, corpus PR 1226, BC 27.5, 28.5, 29.0). BC writes the plain tree in schema order; the text element with content once and whole
 //! where the schema places it; the inner table element one `r` per row, or one `r` with the record as it stands when it has none.
 
@@ -67,7 +67,7 @@ fn join(parts: Vec<Vec<String>>) -> Vec<String> {
     parts.concat()
 }
 
-// XpTextValueNestedTable.al XTN_R1_Export (issue 7349 R1).
+// corpus:"LT X63 Tests" XTN_R1_Export (issue 7349 R1).
 #[test]
 fn a_text_element_with_a_value_then_a_table_element_in_a_text_element_inside_a_row() {
     check(&format!("{} {REFS}", text("RD", TT)), |n| {
@@ -75,7 +75,7 @@ fn a_text_element_with_a_value_then_a_table_element_in_a_text_element_inside_a_r
     });
 }
 
-// XpTextValueNestedTable.al XTN_R2_Export (issue 7349 R2).
+// corpus:"LT X63 Tests" XTN_R2_Export (issue 7349 R2).
 #[test]
 fn a_table_element_then_a_text_element_with_a_value_in_a_text_element_inside_a_row() {
     check(&format!("{REFS} {}", text("RD", TT)), |n| {
@@ -83,14 +83,14 @@ fn a_table_element_then_a_text_element_with_a_value_in_a_text_element_inside_a_r
     });
 }
 
-// XpTextValueNestedTable.al XTN_R3_Export (issue 7349 R3).
+// corpus:"LT X63 Tests" XTN_R3_Export (issue 7349 R3).
 #[test]
 fn a_text_element_with_a_field_and_a_value_then_a_table_element_inside_a_row() {
     let rd = text("RD", &format!("{} {TT}", field("D")));
     check(&format!("{rd} {REFS}"), |n| join(vec![ls(&[RD_DX]), rows("r", n, "")]));
 }
 
-// XpTextValueNestedTable.al XTN_Around_Export.
+// corpus:"LT X63 Tests" XTN_Around_Export.
 #[test]
 fn text_elements_with_a_value_on_both_sides_of_a_table_element_inside_a_row() {
     check(&format!("{} {REFS} {}", text("RD", TT), text("RE", TU)), |n| {
@@ -98,7 +98,7 @@ fn text_elements_with_a_value_on_both_sides_of_a_table_element_inside_a_row() {
     });
 }
 
-// XpTextValueNestedTable.al XTN_TwoTexts_Export.
+// corpus:"LT X63 Tests" XTN_TwoTexts_Export.
 #[test]
 fn two_text_elements_with_a_value_then_a_table_element_inside_a_row() {
     check(&format!("{} {} {REFS}", text("RD", TT), text("RE", TU)), |n| {
@@ -106,7 +106,7 @@ fn two_text_elements_with_a_value_then_a_table_element_inside_a_row() {
     });
 }
 
-// XpTextValueNestedTable.al XTN_TwoTables_Export.
+// corpus:"LT X63 Tests" XTN_TwoTables_Export.
 #[test]
 fn a_text_element_with_a_field_and_a_value_then_two_table_elements_inside_a_row() {
     let rd = text("RD", &format!("{} {TT}", field("D")));
@@ -115,7 +115,7 @@ fn a_text_element_with_a_field_and_a_value_then_two_table_elements_inside_a_row(
     });
 }
 
-// XpTextValueNestedTable.al XTN_Mixed_Export.
+// corpus:"LT X63 Tests" XTN_Mixed_Export.
 #[test]
 fn value_elements_around_a_text_element_with_a_value_and_a_table_element_inside_a_row() {
     let t1 = T1.replace("'x'", "'a'");
@@ -128,7 +128,7 @@ fn value_elements_around_a_text_element_with_a_value_and_a_table_element_inside_
     });
 }
 
-// XpTextValueNestedTable.al XTN_DeepTable_Export.
+// corpus:"LT X63 Tests" XTN_DeepTable_Export.
 #[test]
 fn a_text_element_with_a_value_and_a_table_element_one_text_level_deeper_inside_a_row() {
     check(&text("TJ", &format!("{} {REFS}", text("RD", TT))), |n| {
@@ -137,7 +137,7 @@ fn a_text_element_with_a_value_and_a_table_element_one_text_level_deeper_inside_
     });
 }
 
-// XpTextValueNestedTable.al XTN_DeepValue_Export.
+// corpus:"LT X63 Tests" XTN_DeepValue_Export.
 #[test]
 fn a_value_element_two_text_levels_below_a_text_element_with_a_table_element_inside_a_row() {
     check(&format!("{} {REFS}", text("RD", &text("RC", TT))), |n| {
@@ -146,7 +146,7 @@ fn a_value_element_two_text_levels_below_a_text_element_with_a_table_element_ins
     });
 }
 
-// XpTextValueNestedTable.al XTN_FieldValueAround_Export.
+// corpus:"LT X63 Tests" XTN_FieldValueAround_Export.
 #[test]
 fn field_and_value_elements_in_and_around_text_elements_next_to_a_table_element_inside_a_row() {
     let t1 = T1.replace("'x'", "'a'");
@@ -166,7 +166,7 @@ fn field_and_value_elements_in_and_around_text_elements_next_to_a_table_element_
     });
 }
 
-// The import of these shapes is not pinned (XpTextValueNestedTable.al XTN_* probe the export only): it is refused.
+// The import of these shapes is not pinned (corpus:"LT X63 Tests" XTN_* probe the export only): it is refused.
 #[test]
 fn the_import_of_a_text_element_with_a_value_nested_next_to_a_table_element_is_refused() {
     use super::xmlport_text_value_nested_table::import;

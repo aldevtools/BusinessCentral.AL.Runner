@@ -1,5 +1,5 @@
 //! The page event OnAfterGetRecordEvent, raised by the test client after the page's OnAfterGetRecord trigger and the
-//! extensions' (events/ClEventLeads.al:513-532, PageTriggers_ExtensionsAndSubscribers_Order: `page.OnAfterGetRecord;
+//! extensions' (corpus:"LT CL Event Leads"/PageTriggers_ExtensionsAndSubscribers_Order, PageTriggers_ExtensionsAndSubscribers_Order: `page.OnAfterGetRecord;
 //! extA.OnAfterGetRecord;extB.OnAfterGetRecord;sub.OnAfterGetRecordEvent;page.OnAfterGetCurrRecord;...`).
 
 const SRC: &str = r#"

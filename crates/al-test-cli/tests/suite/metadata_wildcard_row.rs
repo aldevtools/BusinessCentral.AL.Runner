@@ -1,4 +1,4 @@
-//! The Metadata Permission row of a permission set whose `Permissions` is exactly `page * = X` (events/CoPermissionLeads.al:
+//! The Metadata Permission row of a permission set whose `Permissions` is exactly `page * = X` (corpus:"LT CO Permission Leads":
 //! 461-478, crates/al-vm/src/platform/permissions.rs `metadata_wildcard_row`). Every other wildcard keeps main's refusal (al-runner
 //! issue 8032 asks for `table * = X`, which no corpus case measures yet).
 

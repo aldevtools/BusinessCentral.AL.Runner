@@ -1,6 +1,8 @@
 //! `DeleteAll(true)` with OnDelete over a record sorted descending runs the trigger in the scan order (assumption
 //! delete-all-row-code-scan-order, corpus PR 1659, al-runner issue 9401), and with row code that inserts into another
-//! table (RecordPathsUnpinned.al:195-241). Row code that reads a stored row of any table (a record operation, a FlowField,
+//! table (RecordPathsUnpinned.al:195-241). A statement of AL code on a Record variable runs through the live cursor
+//! (records/delete_all.rs); the row-code refusals below are those of a `RecordRef.DeleteAll(true)`, and a record that
+//! called ChangeCompany refuses on both paths. Row code that reads a stored row of any table (a record operation, a FlowField,
 //! a Blob through a FieldRef, an XmlPort export, RecordRef.IsDirty), writes a row of the table in any company (inside the
 //! filter or outside it, the row being deleted too), writes another table but by an Insert in the session's company,
 //! commits or raises an error is not measured, nor a record that called ChangeCompany: the run refuses with main's text,
@@ -102,13 +104,16 @@ codeunit 69991 Ctl
 }
 codeunit 69992 C
 {
+    // The rows of a RecordRef.DeleteAll(true): the statement of AL code on a Record variable runs through the live
+    // cursor of records/delete_all.rs, a RecordRef through the scan order of records/delete_all_order.rs.
+    procedure RefDeleteAll(V: Variant) var RR: RecordRef; begin RR.GetTable(V); RR.DeleteAll(true); end;
     procedure Run(Mode: Text): Text
     var R: Record "DAD Row"; Ctl: Codeunit Ctl; i: Integer;
     begin
         for i := 1 to 3 do begin R.Id := i; R.Insert(false); end;
         Ctl.SetMode(Mode);
         R.Ascending(false);
-        R.DeleteAll(true);
+        RefDeleteAll(R);
         exit(Ctl.Seen() + '/' + Format(R.Count()));
     end;
     procedure RunFiltered(Mode: Text; Temp: Boolean): Text
@@ -125,13 +130,13 @@ codeunit 69992 C
         if Temp then begin
             T.SetRange(Id, 1, 3);
             T.Ascending(false);
-            T.DeleteAll(true);
+            RefDeleteAll(T);
             T.Reset();
             exit(Ctl.Seen() + '/' + Format(T.Count()));
         end;
         R.SetRange(Id, 1, 3);
         R.Ascending(false);
-        R.DeleteAll(true);
+        RefDeleteAll(R);
         R.Reset();
         exit(Ctl.Seen() + '/' + Format(R.Count()));
     end;
@@ -141,7 +146,7 @@ codeunit 69992 C
         for i := 1 to 3 do begin R.Id := i; R.Insert(false); end;
         Ctl.SetMode('');
         R.Ascending(false);
-        R.DeleteAll(true);
+        RefDeleteAll(R);
         exit(Ctl.Seen() + '/' + Format(R.Count()));
     end;
     procedure OtherCompany(): Text
@@ -164,7 +169,7 @@ codeunit 69992 C
         for i := 1 to 3 do begin R.Id := i; R.Insert(false); end;
         Ctl.SetMode('');
         R.Ascending(false);
-        R.DeleteAll(true);
+        RefDeleteAll(R);
         exit(Ctl.Seen() + '/' + Format(R.Count()));
     end;
     procedure OwnCompanyBy(Name: Text): Text
@@ -174,11 +179,44 @@ codeunit 69992 C
         for i := 1 to 3 do begin R.Id := i; R.Insert(false); end;
         Ctl.SetMode('');
         R.Ascending(false);
-        R.DeleteAll(true);
+        RefDeleteAll(R);
         exit(Ctl.Seen() + '/' + Format(R.Count()));
     end;
     procedure ChangeCompanyOwnName(): Text begin exit(OwnCompanyBy(CompanyName())); end;
     procedure ChangeCompanyEmptyName(): Text begin exit(OwnCompanyBy('')); end;
+    // The statement of AL code on a Record variable, through the live cursor (records/delete_all_cursor.rs).
+    procedure RunFilteredRec(Mode: Text): Text
+    var R: Record "DAD Row"; Ctl: Codeunit Ctl; i: Integer;
+    begin
+        for i := 1 to 3 do begin R.Id := i; R.Insert(false); end;
+        R.Id := 9; R.Insert(false);
+        Ctl.SetMode(Mode);
+        R.SetRange(Id, 1, 3);
+        R.Ascending(false);
+        R.DeleteAll(true);
+        R.Reset();
+        exit(Ctl.Seen() + '/' + Format(R.Count()));
+    end;
+    procedure RecDeletes(): Text begin exit(RunFilteredRec('delete')); end;
+    procedure RecModifies(): Text begin exit(RunFilteredRec('modify')); end;
+    procedure RecInserts(): Text begin exit(RunFilteredRec('insert')); end;
+    procedure RecErrors(): Text begin exit(RunFilteredRec('error')); end;
+    procedure RecCommits(): Text begin exit(RunFilteredRec('commit')); end;
+    procedure RecReads(): Text begin exit(RunFilteredRec('get')); end;
+    procedure RecCounts(): Text begin exit(RunFilteredRec('count')); end;
+    // MarkedOnly over a temporary record of a table with no OnDelete (no database trigger either): no row code to order.
+    procedure RecMarkedNoRowCode(): Text
+    var R: Record "DAD Sum" temporary; i: Integer;
+    begin
+        for i := 1 to 3 do begin R.Id := i; R.Insert(false); end;
+        R.Get(1); R.Mark(true);
+        R.Get(3); R.Mark(true);
+        R.MarkedOnly(true);
+        R.Ascending(false);
+        R.DeleteAll(true);
+        R.MarkedOnly(false);
+        exit(Format(R.Count()));
+    end;
     procedure Plain(): Text begin exit(Run('')); end;
     procedure FilteredPlain(): Text begin exit(RunFiltered('', false)); end;
     procedure TempPlain(): Text begin exit(RunFiltered('', true)); end;
@@ -251,7 +289,6 @@ fn descending_delete_all_refuses_row_code_that_reads_or_writes_the_table_commits
         "TempModifiesItself",
         "Commits",
         "TableTypeTemporary",
-        "OtherCompany",
         "Reads",
         "Counts",
         "TempReads",
@@ -264,6 +301,7 @@ fn descending_delete_all_refuses_row_code_that_reads_or_writes_the_table_commits
         "LoadsUnloadedField",
         "ValidatesUnloadedField",
         "InsertsSameTableOtherCompany",
+        "OtherCompany",
         "SharedOtherCompany",
         "ChangeCompanyOwnName",
         "ChangeCompanyEmptyName",
@@ -281,6 +319,38 @@ fn descending_delete_all_refuses_row_code_that_reads_or_writes_the_table_commits
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// The same refusals for the statement of AL code on a Record variable, which runs its rows through the live cursor
+/// (records/delete_all_cursor.rs): over a record sorted descending it keeps the row-code gates of delete_all_order.rs.
+#[test]
+fn descending_record_delete_all_true_keeps_the_row_code_refusals() {
+    let mut wrong = Vec::new();
+    for routine in [
+        "RecDeletes",
+        "RecModifies",
+        "RecInserts",
+        "RecErrors",
+        "RecCommits",
+        "RecReads",
+        "RecCounts",
+    ] {
+        al_builtins::assumptions::take_hits();
+        let r = al_testkit::run_in(SRC, "C", routine);
+        let flagged = al_builtins::assumptions::take_hits().contains(&Assumption::DeleteAllRowCodeScanOrder);
+        if !matches!(&r, Err(Signal::Unsupported(m)) if m == MAIN_REFUSAL) || flagged {
+            wrong.push(format!("{routine}: {r:?}, flagged {flagged}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A descending MarkedOnly DeleteAll(true) on a table with no row code has no order to keep: it runs as on main.
+#[test]
+fn descending_marked_delete_all_true_without_row_code_runs() {
+    al_builtins::assumptions::take_hits();
+    assert_eq!(text(al_testkit::run_in(SRC, "C", "RecMarkedNoRowCode")), "1");
+    assert!(!al_builtins::assumptions::take_hits().contains(&Assumption::DeleteAllRowCodeScanOrder));
 }
 
 /// `Record.IsDirty` of the row in its own OnDelete refuses with its own reason (a row image), before the order matters.

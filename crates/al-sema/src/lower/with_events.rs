@@ -1,5 +1,5 @@
 //! Global `[WithEvents]` DotNet variables whose uses run (al-runner issue 7832): a System.Timers.Timer, and which of its uses,
-//! pinned by tests/al-language-onprem-dotnet/dotnet/ac/N4WithEventsNoRaise.al; and the AzureML variables of a codeunit with
+//! pinned by corpus:"N4 WE With Disposed"; and the AzureML variables of a codeunit with
 //! no trigger for them, in the uses Base Application's codeunit 2001 makes, on assumption
 //! `with-events-no-trigger-azure-ml-shape`. Every other WithEvents variable keeps the refusal of `Lowerer::var_attr_refusal`.
 //!
@@ -15,8 +15,8 @@ use al_syntax::ast::NodeText;
 
 /// The name a global `[WithEvents]` variable's attribute gets when its uses run, or `None` (the refusal of
 /// `Lowerer::var_attr_refusal` stays): [`WITH_EVENTS_TIMER_ELAPSED`] for a `System.Timers.Timer` variable of a codeunit, a
-/// page, a table or a report whose one trigger is `name::Elapsed` (N4WithEventsNoRaise.al:291 codeunit, :372 page, :387 table,
-/// :405 report), or of a codeunit that declares no trigger for it (:320-345). The timer never starts, so no trigger runs; the
+/// page, a table or a report whose one trigger is `name::Elapsed` (corpus:"N4 WE With Disposed"/N4_WithEvents_ElapsedOnly_Helper codeunit, corpus:"N4 WE With Disposed"/N4_WithEvents_Page_OnOpenPage page, corpus:"N4 WE With Disposed"/N4_WithEvents_Table_Procedure table,
+/// corpus:"N4 WE With Disposed"/N4_WithEvents_Report_OnPreReport report), or of a codeunit that declares no trigger for it (corpus:"N4 WE With Disposed"/N4_WithEvents_NoTrigger_Helper). The timer never starts, so no trigger runs; the
 /// uses that may run are those the probe made (`Lowerer::with_events_timer_use`, `Lowerer::with_events_timer_member`).
 /// [`WITH_EVENTS_NO_TRIGGER`] for a variable of one of [`AZURE_ML_TYPES`] of a codeunit that declares no trigger for it (the
 /// variables of Base Application's codeunit 2001 "Azure ML Connector", System/AI/AzureMLConnector.Codeunit.al:17-22, which
@@ -79,7 +79,7 @@ fn timer_global(ws: &Workspace, oi: usize) -> Option<String> {
 }
 
 /// The lowercase name of the Elapsed trigger of report `oi`'s WithEvents Timer ([`WITH_EVENTS_TIMER_ELAPSED`]): the report runs
-/// with that trigger, which never runs (N4WithEventsNoRaise.al:405).
+/// with that trigger, which never runs (corpus:"N4 WE With Disposed"/N4_WithEvents_Report_OnPreReport).
 pub(super) fn timer_elapsed_trigger(ws: &Workspace, oi: usize) -> Option<String> {
     (ws.objects[oi].kind == ObjKind::Report)
         .then(|| timer_global(ws, oi))
@@ -99,7 +99,7 @@ const CLEAR_WITH_EVENTS_TIMER: &str = "System.ClearWithEventsTimer#1";
 impl Lowerer<'_> {
     /// A use of the WithEvents Timer `name` ([`WITH_EVENTS_TIMER_ELAPSED`]) at `n`: the receiver of a member
     /// ([`Self::with_events_timer_member`] checks which), the target of `name := name.<constructor>()`, or the one argument of
-    /// `IsNull` or `Clear` (N4WithEventsNoRaise.al:184-223, :62-68, :95-103, :135-141). Any other use is refused: the object could
+    /// `IsNull` or `Clear` (corpus:"N4 WE Elapsed Only", corpus:page:"N4 WE Page"/OnOpenPage, corpus:table:"N4 WE Table"/Touch, corpus:report:"N4 WE Report"/OnPreReport). Any other use is refused: the object could
     /// reach code that starts it.
     pub(crate) fn with_events_timer_use(&mut self, n: &SyntaxNode, name: &str) -> L<()> {
         let parent = n.parent();
@@ -138,7 +138,7 @@ impl Lowerer<'_> {
     }
 
     /// A member of the WithEvents Timer `name` ([`WITH_EVENTS_TIMER_ELAPSED`]): the constructor without arguments, a read or an
-    /// assignment of `Interval` and a read of `Enabled` (N4WithEventsNoRaise.al:184-223). Any other member is refused: `Start`,
+    /// assignment of `Interval` and a read of `Enabled` (corpus:"N4 WE Elapsed Only"). Any other member is refused: `Start`,
     /// `Enabled := true` and the rest could start the timer, and the runtime raises no event.
     pub(crate) fn with_events_timer_member(&mut self, name: &str, op: &ir::DotNetOp, ctor: bool, args: usize) -> L<()> {
         let measured = match op {
@@ -153,8 +153,8 @@ impl Lowerer<'_> {
         self.timer_refusal(name)
     }
 
-    /// `Clear(name)` of the WithEvents Timer `name`: the variable becomes null (N4WithEventsNoRaise.al:209-212, :312
-    /// `null_cleared` Yes). The object it held is disposed then (a Disposed trigger runs, :347), which nothing can see here: the
+    /// `Clear(name)` of the WithEvents Timer `name`: the variable becomes null (corpus:"N4 WE Elapsed Only"/ClearIt, corpus:"N4 WE With Disposed"/N4_WithEvents_ElapsedOnly_Helper
+    /// `null_cleared` Yes). The object it held is disposed then (a Disposed trigger runs, corpus:"N4 WE With Disposed"/N4_WithEvents_DisposedTrigger_AssignReassignClear), which nothing can see here: the
     /// variable has no Disposed trigger and the object never left it ([`Self::with_events_timer_use`]).
     pub(crate) fn with_events_timer_clear_id(&self, id: &str, args: &[SyntaxNode]) -> Option<&'static str> {
         match args {
@@ -165,7 +165,7 @@ impl Lowerer<'_> {
 
     /// `ClearAll` (`id`) in a routine of an object that holds a WithEvents Timer ([`WITH_EVENTS_TIMER_ELAPSED`]), or of an
     /// extension of one (in a page extension ClearAll resets the base page's globals too, CyClearAllExtensions.al:166-193): the
-    /// probe measures `Clear` of the Timer only (N4WithEventsNoRaise.al:209-212), so ClearAll is refused. So is ClearAll in a
+    /// probe measures `Clear` of the Timer only (corpus:"N4 WE Elapsed Only"/ClearIt), so ClearAll is refused. So is ClearAll in a
     /// codeunit with a [`WITH_EVENTS_NO_TRIGGER`] variable: codeunit 2001 makes no such call.
     pub(crate) fn with_events_clear_all(&mut self, id: &str) -> L<()> {
         if id != "System.ClearAll#1" {

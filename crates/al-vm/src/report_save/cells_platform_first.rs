@@ -1,6 +1,6 @@
 //! The rows of the save table where the platform's own check of a `Report.SaveAs` comes before any trigger (corpus pull
 //! request 1579, merged, not yet pinned; assumption `saveas-platform-error-before-triggers`, issue 8486; the
-//! processing-only answers with the answer used are pinned by streams/PnH6SaveAs.al). The probe's reports
+//! processing-only answers with the answer used are pinned by corpus:"LT PnH SaveAs Tests"). The probe's reports
 //! (reports/layouts-saveas/SaveAsTriggerErrors.al) have one data item over Integer, no OnInitReport and no request
 //! page, and are saved by `Report.SaveAs(Id, '', Format, OutStream)` with no layout selection row, as a statement inside
 //! `Codeunit.Run` and in the Boolean form; each test runs the control and an error in OnPreReport, OnAfterGetRecord,
@@ -73,8 +73,8 @@ fn base(answer: AnswerForm, format: Format) -> Key {
 /// An Excel layout as Pdf or Word, as a statement: the statement raises the `ReportUnsupportedFormat` the Boolean form answers
 /// false with (`cells::unsupported_rows`), at every site (SaveAsTriggerErrors.al:604-683, the `Pdf stmt` and `Word stmt`
 /// calls). A processing-only report: the save goes on to the processing-only answer (`reports/save_processing_only.rs`, no
-/// trigger runs), as Pdf does (`cells::policy_rows`). Pinned with the answer used as Word (streams/PnH6SaveAs.al:196
-/// Formats_ProcessingOnly_PdfWord), Excel and Html (:217 Formats_ProcessingOnly_ExcelHtmlXml); measured as Word in the
+/// trigger runs), as Pdf does (`cells::policy_rows`). Pinned with the answer used as Word (corpus:"LT PnH SaveAs Tests"/Formats_ProcessingOnly_PdfWord
+/// Formats_ProcessingOnly_PdfWord), Excel and Html (corpus:"LT PnH SaveAs Tests"/Formats_ProcessingOnly_ExcelHtmlXml); measured as Word in the
 /// statement form (SaveAsTriggerErrors.al:684-763, the `Word stmt` calls).
 pub(super) fn platform_first_rows(t: &mut Vec<Cell>) {
     let marks = |p| Evidence::Awaiting(Assumption::SaveasPlatformErrorBeforeTriggers, p);
@@ -106,7 +106,7 @@ pub(super) fn platform_first_rows(t: &mut Vec<Cell>) {
             layout: Is(Layout::NotRdlc),
             decl: Is(Decl::Legacy),
             processing_only: Is(true),
-            // No layout of its own, as both measured reports (PnH6SaveAs.al:32, "SAE Processing Rpt").
+            // No layout of its own, as both measured reports (corpus:report:"LT PnH SaveAsPO", "SAE Processing Rpt").
             own_layout: Is(false),
             ..base(answer, format)
         };

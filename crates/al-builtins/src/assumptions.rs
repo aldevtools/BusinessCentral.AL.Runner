@@ -128,7 +128,7 @@ include!(concat!(env!("OUT_DIR"), "/assumption_registry.rs"));
 const HIT_WORDS: usize = Assumption::ALL.len().div_ceil(64);
 
 /// The assumption marks as a bit set: bit `a as u32` for assumption `a`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct HitBits(pub [u64; HIT_WORDS]);
 
 impl HitBits {
@@ -190,91 +190,6 @@ pub fn hit(a: Assumption) -> bool {
 /// Forgets the marks of this thread (a test is about to start).
 pub fn clear_hits() {
     HITS.with(|h| h.set(HitBits::EMPTY));
-}
-
-/// A set of marks as a small number (0 is none), so a record or a stored row can hold one: [`HitSet::of`] interns the bits
-/// for the process's lifetime, [`HitSet::bits`] reads them back. `Copy + Send + Sync`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct HitSet(u32);
-
-/// The interned sets: `HitSet(i)` is `sets[i - 1]`; append-only.
-#[derive(Default)]
-struct HitSets {
-    sets: Vec<HitBits>,
-    index: std::collections::HashMap<HitBits, u32>,
-}
-
-static HIT_SETS: std::sync::LazyLock<std::sync::RwLock<HitSets>> = std::sync::LazyLock::new(Default::default);
-
-impl HitSet {
-    /// No marks.
-    pub const NONE: HitSet = HitSet(0);
-
-    /// The set of `bits`.
-    pub fn of(bits: HitBits) -> HitSet {
-        if bits == HitBits::EMPTY {
-            return HitSet::NONE;
-        }
-        if let Some(&i) = HIT_SETS.read().expect("hit sets").index.get(&bits) {
-            return HitSet(i);
-        }
-        let mut w = HIT_SETS.write().expect("hit sets");
-        if let Some(&i) = w.index.get(&bits) {
-            return HitSet(i);
-        }
-        w.sets.push(bits);
-        let i = u32::try_from(w.sets.len()).expect("fewer than 2^32 hit sets");
-        w.index.insert(bits, i);
-        HitSet(i)
-    }
-
-    /// The marks of the set.
-    pub fn bits(self) -> HitBits {
-        match self.0 {
-            0 => HitBits::EMPTY,
-            i => HIT_SETS.read().expect("hit sets").sets[i as usize - 1],
-        }
-    }
-
-    /// Whether the set holds no mark.
-    #[inline]
-    pub fn is_none(self) -> bool {
-        self.0 == 0
-    }
-
-    /// The set with the mark of `a` added.
-    pub fn with(self, a: Assumption) -> HitSet {
-        HitSet::of(self.bits().with(a))
-    }
-
-    /// The set with the mark of `a` taken out.
-    pub fn without(self, a: Assumption) -> HitSet {
-        HitSet::of(self.bits().without(HitBits::EMPTY.with(a)))
-    }
-
-    /// Whether the set holds the mark of `a`.
-    pub fn has(self, a: Assumption) -> bool {
-        !self.is_none() && self.bits().has(a)
-    }
-
-    /// Adds the marks of the set to this thread's marks ([`add_hit_bits`]).
-    #[inline]
-    pub fn assume(self) {
-        if !self.is_none() {
-            add_hit_bits(self.bits());
-        }
-    }
-}
-
-impl std::ops::BitOr for HitSet {
-    type Output = HitSet;
-    fn bitor(self, o: HitSet) -> HitSet {
-        match (self, o) {
-            (a, b) if a == b || b.is_none() => a,
-            (a, b) if a.is_none() => b,
-            (a, b) => HitSet::of(a.bits() | b.bits()),
-        }
-    }
 }
 
 /// The marks of this thread as a bit set (bit `a as u32` for assumption `a`); clears them. With [`add_hit_bits`], a

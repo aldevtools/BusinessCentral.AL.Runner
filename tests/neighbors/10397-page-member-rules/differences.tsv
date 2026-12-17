@@ -1,0 +1,5 @@
+# key	entry
+# Every shape here keeps compiling on head (the new AL0124, AL0537 and AL0577 checks give it no diagnostic), so no
+# test differs from main. The refused shapes cannot sit in this app: a compile error fails the whole app. They are Rust
+# tests in crates/al-sema/src/alcodes/tests/views_and_layout_properties.rs and the must-not-compile cases of
+# corpus pull request 2009 that assumption page-member-rules lists.

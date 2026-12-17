@@ -1,7 +1,7 @@
 //! `ApplicationArea := <text>` is the call `ApplicationArea(<text>)` (al-runner issue 7597, the reporter's repro: BC 29
 //! compiles and runs both, and `ApplicationArea()` reads the assigned text). The call form is pinned by
-//! pages/application-area/TestPageApplicationAreaControlRemoval.al:87-93, the assignment form by
-//! pages/application-area/ApplicationAreaAssignForm.al:36-107. This keeps the reporter's repro unchanged.
+//! corpus:"PAA Area Control Tests"/AreaNotEnabled_ControlIsNotFound, the assignment form by
+//! corpus:"LT AA Assign Form". This keeps the reporter's repro unchanged.
 
 use al_testkit::outcomes_in;
 use al_testrun::Outcome;

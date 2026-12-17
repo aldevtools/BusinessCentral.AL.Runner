@@ -1,6 +1,6 @@
 # ADR-012: TestPage runtime (headless page objects and the test client)
 
-- Status: Accepted (project owner, 2026-10-13)
+- Status: Accepted (project owner, 2026-10-13); amendment 2026-12-08 (session culture option) Accepted (owner, 2026-12-08)
 - Date: 2026-10-13
 
 ## Context
@@ -467,3 +467,84 @@ reportextensions that extend a request page merge in like page extensions
    `Session::ui_filter_page`); the default `PageCaption` is `Filter`; `AddRecord`
    and `AddRecordRef` copy the record; error sentences other than the two the
    corpus pins in full are filled in around the control name.
+
+## Amendment 2026-12-08: session culture option
+
+Status: Accepted (owner decision, 2026-12-08, issue 10456). Refines
+Decision 3 ("Culture: fixed en-US in the VM") and the "Culture is fixed
+en-US" sentence in section 4. The same sentence appears in
+[ADR-027](027-scope.md) (value semantics); this amendment changes it too.
+
+### Why
+
+A test written for a de-DE Business Central session reads `Evaluate(D, '-0,5')`
+as -0.5. The runner reads it under en-US. A test can match BC only when the
+runner runs under the language and region of the BC session the test was
+written for.
+
+### Decision
+
+1. **The default stays en-US.** Without the option, nothing changes.
+2. **One owner for the session culture.** The option sets it once, when the
+   session starts. It cannot change during a session. Every culture-dependent
+   builtin asks this owner. No builtin reads a culture of its own, and none
+   keeps a private en-US constant.
+3. **Measured, or refused.** Under any culture other than en-US, a
+   culture-dependent builtin refuses until a corpus probe has measured it in
+   that culture. The refusal is a typed refusal ([ADR-071](071-typed-refusals.md))
+   whose reason names the builtin and the culture. The test is reported as not
+   run. Nothing falls back to en-US behavior silently.
+4. **First measured set: de-DE `Evaluate` and `Format` of Decimal and Date.**
+   The probe runs in a de-DE session in the corpus repo. Its cells cover the
+   decimal comma and point, thousands separators, negative numbers and the
+   date forms. `Evaluate(D, '-0,5')` from issue 10456 is the first cell.
+   Until the probe is pinned, the runner serves these cells only through an
+   assumption registry entry that cites the open probe pull request. A pass
+   through it is a flagged pass.
+
+### What stays fixed
+
+- The default culture, and every corpus run, stay en-US.
+- The control text formatter (section 4) keeps its en-US spellings. Under any
+  other culture, a test that reads control text through it refuses by rule 3.
+- The .NET sidecar keeps its en-US invariant ([ADR-014](014-dotnet-provider-seam.md)).
+  Under another culture, a test that reaches the sidecar refuses until a probe
+  measures the .NET side in that culture.
+- Time zone, the clock and the language of translations
+  ([ADR-053](053-app-translations.md)) are separate settings. This option does
+  not change them.
+
+### How a culture-dependent builtin is identified
+
+- One list, next to the culture owner, names every builtin whose result can
+  depend on the culture. Start from: `Evaluate`, `Format`, text-to-number and
+  text-to-date conversion, date and time names (`Format` with names, period
+  and month names), sorting and comparing of text, case conversion of text,
+  and control text.
+- Each entry carries the cultures a probe has measured, with the corpus case
+  that pins them. An entry with no measured culture besides en-US refuses.
+- A builtin missing from the list is a defect. The review finding for it is
+  "culture-dependent builtin not on the list". A corpus case run under a
+  non-en-US culture finds such gaps.
+- The check happens at one point: the builtin asks the owner for the culture
+  and the owner answers "measured" or returns the refusal.
+
+### Option name
+
+The proposed option is `--culture <name>`, with the .NET culture name as the
+value (`de-DE`, `en-US`). An unknown name is a start-up error. The
+contributor's pull request (compilerbauer, issue 10456) may refine the name,
+the accepted values and the serve-protocol field. Such a change does not need
+a new amendment while rules 1 to 4 hold.
+
+### Consequences
+
+- A run under a non-en-US culture shows more refusals at first. The refusal
+  count of such a run is reported on its own and never mixed into the en-US
+  numbers. The en-US numbers and the corpus pass rate do not change.
+- Every culture-dependent builtin gains one place to ask. Coverage grows
+  culture by culture and builtin by builtin, each step pinned by a probe.
+- The runner never guesses a result for a culture it has not measured. This
+  keeps Hard rule 3 (no guessing at semantics) and rule 4 (refuse explicitly).
+- The corpus needs a way to run a case under a given culture. That is part of
+  the first probe.

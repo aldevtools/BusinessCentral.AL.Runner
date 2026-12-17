@@ -1,6 +1,6 @@
 //! AL Runner issue 6924 (comment of 2026-11-13): a procedure of a codeunit with TableNo has no implicit Rec (corpus
 //! must-not-compile 3140), so a bare `Message`, `UserId`, `Today`, `WorkDate` or `CompanyName` there is the system function
-//! even when the TableNo table has a field of that name (codeunits/TableNoBareSystemFunction.al:337-431); the field is not
+//! even when the TableNo table has a field of that name (corpus:"TNBSF Tests"); the field is not
 //! read.
 
 use super::user_reports::{all_pass, run_with_deps};
@@ -58,7 +58,7 @@ codeunit 50202 T
 }
 
 /// The quoted names in a procedure, and a codeunit that also declares a global `Rec`
-/// (codeunits/TableNoBareSystemFunction.al:405-417 and :459-482): in a procedure the bare and quoted names call the system
+/// (corpus:"TNBSF Tests"/Procedure_QuotedNames_Source, corpus:"TNBSF Tests"/GlobalRecVariable_BareNames_Source): in a procedure the bare and quoted names call the system
 /// function and `Rec.UserId` reads the global variable; in OnRun the bare name and `Rec.UserId` read the run record.
 #[test]
 fn quoted_names_and_a_global_rec_run_the_system_function_in_a_procedure() {

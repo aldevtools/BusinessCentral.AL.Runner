@@ -1,5 +1,5 @@
 //! InStream.ReadText and BigText.Read of bytes 128 to 255 from a stream created without an encoding (AL Runner issue 6968;
-//! corpus streams/instream-outstream/ReadTextMsDosHighBytes.al on branch al-runtime-rs-staging-r6963).
+//! corpus:"STR ReadText MsDos High Bytes" on branch al-runtime-rs-staging-r6963).
 
 const SRC: &str = r#"
 table 69995 "MD Blob" { fields { field(1; Code; Code[10]) { } field(2; Data; Blob) { } } keys { key(PK; Code) { } } }
@@ -63,7 +63,7 @@ codeunit 69997 T
 }
 
 /// Every byte 128 to 255 through ReadText and BigText.Read of a stream without an encoding (corpus branch
-/// al-runtime-rs-staging-r6963, streams/instream-outstream/ReadTextMsDosHighBytes.al ReadText_NoEncoding_Bytes128To159 ... _224To255).
+/// al-runtime-rs-staging-r6963, corpus:"STR ReadText MsDos High Bytes" ReadText_NoEncoding_Bytes128To159 ... _224To255).
 #[test]
 fn every_high_byte_reads_as_the_probe_measured() {
     let cases = [

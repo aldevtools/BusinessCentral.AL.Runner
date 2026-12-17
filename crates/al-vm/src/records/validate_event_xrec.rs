@@ -8,7 +8,7 @@
 //! OnBeforeValidateEvent or OnAfterValidateEvent of a Validate calls on its Rec: the xRec the
 //! Validate hands the event, shared in the facts the pinned cells share (the subscriber, the field,
 //! the Validate's caller, the record untouched since the Validate started: `ValidateRun::touched`,
-//! noted by `record_op`) (al-runner issue 8306, record/validate/XRecTableProcThroughSubscriber.al);
+//! noted by `record_op`) (al-runner issue 8306, corpus:"XRS Tests");
 //! any other procedure called on the record while the event is raised refuses a read of xRec. Entry
 //! points: `validate_event` (by `validate_hooks` in `records.rs`, notes `Session::validate_events`),
 //! `validate_event_xrec` (by `table_proc_xrec`), `raised_validate_event_xrec` (by
@@ -108,9 +108,9 @@ impl Session {
 
     /// The xRec a procedure of table `object` (or of one of its table extensions) runs with when the subscriber in frame `f`
     /// of the validate event being raised calls it on `rc`: the Validate's xRec, shared, so an assignment to it shows in the
-    /// subscriber's xRec parameter and in the trigger (record/validate/XRecTableProcThroughSubscriber.al:633
-    /// OnAfterValidateEvent after Insert, :935 after Get, :952 on a fresh record, :1011 on a temporary record, :1025 after
-    /// FindFirst, :969 the assignment, :983 OnBeforeValidateEvent, :1326 its assignment the trigger reads, :997 and :1312 a
+    /// subscriber's xRec parameter and in the trigger (corpus:"XRS Tests"/AfterValidateEventSubscriber_RecProcs_AfterInsert
+    /// OnAfterValidateEvent after Insert, corpus:"XRS Tests"/AfterValidateEventSubscriber_RecProcs_AfterGet after Get, corpus:"XRS Tests"/AfterValidateEventSubscriber_RecProcs_FreshRecord on a fresh record, corpus:"XRS Tests"/AfterValidateEventSubscriber_RecProcs_TemporaryRecord on a temporary record, corpus:"XRS Tests"/AfterValidateEventSubscriber_RecProcs_ReadByFindFirst after
+    /// FindFirst, corpus:"XRS Tests"/AfterValidateEventSubscriber_ExtProcAssignsXRec_SubscriberReadsAfter the assignment, corpus:"XRS Tests"/BeforeValidateEventSubscriber_RecProcs_AfterInsert OnBeforeValidateEvent, corpus:"XRS Tests"/BeforeValidateEvent_ProcedureAssignsXRecTriggerReads its assignment the trigger reads, corpus:"XRS Tests"/AfterValidateEventSubscriberWithoutXRec_RecProcs_AfterInsert, corpus:"XRS Tests"/BeforeValidateEvent_RecOnly a
     /// subscriber that does not declare xRec), pinned at corpus 8fcde9a6. Every fact by equality:
     /// - the innermost event being raised is a validate event of `rc`, and the subscriber's frame is the one the event put
     ///   right above the code that called the Validate (table events put no frame of their own between them); `f` is that
@@ -344,7 +344,7 @@ impl Session {
     /// The xRec the innermost validate event of `rc` being raised hands its subscribers, if one is. Every procedure called on
     /// `rc` while it is raised outside `validate_event_xrec`'s shape (through other code, from a subscriber bound manually or
     /// declaring xRec by value, a Validate called from the record's own code, at another call site) is not measured; the
-    /// probe's neighbors read this xRec (record/validate/XRecTableProcThroughSubscriber.al:1280 through a table extension
+    /// probe's neighbors read this xRec (corpus:"XRS Tests"/AfterValidateEvent_DescendantThroughCodeunit through a table extension
     /// procedure and a codeunit), never the blank one of a plain call.
     pub(super) fn raised_validate_event_xrec(&self, rc: &Rec) -> Option<Rec> {
         let handle = Rc::as_ptr(rc) as usize;

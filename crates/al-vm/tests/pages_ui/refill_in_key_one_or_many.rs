@@ -1,7 +1,7 @@
 //! A TestPage filter change refills a list in a key other than the primary key (SourceTableView descending, the Customer Ledger
 //! Entries shape) to one row, or to more rows than a window holds: the client reads the window from the first row of the view,
-//! then that row three more times, then OnAfterGetCurrRecord (corpus master 97c29f86, pages/list-refill-key-order/Y17RefillKey.al:341
-//! Refill_Desc_OneRow `10:R10;R10;R10;C10;`, :364 Refill_Desc_MoreThanWindow `29:R29;R28;...;R7;R29;R29;R29;C29;`, :311
+//! then that row three more times, then OnAfterGetCurrRecord (corpus master 97c29f86, corpus:"LT Y17 RK Tests"/Refill_Desc_OneRow
+//! Refill_Desc_OneRow `10:R10;R10;R10;C10;`, corpus:"LT Y17 RK Tests"/Refill_Desc_MoreThanWindow Refill_Desc_MoreThanWindow `29:R29;R28;...;R7;R29;R29;R29;C29;`, corpus:"LT Y17 RK Tests"/Refill_Desc_ManyThenOne
 //! Refill_Desc_ManyThenOne).
 
 const SRC: &str = r#"
@@ -76,7 +76,7 @@ fn run(routine: &str) -> String {
 #[test]
 fn a_refill_to_one_row_reads_it_three_times() {
     assert_eq!(run("OneRow"), "10:R10;R10;R10;C10;|No/10:|Yes/10:");
-    // Last on the one row reads nothing (Y17RefillKey.al:311 `last` `Yes/10:`).
+    // Last on the one row reads nothing (corpus:"LT Y17 RK Tests"/Refill_Desc_ManyThenOne `last` `Yes/10:`).
     assert_eq!(run("ManyThenOne"), "10:R10;R10;R10;C10;|Yes/10:");
 }
 

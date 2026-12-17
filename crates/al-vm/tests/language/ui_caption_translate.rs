@@ -1,7 +1,8 @@
 //! CaptionClassTranslate of the platform codeunit `UI Helper Triggers`: raised by the `CaptionClassTranslate` statement once per
-//! text, silent for FieldCaption of a table field (events/platform-triggers/P114GlobalTriggerEvents.al:309-330 and
-//! PtObserve.al:135-150 `Captions`, `fieldcap` log=[]).
+//! text, silent for FieldCaption of a table field (corpus:"LT P114 Global Events"/P114_CaptionClassTranslateCall and
+//! corpus:"LT W Pt Observe"/Captions `Captions`, `fieldcap` log=[]).
 
+use al_testkit::refusal as refused;
 use al_testkit::text;
 
 const OBJECTS: &str = r#"
@@ -43,7 +44,7 @@ fn run(body: &str) -> Result<al_builtins::value::Value, al_builtins::native::Sig
     al_testkit::run_in(&src, "T", "F")
 }
 
-/// P114GlobalTriggerEvents.al:309-330: area 3 raises the event with the text after the comma as the translation, an unclaimed
+/// corpus:"LT P114 Global Events"/P114_CaptionClassTranslateCall: area 3 raises the event with the text after the comma as the translation, an unclaimed
 /// area and a text with no comma raise it with the whole text.
 #[test]
 fn the_statement_raises_the_ui_helper_event_once_per_translation() {
@@ -71,7 +72,7 @@ fn a_ui_helper_subscriber_that_changes_the_translation_is_refused() {
     assert!(e.contains("Unsupported") && e.contains("CaptionClassTranslate"), "{e}");
 }
 
-/// PtObserve.al:135-150 `Captions`: FieldCaption of a field with CaptionClass '3,Caption three' raises no UI Helper event, with
+/// corpus:"LT W Pt Observe"/Captions `Captions`: FieldCaption of a field with CaptionClass '3,Caption three' raises no UI Helper event, with
 /// an OnAfterCaptionClassResolve subscriber present.
 #[test]
 fn field_caption_of_an_area_3_class_raises_no_ui_helper_event() {
@@ -143,13 +144,6 @@ fn run_with_dependency_subscriber(
     test: &str,
 ) -> Result<al_builtins::value::Value, al_builtins::native::Signal> {
     run_dep("lib", (sub, "", ""), NAME, "", (test, "BI Ui Test"))
-}
-
-fn refused(r: Result<al_builtins::value::Value, al_builtins::native::Signal>) -> String {
-    match r {
-        Err(al_builtins::native::Signal::Unsupported(m)) => m.to_string(),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
 }
 
 /// The test sees the subscriber's log.

@@ -1,5 +1,5 @@
 //! A table element nested in another, linked by LinkTable, with MinOccurs = Zero: the trigger order BC runs
-//! (corpus xmlports/shapes-properties/XmlPortTriggerFlow.al, tests :293-399).
+//! (corpus:"LT XmlPort Trigger Flow", tests corpus:"LT XmlPort Trigger Flow"/ExportText, corpus:"LT XmlPort Trigger Flow"/ImportText, corpus:"LT XmlPort Trigger Flow"/Export_TriggerOrder_ParentWithNestedChild, corpus:"LT XmlPort Trigger Flow"/Export_TriggerOrder_EmptyTables, corpus:"LT XmlPort Trigger Flow"/Import_TriggerOrder_NewRows, corpus:"LT XmlPort Trigger Flow"/Import_TriggerOrder_ExistingRows).
 
 use al_testkit::run;
 

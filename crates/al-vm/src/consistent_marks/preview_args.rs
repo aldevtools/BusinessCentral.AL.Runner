@@ -33,10 +33,10 @@ enum PreviewArg {
         date_end: i32,
     },
     /// A record of a table whose primary key is an Enum, a Code and an Integer field (`GRV A3`), with `SetRange("Source
-    /// Type", 39)` on an Integer field outside the key, `SetRange("Source No.", 'S1')` on a Code field outside the key, then
-    /// `SetRange("Activity Type", <member>)` on the Enum key field, the member with this ordinal (`RecThenEnd` 'ThreeKey'
-    /// and 'ThreeKeyInvt').
-    ThreeKey { ordinal: i32 },
+    /// Type", <source_type>)` on an Integer field outside the key, `SetRange("Source No.", 'S1')` on a Code field outside
+    /// the key, then `SetRange("Activity Type", <member>)` on the Enum key field, the member with this ordinal (`RecThenEnd`
+    /// 'ThreeKey', 'ThreeKeyInvt' and the pick shapes of corpus PR 1748; `THREE_KEY_CELLS` names the measured pairs).
+    ThreeKey { source_type: i32, ordinal: i32 },
     /// A record of a table whose primary key is a Code then an Integer field (`GRV S2`), with `SetRange("No.", '1')` on the
     /// Code key field (`RecThenEnd` 'KeyFirst').
     CodeKeyFirst,
@@ -44,14 +44,45 @@ enum PreviewArg {
     NoFilter,
 }
 
+/// The ThreeKey cells (marks R M at the end, the run fails with code Dialog, no lift, no use of another variable) by
+/// (Source Type, Activity Type ordinal), each with the assumption that serves it. Corpus PR 1709 at 9f6ebb6c3: Source Type
+/// 39 with Put-away (A3_ThreeKey_ReleasedThenHeld :2341) and Invt. Put-away (A3_ThreeKeyInvt_ReleasedThenHeld :2356).
+/// Corpus PR 1748 at 36087bb10: Source Type 37 with Invt. Pick (A3_ThreeKeyInvtPick_ReleasedThenHeld :2410), 39 with Invt.
+/// Pick (A3_ThreeKeyInvtPickPurch_ReleasedThenHeld :2425), 37 with Invt. Put-away (A3_ThreeKeyInvtSales_ReleasedThenHeld
+/// :2440) and 37 with Pick (A3_ThreeKeyPickSales_ReleasedThenHeld :2455). Every other pair keeps main's result.
+const THREE_KEY_CELLS: [((i32, i32), Assumption); 6] = [
+    ((39, 1), Assumption::GuardedRunConsistentPreview),
+    ((39, 4), Assumption::GuardedRunConsistentPreview),
+    ((37, 5), Assumption::GuardedRunConsistentPreviewInvtPick),
+    ((39, 5), Assumption::GuardedRunConsistentPreviewInvtPick),
+    ((37, 4), Assumption::GuardedRunConsistentPreviewInvtPick),
+    ((37, 2), Assumption::GuardedRunConsistentPreviewInvtPick),
+];
+
+/// The assumption that serves the ThreeKey cell of this pair (`THREE_KEY_CELLS`); `None` for a pair no cell measures.
+fn three_key_cell(source_type: i32, ordinal: i32) -> Option<Assumption> {
+    THREE_KEY_CELLS
+        .iter()
+        .find(|(pair, _)| *pair == (source_type, ordinal))
+        .map(|&(_, cell)| cell)
+}
+
 impl PreviewArg {
     /// The posting entry point from which this arm is served with uses of variables that never mark (`posting_entry.rs`):
-    /// the shape the Microsoft tests of that entry reach; `None` for every other shape. ThreeKey: Invt. Put-away only
-    /// (ordinal 4; the put-away previews of codeunit 134779 and `OVP_A3Invt_*` :6154-:7946); Put-away (ordinal 1) keeps
-    /// only its no-use cell (A3_ThreeKey_ReleasedThenHeld :2341).
+    /// the shape the Microsoft tests of that entry reach; `None` for every other shape. ThreeKey: Source Type 39 with Invt.
+    /// Put-away (ordinal 4; the put-away previews of codeunit 134779 and `OVP_A3Invt_*` of corpus PR 1709 :6154-:7946) and
+    /// Source Type 37 with Invt. Pick (ordinal 5; the inventory pick previews of codeunit 134778 and `OVP_A3InvtPick_*` of
+    /// corpus PR 1748 :8117-:9909); every other pair keeps only its no-use cell (`THREE_KEY_CELLS`).
     fn posting_entry(self) -> Option<PostingEntry> {
         match self {
-            PreviewArg::ThreeKey { ordinal: 4 } => Some(PostingEntry::WhseActivity),
+            PreviewArg::ThreeKey {
+                source_type: 39,
+                ordinal: 4,
+            }
+            | PreviewArg::ThreeKey {
+                source_type: 37,
+                ordinal: 5,
+            } => Some(PostingEntry::WhseActivity),
             PreviewArg::CodeKeyFirst => Some(PostingEntry::WhseShipment),
             PreviewArg::NoFilter => Some(PostingEntry::Sales),
             PreviewArg::DocView { .. } => Some(PostingEntry::Purchase),
@@ -99,14 +130,16 @@ impl PreviewArg {
             ([RtType::Enum(_), RtType::Code(_), RtType::Integer], [source_type, source_no, kind], []) => {
                 let k1 = fields.key_field_at(0)?;
                 let outside = |f: &FieldFilter| fields.one_value(f) && fields.key_position(f).is_none();
-                let type_39 =
-                    outside(source_type) && matches!(&source_type.expr, FilterExpr::Range(Some(Value::Integer(39)), _));
+                let source_type = match &source_type.expr {
+                    FilterExpr::Range(Some(Value::Integer(t)), _) if outside(source_type) => *t,
+                    _ => return None,
+                };
                 let code = outside(source_no) && matches!(&source_no.expr, FilterExpr::Range(Some(Value::Code(_)), _));
                 let ordinal = match &kind.expr {
                     FilterExpr::Range(Some(Value::Enum(_, o)), _) if kind.field == k1 && fields.one_value(kind) => *o,
                     _ => return None,
                 };
-                (type_39 && code).then_some(PreviewArg::ThreeKey { ordinal })
+                code.then_some(PreviewArg::ThreeKey { source_type, ordinal })
             }
             ([RtType::Code(_), RtType::Integer], [no], []) => {
                 let code = matches!(&no.expr, FilterExpr::Range(Some(Value::Code(_)), _));
@@ -336,8 +369,8 @@ impl Session {
     ///   globals of two holder instances that are its locals (Doc_Order_Again :2191 to Doc_InvoiceTpFilter_AgainLifted
     ///   :2326, Doc_Order_AgainLiftedTwoVars :2461 to Doc_InvoiceTpFilter_AgainLiftedTwoHolders :2596); on the Invoice
     ///   page under Trap also two locals each on the row it inserted (:2626) and two holders interleaved (:2611);
-    /// - ThreeKey with Put-away or Invt. Put-away, R M, fails with code Dialog (A3_ThreeKey_ReleasedThenHeld :2341,
-    ///   A3_ThreeKeyInvt_ReleasedThenHeld :2356);
+    /// - ThreeKey with Source Type 39 and Put-away or Invt. Put-away, R M, fails with code Dialog (A3_ThreeKey_ReleasedThenHeld
+    ///   :2341, A3_ThreeKeyInvt_ReleasedThenHeld :2356); the pick pairs of corpus PR 1748 the same (`THREE_KEY_CELLS`);
     /// - CodeKeyFirst, A M, fails with code Dialog (S2_KeyFirst_AgainThenHeld :2371, _StartAgainThenHeld :2386);
     /// - NoFilter, M M, fails with code DB:Ok, the error of a Commit under CommitBehavior Error
     ///   (D_NoFilter_CommitProhibited :2401);
@@ -485,6 +518,8 @@ impl Session {
         // The ThreeKey, CodeKeyFirst and NoFilter cells use no other variable; with such uses these arms are served only from
         // the posting entry point of the Microsoft tests that reach the arm (`posting_entry.rs`).
         let posting_used = std::cell::Cell::new(false);
+        // The assumption of the measured cell: the inventory pick shapes of corpus PR 1748 have their own (`THREE_KEY_CELLS`).
+        let mut served_by = Assumption::GuardedRunConsistentPreview;
         let posting_others = || match other_use {
             OtherUse::None => true,
             OtherUse::Measured | OtherUse::Unmeasured | OtherUse::Unnamed => {
@@ -537,7 +572,11 @@ impl Session {
                     && doc_view(date_end)
                     && others_measured_on(order_path)
             }
-            (PreviewArg::ThreeKey { ordinal: 1 | 4 }, [R, M], RunEnd::Failed("Dialog")) => {
+            (PreviewArg::ThreeKey { source_type, ordinal }, [R, M], RunEnd::Failed("Dialog")) => {
+                let Some(cell) = three_key_cell(source_type, ordinal) else {
+                    return false;
+                };
+                served_by = cell;
                 preview && lifted == Lifted::None && no_marker_use && posting_others()
             }
             (PreviewArg::CodeKeyFirst, [A, M], RunEnd::Failed("Dialog")) => {
@@ -592,8 +631,9 @@ impl Session {
             _ => false,
         };
         if measured {
-            assume(Assumption::GuardedRunConsistentPreview);
-            if posting_used.get() {
+            // The pick entry covers its no-use cells and its 7323 entry with other uses (`OVP_A3InvtPick_*`).
+            assume(served_by);
+            if served_by == Assumption::GuardedRunConsistentPreview && posting_used.get() {
                 assume(Assumption::GuardedRunConsistentPreviewPosting);
             }
             if purchase_used.get() {
@@ -606,7 +646,7 @@ impl Session {
 
 #[cfg(test)]
 mod tests {
-    use super::{OtherUse, PostingEntry, PreviewArg, other_uses_served};
+    use super::{Assumption, OtherUse, PostingEntry, PreviewArg, other_uses_served, three_key_cell};
 
     /// The purchase entries' allowance for uses of other variables is for the `EachBySetter` lifts of their evidence; the
     /// other lift shapes (no marker use, `Lifted::None`) keep main's answer: `Measured` off the path and `Unmeasured` refused.
@@ -630,16 +670,24 @@ mod tests {
         }
     }
 
-    /// With uses of variables that never mark, the ThreeKey arm is served from the 7323 entry only for Invt. Put-away
-    /// (ordinal 4), the member of the Microsoft tests of codeunit 134779 and of the `OVP_A3Invt_*` cells; Put-away
-    /// (ordinal 1) has no posting entry and keeps main's refusal.
+    fn three_key(source_type: i32, ordinal: i32) -> PreviewArg {
+        PreviewArg::ThreeKey { source_type, ordinal }
+    }
+
+    /// With uses of variables that never mark, the ThreeKey arm is served from the 7323 entry only for Source Type 39 with
+    /// Invt. Put-away (the put-away previews of codeunit 134779, `OVP_A3Invt_*`) and Source Type 37 with Invt. Pick (the
+    /// pick previews of codeunit 134778, `OVP_A3InvtPick_*`); every other pair has no posting entry and keeps main's result.
     #[test]
-    fn three_key_posting_entry_is_invt_put_away_only() {
-        assert_eq!(
-            PreviewArg::ThreeKey { ordinal: 4 }.posting_entry(),
-            Some(PostingEntry::WhseActivity)
-        );
-        assert_eq!(PreviewArg::ThreeKey { ordinal: 1 }.posting_entry(), None);
+    fn three_key_posting_entry_is_invt_put_away_or_invt_pick_only() {
+        assert_eq!(three_key(39, 4).posting_entry(), Some(PostingEntry::WhseActivity));
+        assert_eq!(three_key(37, 5).posting_entry(), Some(PostingEntry::WhseActivity));
+        for (source_type, ordinal) in [(39, 1), (39, 5), (37, 4), (37, 2), (37, 1), (39, 2), (38, 5)] {
+            assert_eq!(
+                three_key(source_type, ordinal).posting_entry(),
+                None,
+                "({source_type}, {ordinal})"
+            );
+        }
         assert_eq!(
             PreviewArg::CodeKeyFirst.posting_entry(),
             Some(PostingEntry::WhseShipment)
@@ -651,5 +699,25 @@ mod tests {
             date_end: 0,
         };
         assert_eq!(doc_view.posting_entry(), Some(PostingEntry::Purchase));
+    }
+
+    /// The ThreeKey cells: the pairs of corpus PR 1709 run through `guarded-run-consistent-preview`, the pick pairs of
+    /// corpus PR 1748 through `guarded-run-consistent-preview-invt-pick`; (37, 1), (39, 2) and Source Type 38 are no cell.
+    #[test]
+    fn three_key_cells_name_the_measured_pairs_and_their_assumption() {
+        let cell = |(source_type, ordinal): (i32, i32)| three_key_cell(source_type, ordinal);
+        for pair in [(39, 1), (39, 4)] {
+            assert_eq!(cell(pair), Some(Assumption::GuardedRunConsistentPreview), "{pair:?}");
+        }
+        for pair in [(37, 5), (39, 5), (37, 4), (37, 2)] {
+            assert_eq!(
+                cell(pair),
+                Some(Assumption::GuardedRunConsistentPreviewInvtPick),
+                "{pair:?}"
+            );
+        }
+        for pair in [(37, 1), (39, 2), (38, 5), (39, 3)] {
+            assert_eq!(cell(pair), None, "{pair:?}");
+        }
     }
 }

@@ -1,6 +1,6 @@
 //! `GetLastErrorObject` (OnPrem): the last error as a .NET exception object, served by the runtime.
 //! Every pinned literal is what the real service tier answered in the corpus:
-//! tests/al-language-onprem-dotnet/dotnet/dotnet-interop/GetLastErrorObject.al (BC 27, 28, 29; corpus issue 572).
+//! corpus:"LT LEO Tests" (BC 27, 28, 29; corpus issue 572).
 //! The stack text of `ToString` after its first line is not pinned (only that it has `   at ` frames).
 
 use al_builtins::native::Signal;
@@ -72,19 +72,19 @@ fn after_run(mode: i32) -> Result<Value, Signal> {
 
 const DIALOG: &str = "Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException";
 
-/// GetLastErrorObject.al:138-160 (Error() caught by Codeunit.Run).
+/// corpus:"LT LEO Tests"/GetLastErrorObject_AfterErrorInCodeunitRun (Error() caught by Codeunit.Run).
 #[test]
 fn error_caught_by_codeunit_run_is_a_dialog_exception() {
     assert_eq!(text(after_run(1)), format!("No|boom from Run|Yes|{DIALOG}|Yes"));
 }
 
-/// GetLastErrorObject.al:162-185 (Error with substitutions).
+/// corpus:"LT LEO Tests"/GetLastErrorObject_AfterErrorWithSubstitutionsInCodeunitRun (Error with substitutions).
 #[test]
 fn error_with_substitutions_is_a_dialog_exception() {
     assert_eq!(text(after_run(4)), format!("No|boom with arg and 42|Yes|{DIALOG}|Yes"));
 }
 
-/// GetLastErrorObject.al:187-209 (TryFunction).
+/// corpus:"LT LEO Tests"/GetLastErrorObject_AfterErrorInTryFunction (TryFunction).
 #[test]
 fn error_in_a_try_function_is_a_dialog_exception() {
     let r = text(run(
@@ -93,7 +93,7 @@ fn error_in_a_try_function_is_a_dialog_exception() {
     assert_eq!(r, format!("No|boom from try|Yes|{DIALOG}|Yes"));
 }
 
-/// GetLastErrorObject.al:211-230 (asserterror).
+/// corpus:"LT LEO Tests"/GetLastErrorObject_AfterErrorInAsserterror (asserterror).
 #[test]
 fn error_in_asserterror_is_a_dialog_exception() {
     let r = text(run(
@@ -102,7 +102,7 @@ fn error_in_asserterror_is_a_dialog_exception() {
     assert_eq!(r, format!("No|boom from asserterror|Yes|{DIALOG}|Yes"));
 }
 
-/// GetLastErrorObject.al:232-255 (Get without a row).
+/// corpus:"LT LEO Tests"/GetLastErrorObject_AfterGetWithoutRow (Get without a row).
 #[test]
 fn get_without_a_row_is_a_record_not_found_exception() {
     assert_eq!(
@@ -111,7 +111,7 @@ fn get_without_a_row_is_a_record_not_found_exception() {
     );
 }
 
-/// GetLastErrorObject.al:257-280 (division by zero): the inner exception is not null.
+/// corpus:"LT LEO Tests"/GetLastErrorObject_AfterDivisionByZero (division by zero): the inner exception is not null.
 #[test]
 fn division_by_zero_is_an_al_exception_with_an_inner_exception() {
     assert_eq!(
@@ -120,7 +120,7 @@ fn division_by_zero_is_an_al_exception_with_an_inner_exception() {
     );
 }
 
-/// GetLastErrorObject.al:84-87: Format(Exc) = Exc.ToString(); the first line is `<type>: <message>`; the text has frames.
+/// corpus:"LT LEO Tests"/Describe: Format(Exc) = Exc.ToString(); the first line is `<type>: <message>`; the text has frames.
 #[test]
 fn to_string_starts_with_type_and_message_and_has_frames() {
     let r = text(run(
@@ -131,7 +131,7 @@ fn to_string_starts_with_type_and_message_and_has_frames() {
     assert_eq!(r, format!("Yes|{DIALOG}: boom from Run|Yes"));
 }
 
-/// GetLastErrorObject.al:283-301: after ClearLastError the object is null; Format is 'null'; members raise.
+/// corpus:"LT LEO Tests"/GetLastErrorObject_AfterClearLastError_EachFieldGuarded: after ClearLastError the object is null; Format is 'null'; members raise.
 #[test]
 fn after_clear_last_error_the_object_is_null() {
     let r = text(run(
@@ -154,7 +154,7 @@ fn a_member_of_the_null_object_raises_the_not_instantiated_error() {
     );
 }
 
-/// GetLastErrorObject.al:303-330: a later successful Codeunit.Run keeps the last error.
+/// corpus:"LT LEO Tests"/GetLastErrorObject_AfterSuccessfulRunFollowingAnError_EachFieldGuarded: a later successful Codeunit.Run keeps the last error.
 #[test]
 fn a_successful_run_after_an_error_keeps_the_object() {
     let r = text(run(
@@ -185,14 +185,14 @@ fn an_error_kind_the_corpus_does_not_pin_is_refused() {
     }
 }
 
-/// GetLastErrorObjectKinds.al:Kind_ErrorWithLabel pins Error(Label) as the same dialog exception.
+/// corpus:"LT LEK Tests"/Kind_ErrorWithLabel pins Error(Label) as the same dialog exception.
 #[test]
 fn error_with_a_label_is_a_dialog_exception() {
     assert_eq!(text(after_run(5)), format!("No|boom from label|Yes|{DIALOG}|Yes"));
 }
 
 /// Not pinned: GetLastErrorObject before any error happened in the session is refused. After ClearLastError it is
-/// null (GetLastErrorObject.al:283-301).
+/// null (corpus:"LT LEO Tests"/GetLastErrorObject_AfterClearLastError_EachFieldGuarded).
 #[test]
 fn before_any_error_is_refused_but_after_clear_is_null() {
     let fresh = run(
@@ -209,7 +209,7 @@ fn before_any_error_is_refused_but_after_clear_is_null() {
 }
 
 /// An error raised in a procedure without parameters of the codeunit whose OnRun calls it: the frames
-/// AzLastErrorObject.al:180 ToString_NestedProcedure pins (`Codeunit<id>.Nested()`, OnRunAsync, DoRunAsync; no ALError frame).
+/// corpus:"LT AZ Lek Tests"/ToString_NestedProcedure ToString_NestedProcedure pins (`Codeunit<id>.Nested()`, OnRunAsync, DoRunAsync; no ALError frame).
 #[test]
 fn to_string_of_an_error_in_a_helper_of_on_run_has_the_pinned_frames() {
     for body in ["exit(Exc.ToString());", "exit(Format(Exc));"] {
@@ -253,7 +253,7 @@ fn to_string_of_a_trace_that_is_not_pinned_marks_the_assumption() {
 }
 
 /// An error an asserterror caught shows `NavMethodScope.AssertErrorAsync` in its frames (onprem-dotnet/lt-y76-dotnet/Y76DotNet.al
-/// Y76_Asserterror_Error pins that name as a substring; Y89ToStringFrames.al the whole line with its namespace and argument).
+/// Y76_Asserterror_Error pins that name as a substring; corpus:"LT Y89 Frame Tests" the whole line with its namespace and argument).
 #[test]
 fn to_string_of_an_asserterror_error_names_the_assert_frame() {
     let r = text(run(

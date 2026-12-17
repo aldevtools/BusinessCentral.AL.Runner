@@ -3,8 +3,8 @@
 //! `Assignable`), and for the Aggregate table also the tenant's own sets, read live from the stored
 //! Tenant Permission Set table.
 //!
-//! Pinned by corpus permissions/TestMetadataPermissionSet.al, TestPermissionSetTable.al,
-//! TestPermissionSetUndeclaredAssignable.al and permissions/access-control/TestAggregatePermissionSetTable.al:
+//! Pinned by corpus:"Test Metadata Perm. Set", corpus:"Test Permission Set Table",
+//! corpus:"Test PermSet Undecl Assign" and corpus:"Test Aggregate Permission Set":
 //! - "Role ID" is the object name, upper-cased (a Code field) and cut to the field length; "Name" is the
 //!   Caption with its own casing, else the upper-case Role ID;
 //! - "Assignable" is the declared property and false when it is not declared;
@@ -57,7 +57,7 @@ pub(super) fn sets(p: &Providers) -> Vec<PSet> {
                 name: caption.unwrap_or_else(|| role.clone()),
                 app_name: c.apps.get(o.app as usize).map(|a| a.name.clone()).unwrap_or_default(),
                 role,
-                // An undeclared Assignable is false (TestPermissionSetUndeclaredAssignable.al:41-80).
+                // An undeclared Assignable is false (corpus:"Test PermSet Undecl Assign"/MetadataPermissionSet_UndeclaredAssignable_IsListedAndCarriesAValue, corpus:"Test PermSet Undecl Assign"/MetadataPermissionSet_UndeclaredAssignable_ResolvesToFalse).
                 assignable: prop(o, "Assignable").is_some_and(truthy),
             }
         })
@@ -94,7 +94,7 @@ pub(super) fn permission_set_rows(p: &Providers, t: &TableDef, assignable_only: 
 }
 
 /// Whether the filters name one "Role ID" exactly: such a read is served by the key and finds a set that is
-/// not assignable too (TestPermissionSetUndeclaredAssignable.al:82-92).
+/// not assignable too (corpus:"Test PermSet Undecl Assign"/PermissionSetWalk_SkipsAnUndeclaredAssignableSet).
 pub(super) fn pins_the_primary_key(t: &TableDef, filters: &[FieldFilter]) -> bool {
     let role = pos(t, 1);
     filters.iter().any(|f| {
@@ -167,10 +167,10 @@ pub(super) type Cache = std::cell::RefCell<Option<(u64, Rc<Mat>)>>;
 
 // ---- Grants: Metadata Permission, Expanded Permission, Permission -----------------------------------------
 //
-// Pinned by permissions/TestMetadataExpandedPermission.al (Metadata Permission lists what a set declares,
+// Pinned by corpus:"Test Metadata Expanded Perm" (Metadata Permission lists what a set declares,
 // Expanded Permission adds what its IncludedPermissionSets grant; `RIMD` is Yes in four columns and nothing
 // in Execute; a grant of `R` leaves the others blank; Scope is System for a metadata set) and
-// permissions/TestPermissionSetGrants.al (one Permission row per `tabledata` grant of an assignable set,
+// corpus:"Test Perm. Set Grants" (one Permission row per `tabledata` grant of an assignable set,
 // filed under Object Type Table Data, not Table). An uppercase letter is a direct grant (Yes), a lowercase
 // one an indirect grant (Indirect): the language documents it, no corpus test fixes it.
 
@@ -331,7 +331,7 @@ pub(crate) struct Guard {
 }
 
 /// Parses `tabledata "T" = RIMD`, `codeunit "C" = X`, `system "N" = x`, ...: any object type the Permission table knows and a mask of
-/// the letters R, I, M, D, X in either case. Pinned (corpus permissions/permission-sets/Y84PermAbp.al, BC 29.0): the control is
+/// the letters R, I, M, D, X in either case. Pinned (corpus:"LT Y84 Perm Abp", BC 29.0): the control is
 /// there when the session holds at least one letter of the mask at level Yes (see `access_by_permission_hidden_decided`).
 pub(crate) fn parse_guard(engine: &crate::Engine, text: &str) -> Result<Guard, String> {
     let bad = |why: &str| {
@@ -542,7 +542,7 @@ impl Grants {
     }
 }
 
-/// The one Metadata Permission row of a set that is exactly the pinned one (events/CoPermissionLeads.al:104-107, :461-478):
+/// The one Metadata Permission row of a set that is exactly the pinned one (corpus:permissionset:"LT CO Perm Wild", corpus:"LT CO Permission Leads"/WildcardPagePermission_MetadataPermissionRows_CO):
 /// `Assignable = true`, no `IncludedPermissionSets`, no `ExcludedPermissionSets`, no permission set extension (`extended`), and
 /// `Permissions` exactly `page * = X`. BC lists Object Type Page, Object ID 0, Execute Yes and no other right (`row count` 1,
 /// `Page 0 R=  I=  M=  D=  X=Yes;`). Any other set or wildcard is not measured: `None`, and the read keeps the refusal of
@@ -665,7 +665,7 @@ pub(super) fn grants_mat(
         };
         match grants {
             // The set's key alone is known: a filter on the other key columns cannot rule the row out
-            // (codeunits/procedures/XObjectProps.al:341, a filter on Object Type and Object ID of an excluding set).
+            // (corpus:"LT X Object Props Tests"/PermissionSet_ExcludedPermissionSets_RemovedFromEffectiveSet, a filter on Object Type and Object ID of an excluding set).
             Err(why) => entries.push(Entry::poisoned_prefix(
                 key_only(t),
                 if which == GrantTable::Legacy { 1 } else { 2 },
@@ -767,11 +767,11 @@ pub(super) fn key_filters(t: &TableDef, which: GrantTable, pk: &[Value]) -> Vec<
 /// One permission set object of the program as the composition of a session's sets reads it.
 pub(crate) struct RawSet {
     /// The Role ID: the whole upper-case object name, which may have up to 30 characters when the set is not assignable
-    /// (permissions/permission-sets/Y12PermSetNames.al:45, `LT Y12 PS NOT ASSIGNABLE 30 CH`). `Permissions Mock.Assign`
+    /// (corpus:"LT Y12 PermSet Name Length"/Y12_NonAssignable_LongNames_Compile_AndAreListed, `LT Y12 PS NOT ASSIGNABLE 30 CH`). `Permissions Mock.Assign`
     /// passes a Code[20] (`Session::assign_permission_set`), so a longer Role ID is never assigned by it.
     pub role: String,
     /// The grants the set declares itself, wildcards included, with the grants of the permission set extensions of the
-    /// program merged in (Y19PermComposition.al:100-105, :124-125, P10); an error for a grant the reader does not take.
+    /// program merged in (corpus:"LT Y19 Perm Composition"/Y19_P10_ExtensionsAtRunTime, corpus:"LT Y19 Perm Composition"/Y19_P10_ExpandedPermissionRows, P10); an error for a grant the reader does not take.
     pub declared: Result<crate::permissions::Content, String>,
     /// `IncludedPermissionSets`, the set's and its extensions', as lower-case object names.
     pub includes: Vec<String>,
@@ -893,7 +893,7 @@ pub(crate) fn inherent_attribute(engine: &crate::Engine, text: &str) -> Result<O
     }
 }
 
-/// The levels an object's `InherentPermissions` property gives (on a table `RIMD`, `R`: RiskyInherentPerms.al:53-122);
+/// The levels an object's `InherentPermissions` property gives (on a table `RIMD`, `R`: corpus:"LT P116 Inherent Perms"/P116_InherentRIMD, corpus:"LT P116 Inherent Perms"/P116_InherentR, corpus:"LT P116 Inherent Perms"/P116_NoInherent);
 /// `None` when the object declares none.
 pub(crate) fn table_inherent(engine: &crate::Engine, object: usize) -> Option<Result<[u8; 5], String>> {
     let o = &engine.program.objects.heads()[object];

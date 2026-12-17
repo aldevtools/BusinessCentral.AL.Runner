@@ -1,7 +1,7 @@
 //! al-runner issue 6924: `V := RecRef; RecRef.Close();` leaves the Variant holding the open RecordRef (Format(V) is not
-//! empty, `R := V` gives the table and the row), pinned by recordref-fieldref/recordref/RecordRefInVariantAfterClose.al. This
+//! empty, `R := V` gives the table and the row), pinned by corpus:"RecordRef In Variant Close". This
 //! keeps the reporter's repro; no test here may mark an assumption.
-//! Pinned and unchanged: the Variant's RecordRef shares the record buffer with the original (types/variant/CxVariants.al:194-198).
+//! Pinned and unchanged: the Variant's RecordRef shares the record buffer with the original (corpus:"LT CX Variants"/RecordToRecordRef_Implicit).
 
 use al_builtins::assumptions::{Assumption, take_hits};
 
@@ -237,8 +237,8 @@ fn a_recordref_in_a_variant_without_a_close_is_not_flagged() {
     assert!(hits.is_empty(), "{hits:?}");
 }
 
-/// What Format gives today for a Variant holding a Record or a RecordRef: the Format of the record (record/TestFormatRecordContracts.al
-/// :111-145 pins it for a Record), and the empty text only for a RecordRef that is not open. Format of the Variant is not pinned; the probe
+/// What Format gives today for a Variant holding a Record or a RecordRef: the Format of the record (corpus:"Probe Format Record"
+/// corpus:"Probe Format Record"/FormatRecord_IsTheFieldsJoinedByTab_FlowFieldsLast, corpus:"Probe Format Record"/TabText, corpus:"Probe Format Record"/FormatRecord_ClearedRecord_ShowsInitialValues, corpus:"Probe Format Record"/FormatRecord_DiffersWithAnyOneField_AndNotForCopies pins it for a Record), and the empty text only for a RecordRef that is not open. Format of the Variant is not pinned; the probe
 /// file observes these cells. No cell here is the empty text for a record, so that is not why the reporter's second test fails.
 #[test]
 fn format_of_a_variant_holding_a_record_or_an_open_recordref_is_not_empty() {

@@ -5,6 +5,16 @@
 //! `CloseOutcome`, field `PageState::close`.
 #![deny(clippy::wildcard_enum_match_arm)]
 
+/// The last error a close that OnQueryClosePage refused with false leaves (`FormCloseNotAllowed`; texts and citations at the
+/// callers in `pages/open/close.rs`, `pages/rows.rs` and `pages/request_query_close.rs`).
+pub fn veto_error() -> al_builtins::native::AlError {
+    al_builtins::native::AlError {
+        message: "The page cannot be closed at this time.".into(),
+        code: "FormCloseNotAllowed".into(),
+        ..Default::default()
+    }
+}
+
 /// What the last close of a page left. Every field starts false (`Default`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CloseOutcome {
@@ -14,6 +24,8 @@ pub struct CloseOutcome {
     vetoed: bool,
     /// A `TestPage.Close()` of this Card failed on the save of its row.
     save_failed: bool,
+    /// The save failed at a SetValue instead (`insert_failed_at_set_value`): only a field read and Close are pinned after it.
+    save_failed_at_set_value: bool,
     /// A `TestPage.Close()` in the modal page's handler was refused by OnQueryClosePage and closed the TestPage all the same.
     test_vetoed_in_handler: bool,
     /// A `TestPage.Close()` in the modal page's handler closed the page (no veto).
@@ -53,9 +65,23 @@ impl CloseOutcome {
         self.save_failed = true;
     }
 
+    /// The insert of the new row failed at a SetValue, and the page holds it as a failed save at Close
+    /// (`Session::set_value_insert_hits_onopenpage_row`): Close runs no trigger and no save; only a field read is pinned
+    /// before it.
+    pub fn insert_failed_at_set_value(&mut self) {
+        self.save_failed = true;
+        self.save_failed_at_set_value = true;
+    }
+
     /// The failed save no longer holds the page.
     pub fn save_failure_cleared(&mut self) {
         self.save_failed = false;
+        self.save_failed_at_set_value = false;
+    }
+
+    /// Whether the failed save happened at a SetValue (`insert_failed_at_set_value`).
+    pub fn save_failed_at_set_value(&self) -> bool {
+        self.save_failed_at_set_value
     }
 
     /// A `TestPage.Close()` in the handler of a modal run was refused by OnQueryClosePage and closed the TestPage.

@@ -1,0 +1,22 @@
+{
+ "id": "437dbf0e-84ff-417a-965d-ed2bb9650972",
+ "name": "Base Application",
+ "publisher": "Neighbor 10062",
+ "version": "27.0.0.0",
+ "platform": "27.0.0.0",
+ "runtime": "15.0",
+ "idRanges": [
+  {
+   "from": 50302,
+   "to": 50302
+  }
+ ],
+ "dependencies": [
+  {
+   "id": "63ca2fa4-4f03-4f2b-a480-172fef340d3f",
+   "name": "System Application",
+   "publisher": "Neighbor 10062",
+   "version": "27.0.0.0"
+  }
+ ]
+}

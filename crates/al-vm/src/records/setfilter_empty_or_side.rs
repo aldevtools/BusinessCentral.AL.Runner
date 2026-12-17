@@ -6,7 +6,7 @@
 //! AL code's `Record.SetFilter` whose text the parser stops at an empty term (`filter::EMPTY_TERM`):
 //! the Filter:CSide error of an empty side of `|` in the measured shapes (`empty_or_side`) on the
 //! measured record (`measured_record`), raised at that refusal in `records/op_inner.rs`; every other
-//! call keeps the refusal (pinned by record/filters/SetFilterEmptyTerm.al). Entry points:
+//! call keeps the refusal (pinned by corpus:"LT SfE Empty Term"). Entry points:
 //! `setfilter_empty_or_side` (with `Session::setfilter_from_al`, set in `ctx.rs`).
 
 use super::*;
@@ -23,11 +23,11 @@ enum Side {
 /// placeholder with exactly one argument (a non-empty Text no longer than the field on a Text field, an Integer on an Integer
 /// field).
 ///
-/// - tests/al-language/record/filters/SetFilterEmptyTerm.al: Text `%1|` and `|%1` with `'A'` (:123), `A|`, `|A`, `A||B`,
-///   `|` (:142); Code `%1|` with `'A'` (:161), `A|`, `|A`, `A||B` (:177); Integer `%1|` and `|%1` with `1`, `1||2` (:193);
-///   Text `%1|` with a Text literal argument (:222). `V|` and `V||V` name the right side, `|V` and `|` the left side. Code
+/// - corpus:"LT SfE Empty Term": Text `%1|` and `|%1` with `'A'` (corpus:"LT SfE Empty Term"/Text_SubstitutedEmptyTerm), `A|`, `|A`, `A||B`,
+///   `|` (corpus:"LT SfE Empty Term"/Text_LiteralEmptyTerm); Code `%1|` with `'A'` (corpus:"LT SfE Empty Term"/Code_SubstitutedEmptyTerm), `A|`, `|A`, `A||B` (corpus:"LT SfE Empty Term"/Code_LiteralEmptyTerm); Integer `%1|` and `|%1` with `1`, `1||2` (corpus:"LT SfE Empty Term"/Integer_SubstitutedEmptyTerm);
+///   Text `%1|` with a Text literal argument (corpus:"LT SfE Empty Term"/Text_IssueShape_LiteralArguments). `V|` and `V||V` name the right side, `|V` and `|` the left side. Code
 ///   `|%1` was not measured.
-/// - Integer `|10` and `10|` (tests/al-language/record/crud/RcAFilters.al:376, :378), Text `||` (RcAFilters.al:648, the left side).
+/// - Integer `|10` and `10|` (corpus:"LT RcA SetFilter"/SetFilter_Integer_Invalid), Text `||` (corpus:"LT RcA SetFilter"/SetFilter_Text_Invalid, the left side).
 fn empty_or_side(text: &str, args: &[Value], ty: &RtType) -> Option<Side> {
     let (text_len, int_field) = match ty {
         RtType::Text(len) | RtType::Code(len) => (*len, false),
@@ -105,8 +105,8 @@ impl Session {
         Some(self.filter_error(t, pos, text, reason))
     }
 
-    /// The record and field both the pins and the probe used (RcAObjects.al:16-31 table 71500; SetFilterEmptyTerm.al:15-24 table
-    /// 71907; the calls RcAFilters.al:361-378 and SetFilterEmptyTerm.al:98-104): filter group 0 of a record that is not temporary
+    /// The record and field both the pins and the probe used (corpus:table:"LT RcA Main" table 71500; corpus:table:"LT SfE Row" table
+    /// 71907; the calls corpus:"LT RcA SetFilter"/SetFilter_Integer_Invalid and corpus:"LT SfE Empty Term"/Check): filter group 0 of a record that is not temporary
     /// and holds no filter, an English session, a table numbered below 2000000000 that states
     /// no TableType (or Normal) and whose caption is its name, a Normal field with no TableRelation whose caption is its name, and
     /// on an Integer field no MakeIntFilter subscriber.

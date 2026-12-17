@@ -391,7 +391,7 @@ const PART_REFUSED: &str = "a part of a page that is not open, reached by the co
 
 // Closes the probe does not measure stay refused: the built-in OK action, the close at the end of the test (the next test
 // reaches the page), a modal page closed after its handler raised an error. A modal run closed with OK answers (pinned:
-// WdPartAfterRunModal.al).
+// corpus:"LT WD Part After RunModal").
 #[test]
 fn closes_the_probe_does_not_measure_stay_refused() {
     let o = run_simple(
@@ -440,7 +440,7 @@ fn unmeasured_calls_inside_the_held_part_refuse() {
 }
 
 // HS07, HS09, HS11 and HS13: OpenNew, the key set with SetValue, an action, hidden or shown factbox. BC stores the row before
-// the action and reads the host twice after it (HeldSenderPartAccess.al:750); the runtime does not model that and refuses the
+// the action and reads the host twice after it (corpus:"LT HS Shape Hidden Raw"/HS07_ShapeHiddenRaw_OpenNewSetKeyInvokeAction); the runtime does not model that and refuses the
 // action. The not-passing lists cannot tell a refusal from a failure, so this keeps the shape refused.
 #[test]
 fn new_row_action_shapes_are_refused() {

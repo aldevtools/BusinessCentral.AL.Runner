@@ -2,13 +2,13 @@
 //! wrapper, `FromOutStream` and `FromInStream`). BC hands .NET its own blob stream, a `NavBLOB+InternalStream`; the runtime
 //! serves that object itself (ADR-014 section 1), so a run needs no .NET host for it.
 //!
-//! Pinned by tests/al-language-onprem-dotnet/dotnet/dotnet/SgDotNetStreams.al (27, 28, 29):
+//! Pinned by corpus:"LT SG DotNet Streams" (27, 28, 29):
 //! - the type name, `CanRead`, `CanWrite`, `CanSeek` (all Yes), and right after the assignment `Length` and `Position` of
-//!   either stream (:106-126, :369-397);
+//!   either stream (corpus:"LT SG DotNet Streams"/SG_OutStreamToStream_Describe, corpus:"LT SG DotNet Streams"/SG_InStreamToStream_DescribeAndRead);
 //! - over an `OutStream`: `WriteByte` and `Write(byte[], offset, count)` reach the Blob at once, `Flush` changes nothing
-//!   (:129-151); AL and .NET writes keep their own positions, an AL write goes over a .NET byte (:154-172); after `Close` or
-//!   `Dispose` an AL write goes over the .NET bytes from the AL position (:175-226) and a .NET `WriteByte` still succeeds
-//!   (:192, what it wrote is never read there, so the Blob is marked: `DOTNET_WRITE_AFTER_CLOSE`);
+//!   (corpus:"LT SG DotNet Streams"/SG_OutStreamToStream_WriteByteAndWrite); AL and .NET writes keep their own positions, an AL write goes over a .NET byte (corpus:"LT SG DotNet Streams"/SG_OutStreamToStream_MixedWithALWrites); after `Close` or
+//!   `Dispose` an AL write goes over the .NET bytes from the AL position (corpus:"LT SG DotNet Streams"/SG_OutStreamToStream_CloseThenALWrite, corpus:"LT SG DotNet Streams"/SG_OutStreamToStream_DisposeThenALWrite) and a .NET `WriteByte` still succeeds
+//!   (corpus:"LT SG DotNet Streams"/SG_OutStreamToStream_CloseThenALWrite, what it wrote is never read there, so the Blob is marked: `DOTNET_WRITE_AFTER_CLOSE`);
 //! - over an `InStream`: `ReadByte` reads from the start without moving the AL stream, and after AL read the stream to its end
 //!   `ReadByte` answers -1 (:383-395);
 //! - an `OutStream` assigned to a System.Object raises NotSupportedType "The type NavOutStream is unknown." (:247-264);
@@ -21,13 +21,13 @@
 //! `OutStream` side and a write, `Flush`, `Close` or `Dispose` on the `InStream` side; any member after `Close` or `Dispose`
 //! other than `WriteByte`; a second `Close`; a stream taken from an `OutStream` whose position is not the end of the Blob or
 //! from an `InStream` that was read from; after a .NET write, an AL write that ends elsewhere than the .NET position (before
-//! one the position follows the AL writes, Y51BlobStreamPosition.al BlobStream_Position_AfterWrites) and an AL read that stops
+//! one the position follows the AL writes, corpus:"LT Y51 Blob Stream Position" BlobStream_Position_AfterWrites) and an AL read that stops
 //! before the end (whether the two positions are one is not pinned then); the `OutStream` created again; a byte value out of
 //! range; a `Write` range outside the array; an `InStream` assigned to a System.Object or any stream to another .NET type.
 //! The object is never handed on to .NET code: `value_to_wire` refuses a runtime-provided object.
 //!
 //! An AL `OutStream` or `InStream` held by a `DotNet` System.IO.Stream variable
-//! (`NavBLOB+InternalStream`, Base Application `DotNet_Stream.FromOutStream`; SgDotNetStreams.al):
+//! (`NavBLOB+InternalStream`, Base Application `DotNet_Stream.FromOutStream`; corpus:"LT SG DotNet Streams"):
 //! the conversion in `Op::Convert`, the stream members, refusals of every unpinned shape. Entry
 //! points: `Session::al_stream_into_dotnet`, `types`.
 
@@ -89,11 +89,11 @@ impl Session {
         };
         let out = kind == LibraryKind::OutStream;
         if mscorlib && d.type_name == "System.Object" && out {
-            // SgDotNetStreams.al:247-264 SG_OutStreamToObject: the variable stays null.
+            // corpus:"LT SG DotNet Streams"/SG_OutStreamToObject: the variable stays null.
             return al_builtins::native::raise("The type NavOutStream is unknown.", "NotSupportedType");
         }
-        // The corpus declares the type in mscorlib (SgDotNetStreams.al:20); Base Application's `DotNet Stream` alias names it
-        // in netstandard, and SgDotNetStreams.al:431 SG_BaseAppDotNetStream_FromOutStream runs that path.
+        // The corpus declares the type in mscorlib (the file header of corpus:"LT SG DotNet Streams"); Base Application's `DotNet Stream` alias names it
+        // in netstandard, and corpus:"LT SG DotNet Streams"/SG_BaseAppDotNetStream_FromOutStream runs that path.
         let stream_assembly = mscorlib || d.assembly.eq_ignore_ascii_case("netstandard");
         if !(stream_assembly && d.type_name == "System.IO.Stream") {
             return unsupported(format!(
@@ -273,7 +273,7 @@ fn open<'a>(this: Option<&'a Rc<DotNetObject>>, member: &str) -> Result<&'a RefC
 }
 
 /// Settles the .NET position after AL used its own stream. Pinned only where both readings of the two positions agree: an AL
-/// write that ends at the .NET position (SgDotNetStreams.al:165, :188), an AL read to the end (:384-386).
+/// write that ends at the .NET position (corpus:"LT SG DotNet Streams"/SG_OutStreamToStream_MixedWithALWrites, corpus:"LT SG DotNet Streams"/SG_OutStreamToStream_CloseThenALWrite), an AL read to the end (corpus:"LT SG DotNet Streams"/SG_InStreamToStream_DescribeAndRead).
 fn sync(state: &RefCell<Vec<Value>>) -> Result<(), Signal> {
     let blob = blob_of(state)?;
     let (pos, seen) = {
@@ -331,7 +331,7 @@ fn sync(state: &RefCell<Vec<Value>>) -> Result<(), Signal> {
     Ok(())
 }
 
-/// Writes `bytes` at the .NET position: over what is there, then past the end (SgDotNetStreams.al:154-172).
+/// Writes `bytes` at the .NET position: over what is there, then past the end (corpus:"LT SG DotNet Streams"/SG_OutStreamToStream_MixedWithALWrites).
 fn put(state: &RefCell<Vec<Value>>, bytes: &[u8]) -> Result<(), Signal> {
     let blob = blob_of(state)?;
     let pos = int(&state.borrow()[S_POS]);
@@ -384,7 +384,7 @@ fn full_name(_: &mut Session, this: Option<&Rc<DotNetObject>>, _: &[Value]) -> R
 }
 
 /// The state for `Length` or `Position`, refused once anything read or wrote since AL gave the stream to .NET
-/// (SgDotNetStreams.al:122-123 and :391-392 read them only right after the assignment).
+/// (corpus:"LT SG DotNet Streams"/SG_OutStreamToStream_Describe, corpus:"LT SG DotNet Streams"/SG_InStreamToStream_DescribeAndRead read them only right after the assignment).
 pub(super) fn untouched<'a>(
     this: Option<&'a Rc<DotNetObject>>,
     member: &str,
@@ -442,7 +442,7 @@ fn read_byte(_: &mut Session, this: Option<&Rc<DotNetObject>>, _: &[Value]) -> R
             state.borrow_mut()[S_POS] = big(pos + 1);
             Value::Integer(i32::from(b))
         }
-        // SgDotNetStreams.al:386 `read at end`.
+        // corpus:"LT SG DotNet Streams"/SG_InStreamToStream_DescribeAndRead#'read at end' `read at end`.
         None => Value::Integer(-1),
     })
 }
@@ -474,7 +474,7 @@ fn write_byte(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: &[Value]) 
         _ => return unsupported("DotNet Stream.WriteByte takes one value"),
     };
     if is_closed(state) {
-        // SgDotNetStreams.al:192: no error; what the Blob holds after it is not pinned.
+        // corpus:"LT SG DotNet Streams"/SG_OutStreamToStream_CloseThenALWrite: no error; what the Blob holds after it is not pinned.
         blob_of(state)?.borrow_mut().render_pending = Some(DOTNET_WRITE_AFTER_CLOSE.into());
         return Ok(Value::Null);
     }
@@ -518,7 +518,7 @@ fn flush(_: &mut Session, this: Option<&Rc<DotNetObject>>, _: &[Value]) -> Resul
     if !is_out(state) {
         return unsupported("DotNet Stream.Flush over an InStream (not pinned)");
     }
-    // SgDotNetStreams.al:145-149: the Blob holds the bytes before and after Flush.
+    // corpus:"LT SG DotNet Streams"/SG_OutStreamToStream_WriteByteAndWrite: the Blob holds the bytes before and after Flush.
     Ok(Value::Null)
 }
 

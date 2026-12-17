@@ -114,7 +114,7 @@ impl Session {
         };
         let fields = &objects[item.table].table.as_ref()?.fields;
         // Exactly `column(Id; Id)` over an Integer and `column(Grp; Grp)` over a Code[10], stored fields, no property
-        // (:18-19; the field types: _fixtures/tables/ALTShapeTables.al:266-267).
+        // (corpus:table:"ALT Shape 00"; the field types: corpus:table:"ALT Shape 15").
         let column = |c: &ir::QueryColumn, ty: &RtType| {
             c.item == 0
                 && !c.filter_element

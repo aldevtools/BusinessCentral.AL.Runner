@@ -1,6 +1,6 @@
 //! A static `Query.SaveAsCsv(Number, OutStream)` and `Query.SaveAsXml(Number, OutStream)` under a restricted set check the
 //! query of that number, not the query of the last instance call in the session (al-runner issue 7612). The check is the one
-//! `Query.Open` takes (Y24PermExecute.al:62-63, Query Execute denied). A granted query saves; what a denied one raises in
+//! `Query.Open` takes (corpus:"LT Y24 Perm Execute"/Y24_P20_ExecuteTableDataOnly, Query Execute denied). A granted query saves; what a denied one raises in
 //! SaveAs is not pinned, so that is refused.
 
 use super::y48_platform_probes::{outcomes_alone, outcomes_edited};
@@ -63,7 +63,7 @@ codeunit 50000 T { Subtype = Test;
 "#;
 
 /// A query of a dependency app that was not compiled is refused (BC finds it); an unknown id keeps main's No
-/// (xmlports/import/XpTQuerySave.al:SaveAsCsv_UnknownQueryId) unless the run skipped a dependency app.
+/// (corpus:"LT XpT Query Save"/SaveAsCsv_UnknownQueryId) unless the run skipped a dependency app.
 #[test]
 fn static_save_as_of_an_uncompiled_or_skipped_query_refuses() {
     let shell = |p: &mut al_ir::Program| {

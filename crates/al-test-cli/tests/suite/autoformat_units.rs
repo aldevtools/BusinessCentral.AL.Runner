@@ -46,7 +46,7 @@ fn open(values: &str) -> String {
     format!("R.\"No.\" := 'X'; {values} R.Insert(); P.OpenView(); P.GoToRecord(R);")
 }
 
-// format-evaluate/autoformat/TestAutoFormat.al: AutoFormatType = 1 with a blank expression keeps two decimals, and
+// corpus:"ALT AutoFormat Tests": AutoFormatType = 1 with a blank expression keeps two decimals, and
 // 1234.5 reads 1,234.50 whatever the type.
 #[test]
 fn values_with_at_most_two_decimals_read_as_before() {
@@ -60,8 +60,8 @@ fn values_with_at_most_two_decimals_read_as_before() {
     assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
 }
 
-// :98-128: a unit amount with a blank expression keeps up to five decimals, an amount two; a plain control
-// two (format-evaluate/autoformat/TestAutoFormat.al).
+// corpus:"ALT AutoFormat Tests"/AutoFormat_CurrencyControl_WithACurrencyCode, corpus:"ALT AutoFormat Tests"/AutoFormat_CurrencyControl_WithABlankExpression, corpus:"ALT AutoFormat Tests"/AutoFormat_GetFieldByTableFieldNo_Errors: a unit amount with a blank expression keeps up to five decimals, an amount two; a plain control
+// two (corpus:"ALT AutoFormat Tests").
 #[test]
 fn a_unit_amount_without_a_currency_has_two_to_five_places() {
     let o = outcomes(&format!(
@@ -261,7 +261,7 @@ page 62520 "AF Field Expr Card"
 }
 "#;
 
-// format-evaluate/QiTableFieldAutoFormat.al:272, :300: a table field's AutoFormatExpression that is a field of
+// corpus:"LT QI Table Field AutoFormat"/QI_TableFieldExpression_Card_ShowCurrencyNever, corpus:"LT QI Table Field AutoFormat"/QI_TableFieldExpression_List_ShowCurrencyNever: a table field's AutoFormatExpression that is a field of
 // the row (`Rec."Currency Code"`, `"Currency Code"`), read through a control without one of its own, is evaluated with the
 // control's row.
 #[test]
@@ -280,7 +280,7 @@ fn a_table_field_expression_is_evaluated_with_the_row() {
     assert_eq!(al_testkit::text(al_testkit::run_in(&src, "T", "F")), "ok");
 }
 
-// format-evaluate/QiTableFieldAutoFormat.al:272 QI_TableFieldExpression_Card_ShowCurrencyNever (`nocur_t1`
+// corpus:"LT QI Table Field AutoFormat"/QI_TableFieldExpression_Card_ShowCurrencyNever QI_TableFieldExpression_Card_ShowCurrencyNever (`nocur_t1`
 // 1,234.57, `nocur_t2` 1,234.56789 with General Ledger Setup 2:2 and 2:5): a code that is no currency reads General Ledger
 // Setup's "Amount Decimal Places" for the amounts and its "Unit-Amount Decimal Places" for the unit amounts.
 #[test]
@@ -319,7 +319,7 @@ fn a_code_that_is_no_currency_without_a_setup_row_is_refused() {
     );
 }
 
-// format-evaluate/QiTableFieldAutoFormat.al:421 QI_Type10Procedure_Card_Calls (`after-open` fmt();fmt(A);,
+// corpus:"LT QI Table Field AutoFormat"/QI_Type10Procedure_Card_Calls QI_Type10Procedure_Card_Calls (`after-open` fmt();fmt(A);,
 // `after-t10-read` empty): BC runs a table field's AutoFormatExpression that calls a procedure when the page fetches the row,
 // not when the control's text is read. The runtime evaluates it on read, so a procedure there is refused.
 #[test]

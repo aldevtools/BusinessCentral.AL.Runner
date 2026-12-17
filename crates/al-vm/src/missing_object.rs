@@ -51,7 +51,7 @@ impl RunById {
     }
 
     /// The argument count of the form the probe and the pins measure: the number only, and the number and the
-    /// OutStream for `Xmlport.Export` (xmlports/import/XpTStaticAndInstance.al:48) and `Query.SaveAsXml` (corpus PR 1716).
+    /// OutStream for `Xmlport.Export` (corpus:"LT XpT Static And Instance"/Static_ExportNonexistentId) and `Query.SaveAsXml` (corpus PR 1716).
     fn measured_args(self) -> usize {
         match self {
             RunById::XmlportExport | RunById::QuerySaveAsXml => 2,
@@ -107,9 +107,9 @@ impl Session {
     }
 
     /// The missing-object error of the static report call `id` of the id `n`, with `args` arguments, that no report
-    /// declares. Pinned: Run and RunModal from the test method (reports/request-page/P91Run.al:117-139) and from a try
-    /// function (errors/W5MissingObject.al:49), Run through [`Session::missing_object_of_run`]; Execute from the test
-    /// method only (P91Run.al:154-165). Every other call is refused.
+    /// declares. Pinned: Run and RunModal from the test method (corpus:"LT P91 Run Tests"/Run_InvalidIds) and from a try
+    /// function (corpus:"W5 Missing Object Tests"/MissingReport_Page_XmlPort), Run through [`Session::missing_object_of_run`]; Execute from the test
+    /// method only (corpus:"LT P91 Run Tests"/Execute_InvalidIds). Every other call is refused.
     pub(crate) fn missing_report(&self, id: al_ir::BuiltinId, n: i32, args: usize) -> Signal {
         use al_builtins::builtin_id::ids;
         if id == ids::REPORT_RUN_3 {
@@ -125,13 +125,13 @@ impl Session {
 
     /// The object the missing-object error of `kind` names as the caller, when no measured layout of a run by id applies.
     ///
-    /// - The test method itself runs a codeunit or report: "Test Runner - Mgt" (errors/error-texts/AzErrorTexts.al:127,
-    ///   :564; reports/request-page/P91Run.al:117-165).
-    /// - A page at no try depth, from the test method itself: the runner (errors/last-error/P70_06RunModalField.al:232,
-    ///   errors/error-texts/AzErrorTexts.al:584). From any other frame not known (a read of the text refuses): corpus PR
+    /// - The test method itself runs a codeunit or report: "Test Runner - Mgt" (corpus:"LT AZ Error Texts"/CodeunitRun_MissingId_RawText,
+    ///   corpus:"LT AZ Error Texts"/PYD_MissingReport_OutsideTry; corpus:"LT P91 Run Tests"/Run_InvalidIds, corpus:"LT P91 Run Tests"/Execute_Parameters, corpus:"LT P91 Run Tests"/Execute_InvalidIds).
+    /// - A page at no try depth, from the test method itself: the runner (corpus:"LT P70 RunModal Field"/RunModal_UnknownPageId,
+    ///   corpus:"LT AZ Error Texts"/PYD_MissingPage_OutsideTry). From any other frame not known (a read of the text refuses): corpus PR
     ///   1716 measures `Page.Run(Number)` from a helper and from a nested procedure only, served as runs by id.
-    /// - Any other frame: the outermost object below the runner, the test codeunit (errors/W5MissingObject.al:26 a
-    ///   helper codeunit, :52 a try function; errors/error-texts/AzErrorTexts.al:552 a local procedure, :606 the OnRun of
+    /// - Any other frame: the outermost object below the runner, the test codeunit (corpus:"W5 Missing Object Tests"/MissingCodeunit_FromHelperCodeunit a
+    ///   helper codeunit, corpus:"W5 Missing Object Tests"/MissingReport_Page_XmlPort a try function; errors/error-texts/AzErrorTexts.al:552 a local procedure, :606 the OnRun of
     ///   a codeunit the test runs). Under a test runner codeunit (ADR-066) its frames are below the test codeunit's.
     fn missing_object_caller(&self, kind: &str) -> Result<&str, String> {
         if matches!(kind, "CodeUnit" | "Report") && self.in_test_method_itself() {
@@ -151,19 +151,113 @@ impl Session {
             .unwrap_or_default())
     }
 
+    /// The missing-object error of `RecordRef.Get(R)` as a statement, where R is a RecordId of table `n` that no table has
+    /// (0: the blank RecordId). `open_no_table`: the ref is open and `n` is not 0, the form main refused. The caller the
+    /// text names, in the shapes corpus PR 1906 measures (al-language-onprem-dotnet/dotnet/dotnet-interop/
+    /// RecordRefGetCallerName.al, assumption `recordref-get-record-id-no-table-error`), from a test codeunit with
+    /// `TestPermissions = Disabled` and a test method without a `TestPermissions` attribute:
+    ///
+    /// - The statement in the test method itself: the test method's caller, which the test runner decides. Runner 130450,
+    ///   whose frames the call stack shows (al-runner's own runner replays them in `Session::runner_frames`; Microsoft's
+    ///   codeunit 130450 itself runs below the test codeunit, [`Session::under_runner_130450`]), names "Test Runner -
+    ///   Mgt" (codeunit 95319 on every version, :2098-2452: `_Text` :2111, the blank RecordId :2349; codeunit 95318 on
+    ///   BC 27, :121, :403); the TestRunnerHub, which adds no frame, names the test codeunit (95318 from BC 28, :105-525:
+    ///   :118, the blank RecordId :400).
+    /// - The statement in a local procedure of the test codeunit (:527-864, :2454-2809), a procedure of another codeunit
+    ///   (:866-1221, :2811-3184) or the OnRun of a codeunit the test runs (:1223-1614, :3186-3595): the test codeunit, on
+    ///   every version and runner.
+    ///
+    /// Every other shape keeps main's answer: a refusal for `open_no_table`, else [`Session::missing_object`].
+    ///
+    /// The error has no call stack (`AlError::stackless`) and the same text for `GetLastErrorText(true)`
+    /// (format-evaluate/RecordRefGetNoTableForms.al:216-276, corpus PR 1877; RecordRefGetCallerName.al `_TextTrue` :138,
+    /// :2127). Its `GetLastErrorObject` is a NavALException whose Message is the text (`ExceptionKind::MissingObject`;
+    /// `_Message` :160-161, :2150-2151, the blank RecordId :2388-2389)
+    /// in the measured shapes, and keeps main's refusal in every other one. Main gave the same text: the readers of
+    /// `stackless` mark the assumption, so a read of the text alone stays as main's.
+    pub(crate) fn missing_table_of_record_ref_get(&self, n: i64, open_no_table: bool) -> Signal {
+        use al_builtins::native::ExceptionKind;
+        let (mut sig, exception) = match self.record_ref_get_caller() {
+            Some(caller) => {
+                al_builtins::assumptions::assume(
+                    al_builtins::assumptions::Assumption::RecordRefGetRecordIdNoTableError,
+                );
+                (
+                    self.missing_object_from("Table", n, caller),
+                    ExceptionKind::MissingObject,
+                )
+            }
+            None if open_no_table => {
+                return Signal::unsupported(
+                    "RecordRef.Get of a RecordId of a table number no table has, as a statement on an open ref, from a caller corpus PR 1906 does not measure",
+                );
+            }
+            None => (self.missing_object("Table", n), ExceptionKind::Unknown),
+        };
+        if let Signal::Error(e) = &mut sig {
+            e.stackless = true;
+            e.origin = al_builtins::native::ErrorOrigin::SameText;
+            e.exception = exception;
+        }
+        sig
+    }
+
+    /// The caller of [`Session::missing_table_of_record_ref_get`] in a measured shape; `None`: every other shape.
+    fn record_ref_get_caller(&self) -> Option<&str> {
+        let base = self.test_frame_base();
+        let test = *self.frames.get(base)?;
+        let objects = &self.engine.program.objects;
+        let method = objects[test].routines.get(self.call_stack.get(base)?.routine)?;
+        let measured = self.is_test_method(test, self.call_stack[base].routine)
+            && self.test_permissions_disabled()
+            && !method
+                .attributes
+                .iter()
+                .any(|a| a.name.eq_ignore_ascii_case("TestPermissions"));
+        if !measured {
+            return None;
+        }
+        let test_codeunit = objects[test].name.as_str();
+        if self.frames.len() == base + 1 {
+            if self.tx.try_depth != 0 {
+                return None;
+            }
+            // al-runner's own runner on the TestRunnerHub leg: no frame below the test codeunit and none replayed.
+            if base == 0 && self.runner_frames.is_empty() {
+                return Some(test_codeunit);
+            }
+            return self.under_runner_130450(base).then_some(TEST_RUNNER_MGT);
+        }
+        (base + 1..self.frames.len())
+            .all(|i| self.plain_codeunit_procedure(i) || self.codeunit_on_run(i))
+            .then_some(test_codeunit)
+    }
+
+    /// Whether frame `i` runs the OnRun trigger of a codeunit, which only a run of the codeunit enters.
+    fn codeunit_on_run(&self, i: usize) -> bool {
+        let object = &self.engine.program.objects[self.frames[i]];
+        let frame = &self.call_stack[i];
+        object.kind == ObjKind::Codeunit
+            && !frame.event
+            && object
+                .routines
+                .get(frame.routine)
+                .is_some_and(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnRun"))
+    }
+
     /// The caller of a run by id in a layout measured for `run`, at no try depth above a `[Test]` method; `None`: every
     /// other call. "Plain" frames are procedures of codeunits other than the test codeunit that a procedure called by
     /// name ([`Session::plain_codeunit_procedure`]). The layouts, by the frames above the test method:
     ///
     /// - None (the test method runs it), under runner 130450 ([`Session::under_runner_130450`]): the runner, pinned for
     ///   `Xmlport.Run`
-    ///   (errors/error-texts/AzErrorTexts.al:574), assumed for `Query.SaveAsXml` (probe Direct_Query).
+    ///   (corpus:"LT AZ Error Texts"/PYD_MissingXmlPort_OutsideTry), assumed for `Query.SaveAsXml` (probe Direct_Query).
     /// - One plain frame: the test codeunit, assumed for `Page.Run` and `Query.SaveAsXml` (probe Helper_All).
     /// - Two plain frames of two codeunits: the first of them, pinned for `Codeunit.Run` (errors/error-texts/
-    ///   AzErrorTexts.al:596 names "LT PYD Missing Outer"), assumed for `Report.Run`, `Page.Run`, `Xmlport.Run` and
+    ///   corpus:"LT AZ Error Texts"/PYD_MissingCodeunit_TwoHelpersDeep names "LT PYD Missing Outer"), assumed for `Report.Run`, `Page.Run`, `Xmlport.Run` and
     ///   `Query.SaveAsXml` (probe Nested_All).
     /// - Two plain frames of one codeunit: the codeunit, pinned for `Xmlport.Export` (xmlports/import/
-    ///   XpTStaticAndInstance.al:48 names "LT XpT Helper"), assumed for `Codeunit.Run` as a statement (probe
+    ///   corpus:"LT XpT Static And Instance"/Static_ExportNonexistentId names "LT XpT Helper"), assumed for `Codeunit.Run` as a statement (probe
     ///   HelperLocal_Codeunit).
     /// - Three plain frames of three codeunits: the second of them, assumed for `Codeunit.Run` as a statement and
     ///   `Report.Run` (probe Deep_All).
@@ -171,7 +265,7 @@ impl Session {
     ///   statement (probe Subscriber_Codeunit).
     ///
     /// Of these layouts, `Codeunit.Run` with its result used is served in two plain frames of two codeunits only (probe
-    /// Nested_All, AzErrorTexts.al:596).
+    /// Nested_All, corpus:"LT AZ Error Texts"/PYD_MissingCodeunit_TwoHelpersDeep).
     ///
     /// The flag: pinned. Assumed: the assumption `missing-object-caller-nested` (corpus PR 1716).
     fn measured_run_caller(&self, run: RunById) -> Option<(Named, bool)> {
@@ -211,7 +305,7 @@ impl Session {
     }
 
     /// Whether the test method at `base` runs as runner 130450 runs it, the runner the direct cells are measured under
-    /// (errors/error-texts/AzErrorTexts.al:574, corpus PR 1716): al-runner's own runner, which replays it (no frame below
+    /// (corpus:"LT AZ Error Texts"/PYD_MissingXmlPort_OutsideTry, corpus PR 1716): al-runner's own runner, which replays it (no frame below
     /// the test codeunit), or Microsoft's codeunit 130450 itself (ADR-066), whose "Test Runner - Mgt" (codeunit 130454,
     /// `RunTests`) runs the test codeunit. Every other test runner codeunit: `false`.
     fn under_runner_130450(&self, base: usize) -> bool {
@@ -295,7 +389,7 @@ impl Session {
 
     /// The missing-object error with the object it names as the caller. The text ends in the emit version of the run's
     /// build, read from its platform artifact (`Engine::emit_version`; assumption
-    /// `missing-object-emit-version-from-artifact`: the corpus masks the number, errors/error-texts/AzErrorTexts.al:125).
+    /// `missing-object-emit-version-from-artifact`: the corpus masks the number, corpus:"LT AZ Error Texts"/CodeunitRun_MissingId_RawText).
     /// When the number is not known the error is raised with its pinned code and no text, so only a read of the text is
     /// refused.
     pub(crate) fn missing_object_from(&self, kind: &str, id: i64, caller: &str) -> Signal {

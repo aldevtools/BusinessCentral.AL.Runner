@@ -2,14 +2,14 @@
 //! Application's "Data Compression" codeunit (`GZipCompress`, `GZipDecompress`). The runtime provides
 //! them itself (ADR-014 section 1), so a run needs no .NET host.
 //!
-//! Pinned by tests/al-language/types/PZGzip.al: text and all 256 byte values round trip; the packed bytes start with
+//! Pinned by corpus:"PZ Gzip Probe": text and all 256 byte values round trip; the packed bytes start with
 //! 31 and 139; empty input compresses to no bytes. What decompression gives and raises: `gzip_inflate`.
 //!
 //! Not pinned, so refused: a byte count in `CopyStream`, reading from a compressing stream or writing to a
 //! decompressing one. The bytes of the gzip header after the two magic numbers (modification time, operating system)
-//! are whatever the encoder writes; the corpus observes only the first four (GZipShortAndJoined.al:277).
+//! are whatever the encoder writes; the corpus observes only the first four (corpus:"LT P170 GZip Edges"/P170_GZip_CorruptAfterValidCompressedData).
 //!
-//! `GZipStream` and `CompressionMode` behind Data Compression's GZip methods (PZGzip.al): construct,
+//! `GZipStream` and `CompressionMode` behind Data Compression's GZip methods (corpus:"PZ Gzip Probe"): construct,
 //! `CopyStream` into a compressing stream, `Dispose`/`Close`, `CopyTo`.
 
 use super::registry::{MemberKind, Pin, RegistryMember, RegistryType};
@@ -105,7 +105,7 @@ fn mode_of(state: &RefCell<Vec<Value>>) -> i64 {
 }
 
 /// `CopyTo(OutStream)` (Data Compression's `GZipDecompress`) and `CopyTo(OutStream, bufferSize)`. .NET rents the copy
-/// buffer from `ArrayPool<byte>.Shared`: the default 81920 bytes give 131072 (GZipTrailerSizes.al:219-236 keeps 131072 of
+/// buffer from `ArrayPool<byte>.Shared`: the default 81920 bytes give 131072 (corpus:"GZZ GZip Trailer Sizes"/GZipDecompress_TrailerWrong_MoreSizes2 keeps 131072 of
 /// 131073 bytes). The bytes `gzip_inflate` keeps before a raise are written as any decoded bytes are: from the `InStream`'s
 /// position on, appended to the `OutStream`. An explicit size is measured for 81920 and 4096 only (corpus PR 1888,
 /// GZipDotNetBadTrailer.al:176-177), so it marks `gzip-decompress-shapes`.
@@ -164,7 +164,7 @@ fn gzip_dispose(_: &mut Session, this: Option<&Rc<DotNetObject>>, _: &[Value]) -
         return Ok(Value::Null);
     }
     let raw = buffer.borrow().bytes.clone();
-    // Empty input gives no bytes at all, not even a header (PZGzip.al: GZip_EmptyInput).
+    // Empty input gives no bytes at all, not even a header (corpus:"PZ Gzip Probe": GZip_EmptyInput).
     if raw.is_empty() {
         return Ok(Value::Null);
     }

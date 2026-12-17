@@ -12,8 +12,8 @@
 //! `prewarm`, `encode`, `decode`.
 
 use al_host::dotnet::{
-    DotNetArg, DotNetFailure, DotNetHandle, DotNetHost, DotNetReply, DotNetSession, DotNetSessionConfig, DotNetTarget,
-    DotNetType, DotNetUnavailable, DotNetValue, StreamEffects,
+    Accessor, DotNetArg, DotNetFailure, DotNetHandle, DotNetHost, DotNetReply, DotNetSession, DotNetSessionConfig,
+    DotNetTarget, DotNetType, DotNetUnavailable, DotNetValue, StreamEffects,
 };
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -1102,6 +1102,8 @@ struct SidecarSession {
     /// Ids of `release` requests sent without waiting. The sidecar answers in order, so their replies come first and are
     /// dropped by the next request that waits for its own.
     unacked: std::collections::VecDeque<u64>,
+    /// The accessor the next request may walk (`DotNetSession::permit_walk`), sent as "walk" and cleared by that request.
+    walk: Option<Accessor>,
 }
 
 impl Proc {
@@ -1172,6 +1174,7 @@ impl SidecarSession {
             dead: None,
             next_id: 1,
             unacked: std::collections::VecDeque::new(),
+            walk: None,
         }
     }
 
@@ -1314,6 +1317,7 @@ impl SidecarSession {
                             .unwrap_or_default(),
                         bound: v["bound"].as_str().unwrap_or("").to_string(),
                         folded: v["folded"].as_bool().unwrap_or(false),
+                        walked: v["walked"].as_str().and_then(Accessor::from_tag),
                     }));
                 }
                 Err(DotNetFailure::Refused(
@@ -1382,7 +1386,10 @@ impl SidecarSession {
         DotNetFailure::Refused(why)
     }
 
-    fn request(&mut self, req: Value) -> Result<Value, DotNetFailure> {
+    fn request(&mut self, mut req: Value) -> Result<Value, DotNetFailure> {
+        if let Some(a) = self.walk.take() {
+            req["walk"] = a.tag().into();
+        }
         if let Some(why) = &self.dead {
             return Err(DotNetFailure::Refused(why.clone()));
         }
@@ -1442,6 +1449,7 @@ fn reply_of(v: Value) -> Result<DotNetReply, DotNetFailure> {
     let s = &v["streams"];
     let mut fx = StreamEffects {
         text_converted_to_guid: v["textAsGuid"].as_bool().unwrap_or(false),
+        walked: v["walked"].as_str().and_then(Accessor::from_tag),
         ..Default::default()
     };
     for e in s["consumed"].as_array().into_iter().flatten() {
@@ -1504,6 +1512,9 @@ impl DotNetSession for SidecarSession {
         self.shared.fetch_for(type_arg);
         self.request(json!({"op":"invoke","target":target_json(&target),"member":member,"generic":type_json(type_arg),"args":args_json(&args)}))
             .and_then(reply_of)
+    }
+    fn permit_walk(&mut self, accessor: Option<Accessor>) {
+        self.walk = accessor;
     }
     fn get_property(&mut self, target: DotNetTarget, name: &str) -> Result<DotNetReply, DotNetFailure> {
         self.shared.fetch_for_target(&target);

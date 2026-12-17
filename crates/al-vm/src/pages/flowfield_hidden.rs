@@ -1,5 +1,5 @@
 //! A page control over a FlowField whose source table the session's permission sets cannot read is not on the page (ADR-062
-//! stage 2; corpus record/Y24PermReads.al Y24_P15_FlowFieldsNothingOnSource `testpage_field`: with rows in
+//! stage 2; corpus:"LT Y24 Perm Reads" Y24_P15_FlowFieldsNothingOnSource `testpage_field`: with rows in
 //! the source table, `Card.SumCtl.Value()` raises "The field with ID = n is not found on the page.", code TestFieldNotFound; with
 //! the table readable the value is there).
 
@@ -53,7 +53,7 @@ impl Session {
     }
 
     /// The checks before a TestPage call of `m` on control `idx`: the application areas, and the FlowField controls left off the
-    /// page, which answer only `Value` (Y24_P15 `testpage_field`) and `Visible` (Y84PermAbp.al Y84_Abp_FlowFieldControl); any other method of such a control is not pinned and refuses.
+    /// page, which answer only `Value` (Y24_P15 `testpage_field`) and `Visible` (corpus:"LT Y84 Perm Abp" Y84_Abp_FlowFieldControl); any other method of such a control is not pinned and refuses.
     pub(super) fn check_removed_pinned(&self, st: &St, idx: usize, m: PageMethod) -> Result<(), Signal> {
         self.check_areas_pinned(st, idx)?;
         if !matches!(m, PageMethod::Value | PageMethod::Visible) && self.flowfield_hidden(st, idx) {

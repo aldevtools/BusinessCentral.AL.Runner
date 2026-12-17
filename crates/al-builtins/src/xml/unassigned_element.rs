@@ -20,6 +20,31 @@ pub(super) enum Member {
     Remove,
 }
 
+/// How far the corpus measures the arguments of `SetAttribute` on an unassigned XmlElement.
+#[derive(PartialEq)]
+enum SetAttributeShape {
+    /// A valid name and a non-empty value, both Text: the pinned shape (tests/al-language/xml/UhUnassignedXmlElement.al:32
+    /// `('a', 'b')`). An invalid name has its own error on an assigned element and no pin says which check comes first.
+    Pinned,
+    /// Two or three Text or Code arguments with any value (an empty one, an invalid name, a namespace, an empty namespace):
+    /// measured by the open probe (assumption `unassigned-setters`, corpus PR 2015, P10419UnassignedSetters.al codeunit 58414,
+    /// tests Unassigned_SetAttribute, Unassigned_SetAttribute_EmptyInvalid, Unassigned_SetAttribute_Labels; Label constants
+    /// reach the call as Text), the same on BC 27.5, 28.5 and 29.0.
+    Probed,
+    /// Any other argument count or type (an Integer, which BC does not compile; a Variant-held Label): not measured.
+    Other,
+}
+
+fn set_attribute_shape(a: &[Value]) -> SetAttributeShape {
+    let text = |v: &Value| matches!(v, Value::Text(_) | Value::Code(_));
+    match a {
+        [Value::Text(n), Value::Text(v)] if is_ncname(n) && !v.is_empty() => SetAttributeShape::Pinned,
+        [x, y] if text(x) && text(y) => SetAttributeShape::Probed,
+        [x, y, z] if text(x) && text(y) && text(z) => SetAttributeShape::Probed,
+        _ => SetAttributeShape::Other,
+    }
+}
+
 /// The type the error names for `member` called as the probe called it (`used`: whether the result is used, `a`: the
 /// arguments), or `None` for another form. Each line cites the probe's step and its test.
 fn measured(member: Member, a: &[Value], used: bool) -> Option<&'static str> {
@@ -29,12 +54,10 @@ fn measured(member: Member, a: &[Value], used: bool) -> Option<&'static str> {
         // :28-29 `innerxml`, test :94; :35-39 `getchildelements` (Count of the list), test :114; :65-69 `getchildnodes`,
         // test :184; :72-73 `isempty`, test :204. The result is used.
         InnerXml | GetChildElements | GetChildNodes | IsEmpty if used && none => Some("XmlElement"),
-        // :30-34 `setattribute`, `E.SetAttribute('a', 'b')` as a statement, test :104.
-        SetAttribute
-            if !used && matches!(a, [Value::Text(n), Value::Text(v)] if n.as_str() == "a" && v.as_str() == "b") =>
-        {
-            Some("XmlAttributeCollection")
-        }
+        // :30-34 `setattribute`, `E.SetAttribute('a', 'b')` as a statement, test :104. The error names the attribute
+        // collection the call goes through, so the argument values are not part of the shape (al-runner issue 7760,
+        // `E.SetAttribute('Name', 'Value')` and `SetAttribute(Name, Format(Value, 0, 9))`). See [`set_attribute_shape`].
+        SetAttribute if !used && set_attribute_shape(a) != SetAttributeShape::Other => Some("XmlAttributeCollection"),
         // :40-44 `attributes` and :70-71 `hasattributes` (`E.Attributes().Count()`), tests :124, :194. The result is used.
         Attributes if used && none => Some("XmlAttributeCollection"),
         // :74-78 `remove`, a statement, test :214.
@@ -49,7 +72,12 @@ pub(super) fn check(r: &Option<&mut Value>, member: Member, a: &[Value], used: b
         return Ok(());
     }
     match measured(member, a, used) {
-        Some(nav) => Err(uninitialized(nav)),
+        Some(nav) => {
+            if matches!(member, Member::SetAttribute) && set_attribute_shape(a) == SetAttributeShape::Probed {
+                crate::assumptions::assume(crate::assumptions::Assumption::UnassignedSetters);
+            }
+            Err(uninitialized(nav))
+        }
         None => Ok(()),
     }
 }

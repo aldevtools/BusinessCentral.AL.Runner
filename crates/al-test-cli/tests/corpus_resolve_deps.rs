@@ -44,6 +44,10 @@ fn unresolved_references_are_exactly_what_no_dependency_supplies() {
         dependencies.log
     );
     println!("unresolved references: checked with {}", microsoft_build(&dependencies));
+    // A corpus app with only floors sees what they imply, as in a run (corpus tests/al-language-implied-p and -p4, al-runner
+    // issue 10073): the same call as `coverage::corpus_workspace` and the runner's load.
+    let dirs: Vec<PathBuf> = corpus_deps.iter().cloned().chain([tests.join("al-language")]).collect();
+    dependencies.add_implied_to_folders(&mut apps, &dirs).unwrap();
     kinds.extend(dependencies.apps.iter().map(|_| al_sema::AppKind::Dependency));
     apps.extend(dependencies.apps);
     let ws = al_sema::Workspace::load_apps(apps, kinds, &["BC27PLUS".to_string()].into());

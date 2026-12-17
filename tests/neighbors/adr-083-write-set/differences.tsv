@@ -1,0 +1,4 @@
+# key	entry
+WS Tests::ReadsReadOnly	PINNED corpus:"Test NAVApp Installed App"/NavAppInstalledApp_Find_UnknownAppId_ReturnsNoRow (a read of a table the refused install code only reads: its rows are BC's, as in the ten corpus tests that lose the flag)
+WS Tests::ReadsSubRead	PINNED corpus:"Test NAVApp Installed App"/NavAppInstalledApp_Find_UnknownAppId_ReturnsNoRow (a read of a table the refused install code only reads: its rows are BC's, as in the ten corpus tests that lose the flag)
+WS Tests::ReadsTriggered	ASSUMED ran-after-refused-step (the trigger the Insert runs writes the table; main did not follow the table trigger)

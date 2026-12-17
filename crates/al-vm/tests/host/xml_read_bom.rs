@@ -1,5 +1,5 @@
 //! `XmlDocument.ReadFrom(InStream)` of UTF-16 bytes whose declaration names another encoding
-//! (xml/AyXmlReadFromStream.al).
+//! (corpus:"LT AY Xml ReadFrom Stream").
 
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
@@ -44,7 +44,7 @@ fn text(bom: bool, body: &str) -> String {
 
 #[test]
 fn utf16_bom_with_a_utf8_declaration_fails_after_the_declaration() {
-    // AyXmlReadFromStream.al:103-112 ReadFrom_le_bom_decl8: the reader switches to UTF-8 after the declaration and
+    // corpus:"LT AY Xml ReadFrom Stream"/ReadFrom_le_bom_decl8 ReadFrom_le_bom_decl8: the reader switches to UTF-8 after the declaration and
     // meets the zero byte of `<`.
     assert_eq!(
         text(true, "<?xml version=\"1.0\" encoding=\"utf-8\"?><r>a</r>"),
@@ -55,7 +55,7 @@ fn utf16_bom_with_a_utf8_declaration_fails_after_the_declaration() {
 
 #[test]
 fn utf16_bom_with_a_utf16_declaration_reads() {
-    // AyXmlReadFromStream.al:90-98 ReadFrom_le_bom_decl16.
+    // corpus:"LT AY Xml ReadFrom Stream"/ReadFrom_le_bom_decl16 ReadFrom_le_bom_decl16.
     assert_eq!(
         text(true, "<?xml version=\"1.0\" encoding=\"utf-16\"?><r>a</r>"),
         "ok r"

@@ -441,7 +441,7 @@ const KEPT: &[(&str, &str, &str)] = &[
     ),
     (
         "al-sema/src/workspace/dump.rs",
-        r#""user_name_fields {user_name_fields} internals_granted {internals_granted:?} implied {:?}","#,
+        r#""bc_major {bc_major:?} internals_granted {internals_granted:?} implied {:?}","#,
         "a line of the canonical dump of a compile (the workspace layer's equality oracle), compared, never shown",
     ),
     (

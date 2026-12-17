@@ -1,6 +1,6 @@
 //! A `TableType = CRM` table through the platform's CRM test connection (`@@test@@`): one in-memory store per registered
-//! connection name, used through the default connection (corpus tests/al-language-onprem/session-system/Y16CrmTableConnectionOps.al
-//! :143-318, codeunit 98620, BC 27.5/28.5/29.0; session-system/TestDatabaseTableConnectionCrm.al:128-170).
+//! connection name, used through the default connection (corpus:"LT Y16 CRM Connection Ops"
+//! corpus:"LT Y16 CRM Connection Ops", codeunit 98620, BC 27.5/28.5/29.0; corpus:"Test Database TableConn CRM"/Record_Insert_CrmTable_TestConnection_AssignsGuidPk).
 
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
@@ -172,19 +172,19 @@ fn refused(routine: &str, fragment: &str) {
 
 const MUST_REGISTER: &str = "Table connection  for table type CRM must be registered using RegisterTableConnection or cmdlet New-NAVTableConnection before it can be used.|Argument";
 
-// Y16CrmTableConnectionOps.al:154-182 (Y16_Crm_FindSetOrderAndFilters).
+// corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_FindSetOrderAndFilters (Y16_Crm_FindSetOrderAndFilters).
 #[test]
 fn find_set_runs_in_key_order_and_filters_apply() {
     assert_eq!(text("FindSetAndFilters"), "a;b;c;/b;1/b;c;/c;b;a;/Yesa/Yesc/No");
 }
 
-// Y16CrmTableConnectionOps.al:184-222 (Y16_Crm_ModifyDeleteRename).
+// corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_FindSetOrderAndFilters, corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_ModifyDeleteRename (Y16_Crm_ModifyDeleteRename).
 #[test]
 fn modify_delete_and_rename_change_the_connection_rows() {
     assert_eq!(text("ModifyDeleteRename"), "Yes/a2 1/Yes/No/1/ok/No/Yesb/1");
 }
 
-// Y16CrmTableConnectionOps.al:224-251 (Y16_Crm_ErrorsWithConnection).
+// corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_ModifyDeleteRename, corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_ErrorsWithConnection (Y16_Crm_ErrorsWithConnection).
 #[test]
 fn a_missing_key_and_a_duplicate_raise_the_database_errors() {
     assert_eq!(
@@ -196,19 +196,19 @@ fn a_missing_key_and_a_duplicate_raise_the_database_errors() {
     );
 }
 
-// Y16CrmTableConnectionOps.al:253-279 (Y16_Crm_RegisteredButNotDefault).
+// corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_ErrorsWithConnection, corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_RegisteredButNotDefault (Y16_Crm_RegisteredButNotDefault).
 #[test]
 fn a_registered_connection_that_is_not_the_default_is_not_used() {
     assert_eq!(text("NotDefault"), format!("{MUST_REGISTER}#{MUST_REGISTER}0"));
 }
 
-// Y16CrmTableConnectionOps.al:281-310 (Y16_Crm_RowsAfterUnregisterAndSecondConnection).
+// corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_RegisteredButNotDefault, corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_RowsAfterUnregisterAndSecondConnection (Y16_Crm_RowsAfterUnregisterAndSecondConnection).
 #[test]
 fn each_connection_has_its_own_rows_and_unregister_drops_them() {
     assert_eq!(text("UnregisterAndSecond"), "0/0/b;");
 }
 
-// session-system/TestDatabaseTableConnectionCrm.al:128-170: Insert gives a null Guid primary key a fresh Guid.
+// corpus:"Test Database TableConn CRM"/Record_Insert_CrmTable_TestConnection_AssignsGuidPk: Insert gives a null Guid primary key a fresh Guid.
 #[test]
 fn insert_assigns_a_guid_to_a_null_primary_key() {
     assert_eq!(text("AssignsGuid"), "No/No/first/2");

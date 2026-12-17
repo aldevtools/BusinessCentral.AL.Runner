@@ -28,8 +28,8 @@ impl Session {
 
     /// A ModalPageHandler that raised an error left its page open: the platform still asks the close, the parts first with
     /// None, then the page with its own action, and RunModal raises the handler's error (pages/triggers/
-    /// PageModalQueryCloseVeto.al:478 RP_ListWithFactBox_HandlerCancel_HostVetoes, where the page refuses the close). Pinned only
-    /// for a refusal by a page with open parts, and for a close allowed in lookup mode (WbModalHandlerCloseTests.al); a page without
+    /// corpus:"LT Modal Close Veto"/RP_ListWithFactBox_HandlerCancel_HostVetoes, where the page refuses the close). Pinned only
+    /// for a refusal by a page with open parts, and for a close allowed in lookup mode (corpus:"LT WB Modal Close Tests"); a page without
     /// parts, or one where no close trigger is declared, closes as before without asking; another allowed close, or one with an
     /// unsaved row, is refused. `caught_before`: the session's count of caught errors before the handler ran (caught_errors.rs).
     pub(super) fn close_modal_after_handler_error(
@@ -52,8 +52,8 @@ impl Session {
             .filter(|c| c.borrow().open)
             .collect();
         // Kept, not pinned: a page without open parts closes without its close triggers, as before (handlers/
-        // TestPageModalQueryClose_Tests.al PlainModal_HasNoBuiltInCancelAction, codeunit 60338's dialog cases,
-        // TestPageQueryCloseError_Tests.al ErrorInQueryClosePage_*, P106RunInstance.al P106_Inst_RunModal_List pass through it).
+        // corpus:"MQC Tests" PlainModal_HasNoBuiltInCancelAction, codeunit 60338's dialog cases,
+        // corpus:"QCE Query Close Error Tests" ErrorInQueryClosePage_*, corpus:"LT P106 Run Instance" P106_Inst_RunModal_List pass through it).
         if parts.is_empty() && self.no_source_handler_error_close_pinned(st) {
             return self.close_no_source_modal_after_handler_error(st);
         }
@@ -72,7 +72,7 @@ impl Session {
         match self.close_with(st, a, false, false) {
             Ok(_) if st.borrow().open && st.borrow().close.vetoed() => self.refuse_unpinned_modal_veto(st),
             // Allowed in lookup mode: the part answers None, the page LookupCancel, the page closes and RunModal raises the
-            // handler's error, also an error of a page action the handler invoked (ui-handlers/WbModalHandlerCloseTests.al:9-39
+            // handler's error, also an error of a page action the handler invoked (corpus:"LT WB Modal Close Tests"/HandlerErrorLeavesPageOpenAndCloseIsAllowed, corpus:"LT WB Modal Close Tests"/PageActionErrorLeavesPageOpenAndCloseIsAllowed
             // `Part:None|Page:LookupCancel`, al-runner issue 6291). Outside lookup mode it is not pinned.
             Ok(_) if lookup && !st.borrow().open => Ok(()),
             Ok(_) if close_three_drafts && !st.borrow().open => Ok(()),
@@ -83,12 +83,12 @@ impl Session {
         }
     }
 
-    /// The measured page: pages/close-errors/TestModalThreeDraftParts.al:26-31 (codeunit 51771
+    /// The measured page: corpus:"PAG ModalThreeDraftPa Tests"/ThreeDraftListPartsCloseAndKeepValidationError (codeunit 51771
     /// ThreeDraftListPartsCloseAndKeepValidationError) keeps the field validation error after the three parts and the Document
-    /// close, with the objects of TestModalThreeDraftParts1Fixture51768.al (the Document, one OnQueryClosePage, three parts with
-    /// a one-field SubPageLink, no control trigger) and TestModalThreeDraftParts1Fixture51769.al (the ListPart, one
-    /// OnQueryClosePage, one control trigger: the OnValidate of Payload that raises, :21-24), and the handler calls of
-    /// TestModalThreeDraftParts.al:37-40.
+    /// close, with the objects of corpus:page:"Three Part Probe Document" (the Document, one OnQueryClosePage, three parts with
+    /// a one-field SubPageLink, no control trigger) and corpus:page:"Three Part Probe Part" (the ListPart, one
+    /// OnQueryClosePage, one control trigger: the OnValidate of Payload that raises, corpus:page:"Three Part Probe Part"), and the handler calls of
+    /// corpus:"PAG ModalThreeDraftPa Tests"/InvokeFailure.
     fn three_draft_parts_close_pinned(&self, st: &St, parts: &[St], error: &Signal) -> bool {
         use super::pinned_shape::{TestCall, TreeCall, table_code};
         use al_builtins::page_op::PageMethod;

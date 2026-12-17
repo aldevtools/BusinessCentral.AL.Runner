@@ -45,7 +45,7 @@ const STMT_KWS: [&str; 12] = [
 ];
 
 /// The keyword that starts a statement. `continue` is one only where a statement of one word ends: before `;`, `end`,
-/// `else`, `until` or the end of the input; anywhere else it is a name (corpus types/PUContinue.al,
+/// `else`, `until` or the end of the input; anywhere else it is a name (corpus:"PU Continue Probe",
 /// language/ControlFlow.al).
 fn stmt_kw(p: &Parser) -> Option<usize> {
     match p.which_kw(&STMT_KWS) {

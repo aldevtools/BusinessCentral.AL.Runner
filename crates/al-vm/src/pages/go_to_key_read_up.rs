@@ -3,15 +3,15 @@
 //!
 //! GoToKey on a list that opened on the last row of its descending view in a secondary key, the rows
 //! above it read up (al-runner issues 6363, 8172): runs only in the cells of rows held and rows above
-//! that WdModalGoToKeyDescSecondary.al measures (`MEASURED_HELD_ABOVE`). Entry points:
+//! that corpus:"LT WD Modal GoToKey Desc" measures (`MEASURED_HELD_ABOVE`). Entry points:
 //! `go_to_key_from_the_last_row_read_up` (from `page_go_to_key`).
 
 use super::*;
 use al_builtins::record_op::RecordOp;
 
 /// The measured cells of rows held by the open read and rows above the top row held (corpus
-/// testpage/WdModalGoToKeyDescSecondary.al): 30 rows hold 21 with 9 above (:146 D01, :165 D30), 5 rows hold all 5 with none
-/// above (:184 D02).
+/// corpus:"LT WD Modal GoToKey Desc"): 30 rows hold 21 with 9 above (corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_Last D01, corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_First D30), 5 rows hold all 5 with none
+/// above (corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_FiveRows D02).
 const MEASURED_HELD_ABOVE: [(usize, usize); 2] = [(21, 9), (5, 0)];
 
 /// Whether the open read held `held` rows with `above` rows above them, a cell the corpus measures.
@@ -22,9 +22,9 @@ fn held_and_above_measured(held: usize, above: usize) -> bool {
 impl Session {
     /// GoToKey on a list that opened as `read_rows_up_from_the_landed_last_row` models, the cursor still on the last row: the client
     /// reads from the top row it holds up to the row before the first of the view, then moves from the first row down one row at a
-    /// time, each move reading the row three times and running OnAfterGetCurrRecord, until the key (WdModalGoToKeyDescSecondary.al:146
-    /// `GoToKey log` `R:D21,...,R:D29,R:D30,R:D30,R:D30,C:D30,R:D29,R:D29,R:D29,C:D29,...,C:D01` for D01 of 30 rows, :165 _First
-    /// for D30, :184 _FiveRows for D02 of 5 rows `R:D05,R:D05,R:D05,C:D05,...,C:D02`). Pinned for a key the view has, in the cells
+    /// time, each move reading the row three times and running OnAfterGetCurrRecord, until the key (corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_Last
+    /// `GoToKey log` `R:D21,...,R:D29,R:D30,R:D30,R:D30,C:D30,R:D29,R:D29,R:D29,C:D29,...,C:D01` for D01 of 30 rows, corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_First _First
+    /// for D30, corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_FiveRows _FiveRows for D02 of 5 rows `R:D05,R:D05,R:D05,C:D05,...,C:D02`). Pinned for a key the view has, in the cells
     /// of `MEASURED_HELD_ABOVE`; other counts of rows held and above, a key the view does not have, and a second GoToKey or a move
     /// after it are refused.
     pub(super) fn go_to_key_from_the_last_row_read_up(&mut self, st: &St, want: &[Value]) -> Result<Value, Signal> {

@@ -1,7 +1,7 @@
 //! The save of a new row on a DelayedInsert page whose NotBlank primary key field is still blank.
 //!
-//! The corpus pins the save of a DelayedInsert row that fails on its typed key (testpage/TestPageFailedInsert_Tests.al:1-30, a
-//! duplicate key) and the save of a blank key without NotBlank (codeunits/run-onrun/BlankKeyRowNextTest.al:319
+//! The corpus pins the save of a DelayedInsert row that fails on its typed key (corpus:"IPF Tests", a
+//! duplicate key) and the save of a blank key without NotBlank (corpus:"LT Y57 Blank Key Isolation"/H1_Write_DelayedCardOpenNewSetValue
 //! H1_Write_DelayedCardOpenNewSetValue, a Guid key). It does not pin a blank key whose table field has NotBlank = true: an
 //! outside reporter's BC run shows a validation error 'Code must be filled in.' after `New()`, a SetValue on another field and
 //! `Next()` on a List (al-runner issue 6924), and neither the text, the step that raises it nor whether the row is inserted is

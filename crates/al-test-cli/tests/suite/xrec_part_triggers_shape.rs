@@ -1,6 +1,6 @@
 //! A ListPart with page triggers inside a Document, whose page extension's OnAfterValidate reads xRec: the base trigger's xRec
 //! is pinned only for a part whose page triggers are exactly OnAfterGetRecord, OnNewRecord and OnAfterGetCurrRecord
-//! (pages/currpage/XRecPartWithTriggersSaveRecord.al:363-506). A part with only some of them is not measured and stays refused,
+//! (corpus:"PXT Part Triggers Save Tests"). A part with only some of them is not measured and stays refused,
 //! as before that pin (review of runner PR 7800).
 
 use al_testkit::outcomes_in;

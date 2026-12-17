@@ -3,7 +3,7 @@
 //! calls Rec.Find('-') and CurrPage.Update(false); al-runner issue 6924). After the OnValidate the page shows the new-row line
 //! of the new batch: OnNewRecord and OnAfterGetCurrRecord run twice with the new filters' values, nothing is read or stored,
 //! and an action then sees the new batch in Rec. Measured on BC 27.5, 28.5 and 29.0 by corpus pull request 1282
-//! (tests/al-language/pages/journal-batch-switch/EmptyToEmptyBatchSwitch.al: MovementWs_EmptyToEmpty_ThenAction, _NoAction,
+//! (corpus:"LT EE Batch Switch Tests": MovementWs_EmptyToEmpty_ThenAction, _NoAction,
 //! _SecondTest, MovementWs_SameName_ThenAction, JournalWs_EmptyToEmpty_ThenAction); the objects below are that file's.
 
 const SRC: &str = r#"
@@ -397,31 +397,31 @@ fn movement(name: &str, with_action: bool) -> String {
     )
 }
 
-/// EmptyToEmptyBatchSwitch.al MovementWs_EmptyToEmpty_ThenAction: the action sees the new worksheet in Rec.
+/// corpus:"LT EE Batch Switch Tests" MovementWs_EmptyToEmpty_ThenAction: the action sees the new worksheet in Rec.
 #[test]
 fn a_movement_worksheet_switched_between_empty_worksheets_shows_the_new_one_to_an_action() {
     assert_eq!(run("MovementThenAction"), movement("B/L2", true));
 }
 
-/// EmptyToEmptyBatchSwitch.al MovementWs_EmptyToEmpty_NoAction.
+/// corpus:"LT EE Batch Switch Tests" MovementWs_EmptyToEmpty_NoAction.
 #[test]
 fn a_movement_worksheet_switched_between_empty_worksheets_runs_the_new_row_triggers_twice() {
     assert_eq!(run("MovementNoAction"), movement("B/L2", false));
 }
 
-/// EmptyToEmptyBatchSwitch.al MovementWs_EmptyToEmpty_SecondTest: a second page in the same codeunit, to the third worksheet.
+/// corpus:"LT EE Batch Switch Tests" MovementWs_EmptyToEmpty_SecondTest: a second page in the same codeunit, to the third worksheet.
 #[test]
 fn a_second_switch_in_the_same_codeunit_reads_the_same() {
     assert_eq!(run("MovementSecond"), movement("C/L3", true));
 }
 
-/// EmptyToEmptyBatchSwitch.al MovementWs_SameName_ThenAction: the name the page already shows.
+/// corpus:"LT EE Batch Switch Tests" MovementWs_SameName_ThenAction: the name the page already shows.
 #[test]
 fn a_switch_to_the_name_the_page_shows_runs_the_new_row_triggers_twice_too() {
     assert_eq!(run("MovementSameName"), movement("A/L1", true));
 }
 
-/// EmptyToEmptyBatchSwitch.al JournalWs_EmptyToEmpty_ThenAction: with AutoSplitKey and an OnNewRecord that only logs, the key of
+/// corpus:"LT EE Batch Switch Tests" JournalWs_EmptyToEmpty_ThenAction: with AutoSplitKey and an OnNewRecord that only logs, the key of
 /// the new row comes from the filters.
 #[test]
 fn a_journal_worksheet_switched_between_empty_batches_takes_the_key_from_the_filters() {

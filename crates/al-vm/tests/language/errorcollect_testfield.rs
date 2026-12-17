@@ -1,7 +1,7 @@
 //! `Record.TestField(Field, ErrorInfo.Create())` collected under `ErrorBehavior::Collect`: the Message of the
 //! collected ErrorInfo when the caller gave none.
 //!
-//! The own Message of a collectible ErrorInfo is pinned (types/PUTestFieldErrorInfo.al:143-166). An ErrorInfo with
+//! The own Message of a collectible ErrorInfo is pinned (corpus:"PU TestField Probe"/TestField_ErrorInfo_InCollectScope). An ErrorInfo with
 //! no Message is not pinned: the runtime assumes the standard TestField text (assumption
 //! `testfield-errorinfo-empty-message-collected`), which Microsoft's tests read (Tests-General_Journal,
 //! codeunit 134932 "ERM Gen. Jnl. Error Handling", JournalLineErrorsFactBoxTestFieldNotEmpty and
@@ -77,7 +77,7 @@ fn run(routine: &str) -> String {
 fn an_error_info_without_a_message_is_collected_with_the_standard_testfield_text() {
     // Tests-General_Journal 134932 JournalLineErrorsFactBoxTestFieldNotEmpty: "Document No. must have a value" is
     // a substring of the collected Message. The text is the one the uncollected TestField raises
-    // (types/PUTestFieldErrorInfo.al:92).
+    // (corpus:"PU TestField Probe"/TestField_ErrorInfo_BlankField_TextAndCode).
     assert_eq!(
         run("F"),
         "Name must have a value in TfRow: Id=A. It cannot be zero or empty."
@@ -86,7 +86,7 @@ fn an_error_info_without_a_message_is_collected_with_the_standard_testfield_text
 
 #[test]
 fn an_error_info_with_a_message_keeps_it() {
-    // types/PUTestFieldErrorInfo.al:143-166.
+    // corpus:"PU TestField Probe"/TestField_ErrorInfo_InCollectScope.
     assert_eq!(run("G"), "given");
 }
 

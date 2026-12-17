@@ -1,5 +1,5 @@
 //! `TestAction.Enabled()` right after a GoToKey on the List of al-runner issue 7916: the action's Enabled expression reads the
-//! variables as OnAfterGetRecord left them for the row GoToKey landed on (testpage/ActionEnabledAfterGoToKey.al:610, the
+//! variables as OnAfterGetRecord left them for the row GoToKey landed on (corpus:"PG6 EW Enabled Walk"/FieldTable_TrapPageRun_EnabledAfterGoToKey, the
 //! reporter's repro on real BC). Other shapes keep the variables' current value. The platform table Field is declared here by its
 //! field list, as the System app declares it (Options as Integer).
 

@@ -1,6 +1,6 @@
 //! An import into a port whose Root text element and table element both carry a NamespacePrefix fails with the empty-prefix
-//! error, whatever the document (corpus xmlports/import/XpTNamespaces.al:44-97 Import_Prefixed*, :186
-//! Export_PrefixedNamespace_Utf16, :231 Import_PrefixedAsExported). Nothing is inserted.
+//! error, whatever the document (corpus:"LT XpT Namespaces"/Import_PrefixedMatching, corpus:"LT XpT Namespaces"/Import_PrefixedDifferentPrefix, corpus:"LT XpT Namespaces"/Import_PrefixedNoNamespace, corpus:"LT XpT Namespaces"/Import_PrefixedWrongNamespace Import_Prefixed*, corpus:"LT XpT Namespaces"/Export_PrefixedNamespace_Utf16
+//! Export_PrefixedNamespace_Utf16, corpus:"LT XpT Namespaces"/Import_PrefixedAsExported Import_PrefixedAsExported). Nothing is inserted.
 
 use al_builtins::native::Signal;
 use al_testkit::run;

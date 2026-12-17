@@ -1053,5 +1053,10 @@ pub fn read_in(stream: Option<&Value>, ret_used: bool, what: &str) -> Option<Res
 /// TextBuilder's argument): it holds rendered content and no other mark but a call stack's. The guard decided before the native
 /// ran that the use is a row of [`ALLOWED`].
 pub fn carried(s: &str) -> bool {
-    holds(s) && !s.contains([crate::native::CARRIED_TEXT_MARK, crate::native::SQL_COUNT_TEXT_MARK])
+    holds(s)
+        && !s.contains([
+            crate::native::CARRIED_TEXT_MARK,
+            crate::native::SQL_COUNT_TEXT_MARK,
+            crate::native::SIZE_TEXT_MARK,
+        ])
 }

@@ -81,6 +81,7 @@ mod tests {
             test: test.into(),
             outcome: Outcome::Pass,
             call_stack: String::new(),
+            frames: Vec::new(),
             assumptions: if calls.is_empty() {
                 Vec::new()
             } else {

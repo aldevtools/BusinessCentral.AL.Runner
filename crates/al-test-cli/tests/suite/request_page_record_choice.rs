@@ -1,5 +1,5 @@
 //! A request page control bound to an Option or Enum field of a global record of the report (al-runner issue 7376) takes the
-//! entries reports/request-page/RequestPageOptionFieldOfGlobalRecord.al pins; the entries it does not pin are refused
+//! entries corpus:"RPT RpOpt Tests" pins; the entries it does not pin are refused
 //! (`pages/choice_entry.rs`).
 
 use al_testrun::Outcome;
@@ -244,7 +244,7 @@ fn a_text_not_in_a_variant_on_an_option_field_of_a_global_record_is_refused() {
 
 /// Only a control of the shape the corpus file pins takes the field's type: directly in the content area, with no property but
 /// ApplicationArea and no trigger, bound to a field of a global record of the report that is not temporary, or to an Option field
-/// of an element of a global record array (RequestPageOptionFieldOfGlobalRecord.al:93-101). Every other control keeps the base
+/// of an element of a global record array (corpus:report:"RPT RpOpt List"). Every other control keeps the base
 /// refusal.
 #[test]
 fn only_the_pinned_control_shape_takes_the_field_type() {
@@ -275,7 +275,7 @@ fn a_punctuation_text_is_refused() {
     refused("PunctuationText", "neither digits, blank nor letters");
 }
 
-/// A quoted field name in a parameters text is pinned for an Option field only (RequestPageOptionFieldOfGlobalRecord.al:514).
+/// A quoted field name in a parameters text is pinned for an Option field only (corpus:"RPT RpOpt Tests"/RequestPage_FieldsOfGlobalRecord_ParametersText).
 #[test]
 fn a_quoted_text_field_in_the_parameters_text_is_refused() {
     refused(

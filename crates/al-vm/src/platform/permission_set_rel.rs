@@ -1,13 +1,13 @@
 //! The Metadata Permission Set Rel. table (2000000252): one row per include and per exclude of a permission set object.
 //!
-//! Pinned by corpus permissions/permission-sets/Y59PermissionSetRel.al (corpus master 9cf26907) and
-//! codeunits/procedures/XObjectProps.al:335-360:
+//! Pinned by corpus:"LT Y59 Perm Set Rel" (corpus master 9cf26907) and
+//! corpus:"LT X Object Props Tests"/PermissionSet_ExcludedPermissionSets_RemovedFromEffectiveSet:
 //! - a row per `IncludedPermissionSets` entry (Type Include) and per `ExcludedPermissionSets` entry (Type Exclude), keyed
-//!   (App ID, Role ID, Related App ID, Related Role ID), Role IDs upper case (:192-197);
-//! - an include that a permission set extension adds is a row of the extended set (:193); a set with no includes has no rows,
-//!   a set that is only excluded elsewhere has none either, a non-assignable set has its rows (:194-196);
-//! - "Related App ID" is the id of the app that declares the related set (System Application for "Company - Read", :197);
-//! - every write ends in "The Metadata Permission Set Rel. table is read-only." (:290-297): the computed tables' write rule.
+//!   (App ID, Role ID, Related App ID, Related Role ID), Role IDs upper case (corpus:query:"LT X Api Plain");
+//! - an include that a permission set extension adds is a row of the extended set (corpus:query:"LT X Api Plain"); a set with no includes has no rows,
+//!   a set that is only excluded elsewhere has none either, a non-assignable set has its rows (corpus:query:"LT X Api Plain");
+//! - "Related App ID" is the id of the app that declares the related set (System Application for "Company - Read", corpus:query:"LT X Api Plain");
+//! - every write ends in "The Metadata Permission Set Rel. table is read-only." (corpus:"LT X Object Props Tests"/ControlAddIn_MaximumHeightAndWidth_PageOpens, corpus:"LT X Object Props Tests"/Enum_AssignmentCompatibilityReason_AssignmentWorks): the computed tables' write rule.
 //!
 //! Not pinned, so the row is refused when read: an entry that names no set or more than one set, an exclude added by an
 //! extension, an extension of a set of another app.
@@ -33,7 +33,7 @@ pub(super) fn metadata_permission_set_rel_rows(p: &Providers, t: &TableDef) -> V
         .iter()
         .filter(|o| o.kind == ObjKind::PermissionSet && o.id.is_some())
         .collect();
-    // SUPER and SECURITY carry the null App ID (permissions.rs, TestMetadataPermissionSet.al).
+    // SUPER and SECURITY carry the null App ID (permissions.rs, corpus:"Test Metadata Perm. Set").
     let app_of = |o: &ObjectHead| {
         let role = o.name.to_uppercase();
         if role == "SUPER" || role == "SECURITY" {

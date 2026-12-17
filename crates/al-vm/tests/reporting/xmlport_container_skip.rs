@@ -1,5 +1,5 @@
 //! Triggers of a container text element (one with child elements) and `currXMLport.Skip()` in them (corpus
-//! xmlports/shapes-properties/Y60XpContainerSkip.al): Skip in a container's OnBeforePassVariable leaves out the
+//! corpus:"LT Y60 CS Tests"): Skip in a container's OnBeforePassVariable leaves out the
 //! container with all its children, whose triggers do not run; a container whose children are all skipped is written empty;
 //! Skip of an element with text attributes leaves out the attributes too; Skip of a text attribute leaves out only it. On
 //! import a container's OnAfterAssignVariable runs after its children, with its own text.
@@ -141,7 +141,7 @@ const HEAD: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="no"?>|<Do
 
 #[test]
 fn skip_in_a_container_leaves_it_out_with_its_children() {
-    // Y60XpContainerSkip.al Container_Nested_BothTriggers_Export.
+    // corpus:"LT Y60 CS Tests" Container_Nested_BothTriggers_Export.
     let want = [
         format!("{HEAD}  <Tail>t</Tail>|</Doc>|billing;tail;"),
         format!("{HEAD}  <Billing />|  <Tail>t</Tail>|</Doc>|billing;invdoc;tail;"),

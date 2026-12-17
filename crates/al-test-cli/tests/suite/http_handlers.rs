@@ -1,8 +1,8 @@
 //! `HttpClient` served by `[HttpClientHandler]` mocks, and the HTTP message types around it. Never a network:
 //! a request is answered by a handler of the test, or it raises the policy error, or it is refused.
 //!
-//! Pins: the staging probes tests/al-language-onprem/session-system/PZHttpHandler.al (BC 29.0.54011.55816, codeunit
-//! 61297) and PZHttpBlock.al (61298), and tests/al-language/network/lt-http/*.al (the laptop's HTTP topic, BC
+//! Pins: the staging probes corpus:"PZ Http Handler" (BC 29.0.54011.55816, codeunit
+//! 61297) and corpus:"PZ Http Block" (61298), and tests/al-language/network/lt-http/*.al (the laptop's HTTP topic, BC
 //! 29.0.54011.55816). Each test names its source.
 
 use al_sema::workspace::AppSource;
@@ -75,7 +75,7 @@ const HANDLER: &str = r#"
     end;
 "#;
 
-// PZHttpHandler.al:EveryMethod_ReachesTheHandler_WithItsRequestMembers.
+// corpus:"PZ Http Handler"/EveryMethod_ReachesTheHandler_WithItsRequestMembers.
 #[test]
 fn every_method_reaches_the_handler_with_its_request_members() {
     all_pass(
@@ -107,7 +107,7 @@ fn every_method_reaches_the_handler_with_its_request_members() {
     );
 }
 
-// PZHttpHandler.al:EmptyHandler_AnswersADefaultResponse.
+// corpus:"PZ Http Handler"/EmptyHandler_AnswersADefaultResponse.
 #[test]
 fn a_handler_that_sets_nothing_answers_200_ok() {
     all_pass(
@@ -128,7 +128,7 @@ fn a_handler_that_sets_nothing_answers_200_ok() {
     );
 }
 
-// PZHttpHandler.al:HandlerAnsweringTrue_SendsTheRealRequest (BC 29.0): a handler that answers true lets the real request
+// corpus:"PZ Http Handler"/HandlerAnsweringTrue_SendsTheRealRequest (BC 29.0): a handler that answers true lets the real request
 // go; the call answers false, the handler ran once, and the response is not the one the handler could have filled (BC asks
 // whether to allow the request first: see on_bc_29_a_handler_answering_true_ends_in_the_unhandled_strmenu).
 #[test]
@@ -154,7 +154,7 @@ fn a_handler_that_answers_true_makes_the_call_answer_false() {
     );
 }
 
-// PZHttpHandler.al:NoHandler_UnderAllowOutboundFromHandler and PZHttpBlock.al:NoHandler_UnderBlockOutboundRequests.
+// corpus:"PZ Http Handler"/NoHandler_UnderAllowOutboundFromHandler and corpus:"PZ Http Block"/NoHandler_UnderBlockOutboundRequests.
 #[test]
 fn a_request_without_a_handler_raises_the_policy_error() {
     for policy in ["AllowOutboundFromHandler", "BlockOutboundRequests"] {
@@ -176,7 +176,7 @@ fn a_request_without_a_handler_raises_the_policy_error() {
     }
 }
 
-// PZHttpBlock.al:Handler_UnderBlockOutboundRequests_StillAnswers (BC 29).
+// corpus:"PZ Http Block"/Handler_UnderBlockOutboundRequests_StillAnswers (BC 29).
 #[test]
 fn a_handler_still_answers_under_block_outbound_requests() {
     all_pass(
@@ -196,7 +196,7 @@ fn a_handler_still_answers_under_block_outbound_requests() {
     );
 }
 
-// Without TestHttpRequestPolicy a request to a public host goes out for real (http/TestHttpClient.al); the runtime refuses.
+// Without TestHttpRequestPolicy a request to a public host goes out for real (corpus:"Test HttpClient"); the runtime refuses.
 #[test]
 fn a_request_with_no_handler_and_no_policy_is_refused_not_sent() {
     let why = not_run(
@@ -212,7 +212,7 @@ fn a_request_with_no_handler_and_no_policy_is_refused_not_sent() {
 }
 
 // An HttpContent passed by reference is the caller's own object: headers handed out before still show it afterwards
-// (lt-http-header-rules/P87Content.al:RewriteKeepsHeader reads the body through `Read(var C)` between header changes).
+// (corpus:"LT P87 Content Headers"/RewriteKeepsHeader reads the body through `Read(var C)` between header changes).
 #[test]
 fn an_http_content_passed_by_reference_keeps_the_headers_handed_out_before() {
     all_pass(
@@ -237,9 +237,9 @@ fn an_http_content_passed_by_reference_keeps_the_headers_handed_out_before() {
     );
 }
 
-// Cache-Control directives are written in .NET's order (http/headers/CacheControlPairs.al: `public, no-cache`
+// Cache-Control directives are written in .NET's order (corpus:"LT Hdr198 Cache Pairs": `public, no-cache`
 // reads back `public, no-cache`, `no-cache, public` too), and a known header written in lower case is stored under its canonical
-// name (HeaderNameCaseRequest.al).
+// name (corpus:"LT Hdr198 Name Request").
 #[test]
 fn cache_control_is_written_in_net_order_and_a_lower_case_known_name_is_canonical() {
     all_pass(
@@ -300,7 +300,7 @@ fn run_on_with(bc: &str, header: &str, body: &str, extra: &str) -> Vec<(String, 
     run_codeunit(&engine, &l, oi)
 }
 
-// al-language-onprem/session-system/PZHttpBlock.al:46-63 (Handler_UnderBlockOutboundRequests_StillAnswers): 'Yes |' on BC 29, and on
+// corpus:"PZ Http Block"/NoHandler_UnderBlockOutboundRequests, corpus:"PZ Http Block"/Handler_UnderBlockOutboundRequests_StillAnswers (Handler_UnderBlockOutboundRequests_StillAnswers): 'Yes |' on BC 29, and on
 // Windows BC 27.5 and 28.5 (Windows check 2026-10-22; the Linux images of 27 and 28 never call the handler, a Linux image bug, so
 // the corpus asserts nothing there). The handler answers on every major (al-runner issue 5777).
 #[test]
@@ -336,7 +336,7 @@ fn a_handler_answers_under_block_outbound_requests_on_every_major() {
 
 const BLOCK: &str = "TestHttpRequestPolicy = BlockOutboundRequests;";
 
-/// The mock handlers and the GET of al-runner issue 5777, as in PZHttpBlock.al:65-106.
+/// The mock handlers and the GET of al-runner issue 5777, as in corpus:"PZ Http Block"/Handler_UnderBlockOutboundRequests_StillAnswers, corpus:"PZ Http Block"/MockHandler, corpus:"PZ Http Block"/PassOnHandler, corpus:"PZ Http Block"/GetStatusAndBody, corpus:"PZ Http Block"/TryGetStatusAndBody, corpus:"PZ Http Block"/RS_MockHandler_ReturnsFalse_GivesTheMock.
 const RS_MOCK: &str = r#"
     var MockCalls: Integer;
     [HttpClientHandler]
@@ -377,7 +377,7 @@ const RS_MOCK: &str = r#"
     end;
 "#;
 
-// PZHttpBlock.al:106-129 (RS_MockHandler_ReturnsFalse_GivesTheMock, BC 29): the mock is the answer and the handler runs once.
+// corpus:"PZ Http Block"/RS_MockHandler_ReturnsFalse_GivesTheMock, corpus:"PZ Http Block"/RS_PassOnHandler_ReturnsTrue_UnderBlockOutboundRequests (RS_MockHandler_ReturnsFalse_GivesTheMock, BC 29): the mock is the answer and the handler runs once.
 // al-runner issue 5777 shows the same value on a real BC 28.1 container; Windows BC 27.5 and 28.5 call the handler under
 // BlockOutboundRequests (Handler_UnderBlockOutboundRequests_StillAnswers above).
 #[test]
@@ -418,7 +418,7 @@ fn under_block_outbound_requests_a_handler_answering_true_raises_the_fallthrough
     }
 }
 
-/// The handlers and helpers of al-language-onprem/http/client/AyHttpHandler.al (codeunit 98550).
+/// The handlers and helpers of corpus:"LT AY Http Handler" (codeunit 98550).
 const AY: &str = r#"
     var Seen: Text; Calls: Integer;
     [HttpClientHandler]
@@ -489,7 +489,7 @@ fn ay_on(bc: &str, tests: &str) -> Vec<(String, Outcome)> {
     run_on(bc, ALLOW_FROM_HANDLER, &format!("{AY}{tests}"))
 }
 
-// AyHttpHandler.al:BaseAddress_RelativePaths_1 and _2 (BC 29): the path a handler sees for a relative path joined to the base
+// corpus:"LT AY Http Handler"/BaseAddress_RelativePaths_1, corpus:"LT AY Http Handler"/BaseAddress_RelativePaths_2 (BC 29): the path a handler sees for a relative path joined to the base
 // address: a plain word joins the base directory, a rooted path replaces the base path, `../x` drops the last directory,
 // and a query alone keeps the base path.
 #[test]
@@ -511,7 +511,7 @@ fn on_every_major_a_handler_sees_the_relative_path_joined_to_the_base_address() 
     }
 }
 
-// AyHttpHandler.al:NoBaseAddress_RelativePaths_1 and _2 (BC 29): with no base address, `a/b`, `a.b` and `?q=1` raise
+// corpus:"LT AY Http Handler"/NoBaseAddress_RelativePaths_1, corpus:"LT AY Http Handler"/NoBaseAddress_RelativePaths_2 (BC 29): with no base address, `a/b`, `a.b` and `?q=1` raise
 // "Invalid URI: The URI is empty." (AL:UriFormat) before the handler runs.
 #[test]
 fn on_every_major_a_relative_path_without_a_base_address_raises_the_empty_uri_error() {
@@ -531,7 +531,7 @@ fn on_every_major_a_relative_path_without_a_base_address_raises_the_empty_uri_er
     }
 }
 
-// AyHttpHandler.al:Handler_OnlyStatus404 (BC 29): a handler that sets only status 404 answers true with reason "Not Found".
+// corpus:"LT AY Http Handler"/Handler_OnlyStatus404 (BC 29): a handler that sets only status 404 answers true with reason "Not Found".
 #[test]
 fn on_every_major_a_handler_that_sets_only_404_gives_the_reason_not_found() {
     let tests = r#"
@@ -546,7 +546,7 @@ fn on_every_major_a_handler_that_sets_only_404_gives_the_reason_not_found() {
     }
 }
 
-// The reason phrase BC gives a status the handler set without a reason is pinned for the statuses of AyHttpHandler.al:PY_ReasonPhrase_1
+// The reason phrase BC gives a status the handler set without a reason is pinned for the statuses of corpus:"LT AY Http Handler"/PY_ReasonPhrase_1
 // to _3 only: another (402) is refused.
 #[test]
 fn a_handler_status_whose_reason_phrase_is_not_pinned_is_refused() {
@@ -666,7 +666,7 @@ const SECURITY: &str = "There was an error while executing the HTTP request, the
 const SOCKET: &str =
     "There was an error while executing the HTTP request. Make sure you are connecting to a valid endpoint.";
 
-// AyHttpHandler.al:Handler_FallThrough_ConnectionRefused (BC 29, corpus bump 43): a handler that answers true lets the real
+// corpus:"LT AY Http Handler"/Handler_FallThrough_ConnectionRefused (BC 29, corpus bump 43): a handler that answers true lets the real
 // request go, with no approval prompt. A request to localhost is refused before any connection: the call answers false,
 // the response reads status 0 and `NavHttpClient Request Failed`, and the last error is HttpRequest:Security.
 #[test]
@@ -685,7 +685,7 @@ fn on_every_major_a_handler_answering_true_sends_the_request_and_localhost_is_re
     }
 }
 
-// AyHttpHandler.al:PY_FailedCall_IntoFilledResponse (BC 29): a failed request overwrites a response that a handler filled
+// corpus:"LT AY Http Handler"/PY_FailedCall_IntoFilledResponse (BC 29): a failed request overwrites a response that a handler filled
 // before (status 0); PY_UnusedResult_AllowOnceRefused: with the result not used the call raises the error.
 #[test]
 fn on_every_major_a_failed_request_overwrites_a_filled_response_and_raises_as_a_statement() {
@@ -789,7 +789,7 @@ fn under_the_default_policy_a_handler_answers_on_every_major() {
     }
 }
 
-// http/client/LtDaSendFailure.al:37-104 and http/CzHttpOutbound.al:91-108: with no handler a
+// corpus:"LT DA Send Failure" and corpus:"LT CZ Http Outbound"/InternalAddresses: with no handler a
 // request goes out for real. A host under `.invalid` never resolves (HttpRequest:Socket) and an internal address is refused
 // before any connection (HttpRequest:Security); as a statement the call raises that error and the response reads status 0.
 // 0.0.0.0 (HttpRequest:Argument, text not pinned) and a public host stay refused: the runtime never opens a connection.
@@ -846,7 +846,7 @@ fn a_request_to_an_unresolvable_or_internal_host_fails_without_a_connection() {
     }
 }
 
-// permissions/AyCookieSetterExpression.al:CookieSetter_EmptyName: Name('') raises and keeps the old name.
+// corpus:"LT AY Cookie Setter Expression"/CookieSetter_EmptyName: Name('') raises and keeps the old name.
 #[test]
 fn a_cookie_name_of_empty_text_raises_and_keeps_the_old_name() {
     all_pass(
@@ -864,7 +864,7 @@ fn a_cookie_name_of_empty_text_raises_and_keeps_the_old_name() {
     );
 }
 
-// http/AyContentLength.al:ContentLength_SecondWriteFrom: the Content-Length a read put in the headers stays when
+// corpus:"LT AY Content Length"/ContentLength_SecondWriteFrom: the Content-Length a read put in the headers stays when
 // a later WriteFrom('') empties the body.
 #[test]
 fn a_content_length_from_a_read_stays_after_writing_empty_text() {
@@ -885,7 +885,7 @@ fn a_content_length_from_a_read_stays_after_writing_empty_text() {
     );
 }
 
-// http/AyContentLength.al:PY_ContentLength_HandleTakenAfterReadThenRewrite: a Content-Length that a read put in
+// corpus:"LT AY Content Length"/PY_ContentLength_HandleTakenAfterReadThenRewrite: a Content-Length that a read put in
 // stays with its value (5) after a WriteFrom of a longer text, on the handle taken before and on a new one.
 #[test]
 fn a_content_length_from_a_read_keeps_its_value_after_a_rewrite_of_another_length() {
@@ -906,7 +906,7 @@ fn a_content_length_from_a_read_keeps_its_value_after_a_rewrite_of_another_lengt
     );
 }
 
-// Only the pinned no-base-address forms `a/b`, `a.b` and `?q=1` raise the empty-uri error (AyHttpHandler.al:
+// Only the pinned no-base-address forms `a/b`, `a.b` and `?q=1` raise the empty-uri error (corpus:"LT AY Http Handler":
 // NoBaseAddress_RelativePaths_1 and _2); another form reaching a handler on BC 29 is refused.
 #[test]
 fn an_unpinned_no_base_address_form_reaching_a_handler_is_refused() {
@@ -945,7 +945,7 @@ dotnet { assembly("mscorlib") { type("System.Type"; LtT) { } } }"#
     assert!(reasons.contains("GetDotNetType of an Enum"), "{reasons}");
 }
 
-// al-language-onprem/http/LtDaHttpHandlerOdd.al:119-120, :145-146: a handler that sets IsSuccessfulRequest to false makes
+// corpus:"LT DA Http Handler Odd"/Handler_UnsuccessfulRequest, corpus:"LT DA Http Handler Odd"/Handler_BlockedAndUnsuccessful: a handler that sets IsSuccessfulRequest to false makes
 // the call answer false; the response is the one the handler filled, and as a statement the call raises nothing.
 #[test]
 fn a_handler_that_marks_the_request_unsuccessful_makes_the_call_answer_false() {
@@ -974,7 +974,7 @@ fn a_handler_that_marks_the_request_unsuccessful_makes_the_call_answer_false() {
     );
 }
 
-// The Set-Cookie forms of http/headers/HttpCookieForms.al (codeunit 90820): a helper reads the names a response has
+// The Set-Cookie forms of corpus:"LT Http Cookie Forms" (codeunit 90820): a helper reads the names a response has
 // after one Set-Cookie header, or the parse error, and the cookie of a name.
 const COOKIE_HELPERS: &str = r#"
     local procedure Names(Header: Text): Text
@@ -1012,7 +1012,7 @@ const COOKIE_HELPERS: &str = r#"
 const COOKIE_PARSE_ERROR: &str =
     "An error occurred when parsing the Cookie header for Uri ''https://bccookie.microsoft.com/''.|AL:Cookie";
 
-// HttpCookieForms.al:91 Response_ExpiresForms.
+// corpus:"LT Http Cookie Forms"/Response_ExpiresForms Response_ExpiresForms.
 #[test]
 fn set_cookie_expires_forms() {
     all_pass(
@@ -1038,7 +1038,7 @@ fn set_cookie_expires_forms() {
     );
 }
 
-// HttpCookieForms.al:122 Response_MaxAgeForms.
+// corpus:"LT Http Cookie Forms"/Response_MaxAgeForms Response_MaxAgeForms.
 #[test]
 fn set_cookie_max_age_forms() {
     all_pass(
@@ -1095,7 +1095,7 @@ fn set_cookie_lists_names_and_case() {
     );
 }
 
-// HttpCookieForms.al:193 Response_OtherAttributes.
+// corpus:"LT Http Cookie Forms"/Response_OtherAttributes Response_OtherAttributes.
 #[test]
 fn set_cookie_other_attributes() {
     all_pass(
@@ -1150,7 +1150,7 @@ fn cookie_name_setter_rejects_separators_dollar_and_blanks() {
     );
 }
 
-// HttpCookieForms.al:122 Response_MaxAgeForms pins `99999999999` (the parse error) and small values only: a number past the
+// corpus:"LT Http Cookie Forms"/Response_MaxAgeForms Response_MaxAgeForms pins `99999999999` (the parse error) and small values only: a number past the
 // Integer range other than that one is refused.
 #[test]
 fn set_cookie_max_age_past_the_integer_range_is_refused() {

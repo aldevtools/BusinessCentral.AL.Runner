@@ -155,7 +155,7 @@ fn table_level_pair(trigger: &str, foreign: bool) -> (String, bool) {
 #[test]
 fn a_table_level_pair_whose_names_agree_with_their_ids_is_pinned_for_insert_and_modify() {
     // table-objects/PnATableExtTriggers.al:139-172 and :319-321 (70103 "Ext A", 70104 "Ext B", OnInsert and OnModify);
-    // events/TestProbeEventContracts.al:56, :87, :662 (69800 "Ext A", 69801 "Ext B", OnInsert).
+    // corpus:tableextension:"PA Ev Row Ext A", corpus:tableextension:"PA Ev Row Ext B", corpus:"PA Event Contracts"/ExtensionTriggers_TwoExtensionsSameTrigger_Order (69800 "Ext A", 69801 "Ext B", OnInsert).
     assert_eq!(table_level_pair("OnInsert", false), ("50552;50553;".into(), false));
     assert_eq!(table_level_pair("OnModify", false), ("50552;50553;".into(), false));
 }

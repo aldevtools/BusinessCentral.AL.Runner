@@ -27,7 +27,7 @@ struct Shape {
     then: &'static str,
 }
 
-/// PageExtModifyVisibleVariable.al:86-108 and :175-204, with one modified column.
+/// corpus:page:"PAG ExtVis List", corpus:pageextension:"PAG ExtVis List Ext", with one modified column.
 const MEASURED: Shape = Shape {
     name: "Measured",
     page: "",
@@ -167,7 +167,7 @@ fn visible(shapes: &[Shape], routine: &str) -> String {
     text(al_testkit::run_in(&source(shapes), "C", routine))
 }
 
-/// PageExtModifyVisibleVariable.al:519-547 (`ColRec=Yes` after OpenEdit and a GoToKey, after OpenView and a Last).
+/// corpus:"PAG ExtVis Tests"/List_OpenEdit_Columns, corpus:"PAG ExtVis Tests"/List_OpenView_Columns (`ColRec=Yes` after OpenEdit and a GoToKey, after OpenView and a Last).
 #[test]
 fn the_measured_column_counts_its_variable_after_the_first_row_of_the_open() {
     let shapes = [

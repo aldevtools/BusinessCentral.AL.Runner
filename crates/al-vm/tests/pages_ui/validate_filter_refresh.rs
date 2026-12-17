@@ -1,5 +1,5 @@
 //! `CurrPage.Update(false)` in a field's OnValidate that changes the filters of a Worksheet list (al-runner issues 5914 and
-//! 5888; pinned by testpage/RzUpdateFromValidate.al:340-560, corpus writer SF; a List in another key is refused). After the refresh the client holds the rows the refresh read, so the next move reads as
+//! 5888; pinned by corpus:"LT RZ Update From Validate"/SF_PlainWs_Next_WithoutRefresh, corpus:"LT RZ Update From Validate"/SF_PlainWs_FilterKeepsRow_Next, corpus:"LT RZ Update From Validate"/SF_PlainWs_FilterDropsRow_Next_Clear_GoToRecord, corpus:"LT RZ Update From Validate"/SF_PlainWs_FilterKeepsRow_GoToRecord, corpus:"LT RZ Update From Validate"/SF_PlainWs_GoToRecord_WithoutRefresh, corpus:"LT RZ Update From Validate"/SfSeedRefreshRows, corpus:"LT RZ Update From Validate"/SfDeleteRefreshRows, corpus:"LT RZ Update From Validate"/SfAddRefreshRow, corpus:"LT RZ Update From Validate"/SF_Key_FilterKeepsRow_Next, corpus:"LT RZ Update From Validate"/SF_Key_FilterDropsRow_Next_Clear_GoToRecord, corpus:"LT RZ Update From Validate"/SF_Pk_FilterKeepsRow_Next, corpus:"LT RZ Update From Validate"/SF_Pk_FilterDropsRow_Next_Clear_GoToRecord, corpus writer SF; a List in another key is refused). After the refresh the client holds the rows the refresh read, so the next move reads as
 //! on a page without a refresh: in the primary key the row twice, in another key three times. In another key the refresh
 //! reads the row it starts from once more first, also when the new filter excludes it.
 
@@ -316,7 +316,7 @@ fn a_move_after_a_validate_filter_refresh_past_a_window_is_refused() {
     }
 }
 
-// Not pinned: the same refresh on a List in another key (corpus writer SF pinned a Worksheet, RzUpdateFromValidate.al:476-544):
+// Not pinned: the same refresh on a List in another key (corpus writer SF pinned a Worksheet, corpus:"LT RZ Update From Validate"/SF_Key_FilterKeepsRow_Next, corpus:"LT RZ Update From Validate"/SF_Key_FilterDropsRow_Next_Clear_GoToRecord, corpus:"LT RZ Update From Validate"/SF_Pk_FilterKeepsRow_Next, corpus:"LT RZ Update From Validate"/SF_Pk_FilterDropsRow_Next_Clear_GoToRecord):
 // the refresh itself is refused.
 #[test]
 fn a_validate_filter_refresh_on_a_list_in_another_key_is_refused() {

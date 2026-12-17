@@ -1,5 +1,0 @@
-# key	entry
-# Review round 4 of PR 9525: the two cells whose other variable changes Note only run; a Modify that changes Value, Extra,
-# Note with another field, or nothing keeps main's refusal.
-XR4 T50410::CommittedRow_OtherModifiesNote	PINNED tests/al-language/record/validate/XRecTableProcThroughCodeunit.al:790
-XR4 T50411::InsertedRow_OtherModifiesNote	PINNED tests/al-language/record/validate/XRecTableProcThroughCodeunit.al:810

@@ -1,5 +1,5 @@
 //! Database.LastUsedRowVersion and MinimumActiveRowVersion per write and read shape (writer UK, corpus branch
-//! al-runtime-rs-staging-pub-uk beab119c, corpus PR 803, metadata/platform-tables/PlTRowVersionValue.al UK_*):
+//! al-runtime-rs-staging-pub-uk beab119c, corpus PR 803, corpus:"LT RV Tests" UK_*):
 //! the rows an Insert wrote are sent at the first read of their table (or at Commit), a read of another table sends
 //! nothing and a Modify grows the value at once. MinimumActiveRowVersion is frozen by the test runner's isolation
 //! (al-testrun), not checked here.
@@ -314,7 +314,7 @@ fn findset_isempty_count_and_calcsums_send_the_inserted_rows() {
     );
 }
 
-// PlTRowVersionValue.al NP3_RowVersions_InsertThenGetBySystemId_OpenTransaction.
+// corpus:"LT RV Tests" NP3_RowVersions_InsertThenGetBySystemId_OpenTransaction.
 #[test]
 fn getbysystemid_sends_the_inserted_rows() {
     assert_eq!(
@@ -323,7 +323,7 @@ fn getbysystemid_sends_the_inserted_rows() {
     );
 }
 
-// PlTRowVersionValue.al NP3_RowVersions_InsertThenFind_OpenTransaction: Find('='), Find('-') and Find('+').
+// corpus:"LT RV Tests" NP3_RowVersions_InsertThenFind_OpenTransaction: Find('='), Find('-') and Find('+').
 #[test]
 fn find_with_equal_minus_and_plus_sends_the_inserted_rows() {
     for which in ["=", "-", "+"] {
@@ -336,7 +336,7 @@ fn find_with_equal_minus_and_plus_sends_the_inserted_rows() {
     }
 }
 
-// PlTRowVersionValue.al NP3_RowVersions_InsertThenCalcFields_OpenTransaction: CalcFields of a record whose table
+// corpus:"LT RV Tests" NP3_RowVersions_InsertThenCalcFields_OpenTransaction: CalcFields of a record whose table
 // the open transaction inserted into.
 #[test]
 fn calcfields_of_an_inserted_table_sends_its_rows() {
@@ -346,7 +346,7 @@ fn calcfields_of_an_inserted_table_sends_its_rows() {
     );
 }
 
-// PlTRowVersionValue.al (corpus master, corpus PR 871) NP4_RowVersions_InsertA_FindSetNextOfB and _InsertA_FindFormsOfB:
+// corpus:"LT RV Tests" (corpus master, corpus PR 871) NP4_RowVersions_InsertA_FindSetNextOfB and _InsertA_FindFormsOfB:
 // Next and Find('='/'>'/'<'/'-'/'+') of another table send nothing.
 #[test]
 fn next_and_find_forms_of_another_table_send_nothing() {
@@ -356,7 +356,7 @@ fn next_and_find_forms_of_another_table_send_nothing() {
     );
 }
 
-// PlTRowVersionValue.al (corpus master) NP4_RowVersions_InsertA_FindSetNextAndFindGreaterOfA: Find('>') of the inserted
+// corpus:"LT RV Tests" (corpus master) NP4_RowVersions_InsertA_FindSetNextAndFindGreaterOfA: Find('>') of the inserted
 // table sends its rows; reads after that send nothing.
 #[test]
 fn find_greater_of_the_inserted_table_sends_its_rows() {

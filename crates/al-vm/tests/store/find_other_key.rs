@@ -1,7 +1,7 @@
 //! Find('=><') on a record whose current key is not the primary key finds the row itself first, when the key fields and the
 //! primary key name a row that passes the filters (Base Application's Req. Wksh.-Make Order `Code` does this on the
 //! Requisition Line the Carry Out Action Msg. report sorted by its own key; Tests-SCM UnitCostOnPurchLineWithCarryOutActionMsg).
-//! The neighbour search for a row that is gone is pinned by corpus events/TestProbeEventContracts.al:Find_NeighbourSearch_WithFilterAndOtherKey.
+//! The neighbour search for a row that is gone is pinned by corpus:"PA Event Contracts"/Find_NeighbourSearch_WithFilterAndOtherKey.
 
 use al_testkit::text;
 

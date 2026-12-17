@@ -160,7 +160,7 @@ page 50100 P { PageType = Card; layout { area(Content) { usercontrol(BusinessCha
 
 /// Tests-SCM: a page extension's field `field(X; Item."Qty. on Component Lines")` names a
 /// `protected var` of the page it extends. It lowers (ADR-023; corpus
-/// pages/extensions/TestPageExtensionBaseAccessContracts.al:326), and a name the base does not make
+/// corpus:"Probe Page Ext Base Access"/ExtensionControls_BoundToBaseVariables_ReadAndWriteThem), and a name the base does not make
 /// visible is refused with the compiler's text (AL0161).
 #[test]
 fn an_extension_naming_a_variable_of_its_base_page_lowers_and_a_private_one_is_refused() {
@@ -185,7 +185,7 @@ pageextension 50102 Ext2 extends Base { trigger OnOpenPage() begin Hidden := 1; 
 /// Tests-ERM: the Manufacturing report extensions call `Window.Open(..)` and
 /// `ExchangeAmtLCYToFCY(..)`, a `protected var` and a `protected procedure` of the report they
 /// extend (Microsoft's "Adjust Add. Reporting Currency"). They lower (corpus
-/// reports/extensions/TestReportExtensionBaseMembersContracts.al:256); a `local` procedure
+/// corpus:"Probe Report Ext Base Members"/Extensions_ShareTheBaseReportsInstance_AndRunInObjectIdOrder); a `local` procedure
 /// is refused with the compiler's text.
 #[test]
 fn a_report_extension_naming_a_member_of_its_base_report_lowers_and_a_local_one_is_refused() {
@@ -212,7 +212,7 @@ reportextension 50101 Ext extends Base
 
 /// A report extension declares a `var` in its `requestpage`, with the name of a variable of its base report. Its request
 /// page triggers see their own variable, not the base's private one (AL0161) and not nothing (corpus
-/// reports/request-page/ABRequestPageExt.al:63).
+/// corpus:reportextension:"LT AB RP Report Ext").
 #[test]
 fn a_request_page_variable_is_seen_by_the_request_page_triggers_of_a_report_extension() {
     let (_, l) = lower_files(
@@ -694,7 +694,7 @@ fn a_dotnet_alias_without_a_declaration_is_a_lowering_reason() {
     );
 }
 
-// session-system/TestEnvironmentUserTenantContracts.al:201-213 reaches `CopyStr(TenantInfo.PreferredLanguage(), 1, 2)`
+// corpus:"Probe Environment Contracts"/EnvironmentInformation_CanStartSession_AndPowerPlatformEnvironment, corpus:"Probe Environment Contracts"/EnvironmentInformation_VersionInstalled_OfTheNullAppId reaches `CopyStr(TenantInfo.PreferredLanguage(), 1, 2)`
 // and `IsNull(TenantInfo)` in Microsoft's Azure AD Tenant Impl.: a DotNet result passed to a Text
 // parameter must fit it exactly (ADR-014 section 4), and IsNull takes a DotNet value.
 #[test]
@@ -711,7 +711,7 @@ fn a_dotnet_result_passed_to_a_text_parameter_is_coerced_and_isnull_takes_a_dotn
 
 // System Application Uri.GetSegments: `Result.Add(Segment)` with `Segment: DotNet String` and `Result: List of [Text]`
 // (al-runner issue 6298). A variable declared `DotNet String` reads as a Text, nothing as '' (tests/al-language-onprem-dotnet/
-// dotnet/dotnet-interop/DotNetOperandStringEq.al), so it fits the list's Text element like a DotNet result does.
+// corpus:"LT DotNetOp StringEq"), so it fits the list's Text element like a DotNet result does.
 #[test]
 fn a_dotnet_string_variable_added_to_a_list_of_text_is_converted() {
     let (ws, l) = lower_src(
@@ -731,7 +731,7 @@ fn a_dotnet_string_variable_added_to_a_list_of_text_is_converted() {
 // `DotNet A.B.C` names alias `C` declared in namespace `A.B`, not a .NET full type name: Microsoft's System Application declares
 // `type("System.DateTime"; "DateTime")` inside `namespace System;`, and its AFS Format Helper declares
 // `DateTimeDotNet: DotNet System.DateTime` (al-runner issue 6488; corpus writer Y20,
-// al-language-onprem-dotnet/dotnet/dotnet-fullname/Y20DotNetFullTypeName.al). A quoted name is one alias, whatever dots it holds.
+// corpus:"LT Y20 DotNet Full Type Name"). A quoted name is one alias, whatever dots it holds.
 // The .NET full name of a type declared under another alias does not compile (must-not-compile 2358, AL0185), nor quoted (2357).
 #[test]
 fn a_dotted_dotnet_type_name_is_a_namespace_and_an_alias() {
@@ -993,7 +993,7 @@ fn procedure_calls_and_call_graph() {
 
 #[test]
 fn format_of_an_option_field_with_captions_formats_the_caption() {
-    // corpus recordref-fieldref/fieldref/TestPrecompiledFieldOptionCaption.al:47-55
+    // corpus:"Precompiled Field Opt Caption"/Format_OptionValue_AnswersItsCaption
     let (_, l) = lower_src(
         "table 1 T { fields { field(1; K; Code[10]) { } field(2; St; Option) { OptionMembers = Draft,\"Validaton in Process\"; OptionCaption = 'Draft,Validation in Process'; } field(3; Plain; Option) { OptionMembers = A,B; } } }\n\
              codeunit 2 C { procedure P(): Text var R: Record T; begin exit(Format(R.St)); end; procedure Q(): Text var R: Record T; begin exit(Format(R.Plain)); end; procedure W(): Text var R: Record T; begin exit(Format(R.St, 0, 9)); end; }",
@@ -1026,7 +1026,7 @@ fn format_of_an_option_field_with_captions_formats_the_caption() {
         "{:?}",
         arg0("Q")
     );
-    // Every Format form reads the caption list (text/TestProbeTextDateFormatContracts.al:
+    // Every Format form reads the caption list (corpus:"PA Text Date Format":
     // Format_OptionFieldAndOptionVariable), standard format 9 included.
     let c = l.program.objects.iter().position(|o| o.name == "C").unwrap();
     let w = l.program.objects[c]
@@ -1242,7 +1242,7 @@ const TABLE: &str = "table 50900 \"ALT T\"
 /// An enum field's InitValue by name when the enum is in another namespace, named by a
 /// qualified path: Base App's `Item Journal Line.Type` is
 /// `Enum Microsoft.Manufacturing.Capacity."Capacity Type Journal"` with `InitValue = " "`
-/// (corpus record/TestRenamePropagationBaseApp.al, Codeunit 60975).
+/// (corpus:"Test Rename Prop BaseApp", Codeunit 60975).
 #[test]
 fn enum_init_value_with_namespaced_enum() {
     let (_, l) = lower_files(
@@ -1273,7 +1273,7 @@ fn enum_init_value_with_namespaced_enum() {
 
 /// A dependency app's TableRelation is fixed when that app compiled, against the apps it saw:
 /// a same-named table of a dependent app does not take it over (corpus
-/// recordref-fieldref/fieldref/TestRelationTargetNameCollision.al: Customer."Shipping Agent Code" relates to the
+/// corpus:"Test Relation Name Collision": Customer."Shipping Agent Code" relates to the
 /// Base Application table 291, not to the dependent app's table 60990).
 #[test]
 fn a_dependency_apps_relation_resolves_among_the_apps_it_saw() {
@@ -1573,7 +1573,7 @@ fn calc_formula_consts_are_typed_as_the_source_field() {
 
 #[test]
 fn table_relation_where_object_constants_resolve_to_the_object_id() {
-    // corpus record/CdcOwner.Table.al:67,79 (`Database::"CDC Owner"`, `Report::"ALT Simple Report"`).
+    // corpus:table:"CDC Owner" (`Database::"CDC Owner"`, `Report::"ALT Simple Report"`).
     let (_, l) = lower_src(
             "table 50911 \"ALT Line\" { fields { field(1; Code; Code[20]) { } field(7; \"Table ID\"; Integer) { } field(8; \"Report ID\"; Integer) { } } }
              report 50950 \"ALT Rep\" { }
@@ -1598,7 +1598,7 @@ fn table_relation_where_object_constants_resolve_to_the_object_id() {
 fn table_relation_condition_on_the_blank_enum_member_resolves() {
     // Base Application "Standard Service Line"."No.": `if (Type = const(" ")) "Standard Text" else
     // if (Type = const(Item)) Item ...`. The blank member is the enum value named `" "` (the corpus
-    // declares such members: _fixtures/enums/ALTStatus.al:5); trimming the name lost it.
+    // declares such members: corpus:enum:"ALT Status"); trimming the name lost it.
     let (_, l) = lower_src(
             "enum 50913 \"ALT Line Kind\" { value(0; \" \") { } value(1; Item) { } }
              table 50914 \"ALT Text\" { fields { field(1; Code; Code[20]) { } } }
@@ -1617,7 +1617,7 @@ fn table_relation_condition_on_the_blank_enum_member_resolves() {
 
 #[test]
 fn table_relation_const_blank_on_an_option_resolves_only_when_the_blank_member_is_first() {
-    // record/table-relation/TableRelationArms.al (OptionMembers = " ",A, const(" ") selects the first arm) pins the blank
+    // corpus:"LT TR Arms" (OptionMembers = " ",A, const(" ") selects the first arm) pins the blank
     // member at ordinal 0; a blank member elsewhere is not pinned and the relation is not understood.
     let src = |members: &str| {
         format!(
@@ -1641,7 +1641,7 @@ fn table_relation_const_blank_on_an_option_resolves_only_when_the_blank_member_i
 fn table_relation_where_filter_rewrites_double_quoted_names() {
     // Base Application's `TableRelation = Item where(Type = filter(Inventory | "Non-Inventory"))`
     // (Prod. Order Component): the filter grammar quotes with `'`, so the AL quoting is rewritten
-    // the way a CalcFormula filter's is (corpus record/TestCalcFormulaQuotedFilterTests.Codeunit.al:9).
+    // the way a CalcFormula filter's is (corpus the file header of corpus:"CFQ Quoted Filter Tests").
     let (_, l) = lower_src(
             "enum 50920 \"ALT Kind\" { value(0; Inventory) { } value(1; \"Non-Inventory\") { } }
              table 50921 \"ALT Item\" { fields { field(1; \"No.\"; Code[20]) { } field(2; Type; Enum \"ALT Kind\") { } } }
@@ -1675,7 +1675,7 @@ fn calc_formula_filters_rewrite_double_quotes_and_flow_references_resolve() {
 fn a_record_of_a_table_that_is_not_normal_or_temporary_is_refused() {
     // A table served by a table connection the runtime does not model (ExternalSQL here) is refused.
     // A CRM table is lowered: its first use fails at run time while no connection is registered
-    // (session-system/TestCrmTableNoConnectionContracts.al), and with one it is refused there.
+    // (corpus:"Probe Crm No Connection"), and with one it is refused there.
     let (_, l) = lower_src(
         "table 50960 Crm { TableType = ExternalSQL; fields { field(1; Id; Guid) { } } }
              table 50961 Plain { TableType = Normal; fields { field(1; Id; Integer) { } } }
@@ -1725,7 +1725,7 @@ fn unusable_formulas_carry_a_reason_and_a_missing_formula_carries_none() {
 
 // The runtime stamps SystemId, SystemRowVersion and the created/modified pairs on writes
 // (al-vm hostvalues.rs), so a formula may read any of them
-// (record/TestCalcFormulaSystemFieldsTests.Codeunit.al:120-169).
+// (corpus:"CFSF Tests"/Record_CalcFields_AggregatesSourceSystemCreatedAt, corpus:"CFSF Tests"/Record_CalcFields_LooksUpSourceSystemCreatedBy, corpus:"CFSF Tests"/Record_CalcFields_WhereArmFiltersSourceSystemCreatedBy).
 #[test]
 fn formulas_over_system_fields_are_lowered() {
     let src = "table 50920 L { fields { field(1; K; Integer) { } field(2; Ref; Guid) { } } }
@@ -1760,7 +1760,7 @@ fn routines_reading_system_fields_are_lowered() {
     assert!(l.unsupported[oi][id].is_empty(), "{:?}", l.unsupported[oi][id]);
 }
 
-// corpus _fixtures/ALTRelationScopeExtension.al: a name in a tableextension's CalcFormula means
+// corpus:tableextension:"ALT Rel Cross NS Ext": a name in a tableextension's CalcFormula means
 // what it means in the extension's file (own namespace first), not in the extended table's.
 #[test]
 fn a_table_extension_formula_resolves_names_in_the_extensions_file() {
@@ -1798,7 +1798,7 @@ fn a_table_extension_formula_resolves_names_in_the_extensions_file() {
 
 #[test]
 fn namespace_qualified_object_types_resolve_in_the_workspace() {
-    // table-objects/extensions/TestTableExtTargetNamespace_Tests.al:58 declares
+    // corpus:"TXN Target Namespace Tests"/InsertIntoTheLocalTableRunsOnlyItsOwnExtensions declares
     // `Record ALLanguage.Coverage.TxnLocal."Shipment Method"`, a workspace table.
     let files = vec![
         (
@@ -1828,7 +1828,7 @@ fn namespace_qualified_object_types_resolve_in_the_workspace() {
         .position(|r| r.name == "P")
         .unwrap();
     assert!(l.unsupported[c][p].is_empty(), "{:?}", l.unsupported[c][p]);
-    // TestTableExtTargetNamespace_Tests.al: `Database::ALLanguage.Coverage.TxnLocal."Shipment Method"`.
+    // corpus:"TXN Target Namespace Tests": `Database::ALLanguage.Coverage.TxnLocal."Shipment Method"`.
     let q = l.program.objects[c]
         .routines
         .iter()
@@ -1840,7 +1840,7 @@ fn namespace_qualified_object_types_resolve_in_the_workspace() {
 
 #[test]
 fn option_fields_carry_their_option_members() {
-    // types/TestOption.al:Option_Format_ReturnsName -- Format(option=1) is 'Draft'.
+    // corpus:"Test Option"/Option_Format_ReturnsName -- Format(option=1) is 'Draft'.
     let (_, l) = lower_src(
         "table 50901 K { fields {
                 field(1; A; Integer) { }
@@ -1860,7 +1860,7 @@ fn option_fields_carry_their_option_members() {
 
 #[test]
 fn audit_system_fields_are_lowered_now_that_the_runtime_stamps_them() {
-    // record/TestBCSystemFieldContracts.al reads SystemCreatedAt/By and SystemModifiedAt/By;
+    // corpus:"Test BC System Field Contracts" reads SystemCreatedAt/By and SystemModifiedAt/By;
     // the session stamps them from the host's clock and identity (al-vm hostvalues.rs).
     let src = format!(
         "{TABLE}\ncodeunit 50100 C {{
@@ -1882,7 +1882,7 @@ fn audit_system_fields_are_lowered_now_that_the_runtime_stamps_them() {
 
 #[test]
 fn a_removed_key_takes_no_index_position() {
-    // corpus recordref-fieldref/recordref/TestKeyMetadataRowVersionRemoved.al:10-20: KeyIndex() skips the
+    // corpus the file header of corpus:"Test Key RowVersion Removed": KeyIndex() skips the
     // Removed key's position while a Pending key stays.
     let (_, l) = lower_src(
             "table 50901 R { fields { field(1; A; Integer) { } field(2; B; Integer) { } field(3; C; Integer) { } }
@@ -2055,8 +2055,8 @@ page 50001 "P"
 codeunit 50002 "C" { procedure P() var TP: TestPage "P"; begin end; }
 "#;
 
-// Corpus testpage/TestPageFieldFormats.Page.al: controls bound to `Rec.Field` and to page
-// variables; testpage/TestPageControlPropertyLiveness_Tests.al: expression-valued Visible.
+// corpus:page:"TPF Card": controls bound to `Rec.Field` and to page
+// variables; corpus:"TPCL Tests": expression-valued Visible.
 #[test]
 fn a_page_lowers_to_a_control_tree_with_bindings_and_triggers() {
     let (_, l) = lower_src(PAGE_SRC);
@@ -2102,7 +2102,7 @@ page 50011 "SV P" {
 }
 "#;
 
-// Handlers/TestPageSaveValues.al pins SaveValues for a page without extensions. An extension
+// corpus:"Page SaveValues Tests" pins SaveValues for a page without extensions. An extension
 // that adds only controls bound to `Rec` fields adds no variable-bound control, so what the page
 // stores is the same set (docs/probes-needed.md, SaveValues with page extensions).
 #[test]
@@ -2123,7 +2123,7 @@ fn save_values_with_an_extension_that_adds_only_record_fields_is_lowered() {
     assert!(pg.unsupported.is_empty(), "{:?}", pg.unsupported);
 }
 
-// A SaveValues page stores the variable an extension's control binds as well (pages/PnF02SaveValuesExt.al:
+// A SaveValues page stores the variable an extension's control binds as well (corpus:"LT PnF SV Test":
 // 157-234): the page is not refused.
 #[test]
 fn save_values_with_an_extension_variable_control_is_not_refused() {
@@ -2205,7 +2205,7 @@ fn integer_and_boolean_expressions_get_their_types() {
     assert!(all.iter().all(|t| *t != ExprTy::Unknown), "{all:?}");
 }
 
-/// A `FieldRef.Value()` number converts at run time (VariantFieldRefBigIntToText.al) (Base Application's `Value := FieldRef.Value()` into a Text[250] field).
+/// A `FieldRef.Value()` number converts at run time (corpus:"LT VarNum FieldRef") (Base Application's `Value := FieldRef.Value()` into a Text[250] field).
 /// A number variable assigned to a Text or Code is a compile error in AL (AL0122) and stays refused by the lowering; a Variant
 /// into a Text lowers.
 #[test]
@@ -2404,7 +2404,7 @@ pageextension 50102 X extends P {
 
 /// al-runner issue 6250: inside a page or a page extension, a bare `Caption := ...` is `CurrPage.Caption := ...`, as alc
 /// compiles it (as for the bare page methods of issue 6021). It lowers to the same IR as the `CurrPage.` form, whose effect on
-/// `TestPage.Caption` is pinned by testpage/TestPageCaption_Page.al:44 and TestPageCaption_Tests.al:53-62.
+/// `TestPage.Caption` is pinned by corpus:page:"TP Dynamic Caption Card"/OnOpenPage and corpus:"Test Page Caption Tests"/DynamicCaptionSetInOnOpenPage_IsReturned.
 #[test]
 fn a_bare_caption_assignment_in_a_page_lowers_as_the_currpage_form() {
     let src = r#"
@@ -2435,7 +2435,7 @@ pageextension 50102 X extends P {
 
 /// al-runner issue 6283: a bare `RunModal()` in a page procedure is the page's own `RunModal`, as the bare `LookupMode(true)`
 /// before it is (issue 6021). It lowers to the same IR as the `CurrPage.RunModal()` form (pinned by
-/// ui-handlers/WbBareRunModal.al:35-43).
+/// corpus:page:"LT WB PS Templates"/Lookup).
 #[test]
 fn a_bare_run_modal_in_a_page_lowers_as_the_currpage_form() {
     let src = r#"
@@ -2455,7 +2455,7 @@ page 50100 P {
 }
 
 /// al-runner issue 6590: a bare `Run(Page::X, Rec)` in a page's code is the static `Page.Run` (pages/run-modal/
-/// Y47UnqualifiedRun.al:237-325). It lowers to the `Page.Run` form.
+/// corpus:"LT Y47 Unqualified Run"). It lowers to the `Page.Run` form.
 #[test]
 fn a_bare_page_run_in_a_page_lowers_as_the_static_page_run() {
     let src = r#"
@@ -2531,7 +2531,7 @@ fn the_compile_counts_the_objects_and_routines_it_lowered_from_source() {
 /// `Database::X` in a CalcFormula names an object in the scope of the app that declares the FlowField, not
 /// of the target table's app: a workspace FlowField over a dependency table with
 /// `const(Database::"<workspace table>")` calculates like one with the literal id (corpus
-/// record/TestCalcFormulaDatabaseConst.Codeunit.al:7-30; al-runner issue 6882).
+/// the file header of corpus:"CDC Tests"; al-runner issue 6882).
 #[test]
 fn a_database_const_over_a_dependency_table_names_the_workspace_table() {
     use crate::workspace::AppKind;
@@ -2646,5 +2646,6 @@ mod namespaced_receiver;
 mod own_caption;
 mod report_column_source;
 mod report_parent_field;
+mod return_type_namespace;
 mod type_before_rec_field;
 mod unknown_object_literal;

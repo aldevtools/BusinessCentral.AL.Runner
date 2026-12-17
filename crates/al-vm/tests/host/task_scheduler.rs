@@ -1,5 +1,5 @@
-//! TaskScheduler tasks (al-vm tasks.rs). Pins: metadata/W6TaskScheduler.al:88-176, metadata/platform-tables/
-//! PlTTaskScheduler.al:40-215.
+//! TaskScheduler tasks (al-vm tasks.rs). Pins: corpus:"W6 TaskScheduler Probe", metadata/platform-tables/
+//! corpus:"LT PlT TaskScheduler".
 
 use al_builtins::native::Signal;
 
@@ -156,7 +156,7 @@ fn created_tasks_exist_until_cancelled() {
     assert_eq!(r, "NoYesYesYesYesYesNoNoNoNoNo");
 }
 
-// session-system/CnSessionLeads.al:23-46 and session-system/WdScheduledTaskGet.al: the task created in the open
+// corpus:"LT CN Task User"/CreateTask_ScheduledTaskUser and corpus:"LT WD Scheduled Task Get": the task created in the open
 // transaction has its row, with the pinned columns, until CancelTask removes it.
 #[test]
 fn a_task_of_the_open_transaction_has_its_row() {
@@ -176,15 +176,15 @@ fn an_unpinned_column_of_the_task_row_is_refused() {
     );
 }
 
-// A rollback takes the row back with the task (PlTTaskScheduler.al:198-215).
+// A rollback takes the row back with the task (corpus:"LT PlT TaskScheduler"/CreateTask_RolledBackWithTransaction).
 #[test]
 fn a_rolled_back_task_has_no_row() {
     let r = al_testkit::run_in(SRC, "TS Probe", "RowRolledBack");
     assert!(matches!(r, Ok(al_builtins::value::Value::Boolean(false))), "{r:?}");
 }
 
-// metadata/session-system/Y43TaskAfterCommit.al:258-268 (TaskExists after the Commit) and :170-182, :184-207,
-// :282-298 (al-runner issue 6592): a committed task keeps its row and is not run.
+// corpus:"LT Y43 TS After Commit"/Y43_G414_FlowField_AfterCommit, corpus:"LT Y43 TS After Commit"/Y43_G414_TaskScheduler_AfterCommit (TaskExists after the Commit) and corpus:"LT Y43 TS After Commit"/Y43_G414_Get_AfterCommit_NotReady, corpus:"LT Y43 TS After Commit"/Y43_G414_Count_IsReady_User_AfterCommit,
+// corpus:"LT Y43 TS After Commit"/Y43_G414_TaskScheduler_AfterCommit, corpus:"LT Y43 TS After Commit"/Y43_G414_NotBefore_Future_AfterCommit (al-runner issue 6592): a committed task keeps its row and is not run.
 #[test]
 fn a_task_whose_creation_was_committed_still_exists() {
     let r = al_testkit::run_in(SRC, "TS Probe", "AfterCommit");
@@ -210,7 +210,7 @@ fn an_unknown_codeunit_raises_the_missing_object_error() {
     );
 }
 
-// SetTaskReady of an unknown id returns (W6TaskScheduler.al:128-136, PnC16HyperlinkTask.al:130); its answer is not pinned:
+// SetTaskReady of an unknown id returns (corpus:"W6 TaskScheduler Probe"/SetTaskReady_UnknownGuid, corpus:"LT PnC Hyperlink Task"/TaskScheduler_UnknownTask); its answer is not pinned:
 // with the result used, refused. The statement keeps main's outcome (`created_tasks_exist_until_cancelled`).
 #[test]
 fn set_task_ready_of_an_unknown_id_with_its_result_used_is_refused() {

@@ -209,6 +209,7 @@ pub(super) fn empty_namespace_args(owner: &Handle, a: &[Value]) -> Result<Option
 /// `XmlElement.SetAttribute(Name, NamespaceUri, Value)`: as `XmlAttributeCollection.Set` with a namespace
 /// (corpus:"LT P104 AttrCollection"/Three, corpus:"LT P104 AttrCollection"/P104_Remove_Attribute `<e a="1" p1:c="3" xmlns:p1="urn:x" />`).
 pub(super) fn set_attribute_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    unassigned_element::check(&r, unassigned_element::Member::SetAttribute, a, c.ret_used())?;
     let owner = recv(r)?;
     if let Some(mut plain) = empty_namespace_args(&owner, a)? {
         let mut owner_value = tagged("XmlElement", owner);

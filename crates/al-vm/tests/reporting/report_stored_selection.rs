@@ -1,5 +1,5 @@
 //! A rendering save while a stored Report Layout Selection row of the company names the report
-//! (`report_save::fact_selection` stored row; corpus pull request 1371, reports/html-email-body/RxLayoutSelectionTests.al): the two
+//! (`report_save::fact_selection` stored row; corpus pull request 1371, corpus:"RX Layout Selection Tests"): the two
 //! measured selections answer, and every neighbor keeps main's answer or refusal.
 
 use al_builtins::assumptions::{self, Assumption};
@@ -256,7 +256,7 @@ fn refused(proc: &str, want: &str) {
     }
 }
 
-/// RxLayoutSelectionTests.al:452 and :477: Html false with ReportUnsupportedFormat and no trigger; Pdf, Word and Excel render.
+/// corpus:"RX Layout Selection Tests"/StoredRdlcBuiltin_HtmlPdf, corpus:"RX Layout Selection Tests"/StoredRdlcBuiltin_WordExcel: Html false with ReportUnsupportedFormat and no trigger; Pdf, Word and Excel render.
 #[test]
 fn stored_selection_the_companys_rdlc_row_renders_the_rdlc_layout() {
     assumptions::clear_hits();
@@ -284,7 +284,7 @@ fn stored_selection_the_companys_rdlc_row_renders_the_rdlc_layout() {
     assert!(assumptions::take_hits().is_empty());
 }
 
-/// RxLayoutSelectionTests.al:795 and :1022: a row of another company or with an empty Company Name is not read. Main's answer.
+/// corpus:"RX Layout Selection Tests"/StoredRdlcOtherCompany_HtmlPdf, corpus:"RX Layout Selection Tests"/StoredRdlcEmptyCompany_WithRecord_HtmlPdfXml: a row of another company or with an empty Company Name is not read. Main's answer.
 #[test]
 fn stored_selection_a_row_that_is_not_the_companys_keeps_the_default_word_layout() {
     assert_eq!(text("EmptyCompanyHtml"), "Yes|Yes||OnPreReport;");
@@ -292,7 +292,7 @@ fn stored_selection_a_row_that_is_not_the_companys_keeps_the_default_word_layout
     assert_eq!(text("EmptyCompanyExcel"), "No|No|ReportUnsupportedFormat|");
 }
 
-/// RxLayoutSelectionTests.al:746 and :771: every format false with ReportNoLayout, no trigger.
+/// corpus:"RX Layout Selection Tests"/StoredCustomLayoutUnknownCode_HtmlPdf, corpus:"RX Layout Selection Tests"/StoredCustomLayoutUnknownCode_WordExcel: every format false with ReportNoLayout, no trigger.
 #[test]
 fn stored_selection_a_custom_layout_code_that_names_nothing_answers_no_layout() {
     for p in ["UnknownHtml", "UnknownPdf", "UnknownWord", "UnknownExcel"] {
@@ -340,8 +340,8 @@ fn stored_selection_neighbors_keep_mains_refusal() {
 
 const OTHER_KIND: &str = "layout selection";
 
-/// A selected built-in or tenant layout of another kind than the default layout renders that layout (RxLayoutSelectionTests.al
-/// :452 the company's RDLC row, :648 a tenant row). Outside the measured cells (the statement form, a file, a tenant
+/// A selected built-in or tenant layout of another kind than the default layout renders that layout (corpus:"RX Layout Selection Tests"
+/// corpus:"RX Layout Selection Tests"/StoredRdlcBuiltin_HtmlPdf the company's RDLC row, corpus:"RX Layout Selection Tests"/StoredRdlcBuiltinTenantGuid_HtmlPdf a tenant row). Outside the measured cells (the statement form, a file, a tenant
 /// row naming the RDLC layout, an RDLC default report with a Word row) a save as Html or Excel, where the grid differs between
 /// the two kinds, refuses. Main wrote the default layout's answer there.
 #[test]

@@ -1,6 +1,6 @@
 //! A Modify through a buffer whose own last Modify an asserterror rolled back, on a table with OnBeforeModifyEvent and
 //! OnAfterModifyEvent subscribers (al-runner issue 7464). Measured on BC 27.5, 28.5 and 29.0, corpus pull request 1279,
-//! record/events/Y7464ModifyAfterRolledBackModify.al: the events run once each with Rec and xRec the buffer, the stored row stays as the
+//! corpus:"LT MRB Modify After Rollback": the events run once each with Rec and xRec the buffer, the stored row stays as the
 //! rollback left it (BufferUnchanged, NoAssignment, OtherFieldReset), and a buffer changed since writes the whole row (FieldChanged).
 
 use al_testkit::text;

@@ -1,0 +1,7 @@
+# key	entry
+NRR FailedInsert::FI_Temp_ModifyNeverRead	ASSUMED failed-insert-system-id-temp-and-with-id (corpus PR 1313)
+NRR FailedInsert::FI_Temp_ReadThroughCopy	ASSUMED failed-insert-system-id-temp-and-with-id (corpus PR 1313)
+NRR FailedInsert::FI_Temp_ReinsertNeverRead	ASSUMED failed-insert-system-id-temp-and-with-id (corpus PR 1313)
+NRR FailedInsert::FI_Temp_ReinsertReadThroughOther	ASSUMED failed-insert-system-id-temp-and-with-id (corpus PR 1313)
+NRR FailedInsert::FI_Temp_RenameNeverRead	ASSUMED failed-insert-system-id-temp-and-with-id (corpus PR 1313)
+NRR RowCache::RC_OneOwnField_SameShape	ASSUMED load-fields-full-get-row (corpus PR 1638)

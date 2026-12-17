@@ -1,5 +1,5 @@
 //! `IsEmpty` of G/L Entry against the corpus database's company, before the session's code wrote to it: BC holds
-//! G/L entries there (test-framework/RlWorkDateAtStart.al:40 read, :48 `G/L entries exist` Yes). Only the unfiltered
+//! G/L entries there (corpus:"LT RL WorkDate Start Tests"/WorkDateAtCodeunitStart#'G/L entries exist' read, corpus:"LT RL WorkDate Start Tests"/WorkDateAtCodeunitStart#'G/L entries exist' `G/L entries exist` Yes). Only the unfiltered
 //! `IsEmpty` of the session's own company is answered; every other shape keeps the demo-row refusal (records/op_inner.rs).
 
 use al_builtins::native::Signal;
@@ -403,8 +403,8 @@ fn an_onrun_delete_all_on_an_empty_store_counts_as_a_change() {
     refused(s.call(oi, ri("Plain"), inst, vec![]).map(|(v, _)| v));
 }
 
-// al-runner issue 9277. asserterror rolls back the writes since the last Commit (codeunits/TestScopeIsolationContracts.al:
-// Test04AssertErrorLocalVarChangesNotAffectCaller :81-101; codeunits/run-onrun/QuCommitIsolation.al:332 QU_C07_AssertErrorAroundCommit, body :176-190): the table
+// al-runner issue 9277. asserterror rolls back the writes since the last Commit (corpus:"Test Scope Isolation Contracts":
+// Test04AssertErrorLocalVarChangesNotAffectCaller corpus:"Test Scope Isolation Contracts"/Test04AssertErrorLocalVarChangesNotAffectCaller; corpus:"LT QU Codeunit A"/QU_C07_AssertErrorAroundCommit QU_C07_AssertErrorAroundCommit, body corpus:"LT QU Probe"/ObserveAssertErrorCommit): the table
 // holds what it held before, so the pinned IsEmpty of the corpus company answers as it does with no write
 // (RlWorkDateAtStart.al:40/:48), not from the runtime's rows.
 #[test]
@@ -419,9 +419,9 @@ fn a_rolled_back_write_of_a_demo_table_keeps_the_refusal_of_count() {
     refused(session(true)("RolledBackWriteThenCount"));
 }
 
-// A committed write stands through a later rollback (QuCommitIsolation.al:332 QU_C07_AssertErrorAroundCommit, body
-// :176-190): the reads answer from the runtime's rows, as after any own write. Count = 1 keeps main's answer, which is
-// not pinned: BC also holds the demo row (CompanyInformationValues.al:45), so it likely gives 2.
+// A committed write stands through a later rollback (corpus:"LT QU Codeunit A"/QU_C07_AssertErrorAroundCommit QU_C07_AssertErrorAroundCommit, body
+// corpus:"LT QU Probe"/ObserveAssertErrorCommit): the reads answer from the runtime's rows, as after any own write. Count = 1 keeps main's answer, which is
+// not pinned: BC also holds the demo row (corpus:"LT Company Information Values"/QG_CompanyInformation_CorpusRow), so it likely gives 2.
 #[test]
 fn a_committed_write_stands_through_a_later_rollback() {
     assert_eq!(
@@ -432,7 +432,7 @@ fn a_committed_write_stands_through_a_later_rollback() {
 }
 
 // The failing subscriber of an Isolated event, raised with nothing pending, has its writes rolled back
-// (codeunits/TestIsolatedEventSubscriberError.al:47-54): the table holds what it held before, so the pinned IsEmpty of the
+// (corpus:"Test Isolated Event Sub Error"/IsolatedEvent_FailingSubscriber_WritesAreRolledBack): the table holds what it held before, so the pinned IsEmpty of the
 // corpus company answers as with no write (RlWorkDateAtStart.al:40/:48) and a Count keeps the demo-row refusal.
 #[test]
 fn a_write_of_a_failing_isolated_subscriber_leaves_the_table_unwritten() {
@@ -440,7 +440,7 @@ fn a_write_of_a_failing_isolated_subscriber_leaves_the_table_unwritten() {
     refused(session(true)("IsolatedFailingInfoWriteThenCount"));
 }
 
-// QU_C07_AssertErrorAroundCommit (codeunits/run-onrun/QuCommitIsolation.al:332, body :176-190): a write before the Commit
+// QU_C07_AssertErrorAroundCommit (corpus:"LT QU Codeunit A"/QU_C07_AssertErrorAroundCommit, body corpus:"LT QU Probe"/ObserveAssertErrorCommit): a write before the Commit
 // inside the asserterror block stands, so the reads answer from the runtime's rows as after any own write. The DeleteAll
 // removed the demo rows too. Count = 1 is main's answer and is not pinned (BC also holds the demo row, likely 2).
 #[test]

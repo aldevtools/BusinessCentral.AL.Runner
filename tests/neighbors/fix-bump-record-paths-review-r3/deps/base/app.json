@@ -1,0 +1,10 @@
+{
+  "id": "2c7e9a14-5b3f-4d61-8e2a-9f4b1c6d7e52",
+  "name": "Neighbors Bump Record Paths Review R3 Base",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 51100, "to": 51109 }]
+}

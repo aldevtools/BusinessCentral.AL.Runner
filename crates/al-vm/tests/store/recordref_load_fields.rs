@@ -1,5 +1,5 @@
 //! `RecordRef.LoadFields(Fields: Integer*)`: the Record rule with field numbers
-//! (recordref-fieldref/fieldref/RecordRefLoadFieldsList.al:13-50).
+//! (corpus:"LT FRTF LoadFields"/LoadFields_OneAndSeveral).
 
 use al_testkit::{run, text};
 

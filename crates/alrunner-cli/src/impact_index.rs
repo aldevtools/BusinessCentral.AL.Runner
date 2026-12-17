@@ -79,6 +79,7 @@ impl Index {
             test: t.test.clone(),
             outcome: t.outcome.clone(),
             call_stack: String::new(),
+            frames: Vec::new(),
             assumptions: t
                 .assumptions
                 .iter()

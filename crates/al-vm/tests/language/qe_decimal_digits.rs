@@ -1,5 +1,5 @@
 //! Corpus bump 35, writer QE: every Decimal result keeps 18 significant digits, rounded half away from zero, for any
-//! sign and for BigInteger operands (types/decimal-integer/DecimalDigits.al, codeunit 73232 QE_Decimal_*).
+//! sign and for BigInteger operands (corpus:"LT P163 Decimal Digits", codeunit 73232 QE_Decimal_*).
 
 use al_testkit::{run_in, text};
 
@@ -84,7 +84,7 @@ codeunit 69931 QD
 }
 "#;
 
-// DecimalDigits.al:200-235 (QE_Decimal_SumDifference_SignsAndTies): negative sums and differences round at 18 digits too.
+// corpus:"LT P163 Decimal Digits"/QE_Decimal_SumDifference_SignsAndTies (QE_Decimal_SumDifference_SignsAndTies): negative sums and differences round at 18 digits too.
 #[test]
 fn negative_sums_and_differences_keep_18_digits() {
     assert_eq!(
@@ -93,7 +93,7 @@ fn negative_sums_and_differences_keep_18_digits() {
     );
 }
 
-// DecimalDigits.al:267-337 (QE_Decimal_BigIntegerOperands): a BigInteger operand becomes a Decimal of 18 digits first
+// corpus:"LT P163 Decimal Digits"/QE_Decimal_BigIntegerOperands (QE_Decimal_BigIntegerOperands): a BigInteger operand becomes a Decimal of 18 digits first
 // (4611686018427387905 -> ...910), and the result rounds at 18 digits.
 #[test]
 fn big_integer_operands_round_to_18_digits() {
@@ -103,13 +103,13 @@ fn big_integer_operands_round_to_18_digits() {
     );
 }
 
-// DecimalDigits.al:287-288, :327 (`dec := b62p1, back`): a BigInteger assigned to a Decimal keeps 18 digits.
+// corpus:"LT P163 Decimal Digits"/QE_Decimal_BigIntegerOperands, corpus:"LT P163 Decimal Digits"/QE_Decimal_BigIntegerOperands#'dec := b62p1, back' (`dec := b62p1, back`): a BigInteger assigned to a Decimal keeps 18 digits.
 #[test]
 fn a_big_integer_assigned_to_a_decimal_keeps_18_digits() {
     assert_eq!(text(run_in(SRC, "QD", "AssignBigInteger")), "10");
 }
 
-// DecimalDigits.al:349-440 (QE_Decimal_Products_SignsAndRound): every product rounds at 18 digits, half away from zero.
+// corpus:"LT P163 Decimal Digits"/QE_Decimal_Products_SignsAndRound (QE_Decimal_Products_SignsAndRound): every product rounds at 18 digits, half away from zero.
 #[test]
 fn products_keep_18_digits() {
     assert_eq!(

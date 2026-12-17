@@ -1,0 +1,29 @@
+{
+  "id": "5e1c9a07-3f42-4b6d-9d8e-10024000a001",
+  "name": "Neighbors 10024 literal Editable, Visible and Style on the field controls of a sorted page of the page-with-code shape",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    { "from": 81168, "to": 81201 },
+    { "from": 81361, "to": 81429 },
+    { "from": 65780, "to": 65835 },
+    { "from": 65912, "to": 66076 },
+    { "from": 66560, "to": 66782 },
+    { "from": 87303, "to": 87359 },
+    { "from": 87499, "to": 87574 },
+    { "from": 87801, "to": 87856 },
+    { "from": 88001, "to": 88306 },
+    { "from": 63032, "to": 63099 },
+    { "from": 63131, "to": 63313 },
+    { "from": 61510, "to": 61797 },
+    { "from": 58578, "to": 58735 },
+    { "from": 57562, "to": 57859 },
+    { "from": 55470, "to": 55640 },
+    { "from": 57983, "to": 58245 },
+    { "from": 53690, "to": 53905 }
+  ],
+  "dependencies": []
+}

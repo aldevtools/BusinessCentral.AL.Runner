@@ -1,5 +1,5 @@
 //! Rec.Find(), FindFirst(), FindLast() and Count() in the OnOpenPage of a page an action opens through RunPageLink (al-runner
-//! issue 5860). Pinned by testpage/SjRunPageLinkOpenFind.al: Rec holds the link as a filter with only the
+//! issue 5860). Pinned by corpus:"LT SJ RunPageLink Open Find": Rec holds the link as a filter with only the
 //! linked field filled, Find() looks for that primary key, FindFirst/FindLast move Rec, and the page opens on that row.
 
 use al_testkit::{blocked, compile};
@@ -210,8 +210,8 @@ codeunit 50107 "Open Find Tests"
 }
 "#;
 
-/// SjRunPageLinkOpenFind.al:314-334 (Trap, descending view), :337-350 (PageHandler: First() on the row the page opened on
-/// runs no OnAfterGetCurrRecord), :353-365 (no linked row), :413-425 (FindLast), :427-450 (Card).
+/// corpus:"LT SJ RunPageLink Open Find"/SJ_DescFind_Trap_I1 (Trap, descending view), corpus:"LT SJ RunPageLink Open Find"/SJ_DescFind_Handler_I1 (PageHandler: First() on the row the page opened on
+/// runs no OnAfterGetCurrRecord), corpus:"LT SJ RunPageLink Open Find"/SJ_DescFind_Handler_I3_NoRows (no linked row), corpus:"LT SJ RunPageLink Open Find"/SJ_DescFindLast_Handler_I1 (FindLast), corpus:"LT SJ RunPageLink Open Find"/SJ_ItemCard_Find_Trap_I2, corpus:"LT SJ RunPageLink Open Find"/OpenOn (Card).
 #[test]
 fn find_findfirst_findlast_and_count_in_onopenpage_of_a_run_page_link_target() {
     let out = run(SRC, "Open Find Tests");
@@ -228,7 +228,7 @@ fn find_findfirst_findlast_and_count_in_onopenpage_of_a_run_page_link_target() {
 }
 
 /// A RunPageLink list with no OnOpenPage: First() on the row it opened on runs no OnAfterGetCurrRecord, as for one whose
-/// OnOpenPage did not move Rec (testpage/R7138RunPageLinkCopyGet.al:210, :218 `agcr O3;...;handler;agcr O4`).
+/// OnOpenPage did not move Rec (corpus:"TP R7138 Probe"/TP7138_RunPageLinkList_WalkFirstNext_CopyGet `agcr O3;...;handler;agcr O4`).
 #[test]
 fn first_on_a_run_page_link_list_whose_onopenpage_did_not_move_rec_runs_no_trigger() {
     let out = run(SRC, "Open Find Tests");

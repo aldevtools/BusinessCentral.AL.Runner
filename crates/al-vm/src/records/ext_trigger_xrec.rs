@@ -2,9 +2,9 @@
 //! `OnBeforeDelete`, `OnDelete`, `OnAfterDelete`) outside the call shapes `insert_delete_xrec.rs` serves: every read of it
 //! refuses.
 //!
-//! What is pinned nearby: xRec in the table's own `OnInsert`, `OnModify`, `OnDelete` and `OnRename` (record/TestXRecContracts.al:77-161,
-//! record/TestXRecStampFields.al:38-73) and in a table extension's `OnAfterModify` (table-objects/extensions/
-//! TestTableExtensionTableTriggers_Tests.al:183). The table extension fixture that logs its insert and delete triggers
+//! What is pinned nearby: xRec in the table's own `OnInsert`, `OnModify`, `OnDelete` and `OnRename` (corpus:"Test xRec Contracts",
+//! corpus:"Test xRec Stamp Fields"/XRecStamp_Insert_XRecSystemFieldsAreDefaultInOnInsert, corpus:"Test xRec Stamp Fields"/XRecStamp_Insert_XRecAutoIncrementKeyIsZeroInOnInsert) and in a table extension's `OnAfterModify` (table-objects/extensions/
+//! corpus:"TXT Table Trigger Tests"/TableExt_Procedure_RecIsTheExtendedRow_PassedOnAndXRec). The table extension fixture that logs its insert and delete triggers
 //! (_fixtures/tables/ALTTriggeredOrder.TableExt.al:52-89, :139-176) does not read xRec there. Before this rule `OnAfterInsert` got the
 //! blank xRec of a plain call, and an outside report (al-runner issue 8986) shows BC code that needs xRec to equal Rec there.
 //!
@@ -93,10 +93,13 @@ pub(crate) enum ExtXrecMiss {
     ViewChanged,
     /// A procedure called on Rec while the trigger of a measured call runs, outside the calls `write_call_xrec.rs` `write_call_proc_xrec` serves.
     ProcOfTrigger,
+    /// No extension declares an insert or delete trigger and the table sits outside the placements main measured
+    /// (`insert_delete_xrec.rs` `Session::insert_delete_call`); no extension trigger carries the mark.
+    NoExtensionTrigger,
 }
 
 impl ExtXrecMiss {
-    const ALL: [Self; 18] = [
+    const ALL: [Self; 19] = [
         Self::NotAlStatement,
         Self::InTryFunction,
         Self::NoTestMethod,
@@ -115,6 +118,7 @@ impl ExtXrecMiss {
         Self::XrecChanged,
         Self::ViewChanged,
         Self::ProcOfTrigger,
+        Self::NoExtensionTrigger,
     ];
 
     /// The `RecordState::unpinned_buffer` reason of the trigger's xRec.
@@ -153,6 +157,9 @@ impl ExtXrecMiss {
                 ext_trigger_mark!(
                     "a procedure called on Rec while the trigger runs, in a chain the corpus does not measure"
                 )
+            }
+            Self::NoExtensionTrigger => {
+                ext_trigger_mark!("no extension declares an insert or delete trigger, outside the measured placements")
             }
         }
     }
@@ -204,7 +211,7 @@ impl Drop for AtCall {
 fn table_code_names_xrec(program: &al_ir::Program, table: usize) -> bool {
     let objects = &program.objects;
     let base_slot = objects[table].xrec_slot;
-    let exts = objects[table].table.as_ref().map_or(&[][..], |s| &s.extensions[..]);
+    let exts = crate::table_facts::extensions_of(program, table);
     std::iter::once(table).chain(exts.iter().copied()).any(|o| {
         let own_slot = objects[o].xrec_slot;
         objects[o].routines.iter().any(|routine| {

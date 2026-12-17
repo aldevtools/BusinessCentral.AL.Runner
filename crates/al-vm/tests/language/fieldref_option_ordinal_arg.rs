@@ -1,5 +1,5 @@
 //! `FieldRef.GetEnumValueCaptionFromOrdinalValue(FieldRef.Value())` on an Option field takes the Option value as its ordinal
-//! (al-runner issue 5987: recordref-fieldref/fieldref/TestFieldRefEnumOrdinalByIndex.al SO_OptionField_ValueAsOrdinalArgument_ReproShape); an ordinal
+//! (al-runner issue 5987: corpus:"FieldRef Enum Ordinal By Index" SO_OptionField_ValueAsOrdinalArgument_ReproShape); an ordinal
 //! the field has no member for answers the number as its caption and an empty name (SO_OptionField_IntegerOrdinalArguments).
 
 const SRC: &str = "table 50713 OptRow { fields { field(1; EntryNo; Integer) { } field(2; OptionValue; Option) { OptionMembers = Option1, Option2; }
@@ -26,7 +26,7 @@ fn an_option_value_is_taken_as_its_ordinal() {
     assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", "Name")), "Option2");
 }
 
-/// An Enum value is taken as its ordinal too (al-runner issue 7450: recordref-fieldref/fieldref/FieldRefEnumValueAsInteger.al:194
+/// An Enum value is taken as its ordinal too (al-runner issue 7450: corpus:"RRF EnVar Tests"/EnumFieldRefValue_FieldRefEnumMethods_EveryMember
 /// EnumFieldRefValue_FieldRefEnumMethods_EveryMember).
 #[test]
 fn an_enum_value_is_taken_as_its_ordinal() {

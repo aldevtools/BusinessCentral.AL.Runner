@@ -320,3 +320,16 @@ table 50122 "NB ETO XTwoApps"
         key(PK; "Entry No.") { Clustered = true; }
     }
 }
+
+table 50123 "NB ETO XSameAppB"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}

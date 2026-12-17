@@ -7,7 +7,7 @@
 /// A real tier assigns the package ids when it publishes an app, and nothing in a process can know
 /// them. The contract the corpus pins is only this: the id is not empty, every object of one app
 /// carries the same one (AllObj and AllObjWithCaption agree for one object), and different apps
-/// have different ones (record/TestAllObjOwningAppPerKind.al:109-132, TestAllObjVirtualTable.al
+/// have different ones (corpus:"Test AllObj Owning App Kinds"/AllObj_Get_BaseApplicationTable_PackageIdsDifferFromThisApp, corpus:"Test AllObj Owning App Kinds"/AssertOwnedByThisApp, TestAllObjVirtualTable.al
 /// "OwnTable_PackageIdsEqualAllObj"). A function of the app id gives exactly that, and is the same
 /// in every run. The empty app (an object nothing owns) has the empty id.
 pub(crate) fn package_id(app: [u8; 16]) -> [u8; 16] {
@@ -15,7 +15,7 @@ pub(crate) fn package_id(app: [u8; 16]) -> [u8; 16] {
 }
 
 /// The Media id of an app's logo (Published Application's Logo): not null, the same on every read
-/// (onprem session-system/UsAppLogo.al:93-96), and one per app. Its value is not pinned.
+/// (onprem corpus:"LT US App Logo"/UsLogo_TinyPng_AppD), and one per app. Its value is not pinned.
 pub(crate) fn logo_media_id(app: [u8; 16]) -> [u8; 16] {
     let mut salted = package_id(app);
     salted[14] ^= 0x4c;
@@ -24,7 +24,7 @@ pub(crate) fn logo_media_id(app: [u8; 16]) -> [u8; 16] {
 
 /// The runtime package id of an app: its package id for the app under test, another one for a dependency app (Base
 /// Application), as AllObj reports it for the app's objects and Published Application lists it
-/// (metadata/W6AllObj.al:AllObj_PackageIds_ThisApp_BaseApp_Platform).
+/// (corpus:"W6 AllObj Probe"/AllObj_PackageIds_ThisApp_BaseApp_Platform).
 pub(crate) fn runtime_package_id(app: [u8; 16], dependency: bool) -> [u8; 16] {
     let package = package_id(app);
     if !dependency || app == [0; 16] {

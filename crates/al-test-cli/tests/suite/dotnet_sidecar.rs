@@ -510,7 +510,7 @@ fn sdk_with_newtonsoft() -> Option<PathBuf> {
 // `value := JProperty.Value();`. JProperty has the property `JToken Value`; its base JToken has only the
 // generic `T Value<T>(object key)` of that name, which takes one argument. A call with no argument is the
 // property read written as a call (pinned: corpus tests/al-language-onprem-dotnet/dotnet/dotnet-builtin-args/
-// Y51DotNetBuiltinArgs.al:51, `Enc.UTF8()`), never the generic method.
+// corpus:"LT Y51 DotNet Builtin Args"/Mem, `Enc.UTF8()`), never the generic method.
 #[test]
 fn a_property_called_without_arguments_is_read_even_when_a_generic_method_shares_its_name() {
     let Some(sdk) = sdk_with_newtonsoft() else { return };
@@ -1010,7 +1010,7 @@ fn a_seeded_outstream_bridge_holds_the_bytes_appends_after_them_and_refuses_a_wr
 
 // al-runner issue 8360: the one writer allowed over a seed, a ZipArchive made by `ZipArchive(Stream, Update, Boolean, Encoding)`
 // over a seeded bridge, disposed, hands back its whole content with the seed's length (corpus
-// tests/al-language/streams/blob-tempblob/ZipBlobFieldUpdate.al:5-8). The three-argument constructor hands it back too, tagged
+// the file header of corpus:"GZZ Zip Blob Update"). The three-argument constructor hands it back too, tagged
 // "update": the VM serves that one only over a fresh CreateOutStream (al-vm `dotnet/zip_blob_writes.rs`).
 #[test]
 fn a_disposed_update_zip_over_a_seeded_bridge_hands_back_its_whole_content_tagged_by_constructor() {
@@ -1939,7 +1939,7 @@ fn an_indexer_is_called_by_its_indexer_name_with_its_arguments() {
 
 /// AL assigns through a .NET indexer by calling it with the index arguments and the value last: System Application
 /// "Business Chart Impl." writes `DataRow.Item(ColumnName, Value)` and reads `DataRow.Item(ColumnName)` back (corpus
-/// tests/al-language/streams/AuEdgeTests.al:608 BusinessChartBuffer_Initialize_InTest, real BC 27-29:
+/// corpus:"LT AU Edge Tests"/BusinessChartBuffer_Initialize_InTest BusinessChartBuffer_Initialize_InTest, real BC 27-29:
 /// SetValueByIndex(0, 0, 7) then GetValue answers 7).
 #[test]
 fn an_indexer_called_with_one_argument_more_than_its_index_is_assigned() {
@@ -2002,7 +2002,7 @@ fn move_next_and_current_answer_through_ienumerator_on_an_explicit_implementatio
 
 // A generic type AL declares without type arguments (System Application's ABS/AFS Operation Payload declares
 // `GenericSortedDictionary2` and calls `SortedDictionary.SortedDictionary()`): BC closes it over System.Object, as the closed
-// type name in its messages shows (tests/al-language-onprem-dotnet/dotnet/dotnet-dictionary/Y17DotNetDictionary.al:126, :147).
+// type name in its messages shows (corpus:"LT Y17 DotNet Dictionary"/DnDict_DuplicateAdd, corpus:"LT Y17 DotNet Dictionary"/DnDict_Item_Missing).
 #[test]
 fn an_open_generic_type_is_constructed_closed_over_object() {
     let Some(h) = host() else { return };
@@ -2043,7 +2043,7 @@ fn the_sidecar_built_from_source_is_ready_to_run() {
 // ---- DotNet members written in another letter case (al-runner issue 6897) ------------------------------------------
 // AL does not tell identifiers apart by case: Base Application codeunit 1203 writes `XmlElement.OuterXML` for the .NET
 // `OuterXml` (ImportXMLFiletoDataExch.Codeunit.al:106; Microsoft test Tests-Data Exchange codeunit 132547
-// ReadElementFromXMLFileUTF8NodeNameUsingXmlReader runs it). Pinned by al-language-onprem-dotnet/dotnet/dotnet/R6897DotNetMemberCase.al.
+// ReadElementFromXMLFileUTF8NodeNameUsingXmlReader runs it). Pinned by corpus:"LT R6897 DotNet Member Case".
 
 fn fixture() -> DotNetType {
     DotNetType {
@@ -2168,7 +2168,7 @@ fn a_text_that_is_no_guid_or_an_overload_set_that_is_not_one_guid_stays_refused(
 /// P12 of the ADR-040 amendment of 2026-11-12 (`al_builtins::rendered_text::DOTNET_ALLOWED`): the real `Regex.Replace` with the
 /// pattern and replacement of `Email Message Impl.`.`ReplaceRgbaColorsWithRgb` hands a text that holds rendered content back
 /// with every mark, so `dotnet_result` takes the answer (in the changed form). The known text beside a mark is rewritten as BC
-/// does (corpus pull request 1371, reports/html-email-body/RxEmailBodyTests.al:250 alpha 1 becomes `rgb(r, g, b)`, :227 another
+/// does (corpus pull request 1371, corpus:"RX Email Body Tests"/Plain_AlphaOne_Forms alpha 1 becomes `rgb(r, g, b)`, corpus:"RX Email Body Tests"/Plain_AlphaNotOne_Unchanged another
 /// alpha stays).
 #[test]
 fn the_rgba_replace_keeps_every_mark_of_rendered_content() {

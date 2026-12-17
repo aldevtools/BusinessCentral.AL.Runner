@@ -1,5 +1,5 @@
 //! OnFindRecord (and OnNextRecord) on a page whose SourceTableView has a WHERE part. Pinned by
-//! tests/al-language/pages/triggers/QcFindViewTests.al (corpus bump 33), so these paths mark no assumption.
+//! corpus:"LT QC Find View Tests" (corpus bump 33), so these paths mark no assumption.
 //! Shapes from Base Application: Interaction Log Entries (list), Service Invoice (document card with a fallback),
 //! Sales Order Subform (list part).
 
@@ -117,7 +117,7 @@ fn run(body: &str) -> String {
     got
 }
 
-/// QcFindViewTests.al:78 ViewList_OpenView_FindStringAndRow, :97 ViewList_FirstNextLastPrevious, :135 ViewList_GoToKey.
+/// corpus:"LT QC Find View Tests"/ViewList_OpenView_FindStringAndRow ViewList_OpenView_FindStringAndRow, corpus:"LT QC Find View Tests"/ViewList_FirstNextLastPrevious ViewList_FirstNextLastPrevious, corpus:"LT QC Find View Tests"/ViewList_GoToKey ViewList_GoToKey.
 #[test]
 fn a_list_with_a_filtered_view_is_asked_the_open_string_once_and_walks_the_view() {
     let got = run(r#"
@@ -141,7 +141,7 @@ fn a_list_with_a_filtered_view_is_asked_the_open_string_once_and_walks_the_view(
     );
 }
 
-/// QcFindViewTests.al:157 ViewList_PageRunOnFilteredOutRow, :179 ViewList_PageRunOnRowInView.
+/// corpus:"LT QC Find View Tests"/ViewList_PageRunOnFilteredOutRow ViewList_PageRunOnFilteredOutRow, corpus:"LT QC Find View Tests"/ViewList_PageRunOnRowInView ViewList_PageRunOnRowInView.
 #[test]
 fn a_list_run_on_a_record_is_asked_from_the_handed_row() {
     let got = run(r#"
@@ -167,7 +167,7 @@ fn a_list_run_on_a_record_is_asked_from_the_handed_row() {
     );
 }
 
-/// QcFindViewTests.al:201 NextList_OpenAndWalk, :236 NextList_NextLog.
+/// corpus:"LT QC Find View Tests"/NextList_OpenAndWalk NextList_OpenAndWalk, corpus:"LT QC Find View Tests"/NextList_NextLog NextList_NextLog.
 #[test]
 fn a_list_with_on_next_record_reads_ahead_at_open() {
     let got = run(r#"
@@ -192,8 +192,8 @@ fn a_list_with_on_next_record_reads_ahead_at_open() {
     );
 }
 
-/// QcFindViewTests.al:257 DescList_OpenAndWalk: the open lands on the lowest row; First goes to the top row of the view and
-/// asks the page nothing (testpage/PnF06FindListMoves.al:825-868 QV_DescKind_FindOnly_Moves `01_first = Yes|5|`).
+/// corpus:"LT QC Find View Tests"/DescList_OpenAndWalk DescList_OpenAndWalk: the open lands on the lowest row; First goes to the top row of the view and
+/// asks the page nothing (corpus:"LT PnF Find List Moves"/QV_DescKind_FindOnly_Moves QV_DescKind_FindOnly_Moves `01_first = Yes|5|`).
 #[test]
 fn a_descending_filtered_view_opens_on_the_lowest_row_and_first_goes_to_the_top() {
     let src = format!(
@@ -222,7 +222,7 @@ fn a_descending_filtered_view_opens_on_the_lowest_row_and_first_goes_to_the_top(
     assert_eq!(text(al_testkit::run_in(&src, "T", "G")), "Yes:5|");
 }
 
-/// QcFindViewTests.al:294 FreeList_OpenAndWalk: the view does not filter the rows the triggers serve.
+/// corpus:"LT QC Find View Tests"/FreeList_OpenAndWalk FreeList_OpenAndWalk: the view does not filter the rows the triggers serve.
 #[test]
 fn the_view_does_not_filter_rows_the_triggers_serve() {
     let got = run(r#"
@@ -244,7 +244,7 @@ fn the_view_does_not_filter_rows_the_triggers_serve() {
     );
 }
 
-/// QcFindViewTests.al:361 ViewCard_OpenView_FindStringAndRow, :380 ViewCard_Navigate.
+/// corpus:"LT QC Find View Tests"/ViewCard_OpenView_FindStringAndRow ViewCard_OpenView_FindStringAndRow, corpus:"LT QC Find View Tests"/ViewCard_Navigate ViewCard_Navigate.
 #[test]
 fn a_card_with_a_filtered_view_opens_and_navigates() {
     let got = run(r#"
@@ -267,7 +267,7 @@ fn a_card_with_a_filtered_view_opens_and_navigates() {
     );
 }
 
-/// QcFindViewTests.al:412 ViewCard_PageRunOnFilteredOutRow: '=' fails, then '=><'.
+/// corpus:"LT QC Find View Tests"/ViewCard_PageRunOnFilteredOutRow ViewCard_PageRunOnFilteredOutRow: '=' fails, then '=><'.
 #[test]
 fn a_card_run_on_a_row_outside_the_view_is_asked_equal_then_the_open_string() {
     let got = run(r#"
@@ -288,7 +288,7 @@ fn a_card_run_on_a_row_outside_the_view_is_asked_equal_then_the_open_string() {
     );
 }
 
-/// QcFindViewTests.al:436 FallbackCard_OpenView, :457 FallbackCard_KeyFilterOnFilteredOutRow, :480 FallbackCard_KeyFilterOnRowInView.
+/// corpus:"LT QC Find View Tests"/FallbackCard_OpenView FallbackCard_OpenView, corpus:"LT QC Find View Tests"/FallbackCard_KeyFilterOnFilteredOutRow FallbackCard_KeyFilterOnFilteredOutRow, corpus:"LT QC Find View Tests"/FallbackCard_KeyFilterOnRowInView FallbackCard_KeyFilterOnRowInView.
 #[test]
 fn a_service_invoice_style_fallback_card() {
     let got = run(r#"
@@ -323,7 +323,7 @@ fn a_service_invoice_style_fallback_card() {
     );
 }
 
-/// QcFindViewTests.al:505 DocPart_OpenEdit_LinesOfH1, :540 DocPart_OpenEdit_LinesOfH2, :570 DocPart_PageRunOnRecord.
+/// corpus:"LT QC Find View Tests"/DocPart_OpenEdit_LinesOfH1 DocPart_OpenEdit_LinesOfH1, corpus:"LT QC Find View Tests"/DocPart_OpenEdit_LinesOfH2 DocPart_OpenEdit_LinesOfH2, corpus:"LT QC Find View Tests"/DocPart_PageRunOnRecord DocPart_PageRunOnRecord.
 #[test]
 fn a_list_part_with_a_filtered_view_and_a_sub_page_link() {
     let got = run(r#"

@@ -1,0 +1,26 @@
+{
+  "id": "6c2f4a10-1040-4d2e-9a7b-000000010402",
+  "name": "Neighbors xRec own trigger Validate on extended tables",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [
+    {
+      "from": 70400,
+      "to": 70439
+    },
+    {
+      "from": 70450,
+      "to": 70479
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "6c2f4a10-1040-4d2e-9a7b-0000001040d1",
+      "name": "Neighbors xRec dep row",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    }
+  ]
+}
