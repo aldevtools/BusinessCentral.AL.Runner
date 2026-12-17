@@ -1,6 +1,6 @@
 //! The permission cells corpus:"LT IA Inherent Lower Case"/IA_LowerCaseAttribute and
 //! corpus:"LT PC Probes" pin: each measured shape passes with no assumption marked, and each neighbor below differs
-//! in one fact the probe did not measure: refused, or flagged where a later probe measured it.
+//! in one fact the probe did not measure and keeps main's refusal.
 
 use super::permission_writes::{BASE, run_main_on_target};
 use al_testrun::Outcome;
@@ -321,10 +321,6 @@ permissionset 52428 "PQ Inc Ov"
 "#;
 
 const MAIN: &str = r#"
-// The probe's table and set are in the test app too (Y19PermExtAndCompose.al:22, :230).
-table 52440 "PQ Own" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }
-permissionset 52440 "PQ Own Only B" { Assignable = true; Permissions = tabledata "PQ B" = R; }
-
 codeunit 52430 "PQ Tests"
 {
     Subtype = Test;
@@ -375,20 +371,9 @@ codeunit 52430 "PQ Tests"
         T.FindLast();
     end;
 
-    local procedure SeedOwn()
-    var
-        T: Record "PQ Own";
-    begin
-        T.DeleteAll();
-        T.Id := 1;
-        T.Insert();
-        T.Id := 2;
-        T.Insert();
-    end;
-
     local procedure IsEmptyNoMatch(): Boolean
     var
-        T: Record "PQ Own";
+        T: Record "PQ T";
     begin
         T.SetRange(Id, 100);
         exit(T.IsEmpty());
@@ -408,8 +393,8 @@ codeunit 52430 "PQ Tests"
     procedure NoMatchIsEmptyAllowed()
     begin
         Mock.Start();
-        SeedOwn();
-        Mock.Set('PQ Own Only B');
+        Seed(2);
+        Mock.Set('PQ Only B');
         if not IsEmptyNoMatch() then
             Error('not empty');
         Mock.Stop();
@@ -518,7 +503,7 @@ codeunit 52430 "PQ Tests"
 
     // The refused neighbor shapes come after the measured ones: every test after a refused test of the codeunit is
     // flagged (ADR-083 decision 3), and the measured ones are checked clean.
-    // The same fresh record and read in the test method itself: the same answer, clean as in the procedure of the probe.
+    // The read in the test method itself (the probe read in a procedure below it).
     [Test]
     procedure NoMatchInTestMethod()
     var
@@ -528,66 +513,27 @@ codeunit 52430 "PQ Tests"
         Seed(2);
         Mock.Set('PQ Only B');
         T.SetRange(Id, 100);
-        asserterror T.FindSet();
-        Expect('Sorry, the current permissions prevented the action. (TableData 52400 PQ T Read: main)', 'DB:ClientReadDenied');
+        if T.FindSet() then;
     end;
 
-    // The same read one procedure further down.
-    [Test]
-    procedure NoMatchThroughForwarder()
-    begin
-        Mock.Start();
-        Seed(2);
-        Mock.Set('PQ Only B');
-        asserterror ForwardFindSetNoMatch();
-        Expect('Sorry, the current permissions prevented the action. (TableData 52400 PQ T Read: main)', 'DB:ClientReadDenied');
-    end;
-
-    local procedure ForwardFindSetNoMatch()
-    begin
-        FindSetNoMatch();
-    end;
-
-    // A record that a FindFirst positioned before the same filter (the probe reads with a fresh one).
-    [Test]
-    procedure NoMatchOfPositionedRecord()
-    var
-        T: Record "PQ T";
-    begin
-        Mock.Start();
-        Seed(2);
-        T.FindFirst();
-        Mock.Set('PQ Only B');
-        asserterror FindSetNoMatchOf(T);
-        Expect('Sorry, the current permissions prevented the action. (TableData 52400 PQ T Read: main)', 'DB:ClientReadDenied');
-    end;
-
-    local procedure FindSetNoMatchOf(var T: Record "PQ T")
-    begin
-        T.SetRange(Id, 100);
-        T.FindSet();
-    end;
-
-    // Three rows (the probe seeded two): corpus PR 2294, cell B.
+    // Three rows (the probe seeded two).
     [Test]
     procedure NoMatchThreeRows()
     begin
         Mock.Start();
         Seed(3);
         Mock.Set('PQ Only B');
-        asserterror FindSetNoMatch();
-        Expect('Sorry, the current permissions prevented the action. (TableData 52400 PQ T Read: main)', 'DB:ClientReadDenied');
+        FindSetNoMatch();
     end;
 
-    // Another filter value (the probe filtered on 100): corpus PR 2294, cell C.
+    // Another filter value (the probe filtered on 100).
     [Test]
     procedure NoMatchOtherValue()
     begin
         Mock.Start();
         Seed(2);
         Mock.Set('PQ Only B');
-        asserterror FindLastAt(99);
-        Expect('Sorry, the current permissions prevented the action. (TableData 52400 PQ T Read: main)', 'DB:ClientReadDenied');
+        FindLastAt(99);
     end;
 
     // Two letters in one attribute: not measured.
@@ -782,41 +728,6 @@ codeunit 52431 "PQ Failing Tests"
     end;
 
 }
-
-// The pinned read on a table of a dependency app, whose demo rows are not known without test data.
-codeunit 52432 "PQ Dependency Tests"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-
-    var
-        Mock: Codeunit "Permissions Mock";
-
-    local procedure IsEmptyNoMatch(): Boolean
-    var
-        T: Record "PQ T";
-    begin
-        T.SetRange(Id, 100);
-        exit(T.IsEmpty());
-    end;
-
-    [Test]
-    procedure NoMatchIsEmptyOfDependency()
-    var
-        T: Record "PQ T";
-    begin
-        Mock.Start();
-        T.DeleteAll();
-        T.Id := 1;
-        T.Insert();
-        T.Id := 2;
-        T.Insert();
-        Mock.Set('PQ Only B');
-        if not IsEmptyNoMatch() then
-            Error('not empty');
-        Mock.Stop();
-    end;
-}
 "#;
 
 fn results(major: u16) -> &'static CorpusRuntime {
@@ -850,18 +761,11 @@ fn assert_refused(major: u16, test: &str, reason: &str) {
 }
 
 #[test]
-fn measured_no_match_reads_pass_clean_and_neighbors_flagged() {
+fn measured_no_match_reads_pass_and_neighbors_refuse() {
     assert_clean(28, "NoMatchFindSetDenied");
     assert_clean(28, "NoMatchIsEmptyAllowed");
-    assert_clean(28, "NoMatchThroughForwarder");
-    // Main's predicate asks neither for the app of the table nor for the state of the record.
-    assert_clean(28, "NoMatchIsEmptyOfDependency");
-    assert_clean(28, "NoMatchOfPositionedRecord");
-    for test in ["NoMatchInTestMethod", "NoMatchThreeRows", "NoMatchOtherValue"] {
-        let r = result(28, test);
-        assert_eq!(r.outcome, Outcome::Pass, "{test}");
-        let ids: Vec<&str> = r.assumptions.iter().map(|a| a.info().id).collect();
-        assert_eq!(ids, ["read-no-match-without-grant"], "{test}");
+    for test in ["NoMatchThreeRows", "NoMatchOtherValue", "NoMatchInTestMethod"] {
+        assert_refused(28, test, "a read other than FindFirst that finds no row");
     }
 }
 

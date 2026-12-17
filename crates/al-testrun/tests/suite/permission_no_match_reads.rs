@@ -1,7 +1,8 @@
 //! al-runner issue 7854: a read whose filter matches no row of a table that has rows, when the session has no Read on the table.
-//! IsEmpty answers true, FindSet, FindLast, Find('-') and Count are denied (corpus PR 2294, open, `"LT NMR No Match Reads"`; corpus PR 2329, open, for the shapes of the record and of the table).
-//! Another company needs `--companies`, so its cells are in the neighbor app `7854-no-match-reads` only.
-//! The corpus has the measured cells; here are the shapes without a cell, which refuse, next to one served read of each kind.
+//! Main answers the shape corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete pins, clean. A read one fact away from it, with the
+//! value a cell of corpus PR 2294, 2318 or 2329 (open) measures, answers as the cell, flagged; one test per fact value here. A
+//! read two facts away, or outside the cells' context, keeps main's refusal. Another company needs `--companies`, so its cell is
+//! in the neighbor app `7854-no-match-reads` only.
 
 use super::permission_writes::{BASE, run_main_on_target};
 use al_testrun::Outcome;
@@ -19,18 +20,12 @@ table 52501 "NR Dep Other" { fields { field(1; Id; Integer) { } } keys { key(PK;
 permissionset 52502 "NR Dep None" { Assignable = true; Permissions = tabledata "NR Dep Other" = R; }
 "#;
 
+/// The shape of the pinned read: table "NR Pin" (in `PINNED`), one Integer key, two rows, the filter Id = 100, the set "NR None",
+/// read by a local procedure of the test codeunit.
 const MAIN: &str = r#"
-table 52510 "NR Row"
-{
-    fields
-    {
-        field(1; Id; Integer) { }
-        field(2; Active; Boolean) { }
-    }
-    keys { key(PK; Id) { Clustered = true; } }
-}
+table 52512 "NR Other" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }
 
-// The property gives Insert, so it is an inherent permission on the table, though not the Read that is asked for.
+// The property gives Insert, a right on the data, though not the Read that is asked for.
 table 52511 "NR Inherent"
 {
     InherentPermissions = I;
@@ -38,98 +33,49 @@ table 52511 "NR Inherent"
     keys { key(PK; Id) { Clustered = true; } }
 }
 
-table 52512 "NR Other" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }
-
 permissionset 52513 "NR None" { Assignable = true; Permissions = tabledata "NR Other" = R; }
-permissionset 52514 "NR Indirect" { Assignable = true; Permissions = tabledata "NR Row" = r; }
+// A second set without a level on "NR Pin" (corpus PR 2294, cell SA).
+permissionset 52514 "NR None Two" { Assignable = true; Permissions = tabledata "NR Other" = RI; }
+// A set whose only level on "NR Pin" is Insert: no cell.
+permissionset 52534 "NR Insert Pin" { Assignable = true; Permissions = tabledata "NR Pin" = I; }
 
 codeunit 52515 "NR Granted"
 {
-    Permissions = tabledata "NR Row" = rm, tabledata "NR Dep" = rm;
+    Permissions = tabledata "NR Pin" = rm;
 
-    procedure DepCountAt(RowId: Integer): Integer
+    procedure FindSetAt(RowId: Integer): Boolean
     var
-        Dep: Record "NR Dep";
+        Row: Record "NR Pin";
     begin
-        Dep.SetRange(Id, RowId);
-        exit(Dep.Count());
+        Row.SetRange(Id, RowId);
+        exit(Row.FindSet());
     end;
 
     procedure IsEmptyAt(RowId: Integer): Boolean
     var
-        Row: Record "NR Row";
+        Row: Record "NR Pin";
     begin
         Row.SetRange(Id, RowId);
         exit(Row.IsEmpty());
     end;
-
-    procedure CountAt(RowId: Integer): Integer
-    var
-        Row: Record "NR Row";
-    begin
-        Row.SetRange(Id, RowId);
-        exit(Row.Count());
-    end;
 }
 
-// The same reads with another grant, and in a procedure of a page (corpus PR 2318).
+// The grant r: corpus PR 2318 measures FindSet and IsEmpty, not Count.
 codeunit 52517 "NR Granted Low R"
 {
-    Permissions = tabledata "NR Row" = r;
+    Permissions = tabledata "NR Pin" = r;
 
-    procedure IsEmptyAt(RowId: Integer): Boolean
+    procedure FindSetAt(RowId: Integer): Boolean
     var
-        Row: Record "NR Row";
+        Row: Record "NR Pin";
     begin
         Row.SetRange(Id, RowId);
-        exit(Row.IsEmpty());
+        exit(Row.FindSet());
     end;
 
     procedure CountAt(RowId: Integer): Integer
     var
-        Row: Record "NR Row";
-    begin
-        Row.SetRange(Id, RowId);
-        exit(Row.Count());
-    end;
-}
-
-codeunit 52518 "NR Granted Up R"
-{
-    Permissions = tabledata "NR Row" = R;
-
-    procedure IsEmptyAt(RowId: Integer): Boolean
-    var
-        Row: Record "NR Row";
-    begin
-        Row.SetRange(Id, RowId);
-        exit(Row.IsEmpty());
-    end;
-
-    procedure CountAt(RowId: Integer): Integer
-    var
-        Row: Record "NR Row";
-    begin
-        Row.SetRange(Id, RowId);
-        exit(Row.Count());
-    end;
-}
-
-page 52519 "NR Granted Page"
-{
-    PageType = Card;
-    Permissions = tabledata "NR Row" = rm;
-    procedure IsEmptyAt(RowId: Integer): Boolean
-    var
-        Row: Record "NR Row";
-    begin
-        Row.SetRange(Id, RowId);
-        exit(Row.IsEmpty());
-    end;
-
-    procedure CountAt(RowId: Integer): Integer
-    var
-        Row: Record "NR Row";
+        Row: Record "NR Pin";
     begin
         Row.SetRange(Id, RowId);
         exit(Row.Count());
@@ -140,22 +86,14 @@ page 52519 "NR Granted Page"
 report 52522 "NR Granted Report"
 {
     ProcessingOnly = true;
-    Permissions = tabledata "NR Row" = rm;
+    Permissions = tabledata "NR Pin" = rm;
 
-    procedure IsEmptyAt(RowId: Integer): Boolean
+    procedure FindSetAt(RowId: Integer): Boolean
     var
-        Row: Record "NR Row";
+        Row: Record "NR Pin";
     begin
         Row.SetRange(Id, RowId);
-        exit(Row.IsEmpty());
-    end;
-
-    procedure CountAt(RowId: Integer): Integer
-    var
-        Row: Record "NR Row";
-    begin
-        Row.SetRange(Id, RowId);
-        exit(Row.Count());
+        exit(Row.FindSet());
     end;
 }
 
@@ -165,24 +103,35 @@ codeunit 52516 "NR Steps"
         Mock: Codeunit "Permissions Mock";
 
     procedure Lower(Role: Code[20])
+    begin
+        LowerWithRows(Role, 2);
+    end;
+
+    procedure LowerWithRows(Role: Code[20]; Rows: Integer)
     var
-        Row: Record "NR Row";
+        Row: Record "NR Pin";
         Inherent: Record "NR Inherent";
         Dep: Record "NR Dep";
+        i: Integer;
     begin
         Row.DeleteAll();
         Inherent.DeleteAll();
         Dep.DeleteAll();
         Mock.Start();
-        Row.Id := 1;
-        Row.Insert();
-        Inherent.Id := 1;
-        Inherent.Insert();
-        Dep.Id := 1;
-        Dep.Insert();
-        Dep.Id := 2;
-        Dep.Insert();
+        for i := 1 to Rows do begin
+            Row.Id := i;
+            Row.Insert();
+            Inherent.Id := i;
+            Inherent.Insert();
+            Dep.Id := i;
+            Dep.Insert();
+        end;
         Mock.Set(Role);
+    end;
+
+    procedure Assign(Role: Code[20])
+    begin
+        Mock.Assign(Role);
     end;
 
     procedure ExpectDenied(What: Text)
@@ -200,6 +149,7 @@ codeunit 52516 "NR Steps"
     end;
 }
 
+// One fact of the pinned read each, with the value a cell measures.
 codeunit 52520 "NR Served"
 {
     Subtype = Test;
@@ -207,23 +157,31 @@ codeunit 52520 "NR Served"
 
     var
         Steps: Codeunit "NR Steps";
-        Granted: Codeunit "NR Granted";
 
+    // Corpus PR 2329, cells RO and RG.
     [Test]
-    procedure FilterOutsideTheKey()
-    var
-        Row: Record "NR Row";
+    procedure ThroughRecordRef()
     begin
         Steps.Lower('NR None');
-        Row.SetRange(Active, true);
-        if not Row.IsEmpty() then
-            Error('not empty');
-        asserterror Row.Count();
-        Steps.ExpectDenied('52510 NR Row Read');
+        asserterror RecordRefReads();
+        Steps.ExpectDenied('52531 NR Pin Read');
+    end;
+
+    // Corpus PR 2294, cells G and GR; corpus PR 2329, cell CM.
+    [Test]
+    procedure GrantedFindSet()
+    var
+        Granted: Codeunit "NR Granted";
+    begin
+        Steps.Lower('NR None');
+        asserterror Granted.FindSetAt(100);
+        Steps.ExpectDenied('52531 NR Pin IndirectRead');
     end;
 
     [Test]
-    procedure GrantedIsEmptyNoMatch()
+    procedure GrantedIsEmpty()
+    var
+        Granted: Codeunit "NR Granted";
     begin
         Steps.Lower('NR None');
         if not Granted.IsEmptyAt(100) then
@@ -231,123 +189,65 @@ codeunit 52520 "NR Served"
         Steps.Stop();
     end;
 
+    // Corpus PR 2318, cell LR.
     [Test]
-    procedure GrantedCountNoMatch()
-    begin
-        Steps.Lower('NR None');
-        asserterror Granted.CountAt(100);
-        Steps.ExpectDenied('52510 NR Row IndirectRead');
-    end;
-
-    [Test]
-    procedure GrantedIsEmptyMatch()
-    begin
-        Steps.Lower('NR None');
-        asserterror Granted.IsEmptyAt(1);
-        Steps.ExpectDenied('52510 NR Row IndirectRead');
-    end;
-
-    [Test]
-    procedure GrantedUpperRMatch()
+    procedure GrantedLowerRFindSet()
     var
-        Reader: Codeunit "NR Granted Up R";
+        Granted: Codeunit "NR Granted Low R";
     begin
         Steps.Lower('NR None');
-        asserterror Reader.IsEmptyAt(1);
-        Steps.ExpectDenied('52510 NR Row IndirectRead');
+        asserterror Granted.FindSetAt(100);
+        Steps.ExpectDenied('52531 NR Pin IndirectRead');
     end;
 
+    // Corpus PR 2294, cell B: three rows.
     [Test]
-    procedure GrantedPage()
-    var
-        Reader: Page "NR Granted Page";
+    procedure ThreeRows()
+    begin
+        Steps.LowerWithRows('NR None', 3);
+        asserterror FindSetNoMatch();
+        Steps.ExpectDenied('52531 NR Pin Read');
+    end;
+
+    // Corpus PR 2294, cell SA: two sets, neither with a level on the table.
+    [Test]
+    procedure TwoSets()
     begin
         Steps.Lower('NR None');
-        asserterror Reader.IsEmptyAt(1);
-        Steps.ExpectDenied('52510 NR Row IndirectRead');
+        Steps.Assign('NR None Two');
+        asserterror FindSetNoMatch();
+        Steps.ExpectDenied('52531 NR Pin Read');
     end;
 
+    // Corpus PR 2294, cell TA; corpus PR 2329, cell DF: the test method itself reads.
     [Test]
-    procedure DependencyTableFindSet()
+    procedure InTestMethod()
     var
-        Dep: Record "NR Dep";
-    begin
-        Steps.Lower('NR None');
-        Dep.SetRange(Id, 100);
-        asserterror Dep.FindSet();
-        Steps.ExpectDenied('52500 NR Dep Read');
-    end;
-
-    // Corpus PR 2329: the value of SecurityFiltering does not matter.
-    [Test]
-    procedure SecurityFilteringSet()
-    var
-        Row: Record "NR Row";
-    begin
-        Steps.Lower('NR None');
-        Row.SecurityFiltering(SecurityFilter::Ignored);
-        Row.SetRange(Id, 100);
-        if not Row.IsEmpty() then
-            Error('not empty');
-        asserterror Row.FindSet();
-        Steps.ExpectDenied('52510 NR Row Read');
-    end;
-
-    [Test]
-    procedure SecurityFilteringDeclared()
-    var
-        [SecurityFiltering(SecurityFilter::Filtered)]
-        Row: Record "NR Row";
+        Row: Record "NR Pin";
     begin
         Steps.Lower('NR None');
         Row.SetRange(Id, 100);
         asserterror Row.FindSet();
-        Steps.ExpectDenied('52510 NR Row Read');
+        Steps.ExpectDenied('52531 NR Pin Read');
     end;
 
-    [Test]
-    procedure ThroughRecordRef()
+    local procedure FindSetNoMatch()
     var
-        Ref: RecordRef;
-    begin
-        Steps.Lower('NR None');
-        Ref.Open(Database::"NR Row");
-        Ref.Field(1).SetRange(100);
-        if not Ref.IsEmpty() then
-            Error('not empty');
-        asserterror Ref.FindSet();
-        Steps.ExpectDenied('52510 NR Row Read');
-    end;
-
-    // An inherent right that is not Read, of the table and of a procedure.
-    [Test]
-    procedure TableWithInherentPermissions()
-    var
-        Row: Record "NR Inherent";
-    begin
-        Steps.Lower('NR None');
-        Row.SetRange(Id, 100);
-        if not Row.IsEmpty() then
-            Error('not empty');
-        asserterror Row.FindSet();
-        Steps.ExpectDenied('52511 NR Inherent Read');
-    end;
-
-    [Test]
-    procedure AttributeOnTheStack()
-    begin
-        Steps.Lower('NR None');
-        asserterror FindSetUnderAttribute();
-        Steps.ExpectDenied('52510 NR Row Read');
-    end;
-
-    [InherentPermissions(PermissionObjectType::TableData, Database::"NR Row", 'I')]
-    local procedure FindSetUnderAttribute()
-    var
-        Row: Record "NR Row";
+        Row: Record "NR Pin";
     begin
         Row.SetRange(Id, 100);
         Row.FindSet();
+    end;
+
+    local procedure RecordRefReads()
+    var
+        Ref: RecordRef;
+    begin
+        Ref.Open(Database::"NR Pin");
+        Ref.Field(1).SetRange(100);
+        if not Ref.IsEmpty() then
+            Error('not empty');
+        Ref.FindSet();
     end;
 
     // The read of the pinned cell on a table of a dependency app: main answers it clean.
@@ -369,6 +269,8 @@ codeunit 52520 "NR Served"
     end;
 }
 
+// Each read differs from the pinned one in two facts, in a fact value no cell has, or in a fact main does not ask for but every cell
+// has: main's refusal.
 codeunit 52521 "NR Refused"
 {
     Subtype = Test;
@@ -376,63 +278,37 @@ codeunit 52521 "NR Refused"
 
     var
         Steps: Codeunit "NR Steps";
+
+    // A RecordRef (cells RO and RG) in the test method itself (cells TA and DF): two facts.
+    [Test]
+    procedure RecordRefInTestMethod()
+    var
+        Ref: RecordRef;
+    begin
+        Steps.Lower('NR None');
+        Ref.Open(Database::"NR Pin");
+        Ref.Field(1).SetRange(100);
+        if Ref.FindSet() then;
+    end;
+
+    // A codeunit's grant (cell CM) on three rows (cell B): two facts.
+    [Test]
+    procedure GrantedThreeRows()
+    var
         Granted: Codeunit "NR Granted";
+    begin
+        Steps.LowerWithRows('NR None', 3);
+        if Granted.FindSetAt(100) then;
+    end;
 
-    // BC's database may hold a matching demo row.
+    // Count under the grant r: corpus PR 2318 measures r for FindSet and IsEmpty only.
     [Test]
-    procedure DependencyTableIsEmpty()
+    procedure GrantedLowerRCount()
     var
-        Dep: Record "NR Dep";
+        Granted: Codeunit "NR Granted Low R";
     begin
         Steps.Lower('NR None');
-        Dep.SetRange(Id, 100);
-        if Dep.IsEmpty() then;
-    end;
-
-    // With such a row a Count in an object that grants the read has no cell.
-    [Test]
-    procedure GrantedDependencyTableCount()
-    begin
-        Steps.Lower('NR None');
-        if Granted.DepCountAt(100) = 0 then;
-    end;
-
-    [Test]
-    procedure IndirectLevelInTheSets()
-    var
-        Row: Record "NR Row";
-    begin
-        Steps.Lower('NR Indirect');
-        Row.SetRange(Id, 100);
-        if Row.IsEmpty() then;
-    end;
-
-    [Test]
-    procedure FindSetWithArgument()
-    var
-        Row: Record "NR Row";
-    begin
-        Steps.Lower('NR None');
-        Row.SetRange(Id, 100);
-        if Row.FindSet(true) then;
-    end;
-
-    [Test]
-    procedure FindLastText()
-    var
-        Row: Record "NR Row";
-    begin
-        Steps.Lower('NR None');
-        Row.SetRange(Id, 100);
-        if Row.Find('+') then;
-    end;
-
-    // With a matching row only IsEmpty has a cell.
-    [Test]
-    procedure GrantedCountMatch()
-    begin
-        Steps.Lower('NR None');
-        if Granted.CountAt(1) = 0 then;
+        if Granted.CountAt(100) = 0 then;
     end;
 
     [Test]
@@ -441,26 +317,78 @@ codeunit 52521 "NR Refused"
         Reader: Report "NR Granted Report";
     begin
         Steps.Lower('NR None');
-        if Reader.IsEmptyAt(1) then;
+        if Reader.FindSetAt(100) then;
     end;
 
-    // Count in a codeunit whose grant is r or R: corpus PR 2318 measures those for FindSet and IsEmpty only.
+    // One row: the cells have two or three.
     [Test]
-    procedure GrantedLowerR()
+    procedure OneRow()
+    begin
+        Steps.LowerWithRows('NR None', 1);
+        if FindSetNoMatch() then;
+    end;
+
+    // A set whose level on the table is Insert: no cell.
+    [Test]
+    procedure SetGrantsInsert()
+    begin
+        Steps.Lower('NR Insert Pin');
+        if FindSetNoMatch() then;
+    end;
+
+    // The test method reads (cells TA and DF), on a table outside the cells' context.
+    [Test]
+    procedure InTestMethodInherentInsert()
     var
-        Reader: Codeunit "NR Granted Low R";
+        Row: Record "NR Inherent";
     begin
         Steps.Lower('NR None');
-        if Reader.CountAt(100) = 0 then;
+        Row.SetRange(Id, 100);
+        if Row.FindSet() then;
     end;
 
     [Test]
-    procedure GrantedUpperR()
+    procedure InTestMethodDependencyTable()
     var
-        Reader: Codeunit "NR Granted Up R";
+        Dep: Record "NR Dep";
+    begin
+        Steps.Lower('NR Dep None');
+        Dep.SetRange(Id, 100);
+        if Dep.FindSet() then;
+    end;
+
+    [Test]
+    procedure InTestMethodSecurityFilteringIgnored()
+    var
+        Row: Record "NR Pin";
     begin
         Steps.Lower('NR None');
-        if Reader.CountAt(100) = 0 then;
+        Row.SecurityFiltering(SecurityFilter::Ignored);
+        Row.SetRange(Id, 100);
+        if Row.FindSet() then;
+    end;
+
+    [Test]
+    procedure FindSetWithArgument()
+    begin
+        Steps.Lower('NR None');
+        if FindSetUpdate() then;
+    end;
+
+    local procedure FindSetNoMatch(): Boolean
+    var
+        Row: Record "NR Pin";
+    begin
+        Row.SetRange(Id, 100);
+        exit(Row.FindSet());
+    end;
+
+    local procedure FindSetUpdate(): Boolean
+    var
+        Row: Record "NR Pin";
+    begin
+        Row.SetRange(Id, 100);
+        exit(Row.FindSet(true));
     end;
 }
 "#;
@@ -469,7 +397,12 @@ fn result(test: &str) -> &'static TestResult {
     static RT: std::sync::OnceLock<CorpusRuntime> = std::sync::OnceLock::new();
     RT.get_or_init(|| {
         let target = al_version::Target::for_bc(al_version::BcVersion::new(28, 5));
-        run_main_on_target(MAIN, &format!("{BASE}{DEP}"), &RunOptions::default(), Some(&target))
+        run_main_on_target(
+            &format!("{MAIN}{PINNED}"),
+            &format!("{BASE}{DEP}"),
+            &RunOptions::default(),
+            Some(&target),
+        )
     })
     .results()
     .iter()
@@ -477,19 +410,20 @@ fn result(test: &str) -> &'static TestResult {
     .unwrap_or_else(|| panic!("{test} did not run"))
 }
 
+/// Main's reason for a no-match read outside its shape.
+const MAINS_REASON: &str = "a read other than FindFirst that finds no row on a table that has rows";
+
 #[test]
-fn reads_that_match_no_row_answer_as_the_cells() {
+fn one_measured_fact_away_answers_as_the_cell_flagged() {
     let mut wrong = Vec::new();
     for test in [
-        "FilterOutsideTheKey",
-        "GrantedIsEmptyNoMatch",
-        "GrantedCountNoMatch",
-        "DependencyTableFindSet",
-        "SecurityFilteringSet",
-        "SecurityFilteringDeclared",
         "ThroughRecordRef",
-        "TableWithInherentPermissions",
-        "AttributeOnTheStack",
+        "GrantedFindSet",
+        "GrantedIsEmpty",
+        "GrantedLowerRFindSet",
+        "ThreeRows",
+        "TwoSets",
+        "InTestMethod",
     ] {
         let r = result(test);
         let ids: Vec<&str> = r.assumptions.iter().map(|a| a.info().id).collect();
@@ -501,36 +435,26 @@ fn reads_that_match_no_row_answer_as_the_cells() {
 }
 
 #[test]
-fn shapes_without_a_cell_refuse_with_their_reason() {
-    for (test, reason) in [
-        ("IndirectLevelInTheSets", "an indirect Read in the assigned sets"),
-        ("FindSetWithArgument", "that finds no row on a table that has rows"),
-        ("FindLastText", "that finds no row on a table that has rows"),
-        (
-            "GrantedReport",
-            "a read granted by an object, letters or a way to the read that no cell has",
-        ),
-        // A codeunit's r and R are measured for FindSet and IsEmpty only (corpus PR 2318).
-        (
-            "GrantedLowerR",
-            "a read granted by an object, letters or a way to the read that no cell has",
-        ),
-        (
-            "GrantedUpperR",
-            "a read granted by an object, letters or a way to the read that no cell has",
-        ),
-        ("GrantedCountMatch", "by code whose Permissions property grants it"),
-        // A read with a matching row in an object that grants it: main's refusal (corpus PR 2294's cells KR and UK are left to a
-        // pull request of their own).
-        ("GrantedIsEmptyMatch", "by code whose Permissions property grants it"),
-        ("GrantedUpperRMatch", "by code whose Permissions property grants it"),
-        ("GrantedPage", "by code whose Permissions property grants it"),
+fn two_facts_away_or_outside_the_cells_keeps_mains_refusal() {
+    let mut wrong = Vec::new();
+    for test in [
+        "RecordRefInTestMethod",
+        "GrantedThreeRows",
+        "GrantedLowerRCount",
+        "GrantedReport",
+        "OneRow",
+        "SetGrantsInsert",
+        "InTestMethodInherentInsert",
+        "InTestMethodDependencyTable",
+        "InTestMethodSecurityFilteringIgnored",
+        "FindSetWithArgument",
     ] {
         match &result(test).outcome {
-            Outcome::NotRun(why) if why.contains(reason) => {}
-            other => panic!("{test}: {other:?}"),
+            Outcome::NotRun(why) if why.contains(MAINS_REASON) => {}
+            other => wrong.push(format!("{test}: {other:?}")),
         }
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// The read of the shape corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete pins, as `main` answers it: through a parameter, a
@@ -603,6 +527,14 @@ fn mains_clean_reads_stay_clean() {
     for (table, mask) in [(52512, 387), (52531, 387), (52531, 62)] {
         let got = outcomes(&run(limits(table, mask)), "PinnedIsEmpty");
         assert_eq!(got, (Outcome::Pass, vec![]), "{table} {mask}");
+    }
+    // One fact away, the license is part of the cells' context: one that gives Read keeps the flagged answer, one that limits
+    // Read keeps main's refusal.
+    let direct = |mask| outcomes(&run(limits(52531, mask)), "PinnedDirectIsEmpty");
+    assert_eq!(direct(387), (Outcome::Pass, vec!["read-no-match-without-grant"]));
+    match direct(62).0 {
+        Outcome::NotRun(why) if why.contains(MAINS_REASON) => {}
+        other => panic!("{other:?}"),
     }
 }
 
