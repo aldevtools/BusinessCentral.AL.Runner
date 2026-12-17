@@ -10,6 +10,7 @@ table 68536 "TM Empty Source"
     {
         field(1; Entry; Integer) { }
         field(2; Picture; Media) { }
+        field(4; Pictures; MediaSet) { }
         field(3; Checked; Boolean) { }
     }
 
@@ -334,12 +335,367 @@ codeunit 51883 "TM Empty ID Tests"
     end;
 
     [Test]
+    procedure Record_Insert_OneHelper_KeepsKey()
+    var
+        EmptyId: Guid;
+    begin
+        Initialize();
+        WriteOnce();
+        CheckAndRemove(EmptyId, 'Writer');
+    end;
+
+    [Test]
+    procedure Record_Insert_TwoHelpers_KeepsKey()
+    var
+        EmptyId: Guid;
+    begin
+        Initialize();
+        WriteTwice();
+        CheckAndRemove(EmptyId, 'Writer');
+    end;
+
+    [Test]
+    procedure Record_Insert_OnRun_KeepsKey()
+    var
+        EmptyId: Guid;
+        Writer: Codeunit "REC Key Writer";
+    begin
+        Initialize();
+        Writer.Run();
+        CheckAndRemove(EmptyId, 'Writer');
+    end;
+
+    [Test]
+    procedure Record_Insert_OpenPage_KeepsKey()
+    var
+        EmptyId: Guid;
+        Probe: TestPage "REC Write Page";
+    begin
+        Initialize();
+        Probe.OpenView();
+        Probe.Close();
+        CheckAndRemove(EmptyId, 'Writer');
+    end;
+
+    [Test]
+    procedure Record_Insert_EmptyMedia_KeepsKey()
+    var
+        EmptyId: Guid;
+        Row: Record "Tenant Media";
+        Source: Record "TM Empty Source";
+    begin
+        Initialize();
+        Row.Init();
+        Row.ID := Source.Picture.MediaId();
+        Row.Description := 'Writer';
+        Row.Insert(false);
+        CheckAndRemove(EmptyId, 'Writer');
+    end;
+
+    [Test]
+    procedure Record_Insert_EmptyMediaSet_KeepsKey()
+    var
+        EmptyId: Guid;
+        Row: Record "Tenant Media";
+        Source: Record "TM Empty Source";
+    begin
+        Initialize();
+        Row.Init();
+        Row.ID := Source.Pictures.MediaId();
+        Row.Description := 'Writer';
+        Row.Insert(false);
+        CheckAndRemove(EmptyId, 'Writer');
+    end;
+
+    [Test]
+    procedure Record_Insert_RoundTrip_KeepsKey()
+    var
+        EmptyId: Guid;
+        Row: Record "Tenant Media";
+        KeyId: Guid;
+    begin
+        Initialize();
+        Evaluate(KeyId, Format(EmptyId));
+        Row.Init();
+        Row.ID := KeyId;
+        Row.Description := 'Writer';
+        Row.Insert(false);
+        CheckAndRemove(EmptyId, 'Writer');
+    end;
+
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure Record_Insert_AutoRollback_KeepsKey()
+    var
+        EmptyId: Guid;
+        Row: Record "Tenant Media";
+    begin
+        Initialize();
+        Row.Init();
+        Row.ID := EmptyId;
+        Row.Description := 'Writer';
+        Row.Insert(false);
+        CheckAndRemove(EmptyId, 'Writer');
+    end;
+
+    [Test]
+    procedure Record_Insert_ExplicitGuid_KeepsKey()
+    var
+        EmptyId: Guid;
+        Source: Record "REC Key Publisher";
+        Writer: Codeunit "REC Key Writer";
+    begin
+        Initialize();
+        Writer.Choose(1);
+        BindSubscription(Writer);
+        Source.RaiseExplicitGuid();
+        UnbindSubscription(Writer);
+        CheckAndRemove(EmptyId, 'Writer');
+    end;
+
+    [Test]
+    procedure Record_Insert_SubscriberHelper_KeepsKey()
+    var
+        EmptyId: Guid;
+        Source: Record "REC Key Publisher";
+        Writer: Codeunit "REC Key Writer";
+    begin
+        Initialize();
+        Writer.Choose(2);
+        BindSubscription(Writer);
+        Source.RaiseSubscriberHelper();
+        UnbindSubscription(Writer);
+        CheckAndRemove(EmptyId, 'Writer');
+    end;
+
+    [Test]
+    procedure Record_Insert_Business_KeepsKey()
+    var
+        EmptyId: Guid;
+        Source: Record "REC Key Publisher";
+        Writer: Codeunit "REC Key Writer";
+    begin
+        Initialize();
+        Writer.Choose(3);
+        BindSubscription(Writer);
+        Source.RaiseBusiness();
+        UnbindSubscription(Writer);
+        CheckAndRemove(EmptyId, 'Writer');
+    end;
+
+    [Test]
+    procedure Record_Insert_BeforeInsert_KeepsKey()
+    var
+        EmptyId: Guid;
+        Source: Record "REC Key Publisher";
+        Writer: Codeunit "REC Key Writer";
+    begin
+        Initialize();
+        Writer.Choose(4);
+        BindSubscription(Writer);
+        Source.Insert(false);
+        UnbindSubscription(Writer);
+        CheckAndRemove(EmptyId, 'Writer');
+    end;
+
+    [Test]
+    procedure Record_Insert_AfterInsert_KeepsKey()
+    var
+        EmptyId: Guid;
+        Source: Record "REC Key Publisher";
+        Writer: Codeunit "REC Key Writer";
+    begin
+        Initialize();
+        Writer.Choose(5);
+        BindSubscription(Writer);
+        Source.Insert(false);
+        UnbindSubscription(Writer);
+        CheckAndRemove(EmptyId, 'Writer');
+    end;
+
+    [Test]
+    procedure Record_Insert_BeforeModify_KeepsKey()
+    var
+        EmptyId: Guid;
+        Source: Record "REC Key Publisher";
+        Writer: Codeunit "REC Key Writer";
+    begin
+        Initialize();
+        Source.Insert(false);
+        Writer.Choose(6);
+        BindSubscription(Writer);
+        Source.Modify(false);
+        UnbindSubscription(Writer);
+        CheckAndRemove(EmptyId, 'Writer');
+    end;
+
+    [Test]
+    procedure Record_Insert_AfterModify_KeepsKey()
+    var
+        EmptyId: Guid;
+        Source: Record "REC Key Publisher";
+        Writer: Codeunit "REC Key Writer";
+    begin
+        Initialize();
+        Source.Insert(false);
+        Writer.Choose(7);
+        BindSubscription(Writer);
+        Source.Modify(false);
+        UnbindSubscription(Writer);
+        CheckAndRemove(EmptyId, 'Writer');
+    end;
+
+    [Test]
+    procedure Record_Insert_BeforeDelete_KeepsKey()
+    var
+        EmptyId: Guid;
+        Source: Record "REC Key Publisher";
+        Writer: Codeunit "REC Key Writer";
+    begin
+        Initialize();
+        Source.Insert(false);
+        Writer.Choose(8);
+        BindSubscription(Writer);
+        Source.Delete(false);
+        UnbindSubscription(Writer);
+        CheckAndRemove(EmptyId, 'Writer');
+    end;
+
+    [Test]
+    procedure Record_Insert_AfterDelete_KeepsKey()
+    var
+        EmptyId: Guid;
+        Source: Record "REC Key Publisher";
+        Writer: Codeunit "REC Key Writer";
+    begin
+        Initialize();
+        Source.Insert(false);
+        Writer.Choose(9);
+        BindSubscription(Writer);
+        Source.Delete(false);
+        UnbindSubscription(Writer);
+        CheckAndRemove(EmptyId, 'Writer');
+    end;
+
+    [Test]
+    procedure Record_Insert_BeforeValidate_KeepsKey()
+    var
+        EmptyId: Guid;
+        Source: Record "REC Key Publisher";
+        Writer: Codeunit "REC Key Writer";
+    begin
+        Initialize();
+        Writer.Choose(10);
+        BindSubscription(Writer);
+        Source.Validate(Note, 1);
+        UnbindSubscription(Writer);
+        CheckAndRemove(EmptyId, 'Writer');
+    end;
+
+    [Test]
+    procedure Record_Insert_AfterValidate_KeepsKey()
+    var
+        EmptyId: Guid;
+        Source: Record "REC Key Publisher";
+        Writer: Codeunit "REC Key Writer";
+    begin
+        Initialize();
+        Writer.Choose(11);
+        BindSubscription(Writer);
+        Source.Validate(Note, 1);
+        UnbindSubscription(Writer);
+        CheckAndRemove(EmptyId, 'Writer');
+    end;
+
+    [Test]
+    procedure Record_Insert_ItemInsert_KeepsKey()
+    var
+        EmptyId: Guid;
+        Writer: Codeunit "REC Key Writer";
+        Product: Record "TM External Item" temporary;
+    begin
+        Initialize();
+        Writer.Choose(12);
+        BindSubscription(Writer);
+        Product."No." := 'MEDIA-PROBE';
+        Product.Insert(false);
+        UnbindSubscription(Writer);
+        CheckAndRemove(EmptyId, 'Writer');
+    end;
+
+    [Test]
+    procedure Record_Insert_SkipFlags_KeepsKey()
+    var
+        EmptyId: Guid;
+        Source: Record "REC Key Publisher";
+        Writer: Codeunit "REC Key Writer";
+    begin
+        Initialize();
+        Writer.Choose(13);
+        BindSubscription(Writer);
+        Source.RaiseSkipFlags();
+        UnbindSubscription(Writer);
+        CheckAndRemove(EmptyId, 'Writer');
+    end;
+
+    local procedure WriteTwice()
+    begin
+        WriteOnce();
+    end;
+
+    local procedure WriteOnce()
+    var
+        Row: Record "Tenant Media";
+        EmptyId: Guid;
+    begin
+        Row.Init();
+        Row.ID := EmptyId;
+        Row.Description := 'Writer';
+        Row.Insert(false);
+    end;
+
+    [Test]
+    procedure FromHelper()
+    var
+        EmptyId: Guid;
+    begin
+        Initialize();
+        StoreFromHelper();
+        CheckAndRemove(EmptyId, 'Helper');
+    end;
+
+    local procedure StoreFromHelper()
+    var
+        Row: Record "Tenant Media";
+    begin
+        Row.Init();
+        Row.Description := 'Helper';
+        Row.Insert(false);
+    end;
+
+    [Test]
+    procedure Record_CalcFields_AutoWriter_Empty()
+    var
+        Source: Record "TM Empty Source";
+        EmptyId: Guid;
+        Seen: Boolean;
+    begin
+        Initialize();
+        Source.AutoWrite();
+        Source.CheckPicture(Seen);
+        if not Seen then
+            Error('The reader did not run.');
+        CheckAndRemove(EmptyId, 'Empty picture');
+    end;
+
+    [Test]
     procedure EmptyDescription()
     var
         Row: Record "Tenant Media";
     begin
         Row.Init();
         Row.Insert(false);
+        Error('Expected EmptyDescription to refuse.');
     end;
 
     [Test]
@@ -351,6 +707,7 @@ codeunit 51883 "TM Empty ID Tests"
         Row.Description := 'Metadata';
         Row."Mime Type" := 'text/plain';
         Row.Insert(false);
+        Error('Expected SuppliedMimeType to refuse.');
     end;
 
     [Test]
@@ -364,6 +721,7 @@ codeunit 51883 "TM Empty ID Tests"
         Row.Content.CreateOutStream(Output);
         Output.WriteText('Example');
         Row.Insert(false);
+        Error('Expected SuppliedContent to refuse.');
     end;
 
     [Test]
@@ -374,6 +732,7 @@ codeunit 51883 "TM Empty ID Tests"
         Row.Init();
         Row.Description := 'With trigger';
         Row.Insert(true);
+        Error('Expected RunTrigger to refuse.');
     end;
 
     [Test]
@@ -384,6 +743,7 @@ codeunit 51883 "TM Empty ID Tests"
         Row.Init();
         Row.Description := 'Default argument';
         Row.Insert();
+        Error('Expected OmittedArgument to refuse.');
     end;
 
     [Test]
@@ -395,6 +755,7 @@ codeunit 51883 "TM Empty ID Tests"
         Row.Description := 'Boolean';
         if not Row.Insert(false) then
             Error('Insert returned false.');
+        Error('Expected ReturnUsed to refuse.');
     end;
 
     [Test]
@@ -407,21 +768,7 @@ codeunit 51883 "TM Empty ID Tests"
         Row.Description := 'Reference';
         Ref.GetTable(Row);
         Ref.Insert(false);
-    end;
-
-    [Test]
-    procedure FromHelper()
-    begin
-        StoreFromHelper();
-    end;
-
-    local procedure StoreFromHelper()
-    var
-        Row: Record "Tenant Media";
-    begin
-        Row.Init();
-        Row.Description := 'Helper';
-        Row.Insert(false);
+        Error('Expected ThroughRecordRef to refuse.');
     end;
 
     [Test]
@@ -433,6 +780,7 @@ codeunit 51883 "TM Empty ID Tests"
         Row.Init();
         Row.Description := 'Filtered';
         Row.Insert(false);
+        Error('Expected WithIdFilter to refuse.');
     end;
 
     [Test]
@@ -482,26 +830,57 @@ codeunit 51883 "TM Empty ID Tests"
         Source.OtherRead(KeyId, false);
     end;
 
+
     [Test]
-    procedure Record_CalcFields_AutoWriter_Empty()
+    procedure DuplicateNullKey()
     var
-        Source: Record "TM Empty Source";
-        EmptyId: Guid;
-        Seen: Boolean;
+        Row: Record "Tenant Media";
     begin
         Initialize();
-        Source.AutoWrite();
-        Source.CheckPicture(Seen);
-        if not Seen then
-            Error('The reader did not run.');
-        CheckAndRemove(EmptyId, 'Empty picture');
+        Row.Description := 'Initial';
+        Row.Insert(false);
+        Row.Init();
+        Row.Description := 'Duplicate';
+        Row.Insert(false);
+        Error('Expected the duplicate insert to refuse.');
+    end;
+
+    [Test]
+    procedure ModifyNullKey()
+    var
+        Row: Record "Tenant Media";
+        EmptyId: Guid;
+    begin
+        Initialize();
+        Row.Description := 'Initial';
+        Row.Insert(false);
+        Row.Get(EmptyId);
+        Row.Description := 'Modified';
+        Row.Modify();
+        Error('Expected Modify to refuse.');
+    end;
+
+    [Test]
+    procedure RenameNullKey()
+    var
+        Row: Record "Tenant Media";
+        EmptyId: Guid;
+    begin
+        Initialize();
+        Row.Description := 'Initial';
+        Row.Insert(false);
+        Row.Get(EmptyId);
+        Row.Rename(CreateGuid());
+        Error('Expected Rename to refuse.');
     end;
 
     local procedure Initialize()
     var
         Row: Record "Tenant Media";
         EmptyId: Guid;
+        Publisher: Record "REC Key Publisher";
     begin
+        Publisher.DeleteAll();
         if Row.Get(EmptyId) then
             Error('The null key was already present before the test.');
     end;
@@ -516,5 +895,319 @@ codeunit 51883 "TM Empty ID Tests"
         Row.Delete();
         if Row.Get(KeyId) then
             Error('The deleted key still exists.');
+    end;
+}
+
+// local object: isolate custom publishers and trigger events from the media reader.
+table 68572 "REC Key Publisher"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; Entry; Integer) { }
+        field(2; Note; Integer) { }
+    }
+    keys { key(PK; Entry) { Clustered = true; } }
+
+    procedure RaiseExplicitGuid()
+    begin
+        OnExplicitGuid(Rec);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnExplicitGuid(var Source: Record "REC Key Publisher")
+    begin
+    end;
+
+    procedure RaiseSubscriberHelper()
+    begin
+        OnSubscriberHelper(Rec);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnSubscriberHelper(var Source: Record "REC Key Publisher")
+    begin
+    end;
+
+    procedure RaiseBusiness()
+    begin
+        OnBusiness(Rec);
+    end;
+
+    [BusinessEvent(false)]
+    local procedure OnBusiness(var Source: Record "REC Key Publisher")
+    begin
+    end;
+
+    procedure RaiseSkipFlags()
+    begin
+        OnSkipFlags(Rec);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnSkipFlags(var Source: Record "REC Key Publisher")
+    begin
+    end;
+}
+
+// local object: change the caller of the same insert without changing the row.
+codeunit 68573 "REC Key Writer"
+{
+    EventSubscriberInstance = Manual;
+
+    trigger OnRun()
+    var
+        Row: Record "Tenant Media";
+        EmptyId: Guid;
+    begin
+        Row.Init();
+        Row.ID := EmptyId;
+        Row.Description := 'Writer';
+        Row.Insert(false);
+    end;
+
+    var
+        Active: Integer;
+
+    procedure Choose(Kind: Integer)
+    begin
+        Active := Kind;
+    end;
+
+    local procedure Store()
+    var
+        Row: Record "Tenant Media";
+        EmptyId: Guid;
+    begin
+        Row.Init();
+        Row.ID := EmptyId;
+        Row.Description := 'Writer';
+        Row.Insert(false);
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"REC Key Publisher", 'OnExplicitGuid', '', false, false)]
+    local procedure ExplicitGuid(var Source: Record "REC Key Publisher")
+    var
+        Row: Record "Tenant Media";
+        EmptyId: Guid;
+    begin
+        if Active <> 1 then
+            exit;
+        Row.Init();
+        Row.ID := EmptyId;
+        Row.Description := 'Writer';
+        Row.Insert(false);
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"REC Key Publisher", 'OnSubscriberHelper', '', false, false)]
+    local procedure SubscriberHelper(var Source: Record "REC Key Publisher")
+    begin
+        Store();
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"REC Key Publisher", 'OnBusiness', '', false, false)]
+    local procedure Business(var Source: Record "REC Key Publisher")
+    var
+        Row: Record "Tenant Media";
+        EmptyId: Guid;
+    begin
+        if Active <> 3 then
+            exit;
+        Row.Init();
+        Row.ID := EmptyId;
+        Row.Description := 'Writer';
+        Row.Insert(false);
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"REC Key Publisher", 'OnBeforeInsertEvent', '', false, false)]
+    local procedure BeforeInsert(var Rec: Record "REC Key Publisher"; RunTrigger: Boolean)
+    var
+        Row: Record "Tenant Media";
+        EmptyId: Guid;
+    begin
+        if Active <> 4 then
+            exit;
+        Row.Init();
+        Row.ID := EmptyId;
+        Row.Description := 'Writer';
+        Row.Insert(false);
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"REC Key Publisher", 'OnAfterInsertEvent', '', false, false)]
+    local procedure AfterInsert(var Rec: Record "REC Key Publisher"; RunTrigger: Boolean)
+    var
+        Row: Record "Tenant Media";
+        EmptyId: Guid;
+    begin
+        if Active <> 5 then
+            exit;
+        Row.Init();
+        Row.ID := EmptyId;
+        Row.Description := 'Writer';
+        Row.Insert(false);
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"REC Key Publisher", 'OnBeforeModifyEvent', '', false, false)]
+    local procedure BeforeModify(var Rec: Record "REC Key Publisher"; var xRec: Record "REC Key Publisher"; RunTrigger: Boolean)
+    var
+        Row: Record "Tenant Media";
+        EmptyId: Guid;
+    begin
+        if Active <> 6 then
+            exit;
+        Row.Init();
+        Row.ID := EmptyId;
+        Row.Description := 'Writer';
+        Row.Insert(false);
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"REC Key Publisher", 'OnAfterModifyEvent', '', false, false)]
+    local procedure AfterModify(var Rec: Record "REC Key Publisher"; var xRec: Record "REC Key Publisher"; RunTrigger: Boolean)
+    var
+        Row: Record "Tenant Media";
+        EmptyId: Guid;
+    begin
+        if Active <> 7 then
+            exit;
+        Row.Init();
+        Row.ID := EmptyId;
+        Row.Description := 'Writer';
+        Row.Insert(false);
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"REC Key Publisher", 'OnBeforeDeleteEvent', '', false, false)]
+    local procedure BeforeDelete(var Rec: Record "REC Key Publisher"; RunTrigger: Boolean)
+    var
+        Row: Record "Tenant Media";
+        EmptyId: Guid;
+    begin
+        if Active <> 8 then
+            exit;
+        Row.Init();
+        Row.ID := EmptyId;
+        Row.Description := 'Writer';
+        Row.Insert(false);
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"REC Key Publisher", 'OnAfterDeleteEvent', '', false, false)]
+    local procedure AfterDelete(var Rec: Record "REC Key Publisher"; RunTrigger: Boolean)
+    var
+        Row: Record "Tenant Media";
+        EmptyId: Guid;
+    begin
+        if Active <> 9 then
+            exit;
+        Row.Init();
+        Row.ID := EmptyId;
+        Row.Description := 'Writer';
+        Row.Insert(false);
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"REC Key Publisher", 'OnBeforeValidateEvent', 'Note', false, false)]
+    local procedure BeforeValidate(var Rec: Record "REC Key Publisher"; var xRec: Record "REC Key Publisher"; CurrFieldNo: Integer)
+    var
+        Row: Record "Tenant Media";
+        EmptyId: Guid;
+    begin
+        if Active <> 10 then
+            exit;
+        Row.Init();
+        Row.ID := EmptyId;
+        Row.Description := 'Writer';
+        Row.Insert(false);
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"REC Key Publisher", 'OnAfterValidateEvent', 'Note', false, false)]
+    local procedure AfterValidate(var Rec: Record "REC Key Publisher"; var xRec: Record "REC Key Publisher"; CurrFieldNo: Integer)
+    var
+        Row: Record "Tenant Media";
+        EmptyId: Guid;
+    begin
+        if Active <> 11 then
+            exit;
+        Row.Init();
+        Row.ID := EmptyId;
+        Row.Description := 'Writer';
+        Row.Insert(false);
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"TM External Item", 'OnAfterInsertEvent', '', false, false)]
+    local procedure ItemInsert(var Rec: Record "TM External Item"; RunTrigger: Boolean)
+    var
+        Row: Record "Tenant Media";
+        EmptyId: Guid;
+    begin
+        if Active <> 12 then
+            exit;
+        Row.Init();
+        Row.ID := EmptyId;
+        Row.Description := 'Writer';
+        Row.Insert(false);
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"REC Key Publisher", 'OnSkipFlags', '', true, true)]
+    local procedure SkipFlags(var Source: Record "REC Key Publisher")
+    var
+        Row: Record "Tenant Media";
+        EmptyId: Guid;
+    begin
+        if Active <> 13 then
+            exit;
+        Row.Init();
+        Row.ID := EmptyId;
+        Row.Description := 'Writer';
+        Row.Insert(false);
+    end;
+}
+
+// local object: isolate OnOpenPage as the writer.
+page 68574 "REC Write Page"
+{
+    PageType = Card;
+    SourceTable = "REC Key Publisher";
+    layout { area(Content) { field(Entry; Rec.Entry) { ApplicationArea = All; } } }
+    trigger OnOpenPage()
+    var
+        Row: Record "Tenant Media";
+        EmptyId: Guid;
+    begin
+        Row.Init();
+        Row.ID := EmptyId;
+        Row.Description := 'Writer';
+        Row.Insert(false);
+    end;
+}
+
+// local object: TestPermissions applies to the whole test codeunit.
+codeunit 68575 "REC Restricted Key Tests"
+{
+    Subtype = Test;
+    TestPermissions = Restrictive;
+
+    [Test]
+    procedure Record_Insert_Restrictive_KeepsKey()
+    var
+        Row: Record "Tenant Media";
+        EmptyId: Guid;
+    begin
+        Initialize();
+        Row.Init();
+        Row.ID := EmptyId;
+        Row.Description := 'Writer';
+        Row.Insert(false);
+        Clear(Row);
+        Row.Get(EmptyId);
+        Row.TestField(Description, 'Writer');
+        Row.Delete();
+    end;
+
+    local procedure Initialize()
+    var
+        Row: Record "Tenant Media";
+        EmptyId: Guid;
+    begin
+        // Never bulk-delete the shared platform table.
+        if Row.Get(EmptyId) then
+            Error('Expected the synthetic key to be unused.');
     end;
 }

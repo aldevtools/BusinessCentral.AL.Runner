@@ -1,10 +1,38 @@
+# Unchanged refusals use Error sentinels in Checks.al. A pass or AL failure changes the comparison.
+REC Restricted Key Tests::Record_Insert_Restrictive_KeepsKey	PINNED corpus:"REC TenantMediaZeroGu Tests"/DirectTenantMediaInsertKeepsExplicitZeroGuid Direct statement Insert(false) with an explicit null key.
+TM Empty ID Tests::FromHelper	ASSUMED tenant-media-empty-id
+TM Empty ID Tests::Record_Insert_AfterDelete_KeepsKey	ASSUMED tenant-media-empty-id
+TM Empty ID Tests::Record_Insert_AfterInsert_KeepsKey	ASSUMED tenant-media-empty-id
+TM Empty ID Tests::Record_Insert_AfterModify_KeepsKey	ASSUMED tenant-media-empty-id
+TM Empty ID Tests::Record_Insert_AfterValidate_KeepsKey	ASSUMED tenant-media-empty-id
+TM Empty ID Tests::Record_Insert_AutoRollback_KeepsKey	PINNED corpus:"REC TenantMediaZeroGu Tests"/DirectTenantMediaInsertKeepsExplicitZeroGuid Direct statement Insert(false) with an explicit null key.
+TM Empty ID Tests::Record_Insert_BeforeDelete_KeepsKey	ASSUMED tenant-media-empty-id
+TM Empty ID Tests::Record_Insert_BeforeInsert_KeepsKey	ASSUMED tenant-media-empty-id
+TM Empty ID Tests::Record_Insert_BeforeModify_KeepsKey	ASSUMED tenant-media-empty-id
+TM Empty ID Tests::Record_Insert_BeforeValidate_KeepsKey	ASSUMED tenant-media-empty-id
+TM Empty ID Tests::Record_Insert_Business_KeepsKey	ASSUMED tenant-media-empty-id
 TM Empty ID Tests::Record_Insert_EmptyMediaIdSubscriber_ReadsBack	ASSUMED tenant-media-empty-id
-TM Empty ID Tests::Record_Insert_NullGuidDescription_ReadsBack	ASSUMED tenant-media-empty-id
+TM Empty ID Tests::Record_Insert_EmptyMediaSet_KeepsKey	PINNED corpus:"REC TenantMediaZeroGu Tests"/DirectTenantMediaInsertKeepsExplicitZeroGuid Direct statement Insert(false) with an explicit null key.
+TM Empty ID Tests::Record_Insert_EmptyMedia_KeepsKey	PINNED corpus:"REC TenantMediaZeroGu Tests"/DirectTenantMediaInsertKeepsExplicitZeroGuid Direct statement Insert(false) with an explicit null key.
+TM Empty ID Tests::Record_Insert_ExplicitGuid_KeepsKey	ASSUMED tenant-media-empty-id
+TM Empty ID Tests::Record_Insert_ItemInsert_KeepsKey	ASSUMED tenant-media-empty-id
 TM Empty ID Tests::Record_Insert_NonNullGuidDescription_ReadsBack	PINNED corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack Removes the flag from the preceding refused insert.
-TM Empty ID Tests::Record_CalcFields_NullMediaIdSubscriber_ContentEmpty	ASSUMED tenant-media-empty-content,tenant-media-empty-id
-TM Empty ID Tests::ReadInTestMethod	ASSUMED tenant-media-empty-id
-TM Empty ID Tests::ReadWithReturnValue	ASSUMED tenant-media-empty-id
-TM Empty ID Tests::Record_CalcFields_DirectWriter_Empty	ASSUMED tenant-media-empty-id,tenant-media-empty-content
-TM Empty ID Tests::Record_CalcFields_AfterDelete_Absent	ASSUMED tenant-media-empty-id
-TM Empty ID Tests::Record_CalcFields_SingleReader_Empty	ASSUMED tenant-media-empty-id,tenant-media-empty-content
-TM Empty ID Tests::Record_CalcFields_AfterInsertReader_Empty	ASSUMED tenant-media-empty-id,tenant-media-empty-content
+TM Empty ID Tests::Record_Insert_NullGuidDescription_ReadsBack	PINNED corpus:"REC TenantMediaZeroGu Tests"/DirectTenantMediaInsertKeepsExplicitZeroGuid Direct statement Insert(false) with an explicit null key.
+TM Empty ID Tests::Record_Insert_OnRun_KeepsKey	ASSUMED tenant-media-empty-id
+TM Empty ID Tests::Record_Insert_OneHelper_KeepsKey	ASSUMED tenant-media-empty-id
+TM Empty ID Tests::Record_Insert_OpenPage_KeepsKey	ASSUMED tenant-media-empty-id
+TM Empty ID Tests::Record_Insert_RoundTrip_KeepsKey	PINNED corpus:"REC TenantMediaZeroGu Tests"/DirectTenantMediaInsertKeepsExplicitZeroGuid Direct statement Insert(false) with an explicit null key.
+TM Empty ID Tests::Record_Insert_SkipFlags_KeepsKey	ASSUMED tenant-media-empty-id
+TM Empty ID Tests::Record_Insert_SubscriberHelper_KeepsKey	ASSUMED tenant-media-empty-id
+TM Empty ID Tests::Record_Insert_TwoHelpers_KeepsKey	ASSUMED tenant-media-empty-id
+# EmptyDescription REFUSED an Insert into Tenant Media outside the fresh-key, description-only shape
+# SuppliedMimeType REFUSED an Insert into Tenant Media outside the fresh-key, description-only shape
+# SuppliedContent REFUSED an Insert into Tenant Media outside the fresh-key, description-only shape
+# RunTrigger REFUSED an Insert into Tenant Media other than the measured Insert(false)
+# OmittedArgument REFUSED an Insert into Tenant Media other than the measured Insert(false)
+# ReturnUsed REFUSED an Insert into Tenant Media other than the measured Insert(false)
+# ThroughRecordRef REFUSED an Insert into Tenant Media other than the measured Insert(false)
+# WithIdFilter REFUSED an Insert into Tenant Media outside the fresh-key, description-only shape
+# DuplicateNullKey REFUSED an Insert into Tenant Media of an ID that has a row
+# ModifyNullKey REFUSED Modify on virtual table 'Tenant Media': its rows are computed, not stored
+# RenameNullKey REFUSED Rename of Tenant Media: a primary key field another table relates to changes to or from a blank or zero key value, in a shape that is not measured
