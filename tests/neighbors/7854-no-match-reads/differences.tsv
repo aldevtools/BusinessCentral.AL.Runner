@@ -116,9 +116,7 @@ NMN Cell 60::OtherCompany_FindSet_Match	ASSUMED read-no-match-without-grant (cor
 NMN Cell 61::OtherCompany_Count_Match	ASSUMED read-no-match-without-grant (corpus PR 2329)
 NMN Cell 57::RecordRef_FindSet_NoMatch	ASSUMED read-no-match-without-grant (corpus PR 2329)
 NMN Cell 58::Ignored_FindSet_NoMatch	ASSUMED read-no-match-without-grant (corpus PR 2329)
-NMN Cell 62::Global_IsEmpty	REFUSED a permission denial (read permission on object type
-NMN Cell 62::LocalBesideGlobal_IsEmpty	REFUSED a permission denial (read permission on object type
+NMN Cell 62::Global_IsEmpty	ASSUMED read-no-match-without-grant (no cell reads through a global record; main answered it clean)
+NMN Cell 62::LocalBesideGlobal_IsEmpty	ASSUMED read-no-match-without-grant (the runner cannot tell this local from the global; main answered it clean)
 NMN Cell 63::Parameter_IsEmpty	ASSUMED read-no-match-without-grant (corpus PR 2329, the forwarding cell)
-NMN Cell 64::OtherCompany_FindLast_NoMatch	REFUSED a permission denial (read permission on object type
-NMN Cell 64::OtherCompany_FindMinus_NoMatch	REFUSED a permission denial (read permission on object type
-NMN Cell 64::OtherCompany_Count_NoMatch	REFUSED a permission denial (read permission on object type
+NMN Cell 66::Action_Subscriber_NoBody	ASSUMED read-no-match-without-grant (the runner is refused on both sides; the subscriber's granted read is flagged first)

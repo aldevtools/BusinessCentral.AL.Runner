@@ -52,9 +52,9 @@ impl Engine {
     /// Whether the license gives table `id`, below the system range, less than Yes on Read: a denied read with such a
     /// license has no cell (al-runner issue 7854). A limit on Insert, Modify or Delete only leaves the read as it is.
     pub(crate) fn license_caps_read(&self, id: u32) -> bool {
-        self.license.as_deref().is_some_and(|lic| {
-            !matches!(lic.levels("TableData", i64::from(id)), Ok(Some(l)) if l[0] == Level::Yes)
-        })
+        self.license
+            .as_deref()
+            .is_some_and(|lic| !matches!(lic.levels("TableData", i64::from(id)), Ok(Some(l)) if l[0] == Level::Yes))
     }
 
     /// Whether the license gives table `id`, below the system range, less than Yes on Read, Insert, Modify or Delete.

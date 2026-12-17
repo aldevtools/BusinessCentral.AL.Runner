@@ -250,26 +250,6 @@ codeunit 52520 "NR Served"
     end;
 
     [Test]
-    procedure GrantedLowerR()
-    var
-        Reader: Codeunit "NR Granted Low R";
-    begin
-        Steps.Lower('NR None');
-        asserterror Reader.CountAt(100);
-        Steps.ExpectDenied('52510 NR Row IndirectRead');
-    end;
-
-    [Test]
-    procedure GrantedUpperR()
-    var
-        Reader: Codeunit "NR Granted Up R";
-    begin
-        Steps.Lower('NR None');
-        asserterror Reader.CountAt(100);
-        Steps.ExpectDenied('52510 NR Row IndirectRead');
-    end;
-
-    [Test]
     procedure GrantedUpperRMatch()
     var
         Reader: Codeunit "NR Granted Up R";
@@ -372,24 +352,6 @@ codeunit 52520 "NR Served"
         Row.FindSet();
     end;
 
-    // The read of the pinned cell on a table of a dependency app, in a procedure of the test codeunit: answered as before this rule.
-    [Test]
-    procedure DependencyTableInThePinnedShape()
-    begin
-        Steps.Lower('NR Dep None');
-        DependencyIsEmpty();
-        Steps.Stop();
-    end;
-
-    local procedure DependencyIsEmpty()
-    var
-        Dep: Record "NR Dep";
-    begin
-        Dep.SetRange(Id, 100);
-        if not Dep.IsEmpty() then
-            Error('not empty');
-    end;
-
     // An action of an open page: the code says that a permission error came out of it.
     [Test]
     procedure PageAction()
@@ -481,6 +443,43 @@ codeunit 52521 "NR Refused"
         Steps.Lower('NR None');
         if Reader.IsEmptyAt(1) then;
     end;
+
+    // The read of the pinned cell on a table of a dependency app: without a whole database BC's may hold a demo row that matches.
+    [Test]
+    procedure DependencyTableInThePinnedShape()
+    begin
+        Steps.Lower('NR Dep None');
+        DependencyIsEmpty();
+        Steps.Stop();
+    end;
+
+    local procedure DependencyIsEmpty()
+    var
+        Dep: Record "NR Dep";
+    begin
+        Dep.SetRange(Id, 100);
+        if not Dep.IsEmpty() then
+            Error('not empty');
+    end;
+
+    // Count in a codeunit whose grant is r or R: corpus PR 2318 measures those for FindSet and IsEmpty only.
+    [Test]
+    procedure GrantedLowerR()
+    var
+        Reader: Codeunit "NR Granted Low R";
+    begin
+        Steps.Lower('NR None');
+        if Reader.CountAt(100) = 0 then;
+    end;
+
+    [Test]
+    procedure GrantedUpperR()
+    var
+        Reader: Codeunit "NR Granted Up R";
+    begin
+        Steps.Lower('NR None');
+        if Reader.CountAt(100) = 0 then;
+    end;
 }
 "#;
 
@@ -537,10 +536,19 @@ fn shapes_without_a_cell_refuse_with_their_reason() {
             "a read that finds no row on a table that has rows",
         ),
         ("FindLastText", "a read that finds no row on a table that has rows"),
-        ("GrantedReport", "a read granted by an object, letters or a way to the read that no cell has"),
+        (
+            "GrantedReport",
+            "a read granted by an object, letters or a way to the read that no cell has",
+        ),
         // A codeunit's r and R are measured for FindSet and IsEmpty only (corpus PR 2318).
-        ("GrantedLowerR", "a read granted by an object, letters or a way to the read that no cell has"),
-        ("GrantedUpperR", "a read granted by an object, letters or a way to the read that no cell has"),
+        (
+            "GrantedLowerR",
+            "a read granted by an object, letters or a way to the read that no cell has",
+        ),
+        (
+            "GrantedUpperR",
+            "a read granted by an object, letters or a way to the read that no cell has",
+        ),
         ("GrantedCountMatch", "by code whose Permissions property grants it"),
     ] {
         match &result(test).outcome {
@@ -595,24 +603,33 @@ fn only_a_license_that_limits_the_read_refuses_the_pinned_read() {
 }
 
 /// The pinned read is clean only where corpus:"LT PC Probes"/Op makes it: in a procedure the test method calls, through a local
-/// record of it. The test method itself and a parameter are corpus PR 2329's cells, flagged; a global has no cell (review of
-/// PR 10879, round 3).
+/// record of it. The test method itself and a parameter are corpus PR 2329's cells, and a global has none: they keep main's
+/// answer, flagged (review of PR 10879, round 3).
 #[test]
 fn only_the_pinned_route_reads_clean() {
     let target = al_version::Target::for_bc(al_version::BcVersion::new(28, 5));
-    let rt = run_main_on_target(&format!("{MAIN}{PINNED}"), &format!("{BASE}{DEP}"), &RunOptions::default(), Some(&target));
+    let rt = run_main_on_target(
+        &format!("{MAIN}{PINNED}"),
+        &format!("{BASE}{DEP}"),
+        &RunOptions::default(),
+        Some(&target),
+    );
     let get = |test: &str| {
-        let r = rt.results().iter().find(|r| r.test == test).unwrap_or_else(|| panic!("{test} did not run"));
+        let r = rt
+            .results()
+            .iter()
+            .find(|r| r.test == test)
+            .unwrap_or_else(|| panic!("{test} did not run"));
         let ids: Vec<&str> = r.assumptions.iter().map(|a| a.info().id).collect();
         (r.outcome.clone(), ids)
     };
     assert_eq!(get("PinnedIsEmpty"), (Outcome::Pass, vec![]));
-    for test in ["PinnedDirectIsEmpty", "PinnedParameterIsEmpty"] {
-        assert_eq!(get(test), (Outcome::Pass, vec!["read-no-match-without-grant"]), "{test}");
-    }
-    match get("PinnedGlobalIsEmpty").0 {
-        Outcome::NotRun(why) if why.contains("may be a global variable of the reading object") => {}
-        other => panic!("{other:?}"),
+    for test in ["PinnedDirectIsEmpty", "PinnedParameterIsEmpty", "PinnedGlobalIsEmpty"] {
+        assert_eq!(
+            get(test),
+            (Outcome::Pass, vec!["read-no-match-without-grant"]),
+            "{test}"
+        );
     }
 }
 
@@ -695,7 +712,7 @@ codeunit 52530 "NR Pinned"
     end;
 }
 
-// The same read through a global record of the test codeunit: no cell has one, so it refuses.
+// The same read through a global record of the test codeunit: no cell has one, so it is flagged.
 codeunit 52532 "NR Pinned Global"
 {
     Subtype = Test;

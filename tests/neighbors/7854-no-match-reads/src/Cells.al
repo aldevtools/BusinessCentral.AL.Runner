@@ -2262,9 +2262,9 @@ codeunit 78790 "NMN Cell 58"
 }
 
 // Cells 62 and 63: the route of the read (review of PR 10879, round 3). The pinned read is made in a procedure the test method calls,
-// through a local record (Cell 45 here, clean). A global record of the test codeunit has no cell: a read through it refuses, and so
-// does one through a local beside such a global, which the runner cannot tell apart. A record passed as a parameter is corpus PR
-// 2329's forwarding cell, and a read in the test method itself its direct cell (Cell 44): both are flagged.
+// through a local record (Cell 45 here, clean). A global record of the test codeunit has no cell: a read through it keeps main's
+// answer, flagged, and so does one through a local beside such a global, which the runner cannot tell apart. A record passed as a
+// parameter is corpus PR 2329's forwarding cell, and a read in the test method itself its direct cell (Cell 44): both are flagged.
 codeunit 78794 "NMN Cell 62"
 {
     Subtype = Test;
@@ -2344,8 +2344,9 @@ codeunit 78800 "NMN Cell 63"
 }
 
 // Cell 64: reads of another company without a cell (review of PR 10879, round 3). Without a match only FindSet through a Record has
-// one (Cell 54): FindLast, Find('-') and Count refuse. With a match the other company's text needs the cells' shape: a RecordRef, an
-// indirect Read in the assigned sets and a Get on a key of two fields keep the own company's text, as main gives it.
+// one (Cell 54): FindLast, Find('-') and Count keep main's answer, the own company's text. With a match the other company's text needs
+// the cells' shape: a RecordRef, an indirect Read in the assigned sets and a Get on a key of two fields keep the own company's text, as
+// main gives it. No row lists them.
 codeunit 78801 "NMN Cell 64"
 {
     Subtype = Test;

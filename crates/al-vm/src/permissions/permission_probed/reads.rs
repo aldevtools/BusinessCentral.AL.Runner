@@ -83,13 +83,19 @@ impl Session {
             (RecordOp::IsEmpty, []) => false,
             _ => return refuse("this method or these arguments, in a read that finds no row on a table that has rows"),
         };
-        // In another company only FindSet has a cell (corpus-pr2329:"REC DnRd Tests", OC_findset_none), through a Record: its text
-        // names the company, so the own company's text is no answer for the other methods (review of PR 10879, round 3).
+        // In another company only FindSet through a Record has a cell (corpus-pr2329:"REC DnRd Tests", OC_findset_none). The other
+        // denied reads there keep main's answer: the own company's text in the shape of corpus:"LT PC Probes"/Op, below the test
+        // method, and a refusal elsewhere (review of PR 10879, round 3).
         if denied && self.reads_other_company(rec) && (method != RecordOp::FindSet || caller != RecordCaller::Record) {
-            return refuse("a read of another company's rows by this method that finds no row, which no cell has (only FindSet through a Record)");
-        }
-        if caller == RecordCaller::Record && self.global_of_table(rec, by) {
-            return refuse("a read through a record that may be a global variable of the reading object, which no cell has");
+            let below_test_method = self.frames.len() > self.test_frame_base() + 1;
+            return if caller == RecordCaller::Record
+                && below_test_method
+                && self.pinned_shape(rec, access, indirect, by, rows)?
+            {
+                Err(self.denial_error(access, "Read", "Read", by))
+            } else {
+                refuse("a read other than FindFirst that finds no row on a table that has rows")
+            };
         }
         let shape = caller == RecordCaller::Record && self.pinned_shape(rec, access, indirect, by, rows)?;
         if let Some(why) = self.read_without_cell(rec, access, indirect, shape) {
@@ -169,8 +175,14 @@ impl Session {
         method: RecordOp,
     ) -> bool {
         // r, R, rm, RM, rimd and RIMD, the order the cells give them.
-        const CODEUNIT: [[u8; 5]; 6] =
-            [[2, 0, 0, 0, 0], [1, 0, 0, 0, 0], [2, 0, 2, 0, 0], [1, 0, 1, 0, 0], [2, 2, 2, 2, 0], [1, 1, 1, 1, 0]];
+        const CODEUNIT: [[u8; 5]; 6] = [
+            [2, 0, 0, 0, 0],
+            [1, 0, 0, 0, 0],
+            [2, 0, 2, 0, 0],
+            [1, 0, 1, 0, 0],
+            [2, 2, 2, 2, 0],
+            [1, 1, 1, 1, 0],
+        ];
         // rm, RM and RIMD: a codeunit's grants measured for every read (corpus PR 2329, cells CM, CU and CA).
         const CODEUNIT_EVERY_READ: [[u8; 5]; 3] = [[2, 0, 2, 0, 0], [1, 0, 1, 0, 0], [1, 1, 1, 1, 0]];
         let findset_or_isempty = matches!(method, RecordOp::FindSet | RecordOp::IsEmpty);
@@ -187,7 +199,11 @@ impl Session {
         };
         caller == RecordCaller::Record
             && match o.kind {
-                al_ir::ObjKind::Codeunit => letters(if findset_or_isempty { &CODEUNIT } else { &CODEUNIT_EVERY_READ }),
+                al_ir::ObjKind::Codeunit => letters(if findset_or_isempty {
+                    &CODEUNIT
+                } else {
+                    &CODEUNIT_EVERY_READ
+                }),
                 al_ir::ObjKind::Page => {
                     let table = rec.borrow().table;
                     let source_other = o.rec_slot.is_none_or(
@@ -325,9 +341,10 @@ impl Session {
 
     /// Whether the read is made where the pinned one is: in a procedure that the test method calls, not in the test method
     /// (corpus:"LT PC Probes"/Op, :561), through a local record variable of that procedure (`T`, :563). The procedure declares
-    /// a local record of the table and takes none as a parameter, and [`Session::global_of_table`] has refused a global. A
-    /// read in the test method itself and one through a parameter are corpus PR 2329's direct and forwarding cells: they
-    /// run through the assumption until that PR is pinned (review of PR 10879, round 3).
+    /// a local record of the table, takes none as a parameter, and its object has no global record of the table, through which
+    /// the read may be ([`Session::global_of_table`]). A read in the test method itself and one through a parameter are corpus
+    /// PR 2329's direct and forwarding cells, and a global has no cell: they keep main's answer under the assumption (review
+    /// of PR 10879, round 3).
     fn pinned_route(&self, rec: &crate::records::Rec, by: usize) -> bool {
         let table = rec.borrow().table;
         let below_test_method = self.frames.len() > self.test_frame_base() + 1;
@@ -339,15 +356,21 @@ impl Session {
         };
         let (params, locals) = routine.locals.split_at(routine.params.min(routine.locals.len()));
         below_test_method
-            && locals.iter().any(|s| matches!(s.ty, RtType::Record(t, false) if t == table))
+            && locals
+                .iter()
+                .any(|s| matches!(s.ty, RtType::Record(t, false) if t == table))
             && !params.iter().any(|s| holds_table(&s.ty, table))
+            && !self.global_of_table(rec, by)
     }
 
     /// Whether object `by`, whose code reads, declares a global variable that holds a record of `rec`'s table: the read may
     /// then be through it, and no cell reads through a global.
     fn global_of_table(&self, rec: &crate::records::Rec, by: usize) -> bool {
         let table = rec.borrow().table;
-        self.engine.program.objects[by].globals.iter().any(|s| holds_table(&s.ty, table))
+        self.engine.program.objects[by]
+            .globals
+            .iter()
+            .any(|s| holds_table(&s.ty, table))
     }
 
     /// Whether a read in [`Session::pinned_shape`] needs no assumption: a filter is all that the code gave the record variable, as in
