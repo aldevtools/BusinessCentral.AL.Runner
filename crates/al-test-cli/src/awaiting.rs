@@ -360,7 +360,9 @@ pub fn compiled(
 /// Whether the case ran after a refused step (ADR-083 `ran-after-refused-step`, the mark the run records): a failure
 /// of it may come from the missing state, so it does not show the assumption wrong.
 fn after_refused(c: &AwaitedCase) -> bool {
-    c.marks.as_ref().is_some_and(|m| m.contains(&Assumption::RanAfterRefusedStep.info().id))
+    c.marks
+        .as_ref()
+        .is_some_and(|m| m.contains(&Assumption::RanAfterRefusedStep.info().id))
 }
 
 /// Whether the case ran through assumption `id`: only then can its failure show the assumption wrong. A case that
@@ -541,14 +543,18 @@ pub fn verdict(id: &str, keys: &[Landed], cases: &[AwaitedCase], compiles: &[Awa
     }
     // A failure after a refused step (ADR-083), or one that never ran through the assumption (ADR-081 amendment 2), is
     // listed like a test not run, with the step its last line names or the reason.
-    for c in mine.iter().filter(|c| {
-        matches!(c.outcome, Outcome::Fail(_)) && !c.bc_failed && (after_refused(c) || !ran_through(c, id))
-    }) {
+    for c in mine
+        .iter()
+        .filter(|c| matches!(c.outcome, Outcome::Fail(_)) && !c.bc_failed && (after_refused(c) || !ran_through(c, id)))
+    {
         let why = match &c.outcome {
             Outcome::Fail(m) if after_refused(c) => m.lines().last().unwrap_or_default(),
             _ => "fails without running through the assumption",
         };
-        by_area.entry(c.area.clone()).or_default().push(format!("{} ({why})", label(c)));
+        by_area
+            .entry(c.area.clone())
+            .or_default()
+            .push(format!("{} ({why})", label(c)));
     }
     for c in &compiled {
         if let mnc::Verdict::NotChecked(why) = &c.verdict {
