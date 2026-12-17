@@ -272,7 +272,11 @@ pub const REGISTRY: &[(u32, &str, Provider)] = &[
     (2_000_000_288, "Code Coverage Test Lookup", Provider::Stored),
     (2_000_000_289, "Code Coverage Tests Run", Provider::Stored),
     (2_000_000_184, "Tenant Media", Provider::Virtual(Virtual::TenantMedia)),
-    (2_000_000_183, "Tenant Media Set", Provider::Virtual(Virtual::TenantMediaSet)),
+    (
+        2_000_000_183,
+        "Tenant Media Set",
+        Provider::Virtual(Virtual::TenantMediaSet),
+    ),
     (2_000_000_181, "Media", Provider::Virtual(Virtual::Media)),
     // An ordinary table: rows inserted, read by code (also lower case), duplicate Insert false, Count and DeleteAll
     // (corpus:"LT PT Cloud Tables"/QX_MediaResources_ImportStreamAndBlob QX_MediaResources_ImportStreamAndBlob). The rows a tenant
