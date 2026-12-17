@@ -487,7 +487,7 @@ codeunit 69733 C
             Step = 'insert': if NewRow.Insert(true) then Error('inserted');
             Step = 'transfer': NewRow.TransferFields(Row, false);
             Step = 'othercompanyread': begin OtherCompany(Any); if Any.FindSet() then; end;
-            Step.StartsWith('b:'): InOtherCompany(Step.Substring(3));
+            Step.StartsWith('b:'): InCompanyB(Step.Substring(3));
             Step = 'othercompanytable':
                 begin
                     OtherCompany(Any);
@@ -512,7 +512,7 @@ codeunit 69733 C
     end;
 
     /// An access of company FBT B. `setup` inserts its row B/1 and keeps its SystemId.
-    local procedure InOtherCompany(Access: Text)
+    local procedure InCompanyB(Access: Text)
     var Any: Record "FBT Row"; Found: Record "FBT Row"; Other: Record "FBT Other"; Head: Record "FBT Head"; Ref: RecordRef;
     begin
         OtherCompany(Any);
@@ -1125,17 +1125,38 @@ fn a_version_read_leaves_what_a_worker_sees() {
 /// An access of the table in another company sends the rows that wait here when it is a record method or a statement Insert (O1 and O2
 /// of corpus PR 2325, RowVersionBulkFlush.al:49-52 of corpus PR 1831): T/1 is then the last row of its batch. GetBySystemId through a
 /// Record or a RecordRef, CountApprox, a FlowField and an Insert of another table that is not queued may send them too, which no cell
-/// has: the batch is in doubt and the older rule answers, which writes here (al-runner issue 10598).
+/// has: the batch is in doubt and the older rule answers, which writes here (al-runner issue 10598). With the row of the other company
+/// inserted in the open transaction or committed before, the same.
 #[test]
 fn an_unmeasured_access_in_another_company_leaves_the_batch_in_doubt() {
+    // A GetBySystemId that finds the row of the other company is not here: the runtime looks the SystemId up in the session company
+    // (recmeta.rs `first_row_where`), as on main.
+    const ACCESSES: [&str; 9] = [
+        "get",
+        "getmiss",
+        "guardedsame",
+        "statementother",
+        "sysidmiss",
+        "refsysidmiss",
+        "approx",
+        "flowfield",
+        "guardedother",
+    ];
     let mut cases = Vec::new();
-    for access in ["get", "getmiss", "guardedsame", "statementother", "sysidhit", "sysidmiss", "refsysidhit", "refsysidmiss", "approx", "flowfield", "guardedother"] {
-        cases.push(format!("b:setup S/1 T/1 b:{access} T/2 findset insert transfer"));
+    for access in ACCESSES {
+        cases.push((
+            format!("b:setup commit S/1 T/1 b:{access} T/2 findset insert transfer"),
+            "written|",
+        ));
+        cases.push((
+            format!("b:setup S/1 T/1 b:{access} T/2 findset insert transfer"),
+            "written|",
+        ));
     }
-    let cases: Vec<_> = cases.iter().map(|steps| (steps.as_str(), "written|")).collect();
-    check(&cases);
     // Without the access the two rows are one batch.
-    check(&[("b:setup S/1 T/1 T/2 findset insert transfer", SHORT)]);
+    cases.push(("b:setup commit S/1 T/1 T/2 findset insert transfer".into(), SHORT));
+    let cases: Vec<_> = cases.iter().map(|(steps, want)| (steps.as_str(), *want)).collect();
+    check(&cases);
 }
 
 /// Five rows end a batch; a sixth from the after-insert table extension trigger or subscriber of the fifth may join it or start the next on

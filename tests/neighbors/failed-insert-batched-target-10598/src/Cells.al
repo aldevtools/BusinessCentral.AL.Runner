@@ -269,6 +269,9 @@ codeunit 50703 "NFB Cells"
         NewRow: Record "NFB Six";
         No: Integer;
     begin
+        // A test that was refused before its end leaves its rows.
+        Row.DeleteAll();
+        Commit();
         Src.Code := 'S';
         Src.Insert();
         Commit();
@@ -311,6 +314,9 @@ codeunit 50703 "NFB Cells"
         Ref: RecordRef;
         Version: BigInteger;
     begin
+        // A test that was refused before its end leaves its rows.
+        Other.DeleteAll();
+        Commit();
         Host.OpenView();
         Row.Grp := 'W';
         Row."Line No." := 1;
@@ -387,8 +393,9 @@ codeunit 50703 "NFB Cells"
         case Access of
             'setup':
                 begin
-                    if Any.Get('B', 1) then
-                        Any.Delete();
+                    // A test that was refused before its end leaves its rows.
+                    Any.DeleteAll();
+                    Other.DeleteAll();
                     Any.Grp := 'B';
                     Any."Line No." := 1;
                     Any.Insert();
