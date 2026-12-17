@@ -666,7 +666,8 @@ pub(super) fn record_miss(
         (fields_own, ExtXrecMiss::FieldsFromOther),
         (!r.copied_in, ExtXrecMiss::CopiedIn),
         (
-            (r.load.list.request().is_none() && !r.load.partial) || (load_fields && r.load.buffer.is_none() && !r.load.partial),
+            (r.load.list.request().is_none() && !r.load.partial)
+                || (load_fields && r.load.buffer.is_none() && !r.load.partial),
             ExtXrecMiss::LoadFields,
         ),
         (r.company.is_none(), ExtXrecMiss::OtherCompany),

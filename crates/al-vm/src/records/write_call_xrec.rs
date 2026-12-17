@@ -1002,7 +1002,8 @@ impl Session {
             if c.handle == handle {
                 return Err(ExtXrecMiss::CallRunning);
             }
-            let statement = matches!(c.kind, CallKind::Insert | CallKind::Delete) && matches!(c.scope, CallScope::Statement);
+            let statement =
+                matches!(c.kind, CallKind::Insert | CallKind::Delete) && matches!(c.scope, CallScope::Statement);
             let normal = c.rec.upgrade().is_some_and(|rc| !rc.borrow().temporary);
             if !statement || !normal || c.touched.get() {
                 return Err(ExtXrecMiss::NestedCall);
@@ -1014,7 +1015,8 @@ impl Session {
         let routine_of = |i: usize| &objects[self.frames[i]].routines[self.call_stack[i].routine];
         let trigger_at = call.depth;
         let above = self.frames.len();
-        let trigger_runs = trigger_at < above && !self.call_stack[trigger_at].event && routine_of(trigger_at).is_trigger;
+        let trigger_runs =
+            trigger_at < above && !self.call_stack[trigger_at].event && routine_of(trigger_at).is_trigger;
         let plain_above = (trigger_at + 1..above).all(|i| {
             let (o, f) = (self.frames[i], &self.call_stack[i]);
             let routine = routine_of(i);
