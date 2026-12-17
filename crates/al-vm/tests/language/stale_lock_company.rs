@@ -31,6 +31,9 @@ codeunit 69741 C
         end;
         if Steps.StartsWith('getbuffer') then
             Stale.Get(1);
+        if Steps.StartsWith('findfirstbuffer') then begin Stale.SetRange("No.", 1); Stale.FindFirst(); end;
+        if Steps.StartsWith('findsetbuffer') then begin Stale.SetRange("No.", 1); Stale.FindSet(); end;
+        if Steps.StartsWith('findeqbuffer') then begin Stale."No." := 1; Stale.Find('='); end;
         if Steps.StartsWith('twocommits') then
             Commit();
         Any.Get(1);
@@ -63,6 +66,7 @@ codeunit 69741 C
                 'lockgettable': begin if RR.Number() <> 0 then RR.Close(); RR.GetTable(Any); RR.LockTable(); end;
                 'lockrefother': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Row", false, 'SLC B'); RR.LockTable(); end;
                 'locksideref': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Side"); RR.LockTable(); end;
+                'locksiderefother': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Side", false, 'SLC B'); RR.LockTable(); end;
                 'write': begin Any.Get(2); Any.Body := 'new'; Any.Modify(); end;
                 'writerow': begin Any.Get(1); Any.Body := 'new'; Any.Modify(); end;
             end;
@@ -228,7 +232,6 @@ fn a_lock_in_another_company_is_no_contact() {
         ("lockother locksideref", "modify", "raised"),
         ("locksideref lockother", "modify", "raised"),
         ("locksideref lockrefother", "modify", "raised"),
-        ("lockrefother locksideref", "modify", "raised"),
         ("rowinother", "modify", "raised"),
         ("lockother rowinother", "modify", "raised"),
         ("ownmodify lockother", "modify", "raised"),
@@ -255,6 +258,31 @@ fn a_shape_without_a_cell_beside_a_lock_in_another_company_is_refused() {
         ("lockrefother getupdlock", "modify", "not pinned"),
         ("refupdlock lockrefother", "modify", "not pinned"),
         ("lockrefother refupdlock", "modify", "not pinned"),
+        // The RecordRef lock beside a lock of the table or a write of another row in the own company: F1 to F3 have neither
+        // (review of PR 10874, round 1, HIGH 1).
+        ("lock lockrefother", "modify", "after a lock other than LockTable"),
+        ("lockrefother lock", "modify", "after a lock other than LockTable"),
+        ("write lockrefother", "modify", "after a lock other than LockTable"),
+        ("lockrefother write", "modify", "after a lock other than LockTable"),
+        // A RecordRef lock of another table after the RecordRef lock of the table (F6 has the other order), or in the other
+        // company (review of PR 10874, round 1, MED 1).
+        ("lockrefother locksideref", "modify", "after a lock other than LockTable"),
+        ("locksiderefother lockrefother", "modify", "after a lock other than LockTable"),
+        ("lockother locksiderefother", "modify", "after a lock other than LockTable"),
+    ]);
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A buffer a find loaded from the row written in the open transaction has no cell beside a lock in another company (the
+/// cells read it by Get, G3 and G4): it keeps main's answer, where any LockTable of the table is contact (review of PR
+/// 10874, round 1, HIGH 2).
+#[test]
+fn a_buffer_from_a_find_keeps_mains_answer_beside_a_lock_in_another_company() {
+    let wrong = wrong(&[
+        ("findfirstbuffer lockother", "modify", "written"),
+        ("findsetbuffer lockother", "modify", "written"),
+        ("findeqbuffer lockother", "modify", "written"),
+        ("getbuffer lockother", "modify", "raised"),
     ]);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }

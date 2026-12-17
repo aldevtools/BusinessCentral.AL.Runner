@@ -95,6 +95,7 @@ impl Session {
         }
         match origin.filter(|o| o.version == mine) {
             // A buffer that only got TransferFields from a record (corpus:"LT Y76 Stale Buffers" Y76_Part1_Copy_TransferFromRecord).
+            // Outside the company rule of `stale-buffer-lock-other-company`: a lock in any company is contact here, as on main.
             Some(o) if o.own_write && o.lock_only => {
                 let touched = self.row_touched(t, &company, pk);
                 let contact = touched
@@ -226,6 +227,11 @@ impl Session {
         // A LockTable of the table that is not in the record's own company is no contact, whatever else the transaction did (corpus
         // PR 2325, "REC FailEd Stale Lock Tests"), also for a buffer of another company (P2).
         if tx.open.table_locked(t.object) {
+            // The cells read the buffer by its own write or by Get (G3, G4); a buffer a find loaded keeps main's answer, where
+            // any LockTable of the table is contact (review of PR 10874, round 1, HIGH 2).
+            if o.from_find {
+                return Ok(Contact::Table);
+            }
             assume(Assumption::StaleBufferLockOtherCompany);
         }
         // Rule step 5: writes and LockTable of other tables only, reads, nothing (corpus:"REC StaleMx Probe" NoContact_*,
