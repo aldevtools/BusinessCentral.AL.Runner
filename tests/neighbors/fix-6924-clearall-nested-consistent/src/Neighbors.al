@@ -1020,6 +1020,12 @@ codeunit 88743 "NB Outer Ignore"
             RunNested(Rec);
         if Mode.Extra() = 'CommitAfter' then
             Commit();
+        if Mode.Extra() = 'ModifyAfter' then begin
+            Rec.Name := 'changed';
+            Rec.Modify();
+        end;
+        if Mode.Extra() = 'DeleteAfter' then
+            Rec.Delete();
         case Mode.OuterEnd() of
             'ErrEmpty':
                 Error('');
@@ -1487,5 +1493,29 @@ codeunit 88748 "NB Nested Tests"
         Doc.FindFirst();
         Ok := Outer.Run(Doc);
         Expect(Format(Ok), Format(false));
+    end;
+
+    [Test]
+    procedure Nested_OuterModifyAfter_RecOther_ErrEmpty()
+    begin
+        Cell('Ignore', 'RecOther', 'ErrEmpty', 'ModifyAfter', false);
+    end;
+
+    [Test]
+    procedure Nested_OuterModifyAfter_RecOther_Ends()
+    begin
+        Cell('Ignore', 'RecOther', 'Ends', 'ModifyAfter', true);
+    end;
+
+    [Test]
+    procedure Nested_OuterDeleteAfter_RecOther_ErrEmpty()
+    begin
+        Cell('Ignore', 'RecOther', 'ErrEmpty', 'DeleteAfter', false);
+    end;
+
+    [Test]
+    procedure Nested_OuterDeleteAfter_RecOther_Ends()
+    begin
+        Cell('Ignore', 'RecOther', 'Ends', 'DeleteAfter', true);
     end;
 }

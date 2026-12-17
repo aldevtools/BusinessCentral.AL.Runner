@@ -44,7 +44,8 @@ impl Session {
                         && Rc::strong_count(rc) == 2)
                     && self.holds_bound_codeunit(v)
                     && self.temp_hold(v) == TempHold::Rows
-                    && self.measured_cell(owner, v, Holding::Written, TempHold::Rows, site)
+                    && (self.measured_cell(owner, v, Holding::Written, TempHold::Rows, site)
+                        || self.tableno_in_store(site, owner))
             })
             .map(|(i, _)| i)
             .collect()

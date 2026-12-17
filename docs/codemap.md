@@ -394,7 +394,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `clear_shared_codeunit/uncalled_tree.rs`: ClearAll of a never-called register tree shared into a TableNo owner. Entry: `uncalled_tree_pair`.
 - `clear_shared_codeunit/self_tree.rs`: ClearAll of a self-holding store tree (open corpus PR 1672). Entry: `self_tree`.
 - `clear_shared_codeunit/temp_rows.rs`: ClearAll of an unshared store with temporary rows (bound or not), its refusal. Entry: `bound_temp_stores`, `temp_rows_refusal`.
-- `clear_shared_codeunit/tableno_temp_store.rs`: ClearAll of a TableNo store with temp rows (PR 2018). Entry: `tableno_temp_store`.
+- `clear_shared_codeunit/tableno_temp_store.rs`: ClearAll of a TableNo store with temp rows (PRs 2018, 2345). Entry: `tableno_temp_store`.
 - `clear_shared_codeunit/walk.rs`: ClearAll over the instances a global reaches (NP 9512). Entry: `clear_all_walk_in_place`.
 - `crm.rs`: A `TableType = CRM` table through the `@@test@@`… Entry: `connection_check`.
 - `companies.rs`: Company a record works in, ChangeCompany. Entry: `find_company`.

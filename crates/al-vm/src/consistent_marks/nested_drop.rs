@@ -6,8 +6,10 @@
 //! header, `Valid := Post.Run(Header)`, under CommitBehavior Ignore, Error or none; the posting codeunit inserts a row in
 //! each table it marks, marks it (one table: the header's own through another variable or another table; two tables: other
 //! tables), and ends with `Error('')`. The nested run returns No with code Dialog and its marks go with it; the outer run
-//! then ends with `Error('')`, `Error('check failed')` or normally, and a Commit in the caller does not raise. Not measured:
-//! a Commit or write in the outer codeunit, a nested run that ends normally with a mark held.
+//! then ends with `Error('')`, `Error('check failed')` or normally, and a Commit in the caller does not raise. The outer run
+//! may insert a row after the nested drop (corpus PR 2345 GRIInsertAfter.Codeunit.al "CGI Tests", 36 cells: rolled back with
+//! an error end, kept by a normal end). Not measured: a Commit in the outer codeunit, a modify or delete after the nested
+//! drop, a nested run that ends normally with a mark held.
 //!
 //! Entry points: [`cells`] (by `Session::guarded_run_end_marks` at the end of the nested run) and
 //! `Session::outer_end_by_nested_cells` (at the end of the outer run).
@@ -55,7 +57,7 @@ pub(super) fn cells(outer_start: CommitBehavior, facts: &ArgFacts, marks: usize)
 }
 
 impl Session {
-    /// The end of an outer run inside which a nested run dropped its marks in a cell of corpus PR 2340 (`start.drop_by_nested_cells`),
+    /// The end of an outer run inside which a nested run dropped its marks in a cell of corpus PR 2340 (`start.drop_cells`),
     /// top level, no Commit since the outer run started and no mark before or after: `Ok` for the ends the cells measure,
     /// `Error('')`, `Error('check failed')` (code Dialog) or a normal end, of a SingleInstance codeunit with a TableNo that
     /// the caller ran with a database record argument that has no filter.

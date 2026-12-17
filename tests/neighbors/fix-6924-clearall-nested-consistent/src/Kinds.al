@@ -1,0 +1,397 @@
+// Neighbors of the cells of corpus PR 2345 (ClearAllTableNoStoreKinds.al): stores with a TableNo that nothing else holds,
+// one kind or holder the cells do not measure each. Main refuses every one.
+codeunit 88750 "NB K SI Leaf"
+{
+    SingleInstance = true;
+
+    var
+        L: List of [Integer];
+        Tmp: Record "NB Other" temporary;
+
+    procedure Fill()
+    begin
+        L.Add(1);
+        Tmp.Init();
+        Tmp.Id := 1;
+        Tmp.Insert();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Format(L.Count()) + '/' + Format(Tmp.Count()));
+    end;
+}
+
+codeunit 88751 "NB K Man Leaf"
+{
+    EventSubscriberInstance = Manual;
+
+    var
+        Tmp: Record "NB Other" temporary;
+        N: Integer;
+
+    procedure Fill()
+    begin
+        N := 5;
+        Tmp.Init();
+        Tmp.Id := 1;
+        Tmp.Insert();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Format(N) + '/' + Format(Tmp.Count()));
+    end;
+}
+
+codeunit 88752 "NB K Plain Leaf"
+{
+    var
+        Tmp: Record "NB Other" temporary;
+        N: Integer;
+
+    procedure Fill()
+    begin
+        N := 5;
+        Tmp.Init();
+        Tmp.Id := 1;
+        Tmp.Insert();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Format(N) + '/' + Format(Tmp.Count()));
+    end;
+}
+
+// store: an array of Time (not measured; the cells have arrays of Integer, Text, Code, Decimal, Date, Boolean, Enum, Guid, DateTime, Option, BigInteger)
+codeunit 88753 "NB K Store ArrTime"
+{
+    TableNo = "NB Doc";
+
+    var
+        TempA: Record "NB Other" temporary;
+        A: array[2] of Time;
+
+    procedure Prepare()
+    begin
+        TempA.Init();
+        TempA.Id := 1;
+        TempA.Insert();
+        A[1] := 120000T;
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Format(TempA.Count()) + '/' + Format(A[1]));
+    end;
+}
+
+// store: an array of three dimensions (the cells have one, and two of Integer)
+codeunit 88754 "NB K Store ThreeDim"
+{
+    TableNo = "NB Doc";
+
+    var
+        TempA: Record "NB Other" temporary;
+        A: array[2, 2, 2] of Integer;
+
+    procedure Prepare()
+    begin
+        TempA.Init();
+        TempA.Id := 1;
+        TempA.Insert();
+        A[1, 1, 1] := 5;
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Format(TempA.Count()) + '/' + Format(A[1, 1, 1]));
+    end;
+}
+
+// store: a SingleInstance codeunit that holds a List (the cells' one holds an Integer, a Text and a temporary record)
+codeunit 88755 "NB K Store SiList"
+{
+    TableNo = "NB Doc";
+
+    var
+        TempA: Record "NB Other" temporary;
+        Leaf: Codeunit "NB K SI Leaf";
+
+    procedure Prepare()
+    begin
+        TempA.Init();
+        TempA.Id := 1;
+        TempA.Insert();
+        Leaf.Fill();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Format(TempA.Count()) + '/' + Leaf.State());
+    end;
+}
+
+// store: a Manual subscriber codeunit, with an alias a test holds that is not bound (the cells bind the alias)
+codeunit 88756 "NB K Store Man"
+{
+    TableNo = "NB Doc";
+
+    var
+        TempA: Record "NB Other" temporary;
+        Sub: Codeunit "NB K Man Leaf";
+
+    procedure Prepare()
+    begin
+        TempA.Init();
+        TempA.Id := 1;
+        TempA.Insert();
+        Sub.Fill();
+    end;
+
+    procedure GetSub(var C: Codeunit "NB K Man Leaf")
+    begin
+        C := Sub;
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Format(TempA.Count()) + '/' + Sub.State());
+    end;
+}
+
+// store: a plain codeunit, with an alias a test holds (the cells share only a bound Manual subscriber)
+codeunit 88757 "NB K Store Plain"
+{
+    TableNo = "NB Doc";
+
+    var
+        TempA: Record "NB Other" temporary;
+        Leaf: Codeunit "NB K Plain Leaf";
+
+    procedure Prepare()
+    begin
+        TempA.Init();
+        TempA.Id := 1;
+        TempA.Insert();
+        Leaf.Fill();
+    end;
+
+    procedure GetLeaf(var C: Codeunit "NB K Plain Leaf")
+    begin
+        C := Leaf;
+    end;
+
+    procedure ResetSelf()
+    begin
+        ClearAll();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Format(TempA.Count()) + '/' + Leaf.State());
+    end;
+}
+
+codeunit 88758 "NB K Owner ArrTime"
+{
+    var
+        Store: Codeunit "NB K Store ArrTime";
+
+    procedure Prepare()
+    begin
+        Store.Prepare();
+    end;
+
+    procedure Reset()
+    begin
+        ClearAll();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Store.State());
+    end;
+}
+
+codeunit 88759 "NB K Owner ThreeDim"
+{
+    var
+        Store: Codeunit "NB K Store ThreeDim";
+
+    procedure Prepare()
+    begin
+        Store.Prepare();
+    end;
+
+    procedure Reset()
+    begin
+        ClearAll();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Store.State());
+    end;
+}
+
+codeunit 88760 "NB K Owner SiList"
+{
+    var
+        Store: Codeunit "NB K Store SiList";
+
+    procedure Prepare()
+    begin
+        Store.Prepare();
+    end;
+
+    procedure Reset()
+    begin
+        ClearAll();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Store.State());
+    end;
+}
+
+codeunit 88761 "NB K Owner Man"
+{
+    var
+        Store: Codeunit "NB K Store Man";
+
+    procedure Prepare()
+    begin
+        Store.Prepare();
+    end;
+
+    procedure GetSub(var C: Codeunit "NB K Man Leaf")
+    begin
+        Store.GetSub(C);
+    end;
+
+    procedure Reset()
+    begin
+        ClearAll();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Store.State());
+    end;
+}
+
+codeunit 88762 "NB K Owner Plain"
+{
+    var
+        Store: Codeunit "NB K Store Plain";
+
+    procedure Prepare()
+    begin
+        Store.Prepare();
+    end;
+
+    procedure GetLeaf(var C: Codeunit "NB K Plain Leaf")
+    begin
+        Store.GetLeaf(C);
+    end;
+
+    procedure GetStore(var S: Codeunit "NB K Store Plain")
+    begin
+        S := Store;
+    end;
+
+    procedure Reset()
+    begin
+        ClearAll();
+    end;
+
+    procedure ResetStore()
+    begin
+        Store.ResetSelf();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Store.State());
+    end;
+}
+
+codeunit 88763 "NB K Tests"
+{
+    Subtype = Test;
+
+    local procedure Expect(Actual: Text; Expected: Text)
+    begin
+        if Actual <> Expected then
+            Error('expected [%1] actual [%2]', Expected, Actual);
+    end;
+
+    [Test]
+    procedure Kinds_ArrayOfTime()
+    var
+        O: Codeunit "NB K Owner ArrTime";
+    begin
+        O.Prepare();
+        O.Reset();
+        Expect(O.State(), '1/');
+    end;
+
+    [Test]
+    procedure Kinds_ArrayOfThreeDimensions()
+    var
+        O: Codeunit "NB K Owner ThreeDim";
+    begin
+        O.Prepare();
+        O.Reset();
+        Expect(O.State(), '1/0');
+    end;
+
+    [Test]
+    procedure Kinds_SingleInstanceWithList()
+    var
+        O: Codeunit "NB K Owner SiList";
+    begin
+        O.Prepare();
+        O.Reset();
+        Expect(O.State(), '1/1/1');
+    end;
+
+    [Test]
+    procedure Kinds_ManualAliasNotBound()
+    var
+        O: Codeunit "NB K Owner Man";
+        C: Codeunit "NB K Man Leaf";
+    begin
+        O.Prepare();
+        O.GetSub(C);
+        O.Reset();
+        Expect(O.State(), '1/0/1');
+    end;
+
+    [Test]
+    procedure Kinds_PlainAlias()
+    var
+        O: Codeunit "NB K Owner Plain";
+        C: Codeunit "NB K Plain Leaf";
+    begin
+        O.Prepare();
+        O.GetLeaf(C);
+        O.Reset();
+        Expect(O.State(), '1/0/1');
+    end;
+
+    [Test]
+    procedure InStore_StoreHeldByTwoVariables()
+    var
+        O: Codeunit "NB K Owner Plain";
+        S: Codeunit "NB K Store Plain";
+    begin
+        O.Prepare();
+        O.GetStore(S);
+        O.ResetStore();
+        Expect(O.State(), '1/0/1');
+    end;
+}

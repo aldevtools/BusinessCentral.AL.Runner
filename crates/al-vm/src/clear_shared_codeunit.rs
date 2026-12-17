@@ -13,7 +13,7 @@
 //! shapes are also what the login check counts at their declared value (`Session::login_store`, read by
 //! `state_stamp.rs`). Entry points: `Session::clear_shared_codeunit` (from the `Clear` site, `exec/run.rs`) and
 //! `Session::clear_all_in_place` (from `clear_all`). An unshared store with a TableNo whose temporary records hold rows is
-//! reset in place in the cells of corpus PR 2018 (merged, pin pending; `tableno_temp_store.rs`).
+//! reset in place in the cells of corpus PRs 2018 (merged, pin pending) and 2345 (open; `tableno_temp_store.rs`).
 
 mod self_tree;
 mod tableno_temp_store;
@@ -137,17 +137,13 @@ impl Session {
                         continue;
                     };
                     if !self.measured_cell(owner, v, holding, hold, site) {
-                        // Corpus PR 2018 (merged, pin pending): a store with a TableNo that nothing else holds, whose
-                        // temporary records hold rows (`tableno_temp_store.rs`).
+                        // Corpus PRs 2018 (merged, pin pending) and 2345 (open): a store with a TableNo that nothing else
+                        // holds, whose temporary records hold rows (`tableno_temp_store.rs`).
                         if holding == Holding::Written
                             && hold == TempHold::Rows
-                            && !self.holds_bound_codeunit(v)
-                            && !self.store_runs(v)
-                            && self.tableno_temp_store(owner, rc)
+                            && self.tableno_temp_store(site, owner, v, rc)
                         {
                             assume(Assumption::ClearAllTableNoTempStore);
-                            // The kinds of its globals beyond the cells' own: corpus PR 1587 (`tableno_global`).
-                            assume(Assumption::ClearAllStoreGlobalKinds);
                             self.reset_keeping_rows(rc);
                             kept.push(i);
                             continue;
