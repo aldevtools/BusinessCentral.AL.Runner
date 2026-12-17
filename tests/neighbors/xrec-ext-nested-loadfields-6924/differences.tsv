@@ -1,0 +1,9 @@
+# key	entry
+NNL Tests::LoadFields_NeverFetched_Init_InsertTrue	ASSUMED xrec-insert-delete-call (corpus PR 2358, open probe)
+NNL Tests::LoadFields_NeverFetched_KeyOnly_InsertTrue	ASSUMED xrec-insert-delete-call (corpus PR 2358, open probe)
+NNL Tests::Nested_ByValueParameter	ASSUMED xrec-insert-delete-call (corpus PR 2358, open probe)
+NNL Tests::Nested_LocalVariable_DeleteTrueOfOtherRow	ASSUMED xrec-insert-delete-call (corpus PR 2358, open probe)
+NNL Tests::Nested_LocalVariable_InsertFalse	ASSUMED xrec-insert-delete-call (corpus PR 2358, open probe)
+NNL Tests::Nested_LocalVariable_InsertTrue	ASSUMED xrec-insert-delete-call (corpus PR 2358, open probe)
+NNL Tests::Nested_OneProcedureDeeper	ASSUMED xrec-insert-delete-call (corpus PR 2358, open probe)
+NNL Tests::Nested_WholeWriteIntoLocalVariable	ASSUMED xrec-insert-delete-call (corpus PR 2358, open probe)
