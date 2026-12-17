@@ -5,6 +5,16 @@
 //! `CloseOutcome`, field `PageState::close`.
 #![deny(clippy::wildcard_enum_match_arm)]
 
+/// The last error a close that OnQueryClosePage refused with false leaves (`FormCloseNotAllowed`; texts and citations at the
+/// callers in `pages/open/close.rs`, `pages/rows.rs` and `pages/request_query_close.rs`).
+pub fn veto_error() -> al_builtins::native::AlError {
+    al_builtins::native::AlError {
+        message: "The page cannot be closed at this time.".into(),
+        code: "FormCloseNotAllowed".into(),
+        ..Default::default()
+    }
+}
+
 /// What the last close of a page left. Every field starts false (`Default`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CloseOutcome {

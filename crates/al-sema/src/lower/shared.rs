@@ -869,8 +869,7 @@ pub(crate) fn lower_object<'a>(
     }
 }
 
-/// A tableextension's Caption is the caption of a table that declares none (corpus:"TableExt Field Modify":
-/// 168-178: TableCaption, RecordRef.Caption and AllObjWithCaption of the table). With a Caption on the table too, or on
+/// A tableextension's Caption is the caption of a table that declares none (corpus:"TableExt Field Modify"/TableExt_CaptionProperty_TableCaptionAndMetadata: TableCaption, RecordRef.Caption and AllObjWithCaption of the table). With a Caption on the table too, or on
 /// two extensions, which one wins is not pinned: the reads of the caption refuse (`CAPTION_REFUSED`). One extension's Caption
 /// over the table's own is the caption the runtime reads (`EXT_CAPTION_OVER_OWN`; corpus writer Y5, branch
 /// al-runtime-rs-staging-y5, corpus:"LT Y5 MC Caption Tests"); AllObjWithCaption of it stays refused.
@@ -1358,7 +1357,7 @@ fn type_tokens(t: &ast::TypeRef) -> Vec<al_syntax::SyntaxToken> {
         .collect()
 }
 
-/// A string literal with at least one character between its quotes (every pinned text has one, `Simple` of VaTTextConst.al:13 among them; the empty text of :16 never goes into a Variant).
+/// A string literal with at least one character between its quotes (every pinned text has one, `Simple` of corpus:"LT VaT TextConst" among them; the empty text of corpus:"LT VaT TextConst" never goes into a Variant).
 fn text_not_empty(t: &al_syntax::SyntaxToken) -> bool {
     t.kind() == SyntaxKind::StringLit && !ast::string_lit_text(t.text()).is_empty()
 }

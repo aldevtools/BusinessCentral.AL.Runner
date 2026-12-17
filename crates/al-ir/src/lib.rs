@@ -1594,6 +1594,10 @@ pub struct Control {
     /// its own declaration or an earlier extension ([`apply_modify_prop`]).
     #[serde(default)]
     pub ext_replaced: Vec<String>,
+    /// The page extensions (objects) whose `modify` block names the control, in the order they apply, whatever the block sets:
+    /// a property it adds leaves no trace in `ext_replaced`.
+    #[serde(default)]
+    pub ext_modifies: Vec<usize>,
     /// For actions: what `RunObject` runs (ADR-012 follow-up).
     #[serde(default)]
     pub run_object: Option<RunObject>,

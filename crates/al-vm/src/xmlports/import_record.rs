@@ -759,6 +759,7 @@ impl Session {
             // A duplicate key raises the table's own error, as an AL Insert does.
             self.ret_used = false;
             let method = if modify { RecordOp::Modify } else { RecordOp::Insert };
+            self.tx.insert_from_import = !modify;
             self.record_op(method, &rec, &mut [Value::Boolean(run_triggers)])?;
         }
         // A Break after the insert ends the import with this record in (P112_Import_Break, afterIns2).

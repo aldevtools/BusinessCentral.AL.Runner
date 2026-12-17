@@ -211,6 +211,12 @@ pub trait Ctx: FormatCtx {
         Ok(())
     }
 
+    /// The code that raises runs directly in the body of a TryFunction whose result its caller uses (and no `asserterror` body
+    /// is running): that TryFunction catches the error. A context without TryFunctions answers `false`.
+    fn raised_in_own_used_try(&self) -> bool {
+        false
+    }
+
     fn last_error(&self) -> AlError;
     /// The code runs in a session that started with no error and has had none since, a page background task's worker
     /// (`GetLastErrorObject` answers null there); a context that does not know answers `false`.
