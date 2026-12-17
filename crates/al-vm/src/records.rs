@@ -2513,9 +2513,8 @@ impl Session {
             self.note_record_op_under_validate(method, rec, args);
         }
         self.note_record_touch(Some(method), rec, args);
-        // The getters of the view are no act on Rec for a call that watches it (`xrec_methods.rs` `view_getter`).
         if !xrec_methods::view_getter(Some(method), args) {
-            self.note_write_call_touch(Some(method), rec);
+            self.note_write_call_touch(Some(method), rec); // a getter of the view is no act (`xrec_methods.rs`)
         }
         self.probed_source_before(method, rec, args);
         Self::rolled_read_before(method, rec);
