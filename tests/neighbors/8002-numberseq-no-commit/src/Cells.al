@@ -451,7 +451,7 @@ codeunit 55112 "NS8 XA Chain Third Changes"
     end;
 }
 
-// Neighbour: R1 on a company-specific sequence (no cell).
+// Neighbour: R1 on a company-specific sequence (corpus PRs 2260 and 2286: kept).
 codeunit 55113 "NS8 XB Range CompanySpecific"
 {
     Subtype = Test;
@@ -546,7 +546,7 @@ codeunit 55115 "NS8 XE Next Then Error"
     end;
 }
 
-// Neighbour: R1 without the Commit() before the Range (no cell).
+// Neighbour: R1 without the Commit() before the Range (corpus PRs 2260 and 2286: kept).
 codeunit 55116 "NS8 XF Range No Commit"
 {
     Subtype = Test;

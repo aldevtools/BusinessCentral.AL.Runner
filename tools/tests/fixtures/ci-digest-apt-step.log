@@ -1,0 +1,9 @@
+neighbor check	UNKNOWN STEP	2026-12-10T10:18:00.9377203Z ##[group]Run if [ ! -e /usr/share/zoneinfo/X ]; then
+neighbor check	UNKNOWN STEP	2026-12-10T10:18:01.9377203Z [36;1msudo apt-get install -y -qq tzdata-legacy[0m
+neighbor check	UNKNOWN STEP	2026-12-10T10:18:02.9377203Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+neighbor check	UNKNOWN STEP	2026-12-10T10:18:03.9377203Z env:
+neighbor check	UNKNOWN STEP	2026-12-10T10:18:04.9377203Z   CARGO_HOME: /home/runner/.cargo
+neighbor check	UNKNOWN STEP	2026-12-10T10:18:05.9377203Z ##[endgroup]
+neighbor check	UNKNOWN STEP	2026-12-10T10:18:06.9377203Z E: Package 'tzdata-legacy' has no installation candidate
+neighbor check	UNKNOWN STEP	2026-12-10T10:18:07.9377203Z ##[error]Process completed with exit code 100.
+neighbor check	UNKNOWN STEP	2026-12-10T10:18:08.9377203Z ##[warning]Node.js 20 is deprecated.

@@ -212,6 +212,8 @@ pub struct SqlCount {
     /// The type of the slot that holds it: a read is a BigInteger, and an Integer or a Decimal keeps it tainted (al-runner
     /// issue 6924, corpus:"LT BL Sql Counters" P6924 tests).
     pub ty: SqlType,
+    /// The assumptions its number rests on, marked by a use that reads it (`crate::sqlcount::SqlAssumed`).
+    pub assumed: crate::sqlcount::SqlAssumed,
 }
 
 /// The number type a counter value (`SqlCount::ty`) or a placeholder's size (`Value::PlaceholderSize`) has: the type of the
@@ -245,6 +247,11 @@ pub enum SqlForm {
     /// neither its size nor its sign is known. It may be stored, passed on, formatted and logged; every use that reads it
     /// is refused (`al_builtins::sqlcount`).
     Unknown,
+    /// The difference of two reads of one chain across record methods whose cost an assumption gives
+    /// ([`SqlCount::assumed`] not empty): arithmetic and a comparison read it as the plain number and mark them;
+    /// it may be stored, passed on and formatted to the marked text like the rest, and every other use is refused
+    /// (`al_builtins::sqlcount`).
+    Exact,
 }
 
 /// Which counter.
@@ -741,9 +748,9 @@ pub struct RecordState {
     /// The row this variable's last Modify wrote. A later Modify of the unchanged buffer, after a rollback undid that write,
     /// writes nothing (corpus:"LT P98 StaleBuffer"/P98_Stale_BufferNotReassigned).
     pub last_modify: Option<Vec<Value>>,
-    /// The row version the buffer held when its Insert answered false (the key existed): a Modify through the buffer then raises
-    /// DB:RecordChanged when the stored row's version is newer (corpus:"LT Y71 Failed Insert Modify").
-    pub failed_insert: Option<i64>,
+    /// The buffer's Insert that answered false (the key existed): a Modify through the buffer then raises DB:RecordChanged when
+    /// the stored row's version is newer than the buffer's was (corpus:"LT Y71 Failed Insert Modify").
+    pub failed_insert: Option<Rc<crate::failed_insert::FailedInsert>>,
     /// Where the buffer's row version came from: the variable's own Insert or a Get (with that version and the number of
     /// commits of the session then). A stale buffer from the Insert of the transaction the last Commit closed may still be
     /// written (corpus:"Test Record Stale Buffer Write"/RuInsertRow, corpus:"Test Record Stale Buffer Write"/RuChangeAndCommit, corpus:"Test Record Stale Buffer Write"/RuModifyStale, corpus:"Test Record Stale Buffer Write"/RuModifyRefused, corpus:"Test Record Stale Buffer Write"/RuDeleteStale, corpus:"Test Record Stale Buffer Write"/RuDeleteRefused, corpus:"Test Record Stale Buffer Write"/RuObserveStored, corpus:"Test Record Stale Buffer Write"/RuCleanup, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_NothingAfterCommit, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetModifyUnchanged, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_WriterModifiesAgainUnchanged, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherLockTableGet, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetOnly, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetChangeModify, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetModifyUnchanged_ThenCommit, corpus:"Test Record Stale Buffer Write"/RU_Stale_GetBuffer_OtherGetModifyUnchanged, corpus:"Test Record Stale Buffer Write"/RU_Stale_GetBuffer_OtherLockTableGet, corpus:"Test Record Stale Buffer Write"/RU_Stale_GetBuffer_OtherGetChangeModify, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_NothingAfterCommit, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_OtherGetModifyUnchanged, `Session::stale_verdict`).
@@ -757,6 +764,8 @@ pub struct RecordState {
     pub rolled_read: RolledRead,
     /// The record is a source the Blob copy probes measured (see [`ProbedSource`]).
     pub probed_source: ProbedSource,
+    /// The by-value copy is one whose RecordRef members KeyIndex and Blob CalcField are measured (see [`ByValueRefSource`]).
+    pub by_value_ref_source: ByValueRefSource,
     /// The table's and its extensions' global variables of this record variable (ADR-021).
     pub globals: TableGlobals,
     /// Every use of the record refuses with this reason: what its buffer holds is not pinned (the row a page closed on after
@@ -790,6 +799,9 @@ pub struct RecordState {
     pub methods: crate::record_op::MethodTrail,
     /// The buffer holds the row a Get or FindFirst of codeunit code read (see [`CodeunitRead`]).
     pub codeunit_read: CodeunitRead,
+    /// The marks of this state (ADR-088, [`crate::marks`]). No kind exists yet, so it is always empty. `marks` above is
+    /// AL's `Mark` method.
+    pub value_marks: crate::marks::Marks,
 }
 
 /// The buffer holds the row a `Get` or `FindFirst` statement of codeunit code (no event subscriber) read into this variable,
@@ -874,6 +886,22 @@ impl Clone for ProbedSource {
     }
 }
 
+/// The record is a by-value copy, marked as one whose view is not pinned, that came from a source and through the steps
+/// the cells of assumption `by-value-ref-keyindex-blob-calcfield` measure for RecordRef.KeyIndex and the Blob
+/// FieldRef.CalcField. One owner writes it: al-vm `records/by_value_view/ref_source.rs` `Session::ref_source_step`.
+///
+/// `Clone` gives `false`: every copy of a record state (a parameter, `:=`, a Variant's record, an array element, GetTable)
+/// loses it, and only the owner gives it back, for a step a cell measures. A copy path that does not ask the owner keeps
+/// main's refusal.
+#[derive(Debug, Default)]
+pub struct ByValueRefSource(pub bool);
+
+impl Clone for ByValueRefSource {
+    fn clone(&self) -> Self {
+        ByValueRefSource(false)
+    }
+}
+
 /// A record variable inserted a row with `Insert()` and then read it with `Get`, with nothing written to the record's store
 /// in between: the buffer the assigned audit field cells measure (corpus:"REC Audit Assign Tests"/Seed `Seed`,
 /// corpus:"REC Audit Assign Tests"/Temporary_AssignedValuesStay; the rules are in al-vm `assigned_audit.rs`). `None` for every other buffer: after any other read, an `Init`, a
@@ -933,7 +961,7 @@ pub struct OwnReadAt {
 /// Where a buffer's row version came from, read by the Modify after a failed guarded Insert (al-vm
 /// `stale_own_modify.rs` `check_failed_insert_stale`, al-runner issue 8721) and by the xRec of a nested Validate (al-vm
 /// `records/nested_validate.rs` `buffer_version_measured`). A clone of the record state marks it
-/// [`VersionVia::Cloned`]; `:=`, Record.Copy, a by-value parameter and RecordRef.GetTable carry it as themselves
+/// [`VersionVia::Cloned`]; `:=`, Record.Copy, a by-value parameter, RecordRef.GetTable and RecordRef.SetTable carry it as themselves
 /// ([`VersionEntry::carried`]). Empty when no read or write of the buffer gave it its version (a TransferFields with
 /// the key copies one: the buffer neither read nor wrote that row).
 #[derive(Debug, Default)]
@@ -960,11 +988,11 @@ impl VersionEntry {
     }
 
     /// The entry a copy of the buffer takes, made by `via`: the same source, no failed Insert of its own yet, and
-    /// whether the buffer or a copy it came from had one.
+    /// whether the buffer or a copy it came from had one. A copy of what came through a RecordRef.SetTable stays [`VersionVia::SetTable`].
     pub fn carried(&self, via: VersionVia) -> VersionEntry {
         VersionEntry(self.0.as_ref().map(|h| HeldVersion {
             source: Rc::clone(&h.source),
-            via,
+            via: h.via.then(via),
             failed_inserts: 0,
             failed_insert_before_copy: h.failed_insert_before_copy || h.failed_inserts > 0,
             deleted: h.deleted,
@@ -976,7 +1004,7 @@ impl VersionEntry {
     /// This copy came by `via`: what [`VersionEntry::carried`] gives a copy that is already a clone of the buffer.
     pub fn now_via(&mut self, via: VersionVia) {
         if let Some(h) = self.0.as_mut() {
-            h.via = via;
+            h.via = h.via.then(via);
         }
     }
 }
@@ -1033,7 +1061,9 @@ pub enum VersionHow {
     Get,
     /// FindFirst, FindLast, FindSet, Find or Next.
     Find,
-    /// Another read: GetBySystemId, a read through a RecordRef, any other load.
+    /// `GetBySystemId`.
+    GetBySystemId,
+    /// Another read: one through a RecordRef, any other load.
     OtherRead,
     /// The variable's own Insert, Modify or Rename (a plain Rename that rewrote no related row).
     OwnInsert,
@@ -1056,8 +1086,17 @@ pub enum VersionVia {
     ByValue,
     /// A RecordRef that took it by GetTable.
     GetTable,
+    /// A variable that took it by RecordRef.SetTable, or any copy of it.
+    SetTable,
     /// Any other copy of the record state.
     Cloned,
+}
+
+impl VersionVia {
+    /// The way of a copy made by `next` of a buffer that this way gave the version.
+    fn then(self, next: VersionVia) -> VersionVia {
+        if self == VersionVia::SetTable { self } else { next }
+    }
 }
 
 /// What the open transaction had written or locked of a table, in one company, since the last Commit or rollback (al-vm
@@ -2733,6 +2772,10 @@ mod version_entry_tests {
         let before = |e: &VersionEntry| e.0.as_ref().expect("an entry").failed_insert_before_copy;
         let assigned = fresh.carried(VersionVia::Assigned);
         let again = assigned.carried(VersionVia::Assigned);
+        // What came through a RecordRef.SetTable stays so in every copy.
+        let mut set = fresh.carried(VersionVia::SetTable).carried(VersionVia::Assigned);
+        set.now_via(VersionVia::ByValue);
+        assert_eq!(per_copy(&set).0, VersionVia::SetTable);
         assert_eq!((before(&fresh), before(&assigned), before(&again)), (false, true, true));
         let mut clean = own_entry(vec![Value::Integer(1)]);
         clean.0.as_mut().expect("an entry").failed_inserts = 0;

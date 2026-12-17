@@ -1,5 +1,0 @@
-# key	entry
-IS R1 Companies Tests::OtherCompany_InstallRow_FromDependencySubscribersSingleInstance	REFUSED IS R1 Flagged in company IS R1 Other Co: its rows there depend on subscribers
-IS R1 Companies Tests::OtherCompany_OwnLoginSubscriberRow	REFUSED IS R1 Login Row in company IS R1 Other Co: its rows there depend on subscribers
-IS R1 Companies Tests::OtherCompany_RowUnderFlagBranch	REFUSED IS R1 After Exit in company IS R1 Other Co: its rows there depend on subscribers
-IS R1 Companies Tests::OtherCompany_ConstantRow_SameRoutineReadsFlag	PINNED tests/al-language/record/BfInstallTests.al:132

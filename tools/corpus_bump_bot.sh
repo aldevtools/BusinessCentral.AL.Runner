@@ -14,7 +14,7 @@
 #       kinds of list change a bump may make (ADR-065: lines for new cases that do not pass, `--list-new-cases HEAD`;
 #       deletion of stale lines, `--prune-not-passing`) and prints --baseline-diff with the pass-loss table (ADR-081;
 #       after the awaiting check, whose BLOCK verdicts the table reads), the awaiting assumptions (rewriting
-#       metrics/awaiting-pending.txt, removing the entries whose removal is automatic; the workflow opens and updates
+#       metrics/awaiting-pending.txt (serving ids and pending-removal rows), removing the entries whose removal is automatic; the workflow opens and updates
 #       one runner issue per area of tests not run yet once the pull request is open), the
 #       gate, harness and golden-file tests. Writes the pull request body to OUT/body.md
 #       (tools/corpus_bump_report.py) and commits with `commit`. What needs judgment does not stop it: the
@@ -154,7 +154,8 @@ commit_bump() { # repository, commit, run
     esac
     case "$path" in
       metrics/*/not-passing*.txt) ;;
-      # ADR-081: the serving-pending list; --update-awaiting-pending adds an id only at a new pin.
+      # ADR-081: the serving-pending ids and the pending-removal rows (decision 3, owner 2026-12-13: the landed
+      # assumptions the tool cannot remove); --update-awaiting-pending adds an id or row only at a new pin.
       metrics/awaiting-pending.txt) ;;
       # A strict-list line of a case the corpus rename map renamed moves to the new key (ADR-065 amendment 1); a line
       # added to that list makes --list-changes below exit 3.
@@ -285,7 +286,7 @@ json.dump({"sha": sys.argv[1], "old": sys.argv[2], "run": sys.argv[3], "repo": s
   keep diff ./target/release/al-test-cli --root . --all-versions --require-dotnet --baseline-diff \
     --list-new-cases HEAD --prune-not-passing --junit "$out/after/runtime-junit.xml" \
     --pass-loss-before "$out/before/pass-rate.json" --pass-loss-awaiting "$out/awaiting.txt"
-  keep gates cargo test -q -p al-version --test gate_completeness
+  keep gates cargo test -q -p al-test-cli --test gate_completeness
   keep harness cargo test -q --release -p al-test-cli --test corpus_harness
   keep golden cargo test -q --release -p al-test-cli --test corpus_resolve_deps -- --ignored
   python3 -I "$here/corpus_bump_report.py" "$out" > "$out/body.md"

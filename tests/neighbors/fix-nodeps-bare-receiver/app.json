@@ -1,0 +1,13 @@
+{
+  "id": "6d2e8a41-3c7b-4f19-9a05-100590000a01",
+  "name": "Neighbors NoDeps Bare Receiver",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "dependencies": [
+    { "id": "6d2e8a41-3c7b-4f19-9a05-100590000a02", "name": "Absent Dependency", "publisher": "al-runner neighbors", "version": "27.0.0.0" }
+  ],
+  "idRanges": [{ "from": 50640, "to": 50649 }]
+}
