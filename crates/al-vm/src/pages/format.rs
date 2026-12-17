@@ -1600,12 +1600,23 @@ impl Session {
         // A page whose property says `Editable = false` makes its page-variable controls read No as well, also one with its own
         // `Editable = true` and one in a group outside the repeater: pinned for a List and a Card, opened for edit, for view, by
         // Page.Run and run modally (corpus:"LT RM Ro Var Control Tests"/RM_List_OpenEdit, corpus:"LT RM Ro Var Control Tests"/RM_List_OpenView, corpus:"LT RM Ro Var Control Tests"/RM_List_PageRun, corpus:"LT RM Ro Var Control Tests"/RM_List_RunModal, corpus:"LT RM Ro Var Control Tests"/ListModalHandler, corpus:"LT RM Ro Var Control Tests"/RM_List_EmptyTable_OpenEdit, corpus:"LT RM Ro Var Control Tests"/RM_Card_OpenEdit, corpus:"LT RM Ro Var Control Tests"/RM_Card_OpenView, corpus:"LT RM Ro Var Control Tests"/RM_Card_RunModal). Another page type is not.
+        // A Document and a ListPlus over a table that say `Editable = false` do the same, by OpenEdit and OpenView (probe corpus
+        // PR 2204 pages/parts/ReadOnlyHostPartCells.al `OpenEdit_RoDocHost`, `OpenView_RoDocHost`, `OpenEdit_RoPlusHost`,
+        // `OpenView_RoPlusHost` `HostPlain` No; assumption read-only-host-controls until it is in the pin).
         let page_says_read_only = self.says_editable_false(st);
         if var_bound && page_says_read_only && !self.is_request_page(st) && !self.is_list_page(st) && !self.is_card(st)
         {
-            return unsupported(
-                "Editable() of a page-variable control on a page that says Editable = false, other than a List or a Card (not pinned)",
+            let assumed = matches!(
+                self.engine.object_facts[st.borrow().object as usize].page_type,
+                Some(al_ir::PageType::Document | al_ir::PageType::ListPlus)
             );
+            if !assumed {
+                return unsupported(
+                    "Editable() of a page-variable control on a page that says Editable = false, other than a List, a Card, a \
+                     Document or a ListPlus (not pinned)",
+                );
+            }
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReadOnlyHostControls);
         }
         let rec_bound = !var_bound
             || (page_says_read_only && !self.is_request_page(st))
