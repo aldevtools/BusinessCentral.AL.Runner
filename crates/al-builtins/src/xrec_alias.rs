@@ -170,11 +170,6 @@ impl SharedXrecWatch {
         }
     }
 
-    /// Whether this is [`SharedXrecWatch::None`].
-    pub fn is_none(&self) -> bool {
-        matches!(self, SharedXrecWatch::None)
-    }
-
     /// Whether this is a shared xRec while its procedure runs.
     pub fn is_window(&self) -> bool {
         matches!(self, SharedXrecWatch::Window(_))
