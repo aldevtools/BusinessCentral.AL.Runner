@@ -16,6 +16,17 @@ codeunit 55600 "RC Install"
             NumberSequence.Insert(Name, 100, 1, Name.EndsWith('C'));
             if NumberSequence.Next(Name, Name.EndsWith('C')) = 0 then;
         end;
+        // Increments.al: the same seed, the increments +1, -1, +10 and -10.
+        InsertStepping('Step Up C', 1);
+        InsertStepping('Step Down C', -1);
+        InsertStepping('Step Up Ten C', 10);
+        InsertStepping('Step Down Ten C', -10);
+    end;
+
+    local procedure InsertStepping(Name: Text; Increment: BigInteger)
+    begin
+        NumberSequence.Insert(Name, 100, Increment, true);
+        if NumberSequence.Next(Name, true) = 0 then;
     end;
 }
 

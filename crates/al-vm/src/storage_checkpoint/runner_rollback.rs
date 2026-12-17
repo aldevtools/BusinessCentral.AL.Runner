@@ -222,7 +222,8 @@ impl Log {
 
     /// A step runs that no cell of [`statements_kept`] has beside a draw: a Codeunit.Run, an isolated event's subscriber, a
     /// report, an XMLport, a page or TestPage operation, an error trapped by asserterror or in the
-    /// arguments of a TryFunction call, or a draw under a TransactionModel other than AutoCommit.
+    /// arguments of a TryFunction call, a draw under a TransactionModel other than AutoCommit, or a draw from a sequence with
+    /// a negative increment.
     pub(crate) fn other_step(&mut self) {
         self.running().other_step = true;
     }
@@ -404,8 +405,8 @@ pub(crate) fn left(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
 /// 2286 (SqRangeSpreadFunction.al, "LT SQRS <cell> <C|F|T>"); C: a sequence of the company, F: CompanySpecific false. No cell
 /// undoes a draw, so the rule names what it needs and what it refuses, and lists no cell:
 /// - The sequence is of every company or of the session's, and was there before the codeunit. OnRun only read (every cell).
-/// - The draws are Next and Range, and each took its numbers. The count (N2 to N1000), the seed (S0, SL), the increment
-///   (I10), an earlier draw (D), the overload (B C, B T, B F) and a TryFunction that succeeds (T1 to T7) do not matter. A
+/// - The draws are Next and Range, and each took its numbers. The count (N2 to N1000), the seed (S0, SL), a positive increment
+///   (I10; a negative one is no cell's, [`Log::other_step`]), an earlier draw (D), the overload (B C, B T, B F) and a TryFunction that succeeds (T1 to T7) do not matter. A
 ///   test with a draw that failed refuses, however the error was trapped: a codeunit with a Range(0) in a TryFunction (run
 ///   49542988156) or under asserterror (run 49587019378) gives no result at all.
 /// - Any number of draws and Commit() statements in any order: about 25 orders are read (R1 to R12, P1 to P7, K1 to K3, Q1
