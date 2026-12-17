@@ -79,6 +79,7 @@ impl Session {
                 if !self.empty_media_content(t, &rec.borrow(), args) {
                     return unsupported("CalcFields of a Tenant Media row an AL Insert stored (not pinned)");
                 }
+                // Corpus PR 2343, record/crud/TestTenantMediaZeroGuid.al, automatic reader after the manual insert.
                 assumptions::assume(Assumption::TenantMediaEmptyContent);
                 Ok(())
             }
