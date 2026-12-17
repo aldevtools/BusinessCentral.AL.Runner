@@ -220,6 +220,7 @@ page 50749 "NPH NoSrc"
                 part(Off; "NPH Lines") { }
             }
             part(LinesLocked; "NPH Lines Locked By Code") { }
+            part(LinesView; "NPH Lines") { SubPageView = where(Quantity = filter(<> 99)); }
         }
         area(FactBoxes)
         {
@@ -262,6 +263,7 @@ page 50751 "NPH NoSrc Ed False"
         area(Content)
         {
             part(Lines; "NPH Lines") { }
+            part(CardP; "NPH Line Card") { }
         }
     }
 }
@@ -312,4 +314,74 @@ page 50754 "NPH Lines Locked By Code"
     begin
         CurrPage.Editable(false);
     end;
+}
+
+// The part controls and links the cells of each rule do not have (review round 1 of PR 10769).
+page 50755 "NPH Card Shapes"
+{
+    PageType = Card;
+    SourceTable = "NPH Head";
+    layout
+    {
+        area(Content)
+        {
+            field(No; Rec."No.") { }
+            group(GrpOffView)
+            {
+                Editable = false;
+                part(OffView; "NPH Lines") { SubPageLink = Head = field("No."); SubPageView = where(Quantity = filter(<> 99)); }
+            }
+            group(GrpOffConst)
+            {
+                Editable = false;
+                part(OffConst; "NPH Lines") { SubPageLink = Head = const('H1'); }
+            }
+            group(GrpOffEnTrue)
+            {
+                Editable = false;
+                part(OffEnTrue; "NPH Lines") { SubPageLink = Head = field("No."); Enabled = true; }
+            }
+            group(GrpEnOffEdTrue)
+            {
+                Enabled = false;
+                part(EnOffEdTrue; "NPH Lines") { SubPageLink = Head = field("No."); Editable = true; }
+            }
+            part(CardConst; "NPH Line Card") { SubPageLink = Head = const('H2'); }
+        }
+    }
+}
+
+pageextension 50756 "NPH Card Shapes Ext" extends "NPH Card Shapes"
+{
+    layout
+    {
+        addlast(Content)
+        {
+            part(ExtCard; "NPH Line Card") { SubPageLink = Head = field("No."); }
+        }
+    }
+}
+
+page 50757 "NPH Doc NoSrc Ed False"
+{
+    PageType = Document;
+    Editable = false;
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NPH Lines") { }
+        }
+    }
+}
+
+pageextension 50758 "NPH NoSrc Ext" extends "NPH NoSrc"
+{
+    layout
+    {
+        addlast(Content)
+        {
+            part(ExtLines; "NPH Lines") { }
+        }
+    }
 }

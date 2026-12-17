@@ -340,7 +340,7 @@ codeunit 50760 "NPH Tests"
         Check(TP.CardP.QtyTrue.Editable(), false, 'EmptyCardPart_OwnEditableTrue');
     end;
 
-    // Opened with OpenNew (PCX Card_OpenNew `Base N`).
+    // Opened with OpenNew (PGX Card_OpenNew `EnOffCardPart N`; a part page with OnNewRecord refuses as on main).
     [Test]
     procedure EmptyCardPart_OpenNew()
     var
@@ -616,6 +616,122 @@ codeunit 50760 "NPH Tests"
         CardPage.Editable(false);
         CardPage.RunModal();
         Check(Seen, false, 'SourcelessPresetRunModal');
+    end;
+
+    // A part under a group that says Editable = false, linked with a SubPageView: no cell, main's answer.
+    [Test]
+    procedure Shapes_GroupSubPageView()
+    var
+        TP: TestPage "NPH Card Shapes";
+    begin
+        Seed();
+        TP.OpenEdit();
+        TP.GoToKey('H1');
+        Check(TP.OffView.Quantity.Editable(), true, 'Shapes_GroupSubPageView');
+    end;
+
+    // The same linked by const: no cell for the group rule, main's answer.
+    [Test]
+    procedure Shapes_GroupConstLink()
+    var
+        TP: TestPage "NPH Card Shapes";
+    begin
+        Seed();
+        TP.OpenEdit();
+        TP.GoToKey('H1');
+        Check(TP.OffConst.Quantity.Editable(), true, 'Shapes_GroupConstLink');
+    end;
+
+    // Editable() behind a part control that says Enabled = true, under a group that says Editable = false: no cell, main's answer.
+    [Test]
+    procedure Shapes_GroupEnabledTrueControl()
+    var
+        TP: TestPage "NPH Card Shapes";
+    begin
+        Seed();
+        TP.OpenEdit();
+        TP.GoToKey('H1');
+        Check(TP.OffEnTrue.Quantity.Editable(), true, 'Shapes_GroupEnabledTrueControl');
+    end;
+
+    // Editable() opened for view behind a part control that says Editable = true, under a group that says Enabled = false: no cell, main's answer.
+    [Test]
+    procedure Shapes_EnabledGroupEditableTrueControlView()
+    var
+        TP: TestPage "NPH Card Shapes";
+    begin
+        Seed();
+        TP.OpenView();
+        TP.GoToKey('H1');
+        Check(TP.EnOffEdTrue.Quantity.Editable(), false, 'Shapes_EnabledGroupEditableTrueControlView');
+    end;
+
+    // A CardPart on no row linked by const: no cell, main's answer.
+    [Test]
+    procedure Shapes_EmptyCardPartConstLink()
+    var
+        TP: TestPage "NPH Card Shapes";
+    begin
+        Seed();
+        TP.OpenEdit();
+        TP.GoToKey('H1');
+        Check(TP.CardConst.Quantity.Editable(), true, 'Shapes_EmptyCardPartConstLink');
+    end;
+
+    // A CardPart on no row that a page extension adds: no cell, main's answer.
+    [Test]
+    procedure Shapes_EmptyCardPartExtension()
+    var
+        TP: TestPage "NPH Card Shapes";
+    begin
+        Seed();
+        TP.OpenEdit();
+        TP.GoToKey('H2');
+        Check(TP.ExtCard.Quantity.Editable(), true, 'Shapes_EmptyCardPartExtension');
+    end;
+
+    // OpenView on a host without a source table, a part a page extension adds: no cell, main's answer.
+    [Test]
+    procedure SourcelessView_ExtensionPart()
+    var
+        TP: TestPage "NPH NoSrc";
+    begin
+        Seed();
+        TP.OpenView();
+        Check(TP.ExtLines.Quantity.Editable(), false, 'SourcelessView_ExtensionPart');
+    end;
+
+    // The same, a part with a SubPageView and no link: no cell, main's answer.
+    [Test]
+    procedure SourcelessView_SubPageViewOnly()
+    var
+        TP: TestPage "NPH NoSrc";
+    begin
+        Seed();
+        TP.OpenView();
+        Check(TP.LinesView.Quantity.Editable(), false, 'SourcelessView_SubPageViewOnly');
+    end;
+
+    // A Document without a source table whose page says Editable = false, OpenView: no cell, main's answer.
+    [Test]
+    procedure SourcelessEdFalse_Document()
+    var
+        TP: TestPage "NPH Doc NoSrc Ed False";
+    begin
+        Seed();
+        TP.OpenView();
+        Check(TP.Lines.NoteField.Editable(), true, 'SourcelessEdFalse_Document');
+    end;
+
+    // A Card without a source table whose page says Editable = false, its CardPart, OpenView: no cell, main's answer.
+    [Test]
+    procedure SourcelessEdFalse_CardPart()
+    var
+        TP: TestPage "NPH NoSrc Ed False";
+    begin
+        Seed();
+        TP.OpenView();
+        Check(TP.CardP.NoteField.Editable(), true, 'SourcelessEdFalse_CardPart');
     end;
 
     // Behind a part control that says Editable = true (PGX `OffCtlTrue`); main refuses.

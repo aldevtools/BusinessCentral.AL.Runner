@@ -276,6 +276,15 @@ codeunit 51707 T
         exit(P.Ed.Info.Enabled());
     end;
 
+    procedure EnabledGroupEditableView(): Boolean
+    var
+        P: TestPage "PG Grouped";
+    begin
+        Seed();
+        P.OpenView(); P.GoToKey('H2');
+        exit(P.EnG.Info.Editable());
+    end;
+
     procedure GroupedEnabled(): Boolean
     var
         P: TestPage "PG Grouped";
@@ -674,8 +683,12 @@ fn a_host_group_that_says_false_answers_no() {
         assert!(hits.contains(&Assumption::PartFieldUnderHostState), "{proc}");
     }
     answers("GroupedEnabled", true, true);
-    // Opened for view the same (PartUnderGroupState.al Card_View, corpus PR 2163).
-    answers("GroupedEnabledView", true, true);
+    // Opened for view, a group that says false for the other property is measured only around a part control that says
+    // Enabled = Flag, read with Enabled() (PartUnderGroupState.al Card_View `EdOffEnPart`, corpus PR 2163). Around an Editable
+    // expression it answers as main does (review round 1 of PR 10769, HIGH 2): Enabled() under Editable = false refuses,
+    // Editable() under Enabled = false reads the field's own answer, without the part-control assumption.
+    refused("GroupedEnabledView", "Editable expression that is false (not pinned)");
+    answers("EnabledGroupEditableView", false, false);
 }
 
 // PartEditableFlips.al: on its hosts one flip and two flips at once are measured; the part control decides as without them.

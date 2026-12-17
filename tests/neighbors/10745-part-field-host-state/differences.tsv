@@ -1,6 +1,6 @@
 # key	entry
 NPH Tests::EmptyCardPart_Document	ASSUMED part-field-under-host-state (corpus PR 2206 Doc_RowWithoutLines)
-NPH Tests::EmptyCardPart_OpenNew	ASSUMED part-field-under-host-state (corpus PR 2206 Card_OpenNew)
+NPH Tests::EmptyCardPart_OpenNew	ASSUMED part-field-under-host-state (corpus PR 2207 Card_OpenNew EnOffCardPart; the OnNewRecord shape of corpus PR 2206 Card_OpenNew refuses as on main)
 NPH Tests::EmptyCardPart_OwnEditableTrue	ASSUMED part-field-under-host-state (corpus PR 2206 Card_RowWithoutLines)
 NPH Tests::EmptyCardPart_RecordField	ASSUMED part-field-under-host-state (corpus PR 2206 Card_RowWithoutLines)
 NPH Tests::GroupEnabled_Field	ASSUMED part-field-under-host-state (corpus PR 2207 Card_Edit EnOff)

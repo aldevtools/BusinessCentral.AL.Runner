@@ -20,16 +20,92 @@
 //!
 //! The cells measure them on a Card (with and without a source table), a Document and a ListPlus that has not switched its
 //! mode since it opened, opened by the test's OpenEdit, OpenView or OpenNew, or by Run of a trapped Page variable, alone
-//! (Card_PageRun) or after SetRecord; with a ListPart or a CardPart outside the FactBoxes area, unlinked or linked, on a row or not, a part a page
-//! extension adds among them. A host that `CurrPage.Editable(false)` locked or whose page says `Editable = false` is measured
-//! only by the OpenView rules (CardLocked_OpenView, CardEdFalse_OpenView). No cell calls `CurrPage.Editable(..)` on the
-//! host after it opened, or on the part page. Every other host,
-//! route, part or area keeps the earlier answer: a FactBox part reads every field No on BC (CardPartNoRowNeighbours.al
-//! `FactBox NYNNNNN`), which the runner does not serve.
+//! (Card_PageRun) or after SetRecord; with a ListPart or a CardPart outside the FactBoxes area. A host that
+//! `CurrPage.Editable(false)` locked or whose page says `Editable = false` is measured only by the OpenView rules
+//! (CardLocked_OpenView, CardEdFalse_OpenView). No cell calls `CurrPage.Editable(..)` on the host after it opened, or on the
+//! part page. Each rule takes only the part controls its cells have (`PartControl`):
+//! - the group: unlinked or linked by `field(..)` entries, a part a page extension adds among them; for `Editable()` a part
+//!   control without Editable or Enabled, with `Editable = true` (PartUnderGroupNeighbours.al `OffCtlTrue`) or with an
+//!   Enabled expression (PartUnderGroupState.al `EdOffEnPart`); for `Enabled()` one without either or with `Enabled = true`
+//!   (PartUnderGroupNeighbours.al `EnOffCtlTrue`); any part control on the pinned layout opened with OpenEdit (a Card with a
+//!   source table and a ListPart linked by `field(..)` entries: PartEditableMatrix.al, the groups with Editable = false and
+//!   Enabled = false around each of its part controls);
+//! - the CardPart on no row: unlinked, linked by `field(..)` entries, also with a `SubPageView`
+//!   (CardPartNoRowNeighbours.al `Filtered`, `Unlinked`), without Editable or Enabled on the part control; any part control
+//!   on a Card with a source table and a CardPart linked by `field(..)` entries opened with OpenEdit (PartEditableFlips.al
+//!   `CardLnkCP_Base_EmptyPart`, each of its part controls); on a new host row
+//!   PartUnderGroupNeighbours.al Card_OpenNew `EnOffCardPart N...` measures it (a part page with OnNewRecord is refused as it
+//!   opens there, `card_part_blank_on_new_host`, before any read: CardPartNoRowNeighbours.al Card_OpenNew);
+//! - the OpenView rule: unlinked or linked by `const(..)` entries (PartFieldOpenViewNeighbours.al `Const`), without
+//!   Editable or Enabled on the part control; any part control unlinked on a Card or a Document (PartEditableMatrix.al
+//!   `CardNoSrcLP_View` and the other hosts without a source table opened with OpenView); its page `Editable = false`
+//!   clause on a Card with an unlinked ListPart without either property only (CardEdFalse_OpenView).
+//!
+//! Every other host, route, part, link, part control or area keeps the earlier answer: a FactBox part reads every field No
+//! on BC (CardPartNoRowNeighbours.al `FactBox NYNNNNN`, al-runner issue 10797), which the runner does not serve.
 
 use super::page_run_close::PageRunCall;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+
+/// How the part control of a host links its part, as the cells name the links.
+#[derive(Clone, Copy, PartialEq)]
+enum Link {
+    None,
+    Field,
+    FieldWithView,
+    Const,
+    Other,
+}
+
+/// The part control's own Editable and Enabled, as the cells name them.
+#[derive(Clone, Copy, PartialEq)]
+enum Props {
+    None,
+    EditableTrue,
+    EnabledTrue,
+    EnabledExpression,
+    /// A property a page extension modified, which no cell has.
+    Extended,
+    Other,
+}
+
+/// The host of a part and the facts of its part control the rules read (see the module header).
+struct PartControl {
+    host: St,
+    idx: usize,
+    link: Link,
+    props: Props,
+    extension: bool,
+    card_host: bool,
+    document_host: bool,
+    list_part: bool,
+    host_has_source: bool,
+}
+
+impl PartControl {
+    /// The part control is one the matrix probes have: anything but the literal `Enabled = true` and an extension's property.
+    fn matrix_props(&self) -> bool {
+        !matches!(self.props, Props::EnabledTrue | Props::Extended)
+    }
+
+    /// A part control with neither Editable nor Enabled, not added by a page extension.
+    fn plain(&self) -> bool {
+        self.props == Props::None && !self.extension
+    }
+
+    /// A part of a Card with a source table, linked by `field(..)` entries, not added by a page extension, opened with
+    /// OpenEdit: the hosts PartEditableMatrix.al and PartEditableFlips.al flip with every part control they have (none
+    /// says the literal `Enabled = true`, none is modified by an extension).
+    fn on_matrix_host(&self) -> bool {
+        self.matrix_props()
+            && self.card_host
+            && self.host_has_source
+            && self.link == Link::Field
+            && !self.extension
+            && self.host.borrow().test_open_edit()
+    }
+}
 
 impl Session {
     /// Whether the host's state makes `Editable()` (`editable` true) or `Enabled()` of field `read` of part `st` read No:
@@ -42,28 +118,45 @@ impl Session {
             assume(Assumption::PartFieldUnderHostState);
             return Ok(true);
         }
-        let Some((host, idx)) = self.measured_host_part(st, false) else {
+        let Some(pc) = self.measured_host_part(st, false) else {
             return Ok(false);
         };
+        if self.host_group_says_false(&pc, editable)? {
+            let measured = matches!(pc.link, Link::None | Link::Field)
+                && (match editable {
+                    true => matches!(pc.props, Props::None | Props::EditableTrue | Props::EnabledExpression),
+                    false => matches!(pc.props, Props::None | Props::EnabledTrue),
+                } || (pc.on_matrix_host() && pc.list_part));
+            if measured {
+                assume(Assumption::PartFieldUnderHostState);
+            }
+            return Ok(measured);
+        }
         let engine = self.engine();
         let record_field = matches!(page_of(&engine, st).controls[read].binding, ir::Binding::Field(_));
-        let mut at = page_of(&engine, &host).controls[idx].parent;
+        let card_part = !pc.list_part;
         drop(engine);
-        let asked = if editable { "editable" } else { "enabled" };
-        while let Some(p) = at {
-            let engine = self.engine();
-            let group = page_of(&engine, &host).controls[p].kind == ir::ControlKind::Group;
-            at = page_of(&engine, &host).controls[p].parent;
-            drop(engine);
-            if group && !self.prop_bool_now(&host, p, asked, true)? {
-                assume(Assumption::PartFieldUnderHostState);
-                return Ok(true);
-            }
-        }
-        let part_type = self.engine().object_facts[st.borrow().object as usize].page_type_lower() == "cardpart";
-        if editable && part_type && record_field && st.borrow().cursor == Cursor::None {
+        let measured =
+            (matches!(pc.link, Link::None | Link::Field | Link::FieldWithView) && pc.plain()) || pc.on_matrix_host();
+        if editable && card_part && record_field && measured && st.borrow().cursor == Cursor::None {
             assume(Assumption::PartFieldUnderHostState);
             return Ok(true);
+        }
+        Ok(false)
+    }
+
+    /// Whether a group of the host around the part control says false, now, for the property the read asks.
+    fn host_group_says_false(&mut self, pc: &PartControl, editable: bool) -> Result<bool, Signal> {
+        let asked = if editable { "editable" } else { "enabled" };
+        let mut at = page_of(&self.engine(), &pc.host).controls[pc.idx].parent;
+        while let Some(p) = at {
+            let engine = self.engine();
+            let group = page_of(&engine, &pc.host).controls[p].kind == ir::ControlKind::Group;
+            at = page_of(&engine, &pc.host).controls[p].parent;
+            drop(engine);
+            if group && !self.prop_bool_now(&pc.host, p, asked, true)? {
+                return Ok(true);
+            }
         }
         Ok(false)
     }
@@ -82,31 +175,42 @@ impl Session {
     }
 
     /// Whether part `st` shows on a host without a source table that the test opened with OpenView and whose page says
-    /// `Editable = false`: every field of the part reads Editable() No, a page variable too (CardEdFalse_OpenView `Lines NYNNNN`).
+    /// `Editable = false`: every field of the part reads Editable() No, a page variable too (CardEdFalse_OpenView `Lines NYNNNN`,
+    /// a Card with an unlinked ListPart).
     fn sourceless_view_says_editable_false(&self, st: &St) -> bool {
-        self.measured_host_part(st, true).is_some_and(|(host, _)| {
-            !self.has_source(&host) && host.borrow().test_open_view() && self.says_editable_false(&host)
+        self.measured_host_part(st, true).is_some_and(|pc| {
+            pc.card_host
+                && pc.list_part
+                && pc.link == Link::None
+                && pc.plain()
+                && !pc.host_has_source
+                && pc.host.borrow().test_open_view()
+                && self.says_editable_false(&pc.host)
         })
     }
 
     /// Whether `part_reads_as_edit` answers for field `read` of part `st` (see the module header).
     pub(super) fn part_reads_as_edit_applies(&self, st: &St, read: usize) -> bool {
-        let Some((host, _)) = self.measured_host_part(st, true) else {
+        let Some(pc) = self.measured_host_part(st, true) else {
             return false;
         };
-        !self.has_source(&host)
-            && host.borrow().test_open_view()
-            && !self.says_editable_false(&host)
+        let part_control = (matches!(pc.link, Link::None | Link::Const) && pc.plain())
+            || ((pc.card_host || pc.document_host) && pc.link == Link::None && !pc.extension && pc.matrix_props());
+        part_control
+            && !pc.host_has_source
+            && pc.host.borrow().test_open_view()
+            && !self.says_editable_false(&pc.host)
             && page_of(&self.engine(), st).controls[read].kind == ir::ControlKind::Field
     }
 
-    /// The host of part `st` and the index of its part control, when the cells measure them (see the module header). A host
-    /// that `CurrPage.Editable(false)` locked in its OnOpenPage counts only where `locked_measured`.
-    fn measured_host_part(&self, st: &St, locked_measured: bool) -> Option<(St, usize)> {
+    /// The host of part `st` and its part control, when the cells measure them (see the module header). A host that
+    /// `CurrPage.Editable(false)` locked in its OnOpenPage counts only where `locked_measured`.
+    fn measured_host_part(&self, st: &St, locked_measured: bool) -> Option<PartControl> {
         let (host, idx) = st.borrow().host.clone()?;
         let host = host.upgrade()?;
         let engine = self.engine();
-        if page_of(&engine, &host).controls[idx].factbox {
+        let control = &page_of(&engine, &host).controls[idx];
+        if control.factbox {
             return None;
         }
         let host_type = engine.object_facts[host.borrow().object as usize].page_type_lower();
@@ -114,7 +218,11 @@ impl Session {
         if !matches!(host_type, "card" | "document" | "listplus") || !matches!(part_type, "listpart" | "cardpart") {
             return None;
         }
+        let (link, props, extension) = (link_of(control), props_of(control), control.owner.is_some());
+        let (card_host, document_host, list_part) =
+            (host_type == "card", host_type == "document", part_type == "listpart");
         drop(engine);
+        let host_has_source = self.has_source(&host);
         let h = host.borrow();
         let route = h.test_open_edit()
             || h.test_open_view()
@@ -133,6 +241,51 @@ impl Session {
         drop(part);
         let measured = h.still_as_opened() && route && !locked && !set_by_code;
         drop(h);
-        (measured && (locked_measured || !self.says_editable_false(&host))).then_some((host, idx))
+        (measured && (locked_measured || !self.says_editable_false(&host))).then_some(PartControl {
+            host,
+            idx,
+            link,
+            props,
+            extension,
+            card_host,
+            document_host,
+            list_part,
+            host_has_source,
+        })
+    }
+}
+
+/// How `control` links its part (see `Link`).
+fn link_of(control: &ir::Control) -> Link {
+    let Some(l) = &control.part_link else {
+        return Link::None;
+    };
+    if l.provider.is_some() {
+        return Link::Other;
+    }
+    let fields = l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..)));
+    let consts = (0..l.entries.len()).all(|i| l.consts.contains(&i));
+    match (l.entries.is_empty(), l.view.is_some()) {
+        (true, false) => Link::None,
+        (false, false) if fields => Link::Field,
+        (false, true) if fields => Link::FieldWithView,
+        (false, false) if consts => Link::Const,
+        _ => Link::Other,
+    }
+}
+
+/// What `control` says itself about Editable and Enabled (see `Props`).
+fn props_of(control: &ir::Control) -> Props {
+    let literal_true = |p: Option<&ir::PropVal>| matches!(p, Some(ir::PropVal::Lit(v)) if is_true(v));
+    let extended = |p: Option<&ir::PropVal>| matches!(p, Some(ir::PropVal::Ext(..)));
+    if extended(control.prop("editable")) || extended(control.prop("enabled")) {
+        return Props::Extended;
+    }
+    match (control.prop("editable"), control.prop("enabled")) {
+        (None, None) => Props::None,
+        (ed @ Some(_), None) if literal_true(ed) => Props::EditableTrue,
+        (None, en @ Some(_)) if literal_true(en) => Props::EnabledTrue,
+        (None, Some(ir::PropVal::Routine(_))) => Props::EnabledExpression,
+        _ => Props::Other,
     }
 }

@@ -125,7 +125,10 @@ impl Session {
             return self.part_field_gate_unmeasured(st, editable);
         };
         let flips = self.part_flips(st, &host, idx, editable, &layout)?;
-        if !flips_measured(&layout, &flips) {
+        // PartUnderGroupState.al Card_View `EdOffEnPart`: an Enabled() read behind a part control whose only property is an
+        // Enabled expression, under a group that says Editable = false, opened for view (corpus PR 2163).
+        let enabled_expression_read = !editable && ed.is_none() && matches!(en, Some(ir::PropVal::Routine(_)));
+        if !flips_measured(&layout, &flips, enabled_expression_read) {
             return self.part_field_gate_unmeasured(st, editable);
         }
         if field && flips.contains(&Flip::GroupFalse) {
@@ -138,8 +141,9 @@ impl Session {
                     Ok(Some(false))
                 }
                 true => unsupported(format!(
-                    "{} of a field on a part inside a group of the host that says {} = false (BC answers No; the runner's \
-                     own answer leaves the group out; served only where the cells measure the host, al-runner issue 10745)",
+                    "{} of a field on a part inside a group of the host that says {} = false, behind a part control whose \
+                     property is true by an expression, or a host `part_host_state` does not take (BC answers No; the \
+                     runner's own answer leaves the group out, al-runner issue 10745)",
                     if editable { "Editable()" } else { "Enabled()" },
                     if editable { "Editable" } else { "Enabled" }
                 )),
@@ -240,7 +244,8 @@ impl Session {
             }
         }
         // PartEditableFlips.al `CardLnkCP_Base_EmptyPart`, `CardLnkCP_Base_HostNoRow`: every field of a CardPart that shows no
-        // row reads Editable() No, also behind no property (corpus PR 2169). Refused where the runner's own answer is Yes.
+        // row reads Editable() No, also behind no property (corpus PR 2169). `part_host_state` answers first where its cells
+        // measure the part control (its header); this refuses the rest where the runner's own answer is Yes.
         if editable
             && value
             && layout.card_part
@@ -461,14 +466,16 @@ fn literal_false(p: Option<&ir::PropVal>) -> bool {
 
 /// Whether the probes measure `flips` on `layout`. None on every layout, in either mode (PartEditableMatrix.al). On the
 /// pinned layout opened for edit: a part control a page extension adds, a group that says the literal false for either
-/// property (`Extension_Actions`, `GrpEdOff_Action`, `GrpEnOff_Action`); a host on no row also on a Card with an
+/// property (`Extension_Actions`, `GrpEdOff_Action`, `GrpEnOff_Action`), and opened for view a group that says
+/// `Editable = false` around a part control whose only property is an Enabled expression, read with `Enabled()`
+/// (PartUnderGroupState.al Card_View `EdOffEnPart`); a host on no row also on a Card with an
 /// unlinked ListPart whose table has rows (`Unlinked_HostOnNoRow`). On the hosts of PartEditableFlips.al
 /// (`Layout::flipped`): the Edit or View action alone or with one other flip, in either mode; else one or two of a page
 /// that says `Editable = false`, a group that says the literal true, a host on no row and a part on no row, opened for
 /// edit. A group that says Editable or Enabled by an expression is measured nowhere. The Edit action of a page without
 /// a source table or with `Editable = false` is no cell: BC has no such action and raises (PartEditableFlips.al,
 /// header).
-fn flips_measured(layout: &Layout, flips: &[Flip]) -> bool {
+fn flips_measured(layout: &Layout, flips: &[Flip], enabled_expression_read: bool) -> bool {
     use Flip::*;
     let edit = !layout.view;
     let flippable = |f: &Flip| matches!(f, HostNotEditable | GroupTrue | HostOnNoRow | PartOnNoRow);
@@ -476,9 +483,8 @@ fn flips_measured(layout: &Layout, flips: &[Flip]) -> bool {
     match flips {
         [] => true,
         _ if edit_action && (!layout.has_source || flips.contains(&HostNotEditable)) => false,
-        [ExtensionPart] => layout.pinned && edit,
-        // PartUnderGroupState.al Card_View measures the group on the pinned layout opened for view too (corpus PR 2163).
-        [GroupFalse] | [GroupOtherFalse] => layout.pinned,
+        [ExtensionPart] | [GroupFalse] => layout.pinned && edit,
+        [GroupOtherFalse] => layout.pinned && (edit || enabled_expression_read),
         [HostOnNoRow] if layout.card_list_with_source && edit => true,
         _ if !layout.flipped => false,
         [ModeSwitched] => true,
