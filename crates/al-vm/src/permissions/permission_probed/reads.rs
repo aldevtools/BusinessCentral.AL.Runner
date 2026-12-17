@@ -3,7 +3,7 @@
 //!
 //! FindFirst is pinned for a dependency table (corpus:"LT AE Dependency Reads" `Customer_filter_no_match`, in `permissions.rs`).
 //! The other no-match reads: corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete pins one shape, which main's predicate
-//! (`Session::read_no_match`, `MissingFacts`) answers clean. A read one fact away from it, with the value a cell of the open
+//! (`Session::read_no_match`, `Session::missing_facts`) answers clean. A read one fact away from it, with the value a cell of the open
 //! corpus PRs 2294, 2318 or 2329 measures ([`OneAway`]), answers as that cell under the assumption `read-no-match-without-grant`,
 //! in the cells' context (`Session::in_cell_context`). Every other read keeps main's answer. Entry points: `Session::read_denial`,
 //! `Session::read_no_match`.
@@ -222,7 +222,7 @@ impl Session {
     }
 
     /// Whether the facts main's predicate does not ask for have the value every cell has: the license, if any, gives Read on the
-    /// table (no cell has a license that limits it, corpus PR 2329, DeniedReadOtherShapes.al:37); the record's SecurityFiltering
+    /// table (no cell has a license that limits it, corpus PR 2329, DeniedReadOtherShapes.al:38); the record's SecurityFiltering
     /// is Validated, the value of a variable that sets none (index 0); the table is of the app under test; no InherentPermissions
     /// property or attribute gives any level on the table, and none is unknown. Outside it a read one fact away keeps main's
     /// answer.

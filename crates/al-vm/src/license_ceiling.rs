@@ -52,7 +52,7 @@ impl Engine {
     }
 
     /// Whether the run has no license, or its license gives table `id` Read at Yes. A flagged denied read that finds no row asks
-    /// for it (al-runner issue 7854): no cell has a license that limits the read (corpus PR 2329, DeniedReadOtherShapes.al:37).
+    /// for it (al-runner issue 7854): no cell has a license that limits the read (corpus PR 2329, DeniedReadOtherShapes.al:38).
     pub(crate) fn license_leaves_read(&self, id: u32) -> bool {
         self.license
             .as_deref()
