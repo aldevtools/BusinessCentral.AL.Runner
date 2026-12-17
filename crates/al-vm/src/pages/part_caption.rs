@@ -25,7 +25,10 @@
 //! - the part on a new row or with a changed row, a page extension of the part page;
 //! - page code that called anything on the part but `CurrPage.Caption` (its `code_calls`), among them the part's own
 //!   `CurrPage.Update` (al-runner issue 8430, `part_update_left_view.rs`), and a caption set anywhere but the part's
-//!   OnOpenPage (`state/caption_set.rs`);
+//!   OnOpenPage, or set before it too (`state/caption_set.rs`);
+//! - a test call before the read but a value or caption read, the host's Next() or GoToKey(), and an unlinked CardPart's
+//!   own Next() (`measured_test_calls`); a filter on the part's Rec but the SubPageLink's, set by the test or by code; a
+//!   ListPart or List page that declares a trigger;
 //! - a DataCaptionExpression of a page extension, on a ListPart or a List, of another host than a Card the test opened with
 //!   OpenEdit, with an empty value, or read after any call of the test but a value read and a caption read (the cell reads
 //!   it right after the open).
@@ -100,7 +103,22 @@ impl Session {
             .page
             .as_ref()
             .is_some_and(|p| !p.extensions.is_empty());
-        if !shape || extended {
+        if !shape
+            || extended
+            || !measured_test_calls(&h, part_index(&s), part_type == "cardpart" && !self.part_linked(st))
+        {
+            return Ok(None);
+        }
+        // The cells' parts filter their Rec by the SubPageLink alone, and no list-type part of theirs declares a trigger: a
+        // filter set by the test or by the part's code, and a ListPart or List that runs code of its own, keep main's path
+        // (al-runner PR 10830 review, round 1).
+        let link_filters_only = self
+            .page_rec(st)
+            .borrow()
+            .filters
+            .iter()
+            .all(|f| f.group == super::parts::LINK_GROUP);
+        if !link_filters_only || (part_type != "cardpart" && !page_of(&engine, st).triggers.is_empty()) {
             return Ok(None);
         }
         let has_prop = |name: &str| {
@@ -145,6 +163,25 @@ enum PartCaption {
     /// The value its DataCaptionExpression returned when the row arrived (`PageState::data_caption_value`); `None` when it
     /// kept none, and the expression gives it now.
     Expression(Option<String>),
+}
+
+/// The index of part `s`'s control on its host.
+fn part_index(s: &PageState) -> Option<usize> {
+    s.host.as_ref().map(|(_, i)| *i)
+}
+
+/// Whether the host's calls since it opened are all calls the cells make before the read: a value or caption read anywhere,
+/// the host's Next() or GoToKey() that moved, and with `own_next` the part's own Next() that moved (an unlinked CardPart,
+/// CardPartCaptionNeighbours.al OpenEdit_Host_UnlinkedCardPartNext_Caption). Any other call, a filter of the test among
+/// them, keeps main's path (al-runner PR 10830 review, round 1).
+fn measured_test_calls(h: &PageState, part: Option<usize>, own_next: bool) -> bool {
+    !h.tree_calls_unknown
+        && h.tree_calls.iter().all(|c| match c.call {
+            TestCall::Read | TestCall::Page(PageMethod::Caption) => true,
+            TestCall::Page(PageMethod::Next | PageMethod::GoToKey) if c.part.is_none() => !c.no && !c.failed,
+            TestCall::Page(PageMethod::Next) => own_next && c.part == part && !c.no && !c.failed,
+            _ => false,
+        })
 }
 
 /// The routes of the host in the cells: the test's own OpenEdit or OpenView, the static `Page.Run(Id, Rec)` caught by Trap,

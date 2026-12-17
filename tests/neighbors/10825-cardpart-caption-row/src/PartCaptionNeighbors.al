@@ -1,6 +1,7 @@
 // Neighbors of al-runner issue 10825: TestPart.Caption() of a part (pages/part_caption.rs). Each test changes one fact the
 // cells of corpus PRs 2240 and 2243 keep fixed, and asserts the caption main reads there; it fails if the gate stops sending
-// that shape down main's path. The two _Measured tests are cells of corpus PR 2243 and differ by design.
+// that shape down main's path. The two _Measured tests are cells of corpus PR 2243 and differ by design. The tests marked
+// "review round 1" add the shapes of al-runner PR 10830's review.
 
 table 70100 "NB PCN Row"
 {
@@ -217,6 +218,74 @@ page 70111 "NB PCN Empty Dce Info"
     }
 }
 
+page 70116 "NB PCN Dcf Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB PCN Row";
+    DataCaptionFields = Name;
+    ApplicationArea = All;
+    UsageCategory = None;
+    layout
+    {
+        area(Content)
+        {
+            repeater(General)
+            {
+                field("No."; Rec."No.") { }
+                field(Name; Rec.Name) { }
+            }
+        }
+    }
+}
+
+page 70117 "NB PCN Range Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB PCN Row";
+    DataCaptionFields = Name;
+    ApplicationArea = All;
+    UsageCategory = None;
+    layout
+    {
+        area(Content)
+        {
+            repeater(General)
+            {
+                field("No."; Rec."No.") { }
+                field(Name; Rec.Name) { }
+            }
+        }
+    }
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Name, 'First');
+    end;
+}
+
+page 70118 "NB PCN Init Set Info"
+{
+    PageType = CardPart;
+    SourceTable = "NB PCN Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { }
+        }
+    }
+    trigger OnInit()
+    begin
+        CurrPage.Caption := 'NB PCN Init Caption';
+    end;
+
+    trigger OnOpenPage()
+    begin
+        CurrPage.Caption := 'NB PCN Open Caption';
+    end;
+}
+
 page 70112 "NB PCN Host"
 {
     PageType = Card;
@@ -242,6 +311,9 @@ page 70112 "NB PCN Host"
             part(Dce; "NB PCN Dce Info") { SubPageLink = "No." = field("No."); }
             part(DceLines; "NB PCN Dce Lines") { SubPageLink = "No." = field("No."); }
             part(EmptyDce; "NB PCN Empty Dce Info") { SubPageLink = "No." = field("No."); }
+            part(DcfLines; "NB PCN Dcf Lines") { SubPageLink = "No." = field("No."); }
+            part(RangeLines; "NB PCN Range Lines") { }
+            part(InitSet; "NB PCN Init Set Info") { SubPageLink = "No." = field("No."); }
         }
     }
 }
@@ -484,6 +556,66 @@ codeunit 70114 "NB PCN Tests"
         Row.Modify();
         P.OpenEdit();
         Check(P.EmptyDce.Caption(), 'NB PCN Empty Dce Info');
+    end;
+
+    // A filter the test set on a ListPart whose DataCaptionFields names the filtered field (review round 1, HIGH 1): main
+    // refuses it (al-runner issue 5593).
+    [Test]
+    procedure PartFilterOnDcfListPart()
+    var
+        P: TestPage "NB PCN Host";
+    begin
+        Initialize();
+        P.OpenEdit();
+        P.DcfLines.Filter.SetFilter(Name, 'First');
+        Check(P.DcfLines.Caption(), 'NB PCN Dcf Lines - First');
+    end;
+
+    // A filter the part's OnOpenPage sets on its Rec, on a ListPart with DataCaptionFields (review round 1, MED 1): main
+    // refuses it as well.
+    [Test]
+    procedure PartOnOpenPageSetsFilter()
+    var
+        P: TestPage "NB PCN Host";
+    begin
+        Initialize();
+        P.OpenEdit();
+        Check(P.RangeLines.Caption(), 'NB PCN Range Lines - First');
+    end;
+
+    // CurrPage.Caption set in the part's OnInit and again in its OnOpenPage (review round 1, MED 2).
+    [Test]
+    procedure PartOnInitAndOnOpenPageSetCaption()
+    var
+        P: TestPage "NB PCN Host";
+    begin
+        Initialize();
+        P.OpenEdit();
+        Check(P.InitSet.Caption(), 'NB PCN Open Caption - R1');
+    end;
+
+    // The test's own First() on a linked CardPart before the read (review round 1, LOW 1).
+    [Test]
+    procedure PartFirstBeforeCaption()
+    var
+        P: TestPage "NB PCN Host";
+    begin
+        Initialize();
+        P.OpenEdit();
+        P.Info.First();
+        Check(P.Info.Caption(), 'NB PCN Info - R1');
+    end;
+
+    // The test's own First() on the DataCaptionExpression part before the read (review round 1, LOW 1).
+    [Test]
+    procedure DcePartAfterPartFirst()
+    var
+        P: TestPage "NB PCN Host";
+    begin
+        Initialize();
+        P.OpenEdit();
+        P.Dce.First();
+        Check(P.Dce.Caption(), 'NB PCN Dce Info - X First');
     end;
 
     [PageHandler]

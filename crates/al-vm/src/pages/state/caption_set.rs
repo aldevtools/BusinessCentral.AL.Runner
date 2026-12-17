@@ -10,7 +10,7 @@ pub enum CaptionSet {
     /// an assignment on the Page variable before it ran.
     #[default]
     Elsewhere,
-    /// The page's OnOpenPage changed the caption, and nothing assigned it since.
+    /// The page's OnOpenPage set the caption, none being in force before it, and nothing assigned it since.
     OnOpenPage,
 }
 
@@ -20,7 +20,7 @@ impl CaptionSet {
         *self = CaptionSet::Elsewhere;
     }
 
-    /// The page's OnOpenPage returned and the caption in force is not the one before it.
+    /// The page's OnOpenPage returned with a caption in force where there was none before it.
     pub fn changed_by_on_open_page(&mut self) {
         *self = CaptionSet::OnOpenPage;
     }
