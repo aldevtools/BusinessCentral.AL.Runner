@@ -97,7 +97,7 @@ const PAGES: &[(&[&str], bool, bool)] = &[(NO_PART, false, false), (PART, true, 
 
 /// The page globals of the lists, the part and the extension: the log codeunit (`«L»`).
 const LOG_GLOBAL: &[&str] = &["var Log: Codeunit \"«L»\""];
-/// corpus-pr2357:codeunit:"PNL LC Log" Add, and how it is declared: its signature, properties and globals.
+/// corpus-pr2357:"PNL LC Log" Add, and how it is declared: its signature, properties and globals.
 const CALLEES: &[&str] = &["\"«L»\".Add: begin Kinds.Add(Kind); Ids.Add(Id); end"];
 const SIGNATURES: &[&str] = &["\"«L»\".Add(Kind: Text; Id: Integer)"];
 const LOG: &[&str] = &[

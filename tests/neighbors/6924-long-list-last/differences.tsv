@@ -1,0 +1,13 @@
+# key	entry
+# Served on the head: the cells of corpus PR 2357 (27 cells equal on BC 27.5, 28.5 and 29.0), five of them here. Main refuses
+# the Last (a second full block of rows past the window).
+NB LL Tests::NoPart_OpenView_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListCode.al NoPart_OpenView_41Rows_Last)
+NB LL Tests::NoPart_LookupVar_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListCode.al NoPart_LookupVar_41Rows_Last)
+NB LL Tests::Part_LookupVar_61Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListCode.al Part_LookupVar_61Rows_Last)
+NB LL Tests::Part_OpenView_100Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListCode.al Part_OpenView_100Rows_Last)
+NB LL Tests::Ext_LookupVarNotEditable_100Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListCode.al PartExt_LookupVarNotEditable_100Rows_Last)
+# After the served Last the page lets through only the calls the cells make; a Next, Previous or a read of the Name control is
+# refused (main refused the Last before it, so the test was not run either way).
+NB LL Tests::NoPart_OpenView_41Rows_Last_ThenNext	REFUSED a call of the test after Last on a long list with code
+NB LL Tests::NoPart_OpenView_41Rows_Last_ThenPrevious	REFUSED a call of the test after Last on a long list with code
+NB LL Tests::NoPart_OpenView_41Rows_Last_ThenReadName	REFUSED a call of the test after Last on a long list with code
