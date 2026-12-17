@@ -5,11 +5,6 @@
 //! page extension and no subscriber, on a Document the test opened with OpenEdit (:52) linked by one `field(...)` entry on
 //! that key; AssistEdit reads the filter's key in Rec before the row exists (:17-18). The part lands on the row
 //! the trigger inserted only when Rec equals that stored row.
-//!
-//! Corpus PR 2105, pages/parts/TestOpenNewCardPartAssistEdit.al:146,166. A saved OpenNew Document uses the
-//! same seed when the link matches its current field. The only other page trigger measured on the part and its
-//! extension is OnAfterGetCurrRecord.
-//! Its returned Rec can differ from the stored image; a shared non-null SystemId proves the trigger returned the row.
 
 use super::*;
 use al_builtins::filter::FilterExpr;
@@ -39,35 +34,9 @@ impl Session {
         let Some(host) = host.upgrade() else {
             return Ok(None);
         };
-        let host_open_edit = host.borrow().test_open_edit();
-        let host_saved_open_new = {
-            let state = host.borrow();
-            state.open
-                && state.opened_by_test
-                && state.mode == PageMode::New
-                && state.draft_from_open
-                && !state.modal
-                && state.host.is_none()
-                && state.cursor == Cursor::Row
-                && !state.draft
-        };
-        let page = page_of(&engine, st);
-        let object = st.borrow().object as usize;
-        let part_matches_open_new = host_saved_open_new
-            && !engine.events.any_subscriber_of(object)
-            && page.triggers.iter().all(|(name, _)| name == "onaftergetcurrrecord")
-            && page
-                .ext_triggers
-                .iter()
-                .all(|(name, _, _)| name == "onaftergetcurrrecord");
-        let matches_pin = host_open_edit
-            && self.unextended_unsubscribed(st)
-            && !self.declares(st, "onaftergetrecord")
-            && !self.declares(st, "onaftergetcurrrecord");
         if st.borrow().cursor != Cursor::None
             || st.borrow().draft
             || !self.has_source(st)
-            || !(matches_pin || part_matches_open_new)
             || engine.object_facts[st.borrow().object as usize].page_type_lower() != "cardpart"
             || !effective_prop(&engine, st.borrow().object as usize, "InsertAllowed")?
                 .is_some_and(|value| value.trim().eq_ignore_ascii_case("false"))
@@ -111,7 +80,11 @@ impl Session {
             };
             (key, Value::Code(blank.clone()))
         };
+        let part_matches_open_new = !host.borrow().test_open_edit();
         if part_matches_open_new {
+            if !self.saved_open_new_assist(&host, st, *host_field, control) {
+                return Ok(None);
+            }
             let header = self.page_rec(&host);
             if !Self::same_key(
                 &header.borrow().fields[*host_field..=*host_field],
@@ -120,6 +93,11 @@ impl Session {
                 return Ok(None);
             }
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenNewDocumentLinkedAssistEdit);
+        } else if !self.unextended_unsubscribed(st)
+            || self.declares(st, "onaftergetrecord")
+            || self.declares(st, "onaftergetcurrrecord")
+        {
+            return Ok(None);
         }
         rec.borrow_mut().fields[field] = key.clone();
         Ok(Some(LinkedAssistSeed {
@@ -159,8 +137,11 @@ impl Session {
         if completed
             && self.view_row_count(st)? == 1
             && let Some(stored) = self.stored_row(&rec)?
-            && (Self::same_but_unwritten_blobs(&rec.borrow().fields, &stored)
-                || (saved_open_new && self.linked_assist_returned_row(&rec, &stored)?))
+            && (if saved_open_new {
+                self.linked_assist_returned_row(&rec, &stored)?
+            } else {
+                Self::same_but_unwritten_blobs(&rec.borrow().fields, &stored)
+            })
         {
             st.borrow_mut().cursor = Cursor::Row;
             self.set_xrec_fields(st, stored);
@@ -178,7 +159,165 @@ impl Session {
             return Ok(false);
         };
         let row = rec.borrow();
-        Ok(matches!((&row.fields[id], &stored[id]),
-            (Value::Guid(buffer), Value::Guid(saved)) if buffer == saved && *buffer != [0; 16]))
+        // Only Before Assist is overwritten after Rec := Detail. Check every other field, including
+        // the non-null SystemId, before adopting the sole returned row.
+        let Some(before) = table.fields.iter().position(|f| f.id == 2) else {
+            return Ok(false);
+        };
+        Ok(matches!(&row.fields[id], Value::Guid(buffer) if *buffer != [0;16])
+            && matches!(&row.fields[before], Value::Code(value) if value.as_str() == "LOCAL")
+            && Self::same_but_unwritten_blobs(&row.fields[..before], &stored[..before])
+            && Self::same_but_unwritten_blobs(&row.fields[before + 1..], &stored[before + 1..]))
+    }
+}
+
+// TestOpenNewCardPartAssistEdit.al:9-138 (corpus PR 2105). Check the complete trigger
+// bodies, the part's added field, and both tables. Slots are the linked object names.
+const ASSIST_DOCUMENT: &[&str] = &[
+    "PageType = Document",
+    "SourceTable = \"«H»\"",
+    "ApplicationArea = All",
+    "group General in - {}",
+    "field Id in General = Id {}",
+    "field Detail Code in General = Detail Code {}",
+    "part Detail in - page «P» link Code = field(Detail Code) {subpagelink=Code = field(\"Detail Code\"); updatepropagation=Both}",
+];
+const ASSIST_HEADER: &[&str] = &[
+    "DataClassification = SystemMetadata",
+    "field 1 \"Id\": Integer",
+    "field 2 \"Detail Code\": Code[20]",
+    "key \"Id\" {Clustered=true}",
+];
+const ASSIST_PART: &[&str] = &[
+    "PageType = CardPart",
+    "SourceTable = \"«D»\"",
+    "ApplicationArea = All",
+    "InsertAllowed = false",
+    "DeleteAllowed = false",
+    "group General in - {}",
+    "field Code in General = Code {editable=false}",
+    "  trigger onassistedit: var Detail: Record \"«D»\"; FilterGroup: Integer; DetailCode: Text; begin if (Rec.\"Code\" = '') then begin exit; end; FilterGroup := Rec.FilterGroup(); Rec.FilterGroup(4); DetailCode := Rec.GetFilter(field#0); Rec.FilterGroup(FilterGroup); Detail.\"Code\" := CopyStr(DetailCode, 1, 20); Detail.\"Before Assist\" := Rec.\"Code\"; Detail.\"Marker\" := 1; Detail.Insert(true); Rec := Detail; Rec.\"Before Assist\" := 'LOCAL'; end",
+    "field Marker in General = Marker {}",
+    "  trigger onassistedit: begin Rec.\"Marker\" := (Rec.\"Marker\" + 1); Rec.Modify(); CurrPage.Update(false); end",
+    "field AssistInput in General = Before Assist {applicationarea=All}",
+    "trigger onaftergetcurrrecord: begin DisplayMarker := Rec.\"Marker\"; end",
+    "extension trigger onaftergetcurrrecord: begin LastCode := Rec.\"Code\"; end",
+];
+const ASSIST_DETAIL: &[&str] = &[
+    "DataClassification = SystemMetadata",
+    "field 1 \"Code\": Code[20]",
+    "field 2 \"Before Assist\": Code[20]",
+    "field 3 \"Marker\": Integer",
+    "key \"Code\" {Clustered=true}",
+];
+
+/// Two successful TestField.SetValue writes on the host. A failed or extra write leaves it outside
+/// the measured sequence. Reads do not erase this state when the test call log is full.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum AssistWrites {
+    First(usize),
+    Pair(usize, usize),
+    Other,
+}
+
+impl Session {
+    pub(super) fn note_assist_write(&self, st: &St, control: usize, method: PageMethod, success: bool) {
+        let engine = self.engine();
+        if st.borrow().mode != PageMode::New
+            || !st.borrow().opened_by_test
+            || engine.object_facts[st.borrow().object as usize].page_type != Some(ir::PageType::Document)
+        {
+            return;
+        }
+        let field = page_of(&engine, st)
+            .controls
+            .get(control)
+            .and_then(|c| match c.binding {
+                ir::Binding::Field(field) if method == PageMethod::SetValue && success => Some(field),
+                _ => None,
+            });
+        let mut state = st.borrow_mut();
+        state.assist_writes = Some(match (state.assist_writes, field) {
+            (None, Some(first)) => AssistWrites::First(first),
+            (Some(AssistWrites::First(first)), Some(second)) => AssistWrites::Pair(first, second),
+            _ => AssistWrites::Other,
+        });
+    }
+
+    /// Corpus PR 2105, pages/parts/TestOpenNewCardPartAssistEdit.al:146,166,186. The test
+    /// writes the host key then its non-key link. Only the part key has the measured insert body.
+    fn saved_open_new_assist(&self, host: &St, st: &St, host_field: usize, control: usize) -> bool {
+        use pinned_body::{Names, object_code_reads_as, page_is, page_lines_with_field, page_table, table_is};
+        let state = host.borrow();
+        let Some(AssistWrites::Pair(first, second)) = state.assist_writes else {
+            return false;
+        };
+        if !state.open
+            || !state.opened_by_test
+            || state.mode != PageMode::New
+            || !state.draft_from_open
+            || state.modal
+            || state.host.is_some()
+            || state.cursor != Cursor::Row
+            || state.draft
+            || first == second
+            || second != host_field
+            || !state.errors.is_empty()
+            || !state.trigger_errors.is_empty()
+        {
+            return false;
+        }
+        let engine = self.engine();
+        let program = &engine.program;
+        let object = state.object as usize;
+        let detail = st.borrow().object as usize;
+        let (Some(header), Some(row)) = (page_table(program, object), page_table(program, detail)) else {
+            return false;
+        };
+        if !program.objects[header]
+            .table
+            .as_ref()
+            .is_some_and(|t| t.keys[0].as_slice() == [first])
+        {
+            return false;
+        }
+        let page = page_of(&engine, st);
+        let [ext] = page.extensions.as_slice() else {
+            return false;
+        };
+        let app = program.objects[object].app;
+        if self.of_microsoft_app(app)
+            || [header, row, detail, *ext]
+                .iter()
+                .any(|i| program.objects[*i].app != app)
+            || engine.events.any_subscriber_of(detail)
+            || engine.events.any_subscriber_of(*ext)
+            || program.objects[*ext].routines.len() != 1
+            || !program.objects[*ext].properties.is_empty()
+            || page
+                .controls
+                .iter()
+                .any(|c| !c.ext_modifies.is_empty() || !c.ext_replaced.is_empty() || !c.caption_modifies.is_empty())
+            || page
+                .controls
+                .get(control)
+                .is_none_or(|c| c.owner.is_some() || c.trigger("onassistedit").is_none())
+        {
+            return false;
+        }
+        let Some(field) = page.controls.iter().position(|c| c.owner.is_some()) else {
+            return false;
+        };
+        let (mut calls, mut names) = (Vec::new(), Names::default());
+        let Some(body) = page_lines_with_field(program, detail, &mut calls, Some(field)) else {
+            return false;
+        };
+        names.lines_are(&body, ASSIST_PART)
+            && object_code_reads_as(program, detail, &["var DisplayMarker: Integer"], &mut calls, &mut names)
+            && table_is(&engine, row, ASSIST_DETAIL, &mut calls, &mut names)
+            && page_is(&engine, object, ASSIST_DOCUMENT, &mut calls, &mut names)
+            && object_code_reads_as(program, object, &[], &mut calls, &mut names)
+            && table_is(&engine, header, ASSIST_HEADER, &mut calls, &mut names)
+            && calls.is_empty()
     }
 }

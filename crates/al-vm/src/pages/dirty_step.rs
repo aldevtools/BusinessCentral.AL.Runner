@@ -389,6 +389,16 @@ impl Session {
         c: &ControlRef,
         args: &mut [Value],
     ) -> Result<Value, Signal> {
+        let write = matches!(method.method(), PageMethod::SetValue)
+            || (method.method() == PageMethod::Value && !args.is_empty());
+        let result = self.test_control_step(method, c, args);
+        if write && let ControlTarget::Control(idx) = c.target {
+            self.note_assist_write(&c.page, idx, method.method(), result.is_ok());
+        }
+        result
+    }
+
+    fn test_control_step(&mut self, method: PageOp, c: &ControlRef, args: &mut [Value]) -> Result<Value, Signal> {
         let st = &c.page;
         self.end_test_filter_steps_elsewhere(st, method);
         let call = self.note_test_call(st, method, Some(&c.target), args.len());

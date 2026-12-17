@@ -998,6 +998,8 @@ pub struct PageState {
     /// Controls given a value by `SetValue` since the page opened (a Decimal FlowFilter control at zero shows '' only
     /// while it is unset).
     pub set_controls: Vec<usize>,
+    /// The two successful host writes measured before a linked CardPart key AssistEdit.
+    pub assist_writes: Option<crate::pages::part_assist_edit::AssistWrites>,
     /// The key of the row the page's OnAfterGetRecord ran with last: what the page's variables hold was computed for that
     /// row (see `Session::control_value`).
     pub agr_row: Option<Vec<Value>>,
