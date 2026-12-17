@@ -1079,8 +1079,14 @@ mod tests {
         let next = stretch(seq, &own, &[("Next", 1)], 1);
         let range = stretch(seq, &all, &[("Range", 1)], 1);
         let (storage, no_commit) = (Assumption::RunnerFunctionStorage, Assumption::RunnerFunctionNoCommit);
-        assert_eq!(left(&quiet(&own), &found(&own), &next), Left::KeptOn(storage, Assumption::RunnerFunctionRangeCommit));
-        assert_eq!(left(&quiet(&all), &found(&all), &range), Left::KeptOn(no_commit, Assumption::RunnerFunctionRangeCommit));
+        assert_eq!(
+            left(&quiet(&own), &found(&own), &next),
+            Left::KeptOn(storage, Assumption::RunnerFunctionRangeCommit)
+        );
+        assert_eq!(
+            left(&quiet(&all), &found(&all), &range),
+            Left::KeptOn(no_commit, Assumption::RunnerFunctionRangeCommit)
+        );
         // F1, the same Next in a test that fails: the next test only.
         let failed = Facts {
             end: TestEnd::FailedTrusted,
@@ -1106,7 +1112,11 @@ mod tests {
         unmeasured(&quiet(&own), &found(&own), &flip(&|s| s.open_draws = 1));
         unmeasured(&quiet(&own), &found(&own), &flip(&|s| s.other_step = true));
         unmeasured(&quiet(&own), &found(&own), &flip(&|s| s.open_runs = 1));
-        unmeasured(&quiet(&own), &found(&own), &flip(&|s| (s.all_commits, s.world_commits) = (1, 1)));
+        unmeasured(
+            &quiet(&own),
+            &found(&own),
+            &flip(&|s| (s.all_commits, s.world_commits) = (1, 1)),
+        );
         // U2, U1 (corpus PR 2260): a guarded run, whose end commits, and an unguarded one.
         for commits in [1, 0] {
             let run = flip(&|s| (s.ran, s.all_commits) = (true, commits));
@@ -1211,7 +1221,11 @@ mod tests {
         })));
         // A step no cell has and a draw that failed, inside a run that ended well.
         assert!(after(&|log| guarded(log, &Log::other_step)));
-        assert!(after(&|log| guarded(log, &|log| log.call(Kind::Sequence, "Range", key("c")))));
+        assert!(after(&|log| guarded(log, &|log| log.call(
+            Kind::Sequence,
+            "Range",
+            key("c")
+        ))));
         // The end of a transaction world is no run's commit.
         assert!(after(&|log| log.commit(Committed::World)));
     }
