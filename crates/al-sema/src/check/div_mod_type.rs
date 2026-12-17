@@ -142,40 +142,6 @@ fn compact_text(n: &SyntaxNode) -> String {
 }
 
 impl crate::lower::Lowerer<'_> {
-    /// Whether the expression `n` is Decimal and gets that value from `Dec div X` through Decimal-typed operands: the `div`
-    /// itself, parentheses, a sign, an operator, a conditional branch or the argument of a builtin that answers a Decimal
-    /// (`Abs`). Main kept such an expression an Integer, and the typed operators make it a Decimal. A builtin Integer
-    /// parameter converts it as a checked cast, the way BC takes a Decimal argument for an Integer parameter
-    /// (corpus:"COL List Index Types"/List_DecimalExpressionAsIndex), so a reader of Integer kinds (`Format` length,
-    /// `RecordRef.Field`, `CopyStream` count, ...) sees the value main gave.
-    pub(crate) fn carries_decimal_div(&self, n: &SyntaxNode) -> bool {
-        use al_syntax::SyntaxKind::{ArgList, BinExpr, CallExpr, ParenExpr, PrefixExpr, TernaryExpr};
-        if *self.ty_ref(n) != Ty::Decimal {
-            return false;
-        }
-        let kids: Vec<_> = n.children().collect();
-        match n.kind() {
-            BinExpr if kids.len() == 2 => {
-                let is_div = crate::lower::sig_tokens(n)
-                    .first()
-                    .is_some_and(|t| t.text().eq_ignore_ascii_case("div"));
-                let (l, r) = (self.ty_ref(&kids[0]), self.ty_ref(&kids[1]));
-                (is_div && (*l == Ty::Decimal || *r == Ty::Decimal) && typed_route("div", l, r))
-                    || kids.iter().any(|k| self.carries_decimal_div(k))
-            }
-            ParenExpr | PrefixExpr => kids.iter().any(|k| self.carries_decimal_div(k)),
-            TernaryExpr => kids.iter().skip(1).any(|k| self.carries_decimal_div(k)),
-            CallExpr => {
-                matches!(self.res(n), Some(super::Res::Builtin(_)))
-                    && kids
-                        .iter()
-                        .filter(|k| k.kind() == ArgList)
-                        .any(|a| a.children().any(|k| self.carries_decimal_div(&k)))
-            }
-            _ => false,
-        }
-    }
-
     /// Whether the `div` expression `n` (`kids`: its two operands) is the shape two clean corpus cases pin by the `Format`
     /// text (`format_text_pins`), so its lowering carries no mark. The Variant, field, parameter and call result sinks keep
     /// the mark.

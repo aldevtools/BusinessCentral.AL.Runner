@@ -261,10 +261,10 @@ impl Lowerer<'_> {
     ///   named members (corpus:"COL List Index Types"/TryOther the declarations, corpus:"COL List Index Types"/TryOther the calls, corpus:"COL List Index Types"/List_CharOptionByteIndex; `char_option_byte_get`). Any other argument
     ///   reaches the method as it is: a Variant, and a Char, Option or Byte in any other call (a platform option type such as
     ///   TextEncoding, a global, a parameter, a field, a function result, an Option without members, a List of another type,
-    ///   `exit(L.Get(X))`, `L.Get(X)` as a statement or inside an expression).
+    ///   `exit(L.Get(X))`, `L.Get(X)` as a statement or inside an expression);
+    /// - any other Integer parameter takes a Decimal argument as a checked cast (the arm below), except the text functions.
     fn builtin_arg_slot(&self, id: &str, param: &str, receiver: Option<&SyntaxNode>, a: &SyntaxNode) -> Option<Ty> {
         match (param, receiver.map(|r| self.ty_of(r))) {
-            ("Integer", _) if self.carries_decimal_div(a) => Some(Ty::Integer),
             ("T", Some(Ty::List(el))) => Some(*el),
             ("TKey", Some(Ty::Dictionary(k, _))) => Some(*k),
             ("TValue", Some(Ty::Dictionary(_, v))) => Some(*v),
@@ -285,8 +285,26 @@ impl Lowerer<'_> {
                 };
                 pinned.then_some(Ty::Integer)
             }
+            // A Decimal in the Integer parameter of any other builtin converts by its value, whatever the expression: a checked
+            // cast, a fraction or a value past Int32 raises ConversionCast (assumption `decimal-in-integer-parameter`, corpus pull
+            // request 2110 ArgDecFormat.al, ArgDecOther.al, ArgFormsFormat.al).
+            ("Integer", _) if *self.ty_ref(a) == Ty::Decimal && !text_function_reads_decimal(id) => {
+                self.assume(al_builtins::assumptions::Assumption::DecimalInIntegerParameter);
+                Some(Ty::Integer)
+            }
             _ => None,
         }
+    }
+
+    /// The argument `a` of an Integer parameter of the builtin `id` is a Variant: it goes through
+    /// `System.HeldDecimalAsInteger#1`, which converts a Variant that holds a Decimal and passes any other kind on
+    /// (assumption `decimal-in-integer-parameter`, set when a Decimal is held). The text functions and the List methods read
+    /// a Decimal themselves as main did, so their Variant is passed as it is.
+    fn variant_integer_arg(&self, id: &str, param: &str, receiver: Option<&SyntaxNode>, a: &SyntaxNode) -> bool {
+        param == "Integer"
+            && *self.ty_ref(a) == Ty::Variant
+            && !text_function_reads_decimal(id)
+            && !matches!(receiver.map(|r| self.ty_of(r)), Some(Ty::List(_)))
     }
 
     /// Whether `name` is a variable of the routine's own `var` section: not a parameter, a return value or a global.
@@ -1032,6 +1050,13 @@ impl Lowerer<'_> {
                         self.ref_arg(&id, i, a)?
                     } else if let Some(el) = elem {
                         ir::Arg::Value(ir::Expr::Convert(self.rt(&el)?, Box::new(self.expr(a)?)))
+                    } else if self.variant_integer_arg(&id, &p.ty, receiver_node.as_ref(), a) {
+                        ir::Arg::Value(ir::Expr::Builtin {
+                            id: builtin_id("System.HeldDecimalAsInteger#1")?,
+                            receiver: None,
+                            args: vec![ir::Arg::Value(self.expr(a)?)],
+                            ret_used: true,
+                        })
                     // A Variant argument with a standard format number 3 to 8 raises an error that names the type
                     // 'Variant' (corpus:"LT ScT Fmt Integer"): `System.FormatVariant#1` checks the number when it runs,
                     // a literal, a variable or an expression alike.
@@ -1417,6 +1442,16 @@ impl Lowerer<'_> {
             _ => ErrorTextForm::Other,
         }
     }
+}
+
+/// The text functions whose Integer parameters read a Decimal themselves, whole or with a fraction
+/// (al-builtins `textfns::int_or_decimal`; text/text-methods/PadStr.Codeunit.al:122-235 and the CopyStr, DelStr, InsStr and
+/// SelectStr `*Decimal*` tests): a clean pin, so they get no conversion and no assumption here.
+fn text_function_reads_decimal(id: &str) -> bool {
+    matches!(
+        id,
+        "Text.CopyStr#1" | "Text.DelStr#1" | "Text.InsStr#1" | "Text.PadStr#1" | "Text.SelectStr#1"
+    )
 }
 
 pub(super) fn builtin_id(id: &str) -> Result<ir::BuiltinId, String> {

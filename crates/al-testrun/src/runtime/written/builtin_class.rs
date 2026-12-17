@@ -293,6 +293,7 @@ const NEUTRAL_SYSTEM: &[&str] = &[
     "GlobalLanguage",
     "GuiAllowed",
     "HasCollectedErrors",
+    "HeldDecimalAsInteger",
     "Hyperlink",
     "ImportStreamWithUrlAccess",
     "IsCollectingErrors",

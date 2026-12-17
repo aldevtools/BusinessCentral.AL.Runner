@@ -52,6 +52,7 @@ const PLAIN_SYSTEM: &[&str] = &[
     "FormatVariant",
     "GlobalLanguage",
     "GuiAllowed",
+    "HeldDecimalAsInteger",
     "IsNull",
     "IsNullGuid",
     "IsServiceTier",

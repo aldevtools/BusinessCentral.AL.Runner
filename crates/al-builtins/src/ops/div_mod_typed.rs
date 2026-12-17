@@ -73,6 +73,13 @@ pub fn div_mod_typed(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
             Arith::Mod => x.checked_rem(y),
             _ => x.checked_div(y).map(|q| q.trunc()),
         };
+        // The one shape a clean corpus case pins, `Format(D div 2)` (al-sema `div_pinned_by_format_text`), has no mark at
+        // lowering. Its pin holds inside Int32, where the Integer path main took and the Decimal path give the same text; a
+        // quotient outside it is the Decimal text where main overflowed (FormatQuotientDiv2.al, FormatQuotientDiv0p5.al,
+        // FormatQuotientLit.al of corpus pull request 2110), so the mark is set when such a quotient is made.
+        if op != Arith::Mod && q.is_some_and(|q| i32::try_from(q.trunc().mantissa() / 10i128.pow(q.scale())).is_err()) {
+            crate::assumptions::assume(crate::assumptions::Assumption::DivModResultType);
+        }
         return q
             .map(Value::Decimal)
             .ok_or_else(|| super::decimal_overflow::past_decimal_range(op, (l, x), (r, y)));

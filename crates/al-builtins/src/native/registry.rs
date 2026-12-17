@@ -9,6 +9,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
         crate::conv::option_field_variant::format(c, r, a, format_1, false)
     }),
     ("System.FormatRecordId#1", format_record_id),
+    ("System.HeldDecimalAsInteger#1", held_decimal_as_integer),
     ("System.Format#2", |c, r, a| {
         crate::conv::option_field_variant::format(c, r, a, format_2, true)
     }),
