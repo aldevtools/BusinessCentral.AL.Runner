@@ -780,6 +780,7 @@ impl Session {
                 "an action after a SetValue on a control bound to an expression of a page with no source table (the refresh after the action is not modelled)",
             );
         }
+        self.refuse_action_after_extension_refill(st)?;
         // A duplicate-key Insert the action made comes out at the page's next read of the table, still inside Invoke, with the
         // wrapped code (corpus:"LT AZ Error Texts"/PageAction_DuplicateInsert: `TestWrapped:CSideDuplicateKey`).
         // One that was pending before the action is not pinned and keeps its code.

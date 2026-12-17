@@ -85,7 +85,7 @@ pub(crate) enum BeforeRun {
     /// Run and write nothing.
     Discard,
     /// Answer false with this error in `GetLastErrorText`; nothing runs and nothing is written.
-    False(AlError),
+    False(Box<AlError>),
 }
 
 /// What a save that ran writes or answers.
@@ -201,11 +201,11 @@ impl Session {
                 self.check_events(schema, &facts, row.events)?;
                 mark(row);
                 match row.answer {
-                    Answer::False(e) => Ok(BeforeRun::False(errors::error_of(
+                    Answer::False(e) => Ok(BeforeRun::False(Box::new(errors::error_of(
                         e,
                         self.object_id_of(schema.object as u32)?,
                         format,
-                    ))),
+                    )))),
                     Answer::Refuse(why) => Err(Signal::unsupported(format!("{}, {why}", what(&facts, schema)))),
                     Answer::Dataset => Ok(BeforeRun::Dataset),
                     Answer::Discard => Ok(BeforeRun::Discard),
@@ -261,8 +261,8 @@ impl Session {
                 BeforeRun::Dataset => SaveOutput::Dataset,
                 BeforeRun::Discard => SaveOutput::Discard,
                 // A statement raises the error (corpus:"RXD Decl Layout Tests"/SaveAs_RdlcCompany_TempEmpty_Html, corpus:"RXD Decl Layout Tests"/SaveAs_NoRow_TempGuid_Excel).
-                BeforeRun::False(e) if answer == AnswerForm::Statement => return Err(Signal::Error(Box::new(e))),
-                BeforeRun::False(e) => return Ok(Err(e)),
+                BeforeRun::False(e) if answer == AnswerForm::Statement => return Err(Signal::Error(e)),
+                BeforeRun::False(e) => return Ok(Err(*e)),
             },
         ))
     }

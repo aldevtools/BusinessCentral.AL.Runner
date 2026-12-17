@@ -1107,7 +1107,7 @@ impl Session {
             }
             (Err(Signal::Error(mut e)), true) => {
                 self.add_top_frame(&mut e);
-                self.catch_error(*e)?;
+                self.catch_error(*e, crate::caught_errors::TrappedBy::TryFunction)?;
                 return Ok(Value::Boolean(false));
             }
             (Ok((_, finals)), true) => (Value::Boolean(true), finals),
