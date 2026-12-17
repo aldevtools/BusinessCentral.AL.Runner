@@ -54,7 +54,9 @@ impl Session {
         };
         let by_var = &self.engine.program.objects[object].routines[routine].by_var;
         let shared = match place {
-            CopyPlace::OwnTrigger | CopyPlace::ExtTrigger | CopyPlace::ExtProcedure => call.var_bound_trigger_xrec(by_var, values),
+            CopyPlace::OwnTrigger | CopyPlace::ExtTrigger | CopyPlace::ExtProcedure => {
+                call.var_bound_trigger_xrec(by_var, values)
+            }
             CopyPlace::Subscriber => None,
         };
         let Some((x, base)) = shared else {
@@ -64,7 +66,10 @@ impl Session {
         if watching {
             return (ProcXrec::Shared(x), None);
         }
-        x.borrow_mut().alias_watch = AliasWatch::Window { base: Rc::from(base), named: false };
+        x.borrow_mut().alias_watch = AliasWatch::Window {
+            base: Rc::from(base),
+            named: false,
+        };
         (ProcXrec::Shared(x.clone()), Some(VarParamAlias { x }))
     }
 

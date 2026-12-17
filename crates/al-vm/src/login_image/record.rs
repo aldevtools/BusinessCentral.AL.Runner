@@ -246,7 +246,9 @@ impl Walker<'_> {
             return Err(refuse("Record of a CRM table"));
         }
         if !alias_watch.is_none() {
-            return Err(refuse("Record that holds a value written through an xRec a procedure shared"));
+            return Err(refuse(
+                "Record that holds a value written through an xRec a procedure shared",
+            ));
         }
         if *failed_insert_id {
             return Err(refuse("Record whose SystemId a failed Insert nulled on an assumption"));
