@@ -246,6 +246,31 @@ fn a_shape_without_a_cell_beside_a_lock_in_another_company_is_refused() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// A RecordRef lock of the table in another company beside a step no F cell of corpus PR 2325 has keeps main's refusal: the
+/// Record cells Q3 to Q8, K1, W1 and W-Delete through a RecordRef wait for corpus PR 2335 (review of PR 10874, round 3, HIGH 1).
+/// F3 (`lockrefother get`) is measured and stays served.
+#[test]
+fn a_recordref_lock_beside_a_step_no_cell_has_keeps_mains_refusal() {
+    let refused = "after a lock other than LockTable";
+    let wrong = wrong(&[
+        ("lockrefother get get", "modify", refused),
+        ("lockrefother getrow2", "modify", refused),
+        ("lockrefother find", "modify", refused),
+        ("lockrefother count", "modify", refused),
+        ("lockrefother side", "modify", refused),
+        ("lockrefother lockside", "modify", refused),
+        ("lockrefother get side lockside", "modify", refused),
+        ("twocommits lockrefother", "modify", refused),
+        ("lockrefother", "modifytrue", refused),
+        ("lockrefother", "delete", refused),
+        ("get lockrefother", "modify", refused),
+        ("side lockrefother", "modify", refused),
+        ("ownmodify lockrefother", "modify", refused),
+        ("getbuffer lockrefother", "modify", refused),
+    ]);
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// A buffer a find loaded from the row written in the open transaction has no cell beside a lock in another company (the
 /// cells read it by Get, G3 and G4): it keeps main's answer, where any LockTable of the table is contact (review of PR
 /// 10874, round 1, HIGH 2).
