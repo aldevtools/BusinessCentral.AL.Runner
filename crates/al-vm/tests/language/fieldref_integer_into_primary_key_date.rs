@@ -40,6 +40,7 @@ codeunit 50738 C
         FR: FieldRef;
         Ok: Boolean;
         First: Integer;
+        I: Integer;
         Before: Text;
     begin
         InsertRow(1, 20260115D, 30);
@@ -200,7 +201,12 @@ codeunit 50738 C
                         First := 1;
                     Ok := TryAssign(FR, First);
                 end;
-            'fieldindex': FR := RR.FieldIndex(1);
+            // The index of D in the order Business Central lists the fields, which puts the key first (corpus PR 2321,
+            // FieldIndexKeyOrder): the route reaches the Date through FieldIndex whatever the layout.
+            'fieldindex':
+                for I := 1 to RR.FieldCount() do
+                    if RR.FieldIndex(I).Number() = 1 then
+                        FR := RR.FieldIndex(I);
             'keyindex': FR := RR.KeyIndex(1).FieldIndex(PLACE);
             'keyref':
                 begin
