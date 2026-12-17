@@ -174,6 +174,9 @@ impl al_builtins::native::Ctx for Session {
         let target = self.engine.target.as_ref();
         al_builtins::media::measured_jpeg_logo(bytes, target).map(|r| al_builtins::assumptions::inherited_in(target, r))
     }
+    fn raised_in_own_used_try(&self) -> bool {
+        self.in_own_used_try()
+    }
     fn error_text_raise(&self) -> Result<(), Signal> {
         // An Error of a CaptionClass run is measured only where `CaptionDialogs` lets it raise (record/captions/
         // corpus:"CCF State Free Tests"/StateFree_BranchTaken_Card_RowTakesErrorBranch, al-runner issue 7391).
