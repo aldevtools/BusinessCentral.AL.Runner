@@ -2289,32 +2289,6 @@ impl Session {
         self.report_save_core(id, receiver, args, at, String::new().into(), format, target, None, None)
     }
 
-    /// A report with columns and no layout at all: the rendering formats stop after OnInitReport with the error, which a used result
-    /// turns into false (corpus:"LT RptPreRender Pdf": P195_SaveAsPdf_PreRenderingOrder and its
-    /// Word, Excel and Html siblings, the call in a TryFunction).
-    fn save_of_report_without_layout(
-        &mut self,
-        inst: &Inst,
-        schema: &Schema,
-        at: usize,
-        result_used: bool,
-    ) -> Result<Option<Value>, Signal> {
-        let Some(e) = self.no_valid_layout(schema)? else {
-            return Ok(None);
-        };
-        if self.report_init(inst)? {
-            return unsupported("CurrReport.Quit in OnInitReport of a report with no layout (not pinned)");
-        }
-        if at == 0 {
-            self.report_mark_executed(inst);
-        }
-        if result_used {
-            self.last_error = e;
-            return Ok(Some(Value::Boolean(false)));
-        }
-        Err(Signal::Error(Box::new(e)))
-    }
-
     #[allow(clippy::too_many_arguments)]
     fn report_save_core(
         &mut self,
