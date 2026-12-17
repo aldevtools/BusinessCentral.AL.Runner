@@ -1,5 +1,5 @@
 //! The rows of the save table for a RecordRef the call hands the save (`Facts::record`), measured by corpus pull request 2328
-//! (open, head a137049f9), tests/al-language/datatypes/report/saveas/RXRvwRaiseTests.Codeunit.al, on BC 27.5, 28.5 and 29.0 (the same on all
+//! (open, head 1652d6dd3), tests/al-language/datatypes/report/saveas/RXRvwRaiseTests.Codeunit.al, on BC 27.5, 28.5 and 29.0 (the same on all
 //! three). Each saves a report of the pull request's fixtures as Html to a stream, by number with no request parameters and a
 //! RecordRef, with no report trigger, no report extension and no request page trigger:
 //! - `fan`: "RX Rvw Fan Legacy" and "RX Rvw Fan KidLink", `DefaultLayout = Word` with `WordLayout`, one top-level item with two or
@@ -13,7 +13,8 @@
 //! on the rendering report (`sole_layout`) and under a stored Word row (fan tree, and the decl report: with a tenant temporary selection it is the decl row itself); the statement raises the same error before
 //! the table, as it did on main: corpus:"LT P136 Report Tests". Also: a head filtered to no row; a stored RDLC (built-in) row of
 //! the company (alone or with a row of an empty Company Name: BC reads the company's only) on a report with no RDLC layout,
-//! with the head filtered or not; the same row on a report with an RDLC rendering layout, as a statement. Every other value of
+//! with the head filtered or not; the same row on a report with an RDLC rendering layout, as a statement. A RecordRef of a table no data item reads under a stored row of another company or of an empty
+//! Company Name (Word or RDLC), with no or an empty temporary selection, answers as with no row (`Record::NoItemOtherCompanyRow`). Every other value of
 //! a fact keeps main's answer: no row reads it.
 
 use super::Format;
@@ -37,6 +38,26 @@ const NO_ITEM_VARIABLE: &[Pin] = &[pin(RAISE, 656)];
 const NO_ITEM_RENDERING: &[Pin] = &[pin(RAISE, 680)];
 const NO_ITEM_STORED_WORD: &[Pin] = &[pin(RAISE, 703)];
 const NO_ITEM_DECL_STORED_WORD: &[Pin] = &[pin(RAISE, 759), pin(RAISE, 782), pin(RAISE, 837), pin(RAISE, 860)];
+/// The fan tree and the decl report with a stored Report Layout Selection row of another company or of an empty Company Name
+/// (Word or RDLC), no or an empty temporary selection: the answer used (Fan Legacy :923-:1084, Decl :1107-:1268, the procedure on the next line).
+const NO_ITEM_OTHER_COMPANY: &[Pin] = &[
+    pin(RAISE, 923),
+    pin(RAISE, 946),
+    pin(RAISE, 969),
+    pin(RAISE, 992),
+    pin(RAISE, 1015),
+    pin(RAISE, 1038),
+    pin(RAISE, 1061),
+    pin(RAISE, 1084),
+    pin(RAISE, 1107),
+    pin(RAISE, 1130),
+    pin(RAISE, 1153),
+    pin(RAISE, 1176),
+    pin(RAISE, 1199),
+    pin(RAISE, 1222),
+    pin(RAISE, 1245),
+    pin(RAISE, 1268),
+];
 const NO_ROW_STATEMENT: &[Pin] = &[pin(RAISE, 126), pin(RAISE, 142), pin(RAISE, 158)];
 const NO_ROW_USED: &[Pin] = &[pin(RAISE, 174), pin(RAISE, 486), pin(RAISE, 509)];
 const NO_RDLC_LAYOUT: &[Pin] = &[
@@ -92,14 +113,11 @@ pub(super) fn record_rows(t: &mut Vec<Cell>) {
     no_item(t, fan(AnswerForm::Used, Record::NoItem), NO_ITEM);
     no_item(t, decl(AnswerForm::Used, Record::NoItem), NO_ITEM);
     // The same with no `SetTempLayoutSelected` call: the decl report then has no selection at all.
-    no_item(
-        t,
-        Key {
-            selection: Is(Selection::None),
-            ..decl(AnswerForm::Used, Record::NoItem)
-        },
-        NO_ITEM_NO_TEMP,
-    );
+    let no_temp = |record| Key {
+        selection: Is(Selection::None),
+        ..decl(AnswerForm::Used, record)
+    };
+    no_item(t, no_temp(Record::NoItem), NO_ITEM_NO_TEMP);
     // The same as Pdf, Word and Excel, on a report variable, on a report with a rendering layout, and under a stored Word
     // (built-in) row of the company.
     let fan_used = fan(AnswerForm::Used, Record::NoItem);
@@ -132,6 +150,15 @@ pub(super) fn record_rows(t: &mut Vec<Cell>) {
         ..decl(AnswerForm::Used, Record::NoItem)
     };
     no_item(t, decl_stored_word, NO_ITEM_DECL_STORED_WORD);
+    // A stored row of another company or of an empty Company Name (Word or RDLC): BC reads the company's row only, so the answer is
+    // the one of no row (`Record::NoItemOtherCompanyRow`), for the fan tree and the decl report with no or an empty temporary
+    // selection. A tenant row of another company, a tenant temporary selection and Pdf, Word and Excel keep main's answer.
+    for key in [
+        fan(AnswerForm::Used, Record::NoItemOtherCompanyRow),
+        no_temp(Record::NoItemOtherCompanyRow),
+    ] {
+        no_item(t, key, NO_ITEM_OTHER_COMPANY);
+    }
     // A head filtered to no row: the run writes no dataset row.
     let no_row = |key| Key {
         rows: Is(Rows::Zero),

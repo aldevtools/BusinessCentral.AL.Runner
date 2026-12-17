@@ -171,6 +171,10 @@ pub(crate) enum Record {
     ReadByItem,
     /// No data item of the report and none a report extension adds reads the RecordRef's table.
     NoItem,
+    /// The same, and a Report Layout Selection row of the report belongs to another company or has an empty Company Name
+    /// (`fact_selection::other_company_row`): BC reads only the company's row, and answers this as `NoItem` (corpus pull request
+    /// 2328, RXRvwRaiseTests.Codeunit.al:924-1269).
+    NoItemOtherCompanyRow,
 }
 
 /// The RecordRef a call hands the save: its `Record` fact and its table (the text of `ReportNoDataItem` names it).
@@ -405,6 +409,7 @@ describe!(Record {
     Record::NotGiven => "no RecordRef",
     Record::ReadByItem => "a RecordRef of a table a data item reads",
     Record::NoItem => "a RecordRef of a table no data item reads",
+    Record::NoItemOtherCompanyRow => "a RecordRef of a table no data item reads, and a layout row of another company",
 });
 describe!(Rows { Rows::Zero => "none", Rows::Some => "some" });
 impl Describe for bool {

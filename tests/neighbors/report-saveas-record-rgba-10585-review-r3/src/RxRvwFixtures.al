@@ -62,6 +62,8 @@ enum 96893 "RX Rvw Stored"
     value(4; WordCompany) { }
     value(5; WordOtherCompany) { }
     value(6; TenantRow) { }
+    value(7; WordEmptyCompany) { }
+    value(8; RdlcOtherCompany) { }
 }
 
 // local object: names a number of the cell matrix (Run of RX Rvw Body Tests), so the tests read without the table.
@@ -765,7 +767,8 @@ codeunit 96895 "RX Rvw Lib"
     end;
 
     // Stored: 0 none; 1 RDLC (built-in) of the company; 2 RDLC (built-in) of an empty company; 3 both; 4 Word (built-in) of the company;
-    // 5 Word (built-in) of another company; 6 a Tenant Report Layout Selection row naming the layout of the report.
+    // 5 Word (built-in) of another company; 6 a Tenant Report Layout Selection row naming the layout of the report; 7 Word (built-in) of an empty
+    // company name; 8 RDLC (built-in) of another company.
     procedure Store(ReportId: Integer; State: Integer)
     var
         Selection: Record "Report Layout Selection";
@@ -790,6 +793,10 @@ codeunit 96895 "RX Rvw Lib"
                 Row(ReportId, CopyStr(CompanyName(), 1, 30), Selection.Type::"Word (built-in)");
             5:
                 Row(ReportId, 'Another Company', Selection.Type::"Word (built-in)");
+            7:
+                Row(ReportId, '', Selection.Type::"Word (built-in)");
+            8:
+                Row(ReportId, 'Another Company', Selection.Type::"RDLC (built-in)");
             6:
                 begin
                     TenantSelection.Init();

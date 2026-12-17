@@ -278,7 +278,7 @@ impl Session {
         } else {
             AnswerForm::Statement
         };
-        let record = self.record_fact(schema, record_ref);
+        let record = self.record_fact(schema, record_ref)?;
         Ok(Ok(
             match self.save_before_run(schema, format, (target, call_fact(save_call), record), answer, custom)? {
                 BeforeRun::Run(plan) => SaveOutput::Rendered(Box::new(plan)),

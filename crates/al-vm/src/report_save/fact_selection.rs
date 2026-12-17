@@ -215,6 +215,23 @@ impl Session {
         Ok(self.builtin_layout_type(schema)? != NONE)
     }
 
+    /// Whether a Report Layout Selection row of the report belongs to another company or has an empty Company Name. BC reads
+    /// the company's row only, so such a row selects nothing (corpus:"RX Layout Selection Tests"/StoredRdlcOtherCompany_HtmlPdf);
+    /// the save table reads it as its own state where a stored row of the company is not what decides (`Record::NoItemOtherCompanyRow`).
+    pub(crate) fn other_company_row(&self, schema: &Schema) -> Result<bool, Signal> {
+        let Some(t) = self.table_def(REPORT_LAYOUT_SELECTION) else {
+            return Ok(false);
+        };
+        let (Some(company), true) = (field(&t, "Company Name"), field(&t, "Report ID").is_some()) else {
+            return Ok(false);
+        };
+        let id = self.report_id(schema)?;
+        let cx = self.cx.clone();
+        Ok(self.all_rows(&cx, &t)?.iter().any(|row| {
+            of_report(&t, row, id) && text(&row[company]).is_none_or(|c| !c.eq_ignore_ascii_case(&self.cx.company))
+        }))
+    }
+
     /// The worst class of the Tenant Report Layout Selection rows of the report; `None` when there is none.
     fn tenant_selection_class(&self, schema: &Schema) -> Result<Option<RowClass>, Signal> {
         let id = self.report_id(schema)?;

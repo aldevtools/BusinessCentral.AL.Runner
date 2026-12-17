@@ -11,6 +11,8 @@
 //   under a stored RDLC row, for the Pdf, Word and Excel formats, through a Report variable, for a report with a rendering layout, and
 //   under a stored Word (built-in) row, also for the report with a declared Word layout (RX Rvw Decl) under an empty, a tenant or no
 //   temporary layout selection, with the statement and with the answer used, filtered or not.
+//   A stored Report Layout Selection row of ANOTHER company or of an EMPTY company name, Word or RDLC (built-in), changes nothing for a RecordRef of a table
+//   no data item reads: the answer used is No with ReportNoDataItem, for RX Rvw Fan Legacy and RX Rvw Decl, under an empty or no temporary layout selection.
 // BC versions: 27, 28, 29 (same values on all three)
 
 codeunit 96897 "RX Rvw Raise Tests"
@@ -905,6 +907,374 @@ codeunit 96897 "RX Rvw Raise Tests"
         Ok: Boolean;
     begin
         Prepare(Report::"RX Rvw Decl", "RX Rvw Temp"::TenantLayout, "RX Rvw Stored"::WordCompany);
+        ClearLastError();
+        Lib.Record_(RecRef, "RX Rvw Rec"::ChildUnfiltered.AsInteger());
+        TempBlob.CreateOutStream(OutS, TextEncoding::UTF8);
+        Ok := Report.SaveAs(Report::"RX Rvw Decl", '', ReportFormat::Html, OutS, RecRef);
+        Observer.Observe('answer', Format(Ok));
+        Observer.ObserveError('e');
+        Observer.Expect('answer', 'No');
+        Observer.Expect('e|text', 'The RX Rvw Decl report does not have a DataItem that uses the table (Table 96863 RX Rvw Kid) specified in the function SetTableView.');
+        Observer.Expect('e|code', 'ReportNoDataItem');
+        Observer.Verify();
+        Lib.Cleanup(Report::"RX Rvw Decl");
+    end;
+
+    [Test]
+    procedure FanLegacy_UsedRecord_ChildUnfiltered_WordOtherCompany_NoTempSelection_ReturnsFalse()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+        RecRef: RecordRef;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Prepare(Report::"RX Rvw Fan Legacy", "RX Rvw Temp"::None, "RX Rvw Stored"::WordOtherCompany);
+        ClearLastError();
+        Lib.Record_(RecRef, "RX Rvw Rec"::ChildUnfiltered.AsInteger());
+        TempBlob.CreateOutStream(OutS, TextEncoding::UTF8);
+        Ok := Report.SaveAs(Report::"RX Rvw Fan Legacy", '', ReportFormat::Html, OutS, RecRef);
+        Observer.Observe('answer', Format(Ok));
+        Observer.ObserveError('e');
+        Observer.Expect('answer', 'No');
+        Observer.Expect('e|text', 'The RX Rvw Fan Legacy report does not have a DataItem that uses the table (Table 96863 RX Rvw Kid) specified in the function SetTableView.');
+        Observer.Expect('e|code', 'ReportNoDataItem');
+        Observer.Verify();
+        Lib.Cleanup(Report::"RX Rvw Fan Legacy");
+    end;
+
+    [Test]
+    procedure FanLegacy_UsedRecord_ChildUnfiltered_WordOtherCompany_EmptySelection_ReturnsFalse()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+        RecRef: RecordRef;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Prepare(Report::"RX Rvw Fan Legacy", "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::WordOtherCompany);
+        ClearLastError();
+        Lib.Record_(RecRef, "RX Rvw Rec"::ChildUnfiltered.AsInteger());
+        TempBlob.CreateOutStream(OutS, TextEncoding::UTF8);
+        Ok := Report.SaveAs(Report::"RX Rvw Fan Legacy", '', ReportFormat::Html, OutS, RecRef);
+        Observer.Observe('answer', Format(Ok));
+        Observer.ObserveError('e');
+        Observer.Expect('answer', 'No');
+        Observer.Expect('e|text', 'The RX Rvw Fan Legacy report does not have a DataItem that uses the table (Table 96863 RX Rvw Kid) specified in the function SetTableView.');
+        Observer.Expect('e|code', 'ReportNoDataItem');
+        Observer.Verify();
+        Lib.Cleanup(Report::"RX Rvw Fan Legacy");
+    end;
+
+    [Test]
+    procedure FanLegacy_UsedRecord_ChildUnfiltered_WordEmptyCompany_NoTempSelection_ReturnsFalse()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+        RecRef: RecordRef;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Prepare(Report::"RX Rvw Fan Legacy", "RX Rvw Temp"::None, "RX Rvw Stored"::WordEmptyCompany);
+        ClearLastError();
+        Lib.Record_(RecRef, "RX Rvw Rec"::ChildUnfiltered.AsInteger());
+        TempBlob.CreateOutStream(OutS, TextEncoding::UTF8);
+        Ok := Report.SaveAs(Report::"RX Rvw Fan Legacy", '', ReportFormat::Html, OutS, RecRef);
+        Observer.Observe('answer', Format(Ok));
+        Observer.ObserveError('e');
+        Observer.Expect('answer', 'No');
+        Observer.Expect('e|text', 'The RX Rvw Fan Legacy report does not have a DataItem that uses the table (Table 96863 RX Rvw Kid) specified in the function SetTableView.');
+        Observer.Expect('e|code', 'ReportNoDataItem');
+        Observer.Verify();
+        Lib.Cleanup(Report::"RX Rvw Fan Legacy");
+    end;
+
+    [Test]
+    procedure FanLegacy_UsedRecord_ChildUnfiltered_WordEmptyCompany_EmptySelection_ReturnsFalse()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+        RecRef: RecordRef;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Prepare(Report::"RX Rvw Fan Legacy", "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::WordEmptyCompany);
+        ClearLastError();
+        Lib.Record_(RecRef, "RX Rvw Rec"::ChildUnfiltered.AsInteger());
+        TempBlob.CreateOutStream(OutS, TextEncoding::UTF8);
+        Ok := Report.SaveAs(Report::"RX Rvw Fan Legacy", '', ReportFormat::Html, OutS, RecRef);
+        Observer.Observe('answer', Format(Ok));
+        Observer.ObserveError('e');
+        Observer.Expect('answer', 'No');
+        Observer.Expect('e|text', 'The RX Rvw Fan Legacy report does not have a DataItem that uses the table (Table 96863 RX Rvw Kid) specified in the function SetTableView.');
+        Observer.Expect('e|code', 'ReportNoDataItem');
+        Observer.Verify();
+        Lib.Cleanup(Report::"RX Rvw Fan Legacy");
+    end;
+
+    [Test]
+    procedure FanLegacy_UsedRecord_ChildUnfiltered_RdlcOtherCompany_NoTempSelection_ReturnsFalse()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+        RecRef: RecordRef;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Prepare(Report::"RX Rvw Fan Legacy", "RX Rvw Temp"::None, "RX Rvw Stored"::RdlcOtherCompany);
+        ClearLastError();
+        Lib.Record_(RecRef, "RX Rvw Rec"::ChildUnfiltered.AsInteger());
+        TempBlob.CreateOutStream(OutS, TextEncoding::UTF8);
+        Ok := Report.SaveAs(Report::"RX Rvw Fan Legacy", '', ReportFormat::Html, OutS, RecRef);
+        Observer.Observe('answer', Format(Ok));
+        Observer.ObserveError('e');
+        Observer.Expect('answer', 'No');
+        Observer.Expect('e|text', 'The RX Rvw Fan Legacy report does not have a DataItem that uses the table (Table 96863 RX Rvw Kid) specified in the function SetTableView.');
+        Observer.Expect('e|code', 'ReportNoDataItem');
+        Observer.Verify();
+        Lib.Cleanup(Report::"RX Rvw Fan Legacy");
+    end;
+
+    [Test]
+    procedure FanLegacy_UsedRecord_ChildUnfiltered_RdlcOtherCompany_EmptySelection_ReturnsFalse()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+        RecRef: RecordRef;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Prepare(Report::"RX Rvw Fan Legacy", "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::RdlcOtherCompany);
+        ClearLastError();
+        Lib.Record_(RecRef, "RX Rvw Rec"::ChildUnfiltered.AsInteger());
+        TempBlob.CreateOutStream(OutS, TextEncoding::UTF8);
+        Ok := Report.SaveAs(Report::"RX Rvw Fan Legacy", '', ReportFormat::Html, OutS, RecRef);
+        Observer.Observe('answer', Format(Ok));
+        Observer.ObserveError('e');
+        Observer.Expect('answer', 'No');
+        Observer.Expect('e|text', 'The RX Rvw Fan Legacy report does not have a DataItem that uses the table (Table 96863 RX Rvw Kid) specified in the function SetTableView.');
+        Observer.Expect('e|code', 'ReportNoDataItem');
+        Observer.Verify();
+        Lib.Cleanup(Report::"RX Rvw Fan Legacy");
+    end;
+
+    [Test]
+    procedure FanLegacy_UsedRecord_ChildUnfiltered_RdlcEmptyCompany_NoTempSelection_ReturnsFalse()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+        RecRef: RecordRef;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Prepare(Report::"RX Rvw Fan Legacy", "RX Rvw Temp"::None, "RX Rvw Stored"::RdlcEmptyCompany);
+        ClearLastError();
+        Lib.Record_(RecRef, "RX Rvw Rec"::ChildUnfiltered.AsInteger());
+        TempBlob.CreateOutStream(OutS, TextEncoding::UTF8);
+        Ok := Report.SaveAs(Report::"RX Rvw Fan Legacy", '', ReportFormat::Html, OutS, RecRef);
+        Observer.Observe('answer', Format(Ok));
+        Observer.ObserveError('e');
+        Observer.Expect('answer', 'No');
+        Observer.Expect('e|text', 'The RX Rvw Fan Legacy report does not have a DataItem that uses the table (Table 96863 RX Rvw Kid) specified in the function SetTableView.');
+        Observer.Expect('e|code', 'ReportNoDataItem');
+        Observer.Verify();
+        Lib.Cleanup(Report::"RX Rvw Fan Legacy");
+    end;
+
+    [Test]
+    procedure FanLegacy_UsedRecord_ChildUnfiltered_RdlcEmptyCompany_EmptySelection_ReturnsFalse()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+        RecRef: RecordRef;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Prepare(Report::"RX Rvw Fan Legacy", "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::RdlcEmptyCompany);
+        ClearLastError();
+        Lib.Record_(RecRef, "RX Rvw Rec"::ChildUnfiltered.AsInteger());
+        TempBlob.CreateOutStream(OutS, TextEncoding::UTF8);
+        Ok := Report.SaveAs(Report::"RX Rvw Fan Legacy", '', ReportFormat::Html, OutS, RecRef);
+        Observer.Observe('answer', Format(Ok));
+        Observer.ObserveError('e');
+        Observer.Expect('answer', 'No');
+        Observer.Expect('e|text', 'The RX Rvw Fan Legacy report does not have a DataItem that uses the table (Table 96863 RX Rvw Kid) specified in the function SetTableView.');
+        Observer.Expect('e|code', 'ReportNoDataItem');
+        Observer.Verify();
+        Lib.Cleanup(Report::"RX Rvw Fan Legacy");
+    end;
+
+    [Test]
+    procedure Decl_UsedRecord_ChildUnfiltered_WordOtherCompany_NoTempSelection_ReturnsFalse()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+        RecRef: RecordRef;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Prepare(Report::"RX Rvw Decl", "RX Rvw Temp"::None, "RX Rvw Stored"::WordOtherCompany);
+        ClearLastError();
+        Lib.Record_(RecRef, "RX Rvw Rec"::ChildUnfiltered.AsInteger());
+        TempBlob.CreateOutStream(OutS, TextEncoding::UTF8);
+        Ok := Report.SaveAs(Report::"RX Rvw Decl", '', ReportFormat::Html, OutS, RecRef);
+        Observer.Observe('answer', Format(Ok));
+        Observer.ObserveError('e');
+        Observer.Expect('answer', 'No');
+        Observer.Expect('e|text', 'The RX Rvw Decl report does not have a DataItem that uses the table (Table 96863 RX Rvw Kid) specified in the function SetTableView.');
+        Observer.Expect('e|code', 'ReportNoDataItem');
+        Observer.Verify();
+        Lib.Cleanup(Report::"RX Rvw Decl");
+    end;
+
+    [Test]
+    procedure Decl_UsedRecord_ChildUnfiltered_WordOtherCompany_EmptySelection_ReturnsFalse()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+        RecRef: RecordRef;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Prepare(Report::"RX Rvw Decl", "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::WordOtherCompany);
+        ClearLastError();
+        Lib.Record_(RecRef, "RX Rvw Rec"::ChildUnfiltered.AsInteger());
+        TempBlob.CreateOutStream(OutS, TextEncoding::UTF8);
+        Ok := Report.SaveAs(Report::"RX Rvw Decl", '', ReportFormat::Html, OutS, RecRef);
+        Observer.Observe('answer', Format(Ok));
+        Observer.ObserveError('e');
+        Observer.Expect('answer', 'No');
+        Observer.Expect('e|text', 'The RX Rvw Decl report does not have a DataItem that uses the table (Table 96863 RX Rvw Kid) specified in the function SetTableView.');
+        Observer.Expect('e|code', 'ReportNoDataItem');
+        Observer.Verify();
+        Lib.Cleanup(Report::"RX Rvw Decl");
+    end;
+
+    [Test]
+    procedure Decl_UsedRecord_ChildUnfiltered_WordEmptyCompany_NoTempSelection_ReturnsFalse()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+        RecRef: RecordRef;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Prepare(Report::"RX Rvw Decl", "RX Rvw Temp"::None, "RX Rvw Stored"::WordEmptyCompany);
+        ClearLastError();
+        Lib.Record_(RecRef, "RX Rvw Rec"::ChildUnfiltered.AsInteger());
+        TempBlob.CreateOutStream(OutS, TextEncoding::UTF8);
+        Ok := Report.SaveAs(Report::"RX Rvw Decl", '', ReportFormat::Html, OutS, RecRef);
+        Observer.Observe('answer', Format(Ok));
+        Observer.ObserveError('e');
+        Observer.Expect('answer', 'No');
+        Observer.Expect('e|text', 'The RX Rvw Decl report does not have a DataItem that uses the table (Table 96863 RX Rvw Kid) specified in the function SetTableView.');
+        Observer.Expect('e|code', 'ReportNoDataItem');
+        Observer.Verify();
+        Lib.Cleanup(Report::"RX Rvw Decl");
+    end;
+
+    [Test]
+    procedure Decl_UsedRecord_ChildUnfiltered_WordEmptyCompany_EmptySelection_ReturnsFalse()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+        RecRef: RecordRef;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Prepare(Report::"RX Rvw Decl", "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::WordEmptyCompany);
+        ClearLastError();
+        Lib.Record_(RecRef, "RX Rvw Rec"::ChildUnfiltered.AsInteger());
+        TempBlob.CreateOutStream(OutS, TextEncoding::UTF8);
+        Ok := Report.SaveAs(Report::"RX Rvw Decl", '', ReportFormat::Html, OutS, RecRef);
+        Observer.Observe('answer', Format(Ok));
+        Observer.ObserveError('e');
+        Observer.Expect('answer', 'No');
+        Observer.Expect('e|text', 'The RX Rvw Decl report does not have a DataItem that uses the table (Table 96863 RX Rvw Kid) specified in the function SetTableView.');
+        Observer.Expect('e|code', 'ReportNoDataItem');
+        Observer.Verify();
+        Lib.Cleanup(Report::"RX Rvw Decl");
+    end;
+
+    [Test]
+    procedure Decl_UsedRecord_ChildUnfiltered_RdlcOtherCompany_NoTempSelection_ReturnsFalse()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+        RecRef: RecordRef;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Prepare(Report::"RX Rvw Decl", "RX Rvw Temp"::None, "RX Rvw Stored"::RdlcOtherCompany);
+        ClearLastError();
+        Lib.Record_(RecRef, "RX Rvw Rec"::ChildUnfiltered.AsInteger());
+        TempBlob.CreateOutStream(OutS, TextEncoding::UTF8);
+        Ok := Report.SaveAs(Report::"RX Rvw Decl", '', ReportFormat::Html, OutS, RecRef);
+        Observer.Observe('answer', Format(Ok));
+        Observer.ObserveError('e');
+        Observer.Expect('answer', 'No');
+        Observer.Expect('e|text', 'The RX Rvw Decl report does not have a DataItem that uses the table (Table 96863 RX Rvw Kid) specified in the function SetTableView.');
+        Observer.Expect('e|code', 'ReportNoDataItem');
+        Observer.Verify();
+        Lib.Cleanup(Report::"RX Rvw Decl");
+    end;
+
+    [Test]
+    procedure Decl_UsedRecord_ChildUnfiltered_RdlcOtherCompany_EmptySelection_ReturnsFalse()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+        RecRef: RecordRef;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Prepare(Report::"RX Rvw Decl", "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::RdlcOtherCompany);
+        ClearLastError();
+        Lib.Record_(RecRef, "RX Rvw Rec"::ChildUnfiltered.AsInteger());
+        TempBlob.CreateOutStream(OutS, TextEncoding::UTF8);
+        Ok := Report.SaveAs(Report::"RX Rvw Decl", '', ReportFormat::Html, OutS, RecRef);
+        Observer.Observe('answer', Format(Ok));
+        Observer.ObserveError('e');
+        Observer.Expect('answer', 'No');
+        Observer.Expect('e|text', 'The RX Rvw Decl report does not have a DataItem that uses the table (Table 96863 RX Rvw Kid) specified in the function SetTableView.');
+        Observer.Expect('e|code', 'ReportNoDataItem');
+        Observer.Verify();
+        Lib.Cleanup(Report::"RX Rvw Decl");
+    end;
+
+    [Test]
+    procedure Decl_UsedRecord_ChildUnfiltered_RdlcEmptyCompany_NoTempSelection_ReturnsFalse()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+        RecRef: RecordRef;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Prepare(Report::"RX Rvw Decl", "RX Rvw Temp"::None, "RX Rvw Stored"::RdlcEmptyCompany);
+        ClearLastError();
+        Lib.Record_(RecRef, "RX Rvw Rec"::ChildUnfiltered.AsInteger());
+        TempBlob.CreateOutStream(OutS, TextEncoding::UTF8);
+        Ok := Report.SaveAs(Report::"RX Rvw Decl", '', ReportFormat::Html, OutS, RecRef);
+        Observer.Observe('answer', Format(Ok));
+        Observer.ObserveError('e');
+        Observer.Expect('answer', 'No');
+        Observer.Expect('e|text', 'The RX Rvw Decl report does not have a DataItem that uses the table (Table 96863 RX Rvw Kid) specified in the function SetTableView.');
+        Observer.Expect('e|code', 'ReportNoDataItem');
+        Observer.Verify();
+        Lib.Cleanup(Report::"RX Rvw Decl");
+    end;
+
+    [Test]
+    procedure Decl_UsedRecord_ChildUnfiltered_RdlcEmptyCompany_EmptySelection_ReturnsFalse()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+        RecRef: RecordRef;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Prepare(Report::"RX Rvw Decl", "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::RdlcEmptyCompany);
         ClearLastError();
         Lib.Record_(RecRef, "RX Rvw Rec"::ChildUnfiltered.AsInteger());
         TempBlob.CreateOutStream(OutS, TextEncoding::UTF8);
