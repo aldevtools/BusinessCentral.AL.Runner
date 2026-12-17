@@ -16,8 +16,8 @@ use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RtType, Value};
 
 /// The reason for a read by code of a kind that has no cell.
-const GRANT_WITHOUT_CELL: &str =
-    "a read granted by another object than a codeunit or a page, or made in a page's trigger";
+const GRANT_WITHOUT_CELL: &str = "a read granted by an object, letters or a way to the read that no cell has (a codeunit with r, R, rm, RM, \
+     rimd or RIMD; a procedure of a Card page with r, R, rm or RM whose source table is another one; through a Record)";
 
 impl Session {
     /// BC's error for a denied read `method` that finds a row, by the code of object `by`; `indirect` when its Permissions
@@ -95,7 +95,7 @@ impl Session {
         if let Some(why) = self.read_without_cell(rec, access, indirect, shape) {
             return refuse(why);
         }
-        if indirect && !self.grant_measured(by) {
+        if indirect && !self.grant_measured(rec, access, by, caller) {
             return refuse(GRANT_WITHOUT_CELL);
         }
         // With a matching row IsEmpty is denied, and the other reads have no cell when `indirect`. Without `indirect` they are
@@ -120,30 +120,61 @@ impl Session {
 
     /// BC's error for an IsEmpty that finds a row, in the code of object `by` whose Permissions property grants the read: denied
     /// with `IndirectRead` (corpus-pr2294:"LT NMR No Match Reads", cells KR and UK).
-    pub(crate) fn is_empty_denied_with_grant(&self, rec: &crate::records::Rec, access: Access, by: usize) -> Signal {
+    pub(crate) fn is_empty_denied_with_grant(
+        &self,
+        rec: &crate::records::Rec,
+        access: Access,
+        by: usize,
+        caller: RecordCaller,
+    ) -> Signal {
         if let Some(why) = self.read_without_cell(rec, access, true, false) {
             return Signal::unsupported(unpinned_denial(access, why));
         }
-        if !self.grant_measured(by) {
+        if !self.grant_measured(rec, access, by, caller) {
             return Signal::unsupported(unpinned_denial(access, GRANT_WITHOUT_CELL));
         }
         assume(Assumption::ReadNoMatchWithoutGrant);
         self.denial_error(access, "IndirectRead", "Read", by)
     }
 
-    /// Whether the code of object `by`, which the object's Permissions property grants the read, is of a kind with a cell: a
-    /// codeunit (corpus PR 2294, cells G, GR, KR, U and UK) or a procedure of a page (corpus PR 2318, cell PG). The letters of the
-    /// grant do not matter: `r` and `R` read the same (cells LR and UR), and so do `r`, `rm` and `rimd` (LR, RM and RIMD). Inferred
-    /// from the two: a capital `R` beside other letters.
-    fn grant_measured(&self, by: usize) -> bool {
+    /// Whether the read through `rec`, which the Permissions property of object `by` grants, is in a shape with a cell, all read
+    /// alike (corpus-pr2329:"REC DnRt Tests", the header): a Record, and either a codeunit whose grant on the table is `r`, `R`, `rm`,
+    /// `RM`, `rimd` or `RIMD` (corpus PR 2294, cells G to UK; corpus PR 2318, cells LR, UR, RM and RIMD; corpus PR 2329, cells CM,
+    /// CU and CA), or a procedure, not a trigger, of a Card page whose grant is `r`, `R`, `rm` or `RM` and whose source table is
+    /// none or another table (corpus PR 2318, cell PG; corpus PR 2329, cells LC to NA). A page whose source table is the read one
+    /// reads otherwise (cells SO and SA), and the grant is one explicit entry, without wildcards. Every other shape refuses (review
+    /// of PR 10879, round 3).
+    fn grant_measured(&self, rec: &crate::records::Rec, access: Access, by: usize, caller: RecordCaller) -> bool {
+        const CODEUNIT: [[u8; 5]; 6] =
+            [[2, 0, 0, 0, 0], [1, 0, 0, 0, 0], [2, 0, 2, 0, 0], [1, 0, 1, 0, 0], [2, 2, 2, 2, 0], [1, 1, 1, 1, 0]];
         let o = &self.engine.program.objects[by];
-        match o.kind {
-            al_ir::ObjKind::Codeunit => true,
-            al_ir::ObjKind::Page => (self.call_stack.last())
-                .and_then(|f| o.routines.get(f.routine))
-                .is_some_and(|r| !r.is_trigger),
-            _ => false,
-        }
+        let letters = |measured: &[[u8; 5]]| match &*SetModel::of(&self.engine).object_grants(&self.engine, by) {
+            Ok(c) => {
+                c.wild == crate::permissions::Wildcards::default()
+                    && c.cut.is_empty()
+                    && c.explicit
+                        .binary_search_by_key(&(access.kind, access.id), |&(k, id, _)| (k, id))
+                        .is_ok_and(|i| measured.contains(&c.explicit[i].2))
+            }
+            Err(_) => false,
+        };
+        caller == RecordCaller::Record
+            && match o.kind {
+                al_ir::ObjKind::Codeunit => letters(&CODEUNIT),
+                al_ir::ObjKind::Page => {
+                    let table = rec.borrow().table;
+                    let source_other = o.rec_slot.is_none_or(
+                        |s| !matches!(o.globals.get(s).map(|g| &g.ty), Some(RtType::Record(t, _)) if *t == table),
+                    );
+                    self.engine.object_facts[by].page_type == Some(al_ir::PageType::Card)
+                        && source_other
+                        && (self.call_stack.last())
+                            .and_then(|f| o.routines.get(f.routine))
+                            .is_some_and(|r| !r.is_trigger)
+                        && letters(&CODEUNIT[..4])
+                }
+                _ => false,
+            }
     }
 
     /// Whether `rec` reads the rows of another company than the session's.
@@ -217,8 +248,13 @@ impl Session {
             return Some("a read with an indirect Read in the assigned sets");
         }
         let table = rec.borrow().table as usize;
-        (!shape && self.inherent_right(access, table, |l| l[0] != 0))
-            .then_some("a read with an inherent Read on the table, or an inherent permission that is not known")
+        if !shape && self.inherent_right(access, table, |l| l[0] != 0) {
+            return Some("a read with an inherent Read on the table, or an inherent permission that is not known");
+        }
+        // Only an inherent Insert has cells (corpus-pr2329:"REC DnRd Tests", cells TI and PI); Modify and Delete are not read from it
+        // (review of PR 10879, round 3).
+        (!shape && self.inherent_right(access, table, |l| l[2] != 0 || l[3] != 0))
+            .then_some("a read with an inherent Modify or Delete on the table, which no cell has")
     }
 
     /// Whether the InherentPermissions property of table object `table`, or an attribute of a routine on the stack, gives levels on

@@ -2499,3 +2499,323 @@ codeunit 78801 "NMN Cell 64"
         P.Insert();
     end;
 }
+
+// Cell 65: the same reads in grants and rights without a cell (review of PR 10879, round 3). Each refuses, as main refuses them, so no row
+// lists them: a page with RIMD, a Card page whose source table is the read one, a List page, a RecordRef under a codeunit's grant (for
+// FindSet and IsEmpty without a match and IsEmpty with one), and a table with an inherent Modify or Delete (without a match).
+codeunit 78810 "NMN Cell 65"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure PageRimd_FindSet_NoMatch()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        SeedInherent();
+        Steps.SetOnly('NMN None');
+        asserterror Error('NMN ok %1', PageRimdRead('findset', true));
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    [Test]
+    procedure PageRimd_IsEmpty_NoMatch()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        SeedInherent();
+        Steps.SetOnly('NMN None');
+        asserterror Error('NMN ok %1', PageRimdRead('isempty', true));
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    [Test]
+    procedure PageRimd_IsEmpty_Match()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        SeedInherent();
+        Steps.SetOnly('NMN None');
+        asserterror Error('NMN ok %1', PageRimdRead('isempty', false));
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    [Test]
+    procedure PageSource_FindSet_NoMatch()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        SeedInherent();
+        Steps.SetOnly('NMN None');
+        asserterror Error('NMN ok %1', PageSrcRead('findset', true));
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    [Test]
+    procedure PageSource_IsEmpty_NoMatch()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        SeedInherent();
+        Steps.SetOnly('NMN None');
+        asserterror Error('NMN ok %1', PageSrcRead('isempty', true));
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    [Test]
+    procedure PageSource_IsEmpty_Match()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        SeedInherent();
+        Steps.SetOnly('NMN None');
+        asserterror Error('NMN ok %1', PageSrcRead('isempty', false));
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    [Test]
+    procedure ListPage_FindSet_NoMatch()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        SeedInherent();
+        Steps.SetOnly('NMN None');
+        asserterror Error('NMN ok %1', ListRead('findset', true));
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    [Test]
+    procedure ListPage_IsEmpty_NoMatch()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        SeedInherent();
+        Steps.SetOnly('NMN None');
+        asserterror Error('NMN ok %1', ListRead('isempty', true));
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    [Test]
+    procedure ListPage_IsEmpty_Match()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        SeedInherent();
+        Steps.SetOnly('NMN None');
+        asserterror Error('NMN ok %1', ListRead('isempty', false));
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    [Test]
+    procedure RecordRef_FindSet_NoMatch()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        SeedInherent();
+        Steps.SetOnly('NMN None');
+        asserterror Error('NMN ok %1', RefRead('findset', true));
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    [Test]
+    procedure RecordRef_IsEmpty_NoMatch()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        SeedInherent();
+        Steps.SetOnly('NMN None');
+        asserterror Error('NMN ok %1', RefRead('isempty', true));
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    [Test]
+    procedure RecordRef_IsEmpty_Match()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        SeedInherent();
+        Steps.SetOnly('NMN None');
+        asserterror Error('NMN ok %1', RefRead('isempty', false));
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    [Test]
+    procedure InherentM_FindSet_NoMatch()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        SeedInherent();
+        Steps.SetOnly('NMN None');
+        asserterror Error('NMN ok %1', InherentMFindSet());
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    [Test]
+    procedure InherentM_IsEmpty_NoMatch()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        SeedInherent();
+        Steps.SetOnly('NMN None');
+        asserterror Error('NMN ok %1', InherentMIsEmpty());
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    [Test]
+    procedure InherentD_FindSet_NoMatch()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        SeedInherent();
+        Steps.SetOnly('NMN None');
+        asserterror Error('NMN ok %1', InherentDFindSet());
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    [Test]
+    procedure InherentD_IsEmpty_NoMatch()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        SeedInherent();
+        Steps.SetOnly('NMN None');
+        asserterror Error('NMN ok %1', InherentDIsEmpty());
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure PageRimdRead(Method: Text; Value: Boolean): Text
+    var
+        P: Page "NMN Granted Page RIMD U";
+    begin
+        exit(P.Read(Method, Value));
+    end;
+
+    local procedure PageSrcRead(Method: Text; Value: Boolean): Text
+    var
+        P: Page "NMN Granted Page Src";
+    begin
+        exit(P.Read(Method, Value));
+    end;
+
+    local procedure ListRead(Method: Text; Value: Boolean): Text
+    var
+        P: Page "NMN Granted List";
+    begin
+        exit(P.Read(Method, Value));
+    end;
+
+    local procedure RefRead(Method: Text; Value: Boolean): Text
+    var
+        C: Codeunit "NMN Granted Ref";
+    begin
+        exit(C.Read(Method, Value));
+    end;
+
+    local procedure InherentMFindSet(): Boolean
+    var
+        R: Record "NMN Inherent M";
+    begin
+        R.SetRange(Active, true);
+        exit(R.FindSet());
+    end;
+
+    local procedure InherentMIsEmpty(): Boolean
+    var
+        R: Record "NMN Inherent M";
+    begin
+        R.SetRange(Active, true);
+        exit(R.IsEmpty());
+    end;
+
+    local procedure InherentDFindSet(): Boolean
+    var
+        R: Record "NMN Inherent D";
+    begin
+        R.SetRange(Active, true);
+        exit(R.FindSet());
+    end;
+
+    local procedure InherentDIsEmpty(): Boolean
+    var
+        R: Record "NMN Inherent D";
+    begin
+        R.SetRange(Active, true);
+        exit(R.IsEmpty());
+    end;
+
+    local procedure SeedInherent()
+    var
+        M: Record "NMN Inherent M";
+        D: Record "NMN Inherent D";
+    begin
+        M."Code" := 'A';
+        if M.Insert() then;
+        D."Code" := 'A';
+        if D.Insert() then;
+    end;
+}

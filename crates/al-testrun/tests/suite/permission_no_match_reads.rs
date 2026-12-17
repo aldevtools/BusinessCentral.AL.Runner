@@ -539,7 +539,7 @@ fn shapes_without_a_cell_refuse_with_their_reason() {
             "a read that finds no row on a table that has rows",
         ),
         ("FindLastText", "a read that finds no row on a table that has rows"),
-        ("GrantedReport", "granted by another object than a codeunit or a page"),
+        ("GrantedReport", "a read granted by an object, letters or a way to the read that no cell has"),
         ("GrantedCountMatch", "by code whose Permissions property grants it"),
     ] {
         match &result(test).outcome {

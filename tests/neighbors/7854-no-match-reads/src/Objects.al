@@ -481,3 +481,96 @@ codeunit 78723 "NMN Steps"
 table 78802 "NMN Pair" { fields { field(1; A; Integer) { } field(2; B; Integer) { } } keys { key(PK; A, B) { Clustered = true; } } }
 
 permissionset 78803 "NMN Int Indirect" { Assignable = true; Permissions = tabledata "NMN Int" = r; }
+
+// Cell 65 (review of PR 10879, round 3): grants and rights the cells do not measure. A page with RIMD, a Card page whose source table is
+// the read one, a List page, a RecordRef under a codeunit's grant, and tables whose InherentPermissions give Modify or Delete.
+page 78804 "NMN Granted Page RIMD U"
+{
+    PageType = Card;
+    Permissions = tabledata "NMN Row" = RIMD;
+
+    procedure Read(Method: Text; Value: Boolean): Text
+    var
+        R: Record "NMN Row";
+    begin
+        R.SetRange(Active, Value);
+        case Method of
+            'isempty':
+                exit(Format(R.IsEmpty()));
+            'findset':
+                exit(Format(R.FindSet()));
+        end;
+    end;
+}
+
+page 78805 "NMN Granted Page Src"
+{
+    PageType = Card;
+    SourceTable = "NMN Row";
+    Permissions = tabledata "NMN Row" = rm;
+
+    procedure Read(Method: Text; Value: Boolean): Text
+    var
+        R: Record "NMN Row";
+    begin
+        R.SetRange(Active, Value);
+        case Method of
+            'isempty':
+                exit(Format(R.IsEmpty()));
+            'findset':
+                exit(Format(R.FindSet()));
+        end;
+    end;
+}
+
+page 78806 "NMN Granted List"
+{
+    PageType = List;
+    Permissions = tabledata "NMN Row" = rm;
+
+    procedure Read(Method: Text; Value: Boolean): Text
+    var
+        R: Record "NMN Row";
+    begin
+        R.SetRange(Active, Value);
+        case Method of
+            'isempty':
+                exit(Format(R.IsEmpty()));
+            'findset':
+                exit(Format(R.FindSet()));
+        end;
+    end;
+}
+
+codeunit 78807 "NMN Granted Ref"
+{
+    Permissions = tabledata "NMN Row" = rm;
+
+    procedure Read(Method: Text; Value: Boolean): Text
+    var
+        RR: RecordRef;
+    begin
+        RR.Open(Database::"NMN Row");
+        RR.Field(2).SetRange(Value);
+        case Method of
+            'isempty':
+                exit(Format(RR.IsEmpty()));
+            'findset':
+                exit(Format(RR.FindSet()));
+        end;
+    end;
+}
+
+table 78808 "NMN Inherent M"
+{
+    InherentPermissions = M;
+    fields { field(1; "Code"; Code[10]) { } field(2; Active; Boolean) { } }
+    keys { key(PK; "Code") { Clustered = true; } }
+}
+
+table 78809 "NMN Inherent D"
+{
+    InherentPermissions = D;
+    fields { field(1; "Code"; Code[10]) { } field(2; Active; Boolean) { } }
+    keys { key(PK; "Code") { Clustered = true; } }
+}

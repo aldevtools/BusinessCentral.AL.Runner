@@ -1867,7 +1867,7 @@ impl Session {
             return self.read_no_match(method, rec, args, access, indirect, by, caller, total);
         }
         if method == R::IsEmpty && indirect {
-            return Err(self.is_empty_denied_with_grant(rec, access, by));
+            return Err(self.is_empty_denied_with_grant(rec, access, by, caller));
         }
         if self.match_denied_by_company(method, rec, args, access, indirect, caller, 0) {
             return Err(self.read_denial_other_company(rec, access, by));
