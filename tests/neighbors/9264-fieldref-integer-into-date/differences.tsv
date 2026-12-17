@@ -270,3 +270,14 @@ FND Ref Steps::Asked_RecordIdThenVariant	ASSUMED fieldref-value-integer-into-dat
 FND Ref Steps::Asked_RecordThenVariant	ASSUMED fieldref-value-integer-into-date (corpus PR 2321, cell RecordThenVariant)	29
 FND Keys Without Cell::Steps_PrimaryAloneOtherKey	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	28
 FND Keys Without Cell::Steps_PrimaryAloneOtherKey	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	29
+FND Ref Steps::Asked_FieldIndexKeyOrder_Numbers	ASSUMED recordref-field-index-order (corpus PR 2321, cell FieldIndexKeyOrder: Business Central lists the key first)	27
+FND Ref Steps::Asked_FieldIndexKeyOrder_FirstIsTheDate	ASSUMED recordref-field-index-order (corpus PR 2321, cell FieldIndexKeyOrder: Business Central lists the key first)	27
+FND Ref Steps::Asked_FieldIndexKeyOrder_SecondIsTheBoolean	ASSUMED recordref-field-index-order (corpus PR 2321, cell FieldIndexKeyOrder: Business Central lists the key first)	27
+FND Ref Steps::Asked_FieldIndexKeyOrder_Numbers	ASSUMED recordref-field-index-order (corpus PR 2321, cell FieldIndexKeyOrder: Business Central lists the key first)	28
+FND Ref Steps::Asked_FieldIndexKeyOrder_FirstIsTheDate	ASSUMED fieldref-value-integer-into-date,recordref-field-index-order (corpus PR 2321, cell FieldIndexKeyOrder: Business Central lists the key first)	28
+FND Ref Steps::Asked_FieldIndexKeyOrder_SecondIsTheBoolean	ASSUMED recordref-field-index-order (corpus PR 2321, cell FieldIndexKeyOrder: Business Central lists the key first)	28
+FND Ref Steps::Asked_FieldIndexDateFirst_Numbers	PINNED corpus:"Probe RecordRef Contracts"/RecordRef_FieldCount_ExcludesSystemFields_ButFieldIndexPastTheCountReachesThem	28
+FND Ref Steps::Asked_FieldIndexKeyOrder_Numbers	ASSUMED recordref-field-index-order (corpus PR 2321, cell FieldIndexKeyOrder: Business Central lists the key first)	29
+FND Ref Steps::Asked_FieldIndexKeyOrder_FirstIsTheDate	ASSUMED fieldref-value-integer-into-date,recordref-field-index-order (corpus PR 2321, cell FieldIndexKeyOrder: Business Central lists the key first)	29
+FND Ref Steps::Asked_FieldIndexKeyOrder_SecondIsTheBoolean	ASSUMED recordref-field-index-order (corpus PR 2321, cell FieldIndexKeyOrder: Business Central lists the key first)	29
+FND Ref Steps::Asked_FieldIndexDateFirst_Numbers	PINNED corpus:"Probe RecordRef Contracts"/RecordRef_FieldCount_ExcludesSystemFields_ButFieldIndexPastTheCountReachesThem	29
