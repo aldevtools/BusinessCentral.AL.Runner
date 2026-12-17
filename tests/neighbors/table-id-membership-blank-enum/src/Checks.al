@@ -109,13 +109,13 @@ table 69981 "IP Source"
     var
         Ref: RecordRef;
     begin
+        Rec."Target ID" := Database::"IP First";
         OnPublisherBody(Rec, Ref);
     end;
 
     [IntegrationEvent(false, false)]
     local procedure OnPublisherBody(var Row: Record "IP Source"; var Ref: RecordRef)
     begin
-        Row.Matched := false;
     end;
 
     procedure RunSubscriberBody()
@@ -535,7 +535,6 @@ codeunit 51883 "IP Membership Tests"
         Row: Record "IP Source";
     begin
         Initialize();
-        Row."Target ID" := Database::"IP First";
         Row.RunPublisherBody();
         if not Row.Visited or not Row.Matched then
             Error('Unexpected PublisherBody predicate result.');
