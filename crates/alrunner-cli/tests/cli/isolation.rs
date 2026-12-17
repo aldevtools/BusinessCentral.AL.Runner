@@ -891,6 +891,64 @@ codeunit 50711 "TK Both"
     }
 }
 
+/// An asserterror inside a Codeunit.Run is no cell's trap (the cells trap directly in the test): the readers after it keep
+/// main's refusal, also with Range and Next beside it (review of PR 10908, round 1, LOW 1).
+#[test]
+fn an_asserterror_inside_a_run_keeps_mains_refusal() {
+    const APP: &str = r#"codeunit 50712 "TR Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    begin
+        NumberSequence.Insert('TR1', 100, 1);
+        if NumberSequence.Next('TR1') = 0 then;
+    end;
+}
+codeunit 50713 "TR Trapping Run"
+{
+    trigger OnRun()
+    begin
+        asserterror Error('on purpose');
+    end;
+}
+codeunit 50714 "TR Trap In Run"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws()
+    begin
+        if NumberSequence.Range('TR1', 3) = 0 then;
+        if NumberSequence.Next('TR1') = 0 then;
+        if not Codeunit.Run(Codeunit::"TR Trapping Run") then Error('the run failed');
+    end;
+    [Test] procedure C_Reads() begin if NumberSequence.Current('TR1') <> 104 then Error('current'); end;
+}
+"#;
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("trap-in-run");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010910", "TrapInRun", &[]),
+    );
+    write(&dir, "src/Tests.al", APP);
+    for bc in ["27.5.0.0", "28.5.0.0", "29.0.0.0"] {
+        let o = alrunner(&[
+            "test",
+            dir.to_str().unwrap(),
+            "--no-download",
+            "--output-json",
+            "--isolation",
+            "test",
+            "--bc-version",
+            bc,
+        ]);
+        let doc = json_of(&o);
+        assert_eq!(row(&doc, "Codeunit50714.B_Draws")["status"], "pass", "{bc}: {doc}");
+        assert_eq!(row(&doc, "Codeunit50714.C_Reads")["status"], "error", "{bc}: {doc}");
+    }
+}
+
 /// Issue 9941: a test that `--exclude-test-exact` or `--exclude-test` leaves out does not run, also when the rest of
 /// its codeunit runs whole (no `--run-selected-only`): it costs no time, and its global does not reach the later tests,
 /// as BC's test tool skips a test method that is not enabled (issue 5611). The siblings no option names still run.
