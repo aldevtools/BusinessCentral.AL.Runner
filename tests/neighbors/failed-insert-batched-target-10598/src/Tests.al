@@ -15,6 +15,15 @@ codeunit 50704 "NFB Tests"
             Error('expected %1, got %2', Expected, Actual);
     end;
 
+    local procedure CheckSixth(Way: Text; Target: Integer; Expected: Text)
+    var
+        Actual: Text;
+    begin
+        Actual := Cells.SixthRow(Way, Target);
+        if Actual <> Expected then
+            Error('expected %1, got %2', Expected, Actual);
+    end;
+
     local procedure CheckWorker(How: Text; Expected: Text)
     var
         Actual: Text;
@@ -800,5 +809,61 @@ codeunit 50704 "NFB Tests"
     procedure OtherCompany_StatementInsertOtherTable()
     begin
         Check('b:setup S/1 T/1 b:statementother T/2 findset insert transfer modify', 'written');
+    end;
+
+    // Five rows end a batch; a sixth from the after-insert table extension trigger or subscriber of the fifth: no cell says whether it
+    // joins that batch.
+    [Test]
+    procedure Sixth_Sequential_Target4()
+    begin
+        CheckSixth('seq', 4, 'raised short');
+    end;
+
+    [Test]
+    procedure Sixth_Sequential_Target5()
+    begin
+        CheckSixth('seq', 5, 'written');
+    end;
+
+    [Test]
+    procedure Sixth_Sequential_Target6()
+    begin
+        CheckSixth('seq', 6, 'written');
+    end;
+
+    [Test]
+    procedure Sixth_ExtensionTrigger_Target4()
+    begin
+        CheckSixth('ext', 4, 'written');
+    end;
+
+    [Test]
+    procedure Sixth_ExtensionTrigger_Target5()
+    begin
+        CheckSixth('ext', 5, 'written');
+    end;
+
+    [Test]
+    procedure Sixth_ExtensionTrigger_Target6()
+    begin
+        CheckSixth('ext', 6, 'written');
+    end;
+
+    [Test]
+    procedure Sixth_Subscriber_Target4()
+    begin
+        CheckSixth('sub', 4, 'written');
+    end;
+
+    [Test]
+    procedure Sixth_Subscriber_Target5()
+    begin
+        CheckSixth('sub', 5, 'written');
+    end;
+
+    [Test]
+    procedure Sixth_Subscriber_Target6()
+    begin
+        CheckSixth('sub', 6, 'written');
     end;
 }

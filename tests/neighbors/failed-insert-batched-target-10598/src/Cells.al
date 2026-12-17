@@ -107,6 +107,36 @@ table 50705 "NFB Trig"
     end;
 }
 
+// A table whose fifth row can insert a sixth from its after-insert table extension trigger (Way = ext) or subscriber (Way = sub).
+table 50709 "NFB Six"
+{
+    fields { field(1; "Code"; Code[10]) { } field(2; Way; Text[30]) { } }
+    keys { key(PK; "Code") { Clustered = true; } }
+}
+
+tableextension 50710 "NFB Six Ext" extends "NFB Six"
+{
+    trigger OnAfterInsert()
+    var
+        Cells: Codeunit "NFB Cells";
+    begin
+        if Rec.Way = 'ext' then
+            Cells.InsertSixth();
+    end;
+}
+
+codeunit 50711 "NFB Six Hears"
+{
+    [EventSubscriber(ObjectType::Table, Database::"NFB Six", 'OnAfterInsertEvent', '', false, false)]
+    local procedure Hear(var Rec: Record "NFB Six")
+    var
+        Cells: Codeunit "NFB Cells";
+    begin
+        if Rec.Way = 'sub' then
+            Cells.InsertSixth();
+    end;
+}
+
 // A page background task's worker that reads the row W/1 of "NFB Row", with the parameter Lock by a locking read.
 page 50708 "NFB Host"
 {
@@ -220,6 +250,53 @@ codeunit 50703 "NFB Cells"
         Row.DeleteAll();
         if Steps.Contains('commit') or Steps.Contains('guardedrun') then
             Commit();
+    end;
+
+    procedure InsertSixth()
+    var
+        Row: Record "NFB Six";
+    begin
+        Row.Code := 'R6';
+        Row.Insert();
+    end;
+
+    // Rows R1 to R5; R6 after them (seq), or from the after-insert table extension trigger (ext) or subscriber (sub) of R5. Then the
+    // buffer of S fails on the row R<Target> and is modified.
+    procedure SixthRow(Way: Text; Target: Integer) Result: Text
+    var
+        Src: Record "NFB Six";
+        Row: Record "NFB Six";
+        NewRow: Record "NFB Six";
+        No: Integer;
+    begin
+        Src.Code := 'S';
+        Src.Insert();
+        Commit();
+        for No := 1 to 5 do begin
+            Row.Init();
+            Row.Code := 'R' + Format(No);
+            if No = 5 then
+                Row.Way := CopyStr(Way, 1, 30);
+            Row.Insert(true);
+        end;
+        if Way = 'seq' then
+            InsertSixth();
+        Src.Get('S');
+        NewRow := Src;
+        NewRow.Code := 'R' + Format(Target);
+        if NewRow.Insert() then
+            Error('inserted');
+        asserterror begin
+            NewRow.Modify();
+            Error('written');
+        end;
+        Result := GetLastErrorText();
+        if Result.StartsWith('Sorry, we just updated') then
+            Result := 'raised short';
+        ClearLastError();
+        Row.Reset();
+        Row.DeleteAll();
+        Commit();
     end;
 
     // What the worker sees of the waiting row W/1 after How: none, version (the variable), versionref (FieldRef.Value) or get (a Get

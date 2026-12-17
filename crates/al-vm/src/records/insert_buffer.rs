@@ -624,6 +624,11 @@ impl Session {
         let version = crate::version_entry::row_version(t, &rec.borrow().fields);
         let i = self.insert_queue_of(table, company);
         let q = &mut self.tx.open.insert_buffer[i];
+        // A full batch that has not ended yet: this row comes from the after-insert triggers or subscribers of its 5th row, which end it
+        // only when they ran (`note_insert_buffer`). Whether BC ends it before this row or after it no cell has.
+        if q.batched >= SEND_AT {
+            q.doubt();
+        }
         q.queue_key(key.clone());
         q.hidden.push(key);
         q.al_row(version);

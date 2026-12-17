@@ -75,6 +75,13 @@ table 69737 "FBT Head"
     keys { key(PK; Grp) { Clustered = true; } }
 }
 table 69738 "FBT Plain" { fields { field(1; "Code"; Code[10]) { } field(2; Body; Text[30]) { } } keys { key(PK; "Code") { Clustered = true; } } }
+table 69743 "FBT Six" { fields { field(1; "Code"; Code[10]) { } field(2; Way; Text[30]) { } } keys { key(PK; "Code") { Clustered = true; } } }
+tableextension 69744 "FBT Six Ext" extends "FBT Six" { trigger OnAfterInsert() var C: Codeunit C; begin if Rec.Way = 'ext' then C.InsertSixth(); end; }
+codeunit 69745 "FBT Six Hears"
+{
+    [EventSubscriber(ObjectType::Table, Database::"FBT Six", 'OnAfterInsertEvent', '', false, false)]
+    local procedure Hear(var Rec: Record "FBT Six") var C: Codeunit C; begin if Rec.Way = 'sub' then C.InsertSixth(); end;
+}
 page 69741 "FBT Host" { PageType = Card; SourceTable = "FBT Other"; layout { area(Content) { field(CodeCtl; Rec.Code) { } } } }
 codeunit 69742 "FBT Worker"
 {
@@ -89,6 +96,41 @@ codeunit 69742 "FBT Worker"
 codeunit 69733 C
 {
     var BId: Guid;
+
+    procedure InsertSixth()
+    var R: Record "FBT Six";
+    begin
+        R.Code := 'R6';
+        R.Insert();
+    end;
+
+    /// Rows R1 to R5 after a Commit; R6 after them (`seq`), or from the after-insert table extension trigger (`ext`) or subscriber (`sub`)
+    /// of R5. Then the buffer of S fails on the row R<Target> and is modified.
+    procedure SixthRow(Arg: Text) Result: Text
+    var Src: Record "FBT Six"; R: Record "FBT Six"; NewRow: Record "FBT Six"; No: Integer; Way: Text; Target: Text;
+    begin
+        Way := Arg.Split(' ').Get(1);
+        Target := Arg.Split(' ').Get(2);
+        Src.Code := 'S';
+        Src.Insert();
+        Commit();
+        for No := 1 to 5 do begin
+            R.Init();
+            R.Code := 'R' + Format(No);
+            if No = 5 then R.Way := CopyStr(Way, 1, 30);
+            R.Insert(true);
+        end;
+        if Way = 'seq' then InsertSixth();
+        Src.Get('S');
+        NewRow := Src;
+        NewRow.Code := 'R' + Target;
+        if NewRow.Insert() then Error('inserted');
+        asserterror begin
+            NewRow.Modify();
+            Error('written');
+        end;
+        Result := GetLastErrorText() + '|' + GetLastErrorCode();
+    end;
 
     /// What a page background task's worker sees of the waiting row A after `How` (`none`, `version`, `versionref`), with ` lock` by a
     /// locking read.
@@ -1094,4 +1136,24 @@ fn an_unmeasured_access_in_another_company_leaves_the_batch_in_doubt() {
     check(&cases);
     // Without the access the two rows are one batch.
     check(&[("b:setup S/1 T/1 T/2 findset insert transfer", SHORT)]);
+}
+
+/// Five rows end a batch; a sixth from the after-insert table extension trigger or subscriber of the fifth may join it or start the next on
+/// BC, which no cell has: the batch is in doubt and the older rule answers, which writes here (al-runner issue 10598).
+#[test]
+fn a_sixth_row_from_the_fifth_rows_hooks_leaves_the_batch_in_doubt() {
+    for (arg, want) in [
+        ("seq 4", SHORT),
+        ("seq 5", "written|"),
+        ("seq 6", "written|"),
+        ("ext 4", "written|"),
+        ("ext 5", "written|"),
+        ("ext 6", "written|"),
+        ("sub 4", "written|"),
+        ("sub 5", "written|"),
+        ("sub 6", "written|"),
+    ] {
+        let got = answer_of("SixthRow", arg);
+        assert!(got.contains(want), "{arg}: {got}");
+    }
 }
