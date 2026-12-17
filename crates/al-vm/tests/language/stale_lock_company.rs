@@ -30,6 +30,9 @@ codeunit 69741 C
         end;
         if Steps.StartsWith('getbuffer') then
             Stale.Get(1);
+        if Steps.StartsWith('findfirstbuffer') then begin Stale.SetRange("No.", 1); Stale.FindFirst(); end;
+        if Steps.StartsWith('findsetbuffer') then begin Stale.SetRange("No.", 1); Stale.FindSet(); end;
+        if Steps.StartsWith('findeqbuffer') then begin Stale."No." := 1; Stale.Find('='); end;
         if Steps.StartsWith('twocommits') then
             Commit();
         Any.Get(1);
@@ -227,6 +230,20 @@ fn a_shape_without_a_cell_beside_a_lock_in_another_company_is_refused() {
         ("lockrefother locksideref", "modify", "after a lock other than LockTable"),
         ("locksiderefother lockrefother", "modify", "after a lock other than LockTable"),
         ("lockother locksiderefother", "modify", "after a lock other than LockTable"),
+    ]);
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A buffer a find loaded from the row written in the open transaction has no cell beside a lock in another company (the
+/// cells read it by Get, G3 and G4): it keeps main's answer, where any LockTable of the table is contact (review of PR
+/// 10874, round 1, HIGH 2).
+#[test]
+fn a_buffer_from_a_find_keeps_mains_answer_beside_a_lock_in_another_company() {
+    let wrong = wrong(&[
+        ("findfirstbuffer lockother", "modify", "written"),
+        ("findsetbuffer lockother", "modify", "written"),
+        ("findeqbuffer lockother", "modify", "written"),
+        ("getbuffer lockother", "modify", "raised"),
     ]);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
