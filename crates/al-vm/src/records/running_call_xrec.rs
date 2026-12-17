@@ -95,6 +95,23 @@ impl Chain {
             nested_write: false,
         }
     }
+
+    /// Notes the assumptions the chain runs through (always true, for a match guard).
+    fn hit_assumptions(&self) -> bool {
+        [
+            (self.assumed, Assumption::XrecTableProcCallersSubscribers),
+            (self.routes, Assumption::XrecTableProcRoutes),
+            (self.composed, Assumption::XrecSitesComposed),
+            (self.nested_write, Assumption::XrecAfterNestedWrite),
+        ]
+        .into_iter()
+        .for_each(|(on, a)| {
+            if on {
+                assumptions::assume(a);
+            }
+        });
+        true
+    }
 }
 
 /// A trigger of `write_trigger_below` running on a record (`Session::write_trigger_runs`, pushed by `Session::run_trigger`): the
@@ -233,10 +250,7 @@ impl Session {
             && let Some((_, x)) = running.iter().find(|(o, _)| *o == chain.trigger_object)
             && not_blank(x)
             && chain.nested.as_ref().is_none_or(|inner| Rc::ptr_eq(inner, x))
-            && (!chain.assumed || assumptions::hit(Assumption::XrecTableProcCallersSubscribers))
-            && (!chain.routes || assumptions::hit(Assumption::XrecTableProcRoutes))
-            && (!chain.composed || assumptions::hit(Assumption::XrecSitesComposed))
-            && (!chain.nested_write || assumptions::hit(Assumption::XrecAfterNestedWrite))
+            && chain.hit_assumptions()
         {
             return match (chain.copy, chain.read_only) {
                 (true, _) => ProcXrec::PlainWith(x.borrow().fields.clone()),
@@ -1150,17 +1164,68 @@ impl Session {
     /// Validate's end puts the outer trigger's xRec back (`Session::leave_record`; `P`, `S` and `T2` read `L1/OLDNO/1/MID`).
     /// Every other caller keeps main's xRec.
     pub(super) fn rename_in_nested_trigger(&mut self, rc: &Rec, xrec: &Rec) {
-        let n = self.frames.len();
         let table = rc.borrow().table as usize;
-        let chain = n >= 3
-            && self.field_on_validate_at(table, n - 3)
-            && self.two_validates_from_al_at(Rc::as_ptr(rc) as usize, (n - 3, n - 1))
-            && self.after_nested_write(rc, n - 3, n - 2);
-        let slot = self.engine.program.objects[table].xrec_slot;
-        if let (true, Some(inst), Some(slot)) = (chain, rc.borrow().globals.instance(table as u32), slot) {
-            assumptions::assume(Assumption::XrecAfterNestedWrite);
+        // Only a read of the xRec shows the answer: a table whose code never names xRec flags nothing (as `AtCall::xrec_named`).
+        let Some(slot) = self.engine.program.objects[table]
+            .xrec_slot
+            .filter(|_| self.table_code_names_xrec(table))
+        else {
+            return;
+        };
+        if self
+            .nested_rename_chain(rc, table)
+            .is_some_and(|chain| chain.hit_assumptions())
+            && let Some(inst) = rc.borrow().globals.instance(table as u32)
+        {
             inst.borrow_mut().globals[slot] = Value::Record(xrec.clone());
         }
+    }
+
+    /// The chain of `straight_from_trigger` for the nested Rename: the one predicate the table procedure's xRec runs through,
+    /// asked as at the call of that procedure (the stack and the Validates cut to the codeunit procedure's frame). The nested
+    /// field OnValidate trigger of the table in the top frame was called by a procedure of a codeunit (a plain one or its `OnRun`,
+    /// no event subscriber, not through an interface) in frame `n - 2`, which the table's outer field OnValidate in frame `n - 3`
+    /// called; the outer and the nested Validate the only two of `rc`, both from AL. A table procedure or another object in
+    /// that frame is not measured.
+    fn nested_rename_chain(&mut self, rc: &Rec, table: usize) -> Option<Chain> {
+        let n = self.frames.len();
+        if n < 3
+            || self.call_stack.len() != n
+            || !self.two_validates_from_al_at(Rc::as_ptr(rc) as usize, (n - 3, n - 1))
+        {
+            return None;
+        }
+        let c = n - 2;
+        let (cu, frame) = (self.frames[c], self.call_stack[c]);
+        let callee = &self.engine.program.objects[cu].routines[frame.routine];
+        let on_run = callee.is_trigger && callee.name.eq_ignore_ascii_case("OnRun");
+        if !self.measured_codeunit(cu)
+            || frame.event
+            || self.iface_frames.contains(&c)
+            || Self::has_attribute(callee, "EventSubscriber")
+            || callee.is_trigger != on_run
+        {
+            return None;
+        }
+        let tries_above = usize::from(Self::has_attribute(callee, "TryFunction"));
+        self.below_frame(c, |s| s.straight_from_trigger(table, table, rc, (on_run, tries_above)))
+            .filter(|chain| chain.nested_write)
+    }
+
+    /// `ask` on the session as it stood when frame `c` ran its latest statement: the frames above it and the Validates they
+    /// started cut off, put back after.
+    fn below_frame<T>(&mut self, c: usize, ask: impl FnOnce(&Self) -> T) -> T {
+        let frames = self.frames.split_off(c + 1);
+        let calls = self.call_stack.split_off(c + 1);
+        let (kept, above): (Vec<_>, Vec<_>) = std::mem::take(&mut self.validate_sites)
+            .into_iter()
+            .partition(|v| v.depth <= c);
+        self.validate_sites = kept;
+        let answer = ask(self);
+        self.validate_sites.extend(above);
+        self.call_stack.extend(calls);
+        self.frames.extend(frames);
+        answer
     }
 
     /// The buffer `AfterGet` (corpus:"XTC XRec Through Cu Tests"/AfterGet): not temporary, a Get of the row the
