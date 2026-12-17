@@ -807,6 +807,90 @@ codeunit 50675 "SF Next"
     }
 }
 
+/// Every cell of corpus PR 2342 that traps an error draws with Range(3) and Next in one test. A trap beside a Range alone has
+/// no cell and keeps main's refusal. A trap beside a Next alone keeps main's answer: main reads it through
+/// `runner-function-next-kept`, as before this pull request, without the trapped-error id (review of PR 10908, round 1, MED 1
+/// and MED 2).
+#[test]
+fn a_trap_beside_one_kind_of_draw_keeps_mains_answer() {
+    const APP: &str = r#"codeunit 50708 "TK Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var
+        Name: Text;
+    begin
+        foreach Name in 'TK1|TK2|TK3'.Split('|') do begin
+            NumberSequence.Insert(Name, 100, 1);
+            if NumberSequence.Next(Name) = 0 then;
+        end;
+    end;
+}
+codeunit 50709 "TK Next Only"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws() begin if NumberSequence.Next('TK1') = 0 then; asserterror Error('on purpose'); end;
+    [Test] procedure C_Reads() begin if NumberSequence.Current('TK1') <> 101 then Error('current'); end;
+}
+codeunit 50710 "TK Range Only"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws() begin if NumberSequence.Range('TK2', 3) = 0 then; asserterror Error('on purpose'); end;
+    [Test] procedure C_Reads() begin if NumberSequence.Current('TK2') <> 103 then Error('current'); end;
+}
+codeunit 50711 "TK Both"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws()
+    begin
+        if NumberSequence.Range('TK3', 3) = 0 then;
+        if NumberSequence.Next('TK3') = 0 then;
+        asserterror Error('on purpose');
+    end;
+    [Test] procedure C_Reads() begin if NumberSequence.Current('TK3') <> 104 then Error('current'); end;
+}
+"#;
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("trap-kinds");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010909", "TrapKinds", &[]),
+    );
+    write(&dir, "src/Tests.al", APP);
+    let junit = dir.join("out.xml");
+    for bc in ["27.5.0.0", "28.5.0.0", "29.0.0.0"] {
+        let o = alrunner(&[
+            "test",
+            dir.to_str().unwrap(),
+            "--no-download",
+            "--output-json",
+            "--isolation",
+            "test",
+            "--bc-version",
+            bc,
+            "--junit",
+            junit.to_str().unwrap(),
+        ]);
+        let doc = json_of(&o);
+        let xml = std::fs::read_to_string(&junit).unwrap();
+        let next_only = xml
+            .lines()
+            .find(|l| l.contains("<testcase classname=\"TK Next Only\" name=\"C_Reads\""))
+            .unwrap_or_default();
+        assert!(
+            next_only.contains("runner-function-next-kept") && !next_only.contains("trapped-error"),
+            "{bc}: {next_only}"
+        );
+        assert_eq!(row(&doc, "Codeunit50709.C_Reads")["status"], "pass", "{bc}: {doc}");
+        assert_eq!(row(&doc, "Codeunit50710.C_Reads")["status"], "error", "{bc}: {doc}");
+        assert_eq!(row(&doc, "Codeunit50711.C_Reads")["status"], "pass", "{bc}: {doc}");
+    }
+}
+
 /// Issue 9941: a test that `--exclude-test-exact` or `--exclude-test` leaves out does not run, also when the rest of
 /// its codeunit runs whole (no `--run-selected-only`): it costs no time, and its global does not reach the later tests,
 /// as BC's test tool skips a test method that is not enabled (issue 5611). The siblings no option names still run.
