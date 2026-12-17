@@ -2875,3 +2875,41 @@ codeunit 78814 "NMN Cell 66"
         Error(Observed);
     end;
 }
+
+// Cell 67: Find('-') without a match in a codeunit whose grant is r or R, which corpus PR 2318 measures for FindSet and IsEmpty only. It
+// refuses; main refuses it too, so no row lists it (review of PR 10879, round 3).
+codeunit 78815 "NMN Cell 67"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure GrantedLowerR_FindDash_NoMatch()
+    var
+        Steps: Codeunit "NMN Steps";
+        G: Codeunit "NMN Granted Low R";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Error('NMN ok %1', G.Read('find-', true));
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    [Test]
+    procedure GrantedUpperR_FindDash_NoMatch()
+    var
+        Steps: Codeunit "NMN Steps";
+        G: Codeunit "NMN Granted Up R";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NMN None');
+        asserterror Error('NMN ok %1', G.Read('find-', true));
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+}

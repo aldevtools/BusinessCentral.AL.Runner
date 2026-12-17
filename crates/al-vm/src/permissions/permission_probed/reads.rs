@@ -16,8 +16,8 @@ use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RtType, Value};
 
 /// The reason for a read by code of a kind that has no cell.
-const GRANT_WITHOUT_CELL: &str = "a read granted by an object, letters or a way to the read that no cell has (a codeunit with r, R, rm, RM, \
-     rimd or RIMD; a procedure of a Card page with r, R, rm or RM whose source table is another one; through a Record)";
+const GRANT_WITHOUT_CELL: &str = "a read granted by an object, letters or a way to the read that no cell has (a codeunit with rm, RM or RIMD, \
+     or r, R or rimd for FindSet and IsEmpty; a procedure of a Card page with r, R, rm or RM whose source table is another one; through a Record)";
 
 impl Session {
     /// BC's error for a denied read `method` that finds a row, by the code of object `by`; `indirect` when its Permissions
@@ -95,7 +95,7 @@ impl Session {
         if let Some(why) = self.read_without_cell(rec, access, indirect, shape) {
             return refuse(why);
         }
-        if indirect && !self.grant_measured(rec, access, by, caller) {
+        if indirect && !self.grant_measured(rec, access, by, caller, method) {
             return refuse(GRANT_WITHOUT_CELL);
         }
         // With a matching row IsEmpty is denied, and the other reads have no cell when `indirect`. Without `indirect` they are
@@ -132,7 +132,7 @@ impl Session {
         if let Some(why) = self.read_without_cell(rec, access, true, false) {
             return Signal::unsupported(unpinned_denial(access, why));
         }
-        if !self.grant_measured(rec, access, by, caller) {
+        if !self.grant_measured(rec, access, by, caller, RecordOp::IsEmpty) {
             return Signal::unsupported(unpinned_denial(access, GRANT_WITHOUT_CELL));
         }
         assume(Assumption::ReadNoMatchWithoutGrant);
@@ -157,11 +157,23 @@ impl Session {
     /// `RM`, `rimd` or `RIMD` (corpus PR 2294, cells G to UK; corpus PR 2318, cells LR, UR, RM and RIMD; corpus PR 2329, cells CM,
     /// CU and CA), or a procedure, not a trigger, of a Card page whose grant is `r`, `R`, `rm` or `RM` and whose source table is
     /// none or another table (corpus PR 2318, cell PG; corpus PR 2329, cells LC to NA). A page whose source table is the read one
-    /// reads otherwise (cells SO and SA), and the grant is one explicit entry, without wildcards. Every other shape refuses (review
-    /// of PR 10879, round 3).
-    fn grant_measured(&self, rec: &crate::records::Rec, access: Access, by: usize, caller: RecordCaller) -> bool {
+    /// reads otherwise (cells SO and SA), and the grant is one explicit entry, without wildcards. On a codeunit, `r`, `R` and `rimd`
+    /// are measured for FindSet and IsEmpty only (corpus PR 2318): their FindLast, Find('-') and Count refuse. Every other shape
+    /// refuses (review of PR 10879, round 3).
+    fn grant_measured(
+        &self,
+        rec: &crate::records::Rec,
+        access: Access,
+        by: usize,
+        caller: RecordCaller,
+        method: RecordOp,
+    ) -> bool {
+        // r, R, rm, RM, rimd and RIMD, the order the cells give them.
         const CODEUNIT: [[u8; 5]; 6] =
             [[2, 0, 0, 0, 0], [1, 0, 0, 0, 0], [2, 0, 2, 0, 0], [1, 0, 1, 0, 0], [2, 2, 2, 2, 0], [1, 1, 1, 1, 0]];
+        // rm, RM and RIMD: a codeunit's grants measured for every read (corpus PR 2329, cells CM, CU and CA).
+        const CODEUNIT_EVERY_READ: [[u8; 5]; 3] = [[2, 0, 2, 0, 0], [1, 0, 1, 0, 0], [1, 1, 1, 1, 0]];
+        let findset_or_isempty = matches!(method, RecordOp::FindSet | RecordOp::IsEmpty);
         let o = &self.engine.program.objects[by];
         let letters = |measured: &[[u8; 5]]| match &*SetModel::of(&self.engine).object_grants(&self.engine, by) {
             Ok(c) => {
@@ -175,7 +187,7 @@ impl Session {
         };
         caller == RecordCaller::Record
             && match o.kind {
-                al_ir::ObjKind::Codeunit => letters(&CODEUNIT),
+                al_ir::ObjKind::Codeunit => letters(if findset_or_isempty { &CODEUNIT } else { &CODEUNIT_EVERY_READ }),
                 al_ir::ObjKind::Page => {
                     let table = rec.borrow().table;
                     let source_other = o.rec_slot.is_none_or(

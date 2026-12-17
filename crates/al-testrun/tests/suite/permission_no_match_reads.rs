@@ -504,8 +504,6 @@ fn reads_that_match_no_row_answer_as_the_cells() {
         "GrantedIsEmptyNoMatch",
         "GrantedCountNoMatch",
         "GrantedIsEmptyMatch",
-        "GrantedLowerR",
-        "GrantedUpperR",
         "GrantedUpperRMatch",
         "GrantedPage",
         "DependencyTableFindSet",
@@ -540,6 +538,9 @@ fn shapes_without_a_cell_refuse_with_their_reason() {
         ),
         ("FindLastText", "a read that finds no row on a table that has rows"),
         ("GrantedReport", "a read granted by an object, letters or a way to the read that no cell has"),
+        // A codeunit's r and R are measured for FindSet and IsEmpty only (corpus PR 2318).
+        ("GrantedLowerR", "a read granted by an object, letters or a way to the read that no cell has"),
+        ("GrantedUpperR", "a read granted by an object, letters or a way to the read that no cell has"),
         ("GrantedCountMatch", "by code whose Permissions property grants it"),
     ] {
         match &result(test).outcome {
