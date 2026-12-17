@@ -141,7 +141,11 @@ pub(super) fn follow(left: &mut Carried, before: &Carried, known_run: bool) {
 /// `carry_disabled`), so when any kind is changed (by it or by the links before it) a later reader of either store
 /// is refused, as on main (`StorageKinds::ALL`).
 pub(super) fn widen_if_partial(partial: bool, kinds: al_vm::StorageKinds) -> al_vm::StorageKinds {
-    if partial && !kinds.is_empty() { al_vm::StorageKinds::ALL } else { kinds }
+    if partial && !kinds.is_empty() {
+        al_vm::StorageKinds::ALL
+    } else {
+        kinds
+    }
 }
 
 /// The tables `carry` left rows in, for `Unit::leak`: a run notes in `leak_hits` the ones it reads.
