@@ -107,6 +107,14 @@ impl Session {
                              shape the corpus does not pin",
                         ));
                     }
+                    // The owner's own variable of a Manual subscriber it bound, which a store it holds holds too
+                    // (ClearAllTableNoStoreKinds.al `Man_OwnerAlias_*`; the store's slot resets the instance).
+                    if shared && self.tableno_owner_alias(site, owner, i, rc) {
+                        assume(Assumption::ClearAllTableNoTempStore);
+                        self.reset_keeping_rows(rc);
+                        kept.push(i);
+                        continue;
+                    }
                     let hold = self.temp_hold(v);
                     let holding = if shared {
                         if !rc.borrow().initialized {

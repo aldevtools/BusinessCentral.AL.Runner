@@ -1014,6 +1014,7 @@ codeunit 88743 "NB Outer Ignore"
     trigger OnRun()
     var
         Mode: Codeunit "NB Mode";
+        Ref: RecordRef;
     begin
         RunNested(Rec);
         if Mode.Extra() = 'Twice' then
@@ -1026,6 +1027,17 @@ codeunit 88743 "NB Outer Ignore"
         end;
         if Mode.Extra() = 'DeleteAfter' then
             Rec.Delete();
+        if Mode.Extra() = 'ModifyAllAfter' then
+            Rec.ModifyAll(Name, 'changed');
+        if Mode.Extra() = 'DeleteAllAfter' then
+            Rec.DeleteAll();
+        if Mode.Extra() = 'RenameAfter' then
+            Rec.Rename(Rec.Id + 1000);
+        if Mode.Extra() = 'RefModifyAfter' then begin
+            Ref.GetTable(Rec);
+            Ref.Field(2).Value := 'changed';
+            Ref.Modify();
+        end;
         case Mode.OuterEnd() of
             'ErrEmpty':
                 Error('');
@@ -1517,5 +1529,53 @@ codeunit 88748 "NB Nested Tests"
     procedure Nested_OuterDeleteAfter_RecOther_Ends()
     begin
         Cell('Ignore', 'RecOther', 'Ends', 'DeleteAfter', true);
+    end;
+
+    [Test]
+    procedure Nested_OuterModifyAllAfter_RecOther_ErrEmpty()
+    begin
+        Cell('Ignore', 'RecOther', 'ErrEmpty', 'ModifyAllAfter', false);
+    end;
+
+    [Test]
+    procedure Nested_OuterModifyAllAfter_RecOther_Ends()
+    begin
+        Cell('Ignore', 'RecOther', 'Ends', 'ModifyAllAfter', true);
+    end;
+
+    [Test]
+    procedure Nested_OuterDeleteAllAfter_RecOther_ErrEmpty()
+    begin
+        Cell('Ignore', 'RecOther', 'ErrEmpty', 'DeleteAllAfter', false);
+    end;
+
+    [Test]
+    procedure Nested_OuterDeleteAllAfter_RecOther_Ends()
+    begin
+        Cell('Ignore', 'RecOther', 'Ends', 'DeleteAllAfter', true);
+    end;
+
+    [Test]
+    procedure Nested_OuterRenameAfter_RecOther_ErrEmpty()
+    begin
+        Cell('Ignore', 'RecOther', 'ErrEmpty', 'RenameAfter', false);
+    end;
+
+    [Test]
+    procedure Nested_OuterRenameAfter_RecOther_Ends()
+    begin
+        Cell('Ignore', 'RecOther', 'Ends', 'RenameAfter', true);
+    end;
+
+    [Test]
+    procedure Nested_OuterRecordRefModifyAfter_RecOther_ErrEmpty()
+    begin
+        Cell('Ignore', 'RecOther', 'ErrEmpty', 'RefModifyAfter', false);
+    end;
+
+    [Test]
+    procedure Nested_OuterRecordRefModifyAfter_RecOther_Ends()
+    begin
+        Cell('Ignore', 'RecOther', 'Ends', 'RefModifyAfter', true);
     end;
 }

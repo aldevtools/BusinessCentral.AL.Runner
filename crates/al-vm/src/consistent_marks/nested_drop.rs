@@ -8,8 +8,9 @@
 //! tables), and ends with `Error('')`. The nested run returns No with code Dialog and its marks go with it; the outer run
 //! then ends with `Error('')`, `Error('check failed')` or normally, and a Commit in the caller does not raise. The outer run
 //! may insert a row after the nested drop (corpus PR 2345 GRIInsertAfter.Codeunit.al "CGI Tests", 36 cells: rolled back with
-//! an error end, kept by a normal end). Not measured: a Commit in the outer codeunit, a modify or delete after the nested
-//! drop (`note_write_after_drop` keeps main's answer), a nested run that ends normally with a mark held.
+//! an error end, kept by a normal end; the same for a Modify or Delete, :1283 to the end). Not measured: a Commit in the outer
+//! codeunit, a ModifyAll, DeleteAll, Rename or RecordRef write after the nested drop (`note_write_after_drop` keeps main's
+//! answer), a nested run that ends normally with a mark held.
 //!
 //! Entry points: [`cells`] (by `Session::guarded_run_end_marks` at the end of the nested run) and
 //! `Session::outer_end_by_nested_cells` (at the end of the outer run).
@@ -29,8 +30,8 @@ pub(crate) enum DropCells {
     Shared,
     /// The drop only the cells serve (`cells` and not `drop_scope_measured`).
     New,
-    /// A `New` drop after which the outer run wrote a row by anything but an Insert (`Session::note_write_after_drop`): a
-    /// Modify, Delete or other write after the drop is not measured, so the outer end refuses as main does.
+    /// A `New` drop after which the outer run wrote a row by a write 2345 does not measure (`Session::note_write_after_drop`: a
+    /// ModifyAll, DeleteAll, Rename, Truncate or RecordRef write), so the outer end refuses as main does.
     NewRefused,
 }
 
@@ -60,10 +61,12 @@ pub(super) fn cells(outer_start: CommitBehavior, facts: &ArgFacts, marks: usize)
 }
 
 impl Session {
-    /// A Record write of `kind` went to the log: in an outer run whose nested drop the cells serve, only the Insert of corpus PR
-    /// 2345 is measured; a write of another kind takes the run back to main's answer (`push_write`).
+    /// A write of `kind` went to the log (`push_write`): in an outer run whose nested drop the cells serve, the Record Insert,
+    /// Modify and Delete of corpus PR 2345 (GRIInsertAfter.Codeunit.al:1283 to the end, same on 27.5, 28.5, 29.0) are measured;
+    /// a ModifyAll, DeleteAll, Rename, Truncate or a write through a RecordRef takes the run back to main's answer.
     pub(crate) fn note_write_after_drop(&mut self, kind: crate::state::TxWriteKind) {
-        if kind == crate::state::TxWriteKind::Insert {
+        use crate::state::TxWriteKind as K;
+        if matches!(kind, K::Insert | K::Modify | K::Delete) && !self.through_recordref {
             return;
         }
         for body in &mut self.tx.guarded_bodies {
@@ -83,7 +86,7 @@ impl Session {
         if start.drop_cells == DropCells::NewRefused {
             return Err(Signal::unsupported(
                 "A guarded Codeunit.Run ends after a guarded run inside it dropped its Consistent(false) marks and the run \
-                 modified or deleted a row after it: no probe measured that",
+                 wrote a row after it by a ModifyAll, DeleteAll, Rename or RecordRef: no probe measured that",
             ));
         }
         let measured = self.engine.object_facts[object].single_instance

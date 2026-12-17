@@ -283,6 +283,64 @@ codeunit 88761 "NB K Owner Man"
     end;
 }
 
+// owner: holds the store and an alias of its Manual subscriber (ClearAllTableNoStoreKinds.al Man_OwnerAlias_*: the owner binds it)
+codeunit 88770 "NB K Owner ManAlias"
+{
+    var
+        Store: Codeunit "NB K Store Man";
+        Alias: Codeunit "NB K Man Leaf";
+
+    procedure Prepare()
+    begin
+        Store.Prepare();
+        Store.GetSub(Alias);
+    end;
+
+    procedure BindAlias()
+    begin
+        BindSubscription(Alias);
+    end;
+
+    procedure GetSub(var C: Codeunit "NB K Man Leaf")
+    begin
+        C := Alias;
+    end;
+
+    procedure Reset()
+    begin
+        ClearAll();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Store.State());
+    end;
+}
+
+// owner: holds the store and an alias of a plain leaf (no cell: only a bound Manual subscriber is shared)
+codeunit 88771 "NB K Owner PlainAlias"
+{
+    var
+        Store: Codeunit "NB K Store Plain";
+        Alias: Codeunit "NB K Plain Leaf";
+
+    procedure Prepare()
+    begin
+        Store.Prepare();
+        Store.GetLeaf(Alias);
+    end;
+
+    procedure Reset()
+    begin
+        ClearAll();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Store.State());
+    end;
+}
+
 codeunit 88762 "NB K Owner Plain"
 {
     var
@@ -392,6 +450,49 @@ codeunit 88763 "NB K Tests"
         O.Prepare();
         O.GetStore(S);
         O.ResetStore();
+        Expect(O.State(), '1/0/1');
+    end;
+    [Test]
+    procedure Kinds_OwnerAliasBound()
+    var
+        O: Codeunit "NB K Owner ManAlias";
+    begin
+        O.Prepare();
+        O.BindAlias();
+        O.Reset();
+        Expect(O.State(), '1/0/1');
+    end;
+
+    [Test]
+    procedure Kinds_OwnerAliasNotBound()
+    var
+        O: Codeunit "NB K Owner ManAlias";
+    begin
+        O.Prepare();
+        O.Reset();
+        Expect(O.State(), '1/0/1');
+    end;
+
+    [Test]
+    procedure Kinds_OwnerAliasBoundAndTestAlias()
+    var
+        O: Codeunit "NB K Owner ManAlias";
+        C: Codeunit "NB K Man Leaf";
+    begin
+        O.Prepare();
+        O.BindAlias();
+        O.GetSub(C);
+        O.Reset();
+        Expect(O.State(), '1/0/1');
+    end;
+
+    [Test]
+    procedure Kinds_OwnerAliasOfPlainLeaf()
+    var
+        O: Codeunit "NB K Owner PlainAlias";
+    begin
+        O.Prepare();
+        O.Reset();
         Expect(O.State(), '1/0/1');
     end;
 }
