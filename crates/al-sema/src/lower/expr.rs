@@ -782,7 +782,7 @@ impl Lowerer<'_> {
         })
     }
 
-    // Native IP Membership Tests vary both member IDs, a nonmember and both enum states.
+    // Corpus PR 2344, language/operators/general/ProbePredicateTests.Codeunit.al, six IntegerIn cases.
     // Keep this separate from the literal-set rule. Neither probe changes precedence.
     fn table_id_membership_blank_enum(
         &self,
