@@ -853,9 +853,10 @@ fn assert_refused(major: u16, test: &str, reason: &str) {
 fn measured_no_match_reads_pass_clean_and_neighbors_flagged() {
     assert_clean(28, "NoMatchFindSetDenied");
     assert_clean(28, "NoMatchIsEmptyAllowed");
-    assert_clean(28, "NoMatchInTestMethod");
     assert_clean(28, "NoMatchThroughForwarder");
+    // A read in the test method itself is corpus PR 2329's direct cell, not the pinned route (review of PR 10879, round 3).
     for test in [
+        "NoMatchInTestMethod",
         "NoMatchIsEmptyOfDependency",
         "NoMatchThreeRows",
         "NoMatchOtherValue",
