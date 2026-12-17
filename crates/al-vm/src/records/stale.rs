@@ -259,12 +259,7 @@ impl Session {
     /// _ReadOtherThenSame, UK_InsertTwoTablesThenGetOne, UK_InsertReadInsertRead, UK_InsertThenModifyOtherTable). The rows
     /// get their row versions at the Insert here, so a read after a Modify handed out a higher one takes a new one to grow
     /// the value as BC does (UK_InsertThenModifyOtherTable `findfirst` greater). Other reads are not pinned.
-    pub(crate) fn note_read_for_row_versions(
-        &mut self,
-        table: u32,
-        company: &Option<String>,
-        sends: bool,
-    ) {
+    pub(crate) fn note_read_for_row_versions(&mut self, table: u32, company: &Option<String>, sends: bool) {
         let rv = &mut self.tx.open.row_versions;
         if rv.pending_inserts.is_empty() {
             return;

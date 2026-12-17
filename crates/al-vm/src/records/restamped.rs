@@ -173,7 +173,11 @@ impl Session {
         // A row of another table that waits with a lower row version would then be sent after a higher one (BC's answer for
         // that is not measured, `restamped_read` refuses it later): main's answer stays (corpus PR 2152 `Notrig` cells).
         let last_waiting = rv.pending_inserts[at].3;
-        let alone = rv.pending_inserts.iter().enumerate().all(|(i, e)| i == at || e.2 > last_waiting);
+        let alone = rv
+            .pending_inserts
+            .iter()
+            .enumerate()
+            .all(|(i, e)| i == at || e.2 > last_waiting);
         if !own || !alone || self.insert_buffer_size(object).is_none() {
             return;
         }
