@@ -204,3 +204,100 @@ page 50105 "NB FB Worksheet"
         }
     }
 }
+
+// A List host: no cell opens it with OpenNew.
+page 50107 "NB FB List"
+{
+    PageType = List;
+    SourceTable = "NB FB Head";
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(FbBase; "NB FB Line Card")
+            {
+                ApplicationArea = All;
+                SubPageLink = Head = field("No.");
+            }
+        }
+    }
+}
+
+// A CardPart on a temporary source table: no cell.
+page 50108 "NB FB Temp Line Card"
+{
+    PageType = CardPart;
+    SourceTable = "NB FB Line";
+    SourceTableTemporary = true;
+    layout
+    {
+        area(Content)
+        {
+            field(Quantity; Rec.Quantity) { ApplicationArea = All; }
+            field(NoteField; Note) { ApplicationArea = All; }
+        }
+    }
+    var
+        Note: Text[30];
+}
+
+// The CardPart of the cells, but extended by a page extension (`NB FB Ext Line Card Ext`): no cell.
+page 50109 "NB FB Ext Line Card"
+{
+    PageType = CardPart;
+    SourceTable = "NB FB Line";
+    layout
+    {
+        area(Content)
+        {
+            field(Quantity; Rec.Quantity) { ApplicationArea = All; }
+        }
+    }
+}
+
+pageextension 50100 "NB FB Ext Line Card Ext" extends "NB FB Ext Line Card"
+{
+    layout
+    {
+        addlast(Content)
+        {
+            field(ExtNote; ExtNote) { ApplicationArea = All; }
+        }
+    }
+    var
+        ExtNote: Text[30];
+}
+
+// A Card whose FactBoxes show the temporary and the extended CardPart.
+page 50110 "NB FB Other Parts Card"
+{
+    PageType = Card;
+    SourceTable = "NB FB Head";
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
+            part(FbTemp; "NB FB Temp Line Card")
+            {
+                ApplicationArea = All;
+                SubPageLink = Head = field("No.");
+            }
+            part(FbExtPart; "NB FB Ext Line Card")
+            {
+                ApplicationArea = All;
+                SubPageLink = Head = field("No.");
+            }
+        }
+    }
+}

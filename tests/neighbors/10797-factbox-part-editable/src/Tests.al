@@ -209,6 +209,41 @@ codeunit 50110 "NB FB Tests"
         Error(L(TP.FbNoSrc.NoteField.Editable()) + L(TP.FbNoSrc.Editable()));
     end;
 
+    // A List host opened with OpenNew: the cells open only a Card so (review round 1, HIGH 1).
+    [Test]
+    procedure Unmeasured_ListHost_OpenNew()
+    var
+        TP: TestPage "NB FB List";
+    begin
+        Initialize();
+        TP.OpenNew();
+        Error(L(TP.FbBase.Quantity.Editable()) + L(TP.FbBase.NoteField.Editable()) + L(TP.FbBase.Editable()));
+    end;
+
+    // A part page on a temporary source table: no cell (review round 1, MED 1).
+    [Test]
+    procedure Unmeasured_TemporaryPart_OpenEdit()
+    var
+        TP: TestPage "NB FB Other Parts Card";
+    begin
+        Initialize();
+        TP.OpenEdit();
+        TP.GoToKey('H1');
+        Error(L(TP.FbTemp.Quantity.Editable()) + L(TP.FbTemp.NoteField.Editable()) + L(TP.FbTemp.Editable()));
+    end;
+
+    // A part page that a page extension extends, read on its own field and the extension's: no cell (review round 1, HIGH 2).
+    [Test]
+    procedure Unmeasured_ExtendedPartPage_OpenEdit()
+    var
+        TP: TestPage "NB FB Other Parts Card";
+    begin
+        Initialize();
+        TP.OpenEdit();
+        TP.GoToKey('H1');
+        Error(L(TP.FbExtPart.Quantity.Editable()) + L(TP.FbExtPart.ExtNote.Editable()) + L(TP.FbExtPart.Editable()));
+    end;
+
     // The field bound to an expression: the gate leaves it to its own answer (refused on main; last, so no test runs after it).
     [Test]
     procedure Unmeasured_ExpressionField_OpenEdit()
