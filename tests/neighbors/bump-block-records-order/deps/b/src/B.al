@@ -122,3 +122,54 @@ tableextension 51293 "NB BBR B Two" extends "NB BBR Two"
     end;
 }
 
+
+tableextension 51280 "NB BBR B ChainFld" extends "NB BBR ChainFld"
+{
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('B.OnInsert');
+    end;
+
+    trigger OnDelete()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('B.OnDelete');
+    end;
+}
+
+tableextension 51282 "NB BBR B ChainDecl" extends "NB BBR ChainDecl"
+{
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('B.OnInsert');
+    end;
+
+    trigger OnDelete()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('B.OnDelete');
+    end;
+
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('B.OnBeforeInsert');
+    end;
+}
+
+tableextension 51284 "NB BBR B ChainPart" extends "NB BBR ChainPart"
+{
+    trigger OnModify()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('B.OnModify');
+    end;
+}

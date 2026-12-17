@@ -329,3 +329,188 @@ table 51714 "NB BBR MixBef"
         key(PK; "Line No.") { Clustered = true; }
     }
 }
+
+table 51715 "NB BBR ChainFld"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Line No."; Integer) { }
+        field(2; Name; Text[30]) { }
+        field(3; Qty; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+    }
+}
+
+table 51716 "NB BBR ChainDecl"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Line No."; Integer) { }
+        field(2; Name; Text[30]) { }
+        field(3; Qty; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+    }
+}
+
+table 51717 "NB BBR ChainPart"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Line No."; Integer) { }
+        field(2; Name; Text[30]) { }
+        field(3; Qty; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+    }
+}
+
+table 51718 "NB BBR Three"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Line No."; Integer) { }
+        field(2; Name; Text[30]) { }
+        field(3; Qty; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+    }
+}
+
+table 51740 "NB BBR Four"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Line No."; Integer) { }
+        field(2; Name; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+    }
+}
+
+table 51741 "NB BBR ThreeRev"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Line No."; Integer) { }
+        field(2; Name; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+    }
+}
+
+table 51742 "NB BBR ThreeOwn"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Line No."; Integer) { }
+        field(2; Name; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+    }
+}
+
+tableextension 51761 "NB BBR T Own1" extends "NB BBR ThreeOwn"
+{
+    fields
+    {
+        modify(Name)
+        {
+            trigger OnBeforeValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('O1.B');
+            end;
+
+            trigger OnAfterValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('O1.A');
+            end;
+        }
+    }
+}
+
+tableextension 51762 "NB BBR T Own2" extends "NB BBR ThreeOwn"
+{
+    fields
+    {
+        modify(Name)
+        {
+            trigger OnBeforeValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('O2.B');
+            end;
+
+            trigger OnAfterValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('O2.A');
+            end;
+        }
+    }
+}
+
+tableextension 51763 "NB BBR T Own3" extends "NB BBR ThreeOwn"
+{
+    fields
+    {
+        modify(Name)
+        {
+            trigger OnBeforeValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('O3.B');
+            end;
+
+            trigger OnAfterValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('O3.A');
+            end;
+        }
+    }
+}

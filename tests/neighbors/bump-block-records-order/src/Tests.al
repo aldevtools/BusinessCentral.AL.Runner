@@ -9,6 +9,57 @@ codeunit 51820 "NB BBR Tests"
     var
         Log: Codeunit "NB BBR Log";
 
+    // The extra extension in A (corpus PR 2284 has no cell of two in one app and one in the others for these triggers): main's
+    // answer stays. A holds a second extension that adds a field only; main ran A, B, C (the declaring apps, one each).
+    [Test]
+    procedure ChainFieldOnly_Insert()
+    var
+        Line: Record "NB BBR ChainFld";
+    begin
+        Line."Line No." := 1;
+        Log.Reset();
+        Line.Insert(true);
+        Check('A.OnInsert;B.OnInsert;C.OnInsert;');
+    end;
+
+    [Test]
+    procedure ChainFieldOnly_Delete()
+    var
+        Line: Record "NB BBR ChainFld";
+    begin
+        Line."Line No." := 2;
+        Line.Insert(false);
+        Log.Reset();
+        Line.Delete(true);
+        Check('A.OnDelete;B.OnDelete;C.OnDelete;');
+    end;
+
+    // The extra extension in A declares the trigger too: the one list, app by app, by object id inside A, for every trigger.
+    [Test]
+    procedure ChainSecondDeclaring_Insert()
+    var
+        Line: Record "NB BBR ChainDecl";
+    begin
+        Line."Line No." := 3;
+        Log.Reset();
+        Line.Insert(true);
+        Check('A.OnBeforeInsert;A2.OnBeforeInsert;B.OnBeforeInsert;C.OnBeforeInsert;A.OnInsert;A2.OnInsert;B.OnInsert;C.OnInsert;');
+    end;
+
+    // Several per app with a partial declaration (the extra extension in A does not declare OnModify): it is skipped, the list stays.
+    [Test]
+    procedure ChainSecondNotDeclaring_Modify()
+    var
+        Line: Record "NB BBR ChainPart";
+    begin
+        Line."Line No." := 4;
+        Line.Insert(false);
+        Log.Reset();
+        Line.Qty := 1;
+        Line.Modify(true);
+        Check('A.OnModify;B.OnModify;C.OnModify;');
+    end;
+
     // A chain of three apps beside the table's app, no extension in the table's own app: A, B, C (corpus PR 2262 Cell_M2).
     [Test]
     procedure Chain_Insert()
@@ -134,9 +185,9 @@ codeunit 51820 "NB BBR Tests"
         Check('A.OnModify;B.OnModify;');
     end;
 
-    // Two extensions in A and one in B, OnModify: not measured (corpus PR 2284 K7 has two in every app): main's id order stays.
+    // Two extensions in A and one in B, OnModify: the one list (the number of extensions in an app is no shape).
     [Test]
-    procedure TwoInOneApp_Modify_MainsOrder()
+    procedure TwoInOneApp_Modify()
     var
         Line: Record "NB BBR Two";
     begin
@@ -145,7 +196,7 @@ codeunit 51820 "NB BBR Tests"
         Log.Reset();
         Line.Qty := 1;
         Line.Modify(true);
-        Check('B.OnModify;A.OnModify;A2.OnModify;');
+        Check('A.OnModify;A2.OnModify;B.OnModify;');
     end;
 
     // The order does not read the caller: the install code of this app (Modify after Insert), and the same Modify in this test.
@@ -297,9 +348,9 @@ codeunit 51820 "NB BBR Tests"
         Check('SB.OnInsert;Z.OnInsert;SA.OnInsert;');
     end;
 
-    // SA two extensions (ids 51598, 51570) and SB one, OnModify: not measured (K7 has two in every app), main's id order SB (51498), SA2 (51570), SA1 (51598) stays.
+    // SA two extensions (ids 51598, 51570) and SB one (51498), OnModify: the one list, SA before SB by app id, by object id inside SA.
     [Test]
-    procedure Mixed_OneAndTwoInOneApp_Modify_MainsOrder()
+    procedure Mixed_OneAndTwoInOneApp_Modify()
     var
         Line: Record "NB BBR MixMod";
     begin
@@ -308,7 +359,7 @@ codeunit 51820 "NB BBR Tests"
         Log.Reset();
         Line.Qty := 1;
         Line.Modify(true);
-        Check('SB.OnModify;SA2.OnModify;SA1.OnModify;');
+        Check('SA2.OnModify;SA1.OnModify;SB.OnModify;');
     end;
 
     // The same shape for OnBeforeInsert, measured for any number per app (corpus PRs 1829 and 1928): the apps in the list.
@@ -321,6 +372,84 @@ codeunit 51820 "NB BBR Tests"
         Log.Reset();
         Line.Insert(true);
         Check('SA1.OnBeforeInsert;SA2.OnBeforeInsert;SB.OnBeforeInsert;');
+    end;
+
+    // Three extensions in SA and one in SB (the shape the local measurement covers, BC 27.5, 28.5, 29.0, SB's id between SA's):
+    // the one list, SA by object id, then SB, on OnModify, the three rename triggers and the Validate triggers.
+    [Test]
+    procedure ThreeInOneApp_Modify()
+    var
+        Line: Record "NB BBR Three";
+    begin
+        Line."Line No." := 1;
+        Line.Insert(false);
+        Log.Reset();
+        Line.Qty := 1;
+        Line.Modify(true);
+        Check('SA1.OnModify;SA2.OnModify;SA3.OnModify;SB.OnModify;');
+    end;
+
+    [Test]
+    procedure ThreeInOneApp_Rename()
+    var
+        Line: Record "NB BBR Three";
+    begin
+        Line."Line No." := 2;
+        Line.Insert(false);
+        Log.Reset();
+        Line.Rename(3);
+        Check('SA1.OnBeforeRename;SA2.OnBeforeRename;SA3.OnBeforeRename;SB.OnBeforeRename;SA1.OnRename;SA2.OnRename;SA3.OnRename;SB.OnRename;SA1.OnAfterRename;SA2.OnAfterRename;SA3.OnAfterRename;SB.OnAfterRename;');
+    end;
+
+    [Test]
+    procedure ThreeInOneApp_Validate()
+    var
+        Line: Record "NB BBR Three";
+    begin
+        Line."Line No." := 4;
+        Line.Insert(false);
+        Log.Reset();
+        Line.Validate(Name, 'x');
+        Check('SA1.B;SA2.B;SA3.B;SB.B;SA1.A;SA2.A;SA3.A;SB.A;');
+    end;
+
+    // Validate of a field of a table, four extensions in one app: served by the one list (the count is no shape; corpus PR 2284 measures one to three).
+    [Test]
+    procedure FourInOneApp_Validate()
+    var
+        Line: Record "NB BBR Four";
+    begin
+        Line."Line No." := 1;
+        Line.Insert(false);
+        Log.Reset();
+        Line.Validate(Name, 'x');
+        Check('F1.B;F2.B;F3.B;F4.B;F1.A;F2.A;F3.A;F4.A;');
+    end;
+
+    // Three extensions in SA whose names run against their ids: unmeasured (the cells have ids and names in one order), refused as on main.
+    [Test]
+    procedure ThreeInOneApp_NamesAgainstIds_Validate()
+    var
+        Line: Record "NB BBR ThreeRev";
+    begin
+        Line."Line No." := 1;
+        Line.Insert(false);
+        Log.Reset();
+        Line.Validate(Name, 'x');
+        Check('R3.B;R2.B;R1.B;R3.A;R2.A;R1.A;');
+    end;
+
+    // Three extensions in the table's own app next to one in SB: unmeasured (the cells' table is in no extension's app), refused as on main.
+    [Test]
+    procedure ThreeInTableApp_OneInOther_Validate()
+    var
+        Line: Record "NB BBR ThreeOwn";
+    begin
+        Line."Line No." := 1;
+        Line.Insert(false);
+        Log.Reset();
+        Line.Validate(Name, 'x');
+        Check('O1.B;O2.B;O3.B;SB.B;O1.A;O2.A;O3.A;SB.A;');
     end;
 
     local procedure Check(Expected: Text)

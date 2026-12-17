@@ -718,7 +718,7 @@ impl Session {
     }
 
     /// Whether `inst` is bound right now.
-    fn is_bound(&self, inst: &Inst) -> bool {
+    pub(crate) fn is_bound(&self, inst: &Inst) -> bool {
         self.bindings_of(inst).next().is_some()
     }
 

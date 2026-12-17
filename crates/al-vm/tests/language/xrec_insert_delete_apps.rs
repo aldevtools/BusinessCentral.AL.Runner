@@ -1,8 +1,8 @@
 //! The cross-app order of table extension insert and modify triggers (`ext_validate_order.rs` `Session::ext_triggers_in_order`):
-//! served only where every app is as in an order cell of corpus PRs 1802 and 1812, either known apps outside Microsoft's
-//! that are not the table's app (assumption `cross-app-table-ext-trigger-order`, insert and delete triggers), or the table
-//! and one extension in one dependency app with the others in their own apps (assumption `table-ext-same-dependency-app`,
-//! also the modify triggers); every other placement keeps main's id order, unflagged.
+//! one list of the table's extensions for every placement (assumption `cross-app-table-ext-trigger-order`: the apps that hold
+//! an extension, dependencies first, ascending app id; corpus PRs 1802 and 1812 and 2284 measure the cells). A run whose
+//! bodies with code run in another order than main's id order is flagged with that assumption, never clean, whatever the
+//! placement; the order no longer reads `table-ext-same-dependency-app`.
 
 use al_builtins::assumptions::{Assumption, take_hits};
 use al_builtins::native::Signal;
@@ -180,10 +180,14 @@ fn run(s: Shape) -> (String, Option<Assumption>) {
 }
 
 /// The measured placement: the table in A, the extensions in B and in the app under test. The visit order puts B (a
-/// dependency of W) first, against the id order: pinned, so clean (corpus PR 1802 `Multi3_*`, B before the test app).
+/// dependency of W) first, against the id order: flagged (corpus PR 1802 `Multi3_*`, B before the test app; the order is not
+/// served clean while corpus PR 2284 is not pinned).
 #[test]
 fn extensions_outside_the_table_app_run_in_the_visit_order() {
-    assert_eq!(run(SHAPE), ("B;W;".into(), None));
+    assert_eq!(
+        run(SHAPE),
+        ("B;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
+    );
 }
 
 /// The table and an extension in dependency app A, one more in the app under test: A first, against the id order
@@ -279,7 +283,7 @@ fn a_subscriber_in_a_second_app_under_test_does_not_move_the_order() {
     );
 }
 
-/// An OnAfterInsert subscriber that raises an error keeps main's answer, the error, on a table placed as in the cell (owner
+/// An OnAfterInsert subscriber that raises an error keeps main's answer, the error, on any placement (owner
 /// rule: a fix never adds a refusal; review of PR 9954 r1). The extensions' triggers ran before it, so the order they ran in
 /// is flagged by the entry of its placement.
 #[test]
@@ -297,7 +301,10 @@ fn a_subscriber_that_raises_keeps_the_error_in_the_cell() {
         subscriber: Sub::RaisingInW,
         ..SHAPE
     };
-    assert_eq!(run(shape), ("error".into(), None));
+    assert_eq!(
+        run(shape),
+        ("error".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
+    );
 }
 
 /// An extension in a Microsoft app: only corpus PR 2284 K6 (`Publisher_MicrosoftAppBetweenS1AndS2_K6`) measures it, so the

@@ -176,3 +176,94 @@ codeunit 51397 "NB BBR A Subs"
         Log.Add('SA.BM rk=' + Rec.CurrentKey + ' xk=' + xRec.CurrentKey);
     end;
 }
+
+tableextension 51380 "NB BBR A ChainFld1" extends "NB BBR ChainFld"
+{
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('A.OnInsert');
+    end;
+
+    trigger OnDelete()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('A.OnDelete');
+    end;
+}
+
+tableextension 51381 "NB BBR A ChainFld2" extends "NB BBR ChainFld"
+{
+    fields
+    {
+        field(50000; ExtraNote; Text[20]) { }
+    }
+}
+
+tableextension 51382 "NB BBR A ChainDecl1" extends "NB BBR ChainDecl"
+{
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('A.OnInsert');
+    end;
+
+    trigger OnDelete()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('A.OnDelete');
+    end;
+
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('A.OnBeforeInsert');
+    end;
+}
+
+tableextension 51383 "NB BBR A ChainDecl2" extends "NB BBR ChainDecl"
+{
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('A2.OnInsert');
+    end;
+
+    trigger OnDelete()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('A2.OnDelete');
+    end;
+
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('A2.OnBeforeInsert');
+    end;
+}
+
+tableextension 51384 "NB BBR A ChainPart1" extends "NB BBR ChainPart"
+{
+    trigger OnModify()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('A.OnModify');
+    end;
+}
+
+tableextension 51385 "NB BBR A ChainPart2" extends "NB BBR ChainPart"
+{
+    fields
+    {
+        field(50000; ExtraNote; Text[20]) { }
+    }
+}

@@ -106,3 +106,142 @@ fn an_extension_order_that_is_the_same_without_the_implied_dependency_is_clean()
         );
     }
 }
+
+const MODIFY_TABLE_APP: &str = r#"
+codeunit 61400 "Mod Log"
+{
+    SingleInstance = true;
+    var Log: Text;
+    procedure Add(S: Text) begin Log += S + ';'; end;
+    procedure Take(): Text var R: Text; begin R := Log; Log := ''; exit(R); end;
+}
+table 61401 "Mod Row"
+{
+    fields { field(1; "No."; Integer) { } field(2; Qty; Integer) { } field(3; Name; Text[30]) { } }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+codeunit 61403 "Mod Go"
+{
+    procedure GoInsert(): Text
+    var R: Record "Mod Row"; L: Codeunit "Mod Log";
+    begin
+        R."No." := 1; R.Insert(true);
+        R.Delete(false);
+        exit(L.Take());
+    end;
+
+    procedure GoModify(): Text
+    var R: Record "Mod Row"; L: Codeunit "Mod Log";
+    begin
+        R."No." := 1; R.Insert(false); L.Take();
+        R.Qty := 1; R.Modify(true);
+        R.Delete(false);
+        exit(L.Take());
+    end;
+
+    procedure GoValidate(): Text
+    var R: Record "Mod Row"; L: Codeunit "Mod Log";
+    begin
+        R."No." := 1; R.Insert(false); L.Take();
+        R.Validate(Name, 'x');
+        R.Delete(false);
+        exit(L.Take());
+    end;
+}
+"#;
+
+/// An extension of "Mod Row" that logs `tag` from OnInsert, OnModify and the Validate triggers of `Name`.
+fn mod_ext(id: u32, tag: &str) -> String {
+    format!(
+        "tableextension {id} \"Mod Row {tag}\" extends \"Mod Row\" {{
+            fields {{ modify(Name) {{
+                trigger OnBeforeValidate() var L: Codeunit \"Mod Log\"; begin L.Add('{tag}b'); end;
+                trigger OnAfterValidate() var L: Codeunit \"Mod Log\"; begin L.Add('{tag}a'); end;
+            }} }}
+            trigger OnInsert() var L: Codeunit \"Mod Log\"; begin L.Add('{tag}'); end;
+            trigger OnModify() var L: Codeunit \"Mod Log\"; begin L.Add('{tag}'); end;
+        }}"
+    )
+}
+
+/// The log and the marks of `go` of two runs on one engine, on a table of "m-table" with an extension in each of the apps
+/// `exts` ((app id, extension id, tag)), the apps `extra` that extend nothing, every app depending on the table's, and the
+/// implied dependencies `implied` ((app, on app)). The extension list is worked out in the first run, read in the second.
+fn marks_of(exts: &[(&str, u32, &str)], extra: &[&str], implied: &[(&str, &str)], go: &str) -> (String, [bool; 2]) {
+    let app = |id: &str, src: String| AppSource {
+        id: id.into(),
+        name: format!("Mod {id}"),
+        dependencies: match id {
+            "m-table" => vec![],
+            // The edge the corpus run added is a dependency of the app: only the declared view drops it.
+            _ => std::iter::once("m-table")
+                .chain(implied.iter().filter(|&&(from, _)| from == id).map(|&(_, on)| on))
+                .map(String::from)
+                .collect(),
+        },
+        files: vec![(format!("{id}.al"), src)],
+    };
+    let mut apps = vec![app("m-table", MODIFY_TABLE_APP.into())];
+    apps.extend(exts.iter().map(|&(id, ext, tag)| app(id, mod_ext(ext, tag))));
+    apps.extend(
+        extra
+            .iter()
+            .map(|&id| app(id, "codeunit 61430 \"Mod Z Cu\" { }".into())),
+    );
+    let mut lowered = al_testkit::compile_apps(apps);
+    let program = Arc::make_mut(&mut lowered.program);
+    for &(from, on) in implied {
+        let at = program
+            .apps
+            .iter()
+            .position(|a| a.id == from)
+            .expect("the app with the implied edge");
+        program.apps[at].implied_dependencies = vec![on.into()];
+    }
+    let mut b = al_testkit::Built::new(lowered);
+    let run = |b: &mut al_testkit::Built| {
+        assumptions::clear_hits();
+        let log = al_testkit::text(b.run_in("Mod Go", go));
+        (
+            log,
+            assumptions::take_hits().contains(&Assumption::ApplicationFloorImpliesDependencies),
+        )
+    };
+    let (log, first) = run(&mut b);
+    let (again, second) = run(&mut b);
+    assert_eq!(log, again);
+    (log, [first, second])
+}
+
+/// An implied edge of an app that extends nothing (an app of the lowest id, depending on "b-ext"): it is no root, so the list
+/// of the table's extensions is A then B with and without it; no mark on Insert, Modify and Validate, whether or not the
+/// edge changes a walk from every app (review of PR 10793 r7 H5 and r8 H2).
+#[test]
+fn an_implied_edge_of_an_app_without_extension_is_not_marked() {
+    let exts = [("a-ext", 61420, "A"), ("b-ext", 61410, "B")];
+    for (go, log) in [
+        ("GoInsert", "A;B;"),
+        ("GoModify", "A;B;"),
+        ("GoValidate", "Ab;Bb;Aa;Ba;"),
+    ] {
+        let (got, marks) = marks_of(&exts, &["0-nothing"], &[("0-nothing", "b-ext")], go);
+        assert_eq!((got.as_str(), marks), (log, [false, false]), "{go}");
+    }
+}
+
+/// Two independent extensions, "n-ext" of the lower app id (extension id 61420) and "p-ext" of the lower extension id
+/// (61410), where "n-ext" depends on "p-ext" only through an implied dependency. The served list is P then N, the id order
+/// too; the list of the declared edges is N then P. Both runs of every trigger are marked, though the served list equals the
+/// id order (review of PR 10793 r8 H3).
+#[test]
+fn an_implied_edge_between_extension_apps_is_marked_on_every_run_even_where_the_id_order_agrees() {
+    let exts = [("n-ext", 61420, "N"), ("p-ext", 61410, "P")];
+    for (go, log) in [
+        ("GoInsert", "P;N;"),
+        ("GoModify", "P;N;"),
+        ("GoValidate", "Pb;Nb;Pa;Na;"),
+    ] {
+        let (got, marks) = marks_of(&exts, &[], &[("n-ext", "p-ext")], go);
+        assert_eq!((got.as_str(), marks), (log, [true, true]), "{go}");
+    }
+}
