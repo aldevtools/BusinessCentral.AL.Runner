@@ -12,7 +12,7 @@ NB Nested Tests::Nested_Error_RecOther_Ends	ASSUMED guarded-run-nested-drop-cell
 NB Nested Tests::Nested_Error_NoArg_Ends	ASSUMED guarded-run-consistent-end,guarded-run-nested-drop-cells (corpus PR 2340, merged, pin pending)
 NB Nested Tests::Nested_Ignore_NoArgCommitIgnored_ErrEmpty	ASSUMED guarded-run-nested-drop-cells,ran-after-refused-step (corpus PR 2340, merged, pin pending)
 NB Nested Tests::Nested_OuterCommitAfter_RecOther_ErrEmpty	REFUSED A guarded Codeunit.Run ends after a guarded run inside it dropped its Consistent(false) marks
-NB Nested Tests::Nested_OuterNotSingle_RecOther_Ends	REFUSED A guarded Codeunit.Run ends after a nested guarded run dropped its Consistent(false) marks
-NB Nested Tests::Nested_OuterNotSingle_RecOther_ErrEmpty	REFUSED A guarded Codeunit.Run ends after a nested guarded run dropped its Consistent(false) marks
-NB Nested Tests::Nested_OuterWithoutArg_RecOther_ErrEmpty	REFUSED A guarded Codeunit.Run ends after a nested guarded run dropped its Consistent(false) marks
+NB Nested Tests::Nested_OuterNotSingle_RecOther_Ends	REFUSED A guarded Codeunit.Run ends after a guarded run inside it dropped its Consistent(false) marks
+NB Nested Tests::Nested_OuterNotSingle_RecOther_ErrEmpty	REFUSED A guarded Codeunit.Run ends after a guarded run inside it dropped its Consistent(false) marks
+NB Nested Tests::Nested_OuterWithoutArg_RecOther_ErrEmpty	REFUSED A guarded Codeunit.Run ends after a guarded run inside it dropped its Consistent(false) marks
 NB Nested Tests::Nested_OuterTwiceNested_RecOther_ErrEmpty	REFUSED A guarded Codeunit.Run ends while Consistent(false) marks table NB Other in a shape no probe measured

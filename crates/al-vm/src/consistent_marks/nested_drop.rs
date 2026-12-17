@@ -77,8 +77,8 @@ impl Session {
             return Ok(());
         }
         Err(Signal::unsupported(
-            "A guarded Codeunit.Run ends after a nested guarded run dropped its Consistent(false) marks, in a shape no probe \
-             measured (the outer codeunit, its argument or its end)",
+            "A guarded Codeunit.Run ends after a guarded run inside it dropped its Consistent(false) marks, in a shape no \
+             probe measured (outcome, Commit, marks, nesting, the outer codeunit or its argument)",
         ))
     }
 }
