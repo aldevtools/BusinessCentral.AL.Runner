@@ -1,5 +1,9 @@
 # key	entry
 # Codeunit A slept after its last write; B starts no earlier than A's clock (corpus PR 2364, CCK Hub Dis B, not pinned yet); main starts B on the real clock.
-N CC B::B_HeldTimeIsNotAfterNow	ASSUMED carried-clock-not-behind (corpus PR 2364, CarryClock.al:237)
-N CC B::B_RowStampIsNotAfterNow	ASSUMED carried-clock-not-behind (corpus PR 2364, CarryClock.al:237)
-N CC B::B_TodayIsNotBeforeEarlierToday	ASSUMED carried-clock-not-behind (corpus PR 2364, CarryClock.al:237)
+# BC 27 has no TestRunnerHub: every codeunit runs under 130450 there and the hub carry does not exist.
+N CC B::B_HeldTimeIsNotAfterNow	ASSUMED carried-clock-not-behind (corpus PR 2364, CarryClock.al:237)	28
+N CC B::B_HeldTimeIsNotAfterNow	ASSUMED carried-clock-not-behind (corpus PR 2364, CarryClock.al:237)	29
+N CC B::B_RowStampIsNotAfterNow	ASSUMED carried-clock-not-behind (corpus PR 2364, CarryClock.al:237)	28
+N CC B::B_RowStampIsNotAfterNow	ASSUMED carried-clock-not-behind (corpus PR 2364, CarryClock.al:237)	29
+N CC B::B_TodayIsNotBeforeEarlierToday	ASSUMED carried-clock-not-behind (corpus PR 2364, CarryClock.al:237)	28
+N CC B::B_TodayIsNotBeforeEarlierToday	ASSUMED carried-clock-not-behind (corpus PR 2364, CarryClock.al:237)	29
