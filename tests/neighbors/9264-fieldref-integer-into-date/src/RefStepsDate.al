@@ -17,6 +17,48 @@ table 50413 "FND InitValue Row"
     }
 }
 
+// The Id from an OnInit of the table, or of its table extension (al-runner pull request 10784, review round 5): refused as an InitValue.
+table 50417 "FND OnInit Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; D2; Date) { }
+        field(3; N; Integer) { }
+    }
+    keys
+    {
+        key(PK; D2) { Clustered = true; }
+    }
+
+    trigger OnInit()
+    begin
+        Id := 9;
+    end;
+}
+
+table 50418 "FND Ext Init Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; D2; Date) { }
+        field(3; N; Integer) { }
+    }
+    keys
+    {
+        key(PK; D2) { Clustered = true; }
+    }
+}
+
+tableextension 50418 "FND Ext Init Row Ext" extends "FND Ext Init Row"
+{
+    trigger OnInit()
+    begin
+        Rec.Id := 9;
+    end;
+}
+
 table 50414 "FND Second Date Row"
 {
     fields
@@ -476,8 +518,8 @@ codeunit 50415 "FND Ref Steps Lib"
     end;
 }
 
-// The two record states that keep main's refusal (al-runner pull request 10784, review round 4): a key Date changed after the read, and a
-// table with an InitValue. In a codeunit of their own, so that the tests of "FND Ref Steps" do not run after a refused step.
+// The record states that keep main's refusal (al-runner pull request 10784, review rounds 4 and 5): a key Date changed after the read, and a
+// table whose Id comes from an InitValue or an OnInit of the table or of its table extension (the cells are in corpus PR 2321, open). In a codeunit of their own, so that the tests of "FND Ref Steps" do not run after a refused step.
 codeunit 50416 "FND Ref Steps Refused"
 {
     Subtype = Test;
@@ -521,6 +563,30 @@ codeunit 50416 "FND Ref Steps Refused"
         RR.Open(Database::"FND InitValue Row");
         RR.Init();
         RR.Field(1).Value := 9;
+        FR := RR.Field(2);
+        Steps.Write(FR, 1, '');
+    end;
+
+    [Test]
+    procedure Steps_OnInit()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND OnInit Row");
+        RR.Init();
+        FR := RR.Field(2);
+        Steps.Write(FR, 1, '');
+    end;
+
+    [Test]
+    procedure Steps_ExtOnInit()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND Ext Init Row");
+        RR.Init();
         FR := RR.Field(2);
         Steps.Write(FR, 1, '');
     end;
