@@ -66,6 +66,13 @@ tableextension 50122 "NB RWF Own Shelf Ext" extends "NB RWF Own Shelf"
     }
 }
 
+table 50113 "NB RWF Hidden Box"
+{
+    Access = Internal;
+    fields { field(1; "Code"; Code[20]) { } }
+    keys { key(PK; "Code") { Clustered = true; } }
+}
+
 table 50112 "NB RWF Gone Parcel"
 {
     ObsoleteState = Removed;
@@ -80,6 +87,8 @@ tableextension 50120 "NB RWF Shelf Ext" extends "NBO Shelf"
     {
         field(50120; "Ext Vendor"; Code[20]) { TableRelation = Vendor; }
         field(50121; "Ext Bin"; Code[20]) { TableRelation = "NBO Bin"; }
+        field(50123; "Ext Box"; Code[20]) { TableRelation = "NB RWF Box"; }
+        field(50124; "Ext Hidden Box"; Code[20]) { TableRelation = "NB RWF Hidden Box"; }
         modify("No Relation") { TableRelation = "NB RWF Box"; }
         modify("Bin Code") { TableRelation = "NB RWF Box"; }
         modify("No Relation 10") { TableRelation = "NBO Bin"; }

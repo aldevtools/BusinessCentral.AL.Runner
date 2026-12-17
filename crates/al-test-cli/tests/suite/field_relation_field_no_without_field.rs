@@ -32,6 +32,7 @@ table 50105 "Own Shelf" { fields { field(1; No; Code[20]) { } field(2; HiddenRef
 const SRC: &str = r#"
 table 50120 "Box" { fields { field(1; Code; Code[20]) { } field(2; Name; Text[50]) { } } keys { key(PK; Code) { Clustered = true; } } }
 table 50121 "Old Box" { ObsoleteState = Pending; ObsoleteReason = 'x'; fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
+table 50125 "Hidden Box" { Access = Internal; fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
 table 50122 "Set Entry" { fields { field(1; SetId; Integer) { } field(2; Dim; Code[20]) { } field(3; Line; Integer) { } } keys { key(PK; SetId, Dim, Line) { Clustered = true; } } }
 
 table 50130 "Parcel"
@@ -73,6 +74,8 @@ tableextension 50140 "Shelf Ext" extends Shelf
     fields
     {
         field(50140; ExtBox; Code[10]) { TableRelation = Box; }
+        field(50143; ExtHiddenBox; Code[20]) { TableRelation = "Hidden Box"; }
+        field(50144; ExtBin; Code[20]) { TableRelation = Bin; }
         modify(NoRelation) { TableRelation = Box; }
         modify(BinCode) { TableRelation = Box; }
         modify(ShortNoRelation) { TableRelation = Bin; }
@@ -116,6 +119,7 @@ codeunit 50160 T
     [Test] procedure FlowFilterFieldWhere() begin Expect(Database::Parcel, 10, '50100/0'); end;
     [Test] procedure TextOntoOtherApp() begin Expect(Database::Parcel, 11, '50100/0'); end;
     [Test] procedure ExtensionOfOtherAppsTable() begin Expect(Database::Shelf, 50140, '50120/0'); end;
+    [Test] procedure ExtensionFieldOntoTheHostApp() begin Expect(Database::Shelf, 50144, '50100/0'); end;
     [Test] procedure InternalTableOfTheSameApp() begin Expect(Database::"Own Shelf", 2, '50102/0'); end;
 
     // The columns next to RelationFieldNo do not rest on the rule.
@@ -180,6 +184,7 @@ codeunit 50160 T
     [Test] procedure TwoExtensionsModifyAFieldWithoutARelation() begin Expect(Database::Shelf, 9, '50120/0'); end;
     [Test] procedure TwoExtensionsModify() begin Expect(Database::Shelf, 8, '50100/0'); end;
     [Test] procedure InternalRelatedOfOtherApp() begin Expect(Database::Parcel, 24, '50102/0'); end;
+    [Test] procedure InternalRelatedOfTheExtensionsApp() begin Expect(Database::Shelf, 50143, '50125/0'); end;
 
     // Read by corpus PR 2287.
     [Test] procedure TwoWheres() begin Expect(Database::Parcel, 20, '50100/0'); end;
@@ -206,6 +211,7 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
             "FlowFilterFieldWhere",
             "TextOntoOtherApp",
             "ExtensionOfOtherAppsTable",
+            "ExtensionFieldOntoTheHostApp",
             "InternalTableOfTheSameApp",
             "FiltersOnFieldNo",
             "FiltersFieldNoOut",
@@ -281,6 +287,8 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
             "TwoExtensionsModify",
             "TwoExtensionsModifyAFieldWithoutARelation",
             "InternalRelatedOfOtherApp",
+            // The source and related tables are in different apps; the extension's own app holds the related table.
+            "InternalRelatedOfTheExtensionsApp",
         ],
     );
 }

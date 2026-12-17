@@ -210,6 +210,13 @@ codeunit 50150 "NB RWF Tests"
         Check(Database::"NBO Shelf", 50121, Database::"NBO Bin", 0);
     end;
 
+    // An extension field onto a Public table of the extension's own app (corpus PR 2291).
+    [Test]
+    procedure Rule_ExtensionFieldOntoItsOwnApp()
+    begin
+        Check(Database::"NBO Shelf", 50123, Database::"NB RWF Box", 0);
+    end;
+
     [Test]
     procedure Rule_FlowFilterFieldWhereTwoKeys()
     begin
@@ -349,6 +356,13 @@ codeunit 50150 "NB RWF Tests"
     procedure Refused_InternalRelatedTableOfAnotherApp()
     begin
         Check(Database::"NB RWF Parcel", 28, Database::"NBO Hidden Bin", 0);
+    end;
+
+    // The source and related tables are in different apps, and the related one, of the extension's app, is not Public.
+    [Test]
+    procedure Refused_InternalRelatedTableOfTheExtensionsApp()
+    begin
+        Check(Database::"NBO Shelf", 50124, Database::"NB RWF Hidden Box", 0);
     end;
 
     [Test]
