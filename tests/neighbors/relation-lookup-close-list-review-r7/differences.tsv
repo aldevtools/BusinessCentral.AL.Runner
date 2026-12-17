@@ -239,3 +239,29 @@ NB7 T253::P_Edit2_GoToC2_ModifyC2_GoToC2_Error	REFUSED a TableRelation lookup fr
 NB7 T258::P_Edit2_GoToC2_ModifyC2_GoToC2_Veto	REFUSED a TableRelation lookup from a List whose related table changed between two GoToKey calls
 NB7 T254::P_Edit2_GoToC2Twice_Error_Control	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerGoToC2Twice_Error_NoError)
 NB7 T281::P_Edit2_DeleteC2_MissThenC2_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerMissThenGoToC2DeletedC2_Ok_NoError)
+NB7 T259::P_Edit2_ModifyC2_C2ThenC1_Returns	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
+NB7 T260::P_Edit2_ModifyC2_C2ThenC1_Ok	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
+NB7 T261::P_Edit2_ModifyC2_C2ThenC1_Close	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
+NB7 T262::P_Edit2_ModifyC2_C2ThenC2_Returns	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
+NB7 T263::P_Edit2_ModifyC2_C2ThenC2_Ok	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
+NB7 T264::P_Edit2_ModifyC2_C2ThenC2_Close	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
+NB7 T265::P_Edit2_ModifyC2_C1ThenC2_Returns	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
+NB7 T266::P_Edit2_ModifyC2_C1ThenC2_Ok	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
+NB7 T267::P_Edit2_ModifyC2_C1ThenC2_Close	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
+NB7 T268::P_Edit2_ModifyC2_MissThenC2_Returns	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
+NB7 T269::P_Edit2_ModifyC2_MissThenC2_Ok	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
+NB7 T270::P_Edit2_ModifyC2_MissThenC2_Close	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
+NB7 T271::P_Edit2_DeleteC2_C2ThenC1_Returns	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
+NB7 T272::P_Edit2_DeleteC2_C2ThenC1_Ok	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
+NB7 T273::P_Edit2_DeleteC2_C2ThenC1_Close	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
+NB7 T274::P_Edit2_DeleteC2_C2ThenC2_Returns	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
+NB7 T275::P_Edit2_DeleteC2_C2ThenC2_Ok	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
+NB7 T276::P_Edit2_DeleteC2_C2ThenC2_Close	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
+NB7 T277::P_Edit2_DeleteC2_C1ThenC2_Returns	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
+NB7 T278::P_Edit2_DeleteC2_C1ThenC2_Ok	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
+NB7 T279::P_Edit2_DeleteC2_C1ThenC2_Close	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
+NB7 T280::P_Edit2_DeleteC2_MissThenC2_Returns	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
+NB7 T282::P_Edit2_DeleteC2_MissThenC2_Close	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
+NB7 T283::P_Edit2_C1ThenMiss_DeletePickedFirst_Ok	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
+NB7 T284::P_Edit2_C2ThenMiss_DeletePickedFirst_Ok	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
+NB7 T285::P_Edit2_MissThenC1_DeletePickedFirst_Ok	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls

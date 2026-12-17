@@ -349,8 +349,8 @@ impl Session {
             let picked = self.page_rec(related);
             self.stored_row(&picked).is_ok_and(|r| r.is_none())
         };
-        // GoToKey to C2 and OK, or a missed GoToKey and then GoToKey to C2, in that order, and OK (corpus-pr2114:"CEM Lookup Read
-        // Matrix Tests" `ListField_Lookup_Rows2HandlerMissThenGoToC2DeletedC2_Ok_NoError`): the calls are a miss and a hit on the
+        // GoToKey to C2 and OK, or a missed GoToKey and then GoToKey to C2, in that order, and OK
+        // (corpus-pr2114:"CEM Lookup Read Matrix Tests" `ListField_Lookup_Rows2HandlerMissThenGoToC2DeletedC2_Ok_NoError`): the calls are a miss and a hit on the
         // window position 1. A hit on C1 and then a miss, or C2 and then a miss, are no cell (`relation_miss_then_c2`).
         let went_ok = matches!(Self::served_mode(related), Some((_, Some((_, mode)))) if mode == GO1 || (mode == PO && Self::relation_miss_then_c2(related)));
         let gone_at_ok = !related.borrow().relation_pick_present;
