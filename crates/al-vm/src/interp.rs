@@ -1703,6 +1703,7 @@ impl Session {
                 // The buffer of a table element record after an export under SourceTableView is the last row the export read
                 // (corpus:"LT QR XP Container Tests" TS_Again_SameData on branch al-runtime-rs-staging-pub-ts).
                 // Pinned by corpus:"LT QR XP Container Tests" TS_Again_SameData, TS_Again_AssignBetween, TS_Again_TransferFieldsBetween, TS_Again_InitBetween, TS_Again_KeyBetween, TS_Again_LineFilter, TS_View_SecondExport, TS_Again_TrBooking, TS_Again_TrMember (was assumption `xmlport-export-again`).
+                self.send_on_version_read(&rc, *pos);
                 let r = rc.borrow();
                 if !self.engine.unevaluable_init.is_empty() && !r.touched {
                     // The buffer of a record nothing has written is built by this read, which
@@ -1738,7 +1739,6 @@ impl Session {
                 {
                     return Err(Signal::unsupported(why));
                 }
-                self.note_insert_value_read(&rc, &r, *pos);
                 self.failed_insert_id_read(&r, *pos);
                 if r.load.partial {
                     // A Blob counts as loaded (partial.rs `AreFieldsLoaded`), and a FlowField is no column of the row: their

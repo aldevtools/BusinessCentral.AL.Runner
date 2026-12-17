@@ -1,7 +1,7 @@
 //! Rows whose Insert row version is below one an earlier send of another table handed out (al-vm records/stale.rs
 //! `note_read_for_row_versions`): BC gives them their row version when it sends them (corpus PR 1509, merged, not pinned:
 //! session-system/row-version-writes/RowVersionWrites.al:392 InsertTwoTables `row/other` greater), this runtime keeps the
-//! Insert's. A read of their SystemRowVersion is refused (outside the shape of assumption `restamped-row-version-insert-value`), and
+//! Insert's. A read of their SystemRowVersion is refused (outside the shape of assumption `insert-buffer-version-read`), and
 //! a find or query that filters or sorts on it is refused; other reads run,
 //! in install code too, and the rows install code left that way are refused to a test. A Delete, Rename or ModifyAll of a
 //! committed row while the table holds an inserted row keeps the refusal of `last_used_row_version`.
@@ -221,7 +221,7 @@ fn row_versions_of_rows_sent_after_another_table_are_refused_where_they_show() {
     // The variable's own Insert buffer, read only after the send: main's refusal.
     refused("InsertBufferAfterSend", "SystemRowVersion of a row");
     // A re-read row whose Insert buffer was never read, compared with 0: refused (only the Insert buffer read shape of
-    // assumption restamped-row-version-insert-value runs).
+    // assumption insert-buffer-version-read runs).
     refused("ReReadComparedWithZero", "SystemRowVersion of a row");
     for t in ["FilterFind", "KeyFind", "QueryColumn"] {
         refused(t, "on SystemRowVersion of a table");

@@ -362,7 +362,7 @@ impl Session {
                 .row_versions
                 .pending_inserts
                 .iter()
-                .any(|(o, c, _, _)| *o == t.object && *c == company);
+                .any(|(o, c, _, _, _)| *o == t.object && *c == company);
             let find_form = match args.first() {
                 Some(Value::Text(w)) => Some(w.as_str()),
                 _ => None,
@@ -385,12 +385,7 @@ impl Session {
                     _ => false,
                 };
             let sends = more || super::stale::is_row_version_send_read(method);
-            self.note_read_for_row_versions(
-                t.object,
-                &company,
-                sends,
-                self.measured_send_read(method, find_form, &rec.borrow()),
-            );
+            self.note_read_for_row_versions(t.object, &company, sends);
             self.restamped_find(&cx, &t, &rec.borrow(), method)?;
             use crate::recmeta::{ISOLATION_REPEATABLE_READ, ISOLATION_UPDLOCK};
             // The assignment of a locking isolation opened the write transaction (`RecordOp::ReadIsolation`), the read does
