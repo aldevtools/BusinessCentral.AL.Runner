@@ -428,6 +428,8 @@ impl Log {
     /// A test of the codeunit ended (`end`), with its calls `test`: the tests after it are not the codeunit's first.
     pub(crate) fn note_ended(&mut self, test: Option<Stretch>, end: Option<TestEnd>) {
         let why = match (end, &test) {
+            // No probe ran this runner (al-testrun passes no end): nothing failed, the runner is the reason.
+            (None, _) => Some(NotKept::OtherRunner),
             (Some(TestEnd::Passed), Some(test)) => test.only_draws_and_rows().err(),
             (Some(TestEnd::Passed), None) => Some(NotKept::Unseen),
             _ => Some(NotKept::TestFailed),
