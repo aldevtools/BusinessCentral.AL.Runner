@@ -184,6 +184,7 @@ impl crate::Session {
                     isolation_lock_tables,
                     locking_reads,
                     db_reads: _,
+                    failed_insert_hook_get: _,
                     locking_read_tx_unpinned,
                 },
             moment,
