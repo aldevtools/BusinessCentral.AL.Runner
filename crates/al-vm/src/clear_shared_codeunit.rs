@@ -146,6 +146,8 @@ impl Session {
                             && self.tableno_temp_store(owner, rc)
                         {
                             assume(Assumption::ClearAllTableNoTempStore);
+                            // The kinds of its globals beyond the cells' own: corpus PR 1587 (`tableno_global`).
+                            assume(Assumption::ClearAllStoreGlobalKinds);
                             self.reset_keeping_rows(rc);
                             kept.push(i);
                             continue;
