@@ -38,42 +38,7 @@ codeunit 50388 "FND Ref Steps"
 
     var
         Lib: Codeunit "FND Lib";
-
-    [TryFunction]
-    local procedure TryAssign(var FR: FieldRef; X: Integer)
-    begin
-        FR.Value := X;
-    end;
-
-    // The Integer X by := X in a used TryFunction.
-    local procedure Write(var FR: FieldRef; X: Integer; After: Text)
-    var
-        Ok: Boolean;
-    begin
-        ClearLastError();
-        Ok := TryAssign(FR, X);
-        Lib.Check(Ok, Lib.DateText(Format(X)), FR, After);
-    end;
-
-    local procedure InsertRows()
-    var
-        Row: Record "FND Stored Row";
-    begin
-        Row.DeleteAll();
-        InsertRow(1, 20260115D, 20);
-        InsertRow(2, 20260216D, 30);
-        InsertRow(3, 20260317D, 10);
-    end;
-
-    local procedure InsertRow(Id: Integer; D2: Date; N: Integer)
-    var
-        Row: Record "FND Stored Row";
-    begin
-        Row.Id := Id;
-        Row.D2 := D2;
-        Row.N := N;
-        Row.Insert();
-    end;
+        Steps: Codeunit "FND Ref Steps Lib";
 
     [Test]
     procedure Measured_FieldIndex_Opened()
@@ -83,7 +48,7 @@ codeunit 50388 "FND Ref Steps"
     begin
         RR.Open(Database::"FND Date Key Row");
         FR := RR.FieldIndex(1);
-        Write(FR, 1, '');
+        Steps.Write(FR, 1, '');
     end;
 
     [Test]
@@ -100,7 +65,7 @@ codeunit 50388 "FND Ref Steps"
         RR.Field(2).SetRange(2);
         RR.FindFirst();
         FR := RR.FieldIndex(1);
-        Write(FR, 1, '2026-02-16');
+        Steps.Write(FR, 1, '2026-02-16');
     end;
 
     [Test]
@@ -109,13 +74,13 @@ codeunit 50388 "FND Ref Steps"
         RR: RecordRef;
         FR: FieldRef;
     begin
-        InsertRows();
+        Steps.InsertRows();
         RR.Open(Database::"FND Stored Row");
         RR.Field(1).SetRange(2);
         RR.FindFirst();
         FR := RR.Field(2);
-        Write(FR, 1, '2026-02-16');
-        Write(FR, 31, '2026-02-16');
+        Steps.Write(FR, 1, '2026-02-16');
+        Steps.Write(FR, 31, '2026-02-16');
     end;
 
     [Test]
@@ -124,12 +89,12 @@ codeunit 50388 "FND Ref Steps"
         RR: RecordRef;
         FR: FieldRef;
     begin
-        InsertRows();
+        Steps.InsertRows();
         RR.Open(Database::"FND Stored Row");
         FR := RR.Field(2);
         RR.Field(1).SetRange(2);
         RR.FindFirst();
-        Write(FR, 1, '2026-02-16');
+        Steps.Write(FR, 1, '2026-02-16');
     end;
 
     [Test]
@@ -138,12 +103,12 @@ codeunit 50388 "FND Ref Steps"
         RR: RecordRef;
         FR: FieldRef;
     begin
-        InsertRows();
+        Steps.InsertRows();
         RR.Open(Database::"FND Stored Row");
         FR := RR.Field(2);
         RR.FindSet();
         RR.Next();
-        Write(FR, 1, '2026-02-16');
+        Steps.Write(FR, 1, '2026-02-16');
     end;
 
     [Test]
@@ -152,12 +117,12 @@ codeunit 50388 "FND Ref Steps"
         RR: RecordRef;
         FR: FieldRef;
     begin
-        InsertRows();
+        Steps.InsertRows();
         RR.Open(Database::"FND Stored Row");
         RR.FindSet();
         RR.Next(0);
         FR := RR.Field(2);
-        Write(FR, 1, '2026-01-15');
+        Steps.Write(FR, 1, '2026-01-15');
     end;
 
     [Test]
@@ -166,12 +131,12 @@ codeunit 50388 "FND Ref Steps"
         RR: RecordRef;
         FR: FieldRef;
     begin
-        InsertRows();
+        Steps.InsertRows();
         RR.Open(Database::"FND Stored Row");
         RR.FindSet();
         RR.Next(2);
         FR := RR.Field(2);
-        Write(FR, 1, '2026-03-17');
+        Steps.Write(FR, 1, '2026-03-17');
     end;
 
     [Test]
@@ -182,13 +147,13 @@ codeunit 50388 "FND Ref Steps"
         FR: FieldRef;
     begin
         Row.DeleteAll();
-        InsertRow(1, 20260115D, 20);
+        Steps.InsertRow(1, 20260115D, 20);
         RR.Open(Database::"FND Stored Row");
         RR.FindSet();
         if RR.Next() <> 0 then
             Error('Next found a second row');
         FR := RR.Field(2);
-        Write(FR, 1, '2026-01-15');
+        Steps.Write(FR, 1, '2026-01-15');
     end;
 
     [Test]
@@ -197,27 +162,12 @@ codeunit 50388 "FND Ref Steps"
         RR: RecordRef;
         FR: FieldRef;
     begin
-        InsertRows();
+        Steps.InsertRows();
         RR.Open(Database::"FND Stored Row");
         RR.FindSet(true);
         RR.Next();
         FR := RR.Field(2);
-        Write(FR, 1, '2026-02-16');
-    end;
-
-    [Test]
-    procedure Steps_DateWrittenAfterGetTable()
-    var
-        Row: Record "FND Stored Row";
-        RR: RecordRef;
-        FR: FieldRef;
-    begin
-        InsertRows();
-        Row.Get(20260216D);
-        RR.GetTable(Row);
-        RR.Field(2).Value := 20260301D;
-        FR := RR.Field(2);
-        Write(FR, 1, '2026-03-01');
+        Steps.Write(FR, 1, '2026-02-16');
     end;
 
     [Test]
@@ -227,37 +177,12 @@ codeunit 50388 "FND Ref Steps"
         RR: RecordRef;
         FR: FieldRef;
     begin
-        InsertRows();
+        Steps.InsertRows();
         Row.Get(20260216D);
         RR.GetTable(Row);
         RR.Field(3).Value := 7;
         FR := RR.Field(2);
-        Write(FR, 1, '2026-02-16');
-    end;
-
-    [Test]
-    procedure Steps_InitValue()
-    var
-        RR: RecordRef;
-        FR: FieldRef;
-    begin
-        RR.Open(Database::"FND InitValue Row");
-        RR.Init();
-        FR := RR.Field(2);
-        Write(FR, 1, '');
-    end;
-
-    [Test]
-    procedure Steps_InitValueAndIdWritten()
-    var
-        RR: RecordRef;
-        FR: FieldRef;
-    begin
-        RR.Open(Database::"FND InitValue Row");
-        RR.Init();
-        RR.Field(1).Value := 9;
-        FR := RR.Field(2);
-        Write(FR, 1, '');
+        Steps.Write(FR, 1, '2026-02-16');
     end;
 
     [Test]
@@ -270,7 +195,7 @@ codeunit 50388 "FND Ref Steps"
         RR.Init();
         RR.Field(3).Value := 9;
         FR := RR.Field(2);
-        Write(FR, 1, '');
+        Steps.Write(FR, 1, '');
     end;
 
     [Test]
@@ -285,7 +210,7 @@ codeunit 50388 "FND Ref Steps"
         RR.Field(1).SetRange(2);
         RR.FindFirst();
         FR := RR.FieldIndex(2);
-        Write(FR, 1, '2026-02-16');
+        Steps.Write(FR, 1, '2026-02-16');
     end;
 
     [Test]
@@ -300,7 +225,7 @@ codeunit 50388 "FND Ref Steps"
         FR := RR.Field(2);
         RR.Field(1).SetRange(2);
         RR.FindFirst();
-        Write(FR, 1, '2026-02-16');
+        Steps.Write(FR, 1, '2026-02-16');
     end;
 
     [Test]
@@ -310,13 +235,13 @@ codeunit 50388 "FND Ref Steps"
         KR: KeyRef;
         FR: FieldRef;
     begin
-        InsertRows();
+        Steps.InsertRows();
         RR.Open(Database::"FND Stored Row");
         KR := RR.KeyIndex(1);
         RR.Field(1).SetRange(2);
         RR.FindFirst();
         FR := KR.FieldIndex(1);
-        Write(FR, 1, '2026-02-16');
+        Steps.Write(FR, 1, '2026-02-16');
     end;
 
     [Test]
@@ -332,7 +257,7 @@ codeunit 50388 "FND Ref Steps"
             RR.Field(1).Value := 9;
             RR.Init();
             FR := RR.Field(2);
-            Write(FR, 1, '');
+            Steps.Write(FR, 1, '');
             RR.Close();
         end;
     end;
@@ -347,7 +272,7 @@ codeunit 50388 "FND Ref Steps"
         RR.Open(Database::"FND Second Date Row");
         Other := RR.FieldIndex(4);
         FR := RR.Field(2);
-        Write(FR, 1, '');
+        Steps.Write(FR, 1, '');
     end;
 
     [Test]
@@ -361,7 +286,7 @@ codeunit 50388 "FND Ref Steps"
         RR.Field(3).SetRange(2);
         FR := RR.Field(2);
         RR.FindFirst();
-        Write(FR, 1, '2026-02-16');
+        Steps.Write(FR, 1, '2026-02-16');
     end;
 
     [Test]
@@ -377,7 +302,7 @@ codeunit 50388 "FND Ref Steps"
         RR.Field(3).SetRange(2);
         RR.FindFirst();
         FR := RR.Field(2);
-        Write(FR, 1, '2026-02-16');
+        Steps.Write(FR, 1, '2026-02-16');
     end;
 
     [Test]
@@ -392,9 +317,9 @@ codeunit 50388 "FND Ref Steps"
         RR.Field(3).SetRange(2);
         RR.FindFirst();
         Other := RR.Field(4);
-        Write(Other, 1, '2026-04-01');
+        Steps.Write(Other, 1, '2026-04-01');
         FR := RR.Field(2);
-        Write(FR, 1, '2026-02-16');
+        Steps.Write(FR, 1, '2026-02-16');
     end;
 
     [Test]
@@ -413,7 +338,7 @@ codeunit 50388 "FND Ref Steps"
         V := Source;
         RR.GetTable(V);
         FR := RR.Field(2);
-        Write(FR, 1, '2026-02-16');
+        Steps.Write(FR, 1, '2026-02-16');
     end;
 
     [Test]
@@ -429,7 +354,7 @@ codeunit 50388 "FND Ref Steps"
         V := Row;
         RR.GetTable(V);
         FR := RR.Field(2);
-        Write(FR, 1, '2026-02-16');
+        Steps.Write(FR, 1, '2026-02-16');
     end;
 
     local procedure InsertSecondRows()
@@ -478,7 +403,7 @@ codeunit 50388 "FND Ref Steps"
     begin
         RR.Open(Database::"FND Second Date Row");
         FR := RR.FieldIndex(1);
-        Write(FR, 1, '');
+        Steps.Write(FR, 1, '');
     end;
 
     // Business Central writes Yes (corpus PR 2321, FieldIndexKeyOrder).
@@ -490,7 +415,7 @@ codeunit 50388 "FND Ref Steps"
     begin
         RR.Open(Database::"FND Second Date Row");
         FR := RR.FieldIndex(2);
-        if not TryAssign(FR, 1) then
+        if not Steps.TryAssign(FR, 1) then
             Error('error: %1', GetLastErrorText());
         if Format(FR.Value) <> 'Yes' then
             Error('value %1, want Yes', Format(FR.Value));
@@ -505,5 +430,98 @@ codeunit 50388 "FND Ref Steps"
         RR.Open(Database::"FND Date Key Row");
         if (RR.FieldIndex(1).Number <> 1) or (RR.FieldIndex(2).Number <> 2) then
             Error('numbers %1, %2; want 1, 2', RR.FieldIndex(1).Number, RR.FieldIndex(2).Number);
+    end;
+}
+
+// The steps of "FND Ref Steps", for both test codeunits.
+codeunit 50415 "FND Ref Steps Lib"
+{
+    var
+        Lib: Codeunit "FND Lib";
+
+    [TryFunction]
+    procedure TryAssign(var FR: FieldRef; X: Integer)
+    begin
+        FR.Value := X;
+    end;
+
+    // The Integer X by := X in a used TryFunction.
+    procedure Write(var FR: FieldRef; X: Integer; After: Text)
+    var
+        Ok: Boolean;
+    begin
+        ClearLastError();
+        Ok := TryAssign(FR, X);
+        Lib.Check(Ok, Lib.DateText(Format(X)), FR, After);
+    end;
+
+    procedure InsertRows()
+    var
+        Row: Record "FND Stored Row";
+    begin
+        Row.DeleteAll();
+        InsertRow(1, 20260115D, 20);
+        InsertRow(2, 20260216D, 30);
+        InsertRow(3, 20260317D, 10);
+    end;
+
+    procedure InsertRow(Id: Integer; D2: Date; N: Integer)
+    var
+        Row: Record "FND Stored Row";
+    begin
+        Row.Id := Id;
+        Row.D2 := D2;
+        Row.N := N;
+        Row.Insert();
+    end;
+}
+
+// The two record states that keep main's refusal (al-runner pull request 10784, review round 4): a key Date changed after the read, and a
+// table with an InitValue. In a codeunit of their own, so that the tests of "FND Ref Steps" do not run after a refused step.
+codeunit 50416 "FND Ref Steps Refused"
+{
+    Subtype = Test;
+
+    var
+        Steps: Codeunit "FND Ref Steps Lib";
+
+    [Test]
+    procedure Steps_DateWrittenAfterGetTable()
+    var
+        Row: Record "FND Stored Row";
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        Steps.InsertRows();
+        Row.Get(20260216D);
+        RR.GetTable(Row);
+        RR.Field(2).Value := 20260301D;
+        FR := RR.Field(2);
+        Steps.Write(FR, 1, '2026-03-01');
+    end;
+
+    [Test]
+    procedure Steps_InitValue()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND InitValue Row");
+        RR.Init();
+        FR := RR.Field(2);
+        Steps.Write(FR, 1, '');
+    end;
+
+    [Test]
+    procedure Steps_InitValueAndIdWritten()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND InitValue Row");
+        RR.Init();
+        RR.Field(1).Value := 9;
+        FR := RR.Field(2);
+        Steps.Write(FR, 1, '');
     end;
 }
