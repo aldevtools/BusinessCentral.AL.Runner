@@ -495,7 +495,7 @@ codeunit 53101 "SLC Tests"
         ModifyRaises(Stale);
     end;
 
-    // Without a lock of the table in another company: no cell, refused as on main.
+    // Without a lock of the table in another company: main refuses it, here it counts as the lock of a Record.
     [Test]
     procedure Refused_OnlyAnotherTableLockedThroughRecordRef()
     var
