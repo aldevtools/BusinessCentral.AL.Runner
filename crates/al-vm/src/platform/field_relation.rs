@@ -6,7 +6,7 @@
 //! corpus:"RFN Relation Field No Tests" (`pinned_shape`).
 //!
 //! RelationTableNo and RelationFieldNo of a Field row (`relation_columns`, called by `field_row`); a relation that names a
-//! table and no field reads RelationFieldNo 0 by one rule (`WithoutField`): a clean pass in the shapes the pinned corpus has
+//! table and no field reads RelationFieldNo 0 by one rule (`WithoutField`): a clean pass in main's clean shapes
 //! (`pinned_shape`), through the assumption `relation-field-no-without-field` in the others, and a read of it is refused where
 //! a fact has no cell (`unmeasured`).
 
@@ -113,6 +113,11 @@ pub(super) fn relation_columns(
             related,
             related_schema,
         };
+        // Main's clean shape keeps main's clean answer, before any refusal below.
+        if relation.pinned_shape() {
+            r[pos(t, 22)] = Value::Integer(0);
+            return Ok(None);
+        }
         if let Some(why) = relation.unmeasured() {
             r[pos(t, 22)] = super::unknown(
                 t,
@@ -125,7 +130,7 @@ pub(super) fn relation_columns(
             return Ok(None);
         }
         r[pos(t, 22)] = Value::Integer(0);
-        return Ok((!relation.pinned_shape()).then_some(rest));
+        return Ok(Some(rest));
     }
     Ok(None)
 }
@@ -164,13 +169,7 @@ impl WithoutField<'_> {
     /// The fact of the relation that no cell has; a read of RelationFieldNo is refused then.
     fn unmeasured(&self) -> Option<&'static str> {
         let (table, f, related) = (self.table, self.f, self.related);
-        // A relation onto SystemRowVersion is lowered to no field and names the field after the table.
-        let target = related.name.to_lowercase();
-        let named_alone = self.arm.is_none_or(|arm| {
-            let name = arm.table_name.replace('"', "").to_lowercase();
-            name == target || name.ends_with(&format!(".{target}"))
-        });
-        if !named_alone {
+        if !self.arm.is_none_or(|arm| names_table_alone(arm, related)) {
             return Some("a field that Field does not list");
         }
         // One `if` branch with a filter condition: the Field row of such a relation is not the rule's.
@@ -212,31 +211,42 @@ impl WithoutField<'_> {
         None
     }
 
-    /// Whether the relation is a shape the pinned corpus measured
-    /// (corpus:"RFN Relation Field No Tests"/FieldTable_RelationWithoutField,
-    /// corpus:"RFN Relation Field No Tests"/FieldTable_FlowFilterExtensionPlatformBaseApp, corpus:"RFN Relation Field No Tests"/FieldTable_FilterOnRelationFieldNo;
-    /// fields corpus:table:"RFN Source", corpus:tableextension:"RFN Source Ext"). Each fact by equality, as the probe has it:
+    /// Whether the relation is main's clean shape, main's predicate fact for fact (`no_field_measured` before issue 10396).
+    /// Pinned by corpus:"RFN Relation Field No Tests"/FieldTable_RelationWithoutField,
+    /// corpus:"RFN Relation Field No Tests"/FieldTable_FlowFilterExtensionPlatformBaseApp, corpus:"RFN Relation Field No Tests"/FieldTable_FilterOnRelationFieldNo
+    /// (fields corpus:table:"RFN Source", corpus:tableextension:"RFN Source Ext"), each fact by equality as the probe has it:
+    /// - one arm, the related table named alone, also after a namespace;
     /// - a Normal or FlowFilter field outside the source's primary key, declared by the table or a table extension of its app,
-    ///   TestTableRelation, ObsoleteState and Enabled at their defaults (ValidateTableRelation = false is measured), its relation
-    ///   its own and not one that modify() gives; both tables of TableType Normal and not obsolete;
+    ///   TestTableRelation, ObsoleteState and Enabled at their defaults (ValidateTableRelation = false is measured); both
+    ///   tables of TableType Normal, two different tables;
     /// - a Code field onto another table of the table's app keyed by one or two Code fields of the same length, with no where or
     ///   one `const` where; an Integer field onto one keyed by one Integer field, no where; a Guid field onto the platform User
     ///   table, no where.
+    ///
+    /// Main's clean answer kept, where the probe has no such field: the tables' ObsoleteState is not read, a where() the
+    /// runtime does not read counts as no where, and one relation text is the field's own also when one modify() gave it.
+    /// Corpus PR 2287 (merged, not pinned yet; FieldRelationFieldNoMoreShapes.al) measures 0 for these:
+    /// FieldTable_State_PendingTable, the Where cells and FieldTable_Modify_BareToOwn.
     fn pinned_shape(&self) -> bool {
         let (table, f, related) = (self.table, self.f, self.related);
-        // `None`: the runtime does not understand all of the relation, or of its where().
-        let Some(wheres) = self.arm.and_then(|arm| arm.wheres.as_deref()) else {
+        // `relation_texts` is empty when the field has one TableRelation text.
+        let ([arm], true) = (f.relation_arms.as_slice(), f.relation_texts.is_empty()) else {
             return false;
         };
-        let no_where = wheres.is_empty();
-        let one_const = matches!(wheres, [RelationWhere::Value { filter: false, .. }]);
+        // `None`: a where() the runtime does not read.
+        let no_where = matches!(arm.wheres.as_deref(), None | Some([]));
+        let one_const = matches!(
+            arm.wheres.as_deref(),
+            Some([RelationWhere::Value { filter: false, .. }])
+        );
         let outside_key = table.table.as_ref().is_some_and(|s| {
             let place = s.fields.iter().position(|x| x.id == f.id);
             place.is_some_and(|i| !s.keys.first().is_some_and(|k| k.contains(&i)))
         });
-        let plain = |o| table_prop_in(o, "TableType", &["Normal"]) && table_prop_in(o, "ObsoleteState", &["No"]);
+        let normal = |o| table_prop_in(o, "TableType", &["Normal"]);
+        let tables = normal(table) && normal(related) && related.id.is_some() && related.id != table.id;
         let key = key_types(self.related_schema);
-        let same_app = related.app == table.app && related.id != table.id;
+        let same_app = related.app == table.app;
         let types = match (&f.ty, key.as_slice()) {
             (RtType::Code(n), [RtType::Code(k)]) => same_app && n == k && (no_where || one_const),
             (RtType::Code(n), [RtType::Code(a), RtType::Code(b)]) => {
@@ -246,17 +256,27 @@ impl WithoutField<'_> {
             (RtType::Guid, _) => related.id == Some(USER_TABLE) && no_where,
             _ => false,
         };
-        (f.stored || f.flow_filter)
+        names_table_alone(arm, related)
+            && (f.stored || f.flow_filter)
             && self.declaring == Some(table.app)
             && field_prop_in(f, "TestTableRelation", &["true"])
             && field_prop_in(f, "ObsoleteState", &["No"])
             && field_prop_in(f, "Enabled", &["true"])
-            && f.relation_modifies == 0
-            && plain(table)
-            && plain(related)
+            && tables
             && outside_key
             && types
     }
+}
+
+/// Whether `arm` names the table `related` alone, also after a namespace (a relation onto SystemRowVersion is lowered to no
+/// field and names the field after the table).
+fn names_table_alone(arm: &RelationArm, related: &Object) -> bool {
+    let name = arm.table_name.replace('"', "");
+    let n = related.name.len();
+    name.eq_ignore_ascii_case(&related.name)
+        || name.len() > n
+            && name.is_char_boundary(name.len() - n - 1)
+            && name[name.len() - n - 1..].eq_ignore_ascii_case(&format!(".{}", related.name))
 }
 
 /// The types of the fields of `schema`'s primary key.
