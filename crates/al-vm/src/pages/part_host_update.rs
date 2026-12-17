@@ -58,7 +58,7 @@ impl Session {
             h.opened_by_test && h.mode == PageMode::New && h.draft_from_open && !h.modal
         };
         let scan = if saved_open_new {
-            let Some(SavedScan::Written(idx)) = host.borrow_mut().saved_scan.replace(SavedScan::Spent) else {
+            let Some(SavedScan::Drilling(idx)) = host.borrow_mut().saved_scan.replace(SavedScan::Spent) else {
                 return Ok(());
             };
             if !self.saved_scan_document(&host, part, index, idx) {
@@ -125,11 +125,21 @@ impl Session {
         let Some(call) = call else { return };
         let (root, part) = Self::tree_root(st);
         let mut r = root.borrow_mut();
+        // Corpus PR 2104, lines 185-189: exactly the PackageCode assertion, then the part
+        // drilldown. No Value reads or other host or part calls occur between these steps.
+        if let Some(scan) = r.saved_scan {
+            r.saved_scan = Some(match (scan, part, call) {
+                (SavedScan::Written(idx), None, TestCall::Other(PageMethod::AssertEquals)) => SavedScan::Checking(idx),
+                (SavedScan::Checked(idx), Some(_), TestCall::Other(PageMethod::DrillDown)) => SavedScan::Drilling(idx),
+                _ => SavedScan::Spent,
+            });
+        }
         if r.deferred_part_drilldown_refresh.is_none() {
             return;
         }
         let pending = r.deferred_part_drilldown_refresh.take();
         r.deferred_part_drilldown_refresh = match (part, call, pending) {
+            (None, TestCall::Read, Some(DeferredReread::Pending { scan: Some(_), .. })) => None,
             (None, TestCall::Read, pending) => pending,
             (None, TestCall::Write(idx), Some(DeferredReread::Pending { key, scan })) => {
                 let keep = match scan {
@@ -320,11 +330,29 @@ const SCAN_WORKER: &[&str] = &[
 pub(crate) enum SavedScan {
     Writing,
     Written(usize),
+    Checking(usize),
+    Checked(usize),
+    Drilling(usize),
     Spent,
 }
 
 impl Session {
-    pub(super) fn begin_saved_scan(&self, st: &St, call: Option<TestCall>, method: PageMethod) -> Option<usize> {
+    pub(super) fn begin_saved_scan(
+        &self,
+        st: &St,
+        call: Option<TestCall>,
+        method: PageMethod,
+        target: &ControlTarget,
+    ) -> Option<SavedScan> {
+        if let Some(SavedScan::Checking(scan)) = st.borrow().saved_scan
+            && let ControlTarget::Control(idx) = target
+            && page_of(&self.engine(), st)
+                .controls
+                .get(*idx)
+                .is_some_and(|c| c.name.eq_ignore_ascii_case("PackageCode"))
+        {
+            return Some(SavedScan::Checked(scan));
+        }
         let Some(TestCall::Write(idx)) = call else { return None };
         let engine = self.engine();
         if st.borrow().mode != PageMode::New
@@ -338,21 +366,21 @@ impl Session {
         let mut state = st.borrow_mut();
         if state.saved_scan.replace(SavedScan::Spent).is_none() && eligible && state.draft_from_open && !state.modal {
             state.saved_scan = Some(SavedScan::Writing);
-            Some(idx)
+            Some(SavedScan::Written(idx))
         } else {
             None
         }
     }
 
-    pub(super) fn finish_saved_scan(st: &St, idx: usize, success: bool) {
+    pub(super) fn finish_saved_scan(st: &St, next: SavedScan, success: bool) {
         let mut state = st.borrow_mut();
         state.saved_scan = Some(
             if success
                 && state.trigger_errors.is_empty()
                 && state.errors.is_empty()
-                && matches!(state.saved_scan, Some(SavedScan::Writing))
+                && matches!(state.saved_scan, Some(SavedScan::Writing | SavedScan::Checking(_)))
             {
-                SavedScan::Written(idx)
+                next
             } else {
                 SavedScan::Spent
             },

@@ -395,7 +395,7 @@ impl Session {
         self.end_read_at_test_call(st, call);
         self.served_part_read(st);
         Self::end_deferred_host_reread(st, call, method.method());
-        let scan = self.begin_saved_scan(st, call, method.method());
+        let scan = self.begin_saved_scan(st, call, method.method(), &c.target);
         self.refuse_after_pinned_end(st, call, Some(&c.target))?;
         Self::note_kept_view_touch(st, call);
         self.validate_view_call(st, call, Some(&c.target), args)?;
@@ -412,8 +412,8 @@ impl Session {
         Self::refuse_ws_trigger_order_step(st, call)?;
         // An Invoke of an action of a part that shows no row may be a read of its Rec a List-host cell measured.
         let result = self.reading_empty_list_rec(st, call, |s| s.test_control_op_noted(method, c, args));
-        if let Some(idx) = scan {
-            Self::finish_saved_scan(st, idx, result.is_ok());
+        if let Some(next) = scan {
+            Self::finish_saved_scan(st, next, result.is_ok());
         }
         result
     }

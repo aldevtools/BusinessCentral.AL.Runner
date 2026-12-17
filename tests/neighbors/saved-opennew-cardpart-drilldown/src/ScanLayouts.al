@@ -1196,7 +1196,14 @@ pageextension 59125 "Scan Layout 59125" extends "Scan Host 59125"
     {
         addlast(Processing)
         {
-            action(Extra) { ApplicationArea = All; }
+            action(Extra)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Rec.TestField(Description, 'READY');
+                end;
+            }
         }
     }
 }

@@ -1,33 +1,8 @@
-// Preserve main for adjacent shapes. Only ScanAfterManyReads repeats the measured scan
-// after enough passive reads to overflow the bounded call log.
+// Adjacent sequences keep main. Only the original corpus case requests a different answer.
 codeunit 59100 "Scan Neighbors"
 {
     Subtype = Test;
     TestPermissions = Disabled;
-
-    [Test]
-    procedure ScanAfterManyReads()
-    var
-        Document: TestPage "PAG ON Refresh Document";
-        Index: Integer;
-        Observed: Text;
-        Header: Record "PAG ON Refresh Header";
-    begin
-        Initialize();
-        Document.OpenNew();
-        Document.No.SetValue('HOST');
-        Document.Description.SetValue('READY');
-        Document.Scan.Value('ORDER-1');
-        for Index := 1 to 257 do
-            Observed := Document.Description.Value();
-        if Observed <> 'READY' then
-            Error('Description changed.');
-        Document.PackageActions.NewPackage.DrillDown();
-        Document.Scan.Value('ORDER-2');
-        Header.Get('HOST');
-        Header.TestField("Scanned Package", 'SECOND');
-        Document.Close();
-    end;
 
     [Test]
     procedure SetValueFirst()
@@ -39,6 +14,7 @@ codeunit 59100 "Scan Neighbors"
         Document.No.SetValue('HOST');
         Document.Description.SetValue('READY');
         Document.Scan.SetValue('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Document.Close();
@@ -55,6 +31,7 @@ codeunit 59100 "Scan Neighbors"
         Document.Description.SetValue('READY');
         Document.Scan.Value('ORDER-0');
         Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Document.Close();
@@ -70,6 +47,7 @@ codeunit 59100 "Scan Neighbors"
         Document.No.SetValue('HOST');
         Document.Description.SetValue('READY');
         Document.Description.Value('OTHER');
+        Document.PackageCode.AssertEquals('FIRST');
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Document.Close();
@@ -84,6 +62,7 @@ codeunit 59100 "Scan Neighbors"
         Document.OpenNew();
         Document.No.SetValue('HOST');
         Document.Description.SetValue('READY');
+        Document.PackageCode.AssertEquals('FIRST');
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Document.Close();
@@ -99,6 +78,7 @@ codeunit 59100 "Scan Neighbors"
         Document.No.SetValue('HOST');
         Document.Description.SetValue('READY');
         Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.SetValue('ORDER-2');
         Document.Close();
@@ -114,6 +94,7 @@ codeunit 59100 "Scan Neighbors"
         Document.No.SetValue('HOST');
         Document.Description.SetValue('READY');
         Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
         Document.PackageActions.NewPackage.DrillDown();
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
@@ -130,6 +111,7 @@ codeunit 59100 "Scan Neighbors"
         Document.No.SetValue('HOST');
         Document.Description.SetValue('READY');
         Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
         Document.PackageActions.NewPackage.DrillDown();
         Document.Description.Value('CHANGED');
         Document.Scan.Value('ORDER-2');
@@ -144,6 +126,7 @@ codeunit 59100 "Scan Neighbors"
         Initialize();
         OpenExisting(Document);
         Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Document.Close();
@@ -159,6 +142,7 @@ codeunit 59100 "Scan Neighbors"
         Document.No.SetValue('HOST');
         Document.Description.SetValue('READY');
         Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Document.Close();
@@ -174,6 +158,7 @@ codeunit 59100 "Scan Neighbors"
         Document.No.SetValue('HOST');
         Document.Description.SetValue('READY');
         Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Document.Close();
@@ -189,6 +174,7 @@ codeunit 59100 "Scan Neighbors"
         Document.No.SetValue('HOST');
         Document.Description.SetValue('READY');
         Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Document.Close();
@@ -204,6 +190,7 @@ codeunit 59100 "Scan Neighbors"
         Document.No.SetValue('HOST');
         Document.Description.SetValue('READY');
         Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Document.Close();
@@ -219,6 +206,7 @@ codeunit 59100 "Scan Neighbors"
         Document.No.SetValue('HOST');
         Document.Description.SetValue('READY');
         Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Document.Close();
@@ -234,6 +222,7 @@ codeunit 59100 "Scan Neighbors"
         Document.No.SetValue('HOST');
         Document.Description.SetValue('READY');
         Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Document.Close();
@@ -249,6 +238,7 @@ codeunit 59100 "Scan Neighbors"
         Document.No.SetValue('HOST');
         Document.Description.SetValue('READY');
         asserterror Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Document.Close();
@@ -264,6 +254,7 @@ codeunit 59100 "Scan Neighbors"
         Document.No.SetValue('HOST');
         Document.Description.SetValue('READY');
         Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Document.Close();
@@ -279,6 +270,7 @@ codeunit 59100 "Scan Neighbors"
         Document.No.SetValue('HOST');
         Document.Description.SetValue('READY');
         Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Document.Close();
@@ -294,6 +286,7 @@ codeunit 59100 "Scan Neighbors"
         Document.No.SetValue('HOST');
         Document.Description.SetValue('READY');
         Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Document.Close();
@@ -309,6 +302,7 @@ codeunit 59100 "Scan Neighbors"
         Document.No.SetValue('HOST');
         Document.Description.SetValue('READY');
         Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Document.Close();
@@ -324,6 +318,7 @@ codeunit 59100 "Scan Neighbors"
         Document.No.SetValue('HOST');
         Document.Description.SetValue('READY');
         Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Document.Close();
@@ -339,6 +334,7 @@ codeunit 59100 "Scan Neighbors"
         Document.No.SetValue('HOST');
         Document.Description.SetValue('READY');
         asserterror Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
         Document.PackageActions.NewPackage.DrillDown();
         asserterror Document.Scan.Value('ORDER-2');
         Document.Close();
@@ -354,6 +350,7 @@ codeunit 59100 "Scan Neighbors"
         Document.No.SetValue('HOST');
         Document.Description.SetValue('READY');
         Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Document.Close();
@@ -369,6 +366,7 @@ codeunit 59100 "Scan Neighbors"
         Document.No.SetValue('HOST');
         Document.Description.SetValue('READY');
         Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Document.Close();
@@ -384,6 +382,7 @@ codeunit 59100 "Scan Neighbors"
         Document.No.SetValue('HOST');
         Document.Description.SetValue('READY');
         Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Document.Close();
@@ -399,6 +398,7 @@ codeunit 59100 "Scan Neighbors"
         Document.No.SetValue('HOST');
         Document.Description.SetValue('READY');
         Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Document.Close();
@@ -414,6 +414,7 @@ codeunit 59100 "Scan Neighbors"
         Document.No.SetValue('HOST');
         Document.Description.SetValue('READY');
         Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Document.Close();
@@ -429,6 +430,7 @@ codeunit 59100 "Scan Neighbors"
         Document.No.SetValue('HOST');
         Document.Description.SetValue('READY');
         Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Document.Close();
@@ -444,6 +446,7 @@ codeunit 59100 "Scan Neighbors"
         Document.No.SetValue('HOST');
         Document.Description.SetValue('READY');
         Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Document.Close();
@@ -459,6 +462,7 @@ codeunit 59100 "Scan Neighbors"
         Document.No.SetValue('HOST');
         Document.Description.SetValue('READY');
         Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Document.Close();
@@ -474,6 +478,7 @@ codeunit 59100 "Scan Neighbors"
         Document.No.SetValue(1);
         Document.Description.SetValue('READY');
         Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Document.Close();
@@ -495,9 +500,389 @@ codeunit 59100 "Scan Neighbors"
     procedure HandleModal(var Document: TestPage "PAG ON Refresh Document")
     begin
         Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Document.OK().Invoke();
+    end;
+
+    [Test]
+    procedure NoPackageAssertion()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+        Header: Record "PAG ON Refresh Header";
+    begin
+        Initialize();
+        Document.OpenNew();
+        Document.No.SetValue('HOST');
+        Document.Description.SetValue('READY');
+        Document.Scan.Value('ORDER-1');
+        Document.PackageActions.NewPackage.DrillDown();
+        Document.Scan.Value('ORDER-2');
+        Header.Get('HOST');
+        Header.TestField("Scanned Package", 'FIRST');
+        Document.Close();
+    end;
+
+    [Test]
+    procedure TwoPackageAssertions()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+        Header: Record "PAG ON Refresh Header";
+    begin
+        Initialize();
+        Document.OpenNew();
+        Document.No.SetValue('HOST');
+        Document.Description.SetValue('READY');
+        Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
+        Document.PackageCode.AssertEquals('FIRST');
+        Document.PackageActions.NewPackage.DrillDown();
+        Document.Scan.Value('ORDER-2');
+        Header.Get('HOST');
+        Header.TestField("Scanned Package", 'FIRST');
+        Document.Close();
+    end;
+
+    [Test]
+    procedure DifferentAssertion()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+        Header: Record "PAG ON Refresh Header";
+    begin
+        Initialize();
+        Document.OpenNew();
+        Document.No.SetValue('HOST');
+        Document.Description.SetValue('READY');
+        Document.Scan.Value('ORDER-1');
+        Document.Description.AssertEquals('READY');
+        Document.PackageActions.NewPackage.DrillDown();
+        Document.Scan.Value('ORDER-2');
+        Header.Get('HOST');
+        Header.TestField("Scanned Package", 'FIRST');
+        Document.Close();
+    end;
+
+    [Test]
+    procedure FailedPackageAssertion()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+    begin
+        Initialize();
+        Document.OpenNew();
+        Document.No.SetValue('HOST');
+        Document.Description.SetValue('READY');
+        Document.Scan.Value('ORDER-1');
+        asserterror Document.PackageCode.AssertEquals('SECOND');
+        Document.PackageActions.NewPackage.DrillDown();
+        Document.Scan.Value('ORDER-2');
+        Document.Close();
+    end;
+
+    [Test]
+    procedure ValueBeforeDrilldown()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+    begin
+        Initialize();
+        Document.OpenNew();
+        Document.No.SetValue('HOST');
+        Document.Description.SetValue('READY');
+        Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
+        Document.Description.Value('CHANGED');
+        Document.PackageActions.NewPackage.DrillDown();
+        Document.Scan.Value('ORDER-2');
+        Document.Close();
+    end;
+
+    [Test]
+    procedure SetValueBeforeDrilldown()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+    begin
+        Initialize();
+        Document.OpenNew();
+        Document.No.SetValue('HOST');
+        Document.Description.SetValue('READY');
+        Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
+        Document.Description.SetValue('CHANGED');
+        Document.PackageActions.NewPackage.DrillDown();
+        Document.Scan.Value('ORDER-2');
+        Document.Close();
+    end;
+
+    [Test]
+    procedure FirstBeforeDrilldown()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+    begin
+        Initialize();
+        Document.OpenNew();
+        Document.No.SetValue('HOST');
+        Document.Description.SetValue('READY');
+        Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
+        Document.First();
+        Document.PackageActions.NewPackage.DrillDown();
+        Document.Scan.Value('ORDER-2');
+        Document.Close();
+    end;
+
+    [Test]
+    procedure InvokeBeforeDrilldown()
+    var
+        Document: TestPage "Scan Host 59125";
+    begin
+        Initialize();
+        Document.OpenNew();
+        Document.No.SetValue('HOST');
+        Document.Description.SetValue('READY');
+        Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
+        Document.Extra.Invoke();
+        Document.PackageActions.NewPackage.DrillDown();
+        Document.Scan.Value('ORDER-2');
+        Document.Close();
+    end;
+
+    [Test]
+    procedure OtherPartBeforeDrilldown()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+    begin
+        Initialize();
+        Document.OpenNew();
+        Document.No.SetValue('HOST');
+        Document.Description.SetValue('READY');
+        Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
+        Document.FirstLines.First();
+        Document.PackageActions.NewPackage.DrillDown();
+        Document.Scan.Value('ORDER-2');
+        Document.Close();
+    end;
+
+    [Test]
+    procedure ReadAfterDrilldown()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+        Header: Record "PAG ON Refresh Header";
+    begin
+        Initialize();
+        Document.OpenNew();
+        Document.No.SetValue('HOST');
+        Document.Description.SetValue('READY');
+        Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
+        Document.PackageActions.NewPackage.DrillDown();
+        if Document.Description.Value() <> 'READY' then
+            Error('Description changed.');
+        Document.Scan.Value('ORDER-2');
+        Header.Get('HOST');
+        Header.TestField("Scanned Package", 'FIRST');
+        Document.Close();
+    end;
+
+    [Test]
+    procedure ScanReads1()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+        Index: Integer;
+        Observed: Text;
+        Header: Record "PAG ON Refresh Header";
+    begin
+        Initialize();
+        Document.OpenNew();
+        Document.No.SetValue('HOST');
+        Document.Description.SetValue('READY');
+        Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
+        for Index := 1 to 1 do
+            Observed := Document.Scan.Value();
+        if Observed <> '' then
+            Error('Unexpected field value.');
+        Document.PackageActions.NewPackage.DrillDown();
+        Document.Scan.Value('ORDER-2');
+        Header.Get('HOST');
+        Header.TestField("Scanned Package", 'FIRST');
+        Document.Close();
+    end;
+
+    [Test]
+    procedure ScanReads2()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+        Index: Integer;
+        Observed: Text;
+        Header: Record "PAG ON Refresh Header";
+    begin
+        Initialize();
+        Document.OpenNew();
+        Document.No.SetValue('HOST');
+        Document.Description.SetValue('READY');
+        Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
+        for Index := 1 to 2 do
+            Observed := Document.Scan.Value();
+        if Observed <> '' then
+            Error('Unexpected field value.');
+        Document.PackageActions.NewPackage.DrillDown();
+        Document.Scan.Value('ORDER-2');
+        Header.Get('HOST');
+        Header.TestField("Scanned Package", 'FIRST');
+        Document.Close();
+    end;
+
+    [Test]
+    procedure ScanReads256()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+        Index: Integer;
+        Observed: Text;
+        Header: Record "PAG ON Refresh Header";
+    begin
+        Initialize();
+        Document.OpenNew();
+        Document.No.SetValue('HOST');
+        Document.Description.SetValue('READY');
+        Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
+        for Index := 1 to 256 do
+            Observed := Document.Scan.Value();
+        if Observed <> '' then
+            Error('Unexpected field value.');
+        Document.PackageActions.NewPackage.DrillDown();
+        Document.Scan.Value('ORDER-2');
+        Header.Get('HOST');
+        Header.TestField("Scanned Package", 'FIRST');
+        Document.Close();
+    end;
+
+    [Test]
+    procedure ScanReads257()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+        Index: Integer;
+        Observed: Text;
+        Header: Record "PAG ON Refresh Header";
+    begin
+        Initialize();
+        Document.OpenNew();
+        Document.No.SetValue('HOST');
+        Document.Description.SetValue('READY');
+        Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
+        for Index := 1 to 257 do
+            Observed := Document.Scan.Value();
+        if Observed <> '' then
+            Error('Unexpected field value.');
+        Document.PackageActions.NewPackage.DrillDown();
+        Document.Scan.Value('ORDER-2');
+        Header.Get('HOST');
+        Header.TestField("Scanned Package", 'FIRST');
+        Document.Close();
+    end;
+
+    [Test]
+    procedure DescriptionReads1()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+        Index: Integer;
+        Observed: Text;
+        Header: Record "PAG ON Refresh Header";
+    begin
+        Initialize();
+        Document.OpenNew();
+        Document.No.SetValue('HOST');
+        Document.Description.SetValue('READY');
+        Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
+        for Index := 1 to 1 do
+            Observed := Document.Description.Value();
+        if Observed <> 'READY' then
+            Error('Unexpected field value.');
+        Document.PackageActions.NewPackage.DrillDown();
+        Document.Scan.Value('ORDER-2');
+        Header.Get('HOST');
+        Header.TestField("Scanned Package", 'FIRST');
+        Document.Close();
+    end;
+
+    [Test]
+    procedure DescriptionReads2()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+        Index: Integer;
+        Observed: Text;
+        Header: Record "PAG ON Refresh Header";
+    begin
+        Initialize();
+        Document.OpenNew();
+        Document.No.SetValue('HOST');
+        Document.Description.SetValue('READY');
+        Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
+        for Index := 1 to 2 do
+            Observed := Document.Description.Value();
+        if Observed <> 'READY' then
+            Error('Unexpected field value.');
+        Document.PackageActions.NewPackage.DrillDown();
+        Document.Scan.Value('ORDER-2');
+        Header.Get('HOST');
+        Header.TestField("Scanned Package", 'FIRST');
+        Document.Close();
+    end;
+
+    [Test]
+    procedure DescriptionReads256()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+        Index: Integer;
+        Observed: Text;
+        Header: Record "PAG ON Refresh Header";
+    begin
+        Initialize();
+        Document.OpenNew();
+        Document.No.SetValue('HOST');
+        Document.Description.SetValue('READY');
+        Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
+        for Index := 1 to 256 do
+            Observed := Document.Description.Value();
+        if Observed <> 'READY' then
+            Error('Unexpected field value.');
+        Document.PackageActions.NewPackage.DrillDown();
+        Document.Scan.Value('ORDER-2');
+        Header.Get('HOST');
+        Header.TestField("Scanned Package", 'FIRST');
+        Document.Close();
+    end;
+
+    [Test]
+    procedure ScanAfterManyReads()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+        Index: Integer;
+        Observed: Text;
+        Header: Record "PAG ON Refresh Header";
+    begin
+        Initialize();
+        Document.OpenNew();
+        Document.No.SetValue('HOST');
+        Document.Description.SetValue('READY');
+        Document.Scan.Value('ORDER-1');
+        Document.PackageCode.AssertEquals('FIRST');
+        for Index := 1 to 257 do
+            Observed := Document.Description.Value();
+        if Observed <> 'READY' then
+            Error('Unexpected field value.');
+        Document.PackageActions.NewPackage.DrillDown();
+        Document.Scan.Value('ORDER-2');
+        Header.Get('HOST');
+        Header.TestField("Scanned Package", 'FIRST');
+        Document.Close();
     end;
 
     local procedure OpenExisting(var Document: TestPage "PAG ON Refresh Document")
