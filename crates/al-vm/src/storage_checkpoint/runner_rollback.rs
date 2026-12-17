@@ -473,7 +473,6 @@ pub(crate) fn left(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
 ///   test. It writes rows beside the draws (U1 to U5, U8, U9, Q21, Q22, Q29 of PR 2260; J3, J4) or in a test before (J1, J2,
 ///   J6), or draws and commits itself, with a guarded or unguarded run inside it, once, twice, in three tests in a row, after
 ///   a test that draws and before one (P1 to P6).
-///
 /// - An error trapped directly in the test, by asserterror or by a guarded Codeunit.Run that failed: before the draws, after
 ///   them or between them (A1 to A3), after the draws in the code that failed, a procedure or a run (A4, B5, B7), in a test
 ///   before (C8), in three tests in a row (C9); all but B6, C9 and D also with a Commit() before the error. It undoes the rows since
