@@ -139,7 +139,10 @@ pub(crate) enum NotKept {
     Presence,
     /// A change the log did not see: the test made no call that changes the sequence.
     Unseen,
+    /// The run has no BC version.
     NoTarget,
+    /// The BC version of the run has no measurement of the rule.
+    NotMeasured,
     /// The test runner is none the cells ran (al-testrun `after_test` passes no end).
     OtherRunner,
     /// No log: the tests that run do not start with the codeunit's first one, or leave one out
@@ -195,6 +198,7 @@ impl std::fmt::Display for NotKept {
             NotKept::Presence => "a sequence that is gone after the test, or there after its Delete",
             NotKept::Unseen => "a change that the test made by no call of its own",
             NotKept::NoTarget => "a run without a BC version",
+            NotKept::NotMeasured => "a BC version without a measurement",
             NotKept::OtherRunner => "this test runner",
             NotKept::NotFromFirstTest => "a run that does not start with the codeunit's first test, or leaves one out",
             NotKept::LaterTest => "a test after the next one",
@@ -616,7 +620,7 @@ pub(crate) fn left(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
 /// at its commit. `Err`: the first of these that does not hold.
 fn statements_kept(f: &Facts, on_run: &Stretch, test: &Stretch) -> Result<(), NotKept> {
     let check = |holds: bool, why: NotKept| if holds { Ok(()) } else { Err(why) };
-    check(f.range_commit_cells, NotKept::NoTarget)?;
+    check(f.range_commit_cells, NotKept::NotMeasured)?;
     check(f.kind == Kind::Sequence, NotKept::IsolatedStorage)?;
     check(f.key.0.is_empty() || f.key.0 == f.company, NotKept::OtherCompany)?;
     check(f.end == TestEnd::Passed, NotKept::TestFailed)?;
