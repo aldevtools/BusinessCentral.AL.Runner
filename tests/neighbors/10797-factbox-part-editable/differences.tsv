@@ -1,0 +1,6 @@
+# key	entry
+NB FB Tests::Repro_FactBoxFieldReadsNotEditable	ASSUMED factbox-part-not-editable (corpus PRs 2211 and 2229)
+NB FB Tests::Measured_CardPart_OpenEdit	ASSUMED factbox-part-not-editable (corpus PRs 2211 and 2229)
+NB FB Tests::Measured_CardPart_OpenView	ASSUMED factbox-part-not-editable (corpus PRs 2211 and 2229)
+NB FB Tests::Measured_ListPart_OpenView	ASSUMED factbox-part-not-editable (corpus PRs 2211 and 2229)
+NB FB Tests::Measured_OpenView_EditAction	ASSUMED factbox-part-not-editable (corpus PRs 2211 and 2229)

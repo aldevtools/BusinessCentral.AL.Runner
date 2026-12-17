@@ -43,6 +43,8 @@ pub struct Baseline {
     pub full_copies: Vec<String>,
     /// The rows whose SystemRowVersion is the Insert's, not BC's (`Session::restamped_rows`).
     restamped_rows: Vec<crate::state::RestampedRows>,
+    /// The rows that were sent in one insert batch with a later row (`TxState::followed`).
+    followed: std::sync::Arc<crate::records::RestoredBatches>,
     /// The logins whose writes the data holds ([`crate::HeldLogins`]: `Session::hold_login`, `Session::hold_runner_login`).
     /// Not part of the bytes; a frozen copy keeps them.
     pub held_logins: crate::HeldLogins,
@@ -85,8 +87,8 @@ fn new_origin() -> u64 {
 }
 
 /// The first bytes of a snapshot: what it is and which layout it has. A change of the layout changes the last digit.
-/// Layout 12: the tables marked as written (`MemStore::written_tables`) follow the deleted companies (al-runner issue 8981).
-const MAGIC: &[u8; 8] = b"ALBASE\0\x0c";
+/// Layout 13: the rows sent in one insert batch with a later row follow the restamped rows (al-runner issue 10598).
+const MAGIC: &[u8; 8] = b"ALBASE\0\x0d";
 
 /// The order of a table's keys (`al_data::memory::PkStorage`): the count of its key fields (0 for text order), then one
 /// byte per field.
@@ -217,6 +219,17 @@ impl Baseline {
             put_i64(&mut out, r.from);
             put_i64(&mut out, r.to);
         }
+        put_u32(&mut out, self.followed.len() as u32);
+        for ((table, company), batches) in self.followed.iter() {
+            put_u32(&mut out, *table);
+            put_u8(&mut out, company.is_some() as u8);
+            put_str(&mut out, company.as_deref().unwrap_or_default());
+            put_u32(&mut out, batches.len() as u32);
+            for (first, last) in batches {
+                put_i64(&mut out, *first);
+                put_i64(&mut out, *last);
+            }
+        }
         Some(out)
     }
 
@@ -321,6 +334,17 @@ impl Baseline {
             let to = r.i64()?;
             restamped_rows.push(crate::state::RestampedRows { table, from, to });
         }
+        let mut followed = crate::records::RestoredBatches::new();
+        for _ in 0..r.u32()? {
+            let table = r.u32()?;
+            let other = r.u8()? == 1;
+            let name = r.str()?;
+            let company = other.then_some(name);
+            let batches = (0..r.u32()?)
+                .map(|_| Some((r.i64()?, r.i64()?)))
+                .collect::<Option<Vec<_>>>()?;
+            followed.push(((table, company), batches));
+        }
         if !r.is_empty() {
             return None;
         }
@@ -341,6 +365,7 @@ impl Baseline {
             company_unknown,
             full_copies,
             restamped_rows,
+            followed: followed.into(),
             install_rows: None,
             origin: new_origin(),
         })
@@ -435,6 +460,7 @@ impl Session {
             },
             full_copies: self.full_copies.iter().cloned().collect(),
             restamped_rows: self.restamped_rows.clone(),
+            followed: self.tx.followed.for_baseline(),
             install_rows: Some(self.baseline_rows.clone()),
             origin: new_origin(),
         }
@@ -592,6 +618,7 @@ impl Session {
             .collect();
         self.full_copies = b.full_copies.iter().cloned().collect();
         self.restamped_rows = b.restamped_rows.clone();
+        self.tx.followed = crate::records::FollowedRows::restored(&b.followed);
         // A store read back from bytes holds the copies' tables but not which restored rows they read (see
         // `MemStore::note_copy`): a full copy is a copy of the session company.
         let session = self.cx.company.to_string();
@@ -671,6 +698,14 @@ mod tests {
                 from: 1_000_000_002,
                 to: 1_000_000_004,
             }],
+            followed: vec![
+                (
+                    (50000, None),
+                    vec![(1_000_000_005, 1_000_000_007), (1_000_000_009, 1_000_000_010)],
+                ),
+                ((50000, Some("B".into())), vec![(1_000_000_011, 1_000_000_012)]),
+            ]
+            .into(),
             install_rows: None,
             origin: new_origin(),
         }
@@ -680,7 +715,7 @@ mod tests {
     fn summary(b: &Baseline) -> String {
         let rows = b.store.export_committed().expect("no backing");
         format!(
-            "{rows:?} {:?} {} {} {} {:?} {:?} {:?} {} {:?} {:?} {:?} {:?}",
+            "{rows:?} {:?} {} {} {} {:?} {:?} {:?} {} {:?} {:?} {:?} {:?} {:?}",
             b.store.committed_emptied(),
             b.next_guid,
             b.next_row_version,
@@ -692,7 +727,8 @@ mod tests {
             b.workspace_installs,
             b.company_unknown,
             b.full_copies,
-            b.restamped_rows
+            b.restamped_rows,
+            b.followed
         )
     }
 

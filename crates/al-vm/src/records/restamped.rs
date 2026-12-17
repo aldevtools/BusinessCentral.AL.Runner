@@ -155,6 +155,8 @@ impl Session {
                 _ => return,
             }
         };
+        // A read of the version of a row that waits in the insert queue sends that queue (`note_version_read_of_queue`).
+        self.note_version_read_of_queue(object, &company, v);
         let rv = &self.tx.open.row_versions;
         if rv.assumed_full_send {
             assume(Assumption::InsertBufferVersionRead);
