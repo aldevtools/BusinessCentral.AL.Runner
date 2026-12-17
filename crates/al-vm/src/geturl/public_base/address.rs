@@ -34,7 +34,12 @@ impl Address {
             None => (authority, None),
         };
         let name = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '.';
-        if host.is_empty() || !host.chars().all(name) || !host.starts_with(|c: char| c.is_ascii_alphanumeric()) {
+        // Every dot-separated label is non-empty: the probes' hosts are names and one IPv4 address (`a..b` and `a.` are not measured).
+        if host.is_empty()
+            || !host.chars().all(name)
+            || !host.starts_with(|c: char| c.is_ascii_alphanumeric())
+            || host.split('.').any(str::is_empty)
+        {
             return None;
         }
         let port = match port {

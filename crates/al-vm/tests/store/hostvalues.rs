@@ -22,6 +22,9 @@ table 50903 "ALT FF2" { fields { field(1; K; Integer) { } field(2; FltA; Integer
 table 50904 "ALT Blb" { fields { field(1; K; Integer) { } field(2; Pic; Blob) { } } keys { key(PK; K) { } } }
 table 50905 "ALT Dt" { fields { field(1; K; Integer) { } field(2; At; DateTime) { } } keys { key(PK; K) { } } }
 table 50906 "ALT Tm" { fields { field(1; K; Integer) { } field(2; T; Time) { } field(3; At; DateTime) { } } keys { key(PK; K) { } } }
+table 2000000006 "ALT Company" { fields { field(1; Name; Text[30]) { } field(8000; Id; Guid) { } } keys { key(PK; Name) { } } }
+table 81900 "ALT HGA Row" { fields { field(1; "No."; Code[20]) { } field(2; Name; Text[50]) { } field(3; Qty; Integer) { } } keys { key(PK; "No.") { } } }
+table 126723 "ALT Plus Row" { fields { field(1; "No."; Code[20]) { } } keys { key(PK; "No.") { } } }
 table 50901 "ALT Temp" { TableType = Temporary; fields { field(1; K; Integer) { } } keys { key(PK; K) { } } }
 "#;
 
@@ -1650,8 +1653,22 @@ fn geturl_windows_with_filters_and_the_forms_without_an_address() {
 // Corpus PR 2113 (job "BC HttpsUrls") and the probe apps al-language-https-geturl-hosts-a to -f (assumption `geturl-public-base-urls`):
 // a host with measured public base addresses answers the measured cells, flagged; every other setting shape, client type, company and
 // argument list is refused.
+const COMPANY_STANDIN: &str = "\"ALT Company\"";
+
 fn get_url_public(body: &str, urls: Option<al_host::PublicBaseUrls>) -> Result<Value, Signal> {
-    let (engine, oi) = compile(&format!("procedure F(): Text begin {body} end;"));
+    get_url_public_rows(body, &["My Company", "Other Company"], urls)
+}
+
+// `rows` are the names of the Company rows the program inserts first, besides the session company.
+fn get_url_public_rows(body: &str, rows: &[&str], urls: Option<al_host::PublicBaseUrls>) -> Result<Value, Signal> {
+    let inserts: String = rows
+        .iter()
+        .map(|n| format!("C.Init(); C.Name := '{n}'; C.Insert();"))
+        .collect();
+    // A stand-in of the platform table Company (the unit test program has no platform tables); the session's own row is seeded.
+    let (engine, oi) = compile(&format!(
+        "procedure F(): Text var C: Record {COMPANY_STANDIN}; R: Record \"ALT HGA Row\"; P: Record \"ALT Plus Row\"; I: Record \"ALT T\"; RR: RecordRef; begin {inserts} {body} end;"
+    ));
     let host = al_host::Host::deterministic().with_public_base_urls(urls);
     al_builtins::assumptions::clear_hits();
     call(&mut Session::with_host(engine, host), oi, "F")
@@ -1830,9 +1847,9 @@ fn geturl_with_other_public_base_addresses_or_cells_is_refused() {
         assert!(matches!(r, Err(Signal::Unsupported(_))), "{bad}: {r:?}");
     }
     for call in [
-        // Api with a company needs a row of the Company table; the program has none.
-        "GetUrl(ClientType::Api, 'My Company')",
-        "GetUrl(ClientType::Web, 'Other Company')",
+        "GetUrl(ClientType::Default, 'My Company', ObjectType::Report, 1)",
+        "GetUrl(ClientType::Web, 'My Company', ObjectType::Codeunit, 6)",
+        "GetUrl(ClientType::Api, 'My Company  ')",
         "GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 22)",
         "GetUrl(ClientType::Current, 'My Company', ObjectType::Query, 9150)",
         "GetUrl(ClientType::SOAP, 'My Company', ObjectType::Table, 18)",
@@ -1852,4 +1869,106 @@ fn geturl_without_public_base_addresses_keeps_the_http_forms() {
         "{r:?}"
     );
     assert_eq!(al_builtins::assumptions::take_hits(), vec![]);
+}
+
+// Round 3 of the review: every company is a row, a table of the probe's shape only, only the measured argument forms.
+const ROW: &str = "R.Init(); R.\"No.\" := 'A1'; R.Name := 'Alpha'; RR.GetTable(R);";
+
+#[test]
+fn geturl_with_a_company_no_row_names_is_refused_but_api_gives_the_empty_text() {
+    for call in [
+        "GetUrl(ClientType::Web, 'My Company')",
+        "GetUrl(ClientType::Tablet, 'My Company')",
+        "GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 21)",
+        "GetUrl(ClientType::Api, 'My Company')",
+        "GetUrl(ClientType::Web, 'Other Company')",
+    ] {
+        let r = get_url_public_rows(&format!("exit({call});"), &[], Some(measured_urls()));
+        assert!(matches!(r, Err(Signal::Unsupported(_))), "{call}: {r:?}");
+    }
+    // The session company has a row of its own (the seed).
+    let r = get_url_public_rows(
+        "exit(GetUrl(ClientType::Web, CompanyName()));",
+        &[],
+        Some(measured_urls()),
+    );
+    assert!(matches!(&r, Ok(Value::Text(t)) if t.contains("?company=")), "{r:?}");
+    let r = get_url_public_rows(
+        "exit(GetUrl(ClientType::Api, 'No Such Company'));",
+        &[],
+        Some(measured_urls()),
+    );
+    assert!(matches!(&r, Ok(Value::Text(t)) if t.is_empty()), "{r:?}");
+}
+
+#[test]
+fn geturl_with_a_record_of_the_probe_shape_serves_the_bookmark_and_the_filter_flagged() {
+    let bm = "bookmark=15%3b7D8BAAJ7%2f0EAMQ%3d%3d";
+    let win = "https://win.example.com:8443/BC/My%20Company/runpage?page=21";
+    let web = "https://web.example.com:443/BC/?company=My%20Company&page=21";
+    let page = |c: &str, tail: &str| format!("GetUrl(ClientType::{c}, 'My Company', ObjectType::Page, 21, {tail})");
+    let filtered = "R.SetRange(Name, 'Alpha');";
+    for (setup, call, want) in [
+        ("", page("Default", "R"), format!("{win}&{bm}")),
+        ("", page("Default", "RR"), format!("{win}&{bm}")),
+        ("", page("Web", "R, false"), format!("{web}&{bm}")),
+        (
+            filtered,
+            page("Default", "R, true"),
+            format!("{win}&$filter=%27Name%27%20IS%20%27Alpha%27"),
+        ),
+        (
+            filtered,
+            page("Web", "R, true"),
+            format!("{web}&filter=%27Name%27%20IS%20%27Alpha%27"),
+        ),
+    ] {
+        let r = get_url_public(&format!("{ROW} {setup} exit({call});"), Some(measured_urls()));
+        assert!(matches!(&r, Ok(Value::Text(t)) if **t == *want), "{call}: {r:?}");
+        assert_eq!(al_builtins::assumptions::take_hits().len(), 1, "{call}");
+    }
+}
+
+#[test]
+fn geturl_with_a_record_form_no_probe_measured_is_refused() {
+    let page = |tail: &str| format!("GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, {tail})");
+    for (setup, call) in [
+        // A RecordRef with UseFilters, and a RecordRef that was never opened.
+        ("", page("RR, false")),
+        ("", page("RR, true")),
+        ("RR.Close();", page("RR")),
+        // A table whose key is no Code[20], a bookmark whose table number has a + in its first four Base64 characters.
+        ("", page("I")),
+        ("", page("P")),
+        // Filters: a field that is no Text field, two fields, a value with a wildcard, UseFilters true with no filter.
+        ("R.SetRange(Qty, 1);", page("R, true")),
+        ("R.SetRange(Name, 'Alpha'); R.SetRange(\"No.\", 'A1');", page("R, true")),
+        ("R.SetFilter(Name, 'A*');", page("R, true")),
+        ("", page("R, true")),
+    ] {
+        let r = get_url_public(&format!("{ROW} {setup} exit({call});"), Some(measured_urls()));
+        assert!(matches!(r, Err(Signal::Unsupported(_))), "{setup} {call}: {r:?}");
+    }
+}
+
+#[test]
+fn geturl_with_a_plus_in_the_table_number_prefix_names_that_reason() {
+    let r = get_url_public(
+        &format!("{ROW} P.\"No.\" := 'A1'; exit(GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, P));"),
+        Some(measured_urls()),
+    );
+    assert!(
+        matches!(&r, Err(Signal::Unsupported(m)) if m.contains("Base64")),
+        "{r:?}"
+    );
+}
+
+#[test]
+fn geturl_with_a_host_with_an_empty_label_is_refused() {
+    for host in ["a..test", "a.test.", "10.1..3"] {
+        let mut other = measured_urls();
+        other.web = format!("https://{host}/BC/");
+        let r = get_url_public("exit(GetUrl(ClientType::Default));", Some(other));
+        assert!(matches!(r, Err(Signal::Unsupported(_))), "{host}: {r:?}");
+    }
 }

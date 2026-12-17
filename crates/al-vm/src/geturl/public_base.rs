@@ -25,9 +25,10 @@ use self::address::Address;
 use super::{encode, member, record_arg, service_row_type};
 use crate::Session;
 use crate::platform::CompanyRow;
+use crate::records::Rec;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{Signal, unsupported};
-use al_builtins::value::Value;
+use al_builtins::value::{LibraryValue, RtType, Value};
 use al_host::PublicBaseUrls;
 
 /// The four settings, read.
@@ -80,7 +81,7 @@ fn measured_cell(client: &str, company: Option<Company>, object: Object<'_>, arg
         (Some(Empty), None, 2) => is(&["Default", "Windows", "Web"]) || SERVICE.contains(&client),
         (Some(Session), None, 2) => is(&["Default", "Web", "ODataV4", "Api"]),
         (Some(Other), None, 2) => is(&["Web", "ODataV4", "Api"]),
-        (Some(Mine | Empty), Some(("Page", 21)), 4) | (Some(Mine), Some(("Report" | "Codeunit", 6 | 1)), 4) => any,
+        (Some(Mine | Empty), Some(("Page", 21)), 4) | (Some(Mine), Some(("Report", 6) | ("Codeunit", 1)), 4) => any,
         (Some(Mine), Some(("Table", 18)), 4) => WEBISH.contains(&client),
         (Some(Mine), Some(("Query", 9150)), 4) => is(&["Default", "Web", "OData"]),
         (Some(Mine), Some(("XmlPort", 1)), 4) => is(&["Default", "Web", "SOAP"]),
@@ -142,18 +143,16 @@ impl Session {
         if let ("Api", Some(name), None, 2) = (client.as_str(), name, object, args.len()) {
             return self.api_company(&bases, name).or_else(|why| refuse(&why));
         }
+        // Every named company is a row of the Company table (the probes ran on a database whose rows name `My Company` and the session
+        // company); a name no row has is not measured for these forms, `Api` aside (`api_company`).
         let company = match name {
             None => None,
             Some("") => Some(Company::Empty),
-            Some("My Company") => Some(Company::Mine),
-            Some(n) if n == self.host.identity.company_name() => Some(Company::Session),
             Some(n) => match self.company_system_id(n)? {
+                CompanyRow::Found(_) if n == "My Company" => Some(Company::Mine),
+                CompanyRow::Found(_) if n == self.host.identity.company_name() => Some(Company::Session),
                 CompanyRow::Found(_) => Some(Company::Other),
-                _ => {
-                    return refuse(
-                        "a company that is not `My Company`, the empty text, the session company or a Company row",
-                    );
-                }
+                _ => return refuse("a company that no row of the Company table names"),
             },
         };
         if !measured_cell(&client, company, object, args.len()) {
@@ -223,6 +222,9 @@ impl Session {
     /// name gives the address of the one-argument form. `Err` is the reason for a refusal.
     fn api_company(&self, bases: &Bases, name: &str) -> Result<Value, String> {
         let base = format!("{}/{}/api/", bases.odata.origin(), bases.odata.instance_or_default());
+        if name.ends_with("  ") {
+            return Err("a company name with two or more trailing blanks".into());
+        }
         let key = name.strip_suffix(' ').unwrap_or(name);
         let text = if name.is_empty() {
             base
@@ -247,28 +249,70 @@ impl Session {
     }
 
     /// The bookmark or filter part of a five- or six-argument call of the record forms. `default`: the `$filter=` of Default and
-    /// Windows instead of the `filter=` of Web. Refused: UseFilters true without a filter and a RecordRef with UseFilters (the cells
-    /// have a Record there).
+    /// Windows instead of the `filter=` of Web. Measured (probe apps `-a` to `-f`, `Rec_*` tests): a Record, an open RecordRef (five
+    /// arguments only), a Record with UseFilters false and a Record with UseFilters true and a filter; on a table whose primary key is
+    /// one Code[20] field, a filter on one Text field with a plain value; a table number whose first four Base64 characters have no `+`
+    /// or `/`. Everything else is refused, including a closed RecordRef (its error is not measured on a public tier).
     fn public_record_part(&mut self, args: &[Value], default: bool) -> Result<Option<String>, Signal> {
+        let not_pinned = |what: &str| {
+            unsupported(format!(
+                "GetUrl with {what} on a service tier with public base addresses (not pinned)"
+            ))
+        };
+        let is_record = matches!(args.get(4), Some(Value::Record(_)));
+        let open_ref =
+            matches!(args.get(4), Some(Value::Library(_, l)) if matches!(&*l.borrow(), LibraryValue::RecordRef(_)));
         let use_filters = match (args.len(), args.get(5)) {
-            (5, _) | (6, Some(Value::Boolean(false))) => false,
-            (6, Some(Value::Boolean(true))) if matches!(args.get(4), Some(Value::Record(_))) => true,
+            (5, _) if is_record || open_ref => false,
+            (6, Some(Value::Boolean(false))) if is_record => false,
+            (6, Some(Value::Boolean(true))) if is_record => true,
             _ => {
-                return unsupported(
-                    "GetUrl with a RecordRef and UseFilters on a service tier with public base addresses (not pinned)",
+                return not_pinned(
+                    "a record argument that is no Record, no open RecordRef, or a RecordRef with UseFilters",
                 );
             }
         };
         let rec = record_arg(self, args.get(4))?;
+        self.public_record_shape_pinned(&rec, use_filters)?;
         let Some(part) = self.url_record_part(&rec, use_filters)? else {
-            return unsupported(
-                "GetUrl with UseFilters true and no filter on a service tier with public base addresses (not pinned)",
-            );
+            return not_pinned("UseFilters true and no filter");
         };
+        if let Some((_, b64)) = part.strip_prefix("bookmark=").and_then(|b| b.split_once("%3b"))
+            && b64.chars().take(4).any(|c| c == '%')
+        {
+            return not_pinned("a bookmark whose table number has a + or / in its first four Base64 characters");
+        }
         Ok(Some(match (use_filters && default, part.strip_prefix("filter=")) {
             (true, Some(filter)) => format!("$filter={filter}"),
             _ => part,
         }))
+    }
+
+    /// The table of the probes: a primary key of one Code[20] field and, with UseFilters, one filter on one Text field whose value is
+    /// letters and digits (`Rec_*` tests of the probe apps `-a` to `-f`: key `No.`, filter `Name` = `Alpha`).
+    fn public_record_shape_pinned(&mut self, rec: &Rec, use_filters: bool) -> Result<(), Signal> {
+        let t = self.table(rec)?;
+        if !matches!(t.keys[0].as_slice(), [k] if matches!(t.fields[*k].ty, RtType::Code(Some(20)))) {
+            return unsupported(
+                "GetUrl with a record whose primary key is not one Code[20] field, on a service tier with public base addresses (not pinned)",
+            );
+        }
+        if !use_filters {
+            return Ok(());
+        }
+        let fields: Vec<usize> = rec.borrow().filters.iter().map(|f| f.field).collect();
+        match fields.as_slice() {
+            [f] if matches!(t.fields[*f].ty, RtType::Text(_)) => {
+                let text = self.field_filter_text(rec, *f)?;
+                if text.chars().all(|c| c.is_ascii_alphanumeric()) {
+                    return Ok(());
+                }
+            }
+            _ => {}
+        }
+        unsupported(
+            "GetUrl with a filter that is not one plain value on one Text field, on a service tier with public base addresses (not pinned)",
+        )
     }
 }
 
