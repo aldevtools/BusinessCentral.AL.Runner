@@ -1,7 +1,9 @@
-//! `FieldNo` reads the table's metadata, no row and no filter, so a table whose filter group 1 (the global group)
-//! another record set with Integer-field filters does not change its answer: it is not refused (corpus:
-//! FieldNoGlobalFilter.al, PR 1751, and FieldNoGlobalFilterForms.al). The calls that already ran before stay clean
-//! passes; only the call that needs the exception carries the assumption mark.
+//! `FieldNo`, `TableName`, `TableCaption`, `FieldName` and `FieldCaption` read the table's definition, no row and no
+//! filter, so a table whose filter group 1 (the global group) another record set does not change their answers: they are
+//! not refused (corpus: FieldNoGlobalFilter.al, PR 1751, FieldNoGlobalFilterForms.al, and the matrix of PR 2363). The
+//! calls that already ran before stay clean passes; only the call that needs the exception carries the assumption mark.
+//! The shapes the matrix does not measure (a table with a subscriber or a table extension trigger, a Guid filter, a Code
+//! primary key) keep the refusal.
 
 use al_builtins::assumptions::Assumption;
 use al_test_cli::report::Outcome;
@@ -12,6 +14,14 @@ table 70972 "FN Row B" { fields { field(1; No; Integer) { } field(2; Qty; Intege
 table 70973 "FN Row C" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
 table 70974 "FN Row D" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
 table 70975 "FN Row E" { fields { field(1; No; Integer) { } field(2; Name; Text[20]) { } } keys { key(PK; No) { } } }
+table 70976 "FN Row F" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
+table 70977 "FN Row G" { fields { field(1; No; Integer) { } field(2; Id; Guid) { } } keys { key(PK; No) { } } }
+table 70978 "FN Row H" { fields { field(1; Cd; Code[20]) { } field(2; Qty; Integer) { } } keys { key(PK; Cd) { } } }
+table 70979 "FN Row I" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
+tableextension 70990 "FN Row I Ext" extends "FN Row I" { trigger OnInsert() begin end; }
+table 70993 "FN Row K" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
+table 70991 "FN Row J" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
+codeunit 70992 "FN Sub" { [EventSubscriber(ObjectType::Table, Database::"FN Row J", 'OnAfterInsertEvent', '', false, false)] local procedure OnIns(var Rec: Record "FN Row J") begin end; }
 codeunit 70971 T
 {
     Subtype = Test;
@@ -63,7 +73,7 @@ codeunit 70971 T
     end;
 
     [Test]
-    procedure Fresh_TextFilterInGroup1_StaysRefused()
+    procedure Fresh_TextFilterInGroup1()
     var R: Record "FN Row E"; Fresh: Record "FN Row E";
     begin
         R.FilterGroup(1);
@@ -71,18 +81,87 @@ codeunit 70971 T
         R.FilterGroup(0);
         if Fresh.FieldNo(Name) <> 2 then Error('FieldNo %1', Fresh.FieldNo(Name));
     end;
+
+    [Test]
+    procedure Setter_AfterAnotherTookTheFilterBack()
+    var R: Record "FN Row F"; Taker: Record "FN Row F";
+    begin
+        R.FilterGroup(1);
+        R.SetRange(Qty, 1);
+        R.FilterGroup(0);
+        Taker.FilterGroup(1);
+        Taker.SetRange(Qty);
+        Taker.FilterGroup(0);
+        if R.FieldNo(Qty) <> 2 then Error('FieldNo group 0');
+        R.FilterGroup(1);
+        if R.FieldNo(Qty) <> 2 then Error('FieldNo group 1');
+        if R.TableName() <> 'FN Row F' then Error('TableName');
+    end;
+
+    [Test]
+    procedure Fresh_NamesAndCaptions()
+    var R: Record "FN Row K"; Fresh: Record "FN Row K";
+    begin
+        R.FilterGroup(1);
+        R.SetFilter(Qty, '>=3');
+        R.FilterGroup(0);
+        if Fresh.TableName() <> 'FN Row K' then Error('TableName');
+        if Fresh.TableCaption() <> 'FN Row K' then Error('TableCaption');
+        if Fresh.FieldName(Qty) <> 'Qty' then Error('FieldName');
+        if Fresh.FieldCaption(Qty) <> 'Qty' then Error('FieldCaption');
+    end;
+
+    [Test]
+    procedure Fresh_GuidFilter_StaysRefused()
+    var R: Record "FN Row G"; Fresh: Record "FN Row G";
+    begin
+        R.FilterGroup(1);
+        R.SetRange(Id, CreateGuid());
+        R.FilterGroup(0);
+        if Fresh.FieldNo(Id) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure Fresh_CodePrimaryKeyFilter_StaysRefused()
+    var R: Record "FN Row H"; Fresh: Record "FN Row H";
+    begin
+        R.FilterGroup(1);
+        R.SetRange(Cd, 'A', 'C');
+        R.FilterGroup(0);
+        if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure Fresh_TableExtensionTrigger_StaysRefused()
+    var R: Record "FN Row I"; Fresh: Record "FN Row I";
+    begin
+        R.FilterGroup(1);
+        R.SetRange(Qty, 1);
+        R.FilterGroup(0);
+        if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure Fresh_TableWithSubscriber_StaysRefused()
+    var R: Record "FN Row J"; Fresh: Record "FN Row J";
+    begin
+        R.FilterGroup(1);
+        R.SetRange(Qty, 1);
+        R.FilterGroup(0);
+        if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
 }
 "#;
 
 #[test]
 fn field_no_on_a_table_with_an_integer_global_filter_runs_and_marks_only_the_exception() {
     let o = al_testkit::outcomes_and_marks_in(SRC, "T");
-    assert_eq!(o.len(), 5, "{o:?}");
-    let marked = vec![Assumption::FieldNoIgnoresGlobalFilterGroupOne];
+    assert_eq!(o.len(), 11, "{o:?}");
+    let marked = vec![Assumption::TableDefinitionIgnoresGlobalFilterGroupOne];
     for (name, outcome, marks) in &o {
         let (want_pass, want_marks) = match name.as_str() {
             "Setter_Group0AndGroup1" | "Fresh_AfterFilterTakenBack" => (true, vec![]),
-            "Fresh_TextFilterInGroup1_StaysRefused" => (false, vec![]),
+            n if n.ends_with("_StaysRefused") => (false, vec![]),
             _ => (true, marked.clone()),
         };
         assert_eq!(*outcome == Outcome::Pass, want_pass, "{name}: {o:?}");
@@ -96,6 +175,7 @@ table 70981 "FS Row B" { fields { field(1; No; Integer) { } field(2; Qty; Intege
 table 70982 "FS Row C" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
 table 70983 "FS Row D" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
 table 70984 "FS Row E" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
+table 70989 "FS Row H" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
 table 70987 "FS Row F" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
 table 70988 "FS Row G" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
 page 70985 "FS Rows" { PageType = List; SourceTable = "FS Row E"; UsageCategory = None;
@@ -161,6 +241,18 @@ codeunit 70986 S
     end;
 
     [Test]
+    procedure TemporaryRecordRefSetRangeOne()
+    var RecRef: RecordRef; FRef: FieldRef; Fresh: Record "FS Row H";
+    begin
+        RecRef.Open(Database::"FS Row H", true);
+        RecRef.FilterGroup(1);
+        FRef := RecRef.Field(2);
+        FRef.SetRange(3);
+        RecRef.FilterGroup(0);
+        if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
     procedure TemporaryRecordRefSetView()
     var RecRef: RecordRef; Fresh: Record "FS Row G";
     begin
@@ -185,19 +277,19 @@ codeunit 70986 S
 #[test]
 fn the_other_group_1_setters_run_when_a_cell_measured_them_and_the_rest_refuse() {
     let o = al_testkit::outcomes_and_marks_in(OTHER_SETTERS, "S");
-    assert_eq!(o.len(), 7, "{o:?}");
+    assert_eq!(o.len(), 8, "{o:?}");
     for (name, outcome, marks) in &o {
         let (want_pass, want_marks) = match name.as_str() {
             "RecordRefSetView" => (true, vec![]),
             "TemporaryRangeOfThree" | "TemporaryRecordRefSetRange" => (false, vec![]),
             // Main's result, the FieldNo exception is not reached: no entry records this setter.
             "TemporaryRecordRefSetView" => (true, vec![Assumption::RanAfterRefusedStep]),
-            "FieldRefSetRange" => (true, vec![Assumption::FieldNoIgnoresGlobalFilterGroupOne]),
+            "FieldRefSetRange" => (true, vec![Assumption::TableDefinitionIgnoresGlobalFilterGroupOne]),
             _ => (
                 true,
                 vec![
-                    Assumption::FieldNoIgnoresGlobalFilterGroupOne,
                     Assumption::RanAfterRefusedStep,
+                    Assumption::TableDefinitionIgnoresGlobalFilterGroupOne,
                 ],
             ),
         };

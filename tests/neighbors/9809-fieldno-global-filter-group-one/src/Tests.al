@@ -12,6 +12,20 @@ table 97930 "FNN Row Ten" { fields { field(1; No; Integer) { } field(2; Qty; Int
 table 97931 "FNN Row Eleven" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
 table 97932 "FNN Row Twelve" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
 table 97934 "FNN Row Thirteen" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
+table 97935 "FNN Row Fourteen" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
+table 97936 "FNN Row Fifteen" { fields { field(1; Cd; Code[20]) { } field(2; Qty; Integer) { } } keys { key(PK; Cd) { } } }
+table 97937 "FNN Row Sixteen" { fields { field(1; No; Integer) { } field(2; Id; Guid) { } } keys { key(PK; No) { } } }
+table 97938 "FNN Row Seventeen" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
+tableextension 97939 "FNN Row Seventeen Ext" extends "FNN Row Seventeen" { trigger OnInsert() begin end; }
+table 97940 "FNN Row Eighteen" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
+table 97941 "FNN Row Nineteen" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
+codeunit 97942 "FNN Subscriber"
+{
+    [EventSubscriber(ObjectType::Table, Database::"FNN Row Nineteen", 'OnAfterInsertEvent', '', false, false)]
+    local procedure OnAfterInsert(var Rec: Record "FNN Row Nineteen")
+    begin
+    end;
+}
 page 97933 "FNN Rows" { PageType = List; SourceTable = "FNN Row Twelve"; UsageCategory = None;
     layout { area(Content) { repeater(R) { field(No; Rec.No) { } field(Qty; Rec.Qty) { } } } }
     trigger OnOpenPage() begin Rec.FilterGroup(1); Rec.SetRange(Qty, 3, 5); Rec.FilterGroup(0); end; }
@@ -149,6 +163,73 @@ codeunit 97924 "FNN Tests"
         RecRef.FilterGroup(1);
         RecRef.SetView('WHERE(Qty=FILTER(>=3))');
         RecRef.FilterGroup(0);
+        if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure FieldNo_StaleReaderAfterAnotherTookTheFilterBack()
+    var R: Record "FNN Row Fourteen"; Taker: Record "FNN Row Fourteen";
+    begin
+        R.FilterGroup(1);
+        R.SetRange(Qty, 1);
+        R.FilterGroup(0);
+        Taker.FilterGroup(1);
+        Taker.SetRange(Qty);
+        Taker.FilterGroup(0);
+        if R.FieldNo(Qty) <> 2 then Error('FieldNo group 0');
+        R.FilterGroup(1);
+        if R.FieldNo(Qty) <> 2 then Error('FieldNo group 1');
+    end;
+
+    [Test]
+    procedure FieldNo_FreshVariable_CodePrimaryKeyFilterStaysRefused()
+    var R: Record "FNN Row Fifteen"; Fresh: Record "FNN Row Fifteen";
+    begin
+        R.FilterGroup(1);
+        R.SetRange(Cd, 'A', 'C');
+        R.FilterGroup(0);
+        if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure FieldNo_FreshVariable_GuidFilterStaysRefused()
+    var R: Record "FNN Row Sixteen"; Fresh: Record "FNN Row Sixteen";
+    begin
+        R.FilterGroup(1);
+        R.SetRange(Id, CreateGuid());
+        R.FilterGroup(0);
+        if Fresh.FieldNo(Id) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure FieldNo_FreshVariable_TableExtensionTriggerStaysRefused()
+    var R: Record "FNN Row Seventeen"; Fresh: Record "FNN Row Seventeen";
+    begin
+        R.FilterGroup(1);
+        R.SetRange(Qty, 1);
+        R.FilterGroup(0);
+        if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure FieldNo_FreshVariable_TemporaryRecordRefSingleValueInGroup1()
+    var RecRef: RecordRef; FRef: FieldRef; Fresh: Record "FNN Row Eighteen";
+    begin
+        RecRef.Open(Database::"FNN Row Eighteen", true);
+        RecRef.FilterGroup(1);
+        FRef := RecRef.Field(2);
+        FRef.SetRange(3);
+        RecRef.FilterGroup(0);
+        if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure FieldNo_FreshVariable_TableWithSubscriberStaysRefused()
+    var R: Record "FNN Row Nineteen"; Fresh: Record "FNN Row Nineteen";
+    begin
+        R.FilterGroup(1);
+        R.SetRange(Qty, 1);
+        R.FilterGroup(0);
         if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
     end;
 }

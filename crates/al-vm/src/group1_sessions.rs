@@ -584,6 +584,14 @@ fn one_integer_outside_key(t: &TableDef, f: &FieldFilter) -> bool {
     one_integer && outside_key(t, f.field) && t.fields.get(f.field).is_some_and(|d| d.ty == RtType::Integer)
 }
 
+/// The Record methods that read the table's definition only (corpus PR 2363, `FieldNoGlobalFilterMatrix*.al`).
+fn is_definition_read(m: RecordOp) -> bool {
+    matches!(
+        m,
+        RecordOp::FieldNo | RecordOp::TableName | RecordOp::TableCaption | RecordOp::FieldName | RecordOp::FieldCaption
+    )
+}
+
 /// The step of a FindSet loop a shared call is ([`Entry::find_set_readers`]).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LoopStep {
@@ -888,28 +896,47 @@ impl Session {
                 step,
             });
         }
-        // The calls above that already run stay clean. FieldNo reads metadata only: its answer is the same for every record
-        // while the entry holds filters on Integer fields only (FieldNoGlobalFilter.al, FieldNoGlobalFilterForms.al; corpus
-        // PR 1751 and its follow-up). A temporary RecordRef setter (`setter` None) is measured by no cell and keeps the refusal.
-        if matches!(op, Group1Op::Record(RecordOp::FieldNo))
-            && entry.setter.is_some()
-            && self.entry_integer_fields_only(rec, entry)
+        // The calls above that already run stay clean. FieldNo, TableName, TableCaption, FieldName and FieldCaption read the
+        // table's definition only: in every cell of corpus PR 2363 their answers were the same on the setter, the reader and a
+        // fresh variable, in every group, whatever the setter, the reader's state or the take-back (FieldNoGlobalFilterMatrix*.al).
+        if matches!(op, Group1Op::Record(m) if is_definition_read(m)) && self.entry_definition_read_measured(rec, entry)
         {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FieldNoIgnoresGlobalFilterGroupOne);
+            al_builtins::assumptions::assume(
+                al_builtins::assumptions::Assumption::TableDefinitionIgnoresGlobalFilterGroupOne,
+            );
             return Ok(Group1Use::Own);
         }
         self.group1_refusal(taken_back, op)
     }
 
-    /// Every filter of the entry is on an Integer field of the table, in whatever form (SetFilter, SetRange, SetView), key or
-    /// not: the shapes FieldNoGlobalFilter.al and FieldNoGlobalFilterForms.al measure.
-    fn entry_integer_fields_only(&self, rec: &Rec, e: &Entry) -> bool {
+    /// The tables and filters the cells of corpus PR 2363 measured: no event subscriber and no table extension trigger on the
+    /// table, and every filter of the entry on a field of a measured type (Integer, Decimal, Date, Boolean, Option, Enum, Text,
+    /// Code; Text and Code outside the primary key, which was an Integer in every cell).
+    fn entry_definition_read_measured(&self, rec: &Rec, e: &Entry) -> bool {
         let Ok(t) = self.table(rec) else {
             return false;
         };
-        e.filters
-            .iter()
-            .all(|f| t.fields.get(f.field).is_some_and(|d| d.ty == RtType::Integer))
+        let has_trigger = self.engine.program.objects[t.object as usize]
+            .table
+            .as_ref()
+            .is_some_and(|schema| {
+                (schema.extensions.iter())
+                    .any(|&x| self.engine.program.objects[x].routines.iter().any(|r| r.is_trigger))
+            });
+        !has_trigger
+            && !self.engine.events.any_subscriber_of(t.object as usize)
+            && e.filters.iter().all(|f| {
+                t.fields.get(f.field).is_some_and(|d| match d.ty {
+                    RtType::Integer
+                    | RtType::Decimal
+                    | RtType::Date
+                    | RtType::Boolean
+                    | RtType::Option(_)
+                    | RtType::Enum(_) => true,
+                    RtType::Text(_) | RtType::Code(_) => outside_key(&t, f.field),
+                    _ => false,
+                })
+            })
     }
 
     fn group1_refusal<T>(&self, taken_back: bool, op: Group1Op) -> Result<T, Signal> {
