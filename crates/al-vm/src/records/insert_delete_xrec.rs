@@ -991,7 +991,7 @@ impl Session {
 
     /// A record method on the xRec `x` of a served call (`record_op`, before it runs): a write of the view that
     /// `xrec_methods.rs` [`admit`] serves is Rec's too on a stored record (corpus PR 2109 rule 6, `Insert_TI_Filter`,
-    /// `Insert_TI_CurKey`, `Delete_TD_Filter`, and the round-2 cells of runner PR 10173, group G3): it runs on Rec first, at
+    /// `Insert_TI_CurKey`, `Delete_TD_Filter`, and corpus PR 2356 XRecOpBufferTests.al group G3): it runs on Rec first, at
     /// the later sites and in the caller's variable after the call. On a temporary record xRec keeps its own view. Answers the
     /// call whose view the method writes, for [`Self::xrec_view_written`] after it ran.
     pub(super) fn xrec_view_write(

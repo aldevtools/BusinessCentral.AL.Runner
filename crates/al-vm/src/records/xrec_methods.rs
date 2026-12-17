@@ -2,7 +2,7 @@
 //! `XREC_OF_INSERT_DELETE_CALL` (`insert_delete_xrec.rs` `insert_delete_xrec_op`) and, on a stored record, the mirror of a view
 //! write onto Rec (`insert_delete_xrec.rs` `xrec_view_write`) both ask it, so a method is served or refused in this one place.
 //!
-//! Rows (corpus PR 2109 XRecOwnWritesTests.al, rules in its header, and the round-2 cells of runner PR 10173 by group, G1 to G8,
+//! Rows (corpus PR 2109 XRecOwnWritesTests.al, rules in its header, and corpus PR 2356 XRecOpBufferTests.al by group, G1 to G8 (G3 :8465, G4 :13901, G6 :16905, G7 :19947),
 //! assumption `xrec-one-per-operation`): the xRec of one operation is one buffer, handed to every site; what any code does to
 //! it shows at every later site and never at an earlier one.
 //! - read: the getters of the view and `Count`, as main serves them (`xrec-insert-delete-call`), and in a codeunit that got

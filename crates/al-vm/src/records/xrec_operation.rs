@@ -39,7 +39,7 @@
 //! its xRec (a filter, a key) ends the slot: not measured, main's blank xRec after it.
 //!
 //! (3) One xRec per operation (corpus PR 2109, record/xrec-whole/XRecOwnWritesTests.al, `Insert_TI_*` :98 to `Delete_EAD_*`
-//! :11534; rules in its header; round-2 cells of runner PR 10173, groups G1 to G8). Served for a single `Insert(true)` or
+//! :11534; rules in its header; corpus PR 2356 XRecOpBufferTests.al, groups G1 :127 to G8 :22148). Served for a single `Insert(true)` or
 //! `Delete(true)` statement that `xrec-insert-delete-call` serves, and for a `Rename`, on normal and temporary records. The
 //! xRec of the statement is one handle ([`OpXrec`], `insert_delete_xrec.rs` `LiveCall::xrec`), handed unchanged to the table's
 //! trigger, every extension trigger, a table procedure a trigger calls on Rec and a codeunit that got it by var: what any of
