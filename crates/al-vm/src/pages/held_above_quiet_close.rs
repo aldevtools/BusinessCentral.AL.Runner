@@ -137,7 +137,7 @@ const PAGES: &[(&[&str], &[&str])] = &[
     (CLOSE_DAY_LIST, LOGGING_LIST_GLOBALS),
 ];
 
-/// The source table of every cell: table:"LT SF Day Row" of testpage/PnF06FindListMoves.al.
+/// The source table of every cell: table:"LT SF Day Row" of corpus:"LT PnF Find List Moves".
 const DAY_ROW: &[&str] = &[
     "TableType = Temporary",
     "field 1 \"Day\": Date",

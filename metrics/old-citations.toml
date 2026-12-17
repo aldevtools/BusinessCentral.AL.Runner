@@ -5,14 +5,14 @@
 # count); at 0, delete the row.
 # Only citations in comments and prose count; a path in a string literal is not counted (see old_citation_ratchet.rs).
 # Never raise a cap or add a row.
-"crates/al-builtins" = 1229
+"crates/al-builtins" = 1228
 "crates/al-ir" = 7
 "crates/alrunner-cli" = 11
-"crates/al-sema" = 591
+"crates/al-sema" = 565
 "crates/al-syntax" = 19
-"crates/al-test-cli" = 708
+"crates/al-test-cli" = 701
 "crates/al-testkit" = 2
-"crates/al-testrun" = 414
+"crates/al-testrun" = 412
 "crates/al-version" = 44
-"crates/al-vm" = 7728
+"crates/al-vm" = 7613
 "docs" = 309

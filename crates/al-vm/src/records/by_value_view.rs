@@ -1703,7 +1703,7 @@ impl Session {
     /// corpus:"LT PnD Removed Field Ref"/TryField; Class: corpus:"LT RfT Values"/Value_Blob_Cases; Length:
     /// corpus:"LT FLK FieldRef Length"/TryLength). Two members run under assumption `by-value-ref-keyindex-blob-calcfield` (the corpus probe of its entry: a
     /// by-value copy that reached the RecordRef through GetTable): RecordRef.KeyIndex (the key's fields are table metadata, as KeyCount is:
-    /// corpus:"LT RfT Meta"/Keys_Basics, RfTMeta.al:159) and FieldRef.CalcField of a Blob field (it loads the row's Blob by its primary key:
+    /// corpus:"LT RfT Meta"/Keys_Basics, corpus:"LT RfT Meta"/Keys_Basics) and FieldRef.CalcField of a Blob field (it loads the row's Blob by its primary key:
     /// corpus:"LT AS FieldRef CalcField"/Blob_ReadWithoutCalcFields_ThenCalcField). Every other method refuses with the mark. That the copy holds the
     /// caller's row and its fields: the file header of corpus:"BVV By Value View Tests" (the copy has the primary key and all fields loaded,
     /// also after a SetLoadFields in the caller) and the field reads of a copy (`records.rs` `buffer_read_refused`).

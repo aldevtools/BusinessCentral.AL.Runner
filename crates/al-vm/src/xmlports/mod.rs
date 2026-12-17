@@ -19,9 +19,9 @@
 //! is the root table element without child elements that an export writes once per row (al-runner
 //! issue 7396). `shape::zero_once_table_root` is the root table element with
 //! `MaxOccurs = Once` and `MinOccurs = Zero` that an export writes for its first row only (al-runner
-//! issue 6924, XpRootTableOnceZeroExport.al; its rows, flow requests and record state beyond that file are the assumption
+//! issue 6924, corpus:"XP ROZ Tests"; its rows, flow requests and record state beyond that file are the assumption
 //! `xmlport-root-once-zero-rows`); `shape::zero_once_root_with_lines` is the same root with a linked line table element below it (`root_lines`, corpus PR 2069, assumption `xmlport-root-once-zero-lines`); `text` writes a leaf text element as a column of a
-//! VariableText export (XpTextTableMixedChildrenAndMinOnce.al; its other states are the assumption
+//! VariableText export (corpus:"XP XTM Tests"; its other states are the assumption
 //! `xmlport-text-column-states`). `after_assign` runs OnAfterAssignField before the validation of the value it leaves
 //! in the import shapes corpus:"XP AAR Tests" measures (al-runner issue 7863) and validates
 //! nothing for a field node without triggers on a temporary table element there; `text_attr_export`

@@ -116,7 +116,7 @@ impl AlError {
 
     /// The error as it leaves a boundary the probes of `Error(<global Text variable>)` did not measure ([`leave_builtin`] names
     /// the measured ones; a TestRunner's OnAfterTestRun is none: a test cannot run a TestRunner, so no probe reaches it,
-    /// events/platform-triggers/PTestRunnerTriggers.al:6): main's origin (refused for the true reader) and no assumption mark.
+    /// the file header of corpus:"LT P Runner Subject"): main's origin (refused for the true reader) and no assumption mark.
     /// Any other error is unchanged.
     pub fn at_unmeasured_boundary(mut self) -> AlError {
         if self.global_text {

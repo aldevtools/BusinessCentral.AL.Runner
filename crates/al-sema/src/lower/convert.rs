@@ -269,7 +269,7 @@ impl<'a> Lowerer<'a> {
     /// Whether a Label or TextConst variable `node` going into a Variant at `site` makes the Variant hold a TextConstant
     /// (`Variant.FromTextConstant#1`): it answers IsTextConstant and no other Is... test; what every other reader gets is
     /// `al_builtins::conv::text_constant::read`. Pinned, for the forms `shared::plain_text_constant` names:
-    /// - assigned to a local Variant: a local Label (types/variant/VaTTextConst.al:283, :289; types/TestTernaryContracts.al:564,
+    /// - assigned to a local Variant: a local Label (corpus:"LT VaT TextConst"/PW_TextConst_In_Variant_OtherIsTests; corpus:"Test Ternary Contracts"/QW_Ternary_LabelIntoVariant,
     ///   corpus:"Test Ternary Contracts"/QW_Ternary_LabelIntoVariant), a global Label (corpus:"LT VaM Is Matrix"/Simple_Kinds), a local TextConst (corpus:"Test Ternary Contracts"/QW_Ternary_LabelIntoVariant,
     ///   corpus:"Test Ternary Contracts"/QW_Ternary_LabelIntoVariant), a global TextConst (corpus:"LT VaT TextConst"/TextConst_In_Variant, corpus:"LT VaT TextConst"/PW_TextConst_In_Variant_OtherIsTests; corpus:"LT VaM Is Matrix"/Simple_Kinds);
     /// - a global TextConst handed to a by-value Variant parameter of a `local procedure` of the same object with no
@@ -651,8 +651,8 @@ impl<'a> Lowerer<'a> {
         // taken, as `:=` converts it (corpus types/operators-expressions/Y31ConvCd.al, LT Y31 Cd: a Text[10] true branch
         // makes an 11-character Text fail StringLengthExceeded, a Byte true branch makes the Char 'a' a Byte, an Option true
         // branch makes a Duration its ordinal; the numbers, Char, Byte, Option, Enum, Duration, Text, Code, Guid and Label).
-        // Also types/TestTernaryContracts.al:236-337, types/operators-expressions/QxTernarySized.al:142-155,
-        // types/guid/UfTernaryGuidLabel.al:107-150, types/operators-expressions/UpTernary.al:111-188.
+        // Also corpus:"Test Ternary Contracts"/BN_Ternary_IntegerAndDecimalBranches, corpus:"Test Ternary Contracts"/TryIntTrue, corpus:"Test Ternary Contracts"/TryDecTrue, corpus:"Test Ternary Contracts"/BN_Ternary_Code20TrueBranch, corpus:"Test Ternary Contracts"/TryCodeTrue, corpus:"Test Ternary Contracts"/TryTextTrue, corpus:"LT QX Tern Sized"/QX_Ternary_SizedTextTarget,
+        // corpus:"LT UF Tern Guid Label"/GuidTrue_TextAndLiteralFalse, corpus:"LT UF Tern Guid Label"/GuidTrue_NonGuidTextBranch, types/operators-expressions/UpTernary.al:111-188.
         if super::conv_matrix::covers(al_builtins::conv::Family::Cd, t, f) {
             return self.convert_to(t, f, value);
         }
@@ -863,7 +863,7 @@ impl<'a> Lowerer<'a> {
         args: &[SyntaxNode],
     ) -> L<ir::Expr> {
         // A bare call of a member in a default body of the same interface runs that member of the
-        // implementing instance the body runs on (codeunits/CwDefaultInterfaceMethods.al:30-33, `Chain`
+        // implementing instance the body runs on (corpus:interface:"LT CW I68"/Chain, `Chain`
         // calls `Req`; corpus:"LT CW Default Methods"/CW_Default_NonPublicImplementations, 'default chain of inherit req').
         self.mark_multi_extends(iface)?;
         let in_default_body = receiver.is_none() && self.this_call_reaches(iface);

@@ -61,7 +61,7 @@ pub(super) fn signal(
         // `new Regex(pattern)` and `new Regex(pattern, options, timeout)` of a pattern that does not parse, from any caller (the
         // three-argument one is what System Application's Regex codeunit calls): the constructor names the type only, code
         // `DotNetInvoke:RegexParse`; a TryFunction answers false and asserterror catches it. The two-argument
-        // `Regex(String, RegexOptions)` is not measured (corpus pull request 2057, ErTRuntimeErrors.al Regex_*,
+        // `Regex(String, RegexOptions)` is not measured (corpus pull request 2057, corpus:"LT ErT Runtime Errors" Regex_*,
         // RegexCtorParseError.al Ctor_*, assumption dotnet-regex-parse-exception).
         (MemberKind::Construct, "System.Text.RegularExpressions.RegexParseException")
             if clr_type.eq_ignore_ascii_case("System.Text.RegularExpressions.Regex")

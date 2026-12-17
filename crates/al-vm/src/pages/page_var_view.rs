@@ -71,7 +71,7 @@ impl Session {
 
     /// `P.SetSelectionFilter(Sel)` of a Page variable whose page SetTableView handed a record on MarkedOnly, after the page closed
     /// with LookupOK on one of the rows: Sel gets the marked set, not the row (the page's filters, marks and MarkedOnly; `Marked:
-    /// Yes, Group: 1`, count 2), pinned for a Sel without filters or marks by ui-handlers/Y41PageVarMarkedOnly.al:158
+    /// Yes, Group: 1`, count 2), pinned for a Sel without filters or marks by corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_Shown
     /// PVM_SetTableView_MarkedOnly_SelectionAfter and corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_FilterGroups (`Marked: Yes`: the group-2 and OR filters of the view are
     /// not shown in group 0). Answers false when the page or Sel is not of that kind; another closing action is refused.
     pub(super) fn selection_of_a_closed_marked_only_page(&mut self, st: &St, dst: &Rec) -> Result<bool, Signal> {
@@ -105,7 +105,7 @@ impl Session {
 
     /// A Page variable whose Page-typed ModalPageHandler called SetRecord, after the run: SetSelectionFilter hands the key filter on
     /// that row as on a row the page stands on, after LookupOK and LookupCancel, and replaces the record's filters, group 2 too
-    /// (ui-handlers/Y41SelectionAfterClose.al:198 G401_PageVar_HandlerSetRecord_LookupOK `Id: 3`, count 1, :221
+    /// (corpus:"LT Y41 Sel After Close"/SetRecordCancelHandler G401_PageVar_HandlerSetRecord_LookupOK `Id: 3`, count 1, corpus:"LT Y41 Sel After Close"/G401_PageVar_HandlerSetRecord_LookupOK
     /// _FilterGroup2View, corpus:"LT Y41 Sel After Close"/G401_PageVar_HandlerSetRecord_FilterGroup2View _Cancel).
     pub(super) fn closed_on_handler_set_record(&self, st: &St) -> bool {
         let s = st.borrow();

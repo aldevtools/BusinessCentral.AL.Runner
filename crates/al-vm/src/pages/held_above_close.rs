@@ -5,7 +5,7 @@
 //! `refuse_veto_after_previous_on_top_row` (by `close_with` where OnQueryClosePage vetoes), `held_above_close_scope_end` (by
 //! `end_unpinned_page_scope`).
 //!
-//! Measured (corpus PR 2038, testpage/PnF06FindListMoves.al writer WD, codeunit 73874; assumption
+//! Measured (corpus PR 2038, corpus:"LT PnF Find List Moves" writer WD, codeunit 73874; assumption
 //! list-previous-on-top-held-row-close-code-reads-first): the read of the cursor row comes first, before every close trigger
 //! (`R10;Q;C;`, `R10;HQ;HC;`, `R10;XC;`, `R10;PQ;PC;`, and `R10;Q;`, `R10;C;` with one trigger), for exactly one page of the
 //! tree with close code:

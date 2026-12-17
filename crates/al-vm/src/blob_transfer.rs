@@ -645,11 +645,11 @@ impl BlobMove {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum FieldKind {
     /// A normal field the table itself declares, without the `Compressed` property (corpus PR 1369, corpus:"LT FieldRef Blob Copy", corpus:"LT RecRef Blob Copy", corpus:"LT FieldRef Blob Shapes":
-    /// 23-73; PR 1372, streams/BlobValueCopyShapes.al:38-39 Data and Other, :41 Memo, :64 the second table).
+    /// 23-73; PR 1372, corpus:table:"LT BCP Row" Data and Other, corpus:table:"LT BCP Row" Memo, corpus:table:"LT BCP Other" the second table).
     Plain,
-    /// A normal field the table declares with `Compressed = false` (PR 1372 :40).
+    /// A normal field the table declares with `Compressed = false` (PR 1372 corpus:table:"LT BCP Row").
     Variation,
-    /// A normal field a table extension declares without the `Compressed` property (PR 1372 :53). It takes what a
+    /// A normal field a table extension declares without the `Compressed` property (PR 1372 corpus:tableextension:"LT BCP Row Ext"). It takes what a
     /// [`FieldKind::Variation`] field takes, except in the moves only that kind was measured in ([`other_kind_move`]).
     Extension,
     /// A normal field the table declares with `Compressed = true` (corpus PR 1375, corpus:table:"LT BC3 Row"). Measured

@@ -280,7 +280,7 @@ impl Session {
         self.global_language() == 1033 && self.own_area_bindings_pinned()
     }
 
-    /// The bindings of every CaptionClassOwnArea.al pin: its one subscriber is static (:65), so the test binds nothing and the
+    /// The bindings of every corpus:"CCA Own Area Tests" pin: its one subscriber is static (corpus:"CCA Own Log"/OnResolve), so the test binds nothing and the
     /// live bindings are the ones its login left (`only_login_bindings`): Base Application's binder, whose subscribers are of
     /// table events, so none is a subscriber of a caption class event the runtime raises (`al_ir::RAISED_CAPTION_CLASS_EVENTS`).
     fn own_area_bindings_pinned(&self) -> bool {
@@ -290,7 +290,7 @@ impl Session {
                 .all(|event| !self.caption_event_bound(&event.to_ascii_lowercase()))
     }
 
-    /// The session facts of the literal Card (CaptionClassOwnArea.al:587-633): language 1033 (`s` at :622), and bindings the pin
+    /// The session facts of the literal Card (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice): language 1033 (`s` at corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice), and bindings the pin
     /// has or corpus PR 1942 measures (assumption `own-area-caption-bound-subscriber`, `note_own_area_bindings`): a manual
     /// subscriber of a table event or of OnResolveCaptionClass, left by the login or bound by the test. A bound
     /// OnAfterCaptionClassResolve subscriber is in neither.

@@ -234,7 +234,7 @@ impl Session {
         answered?;
         self.settle_after_action(st)?;
         // A page target that wrote nothing leaves the host as it was; one that wrote makes the host
-        // read its row again (testpage/TestPageRunObjectContracts.al:228-246, :194-215).
+        // read its row again (corpus:"Probe RunObject Contracts"/RunObject_DialogHandlerLeavesThePageOpen_PlatformClosesWithCancel, corpus:"Probe RunObject Contracts"/LeaveDialogOpen, corpus:"Probe RunObject Contracts"/RunObject_PageTargetThatWrote_HostIsReadAgain, corpus:"Probe RunObject Contracts"/RunObject_CardHandlerLeavesThePageOpen_PlatformClosesWithOk, corpus:"Probe RunObject Contracts"/LeaveCardOpen).
         self.reread_host_row(st, false)?;
         Ok(target_state)
     }

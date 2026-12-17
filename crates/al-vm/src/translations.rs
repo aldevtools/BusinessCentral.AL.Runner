@@ -613,7 +613,7 @@ impl Session {
     /// Item and the enum Sales Document Type, extended by an app with an nl-NL file under 1043: fields the extension does not
     /// touch, fields it modifies with a `Caption` (with a unit of the extension's own id, of the original table's id, or of
     /// the wrong kind in the file, all ignored), and enum values (localization/app-xliff/lt-r7144-ext-caption/
-    /// R7184BaseAppCaption.al:91-122, :145-165 and Sales Line in R7187PageCaption.al, al-runner issue 7184). For a page it
+    /// corpus:"LT R7184 Base App Caption"/R7184_ItemFieldCaptions_English, corpus:"LT R7184 Base App Caption"/R7184_ItemOptionCaptions_Dutch, corpus:"LT R7184 Base App Caption"/R7184_BaseAppEnumValue_Dutch and Sales Line in corpus:"LT R7187 Page Caption", al-runner issue 7184). For a page it
     /// decides the controls the extensions leave alone (`control_caption_translation`, which reads the extensions' own units
     /// for the captions they set): Base Application's Payment Methods and Territories, extended by an app with an nl-NL file
     /// under 1043 (corpus:"LPX Base Page Caption"/LPX_ExtendedPage_ControlCaptions_Dutch, corpus:"LPX Base Page Caption"/LPX_ActionOnlyExtensionAndPlainPage_ControlCaptions_Dutch, al-runner issue 7327). Not decided here

@@ -400,7 +400,7 @@ impl SqlCounters {
 
     /// Whether record method `m`, run by the AL code of the muted event, keeps it clean although an app under test runs it:
     /// `ReadPermission` in the trigger setup ask (assumption `sql-setup-ask-read-permission`, corpus PR 1571 not pinned yet:
-    /// SkSqlBudget.al:439 "plain first" is 1 with XApp A's setup ask subscribers, which call `ReadPermission` on a database
+    /// corpus:"LT SZ Sql Budget"/SZ_FirstInsert_TriggerSetupRunsAl "plain first" is 1 with XApp A's setup ask subscribers, which call `ReadPermission` on a database
     /// record of their own app, tests/al-language-xapp-a/LmXaLoginCaches.al:312, :399; corpus PR 1942 measures it in every
     /// permission state, also when ReadPermission answers No, SkSqlPermAsk.al:106, :180, :254, :324).
     fn free_in_setup_ask(&self, m: RecordOp) -> bool {
@@ -493,10 +493,10 @@ impl SqlCounters {
     /// The cost of a record method under the buffer rule, and what it does to the buffer.
     ///
     /// - On a temporary record, Get, FindSet, Next, Count, Insert, Modify, Delete, Init and SetRange cost nothing
-    ///   (SqlCounters.al:161-201; the FindSet loops of SkSqlBudget.al:36-55, :467-471).
+    ///   (corpus:"LT BL Sql Counters"/Counters_TemporaryOperations; the FindSet loops of corpus:"LT SK Rule Builder"/CopyLines, corpus:"LT SK Rule Builder"/CopyLinesOnly, corpus:"LT SZ Sql Budget"/Buffered).
     /// - SetRange and Init cost nothing (corpus:"LT SK Rule Builder"/CopyLines, corpus:"LT SZ Sql Budget"/Buffered; corpus:"LT BL Sql Counters"/RoMeasure).
     /// - An Insert is buffered; the one that fills the buffer to [`BATCH`] rows sends it with one statement
-    ///   (SkSqlBudget.al:264-276, :494-497). The session's first write to a table, an Insert that asks the table's Global
+    ///   (corpus:"LT SK Sql Budget"/SK_Sizes_CopyAndCount_Commit, corpus:"LT SK Sql Budget"/SK_Sizes_CopyOnly, corpus:"LT SZ Sql Budget"/SZ_CopyLoop_WhileInsertsBuffered). The session's first write to a table, an Insert that asks the table's Global
     ///   Triggers setup, costs one statement more when the setup enables nothing (corpus:"LT SZ Sql Budget"/Buffered "plain first") and at
     ///   least two more when it enables OnDatabaseInsert alone (corpus:"LT SZ Sql Budget"/Buffered); later Inserts cost the same with OnDatabaseInsert
     ///   enabled (corpus:"LT SZ Sql Budget"/Buffered "gt second 0/0").

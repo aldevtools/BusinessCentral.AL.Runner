@@ -174,7 +174,7 @@ impl Session {
                 return unsupported("a filter value that needs quoting");
             }
             // A literal text with `*` or `?` (from `=%1`, `>%1`, `<=%1`, a range end, SetRange, or `*` and `?` alone) is shown in
-            // single quotes (record/filters/PlaceholderWildcardValue.al:249-298, :300-325 `'A*B'..AXB`, :401-419; al-runner issue
+            // single quotes (corpus:"REC PhWild Tests"/Text_EqualSignPlaceholder_WildcardValues, corpus:"REC PhWild Tests"/Text_GreaterPlaceholder_WildcardValues, corpus:"REC PhWild Tests"/Text_LessOrEqualPlaceholder_WildcardValues, corpus:"REC PhWild Tests"/Text_TwoPlaceholders_WildcardValues `'A*B'..AXB`, corpus:"REC PhWild Tests"/Text_SetRange_WildcardValues; al-runner issue
             // 7460; `*` alone: corpus:"LT BL Wildcard GetFilter"/Placeholders, corpus:"W4 Filter Tests" `star_alone`). With an apostrophe it is not pinned.
             if s.contains(['*', '?']) && !s.contains('"') {
                 // In a view the text is not pinned (except `*` alone, as before).

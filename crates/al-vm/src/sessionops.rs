@@ -91,7 +91,7 @@ impl Session {
             }
             // Never registered, so none is found and none is the default. The corpus only calls
             // them for ExternalSQL and expects them not to throw
-            // (session-system/TestDatabaseExtended.al:75-92, TestSystemExtended.al:664-672).
+            // (corpus:"Test Database Extended"/Database_HasTableConnection_ExternalSQL_NotThrow, corpus:"Test Database Extended"/Database_HasTableConnection_Default_NotThrow, corpus:"Test System Extended"/DatabaseGetDefaultTableConnection_ExternalSQL_CloudSandbox_IsCallable).
             ("Has", "ExternalSQL" | "Exchange" | "MicrosoftGraph") => return Ok(Value::Boolean(false)),
             ("GetDefault", "ExternalSQL") => return Ok(Value::Text(String::new().into())),
             // Unregistering a name that was never registered is no error, for every connection type
@@ -286,7 +286,7 @@ impl Session {
         match id {
             ids::DATABASE_SETUSERPASSWORD_1 => return self.set_user_password(args), // `user_password.rs`
             // The counter has handed out `next_row_version` so far; the database never reports
-            // zero (session-system/TestSystemExtended.al:635-659, TestBCDatabaseContracts.al:100-117).
+            // zero (corpus:"Test System Extended"/DatabaseLastUsedRowVersion_ReturnsPositiveBigInteger, corpus:"Test System Extended"/DatabaseLastUsedRowVersion_ValueIncreases_OnInsert, corpus:"Test BC Database Contracts"/Database_LastUsedRowVersion_Increases_AfterInsert).
             // What the database holds committed, raised by the rows the open transaction sent: a row inserted in the open
             // transaction does not count until a Get of its table or a Modify (`Session::last_used_row_version`).
             ids::DATABASE_LASTUSEDROWVERSION_1 => return self.last_used_row_version_native(),

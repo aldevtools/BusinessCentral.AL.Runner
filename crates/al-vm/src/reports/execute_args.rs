@@ -101,7 +101,7 @@ impl Session {
     ///
     /// Pinned for the static Execute in every shape above; for the static SaveAs a filter on the first item's table and the
     /// second item's table (reports/runtime/ExecuteParametersWithRecordRef.al:556-575, corpus:"RPT ExecRef Tests"/SaveAs_ParametersWithFilter_RecordRefOnSecondDataItemTable); for the variable's Execute and SaveAs a filter on the first item's table only
-    /// (reports/runtime/ExecuteParametersWithRecordRef.al:514-554, reports/runtime/ExecuteParametersWithRecordRef.al:577-596), each with a filter, the primary key and ascending order. Refused: other shapes of those calls
+    /// (corpus:"RPT ExecRef Tests"/ExecuteOnVariable_ParametersWithFilter_RecordRefFiltered, corpus:"RPT ExecRef Tests"/ExecuteOnVariable_SetTableView_ParametersWithFilter_RecordRefFiltered, corpus:"RPT ExecRef Tests"/SaveAs_ParametersWithFilter_RecordRefFiltered, corpus:"RPT ExecRef Tests"/SaveAsOnVariable_ParametersWithFilter_RecordRefFiltered, corpus:"RPT ExecRef Tests"/SaveAs_ParametersWithFilter_RecordRefOnSecondDataItemTable), each with a filter, the primary key and ascending order. Refused: other shapes of those calls
     /// (another key, descending, no filter), a RecordRef not open outside the static Execute, a table two data items read
     /// and a table only a reportextension's item reads (not pinned). Returns the RecordRef whose view the run applies, or
     /// none for an unopened one.

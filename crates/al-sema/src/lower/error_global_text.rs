@@ -71,7 +71,7 @@ fn object_properties(lw: &Lowerer<'_>) -> Vec<(String, String)> {
     props
 }
 
-/// The shape of corpus:"LT SN LET More Forms"/ErrorOfGlobalFieldCallAndLocalLabel_ExcludeFlag (SnLastErrorTextMoreForms.al:49-104,
+/// The shape of corpus:"LT SN LET More Forms"/ErrorOfGlobalFieldCallAndLocalLabel_ExcludeFlag (corpus:"LT SN LET More Forms"/TryGlobalText, corpus:"LT SN LET More Forms"/TryRecordField, corpus:"LT SN LET More Forms"/TryCallResult, corpus:"LT SN LET More Forms"/TryLocalLabel, corpus:"LT SN LET More Forms"/TryLocalLabelArg, corpus:"LT SN LET More Forms"/ErrorOfGlobalFieldCallAndLocalLabel_ExcludeFlag,
 /// `TryGlobalText`): in a test codeunit that states `Subtype = Test` and `TestPermissions = Disabled` and nothing else, a local
 /// TryFunction with no other attribute raises `Error(GlobalMsg)` for an unbounded Text `GlobalMsg`, which a statement of the same
 /// body assigned before.

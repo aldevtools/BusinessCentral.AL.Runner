@@ -1,6 +1,6 @@
 //! `Error(<global Text variable>)` read with `GetLastErrorText(true)`: only a read of the true form of a nonempty message marks
 //! assumption `error-global-text-forms`, and the shape the corpus pins stays clean where its catch route holds
-//! (corpus:"LT SN LET More Forms"/ErrorOfGlobalFieldCallAndLocalLabel_ExcludeFlag, SnLastErrorTextMoreForms.al:49-104; other
+//! (corpus:"LT SN LET More Forms"/ErrorOfGlobalFieldCallAndLocalLabel_ExcludeFlag, corpus:"LT SN LET More Forms"/TryGlobalText, corpus:"LT SN LET More Forms"/TryRecordField, corpus:"LT SN LET More Forms"/TryCallResult, corpus:"LT SN LET More Forms"/TryLocalLabel, corpus:"LT SN LET More Forms"/TryLocalLabelArg, corpus:"LT SN LET More Forms"/ErrorOfGlobalFieldCallAndLocalLabel_ExcludeFlag; other
 //! shapes: corpus PR 2326, `GlobalTextErrorForms.al`).
 
 use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
