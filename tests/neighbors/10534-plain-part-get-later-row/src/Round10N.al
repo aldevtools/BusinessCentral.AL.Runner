@@ -1071,4 +1071,27 @@ codeunit 70960 "NB534R Flip Tests"
         Observer.Expect('close', '');
         Observer.Verify();
     end;
+
+    // The part's logging write on row 5 of 10, a row no cell measured (they measured row 2 of 10 and row 25 of 60): main's path after the open (review of runner PR 10543, round 9, HIGH 2).
+    [Test]
+    procedure OpenEdit_N10R5_PartField_ValidatedWrite_Logs()
+    var
+        Host: TestPage "NB534P Moving Host";
+    begin
+        InitializeP(10, 5);
+        Host.OpenEdit();
+        Host.Close();
+        WalkerP.Take();
+        Host.OpenEdit();
+        Observer.Observe('open', Host.Lines."No.".Value() + '|' + WalkerP.Take());
+        Host.Lines.Note.SetValue('X');
+        Observer.Observe('call', Host.Lines."No.".Value() + '|' + WalkerP.Take());
+        Host.Close();
+        Observer.Observe('close', WalkerP.Take());
+        CleanupP();
+        Observer.Expect('open', '5|O5;P5;P6;P7;P8;P9;P10;P5;P4;P3;P2;P1;');
+        Observer.Expect('call', '5|V5;');
+        Observer.Expect('close', '');
+        Observer.Verify();
+    end;
 }

@@ -47,7 +47,8 @@ impl Session {
         // pages/parts/PartOpenMovedRecMoveCounts.al, 0 to 21 unread rows: `OpenEdit_ListPart_Last_Unread21Below` `last` `Yes|43|P2;P21;...;P43;`,
         // `OpenEdit_ListPart_First_Unread21Above` `first` `Yes|1|P42;P22;...;P1;`, `close` empty; probe PR 2201
         // pages/parts/PartOpenMovedRecWalksUpdate.al, the same on each supported major, 22, 40 and 100 unread rows:
-        // `OpenEdit_ListPart_Last_Unread100Below` `last` `Yes|122|P2;P21;...;P122;`, `OpenEdit_ListPart_First_Unread100Above` `first`
+        // `ListPart_Last_MovedRecUnread100Below_ReadsEveryRowToEnd` `last` `Yes|122|P2;P21;...;P122;`,
+        // `ListPart_First_MovedRecUnread100Above_ReadsEveryRowToStart` `first`
         // `Yes|1|P121;P101;...;P1;`, `close` empty). The walk is linear in the rows, so no count is a shape. A list's walk stops at 20 (main).
         let walk_limit = (!part).then_some(Self::WINDOW);
         let walk = |s: &mut Self, up: bool| -> Result<bool, Signal> {

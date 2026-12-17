@@ -3970,7 +3970,7 @@ codeunit 70700 "NB534E Round8 Tests"
         Observer.Finish();
     end;
 
-    // HIGH 2: the host's action with the part on row 3 of 30: no cell (the cells measured it on the second of 30, the second of 10, the 25th and the 58th of 60); it reads on the window state as they do.
+    // HIGH 2: the host's action with the part on row 3 of 30: no cell (the cells measured it on the second of 30, the second of 10, the 25th and the 58th of 60); main's path after the open (review round 9, HIGH 2).
     [Test]
     procedure OpenEdit_ListHost_Rows30_Row3_HostAction_ThenClose()
     var
@@ -3979,8 +3979,8 @@ codeunit 70700 "NB534E Round8 Tests"
     begin
         Observer.Start();
         Observer.Expect('open', '3|O3;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P22;P3;P2;P1;');
-        Observer.Expect('action', '3|P3;A;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P22;P3;P2;P1;');
-        Observer.Expect('close', 'P3;');
+        Observer.Expect('action', '1|A;P1;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P1;');
+        Observer.Expect('close', '');
         InitA(30, 3, 0);
         Host.OpenEdit();
         Host.Close();

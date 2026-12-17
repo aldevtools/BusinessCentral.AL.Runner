@@ -240,4 +240,27 @@ codeunit 70975 "NB534W Flip Tests"
         Observer.Expect('close', '');
         Observer.Verify();
     end;
+
+    // The cells' logging OnValidate with Update(false) on row 5 of 10, a row no cell measured (probe PR 2248 measured rows 2 of 10 and 30, and 25 of 60): main's path after the open (review of runner PR 10543, round 9, HIGH 2).
+    [Test]
+    procedure OpenEdit_N10R5_CellBody_UpdateFalse()
+    var
+        Host: TestPage "NB534V Host";
+    begin
+        Initialize(10, 5, 1);
+        Host.OpenEdit();
+        Host.Close();
+        Walker.Take();
+        Host.OpenEdit();
+        Observer.Observe('open', Host.Lines."No.".Value() + '|' + Walker.Take());
+        Host.Lines.Note.SetValue('X');
+        Observer.Observe('call', Host.Lines."No.".Value() + '|' + Walker.Take());
+        Host.Close();
+        Observer.Observe('close', Walker.Take());
+        Cleanup();
+        Observer.Expect('open', '5|O5;P5;P6;P7;P8;P9;P10;P5;P4;P3;P2;P1;');
+        Observer.Expect('call', '5|V5;');
+        Observer.Expect('close', '');
+        Observer.Verify();
+    end;
 }
