@@ -9,7 +9,7 @@
 //! trigger's xRec itself, so the answer differs from main's exactly where a value written through the parameter is read
 //! through the procedure's xRec.
 //!
-//! The mark is the value, not the sharing ([`al_builtins::xrec_alias::AliasWatch`]): while the procedure runs, the shared xRec
+//! The mark is the value, not the sharing ([`al_builtins::xrec_alias::SharedXrecWatch`]): while the procedure runs, the shared xRec
 //! watches its fields against the call's copy, and a read of it marks the id only once they differ. A read of the parameter
 //! that no write changed answers as main does and marks nothing. A copy decides at the copy whether it holds such a value.
 
@@ -17,8 +17,10 @@ use super::nested_validate::ProcXrec;
 use super::write_call_xrec::CopyPlace;
 use crate::records::Rec;
 use crate::{Frame, Session};
+use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::Value;
-use al_builtins::xrec_alias::AliasWatch;
+use al_builtins::xrec_alias::SharedXrecWatch;
+use al_ir::ObjKind;
 use std::rc::Rc;
 
 /// An xRec a procedure on Rec shares while it runs: it watches its fields until the procedure ends.
@@ -28,8 +30,24 @@ pub(crate) struct VarParamAlias {
 
 impl Drop for VarParamAlias {
     fn drop(&mut self) {
-        self.x.borrow_mut().alias_watch = AliasWatch::None;
+        self.x.borrow_mut().alias_watch = SharedXrecWatch::None;
     }
+}
+
+/// A sink (a page, a filter page builder) takes `rec`, which may hold a value written through a shared xRec: refused where no cell
+/// measures what the sink does with it. `measured`: the kind of sink is one of the cells (an unopened Page variable's SetRecord
+/// and SetTableView, `Page.Run` trapped by a TestPage, `FilterPageBuilder.AddRecord`); a buffer of a route without measured
+/// sinks is refused at every sink (`SharedXrecWatch::unmeasured_sink`).
+pub(crate) fn refuse_unmeasured_sink(rec: &Rec, measured: bool) -> Result<(), Signal> {
+    let r = rec.borrow();
+    if r.alias_watch.unmeasured_sink(&r.fields, measured) {
+        return unsupported(
+            "a value written through the xRec a procedure shares reaches a page or filter page here: the cells measure it only \
+             for a table procedure on a normal record, called from the table's own trigger or an extension's OnBefore or \
+             OnAfter trigger, and an unopened Page variable (corpus PR 2360)",
+        );
+    }
+    Ok(())
 }
 
 impl Session {
@@ -62,19 +80,24 @@ impl Session {
         let Some((x, base)) = shared else {
             return (proc_xrec, None);
         };
-        let watching = matches!(x.borrow().alias_watch, AliasWatch::Window { .. });
+        let watching = matches!(x.borrow().alias_watch, SharedXrecWatch::Window { .. });
         if watching {
             return (ProcXrec::Shared(x), None);
         }
-        x.borrow_mut().alias_watch = AliasWatch::Window {
+        // The cells of corpus PR 2360 run table procedures on normal records, from the places of `sink_place_measured`.
+        let sinks = !x.borrow().temporary
+            && self.engine.program.objects[object].kind == ObjKind::Table
+            && self.sink_place_measured(&call, rc, place);
+        x.borrow_mut().alias_watch = SharedXrecWatch::Window {
             base: Rc::from(base),
             named: false,
+            sinks,
         };
         (ProcXrec::Shared(x.clone()), Some(VarParamAlias { x }))
     }
 
     /// Code of the frame's instance reached its global `i` by its name. When that is the xRec slot and it holds an xRec a
-    /// procedure shares, the procedure names its xRec ([`AliasWatch::name`]): a read of a value written through the
+    /// procedure shares, the procedure names its xRec ([`SharedXrecWatch::name`]): a read of a value written through the
     /// parameter then differs from main's, which gives the slot the call's copy.
     pub(crate) fn note_xrec_named(&self, i: usize, f: &Frame) {
         if self.engine.program.objects[f.object].xrec_slot != Some(i) {

@@ -10,6 +10,7 @@ impl Session {
     /// (corpus:"LT Y17 PH Tests"), or a temporary record shared, for a page over a temporary source of the same table (also for
     /// RunModal, Y72 TypedHandler_TempRecord_PageRunModal `pagecount=3 cur=2`), and for a page over a stored source of that table.
     pub(super) fn typed_handler_record(&mut self, rec: &Rec, handed: &Rec) -> Result<(), Signal> {
+        crate::records::var_param_alias::refuse_unmeasured_sink(handed, false)?;
         let h = handed.borrow();
         let mut r = rec.borrow_mut();
         r.alias_watch = h.alias_copied();

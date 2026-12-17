@@ -283,7 +283,7 @@ codeunit 51783 "NXV Tests"
         Log.Reset('paramread');
         R.V := 'buf';
         R.Modify(true);
-        if Log.Dump() <> 'r x=sto ; T! x=sto' then
+        if Log.Dump() <> 'r x=buf ; T! x=buf' then
             Error('log: %1', Log.Dump());
     end;
 
@@ -323,6 +323,103 @@ codeunit 51783 "NXV Tests"
         R.V := 'buf';
         R.Modify(true);
         if Log.Dump() <> 'n k=OLD ; r x=xch ; T! x=xch' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_NamedOnly()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('namedonly');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'n x=buf ; T! x=buf' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_NamedParam()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('namedparam');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'n x=buf ; r x=buf ; T! x=buf' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_CpyIn()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('cpyin');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'p x=cpy ; T! x=cpy' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_TfIn()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('tfin');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'p x=tfi ; T! x=tfi' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_FpbX()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('fpbx');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'fp VERSION(1) SORTING(Field1) WHERE(Field2=1(xf)) ; T! x=buf' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_TableTriggerCopyOutOfExtTable()
+    var
+        R: Record "NXV Ext Row";
+    begin
+        R.DeleteAll();
+        R.K := 'OLD';
+        R.V := 'sto';
+        R.Insert();
+        Log.Reset('own');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'c x=xch' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_PageRunNonKey()
+    var
+        R: Record "NXV Row";
+        TP: TestPage "NXV Card";
+    begin
+        Seed(R);
+        Log.Reset('runnonkey');
+        R.V := 'buf';
+        TP.Trap();
+        R.Modify(true);
+        Log.Add('tp=' + TP.V.Value);
+        if Log.Dump() <> 'T! x=xch ; tp=sto' then
             Error('log: %1', Log.Dump());
     end;
 

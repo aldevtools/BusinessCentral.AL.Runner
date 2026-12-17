@@ -84,6 +84,20 @@ table 51780 "NXV Row"
                 Rec.PParamWriteRead(xRec);
             'namedthenparam':
                 Rec.PNamedThenParam(xRec);
+            'namedonly':
+                Rec.PNamedOnly(xRec);
+            'namedparam':
+                Rec.PNamedParam(xRec);
+            'runnonkey':
+                Rec.PRunNonKey(xRec);
+            'runmodal':
+                Rec.PRunModalOut(xRec);
+            'fpbx':
+                Rec.PFpbX(xRec);
+            'cpyin':
+                Rec.PCpyIn(xRec);
+            'tfin':
+                Rec.PTfIn(xRec);
         end;
         Log.Add('T! x=' + xRec.V);
     end;
@@ -175,6 +189,58 @@ table 51780 "NXV Row"
     begin
         X.V := 'xch';
         Log.Add('r x=' + X.V);
+    end;
+
+    procedure PNamedOnly(var X: Record "NXV Row")
+    begin
+        Log.Add('n x=' + xRec.V);
+    end;
+
+    procedure PNamedParam(var X: Record "NXV Row")
+    begin
+        Log.Add('n x=' + xRec.V);
+        Log.Add('r x=' + X.V);
+    end;
+
+    procedure PRunNonKey(var X: Record "NXV Row")
+    begin
+        X.V := 'xch';
+        Page.Run(Page::"NXV Card", X);
+    end;
+
+    procedure PRunModalOut(var X: Record "NXV Row")
+    begin
+        X.K := 'B';
+        Page.RunModal(Page::"NXV Card", xRec);
+    end;
+
+    procedure PFpbX(var X: Record "NXV Row")
+    var
+        Fpb: FilterPageBuilder;
+    begin
+        X.SetFilter(V, 'xf');
+        Fpb.AddRecord('T', X);
+        Log.Add('fp ' + Fpb.GetView('T', false));
+    end;
+
+    procedure PCpyIn(var X: Record "NXV Row")
+    var
+        Tmp: Record "NXV Row";
+    begin
+        Tmp := Rec;
+        Tmp.V := 'cpy';
+        X.Copy(Tmp);
+        Log.Add('p x=' + xRec.V);
+    end;
+
+    procedure PTfIn(var X: Record "NXV Row")
+    var
+        Tmp: Record "NXV Row";
+    begin
+        Tmp := Rec;
+        Tmp.V := 'tfi';
+        X.TransferFields(Tmp);
+        Log.Add('p x=' + xRec.V);
     end;
 
     procedure PRead()

@@ -847,10 +847,23 @@ pub(crate) fn note_buffer_read(rec: &Rec) {
 }
 
 /// A read of `rec`'s buffer that shows a value written through an xRec a procedure shares (`RecordState::alias_watch`): marks
-/// `xrec-var-param-alias`. `Page.Run(Id, Rec)` hands its record over with this (the page stands on the record's key).
+/// `xrec-var-param-alias`.
 pub(crate) fn note_alias_read(rec: &Rec) {
     let r = rec.borrow();
     if r.alias_watch.written(&r.fields) {
+        assume(Assumption::XrecVarParamAlias);
+    } else if r.alias_watch.named_unchanged(&r.fields) {
+        // The buffer is the call's copy still: main's answer, flagged as main flags a read of that copy.
+        assume(Assumption::XrecCopyAtCall);
+    }
+}
+
+/// [`note_alias_read`] for `Page.Run(Id, Rec)`: the page stands on the row of Rec's primary key (`key`: its field positions) as
+/// the database has it, so only a write to the key reaches the page (corpus PR 2360 `XRecVarSinksTests.al` `RunV` :128 shows the
+/// stored row after a write to a field outside the key, `RunK` :143 the row of the key written).
+pub(crate) fn note_alias_key_read(rec: &Rec, key: &[usize]) {
+    let r = rec.borrow();
+    if r.alias_watch.written_at(&r.fields, key) {
         assume(Assumption::XrecVarParamAlias);
     }
 }
@@ -1045,12 +1058,7 @@ impl Session {
             t -= 1;
         }
         let (_, r) = self.routine_at(t);
-        let names = match call.kind {
-            CallKind::Insert => ["OnBeforeInsert", "OnInsert", "OnAfterInsert"],
-            CallKind::Delete => ["OnBeforeDelete", "OnDelete", "OnAfterDelete"],
-            CallKind::Modify => ["OnBeforeModify", "OnModify", "OnAfterModify"],
-            CallKind::Rename => ["OnBeforeRename", "OnRename", "OnAfterRename"],
-        };
+        let names = call.kind.trigger_names();
         let of_kind = names.iter().any(|n| r.name.eq_ignore_ascii_case(n));
         if !(r.is_trigger && r.field.is_none() && of_kind) {
             return None;
@@ -1146,6 +1154,27 @@ impl Session {
         }
         self.subscriber_of_call_at(&call, object, rc, f)
             .then_some((call, CopyPlace::Subscriber))
+    }
+
+    /// Whether the sinks of a procedure on `rc` called at `place` are the ones corpus PR 2360 measures
+    /// (`XRecVarSinksTests.al`): the table's own trigger (`T` cells) or a table extension's OnBefore or OnAfter trigger (`EB`,
+    /// `EA`). The extension's own On<Op> trigger and a procedure below it were not run.
+    pub(super) fn sink_place_measured(&self, call: &WriteCall, rc: &Rec, place: CopyPlace) -> bool {
+        match place {
+            CopyPlace::OwnTrigger => true,
+            CopyPlace::ExtTrigger => {
+                let Some(d) = self.frames.len().checked_sub(1) else {
+                    return false;
+                };
+                let [before, _, after] = call.kind.trigger_names();
+                self.trigger_of_call_at(call, rc, d, Reader::ProcedureOrModify)
+                    .is_some_and(|t| {
+                        let name = &self.routine_at(t).1.name;
+                        name.eq_ignore_ascii_case(before) || name.eq_ignore_ascii_case(after)
+                    })
+            }
+            CopyPlace::ExtProcedure | CopyPlace::Subscriber => false,
+        }
     }
 
     /// Where frame `d` stands in a call on `rc` whose trigger runs in frame `t` ([`Self::trigger_of_call_at`]): the table's

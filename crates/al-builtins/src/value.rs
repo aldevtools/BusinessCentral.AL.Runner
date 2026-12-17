@@ -790,7 +790,7 @@ pub struct RecordState {
     /// one (assumption `xrec-var-param-alias`, al-builtins `xrec_alias.rs`, al-vm `records/write_call_xrec.rs`
     /// `Session::write_call_var_param_xrec`): a read of such a value marks it. A by-value copy keeps the answer
     /// ([`RecordState::copy_as_new_variable`]); `:=`, `Copy` and a page that takes the record take it over.
-    pub alias_watch: crate::xrec_alias::AliasWatch,
+    pub alias_watch: crate::xrec_alias::SharedXrecWatch,
     /// A by-value copy that did not take its caller's SetAutoCalcFields (al-vm `records/by_value_view.rs`
     /// `measured_auto_calc`): a row read of it that calculates no field marks `by-value-record-no-auto-calc`
     /// (al-vm `flowfields.rs` `auto_calculate`). Clones of the state keep it.
@@ -1328,8 +1328,8 @@ impl RecordState {
         .count()
     }
 
-    /// The alias state a copy of this buffer starts with ([`crate::xrec_alias::AliasWatch::copied`]).
-    pub fn alias_copied(&self) -> crate::xrec_alias::AliasWatch {
+    /// The alias state a copy of this buffer starts with ([`crate::xrec_alias::SharedXrecWatch::copied`]).
+    pub fn alias_copied(&self) -> crate::xrec_alias::SharedXrecWatch {
         self.alias_watch.copied(&self.fields)
     }
 

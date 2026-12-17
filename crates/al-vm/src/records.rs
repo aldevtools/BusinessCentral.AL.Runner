@@ -225,11 +225,19 @@ pub(crate) fn media_key_marked(rec: &Rec) -> bool {
     matches!(rec.borrow().unpinned_buffer, Some(w) if w == MEDIA_KEY || w == FLOWFIELD_KEY)
 }
 
+/// The refusal of a read of a copy that holds a value written through a shared xRec on a route whose sinks no cell measures
+/// (`SharedXrecWatch::Unmeasured`; corpus PR 2360 measures them only for table procedures on normal records, from the table's
+/// own trigger and an extension's OnBefore and OnAfter trigger).
+const UNMEASURED_SHARED_XREC_COPY: &str = "a copy of an xRec a procedure shares, holding a value written through its var parameter, on a route whose copies no cell measures";
+
 /// The mark of `rec` that refuses a read of its buffer: a field read (`interp.rs` `read_record_field`) and `Format(Rec)`
 /// (`recmeta.rs` `format_composite_value`), which reads every field. A read of an xRec marked
 /// [`XREC_OF_INSERT_DELETE_CALL`] runs and flags the test (`insert_delete_xrec::served_xrec_read`).
 pub(crate) fn buffer_read_refused(rec: &Rec) -> Option<&'static str> {
     write_call_xrec::note_buffer_read(rec);
+    if rec.borrow().alias_watch.is_unmeasured() {
+        return Some(UNMEASURED_SHARED_XREC_COPY);
+    }
     let why = rec.borrow().unpinned_buffer;
     if why == Some(XREC_OF_INSERT_DELETE_CALL) {
         insert_delete_xrec::served_xrec_read();
