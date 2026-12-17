@@ -1257,7 +1257,7 @@ impl Session {
                 self.engine.program.objects[t.object as usize].id,
             )? as i32)),
             "Name" => Ok(Value::Text(t.name.clone().into())),
-            "Caption" => self.caption_checked(&t).map(|c| Value::Text(c.into())),
+            "Caption" => self.recordref_caption(&t),
             // corpus:"Test RecordRef GetSet"/RecordRef_CurrentCompany_ReturnsNonEmpty, corpus:"Test RecordRef GetSet"/RecordRef_RecordId_InsertedRecord_NonEmpty pins only that it is not empty.
             "CurrentCompany" => Ok(Value::Text(self.current_company_of(&rec).into())),
             "ChangeCompany" => self.change_company(&rec, args),
@@ -2033,6 +2033,14 @@ fn unassigned_member_with_args_measured(method: &str, args: &[Value]) -> bool {
         ("SetRange", [Value::Text(t)]) | ("SetFilter", [Value::Text(t)]) => !t.is_empty(),
         ("Value", [v]) => unassigned_setter_measured(v),
         _ => false,
+    }
+}
+
+impl Session {
+    /// RecordRef.Caption: the measured own-app extension readers.
+    fn recordref_caption(&self, t: &TableDef) -> Result<Value, Signal> {
+        self.caption_checked(t, crate::translations::CaptionReader::RecordRefCaption)
+            .map(|c| Value::Text(c.into()))
     }
 }
 

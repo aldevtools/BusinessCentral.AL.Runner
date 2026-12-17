@@ -77,6 +77,7 @@ mod erm_builtins;
 mod erm_builtins_2;
 mod erm_defects;
 mod error_finals_after_catch;
+mod error_text_translated_caption;
 mod errorcollect;
 mod errorcollect_internal;
 mod errorcollect_testfield;

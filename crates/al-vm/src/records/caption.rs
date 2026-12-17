@@ -1,0 +1,152 @@
+//! The caption of a table and the error text that names it: `caption`, `source_caption`, `caption_checked`,
+//! `caption_refused`, `relation_error_caption`, `get_record_id_key`, `get_other_tables_record_id` and
+//! `record_id_of_other_table`, moved out of `records.rs`.
+
+use super::*;
+use crate::translations::CaptionReader;
+
+impl Session {
+    /// The table's caption for an error text. Where the caption is refused (`al_ir::CAPTION_REFUSED`) the text holds the
+    /// unpinned-error mark, so a read of the error's text or code refuses (`al_builtins::native::text_unpinned`).
+    pub(crate) fn caption(&self, t: &TableDef) -> String {
+        if self.caption_refused(t.object as usize).is_some() {
+            return al_builtins::native::UNPINNED_ERROR.to_string();
+        }
+        self.source_caption(t)
+    }
+
+    /// The table's caption as its source declares it: a tableextension's Caption over its own, its Caption, or its name.
+    pub(crate) fn source_caption(&self, t: &TableDef) -> String {
+        let o = &self.engine.program.objects[t.object as usize];
+        if let Some((_, v)) = o.properties.iter().find(|(k, _)| k == al_ir::EXT_CAPTION_OVER_OWN) {
+            return v.trim().trim_matches('\'').to_string();
+        }
+        o.properties
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("Caption"))
+            .map(|(_, v)| v.trim().trim_matches('\'').to_string())
+            .unwrap_or_else(|| t.name.clone())
+    }
+
+    /// The related table's caption in the TableRelation error of a Validate: [`Self::error_text_caption`], which names a table
+    /// one tableextension gives a Caption over its own by the extension's caption (al-runner issue 5955; corpus writer Y5, branch
+    /// al-runtime-rs-staging-y5, corpus:"LT Y5 MC Caption Tests", codeunit 90986).
+    pub(crate) fn relation_error_caption(&self, t: &TableDef) -> String {
+        self.error_text_caption(t)
+    }
+
+    /// The caption a read of it gives (`Format(RecordId, 0, 1)` reads `Self::record_id_caption`): refused where a
+    /// tableextension sets it over another caption (`al_ir::CAPTION_REFUSED`). `reader` decides whether the own-app
+    /// extension shape is served (the readers a probe measured) or keeps the step 1 refusal.
+    pub(crate) fn caption_checked(&self, t: &TableDef, reader: CaptionReader) -> Result<String, Signal> {
+        let Some(why) = self.caption_refused(t.object as usize) else {
+            return Ok(self.caption(t));
+        };
+        // A caption a translation file of its app gives in the language in force (ADR-053 step 2), also when only the
+        // table's own app extends it without a Caption.
+        match self.table_caption_translation(
+            t.object as usize,
+            why,
+            reader.serves_own_app_extension(),
+            reader.serves_foreign_extension(),
+        ) {
+            Ok(Some(text)) => Ok(text),
+            Ok(None) => Ok(self.source_caption(t)),
+            Err(why) => Err(Signal::unsupported(why)),
+        }
+    }
+
+    /// The key values of `Get(RecordId)` on table `t` (`args`), or the answer of `Get` when the RecordId names no row of `t`;
+    /// `Continue(None)` when `args` is no RecordId. `Get(RecordId)`: the row the RecordId names, as RecordRef.Get(RecordId)
+    /// does (corpus:"Test RecordRef Keys"/RecordRef_Get_ByPrimaryKey_FindsRecord). The Record form is pinned for a row that exists
+    /// (corpus:"Test SetAutoCalcFields On Get"/SetAutoCalcFields_ThenGetByRecordId_Calculates; Base Application's Item Category Management does
+    /// `ItemCategory.Get(RecId)`).
+    pub(crate) fn get_record_id_key(
+        &mut self,
+        t: &TableDef,
+        args: &[Value],
+    ) -> std::ops::ControlFlow<Result<Value, Signal>, Option<Vec<Value>>> {
+        use al_builtins::value::LibraryValue as L;
+        use std::ops::ControlFlow::{Break, Continue};
+        let [Value::Library(_, l)] = args else {
+            return Continue(None);
+        };
+        match &*l.borrow() {
+            L::RecordId { table, key, .. } if *table == t.object => Continue(Some(key.clone())),
+            L::RecordId { table, .. } => Break(self.get_other_tables_record_id(t, *table as usize)),
+            // A RecordId of a table number no table has names no row of `t`: with the result used false with no last error, as
+            // a statement the error of a RecordId of another table with the empty name for the missing table
+            // (format-evaluate/EvaluateRecordIdTableNumberReaders.al:137-138, corpus PR 1863; assumption
+            // `evaluate-record-id-unknown-table-number`).
+            L::RecordIdNoTable(_) => {
+                al_builtins::assumptions::assume(
+                    al_builtins::assumptions::Assumption::EvaluateRecordIdUnknownTableNumber,
+                );
+                if self.ret_used {
+                    return Break(Ok(Value::Boolean(false)));
+                }
+                Break(Err(match self.caption_checked(t, CaptionReader::Other) {
+                    Ok(own) => record_id_of_other_table("", &own),
+                    Err(e) => e,
+                }))
+            }
+            // An empty RecordId finds no row: false, no error (record/lt-record-conversion-assumptions/
+            // corpus:"LT P98 GetRecordId": P98_Get_RecordId_Empty). With the result unused the outcome is not pinned.
+            L::Empty if self.ret_used => Break(Ok(Value::Boolean(false))),
+            _ => Continue(None),
+        }
+    }
+
+    /// `Get` with the RecordId of table `other` (corpus:"LT P98 GetRecordId"/P98_Get_RecordId_OtherTable, corpus:"LT P98 GetRecordId"/P98_Get_RecordId_OtherTable_ResultUsed, al-runner
+    /// issue 5795): with the result used it answers false and raises nothing (P98_Get_RecordId_OtherTable_ResultUsed) and
+    /// sets no last error: after ClearLastError both texts stay empty, an earlier error stays the last one
+    /// (corpus:"LT Y8 Get RecordId Caption"/Y8_Get_OtherTable_Used_LastError). Unused, also in a TryFunction, it raises the error below with code `DB:Ok`
+    /// (P98_Get_RecordId_OtherTable), naming both tables by their captions (corpus:"LT Y8 Get RecordId Caption"/Y8_Get_OtherTable_Unused_WithCaptions).
+    fn get_other_tables_record_id(&mut self, t: &TableDef, other: usize) -> Result<Value, Signal> {
+        if self.ret_used {
+            return Ok(Value::Boolean(false));
+        }
+        let Some(o) = self.engine.tables.get(other).cloned().flatten() else {
+            return unsupported("Get of a RecordId of a table that was not compiled");
+        };
+        let other = self.caption_checked(&o, CaptionReader::OtherRecordIdError)?;
+        Err(record_id_of_other_table(
+            &other,
+            &self.caption_checked(t, CaptionReader::OtherRecordIdError)?,
+        ))
+    }
+
+    pub(crate) fn caption_refused(&self, object: usize) -> Option<String> {
+        let o = &self.engine.program.objects[object];
+        // One tableextension that sets a Caption over the table's own: every text that names the table, TableCaption and
+        // RecordRef.Caption give the extension's Caption (al-runner issues 5955 and 6378; corpus writer Y5, branch
+        // al-runtime-rs-staging-y5, corpus:"LT Y5 MC Caption Tests", codeunit 90986, measured on Base
+        // Application's Machine Center). AllObjWithCaption of such a table is not measured and stays refused there.
+        let ext_over_own = o.properties.iter().any(|(k, _)| k == al_ir::EXT_CAPTION_OVER_OWN);
+        if !ext_over_own && let Some((_, v)) = o.properties.iter().find(|(k, _)| k == al_ir::CAPTION_REFUSED) {
+            return Some(v.clone());
+        }
+        // A declared caption a translation file of its app could change in the language in force (ADR-053 step 1).
+        if al_builtins::format::FormatCtx::language(self) == 1033 {
+            return None;
+        }
+        let captioned = o
+            .properties
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case("Caption") || k.eq_ignore_ascii_case("CaptionML"));
+        if !captioned {
+            return None;
+        }
+        self.translated_read_refusal(object, || format!("the caption of {} {}", o.kind.label(), o.name))
+    }
+}
+
+/// The error of `Get` with the RecordId of the table captioned `other` on a record of the table captioned `own`
+/// (record/crud/GetRecordId.al:123-164, Y8GetRecordIdCaption.al:48-63).
+fn record_id_of_other_table(other: &str, own: &str) -> Signal {
+    Signal::Error(Box::new(AlError {
+        message: format!("A RecordID from table '{other}' cannot be used with a record from table '{own}'."),
+        code: "DB:Ok".into(),
+        ..Default::default()
+    }))
+}
