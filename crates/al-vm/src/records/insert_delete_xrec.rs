@@ -641,18 +641,27 @@ pub(super) fn filters_as_measured(r: &RecordState, delete_all: bool) -> bool {
 /// since the last `Clear`, no `SetLoadFields`, the session company (also after `ChangeCompany(CompanyName())`, :765, :1079), normal or temporary (:329,
 /// :740, :1100), marks only with `MarkedOnly` (:856, :1055), a declared key (:881) in ascending order.
 pub(super) fn record_as_measured(r: &RecordState, delete_all: bool) -> bool {
-    record_miss(r, delete_all, !r.fields_from_other).is_ok()
+    record_miss(r, delete_all, !r.fields_from_other, false).is_ok()
 }
 
 /// [`record_as_measured`], with the first fact that does not hold. `fields_own`: the answer of the fact about whole writes
-/// into the record.
-pub(super) fn record_miss(r: &RecordState, delete_all: bool, fields_own: bool) -> Result<(), ExtXrecMiss> {
+/// into the record. `load_fields`: a single `Insert(true)` or `Delete(true)` statement, which may hold a load list when
+/// nothing was fetched into the record (corpus PR 2358 XRecLoadFieldsTests.Codeunit.al `Ins_LoadA_Init`, `Ins_LoadB_Init`,
+/// `Ins_LoadA_KeyOnly`, `Ins_LoadA_NoInit`: no read of an unloaded field loads from a row there). A record that fetched a row
+/// under a load list keeps main's answer: the cells that read an unloaded field of it in a trigger need the load model's
+/// InconsistentRead of a changed loaded field and of a new key after the fetch, which `partial.rs` does not reproduce.
+pub(super) fn record_miss(
+    r: &RecordState,
+    delete_all: bool,
+    fields_own: bool,
+    load_fields: bool,
+) -> Result<(), ExtXrecMiss> {
     let facts = [
         (r.unpinned_buffer.is_none(), ExtXrecMiss::RecordMarked),
         (fields_own, ExtXrecMiss::FieldsFromOther),
         (!r.copied_in, ExtXrecMiss::CopiedIn),
         (
-            r.load.list.request().is_none() && !r.load.partial,
+            (r.load.list.request().is_none() && !r.load.partial) || (load_fields && r.load.buffer.is_none() && !r.load.partial),
             ExtXrecMiss::LoadFields,
         ),
         (r.company.is_none(), ExtXrecMiss::OtherCompany),

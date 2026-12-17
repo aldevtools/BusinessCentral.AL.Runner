@@ -1,0 +1,205 @@
+codeunit 52410 "NNL Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NNL Log";
+        Setup: Codeunit "NNL Setup";
+
+    local procedure Start(Where: Text; Act: Integer)
+    var
+        Row: Record "NNL Row";
+    begin
+        Row.DeleteAll(false);
+        Row.K := 'OLD2';
+        Row.V := 'stored2';
+        Row.Insert(false);
+        Log.Reset();
+        Setup.Arm(Where, Act);
+    end;
+
+    local procedure InsertNew()
+    var
+        Row: Record "NNL Row";
+    begin
+        Row.Init();
+        Row.K := 'NEW';
+        Row.V := 'buf';
+        Row.Insert(true);
+    end;
+
+    // Served: the nested statement of the cells of corpus PR 2358, on a local variable; outer Rec and xRec stay.
+    [Test]
+    procedure Nested_LocalVariable_InsertTrue()
+    begin
+        Start('EI', 1);
+        InsertNew();
+        Log.Has('E.OnInsert R=IN/inner X=IN/inner');
+        Log.Has('E.OnInsert after R=NEW/buf X=NEW/buf');
+    end;
+
+    [Test]
+    procedure Nested_LocalVariable_InsertFalse()
+    begin
+        Start('EI', 2);
+        InsertNew();
+        Log.Has('E.OnInsert after R=NEW/buf X=NEW/buf');
+    end;
+
+    [Test]
+    procedure Nested_LocalVariable_DeleteTrueOfOtherRow()
+    var
+        Row: Record "NNL Row";
+    begin
+        Start('ED', 3);
+        Row.Get('OLD2');
+        Row.Delete(true);
+        Log.Has('E.OnDelete after R=OLD2/stored2 X=OLD2/stored2');
+    end;
+
+    [Test]
+    procedure Nested_OneProcedureDeeper()
+    begin
+        Start('EI', 4);
+        InsertNew();
+        Log.Has('E.OnInsert after R=NEW/buf X=NEW/buf');
+    end;
+
+    [Test]
+    procedure Nested_WholeWriteIntoLocalVariable()
+    begin
+        Start('EI', 12);
+        InsertNew();
+        Log.Has('E.OnInsert after R=NEW/buf X=NEW/buf');
+    end;
+
+    // The record is a by-value parameter that holds Rec's copy: served as the other variables (no cell of its own).
+    [Test]
+    procedure Nested_ByValueParameter()
+    begin
+        Start('EI', 5);
+        InsertNew();
+        Log.Has('E.OnInsert after R=NEW/buf X=NEW/buf');
+    end;
+
+    // Not served: the statement runs on the record the call runs on (handed by var), or is not an Insert or Delete statement.
+    [Test]
+    procedure Keep_Nested_OnRecHandedByVar()
+    begin
+        Start('EAI', 0);
+        InsertNew();
+        Log.Has('E.OnAfterInsert after R=NEW/buf X=NEW/buf');
+    end;
+
+    [Test]
+    procedure Keep_Nested_ModifyTrue()
+    begin
+        Start('EI', 6);
+        InsertNew();
+        Log.Has('E.OnInsert after R=NEW/buf X=NEW/buf');
+    end;
+
+    [Test]
+    procedure Keep_Nested_Rename()
+    begin
+        Start('EI', 10);
+        InsertNew();
+        Log.Has('E.OnInsert after R=NEW/buf X=NEW/buf');
+    end;
+
+    [Test]
+    procedure Keep_Nested_CodeunitRun()
+    begin
+        Start('EI', 7);
+        InsertNew();
+        Log.Has('E.OnInsert after R=NEW/buf X=NEW/buf');
+    end;
+
+    [Test]
+    procedure Keep_Nested_TryFunction()
+    begin
+        Start('EI', 8);
+        InsertNew();
+        Log.Has('E.OnInsert after R=NEW/buf X=NEW/buf');
+    end;
+
+    [Test]
+    procedure Keep_Nested_TemporaryVariable()
+    begin
+        Start('EI', 9);
+        InsertNew();
+        Log.Has('E.OnInsert after R=NEW/buf X=NEW/buf');
+    end;
+
+    [Test]
+    procedure Keep_Nested_AfterCopyIntoVariable()
+    begin
+        Start('EI', 11);
+        InsertNew();
+        Log.Has('E.OnInsert after R=NEW/buf X=NEW/buf');
+    end;
+
+    // The statement stands in the trigger itself, not in a procedure the trigger called.
+    [Test]
+    procedure Keep_Nested_DirectInTrigger()
+    begin
+        Start('EBI', 0);
+        InsertNew();
+        Log.Has('E.OnBeforeInsert R=NEW/buf X=NEW/buf');
+    end;
+
+    // Served: SetLoadFields on a record nothing was fetched into (cells Ins_LoadA_Init, Ins_LoadA_NoInit, Ins_LoadA_KeyOnly).
+    [Test]
+    procedure LoadFields_NeverFetched_Init_InsertTrue()
+    var
+        Row: Record "NNL Row";
+    begin
+        Start('', 0);
+        Row.SetLoadFields(V);
+        Row.Init();
+        Row.K := 'NEW';
+        Row.V := 'buf';
+        Row.Insert(true);
+        Log.Has('E.OnInsert R=NEW/buf X=NEW/buf');
+    end;
+
+    [Test]
+    procedure LoadFields_NeverFetched_KeyOnly_InsertTrue()
+    var
+        Row: Record "NNL Row";
+    begin
+        Start('', 0);
+        Row.SetLoadFields(V);
+        Row.Init();
+        Row.K := 'NEW';
+        Row.Insert(true);
+        Log.Has('E.OnInsert R=NEW/ X=NEW/');
+    end;
+
+    // Not served: a row was fetched under the load list (the JIT load of an unloaded field is not reproduced).
+    [Test]
+    procedure Keep_LoadFields_GetThenDelete()
+    var
+        Row: Record "NNL Row";
+    begin
+        Start('', 0);
+        Row.SetLoadFields(K);
+        Row.Get('OLD2');
+        Row.Delete(true);
+        Log.Has('E.OnDelete R=OLD2/stored2 X=OLD2/stored2');
+    end;
+
+    [Test]
+    procedure Keep_LoadFields_GetNewKeyThenInsert()
+    var
+        Row: Record "NNL Row";
+    begin
+        Start('', 0);
+        Row.SetLoadFields(K);
+        Row.Get('OLD2');
+        Row.K := 'NEW';
+        Row.Insert(true);
+        Log.Has('E.OnInsert R=NEW/stored2 X=NEW/stored2');
+    end;
+}

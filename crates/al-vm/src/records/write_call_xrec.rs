@@ -858,14 +858,12 @@ impl Session {
         let statement = matches!(kind, CallKind::Insert | CallKind::Delete) && run_trigger && !delete_all;
         if statement {
             self.test_method_below(self.frames.len())?;
-            if self.write_call_on_table(table) {
-                return Err(ExtXrecMiss::CallRunning);
-            }
+            self.nested_statement_miss(table, caller)?;
         } else {
             self.call_site_miss(kind, table)?;
         }
         let r = caller.borrow();
-        match record_miss(&r, delete_all, statement || !r.fields_from_other) {
+        match record_miss(&r, delete_all, statement || !r.fields_from_other, statement) {
             Err(ExtXrecMiss::Filters) if kind == CallKind::Modify && caller_group_2_measured(&r) => Ok(()),
             other => other,
         }
@@ -969,14 +967,62 @@ impl Session {
         }
     }
 
-    /// Whether a call runs on a record of table object `table`, or on one that cannot be read now
-    /// ([`Self::write_call_miss`]: a statement of the table inside its own call keeps main's answer).
-    fn write_call_on_table(&self, table: usize) -> bool {
+    /// The facts of a statement that runs while a call of its table runs (corpus PR 2358 XRecNestedInsertTests.Codeunit.al: an
+    /// `Insert(true)`, `Insert(false)` or `Delete(true)` of another row on a local variable `N`, in a codeunit procedure that the
+    /// trigger of the call called, or one procedure deeper; assumption `xrec-insert-delete-call`). No call at all: nothing to
+    /// check. Otherwise each running call of the table, by equality:
+    /// - it does not run on this record (`caller`): a statement on Rec itself or on a record the trigger handed on by `var`
+    ///   has no cell ([`ExtXrecMiss::CallRunning`]);
+    /// - it is a single `Insert` or `Delete` statement that no record method outside [`MEASURED_ACTS`] touched
+    ///   ([`ExtXrecMiss::NestedCall`]);
+    /// - the newest of them has its trigger right above its statement (not an event subscriber) and only procedures without
+    ///   attribute, trigger or subscription above that trigger, at least one: no `Codeunit.Run`, no trigger of another table, no
+    ///   subscriber ([`ExtXrecMiss::NestedFrame`]).
+    fn nested_statement_miss(&self, table: usize, caller: &Rec) -> Result<(), ExtXrecMiss> {
         let table = u32::try_from(table).ok();
+        let handle = Rc::as_ptr(caller) as usize;
         let calls = self.write_calls.borrow();
-        calls
+        let mut running = calls
             .iter()
-            .any(|c| same_table(c.rec.upgrade().and_then(|rc| table_of(&rc)), table))
+            .filter(|c| same_table(c.rec.upgrade().and_then(|rc| table_of(&rc)), table))
+            .peekable();
+        if running.peek().is_none() {
+            return Ok(());
+        }
+        if caller.borrow().temporary {
+            return Err(ExtXrecMiss::NestedCall);
+        }
+        let mut newest = None;
+        for c in running {
+            if c.handle == handle {
+                return Err(ExtXrecMiss::CallRunning);
+            }
+            let statement = matches!(c.kind, CallKind::Insert | CallKind::Delete) && matches!(c.scope, CallScope::Statement);
+            let normal = c.rec.upgrade().is_some_and(|rc| !rc.borrow().temporary);
+            if !statement || !normal || c.touched.get() {
+                return Err(ExtXrecMiss::NestedCall);
+            }
+            newest = Some(c);
+        }
+        let Some(call) = newest else { return Ok(()) };
+        let objects = &self.engine.program.objects;
+        let routine_of = |i: usize| &objects[self.frames[i]].routines[self.call_stack[i].routine];
+        let trigger_at = call.depth;
+        let above = self.frames.len();
+        let trigger_runs = trigger_at < above && !self.call_stack[trigger_at].event && routine_of(trigger_at).is_trigger;
+        let plain_above = (trigger_at + 1..above).all(|i| {
+            let (o, f) = (self.frames[i], &self.call_stack[i]);
+            let routine = routine_of(i);
+            !f.event
+                && !routine.is_trigger
+                && routine.attributes.is_empty()
+                && self.engine.events.subscriptions_of(o, f.routine).is_empty()
+        });
+        if trigger_runs && plain_above && trigger_at + 1 < above {
+            Ok(())
+        } else {
+            Err(ExtXrecMiss::NestedFrame)
+        }
     }
 
     /// The newest call running on `rc` while it is still in its measured shape.
