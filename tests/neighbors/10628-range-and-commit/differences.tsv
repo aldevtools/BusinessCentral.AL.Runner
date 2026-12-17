@@ -173,3 +173,12 @@ RC Two Ranges C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 22
 RC Two Ranges C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
 RC Two Runs Before F::B_ReadsNext	ASSUMED runner-function-codeunit-run (corpus PR 2341)
 RC Two Runs Before F::C_Reads	ASSUMED runner-function-codeunit-run,runner-function-next-kept (corpus PR 2341)
+# Pull request 10827, review round 2: the served controls of Increments.al and Models.al (a positive increment, a test before under AutoCommit).
+RC Before Empty C::C_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Before Empty C::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Before Row C::C_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Before Row C::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Step Up C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Step Up C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Step Up Ten C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Step Up Ten C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)

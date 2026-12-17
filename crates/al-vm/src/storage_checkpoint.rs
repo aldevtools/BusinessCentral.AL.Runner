@@ -162,7 +162,10 @@ impl Session {
     /// no test that "did nothing else" (`runner_rollback::Log::other_step`).
     pub fn begin_test_model(&mut self, model: crate::transactions::TxModel) {
         self.tx_model = model;
-        if let (Some(log), false) = (&mut self.unmeasured.runner_log, model == crate::transactions::TxModel::AutoCommit) {
+        if let (Some(log), false) = (
+            &mut self.unmeasured.runner_log,
+            model == crate::transactions::TxModel::AutoCommit,
+        ) {
             log.other_step();
         }
     }

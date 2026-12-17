@@ -80,6 +80,7 @@ codeunit 55786 "RC Before Row C"
     var
         Row: Record "RC Row";
     begin
+        Row.Code := 'BEFORE ROW C';
         Row.Insert();
     end;
 
@@ -116,6 +117,7 @@ codeunit 55787 "RC Before Row Rollback C"
     var
         Row: Record "RC Row";
     begin
+        Row.Code := 'BEFORE ROW RB C';
         Row.Insert();
     end;
 
