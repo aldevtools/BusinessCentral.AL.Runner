@@ -1,3 +1,4 @@
+use super::first_row_which::{FirstRowAsk, Forward};
 use super::*;
 use al_builtins::record_op::RecordOp;
 
@@ -147,42 +148,21 @@ impl Session {
     /// an empty view too (corpus the file header of corpus:"AFT Expression Timing Tests").
     /// Whether `rec` stands on the first row of its view (found on a copy, so `rec` does not move).
     pub(in crate::pages) fn on_first_row_of_view(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        self.on_end_row_of_view(rec, RecordOp::FindFirst)
+    }
+
+    /// Whether `rec` stands on the last row of its view (found on a copy, so `rec` does not move).
+    pub(in crate::pages) fn on_last_row_of_view(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        self.on_end_row_of_view(rec, RecordOp::FindLast)
+    }
+
+    fn on_end_row_of_view(&mut self, rec: &Rec, end: RecordOp) -> Result<bool, Signal> {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
-        if !matches!(
-            self.record_op(RecordOp::FindFirst, &probe, &mut [])?,
-            Value::Boolean(true)
-        ) {
+        if !matches!(self.record_op(end, &probe, &mut [])?, Value::Boolean(true)) {
             return Ok(false);
         }
         Ok(Self::same_key(&self.row_key(&probe)?, &self.row_key(rec)?))
-    }
-
-    /// Whether the OnOpenPage of a page of its own left Rec on a row of its view, with a primary key that is not blank, other than
-    /// the first row of the view (the shape of AiListOrderTests.al:851, :871).
-    pub(super) fn onopenpage_left_rec_past_the_first_row(&mut self, st: &St) -> Result<bool, Signal> {
-        if st.borrow().host.is_some() || !self.declares(st, "onopenpage") {
-            return Ok(false);
-        }
-        let rec = self.page_rec(st);
-        let key = self.row_key(&rec)?;
-        let table = self.table(&rec)?;
-        let blank: Vec<Value> = table.keys[0]
-            .iter()
-            .map(|&f| self.default_value(&table.fields[f].ty))
-            .collect();
-        if Self::same_key(&key, &blank) {
-            return Ok(false);
-        }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        self.ret_used = true;
-        if !matches!(
-            self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,
-            Value::Boolean(true)
-        ) {
-            return Ok(false);
-        }
-        Ok(!self.on_first_row_of_view(&rec)?)
     }
 
     pub(in crate::pages) fn page_first_row(&mut self, st: &St) -> Result<(), Signal> {
@@ -213,14 +193,13 @@ impl Session {
                 "=>"
             } else if lookup && asks_forward && self.is_list(st) {
                 "=>"
-            } else if !lookup && self.is_list(st) && self.onopenpage_left_rec_past_the_first_row(st)? {
-                // A list whose OnOpenPage left Rec on a row that is not the first of its view is asked `=>`
-                // (pages/list-order/AiListOrderTests.al:851 OpenOnRow_SetPositionInOnOpenPage_LastRow_OpenLog
-                // `F:=>=Yes;R:R1006;...`, :871 _SecondLastRow_OpenLog `F:=>=Yes;R:R1005;...`). On the first row it is not pinned
-                // and keeps `=><`.
-                "=>"
             } else {
-                "=><"
+                // A list whose OnOpenPage left Rec on a stored row of its view, in the pinned shapes (`first_row_which.rs`).
+                match self.onopenpage_row_asks_forward(st)? {
+                    Forward::No => "=><",
+                    Forward::PastTheFirstRow => "=>",
+                    Forward::OnTheFirstRow(ask) => return self.page_first_row_asking(st, "=>", false, Some(ask)),
+                }
             }
         } else {
             "-"
@@ -231,6 +210,17 @@ impl Session {
     /// `page_first_row`, finding the first row with `which`. With `handed` (a `=><` from a handed record) a row other than the
     /// first of the view starts a window that does not begin at the view's start.
     pub(in crate::pages) fn page_first_row_from(&mut self, st: &St, which: &str, handed: bool) -> Result<(), Signal> {
+        self.page_first_row_asking(st, which, handed, None)
+    }
+
+    /// `page_first_row_from`; `ask` is what the first-row rule measures of the first find (`Session::open_find`).
+    fn page_first_row_asking(
+        &mut self,
+        st: &St,
+        which: &str,
+        handed: bool,
+        ask: Option<FirstRowAsk>,
+    ) -> Result<(), Signal> {
         st.borrow_mut().find_window_at_view_start = false;
         self.end_empty_list_landing(st);
         self.clear_served_part(st);
@@ -291,7 +281,7 @@ impl Session {
         };
         let edit_host_no_row = host_shows_no_row_as(false);
         let host_shows_no_row = host_shows_no_row_as(true) || edit_host_no_row;
-        if !host_shows_no_row && self.nav_find(st, which)? {
+        if !host_shows_no_row && self.open_find(st, which, ask)? {
             // A part linked by a field that shows rows of a host that is a new, unsaved record: BC inserts the host at Close although
             // nothing was typed (PartLineBeforeHostKey.al:1057 PYB_OpenNew_LinkedPart_BlankKeyRowsExist `close =
             // [HP.OnInsertRecord: | H.OnInsert:]`). Not modelled: refused.

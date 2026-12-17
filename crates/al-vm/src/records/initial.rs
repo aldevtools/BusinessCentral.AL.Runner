@@ -160,6 +160,7 @@ impl Session {
             fields_from_other: false,
             whole_write_unmeasured: false,
             copied_in: false,
+            copied_row_version: None,
             dirty_base: None,
             is_dirty_base: al_builtins::value::DirtyBase::Fresh,
             last_modify: None,

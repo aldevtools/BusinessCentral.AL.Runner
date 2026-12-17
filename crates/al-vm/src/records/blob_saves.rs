@@ -223,6 +223,15 @@ impl Session {
         kept
     }
 
+    /// The positions of the Blob fields of a database record's row `old` before a Rename (none for a temporary record):
+    /// the variable shows no value in any of them after it (`record_op_inner`'s Rename arm cites the cells).
+    pub(crate) fn renamed_database_blobs(rec: &Rec, old: &[Value]) -> Vec<usize> {
+        if rec.borrow().temporary {
+            return Vec::new();
+        }
+        (0..old.len()).filter(|&i| matches!(old[i], Value::Blob(_))).collect()
+    }
+
     /// Marks the Blobs that hold content, in the stored row and in the record, as stored by an `Insert` (`inserted`) or
     /// not (a `Modify`).
     fn mark_blobs_inserted(rec: &Rec, stored: &[Value], inserted: bool) {

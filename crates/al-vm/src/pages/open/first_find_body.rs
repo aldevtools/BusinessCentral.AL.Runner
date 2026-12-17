@@ -1,0 +1,619 @@
+//! What the code of the open's first OnFindRecord can do on the first-row rule, read before it runs (al-runner issue 10481,
+//! review round 17 of runner PR 10506). The first-row rule asks that OnFindRecord `=>` where main asks `=><`. Once the code
+//! has run with `=>`, main's path cannot be taken up again, so the rule serves only code whose every outcome a cell
+//! measures, and every other code keeps main's `=><` from the start.
+//!
+//! The reading follows OnFindRecord and every procedure it calls, path by path, once for the first ask (`=>`) and, where a
+//! false answer is asked again, once for that `=><`. A branch on `Which = '=>'` (or `<>`) follows the ask. Each path ends
+//! in an outcome: whether the answer is the result of a find (true here: Rec stands on the first row of an unchanged view,
+//! so `Find(Which)` finds that row and `FindLast` the last one), the constant `true` or anything else; whether Rec was read
+//! (its buffer the stored row again); and whether Rec moved to the last row (`FindLast`).
+//! Rec's code may only read fields, `Find` with the trigger's Which and `FindLast`; no other record, no page, report,
+//! codeunit or event is reached, and nothing writes Rec or the Which. Anything else, or anything the reading does not
+//! know, is `Unmeasured`. Entry point: `first_find_outcomes`.
+
+use al_builtins::builtin_id::ids;
+use al_ir as ir;
+
+/// Code the reading does not serve: the first-row rule keeps main's `=><`.
+pub(super) struct Unmeasured;
+
+type Read<T> = Result<T, Unmeasured>;
+
+/// The ask a reading follows.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Ask {
+    /// The first ask, `=>`.
+    Forward,
+    /// The ask after a false answer, `=><`.
+    Again,
+}
+
+impl Ask {
+    fn which(self) -> &'static str {
+        match self {
+            Ask::Forward => "=>",
+            Ask::Again => "=><",
+        }
+    }
+}
+
+/// What a value is, as far as the answer goes.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub(super) enum Answer {
+    /// Anything else: false, or a value the reading does not follow.
+    Other,
+    /// The result of a find on Rec (true here: see the module header).
+    Found,
+    /// The constant `true`.
+    True,
+}
+
+/// How one path of OnFindRecord ends.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct Outcome {
+    pub(super) answer: Answer,
+    /// Rec was read on the way (`Find` or `FindLast`): its buffer is the stored row again (round 18, HIGH 1).
+    pub(super) read: bool,
+    /// Rec moved to the last row of the view on the way (`FindLast`).
+    pub(super) moved: bool,
+}
+
+/// One path: whether Rec was read and moved, and the locals of the running routine that hold a find's result or `true`.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct Path {
+    read: bool,
+    moved: bool,
+    locals: Vec<(usize, Answer)>,
+}
+
+impl Path {
+    fn set(&mut self, local: usize, answer: Answer) {
+        self.locals.retain(|&(l, _)| l != local);
+        if answer != Answer::Other {
+            self.locals.push((local, answer));
+            self.locals.sort_unstable();
+        }
+    }
+
+    fn answer_of(&self, local: usize) -> Answer {
+        self.locals
+            .iter()
+            .find(|&&(l, _)| l == local)
+            .map_or(Answer::Other, |&(_, a)| a)
+    }
+
+    /// The path a callee is entered on: none of the caller's locals.
+    fn entering(&self) -> Path {
+        Path {
+            read: self.read,
+            moved: self.moved,
+            locals: Vec::new(),
+        }
+    }
+}
+
+/// More paths than this are not read.
+const MAX_PATHS: usize = 64;
+/// Calls deeper than this are not read.
+const MAX_DEPTH: usize = 8;
+/// The builtin families the code may call: values and text only (no record, page, report, codeunit, dialog or session).
+const VALUE_FAMILIES: [&str; 17] = [
+    "System.",
+    "Text.",
+    "TextBuilder.",
+    "Label.",
+    "TextConst.",
+    "Guid.",
+    "Integer.",
+    "Decimal.",
+    "Date.",
+    "Time.",
+    "DateTime.",
+    "Boolean.",
+    "Code.",
+    "Char.",
+    "BigInteger.",
+    "List.",
+    "Dictionary.",
+];
+
+/// The outcomes of OnFindRecord (`routine` of page `page`, whose Rec is global `rec_slot`) for `ask`, path by path.
+pub(super) fn first_find_outcomes(
+    program: &ir::Program,
+    page: usize,
+    routine: usize,
+    rec_slot: usize,
+    ask: Ask,
+) -> Read<Vec<Outcome>> {
+    let mut reader = Reader {
+        program,
+        page,
+        rec_slot,
+        ask,
+        stack: Vec::new(),
+    };
+    let r = program.objects[page].routines.get(routine).ok_or(Unmeasured)?;
+    // OnFindRecord(Which: Text): its one parameter is the Which.
+    if r.params != 1 || r.by_var.first() == Some(&true) {
+        return Err(Unmeasured);
+    }
+    let frame = Frame {
+        object: page,
+        routine: r,
+        rec_locals: Vec::new(),
+        which_locals: vec![0],
+    };
+    let mut outcomes = reader.routine(
+        &frame,
+        Path {
+            read: false,
+            moved: false,
+            locals: Vec::new(),
+        },
+    )?;
+    outcomes.sort_unstable();
+    outcomes.dedup();
+    Ok(outcomes)
+}
+
+struct Reader<'a> {
+    program: &'a ir::Program,
+    page: usize,
+    rec_slot: usize,
+    ask: Ask,
+    stack: Vec<(usize, usize)>,
+}
+
+/// The routine being read, with the places that stand for Rec and for the Which.
+struct Frame<'a> {
+    object: usize,
+    routine: &'a ir::Routine,
+    /// Locals bound to Rec (`var` parameters it was passed to).
+    rec_locals: Vec<usize>,
+    /// Locals that hold the Which (parameters it was passed to).
+    which_locals: Vec<usize>,
+}
+
+impl Frame<'_> {
+    fn is_rec(&self, p: &ir::Place, page: usize, rec_slot: usize) -> bool {
+        match p {
+            ir::Place::Local(l) => self.rec_locals.contains(l),
+            ir::Place::Global(g) => self.object == page && *g == rec_slot,
+            _ => false,
+        }
+    }
+
+    fn is_which(&self, p: &ir::Place) -> bool {
+        matches!(p, ir::Place::Local(l) if self.which_locals.contains(l))
+    }
+}
+
+/// `e` without the conversions the compiler inserts.
+fn bare(e: &ir::Expr) -> &ir::Expr {
+    match e {
+        ir::Expr::Convert(_, inner) => bare(inner),
+        _ => e,
+    }
+}
+
+impl Reader<'_> {
+    fn is_rec(&self, f: &Frame, p: &ir::Place) -> bool {
+        f.is_rec(p, self.page, self.rec_slot)
+    }
+
+    /// The outcomes of the routine of `f`, entered on `path`.
+    fn routine(&mut self, f: &Frame, path: Path) -> Read<Vec<Outcome>> {
+        let mut done = Vec::new();
+        let left = self.stmts(f, f.routine.body.stmts(), vec![path], &mut done)?;
+        for p in left {
+            done.push(self.end(f, &p));
+        }
+        Ok(done)
+    }
+
+    /// The outcome of a path that leaves the routine of `f` with no value: its named return, else the default (false).
+    fn end(&self, f: &Frame, p: &Path) -> Outcome {
+        Outcome {
+            answer: f.routine.ret_local.map_or(Answer::Other, |l| p.answer_of(l)),
+            read: p.read,
+            moved: p.moved,
+        }
+    }
+
+    fn stmts(
+        &mut self,
+        f: &Frame,
+        stmts: &[ir::Stmt],
+        mut paths: Vec<Path>,
+        done: &mut Vec<Outcome>,
+    ) -> Read<Vec<Path>> {
+        for st in stmts {
+            if paths.is_empty() {
+                break;
+            }
+            paths = self.stmt(f, st, paths, done)?;
+            paths.sort_unstable();
+            paths.dedup();
+            if paths.len() > MAX_PATHS {
+                return Err(Unmeasured);
+            }
+        }
+        Ok(paths)
+    }
+
+    fn stmt(&mut self, f: &Frame, st: &ir::Stmt, paths: Vec<Path>, done: &mut Vec<Outcome>) -> Read<Vec<Path>> {
+        Ok(match st {
+            ir::Stmt::Pos(_) | ir::Stmt::Assume(_) | ir::Stmt::TddMark(_) => paths,
+            ir::Stmt::Expr(e) => self.effects(f, e, paths)?,
+            ir::Stmt::Assign(place, e) => {
+                let values = self.values(f, e, paths)?;
+                let mut out = Vec::new();
+                for (answer, mut p) in values {
+                    self.write(f, place, &mut p)?;
+                    if let ir::Place::Local(l) = place {
+                        p.set(*l, answer);
+                    }
+                    out.push(p);
+                }
+                out
+            }
+            ir::Stmt::Exit(None) => {
+                done.extend(paths.iter().map(|p| self.end(f, p)));
+                Vec::new()
+            }
+            ir::Stmt::Exit(Some(e)) => {
+                for (answer, p) in self.values(f, e, paths)? {
+                    done.push(Outcome {
+                        answer,
+                        read: p.read,
+                        moved: p.moved,
+                    });
+                }
+                Vec::new()
+            }
+            ir::Stmt::If(cond, then, other) => match self.which_test(f, cond) {
+                Some(true) => self.stmts(f, then, paths, done)?,
+                Some(false) => self.stmts(f, other, paths, done)?,
+                None => {
+                    let paths = self.effects(f, cond, paths)?;
+                    let mut out = self.stmts(f, then, paths.clone(), done)?;
+                    out.extend(self.stmts(f, other, paths, done)?);
+                    out
+                }
+            },
+            ir::Stmt::Case {
+                scrutinee,
+                branches,
+                otherwise,
+            } => {
+                let paths = self.effects(f, scrutinee, paths)?;
+                let mut out = Vec::new();
+                for (values, body) in branches {
+                    let mut entered = paths.clone();
+                    for v in values {
+                        let ir::SetElem::One(e) = v else {
+                            return Err(Unmeasured);
+                        };
+                        entered = self.effects(f, e, entered)?;
+                    }
+                    out.extend(self.stmts(f, body, entered, done)?);
+                }
+                out.extend(self.stmts(f, otherwise, paths, done)?);
+                out
+            }
+            ir::Stmt::While(cond, body) => {
+                let paths = self.effects(f, cond, paths)?;
+                self.repeat(f, body, Some(cond), paths, done)?
+            }
+            ir::Stmt::Repeat(body, until) => {
+                let first = self.stmts(f, body, paths, done)?;
+                let first = self.effects(f, until, first)?;
+                self.repeat(f, body, Some(until), first, done)?
+            }
+            ir::Stmt::For {
+                var, from, to, body, ..
+            } => {
+                let paths = self.effects(f, from, paths)?;
+                let mut paths = self.effects(f, to, paths)?;
+                for p in &mut paths {
+                    self.write(f, var, p)?;
+                }
+                self.repeat(f, body, None, paths, done)?
+            }
+            ir::Stmt::Foreach { var, collection, body } => {
+                let mut paths = self.effects(f, collection, paths)?;
+                for p in &mut paths {
+                    self.write(f, var, p)?;
+                }
+                self.repeat(f, body, None, paths, done)?
+            }
+            _ => return Err(Unmeasured),
+        })
+    }
+
+    /// The paths after a loop entered on `paths`: none, one or more turns of `body` (then `cond`), until no new path comes.
+    fn repeat(
+        &mut self,
+        f: &Frame,
+        body: &[ir::Stmt],
+        cond: Option<&ir::Expr>,
+        paths: Vec<Path>,
+        done: &mut Vec<Outcome>,
+    ) -> Read<Vec<Path>> {
+        let mut all = paths;
+        loop {
+            let mut next = self.stmts(f, body, all.clone(), done)?;
+            if let Some(c) = cond {
+                next = self.effects(f, c, next)?;
+            }
+            next.extend(all.iter().cloned());
+            next.sort_unstable();
+            next.dedup();
+            if next == all {
+                return Ok(all);
+            }
+            if next.len() > MAX_PATHS {
+                return Err(Unmeasured);
+            }
+            all = next;
+        }
+    }
+
+    /// The branch a test of the Which against a text takes on this reading's ask (`Which = '=>'`, `'=>' <> Which`), or
+    /// `None` for any other condition.
+    fn which_test(&self, f: &Frame, cond: &ir::Expr) -> Option<bool> {
+        let ir::Expr::Binary(op @ (ir::BinOp::Eq | ir::BinOp::Ne), a, b) = bare(cond) else {
+            return None;
+        };
+        let text = match (bare(a), bare(b)) {
+            (ir::Expr::Load(p), ir::Expr::Const(ir::Const::Text(t)))
+            | (ir::Expr::Const(ir::Const::Text(t)), ir::Expr::Load(p))
+                if f.is_which(p) =>
+            {
+                t
+            }
+            _ => return None,
+        };
+        let same = text == self.ask.which();
+        Some(if *op == ir::BinOp::Eq { same } else { !same })
+    }
+
+    /// A write to `place`: never to Rec, a field of it or the Which; a local written another way no longer holds a find.
+    fn write(&self, f: &Frame, place: &ir::Place, p: &mut Path) -> Read<()> {
+        match place {
+            ir::Place::Field(base, _) if self.is_rec(f, base) => Err(Unmeasured),
+            ir::Place::Local(l) => {
+                if f.rec_locals.contains(l) || f.is_which(place) {
+                    return Err(Unmeasured);
+                }
+                p.set(*l, Answer::Other);
+                Ok(())
+            }
+            ir::Place::Global(_) if self.is_rec(f, place) => Err(Unmeasured),
+            ir::Place::Global(_) | ir::Place::Field(..) => Ok(()),
+            ir::Place::Index(base, at) => {
+                if at
+                    .iter()
+                    .any(|e| !matches!(bare(e), ir::Expr::Const(_) | ir::Expr::Load(_)))
+                {
+                    return Err(Unmeasured);
+                }
+                self.write(f, base, p)
+            }
+            _ => Err(Unmeasured),
+        }
+    }
+
+    /// The paths after evaluating `e` for its effects.
+    fn effects(&mut self, f: &Frame, e: &ir::Expr, paths: Vec<Path>) -> Read<Vec<Path>> {
+        Ok(self.values(f, e, paths)?.into_iter().map(|(_, p)| p).collect())
+    }
+
+    /// `e` on each path: whether its value is a find's result, and the path after it.
+    fn values(&mut self, f: &Frame, e: &ir::Expr, paths: Vec<Path>) -> Read<Vec<(Answer, Path)>> {
+        let mut out = Vec::new();
+        for p in paths {
+            out.extend(self.value(f, e, p)?);
+        }
+        Ok(out)
+    }
+
+    fn value(&mut self, f: &Frame, e: &ir::Expr, p: Path) -> Read<Vec<(Answer, Path)>> {
+        let plain = |paths: Vec<Path>| paths.into_iter().map(|p| (Answer::Other, p)).collect();
+        Ok(match e {
+            ir::Expr::Const(ir::Const::Boolean(true)) => vec![(Answer::True, p)],
+            ir::Expr::Const(_) => vec![(Answer::Other, p)],
+            ir::Expr::Load(place) => {
+                self.read(f, place)?;
+                let answer = match place {
+                    ir::Place::Local(l) => p.answer_of(*l),
+                    _ => Answer::Other,
+                };
+                vec![(answer, p)]
+            }
+            ir::Expr::Convert(_, inner) => self.value(f, inner, p)?,
+            ir::Expr::Unary(_, x) | ir::Expr::FieldOf(x, _) => plain(self.effects(f, x, vec![p])?),
+            ir::Expr::Binary(_, a, b) | ir::Expr::CharAt(a, b) => {
+                let paths = self.effects(f, a, vec![p])?;
+                plain(self.effects(f, b, paths)?)
+            }
+            ir::Expr::In(x, elems) => {
+                let mut paths = self.effects(f, x, vec![p])?;
+                for el in elems {
+                    let ir::SetElem::One(v) = el else {
+                        return Err(Unmeasured);
+                    };
+                    paths = self.effects(f, v, paths)?;
+                }
+                plain(paths)
+            }
+            ir::Expr::Ternary(c, a, b) => {
+                let paths = self.effects(f, c, vec![p])?;
+                let mut out = self.values(f, a, paths.clone())?;
+                out.extend(self.values(f, b, paths)?);
+                out
+            }
+            ir::Expr::Builtin { id, receiver, args, .. } => self.builtin(f, *id, receiver.as_deref(), args, p)?,
+            ir::Expr::Call {
+                object,
+                routine,
+                instance,
+                args,
+                try_call: false,
+            } => self.call(f, *object, *routine, instance.as_deref(), args, p)?,
+            _ => return Err(Unmeasured),
+        })
+    }
+
+    /// A read of `place`: Rec only by a field (a whole-record use, a copy, is not read).
+    fn read(&self, f: &Frame, place: &ir::Place) -> Read<()> {
+        match place {
+            ir::Place::Local(_) | ir::Place::Global(_) if self.is_rec(f, place) => Err(Unmeasured),
+            ir::Place::Local(_) | ir::Place::Global(_) | ir::Place::Field(..) => Ok(()),
+            ir::Place::Index(base, at) => {
+                if at
+                    .iter()
+                    .any(|e| !matches!(bare(e), ir::Expr::Const(_) | ir::Expr::Load(_)))
+                {
+                    return Err(Unmeasured);
+                }
+                self.read(f, base)
+            }
+            _ => Err(Unmeasured),
+        }
+    }
+
+    /// A builtin: on Rec only `Find` with the Which (found, Rec stays) and `FindLast` (found, Rec moves); otherwise one of the
+    /// value families, with no record among its operands.
+    fn builtin(
+        &mut self,
+        f: &Frame,
+        id: al_builtins::builtin_id::BuiltinId,
+        receiver: Option<&ir::Arg>,
+        args: &[ir::Arg],
+        p: Path,
+    ) -> Read<Vec<(Answer, Path)>> {
+        let on_rec = receiver.is_some_and(|r| match r {
+            ir::Arg::Ref(place) => self.is_rec(f, place),
+            ir::Arg::Value(e) => matches!(bare(e), ir::Expr::Load(place) if self.is_rec(f, place)),
+        });
+        if on_rec {
+            return match (id, args) {
+                (ids::RECORD_FIND_1, [ir::Arg::Value(w)]) if matches!(bare(w), ir::Expr::Load(place) if f.is_which(place)) => {
+                    Ok(vec![(Answer::Found, Path { read: true, ..p })])
+                }
+                (ids::RECORD_FINDLAST_1, []) => Ok(vec![(
+                    Answer::Found,
+                    Path {
+                        read: true,
+                        moved: true,
+                        ..p
+                    },
+                )]),
+                _ => Err(Unmeasured),
+            };
+        }
+        let name = id.name();
+        if !VALUE_FAMILIES.iter().any(|family| name.starts_with(family)) || name.starts_with("System.ClearAll") {
+            return Err(Unmeasured);
+        }
+        let mut paths = vec![p];
+        for a in receiver.into_iter().chain(args) {
+            paths = self.operand(f, a, paths)?;
+        }
+        Ok(paths.into_iter().map(|p| (Answer::Other, p)).collect())
+    }
+
+    /// An operand handed to a builtin: no record of Rec, whole or a field by `var`; a local handed by `var` no longer holds a
+    /// find.
+    fn operand(&mut self, f: &Frame, a: &ir::Arg, paths: Vec<Path>) -> Read<Vec<Path>> {
+        match a {
+            ir::Arg::Value(e) => self.effects(f, e, paths),
+            ir::Arg::Ref(place) => {
+                let mut paths = paths;
+                for p in &mut paths {
+                    self.write(f, place, p)?;
+                }
+                Ok(paths)
+            }
+        }
+    }
+
+    /// A call of a procedure: no event, no try call, not on Rec; Rec only by `var`, the Which only by value. The callee is
+    /// read with what it was handed; a local the caller handed by `var` no longer holds a find.
+    fn call(
+        &mut self,
+        f: &Frame,
+        object: usize,
+        routine: usize,
+        instance: Option<&ir::Expr>,
+        args: &[ir::Arg],
+        p: Path,
+    ) -> Read<Vec<(Answer, Path)>> {
+        let callee = self
+            .program
+            .objects
+            .get(object)
+            .and_then(|o| o.routines.get(routine))
+            .ok_or(Unmeasured)?;
+        if callee
+            .attributes
+            .iter()
+            .any(|a| a.name.to_ascii_lowercase().ends_with("event"))
+            || self.stack.contains(&(object, routine))
+            || self.stack.len() >= MAX_DEPTH
+        {
+            return Err(Unmeasured);
+        }
+        let mut paths = vec![p];
+        if let Some(i) = instance {
+            if matches!(bare(i), ir::Expr::Load(place) if self.is_rec(f, place)) {
+                return Err(Unmeasured);
+            }
+            paths = self.effects(f, i, paths)?;
+        }
+        let mut rec_locals = Vec::new();
+        let mut which_locals = Vec::new();
+        for (i, a) in args.iter().enumerate() {
+            match a {
+                ir::Arg::Ref(place) if self.is_rec(f, place) => rec_locals.push(i),
+                ir::Arg::Ref(place) if f.is_which(place) => return Err(Unmeasured),
+                ir::Arg::Value(e) if matches!(bare(e), ir::Expr::Load(place) if f.is_which(place)) => {
+                    which_locals.push(i);
+                }
+                _ => paths = self.operand(f, a, paths)?,
+            }
+        }
+        let frame = Frame {
+            object,
+            routine: callee,
+            rec_locals,
+            which_locals,
+        };
+        self.stack.push((object, routine));
+        let mut out = Vec::new();
+        for p in paths {
+            let outcomes = self.routine(&frame, p.entering());
+            let outcomes = match outcomes {
+                Ok(o) => o,
+                Err(e) => {
+                    self.stack.pop();
+                    return Err(e);
+                }
+            };
+            for o in outcomes {
+                out.push((
+                    o.answer,
+                    Path {
+                        read: o.read,
+                        moved: o.moved,
+                        locals: p.locals.clone(),
+                    },
+                ));
+            }
+        }
+        self.stack.pop();
+        Ok(out)
+    }
+}
