@@ -861,20 +861,7 @@ impl Registry {
                                 let global = kind == ObjKind::Codeunit && is_global_triggers(&target);
                                 if measured {
                                     reg.note_by_id((oi, ri), id, found, &event);
-                                    // The codeunit shapes of corpus PR 2092 were measured raised during a test (by_id_codeunit.rs);
-                                    // install code that raises them is not (`Registry::is_by_id_codeunit`).
-                                    if kind == ObjKind::Codeunit
-                                        && found.and_then(|t| heads.get(t)).is_some_and(|p| {
-                                            by_id_codeunit::measured(
-                                                |h| program.apps.get(h.app as usize),
-                                                (o, p),
-                                                &event,
-                                                &args,
-                                            )
-                                        })
-                                    {
-                                        reg.by_id_codeunit.insert((oi, ri));
-                                    }
+                                    reg.note_by_id_codeunit(program, (oi, ri, o), found, (&event, &args));
                                 } else if let Some(key) = found.or(global.then_some(reg.global_key)) {
                                     // Bound to no publisher: raising the event it names refuses.
                                     reg.has_global_triggers |= global;
@@ -1125,6 +1112,25 @@ impl Registry {
             from: Some(oi),
             why: MissingWhy::PublisherByIdNotMeasured(id.to_string(), is_manual(o).then_some(oi)),
         });
+    }
+
+    /// Subscriber `(oi, ri)` of head `o`, bound to `found` and measured ([`by_id_measured`]): lists it when its shape is one of
+    /// `by_id_codeunit.rs`. Corpus PR 2092 measured those raised during a test; install code that raises them is not measured
+    /// ([`Registry::is_by_id_codeunit`]).
+    fn note_by_id_codeunit(
+        &mut self,
+        program: &ir::Program,
+        (oi, ri, o): (usize, usize, &ir::ObjectHead),
+        found: Option<usize>,
+        (event, args): (&str, &[String]),
+    ) {
+        let publisher = found.and_then(|t| program.objects.heads().get(t));
+        if publisher.is_some_and(|p| {
+            p.kind == ObjKind::Codeunit
+                && by_id_codeunit::measured(|h| program.apps.get(h.app as usize), (o, p), event, args)
+        }) {
+            self.by_id_codeunit.insert((oi, ri));
+        }
     }
 
     /// Subscriber `(object, routine)`, written with the bare publisher id `id` in a shape [`by_id_measured`] covers and bound to
