@@ -147,13 +147,11 @@ pub(crate) fn after_whole_write(s: &mut RecordState, assignment: bool) {
 
 impl Session {
     /// The source a copy of the record `src` (`:=`, `Record.Copy`, a record passed by value) holds: the source's, except for
-    /// the Rec of a page, whose row a page load or move left. A parameter passed by value (`by_value_param`) from the page's
-    /// action keeps it on the pages of `BY_VALUE_CELLS` (pages/hand_on_cells.rs); every other copy of a page's row is
-    /// [`RowSource::Unmeasured`].
-    pub(crate) fn row_source_carried(&self, src: &Rec, by_value_param: bool) -> RowSource {
-        let temporary = src.borrow().temporary;
-        let measured_page = |s: &_| by_value_param && self.page_has_by_value_cell(s, temporary);
-        match self.every_page_holding_rec(src, measured_page) {
+    /// the Rec of a page, whose row a page load or move left: every copy of a page's row is [`RowSource::Unmeasured`]. (No
+    /// cell's page passes its Rec on by value: the cells that do call another object, and a page of that shape keeps main,
+    /// `hand_on_page_shape.rs`.)
+    pub(crate) fn row_source_carried(&self, src: &Rec) -> RowSource {
+        match self.every_page_holding_rec(src, |_| false) {
             true => src.borrow().row_source,
             false => RowSource::Unmeasured,
         }

@@ -43,7 +43,6 @@ enum Route {
 enum Kind {
     Card,
     List,
-    Worksheet,
 }
 
 /// One cell: the facts of the page (the cell that has them is the comment of its row).
@@ -66,12 +65,19 @@ const fn cell(kind: Kind, temporary: bool, view: bool, route: Route, after: Hand
 }
 
 use HandOnMove as M;
-use Kind::{Card, List, Worksheet};
+use Kind::{Card, List};
 use Route::{OpenEdit, OpenNew, OpenView, RunModalWithRecord, TrappedRunWithRecord, TrappedRunWithoutRecord};
 
 /// The cells. `view`: the page has a SourceTableView (`sorting(Name) where(Status = const(Open))`). The card opened by OpenNew
 /// with a SourceTableView and its key typed (`_CardSourceTableView_OpenNewIdTyped` :492) is not here: BC counts the typed row,
 /// the runtime does not.
+///
+/// Every cell's page also calls an observation codeunit around the Validate (`Reader.Record`, ByValueHandOnTableProcedure.al
+/// :277-279 and the like), which no page of a user has and `hand_on_page_shape.rs` does not serve. The served shape stands for the
+/// page of the cell without those calls: its declarations and its one Validate (`Rec.Validate(Rec.Code, 'X')` :278, :317, :357, :396,
+/// ByValueHandOnEdgeCells.al :307, :357, ByValueHandOnView.al :6814-6932), the Own pages with `Rec.Mode := 1;` before it (ByValueHandOnView.al
+/// :5910-5911, :5996-5997). The pages whose OnOpenPage calls `Helper.FillOwn` (the cells with a temporary Rec, ByValueHandOnView.al :3805,
+/// :3868) have no row: that call is no cell statement, so a temporary Rec of a page keeps main.
 const CELLS: &[Cell] = &[
     // A_Validate_TabPage_CardSourceTableView_OpenEdit :426
     cell(Card, false, true, OpenEdit, M::None),
@@ -85,7 +91,7 @@ const CELLS: &[Cell] = &[
     cell(Card, false, false, OpenNew, M::KeyTyped),
     // A_Validate_TabPage_CardSourceTableView_OpenEditGoToKey :582
     cell(Card, false, true, OpenEdit, M::GoToKey),
-    // ByValueHandOnView.al A_Validate_Proc_PageAction_CardRunFiltered :2466
+    // ByValueHandOnView.al A_Validate_Proc_PageAction_CardRunFiltered :2466 (page BVH Own Card :5969-6000: Mode := 1, Validate)
     cell(Card, false, false, TrappedRunWithRecord, M::None),
     // A_Validate_TabPage_Card_RunModalFiltered :814
     cell(Card, false, false, RunModalWithRecord, M::None),
@@ -107,17 +113,14 @@ const CELLS: &[Cell] = &[
     cell(List, false, false, TrappedRunWithRecord, M::GoToKey),
     // A_Validate_TabPage_List_RunModalFilteredGoToKeyThirdRow :881
     cell(List, false, false, RunModalWithRecord, M::GoToKey),
-    // ByValueHandOnView.al A_Validate_Proc_PageAction_ListFilteredInOnOpenPage :2445
+    // ByValueHandOnView.al A_Validate_Proc_PageAction_ListFilteredInOnOpenPage :2445 (page BVH Own Flag List :5925-5966: Mode := 1, Validate,
+    // OnOpenPage FilterGroup(2), SetRange(Flag, true), FilterGroup(0))
     cell(List, false, false, OpenView, M::GoToKey),
-    // ByValueHandOnEdgeCells.al A_Validate_EdgeListMove_TrappedRunFilteredGoToKeyMissing :1014, _TrappedRunUnfilteredGoToKeyMissing :1046 and
+    // ByValueHandOnEdgeCells.al A_Validate_EdgeListMove_TrappedRunFilteredGoToKeyMissing :1014 (page BVH Edge List :340-370: Validate), _TrappedRunUnfilteredGoToKeyMissing :1046 and
     // _TrappedRunFilteredGoToKeyOutsideFilter :1077
     cell(List, false, false, TrappedRunWithRecord, M::GoToKeyMissed),
     // ByValueHandOnEdgeCells.al A_Validate_EdgeListMove_OpenEditGoToKeyMissing :1109
     cell(List, false, false, OpenEdit, M::GoToKeyMissed),
-    // ByValueHandOnView.al A_Validate_Proc_TempPageAction_ListGroup0Filter :3805
-    cell(List, true, false, OpenView, M::GoToKey),
-    // ByValueHandOnView.al A_Validate_Proc_TempPageAction_CardGroup0Filter :3868
-    cell(Card, true, false, TrappedRunWithoutRecord, M::None),
 ];
 
 impl PageState {
@@ -141,27 +144,10 @@ impl PageState {
     }
 }
 
-/// The pages whose Rec a by-value parameter keeps the source of (`Session::row_source_carried`): the Rec passed as `Helper.Pass(Rec)`
-/// from the page's action, the parameter validated (corpus PR 2060 at c8127ce14, ByValueHandOnEdgeCells.al). Stored Rec, no
-/// SourceTableView.
-const BY_VALUE_CELLS: &[Cell] = &[
-    // A_Validate_EdgeByValuePage_CardOpenEdit :940
-    cell(Card, false, false, OpenEdit, M::None),
-    // A_Validate_EdgeByValuePage_ListFirst :964
-    cell(List, false, false, OpenEdit, M::First),
-    // A_Validate_EdgeByValuePage_WorksheetOpenEdit :990
-    cell(Worksheet, false, false, OpenEdit, M::None),
-];
-
 impl Session {
     /// Whether the page `s`, whose Rec is temporary or not as `temporary` says, is one of [`CELLS`].
     pub(crate) fn page_has_hand_on_cell(&self, s: &PageState, temporary: bool) -> bool {
         self.page_is_one_of(s, temporary, CELLS)
-    }
-
-    /// Whether the page `s` is one of [`BY_VALUE_CELLS`]: a by-value copy of its stored Rec keeps the source of its row.
-    pub(crate) fn page_has_by_value_cell(&self, s: &PageState, temporary: bool) -> bool {
-        self.page_is_one_of(s, temporary, BY_VALUE_CELLS)
     }
 
     fn page_is_one_of(&self, s: &PageState, temporary: bool, cells: &[Cell]) -> bool {
@@ -169,7 +155,6 @@ impl Session {
         let kind = match facts.page_type {
             Some(PageType::Card) => Card,
             Some(PageType::List) => List,
-            Some(PageType::Worksheet) => Worksheet,
             _ => return false,
         };
         if !self.page_has_cell_shape(s.object as usize) {
