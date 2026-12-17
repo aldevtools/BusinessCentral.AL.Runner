@@ -29,4 +29,4 @@ SLC Tests::E_OtherTableLockedThroughRecordRef	ASSUMED stale-buffer-lock-other-co
 SLC Tests::E_BothLocksThroughRecordRef	ASSUMED stale-buffer-lock-other-company (corpus PR 2325)
 SLC Tests::E_BufferOfOtherCompany	ASSUMED stale-buffer-lock-other-company (corpus PR 2325)
 SLC Tests::Refused_OnlyAnotherTableLockedThroughRecordRef	ASSUMED recordref-lock-as-record-lock (corpus PR 2335)
-SLC Tests::Same_OwnLockThenRecordRefLock	REFUSED a stale SLC Row buffer from its own write, after a lock other than LockTable or a ReadIsolation read in the open transaction
+SLC Tests::Same_OwnLockThenRecordRefLock	REFUSED a stale SLC Row buffer from its own write, beside a RecordRef lock, in a shape no cell has
