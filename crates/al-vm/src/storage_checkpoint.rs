@@ -411,9 +411,12 @@ impl Session {
         changes.sequences.retain(|key| {
             let present = (self.sequences.contains_key(key), sequences.contains_key(key));
             let (left, not_kept) = left(log, Kind::Sequence, key, Scope::Other, false, present);
-            if !matches!(left, Left::KeptOn(..)) {
-                why.push((key.clone(), not_kept.to_string()));
-            }
+            // A kept-on sequence is refused only when the next test ends its second assumption (`end_next_test_marks`).
+            let not_kept = match left {
+                Left::KeptOn(..) => NotKept::OtherBetween,
+                _ => not_kept,
+            };
+            why.push((key.clone(), not_kept.to_string()));
             if let Left::KeptOn(_, on) = left {
                 log.kept_on.insert(loose(&key.0, &key.1), on);
                 // The first assumption's cells have no Codeunit.Run: the run's assumption marks the next reader too (review

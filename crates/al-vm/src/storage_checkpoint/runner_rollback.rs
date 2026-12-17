@@ -161,6 +161,9 @@ pub(crate) enum NotKept {
     NotFromFirstTest,
     /// A test after the next one, which the cells of a served sequence do not read.
     LaterTest,
+    /// The test after the one that drew failed or did a step no cell has, before a read: the cells of the second assumption of
+    /// [`Left::KeptOn`] have only tests that passed and read there ([`RULE_MARKS`]).
+    OtherBetween,
 }
 
 impl NotKept {
@@ -214,6 +217,7 @@ impl std::fmt::Display for NotKept {
             NotKept::OtherRunner => "this test runner",
             NotKept::NotFromFirstTest => "a run that does not start with the codeunit's first test, or leaves one out",
             NotKept::LaterTest => "a test after the next one",
+            NotKept::OtherBetween => "a test that did not pass or did another step between the draws and a read",
         };
         f.write_str(text)
     }
