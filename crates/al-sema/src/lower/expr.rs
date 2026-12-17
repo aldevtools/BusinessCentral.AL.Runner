@@ -1366,7 +1366,10 @@ impl Lowerer<'_> {
             _ => return false,
         };
         on_local_codeunit_var
-            && matches!((element_and_len, position), ((true, _, 3), Some(2)) | ((_, true, 2), Some(1)))
+            && matches!(
+                (element_and_len, position),
+                ((true, _, 3), Some(2)) | ((_, true, 2), Some(1))
+            )
     }
 
     /// `TP.Ctl`: a member access on a test page or part that names a control.

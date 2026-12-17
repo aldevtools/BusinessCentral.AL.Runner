@@ -71,12 +71,24 @@ fn an_element_of_any_other_returned_array_is_refused() {
         ),
         // Not the measured positions: element 1 of an Integer array of 3, element 2 of a Guid array of 2, a variable index, an
         // index past the end (main's refusal, no cell reads a returned array out of range).
-        ("procedure G(): array[3] of Integer begin end;", "exit(Format(S.G()[1]))"),
-        ("procedure G(): array[3] of Integer begin end;", "exit(Format(S.G()[4]))"),
+        (
+            "procedure G(): array[3] of Integer begin end;",
+            "exit(Format(S.G()[1]))",
+        ),
+        (
+            "procedure G(): array[3] of Integer begin end;",
+            "exit(Format(S.G()[4]))",
+        ),
         ("procedure G(): array[2] of Guid begin end;", "exit(Format(S.G()[2]))"),
-        ("procedure G(): array[3] of Integer begin end;", "exit(Format(S.G()[I]))"),
+        (
+            "procedure G(): array[3] of Integer begin end;",
+            "exit(Format(S.G()[I]))",
+        ),
         // A call with an argument, `this`, a global variable and a call result as the receiver.
-        ("procedure G(N: Integer): array[3] of Integer begin end;", "exit(Format(S.G(1)[2]))"),
+        (
+            "procedure G(N: Integer): array[3] of Integer begin end;",
+            "exit(Format(S.G(1)[2]))",
+        ),
     ] {
         let src = format!(
             "codeunit 50101 Src {{ {members} }}
