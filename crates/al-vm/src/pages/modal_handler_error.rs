@@ -12,18 +12,24 @@ impl Session {
     /// on a page with no extension that declares OnQueryClosePage and no subscriber to OnQueryClosePageEvent (a modal page with
     /// open parts is refused in `close_with`).
     pub(super) fn refuse_unpinned_modal_veto(&self, st: &St) -> Result<(), Signal> {
-        let engine = self.engine();
-        let object = st.borrow().object as usize;
-        let ext_query = page_of(&engine, st)
-            .ext_triggers
-            .iter()
-            .any(|(n, _, _)| n == "onqueryclosepage");
-        if ext_query || engine.events.is_subscribed(object, "onqueryclosepageevent") {
+        if self.close_trigger_extended(st) {
             return unsupported(
                 "a modal page whose close was refused, with an extension's OnQueryClosePage or a subscriber to its close event (not pinned)",
             );
         }
         Ok(())
+    }
+
+    /// Whether an extension of page `st` declares OnQueryClosePage or something subscribes to its close event: the close then
+    /// runs code no pin shows.
+    pub(super) fn close_trigger_extended(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        page_of(&engine, st)
+            .ext_triggers
+            .iter()
+            .any(|(n, _, _)| n == "onqueryclosepage")
+            || engine.events.is_subscribed(object, "onqueryclosepageevent")
     }
 
     /// A ModalPageHandler that raised an error left its page open: the platform still asks the close, the parts first with
@@ -69,12 +75,20 @@ impl Session {
         let close_three_drafts = self.three_draft_parts_close_pinned(st, &parts, e);
         let a = self.unattended_action(st);
         let lookup = st.borrow().lookup;
+        let outside_lookup = self.close_outside_lookup_pinned(st, &parts, e);
         match self.close_with(st, a, false, false) {
             Ok(_) if st.borrow().open && st.borrow().close.vetoed() => self.refuse_unpinned_modal_veto(st),
             // Allowed in lookup mode: the part answers None, the page LookupCancel, the page closes and RunModal raises the
             // handler's error, also an error of a page action the handler invoked (corpus:"LT WB Modal Close Tests"/HandlerErrorLeavesPageOpenAndCloseIsAllowed, corpus:"LT WB Modal Close Tests"/PageActionErrorLeavesPageOpenAndCloseIsAllowed
-            // `Part:None|Page:LookupCancel`, al-runner issue 6291). Outside lookup mode it is not pinned.
+            // `Part:None|Page:LookupCancel`, al-runner issue 6291). Outside lookup mode the measured shapes close the same way through assumption
+            // `modal-handler-error-close-outside-lookup` (`close_outside_lookup_pinned`, corpus PR 2350); every other shape refuses.
             Ok(_) if lookup && !st.borrow().open => Ok(()),
+            Ok(_) if outside_lookup && !st.borrow().open => {
+                al_builtins::assumptions::assume(
+                    al_builtins::assumptions::Assumption::ModalHandlerErrorCloseOutsideLookup,
+                );
+                Ok(())
+            }
             Ok(_) if close_three_drafts && !st.borrow().open => Ok(()),
             Err(Signal::Error(_)) | Ok(_) => unsupported(
                 "a page left open by a ModalPageHandler that raised an error, whose close is allowed (not pinned)",

@@ -1,0 +1,11 @@
+# key	entry
+NB Modal 69270::VarNoLookup_Worksheet_HandlerError_Allowed	ASSUMED modal-handler-error-close-outside-lookup (corpus PR 2350)
+NB Modal 69271::VarNoLookup_Worksheet_ActionError_Allowed	ASSUMED modal-handler-error-close-outside-lookup (corpus PR 2350)
+NB Modal 69272::VarNoLookup_Card_HandlerError_Allowed	ASSUMED modal-handler-error-close-outside-lookup (corpus PR 2350)
+NB Modal 69273::VarNoLookup_Card_ActionError_Allowed	ASSUMED modal-handler-error-close-outside-lookup (corpus PR 2350)
+NB Modal 69274::VarNoLookup_List_HandlerError_Allowed	ASSUMED modal-handler-error-close-outside-lookup (corpus PR 2350)
+NB Modal 69275::VarNoLookup_List_ActionError_Allowed	ASSUMED modal-handler-error-close-outside-lookup (corpus PR 2350)
+NB Modal 69276::VarLookupFalse_Card_HandlerError_Allowed	ASSUMED modal-handler-error-close-outside-lookup (corpus PR 2350)
+NB Modal 69277::VarNoLookup_DocumentPlainPart_HandlerError_Allowed	ASSUMED modal-handler-error-close-outside-lookup (Document probe PR still to open, standalone observe 27.5/28.5/29.0)
+NB Modal 69278::VarNoLookup_DocumentPlainPart_ActionError_Allowed	ASSUMED modal-handler-error-close-outside-lookup (Document probe PR still to open, standalone observe 27.5/28.5/29.0)
+NB Modal 69279::VarLookupFalse_DocumentPlainPart_HandlerError_Allowed	ASSUMED modal-handler-error-close-outside-lookup (Document probe PR still to open, standalone observe 27.5/28.5/29.0)
