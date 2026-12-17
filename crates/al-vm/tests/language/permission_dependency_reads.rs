@@ -336,13 +336,25 @@ fn a_source_that_is_not_a_whole_database_does_not_make_the_rows_known() {
 }
 
 /// A table that a configuration package leaves out reads as empty, but BC's database may hold rows of it: an empty
-/// dependency table is known empty only from a whole database (al-runner issue 7854, review of PR 10879, round 3).
+/// dependency table is known empty only from a whole database. Otherwise it keeps main's answer, empty, under the
+/// assumption (al-runner issue 7854, review of PR 10879, round 3).
 #[test]
 fn an_omitted_package_table_is_not_known_empty() {
-    let read = |whole| with_source(lowered(), Err(TableError::Absent), whole).run_in("DR Probe", "EmptyFindFirst");
-    let r = read(false);
-    assert!(matches!(r, Err(al_builtins::native::Signal::Unsupported(_))), "{r:?}");
-    assert_eq!(al_testkit::text(read(true)), "ok");
+    let read = |whole| {
+        al_builtins::assumptions::take_hits();
+        let r = al_testkit::text(
+            with_source(lowered(), Err(TableError::Absent), whole).run_in("DR Probe", "EmptyFindFirst"),
+        );
+        (r, al_builtins::assumptions::take_hits())
+    };
+    assert_eq!(
+        read(false),
+        (
+            "ok".to_string(),
+            vec![al_builtins::assumptions::Assumption::ReadNoMatchWithoutGrant]
+        )
+    );
+    assert_eq!(read(true), ("ok".to_string(), vec![]));
 }
 
 #[test]

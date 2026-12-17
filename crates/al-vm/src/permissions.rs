@@ -1737,14 +1737,16 @@ impl Session {
         Ok(total == 0)
     }
 
-    /// Whether BC's database may hold demo rows of `rec`'s table that the store lacks: a table of a dependency app whose rows in
-    /// the record's company are not known ([`Session::database_rows_known`]: no test data, no whole database, or a refused
-    /// load). The one owner of that question for a denied read, whether the store holds rows of the table or none.
-    pub(crate) fn demo_rows_unknown(&self, rec: &crate::records::Rec) -> bool {
+    /// Whether BC's database may hold demo rows of `rec`'s table that the store lacks: for a table of a dependency app, what the
+    /// store knows of its rows in the record's company ([`Session::database_rows`]); a table of the app under test is known.
+    /// The one owner of that question for a denied read, whether the store holds rows of the table or none.
+    pub(crate) fn demo_rows(&self, rec: &crate::records::Rec) -> crate::testdata::RowsCoverage {
         let r = rec.borrow();
         let app = self.engine.program.objects.heads()[r.table as usize].app as usize;
-        self.engine.program.apps.get(app).is_none_or(|a| a.dependency)
-            && !self.database_rows_known(r.table, r.company.as_deref().unwrap_or(&self.cx.company))
+        if self.engine.program.apps.get(app).is_some_and(|a| !a.dependency) {
+            return crate::testdata::RowsCoverage::Known;
+        }
+        self.database_rows(r.table, r.company.as_deref().unwrap_or(&self.cx.company))
     }
 
     /// A denied Read of a record method AL code calls (the checks of `write_denied` have passed). Pinned
@@ -1780,10 +1782,17 @@ impl Session {
             // With a whole database loaded (the restored company, ADR-020) the store holds its full content for every table
             // the backup offers, so an empty table is empty in BC's database too: corpus:"LT AE Dependency Reads"
             // Read_StdCost_SetOwnOnly_Part1 and _Part2 (Standard Cost Worksheet, empty in Cronus): typed reads raise nothing.
-            if self.demo_rows_unknown(rec) {
-                return refuse(
-                    "a read of an empty table of a dependency app, which BC's database may fill with demo rows (its test data is not loaded, or is no whole database)",
-                );
+            // Rows not known at all (no test data, a refused load) refuse. From a source that is no whole database main answered
+            // empty, and this keeps that answer under the assumption: the rows of the table in this company are not known
+            // (review of PR 10879, round 3).
+            match self.demo_rows(rec) {
+                crate::testdata::RowsCoverage::Known => {}
+                crate::testdata::RowsCoverage::NotWhole => assume(Assumption::ReadNoMatchWithoutGrant),
+                crate::testdata::RowsCoverage::Unknown => {
+                    return refuse(
+                        "a read of an empty table of a dependency app, which BC's database may fill with demo rows (its test data is not loaded)",
+                    );
+                }
             }
             return Ok(());
         }

@@ -105,11 +105,17 @@ impl Session {
             return refuse(GRANT_WITHOUT_CELL);
         }
         // With a matching row IsEmpty is denied, and the other reads have no cell when `indirect`. Without `indirect` they are
-        // denied with `Read` either way. The pinned shape has no exception: its table is one of the app under test.
-        if (!denied || indirect) && self.demo_rows_unknown(rec) {
-            return refuse(
-                "a read of a table of a dependency app: BC's database may hold a demo row that matches (its test data is not loaded, or is no whole database)",
-            );
+        // denied with `Read` either way. When the store does not hold every row of the table in this company, the read keeps
+        // main's answer: in main's shape (a Record below the test method in the pinned shape) IsEmpty answers true under the
+        // assumption, and elsewhere it refuses (review of PR 10879, round 3).
+        if (!denied || indirect) && self.demo_rows(rec) != crate::testdata::RowsCoverage::Known {
+            let below_test_method = self.frames.len() > self.test_frame_base() + 1;
+            if !(shape && below_test_method) {
+                return refuse(
+                    "a read of a table of a dependency app: BC's database may hold a demo row that matches (its test data is not loaded, or is no whole database)",
+                );
+            }
+            assume(Assumption::ReadNoMatchWithoutGrant);
         }
         if !shape || !self.pinned_route(rec, by) || !self.only_filtered(rec, access) {
             assume(Assumption::ReadNoMatchWithoutGrant);

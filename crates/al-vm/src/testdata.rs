@@ -864,14 +864,25 @@ impl Backing for TestBacking {
     }
 }
 
+/// What the store knows of the rows BC's database holds of a table in a company ([`crate::Session::database_rows`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RowsCoverage {
+    /// The store holds them: loaded from a whole database, or that database has none, also because it has no such company.
+    Known,
+    /// The store holds what a source that is no whole database gave: a configuration package leaves out tables and rows,
+    /// and a table it leaves out loads as empty.
+    NotWhole,
+    /// Not known at all: no test data, a company the run did not load, or a load of the table that was refused (the store
+    /// then reads as empty).
+    Unknown,
+}
+
 impl crate::Session {
-    /// Whether the store holds what BC's database holds of table object `object` in `company`: its rows were loaded from a
-    /// whole database, or that database has none, also because it has no such company. Not without test data, not from a
-    /// source that is no whole database (a configuration package leaves out tables and rows, and a table it leaves out
-    /// loads as empty), nor when the load of the table was refused: the store then reads as empty.
-    pub(crate) fn database_rows_known(&self, object: u32, company: &str) -> bool {
+    /// Whether the store holds what BC's database holds of table object `object` in `company` ([`RowsCoverage`]). The one
+    /// owner of that question (review of PR 10879, round 3).
+    pub(crate) fn database_rows(&self, object: u32, company: &str) -> RowsCoverage {
         let Some(td) = &self.engine.test_data else {
-            return false;
+            return RowsCoverage::Unknown;
         };
         let table = self.engine.tables.get(object as usize).and_then(|t| t.as_ref());
         let company = if table.is_some_and(|t| !t.per_company) {
@@ -882,10 +893,12 @@ impl crate::Session {
         // The load, when no read made it: a baseline read from bytes holds the tables the install code wrote to.
         self.store.backed_rows(&company, object);
         match td.stats.outcome_in(&company, object) {
-            Some(Outcome::Refused(_)) => false,
-            Some(Outcome::Loaded { .. } | Outcome::Empty) => td.provider.holds_every_row(),
+            Some(Outcome::Refused(_)) => RowsCoverage::Unknown,
+            Some(Outcome::Loaded { .. } | Outcome::Empty) if td.provider.holds_every_row() => RowsCoverage::Known,
+            Some(Outcome::Loaded { .. } | Outcome::Empty) => RowsCoverage::NotWhole,
             // A company nothing was loaded for: one the database has and the run did not select, or none of it.
-            None => !td.provider.companies().iter().any(|c| eq_ci(c, &company)),
+            None if td.provider.companies().iter().any(|c| eq_ci(c, &company)) => RowsCoverage::Unknown,
+            None => RowsCoverage::Known,
         }
     }
 }
@@ -958,24 +971,25 @@ mod tests {
                 .iter()
                 .position(|o| o.name == "Row")
                 .expect("Row");
-            crate::Session::new(engine).database_rows_known(row as u32, company)
+            crate::Session::new(engine).database_rows(row as u32, company)
         };
         let known = |read, company: &str| known_from(read, company, true);
+        use RowsCoverage::{Known, NotWhole, Unknown};
         let loaded = Ok(Arc::new(TableRows {
             columns: vec!["Id".into()],
             rows: vec![vec![Cell::Int(1)]],
         }));
-        assert!(known(loaded.clone(), "C"));
+        assert_eq!(known(loaded.clone(), "C"), Known);
         // A configuration package: neither its rows nor a table it leaves out say what the database holds.
-        assert!(!known_from(loaded, "C", false));
-        assert!(!known_from(Err(TableError::Absent), "C", false));
-        assert!(known(Err(TableError::Absent), "C"));
-        assert!(!known(Err(TableError::Reader("torn".into())), "C"));
-        assert!(!known(Err(TableError::Ambiguous("two tables".into())), "C"));
+        assert_eq!(known_from(loaded, "C", false), NotWhole);
+        assert_eq!(known_from(Err(TableError::Absent), "C", false), NotWhole);
+        assert_eq!(known(Err(TableError::Absent), "C"), Known);
+        assert_eq!(known(Err(TableError::Reader("torn".into())), "C"), Unknown);
+        assert_eq!(known(Err(TableError::Ambiguous("two tables".into())), "C"), Unknown);
         // The database has the company, and its rows were not read.
-        assert!(!known(Err(TableError::Absent), "Not selected"));
+        assert_eq!(known(Err(TableError::Absent), "Not selected"), Unknown);
         // The database has no such company, so it holds no row there.
-        assert!(known(Err(TableError::Reader("torn".into())), "Made by the test"));
+        assert_eq!(known(Err(TableError::Reader("torn".into())), "Made by the test"), Known);
     }
 
     #[test]

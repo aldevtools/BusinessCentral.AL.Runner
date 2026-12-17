@@ -352,6 +352,25 @@ codeunit 52520 "NR Served"
         Row.FindSet();
     end;
 
+    // The read of the pinned cell on a table of a dependency app: without a whole database its rows are not known, and it keeps
+    // main's answer, flagged (review of PR 10879, round 3).
+    [Test]
+    procedure DependencyTableInThePinnedShape()
+    begin
+        Steps.Lower('NR Dep None');
+        DependencyIsEmpty();
+        Steps.Stop();
+    end;
+
+    local procedure DependencyIsEmpty()
+    var
+        Dep: Record "NR Dep";
+    begin
+        Dep.SetRange(Id, 100);
+        if not Dep.IsEmpty() then
+            Error('not empty');
+    end;
+
     // An action of an open page: the code says that a permission error came out of it.
     [Test]
     procedure PageAction()
@@ -444,24 +463,6 @@ codeunit 52521 "NR Refused"
         if Reader.IsEmptyAt(1) then;
     end;
 
-    // The read of the pinned cell on a table of a dependency app: without a whole database BC's may hold a demo row that matches.
-    [Test]
-    procedure DependencyTableInThePinnedShape()
-    begin
-        Steps.Lower('NR Dep None');
-        DependencyIsEmpty();
-        Steps.Stop();
-    end;
-
-    local procedure DependencyIsEmpty()
-    var
-        Dep: Record "NR Dep";
-    begin
-        Dep.SetRange(Id, 100);
-        if not Dep.IsEmpty() then
-            Error('not empty');
-    end;
-
     // Count in a codeunit whose grant is r or R: corpus PR 2318 measures those for FindSet and IsEmpty only.
     [Test]
     procedure GrantedLowerR()
@@ -511,6 +512,7 @@ fn reads_that_match_no_row_answer_as_the_cells() {
         "ThroughRecordRef",
         "TableWithInherentPermissions",
         "AttributeOnTheStack",
+        "DependencyTableInThePinnedShape",
         "PageAction",
     ] {
         let r = result(test);
@@ -526,9 +528,6 @@ fn reads_that_match_no_row_answer_as_the_cells() {
 fn shapes_without_a_cell_refuse_with_their_reason() {
     for (test, reason) in [
         ("DependencyTableIsEmpty", "may hold a demo row that matches"),
-        // The pinned layout skips no coverage check: a dependency table is not known without a whole database (review
-        // of PR 10879, round 3).
-        ("DependencyTableInThePinnedShape", "may hold a demo row that matches"),
         ("GrantedDependencyTableCount", "may hold a demo row that matches"),
         ("IndirectLevelInTheSets", "an indirect Read in the assigned sets"),
         (
