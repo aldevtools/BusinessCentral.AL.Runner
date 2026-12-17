@@ -24,13 +24,27 @@ pub fn url_shape_pinned(shape: &[&RtType]) -> bool {
 /// The key shapes with a Guid whose bookmark GetUrl serves: one Guid field (Web, Default and Windows), or a Guid and a
 /// Code[10] field in either order (Web and Default only: `windows` refuses them, GuidAndCode ran for Web and Default)
 /// (corpus PR 2098, assumption `geturl-guid-key-bookmark`: GetUrlGuidKeyBookmark.al, tables 76342 to 76344 and Job Queue Entry).
-/// Not part of `url_shape_pinned`, so `Format(RecordId)` does not take them.
-pub fn url_guid_shape_pinned(shape: &[&RtType], windows: bool) -> bool {
+/// With `wide` (a call for page 21, which corpus PR 2365 measured, `GetUrlGuidCodeValues.al`) a Guid and a Code[10], Code[20],
+/// Code[50] or Code[250] field in either order, for Web, Default and Windows. Not part of `url_shape_pinned`, so
+/// `Format(RecordId)` does not take them.
+pub fn url_guid_shape_pinned(shape: &[&RtType], windows: bool, wide: bool) -> bool {
     match shape {
         [RtType::Guid] => true,
-        [RtType::Guid, RtType::Code(Some(10))] | [RtType::Code(Some(10)), RtType::Guid] => !windows,
+        [RtType::Guid, RtType::Code(Some(10))] | [RtType::Code(Some(10)), RtType::Guid] => wide || !windows,
+        [RtType::Guid, RtType::Code(Some(20 | 50 | 250))] | [RtType::Code(Some(20 | 50 | 250)), RtType::Guid] => wide,
         _ => false,
     }
+}
+
+/// The Code next to a Guid as the bookmark writes it, for the wide form of [`url_guid_shape_pinned`]: without leading and
+/// trailing spaces (so the empty Code too), and the characters of the cells of corpus PR 2365 (`GetUrlGuidCodeValues.al`): a letter first, then
+/// letters, digits, a space, `-`, `&`, `=`, `+`, `/`, `%`, `;` and an umlaut. `None` for any other Code.
+fn wide_guid_code(s: &str) -> Option<&str> {
+    let s = s.trim_matches(' ');
+    let umlaut = |c: char| ('\u{c0}'..='\u{de}').contains(&c) && c != '\u{d7}';
+    let letter = |c: char| c.is_ascii_uppercase() || umlaut(c);
+    let rest = |c: char| letter(c) || c.is_ascii_digit() || " -&=+/%;".contains(c);
+    (s.is_empty() || s.starts_with(letter) && s.chars().all(rest)).then_some(s)
 }
 
 /// The key shapes `Format(RecordId, 0, 10)` and `Evaluate(RecordId, Text, 10)` take: those of GetUrl (the text is the same,
@@ -41,8 +55,14 @@ pub fn record_id_shape_pinned(shape: &[&RtType]) -> bool {
 }
 
 /// The size and the bytes (zero bytes at the end dropped) of the bookmark of table `table_id` with the key `values` of the
-/// types `shape`; `Err` names a key value whose form is not pinned.
-pub fn encode(table_id: u32, shape: &[&RtType], values: &[&Value]) -> Result<(usize, Vec<u8>), String> {
+/// types `shape`; `Err` names a key value whose form is not pinned. `wide_guid` takes the Code next to a Guid by
+/// [`wide_guid_code`] (GetUrl of page 21), else only the empty Code and `A1`.
+pub fn encode(
+    table_id: u32,
+    shape: &[&RtType],
+    values: &[&Value],
+    wide_guid: bool,
+) -> Result<(usize, Vec<u8>), String> {
     let mut data: Vec<u8> = table_id.to_le_bytes().to_vec();
     let mut size = 6usize;
     let two_codes = shape.len() == 2 && matches!(shape[1], RtType::Code(_));
@@ -57,11 +77,17 @@ pub fn encode(table_id: u32, shape: &[&RtType], values: &[&Value]) -> Result<(us
     for v in values {
         match v {
             Value::Code(c) => {
-                let s = c.as_str();
-                if !s.is_ascii() {
+                let s = if guid_code && wide_guid {
+                    wide_guid_code(c.as_str()).ok_or_else(|| {
+                        String::from("GetUrl bookmark of a Code next to a Guid of characters the probes do not cover (not pinned)")
+                    })?
+                } else {
+                    c.as_str()
+                };
+                if !s.is_ascii() && !(guid_code && wide_guid) {
                     return Err("GetUrl bookmark of a Code value with a non-ASCII character (not pinned)".into());
                 }
-                if guid_code && !matches!(s, "" | "A1") {
+                if guid_code && !wide_guid && !matches!(s, "" | "A1") {
                     return Err(
                         "GetUrl bookmark of a Code next to a Guid other than the empty Code and `A1` (not pinned)"
                             .into(),
@@ -103,11 +129,13 @@ pub fn encode(table_id: u32, shape: &[&RtType], values: &[&Value]) -> Result<(us
                     0xff
                 };
                 data.extend_from_slice(&[0x02, 0x7b, marker]);
-                for b in s.bytes() {
-                    data.extend_from_slice(&[b, 0]);
+                // UTF-16 characters, two bytes each (an umlaut is one character, `Ä1` is `c4 00 31 00`, corpus PR 2365).
+                let units: Vec<u16> = s.encode_utf16().collect();
+                for u in &units {
+                    data.extend_from_slice(&u.to_le_bytes());
                 }
                 data.extend_from_slice(&[0, 0]);
-                size += 5 + 2 * s.len();
+                size += 5 + 2 * units.len();
             }
             // An Enum field is marked 0x8b and carries the value's number, an Option field its ordinal
             // (corpus:"LT SC GetUrl Enum Key"/EnumAndCodeKey_OwnTable `fifth A1` = 5, corpus:"LT SC GetUrl Enum Key"/OptionAndCodeKey_OwnTable `fifth A1` = 2). An Enum as the only key field: its
@@ -222,4 +250,66 @@ pub fn decode_key(shape: &[&RtType], rest: &[u8]) -> Option<Vec<Value>> {
         }
     }
     (at >= rest.len()).then_some(key)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The Guid of the cells of corpus PR 2365, `GetUrlGuidCodeValues.al`: {01020304-0506-0708-090A-0B0C0D0E0F10}.
+    const G1: [u8; 16] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+
+    fn wide(first: &RtType, code: &str, table: u32, guid_first: bool) -> (usize, Vec<u8>) {
+        let code_ty = RtType::Code(Some(10));
+        let (guid, code) = (Value::Guid(G1), Value::Code(code.into()));
+        let (shape, values): (Vec<&RtType>, Vec<&Value>) = if guid_first {
+            (vec![first, &code_ty], vec![&guid, &code])
+        } else {
+            (vec![&code_ty, first], vec![&code, &guid])
+        };
+        encode(table, &shape, &values, true).expect("a measured Code")
+    }
+
+    fn corpus(b64: &str) -> Vec<u8> {
+        crate::platform_native::b64_decode(b64).expect("base64")
+    }
+
+    #[test]
+    fn a_code_next_to_a_guid_is_written_as_the_cells_of_corpus_pr_2365_show() {
+        let guid = RtType::Guid;
+        // GetUrlGuidCodeValues.al, table "GUV GC10" (83651), the Guid first: `g1 A-1`, `g1 Ä1`, `g1  A` (a leading space).
+        let cells = [
+            ("A-1", 35, "w0YBAACRBAMCAQYFCAcJCgsMDQ4PEAJ7/0EALQAx"),
+            ("Ä1", 33, "w0YBAACRBAMCAQYFCAcJCgsMDQ4PEAJ7/8QAMQ=="),
+            (" A", 31, "w0YBAACRBAMCAQYFCAcJCgsMDQ4PEAJ7/0E="),
+            ("a1", 33, "w0YBAACRBAMCAQYFCAcJCgsMDQ4PEAJ7/0EAMQ=="),
+        ];
+        for (code, size, b64) in cells {
+            let (got_size, data) = wide(&guid, if code == "a1" { "A1" } else { code }, 83651, true);
+            assert_eq!((got_size, data), (size, corpus(b64)), "Code {code:?}");
+        }
+        // The Code first, table "GUV CG10" (83655): `g1 A` and `g1 A1`.
+        assert_eq!(
+            wide(&guid, "A", 83655, false),
+            (31, corpus("x0YBAAJ7/0EAAAAAkQQDAgEGBQgHCQoLDA0ODxA="))
+        );
+        assert_eq!(
+            wide(&guid, "A1", 83655, false),
+            (33, corpus("x0YBAAJ7/0EAMQAAAACRBAMCAQYFCAcJCgsMDQ4PEA=="))
+        );
+    }
+
+    #[test]
+    fn a_code_the_cells_do_not_cover_keeps_the_refusal() {
+        let guid = RtType::Guid;
+        let code_ty = RtType::Code(Some(10));
+        for code in ["1A", "-A", "A*B", "A\"B", "ä1"] {
+            let (g, c) = (Value::Guid(G1), Value::Code(code.into()));
+            let r = encode(83651, &[&guid, &code_ty], &[&g, &c], true);
+            assert!(r.is_err(), "Code {code:?}");
+        }
+        // Without the wide form only the empty Code and `A1` are served.
+        let (g, c) = (Value::Guid(G1), Value::Code("A-1".into()));
+        assert!(encode(83651, &[&guid, &code_ty], &[&g, &c], false).is_err());
+    }
 }

@@ -649,19 +649,6 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Default_Page0_Record_FiveArguments_Refused()
-    var
-        Row: Record "N6924 Row";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Row."No." := 'A1';
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 0, Row);
-    end;
-
-    [Test]
     procedure Default_Page_Record_SevenArguments_Layout_Refused()
     var
         Row: Record "N6924 Row";
@@ -675,130 +662,12 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Default_Page_TemporaryRecord_FiveArguments_Refused()
-    var
-        Row: Record "N6924 Row";
-        Tmp: Record "N6924 Row" temporary;
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Tmp.Init();
-        Tmp."No." := 'A1';
-        Tmp.Insert();
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 21, Tmp);
-    end;
-
-    [Test]
     procedure Default_Page_ClosedRecordRef_FiveArguments_Refused()
     var
         RecRef: RecordRef;
         R: Text;
     begin
         R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 21, RecRef);
-    end;
-
-    [Test]
-    procedure Default_Report_Record_FiveArguments_Refused()
-    var
-        Row: Record "N6924 Row";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Row."No." := 'A1';
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Report, 6, Row);
-    end;
-
-    [Test]
-    procedure Web_Report_Record_FiveArguments_Refused()
-    var
-        Row: Record "N6924 Row";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Row."No." := 'A1';
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Report, 6, Row);
-    end;
-
-    [Test]
-    procedure Default_Codeunit_Record_FiveArguments_Refused()
-    var
-        Row: Record "N6924 Row";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Row."No." := 'A1';
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Codeunit, 80, Row);
-    end;
-
-    [Test]
-    procedure Web_Codeunit_Record_FiveArguments_Refused()
-    var
-        Row: Record "N6924 Row";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Row."No." := 'A1';
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Codeunit, 80, Row);
-    end;
-
-    [Test]
-    procedure Default_Report_RecordRef_UseFiltersTrue_Refused()
-    var
-        Row: Record "N6924 Row";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Row."No." := 'A1';
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Report, 6, RecRef, true);
-    end;
-
-    [Test]
-    procedure Default_Table_RecordRef_UseFiltersTrue_Refused()
-    var
-        Row: Record "N6924 Row";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Row."No." := 'A1';
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Table, 18, RecRef, true);
-    end;
-
-    [Test]
-    procedure Default_Codeunit_RecordRef_UseFiltersFalse_Refused()
-    var
-        Row: Record "N6924 Row";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Row."No." := 'A1';
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Codeunit, 80, RecRef, false);
-    end;
-
-    [Test]
-    procedure Default_Query_RecordRef_UseFiltersFalse_Refused()
-    var
-        Row: Record "N6924 Row";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Row."No." := 'A1';
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Query, 9150, RecRef, false);
     end;
 
     [Test]
@@ -860,19 +729,6 @@ codeunit 76351 "N6924 GetUrl Refused"
         Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
         RecRef.GetTable(Row);
         R := GetUrl(ClientType::Current, 'My Company', ObjectType::Page, 21, Row);
-    end;
-
-    [Test]
-    procedure Web_GuidThenCode20_Refused()
-    var
-        Row: Record "N6924 Guid Code20";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Row."Code" := 'A1';
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
     end;
 
     [Test]
@@ -968,7 +824,243 @@ codeunit 76351 "N6924 GetUrl Refused"
         R := Format(Row.RecordId, 0, 10);
     end;
     [Test]
-    procedure Default_Report_TemporaryRecordRef_FiveArguments_Refused()
+    procedure Default_Page_TemporaryRecordWithFilter_UseFiltersTrue_Refused()
+    var
+        Row: Record "N6924 Row" temporary;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        if not Row.Insert() then;
+        Row.SetRange("No.", 'A1');
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 21, Row, true);
+    end;
+
+    [Test]
+    procedure Default_Page_MarkedOnlyWithFilter_FiveArguments_Refused()
+    var
+        Row: Record "N6924 Row";
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        if not Row.Insert() then;
+        Row.Mark(true);
+        Row.MarkedOnly(true);
+        Row.SetRange("No.", 'A1');
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 21, Row);
+    end;
+
+    [Test]
+    procedure Default_Report_RecordRef_IdNeg2_Refused()
+    var
+        Row: Record "N6924 Row";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Report, -2, RecRef);
+    end;
+
+    [Test]
+    procedure Phone_Page_TemporaryRecord_UseFiltersFalse_Refused()
+    var
+        Row: Record "N6924 Row" temporary;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        R := GetUrl(ClientType::Phone, 'My Company', ObjectType::Page, 21, Row, false);
+    end;
+
+    [Test]
+    procedure Windows_GuidThenCode10_CodeStartsWithDigit_Refused()
+    var
+        Row: Record "N6924 Guid Code10";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        Row."Code" := '1A';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Windows, 'My Company', ObjectType::Page, 21, RecRef);
+    end;
+
+    [Test]
+    procedure Web_GuidThenCode10_OtherPage_CodeAMinus1_Refused()
+    var
+        Row: Record "N6924 Guid Code10";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        Row."Code" := 'A-1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 22, RecRef);
+    end;
+}
+
+codeunit 76352 "N6924 GetUrl States Served"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    local procedure Has(Url: Text; Tail: Text)
+    begin
+        if not Url.EndsWith(Tail) then
+            Error('expected the text to end in %1, got %2', Tail, Url);
+    end;
+
+    [Test]
+    procedure Default_Page0_Record_FiveArguments()
+    var
+        Row: Record "N6924 Row";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 0, Row);
+    end;
+
+    [Test]
+    procedure Default_Page_TemporaryRecord_FiveArguments()
+    var
+        Row: Record "N6924 Row";
+        Tmp: Record "N6924 Row" temporary;
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Tmp.Init();
+        Tmp."No." := 'A1';
+        Tmp.Insert();
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 21, Tmp);
+    end;
+
+    [Test]
+    procedure Default_Report_Record_FiveArguments()
+    var
+        Row: Record "N6924 Row";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Report, 6, Row);
+    end;
+
+    [Test]
+    procedure Web_Report_Record_FiveArguments()
+    var
+        Row: Record "N6924 Row";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Report, 6, Row);
+    end;
+
+    [Test]
+    procedure Default_Codeunit_Record_FiveArguments()
+    var
+        Row: Record "N6924 Row";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Codeunit, 80, Row);
+    end;
+
+    [Test]
+    procedure Web_Codeunit_Record_FiveArguments()
+    var
+        Row: Record "N6924 Row";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Codeunit, 80, Row);
+    end;
+
+    [Test]
+    procedure Default_Report_RecordRef_UseFiltersTrue()
+    var
+        Row: Record "N6924 Row";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Report, 6, RecRef, true);
+    end;
+
+    [Test]
+    procedure Default_Table_RecordRef_UseFiltersTrue()
+    var
+        Row: Record "N6924 Row";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Table, 18, RecRef, true);
+    end;
+
+    [Test]
+    procedure Default_Codeunit_RecordRef_UseFiltersFalse()
+    var
+        Row: Record "N6924 Row";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Codeunit, 80, RecRef, false);
+    end;
+
+    [Test]
+    procedure Default_Query_RecordRef_UseFiltersFalse()
+    var
+        Row: Record "N6924 Row";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Query, 9150, RecRef, false);
+    end;
+
+    [Test]
+    procedure Web_GuidThenCode20()
+    var
+        Row: Record "N6924 Guid Code20";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row."Code" := 'A1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
+    end;
+
+    [Test]
+    procedure Default_Report_TemporaryRecordRef_FiveArguments()
     var
         Tmp: Record "N6924 Row" temporary;
         RecRef: RecordRef;
@@ -982,7 +1074,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Default_Report_FilteredRecordRef_FiveArguments_Refused()
+    procedure Default_Report_FilteredRecordRef_FiveArguments()
     var
         Row: Record "N6924 Row";
         RecRef: RecordRef;
@@ -996,7 +1088,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Default_Report_MarkedOnlyRecordRef_FiveArguments_Refused()
+    procedure Default_Report_MarkedOnlyRecordRef_FiveArguments()
     var
         Row: Record "N6924 Row";
         RecRef: RecordRef;
@@ -1004,7 +1096,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     begin
         Row.Init();
         Row."No." := 'A1';
-        Row.Insert();
+        if not Row.Insert() then;
         RecRef.GetTable(Row);
         RecRef.Mark(true);
         RecRef.MarkedOnly(true);
@@ -1012,7 +1104,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Default_Table_TemporaryRecordRef_FiveArguments_Refused()
+    procedure Default_Table_TemporaryRecordRef_FiveArguments()
     var
         Tmp: Record "N6924 Row" temporary;
         RecRef: RecordRef;
@@ -1026,7 +1118,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Default_Table_FilteredRecordRef_FiveArguments_Refused()
+    procedure Default_Table_FilteredRecordRef_FiveArguments()
     var
         Row: Record "N6924 Row";
         RecRef: RecordRef;
@@ -1040,7 +1132,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Default_Table_MarkedOnlyRecordRef_FiveArguments_Refused()
+    procedure Default_Table_MarkedOnlyRecordRef_FiveArguments()
     var
         Row: Record "N6924 Row";
         RecRef: RecordRef;
@@ -1048,7 +1140,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     begin
         Row.Init();
         Row."No." := 'A1';
-        Row.Insert();
+        if not Row.Insert() then;
         RecRef.GetTable(Row);
         RecRef.Mark(true);
         RecRef.MarkedOnly(true);
@@ -1056,7 +1148,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Default_Codeunit_TemporaryRecordRef_FiveArguments_Refused()
+    procedure Default_Codeunit_TemporaryRecordRef_FiveArguments()
     var
         Tmp: Record "N6924 Row" temporary;
         RecRef: RecordRef;
@@ -1070,7 +1162,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Default_Codeunit_FilteredRecordRef_FiveArguments_Refused()
+    procedure Default_Codeunit_FilteredRecordRef_FiveArguments()
     var
         Row: Record "N6924 Row";
         RecRef: RecordRef;
@@ -1084,7 +1176,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Default_Codeunit_MarkedOnlyRecordRef_FiveArguments_Refused()
+    procedure Default_Codeunit_MarkedOnlyRecordRef_FiveArguments()
     var
         Row: Record "N6924 Row";
         RecRef: RecordRef;
@@ -1092,7 +1184,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     begin
         Row.Init();
         Row."No." := 'A1';
-        Row.Insert();
+        if not Row.Insert() then;
         RecRef.GetTable(Row);
         RecRef.Mark(true);
         RecRef.MarkedOnly(true);
@@ -1100,7 +1192,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Default_Query_TemporaryRecordRef_FiveArguments_Refused()
+    procedure Default_Query_TemporaryRecordRef_FiveArguments()
     var
         Tmp: Record "N6924 Row" temporary;
         RecRef: RecordRef;
@@ -1114,7 +1206,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Default_Query_FilteredRecordRef_FiveArguments_Refused()
+    procedure Default_Query_FilteredRecordRef_FiveArguments()
     var
         Row: Record "N6924 Row";
         RecRef: RecordRef;
@@ -1128,7 +1220,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Default_Query_MarkedOnlyRecordRef_FiveArguments_Refused()
+    procedure Default_Query_MarkedOnlyRecordRef_FiveArguments()
     var
         Row: Record "N6924 Row";
         RecRef: RecordRef;
@@ -1136,7 +1228,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     begin
         Row.Init();
         Row."No." := 'A1';
-        Row.Insert();
+        if not Row.Insert() then;
         RecRef.GetTable(Row);
         RecRef.Mark(true);
         RecRef.MarkedOnly(true);
@@ -1144,7 +1236,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Default_XmlPort_TemporaryRecordRef_FiveArguments_Refused()
+    procedure Default_XmlPort_TemporaryRecordRef_FiveArguments()
     var
         Tmp: Record "N6924 Row" temporary;
         RecRef: RecordRef;
@@ -1158,7 +1250,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Default_XmlPort_FilteredRecordRef_FiveArguments_Refused()
+    procedure Default_XmlPort_FilteredRecordRef_FiveArguments()
     var
         Row: Record "N6924 Row";
         RecRef: RecordRef;
@@ -1172,7 +1264,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Default_XmlPort_MarkedOnlyRecordRef_FiveArguments_Refused()
+    procedure Default_XmlPort_MarkedOnlyRecordRef_FiveArguments()
     var
         Row: Record "N6924 Row";
         RecRef: RecordRef;
@@ -1180,7 +1272,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     begin
         Row.Init();
         Row."No." := 'A1';
-        Row.Insert();
+        if not Row.Insert() then;
         RecRef.GetTable(Row);
         RecRef.Mark(true);
         RecRef.MarkedOnly(true);
@@ -1188,7 +1280,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Default_Page0_TemporaryRecordRef_Refused()
+    procedure Default_Page0_TemporaryRecordRef()
     var
         Tmp: Record "N6924 Row" temporary;
         RecRef: RecordRef;
@@ -1202,7 +1294,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Default_Page0_FilteredRecordRef_Refused()
+    procedure Default_Page0_FilteredRecordRef()
     var
         Row: Record "N6924 Row";
         RecRef: RecordRef;
@@ -1216,23 +1308,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Default_Page0_MarkedOnlyRecordRef_Refused()
-    var
-        Row: Record "N6924 Row";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Row."No." := 'A1';
-        Row.Insert();
-        RecRef.GetTable(Row);
-        RecRef.Mark(true);
-        RecRef.MarkedOnly(true);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 0, RecRef);
-    end;
-
-    [Test]
-    procedure Windows_Report_TemporaryRecordRef_FiveArguments_Refused()
+    procedure Windows_Report_TemporaryRecordRef_FiveArguments()
     var
         Tmp: Record "N6924 Row" temporary;
         RecRef: RecordRef;
@@ -1246,7 +1322,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Web_Report_TemporaryRecordRef_FiveArguments_Refused()
+    procedure Web_Report_TemporaryRecordRef_FiveArguments()
     var
         Tmp: Record "N6924 Row" temporary;
         RecRef: RecordRef;
@@ -1260,7 +1336,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Web_Codeunit_FilteredRecordRef_FiveArguments_Refused()
+    procedure Web_Codeunit_FilteredRecordRef_FiveArguments()
     var
         Row: Record "N6924 Row";
         RecRef: RecordRef;
@@ -1274,7 +1350,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Web_XmlPort_MarkedOnlyRecordRef_FiveArguments_Refused()
+    procedure Web_XmlPort_MarkedOnlyRecordRef_FiveArguments()
     var
         Row: Record "N6924 Row";
         RecRef: RecordRef;
@@ -1282,7 +1358,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     begin
         Row.Init();
         Row."No." := 'A1';
-        Row.Insert();
+        if not Row.Insert() then;
         RecRef.GetTable(Row);
         RecRef.Mark(true);
         RecRef.MarkedOnly(true);
@@ -1290,7 +1366,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Web_Report_RecordRef_FiveArguments_Id0_Refused()
+    procedure Web_Report_RecordRef_FiveArguments_Id0()
     var
         Row: Record "N6924 Row";
         RecRef: RecordRef;
@@ -1303,7 +1379,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Web_Report_RecordRef_FiveArguments_IdNeg1_Refused()
+    procedure Web_Report_RecordRef_FiveArguments_IdNeg1()
     var
         Row: Record "N6924 Row";
         RecRef: RecordRef;
@@ -1316,7 +1392,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Web_Codeunit_RecordRef_FiveArguments_Id0_Refused()
+    procedure Web_Codeunit_RecordRef_FiveArguments_Id0()
     var
         Row: Record "N6924 Row";
         RecRef: RecordRef;
@@ -1329,7 +1405,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Web_Codeunit_RecordRef_FiveArguments_IdNeg1_Refused()
+    procedure Web_Codeunit_RecordRef_FiveArguments_IdNeg1()
     var
         Row: Record "N6924 Row";
         RecRef: RecordRef;
@@ -1342,7 +1418,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Web_XmlPort_RecordRef_FiveArguments_Id0_Refused()
+    procedure Web_XmlPort_RecordRef_FiveArguments_Id0()
     var
         Row: Record "N6924 Row";
         RecRef: RecordRef;
@@ -1355,7 +1431,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Web_XmlPort_RecordRef_FiveArguments_IdNeg1_Refused()
+    procedure Web_XmlPort_RecordRef_FiveArguments_IdNeg1()
     var
         Row: Record "N6924 Row";
         RecRef: RecordRef;
@@ -1368,7 +1444,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Web_Query_RecordRef_FiveArguments_Id0_Refused()
+    procedure Web_Query_RecordRef_FiveArguments_Id0()
     var
         Row: Record "N6924 Row";
         RecRef: RecordRef;
@@ -1381,7 +1457,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Web_Query_RecordRef_FiveArguments_IdNeg1_Refused()
+    procedure Web_Query_RecordRef_FiveArguments_IdNeg1()
     var
         Row: Record "N6924 Row";
         RecRef: RecordRef;
@@ -1394,7 +1470,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Web_GuidThenCode10_CodeA_Refused()
+    procedure Web_GuidThenCode10_CodeA()
     var
         Row: Record "N6924 Guid Code10";
         RecRef: RecordRef;
@@ -1408,7 +1484,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Default_Code10ThenGuid_CodeA_Refused()
+    procedure Default_Code10ThenGuid_CodeA()
     var
         Row: Record "N6924 Code10 Guid";
         RecRef: RecordRef;
@@ -1422,7 +1498,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Web_GuidThenCode10_CodeAMinus1_Refused()
+    procedure Web_GuidThenCode10_CodeAMinus1()
     var
         Row: Record "N6924 Guid Code10";
         RecRef: RecordRef;
@@ -1436,7 +1512,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Default_Code10ThenGuid_CodeAMinus1_Refused()
+    procedure Default_Code10ThenGuid_CodeAMinus1()
     var
         Row: Record "N6924 Code10 Guid";
         RecRef: RecordRef;
@@ -1450,7 +1526,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Web_GuidThenCode10_CodeASpace1_Refused()
+    procedure Web_GuidThenCode10_CodeASpace1()
     var
         Row: Record "N6924 Guid Code10";
         RecRef: RecordRef;
@@ -1464,7 +1540,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Default_Code10ThenGuid_CodeASpace1_Refused()
+    procedure Default_Code10ThenGuid_CodeASpace1()
     var
         Row: Record "N6924 Code10 Guid";
         RecRef: RecordRef;
@@ -1478,7 +1554,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Web_GuidThenCode10_CodeFullLength_Refused()
+    procedure Web_GuidThenCode10_CodeFullLength()
     var
         Row: Record "N6924 Guid Code10";
         RecRef: RecordRef;
@@ -1492,7 +1568,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Default_Code10ThenGuid_CodeFullLength_Refused()
+    procedure Default_Code10ThenGuid_CodeFullLength()
     var
         Row: Record "N6924 Code10 Guid";
         RecRef: RecordRef;
@@ -1506,7 +1582,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Windows_GuidThenCode10_CodeA1_Refused()
+    procedure Windows_GuidThenCode10_CodeA1()
     var
         Row: Record "N6924 Guid Code10";
         RecRef: RecordRef;
@@ -1520,7 +1596,7 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Windows_Code10ThenGuid_BlankCode_Refused()
+    procedure Windows_Code10ThenGuid_BlankCode()
     var
         Row: Record "N6924 Code10 Guid";
         RecRef: RecordRef;
@@ -1531,5 +1607,21 @@ codeunit 76351 "N6924 GetUrl Refused"
         Row."Code" := '';
         RecRef.GetTable(Row);
         R := GetUrl(ClientType::Windows, 'My Company', ObjectType::Page, 21, RecRef);
+    end;
+
+    [Test]
+    procedure Default_Page0_MarkedOnlyRecordRef()
+    var
+        Row: Record "N6924 Row";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        if not Row.Insert() then;
+        RecRef.GetTable(Row);
+        RecRef.Mark(true);
+        RecRef.MarkedOnly(true);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 0, RecRef);
     end;
 }
