@@ -43,6 +43,9 @@ pub struct Unkept {
     pub sequences: Vec<Key>,
     pub served_isolated: Vec<Key>,
     pub served_sequences: Vec<Key>,
+    /// Sequences served to every later test (`runner_rollback::RULE_MARKS`) that the test that ended, which failed or did
+    /// something else, leaves without a cell: refused from now on.
+    pub ended_by_test: Vec<Key>,
 }
 
 /// Isolated storage slots and number sequences a later test of the running codeunit may not reach, each with the reason
@@ -250,9 +253,13 @@ impl Session {
             }
         }
         served_again.extend(changes.served_sequences.iter().cloned());
-        self.end_next_test_marks(ending, &served_again);
-        if let Some(log) = &mut self.unmeasured.runner_log {
-            log.note_ended(test, end);
+        let other = match &mut self.unmeasured.runner_log {
+            Some(log) => log.note_ended(test, end),
+            None => false,
+        };
+        self.end_next_test_marks(ending, &served_again, other);
+        if other {
+            changes.ended_by_test = self.end_rule_marks(&served_again);
         }
         self.isolated_storage = cp.isolated.clone();
         self.isolated_committed = cp.isolated.clone();
@@ -407,7 +414,13 @@ impl Session {
     /// ([`Session::refuse_key_after_next_test`]) loses its assumption and is refused from now on. Only al-runner's own
     /// runner is served (al-testrun `isolation::runner_function_measured`), and it skips no test, so each test ends here.
     /// `served_again`: the sequences the test that ended served for the tests after it, whose marks last on.
-    fn end_next_test_marks(&mut self, ending: Vec<(runner_rollback::Kind, Key, String)>, served_again: &[Key]) {
+    /// `other`: the test that ended failed or did something else, so a sequence it read keeps no second assumption.
+    fn end_next_test_marks(
+        &mut self,
+        ending: Vec<(runner_rollback::Kind, Key, String)>,
+        served_again: &[Key],
+        other: bool,
+    ) {
         let again: Vec<Key> = served_again.iter().map(|k| loose(&k.0, &k.1)).collect();
         for (kind, key, reason) in ending {
             match kind {
@@ -426,7 +439,7 @@ impl Session {
                         }
                     }
                     let log = self.unmeasured.runner_log.as_mut();
-                    if log.is_some_and(|log| log.kept_on.remove(&key)) {
+                    if log.is_some_and(|log| log.kept_on.remove(&key)) && !other {
                         self.assume_kept_on(&key);
                     } else {
                         self.unmeasured.sequences.insert(key, reason);
@@ -434,6 +447,25 @@ impl Session {
                 }
             }
         }
+    }
+
+    /// The sequences served to every later test (`runner_rollback::RULE_MARKS`), but those in `served_again`, lose their marks;
+    /// the caller refuses them (`Unkept::ended_by_test`).
+    fn end_rule_marks(&mut self, served_again: &[Key]) -> Vec<Key> {
+        let again: Vec<Key> = served_again.iter().map(|k| loose(&k.0, &k.1)).collect();
+        let ended: Vec<Key> = self
+            .unmeasured
+            .assumed
+            .iter()
+            .filter(|(key, marks)| {
+                !again.contains(*key) && runner_rollback::RULE_MARKS.iter().any(|a| marks.contains(a))
+            })
+            .map(|(key, _)| key.clone())
+            .collect();
+        for key in &ended {
+            self.unmeasured.assumed.remove(key);
+        }
+        ended
     }
 
     /// From now on the calls on sequence `key` pass through `runner-function-range-commit` (`Left::KeptOn`).

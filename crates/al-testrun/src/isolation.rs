@@ -266,6 +266,18 @@ pub fn after_test(
         for key in &unkept.served_sequences {
             session.refuse_sequence_after_next_test(key, why("number sequence", &key.1, "NumberSequence.Insert"));
         }
+        // No cell has a test between the draws and a read that failed or did another step (review of PR 10908, MED 3).
+        for key in &unkept.ended_by_test {
+            session.refuse_unmeasured_sequence(
+                key,
+                format!(
+                    "{routine} failed or did a step that no cell has, after an earlier test of this codeunit changed \
+                     number sequence '{}': what the later tests read of it is not measured (assumption \
+                     runner-function-range-commit has only tests that passed and did nothing else before a read)",
+                    key.1
+                ),
+            );
+        }
         return;
     }
     if let Some(sequences) = sequences {
