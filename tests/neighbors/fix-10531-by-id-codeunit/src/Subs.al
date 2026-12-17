@@ -36,10 +36,19 @@ codeunit 50652 "NB Cu Aut Manual"
 
 codeunit 50653 "NB Cu Aut Mixed"
 {
-    [EventSubscriber(ObjectType::Codeunit, 50600, 'OnBusiness', '', true, false)]
+    [EventSubscriber(ObjectType::Codeunit, 50600, 'OnMixed', '', true, false)]
     local procedure MixedById(var Collected: Text)
     begin
         Collected += 'AutMixed;';
+    end;
+}
+
+codeunit 50659 "NB Cu Aut Business Served"
+{
+    [EventSubscriber(ObjectType::Codeunit, 50600, 'OnBusinessServed', '', false, false)]
+    local procedure BusinessServedById(var Collected: Text)
+    begin
+        Collected += 'AutBusinessServed;';
     end;
 }
 

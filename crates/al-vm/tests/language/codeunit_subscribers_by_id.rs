@@ -1,6 +1,5 @@
 //! A subscriber that names a codeunit by its bare id (`[EventSubscriber(ObjectType::Codeunit, 79951, ...)]`) of a dependency app,
-//! Base Application's "Format Address" 365, the System Application's "System Initialization" 150 or the platform codeunit
-//! "Company Triggers": served as the name form is and flagged `subscriber-publisher-by-id` in the shapes corpus PR 2092 measured
+//! Base Application's "Format Address" 365, the System Application's "System Initialization" 150: served as the name form is and flagged `subscriber-publisher-by-id` in the shapes corpus PR 2092 measured
 //! (SbiCodeunitTests.al at bff63fcf0, `al-vm/src/events/by_id_codeunit.rs`); every other shape refuses the raise.
 
 use al_builtins::assumptions::{Assumption, take_hits};

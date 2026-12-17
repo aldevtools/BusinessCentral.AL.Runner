@@ -12,6 +12,10 @@ codeunit 50600 "NB Cu Pub"
                 OnSender(Collected);
             'business':
                 OnBusiness(Collected);
+            'mixed':
+                OnMixed(Collected);
+            'business served':
+                OnBusinessServed(Collected);
             'business sender':
                 OnBusinessSender(Collected);
             'name':
@@ -36,6 +40,16 @@ codeunit 50600 "NB Cu Pub"
 
     [BusinessEvent(false)]
     procedure OnBusiness(var Collected: Text)
+    begin
+    end;
+
+    [IntegrationEvent(false, false)]
+    procedure OnMixed(var Collected: Text)
+    begin
+    end;
+
+    [BusinessEvent(false)]
+    procedure OnBusinessServed(var Collected: Text)
     begin
     end;
 

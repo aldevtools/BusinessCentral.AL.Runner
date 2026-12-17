@@ -63,13 +63,35 @@ codeunit 50660 "NB Cu Tests"
             Error('manual: %1 / %2', Before, Bound);
     end;
 
-    // Main's answer for the shapes the probe did not measure: they refuse before and after (a refused test, last in the file).
+    // Served (:59): a BusinessEvent (IncludeSender false) with an equal-flags subscriber of the app under test.
     [Test]
-    procedure PartnerCodeunit_BusinessEvent_MixedFlags_AndOtherDependency_Refused()
+    procedure PartnerCodeunit_BusinessEvent_Served()
+    var
+        P: Codeunit "NB Cu Pub";
+        Got: Text;
+    begin
+        Got := P.Raise('business served');
+        if Got <> 'AutBusinessServed;' then
+            Error('business: %1', Got);
+    end;
+
+    // Main's answer for the shapes the probe did not measure: they refuse before and after (a refused test, last in the file).
+    // One event per fact: only the second dependency's subscriber to the first one's codeunit is unmeasured here.
+    [Test]
+    procedure PartnerCodeunit_OtherDependencySubscriber_Refused()
     var
         P: Codeunit "NB Cu Pub";
     begin
         P.Raise('business');
+    end;
+
+    // Only the mixed Skip flags (true, false) of the app under test's subscriber are unmeasured here.
+    [Test]
+    procedure PartnerCodeunit_MixedSkipFlags_Refused()
+    var
+        P: Codeunit "NB Cu Pub";
+    begin
+        P.Raise('mixed');
     end;
 
     [Test]
@@ -81,11 +103,19 @@ codeunit 50660 "NB Cu Tests"
     end;
 
     [Test]
-    procedure PartnerCodeunit_GlobalVarAccessAndIsolated_Refused()
+    procedure PartnerCodeunit_GlobalVarAccess_Refused()
     var
         P: Codeunit "NB Cu Pub";
     begin
         P.Raise('global');
+    end;
+
+    [Test]
+    procedure PartnerCodeunit_Isolated_Refused()
+    var
+        P: Codeunit "NB Cu Pub";
+    begin
+        P.Raise('isolated');
     end;
 
     [Test]

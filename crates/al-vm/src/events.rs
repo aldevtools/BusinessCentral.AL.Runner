@@ -17,8 +17,8 @@
 //! form is (`by_id_as_name`, assumption `subscriber-publisher-by-id`); A subscriber that writes any
 //! other publisher as a bare id is bound only in the shapes `by_id_measured` allows (assumption
 //! `subscriber-publisher-by-id`, marked by `note_scope`, and for install subscribers through the
-//! tables al-testrun `install::assume_by_id_install_tables` lists from `is_by_id_install`; the codeunit shapes of corpus
-//! PR 2092 in `by_id_codeunit.rs`); every
+//! tables al-testrun `install::assume_by_id_install_tables` lists from `is_by_id_install` and `is_by_id_codeunit`; the codeunit
+//! shapes of corpus PR 2092 in `by_id_codeunit.rs`); every
 //! other bare-id shape refuses its event (`MissingWhy::PublisherByIdNotMeasured`), except a
 //! dependency app's bare-id subscriber to Global Triggers, Caption Class, Company Triggers or
 //! Extension Triggers: registered nowhere, a refused step every test of the run runs after, flagged
@@ -96,6 +96,9 @@ pub struct Registry {
     by_id_assumed: std::collections::HashSet<(usize, String)>,
     /// (object, routine) of the `install_subscribers` written with a bare publisher id ([`Registry::is_by_id_install`]).
     by_id_install: std::collections::HashSet<(usize, usize)>,
+    /// (object, routine) of the subscribers written with a bare publisher id in a codeunit shape of `by_id_codeunit.rs`
+    /// ([`Registry::is_by_id_codeunit`]).
+    by_id_codeunit: std::collections::HashSet<(usize, usize)>,
     /// (subscriber, bare id) of each dependency app's subscriber to a platform codeunit event of [`platform_by_id_events`] written
     /// with the bare id, in program order ([`Registry::dependency_platform_by_id`]).
     dependency_platform_by_id: Vec<(String, String)>,
@@ -266,6 +269,7 @@ impl Default for Registry {
             missing: HashMap::new(),
             by_id_assumed: Default::default(),
             by_id_install: Default::default(),
+            by_id_codeunit: Default::default(),
             dependency_platform_by_id: Vec::new(),
             unraised: HashMap::new(),
             absent: Vec::new(),
@@ -562,12 +566,7 @@ fn by_id_measured(
     // AppInfo::dependency has two states: a dependency app or the app under test.
     let of_app_under_test = apps.get(o.app as usize).is_some_and(|a| !a.dependency);
     if platform_by_id_events(kind, id).contains(&event) {
-        // A dependency app's subscriber to Company Triggers is measured (corpus PR 2092 SbiCodeunitTests.al:149), see `by_id_codeunit`.
-        return of_app_under_test
-            || (id == "2000000003"
-                && apps
-                    .get(o.app as usize)
-                    .is_some_and(|a| by_id_codeunit::dependency_company_triggers(o, a, event, args)));
+        return of_app_under_test;
     }
     if by_id_as_name(apps, o, (kind, id), event).is_some() {
         return true;
@@ -753,7 +752,7 @@ impl Registry {
                             let measured = by_id.is_some_and(|id| {
                                 by_id_measured((heads, &program.apps), o, kind, id, &event, (found, &args))
                             });
-                            if reg.list_refused_by_id(&program.apps, (o, &r.name), (kind, by_id), &event, measured) {
+                            if reg.list_dependency_platform_by_id(&program.apps, (o, &r.name), (kind, by_id), &event) {
                                 continue;
                             }
                             // The page client raises the caption class event under a key of its own,
@@ -862,6 +861,20 @@ impl Registry {
                                 let global = kind == ObjKind::Codeunit && is_global_triggers(&target);
                                 if measured {
                                     reg.note_by_id((oi, ri), id, found, &event);
+                                    // The codeunit shapes of corpus PR 2092 were measured raised during a test (by_id_codeunit.rs);
+                                    // install code that raises them is not (`Registry::is_by_id_codeunit`).
+                                    if kind == ObjKind::Codeunit
+                                        && found.and_then(|t| heads.get(t)).is_some_and(|p| {
+                                            by_id_codeunit::measured(
+                                                |h| program.apps.get(h.app as usize),
+                                                (o, p),
+                                                &event,
+                                                &args,
+                                            )
+                                        })
+                                    {
+                                        reg.by_id_codeunit.insert((oi, ri));
+                                    }
                                 } else if let Some(key) = found.or(global.then_some(reg.global_key)) {
                                     // Bound to no publisher: raising the event it names refuses.
                                     reg.has_global_triggers |= global;
@@ -1138,19 +1151,15 @@ impl Registry {
     /// Lists subscriber routine `name` of object `o` when it is a dependency app's subscriber to an event of
     /// [`platform_by_id_events`] written with the bare id `by_id` (kind `kind`): not measured, so it is registered nowhere
     /// and every test runs after it as a refused step, flagged (ADR-083, [`Registry::dependency_platform_by_id`]). Whether it listed it.
-    fn list_refused_by_id(
+    fn list_dependency_platform_by_id(
         &mut self,
         apps: &[ir::AppInfo],
         (o, name): (&ir::ObjectHead, &str),
         (kind, by_id): (ObjKind, Option<&str>),
         event: &str,
-        measured: bool,
     ) -> bool {
-        // A bare-id shape the corpus measured is registered as the name form is, not a refused step.
         let Some(id) = by_id.filter(|&id| {
-            !measured
-                && platform_by_id_events(kind, id).contains(&event)
-                && apps.get(o.app as usize).is_some_and(|a| a.dependency)
+            platform_by_id_events(kind, id).contains(&event) && apps.get(o.app as usize).is_some_and(|a| a.dependency)
         }) else {
             return false;
         };
@@ -1175,6 +1184,13 @@ impl Registry {
     /// Triggers: the tables it writes mark `subscriber-publisher-by-id` (al-testrun `install::assume_by_id_install_tables`).
     pub fn is_by_id_install(&self, object: usize, routine: usize) -> bool {
         self.by_id_install.contains(&(object, routine))
+    }
+
+    /// Whether subscriber `(object, routine)` is written with a bare publisher id in a codeunit shape of `by_id_codeunit.rs`: install
+    /// code that reaches it is a route those cells do not measure, so the tables it writes mark `subscriber-publisher-by-id`
+    /// (al-testrun `install::assume_by_id_install_tables`).
+    pub fn is_by_id_codeunit(&self, object: usize, routine: usize) -> bool {
+        self.by_id_codeunit.contains(&(object, routine))
     }
 
     /// The publisher object that subscriber attribute `a` of routine `r` of object `oi` (kind `kind` named in its first argument)

@@ -13,13 +13,12 @@
 //!   Application's "System Initialization" 150 OnAfterInitialization and OnAfterLogin (`SystemInitialization_Login_Sequence`
 //!   :149, `SystemInitialization_Login_SameAfterTests` :168) for a static subscriber of the app under test or of a dependency
 //!   app ([`microsoft_event`]).
-//! - The platform codeunit "Company Triggers" 2000000003 OnCompanyOpen and OnCompanyOpenCompleted for a static subscriber of a
-//!   dependency app ([`dependency_company_triggers`], :149; the app under test's are corpus PR 1466's).
 //!
 //! The Skip flags of the attribute are `false, false` or `true, true` in every cell (`SI` and `SN` against `I` and `N`):
 //! equal flags are served, mixed flags are not measured and refuse. Not measured, so refused: BusinessEvent and IncludeSender
 //! of a Microsoft codeunit, a manual subscriber of a Microsoft codeunit, other events of a Microsoft codeunit, a dependency
-//! app's subscriber to the codeunit of another dependency app, Global Triggers by id from a dependency app. Line numbers are
+//! app's subscriber to the codeunit of another dependency app, Global Triggers and Company Triggers by id from a dependency app
+//! (the login of :149 raises them to a dependency app's subscriber; the runtime does not, name form included). Line numbers are
 //! those of SbiCodeunitTests.al at bff63fcf0.
 
 use super::{flag, is_manual, microsoft_app, split_args};
@@ -35,8 +34,6 @@ const FORMAT_ADDRESS_EVENTS: [&str; 3] = [
 /// "System Initialization" and the two events of the login session (:149).
 const SYSTEM_INITIALIZATION: (u32, &str) = (150, "System Initialization");
 const SYSTEM_INITIALIZATION_EVENTS: [&str; 2] = ["onafterinitialization", "onafterlogin"];
-/// The events of Company Triggers 2000000003 the test session raises to the dependency apps' subscribers (:149).
-const COMPANY_TRIGGER_EVENTS: [&str; 2] = ["oncompanyopen", "oncompanyopencompleted"];
 
 /// SkipOnMissingLicense and SkipOnMissingPermission (arguments 4 and 5 of the attribute) are equal: the two pairs of every
 /// cell, `false, false` and `true, true`.
@@ -90,9 +87,4 @@ fn microsoft_event(p: &ir::ObjectHead, publisher_app: &ir::AppInfo, event: &str)
         || (named(SYSTEM_INITIALIZATION)
             && ir::is_system_application_codeunit(SYSTEM_INITIALIZATION.1, &p.name, &publisher_app.id)
             && SYSTEM_INITIALIZATION_EVENTS.contains(&event))
-}
-
-/// A static subscriber `o` of dependency app `app` to an event of Company Triggers 2000000003 that the test session raises.
-pub(super) fn dependency_company_triggers(o: &ir::ObjectHead, app: &ir::AppInfo, event: &str, args: &[String]) -> bool {
-    app.dependency && !is_manual(o) && equal_skip_flags(args) && COMPANY_TRIGGER_EVENTS.contains(&event)
 }
