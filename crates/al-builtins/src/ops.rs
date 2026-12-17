@@ -1738,8 +1738,8 @@ fn compare_general(l: &Value, r: &Value) -> Result<Ordering, Signal> {
         (V::Option(a, _), V::BigInteger(b)) => i64::from(*a).cmp(b),
         (V::BigInteger(a), V::Option(b, _)) => a.cmp(&i64::from(*b)),
         // An Option against a Decimal compares the ordinal with the Decimal, a fraction included, in both orders and for
-        // variables, members and fields (corpus:"PR Option Integer Probe"/QsCompare, corpus:"PR Option Integer Probe"/QS_OptionVariable_VersusDecimal, corpus:"PR Option Integer Probe"/QS_OptionMember_VersusDecimalConstant QS_OptionVariable_VersusDecimal `Quantity vs 1.5`
-        // is `<`, corpus:"PR Option Integer Probe"/QS_OptionMember_VersusDecimalConstant, corpus:"PR Option Integer Probe"/QS_OptionField_VersusDecimalField QS_OptionMember_VersusDecimalConstant, corpus:"PR Option Integer Probe"/QS_OptionField_VersusDecimalField QS_OptionField_VersusDecimalField); `case D of
+        // variables, members and fields (corpus:"PR Option Integer Probe"/QS_OptionVariable_VersusDecimal, whose `Quantity vs 1.5`
+        // is `<`; QS_OptionMember_VersusDecimalConstant for a member; QS_OptionField_VersusDecimalField for a field); `case D of
         // O::X:` too (corpus:"PR Option Integer Probe"/QS_Case_DecimalSelector_OptionLabel, where 1.5 matches no member).
         (V::Option(a, _), V::Decimal(b)) => Decimal::from(*a).cmp(b),
         (V::Decimal(a), V::Option(b, _)) => a.cmp(&Decimal::from(*b)),

@@ -1289,7 +1289,7 @@ fn code(v: &Value, code: &str, numeric: Option<&Numeric>, ctx: &dyn FormatCtx) -
         ("Seconds,2", _, Some(ms)) => format!("{:02}", ms / 1000 % 60),
         // corpus:"LT DtT Format"/Time_Format_Custom (134506.078T): `<Seconds>` 6, `<Thousands>` 78,
         // `<Thousands,3>` ` 78`, `<Second dec>` .078, `<Second dec,3>` ***. On a DateTime no padding either: `<Seconds>` 0, 5, 9
-        // and `<Thousands>` 0, 5, 78 (corpus:"LT DtT Format"/Y36_DateTime_Format_Minutes_NoWidth, corpus:"LT DtT Format"/Y36_DateTime_Format_Seconds_NoWidth, corpus:"LT DtT Format"/Y36_DateTime_Format_QltyStamp, corpus:"LT DtT Format"/Y36_DateTime_Format_Thousands_NoWidth, Y36_DateTime_Format_Seconds_NoWidth, _Thousands_NoWidth).
+        // and `<Thousands>` 0, 5, 78 (corpus:"LT DtT Format"/Y36_DateTime_Format_Seconds_NoWidth, corpus:"LT DtT Format"/Y36_DateTime_Format_Thousands_NoWidth).
         ("Seconds", _, Some(ms)) => format!("{}", ms / 1000 % 60),
         ("Thousands", _, Some(ms)) => format!("{}", ms % 1000),
         // On a DateTime it pads with zeros: `078` (corpus:"LT DtT Format"/DateTime_Format_Custom).

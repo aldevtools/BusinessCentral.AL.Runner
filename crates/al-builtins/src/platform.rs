@@ -79,8 +79,7 @@ pub enum Virtual {
     Unprovided,
     /// No rows (corpus:"LT Y21 Env Columns"/Y21_Printer_NoRows Y21_Printer_NoRows).
     Printer,
-    /// No rows, and every write refused: Table Synch. Setup (al-language-onprem corpus:"MD TableSync Tests"/TableSynchSetup_RowsAtTestTime, table 98208
-    /// TableSynchSetup_RowsAtTestTime; no row at install either, corpus:"MD TableSync Tests"/TableSynchSetup_AtInstallPerDatabase, corpus:"MD TableSync Tests"/TableSynchSetup_AtInstallPerCompany). Insert and Delete are not measured (the file header of corpus:"MD TableSync Tests").
+    /// No rows, and every write refused: Table Synch. Setup (corpus:"MD TableSync Tests"/TableSynchSetup_RowsAtTestTime, codeunit 98208; no row at install either, corpus:"MD TableSync Tests"/TableSynchSetup_AtInstallPerDatabase, corpus:"MD TableSync Tests"/TableSynchSetup_AtInstallPerCompany). Insert and Delete are not measured (the file header of corpus:"MD TableSync Tests").
     TableSynchSetup,
     /// One row, the server instance the session runs on (al-language-onprem
     /// metadata/platform-tables/Y21EnvColumnsOnPrem.al:276-301 Y21_ServerInstance_OwnRow).

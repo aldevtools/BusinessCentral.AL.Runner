@@ -2716,7 +2716,7 @@ mod tests {
         assert_eq!(ms("2021-12-19", 9), Ok(None));
         assert!(ms("2099-12-19", 0).is_err());
     }
-    // corpus:"LT DtT Evaluate"/Duration_Evaluate, corpus:"LT DtT Evaluate"/BT_Duration_UnitAbbreviations, corpus:"LT DtT Evaluate"/FormatDurationErr, corpus:"LT DtT Evaluate"/BT_Duration_BeyondTimeSpan.
+    // corpus:"LT DtT Evaluate"/Duration_Evaluate, corpus:"LT DtT Evaluate"/BT_Duration_UnitAbbreviations, corpus:"LT DtT Evaluate"/BT_Duration_BeyondTimeSpan.
     #[test]
     fn evaluate_into_a_duration() {
         let ms = |t: &str, n: i64| match duration(t, n, 1033) {

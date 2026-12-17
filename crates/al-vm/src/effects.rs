@@ -635,6 +635,8 @@ fn dialog_checked_at_run_time(id: al_builtins::builtin_id::BuiltinId) -> bool {
             | "Dialog.Error#2"
             | "Dialog.ErrorComputed#1"
             | "Dialog.ErrorConstant#1"
+            | "Dialog.ErrorGlobalText#1"
+            | "Dialog.ErrorGlobalTextPinned#1"
             | "Dialog.ErrorNotLiteral#1"
     )
 }

@@ -212,7 +212,7 @@ pub(super) fn detach(h: &Handle) {
 }
 
 /// A text, CDATA, comment, processing instruction or document type without a parent: every sibling operation and `Remove` on it
-/// raises `InvalidOperation` (xml/lt-xml-cdata-comment-pi-text/P90*Edit.al AfterSelf_Detached_*, BeforeSelf_Detached_*,
+/// raises `InvalidOperation` (corpus:"LT P90 CData Edit", "LT P90 Text Edit", "LT P90 PI Edit" and "LT P90 Comment Edit" AfterSelf_Detached_*, BeforeSelf_Detached_*,
 /// ReplaceWith_Detached_*, Remove_Detached_Twice; corpus:"LT P83 DocType Node"). Other kinds are not pinned.
 pub(super) fn detached_is_invalid(h: &Handle) -> bool {
     with(h, |d| {

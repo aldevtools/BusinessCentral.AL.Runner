@@ -374,7 +374,7 @@ fn format_unread(v: &Value, length: i32, standard: i32) -> Option<Result<String,
 /// A member with an empty name (a value named `""`) formats as its ordinal, at any position, and so does an ordinal no member has
 /// (corpus:"LT EL Evaluate Language"/WA_BlankEnum3_ES_1034 WA_BlankEnum3_ES_1034, `Format blank` is `[0]`; format-evaluate/format-matrix/
 /// corpus:"LT OB Enum" `EnumBlank_MQ_Format`, `EnumBlank_LQ_Format`). A Caption on the value replaces the empty name before this.
-fn enum_member_text(name: String, ordinal: i32) -> String {
+pub fn enum_member_text(name: String, ordinal: i32) -> String {
     if name.is_empty() { ordinal.to_string() } else { name }
 }
 

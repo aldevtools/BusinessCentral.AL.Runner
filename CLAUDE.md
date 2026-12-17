@@ -1,9 +1,10 @@
 # Agent instructions
 
 al-runtime-rs is a Rust-native AL runtime (see `README.md`). Read
-`docs/architecture.md`, `docs/status.md` and `docs/adr/README.md` first, then
-`docs/codemap.md` (one line per module: what it owns and its entry point; the full description is the `//!` header of the file; call chains of the main flows are in `docs/flows.md`)
-before you open a source file.
+`docs/architecture.md` and `docs/status.md` first. Before you open a source file, find its
+owner in `docs/codemap.md` (one line per module: what it owns and its entry point; the full description is the `//!` header of the file; call chains of the main flows are in `docs/flows.md`):
+search it for the crates you touch, do not read it whole. `docs/adr/README.md` is the ADR
+index; read the ADRs your task names.
 
 ## Priorities: correct first, then easy to change
 
@@ -82,7 +83,8 @@ question, choose the better long-term solution over the quicker one.
    What can only be discovered mid-run raises `Signal::Unsupported`. A
    guessed or partial behaviour is never an acceptable stand-in.
 5. **Seams change only through an ADR** in `docs/adr/`. Draft it as Proposed
-   and ask the project owner (AskUserQuestion) to accept it before building on
+   and ask the project owner (AskUserQuestion; a sub-agent stops that part and reports it,
+   `docs/agents/brief.md` rule 15) to accept it before building on
    it. Additive changes (a new `Value` variant, an IR field, a defaulted `Ctx`
    method) do not need an ADR; changing or removing a seam does.
 6. **Match BC where it is observable; improve on it everywhere else**
@@ -91,7 +93,7 @@ question, choose the better long-term solution over the quicker one.
    performance, determinism, diagnostics and tooling are free to be better.
    Never reject code BC accepts, and never "fix" BC behaviour AL code can see.
 7. **Do not fake objects from dependent apps.** Microsoft's apps are compiled
-   from their real source (ADR-013, Proposed). Native code exists only for
+   from their real source (ADR-013). Native code exists only for
    platform objects that have no AL body. Nothing from Microsoft is ever
    committed to this repository.
 
