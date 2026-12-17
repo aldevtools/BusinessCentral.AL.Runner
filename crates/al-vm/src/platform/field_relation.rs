@@ -207,7 +207,8 @@ impl WithoutField<'_> {
         if f.relation_modifies == 1 && f.relation_texts.is_empty() && has_where {
             return Some("modify() that gives the field a where() onto a table of another app");
         }
-        if self.declaring != Some(related.app) && !table_prop_in(related, "Access", &["Public"]) {
+        // Across apps only a Public related table has cells (corpus PRs 2274 and 2291), whichever app declares the field.
+        if !table_prop_in(related, "Access", &["Public"]) {
             return Some("a table of another app that is not Public");
         }
         None
