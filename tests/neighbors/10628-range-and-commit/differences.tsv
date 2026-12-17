@@ -235,3 +235,4 @@ RC Step Up C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 
 RC Step Up C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
 RC Step Up Ten C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
 RC Step Up Ten C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
+RC Failed Between C::C_Reads	REFUSED an earlier test of this codeunit changed number sequence 'Failed Between C', and then
