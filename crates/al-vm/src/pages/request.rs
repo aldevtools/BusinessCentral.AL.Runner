@@ -465,7 +465,8 @@ impl Session {
         }
         // Closed as the Cancel action closes it: no SaveValues store.
         self.close_with(st, "Cancel", false, true)?;
-        if st.borrow().open {
+        // A veto after the handler's own OK or Cancel was vetoed: assumption `request-page-query-close-false-handler`.
+        if st.borrow().open && !self.left_open_veto(st) {
             return refuse("an OnQueryClosePage that answers false or raises");
         }
         Ok(())
@@ -535,6 +536,8 @@ impl Session {
             .position(|m| *m == "Cancel")
             .expect("Cancel is an Action member") as i32;
         match self.query_close_answer(st, vec![Value::Option(cancel, members)]) {
+            // OnClosePage does not run (assumption `request-page-query-close-false-handler`).
+            Ok(Some(false)) if self.handler_error_veto(st, err) => return Ok(()),
             Ok(Some(false)) => return refuse("an OnQueryClosePage that answers false"),
             Ok(_) => {}
             Err(Signal::Error(_)) => return refuse("an error in OnQueryClosePage"),

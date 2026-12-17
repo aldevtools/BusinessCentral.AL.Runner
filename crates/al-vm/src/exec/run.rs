@@ -392,8 +392,7 @@ impl Session {
                 Op::CapBegin { p } => self.cap_push_stmt(p),
                 Op::CapEnd { s } => {
                     self.cap_pop_stmt();
-                    let site = &chunk.cap_sites[s as usize];
-                    self.cap_after_writes(site.pos, &site.writes, f);
+                    self.cap_after_writes(&chunk.cap_sites[s as usize], f);
                 }
                 Op::CapPop => self.cap_pop_stmt(),
                 Op::CapLoopEnter { d } => {
@@ -1438,6 +1437,8 @@ impl Session {
             }
             _ => self.run_builtin(site, f, nl),
         };
+        // The one place an error of `Error(<global Text variable>)` crosses a builtin (al-builtins `leave_builtin`).
+        let v = al_builtins::native::leave_builtin(site.id, v);
         if let Some(g) = site.single_write {
             self.single_written(&f.instance, g as usize);
         }

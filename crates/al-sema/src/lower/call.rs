@@ -1327,8 +1327,8 @@ impl Lowerer<'_> {
     /// `GetLastErrorText(true)`: a string literal; a Label or TextConst variable of the object or of the routine
     /// (corpus:"LT Err Text Exclude Label", lt-last-error-text-forms/
     /// corpus:"LT LET TextConst", corpus:"LT FETC FieldError Const"); a Text or Code variable of the routine, a
-    /// concatenation with `+` or a `StrSubstNo` call (LastErrorTextExcludeTextVariable.al:16-54, :129,
-    /// corpus:"LT FET FieldError Text"/FieldErrorTextVariable_FilledField_ExcludeFlag, corpus:"LT Err Text Exclude Label"/TryStrSubstNo). Anything else (a global Text variable, a field,
+    /// concatenation with `+` or a `StrSubstNo` call (corpus:"LT LET TextVar"/TryTextVar, corpus:"LT LET TextVar"/TryTextVarPercentNoArg, corpus:"LT LET TextVar"/TryTextVarWithArg, corpus:"LT LET TextVar"/TryCodeVar, corpus:"LT LET TextVar"/TryTextVarEmpty, corpus:"LT LET TextVar"/ErrorTextVariable_Asserterror_ExcludeFlag,
+    /// corpus:"LT FET FieldError Text"/FieldErrorTextVariable_FilledField_ExcludeFlag, corpus:"LT Err Text Exclude Label"/TryStrSubstNo). Anything else (a global variable, a field,
     /// another call that is not a procedure with a Text result) is `Other`.
     /// The catalog id of `Error(Label, ...)` or `Error(Variable, ...)`: the text `GetLastErrorText(true)` answers depends on
     /// how the text is written (al_builtins::native::ErrorTextForm); a string literal keeps `Dialog.Error#2` (corpus
@@ -1337,6 +1337,11 @@ impl Lowerer<'_> {
         use al_builtins::native::ErrorTextForm;
         if args.first().is_some_and(|a| self.is_user_proc_text(a)) {
             self.assume(al_builtins::assumptions::Assumption::ErrorTextProcedureResult);
+        }
+        // `Error(<global Text or Code variable>)`: the measured shapes answer as a local Text variable does
+        // (`error_global_text.rs`); every other keeps `Dialog.ErrorNotLiteral#1`.
+        if let Some(id) = super::error_global_text::global_text_error_id(self, args) {
+            return id.to_string();
         }
         match args.first().map_or(ErrorTextForm::Other, |a| self.error_text_form(a)) {
             ErrorTextForm::Constant => "Dialog.ErrorConstant#1",
