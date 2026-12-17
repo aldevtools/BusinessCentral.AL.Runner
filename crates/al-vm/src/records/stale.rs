@@ -513,7 +513,8 @@ impl Session {
 
     pub(super) fn bump_row_version(&mut self, t: &TableDef, rec: &Rec) -> Option<(usize, Value)> {
         let i = t.fields.iter().position(|f| f.id == 2_000_000_005)?;
-        // A temporary record of a table with an SQLTimestamp field takes no version (pinned, `temp_never_stamps`).
+        // Two temporary branches differ in what they keep of main. A temporary record of a table with an SQLTimestamp field takes
+        // no version and leaves no mark (pinned, `temp_never_stamps`); this early return is main's.
         if rec.borrow().temporary && !self.engine.table_facts[t.object as usize].sql_timestamp.is_empty() {
             return None;
         }
@@ -523,7 +524,8 @@ impl Session {
             self.tx.open.row_versions.handed_out += 1;
             self.tx.open.row_versions.last = self.next_row_version;
         }
-        // The write of a temporary record counts a version and marks its row (`marked`) as on main, but the buffer keeps its own.
+        // Any other temporary record counts a version and marks its row (`marked`) as on main (unmeasured, so main's result stays),
+        // but the buffer keeps its own version (pinned, `temp_never_stamps`).
         if self.temp_never_stamps(rec) {
             return Some((i, rec.borrow().fields[i].clone()));
         }

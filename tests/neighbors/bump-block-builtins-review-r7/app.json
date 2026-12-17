@@ -5,7 +5,7 @@
   "version": "1.0.0.0",
   "platform": "27.0.0.0",
   "runtime": "15.0",
-  "idRanges": [ { "from": 50170, "to": 50179 } ],
+  "idRanges": [ { "from": 50170, "to": 50199 } ],
   "dependencies": [],
   "target": "OnPrem"
 }

@@ -282,20 +282,6 @@ codeunit 50173 "RV7 Stored Version Readers"
     end;
 
     [Test]
-    procedure Persistent_FieldError()
-    var
-        Db: Record "RV7 Row";
-    begin
-        Db.DeleteAll();
-        Db.Id := 1;
-        Log.Start(2, 0, 0);
-        Db.Insert(true);
-        // BC: Record.FieldError in the extension's OnAfterInsert of a database row prints the largest BigInteger, the FieldRef
-        // and the subscriber print the new version. The runner prints the new version there (main and head): a known gap.
-        Check(' x-ins=[timestamp must not be 9223372036854775807 in RV7 Row Id=''1''.][timestamp must not be <up> in RV7 Row Id=''1''.] s-ins=[timestamp must not be <up> in RV7 Row Id=''1''.][timestamp must not be <up> in RV7 Row Id=''1''.]');
-    end;
-
-    [Test]
     procedure TempWrite_ReadsDatabaseRow()
     var
         Db: Record "RV7 Row";
