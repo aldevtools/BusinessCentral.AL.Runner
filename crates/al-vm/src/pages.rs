@@ -305,6 +305,7 @@ mod empty_view_update;
 use empty_view_update::EmptyViewMove;
 mod ext_column_visible;
 mod ext_validate_part_reads;
+mod factbox_part_editable;
 mod failed_step_blank;
 mod fn_controls;
 mod format;
@@ -408,6 +409,7 @@ mod typed_new_host_part_visible;
 mod validate_view_cells;
 mod validate_view_refresh;
 mod walk_parts;
+pub(crate) mod watched_calls;
 pub(crate) mod ws_trigger_order;
 pub(crate) use shown::ShownNote;
 pub(crate) use state::{

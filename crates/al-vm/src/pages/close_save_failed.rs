@@ -175,7 +175,7 @@ impl Session {
     fn cell_of(&mut self, st: &St) -> Option<(CloseCell, bool)> {
         let (by_test, opened_in, mode) = {
             let s = st.borrow();
-            (s.opened_by_test, s.opened_in, s.mode)
+            (s.opened_by_test, s.opened_in(), s.mode)
         };
         if !by_test {
             return None;
@@ -479,7 +479,7 @@ impl Session {
     fn new_denied_then_close(st: &St) -> bool {
         let s = st.borrow();
         s.opened_by_test
-            && s.opened_in == PageMode::Edit
+            && s.opened_in() == PageMode::Edit
             && s.mode == PageMode::Edit
             && !s.tree_calls_unknown
             && s.new_denied_by_rule
@@ -500,7 +500,7 @@ impl Session {
             && self.delayed_insert_true(object);
         let first_new = {
             let s = st.borrow();
-            s.opened_by_test && s.opened_in == PageMode::Edit && s.mode == PageMode::Edit
+            s.opened_by_test && s.opened_in() == PageMode::Edit && s.mode == PageMode::Edit
         } && matches!(
             Self::test_calls_all_succeeded(st).as_deref(),
             Some([TestCall::Page(PageMethod::New)])
