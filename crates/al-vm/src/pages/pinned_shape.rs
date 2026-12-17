@@ -23,8 +23,9 @@
 //! `post_left_new_line.rs`, `end_move_no_read.rs`, `hidden_part_journal.rs` and
 //! `list_factbox_new_line.rs`.
 
+use super::part_refill_at_open::{Served, WriteCode};
 use super::*;
-use crate::pages::state::PreviousOnTopRow;
+use crate::pages::state::{AfterOpenCall, PreviousOnTopRow};
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 
 /// One call of the test client on a page (a TestPage, TestField, TestAction or TestFilter method; the page's own `CurrPage`
@@ -366,6 +367,20 @@ impl Session {
     fn note_tree_call(&self, st: &St, call: TestCall, control: Option<usize>) {
         let (root, part) = Self::tree_root(st);
         let nested = root.borrow().host.is_some();
+        let validated = match call {
+            TestCall::Write(i) => self.moved_rec_validated_write(st, i),
+            _ => None,
+        };
+        let plain_write = match call {
+            TestCall::Write(i) => self.plain_write(st, i) || validated.is_some(),
+            _ => false,
+        };
+        let served = match (call, control) {
+            (TestCall::Write(_), _) if validated.is_some_and(WriteCode::calls_part) => Served::PartCall,
+            (TestCall::Other(PageMethod::Invoke), Some(i)) if self.moved_rec_action_served(st, i) => Served::Action,
+            (TestCall::Page(PageMethod::Cancel), None) if self.moved_rec_cancel_no_op(st) => Served::NoOp,
+            _ => Served::No,
+        };
         let mark = self.write_mark();
         let page = self.gap_page_view(&root);
         let stepped_up = Self::stepped_up(st);
@@ -387,8 +402,15 @@ impl Session {
         if nested || r.tree_calls.len() >= KEPT_TREE_CALLS {
             r.tree_calls_unknown = true;
         }
-        r.calls_after_open
-            .started(Self::after_open_call(part.is_some(), call), stepped_up);
+        let kind = Self::after_open_call(part.is_some(), call, control, plain_write, served);
+        // A part the host's OnValidate moved Rec of shows its client row until a call that is no value read or Close
+        // (`moved_rec_actions.rs` `moved_rec_after_part_call`).
+        if !matches!(kind, AfterOpenCall::Read | AfterOpenCall::Close) {
+            for (_, p) in &r.parts {
+                p.borrow_mut().client_row = None;
+            }
+        }
+        r.calls_after_open.started(kind, stepped_up);
         r.tree_call_running = r.tree_calls.len() < KEPT_TREE_CALLS;
         if r.tree_calls.len() < KEPT_TREE_CALLS {
             r.tree_calls.push(TreeCall {
@@ -402,7 +424,10 @@ impl Session {
     }
 
     /// The test's call on `st` ended with `result`: its answer, whether it raised, and the store's write mark are noted.
-    pub(super) fn test_call_ended(&self, st: &St, result: &Result<Value, Signal>) {
+    /// `page_code`: the call is one the page's own code made on a page (`CurrPage.Update` of a part's procedure inside an action).
+    /// Inside a custom action of a served moved-Rec part (`moved_rec_actions.rs`) that call ends no call of the test; anywhere
+    /// else it ends the call on record, as it did.
+    pub(super) fn test_call_ended(&self, st: &St, result: &Result<Value, Signal>, page_code: bool) {
         let (root, _) = Self::tree_root(st);
         let stepped_up = Self::stepped_up(st);
         let mut r = root.borrow_mut();
@@ -410,7 +435,9 @@ impl Session {
         r.tree_call_end = Some(self.call_end());
         r.tree_call_running = false;
         let no = matches!(result, Ok(Value::Boolean(false)));
-        (r.calls_after_open).ended(no, result.is_err(), stepped_up);
+        if !(page_code && r.calls_after_open.in_served_action()) {
+            (r.calls_after_open).ended(no, result.is_err(), stepped_up);
+        }
         if result.is_err() || no {
             r.tree_calls_eventful = true;
         }

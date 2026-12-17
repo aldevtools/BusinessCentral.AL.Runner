@@ -60,6 +60,10 @@ impl Session {
         // reads nothing here (:467 Y26_ThreeLinkPlain_LookupRefresh).
         if st.borrow().lookup_left.next_plain() {
             self.record_op(RecordOp::Get, &rec, &mut start.clone())?;
+        } else if st.borrow().part_row_read_deferred {
+            // A part on the row its OnOpenPage left Rec on: the read of the row after the rows above comes at its next read
+            // or its host's close (probe PR 2119 pages/parts/PartOpenOnGetRowShapes.al
+            // `OpenEdit_ListPlus_NoAsk_PlainPartGetDay2` `open` ends `P2;P1;`, `close` `P2;`).
         } else {
             self.populate_current_pair_first(st)?;
         }
