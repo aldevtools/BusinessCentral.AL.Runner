@@ -249,6 +249,20 @@ codeunit 53101 "RLR Tests"
         Check('insert', 'lockref isolation', 'modify', 'written');
     end;
 
+    // Unmeasured_ tests: a RecordRef that holds a current row when it locks; no cell reads a row before the lock (review round 3,
+    // MED 1). The expected value is BC's for a lock without the read; main's refusal on both.
+    [Test]
+    procedure Unmeasured_GetThenLock()
+    begin
+        Check('insert', 'getreflock', 'modify', 'written');
+    end;
+
+    [Test]
+    procedure Unmeasured_FindFirstThenLock()
+    begin
+        Check('insert', 'findreflock', 'modify', 'written');
+    end;
+
     local procedure Check(Buffer: Text; Steps: Text; Write: Text; Expected: Text)
     var
         Row: Record "RLR Row";
@@ -393,6 +407,19 @@ codeunit 53101 "RLR Tests"
             'lockrefside':
                 begin
                     Ref.Open(Database::"RLR Side");
+                    Ref.LockTable();
+                end;
+            'getreflock':
+                begin
+                    Ref.Open(Database::"RLR Row");
+                    Any.Get(1);
+                    Ref.Get(Any.RecordId());
+                    Ref.LockTable();
+                end;
+            'findreflock':
+                begin
+                    Ref.Open(Database::"RLR Row");
+                    Ref.FindFirst();
                     Ref.LockTable();
                 end;
             'locktableref':
