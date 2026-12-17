@@ -121,8 +121,11 @@ fn stream_text(c: &mut dyn Ctx, stream: &Value) -> Result<(String, bool), NResul
     // The stream is read from its position without moving it: `EOS` stays false afterwards (corpus:"PA Xml Contracts":
     // ReadFrom_Stream_Encodings, `ok=Yes eos=No`).
     let (bytes, enc, pos) = match stream {
-        Value::Library(_, h) => match &*h.borrow() {
-            LibraryValue::InStream(s) => (s.rest(), s.enc, s.pos),
+        Value::Library(_, h) => match &mut *h.borrow_mut() {
+            LibraryValue::InStream(s) => {
+                crate::stream_live_view::follow_for_read(s).map_err(Err)?;
+                (s.rest(), s.enc, s.pos)
+            }
             _ => return Err(unsupported("XmlDocument.ReadFrom of something that is not an InStream")),
         },
         other => return Err(unsupported(format!("XmlDocument.ReadFrom of {}", other.describe()))),

@@ -5,7 +5,7 @@ Usage: corpus_bump_report.py DIR
 
 DIR holds what the bump wrote: meta.json (sha, old, run, repo), bump.log (tools/corpus_bump.sh), corpus-log.txt
 (the corpus commits of the bump), NAME.txt and NAME.code for the checks diff (al-test-cli --baseline-diff),
-awaiting (--awaiting-assumptions), gates (al-version gate_completeness), harness (corpus_harness) and golden
+awaiting (--awaiting-assumptions), gates (al-test-cli gate_completeness), harness (corpus_harness) and golden
 (corpus_resolve_deps, the generated pinned_columns.rs), and the
 JUnit files of the old pin (before/) and the new pin (after/).
 
@@ -22,7 +22,10 @@ import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I drops the script's directory
 import pass_loss_gate  # noqa: E402
+import pending_removal  # noqa: E402
 
+# The repository whose history the pending-removal count reads; the tests give a small one of their own.
+REPO = os.environ.get("CORPUS_BUMP_REPORT_REPO") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIST_CAP = 60  # lines per list
 TEXT_CAP = 4000  # characters per quoted output
 
@@ -152,7 +155,7 @@ def main(d):
                      [quote(read(d, "awaiting.txt"))]))
     if code(d, "gates") != 0:
         left.append(("Version guards without a gate, or gate evidence without a guard "
-                     "(`cargo test -p al-version --test gate_completeness`)", [quote(read(d, "gates.txt"))]))
+                     "(`cargo test -p al-test-cli --test gate_completeness`)", [quote(read(d, "gates.txt"))]))
     if code(d, "harness") != 0:
         left.append(("The corpus harness test fails: a count the bump script does not update "
                      "(`cargo test --release -p al-test-cli --test corpus_harness`)", [quote(read(d, "harness.txt"))]))
@@ -175,6 +178,9 @@ def main(d):
     if warnings:
         left.append(("Warnings of the bump script", capped(warnings)))
 
+    removal_counts, ask = pending_removal.summary(REPO)
+    if ask:
+        left.append((removal_counts[-1], []))
     body.append("")
     body.append("## Left for a person")
     body.append("")
@@ -216,6 +222,12 @@ def main(d):
     body.append("## Serving pending, per area (ADR-081; one runner issue per area)")
     body.append("")
     body.extend(f"- {l}" for l in pending) if pending else body.append("none")
+    removal = [l for l in read(d, "awaiting.txt").splitlines() if l.startswith("pending-remove ")]
+    body.append("")
+    body.append("## Pending removal (ADR-081 decision 3; landed assumptions the bump tool cannot remove by itself)")
+    body.append("")
+    body.extend(removal_counts)
+    body.extend(f"- {l}" for l in removal)
     summary = [l for l in read(d, "diff.txt").splitlines() if l.startswith("Baseline diff, ")]
     if summary:
         body.append("")

@@ -306,6 +306,7 @@ fn open_company(
         }
         LoginPlan::Run => login(session)?,
     };
+    session.note_login_end();
     let mut wrote = wrote;
     let hits = later_runner_marks(held.is_some(), scratch.hub_leg, isolation, hits);
     let hits = held_login::held_marks(held.as_deref(), own_login, hits, &mut wrote, against);
@@ -1160,7 +1161,7 @@ fn run_codeunit_inner(
                         if model == al_vm::TxModel::None {
                             session.commit_transaction();
                         }
-                        session.tx_model = model;
+                        session.begin_test_model(model);
                         session.clear_stop();
                         // A test is stopped by `cancel` too (al-runner issue 10247), and has a watchdog for that even
                         // without a limit.

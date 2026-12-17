@@ -1,0 +1,5 @@
+# key	entry
+NLB Login Binding Tests::A_LoginBindingLive	PINNED corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice the login's binding is live (LgnLoginChecklistTests.al:13, TestServerSettingContracts.al:34)
+NLB Login Binding Tests::B_OwnBindingBesideLogin	ASSUMED own-area-caption-bound-subscriber (corpus PR 1942, open)
+NLB Login Binding Tests::D_OtherInstanceOfLoginSubscriber	ASSUMED own-area-caption-bound-subscriber (corpus PR 1942, open)
+NLB Login Binding Tests::E_RebindAfterUnbindAndClear	ASSUMED own-area-caption-bound-subscriber (corpus PR 1942, open)

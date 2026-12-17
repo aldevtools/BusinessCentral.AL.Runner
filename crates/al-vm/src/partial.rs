@@ -62,6 +62,22 @@ pub(crate) fn note_init(r: &mut al_builtins::value::RecordState) {
     }
 }
 
+/// A whole row was read into `r` (no load list, or a temporary record): every field is loaded.
+pub(crate) fn note_full_fetch(r: &mut al_builtins::value::RecordState) {
+    r.load.buffer = Some(Buffer {
+        have: FieldSet::All,
+        unsure: FieldSet::Of(Vec::new()),
+        row: None,
+        cleared: false,
+        assigned: Vec::new(),
+        missing_loaded: false,
+        fetched: Default::default(),
+        init: false,
+        row_cache: Default::default(),
+    });
+    r.load.partial = false;
+}
+
 /// The rows a full `Get` read in the running test: (table, SystemRowVersion, commits, rollbacks) at that Get
 /// (`Session::row_cache_get`). Cleared at each test method's start, by `SelectLatestVersion` and by `restore_baseline`.
 pub(crate) type FullGetRows = std::collections::HashSet<(u32, i64, u64, u64)>;
@@ -69,6 +85,29 @@ pub(crate) type FullGetRows = std::collections::HashSet<(u32, i64, u64, u64)>;
 /// The primary key of a row, as a comparable text.
 pub(crate) fn row_id(t: &TableDef, row: &[Value]) -> String {
     format!("{:?}", t.primary_key(row))
+}
+
+/// Whether a partial fetch's buffer keeps its value `now` of field `p` when the missing fields are loaded: the field is
+/// loaded, assigned, or changed by AL code since the fetch (Validate, TransferFields, Init, ...), as an assignment is.
+/// `fetched` is the row as it was fetched, `None` when it is not known.
+fn in_hand(have: &FieldSet, assigned: &[usize], fetched: Option<&Vec<Value>>, p: usize, now: &Value) -> bool {
+    have.contains(p)
+        || assigned.contains(&p)
+        || fetched.is_some_and(|row| match (now, row.get(p)) {
+            (Value::Blob(_), _) => false,
+            (v, Some(f)) => !v.identical(f),
+            (_, None) => true,
+        })
+}
+
+/// Whether the record holds field `p`, so that a read of it loads nothing from the row (`load_missing_fields_of`).
+pub(crate) fn holds_field(r: &al_builtins::value::RecordState, p: usize) -> bool {
+    match &r.load.buffer {
+        Some(b) if r.load.partial && !b.cleared && !b.init => {
+            in_hand(&b.have, &b.assigned, b.fetched.0.as_deref(), p, &r.fields[p])
+        }
+        _ => true,
+    }
 }
 
 /// A Blob, Media or MediaSet field.
@@ -373,17 +412,10 @@ impl Session {
         }
         let mut merged = fields;
         for p in 0..t.fields.len() {
-            if !t.fields[p].stored || have.contains(p) || assigned.contains(&p) || only.is_some_and(|o| !o.contains(&p))
+            if !t.fields[p].stored
+                || only.is_some_and(|o| !o.contains(&p))
+                || in_hand(&have, &assigned, Some(&fetched), p, &merged[p])
             {
-                continue;
-            }
-            // Changed by AL code since the fetch (Validate, TransferFields, Init, ...): kept, as an assignment is.
-            let changed = match (&merged[p], fetched.get(p)) {
-                (Value::Blob(_), _) => false,
-                (v, Some(f)) => !v.identical(f),
-                (_, None) => true,
-            };
-            if changed {
                 continue;
             }
             // A Blob is the same when the buffer's unwritten copy holds the row's bytes.

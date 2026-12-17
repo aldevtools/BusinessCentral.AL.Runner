@@ -1374,6 +1374,7 @@ fn a_row_with_no_byte_form_gives_no_key_and_the_session_runs_its_login() {
         n: 3,
         form: SqlForm::Delta,
         ty: SqlType::BigInteger,
+        assumed: Default::default(),
     });
     let size = Value::PlaceholderSize("mark".into(), SqlType::Integer);
     for (what, v) in [("SqlCount", count), ("PlaceholderSize", size)] {
@@ -1416,6 +1417,7 @@ fn a_session_whose_login_is_not_raised_is_not_counted_as_no_key() {
         n: 3,
         form: SqlForm::Delta,
         ty: SqlType::BigInteger,
+        assumed: Default::default(),
     });
     let (engine, l) = compiled_with(super::login_replay_tests::OWN_LOGIN);
     let baseline = baseline_with_value(&engine, 99, count);

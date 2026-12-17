@@ -25,12 +25,15 @@ mod blob_filter;
 pub(crate) mod blob_saves;
 mod boolean_filter_error;
 mod delete_all;
+mod delete_all_cursor;
 mod delete_all_flow;
 pub(crate) mod delete_all_order;
+mod delete_all_shape;
 pub(crate) mod demo_written;
 mod empty_find_origin;
 mod filter_error;
 mod flowfield_key;
+mod followed_target;
 mod insert_buffer;
 mod measured_setfilter;
 mod option_caption_filter;
@@ -40,7 +43,7 @@ mod setfilter_empty_or_side;
 mod setrange_filter;
 mod sql_range;
 mod sql_range_code;
-pub(crate) use insert_buffer::{DeferredInsert, InsertKind, InsertQueue};
+pub(crate) use insert_buffer::{DeferredInsert, FollowedRows, InsertKind, InsertQueue, RestoredBatches};
 use sql_range::InsertShape;
 pub(crate) mod discarded_xrec_read;
 pub(crate) mod ext_trigger_xrec;
@@ -56,12 +59,12 @@ pub(crate) mod write_call_xrec;
 pub(crate) mod xrec_operation;
 mod xrec_route_cells;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
-use insert_delete_xrec::{ByStatement, CallKind, XREC_OF_INSERT_DELETE_CALL};
+use insert_delete_xrec::{ByStatement, CallKind, RowOf, XREC_OF_INSERT_DELETE_CALL};
 pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
 pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
 mod by_value_view;
 mod codeunit_read;
-pub(crate) use by_value_view::{ArgOrigin, ByValueCall, EventArg, by_value_mark, primary_view};
+pub(crate) use by_value_view::{ArgOrigin, ByValueCall, EventArg, RefStep, by_value_mark, primary_view};
 mod appended_key;
 mod op_inner;
 mod own_rolled_back_modify;
@@ -1124,8 +1127,8 @@ impl Session {
     }
 
     /// `Record.Delete(run)` of the row `rec` holds: Before event, OnDelete, the delete, After event.
-    /// `delete_all`: the caller's record when `rec` is a row of a `DeleteAll` statement of AL code (`delete_all.rs`).
-    fn delete_row(&mut self, t: &TableDef, rec: &Rec, run: bool, delete_all: Option<&Rec>) -> Result<Value, Signal> {
+    /// `delete_all`: when `rec` is a row of a `DeleteAll` statement of AL code (`delete_all.rs`), how it runs and its caller.
+    fn delete_row(&mut self, t: &TableDef, rec: &Rec, run: bool, delete_all: Option<RowOf>) -> Result<Value, Signal> {
         let of_al = self.take_write_of_al(crate::state::WriteOfAl::Delete) || delete_all.is_some();
         let cx = self.cx_for(rec, t)?;
         // A Delete through a stale buffer follows the rule of a Modify (corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_NothingAfterCommit, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_OtherGetModifyUnchanged); with
@@ -1200,7 +1203,7 @@ impl Session {
         }
         let at_call = self.rec_at_ext_before_call(t, run, "OnBeforeDelete", "OnDelete", true, rec);
         let call = self.insert_delete_call(t, CallKind::Delete, of_al, rec, delete_all, run);
-        self.table_event(t, "onbeforedeleteevent", rec, None, run, None)?;
+        self.before_delete_event(t, rec, run, &call)?;
         if run {
             // The table's OnDelete gets the buffer as it was before the extensions' OnBeforeDelete ran.
             let x = Self::xrec_handle(rec, rec.borrow().fields.to_vec());
@@ -1930,19 +1933,7 @@ impl Session {
                 b.row_cache.0 = cached.map(|request| (Rc::downgrade(rec), request));
             }
         } else {
-            let mut r = rec.borrow_mut();
-            r.load.buffer = Some(al_builtins::value::Buffer {
-                have: al_builtins::value::FieldSet::All,
-                unsure: al_builtins::value::FieldSet::Of(Vec::new()),
-                row: None,
-                cleared: false,
-                assigned: Vec::new(),
-                missing_loaded: false,
-                fetched: Default::default(),
-                init: false,
-                row_cache: Default::default(),
-            });
-            r.load.partial = false;
+            crate::partial::note_full_fetch(&mut rec.borrow_mut());
         }
         let pk = t.primary_key_shared(&row);
         // The record remembers the row as its own only when the row passed its filters when it was read; a filter set later forgets it
@@ -1954,7 +1945,7 @@ impl Session {
         let entry = self.load_version_entry(&t, rec, version, [via_get, via_sysid, via_find], &pk);
         let own_read = self.own_read_after_load(&t, rec, &row, via_get && !via_sysid && !via_find && passes);
         let temporary = rec.borrow().temporary;
-        if via_get && !temporary && self.tx.open.locked_tables.contains(&t.object) {
+        if via_get && !temporary && self.tx.open.table_locked(t.object) {
             let company = rec.borrow().company.clone();
             self.tx.open.rows_touched.push((t.object, company, pk.to_vec()));
         }
@@ -2152,7 +2143,7 @@ impl Session {
             };
             let mut b = buf.borrow_mut();
             b.inserted = inserted;
-            b.bytes = bytes;
+            al_builtins::stream_live_view::load_bytes(&mut b, bytes);
             b.content_edits = b.content_edits.wrapping_add(1);
             b.written = false;
             b.written_base = None;
@@ -2525,11 +2516,14 @@ impl Session {
         // On the store as it is: a view without the queued rows would show a change of the table (`bg_watched_read`).
         self.bg_watched_read(method, rec)?;
         let hidden = self.hide_queued_from_worker(method, rec)?;
-        let r = if self.coverage.profiler.is_some() {
+        let mut r = if self.coverage.profiler.is_some() {
             self.record_op_profiled(method, rec, args)
         } else {
             self.record_op_unprofiled(method, rec, args)
         };
+        if let Err(Signal::Error(e)) = &mut r {
+            e.note_raised_on(&rec.borrow());
+        }
         self.show_queued_to_test_session(hidden);
         if let Some(tally) = self.pages.action_tally.as_mut() {
             tally.note_record_op(method, rec.borrow().table as usize, args.is_empty());
@@ -2546,11 +2540,14 @@ impl Session {
         rec: &Rec,
         args: &mut [Value],
     ) -> Result<Value, Signal> {
-        let insert_from_al = std::mem::take(&mut self.tx.insert_from_al);
+        let insert_from = (
+            std::mem::take(&mut self.tx.insert_from_al),
+            std::mem::take(&mut self.tx.insert_from_import),
+        );
         // ADR-062: a record method of a restricted session, or of any session when the license limits a table (license_ceiling.rs).
         // The call stays open while the method runs (`permission_bulk_no_match.rs`, the call that started a trigger).
         let opened = self.permission_gate_and_open(method, rec, args)?;
-        let r = self.record_op_gated(method, rec, args, insert_from_al);
+        let r = self.record_op_gated(method, rec, args, insert_from);
         if opened {
             self.close_record_call();
         }
@@ -2563,12 +2560,12 @@ impl Session {
         method: RecordOp,
         rec: &Rec,
         args: &mut [Value],
-        insert_from_al: bool,
+        (from_al, from_import): (bool, bool),
     ) -> Result<Value, Signal> {
         // A statement-form Insert of AL code is queued by the platform (`insert_buffer.rs`); a table with a Blob or AutoIncrement
         // field is not, and an Insert the platform makes itself stays out of the queue.
-        let from_al = insert_from_al;
         let insert = match method {
+            RecordOp::Insert if from_import => InsertKind::Import,
             RecordOp::Insert if !from_al => InsertKind::Platform,
             RecordOp::Insert if !self.ret_used && self.insert_is_queued(rec) => InsertKind::Queued,
             _ => InsertKind::Other,

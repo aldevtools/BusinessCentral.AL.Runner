@@ -392,8 +392,7 @@ impl Session {
                 Op::CapBegin { p } => self.cap_push_stmt(p),
                 Op::CapEnd { s } => {
                     self.cap_pop_stmt();
-                    let site = &chunk.cap_sites[s as usize];
-                    self.cap_after_writes(site.pos, &site.writes, f);
+                    self.cap_after_writes(&chunk.cap_sites[s as usize], f);
                 }
                 Op::CapPop => self.cap_pop_stmt(),
                 Op::CapLoopEnter { d } => {
@@ -515,7 +514,7 @@ impl Session {
                 // A `var` Decimal store reads the value in its register (`var_decimal_aux`).
                 Op::Aux { s, d, a } if let Some(r) = self.var_decimal_aux(&chunk.aux[s as usize], f, d, a) => r?,
                 Op::Aux { s, d, a } => self.op_aux(&chunk.aux[s as usize], f, d, a, nl)?,
-                Op::Assert { end: stop, from } => pc = self.op_assert(chunk, f, pc, stop as usize, from)?,
+                Op::Assert { end: stop, from, lone } => pc = self.op_assert(chunk, f, pc, stop as usize, from, lone)?,
                 Op::TryArgs { end: stop, d } => pc = self.op_try_args(chunk, f, pc, stop as usize, d)?,
                 Op::ForeachInit { s } => self.op_foreach_init(&chunk.foreachs[s as usize], f, nl)?,
                 Op::ForeachNext { s, t } => {
@@ -551,7 +550,8 @@ impl Session {
             Err(Signal::Error(mut e)) => {
                 self.cap_stmt_truncate(open);
                 self.add_top_frame(&mut e);
-                self.catch_error(*e)?;
+                // No cell of `runner_rollback::statements_kept` has an error in the arguments.
+                self.catch_error(*e, crate::caught_errors::TrappedBy::TryArguments)?;
                 set(&mut f.locals[d as usize], Value::Boolean(false));
                 Ok(stop + 1)
             }
@@ -563,11 +563,22 @@ impl Session {
     /// `refuse_pending_at_assert_end`; an `exit` with a value that left it is refused. The lowering turns every other leave into a
     /// refusal that runs where the leave would (al-sema `refuse_assert_error_leaves`).
     #[inline(never)]
-    fn op_assert(&mut self, chunk: &Chunk, f: &mut Frame, pc: usize, stop: usize, from: u16) -> Result<usize, Signal> {
+    fn op_assert(
+        &mut self,
+        chunk: &Chunk,
+        f: &mut Frame,
+        pc: usize,
+        stop: usize,
+        from: u16,
+        lone: bool,
+    ) -> Result<usize, Signal> {
         let nl = chunk.nlocals;
         let open = self.cap_stmt_depth();
         self.tx.assert_frames.push(self.call_stack.len());
+        // Whether this body is one `FieldRef.Value` write (`Session::lone_assert`), restored when it ends.
+        let outer = std::mem::replace(&mut self.lone_assert, lone.then_some(self.tx.assert_frames.len()));
         let body = self.run_range::<true>(chunk, f, pc, stop);
+        self.lone_assert = outer;
         self.tx.assert_frames.pop();
         match body {
             Ok(at) if at == stop => {
@@ -587,7 +598,7 @@ impl Session {
                 // The statements the error left open are closed.
                 self.cap_stmt_truncate(open);
                 self.add_top_frame(&mut e);
-                self.catch_error(*e)?;
+                self.catch_error(*e, crate::caught_errors::TrappedBy::AssertError)?;
                 // Temporaries of the body that the error left behind hold nothing alive.
                 for r in from.max(nl) as usize..f.locals.len() {
                     f.locals[r] = Value::Null;
@@ -1417,7 +1428,8 @@ impl Session {
         Ok(())
     }
 
-    /// `Op::Builtin`: runs the builtin on its short or full path, then lets the profiler book a pending tick to it.
+    /// `Op::Builtin`: runs the builtin on its short or full path, lets an error leave it (`leave_builtin`), then lets the
+    /// profiler book a pending tick to it.
     #[inline(always)]
     fn op_builtin(&mut self, site: &BuiltinSite, f: &mut Frame, nl: u16) -> Result<Value, Signal> {
         let v = match (site.plain, site.native, site.stream_local) {
@@ -1427,6 +1439,9 @@ impl Session {
             }
             _ => self.run_builtin(site, f, nl),
         };
+        // The one place an error crosses a builtin (al-builtins `leave_builtin`): it notes the call that raised it and keeps
+        // the answer of `Error(<global Text variable>)` only where measured.
+        let v = al_builtins::native::leave_builtin(site.id, v);
         if let Some(g) = site.single_write {
             self.single_written(&f.instance, g as usize);
         }
@@ -1518,6 +1533,7 @@ impl Session {
             if let Some(ir::Arg::Ref(p)) = site.args.first() {
                 if let Some(v) = values.first_mut() {
                     self.clear_shared_codeunit(p, v, f)?;
+                    self.temp_blob_cleared(v);
                 }
                 // What Clear does to a row of a multi-dimensional array is not pinned (only a row as an argument is).
                 if let ir::Place::Index(base, idx) = p {
@@ -1602,6 +1618,7 @@ impl Session {
                 copy_array_row_back = Some(v.clone());
             }
         }
+        let opened_stream = crate::stream_holder::opened_stream(site.id, &values);
         let result = self.run_native(
             native,
             site.id,
@@ -1618,6 +1635,7 @@ impl Session {
         }
         if result.is_ok() {
             self.note_temp_blob_impl_field(site.id, site.receiver_arg.as_ref(), &site.args, f);
+            self.note_stream_holder(opened_stream, site.receiver_arg.as_ref(), f);
         }
         if let (Some(row), Some(ir::Arg::Ref(p)), Ok(_)) = (copy_array_row_back, site.args.first(), &result) {
             self.write(p, row, f)?;

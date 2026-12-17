@@ -17,9 +17,10 @@
 //! Entry points: `Session::same_dep_cell`, `Session::same_dep_bulk_row`, `Session::serve_modify_all_pk_xrec`.
 
 use super::Rec;
-use super::insert_delete_xrec::record_as_measured;
+use super::insert_delete_xrec::{AppRole, app_role, record_as_measured};
 use super::sql_range::ModifyCaller;
 use crate::Session;
+use crate::table_facts::extensions_of;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
 use al_builtins::value::RecordState;
@@ -143,10 +144,10 @@ fn same_dep_cell(
 ) -> bool {
     let objects = &program.objects;
     let o = &objects[table];
-    let app = |a: u32| program.apps.get(a as usize);
-    let partner_dependency = |a: u32| app(a).is_some_and(|i| i.dependency) && !microsoft(a);
-    let under_test = |a: u32| app(a).is_some_and(|i| !i.dependency);
-    let exts = o.table.as_ref().map_or(&[][..], |s| &s.extensions[..]);
+    let role = |a: u32| app_role(program, a);
+    let partner_dependency = |a: u32| role(a) == Some(AppRole::Dependency) && !microsoft(a);
+    let under_test = |a: u32| role(a) == Some(AppRole::UnderTest);
+    let exts = extensions_of(program, table);
     let mut apps: Vec<u32> = exts.iter().map(|&e| objects[e].app).collect();
     apps.sort_unstable();
     apps.dedup();

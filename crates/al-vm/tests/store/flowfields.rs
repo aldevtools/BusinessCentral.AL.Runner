@@ -4,6 +4,7 @@
 
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
+use al_testkit::refusal as unsupported;
 use al_testkit::text;
 use al_vm::{Engine, Session};
 
@@ -59,13 +60,6 @@ fn run_with(tables: &str, body: &str, routine: &str) -> Result<Value, Signal> {
 
 fn run(body: &str) -> Result<Value, Signal> {
     run_with(PARENT_CHILD, body, "F")
-}
-
-fn unsupported(r: Result<Value, Signal>) -> String {
-    match r {
-        Err(Signal::Unsupported(s)) => s.into_reason(),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
 }
 
 /// Seeds parent 1 with two children (30 and 50) and parent 2 with one (7).

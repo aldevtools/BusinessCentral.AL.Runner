@@ -40,6 +40,8 @@ struct TxPart {
     last_commit_wrote: bool,
     /// Read against the counts a record's row version source took (`version_entry.rs`), some taken in the login.
     write_counts: crate::state::WriteCounts,
+    /// Read against the row versions of the rows, which the image keeps (`records/insert_buffer.rs`).
+    followed: crate::records::FollowedRows,
     /// Read against the write log marks a record's row origin took in the login (`WriteLogMark`, `TxState::writes_since`):
     /// the thawn twin reads them as from an ended transaction, as the session that ran its own login does (runner issue
     /// 10224).
@@ -131,6 +133,7 @@ impl TxPart {
             rolled_back: tx.rolled_back,
             last_commit_wrote: tx.last_commit_wrote,
             write_counts: tx.write_counts.clone(),
+            followed: tx.followed.clone(),
             ended: tx.ended,
         }
     }
@@ -146,6 +149,7 @@ impl TxPart {
             rolled_back,
             last_commit_wrote,
             ref write_counts,
+            ref followed,
             ended,
         } = *self;
         let tx = &mut s.tx;
@@ -158,6 +162,7 @@ impl TxPart {
         tx.rolled_back = rolled_back;
         tx.last_commit_wrote = last_commit_wrote;
         tx.write_counts = write_counts.clone();
+        tx.followed = followed.clone();
         tx.ended = ended;
         tx.commit_counter = s.store.change_counter();
     }
