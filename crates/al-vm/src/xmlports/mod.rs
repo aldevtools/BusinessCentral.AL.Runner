@@ -384,6 +384,7 @@ impl Session {
         if self.permission_checks() {
             self.permission_run_object = self.xp_schema(inst).ok().map(|s| s.object);
         }
+        self.runner_log_other_step(crate::storage_checkpoint::NotKept::XmlPort);
         let r = self.xp_run_tx(inst, dir, ret_used, static_form);
         self.permission_run_object = saved;
         // The direction ImportFile() reads holds only while the port runs (see XMLPORT_IMPORTFILE_1).

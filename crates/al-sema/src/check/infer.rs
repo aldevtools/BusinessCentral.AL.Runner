@@ -1182,7 +1182,17 @@ impl<'a> Checker<'a> {
         // codeunit without an implicit record it is judged wherever it stands; in the other objects only as
         // the target of `:=` in a trigger or procedure of the object itself (not in a data item, control
         // or field trigger, whose implicit members are not all modelled).
+        // A name that is the receiver of a member access (`"Warehouse Activity Type".FromInteger(99)`) can name an
+        // enum or another object of an app that is not loaded (`--no-deps`, a package not found), so it is not
+        // judged then: absence is unknown while an app the file sees declares a dependency that is not loaded (`Workspace::has_unloaded_dependency`;
+        // corpus format-evaluate/format-matrix/FMEnum.al:327 compiles on BC with the Base App enum). The run
+        // refuses what needs the object ("outside the workspace") instead of failing the whole app's compile.
+        let may_name_absent_object = node
+            .parent()
+            .is_some_and(|p| p.kind() == SyntaxKind::MemberExpr && p.children().next().as_ref() == Some(node))
+            && self.ws.has_unloaded_dependency(self.ws.files[sc.file].app);
         let bare_value = !is_callee
+            && !may_name_absent_object
             && !SYSTEM_VARIABLES.iter().any(|s| s.eq_ignore_ascii_case(&name))
             && !self.catalog.knows_name(&name)
             && !self.has_named_section(sc.oi, &name)
@@ -1909,7 +1919,7 @@ impl<'a> Checker<'a> {
                 }
                 // `Host.OpenView.Invoke()` is the control called OpenView, not the built-in method:
                 // a member that is itself the receiver of another member can only be a control
-                // (corpus testpage/TestPageActionRunPageMode.al: actions named OpenView and OpenEdit).
+                // (corpus:"ARPM Tests", corpus:"ARPM Precompiled Tests": actions named OpenView and OpenEdit).
                 // `Part.Page` is the page the part shows, also when that page has a control called Page (Base
                 // Application's Purch. Invoice Subform has a group "Page"): real BC compiles
                 // `CurrPage.PurchLines.Page.ForceTotalsCalculation()`; no corpus test names a control Page.

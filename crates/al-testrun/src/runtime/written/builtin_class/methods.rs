@@ -38,7 +38,7 @@ const METHODS: &[(&str, &str)] = &[
     ("Decimal", "ToText"),
     (
         "Dialog",
-        "Close Confirm Error ErrorComputed ErrorConstant ErrorNotLiteral HideSubsequentDialogs \
+        "Close Confirm Error ErrorComputed ErrorConstant ErrorGlobalText ErrorGlobalTextPinned ErrorNotLiteral HideSubsequentDialogs \
          LogInternalError Message Open StrMenu Update",
     ),
     ("Dictionary", "Add ContainsKey Count Get Keys Remove Set Values"),

@@ -1,6 +1,7 @@
 //! Page parts and `TestPart` end to end: AL source → compile → run (ADR-012 follow-up).
 //! Each test names the corpus test it mirrors.
 
+use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
 use al_testkit::text;
@@ -340,6 +341,36 @@ page 51055 "PT Flag On Card"
     }
     var Flag: Boolean;
     trigger OnOpenPage() begin Flag := true; end;
+}
+page 51056 "PT Flag ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "PT Header";
+    layout
+    {
+        area(Content)
+        {
+            field(No; Rec."No.") { }
+            part(EdOff; "PT Link Part") { SubPageLink = "Header No." = field("No."); Editable = Off; }
+            part(EdOn; "PT Link Part") { SubPageLink = "Header No." = field("No."); Editable = On; }
+        }
+    }
+    var Off: Boolean; On: Boolean;
+    trigger OnOpenPage() begin On := true; end;
+}
+page 51057 "PT Flag Sourceless"
+{
+    PageType = Card;
+    layout
+    {
+        area(Content)
+        {
+            part(EdOff; "PT Link Part") { Editable = Off; }
+            part(EdOn; "PT Link Part") { Editable = On; }
+        }
+    }
+    var Off: Boolean; On: Boolean;
+    trigger OnOpenPage() begin On := true; end;
 }
 page 51053 "PT Provider Card"
 {
@@ -1083,20 +1114,22 @@ fn a_field_of_a_part_with_a_literal_editable_false_reads_not_editable() {
     assert_eq!(text(r), "No/Yes");
 }
 
-// Hard rule 4: what an Editable or Enabled expression on a part control (or Enabled = false) does to the fields of the part
-// is not pinned (the corpus pins only TestPart.Editable()/Enabled() of the part itself,
-// corpus:"LT AA Controls Tests"/AA_Controls_PartState). Tests-ERM ERM Sales Quotes BlankSalesQuoteLinesUneditable
-// reads `SalesLines.Description.Editable()` behind `Editable = IsSalesLinesEditable`: refused, not answered Yes.
+// The part control's Editable decides Editable() of a field of the part and its Enabled decides Enabled(); neither changes the
+// other read (corpus:"LT BE Part Editable Tests"/PartEditableExpr_FlagFalse_ControlStates#'H1-ed-editable' No, `H1-ed-enabled`
+// Yes, `H1-en-editable` Yes, `H1-en-enabled` No). Here no code sets Flag and the parts show no row, which no pinned cell has
+// (the pinned host passes clean in part_field_gate.rs): the cells of corpus PRs 2143 and 2161, assumption
+// part-field-under-part-control-property, also for the literal `Enabled = false` (PartEditableMatrix.al `EnLit` `YN..`).
 #[test]
-fn editable_and_enabled_of_a_field_behind_a_part_expression_are_refused() {
-    for (part, method) in [
-        ("EdExpr", "Editable"),
-        ("EdExpr", "Enabled"),
-        ("EnExpr", "Editable"),
-        ("EnExpr", "Enabled"),
-        ("EnOff", "Editable"),
-        ("EnOff", "Enabled"),
+fn a_part_controls_editable_and_enabled_decide_the_matching_read_of_its_fields() {
+    for (part, method, want) in [
+        ("EdExpr", "Editable", false),
+        ("EdExpr", "Enabled", true),
+        ("EnExpr", "Editable", true),
+        ("EnExpr", "Enabled", false),
+        ("EnOff", "Editable", true),
+        ("EnOff", "Enabled", false),
     ] {
+        clear_hits();
         let r = run(
             &format!(
                 "procedure F(): Boolean var H: Record \"PT Header\"; C: TestPage \"PT Flag Card\"; begin
@@ -1108,15 +1141,18 @@ fn editable_and_enabled_of_a_field_behind_a_part_expression_are_refused() {
             "F",
         );
         assert!(
-            matches!(&r, Err(Signal::Unsupported(m)) if m.contains("part")),
+            matches!(r, Ok(Value::Boolean(b)) if b == want),
             "{part}.{method}: {r:?}"
         );
+        let hit = take_hits().contains(&Assumption::PartFieldUnderPartControlProperty);
+        assert!(hit, "{part}.{method}");
     }
 }
 
-// Enabled() of a field behind a part control with `Editable = false` is not pinned (corpus:"LT PnG Part Rows" pins Editable() only).
+// Enabled() of a field behind a part control that says the literal `Editable = false` is the field's own answer
+// (corpus:"LT BE Part Editable Tests"/PartEditableExpr_FlagTrue_ControlStates#'H2-lit-enabled' Yes).
 #[test]
-fn enabled_of_a_field_behind_a_read_only_part_is_refused() {
+fn enabled_of_a_field_behind_a_read_only_part_is_its_own_answer() {
     let r = run(
         "procedure F(): Boolean var H: Record \"PT Header\"; C: TestPage \"PT Link Card\"; begin
             H.\"No.\" := 'H1'; H.Insert();
@@ -1125,18 +1161,15 @@ fn enabled_of_a_field_behind_a_read_only_part_is_refused() {
         end;",
         "F",
     );
-    assert!(
-        matches!(&r, Err(Signal::Unsupported(m)) if m.contains("Editable = false")),
-        "{r:?}"
-    );
+    assert!(matches!(r, Ok(Value::Boolean(true))), "{r:?}");
 }
 
-// Assumption part-field-under-true-part-expression: an Editable or Enabled expression on a part control that comes out true
-// leaves the fields of the part answering by themselves, as without the property (Tests-ERM sales and purchase document
-// tests read fields of `SalesLines` behind `Editable = IsSalesLinesEditable; Enabled = IsSalesLinesEditable;`).
+// An Editable or Enabled expression on a part control that comes out true leaves the fields of the part answering by
+// themselves (corpus:"LT BE Part Editable Tests"/PartEditableExpr_FlagTrue_ControlStates#'H2-ed-editable' Yes). Set by
+// OnOpenPage it is a cell of corpus PR 2161 (PartEditableMatrix.al `CardLnkLP_OnOpen` `EdVar` `YY..`): assumed.
 #[test]
 fn a_part_expression_that_is_true_leaves_its_fields_answering_by_themselves() {
-    al_builtins::assumptions::clear_hits();
+    clear_hits();
     let r = run(
         "procedure F(): Text var H: Record \"PT Header\"; C: TestPage \"PT Flag On Card\"; begin
             H.\"No.\" := 'H1'; H.Insert();
@@ -1146,9 +1179,80 @@ fn a_part_expression_that_is_true_leaves_its_fields_answering_by_themselves() {
         "F",
     );
     assert_eq!(text(r), "YesYesYesYes");
+    assert!(take_hits().contains(&Assumption::PartFieldUnderPartControlProperty));
+}
+
+// OpenView (corpus PR 2161, assumption part-field-under-part-control-property): an Editable expression that is false reads No
+// on a Card without a source table (PartEditableMatrix.al `CardNoSrcLP_View` `EdVar` `N...`) and with one
+// (`CardLnkLP_View` `EdVar` `N...`). True on the Card without one is refused: BC answers the field's own Editable() Yes there
+// (`CardNoSrcLP_ViewOnOpen` `EdVar` `Y...`), which a field of a part of a page opened for view answers No here.
+#[test]
+fn editable_of_a_field_behind_a_part_expression_on_open_view() {
+    let row = "R.\"Header No.\" := 'H1'; R.\"Line No.\" := 1; R.Insert();";
+    for (page, part, head) in [
+        ("PT Flag Sourceless", "EdOff", ""),
+        ("PT Flag Card", "EdExpr", "H.\"No.\" := 'H1'; H.Insert();"),
+    ] {
+        clear_hits();
+        let go_to = if head.is_empty() { "" } else { "C.GoToKey('H1');" };
+        let r = run(
+            &format!(
+                "procedure F(): Boolean var H: Record \"PT Header\"; R: Record \"PT Link Row\"; C: TestPage \"{page}\"; begin
+                    {head} {row}
+                    C.OpenView(); {go_to}
+                    exit(C.{part}.Info.Editable());
+                end;"
+            ),
+            "F",
+        );
+        assert!(matches!(r, Ok(Value::Boolean(false))), "{page}: {r:?}");
+        assert!(
+            take_hits().contains(&Assumption::PartFieldUnderPartControlProperty),
+            "{page}"
+        );
+    }
+    let r = run(
+        &format!(
+            "procedure F(): Boolean var R: Record \"PT Link Row\"; C: TestPage \"PT Flag Sourceless\"; begin
+                {row}
+                C.OpenView();
+                exit(C.EdOn.Info.Editable());
+            end;"
+        ),
+        "F",
+    );
     assert!(
-        al_builtins::assumptions::take_hits()
-            .contains(&al_builtins::assumptions::Assumption::PartFieldUnderTruePartExpression)
+        matches!(&r, Err(Signal::Unsupported(m)) if m.contains("without a source table opened for view")),
+        "{r:?}"
+    );
+}
+
+// A host no probe measures (a ListPlus) keeps the earlier answer: an expression that comes out true counts as no property
+// (assumption part-field-under-true-part-expression), one that comes out false is refused (hard rule 4).
+#[test]
+fn a_part_expression_on_a_host_no_probe_measures_keeps_the_earlier_answer() {
+    clear_hits();
+    let r = run(
+        "procedure F(): Boolean var H: Record \"PT Header\"; C: TestPage \"PT Flag ListPlus\"; begin
+            H.\"No.\" := 'H1'; H.Insert();
+            C.OpenEdit(); C.GoToKey('H1');
+            exit(C.EdOn.Info.Editable());
+        end;",
+        "F",
+    );
+    assert!(matches!(r, Ok(Value::Boolean(true))), "{r:?}");
+    assert!(take_hits().contains(&Assumption::PartFieldUnderTruePartExpression));
+    let r = run(
+        "procedure F(): Boolean var H: Record \"PT Header\"; C: TestPage \"PT Flag ListPlus\"; begin
+            H.\"No.\" := 'H1'; H.Insert();
+            C.OpenEdit(); C.GoToKey('H1');
+            exit(C.EdOff.Info.Editable());
+        end;",
+        "F",
+    );
+    assert!(
+        matches!(&r, Err(Signal::Unsupported(m)) if m.contains("Editable expression that is false")),
+        "{r:?}"
     );
 }
 
