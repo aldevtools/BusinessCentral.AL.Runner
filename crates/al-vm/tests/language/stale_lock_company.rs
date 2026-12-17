@@ -232,6 +232,8 @@ fn a_lock_in_another_company_is_no_contact() {
         ("lockother locksideref", "modify", "raised"),
         ("locksideref lockother", "modify", "raised"),
         ("locksideref lockrefother", "modify", "raised"),
+        // The other order: corpus PR 2335 locks another table before and after the table, through a Record or a RecordRef.
+        ("lockrefother locksideref", "modify", "raised"),
         ("rowinother", "modify", "raised"),
         ("lockother rowinother", "modify", "raised"),
         ("ownmodify lockother", "modify", "raised"),
@@ -258,17 +260,15 @@ fn a_shape_without_a_cell_beside_a_lock_in_another_company_is_refused() {
         ("lockrefother getupdlock", "modify", "not pinned"),
         ("refupdlock lockrefother", "modify", "not pinned"),
         ("lockrefother refupdlock", "modify", "not pinned"),
-        // The RecordRef lock beside a lock of the table or a write of another row in the own company: F1 to F3 have neither
-        // (review of PR 10874, round 1, HIGH 1).
-        ("lock lockrefother", "modify", "after a lock other than LockTable"),
-        ("lockrefother lock", "modify", "after a lock other than LockTable"),
-        ("write lockrefother", "modify", "after a lock other than LockTable"),
-        ("lockrefother write", "modify", "after a lock other than LockTable"),
-        // A RecordRef lock of another table after the RecordRef lock of the table (F6 has the other order), or in the other
-        // company (review of PR 10874, round 1, MED 1).
-        ("lockrefother locksideref", "modify", "after a lock other than LockTable"),
-        ("locksiderefother lockrefother", "modify", "after a lock other than LockTable"),
-        ("lockother locksiderefother", "modify", "after a lock other than LockTable"),
+        // The RecordRef lock in the other company beside a lock of the table or a write of another row in the own company, and a
+        // RecordRef lock of another table in the other company: no cell has them with a RecordRef lock (review of PR 10874,
+        // round 1, HIGH 1 and MED 1; review of PR 10898, round 1, HIGH 1).
+        ("lock lockrefother", "modify", "beside a RecordRef lock"),
+        ("lockrefother lock", "modify", "beside a RecordRef lock"),
+        ("write lockrefother", "modify", "beside a RecordRef lock"),
+        ("lockrefother write", "modify", "beside a RecordRef lock"),
+        ("locksiderefother lockrefother", "modify", "beside a RecordRef lock"),
+        ("lockother locksiderefother", "modify", "beside a RecordRef lock"),
     ]);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
