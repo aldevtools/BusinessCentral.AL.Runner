@@ -441,7 +441,7 @@ pub(crate) fn left(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
     }
     let kept_by = test.beyond.max(f.beyond_before).assumption();
     match (cells(f, on_run, test), statements_kept(f, on_run, test)) {
-        // Next alone, read in every later test already.
+        // Next alone, read in every later test already, also beside a trapped error: main reads it so.
         (kept @ Left::Kept(Assumption::RunnerFunctionNextKept), _) => kept,
         (Left::Kept(a), true) => Left::KeptOn(a, kept_by),
         (Left::Unmeasured, true) => Left::Kept(kept_by),
@@ -494,6 +494,15 @@ fn statements_kept(f: &Facts, on_run: &Stretch, test: &Stretch) -> bool {
         && !test.writes(f.kind, f.key).is_empty()
         && test.only_draws_and_rows()
         && !f.other_before
+        && (test.beyond.max(f.beyond_before) < Beyond::TrappedError || draws_range_and_next(f, test))
+}
+
+/// Every cell of corpus PR 2342 (SqTrappedErrorFunction.al) with a trapped error draws with Range(3) and Next in the test
+/// that draws, or in the run it makes (A1 to A4, B5 to B7, C8, C9, D1, D2): a trap beside one kind of draw has no cell. A
+/// Next alone beside a trap is read as on main, by [`next_kept`] in [`left`], before this rule.
+fn draws_range_and_next(f: &Facts, test: &Stretch) -> bool {
+    let writes = test.writes(f.kind, f.key);
+    ["Range", "Next"].iter().all(|m| writes.iter().any(|c| c.method == *m))
 }
 
 /// [`left`] before the presence check.
