@@ -226,10 +226,7 @@ FND Ref Steps::Steps_NextZero	ASSUMED fieldref-value-integer-into-date (layout o
 FND Ref Steps::Steps_NextTwo	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	28
 FND Ref Steps::Steps_NextAtTheEnd	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	28
 FND Ref Steps::Steps_FindSetForUpdate	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	28
-FND Ref Steps::Steps_DateWrittenAfterGetTable	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	28
 FND Ref Steps::Steps_FieldWrittenAfterGetTable	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	28
-FND Ref Steps::Steps_InitValue	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	28
-FND Ref Steps::Steps_InitValueAndIdWritten	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	28
 FND Ref Steps::Steps_OtherIntegerWritten	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	28
 FND Ref Steps::Steps_FieldIndex_KeyCurrent	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	28
 FND Ref Steps::Steps_EarlyFieldRef_KeyCurrent	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	28
@@ -259,10 +256,7 @@ FND Ref Steps::Steps_NextZero	ASSUMED fieldref-value-integer-into-date (layout o
 FND Ref Steps::Steps_NextTwo	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	29
 FND Ref Steps::Steps_NextAtTheEnd	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	29
 FND Ref Steps::Steps_FindSetForUpdate	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	29
-FND Ref Steps::Steps_DateWrittenAfterGetTable	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	29
 FND Ref Steps::Steps_FieldWrittenAfterGetTable	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	29
-FND Ref Steps::Steps_InitValue	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	29
-FND Ref Steps::Steps_InitValueAndIdWritten	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	29
 FND Ref Steps::Steps_OtherIntegerWritten	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	29
 FND Ref Steps::Steps_FieldIndex_KeyCurrent	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	29
 FND Ref Steps::Steps_EarlyFieldRef_KeyCurrent	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	29

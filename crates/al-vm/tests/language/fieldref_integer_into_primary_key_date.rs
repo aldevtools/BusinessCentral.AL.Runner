@@ -453,3 +453,37 @@ fn a_changed_key_and_a_table_with_an_initvalue_keep_mains_refusal() {
     }
     assert!(out.is_empty(), "{out:#?}");
 }
+
+/// RecordRef.FieldIndex(2) of a table whose key is its field 2, a Date: Business Central lists the key first, so index 2 is field 1,
+/// a Boolean (corpus PR 2321, FieldIndexKeyOrder; issue 10886). The Integer write through it is no Date write: Business Central's
+/// Boolean answer, or a refusal, never the Date error (pull request 10784, review round 4).
+#[test]
+fn fieldindex_follows_the_key_and_reaches_the_boolean() {
+    let src = r#"
+table 50739 ShiftedRow { fields { field(1; Flag; Boolean) { } field(2; D2; Date) { } field(3; Id; Integer) { } } keys { key(PK; D2) { Clustered = true; } } }
+codeunit 50740 C
+{
+    [TryFunction]
+    local procedure TryAssign(var FR: FieldRef; X: Integer)
+    begin
+        FR.Value := X;
+    end;
+    procedure Write(): Text
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::ShiftedRow);
+        FR := RR.FieldIndex(2);
+        if not TryAssign(FR, 1) then
+            exit(Format(FR.Number) + ' ' + GetLastErrorCode());
+        exit(Format(FR.Number) + ' ' + Format(FR.Value));
+    end;
+}
+"#;
+    match al_testkit::run_with(src, "C", "Write", vec![]).map(|r| r.0) {
+        Ok(Value::Text(t)) => assert_eq!(t.as_str(), "1 Yes"),
+        Err(Signal::Unsupported(why)) => assert!(!why.to_string().contains("to Date"), "{why}"),
+        other => panic!("{other:?}"),
+    }
+}

@@ -456,4 +456,54 @@ codeunit 50388 "FND Ref Steps"
         Row.N := 20;
         Row.Insert();
     end;
+
+    // FieldIndex in Business Central's order: the key fields first, then the others as declared (corpus PR 2321, FieldIndexKeyOrder;
+    // al-runner issue 10886, pull requests 10891 and 10899). On "FND Second Date Row" the key is field 2, the Date D2, so index 1 is
+    // D2 and index 2 is field 1, the Boolean Flag (pull request 10784, review round 4).
+    [Test]
+    procedure Asked_FieldIndexKeyOrder_Numbers()
+    var
+        RR: RecordRef;
+    begin
+        RR.Open(Database::"FND Second Date Row");
+        if (RR.FieldIndex(1).Number <> 2) or (RR.FieldIndex(2).Number <> 1) then
+            Error('numbers %1, %2; want 2, 1', RR.FieldIndex(1).Number, RR.FieldIndex(2).Number);
+    end;
+
+    [Test]
+    procedure Asked_FieldIndexKeyOrder_FirstIsTheDate()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND Second Date Row");
+        FR := RR.FieldIndex(1);
+        Write(FR, 1, '');
+    end;
+
+    // Business Central writes Yes (corpus PR 2321, FieldIndexKeyOrder).
+    [Test]
+    procedure Asked_FieldIndexKeyOrder_SecondIsTheBoolean()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND Second Date Row");
+        FR := RR.FieldIndex(2);
+        if not TryAssign(FR, 1) then
+            Error('error: %1', GetLastErrorText());
+        if Format(FR.Value) <> 'Yes' then
+            Error('value %1, want Yes', Format(FR.Value));
+    end;
+
+    // The control: the Date is field 1 and the key, so the order by number and Business Central's order agree.
+    [Test]
+    procedure Asked_FieldIndexDateFirst_Numbers()
+    var
+        RR: RecordRef;
+    begin
+        RR.Open(Database::"FND Date Key Row");
+        if (RR.FieldIndex(1).Number <> 1) or (RR.FieldIndex(2).Number <> 2) then
+            Error('numbers %1, %2; want 1, 2', RR.FieldIndex(1).Number, RR.FieldIndex(2).Number);
+    end;
 }
