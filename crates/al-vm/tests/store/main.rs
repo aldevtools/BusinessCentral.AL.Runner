@@ -187,6 +187,7 @@ mod transferfields_field_apps;
 mod transferfields_removed_field;
 mod transferfields_removed_field_neighbors;
 mod transferfields_removed_source;
+mod transferfields_removed_text_code;
 mod transferfields_size;
 mod truncate_database_delete;
 mod unpinned_record_paths;

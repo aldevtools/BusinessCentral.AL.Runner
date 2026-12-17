@@ -217,7 +217,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 ### al-sema
 
 - `alcodes.rs`: Compile errors with AL compiler codes. Entry: `not_checked_reason`.
-- `alcodes/` (20 files): `enum_variables.rs`, `calc_filter_at_sign.rs`, `keyword_member_names.rs`, `keyword_section_names.rs`, `keyword_option_members.rs`, `keyword_variable_names.rs`, `member_order.rs`, `var_recovery.rs`, `interface_extends.rs` (AL0185 AL0301 AL0582 AL0587 AL0852 AL0867 AL0868: interfaces), `page_layout_properties.rs`, `page_views.rs`
+- `alcodes/` (20 files): `enum_variables.rs`, `calc_filter_at_sign.rs`, `keyword_member_names.rs`, `keyword_section_names.rs`, `keyword_option_members.rs`, `keyword_variable_names.rs`, `member_order.rs`, `var_recovery.rs`, `interface_extends.rs` (interfaces), `page_layout_properties.rs`, `page_views.rs`
 - `features.rs`: AL0666 for a property, data type. Entry: `check`.
 - `property_values.rs`: AL0169, a property set to a name that is none of its values, of properties alc reads. Entry: `check`.
 - `base_access.rs`: Page and report extension code that names the base… Entry: `PINNED`.
@@ -258,8 +258,9 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 ### al-test-cli
 
 - `args.rs`: Command-line parsing and the --help text. Entry: `parse`.
-- `awaiting.rs`: `--awaiting-assumptions [--summary]`. Entry: `with_extra`.
-- `awaiting_pending.rs`: the `metrics/awaiting-pending.txt` ratchet (ADR-081; `--list-changes` checks it against the base file). Entry: `check`.
+- `awaiting.rs`: `--awaiting-assumptions [--summary]`. Entry: `entries_or_injected`.
+- `awaiting_pending.rs`: the `metrics/awaiting-pending.txt` file: ids and removal rows (ADR-081; `--list-changes` checks it against the base file). Entry: `check`.
+- `awaiting_pending_removal.rs`: its removal rows (ADR-081). Entry: `update`.
 - `awaiting_remove.rs`: Removing a landed assumption (ADR-081). Entry: `plan`.
 - `pass_loss.rs`: Passes a corpus bump loses, blocking unless the pin contradicts their assumption (ADR-081). Entry: `table`.
 - `config.rs`: Oracle/oracle.toml: versions, suites, corpus pin. Entry: `OracleFile`.
@@ -386,22 +387,23 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `module_dependencies.rs`: What `ModuleInfo.Dependencies` lists for an app: its declared dependencies, plus Application for an `application` floor (al-runner issue 10062). Entry: `module_dependencies`.
 - `autoinc.rs`: AutoIncrement fields: taking the next value, explicit keys. Entry: `auto_increment_field`.
 - `baseline.rs`: Install baseline. Entry: `Baseline`.
-- `stop_left.rs`: What a run of code left in the session (stopped partner Company Triggers, the runner's setup ask). Entry: `before_code`.
+- `stop_left.rs`: What a run of code left in the session (stopped Company Triggers, setup ask). Entry: `before_code`.
 - `callstack.rs`: AL call stacks: an error's and the live one. Entry: `add_frame`.
 - `caught_errors.rs`: Count of errors AL code caught: asserterror. Entry: `catch_error`.
 - `clear_shared_codeunit.rs`: Clear and ClearAll of a codeunit variable another holder shares. Entry: `clear_shared_codeunit`.
 - `clear_shared_codeunit/uncalled_tree.rs`: ClearAll of a never-called register tree shared into a TableNo owner. Entry: `uncalled_tree_pair`.
 - `clear_shared_codeunit/self_tree.rs`: ClearAll of a self-holding store tree (open corpus PR 1672). Entry: `self_tree`.
-- `clear_shared_codeunit/temp_rows.rs`: ClearAll of an unshared store with temporary rows (bound or not) and its refusal. Entry: `bound_temp_stores`, `temp_rows_refusal`.
-- `clear_shared_codeunit/walk.rs`: ClearAll over the instances a global reaches, where main's cells do not answer (NP 9512). Entry: `clear_all_walk_in_place`.
+- `clear_shared_codeunit/temp_rows.rs`: ClearAll of an unshared store with temporary rows (bound or not), its refusal. Entry: `bound_temp_stores`, `temp_rows_refusal`.
+- `clear_shared_codeunit/tableno_temp_store.rs`: ClearAll of a TableNo store with temp rows (PRs 2018, 2345). Entry: `tableno_temp_store`.
+- `clear_shared_codeunit/walk.rs`: ClearAll over the instances a global reaches (NP 9512). Entry: `clear_all_walk_in_place`.
 - `crm.rs`: A `TableType = CRM` table through the `@@test@@`… Entry: `connection_check`.
 - `companies.rs`: Company a record works in, ChangeCompany. Entry: `find_company`.
 - `dataset.rs`: Dataset XML `Report.SaveAs` writes: header. Entry: `dataset_name`.
 - `dispatch.rs`: Event dispatch: publishers run their subscribers. Entry: `publish`.
 - `emit_version.rs`: Emit version of the run's build… Entry: `EmitVersion`.
-- `pages/` (119 files): Test client for pages (ADR-012), page state. Entry: `page_call`. Files: see the directory.
+- `pages/` (181 files): Test client for pages (ADR-012), page state. Entry: `page_call`.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
-- `dotnet/` (36 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`. Files: see the directory.
+- `dotnet/` (35 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`.
 - `errorcollect.rs`: ErrorBehavior::Collect scopes. Entry: `declares_collect`.
 - `object_ids.rs`: Declared object ids. Entry: `declared_id`.
 - `events.rs`: Event publishers and subscribers. Entry: `Registry`.
@@ -430,6 +432,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `by_value.rs`: By-value copies of records and arrays (ADR-010)… Entry: `Session::record_by_value`.
 - `exec/mod.rs`: `exec/compile.rs`, `exec/run.rs`, `exec/types.rs`. Entry: `ExecProgram::chunk`.
 - `profile.rs`: The AL profiler's call tree. Entry: `ProfileMode`.
+- `capture.rs`: Value capture (ADR-030). Entry: `Session::enable_capture`.
 - `debug.rs`: Debugger seam: `DebugHook`, `DebugView`. Entry: `DebugHook`.
 - `ctx.rs`: `Session` as the context natives call back into.
 - `single_track.rs`: Notes of a session that watches SingleInstance…
@@ -449,7 +452,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `lock_table_wait.rs`: The errors LockTable raises before it locks (Wait = FALSE, TryFunctionWrite in a used TryFunction), Record and RecordRef. Entry: `Session::lock_table_wait_check`.
 - `partial.rs`: Partial records (SetLoadFields, LoadFields). Entry: `note_partial_fetch`.
 - `query_cache.rs`: Background task query cache. Entry: `cached_get`.
-- `platform/` (19 files): Platform system table rows. Entry: `Providers`. Files: see the directory.
+- `platform/` (33 files): Platform system table rows. Entry: `Providers`.
 - `queries.rs`: Query objects: Open, Read, column values, SaveAs. Entry: `query_op`.
 - `query_save_as.rs`: Bytes Query.SaveAsXml and SaveAsJson write. Entry: `render`.
 - `query_reopen.rs`: Pinned second Query.Open while rows are left. Entry: `query_reopen_step`.
@@ -500,7 +503,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `transaction_type.rs`: `Database.CurrentTransactionType`. Entry: `current_transaction_type`.
 - `transactions.rs`: Transactions as AL code sees them. Entry: `TxModel`.
 - `missing_object.rs`: The missing-object error: its text and the caller it names. Entry: `Session::missing_object`.
-- `consistent_marks.rs` (+ its folder): Consistent marks; a run or Commit ends on one. Entry: `Session::set_consistent`.
+- `consistent_marks.rs` (+ folder): Consistent marks; a run or Commit ends on one. Entry: `Session::set_consistent`.
 - `ui.rs` (+ ui/shadowed): Dialogs, test handlers. Entry: `UiKind`.
 - `dev_endpoint_ui.rs`: Dev-endpoint UI answers. Entry: `answer`.
 - `clientless.rs`: Dialogs in a clientless session.

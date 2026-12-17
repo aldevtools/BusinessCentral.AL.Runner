@@ -376,6 +376,17 @@ fn a_default_run_takes_the_outcomes_of_listed_codeunits_from_a_strict_run() {
     };
     assert_eq!(rt.outcome_in("", &case("ReadsTheFlag", 60472)), Outcome::Pass);
     assert!(rt.assumptions_in("", &case("ReadsTheFlag", 60472)).is_empty());
+    // A decided test with no marks has a record that is empty; a case the run never decided has no record
+    // (ADR-081 amendment 2 condition 1: the awaiting check blocks on a missing record).
+    assert_eq!(
+        rt.recorded_assumptions_in("", &case("ReadsTheFlag", 60472)),
+        Some(&[][..])
+    );
+    assert_eq!(rt.recorded_assumptions_in("", &case("NoSuchTest", 60472)), None);
+    assert_eq!(
+        rt.recorded_assumptions_in("elsewhere", &case("ReadsTheFlag", 60472)),
+        None
+    );
     assert_eq!(rt.outcome_in("", &case("SetsTheFlag", 60471)), Outcome::Pass);
     // Al-runner issue 8943: the default-order outcome stays readable after the strict one replaced it.
     assert!(matches!(
