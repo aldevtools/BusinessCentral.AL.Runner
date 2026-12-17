@@ -399,6 +399,148 @@ fn parity_without_the_first_test_refuses_a_runner_function_sequence_read() {
     );
 }
 
+/// Every cell of corpus PR 2342 that traps an error draws with Range(3) and Next in one test. A trap beside a Range alone has
+/// no cell and keeps main's refusal. A trap beside a Next alone keeps main's answer: main reads it through
+/// `runner-function-next-kept`, as before this pull request, without the trapped-error id (review of PR 10908, round 1, MED 1
+/// and MED 2).
+#[test]
+fn a_trap_beside_one_kind_of_draw_keeps_mains_answer() {
+    const APP: &str = r#"codeunit 50708 "TK Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var
+        Name: Text;
+    begin
+        foreach Name in 'TK1|TK2|TK3'.Split('|') do begin
+            NumberSequence.Insert(Name, 100, 1);
+            if NumberSequence.Next(Name) = 0 then;
+        end;
+    end;
+}
+codeunit 50709 "TK Next Only"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws() begin if NumberSequence.Next('TK1') = 0 then; asserterror Error('on purpose'); end;
+    [Test] procedure C_Reads() begin if NumberSequence.Current('TK1') <> 101 then Error('current'); end;
+}
+codeunit 50710 "TK Range Only"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws() begin if NumberSequence.Range('TK2', 3) = 0 then; asserterror Error('on purpose'); end;
+    [Test] procedure C_Reads() begin if NumberSequence.Current('TK2') <> 103 then Error('current'); end;
+}
+codeunit 50711 "TK Both"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws()
+    begin
+        if NumberSequence.Range('TK3', 3) = 0 then;
+        if NumberSequence.Next('TK3') = 0 then;
+        asserterror Error('on purpose');
+    end;
+    [Test] procedure C_Reads() begin if NumberSequence.Current('TK3') <> 104 then Error('current'); end;
+}
+"#;
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("trap-kinds");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010909", "TrapKinds", &[]),
+    );
+    write(&dir, "src/Tests.al", APP);
+    let junit = dir.join("out.xml");
+    for bc in ["27.5.0.0", "28.5.0.0", "29.0.0.0"] {
+        let o = alrunner(&[
+            "test",
+            dir.to_str().unwrap(),
+            "--no-download",
+            "--output-json",
+            "--isolation",
+            "test",
+            "--bc-version",
+            bc,
+            "--junit",
+            junit.to_str().unwrap(),
+        ]);
+        let doc = json_of(&o);
+        let xml = std::fs::read_to_string(&junit).unwrap();
+        let next_only = xml
+            .lines()
+            .find(|l| l.contains("<testcase classname=\"TK Next Only\" name=\"C_Reads\""))
+            .unwrap_or_default();
+        assert!(
+            next_only.contains("runner-function-next-kept") && !next_only.contains("trapped-error"),
+            "{bc}: {next_only}"
+        );
+        assert_eq!(row(&doc, "Codeunit50709.C_Reads")["status"], "pass", "{bc}: {doc}");
+        assert_eq!(row(&doc, "Codeunit50710.C_Reads")["status"], "error", "{bc}: {doc}");
+        assert_eq!(row(&doc, "Codeunit50711.C_Reads")["status"], "pass", "{bc}: {doc}");
+    }
+}
+
+/// An asserterror inside a Codeunit.Run is no cell's trap (the cells trap directly in the test): the readers after it keep
+/// main's refusal, also with Range and Next beside it (review of PR 10908, round 1, LOW 1).
+#[test]
+fn an_asserterror_inside_a_run_keeps_mains_refusal() {
+    const APP: &str = r#"codeunit 50712 "TR Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    begin
+        NumberSequence.Insert('TR1', 100, 1);
+        if NumberSequence.Next('TR1') = 0 then;
+    end;
+}
+codeunit 50713 "TR Trapping Run"
+{
+    trigger OnRun()
+    begin
+        asserterror Error('on purpose');
+    end;
+}
+codeunit 50714 "TR Trap In Run"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws()
+    begin
+        if NumberSequence.Range('TR1', 3) = 0 then;
+        if NumberSequence.Next('TR1') = 0 then;
+        if not Codeunit.Run(Codeunit::"TR Trapping Run") then Error('the run failed');
+    end;
+    [Test] procedure C_Reads() begin if NumberSequence.Current('TR1') <> 104 then Error('current'); end;
+}
+"#;
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("trap-in-run");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010910", "TrapInRun", &[]),
+    );
+    write(&dir, "src/Tests.al", APP);
+    for bc in ["27.5.0.0", "28.5.0.0", "29.0.0.0"] {
+        let o = alrunner(&[
+            "test",
+            dir.to_str().unwrap(),
+            "--no-download",
+            "--output-json",
+            "--isolation",
+            "test",
+            "--bc-version",
+            bc,
+        ]);
+        let doc = json_of(&o);
+        assert_eq!(row(&doc, "Codeunit50714.B_Draws")["status"], "pass", "{bc}: {doc}");
+        assert_eq!(row(&doc, "Codeunit50714.C_Reads")["status"], "error", "{bc}: {doc}");
+    }
+}
+
 /// Issue 9941 (review round 1): an excluded test does not run. Under `--isolation test` (a runner with TestIsolation =
 /// Function) the NumberSequence and IsolatedStorage log of a codeunit is kept only when the tests that run are its
 /// `[Test]` methods in declaration order from the first one, none left out between them (al-testrun `run.rs`

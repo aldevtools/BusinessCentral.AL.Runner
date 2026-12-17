@@ -133,6 +133,8 @@ pub(crate) enum NotKept {
     /// A guarded Codeunit.Run failed, and its error was trapped, while the body of an asserterror ran.
     GuardedRunFailedInAssertError,
     TrapInTryFunction,
+    /// A trapped error beside only one kind of draw, Range or Next ([`draws_range_and_next`]).
+    TrapBesideOneDraw,
     TrapInArguments,
     RunFailedAtCommit,
     FailedDraw,
@@ -190,6 +192,7 @@ impl std::fmt::Display for NotKept {
             NotKept::TrapInsideAssertError => "an error trapped inside another asserterror",
             NotKept::GuardedRunFailedInAssertError => "a guarded Codeunit.Run that failed inside an asserterror",
             NotKept::TrapInTryFunction => "an error trapped inside a TryFunction whose result is used",
+            NotKept::TrapBesideOneDraw => "a trapped error beside only one kind of draw, Range or Next",
             NotKept::TrapInArguments => "an error in the arguments of a TryFunction call",
             NotKept::RunFailedAtCommit => "a guarded Codeunit.Run that failed at its commit",
             NotKept::FailedDraw => "a Next or Range that took no number",
@@ -579,7 +582,7 @@ pub(crate) fn left(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
     }
     let kept_by = test.beyond.max(f.beyond_before).assumption();
     match (cells(f, on_run, test), statements_kept(f, on_run, test).is_ok()) {
-        // Next alone, read in every later test already.
+        // Next alone, read in every later test already, also beside a trapped error: main reads it so.
         (kept @ Left::Kept(Assumption::RunnerFunctionNextKept), _) => kept,
         (Left::Kept(a), true) => Left::KeptOn(a, kept_by),
         (Left::Unmeasured, true) => Left::Kept(kept_by),
@@ -614,7 +617,6 @@ pub(crate) fn left(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
 ///   test. It writes rows beside the draws (U1 to U5, U8, U9, Q21, Q22, Q29 of PR 2260; J3, J4) or in a test before (J1, J2,
 ///   J6), or draws and commits itself, with a guarded or unguarded run inside it, once, twice, in three tests in a row, after
 ///   a test that draws and before one (P1 to P6).
-///
 /// - An error trapped directly in the test, by asserterror or by a guarded Codeunit.Run that failed: before the draws, after
 ///   them or between them (A1 to A3), after the draws in the code that failed, a procedure or a run (A4, B5, B7), in a test
 ///   before (C8), in three tests in a row (C9); all but B6, C9 and D also with a Commit() before the error. It undoes the rows since
@@ -636,7 +638,17 @@ fn statements_kept(f: &Facts, on_run: &Stretch, test: &Stretch) -> Result<(), No
     check(on_run.only_read(), NotKept::OnRun)?;
     check(!test.writes(f.kind, f.key).is_empty(), NotKept::Unseen)?;
     test.only_draws_and_rows()?;
-    f.other_before.map_or(Ok(()), |why| Err(why.clone()))
+    f.other_before.map_or(Ok(()), |why| Err(why.clone()))?;
+    let trapped = test.beyond.max(f.beyond_before) >= Beyond::TrappedError;
+    check(!trapped || draws_range_and_next(f, test), NotKept::TrapBesideOneDraw)
+}
+
+/// Every cell of corpus PR 2342 (SqTrappedErrorFunction.al) with a trapped error draws with Range(3) and Next in the test
+/// that draws, or in the run it makes (A1 to A4, B5 to B7, C8, C9, D1, D2): a trap beside one kind of draw has no cell. A
+/// Next alone beside a trap is read as on main, by [`next_kept`] in [`left`], before this rule.
+fn draws_range_and_next(f: &Facts, test: &Stretch) -> bool {
+    let writes = test.writes(f.kind, f.key);
+    ["Range", "Next"].iter().all(|m| writes.iter().any(|c| c.method == *m))
 }
 
 /// Why [`left`] does not keep the draws for every later test: the first shape that no cell of [`statements_kept`] has. For
