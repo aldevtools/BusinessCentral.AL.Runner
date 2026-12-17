@@ -337,7 +337,7 @@ const WRITES: [(&str, &str, i32); 12] = [
 ];
 /// The record states of the cells, and others: none is a fact of the rule.
 const STATES_OF_CELLS: [&str; 4] = ["findfirst", "get", "findsetnext", "new"];
-const OTHER_STATES: [&str; 27] = [
+const OTHER_STATES: [&str; 24] = [
     "id_init",
     "after_filter",
     "recordid",
@@ -361,11 +361,12 @@ const OTHER_STATES: [&str; 27] = [
     "findset_next2",
     "findset_next_end",
     "findset_update_next",
-    "get_date",
-    "get_date_validate",
     "get_b",
-    "initvalue_new",
 ];
+/// Two record states no cell has, which keep main's refusal (pull request 10784, review round 4): the Date of the primary key
+/// changed after the row was read (`get_date`, `get_date_validate`), and a table with a field that declares an InitValue
+/// (`initvalue_init`, `initvalue_new`; the cells write the Id explicitly, on tables without one).
+const UNMEASURED_STATES: [&str; 4] = ["get_date", "get_date_validate", "initvalue_init", "initvalue_new"];
 /// The ways to the FieldRef, and what came before the write through it.
 const ROUTES: [&str; 9] = [
     "keyindex",
@@ -436,6 +437,17 @@ fn the_route_and_an_earlier_write_are_no_fact() {
         }
         for keys in OPENED {
             out.extend(wrong(one((keys, "open", 0, route)), true));
+        }
+    }
+    assert!(out.is_empty(), "{out:#?}");
+}
+
+#[test]
+fn a_changed_key_and_a_table_with_an_initvalue_keep_mains_refusal() {
+    let mut out = Vec::new();
+    for state in UNMEASURED_STATES {
+        for (keys, key) in [(ALONE, 0), (ALONE_BESIDE_KEY, 2), (STATES, 2)] {
+            out.extend(wrong(one((keys, state, key, "field")), false));
         }
     }
     assert!(out.is_empty(), "{out:#?}");
