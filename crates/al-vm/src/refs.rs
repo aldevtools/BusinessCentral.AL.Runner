@@ -308,7 +308,10 @@ fn field_order(s: &Session, t: &TableDef) -> FieldOrder {
     };
     let place = |i: usize| extension(i).map(|e| extension_place(s, e));
     fields.sort_by_key(|&i| (class(i), t.fields[i].id));
-    if several_apps(s, fields.iter().filter_map(|&i| extension(i))) {
+    // A table with TableType = Temporary: no cell reads its order yet (Order_TableTypeTemporary of corpus PR 2321 is to come), so
+    // main's order (review of PR 10891, HIGH 1).
+    let temporary_type = s.engine.object_facts[t.object as usize].table_type == Some(al_ir::TableType::Temporary);
+    if temporary_type || several_apps(s, fields.iter().filter_map(|&i| extension(i))) {
         return FieldOrder {
             fields: fields.into(),
             assumed: Box::default(),

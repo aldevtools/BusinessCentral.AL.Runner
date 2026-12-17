@@ -81,6 +81,12 @@ tableextension 69893 "FIO Extension Key Ext" extends "FIO Extension Key"
     fields { field(69894; Keyed; Integer) { } }
     keys { key(ByKeyed; Keyed) { } }
 }
+table 69899 "FIO Table Type Temporary"
+{
+    TableType = Temporary;
+    fields { field(1; A; Integer) { } field(2; B; Integer) { } field(3; C; Integer) { } }
+    keys { key(PK; C) { } }
+}
 codeunit 69890 C
 {
     procedure Order(Table: Integer; Temp: Boolean): Text
@@ -101,6 +107,7 @@ codeunit 69890 C
     procedure TwoExtensions(): Text begin exit(Order(Database::"FIO Two Extensions", false)); end;
     procedure ExtensionKey(): Text begin exit(Order(Database::"FIO Extension Key", false)); end;
     procedure KeyFirst(): Text begin exit(Order(Database::"FIO Key First", false)); end;
+    procedure TableTypeTemporary(): Text begin exit(Order(Database::"FIO Table Type Temporary", true)); end;
     procedure FlowDeclared(): Text begin exit(Order(Database::"FIO Flow Declared", false)); end;
 
     procedure ClusteredSecondAt3(): Text
@@ -153,6 +160,8 @@ fn an_order_by_number_is_no_assumption() {
     assert_eq!(order("CountOnly"), ("4".to_string(), false));
     // Two extensions whose place in the file gives the order by number too.
     assert_eq!(order("TwoExtensions"), ("1 69892 69893 ".to_string(), false));
+    // TableType = Temporary: no cell has it yet (Order_TableTypeTemporary is to come), so main's order (review of PR 10891, HIGH 1).
+    assert_eq!(order("TableTypeTemporary"), ("1 2 3 ".to_string(), false));
     // The table has another order, but not at this index.
     assert_eq!(order("ClusteredSecondAt3"), ("3".to_string(), false));
 }
