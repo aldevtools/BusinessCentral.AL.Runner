@@ -18,8 +18,8 @@ type LaterRow = (Vec<Vec<Value>>, usize);
 /// The reread a Document host owes after a CardPart drilldown (`PageState::deferred_part_drilldown_refresh`).
 #[derive(Debug, Clone)]
 pub(crate) enum DeferredReread {
-    /// The drilldown changed the stored header of this key. The next eligible host write rereads it first.
-    Pending { key: Vec<Value>, saved_open_new: bool },
+    /// The drilldown changed the stored header of this key. The next host SetValue (OpenEdit) or Value on this scan control (OpenNew) rereads it.
+    Pending { key: Vec<Value>, scan: Option<usize> },
     /// A second drilldown on the part came while one was pending: no reread, and it sets no new one (not measured).
     Spent,
 }
@@ -57,19 +57,20 @@ impl Session {
             let h = host.borrow();
             h.opened_by_test && h.mode == PageMode::New && h.draft_from_open && !h.modal
         };
-        if saved_open_new {
-            // Layout extensions can add linked parts without changing how the host finds or reads the row.
-            if engine.events.any_subscriber_of(host.borrow().object as usize)
-                || !page_of(&engine, &host)
-                    .ext_triggers
-                    .iter()
-                    .all(|(name, _, _)| name == "onaftergetcurrrecord")
-            {
+        let scan = if saved_open_new {
+            let Some(SavedScan::Written(idx)) = host.borrow_mut().saved_scan.replace(SavedScan::Spent) else {
+                return Ok(());
+            };
+            if !self.saved_scan_document(&host, part, index, idx) {
                 return Ok(());
             }
-        } else if !host.borrow().test_open_edit() || !self.unextended_unsubscribed(&host) {
-            return Ok(());
-        }
+            Some(idx)
+        } else {
+            if !host.borrow().test_open_edit() || !self.unextended_unsubscribed(&host) {
+                return Ok(());
+            }
+            None
+        };
         let control = &page_of(&engine, &host).controls[index];
         if !matches!(control.prop("updatepropagation"), Some(ir::PropVal::Lit(v)) if v.eq_ignore_ascii_case("both")) {
             return Ok(());
@@ -98,7 +99,7 @@ impl Session {
         {
             let mut h = host.borrow_mut();
             if h.deferred_part_drilldown_refresh.is_none() {
-                h.deferred_part_drilldown_refresh = Some(DeferredReread::Pending { key, saved_open_new });
+                h.deferred_part_drilldown_refresh = Some(DeferredReread::Pending { key, scan });
             }
         }
         Ok(())
@@ -119,7 +120,7 @@ impl Session {
 
     /// The test makes call `call` (method `method`) on page `st`: a pending reread of its page tree's host stays only for the
     /// measured next steps, a read of a host field and a SetValue of a host control (which takes it).
-    /// The saved OpenNew path uses Value with an argument. A drilldown on a part leaves it `Spent`.
+    /// On saved OpenNew only Value on the first scan's control keeps it. A different write ends it. A second drilldown leaves it `Spent`.
     pub(super) fn end_deferred_host_reread(st: &St, call: Option<TestCall>, method: PageMethod) {
         let Some(call) = call else { return };
         let (root, part) = Self::tree_root(st);
@@ -130,14 +131,13 @@ impl Session {
         let pending = r.deferred_part_drilldown_refresh.take();
         r.deferred_part_drilldown_refresh = match (part, call, pending) {
             (None, TestCall::Read, pending) => pending,
-            (None, TestCall::Write(_), pending) if method == PageMethod::SetValue => pending,
-            (
-                None,
-                TestCall::Write(_),
-                pending @ Some(DeferredReread::Pending {
-                    saved_open_new: true, ..
-                }),
-            ) if method == PageMethod::Value => pending,
+            (None, TestCall::Write(idx), Some(DeferredReread::Pending { key, scan })) => {
+                let keep = match scan {
+                    Some(first) => method == PageMethod::Value && first == idx,
+                    None => method == PageMethod::SetValue,
+                };
+                keep.then_some(DeferredReread::Pending { key, scan })
+            }
             (Some(_), TestCall::Other(PageMethod::DrillDown), _) => Some(DeferredReread::Spent),
             _ => None,
         };
@@ -150,24 +150,18 @@ impl Session {
         method: PageMethod,
     ) -> Result<(), Signal> {
         let pending = st.borrow_mut().deferred_part_drilldown_refresh.take();
-        let Some(DeferredReread::Pending { key, saved_open_new }) = pending else {
+        let Some(DeferredReread::Pending { key, scan }) = pending else {
             return Ok(());
         };
         if !self.clean_document_refresh_row(st) || !Self::same_key(&key, &self.row_key(&self.page_rec(st))?) {
             return Ok(());
         }
-        if saved_open_new {
-            let engine = self.engine();
-            let control = &page_of(&engine, st).controls[idx];
-            let object = &engine.program.objects[st.borrow().object as usize];
-            let has_prior_scan = Self::test_calls(st)
-                .is_some_and(|calls| calls.iter().rev().skip(1).any(|call| *call == TestCall::Write(idx)));
+        if let Some(first) = scan {
             if method != PageMethod::Value
-                || !has_prior_scan
-                || control.owner.is_some()
-                || !matches!(control.binding, ir::Binding::Var(variable) if object.globals[variable].ty == RtType::Text(None))
-                || control.trigger("onvalidate").is_none()
-                || !control.ext_triggers.is_empty()
+                || first != idx
+                || !self.control_editable(st, idx)?
+                || !self.control_enabled(st, idx)?
+                || !self.control_visible(st, idx)?
             {
                 return Ok(());
             }
@@ -262,5 +256,195 @@ impl Session {
             }
         }
         Ok(())
+    }
+}
+
+// Corpus PR 2104, pages/parts/TestOpenNewCardPartDrilldown.al:9-173,178,202. Only these bodies
+// can observe the extra reread. Bind object names, keeping the links and calls consistent.
+const SCAN_DOCUMENT: &[&str] = &[
+    "PageType = Document",
+    "SourceTable = \"«H»\"",
+    "ApplicationArea = All",
+    "group General in - {}",
+    "field No in General = No. {applicationarea=All}",
+    "field PackageCode in General = Package Code {applicationarea=All}",
+    "field Description in General = Description {applicationarea=All}",
+    "field Scan in General = var ScanText: Text {applicationarea=All}",
+    "  trigger onvalidate: begin ValidateScan(); CurrPage.Update(false); end",
+    "field ScannedPackage in General = Scanned Package {applicationarea=All}",
+    "part FirstLines in - page «P» link Header No. = field(No.) {applicationarea=All; subpagelink=\"Header No.\" = field(\"No.\")}",
+    "part PackageActions in - page «A» link No. = field(No.) {applicationarea=All; subpagelink=\"No.\" = field(\"No.\"); updatepropagation=Both}",
+    "part SecondLines in - page «P» link Header No. = field(No.) {applicationarea=All; subpagelink=\"Header No.\" = field(\"No.\")}",
+    "trigger onaftergetcurrrecord: begin CurrentDescription := Rec.\"Description\"; end",
+];
+const SCAN_GLOBALS: &[&str] = &[
+    "var ScanText: Text",
+    "var CurrentDescription: Text[50]",
+    "local procedure ValidateScan(): var Worker: Codeunit \"«W»\"; begin Worker.ApplyScan(Rec); ScanText := ''; CurrPage.Update(false); end",
+];
+const SCAN_HEADER: &[&str] = &[
+    "field 1 \"No.\": Code[20]",
+    "field 2 \"Description\": Text[50]",
+    "field 3 \"Package Code\": Code[20]",
+    "field 4 \"Scanned Package\": Code[20]",
+    "key \"No.\" {}",
+    "trigger OnInsert: begin if (Rec.\"No.\" = '') then begin Rec.\"No.\" := 'AUTO'; end; Rec.\"Package Code\" := 'FIRST'; end",
+];
+const SCAN_ACTIONS: &[&str] = &[
+    "PageType = CardPart",
+    "SourceTable = \"«H»\"",
+    "ApplicationArea = All",
+    "cuegroup Commands in - {}",
+    "field NewPackage in Commands = var Count: Integer {applicationarea=All}",
+    "  trigger ondrilldown: var Header: Record \"«H»\"; begin Rec.FilterGroup(4); Header.Get(Rec.GetRangeMax(field#0)); Rec.FilterGroup(0); Header.\"Package Code\" := 'SECOND'; Header.Modify(true); CurrPage.Update(false); end",
+];
+const SCAN_LINES: &[&str] = &[
+    "PageType = ListPart",
+    "SourceTable = \"«L»\"",
+    "ApplicationArea = All",
+    "repeater Lines in - {}",
+    "field LineNo in Lines = Line No. {applicationarea=All}",
+];
+const SCAN_LINE: &[&str] = &[
+    "field 1 \"Header No.\": Code[20]",
+    "field 2 \"Line No.\": Integer",
+    "key \"Header No.\", \"Line No.\" {}",
+];
+const SCAN_WORKER: &[&str] = &[
+    "procedure ApplyScan(var Header: Record \"«H»\"): begin Header.\"Scanned Package\" := Header.\"Package Code\"; Header.Modify(); end",
+];
+
+/// An attempt stays spent on failure or on a second write. Only a completed Value assignment
+/// on the saved row can supply the control for the one pending drilldown.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum SavedScan {
+    Writing,
+    Written(usize),
+    Spent,
+}
+
+impl Session {
+    pub(super) fn begin_saved_scan(&self, st: &St, call: Option<TestCall>, method: PageMethod) -> Option<usize> {
+        let Some(TestCall::Write(idx)) = call else { return None };
+        let engine = self.engine();
+        if st.borrow().mode != PageMode::New
+            || !st.borrow().opened_by_test
+            || !matches!(page_of(&engine, st).controls.get(idx)?.binding, ir::Binding::Var(_))
+            || engine.object_facts[st.borrow().object as usize].page_type != Some(ir::PageType::Document)
+        {
+            return None;
+        }
+        let eligible = method == PageMethod::Value;
+        let mut state = st.borrow_mut();
+        if state.saved_scan.replace(SavedScan::Spent).is_none() && eligible && state.draft_from_open && !state.modal {
+            state.saved_scan = Some(SavedScan::Writing);
+            Some(idx)
+        } else {
+            None
+        }
+    }
+
+    pub(super) fn finish_saved_scan(st: &St, idx: usize, success: bool) {
+        let mut state = st.borrow_mut();
+        state.saved_scan = Some(
+            if success
+                && state.trigger_errors.is_empty()
+                && state.errors.is_empty()
+                && matches!(state.saved_scan, Some(SavedScan::Writing))
+            {
+                SavedScan::Written(idx)
+            } else {
+                SavedScan::Spent
+            },
+        );
+    }
+
+    /// The host has one row trigger, the field-only layout extension and exactly two
+    /// ListParts around the cue. Check the validate helper, worker, drilldown and both tables.
+    fn saved_scan_document(&self, host: &St, part: &St, link: usize, scan: usize) -> bool {
+        use pinned_body::{Names, object_code_reads_as, page_is, page_lines_with_field, page_table, table_is};
+        let engine = self.engine();
+        let program = &engine.program;
+        let object = host.borrow().object as usize;
+        let action = part.borrow().object as usize;
+        let page = page_of(&engine, host);
+        let [ext] = page.extensions.as_slice() else {
+            return false;
+        };
+        let layout = &program.objects[*ext];
+        if !layout.routines.is_empty()
+            || !layout.properties.is_empty()
+            || page
+                .controls
+                .iter()
+                .any(|c| !c.ext_modifies.is_empty() || !c.ext_replaced.is_empty() || !c.caption_modifies.is_empty())
+            || engine.events.any_subscriber_of(object)
+            || engine.events.any_subscriber_of(*ext)
+        {
+            return false;
+        }
+        let fields: Vec<_> = page
+            .controls
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.owner.is_some())
+            .collect();
+        let [(field, added)] = fields.as_slice() else {
+            return false;
+        };
+        if !matches!(added.binding, ir::Binding::Field(_))
+            || !page
+                .controls
+                .get(scan)
+                .is_some_and(|c| c.trigger("onvalidate").is_some())
+        {
+            return false;
+        }
+        let parts: Vec<_> = page
+            .controls
+            .iter()
+            .enumerate()
+            .filter_map(|(i, c)| c.part_page.map(|p| (i, p)))
+            .collect();
+        let [(_, lines), (idx, child), (_, last)] = parts.as_slice() else {
+            return false;
+        };
+        if lines != last || *idx != link || *child != action {
+            return false;
+        }
+        let (Some(header), Some(line)) = (page_table(program, object), page_table(program, *lines)) else {
+            return false;
+        };
+        if page_table(program, action) != Some(header) {
+            return false;
+        }
+        let (mut calls, mut names) = (Vec::new(), Names::default());
+        let Some(body) = page_lines_with_field(program, object, &mut calls, Some(*field)) else {
+            return false;
+        };
+        if !names.lines_are(&body, SCAN_DOCUMENT)
+            || !object_code_reads_as(program, object, SCAN_GLOBALS, &mut calls, &mut names)
+            || !table_is(&engine, header, SCAN_HEADER, &mut calls, &mut names)
+            || !page_is(&engine, action, SCAN_ACTIONS, &mut calls, &mut names)
+            || !object_code_reads_as(program, action, &["var Count: Integer"], &mut calls, &mut names)
+            || !page_is(&engine, *lines, SCAN_LINES, &mut calls, &mut names)
+            || !object_code_reads_as(program, *lines, &[], &mut calls, &mut names)
+            || !table_is(&engine, line, SCAN_LINE, &mut calls, &mut names)
+        {
+            return false;
+        }
+        let [(caller, _), (worker, _)] = calls.as_slice() else {
+            return false;
+        };
+        let app = program.objects[object].app;
+        let mut nested = Vec::new();
+        *caller == object
+            && !self.of_microsoft_app(app)
+            && [*worker, *ext, *lines, action, header, line]
+                .iter()
+                .all(|i| program.objects[*i].app == app)
+            && !engine.events.any_subscriber_of(*worker)
+            && object_code_reads_as(program, *worker, SCAN_WORKER, &mut nested, &mut names)
+            && nested.is_empty()
     }
 }

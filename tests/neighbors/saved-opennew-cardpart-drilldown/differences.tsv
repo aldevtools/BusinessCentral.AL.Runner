@@ -1,1 +1,2 @@
 PAG OpenNew Drilldown Tests::LinkedDrilldownRefreshesHostBeforeValueWrite	ASSUMED opennew-document-part-drilldown-refresh (corpus PR 2104)
+Scan Neighbors::ScanAfterManyReads	ASSUMED opennew-document-part-drilldown-refresh (corpus PR 2104, passive reads before the drilldown)
