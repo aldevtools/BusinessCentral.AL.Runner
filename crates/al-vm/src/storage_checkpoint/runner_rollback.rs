@@ -115,7 +115,10 @@ pub(crate) enum NotKept {
     TransactionModel,
     /// An error trapped while a Codeunit.Run, a report, an XMLport or a page ran (its transaction world).
     TrapInsideRun,
+    /// An asserterror trapped an error while the body of another asserterror ran.
     TrapInsideAssertError,
+    /// A guarded Codeunit.Run failed, and its error was trapped, while the body of an asserterror ran.
+    GuardedRunFailedInAssertError,
     TrapInTryFunction,
     TrapInArguments,
     RunFailedAtCommit,
@@ -170,6 +173,7 @@ impl std::fmt::Display for NotKept {
             NotKept::TransactionModel => "a step under a TransactionModel other than AutoCommit",
             NotKept::TrapInsideRun => "an error trapped inside a Codeunit.Run, a report, an XMLport or a page",
             NotKept::TrapInsideAssertError => "an error trapped inside another asserterror",
+            NotKept::GuardedRunFailedInAssertError => "a guarded Codeunit.Run that failed inside an asserterror",
             NotKept::TrapInTryFunction => "an error trapped inside a TryFunction whose result is used",
             NotKept::TrapInArguments => "an error in the arguments of a TryFunction call",
             NotKept::RunFailedAtCommit => "a guarded Codeunit.Run that failed at its commit",
@@ -595,11 +599,11 @@ pub(crate) fn left(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
 ///   the last Commit(), and no draw. The errors are an Error, a TestField (D1) and a Get (D2); every other kind takes the same path
 ///   and is served without a cell, but a failed draw.
 ///
-/// Refused by name ([`Log::other_step`]): isolated events, reports, XMLports and pages, another TransactionModel, a session
-/// start; an error trapped inside a Codeunit.Run, another asserterror or a TryFunction whose result is used, or in the
-/// arguments of a TryFunction call; a run inside a TryFunction whose result is used, one of a codeunit without an OnRun or of
-/// a test runner codeunit, and a guarded one that fails at its commit.
-/// `Err`: the first of these that does not hold.
+/// Refused by name ([`Log::other_step`]): isolated events, reports, XMLports and pages, another TransactionModel, a
+/// session start; an error trapped inside a Codeunit.Run, another asserterror or a TryFunction whose result is used, or
+/// in the arguments of a TryFunction call; a guarded run that fails inside an asserterror; a run inside a TryFunction
+/// whose result is used, one of a codeunit without an OnRun or of a test runner codeunit, and a guarded one that fails
+/// at its commit. `Err`: the first of these that does not hold.
 fn statements_kept(f: &Facts, on_run: &Stretch, test: &Stretch) -> Result<(), NotKept> {
     let check = |holds: bool, why: NotKept| if holds { Ok(()) } else { Err(why) };
     check(f.range_commit_cells, NotKept::NoTarget)?;

@@ -201,17 +201,19 @@ impl Session {
         (self.tx_model != crate::transactions::TxModel::AutoCommit).then_some(NotKept::TransactionModel)
     }
 
-    /// AL code trapped an error (`runner_rollback::Beyond::TrappedError`). The cells have an asserterror and a failed guarded
-    /// run directly in the test: one inside a run, another asserterror or a TryFunction whose result is used, one under a
-    /// TransactionModel other than AutoCommit, and any other trap are another step. A TryFunction that fails rolls nothing
-    /// back and is no step of its own (`runner_rollback::statements_kept`).
+    /// AL code trapped an error (`runner_rollback::Beyond::TrappedError`). The cells have an asserterror and a failed
+    /// guarded run directly in the test: one inside a run, an asserterror's body or a TryFunction whose result is used,
+    /// one under a TransactionModel other than AutoCommit, and any other trap are another step. A guarded run that
+    /// fails inside an asserterror's body is named apart from a nested asserterror. The run has lowered `tx_world`
+    /// before its catch, and an asserterror's own catch comes after its frame is closed, so `assert_frames` holds only
+    /// the bodies around it. A TryFunction that fails rolls nothing back and is no step of its own
+    /// (`runner_rollback::statements_kept`).
     pub(crate) fn runner_log_trapped(&mut self, by: TrappedBy) {
         let not_measured = match by {
             TrappedBy::TryFunction => return,
             TrappedBy::AssertError | TrappedBy::GuardedRun if self.tx.tx_world != 0 => Some(NotKept::TrapInsideRun),
-            TrappedBy::AssertError | TrappedBy::GuardedRun if !self.tx.assert_frames.is_empty() => {
-                Some(NotKept::TrapInsideAssertError)
-            }
+            TrappedBy::AssertError if !self.tx.assert_frames.is_empty() => Some(NotKept::TrapInsideAssertError),
+            TrappedBy::GuardedRun if !self.tx.assert_frames.is_empty() => Some(NotKept::GuardedRunFailedInAssertError),
             TrappedBy::AssertError | TrappedBy::GuardedRun if self.used_try_running() => {
                 Some(NotKept::TrapInTryFunction)
             }
