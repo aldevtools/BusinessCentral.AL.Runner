@@ -31,6 +31,10 @@ impl Session {
         Ok(!self.store.stored_rows(&cx, t).is_empty())
     }
 
+    fn null_media_key(key: &[Value]) -> bool {
+        matches!(key, [Value::Guid(id)] if *id == [0; 16])
+    }
+
     /// Whether the key of `rec` names a row an AL Insert stored, not one the media store computes.
     pub(super) fn tenant_media_stored_key(&self, t: &TableDef, rec: &Rec) -> Result<bool, Signal> {
         let cx = self.cx_for(rec, t)?;
@@ -58,7 +62,8 @@ impl Session {
     }
 
     /// The Record calls on a stored Tenant Media row: an Insert is the measured one or refused; a Delete of a stored row is
-    /// the measured `Delete()` or refused; only the empty Content read below is served; while such a row is there, a Find is refused (a
+    /// the measured `Delete()` or refused; CalcFields serves only the empty Content read below and refuses every other
+    /// CalcFields shape on a stored row. While such a row is there, a Find is refused (a
     /// RecordRef Get: `tenant_media_recordref_get_check`). The case makes both writes through a Record
     /// variable in their statement form: through a RecordRef or with the return value used they are refused. Every other
     /// table and a temporary record keep their path.
@@ -112,8 +117,8 @@ impl Session {
                 .iter()
                 .zip(&record.fields)
                 .all(|(field, value)| match (field.id, value) {
-                    (1, Value::Guid(id)) => {
-                        null_id = *id == [0; 16];
+                    (1, Value::Guid(_)) => {
+                        null_id = Self::null_media_key(std::slice::from_ref(value));
                         !null_id || self.empty_media_caller(&record, RecordOp::Insert)
                     }
                     (2, Value::Text(text)) => !text.is_empty(),
@@ -148,7 +153,7 @@ impl Session {
         Ok(())
     }
 
-    /// TM Empty ID Tests, Record_CalcFields_NullMediaIdSubscriber_ContentEmpty (native run 49943438323).
+    /// Corpus PR 2343, TestTenantMediaZeroGuid.al: the manual and direct writers both feed an automatic reader.
     /// The table event subscriber got the row by the null key. Content is still an empty Blob.
     /// Keep the normal CalcFields path so all its read checks still apply.
     fn empty_media_content(&self, t: &TableDef, record: &RecordState, args: &[Value]) -> bool {
@@ -159,8 +164,8 @@ impl Session {
         !self.through_recordref
             && !self.ret_used
             && t.fields.get(pos).is_some_and(|field| field.id == 3)
-            && matches!(t.primary_key(&record.fields).as_slice(), [Value::Guid(id)] if *id == [0; 16])
-            && matches!(record.position.as_deref(), Some([Value::Guid(id)]) if *id == [0; 16])
+            && Self::null_media_key(&t.primary_key(&record.fields))
+            && record.position.as_deref().is_some_and(Self::null_media_key)
             && matches!(record.fields.get(pos), Some(Value::Blob(blob)) if {
                 let content = blob.borrow();
                 content.bytes.is_empty() && content.render_pending.is_none()

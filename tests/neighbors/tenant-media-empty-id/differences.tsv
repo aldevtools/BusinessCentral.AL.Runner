@@ -1,3 +1,6 @@
 TM Empty ID Tests::Record_Insert_EmptyMediaIdSubscriber_ReadsBack	ASSUMED tenant-media-empty-id
 TM Empty ID Tests::Record_Insert_NullGuidDescription_ReadsBack	ASSUMED tenant-media-empty-id
 TM Empty ID Tests::Record_Insert_NonNullGuidDescription_ReadsBack	PINNED corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack Removes the flag from the preceding refused insert.
+TM Empty ID Tests::Record_CalcFields_NullMediaIdSubscriber_ContentEmpty	ASSUMED tenant-media-empty-content,tenant-media-empty-id
+TM Empty ID Tests::ReadInTestMethod	ASSUMED tenant-media-empty-id
+TM Empty ID Tests::ReadWithReturnValue	ASSUMED tenant-media-empty-id
