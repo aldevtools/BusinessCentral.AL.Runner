@@ -13,6 +13,7 @@ static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
 pub mod args;
 pub mod awaiting;
 pub mod awaiting_pending;
+pub mod awaiting_pending_removal;
 pub mod awaiting_remove;
 pub mod base_oracle;
 pub mod behavior_coverage;
