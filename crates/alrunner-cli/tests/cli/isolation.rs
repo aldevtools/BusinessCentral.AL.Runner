@@ -1099,3 +1099,115 @@ fn a_test_end_under_function_isolation_puts_the_saved_page_values_back() {
         }
     }
 }
+
+/// Three tests before a reader that no cell of corpus PRs 2260 and 2286 has (pull request 10827, review round 2), each with a
+/// reader that keeps main's refusal: a Range on a sequence with a negative increment (HIGH 1); a test before the drawing one
+/// under TransactionModel AutoRollback that writes a row and makes no NumberSequence or IsolatedStorage call (HIGH 2); a Commit
+/// under `[CommitBehavior(Error)]` whose error a used TryFunction caught, between two draws (HIGH 3).
+const RANGE_COMMIT_UNMEASURED_APP: &str = r#"codeunit 50760 "SU Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    begin
+        NumberSequence.Insert('SU1', 100, -1);
+        NumberSequence.Insert('SU2', 100, 1);
+        NumberSequence.Insert('SU3', 100, 1);
+        if NumberSequence.Next('SU1') + NumberSequence.Next('SU2') + NumberSequence.Next('SU3') = 0 then;
+    end;
+}
+table 50761 "SU Row"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+codeunit 50762 "SU Descending"
+{
+    Subtype = Test;
+    [Test] procedure A_Range()
+    begin
+        if NumberSequence.Range('SU1', 3) = 0 then;
+    end;
+    [Test] procedure B_Reads()
+    begin
+        if NumberSequence.Current('SU1') = 0 then;
+    end;
+}
+codeunit 50763 "SU Rollback Before"
+{
+    Subtype = Test;
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure A_WritesRow()
+    var
+        Row: Record "SU Row";
+    begin
+        Row.Id := 1;
+        Row.Insert();
+    end;
+    [Test] procedure B_Range()
+    begin
+        if NumberSequence.Range('SU2', 3) = 0 then;
+    end;
+    [Test] procedure C_Reads()
+    begin
+        if NumberSequence.Current('SU2') = 0 then;
+    end;
+}
+codeunit 50764 "SU Blocked Commit"
+{
+    Subtype = Test;
+    [CommitBehavior(CommitBehavior::Error)]
+    local procedure BlockedCommit()
+    begin
+        Commit();
+    end;
+    [TryFunction]
+    local procedure TryBlockedCommit()
+    begin
+        BlockedCommit();
+    end;
+    [Test] procedure A_NextTryRange()
+    begin
+        if NumberSequence.Next('SU3') = 0 then;
+        if TryBlockedCommit() then
+            Error('the Commit gave no error');
+        if NumberSequence.Range('SU3', 3) = 0 then;
+    end;
+    [Test] procedure B_Reads()
+    begin
+        if NumberSequence.Current('SU3') = 0 then;
+    end;
+}
+"#;
+
+/// [`RANGE_COMMIT_UNMEASURED_APP`]: each reader gets main's refusal of a read after a change no cell measures, never the
+/// `runner-function-range-commit` pass.
+#[test]
+fn a_descending_sequence_a_rolled_back_test_before_and_a_caught_commit_error_keep_mains_refusal() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("unmeasured");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010827", "Unmeasured", &[]),
+    );
+    write(&dir, "src/Tests.al", RANGE_COMMIT_UNMEASURED_APP);
+    let o = alrunner(&[
+        "test",
+        dir.to_str().unwrap(),
+        "--no-download",
+        "--output-json",
+        "--isolation",
+        "test",
+        "--bc-version",
+        "29.0.0.0",
+    ]);
+    let doc = json_of(&o);
+    for reader in [
+        "Codeunit50762.B_Reads",
+        "Codeunit50763.C_Reads",
+        "Codeunit50764.B_Reads",
+    ] {
+        assert_eq!(row(&doc, reader)["status"], "error", "{reader}: {doc}");
+    }
+}

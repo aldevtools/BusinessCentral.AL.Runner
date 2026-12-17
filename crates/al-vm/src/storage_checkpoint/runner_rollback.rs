@@ -113,6 +113,10 @@ pub(crate) enum NotKept {
     TestRunnerRun,
     RunInTryFunction,
     TransactionModel,
+    /// A draw from a sequence with a negative increment.
+    Descending,
+    /// A Commit() that raised an error, whatever trapped it.
+    CommitRaised,
     /// An error trapped while a Codeunit.Run, a report, an XMLport or a page ran (its transaction world).
     TrapInsideRun,
     /// An asserterror trapped an error while the body of another asserterror ran.
@@ -171,6 +175,8 @@ impl std::fmt::Display for NotKept {
             NotKept::TestRunnerRun => "a Codeunit.Run of a test runner codeunit",
             NotKept::RunInTryFunction => "a Codeunit.Run inside a TryFunction whose result is used",
             NotKept::TransactionModel => "a step under a TransactionModel other than AutoCommit",
+            NotKept::Descending => "a draw from a sequence with a negative increment",
+            NotKept::CommitRaised => "a Commit() that raised an error",
             NotKept::TrapInsideRun => "an error trapped inside a Codeunit.Run, a report, an XMLport or a page",
             NotKept::TrapInsideAssertError => "an error trapped inside another asserterror",
             NotKept::GuardedRunFailedInAssertError => "a guarded Codeunit.Run that failed inside an asserterror",
@@ -370,8 +376,9 @@ impl Log {
     }
 
     /// A step runs that no cell of [`statements_kept`] has beside a draw (`why`): an isolated event's subscriber, a report,
-    /// an XMLport, a page or TestPage operation, a draw under a TransactionModel other than AutoCommit, or a run or a
-    /// trapped error [`statements_kept`] names. The first one is kept.
+    /// an XMLport, a page or TestPage operation, a test under a TransactionModel other than AutoCommit (noted at its
+    /// entry, `Session::begin_test_model`), a draw from a sequence with a negative increment, a Commit() that raised, whatever
+    /// trapped it (`Session::commit_builtin`), or a run or a trapped error [`statements_kept`] names. The first one is kept.
     pub(crate) fn other_step(&mut self, why: NotKept) {
         self.running().other.get_or_insert(why);
     }
@@ -576,14 +583,14 @@ pub(crate) fn left(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
 /// (SqTrappedErrorFunction.al, "LT SQTE <cell> <C|F>", run 49961772401); C: a sequence of the company, F: CompanySpecific
 /// false. No cell undoes a draw, so the rule names what it needs and what it refuses, and lists no cell:
 /// - The sequence is of every company or of the session's, and was there before the codeunit. OnRun only read (every cell).
-/// - The draws are Next and Range, and each took its numbers. The count (N2 to N1000), the seed (S0, SL), the increment
-///   (I10), an earlier draw (D), the overload (B C, B T, B F) and a TryFunction that succeeds (T1 to T7) do not matter. A
+/// - The draws are Next and Range, and each took its numbers. The count (N2 to N1000), the seed (S0, SL), a positive increment
+///   (I10; a negative one is no cell's, [`Log::other_step`]), an earlier draw (D), the overload (B C, B T, B F) and a TryFunction that succeeds (T1 to T7) do not matter. A
 ///   test with a draw that failed refuses, however the error was trapped: a codeunit with a Range(0) in a TryFunction (run
 ///   49542988156) or under asserterror (run 49587019378) gives no result at all.
 /// - Any number of draws and Commit() statements in any order: about 25 orders are read (R1 to R12, P1 to P7, K1 to K3, Q1
 ///   to Q7, Q25 to Q28, C1, C5, M2, M3, A5, Z2 to Z5, Z7, H1 to H5).
 /// - Rows the test writes do not matter (W, and the witness rows of PR 2260).
-/// - Each test before it passed and did nothing else either ([`Stretch::only_draws_and_rows`]): ten tests with a Commit() and a
+/// - Each test before it passed, ran under AutoCommit and did nothing else either ([`Stretch::only_draws_and_rows`]): ten tests with a Commit() and a
 ///   Next each (Q27), ten with a Range each (Q26), three that mix Next, Range, rows and Commit() (H1 to H3), one that wrote a row
 ///   without and with a Commit() (H5, H4), one that only read (E1, E2), empty ones (Q5 to Q7, Z7).
 /// - A TryFunction that fails with an error that is no failed draw (SqFailedTryFunction.al of corpus PR 2286, TE, TG, TW, TI,
@@ -599,8 +606,9 @@ pub(crate) fn left(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
 ///   the last Commit(), and no draw. The errors are an Error, a TestField (D1) and a Get (D2); every other kind takes the same path
 ///   and is served without a cell, but a failed draw.
 ///
-/// Refused by name ([`Log::other_step`]): isolated events, reports, XMLports and pages, another TransactionModel, a
-/// session start; an error trapped inside a Codeunit.Run, another asserterror or a TryFunction whose result is used, or
+/// Refused by name ([`Log::other_step`]): isolated events, reports, XMLports and pages, another TransactionModel of the
+/// drawing test or of a test before it, a draw from a sequence with a negative increment, a Commit() that raised, whatever
+/// trapped it, a session start; an error trapped inside a Codeunit.Run, another asserterror or a TryFunction whose result is used, or
 /// in the arguments of a TryFunction call; a guarded run that fails inside an asserterror; a run inside a TryFunction
 /// whose result is used, one of a codeunit without an OnRun or of a test runner codeunit, and a guarded one that fails
 /// at its commit. `Err`: the first of these that does not hold.
