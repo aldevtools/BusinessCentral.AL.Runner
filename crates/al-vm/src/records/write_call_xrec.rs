@@ -47,7 +47,6 @@
 
 use super::ext_trigger_xrec::ExtXrecMiss;
 use super::insert_delete_xrec::{CallKind, LiveCall, record_miss};
-use super::whole_write_cells::fields_as_measured;
 use crate::records::{Rec, same_filters};
 use crate::{Frame, Session};
 use al_builtins::assumptions::{Assumption, assume};
@@ -826,8 +825,20 @@ impl Session {
     /// (sets S, O1-O3, M temporary, N nested), on a table without extensions and on one whose extensions declare no trigger
     /// (corpus PR 1938 XRecCallShapesLayoutTests.al `Plain_*`, `Quiet_*`).
     ///
-    /// `run_trigger`: the statement's RunTrigger argument. After a whole write into the record, only the writes and the
-    /// statements of `whole_write_cells.rs` are admitted (`fields_as_measured`).
+    /// `run_trigger`: the statement's RunTrigger argument. A single `Insert(true)` or `Delete(true)` statement (`delete_all`
+    /// false), the statements of the cells below, takes two facts apart from the others:
+    /// - Where the buffer's fields came from and the frames that hold the statement are no facts: in every extension trigger
+    ///   xRec is Rec at the call, after `:=`, `TransferFields`, `RecordRef.SetTable` or a page's record, whatever `Init` or
+    ///   `Clear` did between (corpus PR 1949, XRecInitFromOtherTests.al `XIF_*_Init_*`, `_NoReset_*`, `_Clear_*`; PR 2047
+    ///   XRecWholeWriteReadersTests.al, 364 cells), and in the test method, a field's `OnValidate` of another table, a codeunit
+    ///   procedure it called, the `OnInsert` and `OnModify` of another table, a subscriber of any kind, a handler, a page's
+    ///   `OnOpenPage` and an action (corpus PR 1910, merged, not pinned: tableextension/general/LTXRFFramesTests.Codeunit.al,
+    ///   168 cells, header "the frame makes no difference"; `Codeunit.Run`: XRecMsTablesTests.al:1291-1359). A [Test] method
+    ///   runs below the statement, as in every cell.
+    /// - No call runs on the handle already (main refused every frame such a statement could stand in).
+    ///
+    /// Every other statement (`Modify(true)`, `Rename`, `Insert(false)`, `Delete(false)`, a row of a `DeleteAll`) keeps main's
+    /// answer: no whole write into the record (`RecordState::fields_from_other`), the frames of `call_site_miss`.
     pub(crate) fn write_call_miss(
         &self,
         kind: CallKind,
@@ -842,11 +853,17 @@ impl Session {
         if self.tx.try_depth != 0 {
             return Err(ExtXrecMiss::InTryFunction);
         }
-        self.call_site_miss(kind, table)?;
+        let statement = matches!(kind, CallKind::Insert | CallKind::Delete) && run_trigger && !delete_all;
+        if statement {
+            self.test_method_below(self.frames.len())?;
+            if self.write_calls_on(caller) != 0 {
+                return Err(ExtXrecMiss::CallRunning);
+            }
+        } else {
+            self.call_site_miss(kind, table)?;
+        }
         let r = caller.borrow();
-        let whole_writes = (r.fields_from_other, r.whole_write_unmeasured);
-        let fields_own = fields_as_measured(whole_writes, kind, run_trigger, delete_all);
-        match record_miss(&r, delete_all, fields_own) {
+        match record_miss(&r, delete_all, statement || !r.fields_from_other) {
             Err(ExtXrecMiss::Filters) if kind == CallKind::Modify && caller_group_2_measured(&r) => Ok(()),
             other => other,
         }
@@ -950,7 +967,7 @@ impl Session {
         }
     }
 
-    /// How many calls run on `rec` (`whole_write_cells.rs`: a whole write into a record a call runs on is not measured).
+    /// How many calls run on `rec` ([`Self::write_call_miss`]: a statement on a handle a call already runs on keeps main's answer).
     pub(super) fn write_calls_on(&self, rec: &Rec) -> usize {
         let handle = Rc::as_ptr(rec) as usize;
         self.write_calls.borrow().iter().filter(|c| c.handle == handle).count()

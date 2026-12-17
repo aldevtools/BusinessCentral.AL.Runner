@@ -372,9 +372,9 @@ pub(crate) struct LiveCall {
     /// The table is not Microsoft's: its own `OnInsert`/`OnDelete` and its procedures are measured (Microsoft's are not,
     /// XRecPartialMsTests.al header "Not measured").
     app_table: bool,
-    /// Another record's fields went into Rec before the call (`RecordState::fields_from_other`, in the writes of
-    /// `whole_write_cells.rs`): the table of those cells declares no `OnInsert` or `OnDelete`, no procedure and no subscriber
-    /// that calls one, so the table's own code keeps main's xRec as on a Microsoft table ([`LiveCall::table_code_measured`]).
+    /// Another record's fields went into Rec before the call (`RecordState::fields_from_other`): the table of the cells of
+    /// corpus PR 1949 declares no `OnInsert` or `OnDelete`, no procedure and no subscriber that calls one, so the table's own
+    /// code keeps main's xRec as on a Microsoft table ([`LiveCall::table_code_measured`]).
     after_whole_write: bool,
     /// A record method other than the measured ones ran on Rec since the call (`ext_trigger_xrec.rs` `note_ext_before_touch`).
     touched: Rc<Cell<bool>>,
@@ -637,7 +637,7 @@ pub(super) fn filters_as_measured(r: &RecordState, delete_all: bool) -> bool {
 
 /// The record facts of the measured calls: no mark, fields of its own (no `:=`, `TransferFields`, `RecordRef.SetTable`,
 /// `Page.GetRecord`, `Page.SetSelectionFilter` since the last `Clear`; `write_call_xrec.rs` `Session::write_call_miss`
-/// also admits the whole writes of `whole_write_cells.rs` and hands that answer in as `fields_own`), no `Copy` into it
+/// hands in `fields_own` true for a single `Insert(true)` or `Delete(true)` statement), no `Copy` into it
 /// since the last `Clear`, no `SetLoadFields`, the session company (also after `ChangeCompany(CompanyName())`, :765, :1079), normal or temporary (:329,
 /// :740, :1100), marks only with `MarkedOnly` (:856, :1055), a declared key (:881) in ascending order.
 pub(super) fn record_as_measured(r: &RecordState, delete_all: bool) -> bool {
@@ -861,15 +861,18 @@ impl Session {
         self.plain_frames_miss(end).is_ok()
     }
 
+    /// The newest `[Test]` method frame below `end`, or [`ExtXrecMiss::NoTestMethod`].
+    pub(super) fn test_method_below(&self, end: usize) -> Result<usize, ExtXrecMiss> {
+        (0..end)
+            .rev()
+            .find(|&i| !self.call_stack[i].event && self.is_test_method(self.frames[i], self.call_stack[i].routine))
+            .ok_or(ExtXrecMiss::NoTestMethod)
+    }
+
     /// [`Self::plain_frames_below`], with the first fact that does not hold: of the first frame from the test method up.
     pub(super) fn plain_frames_miss(&self, end: usize) -> Result<(), ExtXrecMiss> {
         let objects = &self.engine.program.objects;
-        let Some(test) = (0..end)
-            .rev()
-            .find(|&i| !self.call_stack[i].event && self.is_test_method(self.frames[i], self.call_stack[i].routine))
-        else {
-            return Err(ExtXrecMiss::NoTestMethod);
-        };
+        let test = self.test_method_below(end)?;
         (test..end).try_for_each(|i| {
             let (o, f) = (self.frames[i], &self.call_stack[i]);
             let routine = &objects[o].routines[f.routine];
@@ -960,7 +963,7 @@ impl Session {
     ///   `insert_delete_cells.rs` `Session::base_application_table_id`; the cells ran on the W1 Base Application);
     /// - no reader on every other Microsoft table, statement and record ([`XrecReaders::Kept`]): there a row of a
     ///   `DeleteAll` of a [`CallPath::Plain`] call runs no call;
-    /// - no reader in a [`CallPath::AfterWholeWrite`] call, on every table: the cells of `whole_write_cells.rs` run no code
+    /// - no reader in a [`CallPath::AfterWholeWrite`] call, on every table: the cells of corpus PR 1949 run no code
     ///   of the table ([`LiveCall::after_whole_write`]) and the cells above no whole write, so the table's own code keeps
     ///   main's xRec ([`LiveCall::table_code_measured`]).
     fn own_trigger_readers(

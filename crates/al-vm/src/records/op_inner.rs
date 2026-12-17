@@ -2273,7 +2273,6 @@ impl Session {
         r.fields = fresh;
         r.assigned = false;
         r.fields_from_other = false;
-        r.whole_write_unmeasured = false;
         r.copied_in = false;
         r.inserted = false;
         r.filters.clear();
