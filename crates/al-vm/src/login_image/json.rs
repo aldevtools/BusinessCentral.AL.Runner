@@ -174,7 +174,8 @@ pub(super) fn cycle(arena: &super::arena::Arena) -> Option<&'static str> {
         Some(Node::Library(_, super::library::LibraryNode::Json(j))) => Some(j),
         _ => None,
     };
-    let directions: [(&'static str, fn(&JsonFrozen) -> Vec<NodeId>); 2] = [
+    type Direction = (&'static str, fn(&JsonFrozen) -> Vec<NodeId>);
+    let directions: [Direction; 2] = [
         ("a JSON child link leads back to its own node", JsonFrozen::children),
         ("a JSON parent link leads back to its own node", |j| {
             j.parent.into_iter().collect()
