@@ -19,3 +19,6 @@ NB LL Tests::NotReadOnly_OpenView_41Rows_Last	ASSUMED last-long-list-code,ran-af
 NB LL Tests::ExtBare_OpenView_41Rows_Last	ASSUMED last-long-list-code,ran-after-refused-step (corpus PR 2357, LastOnLongListCode.al PartExt_OpenView_41Rows_Last: the extension without its field)
 # On main the 41-row tests before it in the codeunit were refused, which flags the later passes; on the head they run.
 NB LL Tests::NoPart_OpenView_25Rows_Last	PINNED corpus:"LT PnF Find List Moves"/FindList_Ascending_25Rows
+# Every count past two windows is served (no count cap): 120 rows, the cells measure 41, 61 and 100 with no difference between them.
+NB LL Tests::NoPart_OpenView_120Rows_Last	ASSUMED last-long-list-code,ran-after-refused-step (corpus PR 2357, LastOnLongListCode.al NoPart_OpenView_41Rows_Last, same walk at 61 and 100 rows)
+NB LL Tests::NoPart_LookupVar_120Rows_Last	ASSUMED last-long-list-code,ran-after-refused-step (corpus PR 2357, LastOnLongListCode.al NoPart_LookupVar_41Rows_Last, same walk at 61 and 100 rows)
