@@ -424,19 +424,16 @@ fn a_recordref_lock_is_flagged_in_both_directions_of_the_company() {
         )
     };
     let result = |text: &str, as_record: bool, other_company: bool| (text.to_string(), as_record, other_company);
-    // The buffer is of the session's company.
+    // The buffer is of the session's company. Beside a lock or a write of the table in the buffer's company, a RecordRef lock of
+    // it in the other company has no cell and keeps main's refusal (review of PR 10898, round 1, HIGH 1).
+    for steps in ["lockrefother lock", "lockrefother write"] {
+        let (got, ..) = flags("Answer", &[steps, "modify"]);
+        assert!(got.contains("beside a RecordRef lock"), "{steps}: {got}");
+    }
     assert_eq!(flags("Answer", &["lockref", "modify"]), result("written", true, false));
     assert_eq!(
         flags("Answer", &["lockrefother", "modify"]),
         result("raised", false, true)
-    );
-    assert_eq!(
-        flags("Answer", &["lockrefother lock", "modify"]),
-        result("written", true, false)
-    );
-    assert_eq!(
-        flags("Answer", &["lockrefother write", "modify"]),
-        result("written", true, false)
     );
     // The buffer is of the other company.
     assert_eq!(
