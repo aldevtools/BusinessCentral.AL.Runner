@@ -272,6 +272,7 @@ macro_rules! session_fields {
                 tx_model => |s: &Session| s.tx_model == crate::TxModel::default(),
                 iso_min => |s: &Session| s.iso_min.as_new(),
                 runner_permission_step => |s: &Session| !s.runner_permission_step,
+                test_method_permissions => |s: &Session| s.test_method_permissions.is_none(),
                 runner_host => |s: &Session| s.runner_host.as_new(),
                 permission_roles => |s: &Session| s.permission_roles.is_empty(),
                 permissions => |s: &Session| s.permissions.is_none(),

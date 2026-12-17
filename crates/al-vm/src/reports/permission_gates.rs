@@ -490,7 +490,7 @@ impl Session {
         let target = self.engine.target.as_ref();
         let version =
             || al_builtins::assumptions::measured_in(target, al_version::report_inherent_twins_measured(target));
-        if measured && self.test_permissions_disabled() && version() {
+        if measured && self.test_method_permissions_disabled() && version() {
             assume(Assumption::ReportInherentPermissionsExecute);
             return Ok(());
         }
@@ -600,7 +600,7 @@ impl Session {
     /// The 2075 report under a lowered session of a test codeunit with `TestPermissions = Disabled`, as every cell of corpus PR 2075 ran
     /// (`corpus-pr2075:"LT RI Report Execute"`, `TestPermissions = Disabled`).
     fn measured_lowered(&self, object: usize) -> bool {
-        measured_report(&self.engine, object) && self.test_permissions_disabled()
+        measured_report(&self.engine, object) && self.test_method_permissions_disabled()
     }
 
     /// The lowered arm's admission: the start context, and a verdict that is known (`Verdict::Refuse` is not measured, whatever the arm).

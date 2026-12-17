@@ -94,7 +94,7 @@ RIP NC 122::R4_RunStatic_Unrestricted	REFUSED Report "RIP R4 X": report property
 RIP NC 123::R4_SavePdf_Unrestricted	REFUSED Report "RIP R4 X": report property inherentpermissions is not supported yet
 RIP NC 124::P1_VariableRun_Unrestricted	REFUSED Report "RIP P1 X": report property inherentpermissions is not supported yet
 RIP NC 125::P2_StaticRun_Unrestricted	REFUSED Report "RIP P2 X": report property inherentpermissions is not supported yet
-# Round 27: the whole batch job and document report of corpus PR 2136 round 7 (9da23f6361) are served for the starts of their cells; the other starts and the object grant and uppercase letters of Permissions are main's refusal.
+# Round 27: the whole reports C1 and C2 of corpus PR 2136 round 7 (9da23f6361) are served for the starts of their cells; the other starts and the object grant and uppercase letters of Permissions are main's refusal.
 RIP NC 126::C1_RunIdFalse_Unrestricted	ASSUMED error-text-procedure-result,report-inherent-permissions-execute (corpus PR 2136, ReportInherentTwins.al, C1_RunIdFalse :12359)	29
 RIP NC 126::C1_RunIdFalse_Unrestricted	REFUSED Report "RIP C1 X": report property inherentpermissions is not supported yet	27
 RIP NC 126::C1_RunIdFalse_Unrestricted	REFUSED Report "RIP C1 X": report property inherentpermissions is not supported yet	28

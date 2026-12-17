@@ -255,6 +255,18 @@ impl Session {
         }
     }
 
+    /// The cells' state: the test codeunit has `TestPermissions = Disabled` and the running method does not override it (the method's
+    /// attribute wins for the runner, `effective_test_permissions`, and decides whether the runner assigns its sets). A codeunit
+    /// without the property whose method says Disabled is no cell's state until one is measured (cell 28 of the probe round). Outside a
+    /// test method of the running test codeunit, the codeunit's property alone. The report gates read this one.
+    pub(crate) fn test_method_permissions_disabled(&self) -> bool {
+        self.test_permissions_disabled()
+            && match &self.test_method_permissions {
+                Some((object, v)) if *object == self.test_object => v.eq_ignore_ascii_case("Disabled"),
+                _ => true,
+            }
+    }
+
     /// Whether the test codeunit of the running test (its first frame) has `TestPermissions = Disabled`.
     pub(crate) fn test_permissions_disabled(&self) -> bool {
         let heads = self.engine.program.objects.heads();

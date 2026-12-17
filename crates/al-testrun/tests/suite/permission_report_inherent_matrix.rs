@@ -97,7 +97,7 @@ fn kinds() -> Vec<Kind> {
             page: false,
             body: leak(format!("{pair}trigger OnPreReport() begin Error('boom'); end;")),
         },
-        // The real report's shape (R8 :13644-:13734): a non-temporary item with RequestFilterFields, then a temporary item over
+        // The shape of cell R8 (:13644-:13734): a non-temporary item with RequestFilterFields, then a temporary item over
         // another table; started with a RecordRef of the first item's table (no cell ran it without one).
         Kind {
             key: "K7t",
@@ -277,7 +277,7 @@ const SERVED: &[(&str, &str, &str)] = &[
     ("K7v", "SaveXmlStatic", "C2 :12457/:12467/:12477"),
     ("K7v", "SaveXmlRef", "C2 :12487/:12497/:12507"),
     // The dropped result with a RecordRef, for the reports of the used cells: S1 (:12577), C2 (:13344-:13434), a report with OnPreReport
-    // (R9 :13524) and the real report's shape (R8 :13644).
+    // (R9 :13524) and R8 (:13644).
     ("K7", "SaveXmlRefDropped", "R9 :13524/:13534/:13544"),
     ("K7s", "SaveXmlRefDropped", "S1_Plain_ResultDropped :12577/:12587/:12597, C2 :13344"),
     ("K7c", "SaveXmlRefDropped", "C2 :13344-:13434"),

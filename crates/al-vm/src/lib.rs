@@ -46,6 +46,7 @@ pub use native_rows::TriggersAsked;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
 pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceStart};
 pub use single_unmeasured::MarkedUses;
+pub use test_runner_host::effective_test_permissions;
 mod storage_checkpoint;
 pub use autoinc::AutoIncrementCounters;
 pub use pages::{FunctionRunner, PageValuesCheckpoint};
@@ -1141,6 +1142,9 @@ pub struct Session {
     /// Run", al-testrun `runner_reset.rs`): `PermissionTestHelper.AddEffectivePermissionSet` runs there on the assumption
     /// `runner-permission-sets-grant-all` instead of refusing.
     pub runner_permission_step: bool,
+    /// The TestPermissions of the running test method (`effective_test_permissions`) and the test codeunit it was set for, as the runner's
+    /// reset step found them; `None` outside a test method (an OnRun, an install). Read by `test_method_permissions_disabled`.
+    pub test_method_permissions: Option<(Option<usize>, String)>,
     /// ADR-066 decision 1: the test codeunit run of a test runner codeunit (`test_runner_host.rs`).
     pub(crate) runner_host: test_runner_host::RunnerHost,
     /// `al-runner test --ignore-permission-mock`: a test that assigns a permission set itself
@@ -1636,6 +1640,7 @@ impl Session {
             hub_disabled: false,
             blob_saves: Default::default(),
             runner_permission_step: false,
+            test_method_permissions: None,
             runner_host: Default::default(),
             ignore_permission_mock: false,
             permissions_off: false,

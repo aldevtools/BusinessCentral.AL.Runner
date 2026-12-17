@@ -172,6 +172,33 @@ codeunit 51609 "SH Disabled Tests"
         Error('entries=%1', Entry.Count());
     end;
 }
+codeunit 51610 "SH Method Restrictive"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    [Test]
+    [TestPermissions(TestPermissions::Restrictive)]
+    procedure RunIdFalse_MethodRestrictive()
+    var
+        Entry: Record "SH Entry";
+    begin
+        Report.Run(Report::"SH Measured", false);
+        Error('entries=%1', Entry.Count());
+    end;
+}
+codeunit 51611 "SH Method Disabled"
+{
+    Subtype = Test;
+    [Test]
+    [TestPermissions(TestPermissions::Disabled)]
+    procedure RunIdFalse_MethodDisabled()
+    var
+        Entry: Record "SH Entry";
+    begin
+        Report.Run(Report::"SH Measured", false);
+        Error('entries=%1', Entry.Count());
+    end;
+}
 codeunit 51607 "SH Measured Tests"
 {
     Subtype = Test;
@@ -276,6 +303,18 @@ fn a_declaring_report_keeps_main_s_answer_under_the_shadow_run() {
     // Switch off: a test that does not disable its permissions has none lowered, and the report is refused.
     assert!(matches!(&measured_off, Outcome::NotRun(_)), "{measured_off:?}");
     // A test with `TestPermissions = Disabled` has no shadow set: the twin cells' form runs under the assumption, switch on or off.
+    // The same with the switch off: the runner's sets are assigned for this method all the same, no cell ran under them.
+    let method_off = run(MEASURED, "RunIdFalse_MethodRestrictive");
+    assert!(
+        matches!(&method_off, Outcome::NotRun(w) if w == "Report \"SH Measured\": report property inherentpermissions is not supported yet"),
+        "{method_off:?}"
+    );
+    // A codeunit without the property whose method says Disabled is no cell's state either (cell 28 of the probe round).
+    let method_disabled = run(MEASURED, "RunIdFalse_MethodDisabled");
+    assert!(
+        matches!(&method_disabled, Outcome::NotRun(w) if w == "Report \"SH Measured\": report property inherentpermissions is not supported yet"),
+        "{method_disabled:?}"
+    );
     let disabled_off = run(MEASURED, disabled);
     assert!(
         matches!(&disabled_off, Outcome::Fail(m) if m.contains("entries=1")),
@@ -290,6 +329,12 @@ fn a_declaring_report_keeps_main_s_answer_under_the_shadow_run() {
     assert_eq!(run(MEASURED, disabled), disabled_off);
     // The twin arm's own form (`Run(Id, false)`) of a test that does not disable TestPermissions: the shadow set is not a lowering and no cell
     // ran under it, so the start keeps main's refusal with the switch on (the twin arm needs `TestPermissions = Disabled`, which has no shadow set).
+    // The method's attribute wins over the codeunit's property (the runner assigns its sets for this method): main's text, switch on.
+    let method_on = run(MEASURED, "RunIdFalse_MethodRestrictive");
+    assert!(
+        matches!(&method_on, Outcome::NotRun(w) if w == "Report \"SH Measured\": report property inherentpermissions is not supported yet"),
+        "{method_on:?}"
+    );
     let plain_on = run(MEASURED, "RunIdFalse_Plain");
     assert!(
         matches!(&plain_on, Outcome::NotRun(w) if w == "Report \"SH Measured\": report property inherentpermissions is not supported yet"),
