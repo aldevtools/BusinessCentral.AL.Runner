@@ -101,11 +101,11 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Starts, &
     if public_procedure && !po {
         return Err("a public procedure of an RDLC report");
     }
-    // ProcessingOnly: sibling data items, any number (P5 measured the kind). RDLC: an item, or an item with one nested item (FND, R2).
+    // ProcessingOnly: sibling data items (P5 measured the kind). RDLC: the item structures a cell ran (`rdlc_items_measured`).
     let shape_ok = if po {
         r.items.iter().all(|i| i.parent.is_none())
     } else {
-        r.items.len() <= 2
+        rdlc_items_measured(&r.items)
     };
     if !shape_ok {
         return Err("a data item shape no cell has");
@@ -237,6 +237,28 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Starts, &
     } else {
         Starts::Earlier
     })
+}
+
+/// The structures of data items an RDLC report's cells ran, each decided by what its items are (top level or nested, linked, temporary,
+/// over which table), never by a count: one top-level item (R1, R9, S1); with a nested linked one (FND :16079, FCB :16939); with a nested
+/// temporary one without a link (R2 :21831, R4 :22251); with a second top-level item over another table (C2 :23138); with a top-level
+/// temporary one over another table (R8 :25859). Every other structure, such as two top-level items over one table, three siblings or a
+/// chain of nested items, has no cell and refuses (the probe round ordered with this review measures them).
+fn rdlc_items_measured(items: &[ir::ReportItem]) -> bool {
+    let temporary = |i: &ir::ReportItem| i.stated_properties.iter().any(|p| p == "usetemporary");
+    match items {
+        [only] => only.parent.is_none(),
+        [first, second] => {
+            first.parent.is_none()
+                && !temporary(first)
+                && match (second.parent, second.link.is_empty(), temporary(second)) {
+                    (Some(0), false, false) | (Some(0), true, true) => true,
+                    (None, true, _) => first.table != second.table,
+                    _ => false,
+                }
+        }
+        _ => false,
+    }
 }
 
 /// The `Permissions` property as a list of grants (the cells' `Permissions`): every entry is `tabledata <table> = <letters>`, the letters

@@ -398,6 +398,26 @@ codeunit 50851 "RIP Cells X"
                 Report.SaveAs(Report::"RIP R9 X", '', ReportFormat::Xml, OutS);
             175:
                 begin Ref.GetTable(Row); Report.SaveAs(Report::"RIP T1 X", '', ReportFormat::Xml, OutS, Ref); end;
+            201:
+                Result := Report.SaveAs(Report::"RIP H1 X", '', ReportFormat::Xml, OutS);
+            202:
+                Result := Report.SaveAs(Report::"RIP H2 X", '', ReportFormat::Xml, OutS);
+            203:
+                Result := Report.SaveAs(Report::"RIP H3 X", '', ReportFormat::Xml, OutS);
+            204:
+                Result := Report.SaveAs(Report::"RIP H4 X", '', ReportFormat::Xml, OutS);
+            205:
+                Result := Report.SaveAs(Report::"RIP H5 X", '', ReportFormat::Xml, OutS);
+            206:
+                Result := Report.SaveAs(Report::"RIP H6 X", '', ReportFormat::Xml, OutS);
+            207:
+                Result := Report.SaveAs(Report::"RIP H7 X", '', ReportFormat::Xml, OutS);
+            208:
+                Result := Report.SaveAs(Report::"RIP H8 X", '', ReportFormat::Xml, OutS);
+            209:
+                Result := Report.SaveAs(Report::"RIP H9 X", '', ReportFormat::Xml, OutS);
+            210:
+                Result := Report.SaveAs(Report::"RIP H10 X", '', ReportFormat::Xml, OutS);
             176:
                 begin P2Var.SetGlobal('G'); P2Var.UseRequestPage(true); P2Var.Run(); end;
             177:
@@ -1705,6 +1725,156 @@ codeunit 51033 "RIP NC 175"
         Cells: Codeunit "RIP Cells X";
     begin
         Error(Cells.Observe('-', '', 177));
+    end;
+}
+
+codeunit 51041 "RIP NC 176"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // The item structure of cell 1 of the probe round ordered with the review of round 14 (no cell measured it yet): refused.
+    [Test]
+    procedure Structure1_SaveAs_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 201));
+    end;
+}
+
+codeunit 51042 "RIP NC 177"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // The item structure of cell 2 of the probe round ordered with the review of round 14 (no cell measured it yet): refused.
+    [Test]
+    procedure Structure2_SaveAs_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 202));
+    end;
+}
+
+codeunit 51043 "RIP NC 178"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // The item structure of cell 3 of the probe round ordered with the review of round 14 (no cell measured it yet): refused.
+    [Test]
+    procedure Structure3_SaveAs_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 203));
+    end;
+}
+
+codeunit 51044 "RIP NC 179"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // The item structure of cell 4 of the probe round ordered with the review of round 14 (no cell measured it yet): refused.
+    [Test]
+    procedure Structure4_SaveAs_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 204));
+    end;
+}
+
+codeunit 51045 "RIP NC 180"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // The item structure of cell 5 of the probe round ordered with the review of round 14 (no cell measured it yet): refused.
+    [Test]
+    procedure Structure5_SaveAs_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 205));
+    end;
+}
+
+codeunit 51046 "RIP NC 181"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // The item structure of cell 6 of the probe round ordered with the review of round 14 (no cell measured it yet): refused.
+    [Test]
+    procedure Structure6_SaveAs_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 206));
+    end;
+}
+
+codeunit 51047 "RIP NC 182"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // The item structure of cell 7 of the probe round ordered with the review of round 14 (no cell measured it yet): refused.
+    [Test]
+    procedure Structure7_SaveAs_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 207));
+    end;
+}
+
+codeunit 51048 "RIP NC 183"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // The item structure of cell 8 of the probe round ordered with the review of round 14 (no cell measured it yet): refused.
+    [Test]
+    procedure Structure8_SaveAs_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 208));
+    end;
+}
+
+codeunit 51049 "RIP NC 184"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // The item structure of cell 9 of the probe round ordered with the review of round 14 (no cell measured it yet): refused.
+    [Test]
+    procedure Structure9_SaveAs_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 209));
+    end;
+}
+
+codeunit 51050 "RIP NC 185"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // The item structure of cell 10 of the probe round ordered with the review of round 14 (no cell measured it yet): refused.
+    [Test]
+    procedure Structure10_SaveAs_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 210));
     end;
 }
 

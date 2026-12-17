@@ -920,6 +920,282 @@ report 50881 "RIP S1V X"
     var Gl: Text;
 }
 
+report 50891 "RIP H1 X"
+{
+    UseRequestPage = false;
+    DefaultLayout = RDLC;
+    RDLCLayout = './src/RipLayout.rdlc';
+    InherentPermissions = X;
+    dataset
+    {
+        dataitem(A; "RIP Row")
+        {
+            column(CA; Id) { }
+        }
+        dataitem(B; "RIP Row")
+        {
+            column(CB; Id) { }
+        }
+    }
+}
+
+report 50892 "RIP H2 X"
+{
+    UseRequestPage = false;
+    DefaultLayout = RDLC;
+    RDLCLayout = './src/RipLayout.rdlc';
+    InherentPermissions = X;
+    dataset
+    {
+        dataitem(A; "RIP Row")
+        {
+            column(CA; Id) { }
+        }
+        dataitem(B; "RIP Log")
+        {
+            column(CB; Name) { }
+        }
+        dataitem(C; "RIP Row")
+        {
+            column(CC; Id) { }
+        }
+    }
+}
+
+report 50893 "RIP H3 X"
+{
+    UseRequestPage = false;
+    DefaultLayout = RDLC;
+    RDLCLayout = './src/RipLayout.rdlc';
+    InherentPermissions = X;
+    dataset
+    {
+        dataitem(A; "RIP Row")
+        {
+            column(CA; Id) { }
+        }
+        dataitem(B; "RIP Log")
+        {
+            column(CB; Name) { }
+        }
+        dataitem(C; "RIP Row")
+        {
+            column(CC; Id) { }
+        }
+        dataitem(D; "RIP Log")
+        {
+            column(CD; Name) { }
+        }
+        dataitem(E; "RIP Row")
+        {
+            column(CE; Id) { }
+        }
+    }
+}
+
+report 50894 "RIP H4 X"
+{
+    UseRequestPage = false;
+    DefaultLayout = RDLC;
+    RDLCLayout = './src/RipLayout.rdlc';
+    InherentPermissions = X;
+    dataset
+    {
+        dataitem(A; "RIP Row")
+        {
+            column(CA; Id) { }
+            dataitem(B; "RIP Row")
+            {
+                DataItemLink = Id = field(Id);
+                column(CB; Id) { }
+                dataitem(C; "RIP Row")
+                {
+                    DataItemLink = Id = field(Id);
+                    column(CC; Id) { }
+                }
+            }
+        }
+    }
+}
+
+report 50895 "RIP H5 X"
+{
+    UseRequestPage = false;
+    DefaultLayout = RDLC;
+    RDLCLayout = './src/RipLayout.rdlc';
+    InherentPermissions = X;
+    dataset
+    {
+        dataitem(A; "RIP Row")
+        {
+            column(CA; Id) { }
+            dataitem(B; "RIP Row")
+            {
+                DataItemLink = Id = field(Id);
+                column(CB; Id) { }
+                dataitem(C; "RIP Row")
+                {
+                    DataItemLink = Id = field(Id);
+                    column(CC; Id) { }
+                    dataitem(D; "RIP Row")
+                    {
+                        DataItemLink = Id = field(Id);
+                        column(CD; Id) { }
+                        dataitem(E; "RIP Row")
+                        {
+                            DataItemLink = Id = field(Id);
+                            column(CE; Id) { }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+report 50896 "RIP H6 X"
+{
+    UseRequestPage = false;
+    DefaultLayout = RDLC;
+    RDLCLayout = './src/RipLayout.rdlc';
+    InherentPermissions = X;
+    dataset
+    {
+        dataitem(A; "RIP Row")
+        {
+            column(CA; Id) { }
+            dataitem(B; "RIP Row")
+            {
+                DataItemLink = Id = field(Id);
+                column(CB; Id) { }
+            }
+            dataitem(C; "RIP Row")
+            {
+                DataItemLink = Id = field(Id);
+                column(CC; Id) { }
+            }
+            dataitem(D; "RIP Row")
+            {
+                DataItemLink = Id = field(Id);
+                column(CD; Id) { }
+            }
+            dataitem(E; "RIP Row")
+            {
+                DataItemLink = Id = field(Id);
+                column(CE; Id) { }
+            }
+        }
+    }
+}
+
+report 50897 "RIP H7 X"
+{
+    UseRequestPage = false;
+    DefaultLayout = RDLC;
+    RDLCLayout = './src/RipLayout.rdlc';
+    InherentPermissions = X;
+    dataset
+    {
+        dataitem(A; "RIP Row")
+        {
+            column(CA; Id) { }
+            dataitem(B; "RIP Row")
+            {
+                DataItemLink = Id = field(Id);
+                column(CB; Id) { }
+            }
+        }
+        dataitem(C; "RIP Log")
+        {
+            column(CC; Name) { }
+        }
+    }
+}
+
+report 50898 "RIP H8 X"
+{
+    UseRequestPage = false;
+    DefaultLayout = RDLC;
+    RDLCLayout = './src/RipLayout.rdlc';
+    InherentPermissions = X;
+    dataset
+    {
+        dataitem(A; "RIP Row")
+        {
+            column(CA; Id) { }
+            dataitem(B; "RIP Row")
+            {
+                DataItemLink = Id = field(Id);
+                column(CB; Id) { }
+                dataitem(C; "RIP Row")
+                {
+                    DataItemLink = Id = field(Id);
+                    column(CC; Id) { }
+                }
+            }
+            dataitem(D; "RIP Row")
+            {
+                DataItemLink = Id = field(Id);
+                column(CD; Id) { }
+            }
+        }
+        dataitem(E; "RIP Log")
+        {
+            column(CE; Name) { }
+        }
+    }
+}
+
+report 50899 "RIP H9 X"
+{
+    UseRequestPage = false;
+    DefaultLayout = RDLC;
+    RDLCLayout = './src/RipLayout.rdlc';
+    InherentPermissions = X;
+    dataset
+    {
+        dataitem(A; "RIP Row")
+        {
+            column(CA; Id) { }
+            dataitem(B; "RIP Log")
+            {
+                UseTemporary = true;
+                column(CB; Name) { }
+            }
+            dataitem(C; "RIP Log")
+            {
+                UseTemporary = true;
+                column(CC; Name) { }
+            }
+        }
+    }
+}
+
+report 50900 "RIP H10 X"
+{
+    UseRequestPage = false;
+    DefaultLayout = RDLC;
+    RDLCLayout = './src/RipLayout.rdlc';
+    InherentPermissions = X;
+    dataset
+    {
+        dataitem(A; "RIP Row")
+        {
+            column(CA; Id) { }
+            dataitem(B; "RIP Row")
+            {
+                DataItemLink = Id = field(Id);
+                column(CB; Id) { }
+                dataitem(C; "RIP Log")
+                {
+                    UseTemporary = true;
+                    column(CC; Name) { }
+                }
+            }
+        }
+    }
+}
+
 report 50883 "RIP T1 X"
 {
     UseRequestPage = false;

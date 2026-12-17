@@ -110,6 +110,24 @@ fn kinds() -> Vec<Kind> {
             page: false,
             body: "UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {L} dataset { dataitem(Row; \"MX Row\") { RequestFilterFields = Id; column(Id; Id) { } } dataitem(Tmp; \"MX Row\") { UseTemporary = true; column(TmpId; Id) { } } }",
         },
+        // Item structures no cell ran (corpus PR 2136 cells 1 to 10 of the probe round ordered with this review): two top-level items over one
+        // table, three or five siblings, a chain of three nested items, a parent with several linked children. Every one refuses until its cell
+        // is measured; the structure is decided by each item (top level or nested, linked, temporary), not by a count.
+        Kind {
+            key: "K9a",
+            page: false,
+            body: "UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {L} dataset { dataitem(Row; \"MX Row\") { column(Id; Id) { } } dataitem(Row2; \"MX Row\") { column(Id2; Id) { } } }",
+        },
+        Kind {
+            key: "K9b",
+            page: false,
+            body: "UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {L} dataset { dataitem(Row; \"MX Row\") { column(Id; Id) { } } dataitem(Log1; \"MX Log\") { column(N1; Name) { } } dataitem(Row3; \"MX Row\") { column(Id3; Id) { } } }",
+        },
+        Kind {
+            key: "K9c",
+            page: false,
+            body: "UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {L} dataset { dataitem(Row; \"MX Row\") { column(Id; Id) { } dataitem(Inner; \"MX Row\") { DataItemLink = Id = field(Id); column(InId; Id) { } dataitem(Inner2; \"MX Row\") { DataItemLink = Id = field(Id); column(In2Id; Id) { } } } } }",
+        },
         // The same items in the other order (the temporary one first): no cell ran it.
         Kind {
             key: "K7r",
