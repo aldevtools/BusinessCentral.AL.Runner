@@ -26,7 +26,7 @@
 use super::*;
 use crate::state::{TxWrite, TxWriteKind};
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::value::RowOrigin;
+use al_builtins::value::{ReadBy, RowOrigin};
 
 /// Whether two primary keys hold the same values.
 pub(crate) fn same_key(a: &[Value], b: &[Value]) -> bool {
@@ -227,9 +227,10 @@ impl Session {
         // A LockTable of the table that is not in the record's own company is no contact, whatever else the transaction did (corpus
         // PR 2325, "REC FailEd Stale Lock Tests"), also for a buffer of another company (P2).
         if tx.open.table_locked(t.object) {
-            // The cells read the buffer by its own write or by Get (G3, G4); a buffer a find loaded keeps main's answer, where
-            // any LockTable of the table is contact (review of PR 10874, round 1, HIGH 2).
-            if o.from_find {
+            // The cells read the buffer by its own write or by Get (G3, G4); a buffer a find loaded, committed or written in the
+            // open transaction, keeps main's answer, where any LockTable of the table is contact (review of PR 10874, round 1,
+            // HIGH 2).
+            if !matches!(o.read_by, ReadBy::NoRead | ReadBy::Get) {
                 return Ok(Contact::Table);
             }
             assume(Assumption::StaleBufferLockOtherCompany);
@@ -255,7 +256,13 @@ impl Session {
     /// a lock of `t` in another company the cells have no LockTable of `t` in `company` and no write of another row of it
     /// (`table_written`). Any other RecordRef lock is another lock (review of PR 10874, round 1, HIGH 1 and MED 1).
     fn recordref_locks_measured(&self, t: &TableDef, company: &Option<String>, table_written: bool) -> bool {
-        let refs: Vec<_> = self.tx.open.locked_tables.iter().filter(|l| l.through_recordref).collect();
+        let refs: Vec<_> = self
+            .tx
+            .open
+            .locked_tables
+            .iter()
+            .filter(|l| l.through_recordref)
+            .collect();
         let of_t_elsewhere = |l: &&crate::state::LockedTable| l.table == t.object && l.company != *company;
         let other_here = |l: &&crate::state::LockedTable| l.table != t.object && l.company == *company;
         let first_of_t = refs.iter().position(of_t_elsewhere).unwrap_or(refs.len());
