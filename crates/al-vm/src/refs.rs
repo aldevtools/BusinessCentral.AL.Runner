@@ -285,8 +285,13 @@ impl Session {
     /// A field with `ObsoleteState = Removed`: RecordRef does not count it, list it or find it
     /// (corpus:"PW Record Misc Probe"/RemovedField_FieldCountExistAndIndex, corpus:"PW Record Misc Probe"/RemovedField_FieldNError, corpus:"PW Record Misc Probe"/RemovedField_RecordFieldNoAndFieldActive, corpus:"PW Record Misc Probe"/GeneralLedgerSetup_Field110_RecordRef, BC 27.5).
     pub(crate) fn field_removed(&self, t: &TableDef, pos: usize) -> bool {
+        self.field_obsolete_state_is(t, pos, "Removed")
+    }
+
+    /// Whether the field at `pos` declares `ObsoleteState = state` (a field declared Pending is live).
+    pub(crate) fn field_obsolete_state_is(&self, t: &TableDef, pos: usize, state: &str) -> bool {
         self.field_property(t, pos, "ObsoleteState")
-            .is_some_and(|v| v.trim().eq_ignore_ascii_case("Removed"))
+            .is_some_and(|v| v.trim().eq_ignore_ascii_case(state))
     }
 
     pub(crate) fn field_enabled(&self, t: &TableDef, pos: usize) -> bool {
@@ -1772,9 +1777,14 @@ impl Session {
                 ));
             }
         };
-        Self::by_value_ref_runs("FieldRef", method, &rec).and(self.appended_key_ref_op("FieldRef", method, &rec))?;
         let t = self.table(&rec)?;
         let field = &t.fields[pos];
+        Self::by_value_fieldref_runs(
+            method,
+            matches!(field.ty, RtType::Library(al_builtins::library_kind::LibraryKind::Blob)),
+            &rec,
+        )?;
+        self.appended_key_ref_op("FieldRef", method, &rec)?;
         match method {
             "Value" => match args.first() {
                 // An Option field reads with its OptionCaption, which Format shows (corpus:"LT RfT Write"/Init_ClearsFields
@@ -2475,6 +2485,7 @@ pub(crate) fn gettable_record_copy(s: &Session, src: &Rc<RefCell<RecordState>>) 
     // The ref takes the version as the record had it, carried by the clone (corpus PR 1523,
     // record/crud/TestRecordFailedInsertMovedKey.al:907 R10).
     copy.version_entry.now_via(al_builtins::value::VersionVia::GetTable);
+    s.ref_source_step(&src.borrow(), &mut copy, crate::records::RefStep::GetTable);
     Ok(copy)
 }
 
