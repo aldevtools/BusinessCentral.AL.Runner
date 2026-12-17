@@ -20,8 +20,10 @@
 //! for the field. Entry points: `blank_enum_list_rows_pinned` and `blank_enum_new_line_unchanged` (by `control_set_value_now`
 //! in `controls.rs`).
 
-use super::pinned_shape::PinnedPart;
+use super::pinned_shape::{PartStep, PinnedPart, TestCall};
 use super::*;
+use al_builtins::page_op::PageMethod;
+use al_builtins::value::RtType;
 
 /// The ListPart and its Card of the pin (corpus:page:"ENB Line Part" ListPart 62431 with AutoSplitKey and DelayedInsert,
 /// no trigger, controls over fields of Rec; corpus:page:"ENB Head Card" Card 62432 with a field and the part, `SubPageLink = "Head No." =
@@ -108,11 +110,12 @@ impl Session {
     ///   no marks), with no trigger, no property but the plain ones, no extension or subscriber, and only a repeater of fields
     ///   of Rec without a trigger (:64-:82 page 62430); or the
     ///   ListPart of `PART_PAGES` with exactly AutoSplitKey = true and DelayedInsert = true (:84-:89) on a Card the test opened
-    ///   with OpenEdit (:239 `Host.OpenEdit()`) whose table runs no code (:36-:46);
+    ///   with OpenEdit (:239 `Host.OpenEdit()`) or, in the cells of `new_cell_pinned`, with OpenNew, whose table runs no code
+    ///   (:36-:46) and which brought the part there by the steps of `new_cell_steps`;
     /// - the table: writing the field and storing the row run no code: no table trigger, no trigger on the field, no table
     ///   extension and no subscriber (:48-:62).
     pub(super) fn blank_enum_list_rows_pinned(
-        &self,
+        &mut self,
         st: &St,
         idx: usize,
         enum_id: u32,
@@ -165,7 +168,10 @@ impl Session {
                 let cell_ok = if members == 2 && open == HostOpen::Edit {
                     true
                 } else {
-                    text_or_member && new_cell_pinned(members, open, line_position(st))
+                    let line = line_position(st);
+                    text_or_member
+                        && new_cell_pinned(members, open, line)
+                        && self.new_cell_steps(st, &host, idx, enum_id, field, open, line)?
                 };
                 let host_table = self.table(&self.page_rec(&host))?.object as usize;
                 Ok(cell_ok && self.table_code_is(host_table, &[]) && self.table_runs_no_code_for(table, field))
@@ -174,8 +180,8 @@ impl Session {
         }
     }
 
-    /// How the test opened the Card that hosts the part, `None` when it opened it any other way: OpenEdit; OpenNew with the
-    /// header's key typed (the probe's `NewHeader`: No. set to H1).
+    /// How the test opened the Card that hosts the part, `None` when it opened it any other way: OpenEdit; OpenNew (the
+    /// probe's `NewHeader` when the steps of `new_cell_steps` follow: the key typed, nothing else on the header).
     fn host_open(&self, host: &St) -> Result<Option<HostOpen>, Signal> {
         if host.borrow().test_open_edit() {
             return Ok(Some(HostOpen::Edit));
@@ -187,13 +193,110 @@ impl Session {
         if !new_by_test {
             return Ok(None);
         }
-        let rec = self.page_rec(host);
-        let t = self.table(&rec)?;
-        let mut blank = true;
-        for &i in &t.keys[0] {
-            blank &= crate::recmeta::is_blank(&rec.borrow().fields[i])?;
+        Ok(Some(HostOpen::NewHeader))
+    }
+
+    /// Whether the test brought the part to the second file's cell the way the probe does (`RunCase` of corpus:"EBN Enum Blank
+    /// OpenNew Tests", EnumBlankCaptionOpenNew.al:221-:258), every fact required by equality:
+    /// - the calls (`part_steps`), none raised an error: OpenEdit: `First` (existing row) or `Last` and `Next` (new-row line);
+    ///   OpenNew: one value typed into the host control of the key, then `Last` and `Next` (both answer No: no line), with the new-row line made dirty by one
+    ///   value typed into a Text control of the line (D); then the value typed into the enum control, the running call;
+    /// - the host: the key one Code field without property, InitValue, TableRelation or AutoIncrement (:67-:69 `Code[20]`), and
+    ///   the part's only link entry reads that field (:127 `SubPageLink = "Head No." = field("No.")`);
+    /// - the lines stored under the link: one under OpenEdit (:161-:170 `Seed`), none under OpenNew; the control holds the
+    ///   Replace member on the existing row (:324 `before=[Replace]`) and the blank member on the new-row line (:313).
+    #[allow(clippy::too_many_arguments)]
+    fn new_cell_steps(
+        &mut self,
+        st: &St,
+        host: &St,
+        idx: usize,
+        enum_id: u32,
+        field: usize,
+        open: HostOpen,
+        line: LinePosition,
+    ) -> Result<bool, Signal> {
+        use PageMethod as M;
+        use PartStep::{Host, Own, OwnNo};
+        use TestCall::{Page, Write};
+        let Some(steps) = Self::part_steps(st) else {
+            return Ok(false);
+        };
+        if host.borrow().tree_calls.iter().any(|c| c.failed) {
+            return Ok(false);
         }
-        Ok((!blank).then_some(HostOpen::NewHeader))
+        let (key_ctl, typed_ctl, moves) = match (open, line, steps.as_slice()) {
+            (HostOpen::Edit, LinePosition::Existing, [Own(Page(M::First)), Own(Write(w))]) if *w == idx => {
+                (None, None, 1_i32)
+            }
+            (HostOpen::Edit, LinePosition::NewClean, [Own(Page(M::Last)), Own(Page(M::Next)), Own(Write(w))])
+                if *w == idx =>
+            {
+                (None, None, 1_i32)
+            }
+            (
+                HostOpen::NewHeader,
+                LinePosition::NewClean,
+                [
+                    Host(Write(k)),
+                    OwnNo(Page(M::Last)),
+                    OwnNo(Page(M::Next)),
+                    Own(Write(w)),
+                ],
+            ) if *w == idx => (Some(*k), None, 0),
+            (
+                HostOpen::NewHeader,
+                LinePosition::NewTyped,
+                [
+                    Host(Write(k)),
+                    OwnNo(Page(M::Last)),
+                    OwnNo(Page(M::Next)),
+                    Own(Write(d)),
+                    Own(Write(w)),
+                ],
+            ) if *w == idx => (Some(*k), Some(*d), 0),
+            _ => return Ok(false),
+        };
+        let engine = self.engine();
+        let host_page = page_of(&engine, host);
+        let part_page = page_of(&engine, st);
+        let (_, Some(part_ctl)) = Self::tree_root(st) else {
+            return Ok(false);
+        };
+        let host_table = self.table(&self.page_rec(host))?;
+        // The host's key: one Code field, no property, InitValue, TableRelation or AutoIncrement.
+        let [key] = host_table.keys[0].as_slice() else {
+            return Ok(false);
+        };
+        let key_field = &engine.program.objects[host_table.object as usize]
+            .table
+            .as_ref()
+            .map(|t| t.fields[*key].clone());
+        let key_pinned = key_field.as_ref().is_some_and(|f| {
+            matches!(f.ty, RtType::Code(_))
+                && f.properties.is_empty()
+                && f.init.is_none()
+                && f.init_text.is_none()
+                && !f.auto_increment
+                && !f.relation
+        });
+        let key_typed = key_ctl.is_none_or(|k| host_page.controls[k].binding == ir::Binding::Field(*key));
+        let linked = matches!(host_page.controls[part_ctl].part_link.as_ref().map(|l| l.entries.as_slice()),
+            Some([ir::LinkEntry::Field(_, h)]) if h == key);
+        let descr_typed = typed_ctl.is_none_or(|d| {
+            matches!(part_page.controls[d].binding, ir::Binding::Field(f)
+                if f != field && self.control_field(st, d).is_some_and(|c| matches!(c.ty, RtType::Text(_))))
+        });
+        drop(engine);
+        if !(key_pinned && key_typed && linked && descr_typed) {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        let held = rec.borrow().fields[field].clone();
+        let held_ok = matches!(held, Value::Enum(id, v) if id == enum_id
+            && v == if line == LinePosition::Existing { 1 } else { 0 });
+        let filters = rec.borrow().filters.clone();
+        Ok(held_ok && self.stored_rows_passing(&rec, filters)? == moves)
     }
 
     /// The enum facts of `blank_enum_list_rows_pinned`: the number of members (2: ordinals 0 and 1; 3: ordinals 0, 1 and 2),
