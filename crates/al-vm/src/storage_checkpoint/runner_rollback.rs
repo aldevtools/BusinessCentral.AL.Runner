@@ -1337,15 +1337,20 @@ mod tests {
             ..quiet(&own)
         };
         assert_eq!(left(&after_run, &found(&own), &range(0)), KEPT_RUN);
-        // A1, also after a test with a run; C8: the trapped error is in a test before.
-        let trap = flip(&|s| s.beyond = Beyond::TrappedError);
+        // A1, also after a test with a run; C8: the trapped error is in a test before. Every such cell of corpus PR 2342 draws
+        // with Range(3) and Next; a trap beside a Range alone has none (`draws_range_and_next`).
+        let range_next = || stretch(seq, &own, &[("Range", 0), ("Next", 0)], 0);
+        let mut trap = range_next();
+        trap.beyond = Beyond::TrappedError;
         assert_eq!(left(&quiet(&own), &found(&own), &trap), KEPT_TRAP);
         assert_eq!(left(&after_run, &found(&own), &trap), KEPT_TRAP);
         let after_trap = Facts {
             beyond_before: Beyond::TrappedError,
             ..quiet(&own)
         };
-        assert_eq!(left(&after_trap, &found(&own), &range(0)), KEPT_TRAP);
+        assert_eq!(left(&after_trap, &found(&own), &range_next()), KEPT_TRAP);
+        unmeasured(&quiet(&own), &found(&own), &flip(&|s| s.beyond = Beyond::TrappedError));
+        unmeasured(&after_trap, &found(&own), &range(0));
         let restart = stretch(seq, &own, &[("Range", 0), ("Restart", 0)], 0);
         unmeasured(&quiet(&own), &found(&own), &restart);
         let mut on_run = found(&own);
