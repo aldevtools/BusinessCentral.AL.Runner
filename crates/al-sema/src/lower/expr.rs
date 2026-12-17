@@ -1360,6 +1360,7 @@ impl Lowerer<'_> {
     /// - the element is an Integer, Guid, Text[n], Decimal, Boolean or Date; every other element type stays refused;
     /// - every index is an Integer expression: a literal, a variable or a call (the index runs after the procedure). A Decimal
     ///   or Text index stays refused.
+    ///
     /// Returns the call and the indexes in order, and whether the shape is one of the two pinned cells.
     fn returned_array_element(&self, n: &SyntaxNode) -> Option<(SyntaxNode, Vec<SyntaxNode>, bool)> {
         let mut base = n.clone();
