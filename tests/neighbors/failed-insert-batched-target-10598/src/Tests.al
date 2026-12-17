@@ -15,6 +15,24 @@ codeunit 50704 "NFB Tests"
             Error('expected %1, got %2', Expected, Actual);
     end;
 
+    local procedure CheckSixth(Way: Text; Target: Integer; Expected: Text)
+    var
+        Actual: Text;
+    begin
+        Actual := Cells.SixthRow(Way, Target);
+        if Actual <> Expected then
+            Error('expected %1, got %2', Expected, Actual);
+    end;
+
+    local procedure CheckWorker(How: Text; Expected: Text)
+    var
+        Actual: Text;
+    begin
+        Actual := Cells.WorkerSees(How);
+        if Actual <> Expected then
+            Error('expected %1, got %2', Expected, Actual);
+    end;
+
     local procedure Check(Sequence: Text; Expected: Text)
     var
         Row: Record "NFB Row";
@@ -566,6 +584,25 @@ codeunit 50704 "NFB Tests"
     end;
 
     [Test]
+    procedure Trigger_ModifyDeletesTarget()
+    begin
+        CheckTrigger('modify delete', 'no row');
+    end;
+
+    // A new row under the target's key is another row, also when it is followed itself: the older rule answers, as for a Modify of it.
+    [Test]
+    procedure Trigger_ModifyReplacesTarget()
+    begin
+        CheckTrigger('modify replace', 'written');
+    end;
+
+    [Test]
+    procedure Trigger_ModifyReplacesTarget_NoLaterRow()
+    begin
+        CheckTrigger('modify replace alone', 'written');
+    end;
+
+    [Test]
     procedure Sent_ByModifyAllOfNoRow()
     begin
         Check('S/1 T/1 T/2 modifyallX findset insert transfer modify', 'raised short');
@@ -654,5 +691,223 @@ codeunit 50704 "NFB Tests"
     procedure Batch_PageRowBetween()
     begin
         Check('S/1 T/1 pagerow T/2 findset insert transfer modify', 'written');
+    end;
+
+    // A read of a waiting row's SystemRowVersion leaves what a page background task's worker sees as it is without that read; a Get sends
+    // the row.
+    [Test]
+    procedure Worker_NoSend()
+    begin
+        CheckWorker('none', 'No');
+    end;
+
+    [Test]
+    procedure Worker_AfterVersionRead()
+    begin
+        CheckWorker('version', 'No');
+    end;
+
+    [Test]
+    procedure Worker_AfterFieldRefVersionRead()
+    begin
+        CheckWorker('versionref', 'No');
+    end;
+
+    [Test]
+    procedure Worker_AfterGet()
+    begin
+        CheckWorker('get', 'Yes');
+    end;
+
+    [Test]
+    procedure Worker_NoSend_Lock()
+    begin
+        CheckWorker('none lock', 'No');
+    end;
+
+    [Test]
+    procedure Worker_AfterVersionRead_Lock()
+    begin
+        CheckWorker('version lock', 'No');
+    end;
+
+    [Test]
+    procedure Worker_AfterFieldRefVersionRead_Lock()
+    begin
+        CheckWorker('versionref lock', 'No');
+    end;
+
+    [Test]
+    procedure Worker_AfterGet_Lock()
+    begin
+        CheckWorker('get lock', 'Yes');
+    end;
+
+    // An access of the table in another company between T/1 and T/2: a record method or a statement Insert sends the rows that wait
+    // here, so T/1 is the last row of its batch; for a GetBySystemId miss and an Insert of another table that is not queued no cell says.
+    // A GetBySystemId that finds the row of the other company is not here: the runtime looks the SystemId up in the session company, as on main.
+    [Test]
+    procedure OtherCompany_None()
+    begin
+        Check('b:setup S/1 T/1 T/2 findset insert transfer modify', 'raised short');
+    end;
+
+    [Test]
+    procedure OtherCompany_Get()
+    begin
+        Check('b:setup S/1 T/1 b:get T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure OtherCompany_GetMiss()
+    begin
+        Check('b:setup S/1 T/1 b:getmiss T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure OtherCompany_GetBySystemIdMiss()
+    begin
+        Check('b:setup S/1 T/1 b:sysidmiss T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure OtherCompany_RecordRefGetBySystemIdMiss()
+    begin
+        Check('b:setup S/1 T/1 b:refsysidmiss T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure OtherCompany_GuardedInsertSameTable()
+    begin
+        Check('b:setup S/1 T/1 b:guardedsame T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure OtherCompany_StatementInsertSameTable()
+    begin
+        Check('b:setup S/1 T/1 b:statementsame T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure OtherCompany_GuardedInsertOtherTable()
+    begin
+        Check('b:setup S/1 T/1 b:guardedother T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure OtherCompany_StatementInsertOtherTable()
+    begin
+        Check('b:setup S/1 T/1 b:statementother T/2 findset insert transfer modify', 'written');
+    end;
+
+    // Five rows end a batch; a sixth from the after-insert table extension trigger or subscriber of the fifth: no cell says whether it
+    // joins that batch.
+    [Test]
+    procedure Sixth_Sequential_Target4()
+    begin
+        CheckSixth('seq', 4, 'raised short');
+    end;
+
+    [Test]
+    procedure Sixth_Sequential_Target5()
+    begin
+        CheckSixth('seq', 5, 'written');
+    end;
+
+    [Test]
+    procedure Sixth_Sequential_Target6()
+    begin
+        CheckSixth('seq', 6, 'written');
+    end;
+
+    [Test]
+    procedure Sixth_ExtensionTrigger_Target4()
+    begin
+        CheckSixth('ext', 4, 'written');
+    end;
+
+    [Test]
+    procedure Sixth_ExtensionTrigger_Target5()
+    begin
+        CheckSixth('ext', 5, 'written');
+    end;
+
+    [Test]
+    procedure Sixth_ExtensionTrigger_Target6()
+    begin
+        CheckSixth('ext', 6, 'written');
+    end;
+
+    [Test]
+    procedure Sixth_Subscriber_Target4()
+    begin
+        CheckSixth('sub', 4, 'written');
+    end;
+
+    [Test]
+    procedure Sixth_Subscriber_Target5()
+    begin
+        CheckSixth('sub', 5, 'written');
+    end;
+
+    [Test]
+    procedure Sixth_Subscriber_Target6()
+    begin
+        CheckSixth('sub', 6, 'written');
+    end;
+
+    // The same with the row of NFB B committed before the rows here: no write of the table in another company is open.
+    [Test]
+    procedure OtherCompany_None_Committed()
+    begin
+        Check('b:setup commit S/1 T/1 T/2 findset insert transfer modify', 'raised short');
+    end;
+
+    [Test]
+    procedure OtherCompany_Get_Committed()
+    begin
+        Check('b:setup commit S/1 T/1 b:get T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure OtherCompany_GetMiss_Committed()
+    begin
+        Check('b:setup commit S/1 T/1 b:getmiss T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure OtherCompany_GetBySystemIdMiss_Committed()
+    begin
+        Check('b:setup commit S/1 T/1 b:sysidmiss T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure OtherCompany_RecordRefGetBySystemIdMiss_Committed()
+    begin
+        Check('b:setup commit S/1 T/1 b:refsysidmiss T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure OtherCompany_GuardedInsertSameTable_Committed()
+    begin
+        Check('b:setup commit S/1 T/1 b:guardedsame T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure OtherCompany_StatementInsertSameTable_Committed()
+    begin
+        Check('b:setup commit S/1 T/1 b:statementsame T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure OtherCompany_GuardedInsertOtherTable_Committed()
+    begin
+        Check('b:setup commit S/1 T/1 b:guardedother T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure OtherCompany_StatementInsertOtherTable_Committed()
+    begin
+        Check('b:setup commit S/1 T/1 b:statementother T/2 findset insert transfer modify', 'written');
     end;
 }

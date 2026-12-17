@@ -84,10 +84,16 @@ pub(crate) struct InsertQueue {
     /// did either (:879).
     hidden: Vec<Vec<Value>>,
     /// An access that is no record method of the table in this company sent the queue last, so its count of five started again
-    /// there: a read outside the record methods (`note_indirect_read_of_queue`) or one of `send_queue_assumed`. What a worker sees
-    /// after the first is measured (:708); a duplicate that the count then raises or leaves pending is not, and runs through this
-    /// assumption (`note_insert_buffer`).
+    /// there: a read outside the record methods (`note_indirect_read_of_queue`). What a worker sees after it is measured (:708); a
+    /// duplicate that the count then raises or leaves pending is not, and runs through this assumption (`note_insert_buffer`).
     restarted_by: Option<Assumption>,
+    /// An access that only the cells of `followed_target.rs` show to send the queue ended its batch (`send_queue_assumed`) since it was
+    /// last sent. The count of five and what a worker sees stay as they were: on BC that access sends the rows, so where the count
+    /// stands there is not measured, and a duplicate that it raises or leaves pending runs through `failed-insert-target-batched`.
+    batch_ended_unsent: bool,
+    /// Whether it is not certain that the rows that wait are one batch on BC ([`FollowedBatch::doubt`]): an access that no cell
+    /// measures may have sent some of them. Set by [`InsertQueue::doubt`] alone; the batch that ends takes it.
+    doubt: bool,
     /// The lowest and the highest row version of the rows that wait as one batch.
     versions: Option<(i64, i64)>,
     /// The Inserts of that batch, those of `keys` and the rows of an XmlPort import: the 5th ends it (N1 to N5 of corpus PR 2331, open,
@@ -104,6 +110,8 @@ impl InsertQueue {
             keys: Vec::new(),
             hidden: Vec::new(),
             restarted_by: None,
+            batch_ended_unsent: false,
+            doubt: false,
             versions: None,
             batched: 0,
         }
@@ -114,6 +122,7 @@ impl InsertQueue {
     fn send(&mut self, followed: &mut FollowedRows) {
         self.end_batch(followed);
         self.restart();
+        self.batch_ended_unsent = false;
     }
 
     /// The count of five starts again. The rows that wait as a batch stay: with imported rows among them it ends elsewhere.
@@ -126,9 +135,17 @@ impl InsertQueue {
     /// The waiting rows are a batch: they go to `followed`, and the next row starts another.
     fn end_batch(&mut self, followed: &mut FollowedRows) {
         self.batched = 0;
+        let doubt = std::mem::take(&mut self.doubt);
         if let Some((first, last)) = self.versions.take().filter(|(first, last)| first < last) {
-            let doubt = false;
             (followed.tables.entry(self.table, &self.company)).add(FollowedBatch { first, last, doubt });
+        }
+    }
+
+    /// The rows that wait may not be one batch on BC: a target among them keeps the older rule (`followed_target.rs`
+    /// `followed_without_cell`). The one place that sets [`InsertQueue::doubt`].
+    fn doubt(&mut self) {
+        if self.versions.is_some() {
+            self.doubt = true;
         }
     }
 
@@ -237,16 +254,26 @@ impl FollowedTable {
         (version <= self.batches[i].last).then_some(i)
     }
 
+    /// Whether `version` is one of [`FollowedTable::rewritten`].
+    fn kept(&self, version: i64) -> bool {
+        self.rewritten_at(version).is_some()
+    }
+
+    /// The range of [`FollowedTable::rewritten`] that has `version`.
+    fn rewritten_at(&self, version: i64) -> Option<&(i64, i64, bool)> {
+        let at = self.rewritten.partition_point(|(_, to, _)| *to < version);
+        self.rewritten.get(at).filter(|(from, _, _)| *from <= version)
+    }
+
     /// The batch of the row whose row version is `version`. A rewritten row is followed, with a version of no batch.
     fn batch(&self, version: i64) -> Option<FollowedBatch> {
-        let at = self.rewritten.partition_point(|(_, to, _)| *to < version);
-        match self.rewritten.get(at) {
-            Some((from, _, doubt)) if *from <= version => Some(FollowedBatch {
+        match self.rewritten_at(version) {
+            Some((_, _, doubt)) => Some(FollowedBatch {
                 first: version,
                 last: version + 1,
                 doubt: *doubt,
             }),
-            _ => self.position(version).map(|i| self.batches[i]),
+            None => self.position(version).map(|i| self.batches[i]),
         }
     }
 
@@ -286,6 +313,12 @@ impl FollowedRows {
     /// The batch of the followed row of `table` in `company` whose row version is `version`.
     pub(crate) fn of(&self, table: u32, company: &Option<String>, version: i64) -> Option<FollowedBatch> {
         self.batch(table, company, version).filter(|b| version < b.last)
+    }
+
+    /// Whether the row of `table` in `company` with the row version `version` got it from a write that left it followed
+    /// ([`Session::note_followed_row_kept`]).
+    pub(crate) fn kept(&self, table: u32, company: &Option<String>, version: i64) -> bool {
+        (self.tables.get(table, company)).is_some_and(|t| t.kept(version))
     }
 
     /// The batch of the row of `table` in `company` whose row version is `version`, also when it is the last one.
@@ -516,7 +549,21 @@ impl Session {
                 ));
             }
         }
+        // Whether such a read sends the rows of the table that wait for other companies, as a record method does (O1 and O2 of corpus
+        // PR 2325), no cell has.
+        if !worker {
+            let company = company.map(str::to_string);
+            self.doubt_other_companies(&company, |t| t as usize == table);
+        }
         Ok(())
+    }
+
+    /// The rows that wait for other companies than `company`, of the tables `which` takes, may have been sent by an access that no cell
+    /// measures ([`InsertQueue::doubt`]).
+    fn doubt_other_companies(&mut self, company: &Option<String>, which: impl Fn(u32) -> bool) {
+        for q in (self.tx.open.insert_buffer.iter_mut()).filter(|q| q.company != *company && which(q.table)) {
+            q.doubt();
+        }
     }
 
     pub(crate) fn refuse_read_while_deferred(&self, table: usize, read: &str) -> Result<(), Signal> {
@@ -577,6 +624,11 @@ impl Session {
         let version = crate::version_entry::row_version(t, &rec.borrow().fields);
         let i = self.insert_queue_of(table, company);
         let q = &mut self.tx.open.insert_buffer[i];
+        // A full batch that has not ended yet: this row comes from the after-insert triggers or subscribers of its 5th row, which end it
+        // only when they ran (`note_insert_buffer`). Whether BC ends it before this row or after it no cell has.
+        if q.batched >= SEND_AT {
+            q.doubt();
+        }
         q.queue_key(key.clone());
         q.hidden.push(key);
         q.al_row(version);
@@ -616,16 +668,18 @@ impl Session {
         self.note_version_read_of_queue(t.object, &company, version);
     }
 
-    /// Sends the queue at `i` for an access that only the cells of `followed_target.rs` show to send it. While a duplicate of its table is
-    /// pending it stays: no cell has the two together.
+    /// Ends the batch of the queue at `i` for an access that only the cells of `followed_target.rs` show to send it. While a duplicate of
+    /// its table is pending it stays: no cell has the two together. Only the batch ends: the count of five and the rows a page background
+    /// task's worker does not see stay as on a run without this send, as no cell measures them after it (`InsertQueue::batch_ended_unsent`).
     fn send_queue_assumed(&mut self, i: usize) {
         let q = &self.tx.open.insert_buffer[i];
         let pending = (self.tx.open.deferred_insert.as_ref()).is_some_and(|d| d.table == q.table as usize);
         if !q.waits() || pending {
             return;
         }
-        self.send_queue(i);
-        self.tx.open.insert_buffer[i].restarted_by = Some(Assumption::FailedInsertTargetBatched);
+        let q = &mut self.tx.open.insert_buffer[i];
+        q.end_batch(&mut self.tx.followed);
+        q.batch_ended_unsent = true;
     }
 
     /// A read or write method that AL code called on `rec` sends the rows of its table that wait for other companies (O1 and O2 of
@@ -739,6 +793,11 @@ impl Session {
         }
         if insert == InsertKind::Queued {
             self.send_other_companies(None, &company);
+        } else if method == RecordOp::Insert {
+            // A statement Insert sends the rows of every table that wait for other companies (RowVersionBulkFlush.al:49-52 of corpus PR
+            // 1831), any Insert those of its own table (O1 and O2 of corpus PR 2325). What an Insert that is not queued does to the other
+            // tables no cell has.
+            self.doubt_other_companies(&company, |t| t != table);
         }
         if insert != InsertKind::Queued || r.is_err() {
             // A read or a write of the table sends what is queued, with a row or without one, through a Record or a RecordRef (corpus PR 2314
@@ -759,6 +818,9 @@ impl Session {
         // outside the record methods started again: not measured.
         if duplicate && let Some(assumption) = self.tx.open.insert_buffer[i].restarted_by {
             assume(assumption);
+        }
+        if duplicate && self.tx.open.insert_buffer[i].batch_ended_unsent {
+            assume(Assumption::FailedInsertTargetBatched);
         }
         let pending = self
             .tx
