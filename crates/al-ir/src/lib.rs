@@ -1166,6 +1166,9 @@ pub struct XmlPort {
     /// `urn:microsoft-dynamics-nav/xmlports/x<id>` (corpus:"BD XmlPort Tests"/SqUseDefaultNamespace_NoDefaultNamespace).
     #[serde(default)]
     pub default_ns: Option<String>,
+    /// `default_ns` is a declared `DefaultNamespace` (with `UseDefaultNamespace = true`), not BC's own namespace of the port.
+    #[serde(default)]
+    pub default_ns_declared: bool,
     /// `UseDefaultNamespace = true` with `Namespaces` (`default_ns` is the `DefaultNamespace`, else BC's namespace of the port):
     /// the export writes the root without its prefix, with the uri of that prefix as the default namespace, and an element without
     /// a prefix declares the port's namespace where the namespace in scope differs (corpus
