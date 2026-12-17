@@ -3,7 +3,7 @@
 // and draws once. "F" at the end of a name: of every company (CompanySpecific false); "C": of the company.
 // `Steps` runs the steps of a test: N Next; R<n> Range(n); T<n> Range(n) in a TryFunction; X a Range(0) trapped by a TryFunction;
 // A a Range(0) trapped by asserterror; L, J, M, Q a TryFunction that fails with no draw, K one whose Commit() under
-// CommitBehavior Error fails (FailedTry.al); C Commit(); W a row; G a guarded run; U an unguarded run; E an isolated event; O a report;
+// CommitBehavior Error fails (FailedTry.al); C Commit(); W a row; w a row keyed by the sequence's name; G a guarded run; U an unguarded run; E an isolated event; O a report;
 // I an XMLport import; P a TestPage; S Restart; D Delete and Insert; V a read; F a guarded run that fails; H a guarded run of a
 // codeunit without an OnRun; Y a run in a TryFunction; Z an Error; B a session start;
 // f an unguarded run that fails; e, t, g, z an Error, a TestField, a Get and a division by zero, each trapped by asserterror; n an
@@ -131,6 +131,11 @@ codeunit 55601 "RC Calls"
             'W':
                 begin
                     Row.Code := Format(Row.Count() + 1);
+                    Row.Insert();
+                end;
+            'w':
+                begin
+                    Row.Code := CopyStr(Name, 1, MaxStrLen(Row.Code));
                     Row.Insert();
                 end;
             'G':
@@ -268,10 +273,11 @@ codeunit 55601 "RC Calls"
         Commit();
     end;
 
-    procedure Rows(): Integer
+    procedure Rows(Name: Text): Integer
     var
         Row: Record "RC Row";
     begin
+        Row.SetRange(Code, CopyStr(Name, 1, MaxStrLen(Row.Code)));
         exit(Row.Count());
     end;
 
