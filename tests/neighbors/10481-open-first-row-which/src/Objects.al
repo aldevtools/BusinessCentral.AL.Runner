@@ -65,12 +65,6 @@ codeunit 79601 "NB OFR Log"
         Entries: Text;
         FirstRowId: Guid;
         Flag: Text;
-        // Review round 17 (H1): the next `=>` the Find below gets answers false without finding (corpus PR 2249's OnFindRecord
-        // that answers false to `=>`).
-        MissForward: Boolean;
-        // Review round 17 (H2): what the next Find below does in place of `Row.Find(Which)` (bodies no cell runs): set a filter
-        // first, find the last row whatever the Which, find and then move Rec in a procedure, or answer true without a find.
-        Body: Option Plain,FilterFirst,FixedLast,MovesInProcedure,Ignore;
         SharedRows: Record "NB OFR Row" temporary;
         Later: Option Plain,DbWrite,Update,Commit,Message,NumberSequence,SharedInsert;
         Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields,AssignTwoFields,AssignName,AssignCodeFlowFilter,AssignExistFlowField,AssignUnfilteredCount,AssignCountOtherColumn,AssignCountOneFieldKey,CalcCountOneFieldKey,CalcCountTwoLines;
@@ -84,23 +78,6 @@ codeunit 79601 "NB OFR Log"
     begin
         Entries := '';
         Flag := '';
-        MissForward := false;
-        Body := Body::Plain;
-    end;
-
-    procedure SetBody(NewBody: Option Plain,FilterFirst,FixedLast,MovesInProcedure,Ignore)
-    begin
-        Body := NewBody;
-    end;
-
-    local procedure MoveOn(var Row: Record "NB OFR Row")
-    begin
-        Row.Next();
-    end;
-
-    procedure SetMissForward()
-    begin
-        MissForward := true;
     end;
 
     procedure Add(Entry: Text)
@@ -409,28 +386,7 @@ codeunit 79601 "NB OFR Log"
 
     procedure Find(var Row: Record "NB OFR Row"; Which: Text) Found: Boolean
     begin
-        if MissForward and (Which = '=>') then
-            MissForward := false
-        else
-            case Body of
-                Body::FilterFirst:
-                    begin
-                        Row.SetFilter("No.", '<>%1', 'ZZZ');
-                        Found := Row.Find(Which);
-                    end;
-                Body::FixedLast:
-                    Found := Row.Find('+');
-                Body::MovesInProcedure:
-                    begin
-                        Found := Row.Find(Which);
-                        MoveOn(Row);
-                    end;
-                Body::Ignore:
-                    Found := true;
-                else
-                    Found := Row.Find(Which);
-            end;
-        Body := Body::Plain;
+        Found := Row.Find(Which);
         if Flag <> '' then
             Add('F:' + Which + '=' + Format(Found) + '@' + Flag)
         else
@@ -441,6 +397,59 @@ codeunit 79601 "NB OFR Log"
     begin
         Moved := Row.Next(Steps);
         Add('N:' + Format(Steps) + '=' + Format(Moved));
+    end;
+
+    // Review round 17: OnFindRecord bodies of other classes, one page each (the pages after "NB OFR Auto R4 Host").
+    // Answers false to `=>` without a find (corpus PR 2249's false-answer body), finds with any other Which.
+    procedure FindMissForward(var Row: Record "NB OFR Row"; Which: Text) Found: Boolean
+    begin
+        if Which <> '=>' then
+            Found := Row.Find(Which);
+        Add('F:' + Which + '=' + Format(Found));
+    end;
+
+    // Review round 18 (HIGH 1): finds with the Which, then answers false to `=>`.
+    procedure FindThenMiss(var Row: Record "NB OFR Row"; Which: Text) Found: Boolean
+    begin
+        Found := Row.Find(Which);
+        if Which = '=>' then
+            Found := false;
+        Add('F:' + Which + '=' + Format(Found));
+    end;
+
+    // Answers true without a find: Rec stays where OnOpenPage left it.
+    procedure FindIgnoring(var Row: Record "NB OFR Row"; Which: Text) Found: Boolean
+    begin
+        Found := true;
+        Add('F:' + Which + '=' + Format(Found));
+    end;
+
+    // Sets a filter on Rec before its find.
+    procedure FindFilterFirst(var Row: Record "NB OFR Row"; Which: Text) Found: Boolean
+    begin
+        Row.SetFilter("No.", '<>%1', 'ZZZ');
+        Found := Row.Find(Which);
+        Add('F:' + Which + '=' + Format(Found));
+    end;
+
+    // Finds with a fixed Which, whatever it is asked.
+    procedure FindFixedLast(var Row: Record "NB OFR Row"; Which: Text) Found: Boolean
+    begin
+        Found := Row.Find('+');
+        Add('F:' + Which + '=' + Format(Found));
+    end;
+
+    // Finds with the Which, then a procedure moves Rec on.
+    procedure FindThenMove(var Row: Record "NB OFR Row"; Which: Text) Found: Boolean
+    begin
+        Found := Row.Find(Which);
+        MoveOn(Row);
+        Add('F:' + Which + '=' + Format(Found));
+    end;
+
+    local procedure MoveOn(var Row: Record "NB OFR Row")
+    begin
+        Row.Next();
     end;
 }
 
@@ -3052,5 +3061,299 @@ page 79697 "NB OFR Auto R4 Host"
         Rec.Init();
         Rec."No." := 'H';
         Rec.Insert();
+    end;
+}
+
+// Review round 17: the measured List with OnFindRecord calling Log.FindMissForward.
+page 79698 "NB OFR Miss List"
+{
+    PageType = List;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Fill(Rec);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.FindMissForward(Rec, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.Next(Rec, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+// Review round 17: the measured List with OnFindRecord calling Log.FindIgnoring.
+page 79699 "NB OFR Ignoring List"
+{
+    PageType = List;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Fill(Rec);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.FindIgnoring(Rec, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.Next(Rec, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+// Review round 17: the measured List with OnFindRecord calling Log.FindFilterFirst.
+page 79600 "NB OFR Filter List"
+{
+    PageType = List;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Fill(Rec);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.FindFilterFirst(Rec, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.Next(Rec, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+// Review round 17: the measured List with OnFindRecord calling Log.FindFixedLast.
+page 79601 "NB OFR Fixed List"
+{
+    PageType = List;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Fill(Rec);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.FindFixedLast(Rec, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.Next(Rec, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+// Review round 17: the measured List with OnFindRecord calling Log.FindThenMove.
+page 79644 "NB OFR Moving List"
+{
+    PageType = List;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Fill(Rec);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.FindThenMove(Rec, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.Next(Rec, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+// Review round 18: the measured List with OnFindRecord calling Log.FindThenMiss.
+page 79650 "NB OFR Find Miss List"
+{
+    PageType = List;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Fill(Rec);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.FindThenMiss(Rec, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.Next(Rec, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Add('R:' + Rec."No.");
     end;
 }

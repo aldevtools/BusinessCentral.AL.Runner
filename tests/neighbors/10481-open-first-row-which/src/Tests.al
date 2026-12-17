@@ -1374,21 +1374,27 @@ codeunit 79620 "NB OFR Tests"
         ExpectFirstFind('F:=>=Yes');
     end;
 
-    // Review round 17 (H1): an OnFindRecord that answers false to the first `=>`. Corpus PR 2249 measures a second ask,
-    // `=><`, only on a List opened with OpenView whose Rec holds an assigned SystemId (`*_OpenView_SetSystemId`) or a count
-    // over the counted table's first key field (`*B_OpenView_CalcLines`, `*B_OpenView_SetLines`). Every other shape is
-    // refused: a plain Rec on OpenView or OpenEdit, a Date FlowFilter.
+    // Review round 17: the first-row rule reads OnFindRecord's code before it runs (al-vm pages/open/first_find_body.rs) and
+    // serves it only when every outcome it can reach is measured; every other code keeps main's `=><`, as main does.
+    // H1: a body that answers false to `=>` (corpus PR 2249's false-answer body). Asked again with `=><` on a List opened
+    // with OpenView whose Rec holds an assigned SystemId or a count over the counted table's first key field; on a plain Rec,
+    // a Date FlowFilter or OpenEdit no cell measures a false answer: main's `=><`.
     [Test]
     procedure List_OpenView_AssignSystemId_MissAsksAgain()
+    var
+        P: TestPage "NB OFR Miss List";
     begin
         Initialize(Mode::AssignSystemId);
-        OpenListViewMissing(Mode::AssignSystemId);
+        WarmListIn(Mode::AssignSystemId);
+        P.OpenView();
+        P.Close();
         ExpectFinds('F:=>=No;F:=><=Yes;');
     end;
 
     [Test]
     procedure List_OpenView_CalcCountTwoLines_MissAsksAgain()
     var
+        P: TestPage "NB OFR Miss List";
         Line: Record "NB OFR Line";
     begin
         Initialize(Mode::CalcCountTwoLines);
@@ -1396,92 +1402,122 @@ codeunit 79620 "NB OFR Tests"
         Line."Row No." := 'R1';
         Line."Line No." := 10;
         Line.Insert();
-        OpenListViewMissing(Mode::CalcCountTwoLines);
+        WarmListIn(Mode::CalcCountTwoLines);
+        P.OpenView();
+        P.Close();
         ExpectFinds('F:=>=No;F:=><=Yes;');
     end;
 
     [Test]
-    procedure List_OpenView_FirstRow_MissRefused()
-    begin
-        Initialize(Mode::FirstRow);
-        OpenListViewMissing(Mode::FirstRow);
-        ExpectFirstFind('F:=>=No');
-    end;
-
-    [Test]
-    procedure List_OpenView_AssignFlowFilter_MissRefused()
-    begin
-        Initialize(Mode::AssignFlowFilter);
-        OpenListViewMissing(Mode::AssignFlowFilter);
-        ExpectFirstFind('F:=>=No');
-    end;
-
-    [Test]
-    procedure List_OpenEdit_FirstRow_MissRefused()
+    procedure List_OpenView_FirstRow_MissKeepsMain()
     var
-        P: TestPage "NB OFR List";
+        P: TestPage "NB OFR Miss List";
     begin
         Initialize(Mode::FirstRow);
         WarmListIn(Mode::FirstRow);
-        Log.SetMissForward();
+        P.OpenView();
+        P.Close();
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    [Test]
+    procedure List_OpenView_AssignFlowFilter_MissKeepsMain()
+    var
+        P: TestPage "NB OFR Miss List";
+    begin
+        Initialize(Mode::AssignFlowFilter);
+        WarmListIn(Mode::AssignFlowFilter);
+        P.OpenView();
+        P.Close();
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    [Test]
+    procedure List_OpenEdit_FirstRow_MissKeepsMain()
+    var
+        P: TestPage "NB OFR Miss List";
+    begin
+        Initialize(Mode::FirstRow);
+        WarmListIn(Mode::FirstRow);
         P.OpenEdit();
         P.Close();
-        ExpectFirstFind('F:=>=No');
+        ExpectFirstFind('F:=><=Yes');
     end;
 
-    // Review round 17 (H2): first OnFindRecord bodies no cell runs. One that keeps the view and leaves Rec on R1 gets the
-    // measured `=>` (Ignore); one that changes the view, lands on the last row outside a shape that measures it, or moves Rec
-    // in a procedure is refused.
+    // H2: bodies no cell runs. One that answers true without a find (Rec stays on R1) has only measured outcomes: `=>`. One
+    // that sets a filter first, finds with a fixed Which, or moves Rec in a procedure keeps main's `=><`.
     [Test]
     procedure List_OpenView_FirstRow_IgnoringBody_Measured()
-    begin
-        Initialize(Mode::FirstRow);
-        OpenListViewWithBody(Mode::FirstRow, 4);
-        ExpectFirstFind('F:=>=Yes');
-    end;
-
-    [Test]
-    procedure List_OpenView_FirstRow_FilterFirstBodyRefused()
-    begin
-        Initialize(Mode::FirstRow);
-        OpenListViewWithBody(Mode::FirstRow, 1);
-        ExpectFirstFind('F:=>=Yes');
-    end;
-
-    [Test]
-    procedure List_OpenView_FirstRow_FixedWhichBodyRefused()
-    begin
-        Initialize(Mode::FirstRow);
-        OpenListViewWithBody(Mode::FirstRow, 2);
-        ExpectFirstFind('F:=>=Yes');
-    end;
-
-    [Test]
-    procedure List_OpenView_FirstRow_MovingProcedureBodyRefused()
-    begin
-        Initialize(Mode::FirstRow);
-        OpenListViewWithBody(Mode::FirstRow, 3);
-        ExpectFirstFind('F:=>=Yes');
-    end;
-
-    local procedure OpenListViewWithBody(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields,AssignTwoFields,AssignName,AssignCodeFlowFilter,AssignExistFlowField,AssignUnfilteredCount,AssignCountOtherColumn,AssignCountOneFieldKey,CalcCountOneFieldKey,CalcCountTwoLines; Body: Option Plain,FilterFirst,FixedLast,MovesInProcedure,Ignore)
     var
-        P: TestPage "NB OFR List";
+        P: TestPage "NB OFR Ignoring List";
     begin
-        WarmListIn(NewMode);
-        Log.SetBody(Body);
+        Initialize(Mode::FirstRow);
+        WarmListIn(Mode::FirstRow);
         P.OpenView();
         P.Close();
+        ExpectFirstFind('F:=>=Yes');
     end;
 
-    local procedure OpenListViewMissing(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields,AssignTwoFields,AssignName,AssignCodeFlowFilter,AssignExistFlowField,AssignUnfilteredCount,AssignCountOtherColumn,AssignCountOneFieldKey,CalcCountOneFieldKey,CalcCountTwoLines)
+    [Test]
+    procedure List_OpenView_FirstRow_FilterFirstBodyKeepsMain()
     var
-        P: TestPage "NB OFR List";
+        P: TestPage "NB OFR Filter List";
     begin
-        WarmListIn(NewMode);
-        Log.SetMissForward();
+        Initialize(Mode::FirstRow);
+        WarmListIn(Mode::FirstRow);
         P.OpenView();
         P.Close();
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    [Test]
+    procedure List_OpenView_FirstRow_FixedWhichBodyKeepsMain()
+    var
+        P: TestPage "NB OFR Fixed List";
+    begin
+        Initialize(Mode::FirstRow);
+        WarmListIn(Mode::FirstRow);
+        P.OpenView();
+        P.Close();
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    [Test]
+    procedure List_OpenView_FirstRow_MovingProcedureBodyKeepsMain()
+    var
+        P: TestPage "NB OFR Moving List";
+    begin
+        Initialize(Mode::FirstRow);
+        WarmListIn(Mode::FirstRow);
+        P.OpenView();
+        P.Close();
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    // Review round 18 (HIGH 1): a body that finds and then answers false to `=>`: no cell has one, main's `=><`. And a true
+    // answer with no read over a changed Rec (an assigned SystemId): every true answer of the cells came from a find, main's.
+    [Test]
+    procedure List_OpenView_AssignSystemId_FindThenMissKeepsMain()
+    var
+        P: TestPage "NB OFR Find Miss List";
+    begin
+        Initialize(Mode::AssignSystemId);
+        WarmListIn(Mode::AssignSystemId);
+        P.OpenView();
+        P.Close();
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    [Test]
+    procedure List_OpenView_AssignSystemId_IgnoringBodyKeepsMain()
+    var
+        P: TestPage "NB OFR Ignoring List";
+    begin
+        Initialize(Mode::AssignSystemId);
+        WarmListIn(Mode::AssignSystemId);
+        P.OpenView();
+        P.Close();
+        ExpectFirstFind('F:=><=Yes');
     end;
 
     // The first two entries of the log.

@@ -9,7 +9,8 @@
 //!   in the cells those probes measured (`onopenpage_left_rec_on_the_first_row`).
 //!
 //! Every other shape with Rec on the first row keeps `=><`, main's answer, until a probe measures it. On the first row, only
-//! the outcomes of that `=>` the cells measure are served (`open_find`). Entry points: `Session::onopenpage_row_asks_forward`,
+//! OnFindRecord code whose every outcome the cells measure is served, read before it runs (`first_find_measured`,
+//! `first_find_body.rs`); every other code keeps `=><`. Entry points: `Session::onopenpage_row_asks_forward`,
 //! `Session::open_find`.
 
 use super::*;
@@ -35,6 +36,8 @@ pub(in crate::pages) struct FirstRowAsk {
     miss_asks_again: bool,
     /// A true answer may land on the last row of the view (corpus PR 2249, the cells whose OnFindRecord reads the last row).
     last_row_measured: bool,
+    /// Rec's buffer is exactly its stored row (`Held::Exactly`): a true answer with no read leaves what a find would.
+    buffer_as_stored: bool,
 }
 
 /// The one field of Rec's buffer that differs from its stored row in a measured shape (`rec_holds_its_stored_row`).
@@ -79,6 +82,9 @@ impl Session {
     ///   with OpenView: `List_OpenView_SetSystemId` and the other three `*_OpenView_SetSystemId` with an assigned SystemId,
     ///   `F:=>=No:R1;V:0/0/assigned;F:=><=Yes:R1;R:R1;...`; `ListB_OpenView_CalcLines` and the other `*B_OpenView_CalcLines`
     ///   and `*B_OpenView_SetLines` with a count, `F:=>=No:R1;V:1/0/other;F:=><=Yes:R1;...`), which finds the row Rec stood on.
+    ///
+    /// Only code whose every outcome is one of these takes this rule (`first_find_measured`, read before the call); the checks
+    /// below are guards that no served code reaches.
     pub(in crate::pages) fn open_find(
         &mut self,
         st: &St,
@@ -243,15 +249,67 @@ impl Session {
         if !self.on_first_row_of_view(&rec)? {
             return Ok(None);
         }
-        // Not pinned yet: corpus PRs 2044, 2072, 2141, 2156 and 2249 (`onopenpage-first-row-find-forward`).
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OnopenpageFirstRowFindForward);
         // The cells of corpus PR 2249 are Lists opened with OpenView. Their false answers hold an assigned SystemId or a count
         // over the counted table's first key field; their bodies read the last row on a SystemId or either count.
         let counted = matches!(held, Held::CountFirstKey | Held::CountOther);
-        Ok(Some(FirstRowAsk {
+        let ask = FirstRowAsk {
             miss_asks_again: list_open_view && matches!(held, Held::SystemId | Held::CountFirstKey),
             last_row_measured: list_open_view && (held == Held::SystemId || counted),
-        }))
+            buffer_as_stored: held == Held::Exactly,
+        };
+        if !self.first_find_measured(st, ask) {
+            return Ok(None);
+        }
+        // Not pinned yet: corpus PRs 2044, 2072, 2141, 2156 and 2249 (`onopenpage-first-row-find-forward`).
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OnopenpageFirstRowFindForward);
+        Ok(Some(ask))
+    }
+
+    /// Whether every outcome OnFindRecord's code can reach, read before it runs (`first_find_body`), is one the cells measure
+    /// in this shape (`ask`): found with Rec on its row (every cell); found with Rec on the last row where #2249's body reads
+    /// it; not found where #2249 asks again, then found on its row for `=><`. Any other code keeps main's `=><`: once it ran
+    /// with `=>`, main's path cannot be taken up again (review round 17).
+    fn first_find_measured(&self, st: &St, ask: FirstRowAsk) -> bool {
+        use super::first_find_body::{Answer, Ask, first_find_outcomes};
+        let engine = self.engine();
+        let page = st.borrow().object as usize;
+        let routine = page_of(&engine, st)
+            .triggers
+            .iter()
+            .find(|(n, _)| n == "onfindrecord")
+            .map(|&(_, r)| r);
+        let (Some(routine), Some(rec_slot)) = (routine, engine.program.objects[page].rec_slot) else {
+            return false;
+        };
+        let read = |a| first_find_outcomes(&engine.program, page, routine, rec_slot, a).ok();
+        let Some(first) = read(Ask::Forward) else {
+            return false;
+        };
+        let mut again = false;
+        for o in first {
+            let measured = match (o.answer, o.read) {
+                // Every cell's find, from the first row; a constant true after a read lands the same way.
+                (Answer::Found | Answer::True, true) => !o.moved || ask.last_row_measured,
+                // A true answer with no read: Rec as OnOpenPage left it, the stored row only when its buffer is exactly it.
+                (Answer::True, false) => ask.buffer_as_stored,
+                // A false answer without a find, where #2249 asks again.
+                (Answer::Other, false) => {
+                    again = true;
+                    ask.miss_asks_again
+                }
+                // A false answer after a find (round 18, HIGH 1): no cell has one.
+                _ => false,
+            };
+            if !measured {
+                return false;
+            }
+        }
+        // The `=><` after a false answer finds the row Rec stood on, as every false-answer cell.
+        !again
+            || read(Ask::Again).is_some_and(|o| {
+                o.iter()
+                    .all(|o| o.read && !o.moved && matches!(o.answer, Answer::Found | Answer::True))
+            })
     }
 
     /// The page of `st` is unextended with no subscriber and declares OnOpenPage, OnFindRecord, OnNextRecord and
