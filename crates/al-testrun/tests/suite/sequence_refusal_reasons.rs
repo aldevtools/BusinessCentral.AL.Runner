@@ -83,6 +83,8 @@ codeunit 50761 "RR Steps"
 const CELLS: &[(u32, &str, &str, &str)] = &[
     (1, "", "Pub.OnPing();", "an isolated event's subscriber"),
     (2, "", "Report.Run(Report::\"RR Report\", false);", "a report run"),
+    // The codeunit's OnRun runs a report and only reads: the report is named, not the OnRun (review of PR 10910, MED 1).
+    (24, "Report.Run(Report::\"RR Report\", false);", "", "a report run"),
     (
         3,
         "",
@@ -157,7 +159,7 @@ const CELLS: &[(u32, &str, &str, &str)] = &[
 ];
 
 /// The sequences of the cells, of every company, made before the tests by an install codeunit.
-const SEQUENCES: &[u32] = &[1, 2, 3, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23];
+const SEQUENCES: &[u32] = &[1, 2, 3, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23, 24];
 
 fn cell(n: u32, on_run: &str, a: &str) -> String {
     format!(
@@ -379,6 +381,11 @@ fn an_earlier_test_and_its_shape() {
 #[test]
 fn an_on_run_that_writes() {
     cell_names(19);
+}
+
+#[test]
+fn a_report_in_on_run() {
+    cell_names(24);
 }
 
 #[test]
