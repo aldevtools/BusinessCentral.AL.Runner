@@ -879,17 +879,6 @@ codeunit 51770 "HC Served Test"
         R.Rename(7);
     end;
 
-    // The action calls a procedure of its page that validates: the answer of the action itself (:696).
-    [Test]
-    procedure PageList_ActionThroughPageProcedure_Runs()
-    var
-        P: TestPage "HC Proc List";
-    begin
-        Seed();
-        P.OpenEdit();
-        P.ValidateViaProc.Invoke();
-    end;
-
     local procedure Seed()
     var
         R: Record "HC Row";
@@ -910,9 +899,31 @@ codeunit 51770 "HC Served Test"
         R.SetRange(Status, 0);
     end;
 
-    // The key typed once on the card of its cell (no DelayedInsert, no OnNewRecord, no OnInsertRecord): served.
+    // A page's row passed by value from a card opened by OpenEdit (no SourceTableView): the copy keeps the source of its row.
     [Test]
-    procedure PageCard_OpenNew_KeyTypedOnce_Runs()
+    procedure PageRowByValue_CardOpenEdit_Refused()
+    var
+        P: TestPage "HC ByValue Card";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateByValue.Invoke();
+    end;
+
+    // The OnOpenPage filter of these pages is no cell page's (the cells state FilterGroup(2), SetRange(<Boolean field>, true),
+    // FilterGroup(0): ByValueHandOnView.al :5963-5965): main's answer.
+    [Test]
+    procedure PageList_ActionThroughPageProcedure_OnOpenPageFilterNotTheCells_Refused()
+    var
+        P: TestPage "HC Proc List";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateViaProc.Invoke();
+    end;
+
+    [Test]
+    procedure PageCard_OpenNew_KeyTypedOnce_OnOpenPageFilterNotTheCells_Refused()
     var
         P: TestPage "HC Card";
         D: Record "HC Row";
@@ -923,16 +934,5 @@ codeunit 51770 "HC Served Test"
         P.OpenNew();
         P.Id.SetValue(7);
         P.ValidateCode.Invoke();
-    end;
-
-    // A page's row passed by value from a card opened by OpenEdit (no SourceTableView): the copy keeps the source of its row.
-    [Test]
-    procedure PageRowByValue_CardOpenEdit_Refused()
-    var
-        P: TestPage "HC ByValue Card";
-    begin
-        Seed();
-        P.OpenEdit();
-        P.ValidateByValue.Invoke();
     end;
 }

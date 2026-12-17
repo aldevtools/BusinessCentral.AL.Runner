@@ -2167,6 +2167,7 @@ codeunit 51853 "PS Test"
         R: Record "PS Row";
     begin
         R.DeleteAll();
+        R.Flag := true;
         R.Id := 1;
         R.Name := 'A';
         R.Insert();
@@ -2643,6 +2644,7 @@ codeunit 51854 "PS Served Test"
         R: Record "PS Row";
     begin
         R.DeleteAll();
+        R.Flag := true;
         R.Id := 1;
         R.Name := 'A';
         R.Insert();

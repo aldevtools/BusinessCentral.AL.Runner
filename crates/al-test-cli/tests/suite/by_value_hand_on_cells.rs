@@ -867,9 +867,10 @@ codeunit 50329 "HC Test"
         P.ValidateCode.Invoke();
     end;
 
-    // The key typed once on the card of its cell (no DelayedInsert, no OnNewRecord, no OnInsertRecord): served.
+    // The key typed once, but the card's OnOpenPage sets a filter no cell page has (`SetRange(Status, 0)`; the cells state
+    // FilterGroup(2), SetRange(<Boolean field>, true), FilterGroup(0): ByValueHandOnView.al :5963-5965): main's answer.
     [Test]
-    procedure PageCard_OpenNew_KeyTypedOnce_Runs()
+    procedure PageCard_OpenNew_KeyTypedOnce_OnOpenPageFilterNotTheCells_Refused()
     var
         P: TestPage "HC Card";
         D: Record "HC Row";
@@ -904,9 +905,9 @@ codeunit 50329 "HC Test"
         R.Validate(Code);
     end;
 
-    // The action calls a procedure of its page that validates: the answer of the action itself (:696).
+    // The action calls a procedure of its page that validates, but the OnOpenPage filter is no cell page's: main's answer.
     [Test]
-    procedure PageList_ActionThroughPageProcedure_Runs()
+    procedure PageList_ActionThroughPageProcedure_OnOpenPageFilterNotTheCells_Refused()
     var
         P: TestPage "HC Proc List";
     begin
@@ -945,7 +946,11 @@ fn by_value_validate_keeps_main_where_no_cell_has_the_caller_page_or_row_operati
         ("PageCard_OpenNew_KeyTyped_DelayedInsert_Refused", VIEW_REFUSED, false),
         ("PageCard_OpenNew_KeyTyped_OnNewRecord_Refused", VIEW_REFUSED, false),
         ("PageCard_OpenNew_KeyTyped_OnInsertRecord_Refused", VIEW_REFUSED, false),
-        ("PageCard_OpenNew_KeyTypedOnce_Runs", PASS, true),
+        (
+            "PageCard_OpenNew_KeyTypedOnce_OnOpenPageFilterNotTheCells_Refused",
+            VIEW_REFUSED,
+            false,
+        ),
         ("Sub_NextRunsTheRowLoadEvents_Refused", VIEW_REFUSED, false),
         ("Sub_GoToKeyRunsTheRowLoadEvents_Refused", VIEW_REFUSED, false),
         ("Sub_OpenRunsTheRowLoadEvents_Refused", VIEW_REFUSED, false),
@@ -954,7 +959,11 @@ fn by_value_validate_keeps_main_where_no_cell_has_the_caller_page_or_row_operati
             VIEW_REFUSED,
             false,
         ),
-        ("PageList_ActionThroughPageProcedure_Runs", PASS, true),
+        (
+            "PageList_ActionThroughPageProcedure_OnOpenPageFilterNotTheCells_Refused",
+            VIEW_REFUSED,
+            false,
+        ),
         ("OneArgumentValidate_FindFirst_Runs", PASS, true),
         ("OneArgumentValidate_Get_Runs", PASS, true),
     ];
