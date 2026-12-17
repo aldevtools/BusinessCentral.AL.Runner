@@ -10,7 +10,9 @@
 //! Entry points: `TxModel`, `CommitBehavior`, `codeunit_run`, `commit_transaction` (every commit and
 //! what it ends).
 
-use crate::consistent_marks::{ArgRecord, MarkerUses, RunArg, RunEnd, RunStart};
+use crate::caught_errors::TrappedBy;
+use crate::consistent_marks::{ArgRecord, DropCells, MarkerUses, RunArg, RunEnd, RunStart};
+use crate::storage_checkpoint::NotKept;
 use crate::{AlError, Session, Signal};
 use al_builtins::builtin_id::ids;
 use al_builtins::native::unsupported;
@@ -235,7 +237,7 @@ impl Session {
         // A Commit that raises is a step no cell of corpus PRs 2260 and 2286 has beside a draw: a used TryFunction can catch
         // its error and the test passes (pull request 10827, review round 2), so it is noted however it raised.
         if let Err(e) = self.commit_raises() {
-            self.runner_log_other_step();
+            self.runner_log_other_step(NotKept::CommitRaised);
             return Err(e);
         }
         self.commit_as(crate::CommitBy::Statement);
@@ -607,11 +609,10 @@ impl Session {
         args: &[Value],
         guarded: bool,
     ) -> Result<Value, Signal> {
+        self.runner_log_run();
         if let Some(tally) = self.pages.action_tally.as_mut() {
             tally.note_codeunit_run();
         }
-        // Noted here: a codeunit without an OnRun ends before its body begins.
-        self.runner_log_other_step();
         // Only the guarded form is pinned inside a page background worker
         // (corpus:"Test Page BgTask Tx Tests"/RunPageBackgroundTask_WorkerIsOutsideCallersWriteTransaction).
         if !guarded {
@@ -789,6 +790,8 @@ impl Session {
         // corpus:"Test Codeunit Run Contracts"/Codeunit_Run_SetsErrorTextOnFailure).
         self.note_sequence_tx_run(true, on_run.is_none());
         let Some(on_run) = on_run else {
+            // No cell of `runner_rollback::statements_kept` runs a codeunit without an OnRun.
+            self.runner_log_other_step(NotKept::RunWithoutOnRun);
             return Ok(if guarded { Value::Boolean(true) } else { Value::Null });
         };
 
@@ -815,6 +818,7 @@ impl Session {
                 .iter()
                 .any(|(k, v)| k.eq_ignore_ascii_case("Subtype") && v.trim().eq_ignore_ascii_case("TestRunner"));
         if runner {
+            self.runner_log_other_step(NotKept::TestRunnerRun);
             self.enter_test_runner(object, inst.clone());
         }
         let caller_frame = self.frames.len();
@@ -841,6 +845,7 @@ impl Session {
                 arg: run_arg,
                 arg_record: arg_record.as_ref(),
                 marks_dropped_inside: body.as_ref().is_some_and(|b| b.marks_dropped_inside),
+                drop_cells: body.as_ref().map_or(DropCells::No, |b| b.drop_cells),
                 runs_inside: body.as_ref().is_some_and(|b| b.runs_inside),
                 marker_uses: body.as_ref().map_or(MarkerUses::NONE, |b| b.marker_uses),
                 microsoft_code_only: body.as_ref().is_some_and(|b| b.microsoft_code_only),
@@ -874,7 +879,8 @@ impl Session {
                     if self.pages.bg_worker.is_none() {
                         self.rollback_failed_run();
                     }
-                    self.catch_error(*e)?;
+                    // No cell of `runner_rollback::statements_kept` has a run that fails at its commit.
+                    self.catch_error(*e, TrappedBy::FailedCommit)?;
                     if let Some(c) = caller_rec.take() {
                     c.restore();
                 }
@@ -914,7 +920,7 @@ impl Session {
                 if self.pages.bg_worker.is_none() {
                     self.guarded_run_rollback(&e, body)?;
                 }
-                self.catch_error(*e)?;
+                self.catch_error(*e, TrappedBy::GuardedRun)?;
                 if let Some(c) = caller_rec.take() {
                     c.restore();
                 }
@@ -974,6 +980,7 @@ impl Session {
         self.note_commit_for_query_cache();
         self.guarded_body_commit();
         self.send_pending_inserts();
+        self.send_queues_at_commit();
         al_data::Store::commit(&mut self.store);
         self.crm_committed();
         self.commits += 1;

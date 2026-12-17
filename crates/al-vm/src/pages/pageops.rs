@@ -12,6 +12,7 @@ impl Session {
         recv: Option<&mut Value>,
         args: &mut [Value],
     ) -> Result<Value, Signal> {
+        self.note_page_method_call(method, recv.as_deref(), args);
         if let Some(Value::TestControl(c)) = recv.as_deref()
             && let Some(v) = Self::by_id_call(control_of(c), method.method())?
         {
@@ -69,7 +70,7 @@ impl Session {
     }
 
     fn page_op_outer(&mut self, method: PageOp, recv: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
-        self.runner_log_other_step();
+        self.runner_log_other_step(crate::storage_checkpoint::NotKept::PageOperation);
         // A TestPage begins a transaction of its own (see `in_page_transaction`). Page.Run and Page.RunModal with a handler that writes are allowed under None, and the
         // transaction the page began has ended afterwards
         // (corpus:"Probe Write Tx None Model"/NoneModel_Test11_ClearsTheMarkerAgain, corpus:"Probe Write Tx None Model"/NoneModel_Test12_TestPageOperations_LeaveNoWriteTransaction, corpus:"Probe Write Tx None Model"/NoneModel_Test08_RunModal_HandlerEditsAndWrites, corpus:"Probe Write Tx None Model"/NoneModel_Test09_ClearsTheMarker, corpus:"Probe Write Tx None Model"/NoneModel_Test10_PageRun_HandlerEditsAndWrites).
@@ -301,7 +302,7 @@ impl Session {
                         s.shown_client_call(method, &st, None, arg_false, |s| s.test_page_op_held(method, &st, args))
                     })
                 });
-                self.test_call_ended(&st, &moved);
+                self.test_call_ended(method, &st, &moved);
                 let moved = self.lookup_move_stopped(&st, carried, moved)?;
                 self.lookup_move_refresh_after(&st, &moved)?;
                 Ok(moved)
@@ -320,7 +321,7 @@ impl Session {
                         })
                     })
                 });
-                self.test_call_ended(&page, &result);
+                self.test_call_ended(method, &page, &result);
                 Self::factbox_line_after_set_value(method, &page, &result);
                 let result = self.refuse_error_after_found_row_save(&page, result);
                 if method == PageOp::TestFieldSetValue {
@@ -672,6 +673,7 @@ impl Session {
         st.borrow_mut().refresh.ask_by_update(save);
         Self::note_update_asked_on_rows_held(st);
         Self::note_part_update_in_host_validate(st, save);
+        self.note_part_update_after_refill(st, save);
         self.note_part_update_in_host_open_read(st, save);
         self.keep_part_view(st)?;
         self.validate_view_update(st, save);

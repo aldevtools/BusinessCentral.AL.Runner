@@ -1361,7 +1361,7 @@ impl Session {
                 );
             }
         }
-        let shows_page = self.note_report_start(entry == Entry::Run && window);
+        let shows_page = self.note_report_start(entry == Entry::Run, window);
         self.report.report_preview_pinned.push(match entry {
             Entry::Run => crate::state::ReportStart::Run,
             Entry::Execute | Entry::Print => crate::state::ReportStart::Execute,
@@ -1410,7 +1410,7 @@ impl Session {
         body: impl FnOnce(&mut Self) -> Result<T, Signal>,
     ) -> Result<T, Signal> {
         let began_world = self.no_transaction();
-        self.runner_log_other_step();
+        self.runner_log_other_step(crate::storage_checkpoint::NotKept::Report);
         self.tx.tx_world += 1;
         let result = body(self);
         self.tx.tx_world -= 1;

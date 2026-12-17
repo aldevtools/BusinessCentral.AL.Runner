@@ -420,9 +420,7 @@ impl Session {
                     }
                     // Another cause already recorded is kept: `lock_unpinned` names this read only while such reads are its
                     // only cause (see `read_of_others_only` in the stale-buffer decision).
-                    if locks.lock_unpinned.is_none_or(|w| w == UnpinnedLock::LockingRead) {
-                        locks.lock_unpinned = Some(UnpinnedLock::LockingRead);
-                    }
+                    locks.note_unpinned(UnpinnedLock::LockingRead);
                     locks.note_isolation_lock(t.object, rec.borrow().company.clone());
                 }
                 _ => {}
