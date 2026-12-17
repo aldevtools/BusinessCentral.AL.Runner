@@ -1252,7 +1252,7 @@ impl Session {
     /// (a trigger a builtin runs) reaches it while the parameter holds the value.
     #[inline]
     pub(crate) fn alias_access(&self, i: usize, f: &Frame) -> Result<(), Signal> {
-        if self.var_alias_watch.is_empty() {
+        if self.var_alias_watch.is_empty() && self.shared_proc_xrec.is_empty() {
             return Ok(());
         }
         self.alias_access_slow(i, f)
@@ -1261,6 +1261,7 @@ impl Session {
     #[cold]
     #[inline(never)]
     fn alias_access_slow(&self, i: usize, f: &Frame) -> Result<(), Signal> {
+        self.note_xrec_named(i, f);
         for w in &self.var_alias_watch {
             if w.global != i || !Rc::ptr_eq(&w.instance, &f.instance) {
                 continue;

@@ -843,6 +843,12 @@ fn caller_group_2_measured(r: &RecordState) -> bool {
 /// marks the assumption it was handed on (`RecordState::buffer_assumption`, set by `WriteCall::hand_out_copy` and `insert_delete_xrec.rs` `Session::run_insert_delete_ext_trigger`).
 pub(crate) fn note_buffer_read(rec: &Rec) {
     note_buffer_assumption(rec);
+    note_alias_read(rec);
+}
+
+/// A read of `rec`'s buffer that shows a value written through an xRec a procedure shares (`RecordState::alias_watch`): marks
+/// `xrec-var-param-alias`. `Page.Run(Id, Rec)` hands its record over with this (the page stands on the record's key).
+pub(crate) fn note_alias_read(rec: &Rec) {
     let r = rec.borrow();
     if r.alias_watch.written(&r.fields) {
         assume(Assumption::XrecVarParamAlias);

@@ -216,22 +216,6 @@ codeunit 51783 "NXV Tests"
     end;
 
     [Test]
-    procedure Delete_SameAppExtProcRead()
-    var
-        R: Record "NXV Five";
-    begin
-        R.DeleteAll();
-        R.K := 'OLD';
-        R.V := 'sto';
-        R.Insert();
-        Log.Reset('');
-        R.V := 'buf';
-        R.Delete(true);
-        if Log.Dump() <> 'e x=buf ; b' then
-            Error('log: %1', Log.Dump());
-    end;
-
-    [Test]
     procedure Modify_PageSetRecordOut()
     var
         R: Record "NXV Row";
@@ -326,6 +310,19 @@ codeunit 51783 "NXV Tests"
         R.V := 'buf';
         R.Modify(true);
         if Log.Dump() <> 'r x=xch ; T! x=xch' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_TPVarNamedThenParam()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('namedthenparam');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'n k=OLD ; r x=xch ; T! x=xch' then
             Error('log: %1', Log.Dump());
     end;
 

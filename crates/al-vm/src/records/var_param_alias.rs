@@ -60,11 +60,23 @@ impl Session {
         let Some((x, base)) = shared else {
             return (proc_xrec, None);
         };
-        let watching = matches!(x.borrow().alias_watch, AliasWatch::Window(_));
+        let watching = matches!(x.borrow().alias_watch, AliasWatch::Window { .. });
         if watching {
             return (ProcXrec::Shared(x), None);
         }
-        x.borrow_mut().alias_watch = AliasWatch::Window(Rc::from(base));
+        x.borrow_mut().alias_watch = AliasWatch::Window { base: Rc::from(base), named: false };
         (ProcXrec::Shared(x.clone()), Some(VarParamAlias { x }))
+    }
+
+    /// Code of the frame's instance reached its global `i` by its name. When that is the xRec slot and it holds an xRec a
+    /// procedure shares, the procedure names its xRec ([`AliasWatch::name`]): a read of a value written through the
+    /// parameter then differs from main's, which gives the slot the call's copy.
+    pub(crate) fn note_xrec_named(&self, i: usize, f: &Frame) {
+        if self.engine.program.objects[f.object].xrec_slot != Some(i) {
+            return;
+        }
+        if let Value::Record(x) = &f.instance.borrow().globals[i] {
+            x.borrow_mut().alias_watch.name();
+        }
     }
 }

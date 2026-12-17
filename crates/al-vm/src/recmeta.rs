@@ -1168,7 +1168,8 @@ impl Session {
         // `ByValueAutoCalc_Codeunit_CopyOfCopy`), which marks a read of the target.
         d.auto_calc_dropped = s.auto_calc_dropped;
         d.failed_insert_id = s.failed_insert_id;
-        d.alias_watch.take_over(s.alias_watch.copied(&d.fields));
+        let carried = s.alias_watch.copied(&d.fields);
+        d.alias_watch.take_over(carried);
         // SetLoadFields comes over with Copy (corpus:"LT RcA LoadFields"/SetLoadFields_Copy_And_Assignment).
         d.load.list = s.load.list;
         d.load.buffer = s.load.buffer;

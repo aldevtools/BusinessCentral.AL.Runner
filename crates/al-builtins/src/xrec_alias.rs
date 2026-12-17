@@ -18,7 +18,12 @@ pub enum AliasWatch {
     #[default]
     None,
     /// The buffer is an xRec a procedure on Rec shares while it runs; `base` holds the fields of the call's copy.
-    Window(Rc<[Value]>),
+    Window {
+        base: Rc<[Value]>,
+        /// The procedure named its xRec (a read or a write by its name) while it ran: only then a value that differs from the
+        /// call's copy is a read main answers differently, for a read of the parameter alone sees what main gives.
+        named: bool,
+    },
     /// The buffer is a copy that holds a value written through a shared xRec.
     Carried,
 }
@@ -28,7 +33,7 @@ impl AliasWatch {
     pub fn written(&self, fields: &[Value]) -> bool {
         match self {
             AliasWatch::None => false,
-            AliasWatch::Window(base) => !Self::same(base, fields),
+            AliasWatch::Window { base, named } => *named && !Self::same(base, fields),
             AliasWatch::Carried => true,
         }
     }
@@ -47,7 +52,7 @@ impl AliasWatch {
     /// watching its own fields (a record assigned to it differs from the call's copy, so a read of it marks); every other
     /// buffer takes the copy's answer.
     pub fn take_over(&mut self, copied: AliasWatch) {
-        if !matches!(self, AliasWatch::Window(_)) {
+        if !matches!(self, AliasWatch::Window { .. }) {
             *self = copied;
         }
     }
@@ -55,8 +60,15 @@ impl AliasWatch {
     /// Some of the fields of a buffer with state `copied` (from [`AliasWatch::copied`]) went into this one: it holds such a
     /// value from now on, whatever it held before.
     pub fn add_fields_from(&mut self, copied: AliasWatch) {
-        if matches!(copied, AliasWatch::Carried) && !matches!(self, AliasWatch::Window(_)) {
+        if matches!(copied, AliasWatch::Carried) && !matches!(self, AliasWatch::Window { .. }) {
             *self = AliasWatch::Carried;
+        }
+    }
+
+    /// The procedure that shares this xRec named it: from now on a differing value is one main answers differently.
+    pub fn name(&mut self) {
+        if let AliasWatch::Window { named, .. } = self {
+            *named = true;
         }
     }
 
