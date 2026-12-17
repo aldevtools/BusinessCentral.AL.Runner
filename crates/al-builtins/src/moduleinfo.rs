@@ -629,12 +629,17 @@ fn glob(pattern: &str, text: &str, pinned: bool) -> bool {
             Some(('*', rest)) => (0..=t.len()).any(|i| go(rest, &t[i..], pinned)),
             Some(('?', rest)) if !pinned => !t.is_empty() && go(rest, &t[1..], pinned),
             Some((c, rest)) => {
-                t.first().is_some_and(|x| if pinned { x == c } else { x.eq_ignore_ascii_case(c) })
+                t.first()
+                    .is_some_and(|x| if pinned { x == c } else { x.eq_ignore_ascii_case(c) })
                     && go(rest, &t[1..], pinned)
             }
         }
     }
-    go(&pattern.chars().collect::<Vec<_>>(), &text.chars().collect::<Vec<_>>(), pinned)
+    go(
+        &pattern.chars().collect::<Vec<_>>(),
+        &text.chars().collect::<Vec<_>>(),
+        pinned,
+    )
 }
 
 /// The names of `filter` on the pinned package (see [`is_pinned_call`]): `""` lists every name (al:371-372), a filter with a
