@@ -370,7 +370,7 @@ codeunit 55702 "RC No OnRun"
 }
 
 // A run that takes a record, as the J cells of corpus PR 2341: it reads the record and inserts it.
-codeunit 55728 "RC Row Run"
+codeunit 55758 "RC Row Run"
 {
     TableNo = "RC Row";
 

@@ -641,7 +641,7 @@ codeunit 55716 "RC Nested Guarded F"
 
 // The run takes a record (step g, codeunit "RC Row Run" with TableNo), as the J and P cells of corpus PR 2341 and U1 to U5 of corpus
 // PR 2260.
-codeunit 55729 "RC Range Record Run C"
+codeunit 55759 "RC Range Record Run C"
 {
     Subtype = Test;
 
