@@ -8,7 +8,6 @@
 
 use super::*;
 use al_builtins::assumptions::{self, Assumption};
-use al_ir::{ObjKind, PublisherRef};
 
 impl Session {
     /// Whether `t` is the platform table Tenant Media.
@@ -84,11 +83,10 @@ impl Session {
         }
     }
 
-    /// `Insert(false)` (corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack), a Record statement, of a row whose `ID` is a GUID no row has (corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack, a fixed GUID that
-    /// Initialize, corpus:"LT Y48 Tenant Media Rows"/Initialize, removed first), with a `Description` (corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack) and every other field as `Init` left it (corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack).
-    /// Any non-null ID and any non-empty Description are accepted on purpose: they are data the row stores as given and the
-    /// Get reads back (BC keeps an AL-inserted row as inserted, corpus:"LT Y48 Tenant Media Rows"/TM_InsertByCode_ThenUseAsMediaId), not a shape of the call.
-    /// No insert subscriber or global insert trigger: the case has none.
+    /// Statement Insert(false), a fresh key (including the null GUID), a nonempty Description
+    /// and otherwise default fields. The table must have no insert subscribers or global insert trigger.
+    /// See corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack
+    /// and corpus:"REC TenantMediaZeroGu Tests"/DirectTenantMediaInsertKeepsExplicitZeroGuid.
     fn tenant_media_insert_check(&mut self, t: &TableDef, rec: &Rec, args: &[Value]) -> Result<(), Signal> {
         let measured_call = args.len() == 1
             && !self.through_recordref
@@ -109,7 +107,7 @@ impl Session {
                 .all(|(field, value)| match (field.id, value) {
                     (1, Value::Guid(id)) => {
                         null_id = *id == [0; 16];
-                        !null_id || self.empty_media_insert_caller(&record)
+                        !null_id || self.fresh_null_media_row(&record)
                     }
                     (2, Value::Text(text)) => !text.is_empty(),
                     (3, Value::Blob(blob)) => {
@@ -123,7 +121,7 @@ impl Session {
         };
         if !measured_row {
             return unsupported(
-                "an Insert into Tenant Media with a null ID, no Description, content or other metadata (not pinned)",
+                "an Insert into Tenant Media outside the fresh-key, description-only shape (not pinned)",
             );
         }
         let cx = self.cx_for(rec, t)?;
@@ -136,42 +134,22 @@ impl Session {
         if exists {
             return unsupported("an Insert into Tenant Media of an ID that has a row (not pinned)");
         }
-        if null_id {
-            // Corpus PR 2343, record/crud/TestTenantMediaZeroGuid.al, direct and manually bound inserts.
+        // TestTenantMediaZeroGuid.al:11-26 pins the direct test statement. Call depth does
+        // not decide admissibility. Only the evidence flag distinguishes the pending PR 2343 paths.
+        if null_id
+            && !self
+                .frames
+                .last()
+                .zip(self.call_stack.last())
+                .is_some_and(|(&object, call)| self.is_test_method(object, call.routine))
+        {
             assumptions::assume(Assumption::TenantMediaEmptyId);
         }
         Ok(())
     }
 
-    /// TM Empty ID Tests, Record_Insert_NullGuidDescription_ReadsBack and
-    /// Record_Insert_EmptyMediaIdSubscriber_ReadsBack (native BC 27.5, 28.5 and 29.0, run 49940755935).
-    /// A fresh description-only record keeps the null GUID. No key is generated.
-    fn empty_media_insert_caller(&self, record: &RecordState) -> bool {
-        if record.inserted
-            || record.change_company_called
-            || !record.filters.is_empty()
-            || self.used_try_write_applies()
-        {
-            return false;
-        }
-        let (Some(&object), Some(call)) = (self.frames.last(), self.call_stack.last()) else {
-            return false;
-        };
-        let owner = &self.engine.program.objects[object];
-        if self.of_microsoft_app(owner.app) {
-            return false;
-        }
-        if self.is_test_method(object, call.routine) {
-            return true;
-        }
-        self.is_bound_object(object)
-            && owner.routines[call.routine].attributes.iter().any(|a| {
-                let PublisherRef::Only(publisher) = &a.publisher else {
-                    return false;
-                };
-                self.engine.program.objects[*publisher as usize].kind == ObjKind::Table
-                    && a.name.eq_ignore_ascii_case("EventSubscriber")
-            })
+    fn fresh_null_media_row(&self, record: &RecordState) -> bool {
+        !record.inserted && !record.change_company_called && record.filters.is_empty() && !self.used_try_write_applies()
     }
 
     /// `Delete()` without an argument (corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack), a Record statement, and no delete subscriber or global delete trigger.

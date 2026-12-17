@@ -5,7 +5,14 @@
   "version": "1.0.0.0",
   "runtime": "16.0",
   "platform": "27.0.0.0",
-  "dependencies": [],
+  "dependencies": [
+    {
+      "id": "4c1e812e-e702-4cfd-a84f-c8708df1ec2a",
+      "name": "Writer Dependency",
+      "publisher": "Neutral Fixtures",
+      "version": "1.0.0.0"
+    }
+  ],
   "idRanges": [
     {
       "from": 69986,
@@ -14,6 +21,10 @@
     {
       "from": 51883,
       "to": 51883
+    },
+    {
+      "from": 68572,
+      "to": 68575
     }
   ]
 }
