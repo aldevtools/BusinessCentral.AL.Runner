@@ -29,7 +29,7 @@ mod row_keyed;
 mod stages;
 pub use after_go_to_key::AfterGoToKey;
 pub use calls_after_open::{AfterOpenCall, CallsAfterOpen};
-pub use close::CloseOutcome;
+pub use close::{CloseOutcome, veto_error};
 pub use control_onvalidate::{ControlOnValidate, CurrPageSave, RecCall};
 pub use list_view::ListViewSwitch;
 pub use lookup_left::LookupLeft;
@@ -1239,6 +1239,8 @@ pub struct PageState {
     pub trapped_run: Option<super::page_run_close::PageRunCall>,
     /// What the page was when its last open ended (`post_left_new_line.rs`, `Session::note_open_end`).
     pub open_end: Option<crate::pages::post_left_new_line::OpenEnd>,
+    /// The store's write mark when the page opened (`request_query_close.rs`: a handler that wrote to the store is not measured).
+    pub open_writes: Option<(i64, u64)>,
 }
 
 // The page instance holds `CurrPage`, which points back here: print only the facts.
