@@ -36,3 +36,9 @@ TM Empty ID Tests::Record_Insert_TwoHelpers_KeepsKey	ASSUMED tenant-media-empty-
 # DuplicateNullKey REFUSED an Insert into Tenant Media of an ID that has a row
 # ModifyNullKey REFUSED Modify on virtual table 'Tenant Media': its rows are computed, not stored
 # RenameNullKey REFUSED Rename of Tenant Media: a primary key field another table relates to changes to or from a blank or zero key value, in a shape that is not measured
+TM Empty ID Tests::Record_CalcFields_AfterDelete_Absent	PINNED corpus:"REC TenantMediaZeroGu Tests"/DirectTenantMediaInsertKeepsExplicitZeroGuid Direct statement Insert(false), followed by ordinary Delete and Get.
+TM Empty ID Tests::Record_CalcFields_AfterInsertReader_Empty	ASSUMED tenant-media-empty-content
+TM Empty ID Tests::Record_CalcFields_AutoWriter_Empty	ASSUMED tenant-media-empty-content,tenant-media-empty-id
+TM Empty ID Tests::Record_CalcFields_DirectWriter_Empty	ASSUMED tenant-media-empty-content
+TM Empty ID Tests::Record_CalcFields_NullMediaIdSubscriber_ContentEmpty	ASSUMED tenant-media-empty-content,tenant-media-empty-id
+TM Empty ID Tests::Record_CalcFields_SingleReader_Empty	ASSUMED tenant-media-empty-content

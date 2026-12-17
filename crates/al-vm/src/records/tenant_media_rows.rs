@@ -147,8 +147,13 @@ impl Session {
         }
         // TestTenantMediaZeroGuid.al:11-26 pins the direct test statement. Call depth does
         // not decide admissibility. Only the evidence flag distinguishes the pending PR 2343 paths.
-        if null_id && !self.frames.last().zip(self.call_stack.last())
-            .is_some_and(|(&object,call)| self.is_test_method(object,call.routine)) {
+        if null_id
+            && !self
+                .frames
+                .last()
+                .zip(self.call_stack.last())
+                .is_some_and(|(&object, call)| self.is_test_method(object, call.routine))
+        {
             assumptions::assume(Assumption::TenantMediaEmptyId);
         }
         Ok(())
@@ -175,8 +180,7 @@ impl Session {
     }
 
     fn fresh_null_media_row(&self, record: &RecordState) -> bool {
-        !record.inserted && !record.change_company_called && record.filters.is_empty()
-            && !self.used_try_write_applies()
+        !record.inserted && !record.change_company_called && record.filters.is_empty() && !self.used_try_write_applies()
     }
 
     fn empty_media_reader(&self, record: &RecordState) -> bool {
@@ -187,7 +191,8 @@ impl Session {
             return false;
         };
         let owner = &self.engine.program.objects[object];
-        !self.of_microsoft_app(owner.app) && !self.is_bound_object(object)
+        !self.of_microsoft_app(owner.app)
+            && !self.is_bound_object(object)
             && owner.routines[call.routine].attributes.iter().any(|a| {
                 let PublisherRef::Only(publisher) = &a.publisher else {
                     return false;
