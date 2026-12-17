@@ -351,7 +351,7 @@ fn a_recordref_lock_beside_an_extension_trigger_or_a_subscriber_is_refused() {
 /// A RecordRef lock in a shape corpus PR 2335 does not have keeps main's refusal: a LockTable with a Wait argument or on a
 /// filtered RecordRef (2335 opens or GetTables and locks at once), a write of another row of the table other than a Modify
 /// (2335 has a Modify of another row only), three Commits after the buffer's write (2335 has one and two) (review of PR
-/// 10898, round 1, HIGH 1).
+/// 10898, round 1, HIGH 1), and a RecordRef with a current row when it locks (round 3, MED 1).
 #[test]
 fn a_recordref_lock_in_a_shape_corpus_pr_2335_does_not_have_is_refused() {
     let wrong = wrong(&[
@@ -362,6 +362,11 @@ fn a_recordref_lock_in_a_shape_corpus_pr_2335_does_not_have_is_refused() {
         ("lockref modifyallother", "modify", "beside a RecordRef lock"),
         ("lockref deleteallother", "modify", "beside a RecordRef lock"),
         ("threecommits lockref", "modify", "beside a RecordRef lock"),
+        // A RecordRef that holds a current row when it locks: by Get, by FindFirst, by GetTable of a record that read its row
+        // (review of PR 10898, round 3, MED 1).
+        ("getreflock", "modify", "beside a RecordRef lock"),
+        ("findreflock", "modify", "beside a RecordRef lock"),
+        ("gettablereadlock", "modify", "beside a RecordRef lock"),
     ]);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
@@ -523,6 +528,8 @@ fn a_recordref_lock_is_flagged_in_both_directions_of_the_company() {
         assert!(got.contains("beside a RecordRef lock"), "{steps}: {got}");
     }
     assert_eq!(flags("Answer", &["lockref", "modify"]), result("written", true, false));
+    // A RecordRef lock after a Record lock of another table carries the id too (review of PR 10898, round 3, MED 2).
+    assert_eq!(flags("Answer", &["lockside lockref", "modify"]), result("written", true, false));
     assert_eq!(
         flags("Answer", &["lockrefother", "modify"]),
         result("raised", false, true)
