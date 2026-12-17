@@ -196,8 +196,8 @@ impl Session {
         Ok(Some(HostOpen::NewHeader))
     }
 
-    /// Whether the test brought the part to the second file's cell the way the probe does (`RunCase` of corpus:"EBN Enum Blank
-    /// OpenNew Tests", EnumBlankCaptionOpenNew.al:221-:258), every fact required by equality:
+    /// Whether the test brought the part to the second file's cell the way the probe does (`RunCase`, EnumBlankCaptionOpenNew.al:221-:258
+    /// of corpus:"EBN Enum Blank OpenNew Tests"), every fact required by equality:
     /// - the calls (`part_steps`), none raised an error: OpenEdit: `First` (existing row) or `Last` and `Next` (new-row line);
     ///   OpenNew: one value typed into the host control of the key, then `Last` and `Next` (both answer No: no line), with the new-row line made dirty by one
     ///   value typed into a Text control of the line (D); then the value typed into the enum control, the running call;
