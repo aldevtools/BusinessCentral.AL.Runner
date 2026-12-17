@@ -29,7 +29,8 @@
 //! - the row states the cells have: a host with a source table on a row (OpenNew: its new row); a Card without a source
 //!   table (`NoSrc_*`) only with OpenEdit or OpenView; a part on no row only on a Card opened with OpenEdit
 //!   (`Card_OpenEdit_NoLines`) or OpenNew (`Card_OpenNew`), and on OpenNew only on no row; a host that says
-//!   `Editable = false` only on a Card opened with OpenEdit (`CardRO_OpenEdit`);
+//!   `Editable = false` only as in `CardRO_OpenEdit`: a Card with a source table opened with OpenEdit, the host and the
+//!   part on a row;
 //! - no code that set the Editable of the host or the part; a host and a part page without SourceTableTemporary or
 //!   SourceTableView; a part page with a source table that does not say `Editable = false` and that no page extension
 //!   extends; a part control with no property but ApplicationArea, SubPageLink (`field(...)` entries), Provider and a
@@ -231,8 +232,10 @@ fn pair_measured(route: CellRoute, s: &HostState) -> bool {
     if !(s.card || open_edit_or_view) {
         return false;
     }
-    if s.says_read_only && !(s.card && route == CellRoute::OpenEdit) {
-        return false;
+    // A host that says `Editable = false`: only the state of `CardRO_OpenEdit`, a Card with a source table opened with
+    // OpenEdit, on a row, its parts on a row (review round 2).
+    if s.says_read_only {
+        return s.card && route == CellRoute::OpenEdit && s.has_source && s.on_row && s.part_on_row;
     }
     if !s.has_source {
         return s.card && open_edit_or_view && s.part_on_row;

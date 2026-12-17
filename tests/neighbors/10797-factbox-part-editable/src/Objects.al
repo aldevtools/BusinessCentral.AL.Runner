@@ -301,3 +301,43 @@ page 50110 "NB FB Other Parts Card"
         }
     }
 }
+
+// A Card that says Editable = false, with the CardPart of the cells (review round 2).
+page 50111 "NB FB RO Card"
+{
+    PageType = Card;
+    SourceTable = "NB FB Head";
+    Editable = false;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
+            part(FbBase; "NB FB Line Card")
+            {
+                ApplicationArea = All;
+                SubPageLink = Head = field("No.");
+            }
+        }
+    }
+}
+
+// A Card without a source table that says Editable = false, with the CardPart of the cells, unlinked (review round 2).
+page 50112 "NB FB RO NoSrc Card"
+{
+    PageType = Card;
+    Editable = false;
+    layout
+    {
+        area(FactBoxes)
+        {
+            part(FbBase; "NB FB Line Card")
+            {
+                ApplicationArea = All;
+            }
+        }
+    }
+}

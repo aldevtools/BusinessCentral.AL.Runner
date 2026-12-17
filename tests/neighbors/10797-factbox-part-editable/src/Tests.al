@@ -244,6 +244,33 @@ codeunit 50110 "NB FB Tests"
         Error(L(TP.FbExtPart.Quantity.Editable()) + L(TP.FbExtPart.ExtNote.Editable()) + L(TP.FbExtPart.Editable()));
     end;
 
+    // A Card that says Editable = false, on a row without lines: the cells read it only with its parts on a row (review
+    // round 2).
+    [Test]
+    procedure Unmeasured_ReadOnlyCard_NoLines()
+    var
+        Head: Record "NB FB Head";
+        TP: TestPage "NB FB RO Card";
+    begin
+        Initialize();
+        Head."No." := 'H2';
+        Head.Insert();
+        TP.OpenEdit();
+        TP.GoToKey('H2');
+        Error(L(TP.FbBase.Quantity.Editable()) + L(TP.FbBase.NoteField.Editable()) + L(TP.FbBase.Editable()));
+    end;
+
+    // A Card without a source table that says Editable = false: no cell (review round 2).
+    [Test]
+    procedure Unmeasured_ReadOnlyCard_NoSource()
+    var
+        TP: TestPage "NB FB RO NoSrc Card";
+    begin
+        Initialize();
+        TP.OpenEdit();
+        Error(L(TP.FbBase.Quantity.Editable()) + L(TP.FbBase.NoteField.Editable()) + L(TP.FbBase.Editable()));
+    end;
+
     // The field bound to an expression: the gate leaves it to its own answer (refused on main; last, so no test runs after it).
     [Test]
     procedure Unmeasured_ExpressionField_OpenEdit()
