@@ -266,7 +266,7 @@ codeunit 55697 "RC Next Try Error C"
 // A Commit() under CommitBehavior Error in a used TryFunction (K) in place of the literal Error of Try Error C (pull request 10827,
 // review round 2). No cell has a Commit that raises: main's
 // refusal. The next test reads the rows and the sequence.
-codeunit 55707 "RC Blocked Commit C"
+codeunit 55789 "RC Blocked Commit C"
 {
     Subtype = Test;
 
@@ -298,7 +298,7 @@ codeunit 55707 "RC Blocked Commit C"
 // A Commit() under CommitBehavior Error in a used TryFunction (K) in place of the literal Error of Try Error C (pull request 10827,
 // review round 2), with a row written before it and still pending. No cell has a Commit that raises: main's
 // refusal. The next test reads the rows and the sequence.
-codeunit 55708 "RC Blocked Commit Row C"
+codeunit 55790 "RC Blocked Commit Row C"
 {
     Subtype = Test;
 

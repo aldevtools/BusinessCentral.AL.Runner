@@ -3,7 +3,7 @@
 // each. The cells of corpus PRs 2260 and 2286 have tests before under AutoCommit only (Q5 to Q7, Z7, H5): Before Empty and Before
 // Row are served, the other three keep main's refusal.
 
-codeunit 55702 "RC Before Empty C"
+codeunit 55784 "RC Before Empty C"
 {
     Subtype = Test;
 
@@ -35,7 +35,7 @@ codeunit 55702 "RC Before Empty C"
     end;
 }
 
-codeunit 55703 "RC Before Empty Rollback C"
+codeunit 55785 "RC Before Empty Rollback C"
 {
     Subtype = Test;
 
@@ -68,7 +68,7 @@ codeunit 55703 "RC Before Empty Rollback C"
     end;
 }
 
-codeunit 55704 "RC Before Row C"
+codeunit 55786 "RC Before Row C"
 {
     Subtype = Test;
 
@@ -103,7 +103,7 @@ codeunit 55704 "RC Before Row C"
     end;
 }
 
-codeunit 55705 "RC Before Row Rollback C"
+codeunit 55787 "RC Before Row Rollback C"
 {
     Subtype = Test;
 
@@ -139,7 +139,7 @@ codeunit 55705 "RC Before Row Rollback C"
     end;
 }
 
-codeunit 55706 "RC Before Empty None C"
+codeunit 55788 "RC Before Empty None C"
 {
     Subtype = Test;
 

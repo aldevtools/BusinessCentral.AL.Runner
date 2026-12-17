@@ -2,7 +2,7 @@
 // -1, then +10 and -10. The cells of corpus PRs 2260 and 2286 draw from sequences with a positive increment (I10): Step Up and
 // Step Up Ten are served, Step Down and Step Down Ten keep main's refusal.
 
-codeunit 55698 "RC Step Up C"
+codeunit 55780 "RC Step Up C"
 {
     Subtype = Test;
 
@@ -29,7 +29,7 @@ codeunit 55698 "RC Step Up C"
     end;
 }
 
-codeunit 55699 "RC Step Down C"
+codeunit 55781 "RC Step Down C"
 {
     Subtype = Test;
 
@@ -56,7 +56,7 @@ codeunit 55699 "RC Step Down C"
     end;
 }
 
-codeunit 55700 "RC Step Up Ten C"
+codeunit 55782 "RC Step Up Ten C"
 {
     Subtype = Test;
 
@@ -83,7 +83,7 @@ codeunit 55700 "RC Step Up Ten C"
     end;
 }
 
-codeunit 55701 "RC Step Down Ten C"
+codeunit 55783 "RC Step Down Ten C"
 {
     Subtype = Test;
 
