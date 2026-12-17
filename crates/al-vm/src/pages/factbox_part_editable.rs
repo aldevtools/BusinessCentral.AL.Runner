@@ -30,7 +30,7 @@
 //!   table (`NoSrc_*`) only with OpenEdit or OpenView; a part on no row only on a Card opened with OpenEdit
 //!   (`Card_OpenEdit_NoLines`) or OpenNew (`Card_OpenNew`), and on OpenNew only on no row; a host that says
 //!   `Editable = false` only as in `CardRO_OpenEdit`: a Card with a source table opened with OpenEdit, the host and the
-//!   part on a row; a part control's literal `Editable = true` only on a Card with a source table opened with OpenEdit,
+//!   part on a row; a part control's literal `Editable = true` only on a CardPart on a Card with a source table opened with OpenEdit,
 //!   OpenView, OpenNew or Run behind Trap (`FbCardTrue`), its `Editable = false` only on a Card with a source table opened
 //!   with OpenEdit or OpenView, the part on a row, or OpenNew (`FbCardFalse`);
 //! - no code that set the Editable of the host or the part; a host and a part page without SourceTableTemporary or
@@ -150,6 +150,7 @@ impl Session {
             card,
             says_read_only: self.says_editable_false(&host),
             control_editable,
+            list_part,
             has_source: self.has_source(&host),
             on_row: host_on_row,
             part_on_row,
@@ -194,6 +195,8 @@ struct HostState {
     says_read_only: bool,
     /// The part control's literal `Editable`, if it says one.
     control_editable: Option<bool>,
+    /// The part is a ListPart (else a CardPart).
+    list_part: bool,
     has_source: bool,
     /// The host is on a row (OpenNew: its new row).
     on_row: bool,
@@ -237,8 +240,8 @@ fn pair_measured(route: CellRoute, s: &HostState) -> bool {
     if !(s.card || open_edit_or_view) {
         return false;
     }
-    // A part control with a literal Editable: only where the cells read one (review round 3), on a Card with a source table
-    // that does not say `Editable = false`. `Editable = true`: FactBoxPartEditable.al `FbCardTrue`, opened with OpenEdit
+    // A part control with a literal Editable: only where the cells read one (review round 3), a CardPart on a Card with a
+    // source table that does not say `Editable = false` (review round 4: both cells show a CardPart). `Editable = true`: FactBoxPartEditable.al `FbCardTrue`, opened with OpenEdit
     // (also on no row), OpenView, OpenNew and Run behind Trap. `Editable = false`: FactBoxPartNeighbours.al `FbCardFalse`,
     // opened with OpenEdit or OpenView on a row, and with OpenNew.
     if let Some(literal) = s.control_editable {
@@ -254,7 +257,7 @@ fn pair_measured(route: CellRoute, s: &HostState) -> bool {
                 _ => false,
             }
         };
-        if !(s.card && s.has_source && !s.says_read_only && route_measured) {
+        if !(s.card && !s.list_part && s.has_source && !s.says_read_only && route_measured) {
             return false;
         }
     }

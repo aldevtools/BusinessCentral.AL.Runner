@@ -176,6 +176,20 @@ page 50104 "NB FB Card"
             {
                 ApplicationArea = All;
             }
+            // A CardPart behind a part control that says Editable = true (review round 4).
+            part(FbTrue; "NB FB Line Card")
+            {
+                ApplicationArea = All;
+                SubPageLink = Head = field("No.");
+                Editable = true;
+            }
+            // A ListPart behind a part control that says Editable = true: the cells read the literal on a CardPart only.
+            part(FbListTrue; "NB FB Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = Head = field("No.");
+                Editable = true;
+            }
         }
     }
 }
@@ -232,6 +246,13 @@ page 50107 "NB FB List"
                 ApplicationArea = All;
                 SubPageLink = Head = field("No.");
                 Editable = false;
+            }
+            // A CardPart behind a part control that says Editable = true (review round 4).
+            part(FbTrue; "NB FB Line Card")
+            {
+                ApplicationArea = All;
+                SubPageLink = Head = field("No.");
+                Editable = true;
             }
         }
     }

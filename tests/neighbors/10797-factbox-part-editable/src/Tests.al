@@ -295,6 +295,45 @@ codeunit 50110 "NB FB Tests"
         Error(L(TP.FbFalse.Quantity.Editable()) + L(TP.FbFalse.NoteField.Editable()) + L(TP.FbFalse.Editable()));
     end;
 
+    // A part control that says Editable = true on a List host: the cells read the literal on a Card only (review round 4).
+    [Test]
+    procedure Unmeasured_ControlEditableTrue_ListHost()
+    var
+        TP: TestPage "NB FB List";
+    begin
+        Initialize();
+        TP.OpenEdit();
+        TP.GoToKey('H1');
+        Error(L(TP.FbTrue.Quantity.Editable()) + L(TP.FbTrue.NoteField.Editable()) + L(TP.FbTrue.Editable()));
+    end;
+
+    // A ListPart behind a part control that says Editable = true: the cells read the literal on a CardPart only (review
+    // round 4, LOW 1).
+    [Test]
+    procedure Unmeasured_ControlEditableTrue_ListPart()
+    var
+        TP: TestPage "NB FB Card";
+    begin
+        Initialize();
+        TP.OpenEdit();
+        TP.GoToKey('H1');
+        Error(L(TP.FbListTrue.Quantity.Editable()) + L(TP.FbListTrue.NoteField.Editable()) + L(TP.FbListTrue.Editable()));
+    end;
+
+    // A part control that says Editable = true after OpenView and the Edit action: the cells read the literal on OpenEdit,
+    // OpenView, OpenNew and the trapped Run only (review round 4).
+    [Test]
+    procedure Unmeasured_ControlEditableTrue_EditAfterView()
+    var
+        TP: TestPage "NB FB Card";
+    begin
+        Initialize();
+        TP.OpenView();
+        TP.GoToKey('H1');
+        TP.Edit().Invoke();
+        Error(L(TP.FbTrue.Quantity.Editable()) + L(TP.FbTrue.NoteField.Editable()) + L(TP.FbTrue.Editable()));
+    end;
+
     // The field bound to an expression: the gate leaves it to its own answer (refused on main; last, so no test runs after it).
     [Test]
     procedure Unmeasured_ExpressionField_OpenEdit()
