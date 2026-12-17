@@ -227,9 +227,21 @@ fn a_shape_without_a_cell_beside_a_lock_in_another_company_is_refused() {
         ("lockrefother write", "modify", "after a lock other than LockTable"),
         // A RecordRef lock of another table after the RecordRef lock of the table (F6 has the other order), or in the other
         // company (review of PR 10874, round 1, MED 1).
-        ("lockrefother locksideref", "modify", "after a lock other than LockTable"),
-        ("locksiderefother lockrefother", "modify", "after a lock other than LockTable"),
-        ("lockother locksiderefother", "modify", "after a lock other than LockTable"),
+        (
+            "lockrefother locksideref",
+            "modify",
+            "after a lock other than LockTable",
+        ),
+        (
+            "locksiderefother lockrefother",
+            "modify",
+            "after a lock other than LockTable",
+        ),
+        (
+            "lockother locksiderefother",
+            "modify",
+            "after a lock other than LockTable",
+        ),
     ]);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
