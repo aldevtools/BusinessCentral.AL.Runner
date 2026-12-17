@@ -260,7 +260,10 @@ pub fn after_test(
                 .why
                 .iter()
                 .find(|(k, _)| k == key)
-                .map_or("it", |(_, why)| why.as_str());
+                .map(|(_, why)| why.as_str());
+            // `restore_storage_checkpoint` gives every unkept sequence its reason; the suite runs with this check.
+            debug_assert!(shape.is_some(), "no reason for the unkept sequence {key:?}");
+            let shape = shape.unwrap_or_default();
             format!(
                 "an earlier test of this codeunit, {routine}, changed number sequence '{}' that existed before it: what \
                  the rollback of TestIsolation = Function leaves of it is not measured; no cell has {shape}",
