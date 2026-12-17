@@ -673,13 +673,15 @@ pub(crate) struct ForSite {
     pub cap_loop: Option<u16>,
 }
 
-/// The compiled form of one routine.
-/// A statement a capture watches: its marker and the locals it writes by its shape.
+/// A statement a capture watches: its marker, the locals it writes and the field it assigns by its shape.
 pub(crate) struct CapSite {
     pub pos: u32,
     pub writes: Vec<usize>,
+    /// The record local and the position of the field (`capture::assigned_field`).
+    pub field: Option<(usize, usize)>,
 }
 
+/// The compiled form of one routine.
 pub(crate) struct Chunk {
     pub code: Vec<Op>,
     pub cap_sites: Vec<CapSite>,
