@@ -1428,7 +1428,8 @@ impl Session {
         Ok(())
     }
 
-    /// `Op::Builtin`: runs the builtin on its short or full path, then lets the profiler book a pending tick to it.
+    /// `Op::Builtin`: runs the builtin on its short or full path, lets an error leave it (`leave_builtin`), then lets the
+    /// profiler book a pending tick to it.
     #[inline(always)]
     fn op_builtin(&mut self, site: &BuiltinSite, f: &mut Frame, nl: u16) -> Result<Value, Signal> {
         let v = match (site.plain, site.native, site.stream_local) {
@@ -1438,7 +1439,8 @@ impl Session {
             }
             _ => self.run_builtin(site, f, nl),
         };
-        // The one place an error of `Error(<global Text variable>)` crosses a builtin (al-builtins `leave_builtin`).
+        // The one place an error crosses a builtin (al-builtins `leave_builtin`): it notes the call that raised it and keeps
+        // the answer of `Error(<global Text variable>)` only where measured.
         let v = al_builtins::native::leave_builtin(site.id, v);
         if let Some(g) = site.single_write {
             self.single_written(&f.instance, g as usize);
