@@ -15,6 +15,15 @@ codeunit 50704 "NFB Tests"
             Error('expected %1, got %2', Expected, Actual);
     end;
 
+    local procedure CheckWorker(How: Text; Expected: Text)
+    var
+        Actual: Text;
+    begin
+        Actual := Cells.WorkerSees(How);
+        if Actual <> Expected then
+            Error('expected %1, got %2', Expected, Actual);
+    end;
+
     local procedure Check(Sequence: Text; Expected: Text)
     var
         Row: Record "NFB Row";
@@ -673,5 +682,55 @@ codeunit 50704 "NFB Tests"
     procedure Batch_PageRowBetween()
     begin
         Check('S/1 T/1 pagerow T/2 findset insert transfer modify', 'written');
+    end;
+
+    // A read of a waiting row's SystemRowVersion leaves what a page background task's worker sees as it is without that read; a Get sends
+    // the row.
+    [Test]
+    procedure Worker_NoSend()
+    begin
+        CheckWorker('none', 'No');
+    end;
+
+    [Test]
+    procedure Worker_AfterVersionRead()
+    begin
+        CheckWorker('version', 'No');
+    end;
+
+    [Test]
+    procedure Worker_AfterFieldRefVersionRead()
+    begin
+        CheckWorker('versionref', 'No');
+    end;
+
+    [Test]
+    procedure Worker_AfterGet()
+    begin
+        CheckWorker('get', 'Yes');
+    end;
+
+    [Test]
+    procedure Worker_NoSend_Lock()
+    begin
+        CheckWorker('none lock', 'No');
+    end;
+
+    [Test]
+    procedure Worker_AfterVersionRead_Lock()
+    begin
+        CheckWorker('version lock', 'No');
+    end;
+
+    [Test]
+    procedure Worker_AfterFieldRefVersionRead_Lock()
+    begin
+        CheckWorker('versionref lock', 'No');
+    end;
+
+    [Test]
+    procedure Worker_AfterGet_Lock()
+    begin
+        CheckWorker('get lock', 'Yes');
     end;
 }

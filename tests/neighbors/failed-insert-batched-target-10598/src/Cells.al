@@ -107,6 +107,28 @@ table 50705 "NFB Trig"
     end;
 }
 
+// A page background task's worker that reads the row W/1 of "NFB Row", with the parameter Lock by a locking read.
+page 50708 "NFB Host"
+{
+    PageType = Card;
+    SourceTable = "NFB Other";
+    layout { area(Content) { field(CodeCtl; Rec.Code) { } } }
+}
+
+codeunit 50708 "NFB Worker"
+{
+    trigger OnRun()
+    var
+        Row: Record "NFB Row";
+        Res: Dictionary of [Text, Text];
+    begin
+        if Page.GetBackgroundParameters().ContainsKey('Lock') then
+            Row.ReadIsolation := IsolationLevel::UpdLock;
+        Res.Add('Seen', Format(Row.Get('W', 1)));
+        Page.SetBackgroundTaskResult(Res);
+    end;
+}
+
 // The two platform Inserts of corpus PR 2331: an import and a page.
 table 50707 "NFB Blob"
 {
@@ -195,6 +217,39 @@ codeunit 50703 "NFB Cells"
         Row.DeleteAll();
         if Steps.Contains('commit') or Steps.Contains('guardedrun') then
             Commit();
+    end;
+
+    // What the worker sees of the waiting row W/1 after How: none, version (the variable), versionref (FieldRef.Value) or get (a Get
+    // of the table, which sends the row). With " lock" the worker reads with a lock.
+    procedure WorkerSees(How: Text): Text
+    var
+        Row: Record "NFB Row";
+        Other: Record "NFB Row";
+        Host: TestPage "NFB Host";
+        Params: Dictionary of [Text, Text];
+        Res: Dictionary of [Text, Text];
+        Ref: RecordRef;
+        Version: BigInteger;
+    begin
+        Host.OpenView();
+        Row.Grp := 'W';
+        Row."Line No." := 1;
+        Row.Insert();
+        case How.Replace(' lock', '') of
+            'version':
+                Version := Row.SystemRowVersion;
+            'versionref':
+                begin
+                    Ref.GetTable(Row);
+                    Version := Ref.Field(Row.FieldNo(SystemRowVersion)).Value();
+                end;
+            'get':
+                Other.Get('W', 1);
+        end;
+        if How.EndsWith(' lock') then
+            Params.Add('Lock', 'yes');
+        Res := Host.RunPageBackgroundTask(Codeunit::"NFB Worker", Params, false);
+        exit(Res.Get('Seen'));
     end;
 
     // The same on "NFB Trig": S, T and U are inserted, S is read, its copy fails on T with Insert(true) and runs Modify(true).

@@ -84,10 +84,13 @@ pub(crate) struct InsertQueue {
     /// did either (:879).
     hidden: Vec<Vec<Value>>,
     /// An access that is no record method of the table in this company sent the queue last, so its count of five started again
-    /// there: a read outside the record methods (`note_indirect_read_of_queue`) or one of `send_queue_assumed`. What a worker sees
-    /// after the first is measured (:708); a duplicate that the count then raises or leaves pending is not, and runs through this
-    /// assumption (`note_insert_buffer`).
+    /// there: a read outside the record methods (`note_indirect_read_of_queue`). What a worker sees after it is measured (:708); a
+    /// duplicate that the count then raises or leaves pending is not, and runs through this assumption (`note_insert_buffer`).
     restarted_by: Option<Assumption>,
+    /// An access that only the cells of `followed_target.rs` show to send the queue ended its batch (`send_queue_assumed`) since it was
+    /// last sent. The count of five and what a worker sees stay as they were: on BC that access sends the rows, so where the count
+    /// stands there is not measured, and a duplicate that it raises or leaves pending runs through `failed-insert-target-batched`.
+    batch_ended_unsent: bool,
     /// The lowest and the highest row version of the rows that wait as one batch.
     versions: Option<(i64, i64)>,
     /// The Inserts of that batch, those of `keys` and the rows of an XmlPort import: the 5th ends it (N1 to N5 of corpus PR 2331, open,
@@ -104,6 +107,7 @@ impl InsertQueue {
             keys: Vec::new(),
             hidden: Vec::new(),
             restarted_by: None,
+            batch_ended_unsent: false,
             versions: None,
             batched: 0,
         }
@@ -114,6 +118,7 @@ impl InsertQueue {
     fn send(&mut self, followed: &mut FollowedRows) {
         self.end_batch(followed);
         self.restart();
+        self.batch_ended_unsent = false;
     }
 
     /// The count of five starts again. The rows that wait as a batch stay: with imported rows among them it ends elsewhere.
@@ -632,16 +637,18 @@ impl Session {
         self.note_version_read_of_queue(t.object, &company, version);
     }
 
-    /// Sends the queue at `i` for an access that only the cells of `followed_target.rs` show to send it. While a duplicate of its table is
-    /// pending it stays: no cell has the two together.
+    /// Ends the batch of the queue at `i` for an access that only the cells of `followed_target.rs` show to send it. While a duplicate of
+    /// its table is pending it stays: no cell has the two together. Only the batch ends: the count of five and the rows a page background
+    /// task's worker does not see stay as on a run without this send, as no cell measures them after it (`InsertQueue::batch_ended_unsent`).
     fn send_queue_assumed(&mut self, i: usize) {
         let q = &self.tx.open.insert_buffer[i];
         let pending = (self.tx.open.deferred_insert.as_ref()).is_some_and(|d| d.table == q.table as usize);
         if !q.waits() || pending {
             return;
         }
-        self.send_queue(i);
-        self.tx.open.insert_buffer[i].restarted_by = Some(Assumption::FailedInsertTargetBatched);
+        let q = &mut self.tx.open.insert_buffer[i];
+        q.end_batch(&mut self.tx.followed);
+        q.batch_ended_unsent = true;
     }
 
     /// A read or write method that AL code called on `rec` sends the rows of its table that wait for other companies (O1 and O2 of
@@ -775,6 +782,9 @@ impl Session {
         // outside the record methods started again: not measured.
         if duplicate && let Some(assumption) = self.tx.open.insert_buffer[i].restarted_by {
             assume(assumption);
+        }
+        if duplicate && self.tx.open.insert_buffer[i].batch_ended_unsent {
+            assume(Assumption::FailedInsertTargetBatched);
         }
         let pending = self
             .tx
