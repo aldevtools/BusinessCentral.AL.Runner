@@ -86,23 +86,25 @@ impl Session {
         }
     }
 
-    /// Whether `rows` waiting Inserts fill the insert buffer of `table`, which then sends them itself: 5 rows of a table with up to
+    /// How many waiting Inserts fill the insert buffer of `table`, which then sends them itself: 5 rows of a table with up to
     /// 44 fields and 4 rows of one with 45 to 60 (corpus PR 2152, RowVersionJournalBatch.al `Batch5`, `Batch6` and
     /// RowVersionInsertBuffer.al, assumption `insert-buffer-version-read`). A table with a Blob or an AutoIncrement field, with
-    /// a table extension, or with more fields keeps main's answer: its rows wait for a read.
-    pub(crate) fn insert_buffer_full(&self, table: u32, rows: usize) -> bool {
-        let Some(t) = self.engine.tables.get(table as usize).and_then(|t| t.as_deref()) else {
-            return false;
-        };
-        let fields = t.fields.iter().filter(|f| f.stored && f.id < 2_000_000_000).count();
-        let size = match fields {
+    /// a table extension, or with more fields is not measured: `None`, its rows keep main's answer.
+    fn insert_buffer_size(&self, table: u32) -> Option<usize> {
+        let t = self.engine.tables.get(table as usize).and_then(|t| t.as_deref())?;
+        let size = match t.fields.iter().filter(|f| f.stored && f.id < 2_000_000_000).count() {
             0..=44 => 5,
             45..=60 => 4,
-            _ => return false,
+            _ => return None,
         };
         let plain = !self.engine.table_facts[table as usize].insert_unqueued
             && crate::table_facts::extensions_of(&self.engine.program, table as usize).is_empty();
-        let full = plain && rows == size;
+        plain.then_some(size)
+    }
+
+    /// Whether `rows` waiting Inserts fill the insert buffer of `table` (`insert_buffer_size`).
+    pub(crate) fn insert_buffer_full(&self, table: u32, rows: usize) -> bool {
+        let full = self.insert_buffer_size(table) == Some(rows);
         if full {
             assume(Assumption::InsertBufferVersionRead);
         }
@@ -168,7 +170,11 @@ impl Session {
         else {
             return;
         };
-        if !own {
+        // A row of another table that waits with a lower row version would then be sent after a higher one (BC's answer for
+        // that is not measured, `restamped_read` refuses it later): main's answer stays (corpus PR 2152 `Notrig` cells).
+        let last_waiting = rv.pending_inserts[at].3;
+        let alone = rv.pending_inserts.iter().enumerate().all(|(i, e)| i == at || e.2 > last_waiting);
+        if !own || !alone || self.insert_buffer_size(object).is_none() {
             return;
         }
         assume(Assumption::InsertBufferVersionRead);

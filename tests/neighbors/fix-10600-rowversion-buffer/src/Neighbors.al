@@ -1,0 +1,348 @@
+// The shapes next to the cells of corpus PR 2152 (session-system/row-version-writes/RowVersionJournalBatch.al): a read of the
+// SystemRowVersion of the Record variable that ran a plain Insert sends the table's waiting rows (assumption
+// insert-buffer-version-read). Each test asserts what BC shows where the cells measure it (Database.LastUsedRowVersion()
+// equals the version the read gave); the neighbors the cells do not measure keep main's answer and assert the same relation,
+// so a neighbor that fails on both runs is main's answer kept.
+// - Own*: the read of the Insert's own variable (the cells' `own`), one and several waiting rows;
+// - Get, Copy, Param, FieldRef: another buffer reads (the cells' `get`, `findfirst`, `recref`);
+// - Blob, Wide, Ext: a table with a Blob field, with 61 fields, with a table extension (the cells measure none);
+// - Sixth: six waiting rows of a narrow table (the buffer holds 5);
+// - Temp: a temporary Record;
+// - LineAhead: a row of another table inserted after the Insert and before the read (the cells' `lineget` NoBefore);
+// - OtherWaits: a row of another table waits with a lower row version (the cells' `notrig`).
+table 50100 "NB RV Narrow"
+{
+    DataClassification = SystemMetadata;
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+table 50101 "NB RV Other"
+{
+    DataClassification = SystemMetadata;
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+table 50102 "NB RV Blob"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Data; Blob) { }
+    }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+table 50103 "NB RV Wide"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; F002; Text[30]) { }
+        field(3; F003; Integer) { }
+        field(4; F004; Text[30]) { }
+        field(5; F005; Integer) { }
+        field(6; F006; Text[30]) { }
+        field(7; F007; Integer) { }
+        field(8; F008; Text[30]) { }
+        field(9; F009; Integer) { }
+        field(10; F010; Text[30]) { }
+        field(11; F011; Integer) { }
+        field(12; F012; Text[30]) { }
+        field(13; F013; Integer) { }
+        field(14; F014; Text[30]) { }
+        field(15; F015; Integer) { }
+        field(16; F016; Text[30]) { }
+        field(17; F017; Integer) { }
+        field(18; F018; Text[30]) { }
+        field(19; F019; Integer) { }
+        field(20; F020; Text[30]) { }
+        field(21; F021; Integer) { }
+        field(22; F022; Text[30]) { }
+        field(23; F023; Integer) { }
+        field(24; F024; Text[30]) { }
+        field(25; F025; Integer) { }
+        field(26; F026; Text[30]) { }
+        field(27; F027; Integer) { }
+        field(28; F028; Text[30]) { }
+        field(29; F029; Integer) { }
+        field(30; F030; Text[30]) { }
+        field(31; F031; Integer) { }
+        field(32; F032; Text[30]) { }
+        field(33; F033; Integer) { }
+        field(34; F034; Text[30]) { }
+        field(35; F035; Integer) { }
+        field(36; F036; Text[30]) { }
+        field(37; F037; Integer) { }
+        field(38; F038; Text[30]) { }
+        field(39; F039; Integer) { }
+        field(40; F040; Text[30]) { }
+        field(41; F041; Integer) { }
+        field(42; F042; Text[30]) { }
+        field(43; F043; Integer) { }
+        field(44; F044; Text[30]) { }
+        field(45; F045; Integer) { }
+        field(46; F046; Text[30]) { }
+        field(47; F047; Integer) { }
+        field(48; F048; Text[30]) { }
+        field(49; F049; Integer) { }
+        field(50; F050; Text[30]) { }
+        field(51; F051; Integer) { }
+        field(52; F052; Text[30]) { }
+        field(53; F053; Integer) { }
+        field(54; F054; Text[30]) { }
+        field(55; F055; Integer) { }
+        field(56; F056; Text[30]) { }
+        field(57; F057; Integer) { }
+        field(58; F058; Text[30]) { }
+        field(59; F059; Integer) { }
+        field(60; F060; Text[30]) { }
+        field(61; F061; Integer) { }
+    }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+table 50104 "NB RV Ext"
+{
+    DataClassification = SystemMetadata;
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+tableextension 50105 "NB RV Ext Ext" extends "NB RV Ext"
+{
+    fields { field(50105; Extra; Text[30]) { } }
+}
+
+codeunit 50106 "NB RV Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    local procedure Clean()
+    var
+        N: Record "NB RV Narrow";
+        O: Record "NB RV Other";
+        B: Record "NB RV Blob";
+        W: Record "NB RV Wide";
+        E: Record "NB RV Ext";
+    begin
+        N.DeleteAll();
+        O.DeleteAll();
+        B.DeleteAll();
+        W.DeleteAll();
+        E.DeleteAll();
+        Commit();
+    end;
+
+    local procedure Check(Version: BigInteger)
+    begin
+        if Database.LastUsedRowVersion() <> Version then
+            Error('Database.LastUsedRowVersion() is not the row version read');
+    end;
+
+    [Test]
+    procedure Own_Single()
+    var
+        N: Record "NB RV Narrow";
+    begin
+        Clean();
+        N.Id := 1;
+        N.Insert();
+        Check(N.SystemRowVersion);
+        Clean();
+    end;
+
+    [Test]
+    procedure Own_Multi()
+    var
+        N: Record "NB RV Narrow";
+        I: Integer;
+    begin
+        Clean();
+        for I := 1 to 3 do begin
+            N.Id := I;
+            N.Insert();
+        end;
+        Check(N.SystemRowVersion);
+        Clean();
+    end;
+
+    [Test]
+    procedure Own_Reread()
+    var
+        N: Record "NB RV Narrow";
+        First: BigInteger;
+    begin
+        Clean();
+        N.Id := 1;
+        N.Insert();
+        First := N.SystemRowVersion;
+        Check(N.SystemRowVersion);
+        Check(First);
+        Clean();
+    end;
+
+    [Test]
+    procedure Get_Buffer()
+    var
+        N: Record "NB RV Narrow";
+        Fresh: Record "NB RV Narrow";
+    begin
+        Clean();
+        N.Id := 1;
+        N.Insert();
+        Fresh.Get(1);
+        Check(Fresh.SystemRowVersion);
+        Clean();
+    end;
+
+    [Test]
+    procedure Copy_Buffer()
+    var
+        N: Record "NB RV Narrow";
+        Copy: Record "NB RV Narrow";
+    begin
+        Clean();
+        N.Id := 1;
+        N.Insert();
+        Copy := N;
+        Check(Copy.SystemRowVersion);
+        Clean();
+    end;
+
+    [Test]
+    procedure Param_Buffer()
+    var
+        N: Record "NB RV Narrow";
+    begin
+        Clean();
+        N.Id := 1;
+        N.Insert();
+        ReadParam(N);
+        Clean();
+    end;
+
+    local procedure ReadParam(P: Record "NB RV Narrow")
+    begin
+        Check(P.SystemRowVersion);
+    end;
+
+    [Test]
+    procedure FieldRef_Read()
+    var
+        N: Record "NB RV Narrow";
+        RecRef: RecordRef;
+    begin
+        Clean();
+        N.Id := 1;
+        N.Insert();
+        RecRef.GetTable(N);
+        Check(RecRef.Field(0).Value);
+        Clean();
+    end;
+
+    [Test]
+    procedure Blob_Own()
+    var
+        B: Record "NB RV Blob";
+    begin
+        Clean();
+        B.Id := 1;
+        B.Insert();
+        Check(B.SystemRowVersion);
+        Clean();
+    end;
+
+    [Test]
+    procedure Wide_Own()
+    var
+        W: Record "NB RV Wide";
+    begin
+        Clean();
+        W.Id := 1;
+        W.Insert();
+        Check(W.SystemRowVersion);
+        Clean();
+    end;
+
+    [Test]
+    procedure Ext_Own()
+    var
+        E: Record "NB RV Ext";
+    begin
+        Clean();
+        E.Id := 1;
+        E.Insert();
+        Check(E.SystemRowVersion);
+        Clean();
+    end;
+
+    [Test]
+    procedure Sixth_Own()
+    var
+        N: Record "NB RV Narrow";
+        I: Integer;
+    begin
+        Clean();
+        for I := 1 to 6 do begin
+            N.Id := I;
+            N.Insert();
+        end;
+        Check(N.SystemRowVersion);
+        Clean();
+    end;
+
+    [Test]
+    procedure Temp_Own()
+    var
+        T: Record "NB RV Narrow" temporary;
+    begin
+        Clean();
+        T.Id := 1;
+        T.Insert();
+        if T.SystemRowVersion = 0 then
+            exit;
+        Clean();
+    end;
+
+    [Test]
+    procedure LineAhead_Own()
+    var
+        N: Record "NB RV Narrow";
+        O: Record "NB RV Other";
+    begin
+        Clean();
+        N.Id := 1;
+        N.Insert();
+        O.Id := 1;
+        O.Insert();
+        O.Get(1);
+        Check(N.SystemRowVersion);
+        Clean();
+    end;
+
+    [Test]
+    procedure OtherWaits_Own()
+    var
+        N: Record "NB RV Narrow";
+        O: Record "NB RV Other";
+        Before: BigInteger;
+    begin
+        Clean();
+        O.Id := 1;
+        O.Insert();
+        N.Id := 1;
+        N.Insert(false);
+        Before := N.SystemRowVersion;
+        Commit();
+        Check(Before);
+        O.Get(1);
+        if O.SystemRowVersion > Before then
+            exit;
+        Clean();
+    end;
+}

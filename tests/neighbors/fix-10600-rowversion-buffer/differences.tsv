@@ -1,0 +1,5 @@
+# key	entry
+NB RV Tests::Own_Multi	ASSUMED insert-buffer-version-read (corpus PR 2152 RowVersionJournalBatch.al Run, own read: main shows the Insert's version, the cell the sent one)
+NB RV Tests::Own_Reread	ASSUMED insert-buffer-version-read (corpus PR 2152 RowVersionJournalBatch.al Run, own read: main shows the Insert's version, the cell the sent one)
+NB RV Tests::Own_Single	ASSUMED insert-buffer-version-read (corpus PR 2152 RowVersionJournalBatch.al Run, own read: main shows the Insert's version, the cell the sent one)
+NB RV Tests::Sixth_Own	ASSUMED insert-buffer-version-read (corpus PR 2152 RowVersionJournalBatch.al Run, own read: main shows the Insert's version, the cell the sent one)
