@@ -85,7 +85,6 @@ RC Row Commit Before C::C_Reads	ASSUMED runner-function-next-kept,runner-functio
 RC Row Commit Before F::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
 RC Row Commit Before F::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
 RC Run Between C::B_Runs	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
-RC Run Between C::C_Draws	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
 RC Second Commit Next C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
 RC Second Commit Next C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
 RC Second Commit Next F::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
