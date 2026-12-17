@@ -7,7 +7,7 @@
 //! 1. the transaction holds a LockTable of the table in the session's company at the Modify: written. A Commit ends the lock;
 //! 2. the target was sent in one batch with a later row, and not changed since: DB:RecordChanged. A ModifyAll that BC runs as one
 //!    statement, the Rename of a row that the target relates to and a Modify that changes nothing are no change; a Modify, a Rename, a
-//!    ModifyAll that runs triggers or subscribers and a trigger's Modify are one;
+//!    ModifyAll that runs triggers or subscribers, a trigger's Modify and a trigger that replaces it with a new row are one;
 //! 3. otherwise the rule of `version_entry.rs`, also for step 1 when the target is no such row.
 //!
 //! How the version came to the buffer, how many Inserts failed before and what ran since the failure does not matter. Corpus PRs 2275, 2285,
