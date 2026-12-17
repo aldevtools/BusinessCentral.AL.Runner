@@ -223,3 +223,21 @@ table 50890 "NFI Names"
         key(PK; A) { }
     }
 }
+
+// TableType = Temporary, the key on its last field: no cell reads it yet (Order_TableTypeTemporary of corpus PR 2321 is to come).
+table 50869 "NFI Table Type Temp"
+{
+    TableType = Temporary;
+
+    fields
+    {
+        field(1; A; Integer) { }
+        field(2; B; Integer) { }
+        field(3; C; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; C) { }
+    }
+}
