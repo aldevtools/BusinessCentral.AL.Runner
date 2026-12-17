@@ -2122,6 +2122,9 @@ impl Session {
         if let Some(found) = self.go_to_key_off_untouched_new_line(st, off_new_line, &want)? {
             return Ok(Value::Boolean(found));
         }
+        if let Some(found) = self.part_go_to_key_held(st, &want)? {
+            return Ok(Value::Boolean(found));
+        }
         st.borrow_mut().go_to_want = Some(want.clone());
         if st.borrow().marked_refill_in_key.is_some() {
             return self.go_to_record_after_marked_refill(st, &want);
@@ -2925,11 +2928,7 @@ impl Session {
                 }
                 if vetoed {
                     self.refuse_unpinned_modal_veto(&st)?;
-                    self.last_error = al_builtins::native::AlError {
-                        message: "The page cannot be closed at this time.".into(),
-                        code: "FormCloseNotAllowed".into(),
-                        ..Default::default()
-                    };
+                    self.last_error = crate::pages::state::veto_error();
                 }
                 self.mark_closed(&st);
                 st.borrow_mut().result = Some("None".into());

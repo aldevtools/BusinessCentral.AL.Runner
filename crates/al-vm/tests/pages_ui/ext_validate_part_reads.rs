@@ -439,8 +439,15 @@ fn part_reads_the_probe_does_not_measure_are_still_refused() {
 }
 
 /// On OpenNew a single part read inserts the new host on BC (ModifyVariableControl_AfterPartReads_ListPlus_OpenNew_VisibleOfPart
-/// `rows after read = 2`), which the test client here does not do: the SetValue after it stays refused.
+/// `rows after read = 2`). The test client inserts it only for the pages corpus PR 2042 measures (`new_host_part_access.rs`); this
+/// page, with page variable controls, is not one of them, so the read itself is refused, before the SetValue.
 #[test]
 fn a_part_read_on_a_page_opened_with_open_new_is_still_refused() {
-    refused("OpenNewPartVisibleThenSet");
+    match run("OpenNewPartVisibleThenSet") {
+        (Err(Signal::Unsupported(why)), false, _) => assert!(
+            why.contains("of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record"),
+            "{why}"
+        ),
+        other => panic!("expected a refusal, got {other:?}"),
+    }
 }
