@@ -1336,25 +1336,37 @@ impl Lowerer<'_> {
         }
     }
 
-    /// The one shape of `Call()[i]` that BC is measured on (corpus:"LT Y66 CopyArray Fn Result"/Y66_CopyArray_FnResult_SourceKinds#'element read',
-    /// Y66CopyArrayFnResult.al:207, `Format(MyProvider.GetInts()[2])`; the Guid element
-    /// corpus:"LT Y66 CopyArray Fn Result"/Y66_CopyArray_ReporterShape#'provider after target change',
-    /// Y66CopyArrayFnResult.al:90, `Format(MyProvider.GetMyGuids()[1])`): the callee is a procedure of a
-    /// codeunit variable, the result a one-dimensional array of Integer or Guid, one index. Any other call result stays refused.
+    /// The two shapes of `Call()[i]` that BC is measured on, each read by equality with its cell: the element 2 of the
+    /// Integer array of three that `MyProvider.GetInts()` returns (corpus:"LT Y66 CopyArray Fn Result"/Y66_CopyArray_FnResult_SourceKinds#'element read',
+    /// Y66CopyArrayFnResult.al:207) and the element 1 of the Guid array of two that `MyProvider.GetMyGuids()` returns
+    /// (corpus:"LT Y66 CopyArray Fn Result"/Y66_CopyArray_ReporterShape#'provider after target change', Y66CopyArrayFnResult.al:90).
+    /// Both: a call with no argument of a procedure of a local variable of a codeunit type (not `this`, not a call result or
+    /// an array element), the index an Integer literal. Every other element of a call result stays refused (main's answer).
     fn is_returned_array_element(&self, kids: &[SyntaxNode]) -> bool {
-        let [call, _index] = kids else { return false };
-        if call.kind() != SyntaxKind::CallExpr {
+        let [call, index] = kids else { return false };
+        let mut parts = call.children();
+        let (Some(callee), args) = (parts.next(), parts.next()) else {
             return false;
-        }
-        let callee = call.children().next();
-        let on_codeunit_var = callee.as_ref().is_some_and(|c| {
-            c.kind() == SyntaxKind::MemberExpr
-                && c.children()
-                    .next()
-                    .is_some_and(|r| matches!(self.ty_ref(&r), Ty::Object(ObjKind::Codeunit, _)))
-        });
-        on_codeunit_var
-            && matches!(self.ty_ref(call), Ty::Array(d, el) if d.len() == 1 && matches!(**el, Ty::Integer | Ty::Guid))
+        };
+        let receiver = callee.children().next();
+        let on_local_codeunit_var = call.kind() == SyntaxKind::CallExpr
+            && callee.kind() == SyntaxKind::MemberExpr
+            && args.is_none_or(|a| a.children().next().is_none())
+            && receiver.as_ref().is_some_and(|r| {
+                r.kind() == SyntaxKind::NameRef
+                    && !r.text_string().trim().eq_ignore_ascii_case("this")
+                    && matches!(self.ty_ref(r), Ty::Object(ObjKind::Codeunit, _))
+                    && matches!(self.res(r), Some(Res::Local(_)))
+            });
+        let position = (index.kind() == SyntaxKind::Literal)
+            .then(|| index.text_string().trim().parse::<usize>().ok())
+            .flatten();
+        let element_and_len = match self.ty_ref(call) {
+            Ty::Array(d, el) if d.len() == 1 => (matches!(**el, Ty::Integer), matches!(**el, Ty::Guid), d[0]),
+            _ => return false,
+        };
+        on_local_codeunit_var
+            && matches!((element_and_len, position), ((true, _, 3), Some(2)) | ((_, true, 2), Some(1)))
     }
 
     /// `TP.Ctl`: a member access on a test page or part that names a control.

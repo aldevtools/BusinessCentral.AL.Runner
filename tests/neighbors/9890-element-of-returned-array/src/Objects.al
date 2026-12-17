@@ -29,6 +29,11 @@ codeunit 50300 "R Provider" implements "R Source"
         exit(Ints);
     end;
 
+    procedure GetIntsWith(N: Integer) Result: array[3] of Integer
+    begin
+        Result[2] := N;
+    end;
+
     procedure GetTexts() Result: array[2] of Text[10]
     begin
         Result[1] := 'ab';
@@ -120,6 +125,9 @@ codeunit 50311 "R Refused Tests"
 {
     Subtype = Test;
 
+    var
+        Global: Codeunit "R Provider";
+
     local procedure LocalInts() Result: array[2] of Integer
     begin
         Result[1] := 1;
@@ -206,5 +214,45 @@ codeunit 50311 "R Refused Tests"
         P.Seed();
         P.GetInts()[2] := 99;
         if P.GetInts()[2] <> 7 then Error('provider changed %1', P.GetInts()[2]);
+    end;
+
+    [Test]
+    procedure GlobalVariableReceiver()
+    begin
+        Global.Seed();
+        if Global.GetInts()[2] <> 7 then Error('global');
+    end;
+
+    [Test]
+    procedure ThisReceiver()
+    begin
+        Global.Seed();
+        if this.Global.GetInts()[2] <> 7 then Error('this');
+    end;
+
+    [Test]
+    procedure CallWithArgument()
+    var
+        P: Codeunit "R Provider";
+    begin
+        if P.GetIntsWith(5)[2] <> 5 then Error('argument');
+    end;
+
+    [Test]
+    procedure IntegerFirstElement()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.Seed();
+        if P.GetInts()[1] <> 5 then Error('first');
+    end;
+
+    [Test]
+    procedure GuidSecondElement()
+    var
+        P: Codeunit "R Provider";
+        G: Guid;
+    begin
+        if P.GetGuids()[2] <> G then Error('second guid');
     end;
 }
