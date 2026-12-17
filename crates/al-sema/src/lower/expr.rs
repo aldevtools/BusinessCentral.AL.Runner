@@ -782,6 +782,85 @@ impl Lowerer<'_> {
         })
     }
 
+    // Native IP Membership Tests vary both member IDs, a nonmember and both enum states.
+    // Keep this separate from the literal-set rule. Neither probe changes precedence.
+    fn table_id_membership_blank_enum(
+        &self,
+        receiver: &str,
+        subject: &SyntaxNode,
+        set: &SyntaxNode,
+        rhs: &SyntaxNode,
+    ) -> bool {
+        let Some(Res::Field { table, .. }) = self.res(subject) else {
+            return false;
+        };
+        let object = &self.ws.objects[self.oi];
+        if object.kind != ObjKind::Codeunit
+            || object.manual_subscribers
+            || self.locals.get(receiver) != Some(&0)
+            || self.var_params.first() != Some(&true)
+        {
+            return false;
+        }
+        let Some(routine) = self.routine_nodes.get(self.oi).get(self.routine_idx) else {
+            return false;
+        };
+        if !routine
+            .attributes()
+            .any(|attr| matches!(self.subscriber_publisher(&attr), ir::PublisherRef::Only(id) if id as usize == *table))
+        {
+            return false;
+        }
+        let table_id = |entry: SyntaxNode| match self.res(&entry) {
+            Some(Res::ObjectId(id))
+                if entry.kind() == SyntaxKind::ScopeExpr
+                    && entry.children().next().is_some_and(|base| {
+                        base.kind() == SyntaxKind::NameRef && base.text_string().trim().eq_ignore_ascii_case("database")
+                    }) =>
+            {
+                Some(*id)
+            }
+            _ => None,
+        };
+        let mut entries = set.children().map(table_id);
+        let (Some(Some(a)), Some(Some(b)), None) = (entries.next(), entries.next(), entries.next()) else {
+            return false;
+        };
+        if set.kind() != SyntaxKind::SetExpr || a == b || rhs.kind() != SyntaxKind::ParenExpr {
+            return false;
+        }
+        let Some(eq) = rhs.children().next() else { return false };
+        if eq.kind() != SyntaxKind::BinExpr || sig_tokens(&eq).first().is_none_or(|op| op.text() != "=") {
+            return false;
+        }
+        let mut sides = eq.children();
+        let (Some(field), Some(value)) = (sides.next(), sides.next()) else {
+            return false;
+        };
+        let Some(Res::EnumValue { object, value: 0 }) = self.res(&value) else {
+            return false;
+        };
+        let same_record = |node: &SyntaxNode| {
+            node.kind() == SyntaxKind::MemberExpr
+                && node.children().next().is_some_and(|base| {
+                    base.kind() == SyntaxKind::NameRef
+                        && matches!(self.res(&base), Some(Res::Local(name)) if name == receiver)
+                })
+        };
+        matches!(self.ty_ref(&field), Ty::Enum(_))
+            && matches!(self.res(&field), Some(Res::Field { .. }))
+            && same_record(&field)
+            && value.kind() == SyntaxKind::ScopeExpr
+            && value
+                .children()
+                .next()
+                .is_some_and(|base| same_record(&base) && self.res(&base) == self.res(&field))
+            && self.members[*object]
+                .enum_values
+                .iter()
+                .any(|(ordinal, name)| *ordinal == 0 && name == " ")
+    }
+
     fn guard_numeric_in_followed_by_boolean(&mut self, op: &str, lhs: &SyntaxNode, rhs: &SyntaxNode) -> L<()> {
         let is_membership = |node: &SyntaxNode| {
             node.kind() == SyntaxKind::BinExpr
@@ -800,7 +879,7 @@ impl Lowerer<'_> {
         }
         // The measured shapes (corpus:"Probe Predicate Tests"/RecordFieldFollowedByBoolean, eager right side corpus:"Probe Predicate Tests"/RecordFieldFollowedByBoolean): an Integer field
         // of a local Record variable `in` a set of two Integer literals, `and` a Boolean field of the same variable (corpus:"Probe Predicate Tests"/RecordFieldFollowedByBoolean)
-        // or an unqualified call of a procedure of the same object (corpus:"Probe Predicate Tests"/RecordFieldFollowedByBoolean). Every other shape keeps the refusal.
+        // or an unqualified call of a procedure of the same object (corpus:"Probe Predicate Tests"/RecordFieldFollowedByBoolean). The table-ID case below has its own guard.
         let local_record = |node: &SyntaxNode| {
             node.children()
                 .next()
@@ -838,10 +917,18 @@ impl Lowerer<'_> {
                     .iter()
                     .all(|entry| entry.kind() == SyntaxKind::Literal && matches!(self.ty_ref(entry), Ty::Integer))
         };
+        let set = operands.next();
+        if op == "and"
+            && let (Some(receiver), Some(set)) = (&subject_record, &set)
+            && self.table_id_membership_blank_enum(receiver, &subject, set, rhs)
+        {
+            self.assume(al_builtins::assumptions::Assumption::TableIdMembershipBlankEnum);
+            return Ok(());
+        }
         let measured = op == "and"
             && subject_record.is_some()
             && (same_record_boolean() || bare_procedure_call())
-            && operands.next().is_some_and(two_integer_literals);
+            && set.is_some_and(two_integer_literals);
         if !measured {
             return Err(
                 "an Integer `in` set followed by and, or or xor with a Boolean: BC answers `1 in [1, 2] and false` with Yes (corpus P143Prec_InAnd_Int), which no reading of the precedence explains (docs/probes-needed.md)"

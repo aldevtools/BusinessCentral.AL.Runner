@@ -1,0 +1,6 @@
+IP Membership Tests::IntegerIn_FirstBlank_Matches	ASSUMED table-id-membership-blank-enum
+IP Membership Tests::IntegerIn_FirstSelected_DoesNotMatch	ASSUMED table-id-membership-blank-enum
+IP Membership Tests::IntegerIn_SecondBlank_Matches	ASSUMED table-id-membership-blank-enum
+IP Membership Tests::IntegerIn_SecondSelected_DoesNotMatch	ASSUMED table-id-membership-blank-enum
+IP Membership Tests::IntegerIn_OutsideBlank_DoesNotMatch	ASSUMED table-id-membership-blank-enum
+IP Membership Tests::IntegerIn_OutsideSelected_DoesNotMatch	ASSUMED table-id-membership-blank-enum
