@@ -226,7 +226,8 @@ codeunit 50860 "NFI Tests"
         CheckKeys(RR, '3,50851,50873,2000000000');
     end;
 
-    // CurrentKeyIndex counts the keys as KeyIndex does, when it selects a key and when it tells the current one.
+    // CurrentKeyIndex keeps main's order of the program (the files by the bytes of their paths), when it selects a key and when it tells
+    // the current one: no cell reads it with several extensions (al-runner pull request 10899, review round 1, HIGH 3).
     [Test]
     procedure Keys_CurrentKeyIndex()
     var
@@ -239,7 +240,7 @@ codeunit 50860 "NFI Tests"
             RR.CurrentKeyIndex(I);
             Selected += RR.CurrentKey() + '=' + Format(RR.CurrentKeyIndex(), 0, 9) + ';';
         end;
-        if Selected <> 'A=1;NFI File 50886=2;NFI File 50884=3;NFI File 50885=4;System ID=5;' then
+        if Selected <> 'A=1;NFI File 50884=2;NFI File 50886=3;NFI File 50885=4;System ID=5;' then
             Error('was %1', Selected);
     end;
 
