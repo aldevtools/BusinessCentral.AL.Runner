@@ -86,8 +86,8 @@ tableextension 50140 "Shelf Ext" extends Shelf
 tableextension 50142 "Shelf Ext Two" extends Shelf { fields { modify(BinTwice) { TableRelation = Box; } modify(NothingTwice) { TableRelation = Box; } } }
 tableextension 50141 "Old Shelf Ext" extends "Old Shelf" { fields { field(50141; ExtBox; Code[10]) { TableRelation = Box; } } }
 
-table 50150 "Own Parcel" { fields { field(1; No; Code[20]) { } field(2; Short; Code[10]) { } field(3; ShortWhere; Code[10]) { } field(4; BinThenWhere; Code[20]) { TableRelation = Bin; } field(5; WhereThenBox; Code[20]) { TableRelation = Bin where(Name = const('X')); } } keys { key(PK; No) { Clustered = true; } } }
-tableextension 50151 "Own Parcel Ext" extends "Own Parcel" { fields { modify(Short) { TableRelation = Box; } modify(ShortWhere) { TableRelation = Box where(Name = const('X')); } modify(BinThenWhere) { TableRelation = Box where(Name = const('X')); } modify(WhereThenBox) { TableRelation = Box; } } }
+table 50150 "Own Parcel" { fields { field(1; No; Code[20]) { } field(2; Short; Code[10]) { } field(3; ShortWhere; Code[10]) { } field(4; BinThenWhere; Code[20]) { TableRelation = Bin; } field(5; WhereThenBox; Code[20]) { TableRelation = Bin where(Name = const('X')); } field(6; Long; Code[20]) { } } keys { key(PK; No) { Clustered = true; } } }
+tableextension 50151 "Own Parcel Ext" extends "Own Parcel" { fields { modify(Short) { TableRelation = Box; } modify(ShortWhere) { TableRelation = Box where(Name = const('X')); } modify(BinThenWhere) { TableRelation = Box where(Name = const('X')); } modify(WhereThenBox) { TableRelation = Box; } modify(Long) { TableRelation = Box; } } }
 table 50124 "Gone Parcel" { ObsoleteState = Removed; ObsoleteReason = 'x'; fields { field(1; No; Code[20]) { } field(2; BinRef; Code[20]) { TableRelation = Bin; } } keys { key(PK; No) { Clustered = true; } } }
 
 // A shape of corpus PR 1745 next to an obsolete related table.
@@ -155,6 +155,7 @@ codeunit 50160 T
     [Test] procedure DependentModifyGivesPinnedRelation() begin Expect(Database::Shelf, 5, '50100/0'); end;
     [Test] procedure OneAppUnreadWhere() begin Expect(Database::Parcel, 33, '50120/0'); end;
     [Test] procedure OneAppModifyGivesRelation() begin Expect(Database::"Own Parcel", 2, '50120/0'); end;
+    [Test] procedure OneAppModifyGivesPinnedRelation() begin Expect(Database::"Own Parcel", 6, '50120/0'); end;
 
     // Pinned.
     [Test] procedure NamedField() begin Expect(Database::Parcel, 12, '50100/2'); end;
@@ -238,10 +239,6 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
             "ModifyAddsToRelation",
             "ModifyAddsACondition",
             "ModifyAddsAConditionTableNo",
-            "OneAppObsoleteRelatedPinned",
-            "OneAppUnreadWherePinned",
-            "OneAppTwoWheresOneUnreadPinned",
-            "DependentModifyGivesPinnedRelation",
             "FormatsCopyOfRow",
             "TransfersRowAndReads",
             "MediaSetSource",
@@ -265,6 +262,13 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
             "CopiesRowReadsNameOnly",
             "NamedField",
             "Conditional",
+            // Main's clean shape (its predicate, `pinned_shape`): an obsolete related table of the same app, a where() the
+            // runtime does not read, and a relation that one modify() gives, of the same app and of a dependent one.
+            "OneAppObsoleteRelatedPinned",
+            "OneAppUnreadWherePinned",
+            "OneAppTwoWheresOneUnreadPinned",
+            "DependentModifyGivesPinnedRelation",
+            "OneAppModifyGivesPinnedRelation",
         ],
     );
     assert_refused(
