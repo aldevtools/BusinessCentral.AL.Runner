@@ -2,7 +2,8 @@
 // later tests read from a number sequence after a test of draws and Commit() statements. The install codeunit makes every sequence
 // and draws once. "F" at the end of a name: of every company (CompanySpecific false); "C": of the company.
 // `Steps` runs the steps of a test: N Next; R<n> Range(n); T<n> Range(n) in a TryFunction; X a Range(0) trapped by a TryFunction;
-// A a Range(0) trapped by asserterror; L, J, M, Q a TryFunction that fails with no draw (FailedTry.al); C Commit(); W a row; G a guarded run; U an unguarded run; E an isolated event; O a report;
+// A a Range(0) trapped by asserterror; L, J, M, Q a TryFunction that fails with no draw, K one whose Commit() under
+// CommitBehavior Error fails (FailedTry.al); C Commit(); W a row; G a guarded run; U an unguarded run; E an isolated event; O a report;
 // I an XMLport import; P a TestPage; S Restart; D Delete and Insert; V a read.
 codeunit 55600 "RC Install"
 {
@@ -12,7 +13,7 @@ codeunit 55600 "RC Install"
     var
         Name: Text;
     begin
-        foreach Name in 'Range F|Range C|Range One C|Range Thousand C|Range Commit F|Range Commit C|Commit Range Commit F|Commit Range Commit C|Range Commit Range F|Range Commit Range C|Two Ranges C|Range Next C|Next Range F|Next Range C|Try Range F|Try Range Commit F|Two Commits Next F|Next Commit Next C|Commits Around F|Five Commits C|Range Row F|Range Row C|Mixed F|Mixed C|Long Mix C|Second Range F|Second Range C|Second Commit Range C|Second Commit Next F|Second Commit Next C|Second Mix F|Second Mix C|Third Range C|Read Before Range F|Read Before Range C|Read Before Next F|Read Before Next C|Row Before Range C|Row Before Commit Next F|Row Before Commit Next C|Row Commit Before F|Row Commit Before C|Commit Before Range C|Two Before C|Chain Ranges C|Chain Commit Nexts F|Chain Suite C|Chain Range Then Next F|Chain Next Then Range C|Life Range F|Life Next F|Life Next C|Life Next Commit F|Range Guarded Run C|Range Run C|Range Event C|Range Report C|Range Import C|Range Page C|Range Restart C|Range Insert C|Range Zero C|Guarded Run Range C|Run Range F|Zero Range C|Zero Error Range C|Commit Next Run C|Run Before Range C|Zero Before Range C|Zero Error Before C|Failed C|No Transaction C|Auto Rollback C|Run Between C|OnRun Next C|OnRun Commit C|OnRun Row C|OnRun Run C|Try Error C|Try Error F|Try Error Commits F|Try Argument C|Try Insert C|Try Insert Commits F|Try Get C|Try Get Commits F|Try Error Before C|Next Try Error C|Before Empty C|Before Empty Rollback C|Before Row C|Before Row Rollback C|Before Empty None C'.Split('|') do begin
+        foreach Name in 'Range F|Range C|Range One C|Range Thousand C|Range Commit F|Range Commit C|Commit Range Commit F|Commit Range Commit C|Range Commit Range F|Range Commit Range C|Two Ranges C|Range Next C|Next Range F|Next Range C|Try Range F|Try Range Commit F|Two Commits Next F|Next Commit Next C|Commits Around F|Five Commits C|Range Row F|Range Row C|Mixed F|Mixed C|Long Mix C|Second Range F|Second Range C|Second Commit Range C|Second Commit Next F|Second Commit Next C|Second Mix F|Second Mix C|Third Range C|Read Before Range F|Read Before Range C|Read Before Next F|Read Before Next C|Row Before Range C|Row Before Commit Next F|Row Before Commit Next C|Row Commit Before F|Row Commit Before C|Commit Before Range C|Two Before C|Chain Ranges C|Chain Commit Nexts F|Chain Suite C|Chain Range Then Next F|Chain Next Then Range C|Life Range F|Life Next F|Life Next C|Life Next Commit F|Range Guarded Run C|Range Run C|Range Event C|Range Report C|Range Import C|Range Page C|Range Restart C|Range Insert C|Range Zero C|Guarded Run Range C|Run Range F|Zero Range C|Zero Error Range C|Commit Next Run C|Run Before Range C|Zero Before Range C|Zero Error Before C|Failed C|No Transaction C|Auto Rollback C|Run Between C|OnRun Next C|OnRun Commit C|OnRun Row C|OnRun Run C|Try Error C|Try Error F|Try Error Commits F|Try Argument C|Try Insert C|Try Insert Commits F|Try Get C|Try Get Commits F|Try Error Before C|Next Try Error C|Before Empty C|Before Empty Rollback C|Before Row C|Before Row Rollback C|Before Empty None C|Blocked Commit C|Blocked Commit Row C'.Split('|') do begin
             NumberSequence.Insert(Name, 100, 1, Name.EndsWith('C'));
             if NumberSequence.Next(Name, Name.EndsWith('C')) = 0 then;
         end;
@@ -76,6 +77,9 @@ codeunit 55601 "RC Calls"
                     Error('the TryFunction did not fail');
             'Q':
                 if TryQuiet(Fails()) then
+                    Error('the TryFunction did not fail');
+            'K':
+                if TryBlockedCommit() then
                     Error('the TryFunction did not fail');
             'C':
                 Commit();
@@ -156,6 +160,25 @@ codeunit 55601 "RC Calls"
     [TryFunction]
     local procedure TryQuiet(Number: Integer)
     begin
+    end;
+
+    [TryFunction]
+    local procedure TryBlockedCommit()
+    begin
+        BlockedCommit();
+    end;
+
+    [CommitBehavior(CommitBehavior::Error)]
+    local procedure BlockedCommit()
+    begin
+        Commit();
+    end;
+
+    procedure Rows(): Integer
+    var
+        Row: Record "RC Row";
+    begin
+        exit(Row.Count());
     end;
 
     local procedure Fails(): Integer

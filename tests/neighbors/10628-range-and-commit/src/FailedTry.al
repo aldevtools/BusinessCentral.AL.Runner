@@ -262,3 +262,67 @@ codeunit 55697 "RC Next Try Error C"
         Calls.Expect('Next Try Error C', 1);
     end;
 }
+
+// A Commit() under CommitBehavior Error in a used TryFunction (K) in place of the literal Error of Try Error C (pull request 10827,
+// review round 2). No cell has a Commit that raises: main's
+// refusal. The next test reads the rows and the sequence.
+codeunit 55707 "RC Blocked Commit C"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Steps('Blocked Commit C', 'N K R3');
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        if Calls.Rows() <> 0 then
+            Error('rows: %1', Calls.Rows());
+        Calls.Expect('Blocked Commit C', 4);
+        Calls.TakeNext('Blocked Commit C');
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Calls.Expect('Blocked Commit C', 5);
+    end;
+}
+
+// A Commit() under CommitBehavior Error in a used TryFunction (K) in place of the literal Error of Try Error C (pull request 10827,
+// review round 2), with a row written before it and still pending. No cell has a Commit that raises: main's
+// refusal. The next test reads the rows and the sequence.
+codeunit 55708 "RC Blocked Commit Row C"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Steps('Blocked Commit Row C', 'N W K R3');
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        if Calls.Rows() <> 0 then
+            Error('rows: %1', Calls.Rows());
+        Calls.Expect('Blocked Commit Row C', 4);
+        Calls.TakeNext('Blocked Commit Row C');
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Calls.Expect('Blocked Commit Row C', 5);
+    end;
+}
