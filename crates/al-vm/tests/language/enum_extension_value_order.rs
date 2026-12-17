@@ -18,10 +18,7 @@ fn answer(b: &mut Built, procedure: &str) -> (String, bool) {
     assumptions::clear_hits();
     let answer = text(b.run_in("C", procedure));
     let hits = assumptions::take_hits();
-    (
-        answer,
-        hits.iter().any(|a| a.info().id == "enum-extension-value-order"),
-    )
+    (answer, hits.iter().any(|a| a.info().id == "enum-extension-value-order"))
 }
 
 /// Only a read whose answer the order changes is marked: not the first value by index, not the count, not a read by the ordinal.
