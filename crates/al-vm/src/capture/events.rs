@@ -13,7 +13,8 @@
 //! store when the call ends. A successful call that handed over no row is an event all the same, marked `incomplete`: a
 //! path this module does not know shows itself.
 //!
-//! The recorder only looks: it changes no value, no outcome and no count of the store (`al_data::memory::store_ops`).
+//! The recorder only looks: it changes no value, no outcome, no count of the store and nothing its watch sees
+//! (`al_data::memory::MemStore::read_silently`).
 
 use super::Rendered;
 use crate::Session;
@@ -23,7 +24,6 @@ use al_builtins::native::Signal;
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::Value;
-use al_data::memory::{set_store_ops, store_ops};
 use al_data::{AccessContext, Store, TableDef};
 use al_ir as ir;
 use std::collections::HashMap;
@@ -428,10 +428,8 @@ impl Session {
         if !self.cap_wants_row() {
             return None;
         }
-        let ops = store_ops();
-        let row = self.store_for(rec).ok().and_then(|s| s.get(cx, t, pk).ok().flatten());
-        set_store_ops(ops);
-        row
+        let store = self.store_for(rec).ok()?;
+        store.read_silently(|s| s.get(cx, t, pk).ok().flatten())
     }
 
     /// The rows of `rec`'s table that pass `filters`, when the recorder counts the rows of a delete in one step.
@@ -444,10 +442,8 @@ impl Session {
         filters: &[FieldFilter],
     ) -> Option<usize> {
         self.capture.as_ref()?.events.as_ref()?.open.last()?;
-        let ops = store_ops();
-        let n = self.store_for(rec).ok().and_then(|s| s.count(cx, t, filters).ok());
-        set_store_ops(ops);
-        n
+        let store = self.store_for(rec).ok()?;
+        store.read_silently(|s| s.count(cx, t, filters).ok())
     }
 
     /// The store wrote the row of the write that runs: `before` is the row it replaced or deleted, `after` the one it holds now.
