@@ -238,6 +238,12 @@ pub trait Ctx: FormatCtx {
     fn http_probe_1424_measured(&self) -> bool {
         false
     }
+    /// `al_version::media_image_mime_validated` for the run's target (`crate::assumptions::inherited_in`: a major that inherits the
+    /// answer marks this read): whether an `image/*` MIME type makes `ImportStream` load the bytes as a picture. A context other
+    /// than a session does not validate.
+    fn media_image_mime_validated(&self) -> bool {
+        false
+    }
     /// `media::measured_jpeg_logo` for the run's target: which logo of open corpus PR 1594 `bytes` is, on a major it measured.
     /// A context other than a session knows none.
     fn measured_jpeg_logo(&self, _bytes: &[u8]) -> Option<crate::media::MeasuredJpegLogo> {

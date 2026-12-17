@@ -170,6 +170,10 @@ impl al_builtins::native::Ctx for Session {
         let target = self.engine.target.as_ref();
         al_builtins::assumptions::measured_in(target, al_version::http_probe_1424_measured(target))
     }
+    fn media_image_mime_validated(&self) -> bool {
+        let target = self.engine.target.as_ref();
+        al_builtins::assumptions::inherited_in(target, al_version::media_image_mime_validated(target))
+    }
     fn measured_jpeg_logo(&self, bytes: &[u8]) -> Option<al_builtins::media::MeasuredJpegLogo> {
         let target = self.engine.target.as_ref();
         al_builtins::media::measured_jpeg_logo(bytes, target).map(|r| al_builtins::assumptions::inherited_in(target, r))

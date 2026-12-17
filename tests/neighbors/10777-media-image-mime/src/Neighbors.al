@@ -1,0 +1,296 @@
+table 50100 "NB Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Pic; Media) { }
+        field(3; Pics; MediaSet) { }
+    }
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+}
+
+codeunit 50100 "NB10777 Mime"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        NotAnImage: Label 'The media object could not be loaded because it is not a valid image type, such as JPEG, GIF, or PNG.', Locked = true;
+
+    local procedure Stream(Payload: Text; var TempBlob: Codeunit "Temp Blob"; var InS: InStream)
+    var
+        Base64: Codeunit "Base64 Convert";
+        OutS: OutStream;
+    begin
+        TempBlob.CreateOutStream(OutS);
+        if Payload <> '' then
+            Base64.FromBase64(Payload, OutS);
+        TempBlob.CreateInStream(InS);
+    end;
+
+    local procedure NewRow(var Row: Record "NB Row")
+    begin
+        Row.Init();
+        Row.Id := 1;
+        Row.Insert();
+    end;
+
+    // The import raises BC's picture error and the field stays empty.
+    local procedure ImportRaises(Payload: Text; Mime: Text; Sets: Boolean)
+    var
+        Row: Record "NB Row";
+        TempBlob: Codeunit "Temp Blob";
+        InS: InStream;
+    begin
+        NewRow(Row);
+        Stream(Payload, TempBlob, InS);
+        if Sets then begin
+            asserterror Row.Pics.ImportStream(InS, 'd', Mime);
+            if Row.Pics.Count() <> 0 then
+                Error('MediaSet holds %1 media', Row.Pics.Count());
+        end else begin
+            asserterror Row.Pic.ImportStream(InS, 'd', Mime);
+            if Row.Pic.HasValue() then
+                Error('Media field has a value');
+        end;
+        if GetLastErrorText() <> NotAnImage then
+            Error('error was: %1', GetLastErrorText());
+    end;
+
+    // The import is accepted and Tenant Media keeps the MIME type as given (empty: octet-stream or the picture's own).
+    local procedure ImportAccepted(Payload: Text; Mime: Text; Sets: Boolean)
+    var
+        Row: Record "NB Row";
+        TM: Record "Tenant Media";
+        TempBlob: Codeunit "Temp Blob";
+        InS: InStream;
+        Id: Guid;
+    begin
+        NewRow(Row);
+        Stream(Payload, TempBlob, InS);
+        if Sets then
+            Row.Pics.ImportStream(InS, 'd', Mime)
+        else
+            Id := Row.Pic.ImportStream(InS, 'd', Mime);
+        Row.Modify();
+        if Sets then begin
+            if Row.Pics.Count() <> 1 then
+                Error('MediaSet holds %1 media', Row.Pics.Count());
+            exit;
+        end;
+        if not Row.Pic.HasValue() then
+            Error('Media field has no value');
+        TM.Get(Id);
+        if (Mime <> '') and (TM."Mime Type" <> Mime) then
+            Error('Mime Type was %1', TM."Mime Type");
+    end;
+
+    var
+        Pbadjpeg: Label '/9j/4GdhcmJhZ2UgZ2FyYmFnZSBnYXJiYWdl', Locked = true;
+        Pbmp: Label 'Qk1GAAAAAAAAADYAAAAoAAAAAgAAAAIAAAABABgAAAAAABAAAADEDgAAxA4AAAAAAAAAAAAAPB7IPB7IAAA8Hsg8HsgAAA==', Locked = true;
+        Pbmtext: Label 'Qk1XIGlzIGEgY2FyIG1ha2VyLCBub3QgYSBiaXRtYXA=', Locked = true;
+        Pgif: Label 'R0lGODdhAgACAIEAAMgePAAAAAAAAAAAACwAAAAAAgACAAAIBgABCAQQEAA7', Locked = true;
+        Picon: Label 'AAABAAEAEBAAAAAAIABSAAAAFgAAAIlQTkcNChoKAAAADUlIRFIAAAAQAAAAEAgCAAAAkJFoNgAAABlJREFUeJxjPCFnw0AKYCJJ9aiGUQ1DSgMAqqUBQiClls0AAAAASUVORK5CYII=', Locked = true;
+        Pjpeg: Label '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/2wBDARESEhgVGC8aGi9jQjhCY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2P/wAARCAACAAIDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDJooorA+nP/9k=', Locked = true;
+        Pjpegsig: Label '/9j/', Locked = true;
+        Ppng: Label 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGM8IWfDwMDAxMDAwMDAAAAOTgEmR2hJIgAAAABJRU5ErkJggg==', Locked = true;
+        Ppngsig: Label 'iVBORw0KGgo=', Locked = true;
+        Prandom: Label 'pU3KGCUwux1tEyze1iN7LtkeP3IfyxlxF0SU1kk8nVw0YL4xIB5p/tqg7ui5mX9cfCmZ/a/lkyU81lSvTfrXFA==', Locked = true;
+        Psvg: Label 'PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0IiBoZWlnaHQ9IjMiPjxyZWN0IHdpZHRoPSI0IiBoZWlnaHQ9IjMiIGZpbGw9InJlZCIvPjwvc3ZnPg==', Locked = true;
+        Ptext: Label 'dGhpcyBpcyBub3QgYW4gaW1hZ2UsIGp1c3QgcGxhaW4gdGV4dCBieXRlcw==', Locked = true;
+        Ptiff: Label 'SUkqAAgAAAAKAAABBAABAAAAAgAAAAEBBAABAAAAAgAAAAIBAwADAAAAhgAAAAMBAwABAAAAAQAAAAYBAwABAAAAAgAAABEBBAABAAAAjAAAABUBAwABAAAAAwAAABYBBAABAAAAAgAAABcBBAABAAAADAAAABwBAwABAAAAAQAAAAAAAAAIAAgACADIHjzIHjzIHjzIHjw=', Locked = true;
+        Pwebp: Label 'UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=', Locked = true;
+        Pwebptrunc: Label 'UklGRoARAQBXRUJQVlA4WAoAAAAoAAAAHwMA3wMASUNDUKgBAAAAAAGobGNtcwIQAABtbnRyUkdCIFhZWiAH3AABABkAAwApADlhY3NwQVBQTAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9tYAAQAAAADTLWxj', Locked = true;
+
+    [Test]
+    procedure R_Media_Text_ImagePng()
+    begin
+        ImportRaises(Ptext, 'image/png', false);
+    end;
+
+    [Test]
+    procedure R_Media_RandomBytes_ImageJpeg()
+    begin
+        ImportRaises(Prandom, 'image/jpeg', false);
+    end;
+
+    [Test]
+    procedure R_Media_ValidWebp_ImageWebp()
+    begin
+        ImportRaises(Pwebp, 'image/webp', false);
+    end;
+
+    [Test]
+    procedure R_Media_TruncatedWebp_ImageWebp()
+    begin
+        ImportRaises(Pwebptrunc, 'image/webp', false);
+    end;
+
+    [Test]
+    procedure R_Media_SvgBytes_ImageGif()
+    begin
+        ImportRaises(Psvg, 'image/gif', false);
+    end;
+
+    [Test]
+    procedure R_Media_ThreeJpegBytes_ImageJpeg()
+    begin
+        ImportRaises(Pjpegsig, 'image/jpeg', false);
+    end;
+
+    [Test]
+    procedure R_Media_Text_UpperCaseImagePng()
+    begin
+        ImportRaises(Ptext, 'IMAGE/PNG', false);
+    end;
+
+    [Test]
+    procedure R_Media_Text_ImageXIcon()
+    begin
+        ImportRaises(Ptext, 'image/x-icon', false);
+    end;
+
+    [Test]
+    procedure R_Media_Text_ImageTiff()
+    begin
+        ImportRaises(Ptext, 'image/tiff', false);
+    end;
+
+    [Test]
+    procedure R_MediaSet_Text_ImagePng()
+    begin
+        ImportRaises(Ptext, 'image/png', true);
+    end;
+
+    [Test]
+    procedure R_MediaSet_ValidWebp_ImageWebp()
+    begin
+        ImportRaises(Pwebp, 'image/webp', true);
+    end;
+
+    [Test]
+    procedure A_Media_ValidWebp_ImageSvgXml()
+    begin
+        ImportAccepted(Pwebp, 'image/svg+xml', false);
+    end;
+
+    [Test]
+    procedure A_Media_Text_TextPlain()
+    begin
+        ImportAccepted(Ptext, 'text/plain', false);
+    end;
+
+    [Test]
+    procedure A_Media_Text_ApplicationPdf()
+    begin
+        ImportAccepted(Ptext, 'application/pdf', false);
+    end;
+
+    [Test]
+    procedure A_Media_Text_ImageJpgSpelling()
+    begin
+        ImportAccepted(Ptext, 'image/jpg', false);
+    end;
+
+    [Test]
+    procedure A_Media_Text_MixedCaseImagePng()
+    begin
+        ImportAccepted(Ptext, 'Image/Png', false);
+    end;
+
+    [Test]
+    procedure A_Media_Text_UnknownImageType()
+    begin
+        ImportAccepted(Ptext, 'image/x-foo', false);
+    end;
+
+    [Test]
+    procedure A_Media_Png_ImageJpeg()
+    begin
+        ImportAccepted(Ppng, 'image/jpeg', false);
+    end;
+
+    [Test]
+    procedure A_Media_Jpeg_ImagePng()
+    begin
+        ImportAccepted(Pjpeg, 'image/png', false);
+    end;
+
+    [Test]
+    procedure A_Media_Gif_ImagePng()
+    begin
+        ImportAccepted(Pgif, 'image/png', false);
+    end;
+
+    [Test]
+    procedure A_Media_Bmp_ImageGif()
+    begin
+        ImportAccepted(Pbmp, 'image/gif', false);
+    end;
+
+    [Test]
+    procedure A_Media_Tiff_ImagePng()
+    begin
+        ImportAccepted(Ptiff, 'image/png', false);
+    end;
+
+    [Test]
+    procedure A_Media_Icon_ImagePng()
+    begin
+        ImportAccepted(Picon, 'image/png', false);
+    end;
+
+    [Test]
+    procedure A_Media_TextStartingWithB_ImagePng()
+    begin
+        ImportAccepted(Pbmtext, 'image/png', false);
+    end;
+
+    [Test]
+    procedure A_Media_CorruptJpegAfterMagic_ImageJpeg()
+    begin
+        ImportAccepted(Pbadjpeg, 'image/jpeg', false);
+    end;
+
+    [Test]
+    procedure A_Media_PngSignatureOnly_ImagePng()
+    begin
+        ImportAccepted(Ppngsig, 'image/png', false);
+    end;
+
+    [Test]
+    procedure A_Media_ValidWebp_EmptyMime()
+    begin
+        ImportAccepted(Pwebp, '', false);
+    end;
+
+    [Test]
+    procedure A_MediaSet_Png_ImagePng()
+    begin
+        ImportAccepted(Ppng, 'image/png', true);
+    end;
+
+    [Test]
+    procedure A_MediaSet_Text_TextPlain()
+    begin
+        ImportAccepted(Ptext, 'text/plain', true);
+    end;
+
+    [Test]
+    procedure A_Media_TwoArgs_ValidWebp()
+    var
+        Row: Record "NB Row";
+        TempBlob: Codeunit "Temp Blob";
+        InS: InStream;
+    begin
+        NewRow(Row);
+        Stream(Pwebp, TempBlob, InS);
+        Row.Pic.ImportStream(InS, 'd');
+        Row.Modify();
+        if not Row.Pic.HasValue() then
+            Error('Media field has no value');
+    end;
+}

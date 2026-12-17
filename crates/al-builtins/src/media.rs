@@ -385,6 +385,9 @@ fn import_object(c: &mut dyn Ctx, a: &[Value], empty_media: bool) -> Result<Opti
         Some(_) => text_arg(a, 3)?,
     };
     crate::media_word_package::office_header_check(&bytes, &description, &mime, &file_name)?;
+    if pending.is_none() && a.len() == 3 {
+        crate::media_image_mime::check(c, &bytes, &mime)?;
+    }
     let file_name_given = !matches!(a.get(3), None | Some(Value::Null));
     let stream_call = StreamCall {
         args: a.iter().take_while(|v| !matches!(v, Value::Null)).count(),
