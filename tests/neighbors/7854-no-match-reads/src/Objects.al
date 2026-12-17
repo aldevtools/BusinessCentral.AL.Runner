@@ -476,3 +476,8 @@ codeunit 78723 "NMN Steps"
             Error('expected %1 but was %2', Expected, Observed);
     end;
 }
+
+// Cell 64 (review of PR 10879, round 3): a table with a primary key of two fields, and a set with an indirect Read on "NMN Int".
+table 78802 "NMN Pair" { fields { field(1; A; Integer) { } field(2; B; Integer) { } } keys { key(PK; A, B) { Clustered = true; } } }
+
+permissionset 78803 "NMN Int Indirect" { Assignable = true; Permissions = tabledata "NMN Int" = r; }

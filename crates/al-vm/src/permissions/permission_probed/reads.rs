@@ -83,6 +83,11 @@ impl Session {
             (RecordOp::IsEmpty, []) => false,
             _ => return refuse("this method or these arguments, in a read that finds no row on a table that has rows"),
         };
+        // In another company only FindSet has a cell (corpus-pr2329:"REC DnRd Tests", OC_findset_none), through a Record: its text
+        // names the company, so the own company's text is no answer for the other methods (review of PR 10879, round 3).
+        if denied && self.reads_other_company(rec) && (method != RecordOp::FindSet || caller != RecordCaller::Record) {
+            return refuse("a read of another company's rows by this method that finds no row, which no cell has (only FindSet through a Record)");
+        }
         if caller == RecordCaller::Record && self.global_of_table(rec, by) {
             return refuse("a read through a record that may be a global variable of the reading object, which no cell has");
         }
@@ -147,18 +152,28 @@ impl Session {
     }
 
     /// Whether `method` of `rec` with `args`, which finds a row of another company, has a cell there: IsEmpty, Get, FindFirst, FindSet and
-    /// Count (corpus-pr2329:"REC DnRd Tests", OC_isempty_match to OC_count_match). `args` is empty for a Get, whose key the caller has read.
+    /// Count (corpus-pr2329:"REC DnRd Tests", OC_isempty_match to OC_count_match), in the cells' shape: a Record, no grant of the reading
+    /// object's Permissions property, no Read of any level in the assigned sets, and for a Get a primary key of one field ("REC DnRd Row",
+    /// key Id), `key_fields` its number of fields. `args` is empty for a Get, whose key the caller has read. Every other read of another
+    /// company keeps the own company's text, as before this rule (review of PR 10879, round 3).
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn match_denied_by_company(
         &self,
         method: RecordOp,
         rec: &crate::records::Rec,
         args: &[Value],
+        access: Access,
         indirect: bool,
+        caller: RecordCaller,
+        key_fields: usize,
     ) -> bool {
         use RecordOp as R;
         !indirect
+            && caller == RecordCaller::Record
             && args.is_empty()
             && matches!(method, R::IsEmpty | R::Get | R::FindFirst | R::FindSet | R::Count)
+            && (method != R::Get || key_fields == 1)
+            && self.session_read_level(access) == 0
             && self.reads_other_company(rec)
     }
 

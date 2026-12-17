@@ -2342,3 +2342,160 @@ codeunit 78800 "NMN Cell 63"
         Error('NMN ok %1', R.IsEmpty());
     end;
 }
+
+// Cell 64: reads of another company without a cell (review of PR 10879, round 3). Without a match only FindSet through a Record has
+// one (Cell 54): FindLast, Find('-') and Count refuse. With a match the other company's text needs the cells' shape: a RecordRef, an
+// indirect Read in the assigned sets and a Get on a key of two fields keep the own company's text, as main gives it.
+codeunit 78801 "NMN Cell 64"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure OtherCompany_FindLast_NoMatch()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.SeedInt();
+        Steps.SetOnly('NMN None');
+        asserterror FindLastOp();
+        Observed := GetLastErrorText().Replace('''' + Format(SessionId()) + '''', '<session>') + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    [Test]
+    procedure OtherCompany_FindMinus_NoMatch()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.SeedInt();
+        Steps.SetOnly('NMN None');
+        asserterror FindMinusOp();
+        Observed := GetLastErrorText().Replace('''' + Format(SessionId()) + '''', '<session>') + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    [Test]
+    procedure OtherCompany_Count_NoMatch()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.SeedInt();
+        Steps.SetOnly('NMN None');
+        asserterror CountOp();
+        Observed := GetLastErrorText().Replace('''' + Format(SessionId()) + '''', '<session>') + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    [Test]
+    procedure OtherCompany_RecordRef_IsEmpty_Match()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.SeedInt();
+        Steps.SetOnly('NMN None');
+        asserterror RecordRefOp();
+        Observed := GetLastErrorText().Replace('''' + Format(SessionId()) + '''', '<session>') + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    [Test]
+    procedure OtherCompany_IndirectSet_FindSet_Match()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.SeedInt();
+        Steps.SetOnly('NMN Int Indirect');
+        asserterror FindSetOp();
+        Observed := GetLastErrorText().Replace('''' + Format(SessionId()) + '''', '<session>') + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    [Test]
+    procedure OtherCompany_CompositeKey_Get_Match()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.SeedInt();
+        SeedPair();
+        Steps.SetOnly('NMN None');
+        asserterror PairGetOp();
+        Observed := GetLastErrorText().Replace('''' + Format(SessionId()) + '''', '<session>') + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure FindLastOp()
+    var
+        R: Record "NMN Int";
+    begin
+        R.ChangeCompany('Contoso');
+        R.SetRange(Id, 100);
+        Error('NMN ok %1', R.FindLast());
+    end;
+
+    local procedure FindMinusOp()
+    var
+        R: Record "NMN Int";
+    begin
+        R.ChangeCompany('Contoso');
+        R.SetRange(Id, 100);
+        Error('NMN ok %1', R.Find('-'));
+    end;
+
+    local procedure CountOp()
+    var
+        R: Record "NMN Int";
+    begin
+        R.ChangeCompany('Contoso');
+        R.SetRange(Id, 100);
+        Error('NMN ok %1', R.Count());
+    end;
+
+    local procedure RecordRefOp()
+    var
+        RR: RecordRef;
+    begin
+        RR.Open(Database::"NMN Int", false, 'Contoso');
+        RR.Field(1).SetRange(1);
+        Error('NMN ok %1', RR.IsEmpty());
+    end;
+
+    local procedure FindSetOp()
+    var
+        R: Record "NMN Int";
+    begin
+        R.ChangeCompany('Contoso');
+        R.SetRange(Id, 1);
+        Error('NMN ok %1', R.FindSet());
+    end;
+
+    local procedure PairGetOp()
+    var
+        P: Record "NMN Pair";
+    begin
+        P.ChangeCompany('Contoso');
+        Error('NMN ok %1', P.Get(1, 2));
+    end;
+
+    local procedure SeedPair()
+    var
+        P: Record "NMN Pair";
+    begin
+        P.ChangeCompany('Contoso');
+        P.A := 1;
+        P.B := 2;
+        P.Insert();
+    end;
+}

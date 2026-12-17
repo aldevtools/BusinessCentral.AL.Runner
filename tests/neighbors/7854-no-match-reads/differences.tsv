@@ -119,3 +119,6 @@ NMN Cell 58::Ignored_FindSet_NoMatch	ASSUMED read-no-match-without-grant (corpus
 NMN Cell 62::Global_IsEmpty	REFUSED a permission denial (read permission on object type
 NMN Cell 62::LocalBesideGlobal_IsEmpty	REFUSED a permission denial (read permission on object type
 NMN Cell 63::Parameter_IsEmpty	ASSUMED read-no-match-without-grant (corpus PR 2329, the forwarding cell)
+NMN Cell 64::OtherCompany_FindLast_NoMatch	REFUSED a permission denial (read permission on object type
+NMN Cell 64::OtherCompany_FindMinus_NoMatch	REFUSED a permission denial (read permission on object type
+NMN Cell 64::OtherCompany_Count_NoMatch	REFUSED a permission denial (read permission on object type
