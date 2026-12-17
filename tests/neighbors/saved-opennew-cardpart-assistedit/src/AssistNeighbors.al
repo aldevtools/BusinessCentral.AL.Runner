@@ -215,6 +215,194 @@ codeunit 59500 "Assist Neighbors"
         Host.Close();
     end;
 
+    [Test]
+    procedure FullWidthLink()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        Host.OpenNew();
+        Host.Id.SetValue(1);
+        Host."Detail Code".SetValue('ABCDEFGHIJKLMNOPQRST');
+        Host.Detail.Code.AssistEdit();
+        Host.Close();
+    end;
+
+    [Test]
+    procedure LowerCaseLink()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        Host.OpenNew();
+        Host.Id.SetValue(1);
+        Host."Detail Code".SetValue('detail-a');
+        Host.Detail.Code.AssistEdit();
+        Host.Close();
+    end;
+
+    [Test]
+    procedure PipeLink()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        Host.OpenNew();
+        Host.Id.SetValue(1);
+        Host."Detail Code".SetValue('A|B');
+        Host.Detail.Code.AssistEdit();
+        Host.Close();
+    end;
+
+    [Test]
+    procedure RangeLink()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        Host.OpenNew();
+        Host.Id.SetValue(1);
+        Host."Detail Code".SetValue('A..B');
+        Host.Detail.Code.AssistEdit();
+        Host.Close();
+    end;
+
+    [Test]
+    procedure IntersectionLink()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        Host.OpenNew();
+        Host.Id.SetValue(1);
+        Host."Detail Code".SetValue('A&B');
+        Host.Detail.Code.AssistEdit();
+        Host.Close();
+    end;
+
+    [Test]
+    procedure ComparisonLink()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        Host.OpenNew();
+        Host.Id.SetValue(1);
+        Host."Detail Code".SetValue('<A');
+        Host.Detail.Code.AssistEdit();
+        Host.Close();
+    end;
+
+    [Test]
+    procedure ZeroHeaderKey()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        Host.OpenNew();
+        Host.Id.SetValue(0);
+        Host."Detail Code".SetValue('DETAIL-A');
+        Host.Detail.Code.AssistEdit();
+        Host.Close();
+    end;
+
+    [Test]
+    procedure NegativeHeaderKey()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        Host.OpenNew();
+        Host.Id.SetValue(-1);
+        Host."Detail Code".SetValue('DETAIL-A');
+        Host.Detail.Code.AssistEdit();
+        Host.Close();
+    end;
+
+    [Test]
+    procedure HostGoToKeyAfterLink()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        Host.OpenNew();
+        Host.Id.SetValue(1);
+        Host."Detail Code".SetValue('DETAIL-A');
+        Host.GoToKey(1);
+        Host.Detail.Code.AssistEdit();
+        Host.Close();
+    end;
+
+    [Test]
+    procedure HostNextAfterLink()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        Host.OpenNew();
+        Host.Id.SetValue(1);
+        Host."Detail Code".SetValue('DETAIL-A');
+        Host.Next();
+        Host.Detail.Code.AssistEdit();
+        Host.Close();
+    end;
+
+    [Test]
+    procedure HostPreviousAfterLink()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        Host.OpenNew();
+        Host.Id.SetValue(1);
+        Host."Detail Code".SetValue('DETAIL-A');
+        Host.Previous();
+        Host.Detail.Code.AssistEdit();
+        Host.Close();
+    end;
+
+    [Test]
+    procedure HostNewAfterLink()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        Host.OpenNew();
+        Host.Id.SetValue(1);
+        Host."Detail Code".SetValue('DETAIL-A');
+        Host.New();
+        Host.Detail.Code.AssistEdit();
+        Host.Close();
+    end;
+
+    [Test]
+    procedure HostFirstAfterLink()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        Host.OpenNew();
+        Host.Id.SetValue(1);
+        Host."Detail Code".SetValue('DETAIL-A');
+        Host.First();
+        Host.Detail.Code.AssistEdit();
+        Host.Close();
+    end;
+
+    [Test]
+    procedure HostFieldReadAfterLink()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        Host.OpenNew();
+        Host.Id.SetValue(1);
+        Host."Detail Code".SetValue('DETAIL-A');
+        Host.Id.AssertEquals(1);
+        Host.Detail.Code.AssistEdit();
+        Host.Close();
+    end;
+
     local procedure Initialize()
     var
         Header: Record "PAG ON Assist Header";

@@ -5,6 +5,11 @@
 //! page extension and no subscriber, on a Document the test opened with OpenEdit (:52) linked by one `field(...)` entry on
 //! that key; AssistEdit reads the filter's key in Rec before the row exists (:17-18). The part lands on the row
 //! the trigger inserted only when Rec equals that stored row.
+//!
+//! OpenNew (corpus PR 2105, pages/parts/TestOpenNewCardPartAssistEdit.al:146,166): the test
+//! writes a positive Integer key then a short uppercase Code link and immediately invokes the
+//! empty part's key AssistEdit. Its row trigger and the extension's only copy fields to globals.
+//! The follow-up marker action uses the returned record with the sole stored SystemId.
 
 use super::*;
 use al_builtins::filter::FilterExpr;
@@ -211,8 +216,8 @@ const ASSIST_DETAIL: &[&str] = &[
     "key \"Code\" {Clustered=true}",
 ];
 
-/// Two successful TestField.SetValue writes on the host. A failed or extra write leaves it outside
-/// the measured sequence. Reads do not erase this state when the test call log is full.
+/// Two adjacent successful TestField.SetValue writes on the host. A failed or extra
+/// call leaves it outside the measured sequence, independently of the test call log.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum AssistWrites {
     First(usize),
@@ -221,7 +226,36 @@ pub(crate) enum AssistWrites {
 }
 
 impl Session {
-    pub(super) fn note_assist_write(&self, st: &St, control: usize, method: PageMethod, success: bool) {
+    /// Only the second host SetValue and the first child AssistEdit can continue the sequence.
+    pub(super) fn end_assist_writes(st: &St, call: Option<pinned_shape::TestCall>) {
+        use pinned_shape::TestCall;
+        let Some(call) = call else { return };
+        let (root, part) = Self::tree_root(st);
+        let mut state = root.borrow_mut();
+        match (state.assist_writes, part, call) {
+            (Some(AssistWrites::First(_)), None, TestCall::Write(_))
+            | (Some(AssistWrites::Pair(..)), Some(_), TestCall::Other(PageMethod::AssistEdit))
+            | (None | Some(AssistWrites::Other), _, _) => {}
+            _ => state.assist_writes = Some(AssistWrites::Other),
+        }
+    }
+
+    /// Check the argument before SetValue converts it to Code. A full-width or formatted
+    /// filter, including quotes or operators, is outside the short literal link in PR 2105.
+    pub(super) fn assist_argument(st: &St, method: PageMethod, args: &[Value]) -> bool {
+        if method != PageMethod::SetValue {
+            return false;
+        }
+        match (st.borrow().assist_writes, args) {
+            (None, [Value::Integer(id)]) => *id > 0,
+            (Some(AssistWrites::First(_)), [Value::Code(code) | Value::Text(code)]) => {
+                !code.is_empty() && code.len() < 20 && code.bytes().all(|c| c.is_ascii_uppercase() || c == b'-')
+            }
+            _ => false,
+        }
+    }
+
+    pub(super) fn note_assist_write(&self, st: &St, control: usize, success: bool) {
         let engine = self.engine();
         if st.borrow().mode != PageMode::New
             || !st.borrow().opened_by_test
@@ -233,7 +267,7 @@ impl Session {
             .controls
             .get(control)
             .and_then(|c| match c.binding {
-                ir::Binding::Field(field) if method == PageMethod::SetValue && success => Some(field),
+                ir::Binding::Field(field) if success => Some(field),
                 _ => None,
             });
         let mut state = st.borrow_mut();
@@ -244,7 +278,7 @@ impl Session {
         });
     }
 
-    /// Corpus PR 2105, pages/parts/TestOpenNewCardPartAssistEdit.al:146,166,186. The test
+    /// Corpus PR 2105, pages/parts/TestOpenNewCardPartAssistEdit.al:146,166. The test
     /// writes the host key then its non-key link. Only the part key has the measured insert body.
     fn saved_open_new_assist(&self, host: &St, st: &St, host_field: usize, control: usize) -> bool {
         use pinned_body::{Names, object_code_reads_as, page_is, page_lines_with_field, page_table, table_is};

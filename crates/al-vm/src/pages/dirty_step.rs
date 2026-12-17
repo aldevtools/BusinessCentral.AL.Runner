@@ -294,6 +294,7 @@ impl Session {
         self.end_read_at_test_call(st, call);
         self.served_part_read(st);
         Self::end_deferred_host_reread(st, call, method.method());
+        Self::end_assist_writes(st, call);
         self.refuse_after_pinned_end(st, call, None)?;
         Self::note_kept_view_touch(st, call);
         self.validate_view_call(st, call, None, args)?;
@@ -391,9 +392,10 @@ impl Session {
     ) -> Result<Value, Signal> {
         let write = matches!(method.method(), PageMethod::SetValue)
             || (method.method() == PageMethod::Value && !args.is_empty());
+        let eligible = write && Self::assist_argument(&c.page, method.method(), args);
         let result = self.test_control_step(method, c, args);
         if write && let ControlTarget::Control(idx) = c.target {
-            self.note_assist_write(&c.page, idx, method.method(), result.is_ok());
+            self.note_assist_write(&c.page, idx, eligible && result.is_ok());
         }
         result
     }
@@ -405,6 +407,7 @@ impl Session {
         self.end_read_at_test_call(st, call);
         self.served_part_read(st);
         Self::end_deferred_host_reread(st, call, method.method());
+        Self::end_assist_writes(st, call);
         self.refuse_after_pinned_end(st, call, Some(&c.target))?;
         Self::note_kept_view_touch(st, call);
         self.validate_view_call(st, call, Some(&c.target), args)?;
