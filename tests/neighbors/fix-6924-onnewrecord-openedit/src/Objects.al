@@ -19,11 +19,35 @@ codeunit 79901 "NB Log"
     var
         RaiseMode: Text;
         NewRecordCount: Integer;
+        ActionCount: Integer;
+        Hidden: Boolean;
+
+    procedure HideRows()
+    begin
+        Hidden := true;
+    end;
+
+    procedure RowsHidden(): Boolean
+    begin
+        exit(Hidden);
+    end;
+
+    procedure Acted()
+    begin
+        ActionCount += 1;
+    end;
+
+    procedure Actions(): Integer
+    begin
+        exit(ActionCount);
+    end;
 
     procedure Start(NewRaiseMode: Text)
     begin
         RaiseMode := NewRaiseMode;
         NewRecordCount := 0;
+        ActionCount := 0;
+        Hidden := false;
     end;
 
     procedure Seed(NewRaiseMode: Text)
@@ -372,9 +396,134 @@ page 79913 "NB List RO"
             repeater(Rows)
             {
                 field(Id; Rec.Id) { ApplicationArea = All; }
+                field(Name; Rec.Name)
+                {
+                    ApplicationArea = All;
+                }
             }
         }
     }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Act)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Log: Codeunit "NB Log";
+                begin
+                    Log.Acted();
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB Log";
+    begin
+        if Log.RowsHidden() then
+            Rec.SetRange(Id, 100, 200)
+        else
+            Rec.SetRange(Id, 1, 2);
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    var
+        Log: Codeunit "NB Log";
+    begin
+        Log.NewRecordRan();
+    end;
+}
+
+page 79916 "NB List RO Bare"
+{
+    PageType = List;
+    SourceTable = "NB Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Id; Rec.Id) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    var
+        Log: Codeunit "NB Log";
+    begin
+        Log.NewRecordRan();
+    end;
+}
+
+page 79915 "NB List RO Validate"
+{
+    PageType = List;
+    SourceTable = "NB Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Id; Rec.Id) { ApplicationArea = All; }
+                field(Name; Rec.Name)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    var
+                        Log: Codeunit "NB Log";
+                    begin
+                        Log.NewRecordRan();
+                    end;
+                }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Act)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Log: Codeunit "NB Log";
+                begin
+                    Log.Acted();
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB Log";
+    begin
+        if Log.RowsHidden() then
+            Rec.SetRange(Id, 100, 200)
+        else
+            Rec.SetRange(Id, 1, 2);
+    end;
 
     trigger OnNewRecord(BelowxRec: Boolean)
     var

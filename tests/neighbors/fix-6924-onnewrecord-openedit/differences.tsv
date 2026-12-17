@@ -7,4 +7,17 @@ NB Open Tests::ListRO_OpenNew_ThenNext	ASSUMED open-new-read-only-list (corpus P
 NB Open Tests::ListRO_OpenNew_ThenField	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenField)
 NB Open Tests::ListRO_OpenNew_ThenGoToRecord	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenGoToRecord)
 NB Open Tests::ListRO_OpenNew_ThenOpenNewAgain	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenOpenNewAgain)
-NB Open Refused Last::ListRO_OpenNew_ThenLast	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenFirst; Last is not measured, the page is on its first row as after OpenView)
+NB Open Refused Last::ListRO_OpenNew_ThenLast	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenLast)
+NB Open Refused LastPrevious::ListRO_OpenNew_ThenLastPrevious	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenLastPrevious)
+NB Open Refused Previous::ListRO_OpenNew_ThenPrevious	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenPrevious)
+NB Open Refused SetValue::ListRO_OpenNew_ThenSetValue	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenSetValue)
+NB Open Refused Action::ListRO_OpenNew_ThenAction	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenAction)
+NB Open Refused Filter::ListRO_OpenNew_ThenFilter	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenFilter)
+NB Open Refused Caption::ListRO_OpenNew_ThenCaption	REFUSED a TestPage call after OpenNew of a read-only List that the probe did not make
+NB Open Refused GetFilter::ListRO_OpenNew_ThenGetFilter	REFUSED a TestPage call after OpenNew of a read-only List that the probe did not make
+NB Open Refused KeySetValue::ListRO_OpenNew_ThenKeySetValue	REFUSED a TestPage call after OpenNew of a read-only List that the probe did not make
+NB Open NoRows::ListRO_OpenNew_NoRows_ThenPrevious	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenPrevious)
+NB Open NoRows::ListRO_OpenNew_NoRows_ThenAction	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenAction)
+NB Open NoRows::ListRO_OpenNew_NoRows_ThenFilter	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenFilter)
+NB Open NoRows::ListRO_OpenNew_NoRows_ThenLast	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenLast)
+NB Open NoRows::ListRO_OpenNew_NoRows_ThenSetValue	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenSetValue)

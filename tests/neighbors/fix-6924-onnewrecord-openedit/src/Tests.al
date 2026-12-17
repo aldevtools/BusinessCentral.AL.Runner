@@ -262,11 +262,304 @@ codeunit 79923 "NB Open Refused Last"
     procedure ListRO_OpenNew_ThenLast()
     var
         P: TestPage "NB List RO";
+        Row: Record "NB Row";
     begin
         Log.Seed('');
         P.OpenNew();
         if not P.Last() then
             Error('Last answered No');
+        if P.Id.Value() <> '2' then
+            Error('Id %1', P.Id.Value());
+        P.Close();
+    end;
+}
+
+codeunit 79924 "NB Open Refused Previous"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+
+    [Test]
+    procedure ListRO_OpenNew_ThenPrevious()
+    var
+        P: TestPage "NB List RO";
+        Row: Record "NB Row";
+    begin
+        Log.Seed('');
+        P.OpenNew();
+        if P.Previous() then
+            Error('Previous answered Yes');
+        if P.Id.Value() <> '1' then
+            Error('Id %1', P.Id.Value());
+        P.Close();
+    end;
+}
+
+codeunit 79925 "NB Open Refused LastPrevious"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+
+    [Test]
+    procedure ListRO_OpenNew_ThenLastPrevious()
+    var
+        P: TestPage "NB List RO";
+        Row: Record "NB Row";
+    begin
+        Log.Seed('');
+        P.OpenNew();
+        if not P.Last() then
+            Error('Last answered No');
+        if not P.Previous() then
+            Error('Previous answered No');
+        if P.Id.Value() <> '1' then
+            Error('Id %1', P.Id.Value());
+        P.Close();
+    end;
+}
+
+codeunit 79926 "NB Open Refused SetValue"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+
+    [Test]
+    procedure ListRO_OpenNew_ThenSetValue()
+    var
+        P: TestPage "NB List RO";
+        Row: Record "NB Row";
+    begin
+        Log.Seed('');
+        P.OpenNew();
+        P.Name.SetValue('Changed');
+        if P.Name.Value() <> 'Changed' then
+            Error('Name %1', P.Name.Value());
+        P.Close();
+    end;
+}
+
+codeunit 79927 "NB Open Refused Action"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+
+    [Test]
+    procedure ListRO_OpenNew_ThenAction()
+    var
+        P: TestPage "NB List RO";
+        Row: Record "NB Row";
+    begin
+        Log.Seed('');
+        P.OpenNew();
+        P.Act.Invoke();
+        if Log.Actions() <> 1 then
+            Error('actions %1', Log.Actions());
+        P.Close();
+    end;
+}
+
+codeunit 79928 "NB Open Refused Filter"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+
+    [Test]
+    procedure ListRO_OpenNew_ThenFilter()
+    var
+        P: TestPage "NB List RO";
+        Row: Record "NB Row";
+    begin
+        Log.Seed('');
+        P.OpenNew();
+        P.Filter.SetFilter(Id, '2');
+        if not P.First() then
+            Error('First answered No');
+        if P.Id.Value() <> '2' then
+            Error('Id %1', P.Id.Value());
+        P.Close();
+    end;
+}
+
+codeunit 79929 "NB Open Refused GetFilter"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+
+    [Test]
+    procedure ListRO_OpenNew_ThenGetFilter()
+    var
+        P: TestPage "NB List RO";
+        Row: Record "NB Row";
+    begin
+        Log.Seed('');
+        P.OpenNew();
+        if P.Filter.GetFilter(Id) <> '' then
+            Error('filter %1', P.Filter.GetFilter(Id));
+        P.Close();
+    end;
+}
+
+codeunit 79930 "NB Open Refused KeySetValue"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+
+    [Test]
+    procedure ListRO_OpenNew_ThenKeySetValue()
+    var
+        P: TestPage "NB List RO";
+        Row: Record "NB Row";
+    begin
+        Log.Seed('');
+        P.OpenNew();
+        P.Id.SetValue(5);
+        P.Close();
+    end;
+}
+
+codeunit 79931 "NB Open Refused Caption"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+
+    [Test]
+    procedure ListRO_OpenNew_ThenCaption()
+    var
+        P: TestPage "NB List RO";
+        Row: Record "NB Row";
+    begin
+        Log.Seed('');
+        P.OpenNew();
+        if P.Caption() = 'x' then
+            Error('caption');
+        P.Close();
+    end;
+}
+
+codeunit 79932 "NB Open Other Code"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+
+    [Test]
+    procedure ListROValidate_OpenNew_ThenFirst()
+    var
+        P: TestPage "NB List RO Validate";
+        Row: Record "NB Row";
+    begin
+        Log.Seed('');
+        P.OpenNew();
+        if not P.First() then
+            Error('First answered No');
+        P.Close();
+    end;
+
+    [Test]
+    procedure ListROBare_OpenNew_ThenFirst()
+    var
+        P: TestPage "NB List RO Bare";
+        Row: Record "NB Row";
+    begin
+        Log.Seed('');
+        P.OpenNew();
+        if not P.First() then
+            Error('First answered No');
+        P.Close();
+    end;
+}
+
+codeunit 79933 "NB Open NoRows"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+
+    [Test]
+    procedure ListRO_OpenNew_NoRows_ThenPrevious()
+    var
+        P: TestPage "NB List RO";
+    begin
+        Log.Seed('');
+        Log.HideRows();
+        P.OpenNew();
+        if P.Previous() then
+            Error('Previous answered Yes');
+        P.Close();
+    end;
+
+    [Test]
+    procedure ListRO_OpenNew_NoRows_ThenAction()
+    var
+        P: TestPage "NB List RO";
+    begin
+        Log.Seed('');
+        Log.HideRows();
+        P.OpenNew();
+        P.Act.Invoke();
+        if Log.Actions() <> 1 then
+            Error('actions %1', Log.Actions());
+        P.Close();
+    end;
+
+    [Test]
+    procedure ListRO_OpenNew_NoRows_ThenFilter()
+    var
+        P: TestPage "NB List RO";
+    begin
+        Log.Seed('');
+        Log.HideRows();
+        P.OpenNew();
+        P.Filter.SetFilter(Id, '2');
+        if not P.First() then
+            Error('First answered No');
+        if P.Id.Value() <> '2' then
+            Error('Id %1', P.Id.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure ListRO_OpenNew_NoRows_ThenLast()
+    var
+        P: TestPage "NB List RO";
+    begin
+        Log.Seed('');
+        Log.HideRows();
+        P.OpenNew();
+        if P.Last() then
+            Error('Last answered Yes');
+        P.Close();
+    end;
+
+    [Test]
+    procedure ListRO_OpenNew_NoRows_ThenSetValue()
+    var
+        P: TestPage "NB List RO";
+    begin
+        Log.Seed('');
+        Log.HideRows();
+        P.OpenNew();
+        asserterror P.Name.SetValue('Changed');
+        if GetLastErrorText() <> 'The row does not exist on the TestPage.' then
+            Error('error %1', GetLastErrorText());
         P.Close();
     end;
 }

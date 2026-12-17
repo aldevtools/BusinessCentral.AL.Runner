@@ -11,11 +11,15 @@
 //!
 //! `open-new-read-only-list`: OpenNew of a List with `Editable = false` runs no OnNewRecord, quiet or raising, and the open
 //! raises nothing (`serve_open_new_read_only_list`, called by `open_page_rows`); it opens on the view's rows as OpenView does.
+//! The calls after that open that the probe made are served; every other test call on the page is refused
+//! (`refuse_after_open_new_served`, called by `refuse_after_pinned_end`).
 //!
 //! Not measured, so main's answer stays: an error of any other code, of a page extension's OnNewRecord, of an OnNewRecordEvent
 //! subscriber or of OnAfterGetCurrRecord; a trigger that wrote to the database; Document, ListPlus and Worksheet pages; a
 //! page with other triggers or properties; a temporary table; a view of an empty table; a host or parts; modal runs.
 use super::*;
+use crate::pages::pinned_shape::{PinnedCode, TestCall};
+use al_builtins::page_op::PageMethod;
 
 /// The page properties the probe's pages set (NreOpenModes.al pages 91174-91177), and nothing else.
 const MEASURED_PAGE_PROPERTIES: &[&str] = &[
@@ -25,6 +29,19 @@ const MEASURED_PAGE_PROPERTIES: &[&str] = &[
     "UsageCategory",
     "Editable",
 ];
+/// What the read-only List the probe opens with OpenNew carries (NreOpenModes.al page 91175): both triggers, the one action's
+/// OnAction, no table code.
+const SERVED_CODE: PinnedCode = PinnedCode {
+    triggers: &["onopenpage", "onnewrecord"],
+    control_triggers: &["onaction"],
+    properties: &["editable"],
+    action_props: Some(&[]),
+    part_props: None,
+    table_triggers: &[],
+    action_groups: false,
+};
+const REFUSED_AFTER_SERVED: &str = "a TestPage call after OpenNew of a read-only List that the probe did not make (First, Next, Previous, Last, \
+     GoToRecord, a field read, SetValue, an action, the filter, Close; corpus PR 2359; not measured)";
 /// The page triggers the probe's pages declare.
 const MEASURED_PAGE_TRIGGERS: &[&str] = &["onopenpage", "onnewrecord"];
 
@@ -137,15 +154,77 @@ impl Session {
     }
 
     /// OpenNew of a List with `Editable = false` runs no OnNewRecord and opens on the view's own rows, as OpenView does (corpus
-    /// PR 2359, ListRO_OpenNew_Rows_Quiet and _Raise for the trigger; ListRO_OpenNew_ThenFirst, _ThenNext, _ThenField and
-    /// _ThenGoToRecord for the page after it, with rows and with none). The open therefore loads the first row as OpenView does.
+    /// PR 2359, ListRO_OpenNew_Rows_Quiet and _Raise for the trigger; ListRO_OpenNew_ThenFirst, _ThenNext, _ThenField,
+    /// _ThenGoToRecord, _ThenPrevious, _ThenLast, _ThenLastPrevious, _ThenSetValue, _ThenAction and _ThenFilter for the page after
+    /// it, with rows and with none). The open therefore loads the first row as OpenView does. The page's code is the probe's
+    /// (`SERVED_CODE`); the calls after the open are limited to the measured ones (`refuse_after_open_new_served`).
     pub(in crate::pages) fn serve_open_new_read_only_list(&mut self, st: &St) -> Result<bool, Signal> {
-        if !self.new_record_probe_page(st, PageMode::New, true) {
+        if !self.new_record_probe_page(st, PageMode::New, true) || !self.page_code_is(st, &SERVED_CODE)? {
             return Ok(false);
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenNewReadOnlyList);
         self.load_first_row(st, PageMode::View, false)?;
+        st.borrow_mut().open_new_served = true;
         Ok(true)
+    }
+
+    /// A test call on a page `serve_open_new_read_only_list` served: only the calls the probe made are let through (First, Next,
+    /// Previous, Last, GoToRecord, a second OpenNew, Close, a reopen of the closed page, the value read of a field of Rec, a
+    /// SetValue on a field of Rec outside the primary key, the Invoke of an action of the page, the page filter and its
+    /// SetFilter); every other call is refused, not run on a state main never reached.
+    pub(in crate::pages) fn refuse_after_open_new_served(
+        &self,
+        st: &St,
+        call: Option<TestCall>,
+        control: Option<&ControlTarget>,
+    ) -> Result<(), Signal> {
+        let (root, part) = Self::tree_root(st);
+        if !root.borrow().open_new_served {
+            return Ok(());
+        }
+        let Some(call) = call else {
+            return Ok(());
+        };
+        let open = root.borrow().open;
+        let field_of_rec = |i: usize| matches!(page_of(&self.engine(), st).controls[i].binding, ir::Binding::Field(_));
+        let measured = part.is_none()
+            && match (call, control) {
+                (
+                    TestCall::Page(
+                        PageMethod::First
+                        | PageMethod::Next
+                        | PageMethod::Previous
+                        | PageMethod::Last
+                        | PageMethod::GoToRecord
+                        | PageMethod::OpenNew
+                        | PageMethod::Close
+                        | PageMethod::Filter,
+                    ),
+                    _,
+                ) => true,
+                (TestCall::Page(PageMethod::OpenView | PageMethod::OpenEdit), _) => !open,
+                (TestCall::Read, Some(ControlTarget::Control(i))) => field_of_rec(*i),
+                (TestCall::Write(i), _) => field_of_rec(i) && !self.is_key_field_control(st, i),
+                (TestCall::Other(PageMethod::Invoke), Some(ControlTarget::Control(i))) => {
+                    page_of(&self.engine(), st).controls[*i].kind == ir::ControlKind::Action
+                }
+                (TestCall::Other(PageMethod::SetFilter), Some(ControlTarget::Filter)) => true,
+                _ => false,
+            };
+        if measured {
+            Ok(())
+        } else {
+            unsupported(REFUSED_AFTER_SERVED.to_string())
+        }
+    }
+
+    /// Control `i` of the page is bound to a field of the primary key of its source table.
+    fn is_key_field_control(&self, st: &St, i: usize) -> bool {
+        let ir::Binding::Field(f) = page_of(&self.engine(), st).controls[i].binding else {
+            return false;
+        };
+        self.table(&self.page_rec(st))
+            .map_or(true, |t| t.keys[0].contains(&f))
     }
 
     pub(super) fn assume_open_edit_new_record_error() {
