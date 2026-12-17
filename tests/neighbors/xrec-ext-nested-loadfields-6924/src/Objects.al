@@ -163,7 +163,7 @@ codeunit 52404 "NNL Nest"
                 end;
             3:
                 begin
-                    N.Get('OLD2');
+                    N.Get('OLD3');
                     N.Delete(true);
                 end;
             4:

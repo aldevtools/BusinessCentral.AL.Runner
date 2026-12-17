@@ -975,8 +975,8 @@ impl Session {
     /// check. Otherwise each running call of the table, by equality:
     /// - it does not run on this record (`caller`): a statement on Rec itself or on a record the trigger handed on by `var`
     ///   has no cell ([`ExtXrecMiss::CallRunning`]);
-    /// - the statement's record is no by-value parameter of its procedure: a copy of Rec the procedure got by value has no
-    ///   cell (corpus PR 2358 runs the statement on a local variable only), so it keeps main's answer
+    /// - the statement's record is no by-value parameter copy (`RecordState::by_value_param`): a copy of Rec a procedure got
+    ///   by value has no cell (corpus PR 2358 runs the statement on a local variable only), so it keeps main's answer
     ///   ([`ExtXrecMiss::NestedCall`]);
     /// - it is a single `Insert` or `Delete` statement that no record method outside [`MEASURED_ACTS`] touched
     ///   ([`ExtXrecMiss::NestedCall`]);
@@ -994,15 +994,7 @@ impl Session {
         if running.peek().is_none() {
             return Ok(());
         }
-        let by_value_param = {
-            let (_, routine) = self.routine_at(self.frames.len() - 1);
-            let locals = &self.call_stack[self.frames.len() - 1].locals;
-            (0..routine.params).any(|i| {
-                routine.by_var.get(i) != Some(&true)
-                    && matches!(locals.get(i), Some(Value::Record(p)) if Rc::ptr_eq(p, caller))
-            })
-        };
-        if caller.borrow().temporary || by_value_param {
+        if caller.borrow().temporary || caller.borrow().by_value_param {
             return Err(ExtXrecMiss::NestedCall);
         }
         let mut newest = None;

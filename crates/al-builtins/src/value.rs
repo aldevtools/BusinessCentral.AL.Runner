@@ -735,6 +735,9 @@ pub struct RecordState {
     /// A `Record.Copy` or `RecordRef.Copy` put another record's buffer and view into this one since the last `Clear` (al-vm
     /// `recmeta.rs` `record_copy`). Read only by the measured call of al-vm `records/insert_delete_xrec.rs`.
     pub copied_in: bool,
+    /// The variable is a by-value parameter's copy (al-vm `records/by_value_view.rs` `record_param_copy`), and so is a clone of it.
+    /// A property of the variable: `Clear` keeps it. Read only by al-vm `records/write_call_xrec.rs` `nested_statement_miss`.
+    pub by_value_param: bool,
     /// What a RecordRef last read or wrote into the buffer: `RecordRef.IsDirty` compares with it, not with the stored row
     /// (corpus:"LT RecRef IsDirty Edges"/IsDirty_TwoRefs_OtherModifies). `None` when the
     /// buffer came from elsewhere (GetTable, Init).

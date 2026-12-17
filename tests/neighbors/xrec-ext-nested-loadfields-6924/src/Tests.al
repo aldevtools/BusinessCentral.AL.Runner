@@ -15,6 +15,9 @@ codeunit 52410 "NNL Tests"
         Row.K := 'OLD2';
         Row.V := 'stored2';
         Row.Insert(false);
+        Row.K := 'OLD3';
+        Row.V := 'stored3';
+        Row.Insert(false);
         Log.Reset();
         Setup.Arm(Where, Act);
     end;
