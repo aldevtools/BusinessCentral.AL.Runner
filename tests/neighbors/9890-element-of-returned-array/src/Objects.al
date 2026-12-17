@@ -79,15 +79,6 @@ codeunit 50310 "R Tests"
     end;
 
     [Test]
-    procedure InArithmetic()
-    var
-        P: Codeunit "R Provider";
-    begin
-        P.Seed();
-        if P.GetInts()[1] + P.GetInts()[3] <> 14 then Error('sum');
-    end;
-
-    [Test]
     procedure GuidResult()
     var
         P: Codeunit "R Provider";
@@ -95,28 +86,6 @@ codeunit 50310 "R Tests"
     begin
         Evaluate(G, '{11111111-1111-1111-1111-111111111111}');
         if P.GetGuids()[1] <> G then Error('guid');
-    end;
-
-    [Test]
-    procedure IndexFromVariable()
-    var
-        P: Codeunit "R Provider";
-        I: Integer;
-    begin
-        P.Seed();
-        I := 3;
-        if P.GetInts()[I] <> 9 then Error('variable index');
-    end;
-
-    [Test]
-    procedure IndexOutOfRange()
-    var
-        P: Codeunit "R Provider";
-        I: Integer;
-    begin
-        P.Seed();
-        I := 4;
-        if P.GetInts()[I] = 0 then;
     end;
 
 }
@@ -254,5 +223,36 @@ codeunit 50311 "R Refused Tests"
         G: Guid;
     begin
         if P.GetGuids()[2] <> G then Error('second guid');
+    end;
+
+    [Test]
+    procedure InArithmetic()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.Seed();
+        if P.GetInts()[1] + P.GetInts()[3] <> 14 then Error('sum');
+    end;
+
+    [Test]
+    procedure IndexFromVariable()
+    var
+        P: Codeunit "R Provider";
+        I: Integer;
+    begin
+        P.Seed();
+        I := 3;
+        if P.GetInts()[I] <> 9 then Error('variable index');
+    end;
+
+    [Test]
+    procedure IndexOutOfRange()
+    var
+        P: Codeunit "R Provider";
+        I: Integer;
+    begin
+        P.Seed();
+        I := 4;
+        if P.GetInts()[I] = 0 then;
     end;
 }
