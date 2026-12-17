@@ -1651,7 +1651,8 @@ fn json_links_that_lead_back_to_their_own_node_refuse_the_thaw() {
     let mut f = fx();
     f.run("FillDatabase");
     f.run("FillCollections");
-    let cases: [(&str, [(Vec<usize>, Option<usize>); 2]); 5] = [
+    type Cell = (Vec<usize>, Option<usize>);
+    let cases: [(&str, [Cell; 2]); 5] = [
         ("a tree with a weak parent", [(vec![1], None), (vec![], Some(0))]),
         ("a child that is its own cell", [(vec![0], None), (vec![], None)]),
         ("two cells that hold each other", [(vec![1], None), (vec![0], None)]),
