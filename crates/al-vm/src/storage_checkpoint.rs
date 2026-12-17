@@ -157,20 +157,33 @@ impl Session {
         self.unmeasured.runner_log = on.then(runner_rollback::Log::storage_only);
     }
 
+    /// A test method begins under the TransactionModel `model`. A model other than AutoCommit is a step no cell of corpus PRs
+    /// 2260 and 2286 has, whether or not the test draws or calls IsolatedStorage: it is noted here, at the test's entry
+    /// (pull request 10827, review round 2), so a test before the drawing one that only writes rows under AutoRollback is
+    /// no test that "did nothing else" (`runner_rollback::Log::other_step`).
+    pub fn begin_test_model(&mut self, model: crate::transactions::TxModel) {
+        self.tx_model = model;
+        if let (Some(log), false) = (&mut self.unmeasured.runner_log, model == crate::transactions::TxModel::AutoCommit) {
+            log.other_step();
+        }
+    }
+
     /// Logs the NumberSequence or IsolatedStorage (`kind`) call `method` on `key` ([`Session::begin_runner_log`]).
     pub(crate) fn runner_log_call(&mut self, kind: runner_rollback::Kind, method: &'static str, key: &Key) {
         if let Some(log) = &mut self.unmeasured.runner_log {
             log.call(kind, method, loose(&key.0, &key.1));
-            if self.tx_model != crate::transactions::TxModel::AutoCommit {
-                log.other_step();
-            }
         }
     }
 
-    /// The running NumberSequence.Next or Range took its numbers ([`Session::begin_runner_log`]).
-    pub(crate) fn runner_log_drew(&mut self) {
+    /// The running NumberSequence.Next or Range took its numbers ([`Session::begin_runner_log`]), from a sequence with a
+    /// negative increment when `descending`: no cell of corpus PRs 2260 and 2286 draws from one (I10 varies a positive
+    /// increment), so that draw is a step no cell has (pull request 10827, review round 2).
+    pub(crate) fn runner_log_drew(&mut self, descending: bool) {
         if let Some(log) = &mut self.unmeasured.runner_log {
             log.drew();
+            if descending {
+                log.other_step();
+            }
         }
     }
 

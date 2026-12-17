@@ -233,6 +233,25 @@ impl Session {
         if self.tx.commit_behavior == CommitBehavior::Ignore {
             return Ok(());
         }
+        // A Commit that raises is a step no cell of corpus PRs 2260 and 2286 has beside a draw: a used TryFunction can catch
+        // its error and the test passes (pull request 10827, review round 2), so it is noted however it raised.
+        if let Err(e) = self.commit_raises() {
+            self.runner_log_other_step();
+            return Err(e);
+        }
+        self.commit_as(crate::CommitBy::Statement);
+        // A Commit puts LockTimeout back on (corpus:"LT PnB WriteTx Guid"/LastUsedRowVersion_AndLockTimeout
+        // `lockTimeoutAfterCommit`). The timeout duration is not pinned.
+        self.tx.lock_timeout = true;
+        // The next transaction has not started (see `TxState::phase`).
+        self.tx.phase = TxPhase::Fresh;
+        self.keep_type_at_commit();
+        self.moment_after_commit();
+        Ok(())
+    }
+
+    /// The errors of a `Commit()` outside a `[CommitBehavior(Ignore)]` scope, in BC's order ([`Self::commit_builtin`]).
+    fn commit_raises(&mut self) -> Result<(), Signal> {
         if self.tx_model == TxModel::AutoRollback {
             return Err(commit_under_auto_rollback());
         }
@@ -249,18 +268,10 @@ impl Session {
         }
         // A deferred duplicate-key Insert comes out here (corpus:"Probe Record Texts":
         // Record_Insert_DuplicateKey_WithoutBlobField_IsDeferred_...: "raised by Commit").
-        if let Some(d) = self.tx.open.deferred_insert.take() {
-            return Err(Signal::Error(Box::new(d.error)));
+        match self.tx.open.deferred_insert.take() {
+            Some(d) => Err(Signal::Error(Box::new(d.error))),
+            None => Ok(()),
         }
-        self.commit_as(crate::CommitBy::Statement);
-        // A Commit puts LockTimeout back on (corpus:"LT PnB WriteTx Guid"/LastUsedRowVersion_AndLockTimeout
-        // `lockTimeoutAfterCommit`). The timeout duration is not pinned.
-        self.tx.lock_timeout = true;
-        // The next transaction has not started (see `TxState::phase`).
-        self.tx.phase = TxPhase::Fresh;
-        self.keep_type_at_commit();
-        self.moment_after_commit();
-        Ok(())
     }
 
     /// The table of a duplicate-key `Insert` whose error is still deferred: the next access to the table or a `Commit`
