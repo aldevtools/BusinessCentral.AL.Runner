@@ -48,6 +48,7 @@ page 50755 "RR Card"
 }
 codeunit 50756 "RR Empty" { trigger OnRun() begin end; }
 codeunit 50757 "RR No OnRun" { procedure Nothing() begin end; }
+codeunit 50758 "RR Fails" { trigger OnRun() begin Error('the run fails'); end; }
 codeunit 50759 "RR Traps Inside" { trigger OnRun() begin asserterror Error('inside'); end; }
 codeunit 50760 "RR Twice"
 {
@@ -67,6 +68,8 @@ codeunit 50761 "RR Steps"
     procedure Throw(): Integer begin Error('in the arguments'); end;
 
     procedure Nested() begin asserterror Error('inner'); Error('outer'); end;
+
+    procedure RunFailsThenErrors() begin if Codeunit.Run(Codeunit::"RR Fails") then; Error('outer'); end;
 }
 "#;
 
@@ -131,10 +134,16 @@ const CELLS: &[(u32, &str, &str, &str)] = &[
     ),
     (16, "", "NumberSequence.Restart('RR 16');", "a NumberSequence.Restart"),
     (19, "Rows.Put('ONRUN');", "", "an OnRun that did more than read"),
+    (
+        20,
+        "",
+        "asserterror Steps.RunFailsThenErrors();",
+        "a guarded Codeunit.Run that failed inside an asserterror",
+    ),
 ];
 
 /// The sequences of the cells, of every company, made before the tests by an install codeunit.
-const SEQUENCES: &[u32] = &[1, 2, 3, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
+const SEQUENCES: &[u32] = &[1, 2, 3, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
 
 fn cell(n: u32, on_run: &str, a: &str) -> String {
     format!(
@@ -344,4 +353,9 @@ fn an_earlier_test_and_its_shape() {
 #[test]
 fn an_on_run_that_writes() {
     cell_names(19);
+}
+
+#[test]
+fn a_guarded_run_that_failed_inside_an_asserterror() {
+    cell_names(20);
 }
