@@ -93,7 +93,12 @@ fn a_run_without_a_target() {
         range_commit_cells: false,
         ..served(&all)
     };
-    assert_eq!(text(&f, &found(&all), &range(&all)), "a run without a BC version");
+    // The version has no measurement of the rule; a run with no version at all is named by `outside` (review of PR 10910,
+    // LOW 3).
+    assert_eq!(
+        text(&f, &found(&all), &range(&all)),
+        "a BC version without a measurement"
+    );
     assert_eq!(
         NotKept::outside(true, true, false).to_string(),
         "a run without a BC version"
@@ -136,6 +141,26 @@ fn an_earlier_test_names_itself_and_its_first_shape() {
     );
 }
 
+/// A test that ended under a runner no probe ran (`end` is `None`) is named as such, not as a test that did not pass (review
+/// of PR 10910, LOW 2).
+#[test]
+fn an_earlier_test_under_another_runner_is_not_a_failed_one() {
+    let all = key("");
+    let mut log = Log::default();
+    log.begin_tests();
+    log.ending_test("A0_Draws");
+    let first = log.end_test();
+    log.note_ended(Some(first), None);
+    let f = Facts {
+        other_before: log.other_before(),
+        ..served(&all)
+    };
+    assert_eq!(
+        text(&f, &found(&all), &range(&all)),
+        "this test runner, in an earlier test, A0_Draws"
+    );
+}
+
 #[test]
 fn a_served_cell_is_read_in_the_next_test_only() {
     // R1 of corpus PR 1749 under a target without the cells of the rule: kept for the next test, by its cell alone.
@@ -151,7 +176,7 @@ fn a_served_cell_is_read_in_the_next_test_only() {
     );
     assert_eq!(
         not_kept(&f, &found(&all), &r1).to_string(),
-        "a run without a BC version"
+        "a BC version without a measurement"
     );
     // With the cells of the rule, too: the rule keeps it, and the text has no reason but a later test.
     let both = Facts {

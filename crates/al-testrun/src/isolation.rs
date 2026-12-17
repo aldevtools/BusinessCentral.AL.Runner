@@ -256,11 +256,10 @@ pub fn after_test(
         };
         // A sequence's refusal names the first shape no cell has (al-vm `storage_checkpoint/runner_rollback.rs` `NotKept`).
         let shape_of = |key: &(String, String)| {
-            unkept
-                .why
-                .iter()
-                .find(|(k, _)| k == key)
-                .map_or("it", |(_, why)| why.as_str())
+            let shape = unkept.why.iter().find(|(k, _)| k == key).map(|(_, why)| why.as_str());
+            // `restore_storage_checkpoint` gives every unkept sequence its reason; the suite runs with this check.
+            debug_assert!(shape.is_some(), "no reason for the unkept sequence {key:?}");
+            shape.unwrap_or_default()
         };
         let sequence_why = |key: &(String, String)| {
             let shape = shape_of(key);
