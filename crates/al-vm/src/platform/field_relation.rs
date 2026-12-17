@@ -15,7 +15,7 @@ use super::pos;
 use al_builtins::assumptions::Assumption;
 use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
-use al_ir::{Field, ObjectHead as Object, RelationArm, RelationWhere, Table};
+use al_ir::{Field, ObjectHead as Object, RelationArm, RelationSetBy, RelationWhere, Table};
 
 /// The platform User table, the target of `TableRelation = User`.
 const USER_TABLE: u32 = 2_000_000_120;
@@ -44,8 +44,9 @@ pub(super) fn relation_columns(
     // corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseConditional_ExtUnconditional_XY, corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseElseArm_ExtConditional_XY, corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_TwoExtensions_Conditional_XY, corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_TwoExtensions_Unconditional_XY). An unconditional base relation keeps its table when
     // the extension's relation ends in an unconditional arm (an unconditional relation corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Unconditional_ValidateUsesWhichTable, an else arm corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseUnconditional_ExtElseArm_XY); an
     // extension relation that ends in a condition leaves both columns as the base relation has them too when the base
-    // relation names no field (corpus PR 2287, FieldTable_Modify_VendorThenConditional, through the assumption); with a
-    // field named, or with the relations of two extensions, that is not measured.
+    // relation names no field (corpus PR 2287 at 239edfcf, FieldRelationFieldNoMoreShapes.al:2260
+    // FieldTable_Modify_VendorThenConditional, through the assumption); with a field named, or with the relations of two or
+    // more extensions, that is not measured.
     let relations: Vec<&str> = f.relation_texts.iter().map(String::as_str).collect();
     let mut table_too = false;
     if relations.len() > 1 {
@@ -76,7 +77,7 @@ pub(super) fn relation_columns(
             _ => return Ok(None),
         };
     let names_field = matches!(single, Some((_, Some(_), _)));
-    if table_too && (names_field || relations.len() > 2) {
+    if table_too && (names_field || f.relation_set_by == RelationSetBy::SeveralModifies) {
         return Err(format!(
             "{}: the TableRelation a tableextension adds ends in a condition; the Field row of such a relation is not pinned",
             what()
@@ -178,8 +179,11 @@ impl WithoutField<'_> {
         if self.arm.is_none() && f.relation_texts.is_empty() {
             return Some("a relation the runtime does not understand");
         }
-        if f.relation_modifies > 1 {
-            return Some("modify() by two tableextensions");
+        // A relation that two or more modify() blocks set: no measured rule picks the one that counts (corpus PR 2287 at
+        // 239edfcf, FieldRelationFieldNoMoreShapes.al:48, lists modify() "by two extensions at once" as not measured; a corpus
+        // probe, not opened yet, measures it).
+        if f.relation_set_by == RelationSetBy::SeveralModifies {
+            return Some("a relation that two or more modify() blocks set; no measured rule picks one");
         }
         let in_database = |o| table_prop_in(o, "TableType", &["Normal", "Temporary"]);
         if !in_database(table) || !in_database(related) {
@@ -204,7 +208,7 @@ impl WithoutField<'_> {
             .is_some_and(|arm| arm.wheres.as_ref().is_none_or(|w| !w.is_empty()))
             || f.relation_texts.iter().any(|t| t.to_lowercase().contains("where"));
         // One that modify() adds to the field's own relation changes neither column (FieldTable_ModifyWhere, the two Vendor cells).
-        if f.relation_modifies == 1 && f.relation_texts.is_empty() && has_where {
+        if f.relation_set_by == RelationSetBy::OneModify && f.relation_texts.is_empty() && has_where {
             return Some("modify() that gives the field a where() onto a table of another app");
         }
         // Across apps only a Public related table has cells (corpus PRs 2274 and 2291), whichever app declares the field.
@@ -228,8 +232,8 @@ impl WithoutField<'_> {
     ///
     /// Main's clean answer kept, where the probe has no such field: the tables' ObsoleteState is not read, a where() the
     /// runtime does not read counts as no where, and one relation text is the field's own also when one modify() gave it.
-    /// Corpus PR 2287 (merged, not pinned yet; FieldRelationFieldNoMoreShapes.al) measures 0 for these:
-    /// FieldTable_State_PendingTable, the Where cells and FieldTable_Modify_BareToOwn.
+    /// Corpus PR 2287 (merged as 239edfcf, not pinned yet; FieldRelationFieldNoMoreShapes.al) measures 0 for these:
+    /// FieldTable_State_PendingTable (:2316), the FieldTable_Where_ cells (:1347-1641) and FieldTable_Modify_BareToOwn (:2176).
     fn pinned_shape(&self) -> bool {
         let (table, f, related) = (self.table, self.f, self.related);
         // `relation_texts` is empty when the field has one TableRelation text.
