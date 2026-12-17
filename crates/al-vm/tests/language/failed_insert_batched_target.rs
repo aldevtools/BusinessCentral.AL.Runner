@@ -45,6 +45,22 @@ table 69736 "FBT Trig"
             Act = Trig + ' commit': Commit();
             Act = Trig + ' all': begin Any.SetRange(Code, 'T'); Any.ModifyAll(Act, 'all'); end;
             Act = Trig + ' delete': begin Any.Get('T'); Any.Delete(); end;
+            Act = Trig + ' replace': begin Replace(Any, true); Any.Get('U'); end;
+            Act = Trig + ' replace alone': begin Replace(Any, false); Any.Get('U'); end;
+        end;
+    end;
+    /// Deletes T and inserts a new T, and with `Later` a row after it in its batch.
+    local procedure Replace(var Any: Record "FBT Trig"; Later: Boolean)
+    begin
+        Any.Get('T');
+        Any.Delete();
+        Any.Init();
+        Any.Code := 'T';
+        Any.Act := 'replaced';
+        Any.Insert();
+        if Later then begin
+            Any.Code := 'V';
+            Any.Insert();
         end;
     end;
 }
@@ -59,8 +75,80 @@ table 69737 "FBT Head"
     keys { key(PK; Grp) { Clustered = true; } }
 }
 table 69738 "FBT Plain" { fields { field(1; "Code"; Code[10]) { } field(2; Body; Text[30]) { } } keys { key(PK; "Code") { Clustered = true; } } }
+table 69743 "FBT Six" { fields { field(1; "Code"; Code[10]) { } field(2; Way; Text[30]) { } } keys { key(PK; "Code") { Clustered = true; } } }
+tableextension 69744 "FBT Six Ext" extends "FBT Six" { trigger OnAfterInsert() var C: Codeunit C; begin if Rec.Way = 'ext' then C.InsertSixth(); end; }
+codeunit 69745 "FBT Six Hears"
+{
+    [EventSubscriber(ObjectType::Table, Database::"FBT Six", 'OnAfterInsertEvent', '', false, false)]
+    local procedure Hear(var Rec: Record "FBT Six") var C: Codeunit C; begin if Rec.Way = 'sub' then C.InsertSixth(); end;
+}
+page 69741 "FBT Host" { PageType = Card; SourceTable = "FBT Other"; layout { area(Content) { field(CodeCtl; Rec.Code) { } } } }
+codeunit 69742 "FBT Worker"
+{
+    trigger OnRun()
+    var R: Record "FBT Plain"; Res: Dictionary of [Text, Text];
+    begin
+        if Page.GetBackgroundParameters().ContainsKey('Lock') then R.ReadIsolation := IsolationLevel::UpdLock;
+        Res.Add('Seen', Format(R.Get('A')));
+        Page.SetBackgroundTaskResult(Res);
+    end;
+}
 codeunit 69733 C
 {
+    var BId: Guid;
+
+    procedure InsertSixth()
+    var R: Record "FBT Six";
+    begin
+        R.Code := 'R6';
+        R.Insert();
+    end;
+
+    /// Rows R1 to R5 after a Commit; R6 after them (`seq`), or from the after-insert table extension trigger (`ext`) or subscriber (`sub`)
+    /// of R5. Then the buffer of S fails on the row R<Target> and is modified.
+    procedure SixthRow(Arg: Text) Result: Text
+    var Src: Record "FBT Six"; R: Record "FBT Six"; NewRow: Record "FBT Six"; No: Integer; Way: Text; Target: Text;
+    begin
+        Way := Arg.Split(' ').Get(1);
+        Target := Arg.Split(' ').Get(2);
+        Src.Code := 'S';
+        Src.Insert();
+        Commit();
+        for No := 1 to 5 do begin
+            R.Init();
+            R.Code := 'R' + Format(No);
+            if No = 5 then R.Way := CopyStr(Way, 1, 30);
+            R.Insert(true);
+        end;
+        if Way = 'seq' then InsertSixth();
+        Src.Get('S');
+        NewRow := Src;
+        NewRow.Code := 'R' + Target;
+        if NewRow.Insert() then Error('inserted');
+        asserterror begin
+            NewRow.Modify();
+            Error('written');
+        end;
+        Result := GetLastErrorText() + '|' + GetLastErrorCode();
+    end;
+
+    /// What a page background task's worker sees of the waiting row A after `How` (`none`, `version`, `versionref`), with ` lock` by a
+    /// locking read.
+    procedure WorkerSees(How: Text): Text
+    var R: Record "FBT Plain"; H: TestPage "FBT Host"; P: Dictionary of [Text, Text]; Res: Dictionary of [Text, Text]; Ref: RecordRef; V: BigInteger;
+    begin
+        H.OpenView();
+        R.Code := 'A';
+        R.Insert();
+        case How.Replace(' lock', '') of
+            'version': V := R.SystemRowVersion;
+            'versionref': begin Ref.GetTable(R); V := Ref.Field(R.FieldNo(SystemRowVersion)).Value(); end;
+        end;
+        if How.EndsWith(' lock') then P.Add('Lock', 'yes');
+        Res := H.RunPageBackgroundTask(Codeunit::"FBT Worker", P, false);
+        exit(Res.Get('Seen'));
+    end;
+
     procedure Answer(Sequence: Text) Result: Text
     var Row: Record "FBT Row"; NewRow: Record "FBT Row"; Stored: Record "FBT Row"; Step: Text; Used: Boolean;
     begin
@@ -399,6 +487,7 @@ codeunit 69733 C
             Step = 'insert': if NewRow.Insert(true) then Error('inserted');
             Step = 'transfer': NewRow.TransferFields(Row, false);
             Step = 'othercompanyread': begin OtherCompany(Any); if Any.FindSet() then; end;
+            Step.StartsWith('b:'): InCompanyB(Step.Substring(3));
             Step = 'othercompanytable':
                 begin
                     OtherCompany(Any);
@@ -419,6 +508,30 @@ codeunit 69733 C
             Step = 'renamelast': begin Any.Get('T', 2); Any.Rename('T', 5); end;
             Step = 'keepkey': NewRow := Row;
             else InsertRow(Any, Step, false);
+        end;
+    end;
+
+    /// An access of company FBT B. `setup` inserts its row B/1 and keeps its SystemId.
+    local procedure InCompanyB(Access: Text)
+    var Any: Record "FBT Row"; Found: Record "FBT Row"; Other: Record "FBT Other"; Head: Record "FBT Head"; Ref: RecordRef;
+    begin
+        OtherCompany(Any);
+        OtherCompany(Found);
+        Other.ChangeCompany('FBT B');
+        Head.ChangeCompany('FBT B');
+        case Access of
+            'setup': begin InsertRow(Any, 'B/1', false); BId := Any.SystemId; end;
+            'sysidhit': if not Found.GetBySystemId(BId) then Error('not found');
+            'sysidmiss': if Found.GetBySystemId(CreateGuid()) then Error('found');
+            'refsysidhit': begin Ref.Open(Database::"FBT Row", false, 'FBT B'); if not Ref.GetBySystemId(BId) then Error('not found'); end;
+            'refsysidmiss': begin Ref.Open(Database::"FBT Row", false, 'FBT B'); if Ref.GetBySystemId(CreateGuid()) then Error('found'); end;
+            'get': if not Found.Get('B', 1) then Error('not found');
+            'getmiss': if Found.Get('B', 9) then Error('found');
+            'approx': if Found.CountApprox() < 0 then Error('count');
+            'flowfield': begin Head.Grp := 'T'; Head.CalcFields(Rows); end;
+            'guardedother': begin Other.Code := 'G'; if not Other.Insert() then Error('not inserted'); end;
+            'guardedsame': begin SetRow(Any, 'B/2'); if not Any.Insert() then Error('not inserted'); end;
+            'statementother': begin Other.Code := 'H'; Other.Insert(); end;
         end;
     end;
 
@@ -950,7 +1063,8 @@ fn fields_of_another_record_keep_the_version() {
 /// T0 to T6 of corpus PR 2314: a trigger that writes another table or another row changes nothing, and BC writes when one modified the
 /// target (T3, T6). G8 to G10 of corpus PR 2327: it raises when the source row was read before any write, is written when the buffer
 /// wrote its own row, and a ModifyAll in the trigger is no change. G2 and G3: a ModifyAll before the failed Insert changes the target only
-/// with its trigger. A trigger that deletes the target leaves no row to modify (E1 of corpus PR 2331).
+/// with its trigger. A trigger that deletes the target leaves no row to modify (E1 of corpus PR 2331). One that replaces it with a new row
+/// changes it, also when the new row is followed itself: no cell has that, and the older rule answers as for "modify target".
 #[test]
 fn a_trigger_that_changes_the_target_is_a_change() {
     const SORRY: &str = "Sorry, we just updated this page";
@@ -969,6 +1083,8 @@ fn a_trigger_that_changes_the_target_is_a_change() {
         ("all nothing", SORRY),
         ("alltrue nothing", "written"),
         ("modify delete", "The FBT Trig does not exist."),
+        ("modify replace", "written"),
+        ("modify replace alone", "written"),
         ("modify commit", SORRY),
     ] {
         let got = answer_of("WithATrigger", act);
@@ -990,5 +1106,75 @@ fn a_deferred_duplicate_at_an_indirect_read() {
         let got = answer_of("SystemIdWhileDeferred", how);
         let want = "GetBySystemId of FBT Plain while the error of an Insert into it is deferred";
         assert!(got.contains(want), "{how}: {got}");
+    }
+}
+
+/// A read of a waiting row's SystemRowVersion ends its batch for this rule only: a page background task's worker, by an ordinary or a
+/// locking read, sees what it sees without that read (al-runner issue 10598; no cell has a worker after it).
+#[test]
+fn a_version_read_leaves_what_a_worker_sees() {
+    assert_eq!(answer_of("WorkerSees", "none"), "No");
+    for lock in ["", " lock"] {
+        let none = answer_of("WorkerSees", &format!("none{lock}"));
+        for how in ["version", "versionref"] {
+            assert_eq!(answer_of("WorkerSees", &format!("{how}{lock}")), none, "{how}{lock}");
+        }
+    }
+}
+
+/// An access of the table in another company sends the rows that wait here when it is a record method or a statement Insert (O1 and O2
+/// of corpus PR 2325, RowVersionBulkFlush.al:49-52 of corpus PR 1831): T/1 is then the last row of its batch. GetBySystemId through a
+/// Record or a RecordRef, CountApprox, a FlowField and an Insert of another table that is not queued may send them too, which no cell
+/// has: the batch is in doubt and the older rule answers, which writes here (al-runner issue 10598). With the row of the other company
+/// inserted in the open transaction or committed before, the same.
+#[test]
+fn an_unmeasured_access_in_another_company_leaves_the_batch_in_doubt() {
+    // A GetBySystemId that finds the row of the other company is not here: the runtime looks the SystemId up in the session company
+    // (recmeta.rs `first_row_where`), as on main.
+    const ACCESSES: [&str; 9] = [
+        "get",
+        "getmiss",
+        "guardedsame",
+        "statementother",
+        "sysidmiss",
+        "refsysidmiss",
+        "approx",
+        "flowfield",
+        "guardedother",
+    ];
+    let mut cases = Vec::new();
+    for access in ACCESSES {
+        cases.push((
+            format!("b:setup commit S/1 T/1 b:{access} T/2 findset insert transfer"),
+            "written|",
+        ));
+        cases.push((
+            format!("b:setup S/1 T/1 b:{access} T/2 findset insert transfer"),
+            "written|",
+        ));
+    }
+    // Without the access the two rows are one batch.
+    cases.push(("b:setup commit S/1 T/1 T/2 findset insert transfer".into(), SHORT));
+    let cases: Vec<_> = cases.iter().map(|(steps, want)| (steps.as_str(), *want)).collect();
+    check(&cases);
+}
+
+/// Five rows end a batch; a sixth from the after-insert table extension trigger or subscriber of the fifth may join it or start the next on
+/// BC, which no cell has: the batch is in doubt and the older rule answers, which writes here (al-runner issue 10598).
+#[test]
+fn a_sixth_row_from_the_fifth_rows_hooks_leaves_the_batch_in_doubt() {
+    for (arg, want) in [
+        ("seq 4", SHORT),
+        ("seq 5", "written|"),
+        ("seq 6", "written|"),
+        ("ext 4", "written|"),
+        ("ext 5", "written|"),
+        ("ext 6", "written|"),
+        ("sub 4", "written|"),
+        ("sub 5", "written|"),
+        ("sub 6", "written|"),
+    ] {
+        let got = answer_of("SixthRow", arg);
+        assert!(got.contains(want), "{arg}: {got}");
     }
 }

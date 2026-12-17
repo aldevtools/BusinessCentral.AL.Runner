@@ -216,18 +216,18 @@ impl Session {
         self.stamp_own_write(t, rec, how, Some(note.2));
     }
 
-    /// Whether the Modify after the failed Insert `failed` of `rec`, whose version is older than `theirs`, the stored row's,
-    /// is written. `Ok(false)` raises DB:RecordChanged.
+    /// Whether the Modify after the failed Insert `failed` of `rec`, whose version is older than that of `stored`, the stored row
+    /// before the triggers of the Modify, is written. `Ok(false)` raises DB:RecordChanged.
     pub(crate) fn version_after_table_write(
         &mut self,
         t: &TableDef,
         rec: &Rec,
         failed: &al_builtins::failed_insert::FailedInsert,
-        theirs: i64,
+        stored: &[Value],
     ) -> Result<bool, Signal> {
         let mine = failed.version;
         // A target sent in one insert batch with a later row has a rule of its own (al-runner issue 10598).
-        if self.followed_target(t, rec, failed, theirs)? {
+        if self.followed_target(t, rec, failed, stored)? {
             return Ok(true);
         }
         let (e, moved, company) = {

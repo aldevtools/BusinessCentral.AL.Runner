@@ -71,7 +71,91 @@ table 50705 "NFB Trig"
                     Any.Act := 'changed';
                     Any.Modify();
                 end;
+            TriggerName + ' delete':
+                begin
+                    Any.Get('T');
+                    Any.Delete();
+                end;
+            TriggerName + ' replace':
+                begin
+                    Replace(true);
+                    Any.Get('U');
+                end;
+            TriggerName + ' replace alone':
+                begin
+                    Replace(false);
+                    Any.Get('U');
+                end;
         end;
+    end;
+
+    // Deletes T and inserts a new T, and with Later a row after it in its batch.
+    local procedure Replace(Later: Boolean)
+    var
+        Any: Record "NFB Trig";
+    begin
+        Any.Get('T');
+        Any.Delete();
+        Any.Init();
+        Any.Code := 'T';
+        Any.Act := 'replaced';
+        Any.Insert();
+        if Later then begin
+            Any.Code := 'V';
+            Any.Insert();
+        end;
+    end;
+}
+
+// A table whose fifth row can insert a sixth from its after-insert table extension trigger (Way = ext) or subscriber (Way = sub).
+table 50709 "NFB Six"
+{
+    fields { field(1; "Code"; Code[10]) { } field(2; Way; Text[30]) { } }
+    keys { key(PK; "Code") { Clustered = true; } }
+}
+
+tableextension 50710 "NFB Six Ext" extends "NFB Six"
+{
+    trigger OnAfterInsert()
+    var
+        Cells: Codeunit "NFB Cells";
+    begin
+        if Rec.Way = 'ext' then
+            Cells.InsertSixth();
+    end;
+}
+
+codeunit 50711 "NFB Six Hears"
+{
+    [EventSubscriber(ObjectType::Table, Database::"NFB Six", 'OnAfterInsertEvent', '', false, false)]
+    local procedure Hear(var Rec: Record "NFB Six")
+    var
+        Cells: Codeunit "NFB Cells";
+    begin
+        if Rec.Way = 'sub' then
+            Cells.InsertSixth();
+    end;
+}
+
+// A page background task's worker that reads the row W/1 of "NFB Row", with the parameter Lock by a locking read.
+page 50708 "NFB Host"
+{
+    PageType = Card;
+    SourceTable = "NFB Other";
+    layout { area(Content) { field(CodeCtl; Rec.Code) { } } }
+}
+
+codeunit 50708 "NFB Worker"
+{
+    trigger OnRun()
+    var
+        Row: Record "NFB Row";
+        Res: Dictionary of [Text, Text];
+    begin
+        if Page.GetBackgroundParameters().ContainsKey('Lock') then
+            Row.ReadIsolation := IsolationLevel::UpdLock;
+        Res.Add('Seen', Format(Row.Get('W', 1)));
+        Page.SetBackgroundTaskResult(Res);
     end;
 }
 
@@ -127,6 +211,9 @@ codeunit 50702 "NFB Commit"
 // The steps of a cell, from left to right, on rows 'Grp/Line No.'. S/1 is the source row, T/1 the target row.
 codeunit 50703 "NFB Cells"
 {
+    var
+        CompanyBId: Guid;
+
     // The answer of the last step, the Modify: 'written', 'raised short' or 'raised long'.
     procedure Answer(Sequence: Text) Result: Text
     var
@@ -165,6 +252,92 @@ codeunit 50703 "NFB Cells"
             Commit();
     end;
 
+    procedure InsertSixth()
+    var
+        Row: Record "NFB Six";
+    begin
+        Row.Code := 'R6';
+        Row.Insert();
+    end;
+
+    // Rows R1 to R5; R6 after them (seq), or from the after-insert table extension trigger (ext) or subscriber (sub) of R5. Then the
+    // buffer of S fails on the row R<Target> and is modified.
+    procedure SixthRow(Way: Text; Target: Integer) Result: Text
+    var
+        Src: Record "NFB Six";
+        Row: Record "NFB Six";
+        NewRow: Record "NFB Six";
+        No: Integer;
+    begin
+        // A test that was refused before its end leaves its rows.
+        Row.DeleteAll();
+        Commit();
+        Src.Code := 'S';
+        Src.Insert();
+        Commit();
+        for No := 1 to 5 do begin
+            Row.Init();
+            Row.Code := 'R' + Format(No);
+            if No = 5 then
+                Row.Way := CopyStr(Way, 1, 30);
+            Row.Insert(true);
+        end;
+        if Way = 'seq' then
+            InsertSixth();
+        Src.Get('S');
+        NewRow := Src;
+        NewRow.Code := 'R' + Format(Target);
+        if NewRow.Insert() then
+            Error('inserted');
+        asserterror begin
+            NewRow.Modify();
+            Error('written');
+        end;
+        Result := GetLastErrorText();
+        if Result.StartsWith('Sorry, we just updated') then
+            Result := 'raised short';
+        ClearLastError();
+        Row.Reset();
+        Row.DeleteAll();
+        Commit();
+    end;
+
+    // What the worker sees of the waiting row W/1 after How: none, version (the variable), versionref (FieldRef.Value) or get (a Get
+    // of the table, which sends the row). With " lock" the worker reads with a lock.
+    procedure WorkerSees(How: Text): Text
+    var
+        Row: Record "NFB Row";
+        Other: Record "NFB Row";
+        Host: TestPage "NFB Host";
+        Params: Dictionary of [Text, Text];
+        Res: Dictionary of [Text, Text];
+        Ref: RecordRef;
+        Version: BigInteger;
+    begin
+        // A test that was refused before its end leaves its rows.
+        Other.DeleteAll();
+        Commit();
+        Host.OpenView();
+        Row.Grp := 'W';
+        Row."Line No." := 1;
+        Row.Insert();
+        case How.Replace(' lock', '') of
+            'version':
+                Version := Row.SystemRowVersion;
+            'versionref':
+                begin
+                    Ref.GetTable(Row);
+                    Version := Ref.Field(Row.FieldNo(SystemRowVersion)).Value();
+                end;
+            'get':
+                Other.Get('W', 1);
+        end;
+        if How.EndsWith(' lock') then
+            Params.Add('Lock', 'yes');
+        Res := Host.RunPageBackgroundTask(Codeunit::"NFB Worker", Params, false);
+        exit(Res.Get('Seen'));
+    end;
+
     // The same on "NFB Trig": S, T and U are inserted, S is read, its copy fails on T with Insert(true) and runs Modify(true).
     procedure TriggerAnswer(Act: Text) Result: Text
     var
@@ -197,10 +370,86 @@ codeunit 50703 "NFB Cells"
             Result := 'raised short';
         if Result.StartsWith('The changes to the') then
             Result := 'raised long';
+        if Result.StartsWith('The NFB Trig does not exist') then
+            Result := 'no row';
         ClearLastError();
         Row.DeleteAll();
         if Act.StartsWith('committed ') then
             Commit();
+    end;
+
+    // An access of the company NFB B. setup inserts its row B/1 there and keeps its SystemId.
+    local procedure InCompanyB(Access: Text)
+    var
+        Company: Record Company;
+        Any: Record "NFB Row";
+        Other: Record "NFB Other";
+        Ref: RecordRef;
+    begin
+        Company.Name := 'NFB B';
+        if Company.Insert() then;
+        Any.ChangeCompany('NFB B');
+        Other.ChangeCompany('NFB B');
+        case Access of
+            'setup':
+                begin
+                    // A test that was refused before its end leaves its rows.
+                    Any.DeleteAll();
+                    Other.DeleteAll();
+                    Any.Grp := 'B';
+                    Any."Line No." := 1;
+                    Any.Insert();
+                    CompanyBId := Any.SystemId;
+                end;
+            'get':
+                if not Any.Get('B', 1) then
+                    Error('not found');
+            'getmiss':
+                if Any.Get('B', 9) then
+                    Error('found');
+            'sysidhit':
+                if not Any.GetBySystemId(CompanyBId) then
+                    Error('not found');
+            'sysidmiss':
+                if Any.GetBySystemId(CreateGuid()) then
+                    Error('found');
+            'refsysidhit':
+                begin
+                    Ref.Open(Database::"NFB Row", false, 'NFB B');
+                    if not Ref.GetBySystemId(CompanyBId) then
+                        Error('not found');
+                end;
+            'refsysidmiss':
+                begin
+                    Ref.Open(Database::"NFB Row", false, 'NFB B');
+                    if Ref.GetBySystemId(CreateGuid()) then
+                        Error('found');
+                end;
+            'guardedsame':
+                begin
+                    Any.Grp := 'B';
+                    Any."Line No." := 2;
+                    if not Any.Insert() then
+                        Error('not inserted');
+                end;
+            'statementsame':
+                begin
+                    Any.Grp := 'B';
+                    Any."Line No." := 3;
+                    Any.Insert();
+                end;
+            'guardedother':
+                begin
+                    Other.Code := 'G';
+                    if not Other.Insert() then
+                        Error('not inserted');
+                end;
+            'statementother':
+                begin
+                    Other.Code := 'H';
+                    Other.Insert();
+                end;
+        end;
     end;
 
     local procedure RunSteps(Steps: List of [Text]; var Row: Record "NFB Row"; var NewRow: Record "NFB Row")
@@ -218,6 +467,8 @@ codeunit 50703 "NFB Cells"
             case true of
                 Step = 'commit':
                     Commit();
+                Step.StartsWith('b:'):
+                    InCompanyB(Step.Substring(3));
                 Step = 'importsix':
                     Import('T', 1, 6);
                 Step = 'importone':
