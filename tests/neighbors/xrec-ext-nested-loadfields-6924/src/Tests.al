@@ -74,9 +74,9 @@ codeunit 52410 "NNL Tests"
         Log.Has('E.OnInsert after R=NEW/buf X=NEW/buf');
     end;
 
-    // The record is a by-value parameter that holds Rec's copy: served as the other variables (no cell of its own).
+    // The record is a by-value parameter that holds Rec's copy: no cell, so main's answer (refused).
     [Test]
-    procedure Nested_ByValueParameter()
+    procedure Keep_Nested_ByValueParameter()
     begin
         Start('EI', 5);
         InsertNew();

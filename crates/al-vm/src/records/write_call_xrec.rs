@@ -835,9 +835,11 @@ impl Session {
     ///   `OnOpenPage` and an action (corpus PR 1910, merged, not pinned: tableextension/general/LTXRFFramesTests.Codeunit.al,
     ///   168 cells, header "the frame makes no difference"; `Codeunit.Run`: XRecMsTablesTests.al:1291-1359). A [Test] method
     ///   runs below the statement, as in every cell.
-    /// - No call runs on a record of the table already: a statement of the table inside its own call (an extension's `OnInsert`
-    ///   that inserts a row of its own table through a local variable) has no cell, so it keeps main's answer, the refusal
-    ///   (assumption `xrec-insert-delete-call`, shape still to measure).
+    /// - A call already runs on a record of the table: a statement of the table inside its own call is served as the cells of
+    ///   corpus PR 2358 XRecNestedInsertTests.Codeunit.al measure it ([`Session::nested_statement_miss`]: an `Insert(true)`,
+    ///   `Insert(false)` or `Delete(true)` on a local variable, in a procedure the trigger called or one deeper). The same
+    ///   statement on a by-value parameter, on Rec, in another frame or inside another kind of call keeps main's answer, the
+    ///   refusal (assumption `xrec-insert-delete-call`).
     ///
     /// Every other statement (`Modify(true)`, `Rename`, `Insert(false)`, `Delete(false)`, a row of a `DeleteAll`) keeps main's
     /// answer: no whole write into the record (`RecordState::fields_from_other`), the frames of `call_site_miss`.
@@ -973,6 +975,9 @@ impl Session {
     /// check. Otherwise each running call of the table, by equality:
     /// - it does not run on this record (`caller`): a statement on Rec itself or on a record the trigger handed on by `var`
     ///   has no cell ([`ExtXrecMiss::CallRunning`]);
+    /// - the statement's record is no by-value parameter of its procedure: a copy of Rec the procedure got by value has no
+    ///   cell (corpus PR 2358 runs the statement on a local variable only), so it keeps main's answer
+    ///   ([`ExtXrecMiss::NestedCall`]);
     /// - it is a single `Insert` or `Delete` statement that no record method outside [`MEASURED_ACTS`] touched
     ///   ([`ExtXrecMiss::NestedCall`]);
     /// - the newest of them has its trigger right above its statement (not an event subscriber) and only procedures without
@@ -989,7 +994,15 @@ impl Session {
         if running.peek().is_none() {
             return Ok(());
         }
-        if caller.borrow().temporary {
+        let by_value_param = {
+            let (_, routine) = self.routine_at(self.frames.len() - 1);
+            let locals = &self.call_stack[self.frames.len() - 1].locals;
+            (0..routine.params).any(|i| {
+                routine.by_var.get(i) != Some(&true)
+                    && matches!(locals.get(i), Some(Value::Record(p)) if Rc::ptr_eq(p, caller))
+            })
+        };
+        if caller.borrow().temporary || by_value_param {
             return Err(ExtXrecMiss::NestedCall);
         }
         let mut newest = None;
