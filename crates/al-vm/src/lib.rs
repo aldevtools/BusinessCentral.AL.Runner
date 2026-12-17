@@ -103,6 +103,7 @@ mod ext_validate_order;
 mod faultsite;
 mod fieldref_length;
 mod fieldref_media_filter;
+mod fieldref_media_text;
 mod fieldref_option_text;
 mod fieldref_validate;
 mod fieldref_value_into;

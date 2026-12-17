@@ -74,6 +74,9 @@ pub enum Virtual {
     /// One row per object; only a query's Metadata Blob is pinned, as the input of Microsoft's `QueryMetadataReader`
     /// (al-vm `platform/objects.rs`, `application_object_metadata_rows`).
     ApplicationObjectMetadata,
+    /// Tenant Media Set (2000000183): a read of one unused set ID finds no row; every other read and every write is refused
+    /// (al-vm `platform/mod.rs` `tenant_media_set_rows`).
+    TenantMediaSet,
     /// A table of the platform app that is not in [`REGISTRY`]: it lowers, a temporary record of it is
     /// an ordinary temporary table, and every read or write of its persistent rows is refused.
     Unprovided,
@@ -269,6 +272,7 @@ pub const REGISTRY: &[(u32, &str, Provider)] = &[
     (2_000_000_288, "Code Coverage Test Lookup", Provider::Stored),
     (2_000_000_289, "Code Coverage Tests Run", Provider::Stored),
     (2_000_000_184, "Tenant Media", Provider::Virtual(Virtual::TenantMedia)),
+    (2_000_000_183, "Tenant Media Set", Provider::Virtual(Virtual::TenantMediaSet)),
     (2_000_000_181, "Media", Provider::Virtual(Virtual::Media)),
     // An ordinary table: rows inserted, read by code (also lower case), duplicate Insert false, Count and DeleteAll
     // (corpus:"LT PT Cloud Tables"/QX_MediaResources_ImportStreamAndBlob QX_MediaResources_ImportStreamAndBlob). The rows a tenant
