@@ -729,8 +729,11 @@ pub struct PageState {
     pub relation_goto: Option<usize>,
     /// The window position every GoToKey that hit a row of the window went to, in order (`relation_note_go_to_key`).
     pub relation_hits: Vec<usize>,
-    /// The change counter of the store at each GoToKey call of the handler, hit or miss (`relation_note_go_to_key`).
-    pub relation_call_counters: Vec<u64>,
+    /// The change counter of the store when the lookup page opened (`lookup_through_page`).
+    pub relation_open_counter: u64,
+    /// Each GoToKey call of the handler, in order, a miss too: the change counter of the store at the call and the window
+    /// position the call hit (`None`: a miss), `relation_note_go_to_key`.
+    pub relation_calls: Vec<(u64, Option<usize>)>,
     /// The related table was no longer the rows the open took when the handler's last GoToKey hit a row (`relation_note_go_to_key`).
     pub relation_changed_at_goto: bool,
     /// A read of a field raised TestFieldNotFound after the handler's last GoToKey (`relation_read_after_goto_raises`).

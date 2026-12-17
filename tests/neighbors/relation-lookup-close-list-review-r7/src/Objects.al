@@ -1287,6 +1287,226 @@ codeunit 53099 "NB7 Help"
                     Rl.Get('C2');
                     Rl.Delete();
                 end;
+            100:
+                begin
+                    Rl.Get('C2');
+                    Rl.Description := 'changed';
+                    Rl.Modify();
+                    if P.GoToKey('C2') then;
+                    if P.GoToKey('C1') then;
+                end;
+            101:
+                begin
+                    Rl.Get('C2');
+                    Rl.Description := 'changed';
+                    Rl.Modify();
+                    if P.GoToKey('C2') then;
+                    if P.GoToKey('C1') then;
+                    P.OK().Invoke();
+                end;
+            102:
+                begin
+                    Rl.Get('C2');
+                    Rl.Description := 'changed';
+                    Rl.Modify();
+                    if P.GoToKey('C2') then;
+                    if P.GoToKey('C1') then;
+                    P.Close();
+                end;
+            103:
+                begin
+                    Rl.Get('C2');
+                    Rl.Description := 'changed';
+                    Rl.Modify();
+                    if P.GoToKey('C2') then;
+                    if P.GoToKey('C2') then;
+                end;
+            104:
+                begin
+                    Rl.Get('C2');
+                    Rl.Description := 'changed';
+                    Rl.Modify();
+                    if P.GoToKey('C2') then;
+                    if P.GoToKey('C2') then;
+                    P.OK().Invoke();
+                end;
+            105:
+                begin
+                    Rl.Get('C2');
+                    Rl.Description := 'changed';
+                    Rl.Modify();
+                    if P.GoToKey('C2') then;
+                    if P.GoToKey('C2') then;
+                    P.Close();
+                end;
+            106:
+                begin
+                    Rl.Get('C2');
+                    Rl.Description := 'changed';
+                    Rl.Modify();
+                    if P.GoToKey('C1') then;
+                    if P.GoToKey('C2') then;
+                end;
+            107:
+                begin
+                    Rl.Get('C2');
+                    Rl.Description := 'changed';
+                    Rl.Modify();
+                    if P.GoToKey('C1') then;
+                    if P.GoToKey('C2') then;
+                    P.OK().Invoke();
+                end;
+            108:
+                begin
+                    Rl.Get('C2');
+                    Rl.Description := 'changed';
+                    Rl.Modify();
+                    if P.GoToKey('C1') then;
+                    if P.GoToKey('C2') then;
+                    P.Close();
+                end;
+            109:
+                begin
+                    Rl.Get('C2');
+                    Rl.Description := 'changed';
+                    Rl.Modify();
+                    if P.GoToKey('C9') then;
+                    if P.GoToKey('C2') then;
+                end;
+            110:
+                begin
+                    Rl.Get('C2');
+                    Rl.Description := 'changed';
+                    Rl.Modify();
+                    if P.GoToKey('C9') then;
+                    if P.GoToKey('C2') then;
+                    P.OK().Invoke();
+                end;
+            111:
+                begin
+                    Rl.Get('C2');
+                    Rl.Description := 'changed';
+                    Rl.Modify();
+                    if P.GoToKey('C9') then;
+                    if P.GoToKey('C2') then;
+                    P.Close();
+                end;
+            112:
+                begin
+                    Rl.Get('C2');
+                    Rl.Delete();
+                    if P.GoToKey('C2') then;
+                    if P.GoToKey('C1') then;
+                end;
+            113:
+                begin
+                    Rl.Get('C2');
+                    Rl.Delete();
+                    if P.GoToKey('C2') then;
+                    if P.GoToKey('C1') then;
+                    P.OK().Invoke();
+                end;
+            114:
+                begin
+                    Rl.Get('C2');
+                    Rl.Delete();
+                    if P.GoToKey('C2') then;
+                    if P.GoToKey('C1') then;
+                    P.Close();
+                end;
+            115:
+                begin
+                    Rl.Get('C2');
+                    Rl.Delete();
+                    if P.GoToKey('C2') then;
+                    if P.GoToKey('C2') then;
+                end;
+            116:
+                begin
+                    Rl.Get('C2');
+                    Rl.Delete();
+                    if P.GoToKey('C2') then;
+                    if P.GoToKey('C2') then;
+                    P.OK().Invoke();
+                end;
+            117:
+                begin
+                    Rl.Get('C2');
+                    Rl.Delete();
+                    if P.GoToKey('C2') then;
+                    if P.GoToKey('C2') then;
+                    P.Close();
+                end;
+            118:
+                begin
+                    Rl.Get('C2');
+                    Rl.Delete();
+                    if P.GoToKey('C1') then;
+                    if P.GoToKey('C2') then;
+                end;
+            119:
+                begin
+                    Rl.Get('C2');
+                    Rl.Delete();
+                    if P.GoToKey('C1') then;
+                    if P.GoToKey('C2') then;
+                    P.OK().Invoke();
+                end;
+            120:
+                begin
+                    Rl.Get('C2');
+                    Rl.Delete();
+                    if P.GoToKey('C1') then;
+                    if P.GoToKey('C2') then;
+                    P.Close();
+                end;
+            121:
+                begin
+                    Rl.Get('C2');
+                    Rl.Delete();
+                    if P.GoToKey('C9') then;
+                    if P.GoToKey('C2') then;
+                end;
+            122:
+                begin
+                    Rl.Get('C2');
+                    Rl.Delete();
+                    if P.GoToKey('C9') then;
+                    if P.GoToKey('C2') then;
+                    P.OK().Invoke();
+                end;
+            123:
+                begin
+                    Rl.Get('C2');
+                    Rl.Delete();
+                    if P.GoToKey('C9') then;
+                    if P.GoToKey('C2') then;
+                    P.Close();
+                end;
+            124:
+                begin
+                    Rl.Get('C1');
+                    Rl.Delete();
+                    if P.GoToKey('C1') then;
+                    if P.GoToKey('C9') then;
+                    P.OK().Invoke();
+                end;
+            125:
+                begin
+                    Rl.Get('C2');
+                    Rl.Delete();
+                    if P.GoToKey('C2') then;
+                    if P.GoToKey('C9') then;
+                    P.OK().Invoke();
+                end;
+            126:
+                begin
+                    Rl.Get('C1');
+                    Rl.Delete();
+                    if P.GoToKey('C9') then;
+                    if P.GoToKey('C1') then;
+                    P.OK().Invoke();
+                end;
             31 .. 35:
                 begin
                     if Cfg.Mode() in [31, 32, 34] then begin

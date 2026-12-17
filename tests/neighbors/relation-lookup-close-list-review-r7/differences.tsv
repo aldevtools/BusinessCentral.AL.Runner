@@ -238,3 +238,4 @@ NB7 T252::P_Edit2_GoToC2_DeleteC2_GoToC2_Veto	REFUSED a TableRelation lookup fro
 NB7 T253::P_Edit2_GoToC2_ModifyC2_GoToC2_Error	REFUSED a TableRelation lookup from a List whose related table changed between two GoToKey calls
 NB7 T258::P_Edit2_GoToC2_ModifyC2_GoToC2_Veto	REFUSED a TableRelation lookup from a List whose related table changed between two GoToKey calls
 NB7 T254::P_Edit2_GoToC2Twice_Error_Control	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerGoToC2Twice_Error_NoError)
+NB7 T281::P_Edit2_DeleteC2_MissThenC2_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerMissThenGoToC2DeletedC2_Ok_NoError)

@@ -212,6 +212,10 @@ impl Session {
             related.borrow_mut().relation_draft_field = Some(idx);
         }
         self.lookup_pre_open(&related, &blank, start)?;
+        if related.borrow().relation_cell.is_some() {
+            let counter = self.store_changes(&self.page_rec(&related));
+            related.borrow_mut().relation_open_counter = counter;
+        }
         let outcome = match self.run_page_ui(&related, Some(blank), true) {
             Ok(v) => v,
             Err(e) => {

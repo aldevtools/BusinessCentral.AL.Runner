@@ -549,10 +549,12 @@ impl Cell {
     }
 
     /// A close in `mode` after the handler changed a related row refuses: no cell measures the table changed in that mode. A Cancel
-    /// after a GoToKey is measured with the table unchanged only (corpus-pr2114:"CEM Lookup Matrix NewRow Tests":1061-1112).
+    /// after a GoToKey is measured with the table unchanged only (corpus-pr2114:"CEM Lookup Matrix NewRow Tests":1061-1112). The
+    /// pair modes (`PR`, `PO`, `PC`, `PX`, `TW0`, `TW1`) are not here: a pair refuses any change from the open to the end
+    /// (`relation_pair_change_check`).
     pub(super) fn refuses_changed_table(&self, mode: Modes) -> bool {
         match self.goto {
-            GotoAfterChange::Snapshot => has(GX0 | GX1 | PX, mode),
+            GotoAfterChange::Snapshot => has(GX0 | GX1, mode),
             GotoAfterChange::Refuse => true,
             GotoAfterChange::SnapshotOk => !has(GO0 | GO1, mode),
             GotoAfterChange::Earlier => false,
