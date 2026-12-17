@@ -71,6 +71,9 @@ pub(super) enum Row {
     /// Its OnAfterInitRecord asked Skip below a row skipped in the measured shape, in a measured child shape
     /// (`skips_whole_row`): nothing of it was read or stored (module header).
     InitSkipped,
+    /// Its OnAfterInitRecord asked Break and the import stopped before the row (`xp_stop_import`): the one stop the Break scan of
+    /// the rest of the document is measured for (`prefixed_import::break_measured`).
+    InitBroke,
     /// Anything else.
     Other,
 }

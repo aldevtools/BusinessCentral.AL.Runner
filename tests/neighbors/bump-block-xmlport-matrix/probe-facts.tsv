@@ -1,0 +1,64 @@
+# axis	value	cell
+rows before the namespace row	0	corpus-pr2281:"LT XpM Axis A1"/A_P3_tp_r1_t0
+rows before the namespace row	1	corpus-pr2281:"LT XpM Axis A1"/A_P3_tp_r2_t0
+rows before the namespace row	2	corpus-pr2281:"LT XpM Axis A1"/A_P3_tp_r3_t0
+rows before the namespace row	3	corpus-pr2281:"LT XpM Axis A1"/A_P3_tp_r4_t0
+rows before the namespace row	4	corpus-pr2281:"LT XpM Axis A1"/A_P3_tp_r5_t0
+rows before the namespace row	9	corpus-pr2281:"LT XpM Axis A1"/A_P3_tp_r10_t0
+rows after the namespace row	0	corpus-pr2281:"LT XpM Axis A1"/A_P3_tp_r2_t0
+rows after the namespace row	2	corpus-pr2281:"LT XpM Axis A1"/A_P3_tp_r2_t2
+namespace row variant	table element, plain fields	corpus-pr2281:"LT XpM Axis A1"/A_P3_tp_r1_t0
+namespace row variant	table element, prefixed fields	corpus-pr2281:"LT XpM Axis A1"/A_P3_tpp_r1_t0
+namespace row variant	field 2	corpus-pr2281:"LT XpM Axis A1"/A_P3_f2_r1_t0
+namespace row variant	field 3	corpus-pr2281:"LT XpM Axis A1"/A_P3_f3_r1_t0
+UseLax	false	corpus-pr2281:"LT XpM Axis A1"/A_P3_tp_r1_t0
+UseLax	true	corpus-pr2281:"LT XpM Axis A1"/A_L3_tp_r1_t0
+earlier row error	none	corpus-pr2281:"LT XpM Axis B1"/B_P3_dup_pre0_ctl_t0
+earlier row error	duplicate key	corpus-pr2281:"LT XpM Axis B1"/B_P3_dup_pre1_tp_gap0
+earlier row error	conversion error	corpus-pr2281:"LT XpM Axis B1"/B_P3_conv_pre0_tp_gap0
+field elements of the port	1	corpus-pr2281:"LT XpM Axis C1"/C_P1_f1_r1
+field elements of the port	3	corpus-pr2281:"LT XpM Axis C1"/C_P3_f3_r1
+field elements of the port	8	corpus-pr2281:"LT XpM Axis C1"/C_P8_f8_r1
+field elements of the port	2	corpus-pr2281:"LT XpM Axis C1"/C_P2_f2_r1
+field elements of the port	4	corpus-pr2281:"LT XpM Axis C1"/C_P4_f4_r1
+field elements of the port	5	corpus-pr2281:"LT XpM Axis C1"/C_P5_f5_r1
+field elements of the port	6	corpus-pr2281:"LT XpM Axis C1"/C_P6_f6_r1
+field element with the namespace	1	corpus-pr2281:"LT XpM Axis C1"/C_P8_f1_r1
+field element with the namespace	2	corpus-pr2281:"LT XpM Axis C1"/C_P8_f2_r1
+field element with the namespace	3	corpus-pr2281:"LT XpM Axis C1"/C_P8_f3_r1
+field element with the namespace	4	corpus-pr2281:"LT XpM Axis C1"/C_P8_f4_r1
+field element with the namespace	5	corpus-pr2281:"LT XpM Axis C1"/C_P8_f5_r1
+field element with the namespace	6	corpus-pr2281:"LT XpM Axis C1"/C_P8_f6_r1
+field element with the namespace	7	corpus-pr2281:"LT XpM Axis C1"/C_P8_f7_r1
+field element with the namespace	8	corpus-pr2281:"LT XpM Axis C1"/C_P8_f8_r1
+namespace of the default declaration	a uri of the port, urn:xp	corpus-pr2281:"LT XpM Axis A1"/A_P3_tp_r1_t0
+namespace of the default declaration	a uri of the port, urn:xq	corpus-pr2281:"LT XpM Axis E1"/E_Mppq_tXq_own_r1
+namespace of the default declaration	urn:other	corpus-pr2281:"LT XpM Axis H1"/H_gate_tp_other
+namespace of the default declaration	urn:z	corpus-pr2281:"LT XpM Axis G1"/G_P3_R4_C2
+namespace of the node	urn:xp	corpus-pr2281:"LT XpM Axis A1"/A_P3_tp_r1_t0
+namespace of the node	urn:xq	corpus-pr2281:"LT XpM Axis E1"/E_Mppq_f1Xq_r1
+prefix written on a port-uri element	p (the port's)	corpus-pr2281:"LT XpM Axis A1"/A_P3_tpp_r2_t0
+prefix written on a port-uri element	q bound again	corpus-pr2281:"LT XpM Axis F1"/F_P3_tp_altq_xp_f1
+prefix written on a port-uri element	r, a third prefix	corpus-pr2281:"LT XpM Axis F1"/F_P3_tp_r_xp_f1
+uri the written prefix is bound to	urn:xp	corpus-pr2281:"LT XpM Axis F1"/F_P3_tp_altq_xp_f1
+uri the written prefix is bound to	urn:xq	corpus-pr2281:"LT XpM Axis F1"/F_P3_tp_p_to_xq_f1
+uri the written prefix is bound to	urn:z	corpus-pr2281:"LT XpM Axis F1"/F_P3_tp_q_foreign_f1
+where the prefix is bound	on the element	corpus-pr2281:"LT XpM Axis F1"/F_P3_tp_altq_xp_f1
+where the prefix is bound	on the root	corpus-pr2281:"LT XpM Axis F1"/F_P3_rootq_xp_qkids
+root name	Items (the port's)	corpus-pr2281:"LT XpM Axis G1"/G_P3_R0_C0
+root name	Other	corpus-pr2281:"LT XpM Axis G1"/G_P3_R1_C0
+root namespace	prefixed p	corpus-pr2281:"LT XpM Axis G1"/G_P3_R1_C0
+root namespace	default urn:xp	corpus-pr2281:"LT XpM Axis G1"/G_P3_R3_C0
+root namespace	default urn:z	corpus-pr2281:"LT XpM Axis G1"/G_P3_R5_C0
+root namespace	none	corpus-pr2281:"LT XpM Axis G1"/G_P3_R7_C0
+node triggers	none	corpus-pr2281:"LT XpM Axis A1"/A_P3_tp_r1_t0
+node triggers	present	corpus-pr2281:"LT XpM Axis D1"/D_T3_ctl_brk0
+attributes on the namespace element	none beside the declaration	corpus-pr2281:"LT XpM Axis A1"/A_P3_tp_r1_t0
+attributes on the namespace element	a plain attribute beside the declaration	corpus-pr2281:"LT XpM Axis H1"/H_gate_attr_row
+text beside elements	none	corpus-pr2281:"LT XpM Axis A1"/A_P3_tp_r1_t0
+text beside elements	white space between the elements	corpus-pr2281:"LT XpM Axis H1"/H_gate_ws_dflt
+element below a field element	none	corpus-pr2281:"LT XpM Axis A1"/A_P3_tp_r1_t0
+element below a field element	present	NOT MEASURED the probe has no element below a field element
+xmlns="" on an element	none	corpus-pr2281:"LT XpM Axis A1"/A_P3_tp_r1_t0
+xmlns="" on an element	present on a prefixed element	corpus:"LT XpW Import"/Document_Structure_Errors
+xmlns="" on an element	on the row element	corpus-pr2281:"LT XpM Axis H1"/H_emp_P3_dflt

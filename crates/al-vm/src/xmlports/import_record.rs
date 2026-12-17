@@ -81,7 +81,7 @@ impl Session {
             }
             Self::xp_clear_flow(inst);
             Self::xp_stop_import(inst);
-            return Ok(Row::Other);
+            return Ok(Row::InitBroke);
         }
         // A Skip of OnAfterInitRecord stands until the save's OnBeforeInsertRecord site answers it (`Saved::InsertSkipped`).
         let init_skip = Self::xp_flow(inst) == Some(Flow::Skip);
