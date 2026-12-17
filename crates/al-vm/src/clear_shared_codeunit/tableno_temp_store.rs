@@ -9,6 +9,7 @@
 //! Entry point: `Session::tableno_temp_store` (from `Session::clear_all_in_place`).
 
 use super::*;
+use al_builtins::describe::Describe;
 use al_builtins::library_kind::LibraryKind;
 
 impl Session {
@@ -157,13 +158,13 @@ impl Session {
         match (&g.ty, v) {
             (RtType::Record(..), _) => Ok(()),
             (RtType::Codeunit(_), Value::Codeunit(n)) => self.tableno_nested(site, n, copies),
-            (RtType::List(e), _) => kind(list_element(e), &format!("a List of {e:?}")),
+            (RtType::List(e), _) => kind(list_element(e), &format!("a List of {}", e.describe())),
             (RtType::Array(d, e), _) => kind(
                 array_dims_element(d.len(), e),
-                &format!("an array of {} dimensions of {e:?}", d.len()),
+                &format!("an array of {} dimensions of {}", d.len(), e.describe()),
             ),
             (RtType::Library(LibraryKind::Dialog), _) => Ok(()),
-            (t, _) => kind(scalar_kind(t), &format!("{t:?}")),
+            (t, _) => kind(scalar_kind(t), &t.describe()),
         }
     }
 
