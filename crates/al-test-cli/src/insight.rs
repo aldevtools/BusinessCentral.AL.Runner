@@ -37,6 +37,7 @@ mod tests {
                 name: n.into(),
             },
             bc_failed: false,
+            bc_skipped: false,
         }
     }
 
