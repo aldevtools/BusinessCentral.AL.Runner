@@ -69,6 +69,7 @@ impl Session {
     }
 
     fn page_op_outer(&mut self, method: PageOp, recv: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        self.runner_log_other_step(crate::storage_checkpoint::NotKept::PageOperation);
         // A TestPage begins a transaction of its own (see `in_page_transaction`). Page.Run and Page.RunModal with a handler that writes are allowed under None, and the
         // transaction the page began has ended afterwards
         // (corpus:"Probe Write Tx None Model"/NoneModel_Test11_ClearsTheMarkerAgain, corpus:"Probe Write Tx None Model"/NoneModel_Test12_TestPageOperations_LeaveNoWriteTransaction, corpus:"Probe Write Tx None Model"/NoneModel_Test08_RunModal_HandlerEditsAndWrites, corpus:"Probe Write Tx None Model"/NoneModel_Test09_ClearsTheMarker, corpus:"Probe Write Tx None Model"/NoneModel_Test10_PageRun_HandlerEditsAndWrites).
