@@ -79,7 +79,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `catalog.rs`: Generating the signature catalog from the docs scrape. Entry: `Catalog`.
 - `collation.rs`: Text order for `<`, `>`, `<=` and `>=`. Entry: `compare`.
 - `collections.rs`: List and Dictionary methods.
-- `collections/used_result.rs`: used Boolean result of Set, GetRange.
+- `collections/used_result.rs`: Set, GetRange result.
 - `describe.rs`: How a value or type reads in a refusal reason… Entry: `Describe`.
 - `refusal.rs`: Typed refusals: `Refusal` (a key and a text. Entry: `Refusal`.
 - `datatransfer.rs`: DataTransfer (install and upgrade code only). Entry: `native_for`.
@@ -93,7 +93,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `evaluate.rs`: `Evaluate(var Variable, String [, Number])`. Entry: `evaluate`.
 - `evaluate/short_us_date.rs`: `Evaluate` into a Date or DateTime local or parameter. Entry: `measured`.
 - `evaluate/option_blank.rs`: `Evaluate` of a blank text into an Option field with an OptionCaption. Entry: `blank_text`.
-- `evaluate/guid_hex_groups.rs`: `Evaluate` into a Guid local or `var` parameter of the hex-group text .NET's `Guid.ToString("X")` writes… Entry: `read`, `NUMBERS`.
+- `evaluate/guid_hex_groups.rs`: `Evaluate` into a Guid of the hex-group text of `Guid.ToString("X")`… Entry: `read`, `NUMBERS`.
 - `evaluate/table_filter_names.rs`: `Evaluate` into a TableFilter: the field a condition names, and its error texts. Entries: `field`, `unknown_table`, `field_not_found`.
 - `evaluate/table_filter_value.rs`: `Evaluate` into a TableFilter: one condition's filter value, or BC's error text. Entry: `table_filter_value`.
 - `evaluate/translated_caption.rs`: `Evaluate` into an Option field whose OptionCaption a translation file changes (`translated_member_text`, `field`).
@@ -107,7 +107,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `format/length.rs`: What a length does in `Format`.
 - `format_json.rs`: `Format` of a JsonObject, JsonArray, JsonValue or JsonToken. Entry: `format_json`.
 - `formatstr.rs`: `Format(Value, Length, FormatString)`. Entry: `format_with_string`.
-- `formatstr/boolean_number.rs`: Boolean format strings.
+- `formatstr/boolean_number.rs`: Boolean formats.
 - `formatstr/comma_point.rs`: `<Comma,x>` at the end of a string.
 - `http/mod.rs`: HttpClient, HttpRequestMessage, HttpResponseMessage. Entry: `native_for`.
 - `iso.rs`: ISO 8601 text to AL date/time values. Entry: `days_in_month`.
@@ -241,7 +241,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `workspace/subscriber_publisher.rs`: The object an `[EventSubscriber]` names… Entry: `subscriber_publisher`.
 - `workspace/stored.rs`: A stored compile's workspace. Entry: `Workspace::stored`.
 - `workspace/dump.rs`: The workspace layer's equality dump. Entry: `canonical_dump`.
-- `workspace/implied_use.rs`: Which apps' compile used a dependency a corpus app's floors imply. Entry: `Workspace::apps_using_implied_dependencies`.
+- `workspace/implied_use.rs`: Apps whose compile used a dependency implied by floors. Entry: `Workspace::apps_using_implied_dependencies`.
 - `xmlports.rs`: XmlPort objects (Format = Xml). Entry: `RawNode`.
 
 ### al-syntax
@@ -261,7 +261,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 
 - `args.rs`: Command-line parsing and the --help text. Entry: `parse`.
 - `awaiting.rs`: `--awaiting-assumptions [--summary]`. Entry: `entries_or_injected`.
-- `awaiting_pending.rs`: the `metrics/awaiting-pending.txt` file: ids and removal rows (ADR-081; `--list-changes` checks it against the base file). Entry: `check`.
+- `awaiting_pending.rs`: the `metrics/awaiting-pending.txt` file: ids and removal rows (ADR-081). Entry: `check`.
 - `awaiting_pending_removal.rs`: its removal rows (ADR-081). Entry: `update`.
 - `awaiting_remove.rs`: Removing a landed assumption (ADR-081). Entry: `plan`.
 - `pass_loss.rs`: Passes a corpus bump loses, blocking unless the pin contradicts their assumption (ADR-081). Entry: `table`.
@@ -386,7 +386,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 ### al-vm
 
 - `app_graph.rs`: Which app of the program depends on which, with and without implied dependencies; the objects and routines an implied compile answer reaches. Entry: `AppGraph::answer`.
-- `module_dependencies.rs`: What `ModuleInfo.Dependencies` lists for an app: its declared dependencies, plus Application for an `application` floor (al-runner issue 10062). Entry: `module_dependencies`.
+- `module_dependencies.rs`: `ModuleInfo.Dependencies`: declared ones plus Application for an `application` floor. Entry: `module_dependencies`.
 - `autoinc.rs`: AutoIncrement fields: taking the next value, explicit keys. Entry: `auto_increment_field`.
 - `baseline.rs`: Install baseline. Entry: `Baseline`.
 - `stop_left.rs`: What a run of code left in the session (stopped Company Triggers, setup ask). Entry: `before_code`.
