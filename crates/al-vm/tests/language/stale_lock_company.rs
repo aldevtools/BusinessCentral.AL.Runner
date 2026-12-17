@@ -36,6 +36,10 @@ codeunit 69741 C
         if Steps.StartsWith('findeqbuffer') then begin Stale."No." := 1; Stale.Find('='); end;
         if Steps.StartsWith('twocommits') then
             Commit();
+        if Steps.StartsWith('threecommits') then begin
+            Commit();
+            Commit();
+        end;
         Any.Get(1);
         Any.Body := 'other';
         Any.Modify();
@@ -67,6 +71,12 @@ codeunit 69741 C
                 'lockrefother': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Row", false, 'SLC B'); RR.LockTable(); end;
                 'locksideref': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Side"); RR.LockTable(); end;
                 'locksiderefother': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Side", false, 'SLC B'); RR.LockTable(); end;
+                'lockrefothertrue': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Row", false, 'SLC B'); RR.LockTable(true); end;
+                'lockrefotherfiltered': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Row", false, 'SLC B'); RR.Field(1).SetRange(1); RR.LockTable(); end;
+                'renameother': begin Any.Get(2); Any.Rename(3); end;
+                'deleteother': begin Any.Get(2); Any.Delete(); end;
+                'modifyallother': begin Any.SetRange("No.", 2); Any.ModifyAll(Body, 'all'); Any.Reset(); end;
+                'deleteallother': begin Any.SetRange("No.", 2); Any.DeleteAll(); Any.Reset(); end;
                 'write': begin Any.Get(2); Any.Body := 'new'; Any.Modify(); end;
                 'writerow': begin Any.Get(1); Any.Body := 'new'; Any.Modify(); end;
             end;
@@ -269,6 +279,24 @@ fn a_shape_without_a_cell_beside_a_lock_in_another_company_is_refused() {
         ("lockrefother write", "modify", "beside a RecordRef lock"),
         ("locksiderefother lockrefother", "modify", "beside a RecordRef lock"),
         ("lockother locksiderefother", "modify", "beside a RecordRef lock"),
+    ]);
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A RecordRef lock in a shape corpus PR 2335 does not have keeps main's refusal: a LockTable with a Wait argument or on a
+/// filtered RecordRef (2335 opens or GetTables and locks at once), a write of another row of the table other than a Modify
+/// (2335 has a Modify of another row only), and three Commits after the buffer's write (2335 has one and two) (review of PR
+/// 10898, round 1, HIGH 1).
+#[test]
+fn a_recordref_lock_in_a_shape_corpus_pr_2335_does_not_have_is_refused() {
+    let wrong = wrong(&[
+        ("lockrefothertrue", "modify", "beside a RecordRef lock"),
+        ("lockrefotherfiltered", "modify", "beside a RecordRef lock"),
+        ("lockref renameother", "modify", "beside a RecordRef lock"),
+        ("lockref deleteother", "modify", "beside a RecordRef lock"),
+        ("lockref modifyallother", "modify", "beside a RecordRef lock"),
+        ("lockref deleteallother", "modify", "beside a RecordRef lock"),
+        ("threecommits lockref", "modify", "beside a RecordRef lock"),
     ]);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
