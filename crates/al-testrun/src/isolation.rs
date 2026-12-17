@@ -258,7 +258,7 @@ pub fn after_test(
         let shape_of = |key: &(String, String)| {
             let shape = unkept.why.iter().find(|(k, _)| k == key).map(|(_, why)| why.as_str());
             // `restore_storage_checkpoint` gives every unkept sequence its reason; the suite runs with this check.
-            debug_assert!(shape.is_some(), "no reason for the unkept sequence {key:?}");
+            debug_assert!(shape.is_some(), "no reason for the unkept number sequence '{}'", key.1);
             shape.unwrap_or_default()
         };
         let sequence_why = |key: &(String, String)| {
