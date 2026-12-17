@@ -1188,7 +1188,14 @@ fn a_sixth_row_from_the_fifth_rows_hooks_leaves_the_batch_in_doubt() {
 #[test]
 fn rows_after_an_unmeasured_send_are_in_doubt() {
     let mut cases = Vec::new();
-    for send in ["ver:S/1", "S/1 ver:S/2", "verref:S/1", "S/1 verref:S/2", "S/1 othercompany", "S/1 S/2 othercompany"] {
+    for send in [
+        "ver:S/1",
+        "S/1 ver:S/2",
+        "verref:S/1",
+        "S/1 verref:S/2",
+        "S/1 othercompany",
+        "S/1 S/2 othercompany",
+    ] {
         for n in [2, 3, 5] {
             for at in 0..n - 1 {
                 let rows: Vec<String> = (0..n)
