@@ -2572,7 +2572,7 @@ impl Session {
         };
         // A page background task's locking read of a row the test codeunit wrote (bg_readisolation_lock.rs).
         self.row_locks_read(method, rec, args)?;
-        self.note_read_after_rollback(method, rec, args);
+        self.note_open_read(method, rec, args);
         // The queued Insert of this record puts its row into the queue at its store write (`queue_stored_row`).
         let queued = (insert == InsertKind::Queued).then_some(Rc::as_ptr(rec) as usize);
         let outer = std::mem::replace(&mut self.tx.queue_pending, queued);

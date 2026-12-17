@@ -138,9 +138,9 @@ pub(crate) struct OpenTx {
     /// Per table and company, what those writes and LockTable did to it, kept as each is noted, so a load reads it
     /// without a scan of `writes` (`Session::load_version_entry`).
     pub(crate) table_writes: TableWrites,
-    /// The database reads (table object, company, the key a Get named; `None` for any other read) since the last rollback, while
-    /// the transaction then open began at it (`Session::note_read_after_rollback`).
-    pub(crate) reads_after_rollback: Vec<(u32, Option<String>, Option<Vec<Value>>)>,
+    /// The database reads of the open transaction, in order (`Session::note_open_read`): what a stale write after a rollback
+    /// (`after_rollback`) and beside a RecordRef lock (`recordref_steps_measured`) reads.
+    pub(crate) reads: Vec<OpenRead>,
     /// A duplicate-key Insert into a table without a Blob field does not fail where it is
     /// called: the table (object index) and the error come out at the next access to the table
     /// or at Commit (corpus:"Probe Record Texts":
@@ -1101,6 +1101,17 @@ pub(crate) enum ReportStart {
     RequestOnly,
 }
 
+/// One database read of the open transaction (`OpenTx::reads`).
+#[derive(Debug)]
+pub(crate) struct OpenRead {
+    pub(crate) table: u32,
+    pub(crate) company: Option<String>,
+    /// The key a Get named; `None` for any other read.
+    pub(crate) key: Option<Vec<Value>>,
+    /// How many LockTable calls of the open transaction ran before it (`OpenTx::locked_tables`).
+    pub(crate) locks_before: usize,
+}
+
 /// One LockTable of the open transaction.
 #[derive(Debug)]
 pub(crate) struct LockedTable {
@@ -1142,7 +1153,7 @@ impl OpenTx {
             writes,
             writers_kept,
             table_writes,
-            reads_after_rollback,
+            reads,
             deferred_insert,
             insert_buffer,
             row_versions,
@@ -1168,7 +1179,7 @@ impl OpenTx {
             && writes.is_empty()
             && !writers_kept
             && table_writes.0.is_empty()
-            && reads_after_rollback.is_empty()
+            && reads.is_empty()
             && deferred_insert.is_none()
             && insert_buffer.is_empty()
             && row_versions.pending_inserts.is_empty()

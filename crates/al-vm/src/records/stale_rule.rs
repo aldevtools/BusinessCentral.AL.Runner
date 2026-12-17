@@ -28,6 +28,11 @@ use crate::state::{TxWrite, TxWriteKind};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::value::{ReadBy, RowOrigin};
 
+/// Whether `r` is a Get of the row `pk` of `t` in `company`.
+fn is_get_of(r: &crate::state::OpenRead, t: &TableDef, company: &Option<String>, pk: &[Value]) -> bool {
+    r.table == t.object && r.company == *company && r.key.as_deref().is_some_and(|k| same_key(k, pk))
+}
+
 /// Whether two primary keys hold the same values.
 pub(crate) fn same_key(a: &[Value], b: &[Value]) -> bool {
     a.len() == b.len()
@@ -173,8 +178,8 @@ impl Session {
         // RecordRef.LockTable calls that all lock the buffer's table in another company count as that lock through a Record (corpus
         // PR 2325 F1 to F3). That cause stands alone (`TxLocks::note_unpinned`), and its lock is in `locked_tables`.
         // Beside a lock of the table in another company only, RecordRef locks of other tables change nothing either (F4 to F6).
-        // Any other RecordRef lock is another lock ([`Session::recordref_locks_measured`]).
-        let recref_measured = self.recordref_locks_measured(t, company, table_written);
+        // Any other chain beside a RecordRef lock is another lock ([`Session::recordref_steps_measured`]).
+        let recref_measured = self.recordref_steps_measured((t, company, pk), o, write);
         let recref_in_other_company = recref_measured
             && tx.open.locks.lock_unpinned == Some(crate::state::UnpinnedLock::RecordRefLockTable)
             && ((tx.open.table_locked(t.object) && !tx.open.table_locked_in(t.object, company))
@@ -251,24 +256,59 @@ impl Session {
             && tx.open.writes.iter().all(|w| w.table != t.object)
     }
 
-    /// Whether every RecordRef.LockTable of the open transaction is one corpus PR 2325 measured beside a buffer of `t` in
-    /// `company`: of `t` in another company (F1 to F3), or of another table in `company` before any of those (F4 to F6). Beside
-    /// a lock of `t` in another company the cells have no LockTable of `t` in `company` and no write of another row of it
-    /// (`table_written`). Any other RecordRef lock is another lock (review of PR 10874, round 1, HIGH 1 and MED 1).
-    fn recordref_locks_measured(&self, t: &TableDef, company: &Option<String>, table_written: bool) -> bool {
-        let refs: Vec<_> = self
-            .tx
-            .open
-            .locked_tables
-            .iter()
-            .filter(|l| l.through_recordref)
-            .collect();
-        let of_t_elsewhere = |l: &&crate::state::LockedTable| l.table == t.object && l.company != *company;
-        let other_here = |l: &&crate::state::LockedTable| l.table != t.object && l.company == *company;
-        let first_of_t = refs.iter().position(of_t_elsewhere).unwrap_or(refs.len());
-        refs.iter().all(|l| of_t_elsewhere(l) || other_here(l))
-            && !refs[first_of_t..].iter().any(other_here)
-            && (first_of_t == refs.len() || (!table_written && !self.tx.open.table_locked_in(t.object, company)))
+    /// Whether the steps of the open transaction beside its RecordRef.LockTable calls are one chain corpus PR 2325 measured
+    /// (FailedInsertEdgeShapes.al, F1 to F6): the buffer's own Insert, one Commit, then only these locks, no write, and the
+    /// write Modify(false). "t" is the buffer's table, "side" another table; "elsewhere" is another company, "here" the
+    /// buffer's own:
+    /// F1 RecordRef t elsewhere; F2 Record side here, RecordRef t elsewhere; F3 RecordRef t elsewhere, then a Get of the row;
+    /// F4 Record t elsewhere, RecordRef side here; F5 RecordRef side here, Record t elsewhere; F6 RecordRef side here, RecordRef
+    /// t elsewhere. Without a RecordRef lock it holds. Any other chain beside a RecordRef lock (a read, a write, another lock,
+    /// a second Commit, another write) keeps main's refusal until corpus PR 2335's cells read (review of PR 10874, round 3, HIGH 1).
+    fn recordref_steps_measured(
+        &self,
+        (t, company, pk): (&TableDef, &Option<String>, &[Value]),
+        o: RowOrigin,
+        write: StaleWrite,
+    ) -> bool {
+        let open = &self.tx.open;
+        if !open.locked_tables.iter().any(|l| l.through_recordref) {
+            return true;
+        }
+        let lock = |l: &crate::state::LockedTable| {
+            let of_t_elsewhere = l.table == t.object && l.company != *company;
+            let side_here = l.table != t.object && l.company == *company;
+            match (l.through_recordref, of_t_elsewhere, side_here) {
+                (true, true, _) => "ref t elsewhere",
+                (true, _, true) => "ref side here",
+                (false, true, _) => "rec t elsewhere",
+                (false, _, true) => "rec side here",
+                _ => "other",
+            }
+        };
+        let locks: Vec<&str> = open.locked_tables.iter().map(lock).collect();
+        let chain_measured = matches!(
+            locks.as_slice(),
+            ["ref t elsewhere"]
+                | ["rec side here", "ref t elsewhere"]
+                | ["rec t elsewhere", "ref side here"]
+                | ["ref side here", "rec t elsewhere"]
+                | ["ref side here", "ref t elsewhere"]
+        );
+        // F3: one Get of the row in its own company, after the lock, and no other read; the other cells read nothing.
+        let reads_measured = match open.reads.as_slice() {
+            [] => true,
+            [r] => matches!(locks.as_slice(), ["ref t elsewhere"]) && r.locks_before == 1 && is_get_of(r, t, company, pk),
+            _ => false,
+        };
+        chain_measured
+            && reads_measured
+            && open.writes.is_empty()
+            && o.own_write
+            && !o.own_modified
+            && !o.read_in_write_tx
+            && o.read_by == ReadBy::NoRead
+            && o.commits + 1 == self.commits
+            && write == StaleWrite::Modify { run_trigger: false }
     }
 
     /// Whether the open transaction wrote another row of `t` by a write the rule knows. `Err` for a write it does not know: one
@@ -355,10 +395,8 @@ impl Session {
             return Err(why);
         }
         let no_lock = !tx.open.locks.lock_tx && tx.open.locked_tables.is_empty() && !read_lock;
-        let reads = &tx.open.reads_after_rollback;
-        let row_got_only = reads
-            .iter()
-            .all(|(o, c, k)| *o == t.object && c == company && k.as_deref().is_some_and(|k| same_key(k, pk)));
+        let reads = &tx.open.reads;
+        let row_got_only = reads.iter().all(|r| is_get_of(r, t, company, pk));
         let nothing_written = no_lock && tx.open.writes.is_empty() && tx.open.rows_touched.is_empty();
         let plain_modify = write == StaleWrite::Modify { run_trigger: false };
         match tx.rollback_kind {
@@ -439,10 +477,10 @@ impl Session {
         Ok(())
     }
 
-    /// Notes a database read of `rec` while the open transaction began at a rollback (`after_rollback` reads it): a Get with the
-    /// key it named, any other read without one.
-    pub(crate) fn note_read_after_rollback(&mut self, method: RecordOp, rec: &Rec, args: &[Value]) {
-        if !self.tx.rolled_back || rec.borrow().temporary {
+    /// Notes a database read of `rec` in the open transaction (`OpenTx::reads`): a Get with the key it named, any other read
+    /// without one.
+    pub(crate) fn note_open_read(&mut self, method: RecordOp, rec: &Rec, args: &[Value]) {
+        if rec.borrow().temporary {
             return;
         }
         let key = match method {
@@ -463,7 +501,13 @@ impl Session {
             let r = rec.borrow();
             (r.table, r.company.clone())
         };
-        self.tx.open.reads_after_rollback.push((table, company, key));
+        let locks_before = self.tx.open.locked_tables.len();
+        self.tx.open.reads.push(crate::state::OpenRead {
+            table,
+            company,
+            key,
+            locks_before,
+        });
     }
 
     /// Whether the open transaction's only writes are Modifies of the row `pk` of `t`, with no rollback and no lock of any kind
