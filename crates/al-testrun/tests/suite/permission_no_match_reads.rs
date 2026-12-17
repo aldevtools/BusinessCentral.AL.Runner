@@ -593,6 +593,28 @@ fn only_a_license_that_limits_the_read_refuses_the_pinned_read() {
     }
 }
 
+/// The pinned read is clean only where corpus:"LT PC Probes"/Op makes it: in a procedure the test method calls, through a local
+/// record of it. The test method itself and a parameter are corpus PR 2329's cells, flagged; a global has no cell (review of
+/// PR 10879, round 3).
+#[test]
+fn only_the_pinned_route_reads_clean() {
+    let target = al_version::Target::for_bc(al_version::BcVersion::new(28, 5));
+    let rt = run_main_on_target(&format!("{MAIN}{PINNED}"), &format!("{BASE}{DEP}"), &RunOptions::default(), Some(&target));
+    let get = |test: &str| {
+        let r = rt.results().iter().find(|r| r.test == test).unwrap_or_else(|| panic!("{test} did not run"));
+        let ids: Vec<&str> = r.assumptions.iter().map(|a| a.info().id).collect();
+        (r.outcome.clone(), ids)
+    };
+    assert_eq!(get("PinnedIsEmpty"), (Outcome::Pass, vec![]));
+    for test in ["PinnedDirectIsEmpty", "PinnedParameterIsEmpty"] {
+        assert_eq!(get(test), (Outcome::Pass, vec!["read-no-match-without-grant"]), "{test}");
+    }
+    match get("PinnedGlobalIsEmpty").0 {
+        Outcome::NotRun(why) if why.contains("may be a global variable of the reading object") => {}
+        other => panic!("{other:?}"),
+    }
+}
+
 const PINNED: &str = r#"
 codeunit 52530 "NR Pinned"
 {
@@ -605,6 +627,7 @@ codeunit 52530 "NR Pinned"
         Mock: Codeunit "Permissions Mock";
         Row: Record "NR Pin";
     begin
+        Row.DeleteAll();
         Mock.Start();
         Row.Id := 1;
         Row.Insert();
@@ -615,9 +638,89 @@ codeunit 52530 "NR Pinned"
         Mock.Stop();
     end;
 
+    // The same read in the test method itself: corpus PR 2329's direct cell, so it is flagged.
+    [Test]
+    procedure PinnedDirectIsEmpty()
+    var
+        Mock: Codeunit "Permissions Mock";
+        Row: Record "NR Pin";
+    begin
+        Seed(Mock);
+        Row.SetRange(Id, 100);
+        if not Row.IsEmpty() then
+            Error('not empty');
+        Mock.Stop();
+    end;
+
+    // The same read through a parameter: corpus PR 2329's forwarding cell, so it is flagged.
+    [Test]
+    procedure PinnedParameterIsEmpty()
+    var
+        Mock: Codeunit "Permissions Mock";
+        Row: Record "NR Pin";
+    begin
+        Seed(Mock);
+        OpOn(Row);
+        Mock.Stop();
+    end;
+
     local procedure Op()
     var
         Row: Record "NR Pin";
+    begin
+        Row.SetRange(Id, 100);
+        if not Row.IsEmpty() then
+            Error('not empty');
+    end;
+
+    local procedure OpOn(var Row: Record "NR Pin")
+    begin
+        Row.SetRange(Id, 100);
+        if not Row.IsEmpty() then
+            Error('not empty');
+    end;
+
+    local procedure Seed(var Mock: Codeunit "Permissions Mock")
+    var
+        Row: Record "NR Pin";
+    begin
+        Row.DeleteAll();
+        Mock.Start();
+        Row.Id := 1;
+        Row.Insert();
+        Row.Id := 2;
+        Row.Insert();
+        Mock.Set('NR None');
+    end;
+}
+
+// The same read through a global record of the test codeunit: no cell has one, so it refuses.
+codeunit 52532 "NR Pinned Global"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Row: Record "NR Pin";
+
+    [Test]
+    procedure PinnedGlobalIsEmpty()
+    var
+        Mock: Codeunit "Permissions Mock";
+        Seeded: Record "NR Pin";
+    begin
+        Seeded.DeleteAll();
+        Mock.Start();
+        Seeded.Id := 1;
+        Seeded.Insert();
+        Seeded.Id := 2;
+        Seeded.Insert();
+        Mock.Set('NR None');
+        Op();
+        Mock.Stop();
+    end;
+
+    local procedure Op()
     begin
         Row.SetRange(Id, 100);
         if not Row.IsEmpty() then

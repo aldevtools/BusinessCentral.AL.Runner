@@ -33,7 +33,7 @@ NMN Cell 40::GrantedUpperR_IsEmpty_Match	ASSUMED read-no-match-without-grant (co
 NMN Cell 41::GrantedPage_FindSet_NoMatch	ASSUMED read-no-match-without-grant (corpus PR 2318)
 NMN Cell 42::GrantedPage_IsEmpty_NoMatch	ASSUMED read-no-match-without-grant (corpus PR 2318)
 NMN Cell 43::GrantedPage_IsEmpty_Match	ASSUMED read-no-match-without-grant (corpus PR 2318)
-NMN Cell 44::Direct_IsEmpty	PINNED corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete IsEmpty with no match answers true, here in the test method
+NMN Cell 44::Direct_IsEmpty	ASSUMED read-no-match-without-grant (corpus PR 2329, the direct cell; main answered it clean on the pinned helper case)
 NMN Cell 46::Positioned_IsEmpty	ASSUMED read-no-match-without-grant (corpus PR 2294)
 NMN Cell 47::Positioned_FindSet	ASSUMED read-no-match-without-grant (corpus PR 2294)
 NMN Cell 48::UpperRm_FindSet_NoMatch	ASSUMED read-no-match-without-grant (corpus PR 2329)
@@ -116,3 +116,6 @@ NMN Cell 60::OtherCompany_FindSet_Match	ASSUMED read-no-match-without-grant (cor
 NMN Cell 61::OtherCompany_Count_Match	ASSUMED read-no-match-without-grant (corpus PR 2329)
 NMN Cell 57::RecordRef_FindSet_NoMatch	ASSUMED read-no-match-without-grant (corpus PR 2329)
 NMN Cell 58::Ignored_FindSet_NoMatch	ASSUMED read-no-match-without-grant (corpus PR 2329)
+NMN Cell 62::Global_IsEmpty	REFUSED a permission denial (read permission on object type
+NMN Cell 62::LocalBesideGlobal_IsEmpty	REFUSED a permission denial (read permission on object type
+NMN Cell 63::Parameter_IsEmpty	ASSUMED read-no-match-without-grant (corpus PR 2329, the forwarding cell)

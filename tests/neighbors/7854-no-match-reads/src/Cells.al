@@ -2260,3 +2260,85 @@ codeunit 78790 "NMN Cell 58"
         Error('NMN ok %1', R.FindSet());
     end;
 }
+
+// Cells 62 and 63: the route of the read (review of PR 10879, round 3). The pinned read is made in a procedure the test method calls,
+// through a local record (Cell 45 here, clean). A global record of the test codeunit has no cell: a read through it refuses, and so
+// does one through a local beside such a global, which the runner cannot tell apart. A record passed as a parameter is corpus PR
+// 2329's forwarding cell, and a read in the test method itself its direct cell (Cell 44): both are flagged.
+codeunit 78794 "NMN Cell 62"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        G: Record "NMN Int";
+
+    [Test]
+    procedure Global_IsEmpty()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.SeedInt();
+        Steps.SetOnly('NMN None');
+        asserterror GlobalOp();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    [Test]
+    procedure LocalBesideGlobal_IsEmpty()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.SeedInt();
+        Steps.SetOnly('NMN None');
+        asserterror LocalOp();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure GlobalOp()
+    begin
+        G.SetRange(Id, 100);
+        Error('NMN ok %1', G.IsEmpty());
+    end;
+
+    local procedure LocalOp()
+    var
+        R: Record "NMN Int";
+    begin
+        R.SetRange(Id, 100);
+        Error('NMN ok %1', R.IsEmpty());
+    end;
+}
+
+codeunit 78800 "NMN Cell 63"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Parameter_IsEmpty()
+    var
+        Steps: Codeunit "NMN Steps";
+        R: Record "NMN Int";
+        Observed: Text;
+    begin
+        Steps.SeedInt();
+        Steps.SetOnly('NMN None');
+        asserterror Op(R);
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op(var R: Record "NMN Int")
+    begin
+        R.SetRange(Id, 100);
+        Error('NMN ok %1', R.IsEmpty());
+    end;
+}

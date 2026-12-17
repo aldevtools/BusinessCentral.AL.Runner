@@ -83,6 +83,9 @@ impl Session {
             (RecordOp::IsEmpty, []) => false,
             _ => return refuse("this method or these arguments, in a read that finds no row on a table that has rows"),
         };
+        if caller == RecordCaller::Record && self.global_of_table(rec, by) {
+            return refuse("a read through a record that may be a global variable of the reading object, which no cell has");
+        }
         let shape = caller == RecordCaller::Record && self.pinned_shape(rec, access, indirect, by, rows)?;
         if let Some(why) = self.read_without_cell(rec, access, indirect, shape) {
             return refuse(why);
@@ -97,7 +100,7 @@ impl Session {
                 "a read of a table of a dependency app: BC's database may hold a demo row that matches (its test data is not loaded, or is no whole database)",
             );
         }
-        if !shape || !self.only_filtered(rec, access) {
+        if !shape || !self.pinned_route(rec, by) || !self.only_filtered(rec, access) {
             assume(Assumption::ReadNoMatchWithoutGrant);
         }
         if !denied {
@@ -242,6 +245,33 @@ impl Session {
             && self.test_codeunit_code(by))
     }
 
+    /// Whether the read is made where the pinned one is: in a procedure that the test method calls, not in the test method
+    /// (corpus:"LT PC Probes"/Op, :561), through a local record variable of that procedure (`T`, :563). The procedure declares
+    /// a local record of the table and takes none as a parameter, and [`Session::global_of_table`] has refused a global. A
+    /// read in the test method itself and one through a parameter are corpus PR 2329's direct and forwarding cells: they
+    /// run through the assumption until that PR is pinned (review of PR 10879, round 3).
+    fn pinned_route(&self, rec: &crate::records::Rec, by: usize) -> bool {
+        let table = rec.borrow().table;
+        let below_test_method = self.frames.len() > self.test_frame_base() + 1;
+        let Some(frame) = self.call_stack.last() else {
+            return false;
+        };
+        let Some(routine) = self.engine.program.objects[by].routines.get(frame.routine) else {
+            return false;
+        };
+        let (params, locals) = routine.locals.split_at(routine.params.min(routine.locals.len()));
+        below_test_method
+            && locals.iter().any(|s| matches!(s.ty, RtType::Record(t, false) if t == table))
+            && !params.iter().any(|s| holds_table(&s.ty, table))
+    }
+
+    /// Whether object `by`, whose code reads, declares a global variable that holds a record of `rec`'s table: the read may
+    /// then be through it, and no cell reads through a global.
+    fn global_of_table(&self, rec: &crate::records::Rec, by: usize) -> bool {
+        let table = rec.borrow().table;
+        self.engine.program.objects[by].globals.iter().any(|s| holds_table(&s.ty, table))
+    }
+
     /// Whether a read in [`Session::pinned_shape`] needs no assumption: a filter is all that the code gave the record variable, as in
     /// the measured reads (`T` of corpus:"LT PC Probes"/Op, a local variable), so it read no row, and no field, key, mark, company,
     /// SecurityFiltering or load setting of it was set; and its table has no inherent permission on its data.
@@ -262,6 +292,15 @@ impl Session {
             && r.load.list.request().is_none()
             // The fifth level is Execute, which is no right on the data.
             && !self.inherent_right(access, r.table as usize, |l| l[..4].iter().any(|&l| l != 0))
+    }
+}
+
+/// Whether a variable of type `ty` holds a record of table object `table`, also as an array.
+fn holds_table(ty: &RtType, table: u32) -> bool {
+    match ty {
+        RtType::Record(t, _) => *t == table,
+        RtType::Array(_, inner) => holds_table(inner, table),
+        _ => false,
     }
 }
 
