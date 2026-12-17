@@ -89,6 +89,20 @@ pub fn page_save_values_function_measured(target: Option<&Target>, hub: bool) ->
     measured_on(if hub { &RUNNER[1..] } else { RUNNER }, target)
 }
 
+/// Whether the cells of corpus PRs 2260 and 2286 (tests/al-language-isolation-probe/src/SqRangeCommitFunction.al and
+/// SqRangeSpreadFunction.al, al-runner issue 10628) are measured on the target's major: what the end of a test under
+/// Function isolation leaves of a number sequence after draws (Next, Range) and AL Commit() statements, under runner codeunit
+/// 61300, the same on BC 27.5, 28.5 and 29.0; and those of corpus PR 2341 (SqCodeunitRunFunction.al, the same with a
+/// Codeunit.Run) and 2342 (SqTrappedErrorFunction.al, with a trapped error), on the same versions. Another major inherits the nearest one ([`measured_on`]); no target is `None`
+/// (assumptions `runner-function-range-commit`, `runner-function-codeunit-run` and `runner-function-trapped-error`, al-vm
+/// `storage_checkpoint/runner_rollback.rs`).
+pub fn runner_function_range_commit_measured(target: Option<&Target>) -> Option<Resolved<()>> {
+    measured_on(
+        &[(Span::major(27), ()), (Span::major(28), ()), (Span::major(29), ())],
+        target,
+    )
+}
+
 /// Whether the NumberSequence.Next chains of open corpus PR 1884 (tests/al-language/codeunits/run-onrun/SeqCompanyChain.al,
 /// al-runner issue 10157) are measured on the target's major: a Next on a sequence there before the codeunit is never undone
 /// by the end of a test, the same on BC 27.5, 28.5 and 29.0 (the probe's file header). With a commit in the test, under a
