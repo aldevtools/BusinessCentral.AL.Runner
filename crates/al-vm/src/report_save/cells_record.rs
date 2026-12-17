@@ -1,5 +1,5 @@
 //! The rows of the save table for a RecordRef the call hands the save (`Facts::record`), measured by corpus pull request 2328
-//! (open, head 4d803f680), tests/al-language/datatypes/report/saveas/RXRvwRaiseTests.Codeunit.al, on BC 27.5, 28.5 and 29.0 (the same on all
+//! (open, head a137049f9), tests/al-language/datatypes/report/saveas/RXRvwRaiseTests.Codeunit.al, on BC 27.5, 28.5 and 29.0 (the same on all
 //! three). Each saves a report of the pull request's fixtures as Html to a stream, by number with no request parameters and a
 //! RecordRef, with no report trigger, no report extension and no request page trigger:
 //! - `fan`: "RX Rvw Fan Legacy" and "RX Rvw Fan KidLink", `DefaultLayout = Word` with `WordLayout`, one top-level item with two or
@@ -10,7 +10,7 @@
 //!
 //! The rows answer: the RecordRef of a table no data item reads, the answer used, as Html with a filtered or an unfiltered
 //! RecordRef, with an empty or no temporary selection, as Pdf, Word and Excel (fan tree), through a report variable (fan tree),
-//! on the rendering report (`sole_layout`) and under a stored Word row (fan tree); the statement raises the same error before
+//! on the rendering report (`sole_layout`) and under a stored Word row (fan tree, and the decl report: with a tenant temporary selection it is the decl row itself); the statement raises the same error before
 //! the table, as it did on main: corpus:"LT P136 Report Tests". Also: a head filtered to no row; a stored RDLC (built-in) row of
 //! the company (alone or with a row of an empty Company Name: BC reads the company's only) on a report with no RDLC layout,
 //! with the head filtered or not; the same row on a report with an RDLC rendering layout, as a statement. Every other value of
@@ -24,12 +24,19 @@ use super::facts::*;
 use al_builtins::assumptions::Assumption;
 
 const RAISE: &str = "datatypes/report/saveas/RXRvwRaiseTests.Codeunit.al";
-const NO_ITEM: &[Pin] = &[pin(RAISE, 80), pin(RAISE, 103), pin(RAISE, 284), pin(RAISE, 307)];
+const NO_ITEM: &[Pin] = &[
+    pin(RAISE, 80),
+    pin(RAISE, 103),
+    pin(RAISE, 284),
+    pin(RAISE, 307),
+    pin(RAISE, 899),
+];
 const NO_ITEM_NO_TEMP: &[Pin] = &[pin(RAISE, 362), pin(RAISE, 385), pin(RAISE, 440), pin(RAISE, 463)];
 const NO_ITEM_FORMAT: &[Pin] = &[pin(RAISE, 587), pin(RAISE, 610), pin(RAISE, 633)];
 const NO_ITEM_VARIABLE: &[Pin] = &[pin(RAISE, 656)];
 const NO_ITEM_RENDERING: &[Pin] = &[pin(RAISE, 680)];
 const NO_ITEM_STORED_WORD: &[Pin] = &[pin(RAISE, 703)];
+const NO_ITEM_DECL_STORED_WORD: &[Pin] = &[pin(RAISE, 759), pin(RAISE, 782), pin(RAISE, 837), pin(RAISE, 860)];
 const NO_ROW_STATEMENT: &[Pin] = &[pin(RAISE, 126), pin(RAISE, 142), pin(RAISE, 158)];
 const NO_ROW_USED: &[Pin] = &[pin(RAISE, 174), pin(RAISE, 486), pin(RAISE, 509)];
 const NO_RDLC_LAYOUT: &[Pin] = &[
@@ -119,6 +126,12 @@ pub(super) fn record_rows(t: &mut Vec<Cell>) {
         ..fan_used
     };
     no_item(t, stored_word, NO_ITEM_STORED_WORD);
+    // The decl report under a stored Word (built-in) row of the company, with an empty, no or a tenant temporary selection.
+    let decl_stored_word = Key {
+        selection: Is(Selection::SameKind),
+        ..decl(AnswerForm::Used, Record::NoItem)
+    };
+    no_item(t, decl_stored_word, NO_ITEM_DECL_STORED_WORD);
     // A head filtered to no row: the run writes no dataset row.
     let no_row = |key| Key {
         rows: Is(Rows::Zero),

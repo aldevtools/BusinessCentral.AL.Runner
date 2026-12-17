@@ -1,4 +1,4 @@
-// Neighbors of corpus pull request 2328 (RXRvwRaiseTests.Codeunit.al): the shapes next to its 35 cells. Each test saves the report and
+// Neighbors of corpus pull request 2328 (RXRvwRaiseTests.Codeunit.al): the shapes next to its 45 cells. Each test saves the report and
 // expects the save to fail (an error or the answer false); it is no pin, it shows which shapes the runner serves and which keep main's answer.
 codeunit 96899 "RX Rvw Neighbor Refused Tests"
 {
@@ -163,6 +163,69 @@ codeunit 96899 "RX Rvw Neighbor Refused Tests"
     procedure StoredRdlc_Statement_RenderExtra_FanRender()
     begin
         if not Failed(Report::"RX Rvw Fan Render", ReportFormat::Html, 1, "RX Rvw Rec"::HeadFiltered, "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::RdlcCompany) then
+            Error('the save did not fail');
+    end;
+
+    [Test]
+    procedure NoItem_Used_StoredWord_Decl_Pdf()
+    begin
+        if not Failed(Report::"RX Rvw Decl", ReportFormat::Pdf, 0, "RX Rvw Rec"::ChildUnfiltered, "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::WordCompany) then
+            Error('the save did not fail');
+    end;
+
+    [Test]
+    procedure NoItem_Statement_StoredWord_Decl_Pdf()
+    begin
+        if not Failed(Report::"RX Rvw Decl", ReportFormat::Pdf, 1, "RX Rvw Rec"::ChildUnfiltered, "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::WordCompany) then
+            Error('the save did not fail');
+    end;
+
+    [Test]
+    procedure NoItem_Used_StoredWord_DeclTrigger_Html()
+    begin
+        if not Failed(Report::"RX Rvw Decl Trigger", ReportFormat::Html, 0, "RX Rvw Rec"::ChildUnfiltered, "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::WordCompany) then
+            Error('the save did not fail');
+    end;
+
+    [Test]
+    procedure NoItem_Used_StoredWord_DeclVar_Html()
+    begin
+        if not Failed(Report::"RX Rvw Decl Var", ReportFormat::Html, 0, "RX Rvw Rec"::ChildUnfiltered, "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::WordCompany) then
+            Error('the save did not fail');
+    end;
+
+    [Test]
+    procedure NoItem_Used_StoredWordOtherCompany_Decl_Html()
+    begin
+        if not Failed(Report::"RX Rvw Decl", ReportFormat::Html, 0, "RX Rvw Rec"::ChildUnfiltered, "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::WordOtherCompany) then
+            Error('the save did not fail');
+    end;
+
+    [Test]
+    procedure NoItem_Used_StoredTenantRow_Decl_Html()
+    begin
+        if not Failed(Report::"RX Rvw Decl", ReportFormat::Html, 0, "RX Rvw Rec"::ChildUnfiltered, "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::TenantRow) then
+            Error('the save did not fail');
+    end;
+
+    [Test]
+    procedure NoItem_Used_DeclTrigger_Html()
+    begin
+        if not Failed(Report::"RX Rvw Decl Trigger", ReportFormat::Html, 0, "RX Rvw Rec"::ChildUnfiltered, "RX Rvw Temp"::TenantLayout, "RX Rvw Stored"::None) then
+            Error('the save did not fail');
+    end;
+
+    [Test]
+    procedure NoItem_Used_DeclVar_Html()
+    begin
+        if not Failed(Report::"RX Rvw Decl Var", ReportFormat::Html, 0, "RX Rvw Rec"::ChildUnfiltered, "RX Rvw Temp"::TenantLayout, "RX Rvw Stored"::None) then
+            Error('the save did not fail');
+    end;
+
+    [Test]
+    procedure NoItem_Statement_DeclTrigger_Html()
+    begin
+        if not Failed(Report::"RX Rvw Decl Trigger", ReportFormat::Html, 1, "RX Rvw Rec"::ChildUnfiltered, "RX Rvw Temp"::TenantLayout, "RX Rvw Stored"::None) then
             Error('the save did not fail');
     end;
 }

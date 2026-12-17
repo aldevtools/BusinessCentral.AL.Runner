@@ -208,6 +208,13 @@ impl Session {
         let table: &[Cell] = &cells::CELLS;
         match lookup::before_run(table, &facts) {
             lookup::Before::Answer(row) => {
+                // A data item with a trigger or a computed column source is not one the cells of a NoDataItem row ran: the
+                // save keeps main's answer, which raised this error whatever the form, and marks nothing.
+                if row.answer == Answer::False(cell::ErrorId::NoDataItem)
+                    && !fact_report::data_items_as_measured_for_false(schema, &self.engine.tables)
+                {
+                    return Err(self.report_no_data_item(schema, record.table));
+                }
                 self.check_events(schema, &facts, row.events)?;
                 mark(row);
                 match row.answer {
