@@ -41,6 +41,8 @@ NB5808 Unchanged Tests::ListActions60_InsertBefore	ASSUMED list-open-reads-on-ed
 NB5808 Unchanged Tests::NoAgcrActions60_InsertBefore	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2180 FlatNoAgcr60_LastFirst; the refresh without OnAfterGetCurrRecord keeps main's rows)
 NB5808 Unchanged Tests::ListActions30_WalkThenFlip	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2147 OpenByTest_OpenLog_ReadsOfTheOpen; the refresh standing past the first window keeps main's rows)
 NB5808 Unchanged Tests::NoAgcrActions30_WalkThenFlip	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2180 FlatNoAgcr60_LastFirst; the refresh standing past the first window keeps main's rows)
+NB5808 Unchanged Tests::Actions30_FlipEditFromRow3	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2190 Actions30_FlipEdit `gotokey 20`; the refresh from the third row keeps main's rows)
+NB5808 Unchanged Tests::TreeActions30_FlipEditFromRow4	ASSUMED list-open-reads-on-editable-expression (the tree's open reads on, probe PR 2147 AgcrTreeTemp_WalkLog; the refresh from the fourth row keeps main's rows)
 # A TestPage global to the test codeunit: the open of the first test reads on, and the Last of the next test moves over the rows
 # read on, flagged by that Last (al-vm pages/open_read_on.rs `note_read_on_used`).
 NB5808 Global Page Tests::A_OpenThirtyRows	ASSUMED list-open-reads-on-editable-expression (probe PR 2147 OpenByTest_OpenLog_ReadsOfTheOpen; the same answer as main, through the read on)

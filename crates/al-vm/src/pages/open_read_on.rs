@@ -28,7 +28,7 @@
 //! - TestPage.Filter.SetFilter reads the new view as the open does, after any filter (2180 Flat60_Filter, Flat30_Filter
 //!   `filter`; 2190 Flat60_FilterTwice, Flat60_FilterCleared, Flat60_FilterOr, Flat60_FilterAfterWrite);
 //! - the refresh after an action of a Worksheet with OnAfterGetCurrRecord reads on as the open does, from the row the cursor
-//!   stands on, and holds the rows the action inserted (2190 Actions60_InsertBefore, Actions60_InsertAmong, Actions30_FlipEdit;
+//!   stands on (the first or the second row), and holds the rows the action inserted (2190 Actions60_InsertBefore, Actions60_InsertAmong, Actions30_FlipEdit;
 //!   `read_on_after_the_refresh`); a tree reads on after its OnAfterGetCurrRecord (TreeAction30_FlipEdit). Every other refresh
 //!   keeps main's rows (`leave_the_rows_read_on_to_main`).
 //!
@@ -44,8 +44,12 @@
 //! OnOpenPage, OnAfterGetCurrRecord,
 //! InsertAllowed, a page extension's OnAfterGetRecord and an OnAfterGetRecordEvent subscriber (2190 ExtLog30, Sub30), and
 //! Page.Run without a record in a PageHandler (Flat30_PageHandlerRun). Page.Run with a record, a Page variable after
-//! SetRecord and an OnOpenPage that moves Rec read differently (2190 Flat30_TrapRecordMiddle) and keep main's read. Every other view, a page with OnFindRecord or OnNextRecord, a part, a modal or lookup page, and an open after
-//! other calls keep main's read. Entry points: `open_reads_on_flat` (by `populate_window_in_view`), `open_reads_on_tree` (by
+//! SetRecord and an OnOpenPage that moves Rec read differently (2190 Flat30_TrapRecordMiddle) and keep main's read, and so
+//! does TestPage.Filter.SetFilter on a page they opened. Every other view, a page with OnFindRecord or OnNextRecord, a part, a
+//! modal or lookup page, and an open after other calls keep main's read. So do the shapes no measured page has
+//! (`page_facts_as_measured`, `row_triggers_may_touch_rec`): Editable, DelayedInsert or AutoSplitKey on the page, an Editable
+//! repeater, a FlowField in it, a control of a page extension on a tree, and a row trigger, a procedure it calls or a
+//! subscriber that moves or changes Rec. Entry points: `open_reads_on_flat` (by `populate_window_in_view`), `open_reads_on_tree` (by
 //! `page_first_row_from`), `last_after_one_block_read_on` and `next_onto_the_last_row_held` (by `move_in_client_rows`),
 //! `read_on_after_the_refresh` (by `read_list_again_from_row_in_view`) and `tree_reads_on_after_the_refresh` (by `run_refresh`).
 
@@ -77,8 +81,11 @@ impl Session {
                 } else {
                     s.page_run.as_ref().is_some_and(|r| r.is_static_without_record())
                 };
+            // The filter's read is measured on the routes of the open only (corpus PR 2180 Flat60_Filter `filter`, opened by the
+            // test); after the others it keeps main's read.
             let reads_its_view = (s.open_read && s.test_calls.is_empty() && route && (flat || s.opened_by_test))
                 || (flat
+                    && route
                     && s.filter_read
                     && !s.test_calls_overflow
                     && s.test_calls.iter().all(|c| {
@@ -109,6 +116,8 @@ impl Session {
             || !self.declares(st, "onaftergetrecord")
             || self.declares(st, "onfindrecord")
             || self.declares(st, "onnextrecord")
+            || !self.page_facts_as_measured(st)
+            || self.row_triggers_may_touch_rec(st)
         {
             return Ok(false);
         }
@@ -135,6 +144,9 @@ impl Session {
                 return false;
             }
             if !flat {
+                // Only the page's own control is measured on a tree (corpus PR 2147 AgcrTreeTemp_WalkLog, PR 2190
+                // TreeCompound30_OpenLastFirst): `prop_global_slots` answers no control a page extension adds, so that one keeps
+                // main's read.
                 let editable = matches!(page_of(&self.engine(), st).controls[i].prop("editable"), Some(p) if !matches!(p, ir::PropVal::Lit(_)));
                 return editable && self.prop_global_slots(st, i, "editable").is_some_and(|slots| !slots.is_empty());
             }
@@ -156,6 +168,120 @@ impl Session {
                     .any(|name| matches!(control.prop(name), Some(p) if !matches!(p, ir::PropVal::Lit(_))))
         });
         Ok(view && expression)
+    }
+
+    /// The object facts the measured pages share (corpus PR 2147, 2180 and 2190: their pages in testpage/RowEditableAfterGetCurrRecord.al,
+    /// EditableExpressionReadOn.al and EditableExpressionReadOnEdges.al): no Editable, DelayedInsert or AutoSplitKey on the page
+    /// or a page extension, no Editable on the repeater, and no FlowField in it. A page with any of them is not measured and keeps
+    /// main's read.
+    fn page_facts_as_measured(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let page = page_of(&engine, st);
+        let sets = |o: usize| {
+            engine.program.objects[o].properties.iter().any(|(k, _)| {
+                ["editable", "delayedinsert", "autosplitkey"]
+                    .iter()
+                    .any(|name| k.eq_ignore_ascii_case(name))
+            })
+        };
+        if sets(object) || page.extensions.iter().any(|&e| sets(e)) {
+            return false;
+        }
+        let table = self.page_rec(st).borrow().table as usize;
+        let Some(def) = engine.program.objects[table].table.as_ref() else {
+            return false;
+        };
+        page.controls.iter().enumerate().all(|(i, c)| {
+            if c.kind == ir::ControlKind::Repeater {
+                return c.prop("editable").is_none();
+            }
+            !(self.in_repeater(st, i) && matches!(c.binding, ir::Binding::Field(p) if def.fields[p].calc.is_some()))
+        })
+    }
+
+    /// Whether the code that runs for every row read on may move or change Rec: OnAfterGetRecord and OnAfterGetCurrRecord of the
+    /// page and of its page extensions, the procedures of the page and its extensions they call, and the OnAfterGetRecordEvent
+    /// and OnAfterGetCurrRecordEvent subscribers. The read on steps from the row such a trigger leaves (`read_on_from_the_last_row_held`);
+    /// the measured triggers only read fields of Rec (corpus PR 2190 ExtLog30, Sub30 `open`), so a trigger that calls a method of
+    /// Rec, writes it, hands it on by `var`, runs ClearAll or raises an event of its own someone subscribes to keeps main's read.
+    fn row_triggers_may_touch_rec(&self, st: &St) -> bool {
+        const TRIGGERS: [&str; 2] = ["onaftergetrecord", "onaftergetcurrrecord"];
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let page = page_of(&engine, st);
+        let base_rec = engine.program.objects[object].rec_slot;
+        for event in ["onaftergetrecordevent", "onaftergetcurrrecordevent"] {
+            for sub in engine
+                .events
+                .subscribers
+                .get(&(object, event.to_string()))
+                .into_iter()
+                .flatten()
+            {
+                let Some(r) = engine.program.objects[sub.object].routines.get(sub.routine) else {
+                    return true;
+                };
+                let params = r.params;
+                if touches_rec(r.body.stmts(), &|p| matches!(p, ir::Place::Local(n) if *n < params)) {
+                    return true;
+                }
+            }
+        }
+        let mut todo: Vec<(usize, usize)> = page
+            .triggers
+            .iter()
+            .filter(|(n, _)| TRIGGERS.contains(&n.as_str()))
+            .map(|(_, r)| (object, *r))
+            .chain(
+                page.ext_triggers
+                    .iter()
+                    .filter(|(n, _, _)| TRIGGERS.contains(&n.as_str()))
+                    .map(|(_, e, r)| (*e, *r)),
+            )
+            .collect();
+        let mut seen = std::collections::HashSet::new();
+        while let Some((o, r)) = todo.pop() {
+            if !seen.insert((o, r)) {
+                continue;
+            }
+            let Some(routine) = engine.program.objects[o].routines.get(r) else {
+                return true;
+            };
+            let own_rec = engine.program.objects[o].rec_slot;
+            let is_rec = |p: &ir::Place| match p {
+                ir::Place::Global(g) => Some(*g) == own_rec,
+                ir::Place::BaseGlobal(g) => Some(*g) == base_rec,
+                _ => false,
+            };
+            if touches_rec(routine.body.stmts(), &is_rec) {
+                return true;
+            }
+            let mut raises = false;
+            al_ir::types::for_each_expr_post(routine.body.stmts(), &mut |e| {
+                let ir::Expr::Call {
+                    object: callee,
+                    routine: cr,
+                    ..
+                } = e
+                else {
+                    return;
+                };
+                if let Some(p) = engine.events.publishers.get(&(*callee, *cr)) {
+                    raises |= engine
+                        .events
+                        .subscribers
+                        .get(&(p.object, p.event.clone()))
+                        .is_some_and(|s| !s.is_empty());
+                } else if *callee == object || page.extensions.contains(callee) {
+                    todo.push((*callee, *cr));
+                }
+            });
+            if raises {
+                return true;
+            }
+        }
+        false
     }
 
     /// The read on of a flat list's open, after the window and the read of the row it opens on (module comment): the last row of
@@ -346,8 +472,9 @@ impl Session {
 
     /// Before the refresh after an action reads the rows again: a list whose open read on gets main's rows first when the refresh
     /// is not one the cells measure (`read_on_after_the_refresh`), so main's code reads them as main does. Measured: a Worksheet
-    /// with OnAfterGetCurrRecord, without OnFindRecord and OnNextRecord, not a part, whose view the action left as it was, in
-    /// its first window (corpus PR 2190 Actions60_InsertBefore `action` from row 10, Actions30_FlipEdit from row 20), and a tree
+    /// with OnAfterGetCurrRecord, without OnFindRecord and OnNextRecord, not a part, whose view the action left as it was, on
+    /// the first or the second row of the view (corpus PR 2190 Actions60_InsertBefore `action` from the first row, `M10`,
+    /// Actions30_FlipEdit from the second, `M20`), and a tree
     /// with TreeInitialState ExpandAll (TreeAction30_FlipEdit).
     pub(super) fn leave_an_unmeasured_refresh_to_main(&mut self, st: &St) -> Result<(), Signal> {
         if st.borrow().open_read_on == OpenReadOn::No {
@@ -355,15 +482,18 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
-        let in_first_window = {
+        // The cells stand on the first row (Actions60_InsertBefore, Actions60_InsertAmong) and the second (Actions30_FlipEdit,
+        // TreeAction30_FlipEdit, after GoToKey(20)); the read before the refresh depends on the rows behind the cursor, so from
+        // any other row it keeps main's rows.
+        let on_a_measured_row = {
             let s = st.borrow();
             s.window_from_start
                 && s.window
                     .iter()
                     .position(|w| Self::same_key(&w.key, &key))
-                    .is_some_and(|i| i < Self::WINDOW)
+                    .is_some_and(|i| i <= 1)
         };
-        let measured = in_first_window
+        let measured = on_a_measured_row
             && st.borrow().host.is_none()
             && (self.tree_indentation(st).is_none() || self.tree_expand_all_with_row_triggers(st))
             && self.is_worksheet(st)
@@ -496,4 +626,26 @@ impl Session {
         self.set_xrec_fields(st, xrec);
         Ok(())
     }
+}
+
+/// Whether `body` may move or change the record `is_rec` names: it calls a method of it, assigns it or a field of it, loops over
+/// it, hands it or a field of it on by `var`, or runs ClearAll.
+fn touches_rec(body: &[ir::Stmt], is_rec: &dyn Fn(&ir::Place) -> bool) -> bool {
+    fn root(p: &ir::Place) -> &ir::Place {
+        match p {
+            ir::Place::Field(inner, _) | ir::Place::Index(inner, _) | ir::Place::RecGlobal(inner, _, _) => root(inner),
+            _ => p,
+        }
+    }
+    let rooted = |p: &ir::Place| is_rec(root(p));
+    if !crate::effects::stmts_keep_local(body, &rooted) || crate::effects::call_may_write_global(body, &rooted) {
+        return true;
+    }
+    let mut on_rec = false;
+    al_ir::types::for_each_expr_post(body, &mut |e| {
+        if let ir::Expr::Builtin { receiver: Some(r), .. } = e {
+            on_rec |= matches!(&**r, ir::Arg::Ref(p) | ir::Arg::Value(ir::Expr::Load(p)) if is_rec(p));
+        }
+    });
+    on_rec
 }

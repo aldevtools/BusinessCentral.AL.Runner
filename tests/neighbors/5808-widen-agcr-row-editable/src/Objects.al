@@ -11,6 +11,11 @@ table 58080 "NB5808 Row"
         field(3; Kind; Option) { OptionMembers = Header,Order,Comment; }
         field(4; Indentation; Integer) { }
         field(5; Quantity; Integer) { }
+        field(6; "Row Count"; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = count("NB5808 Row");
+        }
     }
 
     keys
@@ -94,6 +99,11 @@ codeunit 58081 "NB5808 Log"
     procedure Add(Entry: Text)
     begin
         Entries += Entry + ';';
+    end;
+
+    // Takes a row by var and leaves it as it was.
+    procedure Keep(var Row: Record "NB5808 Row")
+    begin
     end;
 
     procedure Take() Taken: Text

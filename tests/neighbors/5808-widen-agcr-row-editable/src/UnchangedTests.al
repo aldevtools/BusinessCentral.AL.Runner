@@ -348,4 +348,286 @@ codeunit 58092 "NB5808 Unchanged Tests"
         Check('open', 'H1', P.CodeCtl.Value());
         P.Close();
     end;
+
+    // OnAfterGetRecord that reads Rec again with Get: not measured (`row_triggers_may_touch_rec`), main's read.
+    [Test]
+    procedure TrigGet30_OpenLast()
+    var
+        P: TestPage "NB5808 Trig Get";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|' + Reads(1, 20) + 'RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|RO7;RC7;RH8;RO8;RC8;RH9;RO9;RC9;RH10;RO10;RC10;RC10;CC10;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // OnAfterGetCurrRecord that reads Rec again with Get: not measured (`row_triggers_may_touch_rec`), main's read.
+    [Test]
+    procedure AgcrGet30_OpenLast()
+    var
+        P: TestPage "NB5808 Agcr Get";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|' + Reads(1, 20) + 'RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|RO7;RC7;RH8;RO8;RC8;RH9;RO9;RC9;RH10;RO10;RC10;RC10;CC10;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // A procedure OnAfterGetRecord calls that reads Rec again with Get: not measured (`row_triggers_may_touch_rec`), main's read.
+    [Test]
+    procedure CalleeGet30_OpenLast()
+    var
+        P: TestPage "NB5808 Callee Get";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|' + Reads(1, 20) + 'RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|RO7;RC7;RH8;RO8;RC8;RH9;RO9;RC9;RH10;RO10;RC10;RC10;CC10;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // An extension's OnAfterGetRecord that reads Rec again with Get: not measured (`row_triggers_may_touch_rec`), main's read.
+    [Test]
+    procedure ExtTrigGet30_OpenLast()
+    var
+        P: TestPage "NB5808 Ext Trig Base";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|' + Reads(1, 20) + 'RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|RO7;RC7;RH8;RO8;RC8;RH9;RO9;RC9;RH10;RO10;RC10;RC10;CC10;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // An OnAfterGetRecordEvent subscriber that reads Rec again with Get: not measured (`row_triggers_may_touch_rec`), main's read.
+    [Test]
+    procedure SubGet30_OpenLast()
+    var
+        P: TestPage "NB5808 Sub Get";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|' + Reads(1, 20) + 'RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|RO7;RC7;RH8;RO8;RC8;RH9;RO9;RC9;RH10;RO10;RC10;RC10;CC10;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // OnAfterGetRecord that hands Rec on by var: not measured (`row_triggers_may_touch_rec`), main's read.
+    [Test]
+    procedure ByVar30_OpenLast()
+    var
+        P: TestPage "NB5808 By Var";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|' + Reads(1, 20) + 'RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|RO7;RC7;RH8;RO8;RC8;RH9;RO9;RC9;RH10;RO10;RC10;RC10;CC10;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // OnAfterGetRecord that writes a field of Rec: not measured (`row_triggers_may_touch_rec`), main's read.
+    [Test]
+    procedure FieldWrite30_OpenLast()
+    var
+        P: TestPage "NB5808 Field Write";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|' + Reads(1, 20) + 'RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|RO7;RC7;RH8;RO8;RC8;RH9;RO9;RC9;RH10;RO10;RC10;RC10;CC10;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // OnAfterGetCurrRecord that runs ClearAll: not measured (`row_triggers_may_touch_rec`), main's read.
+    [Test]
+    procedure ClearAll30_OpenLast()
+    var
+        P: TestPage "NB5808 Clear All";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|' + Reads(1, 20) + 'RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|RO7;RC7;RH8;RO8;RC8;RH9;RO9;RC9;RH10;RO10;RC10;RC10;CC10;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // OnAfterGetRecord that raises an event someone subscribes to with Rec: not measured (`row_triggers_may_touch_rec`), main's read.
+    [Test]
+    procedure Raises30_OpenLast()
+    var
+        P: TestPage "NB5808 Raises";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|' + Reads(1, 20) + 'RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|RO7;RC7;RH8;RO8;RC8;RH9;RO9;RC9;RH10;RO10;RC10;RC10;CC10;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // Editable = false on the page: not measured (`page_facts_as_measured`), main's read.
+    [Test]
+    procedure PageEditable30_OpenLast()
+    var
+        P: TestPage "NB5808 Page Editable";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|' + Reads(1, 20) + 'RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|RO7;RC7;RH8;RO8;RC8;RH9;RO9;RC9;RH10;RO10;RC10;RC10;CC10;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // DelayedInsert on the page: not measured (`page_facts_as_measured`), main's read.
+    [Test]
+    procedure DelayedInsert30_OpenLast()
+    var
+        P: TestPage "NB5808 Delayed Insert";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|' + Reads(1, 20) + 'RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|RO7;RC7;RH8;RO8;RC8;RH9;RO9;RC9;RH10;RO10;RC10;RC10;CC10;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // AutoSplitKey on the page: not measured (`page_facts_as_measured`), main's read.
+    [Test]
+    procedure AutoSplit30_OpenLast()
+    var
+        P: TestPage "NB5808 Auto Split";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|' + Reads(1, 20) + 'RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|RO7;RC7;RH8;RO8;RC8;RH9;RO9;RC9;RH10;RO10;RC10;RC10;CC10;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // Editable on the repeater: not measured (`page_facts_as_measured`), main's read.
+    [Test]
+    procedure RepeaterEditable30_OpenLast()
+    var
+        P: TestPage "NB5808 Repeater Editable";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|' + Reads(1, 20) + 'RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|RO7;RC7;RH8;RO8;RC8;RH9;RO9;RC9;RH10;RO10;RC10;RC10;CC10;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // A FlowField in the repeater: not measured (`page_facts_as_measured`), main's read.
+    [Test]
+    procedure FlowField30_OpenLast()
+    var
+        P: TestPage "NB5808 Flow Field";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|' + Reads(1, 20) + 'RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|RO7;RC7;RH8;RO8;RC8;RH9;RO9;RC9;RH10;RO10;RC10;RC10;CC10;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // A field of a page extension carrying the Editable expression on a tree: not measured, main's read (`prop_global_slots`
+    // answers the page's own controls only).
+    [Test]
+    procedure TreeExtField30_OpenLast()
+    var
+        P: TestPage "NB5808 Tree Ext Base";
+    begin
+        Log.Take();
+        P.OpenEdit();
+        Check('open', 'H1|RH1;RO1;RC1;RH2;RO2;RC2;RH3;RO3;RC3;RH4;RO4;RC4;RH5;RO5;RC5;RH6;RO6;RC6;RH7;RO7;RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|H7|RH7;RH7;CH7;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // TestPage.Filter.SetFilter on a page Page.Run with a record opened, caught by TestPage.Trap, on its first row and on a row
+    // in the middle: the filter's read on these routes is not measured, main's.
+    [Test]
+    procedure Flat60_TrapRunWithRecordFilter()
+    begin
+        TrapRunWithRecordThenFilter(1);
+    end;
+
+    [Test]
+    procedure Flat60_TrapRunWithMiddleRecordFilter()
+    begin
+        TrapRunWithRecordThenFilter(16);
+    end;
+
+    local procedure TrapRunWithRecordThenFilter(LineNo: Integer)
+    var
+        Row: Record "NB5808 Row";
+        P: TestPage "NB5808 Flat";
+        Read: Text;
+    begin
+        Stored(20);
+        Row.Get(LineNo);
+        P.Trap();
+        Page.Run(Page::"NB5808 Flat", Row);
+        Read := P.CodeCtl.Value();
+        Log.Take();
+        P.Filter.SetFilter("Line No.", '31..');
+        Check('filter', 'H11|RH11;RO11;RC11;RH12;RO12;RC12;RH13;RO13;RC13;RH14;RO14;RC14;RH15;RO15;RC15;RH16;RO16;RC16;RH17;RO17;RH11;RH11;CH11;', P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // The same after a Page variable's SetRecord.
+    [Test]
+    procedure Flat60_PageVariableSetRecordFilter()
+    var
+        Row: Record "NB5808 Row";
+        FlatPage: Page "NB5808 Flat";
+        P: TestPage "NB5808 Flat";
+        Read: Text;
+    begin
+        Stored(20);
+        Row.Get(1);
+        FlatPage.SetRecord(Row);
+        P.Trap();
+        FlatPage.Run();
+        Read := P.CodeCtl.Value();
+        Log.Take();
+        P.Filter.SetFilter("Line No.", '31..');
+        Check('filter', 'H11|RH11;RO11;RC11;RH12;RO12;RC12;RH13;RO13;RC13;RH14;RO14;RC14;RH15;RO15;RC15;RH16;RO16;RC16;RH17;RO17;RH11;RH11;CH11;', P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // The refresh after an action from the third row (the cells stand on the first and the second): main's rows.
+    [Test]
+    procedure Actions30_FlipEditFromRow3()
+    var
+        Row: Record "NB5808 Row";
+        P: TestPage "NB5808 Actions";
+    begin
+        Row.FillRows(30);
+        P.OpenEdit();
+        P.GoToKey(3);
+        Log.Take();
+        P.FlipEdit.Invoke();
+        Check('action', 'C1|RC1;RC1;RC1;RH2;RO2;RC2;RH3;RO3;RC3;RH4;RO4;RC4;RH5;RO5;RC5;RH6;RO6;RC6;RH7;RO7;RC7;RH8;RC1;RO1;RH1;RC1;RC1;CC1;No', P.CodeCtl.Value() + '|' + Log.Take() + Format(P.QtyCtl.Editable()));
+        Check('last', 'Yes|C10|RO7;RC7;RH8;RO8;RC8;RH9;RO9;RC9;RH10;RO10;RC10;RC10;CC10;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // The same on a tree, from its fourth row (H2): the tree's refresh reads on only with no row behind the cursor
+    // (`read_on_after_the_refresh`).
+    [Test]
+    procedure TreeActions30_FlipEditFromRow4()
+    var
+        P: TestPage "NB5808 Tree Actions";
+    begin
+        Log.Take();
+        P.OpenEdit();
+        P.GoToKey(4);
+        Log.Take();
+        P.FlipEdit.Invoke();
+        Check('action', 'H2|RH2;RH2;RH2;RO2;RC2;RH3;RO3;RC3;RH4;RO4;RC4;RH5;RO5;RC5;RH6;RO6;RC6;RH7;RO7;RC7;RH8;RO8;RH2;RC1;RO1;RH1;RH2;RH2;CH2;No', P.CodeCtl.Value() + '|' + Log.Take() + Format(P.QtyCtl.Editable()));
+        Check('last', 'Yes|H8|RH8;RH8;CH8;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
 }
