@@ -604,7 +604,7 @@ impl Session {
                 }
                 let run = |me: &mut Self| me.call(schema.object, r, inst.clone(), Vec::new()).map(|_| ());
                 let result = if exporting && name == "onaftergetrecord" {
-                    self.xp_run_lines_trigger(schema, node, run)
+                    self.xp_run_lines_trigger(inst, schema, node, run)
                 } else {
                     run(self)
                 };

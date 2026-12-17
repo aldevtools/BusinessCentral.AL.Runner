@@ -10,6 +10,7 @@ impl Session {
         self.xp_pass_views.retain(|(a, _, _)| *a != addr);
         self.xp_unlinked_passes.retain(|(a, _, _)| *a != addr);
         let result = self.xp_export_inner(inst, schema, guarded);
+        let result = self.xp_export_node_failed(inst, guarded, result);
         self.xp_pass_views.retain(|(a, _, _)| *a != addr);
         self.xp_unlinked_passes.retain(|(a, _, _)| *a != addr);
         // After the export the row a linked MaxOccurs = Once element was left on is as unpinned as its view.
@@ -165,7 +166,7 @@ impl Session {
                     );
                 }
                 let mut rows = match self.xp_export_table(inst, schema, top) {
-                    Err(Signal::Error(_)) if guarded => {
+                    Err(Signal::Error(_)) if guarded && !Self::xp_node_failed(inst) => {
                         return unsupported("an error inside an Export whose result is used (not pinned)");
                     }
                     other => other?,
@@ -237,7 +238,7 @@ impl Session {
                 }
                 Ok(root) if xp.xml_utf8 => al_builtins::xmlport::serialize_as(&root, "UTF-8").into_bytes(),
                 Ok(root) => al_builtins::xmlport::utf16_bom_bytes(&al_builtins::xmlport::serialize(&root)),
-                Err(Signal::Error(_)) if guarded => {
+                Err(Signal::Error(_)) if guarded && !Self::xp_node_failed(inst) => {
                     return unsupported("an error inside an Export whose result is used (not pinned)");
                 }
                 Err(e) => return Err(e),
