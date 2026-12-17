@@ -156,6 +156,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `version.rs`: The Version type. Entry: `native_for`.
 - `wsac.rs`: `WebServiceActionContext`. Entry: `native_for`.
 - `xml/mod.rs`: XmlDocument, XmlElement, XmlAttribute, XmlText. Entry: `native_for`.
+- `xml/attr_context.rs`: Select* from an attribute node. Entry: `select_from_attribute`.
 - `xml/read_stream_states.rs`: ReadFrom of streams corpus PR 1867 measured. Entry: `never_opened`.
 - `xml/write_to_position.rs`: Where WriteTo(OutStream) writes and leaves the stream. Entry: `write_at_position`.
 - `xmlport.rs`: The document side of XmlPort import and export. Entry: `Elem`.
@@ -444,7 +445,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `state.rs`: Sub-states of `Session`: `TxState` (what ends…
 - `pages.rs`: Page test client: shared helpers.
 - `permissions.rs`: The session's permission sets. Entry: `SetModel::compose`.
-- `permissions/` (4 files): Permission decisions (ADR-062). Entry: `decide`. Files: `permission_probed/inherent_letter.rs`, `permission_probed/reads.rs`, `permission_probed/runner_sets_insert.rs`, `permission_probed/extension_code.rs`
+- `permissions/` (4 files): Permission decisions (ADR-062). Entry: `decide`. Files: `permission_probed/` (4 files).
 - `permission_trigger_setup.rs`: A trigger setup's read… Entry: `Session::trigger_setup_read_unchecked`.
 - `permission_system_flowfield.rs`: Tenant Visible's read… Entry: `Session::system_flowfield_reads_unchecked`.
 - `permission_system_table_reads.rs`: Denied system reads. Entry: `Session::system_table_read_answer`.

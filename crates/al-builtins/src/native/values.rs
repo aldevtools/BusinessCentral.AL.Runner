@@ -347,7 +347,11 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
         Value::Library(name, h)
             if name.as_str() == "XmlAttribute" && matches!(&*h.borrow(), crate::value::LibraryValue::Empty) =>
         {
-            Value::Library(name.clone(), Default::default())
+            // The cell keeps the mark of a cleared variable, so a later SelectNodes tells it from a never-assigned one
+            // (`xml/attr_context.rs`).
+            let cleared = Value::Library(name.clone(), Default::default());
+            crate::xml::mark_cleared(&cleared);
+            cleared
         }
         Value::Library(name, _) if name.as_str() == "XmlNodeList" => Value::Library(
             name.clone(),

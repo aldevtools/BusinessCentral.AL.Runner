@@ -987,12 +987,6 @@
 74803 Uninitialised_AsXmlNode_DocumentType_Document
 74803 Uninitialised_AsXmlNode_Element_ProcessingInstruction
 74803 Uninitialised_Attribute
-74804 SelectNodes_Attached
-74804 SelectSingleNode_Attached
-74804 Select_Detached
-74804 Select_InvalidPaths
-74804 Select_Uninitialised
-74804 Select_WithNamespaceManager
 74805 WriteTo_OutStreamOptions
 74805 WriteTo_TextOptions
 74806 Remove_Twice
