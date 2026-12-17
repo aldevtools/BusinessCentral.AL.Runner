@@ -36,7 +36,25 @@ impl Session {
         matches!(self.owner_kind(owner), Some(Owner::TableNo | Owner::Plain))
             && !self.holds_bound_codeunit(v)
             && !self.store_runs(v)
-            && self.tableno_store(site, rc, 0)
+            && self.tableno_store(site, rc, 0).is_ok()
+    }
+
+    /// Why the owner's store `rc` (global `v`) is no cell of [`Session::tableno_held_store`], when the store itself is the reason:
+    /// the first global or nested codeunit of it no cell measures, for the refusal to name (a diagnostic only, ADR-009).
+    pub(super) fn tableno_why(
+        &self,
+        site: &ClearAllSite<'_>,
+        owner: usize,
+        v: &Value,
+        rc: &Rc<RefCell<Instance>>,
+    ) -> Option<String> {
+        if !matches!(self.owner_kind(owner), Some(Owner::TableNo | Owner::Plain))
+            || self.holds_bound_codeunit(v)
+            || self.store_runs(v)
+        {
+            return None;
+        }
+        self.tableno_store(site, rc, 0).err()
     }
 
     /// Whether `ClearAll()` at `site` runs in the store itself (the second cell of [`Session::tableno_temp_store`]); a
@@ -46,7 +64,7 @@ impl Session {
         self.owner_kind(owner) == Some(Owner::TableNo)
             && site.object == owner
             && Rc::strong_count(site.instance) == 2
-            && self.tableno_store(site, site.instance, 1)
+            && self.tableno_store(site, site.instance, 1).is_ok()
     }
 
     /// Whether global `slot` of `owner`, which holds instance `rc`, is the alias cell of ClearAllTableNoStoreKinds.al
@@ -80,24 +98,38 @@ impl Session {
     /// besides `Rec` are of the kinds of [`Session::tableno_global`] and at least one is a temporary record (any number of
     /// tables: the cells hold one or two, a temporary record is one shape wherever it stands). `copies` is how many copies
     /// of its globals the running `ClearAll()` holds.
-    fn tableno_store(&self, site: &ClearAllSite<'_>, rc: &Rc<RefCell<Instance>>, copies: usize) -> bool {
+    fn tableno_store(&self, site: &ClearAllSite<'_>, rc: &Rc<RefCell<Instance>>, copies: usize) -> Result<(), String> {
         let object = rc.borrow().object as usize;
         let o = &self.engine.program.objects[object];
         let inst = rc.borrow();
         let mut temps = 0;
-        let kinds = (o.globals.iter().enumerate().zip(&inst.globals)).all(|((i, g), v)| {
+        for ((i, g), v) in o.globals.iter().enumerate().zip(&inst.globals) {
             if matches!(g.ty, RtType::Record(_, true)) {
                 temps += 1;
             }
-            o.rec_slot == Some(i) || self.tableno_global(site, g, v, copies)
-        });
-        self.plain_codeunit(object)
-            && o.rec_slot.is_some()
-            && self.declared_subtype(object).is_none()
-            && !self.engine.object_facts[object].manual_subscriber
-            && self.implements_no_interface(object)
-            && temps >= 1
-            && kinds
+            if o.rec_slot != Some(i) {
+                self.tableno_global(site, g, v, copies)
+                    .map_err(|why| format!("global \"{}\" of \"{}\": {why}", g.name, o.name))?;
+            }
+        }
+        let facts = [
+            (self.plain_codeunit(object), "it is a SingleInstance codeunit"),
+            (o.rec_slot.is_some(), "it has no TableNo"),
+            (self.declared_subtype(object).is_none(), "it has a Subtype"),
+            (
+                !self.engine.object_facts[object].manual_subscriber,
+                "it is a Manual subscriber",
+            ),
+            (self.implements_no_interface(object), "it implements an interface"),
+            (temps >= 1, "it has no temporary record"),
+        ];
+        match facts.iter().find(|(ok, _)| !ok) {
+            Some((_, why)) => Err(format!(
+                "the store \"{}\" is no store the corpus measures: {why}",
+                o.name
+            )),
+            None => Ok(()),
+        }
     }
 
     /// Whether global `g` holding `v`, of the store or of a codeunit it holds, is of a kind the corpus measures reset in
@@ -109,17 +141,27 @@ impl Session {
     /// - a List of [`list_element`], an array of [`array_dims_element`] (`Lists_*`, `Arrays_*`);
     /// - a Dialog, opened or not (`Dialog_*`: closed afterwards);
     /// - a codeunit that [`Session::tableno_nested`] accepts.
-    fn tableno_global(&self, site: &ClearAllSite<'_>, g: &al_ir::Slot, v: &Value, copies: usize) -> bool {
+    fn tableno_global(&self, site: &ClearAllSite<'_>, g: &al_ir::Slot, v: &Value, copies: usize) -> Result<(), String> {
+        let kind = |ok: bool, what: &str| {
+            if ok {
+                Ok(())
+            } else {
+                Err(format!("{what} is a kind the corpus does not pin"))
+            }
+        };
         if g.label {
-            return true;
+            return Ok(());
         }
         match (&g.ty, v) {
-            (RtType::Record(..), _) => true,
+            (RtType::Record(..), _) => Ok(()),
             (RtType::Codeunit(_), Value::Codeunit(n)) => self.tableno_nested(site, n, copies),
-            (RtType::List(e), _) => list_element(e),
-            (RtType::Array(d, e), _) => array_dims_element(d.len(), e),
-            (RtType::Library(LibraryKind::Dialog), _) => true,
-            (t, _) => scalar_kind(t),
+            (RtType::List(e), _) => kind(list_element(e), &format!("a List of {e:?}")),
+            (RtType::Array(d, e), _) => kind(
+                array_dims_element(d.len(), e),
+                &format!("an array of {} dimensions of {e:?}", d.len()),
+            ),
+            (RtType::Library(LibraryKind::Dialog), _) => Ok(()),
+            (t, _) => kind(scalar_kind(t), &format!("{t:?}")),
         }
     }
 
@@ -132,28 +174,49 @@ impl Session {
     /// - a SingleInstance codeunit, kept as it is ("CGK Leaf SI", `Si_*`), whose globals are records or scalars.
     ///
     /// `copies` is how many copies of the globals the running `ClearAll()` holds.
-    fn tableno_nested(&self, site: &ClearAllSite<'_>, n: &Rc<RefCell<Instance>>, copies: usize) -> bool {
+    fn tableno_nested(&self, site: &ClearAllSite<'_>, n: &Rc<RefCell<Instance>>, copies: usize) -> Result<(), String> {
         let object = n.borrow().object as usize;
         let o = &self.engine.program.objects[object];
         let inst = n.borrow();
         let globals = o.globals.iter().enumerate().zip(&inst.globals);
-        if self.engine.object_facts[object].single_instance {
-            return o.kind == al_ir::ObjKind::Codeunit
-                && self.declared_subtype(object).is_none()
-                && globals
-                    .into_iter()
-                    .all(|((_, g), _)| matches!(g.ty, RtType::Record(..)) || scalar_kind(&g.ty));
+        let name = &o.name;
+        let single = self.engine.object_facts[object].single_instance;
+        if single {
+            if o.kind != al_ir::ObjKind::Codeunit || self.declared_subtype(object).is_some() {
+                return Err(format!("the nested object \"{name}\" is no codeunit without a Subtype"));
+            }
+            return match globals
+                .into_iter()
+                .find(|((_, g), _)| !(matches!(g.ty, RtType::Record(..)) || scalar_kind(&g.ty)))
+            {
+                Some(((_, g), _)) => Err(format!(
+                    "the nested SingleInstance codeunit \"{name}\" has global \"{}\", which is no record or scalar",
+                    g.name
+                )),
+                None => Ok(()),
+            };
         }
         // The owner's own variable that holds it and its `ClearAll` copy hold it twice (`Man_OwnerAlias_*`).
         let aliases = owner_aliases(site, n, copies);
         let holders = Rc::strong_count(n) - copies - 2 * aliases;
         let manual_bound = self.engine.object_facts[object].manual_subscriber && self.is_bound(n);
-        (aliases == 0 && (holders == 1 || holders == 2 && manual_bound) || aliases == 1 && holders == 1 && manual_bound)
-            && self.plain_codeunit(object)
-            && self.declared_subtype(object).is_none()
-            && globals
-                .into_iter()
-                .all(|((i, g), v)| o.rec_slot == Some(i) || self.tableno_global(site, g, v, copies))
+        if !(aliases == 0 && (holders == 1 || holders == 2 && manual_bound)
+            || aliases == 1 && holders == 1 && manual_bound)
+        {
+            return Err(format!(
+                "another variable shares the nested codeunit \"{name}\" ({holders} holders)"
+            ));
+        }
+        if !self.plain_codeunit(object) || self.declared_subtype(object).is_some() {
+            return Err(format!("the nested object \"{name}\" is no codeunit without a Subtype"));
+        }
+        for ((i, g), v) in globals {
+            if o.rec_slot != Some(i) {
+                self.tableno_global(site, g, v, copies)
+                    .map_err(|why| format!("global \"{}\" of \"{name}\": {why}", g.name))?;
+            }
+        }
+        Ok(())
     }
 }
 

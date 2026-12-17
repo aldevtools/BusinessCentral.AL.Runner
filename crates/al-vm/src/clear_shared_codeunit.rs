@@ -175,7 +175,8 @@ impl Session {
                                 self.shared_store_refusal(owner, v, holding, hold)
                             }
                             Holding::Written => {
-                                let why = self.unmeasured_why(owner, v, holding, hold);
+                                let why = (self.tableno_why(site, owner, v, rc))
+                                    .unwrap_or_else(|| self.unmeasured_why(owner, v, holding, hold));
                                 self.temp_rows_refusal(owner, i, v, &why)
                             }
                         });

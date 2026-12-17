@@ -341,6 +341,174 @@ codeunit 88771 "NB K Owner PlainAlias"
     end;
 }
 
+// a chain two levels deep, Waldo's "Gen. Jnl.-Check Line" shape: a nested plain codeunit holds a SingleInstance codeunit, an array
+// of Code, a Dialog and another plain codeunit that holds an array of Code and a Dialog
+codeunit 88772 "NB K Si Plain"
+{
+    SingleInstance = true;
+
+    var
+        N: Integer;
+        Tmp: Record "NB Other" temporary;
+
+    procedure Fill()
+    begin
+        N := 5;
+        Tmp.Init();
+        Tmp.Id := 1;
+        Tmp.Insert();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Format(N));
+    end;
+}
+
+codeunit 88773 "NB K Deep"
+{
+    var
+        Win: Dialog;
+        Arr: array[3] of Code[20];
+        Shared: Codeunit "NB K Si Plain";
+
+    procedure Fill()
+    begin
+        Arr[1] := 'A';
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Arr[1]);
+    end;
+}
+
+codeunit 88774 "NB K Mid"
+{
+    var
+        Si: Codeunit "NB K Si Plain";
+        Win: Dialog;
+        Arr: array[3] of Code[20];
+        Deep: Codeunit "NB K Deep";
+
+    procedure Fill()
+    begin
+        Si.Fill();
+        Arr[1] := 'B';
+        Deep.Fill();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Si.State() + '/' + Arr[1] + '/' + Deep.State());
+    end;
+}
+
+codeunit 88775 "NB K Store Chain"
+{
+    TableNo = "NB Doc";
+
+    var
+        TempA: Record "NB Other" temporary;
+        Mid: Codeunit "NB K Mid";
+
+    procedure Prepare()
+    begin
+        TempA.Init();
+        TempA.Id := 1;
+        TempA.Insert();
+        Mid.Fill();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Format(TempA.Count()) + '/' + Mid.State());
+    end;
+}
+
+codeunit 88776 "NB K Owner Chain"
+{
+    var
+        Store: Codeunit "NB K Store Chain";
+
+    procedure Prepare()
+    begin
+        Store.Prepare();
+    end;
+
+    procedure Reset()
+    begin
+        ClearAll();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Store.State());
+    end;
+}
+
+// the same chain where one plain codeunit is held by two variables of the store's tree (a diamond: no cell measures it)
+codeunit 88777 "NB K Mid Diamond"
+{
+    var
+        D1: Codeunit "NB K Deep";
+        D2: Codeunit "NB K Deep";
+
+    procedure Fill()
+    begin
+        D1.Fill();
+        D2 := D1;
+    end;
+
+    procedure State(): Text
+    begin
+        exit(D1.State() + D2.State());
+    end;
+}
+
+codeunit 88778 "NB K Store Diamond"
+{
+    TableNo = "NB Doc";
+
+    var
+        TempA: Record "NB Other" temporary;
+        Mid: Codeunit "NB K Mid Diamond";
+
+    procedure Prepare()
+    begin
+        TempA.Init();
+        TempA.Id := 1;
+        TempA.Insert();
+        Mid.Fill();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Format(TempA.Count()) + '/' + Mid.State());
+    end;
+}
+
+codeunit 88779 "NB K Owner Diamond"
+{
+    var
+        Store: Codeunit "NB K Store Diamond";
+
+    procedure Prepare()
+    begin
+        Store.Prepare();
+    end;
+
+    procedure Reset()
+    begin
+        ClearAll();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Store.State());
+    end;
+}
+
 codeunit 88762 "NB K Owner Plain"
 {
     var
@@ -494,5 +662,24 @@ codeunit 88763 "NB K Tests"
         O.Prepare();
         O.Reset();
         Expect(O.State(), '1/0/1');
+    end;
+    [Test]
+    procedure Kinds_ChainWithSingleInstanceArrayAndDialog()
+    var
+        O: Codeunit "NB K Owner Chain";
+    begin
+        O.Prepare();
+        O.Reset();
+        Expect(O.State(), '1/5//');
+    end;
+
+    [Test]
+    procedure Kinds_ChainWithPlainCodeunitHeldTwice()
+    var
+        O: Codeunit "NB K Owner Diamond";
+    begin
+        O.Prepare();
+        O.Reset();
+        Expect(O.State(), '1/');
     end;
 }
