@@ -352,8 +352,7 @@ codeunit 52520 "NR Served"
         Row.FindSet();
     end;
 
-    // The read of the pinned cell on a table of a dependency app: without a whole database its rows are not known, and it keeps
-    // main's answer, flagged (review of PR 10879, round 3).
+    // The read of the pinned cell on a table of a dependency app: main answers it clean.
     [Test]
     procedure DependencyTableInThePinnedShape()
     begin
@@ -512,7 +511,6 @@ fn reads_that_match_no_row_answer_as_the_cells() {
         "ThroughRecordRef",
         "TableWithInherentPermissions",
         "AttributeOnTheStack",
-        "DependencyTableInThePinnedShape",
         "PageAction",
     ] {
         let r = result(test);
@@ -557,25 +555,56 @@ fn shapes_without_a_cell_refuse_with_their_reason() {
     }
 }
 
-/// The shape corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete pins, under a license: a limit on another table changes nothing,
-/// nor does one on the read table that leaves Read whole, as on `main` (review of PR 10879, round 3). A license that limits the
-/// Read has no cell, so that read refuses.
+/// The read of the shape corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete pins, as `main` answers it: through a parameter, a
+/// global, a record a FindFirst positioned, on a table with an inherent Modify, on a table of a dependency app and under a license
+/// that limits Read, `main` answers clean, and so does this branch (review of PR 10879, round 4). The read in the test method itself
+/// is one fact away from the pinned one: flagged.
 #[test]
-fn only_a_license_that_limits_the_read_refuses_the_pinned_read() {
+fn mains_clean_reads_stay_clean() {
+    let target = al_version::Target::for_bc(al_version::BcVersion::new(28, 5));
     let run = |license| {
-        let target = al_version::Target::for_bc(al_version::BcVersion::new(28, 5));
-        let main = format!("{MAIN}{PINNED}");
         let opts = RunOptions {
             license,
             ..Default::default()
         };
-        let rt = run_main_on_target(&main, &format!("{BASE}{DEP}"), &opts, Some(&target));
-        let r = rt.results().iter().find(|r| r.test == "PinnedIsEmpty").expect("ran");
-        (r.outcome.clone(), r.assumptions.len())
+        run_main_on_target(
+            &format!("{MAIN}{PINNED}"),
+            &format!("{BASE}{DEP}"),
+            &opts,
+            Some(&target),
+        )
     };
-    assert_eq!(run(None), (Outcome::Pass, 0));
-    // Masks: 31 gives every right directly; 387 is direct Read and Insert, indirect Modify and Delete; 62 is an indirect
-    // Read with direct Insert, Modify, Delete and Execute.
+    let outcomes = |rt: &CorpusRuntime, test: &str| {
+        let r = rt
+            .results()
+            .iter()
+            .find(|r| r.test == test)
+            .unwrap_or_else(|| panic!("{test} did not run"));
+        let ids: Vec<&'static str> = r.assumptions.iter().map(|a| a.info().id).collect();
+        (r.outcome.clone(), ids)
+    };
+    let rt = run(None);
+    let mut wrong = Vec::new();
+    for test in [
+        "PinnedIsEmpty",
+        "PinnedParameterIsEmpty",
+        "PinnedGlobalIsEmpty",
+        "PinnedPositionedIsEmpty",
+        "PinnedInherentMIsEmpty",
+        "DependencyTableInThePinnedShape",
+    ] {
+        let got = outcomes(&rt, test);
+        if got != (Outcome::Pass, vec![]) {
+            wrong.push(format!("{test}: {got:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert_eq!(
+        outcomes(&rt, "PinnedDirectIsEmpty"),
+        (Outcome::Pass, vec!["read-no-match-without-grant"])
+    );
+    // Masks: 387 is direct Read and Insert, indirect Modify and Delete; 62 is an indirect Read with direct Insert, Modify, Delete
+    // and Execute. `main` does not ask the license once the sets deny the read.
     let limits = |table: i64, mask: u32| {
         let bytes = al_host::license::synthetic::file(
             "Synthetic Licensee",
@@ -593,42 +622,9 @@ fn only_a_license_that_limits_the_read_refuses_the_pinned_read() {
             al_host::license::parse(&bytes).expect("the synthetic license parses"),
         ))
     };
-    assert_eq!(run(limits(52512, 387)), (Outcome::Pass, 0));
-    assert_eq!(run(limits(52531, 387)), (Outcome::Pass, 0));
-    match run(limits(52531, 62)).0 {
-        Outcome::NotRun(why) if why.contains("whose Read a license limits") => {}
-        other => panic!("{other:?}"),
-    }
-}
-
-/// The pinned read is clean only where corpus:"LT PC Probes"/Op makes it: in a procedure the test method calls, through a local
-/// record of it. The test method itself and a parameter are corpus PR 2329's cells, and a global has none: they keep main's
-/// answer, flagged (review of PR 10879, round 3).
-#[test]
-fn only_the_pinned_route_reads_clean() {
-    let target = al_version::Target::for_bc(al_version::BcVersion::new(28, 5));
-    let rt = run_main_on_target(
-        &format!("{MAIN}{PINNED}"),
-        &format!("{BASE}{DEP}"),
-        &RunOptions::default(),
-        Some(&target),
-    );
-    let get = |test: &str| {
-        let r = rt
-            .results()
-            .iter()
-            .find(|r| r.test == test)
-            .unwrap_or_else(|| panic!("{test} did not run"));
-        let ids: Vec<&str> = r.assumptions.iter().map(|a| a.info().id).collect();
-        (r.outcome.clone(), ids)
-    };
-    assert_eq!(get("PinnedIsEmpty"), (Outcome::Pass, vec![]));
-    for test in ["PinnedDirectIsEmpty", "PinnedParameterIsEmpty", "PinnedGlobalIsEmpty"] {
-        assert_eq!(
-            get(test),
-            (Outcome::Pass, vec!["read-no-match-without-grant"]),
-            "{test}"
-        );
+    for (table, mask) in [(52512, 387), (52531, 387), (52531, 62)] {
+        let got = outcomes(&run(limits(table, mask)), "PinnedIsEmpty");
+        assert_eq!(got, (Outcome::Pass, vec![]), "{table} {mask}");
     }
 }
 
@@ -655,7 +651,7 @@ codeunit 52530 "NR Pinned"
         Mock.Stop();
     end;
 
-    // The same read in the test method itself: corpus PR 2329's direct cell, so it is flagged.
+    // The same read in the test method itself: corpus PR 2329's direct cell, one fact away from the pinned read, so it is flagged.
     [Test]
     procedure PinnedDirectIsEmpty()
     var
@@ -669,7 +665,7 @@ codeunit 52530 "NR Pinned"
         Mock.Stop();
     end;
 
-    // The same read through a parameter: corpus PR 2329's forwarding cell, so it is flagged.
+    // The same read through a parameter: main answers it clean.
     [Test]
     procedure PinnedParameterIsEmpty()
     var
@@ -681,9 +677,64 @@ codeunit 52530 "NR Pinned"
         Mock.Stop();
     end;
 
+    // A record that a FindFirst positioned before the set was assigned (corpus PR 2329, cell HP).
+    [Test]
+    procedure PinnedPositionedIsEmpty()
+    var
+        Mock: Codeunit "Permissions Mock";
+        Row: Record "NR Pin";
+    begin
+        Row.DeleteAll();
+        Mock.Start();
+        Row.Id := 1;
+        Row.Insert();
+        Row.Id := 2;
+        Row.Insert();
+        OpPositioned(Mock);
+        Mock.Stop();
+    end;
+
+    // The pinned read of a table whose InherentPermissions give Modify.
+    [Test]
+    procedure PinnedInherentMIsEmpty()
+    var
+        Mock: Codeunit "Permissions Mock";
+        Row: Record "NR Pin M";
+    begin
+        Row.DeleteAll();
+        Mock.Start();
+        Row.Id := 1;
+        Row.Insert();
+        Row.Id := 2;
+        Row.Insert();
+        Mock.Set('NR None');
+        OpInherentM();
+        Mock.Stop();
+    end;
+
     local procedure Op()
     var
         Row: Record "NR Pin";
+    begin
+        Row.SetRange(Id, 100);
+        if not Row.IsEmpty() then
+            Error('not empty');
+    end;
+
+    local procedure OpPositioned(var Mock: Codeunit "Permissions Mock")
+    var
+        Row: Record "NR Pin";
+    begin
+        Row.FindFirst();
+        Mock.Set('NR None');
+        Row.SetRange(Id, 100);
+        if not Row.IsEmpty() then
+            Error('not empty');
+    end;
+
+    local procedure OpInherentM()
+    var
+        Row: Record "NR Pin M";
     begin
         Row.SetRange(Id, 100);
         if not Row.IsEmpty() then
@@ -711,7 +762,7 @@ codeunit 52530 "NR Pinned"
     end;
 }
 
-// The same read through a global record of the test codeunit: no cell has one, so it is flagged.
+// The same read through a global record of the test codeunit: main answers it clean.
 codeunit 52532 "NR Pinned Global"
 {
     Subtype = Test;
@@ -746,4 +797,11 @@ codeunit 52532 "NR Pinned Global"
 }
 
 table 52531 "NR Pin" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }
+
+table 52533 "NR Pin M"
+{
+    InherentPermissions = M;
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
 "#;
