@@ -52,7 +52,7 @@ fn a_read_of_a_marked_single_instance_is_refused_and_a_write_runs() {
 #[test]
 fn the_mark_moves_with_the_instance_and_goes_when_the_session_drops_it() {
     let mut b = marked();
-    let moved = b.session.take_single_instances();
+    let moved = b.session.take_single_instances(false);
     b.session.adopt_single_instances(moved);
     assert!(refused(b.run_in("Unm Driver", "Read")), "moved on");
     b.session.reset_single_instances();

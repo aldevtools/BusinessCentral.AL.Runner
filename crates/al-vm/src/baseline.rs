@@ -630,8 +630,7 @@ impl Session {
         match b.clock_at {
             Some(at) => {
                 self.last_stamp = b.last_stamp;
-                self.carried_clock_ms = (at.max(b.last_stamp) - self.now_millis()).max(0);
-                self.waited_ms += self.carried_clock_ms;
+                self.carry_clock_to(at.max(b.last_stamp));
             }
             None => self.last_stamp = b.last_stamp.min(self.now_millis()),
         }

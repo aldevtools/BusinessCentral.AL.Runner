@@ -50,6 +50,13 @@ impl Session {
         self.host.clock.now_utc_millis() + self.waited_ms
     }
 
+    /// Moves the clock up to `at` when it is behind (assumption `carried-clock-not-behind`); a clock that is ahead stays.
+    pub(crate) fn carry_clock_to(&mut self, at: i64) {
+        let behind = (at - self.host.clock.now_utc_millis() - self.waited_ms).max(0);
+        self.carried_clock_ms += behind;
+        self.waited_ms += behind;
+    }
+
     /// The clock now, in milliseconds since the Unix epoch, without moving it on.
     pub fn clock_now_millis(&self) -> i64 {
         self.now_millis()

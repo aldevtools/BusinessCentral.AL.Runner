@@ -1,0 +1,4 @@
+# The hub with RequiredTestIsolation = Codeunit (corpus PR 2364, CCK Hub Cu A and B): the SingleInstance codeunit A filled reaches B, which runs in the one session of the walk.
+--isolation
+required
+--strict-order
