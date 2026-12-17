@@ -807,6 +807,83 @@ codeunit 50675 "SF Next"
     }
 }
 
+/// A first-test cell (E2 of corpus PR 1624: one `Commit()`, then `Next`) with a guarded Codeunit.Run in the same test: the cell has
+/// no run, so its reader in the next test carries `runner-function-codeunit-run` (corpus PR 2341) beside the cell's own
+/// assumption, and the test after it carries it alone (review of PR 10901, round 1).
+#[test]
+fn a_run_beside_a_first_test_cell_marks_the_next_reader_too() {
+    const APP: &str = r#"codeunit 50676 "SR Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    begin
+        NumberSequence.Insert('SR2', 100, 1);
+        if NumberSequence.Next('SR2') = 0 then;
+    end;
+}
+codeunit 50677 "SR Reader"
+{
+    trigger OnRun()
+    begin
+        if NumberSequence.Current('SR2') = 0 then;
+    end;
+}
+codeunit 50678 "SR Next Run"
+{
+    Subtype = Test;
+    local procedure Expect(Expected: BigInteger)
+    begin
+        if NumberSequence.Current('SR2') <> Expected then Error('current %1', NumberSequence.Current('SR2'));
+    end;
+    [Test] procedure A_Draws() begin Commit(); if NumberSequence.Next('SR2') = 0 then; if Codeunit.Run(Codeunit::"SR Reader") then; end;
+    [Test] procedure B_Reads() begin Expect(101); end;
+    [Test] procedure C_Reads() begin Expect(101); end;
+}
+"#;
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("first-run");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010901", "FirstRun", &[]),
+    );
+    write(&dir, "src/Tests.al", APP);
+    let junit = dir.join("out.xml");
+    for bc in ["27.5.0.0", "28.5.0.0", "29.0.0.0"] {
+        let o = alrunner(&[
+            "test",
+            dir.to_str().unwrap(),
+            "--no-download",
+            "--output-json",
+            "--isolation",
+            "test",
+            "--bc-version",
+            bc,
+            "--junit",
+            junit.to_str().unwrap(),
+        ]);
+        let doc = json_of(&o);
+        let xml = std::fs::read_to_string(&junit).unwrap();
+        let ids = |test: &str| {
+            let case = format!("<testcase classname=\"SR Next Run\" name=\"{test}\"");
+            xml.lines().find(|l| l.contains(&case)).unwrap_or_default()
+        };
+        let (next, after) = (ids("B_Reads"), ids("C_Reads"));
+        assert!(
+            next.contains("runner-function-storage") && next.contains("runner-function-codeunit-run"),
+            "{bc}: {next}"
+        );
+        assert!(
+            after.contains("runner-function-codeunit-run") && !after.contains("runner-function-storage"),
+            "{bc}: {after}"
+        );
+        for reader in ["B_Reads", "C_Reads"] {
+            let read = row(&doc, &format!("Codeunit50678.{reader}"));
+            assert_eq!(read["status"], "pass", "{bc} {reader}: {doc}");
+        }
+    }
+}
+
 /// Issue 9941: a test that `--exclude-test-exact` or `--exclude-test` leaves out does not run, also when the rest of
 /// its codeunit runs whole (no `--run-selected-only`): it costs no time, and its global does not reach the later tests,
 /// as BC's test tool skips a test method that is not enabled (issue 5611). The siblings no option names still run.
