@@ -9,10 +9,10 @@
 //! `deleteall` and `deleteall_true` '0/1' against `delete_each` '0/0': two rows with one Media and one set item each, an
 //! empty OnDelete, unfiltered, primary key, ascending). The rest is corpus PR 2262 `DeleteAllMediaSetItemsTests.al`
 //! (`Matrix_*`) and `DeleteAllMediaSetHoldersTests.al` (measured on 27.5, 28.5 and 29.0, identical): 1 to 10 rows, set
-//! sizes 1 to 9, up to eight rows (the first and a later set vary on their own; a count is no shape), the primary key, a secondary key of
+//! sizes 1 to 9, 10 and 15, up to eight rows (the first and a later set vary on their own; a count is no shape), the primary key, a secondary key of
 //! an Integer or Time field in both directions (ties in the order of the primary key, the same direction; a Time stored
-//! as 23:59:59.999 sorts last), any filter on the primary key (range, `|`, `<>`, a second filter group, filter group 0 active),
-//! a load list of none or of the primary key (`SetLoadFields(<primary key>)`), a set emptied by `Remove` (does not count as the first set), and the holders after the statement
+//! as 23:59:59.999 sorts last), any filter on the primary key (range, `|`, `<>`) in the filter groups -1, 0 and 2 with the active group -1, 0 or 2 (`View_*`;
+//! groups 1 and 3 are unmeasured: BC 28.5 cannot seed the next cell), any load list (it changes nothing, `View_*`), a set emptied by `Remove` (does not count as the first set), and the holders after the statement
 //! (`release_first_set`).
 //!
 //! `Session::set_rule` is the one predicate for those facts. A statement that has them collects its rows in a
@@ -145,7 +145,7 @@ impl Session {
     ///   no table extension delete trigger, no OnDelete or an OnDelete that `on_delete_measured` accepts (the matrix `B*` cells and the `Combinations_*`,
     ///   `Load_*` and `Shared_*` cells of `DeleteAllMediaSetHoldersTests.al`; any other body is not measured);
     /// - a primary key of one Integer field, read in the order of it or of a key of one Integer or Time field, ascending or
-    ///   with `Ascending(false)`, no `SetAscending`, no ad hoc key; filters only on the primary key field.
+    ///   with `Ascending(false)`, no `SetAscending`, no ad hoc key; filters only on the primary key field, in the groups of `VIEW_GROUPS`.
     ///
     /// The cell the pinned corpus has (RecordPathsUnpinned.al:328) is two rows of one Media and one distinct set item each, an
     /// empty OnDelete, no load list, unfiltered, ascending primary key; a statement that is not that cell (known at its
