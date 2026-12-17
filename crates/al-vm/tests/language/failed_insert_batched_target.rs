@@ -45,6 +45,22 @@ table 69736 "FBT Trig"
             Act = Trig + ' commit': Commit();
             Act = Trig + ' all': begin Any.SetRange(Code, 'T'); Any.ModifyAll(Act, 'all'); end;
             Act = Trig + ' delete': begin Any.Get('T'); Any.Delete(); end;
+            Act = Trig + ' replace': begin Replace(Any, true); Any.Get('U'); end;
+            Act = Trig + ' replace alone': begin Replace(Any, false); Any.Get('U'); end;
+        end;
+    end;
+    /// Deletes T and inserts a new T, and with `Later` a row after it in its batch.
+    local procedure Replace(var Any: Record "FBT Trig"; Later: Boolean)
+    begin
+        Any.Get('T');
+        Any.Delete();
+        Any.Init();
+        Any.Code := 'T';
+        Any.Act := 'replaced';
+        Any.Insert();
+        if Later then begin
+            Any.Code := 'V';
+            Any.Insert();
         end;
     end;
 }
@@ -950,7 +966,8 @@ fn fields_of_another_record_keep_the_version() {
 /// T0 to T6 of corpus PR 2314: a trigger that writes another table or another row changes nothing, and BC writes when one modified the
 /// target (T3, T6). G8 to G10 of corpus PR 2327: it raises when the source row was read before any write, is written when the buffer
 /// wrote its own row, and a ModifyAll in the trigger is no change. G2 and G3: a ModifyAll before the failed Insert changes the target only
-/// with its trigger. A trigger that deletes the target leaves no row to modify (E1 of corpus PR 2331).
+/// with its trigger. A trigger that deletes the target leaves no row to modify (E1 of corpus PR 2331). One that replaces it with a new row
+/// changes it, also when the new row is followed itself: no cell has that, and the older rule answers as for "modify target".
 #[test]
 fn a_trigger_that_changes_the_target_is_a_change() {
     const SORRY: &str = "Sorry, we just updated this page";
@@ -969,6 +986,8 @@ fn a_trigger_that_changes_the_target_is_a_change() {
         ("all nothing", SORRY),
         ("alltrue nothing", "written"),
         ("modify delete", "The FBT Trig does not exist."),
+        ("modify replace", "written"),
+        ("modify replace alone", "written"),
         ("modify commit", SORRY),
     ] {
         let got = answer_of("WithATrigger", act);

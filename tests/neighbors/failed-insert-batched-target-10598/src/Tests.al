@@ -566,6 +566,25 @@ codeunit 50704 "NFB Tests"
     end;
 
     [Test]
+    procedure Trigger_ModifyDeletesTarget()
+    begin
+        CheckTrigger('modify delete', 'no row');
+    end;
+
+    // A new row under the target's key is another row, also when it is followed itself: the older rule answers, as for a Modify of it.
+    [Test]
+    procedure Trigger_ModifyReplacesTarget()
+    begin
+        CheckTrigger('modify replace', 'written');
+    end;
+
+    [Test]
+    procedure Trigger_ModifyReplacesTarget_NoLaterRow()
+    begin
+        CheckTrigger('modify replace alone', 'written');
+    end;
+
+    [Test]
     procedure Sent_ByModifyAllOfNoRow()
     begin
         Check('S/1 T/1 T/2 modifyallX findset insert transfer modify', 'raised short');

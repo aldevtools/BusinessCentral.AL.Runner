@@ -120,7 +120,7 @@ impl Session {
         // Only while the buffer still holds the version it had at the failed Insert (a Get since gives it a new one).
         let theirs = version(&row[i]);
         if let Some(failed) = failed.filter(|f| f.version != 0 && f.version == mine && mine < theirs) {
-            if self.version_after_table_write(t, rec, &failed, theirs)? {
+            if self.version_after_table_write(t, rec, &failed, row)? {
                 return Ok(());
             }
             return Err(self.record_changed(t, rec)?);

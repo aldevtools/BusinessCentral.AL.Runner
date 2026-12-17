@@ -71,6 +71,38 @@ table 50705 "NFB Trig"
                     Any.Act := 'changed';
                     Any.Modify();
                 end;
+            TriggerName + ' delete':
+                begin
+                    Any.Get('T');
+                    Any.Delete();
+                end;
+            TriggerName + ' replace':
+                begin
+                    Replace(true);
+                    Any.Get('U');
+                end;
+            TriggerName + ' replace alone':
+                begin
+                    Replace(false);
+                    Any.Get('U');
+                end;
+        end;
+    end;
+
+    // Deletes T and inserts a new T, and with Later a row after it in its batch.
+    local procedure Replace(Later: Boolean)
+    var
+        Any: Record "NFB Trig";
+    begin
+        Any.Get('T');
+        Any.Delete();
+        Any.Init();
+        Any.Code := 'T';
+        Any.Act := 'replaced';
+        Any.Insert();
+        if Later then begin
+            Any.Code := 'V';
+            Any.Insert();
         end;
     end;
 }
@@ -197,6 +229,8 @@ codeunit 50703 "NFB Cells"
             Result := 'raised short';
         if Result.StartsWith('The changes to the') then
             Result := 'raised long';
+        if Result.StartsWith('The NFB Trig does not exist') then
+            Result := 'no row';
         ClearLastError();
         Row.DeleteAll();
         if Act.StartsWith('committed ') then

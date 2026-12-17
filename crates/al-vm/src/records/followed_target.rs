@@ -24,17 +24,18 @@ use al_builtins::value::{HeldVersion, VersionHow, VersionVia};
 use al_data::Store;
 
 impl Session {
-    /// The Modify of `rec` after its failed Insert `failed`, with a row version below `theirs`, the version that the stored row had
-    /// before the triggers of the Modify ran. `Ok(false)`: the target is no followed row, or no read or write of the buffer gave it its
+    /// The Modify of `rec` after its failed Insert `failed`, with a row version below that of `stored`, the stored row before the
+    /// triggers of the Modify ran. `Ok(false)`: the target is no followed row, or no read or write of the buffer gave it its
     /// version; the rule of `version_after_table_write` decides. `Ok(true)`: written. An error: raised, or refused.
     pub(crate) fn followed_target(
         &mut self,
         t: &TableDef,
         rec: &Rec,
         failed: &FailedInsert,
-        theirs: i64,
+        stored: &[Value],
     ) -> Result<bool, Signal> {
         let company = rec.borrow().company.clone();
+        let theirs = crate::version_entry::row_version(t, stored);
         let Some(target) = self.tx.followed.of(t.object, &company, theirs) else {
             return Ok(false);
         };
@@ -50,10 +51,9 @@ impl Session {
         }
         // A trigger or subscriber of this Modify that changed the target makes it a row of the older rule (T3, T6 of corpus PR 2314, E6, E12
         // of corpus PR 2325, G8, G9 of corpus PR 2327). After its ModifyAll the target is still followed (G10). One that
-        // deletes it leaves no row to modify (E1 of corpus PR 2331).
-        let now = self.stored_row_version(t, rec)?;
-        let changed = now.is_none_or(|now| self.tx.followed.of(t.object, &company, now).is_none());
-        if changed || self.followed_without_cell(t, rec, &held, &target)? {
+        // deletes it leaves no row to modify (E1 of corpus PR 2331). One that deletes it and inserts another row with its key changed it
+        // too, also when the new row is followed in its own right: no cell has that, and the older rule answers.
+        if !self.same_target(t, rec, stored)? || self.followed_without_cell(t, rec, &held, &target)? {
             assume(Assumption::FailedInsertTargetBatched);
             return Ok(false);
         }
@@ -108,12 +108,23 @@ impl Session {
         (self.tx.open.locked_tables.iter()).any(|l| l.table == t.object && l.company.is_none())
     }
 
-    /// The row version of the stored row that has the key of `rec`, `None` without one.
-    fn stored_row_version(&self, t: &TableDef, rec: &Rec) -> Result<Option<i64>, Signal> {
+    /// Whether the stored row that has the key of `rec` now is the row `before` was, unchanged for this rule: it has the same row version,
+    /// or the version a write gave it that left it followed ([`super::insert_buffer::FollowedRows::kept`]) with the same SystemId. A row inserted under its key
+    /// since is another row (al-runner issue 10598).
+    fn same_target(&self, t: &TableDef, rec: &Rec, before: &[Value]) -> Result<bool, Signal> {
         let cx = self.cx_for(rec, t)?;
         let key = Self::sql_key(rec, t, &rec.borrow().fields);
         let row = (self.store.get(&cx, t, &key)).map_err(|e| Signal::unsupported(format!("{e}")))?;
-        Ok(row.map(|row| crate::version_entry::row_version(t, &row)))
+        let Some(row) = row else {
+            return Ok(false);
+        };
+        let now = crate::version_entry::row_version(t, &row);
+        if now == crate::version_entry::row_version(t, before) {
+            return Ok(true);
+        }
+        let id = t.fields.iter().position(|f| f.id == 2_000_000_000);
+        let same_id = id.is_none_or(|i| Self::same_values(&row[i..=i], &before[i..=i]));
+        Ok(same_id && self.tx.followed.kept(t.object, &rec.borrow().company, now))
     }
 
     /// Whether no cell has the Modify of `rec`, whose row version `held` describes, with a target of the batch `target`, for a reason that

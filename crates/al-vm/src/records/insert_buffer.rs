@@ -237,16 +237,26 @@ impl FollowedTable {
         (version <= self.batches[i].last).then_some(i)
     }
 
+    /// Whether `version` is one of [`FollowedTable::rewritten`].
+    fn kept(&self, version: i64) -> bool {
+        self.rewritten_at(version).is_some()
+    }
+
+    /// The range of [`FollowedTable::rewritten`] that has `version`.
+    fn rewritten_at(&self, version: i64) -> Option<&(i64, i64, bool)> {
+        let at = self.rewritten.partition_point(|(_, to, _)| *to < version);
+        self.rewritten.get(at).filter(|(from, _, _)| *from <= version)
+    }
+
     /// The batch of the row whose row version is `version`. A rewritten row is followed, with a version of no batch.
     fn batch(&self, version: i64) -> Option<FollowedBatch> {
-        let at = self.rewritten.partition_point(|(_, to, _)| *to < version);
-        match self.rewritten.get(at) {
-            Some((from, _, doubt)) if *from <= version => Some(FollowedBatch {
+        match self.rewritten_at(version) {
+            Some((_, _, doubt)) => Some(FollowedBatch {
                 first: version,
                 last: version + 1,
                 doubt: *doubt,
             }),
-            _ => self.position(version).map(|i| self.batches[i]),
+            None => self.position(version).map(|i| self.batches[i]),
         }
     }
 
@@ -286,6 +296,12 @@ impl FollowedRows {
     /// The batch of the followed row of `table` in `company` whose row version is `version`.
     pub(crate) fn of(&self, table: u32, company: &Option<String>, version: i64) -> Option<FollowedBatch> {
         self.batch(table, company, version).filter(|b| version < b.last)
+    }
+
+    /// Whether the row of `table` in `company` with the row version `version` got it from a write that left it followed
+    /// ([`Session::note_followed_row_kept`]).
+    pub(crate) fn kept(&self, table: u32, company: &Option<String>, version: i64) -> bool {
+        (self.tables.get(table, company)).is_some_and(|t| t.kept(version))
     }
 
     /// The batch of the row of `table` in `company` whose row version is `version`, also when it is the last one.
