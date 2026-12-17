@@ -10,7 +10,8 @@
 //! 3. Row contact (the row modified through any variable, or read by Get under LockTable): written, the stale buffer winning.
 //! 4. Table contact (LockTable on the table in the record's own company, or an Insert, Modify, Delete, Rename, ModifyAll or
 //!    DeleteAll that wrote another row of the table): written. A LockTable of the table in another company is no contact
-//!    (assumption `stale-buffer-lock-other-company`).
+//!    (assumption `stale-buffer-lock-other-company`). The buffer that only got TransferFields from a record is outside this
+//!    company rule: a lock in any company is contact for it, as on main (`stale_verdict`).
 //! 5. Otherwise refused with DB:RecordChanged (`Session::record_changed`); Modify(true) runs OnModify first
 //!    (`Session::stale_own_insert_modify_refused`).
 //!
