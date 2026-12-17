@@ -7,7 +7,7 @@
 //! no path.
 //!
 //! The clean pass is [`PINS`]: the cells of corpus:"LT P97 Attr Query" (method, manager form, attached or detached,
-//! path, namespace manager state) for an XmlAttribute receiver, the result used and a never-assigned output. Every other shape (an XmlNode holding an
+//! path, namespace manager state) for an XmlAttribute receiver, the result used and a never-assigned output. A manager state no cell measured (see [`Manager::Unmeasured`]) is not served: the call keeps main's result. Every other shape (an XmlNode holding an
 //! attribute, another cell, the statement form, an output that holds nodes) runs through the assumption
 //! `xml-xpath-attribute-context` (al-runner issue 10153, corpus PR 1883). An unassigned XmlAttribute raises
 //! NotInitialized naming XmlNode in SelectNodes(Path, List) and SelectSingleNode(Path, Node); the three cells of
@@ -22,15 +22,18 @@ pub(super) enum Method {
     Single,
 }
 
-/// The namespace manager a call passes: none (the overload without one), a never-assigned variable, or one bound to
-/// exactly the prefix `m` for `urn:n`, the only two managers corpus:"LT P97 Attr Query"/Select_WithNamespaceManager
-/// passes (`Empty` and `Mgr`). Any other binding is no pinned state.
+/// The namespace manager a call passes: none (the overload without one), a never-assigned variable, one bound to
+/// exactly the prefix `m` for `urn:n` (the only two managers corpus:"LT P97 Attr Query"/Select_WithNamespaceManager
+/// passes: `Empty` and `Mgr`), or one with other live bindings declared at the base scope (assumed, corpus PR 2121).
+/// Every other manager (initialized with no binding, a scope open or a binding removed) is `Unmeasured`: the call keeps
+/// main's result.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Manager {
     None,
     Unassigned,
     PinnedBinding,
-    Other,
+    Bound,
+    Unmeasured,
 }
 
 impl Manager {
@@ -39,14 +42,14 @@ impl Manager {
         match a.get(i) {
             Some(Value::Library(_, h)) => match &*h.borrow() {
                 LibraryValue::Empty => Manager::Unassigned,
-                LibraryValue::XmlNamespaces(v)
-                    if v.pairs().is_ok_and(|p| p == [("m".to_string(), "urn:n".to_string())]) =>
-                {
-                    Manager::PinnedBinding
-                }
-                _ => Manager::Other,
+                LibraryValue::XmlNamespaces(v) => match v.base_scope_pairs() {
+                    Some(p) if p == [("m".to_string(), "urn:n".to_string())] => Manager::PinnedBinding,
+                    Some(p) if !p.is_empty() => Manager::Bound,
+                    _ => Manager::Unmeasured,
+                },
+                _ => Manager::Unmeasured,
             },
-            _ => Manager::Other,
+            _ => Manager::Unmeasured,
         }
     }
 }
@@ -193,6 +196,10 @@ pub(super) fn select_from_attribute(
     if !with(h, |d| matches!(d, XData::Attribute { .. })) {
         return None;
     }
+    // A manager state no cell measured (initialized with no binding, a scope open, a binding removed) keeps main's result.
+    if call.manager == Manager::Unmeasured {
+        return None;
+    }
     // Only these two types can hold an attribute; the probe measures both.
     if !matches!(receiver, "XmlAttribute" | "XmlNode") {
         return Some(unsupported(format!(
@@ -268,8 +275,72 @@ mod tests {
         assert!(!pinned(&call(Method::Nodes, Manager::PinnedBinding, "."), true));
         assert!(pinned(&call(Method::Nodes, Manager::Unassigned, "../m:c"), true));
         assert!(!pinned(&call(Method::Nodes, Manager::Unassigned, "../n:c"), true));
-        assert!(!pinned(&call(Method::Nodes, Manager::Other, "../m:c"), true));
+        assert!(!pinned(&call(Method::Nodes, Manager::Bound, "../m:c"), true));
         assert!(!pinned(&call(Method::Nodes, Manager::None, "../c"), false));
+    }
+
+    fn manager_after(steps: &[&str]) -> Value {
+        let mut mgr = Value::Library("XmlNamespaceManager".into(), Default::default());
+        let mut ctx = TestCtx::default();
+        ctx.result_ignored = true;
+        for step in steps {
+            match *step {
+                "push" => manager::manager_push_scope(&mut ctx, Some(&mut mgr), &mut []).unwrap(),
+                "pop" => manager::manager_pop_scope(&mut ctx, Some(&mut mgr), &mut []).unwrap(),
+                "add_m" => manager::manager_add_namespace(
+                    &mut ctx,
+                    Some(&mut mgr),
+                    &mut [Value::Text("m".into()), Value::Text("urn:n".into())],
+                )
+                .unwrap(),
+                "add_p" => manager::manager_add_namespace(
+                    &mut ctx,
+                    Some(&mut mgr),
+                    &mut [Value::Text("p".into()), Value::Text("urn:p".into())],
+                )
+                .unwrap(),
+                "remove_m" => manager::manager_remove_namespace(
+                    &mut ctx,
+                    Some(&mut mgr),
+                    &mut [Value::Text("m".into()), Value::Text("urn:n".into())],
+                )
+                .unwrap(),
+                other => panic!("{other}"),
+            };
+        }
+        mgr
+    }
+
+    #[test]
+    fn only_a_base_scope_manager_state_is_measured() {
+        let state = |steps: &[&str]| Manager::of_arg(&[manager_after(steps)], 0);
+        assert_eq!(state(&["add_m"]), Manager::PinnedBinding);
+        assert_eq!(state(&["add_m", "add_p"]), Manager::Bound);
+        // An initialized manager with no binding, a binding in an inner scope (alone or over the base one), a scope left
+        // open and a removed binding are states no cell measured.
+        assert_eq!(state(&["push", "pop"]), Manager::Unmeasured);
+        assert_eq!(state(&["push", "add_m"]), Manager::Unmeasured);
+        assert_eq!(state(&["add_m", "push"]), Manager::Unmeasured);
+        assert_eq!(state(&["add_m", "push", "add_p"]), Manager::Unmeasured);
+        assert_eq!(state(&["add_m", "remove_m"]), Manager::Unmeasured);
+        assert_eq!(Manager::of_arg(&[], 0), Manager::Unmeasured);
+    }
+
+    #[test]
+    fn an_unmeasured_manager_keeps_the_xpath() {
+        let at = new_node(XData::Attribute {
+            prefix: String::new(),
+            local: "x".into(),
+            ns: String::new(),
+            value: "2".into(),
+        });
+        let call = Call {
+            method: Method::Nodes,
+            manager: Manager::Unmeasured,
+            path: "..",
+        };
+        let out = Value::Library("XmlNodeList".into(), Default::default());
+        assert!(select_from_attribute(&mut TestCtx::default(), "XmlAttribute", &at, call, &out).is_none());
     }
 
     #[test]

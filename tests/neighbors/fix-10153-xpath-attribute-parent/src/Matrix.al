@@ -135,44 +135,135 @@ codeunit 50231 "NXA Attr Matrix"
         Check(AllSame(false), '[The requested operation is not supported.|NotSupportedOperation:2:Yes]');
     end;
 
-    [Test]
-    procedure Unassigned_Attribute_Clear_States()
+    // One state of an empty XmlAttribute in its own fresh local, so no earlier Clear touches the control.
+    // St 0 = never assigned, 1 = after a Get that found nothing, 2 = Clear of never assigned, 3 = Clear after the miss.
+    local procedure ClearState(St: Integer; Meth: Integer; Used: Boolean): Text
     var
         A: XmlAttribute;
         Root: XmlElement;
         L: XmlNodeList;
         F: XmlNode;
         Ok: Boolean;
-        St: Integer;
+    begin
+        Load();
+        Doc.GetRoot(Root);
+        if St in [1, 3] then
+            Ok := Root.Attributes().Get('nope', A);
+        if St in [2, 3] then
+            Clear(A);
+        if Used then begin
+            if Meth = 0 then
+                asserterror Ok := A.SelectNodes('.', L)
+            else
+                asserterror Ok := A.SelectSingleNode('.', F);
+        end else
+            if Meth = 0 then
+                asserterror A.SelectNodes('..', L)
+            else
+                asserterror A.SelectSingleNode('..', F);
+        exit(ErrorOf());
+    end;
+
+    [Test]
+    procedure Unassigned_Attribute_Clear_States()
+    var
         Meth: Integer;
+        St: Integer;
+        Used: Integer;
         Seen: Text;
         R: Text;
     begin
-        // St 0 = never assigned, 1 = after a Get that found nothing, 2 = Clear of never assigned, 3 = Clear after the miss.
         for St := 0 to 3 do
-            for Meth := 0 to 1 do begin
-                Clear(A);
-                Load();
-                Doc.GetRoot(Root);
-                if St in [1, 3] then
-                    Ok := Root.Attributes().Get('nope', A);
-                if St in [2, 3] then
-                    Clear(A);
-                if Meth = 0 then begin
-                    asserterror Ok := A.SelectNodes('.', L);
-                    R := 'used ' + ErrorOf();
-                    asserterror A.SelectNodes('..', L);
-                    R += ' stmt ' + ErrorOf();
-                end else begin
-                    asserterror Ok := A.SelectSingleNode('.', F);
-                    R := 'used ' + ErrorOf();
-                    asserterror A.SelectSingleNode('..', F);
-                    R += ' stmt ' + ErrorOf();
+            for Meth := 0 to 1 do
+                for Used := 0 to 1 do begin
+                    R := ClearState(St, Meth, Used = 1);
+                    if StrPos(Seen, '[' + R + ']') = 0 then
+                        Seen += '[' + R + ']';
                 end;
-                if StrPos(Seen, '[' + R + ']') = 0 then
-                    Seen += '[' + R + ']';
+        Check(Seen, '[Microsoft.Dynamics.Nav.Runtime.NavXmlNode variable not initialized.|NotInitialized]');
+    end;
+
+    // Manager states no cell measured. The answer is not asserted (BC's is unmeasured, the runner keeps main's); the
+    // test only runs each state, both methods, both forms, in its own fresh locals.
+    // St 0 = initialized, no binding; 1 = binding declared in an inner scope; 2 = base binding and an empty inner scope;
+    // 3 = base binding and another in an inner scope; 4 = base binding removed.
+    local procedure UnmeasuredManager(St: Integer; Meth: Integer; Used: Boolean)
+    var
+        A: XmlAttribute;
+        L: XmlNodeList;
+        F: XmlNode;
+        M: XmlNamespaceManager;
+        Ok: Boolean;
+    begin
+        AttrX(A);
+        case St of
+            0:
+                begin
+                    M.PushScope();
+                    M.PopScope();
+                end;
+            1:
+                begin
+                    M.PushScope();
+                    M.AddNamespace('m', 'urn:n');
+                end;
+            2:
+                begin
+                    M.AddNamespace('m', 'urn:n');
+                    M.PushScope();
+                end;
+            3:
+                begin
+                    M.AddNamespace('m', 'urn:n');
+                    M.PushScope();
+                    M.AddNamespace('n', 'urn:n');
+                end;
+            4:
+                begin
+                    M.AddNamespace('m', 'urn:n');
+                    M.RemoveNamespace('m', 'urn:n');
+                end;
+        end;
+        if Used then begin
+            if Meth = 0 then
+                Ok := A.SelectNodes('../m:c', M, L)
+            else
+                Ok := A.SelectSingleNode('../m:c', M, F);
+        end else
+            if Meth = 0 then
+                A.SelectNodes('../m:c', M, L)
+            else
+                A.SelectSingleNode('../m:c', M, F);
+    end;
+
+    [Test]
+    procedure Manager_Unmeasured_States_Used()
+    var
+        St: Integer;
+        Meth: Integer;
+    begin
+        for St := 0 to 4 do
+            for Meth := 0 to 1 do begin
+                asserterror begin
+                    UnmeasuredManager(St, Meth, true);
+                    Error('done');
+                end;
             end;
-        Check(Seen, '[used Microsoft.Dynamics.Nav.Runtime.NavXmlNode variable not initialized.|NotInitialized stmt Microsoft.Dynamics.Nav.Runtime.NavXmlNode variable not initialized.|NotInitialized]');
+    end;
+
+    [Test]
+    procedure Manager_Unmeasured_States_Statement()
+    var
+        St: Integer;
+        Meth: Integer;
+    begin
+        for St := 0 to 4 do
+            for Meth := 0 to 1 do begin
+                asserterror begin
+                    UnmeasuredManager(St, Meth, false);
+                    Error('done');
+                end;
+            end;
     end;
 
     [Test]
