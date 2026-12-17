@@ -1698,11 +1698,7 @@ impl Session {
                 Ok(v)
             }
             ir::Place::Field(base, pos) => {
-                let by_name = self.xrec_by_name(base, f);
-                let record = match (by_name, &**base) {
-                    (true, ir::Place::Global(i)) => self.global_value_quiet(*i, f, true)?,
-                    _ => self.read(base, f)?,
-                };
+                let (record, by_name) = self.field_base(base, f)?;
                 self.read_record_field_as(record, *pos, by_name)
             }
         }
@@ -1962,6 +1958,55 @@ impl Session {
         Ok(())
     }
 
+    /// The write of `v` to the field of `p` (`Place::Field(base, pos)`).
+    fn write_field_place(
+        &mut self,
+        p: &ir::Place,
+        (base, pos): (&ir::Place, usize),
+        v: Value,
+        f: &mut Frame,
+        how: Store,
+    ) -> Result<(), Signal> {
+        let ty = self.place_type(p, f);
+        // A number a Variant holds goes into a Text or Code field as its Format text (the lowering leaves it unconverted for
+        // that); the guard is one test on the common path.
+        let v = if matches!(
+            v,
+            Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_) | Value::Enum(..)
+        ) {
+            match ops::number_into_text_field(&v, &ty, &*self) {
+                Some(r) => r?,
+                None => ops::convert(v, &ty)?,
+            }
+        } else {
+            ops::convert(v, &ty)?
+        };
+        let (record, by_name) = self.field_base(base, f)?;
+        match record {
+            Value::Record(rc) => {
+                self.write_record_field(&rc, pos, v, how)?;
+                // A write by the name `xRec` goes to the procedure's own copy on main (`xrec_alias.rs`).
+                if by_name {
+                    let wrote = rc.borrow().fields[pos].clone();
+                    rc.borrow_mut().alias_watch.name_write(pos, wrote);
+                }
+                Ok(())
+            }
+            other => Err(Signal::unsupported(format!("field of {}", other.describe()))),
+        }
+    }
+
+    /// The record `base` of a field read or write, and whether code reaches it by the name `xRec` of a procedure that shares the
+    /// trigger's xRec ([`Self::xrec_by_name`]): the route of such a field access is not a hand-on of the buffer
+    /// (`xrec_alias::note_escape`).
+    fn field_base(&mut self, base: &ir::Place, f: &mut Frame) -> Result<(Value, bool), Signal> {
+        let by_name = self.xrec_by_name(base, f);
+        match (by_name, base) {
+            (true, ir::Place::Global(i)) => Ok((self.global_value_quiet(*i, f, true)?, true)),
+            _ => Ok((self.read(base, f)?, false)),
+        }
+    }
+
     /// [`Self::write_as`] of any value into any place.
     #[inline(never)]
     fn write_as_general(&mut self, p: &ir::Place, v: Value, f: &mut Frame, how: Store) -> Result<(), Signal> {
@@ -2130,37 +2175,7 @@ impl Session {
             }
         }
         if let ir::Place::Field(base, pos) = p {
-            let ty = self.place_type(p, f);
-            // A number a Variant holds goes into a Text or Code field as its Format text (the lowering leaves it unconverted for
-            // that); the guard is one test on the common path.
-            let v = if matches!(
-                v,
-                Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_) | Value::Enum(..)
-            ) {
-                match ops::number_into_text_field(&v, &ty, &*self) {
-                    Some(r) => r?,
-                    None => ops::convert(v, &ty)?,
-                }
-            } else {
-                ops::convert(v, &ty)?
-            };
-            let by_name = self.xrec_by_name(base, f);
-            let record = match (by_name, &**base) {
-                (true, ir::Place::Global(i)) => self.global_value_quiet(*i, f, true)?,
-                _ => self.read(base, f)?,
-            };
-            return match record {
-                Value::Record(rc) => {
-                    self.write_record_field(&rc, *pos, v, how)?;
-                    // A write by the name `xRec` goes to the procedure's own copy on main (`xrec_alias.rs`).
-                    if by_name {
-                        let wrote = rc.borrow().fields[*pos].clone();
-                        rc.borrow_mut().alias_watch.name_write(*pos, wrote);
-                    }
-                    Ok(())
-                }
-                other => Err(Signal::unsupported(format!("field of {}", other.describe()))),
-            };
+            return self.write_field_place(p, (base, *pos), v, f, how);
         }
         // A record assigned to a Variant is a by-value copy: a temporary record's copy is an empty table of its own
         // (corpus:"PW Record Misc Probe"/TempRecord_AssignedToVariantVariable, corpus:"PW Record Misc Probe"/TempRecord_VariantModifiedAfterAssign).
