@@ -2516,6 +2516,7 @@ impl Session {
         // On the store as it is: a view without the queued rows would show a change of the table (`bg_watched_read`).
         self.bg_watched_read(method, rec)?;
         let hidden = self.hide_queued_from_worker(method, rec)?;
+        let xrec_untouched_before = self.xrec_view_untouched_before(method, rec);
         let r = if self.coverage.profiler.is_some() {
             self.record_op_profiled(method, rec, args)
         } else {
@@ -2523,7 +2524,7 @@ impl Session {
         };
         self.show_queued_to_test_session(hidden);
         if r.is_ok() {
-            self.xrec_view_to_rec(method, rec, args);
+            self.xrec_view_to_rec(method, rec, args, xrec_untouched_before);
         }
         if let Some(tally) = self.pages.action_tally.as_mut() {
             tally.note_record_op(method, rec.borrow().table as usize, args.is_empty());
