@@ -237,9 +237,9 @@ codeunit 50150 "NB CFB Tests"
         Check(Database::"NB CFB Parcel", 35, 0, 0);
     end;
 
-    // Three conditions: served as one and two are (the count is not capped); its cell is in the held probe.
+    // Three conditions: the cells have one and two.
     [Test]
-    procedure Served_ThreeFilters()
+    procedure Unmeasured_ThreeFilters()
     begin
         Check(Database::"NB CFB Parcel", 36, 0, 0);
     end;

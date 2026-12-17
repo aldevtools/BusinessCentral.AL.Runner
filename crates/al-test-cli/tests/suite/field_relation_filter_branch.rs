@@ -40,7 +40,7 @@ table 50101 "Parcel"
         field(21; FilterElse; Code[20]) { TableRelation = if (Kind = filter(A | B)) Shelf.Code else Parcel; }
         field(22; WhereFilter; Code[20]) { TableRelation = Shelf.Code where(Aisle = filter('X*')); }
         // Not measured (review round 1, HIGH 1 and LOW 1): a const() on a blank first Option member, an Enum, a Boolean, a Code and a Text
-        // field, alone and beside a filter; three conditions.
+        // field, alone and beside a filter; three conditions. Each keeps main's answer.
         field(30; ConstBlankFirst; Code[20]) { TableRelation = if (Slot = const(" ")) Shelf; }
         field(31; ConstEnum; Code[20]) { TableRelation = if (Sort = const(Y)) Shelf; }
         field(32; ConstBoolean; Code[20]) { TableRelation = if (Flag = const(true)) Shelf; }
@@ -125,14 +125,21 @@ fn issue_10396_one_filter_branch_reads_zero() {
 
 /// A const() of a kind no cell has, alone or beside a filter, keeps main's answer: the gate serves a filter() condition, an Option
 /// const of a named member beside a filter (corpus PR 2287, ConstFilterOneBranch), and a const() on a blank Option member that is
-/// not the first or on a DateTime (corpus PR 2324, ConstBranch) only (review of PR 10864, round 1, HIGH 1). Three filter conditions
-/// are served, flagged (LOW 1: the count is not capped; its cell is in the held probe).
+/// not the first or on a DateTime (corpus PR 2324, ConstBranch) only (review of PR 10864, round 1, HIGH 1). Three conditions keep
+/// main's answer too: the cells have one and two (LOW 1).
 #[test]
 fn issue_10396_a_const_of_a_kind_no_cell_has_keeps_mains_answer() {
     let o = run_alone(&[(APP_ID, AppKind::Workspace, SRC)]);
-    for n in ["ConstBlankFirst", "ConstEnum", "ConstBoolean", "ConstCode", "ConstText", "CodeConstAndFilter"] {
+    for n in [
+        "ConstBlankFirst",
+        "ConstEnum",
+        "ConstBoolean",
+        "ConstCode",
+        "ConstText",
+        "CodeConstAndFilter",
+        "ThreeConditions",
+    ] {
         let (_, _, hits) = outcome(&o, n);
         assert!(!hits.contains(&Assumption::RelationColumnsFilterBranch), "{n}: {hits:?}");
     }
-    assert_assumed_by(&o, &["ThreeConditions"], Assumption::RelationColumnsFilterBranch);
 }

@@ -127,11 +127,16 @@ pub(super) fn relation_columns(
 /// (on an Option, a Code and an Integer field; corpus PR 2287 FilterOneBranch, FilterFilterOneBranch, ConstFilterOneBranch), an
 /// Option `const(...)` of a named member beside a filter (ConstFilterOneBranch: `Kind = const(A), Level = filter(1 .. 5)`), and a
 /// `const(...)` the runtime does not apply on a blank Option member that is not the first or on a DateTime (corpus PR 2324,
-/// ConstBranch). The number of conditions is not capped: one and two are measured, three wait for their cell in the held probe.
+/// ConstBranch). The cells have one and two conditions (corpus PR 2287, FilterFilterOneBranch and ConstFilterOneBranch); a branch
+/// with more keeps main's answer until a cell reads it.
 fn measured_filter_branch(table: &Object, m: &al_ir::MetaRelationArm) -> bool {
     let Some(schema) = table.table.as_ref() else {
         return false;
     };
+    // The condition counts the cells have.
+    if m.conditions.len() > 2 {
+        return false;
+    }
     let any_filter = m.filters.iter().any(|f| *f);
     m.conditions.iter().enumerate().all(|(i, &pos)| {
         if m.filters.get(i).copied().unwrap_or(false) {
