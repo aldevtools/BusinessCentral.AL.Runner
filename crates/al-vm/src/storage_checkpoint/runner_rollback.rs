@@ -460,7 +460,8 @@ pub(crate) fn left(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
 ///   without and with a Commit() (H5, H4), one that only read (E1, E2), empty ones (Q5 to Q7, Z7).
 /// - A TryFunction that fails with an error that is no failed draw (SqFailedTryFunction.al of corpus PR 2286, TE, TG, TW, TI,
 ///   TM, TP, TD): it rolls nothing back, and a draw it took before its error is kept (TD1, TD2).
-/// - A Codeunit.Run that ended without an error, guarded or not, by id or through a variable: what it does counts as done by the
+/// - A Codeunit.Run that ended without an error, guarded or not, by id or through a variable, with a record (J, P, U1 to U5, U8)
+///   or without one (U9, V4, W4): what it does counts as done by the
 ///   test. It writes rows beside the draws (U1 to U5, U8, U9, Q21, Q22, Q29 of PR 2260; J3, J4) or in a test before (J1, J2,
 ///   J6), or draws and commits itself, with a guarded or unguarded run inside it, once, twice, in three tests in a row, after
 ///   a test that draws and before one (P1 to P6).
