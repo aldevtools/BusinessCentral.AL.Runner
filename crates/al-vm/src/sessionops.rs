@@ -458,10 +458,12 @@ impl Session {
                     return unsupported("a number sequence past the BigInteger range (error not pinned)");
                 };
                 s.last = Some(last);
+                let descending = s.increment < 0;
                 if id == ids::NUMBERSEQUENCE_RANGE_2 {
                     args[2] = Value::BigInteger(s.increment);
                 }
                 self.note_numbers_taken(&key);
+                self.runner_log_drew(descending);
                 Ok(Value::BigInteger(first))
             }
             "Restart" => {

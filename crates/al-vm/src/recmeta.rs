@@ -15,7 +15,9 @@ use crate::blob_transfer::BlobMove;
 use crate::permission_bulk_no_match::RecordCaller;
 use crate::recordid_key_values::{KeyReader, KeyText, split_key_text};
 use crate::records::same_dep_cell::{BulkRow, BulkServe};
-use crate::records::transfer_removed::{AppRel, Layout, TransferApps, enum_facts, removed_pair_measured};
+use crate::records::transfer_removed::{
+    AppRel, Layout, MoveState, Rows, TransferApps, enum_facts, removed_pair_measured,
+};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal, unsupported};
@@ -570,9 +572,10 @@ impl Session {
                         (ISOLATION_UPDLOCK | ISOLATION_REPEATABLE_READ, false) if before == *i => {
                             if *i == ISOLATION_REPEATABLE_READ
                                 && !self.tx.open.locks.lock_tx
-                                && self.tx.open.locks.lock_unpinned.is_none()
+                                && (self.tx.open.locks.lock_unpinned)
+                                    .is_none_or(|w| w == crate::state::UnpinnedLock::RecordRefLockTable)
                             {
-                                self.tx.open.locks.lock_unpinned = Some(crate::state::UnpinnedLock::Other(
+                                self.tx.open.locks.note_unpinned(crate::state::UnpinnedLock::Other(
                                     crate::records::REPEATABLE_READ_ASSIGNED_AGAIN,
                                 ));
                             }
@@ -793,7 +796,7 @@ impl Session {
                 if !rec.borrow().temporary {
                     self.tx.open.locks.lock_tx = true;
                     let table = rec.borrow().table;
-                    self.tx.open.locked_tables.push(table);
+                    self.tx.open.note_locked_table(&rec.borrow());
                     self.note_table_locked(rec, table);
                     self.note_row_lock_table(table);
                 }
@@ -1727,9 +1730,9 @@ impl Session {
     /// RecordRef: corpus:"LT PnD Removed Field Ref"/Counts_AndExistence). For the cells `removed_pair_measured` names, the
     /// field keeps its value on the assumption transferfields-removed-field (corpus PR 1486), transferfields-removed-source
     /// (corpus PR 1743), transferfields-removed-source-other-app (corpus PR 1796) or transferfields-removed-source-types
-    /// (corpus PR 2026). Any other shape with a removed field keeps main's answer where that answer cannot depend on the
-    /// removed field (a skip, or a copy into a removed target field, which no reader sees) and is refused where main would
-    /// copy a removed source field or raise an error.
+    /// (corpus PR 2026) or transferfields-removed-text-code (corpus PR 2067). Any other shape with a removed field keeps
+    /// main's answer where that answer cannot depend on the removed field (a skip, or a copy into a removed target field,
+    /// which no reader sees) and is refused where main would copy a removed source field or raise an error.
     fn transfer_field(
         &mut self,
         cx: &TransferCall<'_>,
@@ -1779,7 +1782,13 @@ impl Session {
         };
         let args = (cx.skip_mismatch, cx.init_pk);
         let types = (&from.fields[sp].ty, &t.fields[dp].ty);
-        if let Some(entry) = removed_pair_measured(removed, types, args, apps, |e, app| enum_facts(objects, e, app)) {
+        let state = MoveState {
+            rows: Rows::of(&cx.src.borrow(), &cx.rec.borrow(), &self.tx, &self.store),
+            target_pending: self.field_obsolete_state_is(t, dp, "Pending"),
+        };
+        if let Some(entry) =
+            removed_pair_measured(removed, types, args, apps, state, |e, app| enum_facts(objects, e, app))
+        {
             assume(entry);
             return Ok(None);
         }
@@ -2330,6 +2339,9 @@ impl Session {
             && !declared("onaftermodifyevent")
             && !self.global_enabled(t, crate::globaltriggers::GlobalOp::Modify)?;
         self.modify_all_sql_range(rec, t, pos, &value, (of_al, bulk, rows.is_empty()))?;
+        if !bulk && !rec.borrow().temporary && !self.through_recordref {
+            crate::version_entry::note_modify_all_by_row(&mut self.tx.write_counts);
+        }
         let outer = std::mem::replace(&mut self.bulk_modify, bulk);
         let r = self.modify_all_rows(rec, rows, pos, &value, (run_trigger, of_al), shared);
         self.bulk_modify = outer;

@@ -1,0 +1,13 @@
+{
+  "id": "e75f8d56-d851-49e7-9f9c-8d055b74ffd8",
+  "name": "Neighbors TransferFields removed Code field",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 50460, "to": 50489 }],
+  "dependencies": [
+    { "id": "ddc61e1e-1b36-476d-916f-79b71eabadf7", "name": "Neighbors TransferFields removed Code other app", "publisher": "al-runner neighbors", "version": "1.0.0.0" }
+  ]
+}

@@ -59,7 +59,9 @@ mod exec;
 mod interp;
 mod isolated_storage_reads;
 pub use baseline::{Baseline, NotShared, SharedBaseline, SkippedInstall};
-pub use capture::{CaptureConfig, Captured, ClosedBy, LoopRecord, MAX_RECORDS, MessageRecord, Rendered, ValueRecord};
+pub use capture::{
+    AssignedField, CaptureConfig, Captured, ClosedBy, LoopRecord, MAX_RECORDS, MessageRecord, Rendered, ValueRecord,
+};
 pub(crate) use ctx::base_slot_missing;
 pub use debug::{DebugFrame, DebugHook, DebugView, Resume};
 pub use exec::{disassemble as exec_disassemble, report as exec_report};
@@ -1787,6 +1789,7 @@ impl Session {
         self.note_row_locks_rollback();
         self.note_rollback_for_stale_rule();
         al_data::Store::rollback(&mut self.store);
+        (self.tx.followed).rolled_back(self.tx.committed_row_version);
         self.rollbacks += 1;
         self.sequence_tx_rollback();
         self.note_tx_end(false);
