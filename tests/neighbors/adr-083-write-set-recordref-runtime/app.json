@@ -1,0 +1,15 @@
+{
+  "id": "99830000-0000-4000-8000-000000059770",
+  "name": "Neighbor adr-083-write-set-recordref-runtime",
+  "publisher": "Neighbor ADR083",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [
+    {
+      "from": 59770,
+      "to": 59779
+    }
+  ],
+  "dependencies": []
+}
