@@ -222,8 +222,8 @@ impl Log {
 
     /// A step runs that no cell of [`statements_kept`] has beside a draw: a Codeunit.Run, an isolated event's subscriber, a
     /// report, an XMLport, a page or TestPage operation, an error trapped by asserterror or in the
-    /// arguments of a TryFunction call, a draw under a TransactionModel other than AutoCommit, or a draw from a sequence with
-    /// a negative increment.
+    /// arguments of a TryFunction call, a test under a TransactionModel other than AutoCommit (noted at its entry,
+    /// `Session::begin_test_model`), or a draw from a sequence with a negative increment.
     pub(crate) fn other_step(&mut self) {
         self.running().other_step = true;
     }
@@ -412,14 +412,14 @@ pub(crate) fn left(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
 /// - Any number of draws and Commit() statements in any order: about 25 orders are read (R1 to R12, P1 to P7, K1 to K3, Q1
 ///   to Q7, Q25 to Q28, C1, C5, M2, M3, A5, Z2 to Z5, Z7, H1 to H5).
 /// - Rows the test writes do not matter (W, and the witness rows of PR 2260).
-/// - Each test before it passed and did nothing else either ([`Stretch::only_draws_and_rows`]): ten tests with a Commit() and a
+/// - Each test before it passed, ran under AutoCommit and did nothing else either ([`Stretch::only_draws_and_rows`]): ten tests with a Commit() and a
 ///   Next each (Q27), ten with a Range each (Q26), three that mix Next, Range, rows and Commit() (H1 to H3), one that wrote a row
 ///   without and with a Commit() (H5, H4), one that only read (E1, E2), empty ones (Q5 to Q7, Z7).
 /// - A TryFunction that fails with an error that is no failed draw (SqFailedTryFunction.al of corpus PR 2286, TE, TG, TW, TI,
 ///   TM, TP, TD): it rolls nothing back, and a draw it took before its error is kept (TD1, TD2).
 ///
 /// Refused by name ([`Log::other_step`]): runs, isolated events, reports, XMLports and pages, an error trapped by asserterror
-/// or in the arguments of a TryFunction call, another TransactionModel.
+/// or in the arguments of a TryFunction call, another TransactionModel of the drawing test or of a test before it.
 fn statements_kept(f: &Facts, on_run: &Stretch, test: &Stretch) -> bool {
     f.range_commit_cells
         && f.kind == Kind::Sequence

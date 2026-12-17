@@ -1,0 +1,173 @@
+// The TransactionModel of the test before the drawing one (pull request 10827, review round 2): an empty test and one that writes
+// a row (and makes no NumberSequence call), each under AutoCommit and AutoRollback, and an empty test under None. The drawing test and its readers are the same in
+// each. The cells of corpus PRs 2260 and 2286 have tests before under AutoCommit only (Q5 to Q7, Z7, H5): Before Empty and Before
+// Row are served, the other three keep main's refusal.
+
+codeunit 55702 "RC Before Empty C"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Before()
+    begin
+    end;
+
+    [Test]
+    procedure B_Draws()
+    begin
+        Calls.Steps('Before Empty C', 'R3');
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.Expect('Before Empty C', 3);
+        Calls.TakeNext('Before Empty C');
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.Expect('Before Empty C', 4);
+    end;
+}
+
+codeunit 55703 "RC Before Empty Rollback C"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure A_Before()
+    begin
+    end;
+
+    [Test]
+    procedure B_Draws()
+    begin
+        Calls.Steps('Before Empty Rollback C', 'R3');
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.Expect('Before Empty Rollback C', 3);
+        Calls.TakeNext('Before Empty Rollback C');
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.Expect('Before Empty Rollback C', 4);
+    end;
+}
+
+codeunit 55704 "RC Before Row C"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Before()
+    var
+        Row: Record "RC Row";
+    begin
+        Row.Insert();
+    end;
+
+    [Test]
+    procedure B_Draws()
+    begin
+        Calls.Steps('Before Row C', 'R3');
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.Expect('Before Row C', 3);
+        Calls.TakeNext('Before Row C');
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.Expect('Before Row C', 4);
+    end;
+}
+
+codeunit 55705 "RC Before Row Rollback C"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure A_Before()
+    var
+        Row: Record "RC Row";
+    begin
+        Row.Insert();
+    end;
+
+    [Test]
+    procedure B_Draws()
+    begin
+        Calls.Steps('Before Row Rollback C', 'R3');
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.Expect('Before Row Rollback C', 3);
+        Calls.TakeNext('Before Row Rollback C');
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.Expect('Before Row Rollback C', 4);
+    end;
+}
+
+codeunit 55706 "RC Before Empty None C"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    [TransactionModel(TransactionModel::None)]
+    procedure A_Before()
+    begin
+    end;
+
+    [Test]
+    procedure B_Draws()
+    begin
+        Calls.Steps('Before Empty None C', 'R3');
+    end;
+
+    [Test]
+    procedure C_ReadsNext()
+    begin
+        Calls.Expect('Before Empty None C', 3);
+        Calls.TakeNext('Before Empty None C');
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Calls.Expect('Before Empty None C', 4);
+    end;
+}
