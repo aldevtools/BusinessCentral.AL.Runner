@@ -176,6 +176,15 @@ codeunit 51607 "SH Measured Tests"
 {
     Subtype = Test;
     [Test]
+    procedure RunIdFalse_Plain()
+    var
+        Entry: Record "SH Entry";
+    begin
+        Report.Run(Report::"SH Measured", false);
+        Error('entries=%1', Entry.Count());
+    end;
+
+    [Test]
     procedure RunId_Measured()
     var
         Entry: Record "SH Entry";
@@ -279,6 +288,13 @@ fn a_declaring_report_keeps_main_s_answer_under_the_shadow_run() {
         "the shadow run changes no outcome of the substituted SaveAs"
     );
     assert_eq!(run(MEASURED, disabled), disabled_off);
+    // The twin arm's own form (`Run(Id, false)`) of a test that does not disable TestPermissions: the shadow set is not a lowering and no cell
+    // ran under it, so the start keeps main's refusal with the switch on (the twin arm needs `TestPermissions = Disabled`, which has no shadow set).
+    let plain_on = run(MEASURED, "RunIdFalse_Plain");
+    assert!(
+        matches!(&plain_on, Outcome::NotRun(w) if w == "Report \"SH Measured\": report property inherentpermissions is not supported yet"),
+        "{plain_on:?}"
+    );
     for (what, on) in [(saveas, &saveas_on), (measured, &measured_on)] {
         let Outcome::NotRun(why) = on else {
             panic!("{what}: {on:?}")

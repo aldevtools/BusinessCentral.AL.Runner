@@ -19,8 +19,9 @@ pub(in crate::reports) enum Twin {
     SaveXml,
     /// The same with a RecordRef of a data item's table (R1 to R4, C2, C3, S1; R9 :13554, R8 :13674; an error :13614, :13734).
     SaveXmlRef,
-    /// Static `SaveAs` to Xml into a stream, no RecordRef and the result dropped, of an RDLC report of `Kind::StaticSaveXmlPre`: one with
-    /// an OnPreReport trigger and no feature of the other kinds (R9 :13871; an error raised in OnPreReport :13931).
+    /// Static `SaveAs` to Xml into a stream, no RecordRef and the result dropped, of an RDLC report of `Kind::StaticSaveXmlPre`: the
+    /// `DefaultLayout = RDLC; RDLCLayout = ...` pair (R9 states it, ReportInherentTwins.al :25727-:25728) and an OnPreReport trigger (R9
+    /// :13871; an error raised in OnPreReport :13931). A report with a rendering section and an OnPreReport has no such cell and refuses.
     SaveXmlDropped,
     /// The same with the result dropped (S1 :12577; C2 :13344-:13434; R9 :13524; R8 :13644; an error in OnPreReport :13584, :13704).
     SaveXmlRefDropped,
@@ -43,7 +44,8 @@ pub(in crate::reports) enum Kind {
     StaticAndVariableRun,
     /// RDLC with a feature of round 6 or 7, started by the static `SaveAs` to Xml (R1 to R4, C2, C3, S1).
     StaticSaveXml,
-    /// The same, with an OnPreReport (R9): also the dropped result without a RecordRef.
+    /// The same, with an OnPreReport trigger (`Starts::StaticSaveXml` is reached by the layout pair among others, and R9 states it): also
+    /// the dropped result without a RecordRef. Further round 6 features of such a report rest on the chain (R1-R4 used, R9 dropped).
     StaticSaveXmlPre,
     /// The same with a temporary item at the top level: the RecordRef forms only (R8).
     StaticSaveXmlRef,

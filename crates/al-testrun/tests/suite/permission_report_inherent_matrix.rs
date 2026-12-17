@@ -503,3 +503,13 @@ codeunit 53803 "MX T Default" { Subtype = Test; [Test] procedure Run() begin Rep
         }
     }
 }
+
+/// R9 states the `DefaultLayout = RDLC; RDLCLayout` pair and an OnPreReport (ReportInherentTwins.al :25727-:25728, :25743): its kind (K7)
+/// serves the dropped SaveAs without a RecordRef; the same report with a rendering section instead of the pair (K1, `Kind::RdlcEarlier`) has
+/// no such cell and is refused.
+#[test]
+fn the_dropped_save_without_a_recordref_is_served_for_the_layout_pair_report_and_not_for_a_rendering_section() {
+    let has = |kind: &str| SERVED.iter().any(|r| r.0 == kind && r.1 == "SaveXmlDropped");
+    assert!(has("K7"), "R9's report");
+    assert!(!has("K1"), "a rendering section with an OnPreReport");
+}
