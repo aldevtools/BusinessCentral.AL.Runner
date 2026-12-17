@@ -256,7 +256,7 @@ impl Session {
         &mut self,
         schema: &Schema,
         format: &str,
-        (target, save_call, record): (&SaveTarget, Option<SaveCall>, SaveRecord),
+        (target, save_call, record_ref): (&SaveTarget, Option<SaveCall>, Option<&al_builtins::value::Value>),
         result_used: bool,
         custom: bool,
     ) -> Result<Result<SaveOutput, AlError>, Signal> {
@@ -271,6 +271,7 @@ impl Session {
         } else {
             AnswerForm::Statement
         };
+        let record = self.record_fact(schema, record_ref);
         Ok(Ok(
             match self.save_before_run(schema, format, (target, call_fact(save_call), record), answer, custom)? {
                 BeforeRun::Run(plan) => SaveOutput::Rendered(Box::new(plan)),

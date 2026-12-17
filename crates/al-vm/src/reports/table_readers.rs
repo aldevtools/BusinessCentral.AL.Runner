@@ -40,7 +40,7 @@ impl Schema {
 impl Session {
     /// The `record` fact of a save that hands `record_ref` (`None`: no argument). A value `report_set_view` refuses stays
     /// `NotGiven`: it refuses at its own site.
-    pub(super) fn record_fact(&self, schema: &Schema, record_ref: Option<&Value>) -> SaveRecord {
+    pub(crate) fn record_fact(&self, schema: &Schema, record_ref: Option<&Value>) -> SaveRecord {
         let table = match record_ref {
             Some(Value::Record(r)) => r.borrow().table,
             Some(Value::Library(_, h)) => match &*h.borrow() {
