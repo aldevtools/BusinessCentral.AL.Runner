@@ -967,6 +967,96 @@ codeunit 50707 "MB Read Between"
     }
 }
 
+/// The same as [`a_failed_or_other_test_between_the_draws_and_a_read_keeps_mains_refusal`] for a sequence that
+/// `runner-function-codeunit-run` serves (a Codeunit.Run beside the Range): no cell of corpus PR 2341 has a failed test or a
+/// page between the draws and a read either, so the later read keeps main's refusal. A test between them that only reads
+/// keeps it served.
+#[test]
+fn a_failed_or_other_test_after_a_run_beside_the_draws_keeps_mains_refusal() {
+    const APP: &str = r#"codeunit 50713 "MR Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var
+        Name: Text;
+    begin
+        foreach Name in 'MR1|MR2|MR3'.Split('|') do begin
+            NumberSequence.Insert(Name, 100, 1);
+            if NumberSequence.Next(Name) = 0 then;
+        end;
+    end;
+}
+codeunit 50714 "MR Quiet Run"
+{
+    trigger OnRun()
+    begin
+    end;
+}
+page 50715 "MR Page"
+{
+    PageType = Card;
+}
+codeunit 50716 "MR Failed Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws() begin Codeunit.Run(Codeunit::"MR Quiet Run"); if NumberSequence.Range('MR1', 3) = 0 then; end;
+    [Test] procedure C_Fails() begin if NumberSequence.Current('MR1') = 0 then; Error('on purpose'); end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MR1') <> 103 then Error('current'); end;
+}
+codeunit 50717 "MR Page Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws() begin Codeunit.Run(Codeunit::"MR Quiet Run"); if NumberSequence.Range('MR2', 3) = 0 then; end;
+    [Test] procedure C_Page()
+    var
+        P: TestPage "MR Page";
+    begin
+        P.OpenView();
+        P.Close();
+    end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MR2') <> 103 then Error('current'); end;
+}
+codeunit 50718 "MR Read Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws() begin Codeunit.Run(Codeunit::"MR Quiet Run"); if NumberSequence.Range('MR3', 3) = 0 then; end;
+    [Test] procedure C_Reads() begin if NumberSequence.Current('MR3') <> 103 then Error('current'); end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MR3') <> 103 then Error('current'); end;
+}
+"#;
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("run-between");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010913", "RunBetween", &[]),
+    );
+    write(&dir, "src/Tests.al", APP);
+    for bc in ["27.5.0.0", "28.5.0.0", "29.0.0.0"] {
+        let o = alrunner(&[
+            "test",
+            dir.to_str().unwrap(),
+            "--no-download",
+            "--output-json",
+            "--isolation",
+            "test",
+            "--bc-version",
+            bc,
+        ]);
+        let doc = json_of(&o);
+        assert_eq!(row(&doc, "Codeunit50716.C_Fails")["status"], "fail", "{bc}: {doc}");
+        assert_eq!(row(&doc, "Codeunit50716.D_Reads")["status"], "error", "{bc}: {doc}");
+        assert_eq!(row(&doc, "Codeunit50717.D_Reads")["status"], "error", "{bc}: {doc}");
+        for reader in ["C_Reads", "D_Reads"] {
+            let read = row(&doc, &format!("Codeunit50718.{reader}"));
+            assert_eq!(read["status"], "pass", "{bc} {reader}: {doc}");
+        }
+    }
+}
+
 /// Issue 9941: a test that `--exclude-test-exact` or `--exclude-test` leaves out does not run, also when the rest of
 /// its codeunit runs whole (no `--run-selected-only`): it costs no time, and its global does not reach the later tests,
 /// as BC's test tool skips a test method that is not enabled (issue 5611). The siblings no option names still run.
