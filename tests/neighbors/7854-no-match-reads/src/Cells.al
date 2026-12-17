@@ -2261,10 +2261,9 @@ codeunit 78790 "NMN Cell 58"
     end;
 }
 
-// Cells 62 and 63: the route of the read (review of PR 10879, round 3). The pinned read is made in a procedure the test method calls,
-// through a local record (Cell 45 here, clean). A global record of the test codeunit has no cell: a read through it keeps main's
-// answer, flagged, and so does one through a local beside such a global, which the runner cannot tell apart. A record passed as a
-// parameter is corpus PR 2329's forwarding cell, and a read in the test method itself its direct cell (Cell 44): both are flagged.
+// Cells 62 and 63: the route of the read. The pinned read is made in a procedure the test method calls, through a local record
+// (Cell 45 here). Main's predicate does not ask where the record comes from: a global record, a local beside a global and a record
+// passed as a parameter keep main's clean answer. The read in the test method itself (Cell 44) is flagged.
 codeunit 78794 "NMN Cell 62"
 {
     Subtype = Test;
@@ -2343,10 +2342,9 @@ codeunit 78800 "NMN Cell 63"
     end;
 }
 
-// Cell 64: reads of another company without a cell (review of PR 10879, round 3). Without a match only FindSet through a Record has
-// one (Cell 54): FindLast, Find('-') and Count keep main's answer, the own company's text. With a match the other company's text needs
-// the cells' shape: a RecordRef, an indirect Read in the assigned sets and a Get on a key of two fields keep the own company's text, as
-// main gives it. No row lists them.
+// Cell 64: reads of another company that are not served. Without a match only FindSet through a Record in the pinned shape is
+// (Cell 54): FindLast, Find('-') and Count keep main's answer, the own company's text. The reads with a match there keep main's answer
+// too. No row lists them.
 codeunit 78801 "NMN Cell 64"
 {
     Subtype = Test;
@@ -2501,9 +2499,9 @@ codeunit 78801 "NMN Cell 64"
     end;
 }
 
-// Cell 65: the same reads in grants and rights without a cell (review of PR 10879, round 3). Each refuses, as main refuses them, so no row
-// lists them: a page with RIMD, a Card page whose source table is the read one, a List page, a RecordRef under a codeunit's grant (for
-// FindSet and IsEmpty without a match and IsEmpty with one), and a table with an inherent Modify or Delete (without a match).
+// Cell 65: the same reads in grants and rights that are not served. Each keeps main's answer, so no row lists them: a page with RIMD, a
+// Card page whose source table is the read one, a List page, a RecordRef under a codeunit's grant (for FindSet and IsEmpty without a
+// match and IsEmpty with one), and a table with an inherent Modify or Delete (without a match).
 codeunit 78810 "NMN Cell 65"
 {
     Subtype = Test;
@@ -2821,8 +2819,8 @@ codeunit 78810 "NMN Cell 65"
     end;
 }
 
-// Cell 66: an action wraps as TestWrapped:Permission only the read that a page's grant gives a procedure of that page (Cells 48 to 53).
-// A FindFirst that finds a row, a FlowField and a subscriber of an action without OnAction keep their code, as on main.
+// Cell 66: reads out of a page action: a FindFirst that finds a row, a FlowField and a subscriber of an action without OnAction keep
+// main's answer and code.
 codeunit 78814 "NMN Cell 66"
 {
     Subtype = Test;
@@ -2878,7 +2876,7 @@ codeunit 78814 "NMN Cell 66"
 }
 
 // Cell 67: Find('-') without a match in a codeunit whose grant is r or R, which corpus PR 2318 measures for FindSet and IsEmpty only. It
-// refuses; main refuses it too, so no row lists it (review of PR 10879, round 3).
+// keeps main's refusal, so no row lists it.
 codeunit 78815 "NMN Cell 67"
 {
     Subtype = Test;
