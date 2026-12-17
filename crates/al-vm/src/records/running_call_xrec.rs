@@ -1200,20 +1200,6 @@ impl XrecView {
             ) == (0, 0, false, 0, false, true, 0)
     }
 
-    /// [`Self::same`] apart from the filters and the sort (key and direction): what an xRec carries from one trigger to the next.
-    pub(crate) fn same_beside_sort(&self, o: &Self) -> bool {
-        (self.filter_group, self.marks, self.marked_only, self.adhoc)
-            == (o.filter_group, o.marks, o.marked_only, o.adhoc)
-    }
-
-    /// Puts this view's filters and sort into `r`.
-    pub(crate) fn put_sort_into(&self, r: &mut RecordState) {
-        r.filters = self.filters.clone();
-        r.key = self.key;
-        r.ascending = self.ascending;
-        r.field_descending = self.field_descending;
-    }
-
     pub(crate) fn same(&self, o: &Self) -> bool {
         crate::records::same_filters(&self.filters, &o.filters) && self.same_beside_filters(o)
     }

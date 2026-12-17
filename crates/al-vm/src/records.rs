@@ -55,6 +55,7 @@ pub(crate) mod transfer_removed;
 pub(crate) mod validate_event_xrec;
 pub(crate) mod whole_write_cells;
 pub(crate) mod write_call_xrec;
+pub(crate) mod xrec_methods;
 pub(crate) mod xrec_operation;
 mod xrec_route_cells;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
@@ -2498,7 +2499,7 @@ impl Session {
     pub(crate) fn record_op(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         // An xRec of a running call reads Rec's view at this moment (`write_call_xrec.rs`).
         self.pull_xrec_view(rec);
-        self.xrec_view_write(method, rec, args)?;
+        let view_written = self.xrec_view_write(method, rec, args)?;
         for a in args.iter() {
             if let Value::Record(r) = a {
                 self.pull_xrec_view(r);
@@ -2525,6 +2526,9 @@ impl Session {
             self.record_op_unprofiled(method, rec, args)
         };
         self.show_queued_to_test_session(hidden);
+        if let Some(call) = view_written {
+            Self::xrec_view_written(&call, rec);
+        }
         if let Some(tally) = self.pages.action_tally.as_mut() {
             tally.note_record_op(method, rec.borrow().table as usize, args.is_empty());
         }
