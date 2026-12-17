@@ -782,51 +782,68 @@ impl Lowerer<'_> {
         })
     }
 
-    // Corpus PR 2344, language/operators/general/ProbePredicateTests.Codeunit.al, six IntegerIn cases.
-    // Keep this separate from the literal-set rule. Neither probe changes precedence.
-    fn table_id_membership_blank_enum(
-        &self,
-        receiver: &str,
-        subject: &SyntaxNode,
-        set: &SyntaxNode,
-        rhs: &SyntaxNode,
-    ) -> bool {
-        let Some(Res::Field { table, .. }) = self.res(subject) else {
-            return false;
-        };
+    // Corpus PR 2344, language/operators/general/ProbePredicateTests.Codeunit.al:60-266.
+    // The subscriber and its publisher must both declare exactly (var Row; var Ref: RecordRef).
+    fn membership_subscriber(&self, table: usize, receiver: &str) -> bool {
         let object = &self.ws.objects[self.oi];
         if object.kind != ObjKind::Codeunit
             || object.manual_subscribers
+            || self.ws.objects[table].app != object.app
             || self.locals.get(receiver) != Some(&0)
-            || self.var_params.first() != Some(&true)
         {
             return false;
         }
+        let signature = |routine: &ast::Routine, file| {
+            let mut params = routine.params();
+            let (Some(row), Some(reference), None) = (params.next(), params.next(), params.next()) else {
+                return false;
+            };
+            row.is_var() && reference.is_var() && routine.return_type().is_none()
+                && reference.type_ref().is_some_and(|ty|ty.type_name().eq_ignore_ascii_case("recordref"))
+                && row.type_ref().is_some_and(|ty|ty.type_name().eq_ignore_ascii_case("record") && !ty.is_temporary() &&
+                   matches!(self.ws.resolve_ref(file,ObjKind::Table,&ty.object_name_parts()),Resolution::Found(i) if i==table))
+        };
         let Some(routine) = self.routine_nodes.get(self.oi).get(self.routine_idx) else {
             return false;
         };
-        if !routine
-            .attributes()
-            .any(|attr| matches!(self.subscriber_publisher(&attr), ir::PublisherRef::Only(id) if id as usize == *table))
+        signature(routine, self.file)
+            && routine.attributes().any(|attr| {
+                if !matches!(self.subscriber_publisher(&attr), ir::PublisherRef::Only(id) if id as usize == table) {
+                    return false;
+                }
+                let Some(name) = attr.args().and_then(|args| args.children().nth(2)) else {
+                    return false;
+                };
+                let text = name.text_string();
+                let event = text.trim().trim_matches(['\'', '"']);
+                self.routine_nodes.get(table).iter().any(|publisher| {
+                    publisher.name().eq_ignore_ascii_case(event)
+                        && publisher
+                            .attributes()
+                            .any(|a| a.name().eq_ignore_ascii_case("IntegrationEvent"))
+                        && signature(publisher, self.ws.objects[table].file)
+                })
+            })
+    }
+
+    fn membership_table_id(&self, entry: &SyntaxNode) -> Option<i32> {
+        let Res::ObjectId(id) = self.res(entry)? else {
+            return None;
+        };
+        let base = entry.children().next()?;
+        if entry.kind() != SyntaxKind::ScopeExpr
+            || base.kind() != SyntaxKind::NameRef
+            || !base.text_string().trim().eq_ignore_ascii_case("database")
         {
-            return false;
+            return None;
         }
-        let table_id = |entry: SyntaxNode| match self.res(&entry) {
-            Some(Res::ObjectId(id))
-                if entry.kind() == SyntaxKind::ScopeExpr
-                    && entry.children().next().is_some_and(|base| {
-                        base.kind() == SyntaxKind::NameRef && base.text_string().trim().eq_ignore_ascii_case("database")
-                    }) =>
-            {
-                Some(*id)
-            }
-            _ => None,
-        };
-        let mut entries = set.children().map(table_id);
-        let (Some(Some(a)), Some(Some(b)), None) = (entries.next(), entries.next(), entries.next()) else {
-            return false;
-        };
-        if set.kind() != SyntaxKind::SetExpr || a == b || rhs.kind() != SyntaxKind::ParenExpr {
+        let app = self.ws.objects[self.oi].app;
+        let table = self.ws.lookup(Some(app), ObjKind::Table, &id.to_string())?;
+        (self.ws.objects[table].app == app).then_some(*id)
+    }
+
+    fn membership_blank_enum(&self, receiver: &str, rhs: &SyntaxNode) -> bool {
+        if rhs.kind() != SyntaxKind::ParenExpr {
             return false;
         }
         let Some(eq) = rhs.children().next() else { return false };
@@ -909,33 +926,37 @@ impl Lowerer<'_> {
                     .is_some_and(|callee| callee.kind() == SyntaxKind::NameRef)
                 && matches!(self.res(rhs), Some(Res::Proc { .. }))
         };
-        let two_integer_literals = |set: SyntaxNode| {
-            let entries: Vec<_> = set.children().collect();
-            set.kind() == SyntaxKind::SetExpr
-                && entries.len() == 2
-                && entries
-                    .iter()
-                    .all(|entry| entry.kind() == SyntaxKind::Literal && matches!(self.ty_ref(entry), Ty::Integer))
-        };
-        let set = operands.next();
+        // Read the same two-entry Integer field membership once for both measured forms.
         if op == "and"
-            && let (Some(receiver), Some(set)) = (&subject_record, &set)
-            && self.table_id_membership_blank_enum(receiver, &subject, set, rhs)
+            && let Some(receiver) = subject_record.as_deref()
+            && let Some(set) = operands.next().filter(|set| set.kind() == SyntaxKind::SetExpr)
         {
-            self.assume(al_builtins::assumptions::Assumption::TableIdMembershipBlankEnum);
-            return Ok(());
+            let mut entries = set.children();
+            if let (Some(first), Some(second), None) = (entries.next(), entries.next(), entries.next()) {
+                let literal =
+                    |node: &SyntaxNode| node.kind() == SyntaxKind::Literal && matches!(self.ty_ref(node), Ty::Integer);
+                if literal(&first) && literal(&second) && (same_record_boolean() || bare_procedure_call()) {
+                    return Ok(());
+                }
+                if let Some(condition) = lhs.parent()
+                    && condition.parent().is_some_and(|stmt| {
+                        stmt.kind() == SyntaxKind::IfStmt && stmt.children().next().as_ref() == Some(&condition)
+                    })
+                    && let Some(Res::Field { table, .. }) = self.res(&subject)
+                    && self.membership_subscriber(*table, receiver)
+                    && let (Some(a), Some(b)) = (self.membership_table_id(&first), self.membership_table_id(&second))
+                    && a != b
+                    && self.membership_blank_enum(receiver, rhs)
+                {
+                    self.assume(al_builtins::assumptions::Assumption::TableIdMembershipBlankEnum);
+                    return Ok(());
+                }
+            }
         }
-        let measured = op == "and"
-            && subject_record.is_some()
-            && (same_record_boolean() || bare_procedure_call())
-            && set.is_some_and(two_integer_literals);
-        if !measured {
-            return Err(
+        Err(
                 "an Integer `in` set followed by and, or or xor with a Boolean: BC answers `1 in [1, 2] and false` with Yes (corpus P143Prec_InAnd_Int), which no reading of the precedence explains (docs/probes-needed.md)"
                     .into(),
-            );
-        }
-        Ok(())
+        )
     }
 
     pub(crate) fn expr(&mut self, n: &SyntaxNode) -> L<ir::Expr> {
