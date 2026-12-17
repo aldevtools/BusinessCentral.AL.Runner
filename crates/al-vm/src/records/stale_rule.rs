@@ -27,7 +27,7 @@
 use super::*;
 use crate::state::{TxWrite, TxWriteKind};
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::value::RowOrigin;
+use al_builtins::value::{ReadBy, RowOrigin};
 
 /// Whether two primary keys hold the same values.
 pub(crate) fn same_key(a: &[Value], b: &[Value]) -> bool {
@@ -227,9 +227,10 @@ impl Session {
         // A LockTable of the table that is not in the record's own company is no contact, whatever else the transaction did (corpus
         // PR 2325, "REC FailEd Stale Lock Tests"), also for a buffer of another company (P2).
         if tx.open.table_locked(t.object) {
-            // The cells read the buffer by its own write or by Get (G3, G4); a buffer a find loaded keeps main's answer, where
-            // any LockTable of the table is contact (review of PR 10874, round 1, HIGH 2).
-            if o.from_find {
+            // The cells read the buffer by its own write or by Get (G3, G4); a buffer a find loaded, committed or written in the
+            // open transaction, keeps main's answer, where any LockTable of the table is contact (review of PR 10874, round 1,
+            // HIGH 2).
+            if !matches!(o.read_by, ReadBy::NoRead | ReadBy::Get) {
                 return Ok(Contact::Table);
             }
             assume(Assumption::StaleBufferLockOtherCompany);
