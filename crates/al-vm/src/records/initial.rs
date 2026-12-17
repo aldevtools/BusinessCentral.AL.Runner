@@ -99,26 +99,6 @@ impl Session {
         fields
     }
 
-    /// Whether a field of `table` other than its primary key fields holds a value that is not the one a fresh record has
-    /// (a shared object's slot is not compared). `false` when the table's initial values are not known yet: the fill then
-    /// reads as the key alone, the narrower form.
-    pub(crate) fn fill_beyond_key(&self, table: usize, fields: &[Value]) -> bool {
-        let (Some(t), Some(init)) = (
-            self.engine.program.objects[table].table.as_ref(),
-            self.initial_cache.get(&table),
-        ) else {
-            return false;
-        };
-        if fields.len() != init.values.len() {
-            return false;
-        }
-        let (now, fresh): (Vec<Value>, Vec<Value>) = (0..fields.len())
-            .filter(|i| !t.keys[0].contains(i) && !init.fresh.contains(i))
-            .map(|i| (fields[i].clone(), init.values[i].clone()))
-            .unzip();
-        !super::stale_rule::same_key(&now, &fresh)
-    }
-
     /// The InitValue of a table extension field of an app not installed yet does not apply: the field holds its type's
     /// default (corpus:"LT Y8 Install Order Tests"/Y8_LaterAppTableExtension_DuringEarlierInstall, row 1 that XApp A's install writes has an empty
     /// "Y8 XB Mark", XApp B's InitValue 'B init' applies to B's own install row and at test time).
@@ -188,7 +168,6 @@ impl Session {
             version_entry: Default::default(),
             own_read: Default::default(),
             rolled_read: Default::default(),
-            own_history: Default::default(),
             probed_source: Default::default(),
             by_value_ref_source: Default::default(),
             globals: Default::default(),

@@ -14,7 +14,7 @@
 //! `validate_event_xrec` (by `table_proc_xrec`), `raised_validate_event_xrec` (by
 //! `running_call_xrec`).
 
-use super::running_call_xrec::ValidateState;
+use super::running_call_xrec::BufferClass;
 use crate::records::{Rec, ValidateRun, ValidateSite};
 use crate::{Frame, Session};
 use al_builtins::assumptions::{self, Assumption};
@@ -39,6 +39,8 @@ pub(crate) struct ValidateEvent {
     /// The event has one subscriber for the field, as the probe's OnAfterValidateEvent of Mode (assumption
     /// `xrec-table-proc-routes`; review of PR 9063, 2026-11-25: a second subscriber is a writer no cell measures).
     sole_subscriber: bool,
+    /// The class of the record's buffer when the Validate started (`Session::validate_start_class`).
+    class: Option<BufferClass>,
 }
 
 /// The kinds of field whose validate events a cell measured. Each has no OnBeforeValidate or OnAfterValidate of a table
@@ -93,8 +95,8 @@ struct MeasuredShape {
     kind: FieldKind,
     form: SubscriberForm,
     caller: ValidateCaller,
-    /// The buffer with its exact write history (`Session::measured_validate_state`).
-    state: ValidateState,
+    /// The class of the buffer when the Validate started (`Session::buffer_class`).
+    class: BufferClass,
     /// `Validate(Field, Value)`; false for `Validate(Field)` after an assignment.
     with_value: bool,
     /// The OnAfterValidateEvent; false for the OnBeforeValidateEvent.
@@ -102,13 +104,13 @@ struct MeasuredShape {
 }
 
 macro_rules! s {
-    ($kind:ident, $form:ident, $caller:ident, $state:ident, $with_value:expr, $after:expr, $via:expr) => {
+    ($kind:ident, $form:ident, $caller:ident, $class:ident, $with_value:expr, $after:expr, $via:expr) => {
         (
             MeasuredShape {
                 kind: FieldKind::$kind,
                 form: SubscriberForm::$form,
                 caller: ValidateCaller::$caller,
-                state: ValidateState::$state,
+                class: BufferClass::$class,
                 with_value: $with_value,
                 after: $after,
             },
@@ -118,82 +120,45 @@ macro_rules! s {
 }
 
 /// The cells of assumptions `xrec-validate-event-field-kinds`, `xrec-validate-event-ext-field-no-trigger` and
-/// `xrec-own-history-states` and `xrec-own-history-commit-modify`, one row per
-/// cell with the assumption it runs through. The trailing comment is the cell's line: `K` is corpus PR 1870 (at f048e5851),
-/// record/validate/XRecRouteMatrixFieldKindsCallersStates.al (its subscribers :88-:121: three parameters in a codeunit that
-/// is not SingleInstance for the table extension fields, `(var Rec; var xRec)` in a SingleInstance codeunit for the base
-/// field); `V` is corpus PR 1870, record/validate/XRecRouteMatrixValidateEvent.al; `S` is corpus PR 2170 (at 21e8a1824), record/validate/XRecOwnHistoryStates.al (the [Test] line of the ExtPlain cell; the cells of the other two kinds follow in the order of the file; its controls run rows K:314, K:326, K:338, K:556, K:568, K:580 and K:592 again); `C` is corpus PR 2197 (at 24e6d9040), record/validate/XRecOwnHistoryCommitModify.al (the [Test] line of the cell of that kind: the cells of the three kinds are listed, ExtPlain, ExtTrig, Plain; the temporary rows are its `Tmp_*` cells); `F` is corpus PR 2196 (at c4df0bf1d), record/validate/XRecFreshTableStates.al (the [Test] line of the Full cell: the ExtPlain and ExtTrig fields only); `H` is corpus PR 2020 (at d0c6de4df),
-/// record/validate/XRecEventFromTableProcHandOn.al. Not in the table, so refused: `(var Rec)` on these kinds, the
-/// SingleInstance form on a table extension field beyond V:856, three parameters on a base field without a trigger.
+/// `xrec-buffer-classes`, one row per cell with the assumption it runs through. The trailing comment is the cell's line: `K` is
+/// corpus PR 1870, record/validate/XRecRouteMatrixFieldKindsCallersStates.al (its subscribers :88-:121: three parameters in a
+/// codeunit that is not SingleInstance for the table extension fields, `(var Rec; var xRec)` in a SingleInstance codeunit for the
+/// base field); `V` is corpus PR 1870, record/validate/XRecRouteMatrixValidateEvent.al; `H` is corpus PR 2020,
+/// record/validate/XRecEventFromTableProcHandOn.al; `S` is corpus PR 2170, record/validate/XRecOwnHistoryStates.al; `F` is corpus
+/// PR 2196, record/validate/XRecFreshTableStates.al; `C` is corpus PR 2197, record/validate/XRecOwnHistoryCommitModify.al (each at
+/// the [Test] line of the cell of the extension field without trigger, then the ExtTrig cell, then the Plain cell). In every class
+/// of `BufferClass` the cells give the same: xRec = the buffer at the call. A class the table has no row for, for a kind, keeps
+/// main's answer (`TempNoRow` of the base field: no cell). Not in the table, so refused: `(var Rec)` on these kinds, the
+/// SingleInstance form on a table extension field beyond V:856, three parameters on a base field without a trigger, a
+/// one-argument Validate or a before event of a class other than `DbRowOpenTx`.
 #[rustfmt::skip]
 const MEASURED_SHAPES: &[(MeasuredShape, Assumption)] = &[
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsert, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:314
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsert, false, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:352
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestPageControl, PageRead, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:424
-    s!(ExtUntriggered, RecXRecCurrFieldNo, PageAction, PageRead, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:457
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, Get, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // H:629
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, Fresh, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:556
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, Temporary, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:592
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, FindFirst, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:631
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsert, true, true, Assumption::XrecValidateEventFieldKinds), // K:326
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsert, false, true, Assumption::XrecValidateEventFieldKinds), // K:364
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestPageControl, PageRead, true, true, Assumption::XrecValidateEventFieldKinds), // K:435
-    s!(ExtTriggered, RecXRecCurrFieldNo, PageAction, PageRead, true, true, Assumption::XrecValidateEventFieldKinds), // K:468
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, Get, true, true, Assumption::XrecValidateEventFieldKinds), // K:528
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, Fresh, true, true, Assumption::XrecValidateEventFieldKinds), // K:568
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, Temporary, true, true, Assumption::XrecValidateEventFieldKinds), // K:605
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, FindFirst, true, true, Assumption::XrecValidateEventFieldKinds), // K:645
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnInsert, true, true, Assumption::XrecValidateEventFieldKinds), // K:338
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnInsert, false, true, Assumption::XrecValidateEventFieldKinds), // K:376
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestPageControl, PageRead, true, true, Assumption::XrecValidateEventFieldKinds), // K:446
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, PageAction, PageRead, true, true, Assumption::XrecValidateEventFieldKinds), // K:479
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, Get, true, true, Assumption::XrecValidateEventFieldKinds), // K:542
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, Fresh, true, true, Assumption::XrecValidateEventFieldKinds), // K:580
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, Temporary, true, true, Assumption::XrecValidateEventFieldKinds), // K:618
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, FindFirst, true, true, Assumption::XrecValidateEventFieldKinds), // K:659
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsert, true, false, Assumption::XrecValidateEventExtFieldNoTrigger), // H:695
-    s!(ExtTriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnInsert, true, true, Assumption::XrecValidateEventFieldKinds), // V:856
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsertSurrounded, true, true, Assumption::XrecOwnHistoryStates), // S:275/346/423/497/568/642/713
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporarySurrounded, true, true, Assumption::XrecOwnHistoryStates), // S:855/994/1062
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsertSurrounded, true, true, Assumption::XrecOwnHistoryStates), // S:298/371/447/520/592/665/740
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporarySurrounded, true, true, Assumption::XrecOwnHistoryStates), // S:878/1016/1086
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnInsertSurrounded, true, true, Assumption::XrecOwnHistoryStates), // S:321/396/471/543/616/688/767
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, TemporarySurrounded, true, true, Assumption::XrecOwnHistoryStates), // S:901/1038/1110
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, FreshOverRow, true, true, Assumption::XrecOwnHistoryStates), // S:1195/1263, F:297/397/497
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, FreshOverRow, true, true, Assumption::XrecOwnHistoryStates), // S:1217/1285, F:321/421/519
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, FreshOverRow, true, true, Assumption::XrecOwnHistoryStates), // S:1239/1307
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, FreshOverRowKeyOnly, true, true, Assumption::XrecOwnHistoryStates), // F:347/447/543 (Db_ExtPlain_KeyOnly_*: the field without trigger only)
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryFresh, true, true, Assumption::XrecOwnHistoryStates), // F:589/631/673/721/769/819/869/913
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryFresh, true, true, Assumption::XrecOwnHistoryStates), // F:609/651/696/744/793/843/890/934
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryRefilled, true, true, Assumption::XrecOwnHistoryStates), // F:957/1003
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryRefilled, true, true, Assumption::XrecOwnHistoryStates), // F:979/1025
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsertCommitted, true, true, Assumption::XrecOwnHistoryCommitModify), // C:260
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsertCommitted, true, true, Assumption::XrecOwnHistoryCommitModify), // C:281
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnInsertCommitted, true, true, Assumption::XrecOwnHistoryCommitModify), // C:302
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsertCommittedOtherModified, true, true, Assumption::XrecOwnHistoryCommitModify), // C:393
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsertCommittedOtherModified, true, true, Assumption::XrecOwnHistoryCommitModify), // C:419
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnInsertCommittedOtherModified, true, true, Assumption::XrecOwnHistoryCommitModify), // C:445
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, GetCommitted, true, true, Assumption::XrecOwnHistoryCommitModify), // C:325/473
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, GetCommitted, true, true, Assumption::XrecOwnHistoryCommitModify), // C:347/496
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, GetCommitted, true, true, Assumption::XrecOwnHistoryCommitModify), // C:369/519
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsertModified, true, true, Assumption::XrecOwnHistoryCommitModify), // C:544/612
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsertModified, true, true, Assumption::XrecOwnHistoryCommitModify), // C:566/634
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnInsertModified, true, true, Assumption::XrecOwnHistoryCommitModify), // C:588/656
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsertModifiedCommitted, true, true, Assumption::XrecOwnHistoryCommitModify), // C:680
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsertModifiedCommitted, true, true, Assumption::XrecOwnHistoryCommitModify), // C:703
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnInsertModifiedCommitted, true, true, Assumption::XrecOwnHistoryCommitModify), // C:726
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsertCommittedModified, true, true, Assumption::XrecOwnHistoryCommitModify), // C:751
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsertCommittedModified, true, true, Assumption::XrecOwnHistoryCommitModify), // C:774
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnInsertCommittedModified, true, true, Assumption::XrecOwnHistoryCommitModify), // C:797
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, GetModified, true, true, Assumption::XrecOwnHistoryCommitModify), // C:822
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, GetModified, true, true, Assumption::XrecOwnHistoryCommitModify), // C:846
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, GetModified, true, true, Assumption::XrecOwnHistoryCommitModify), // C:870
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryModified, true, true, Assumption::XrecOwnHistoryCommitModify), // C:896
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryModified, true, true, Assumption::XrecOwnHistoryCommitModify), // C:917
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, TemporaryModified, true, true, Assumption::XrecOwnHistoryCommitModify), // C:938
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryCommitted, true, true, Assumption::XrecOwnHistoryCommitModify), // C:961
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryCommitted, true, true, Assumption::XrecOwnHistoryCommitModify), // C:982
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, TemporaryCommitted, true, true, Assumption::XrecOwnHistoryCommitModify), // C:1003
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, DbNoRow, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:556
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, DbRowOpenTx, true, true, Assumption::XrecBufferClasses), // K:314, H:629, K:631, S:275, S:1195
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, DbRowCommitted, true, true, Assumption::XrecBufferClasses), // C:260, C:393, C:325
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, TempNoRow, true, true, Assumption::XrecBufferClasses), // F:589
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, TempRow, true, true, Assumption::XrecBufferClasses), // K:592, S:855, C:896
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, DbNoRow, true, true, Assumption::XrecValidateEventFieldKinds), // K:568
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, DbRowOpenTx, true, true, Assumption::XrecBufferClasses), // K:326, K:528, K:645, S:298, S:1217
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, DbRowCommitted, true, true, Assumption::XrecBufferClasses), // C:281, C:419, C:347
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, TempNoRow, true, true, Assumption::XrecBufferClasses), // F:609
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, TempRow, true, true, Assumption::XrecBufferClasses), // K:605, S:878, C:917
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, DbNoRow, true, true, Assumption::XrecValidateEventFieldKinds), // K:580
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, DbRowOpenTx, true, true, Assumption::XrecBufferClasses), // K:338, K:542, K:659, S:321, S:1239
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, DbRowCommitted, true, true, Assumption::XrecBufferClasses), // C:302, C:445, C:369
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, TempRow, true, true, Assumption::XrecBufferClasses), // K:618, S:901, C:938
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestPageControl, TestPage, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:424
+    s!(ExtUntriggered, RecXRecCurrFieldNo, PageAction, TestPage, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:457
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestPageControl, TestPage, true, true, Assumption::XrecValidateEventFieldKinds), // K:435
+    s!(ExtTriggered, RecXRecCurrFieldNo, PageAction, TestPage, true, true, Assumption::XrecValidateEventFieldKinds), // K:468
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestPageControl, TestPage, true, true, Assumption::XrecValidateEventFieldKinds), // K:446
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, PageAction, TestPage, true, true, Assumption::XrecValidateEventFieldKinds), // K:479
+    // The single cells: one source each, served in `DbRowOpenTx` only (the cells' class; every other class keeps main's answer).
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, DbRowOpenTx, false, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:352
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, DbRowOpenTx, false, true, Assumption::XrecValidateEventFieldKinds), // K:364
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, DbRowOpenTx, false, true, Assumption::XrecValidateEventFieldKinds), // K:376
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, DbRowOpenTx, true, false, Assumption::XrecValidateEventExtFieldNoTrigger), // H:695
+    s!(ExtTriggered, SingleInstanceRecAndXRec, TestRecordValidate, DbRowOpenTx, true, true, Assumption::XrecValidateEventFieldKinds), // V:856
     // H:613 (after Insert), H:647 (fresh), H:662 (through a local table procedure) and H:678 (after an earlier Validate of
     // a base field) measure rows K:314 and K:556 again; H:711 measures row K:326 again; V:840 measures row K:338 again.
 ];
@@ -224,6 +189,25 @@ impl Session {
         }
     }
 
+    /// The class of the buffer of `rec` as the Validate of `field` starts, for the events it will raise (`validate_hooks`): read
+    /// once, before any event or trigger can write, and only where a row of `MEASURED_SHAPES` can read it (a field of an assumed
+    /// kind with a subscriber of one of its validate events); `None` for any other Validate.
+    pub(super) fn validate_start_class(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        field: &al_ir::Field,
+    ) -> Result<Option<BufferClass>, Signal> {
+        let assumed_kind = matches!(
+            self.field_kind(t, field),
+            Some(FieldKind::BaseUntriggered | FieldKind::ExtTriggered | FieldKind::ExtUntriggered)
+        );
+        let listened = assumed_kind
+            && (self.listened(t, "onbeforevalidateevent", Some(&field.name))?
+                || self.listened(t, "onaftervalidateevent", Some(&field.name))?);
+        Ok(if listened { self.buffer_class(t, rec) } else { None })
+    }
+
     /// Raises the OnBeforeValidateEvent or OnAfterValidateEvent (`event`) of a Validate of `rec` that hands `xrec` as xRec,
     /// with the event noted in `validate_events` while its subscribers run.
     pub(super) fn validate_event(
@@ -233,6 +217,7 @@ impl Session {
         rec: &Rec,
         xrec: &Rec,
         field: &al_ir::Field,
+        class: Option<BufferClass>,
     ) -> Result<(), Signal> {
         let before = event == "onbeforevalidateevent";
         let handle = Rc::as_ptr(rec) as usize;
@@ -263,6 +248,7 @@ impl Session {
             field: kind,
             after: !before,
             sole_subscriber,
+            class,
         });
         let r = self.table_event(t, event, rec, Some(xrec), false, Some(&field.name));
         self.validate_events.pop();
@@ -304,8 +290,8 @@ impl Session {
     /// - the validated field is one of the base table with its own OnValidate trigger (`FieldKind::BaseTriggered`);
     /// - or, through assumptions `xrec-validate-event-field-kinds` and `xrec-validate-event-ext-field-no-trigger`, the field
     ///   is of another measured kind and the subscriber calls the procedure itself on a record untouched since the Validate
-    ///   started, in exactly the facts of one row of `MEASURED_SHAPES` (kind, subscriber form, caller, buffer with
-    ///   its write history, arguments, event);
+    ///   started, in exactly the facts of one row of `MEASURED_SHAPES` (kind, subscriber form, caller, class of the buffer
+    ///   when the Validate started, arguments, event);
     /// - the Validate is the one Validate of the record that runs, called by the code the cells measured (`validate_caller`);
     /// - no record method ran on the record since the Validate started and its fields are as they were then
     ///   (`ValidateRun::touched`, `ValidateRun::entered`), and its buffer came from no TransferFields: the cells hold a record
@@ -360,13 +346,12 @@ impl Session {
             Some(1) if !holds_rec => (None, false),
             Some(1) if pinned => (Some(None), false),
             Some(1) => {
-                let state = self.measured_validate_state(rc, xrec);
                 let row = (|| {
                     let shape = MeasuredShape {
                         kind: (*field)?,
                         form: form?,
                         caller: caller?,
-                        state: state?,
+                        class: ev.class?,
                         with_value: run.with_value,
                         after: ev.after,
                     };

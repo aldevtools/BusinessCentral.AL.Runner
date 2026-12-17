@@ -29,12 +29,12 @@
 //! procedure the shared one calls on Rec: `shared_xrec_of_own_procedure`.
 
 use super::nested_validate::{ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
-use super::own_history::FreshTable;
 use super::xrec_route_cells::{CellChain, CodeunitValidate, RecordSince, Subscribers, measured_cell};
 use crate::records::Rec;
 use crate::{Frame, Session};
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::value::{RecordState, RtType, Value};
+use al_data::TableDef;
 use al_ir::{ObjKind, Routine};
 use std::rc::Rc;
 
@@ -51,52 +51,29 @@ pub(super) const NESTING_PROCEDURES_MEASURED: usize = 3;
 /// share.
 pub(crate) const XREC_CHANGED_UNDER_NESTED_VALIDATE: &str = "a change to xRec (an assignment, a filter or another view of it) in a table procedure called through an event subscriber under a Validate that the table's own code nested: real BC shows it to the outer Validate's trigger too, which this runner keeps apart";
 
-/// The buffers of the cells of the Validate whose subscriber calls a table procedure (`Session::measured_validate_state`).
+/// The class of a record's buffer at the start of a Validate whose event subscriber calls a table procedure
+/// (`Session::buffer_class`): store kind x the row at the buffer's primary key x its durability, read once when the Validate
+/// starts and kept with the event. Which variable wrote the row, how often and in what order, the fields the buffer holds and
+/// how it was read are no part of it (owner rule 2026-12-03: content and write history are values and chains, not states).
+/// The cells (assumption `xrec-buffer-classes`; `K` corpus PR 1870, `S` PR 2170, `F` PR 2196, `C` PR 2197) all give
+/// "xRec = the buffer at the call" in every class, also where the stored row differs from the buffer (S: `Name := 'mid'`
+/// before the Validate; C:393 another variable changed the committed row; S:1195 a never-read variable over another
+/// variable's row).
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum ValidateState {
-    /// After the record's own Insert (`own_history.rs`).
-    OwnInsert,
-    /// After Get of the row the open transaction inserted.
-    Get,
-    /// After FindFirst of that row.
-    FindFirst,
-    /// The record of a page, read by `GoToKey`.
-    PageRead,
-    /// A record that read and wrote no row, over a table that holds no row.
-    Fresh,
-    /// The same over a table that holds one row of another variable (corpus PR 2170, `Fresh_*`).
-    FreshOverRow,
-    /// The same, the variable filled with its key alone (corpus PR 2196, `Db_*_KeyOnly_*`).
-    FreshOverRowKeyOnly,
-    /// A temporary record after its own Insert (`own_history.rs`).
-    Temporary,
-    /// After the record's own Insert with the other writes of corpus PR 2170 around it (`OwnStep::Surrounded`).
-    OwnInsertSurrounded,
-    /// A temporary record after such an Insert.
-    TemporarySurrounded,
-    /// A temporary record that read and wrote no row, its own store never written to (corpus PR 2196, `Tmp_*`).
-    TemporaryFresh,
-    /// A temporary record whose own Insert stored another row, re-filled with another key since (corpus PR 2196,
-    /// `Tmp_*_SameVariableInsertedOtherRow`).
-    TemporaryRefilled,
-    /// The states of corpus PR 2197 (`own_history.rs`, `OwnStep`): after the record's own Insert and a Commit.
-    OwnInsertCommitted,
-    /// The same, with another variable's Modify of the row after the Commit.
-    OwnInsertCommittedOtherModified,
-    /// After the record's own Insert and its own Modify.
-    OwnInsertModified,
-    /// After the record's own Insert, its own Modify and a Commit.
-    OwnInsertModifiedCommitted,
-    /// After the record's own Insert, a Commit and its own Modify.
-    OwnInsertCommittedModified,
-    /// After a Get of a row another variable inserted in the open transaction and the record's own Modify.
-    GetModified,
-    /// A Get after a Commit of the row the Commit made durable (inserted by the variable or by another one).
-    GetCommitted,
-    /// A temporary record after its own Insert and its own Modify.
-    TemporaryModified,
-    /// A temporary record after its own Insert and a Commit.
-    TemporaryCommitted,
+pub(super) enum BufferClass {
+    /// A database record, no row at its key (K:556, K:568, K:580).
+    DbNoRow,
+    /// A database record, a row at its key that the open transaction wrote (K:314, S:275, S:1195 and the cells of the other
+    /// two kinds next to them).
+    DbRowOpenTx,
+    /// A database record, a row at its key that the open transaction did not write (C:260, C:393, C:325).
+    DbRowCommitted,
+    /// A temporary record, no row at its key (F:589, F:609).
+    TempNoRow,
+    /// A temporary record, a row at its key (K:592, S:855, C:896).
+    TempRow,
+    /// The record of a page, read by `GoToKey` (K:424): another source, the page (`buffer_of_test_page`).
+    TestPage,
 }
 
 /// The facts of a buffer's origin `origin_facts` reads: own write, read in the write transaction, lock rule, own Modify, Find of a
@@ -1297,98 +1274,39 @@ impl Session {
         !r.temporary && Self::origin_facts(r) == Some((true, false, false, false, false, NoRead))
     }
 
-    /// Which of the buffers a cell of corpus PR 1870 (`record/validate/XRecRouteMatrixFieldKindsCallersStates.al`) or corpus
-    /// PR 2020 measured the buffer of the record variable `rc` is, by equality on its origin facts and, for the states after
-    /// its own Insert, on the variable's history of its writes (`own_history.rs`); `None` for any other buffer. Read by
-    /// `validate_event_xrec`.
-    pub(super) fn measured_validate_state(&self, rc: &Rec, xrec: &Rec) -> Option<ValidateState> {
-        use al_builtins::value::OwnStep::{
-            Committed, CommittedModified, CommittedOtherModified, Emptied, GotModified, Insert, Modified,
-            ModifiedCommitted, Surrounded,
-        };
-        use al_builtins::value::ReadBy::{AlFindFirst, NoRead};
-        let r = rc.borrow();
-        // A whole record written into the buffer (RecordRef.SetTable, TransferFields, Page.GetRecord) is no cell's step: its
-        // write shows on no fact of the origin.
+    /// The class of the buffer of `rec`, a record of table `t`, as a Validate of it starts (`BufferClass`); `None` for a buffer
+    /// no class stands for: the answer of main stays. The one owner of the rule; read once, by `validate_hooks`.
+    pub(super) fn buffer_class(&mut self, t: &TableDef, rec: &Rec) -> Option<BufferClass> {
+        let r = rec.borrow();
+        // A whole record written into the buffer (RecordRef.SetTable, TransferFields, Page.GetRecord) is no cell's step.
         if r.fields_from_other {
             return None;
         }
-        let own = self.own_step(rc);
-        if r.temporary {
-            let inserted = Self::origin_facts(&r) == Some((true, false, false, false, false, NoRead));
-            return match (inserted, own) {
-                (true, Some(Insert)) => Some(ValidateState::Temporary),
-                (true, Some(Surrounded | Emptied)) => Some(ValidateState::TemporarySurrounded),
-                (true, Some(Modified)) => Some(ValidateState::TemporaryModified),
-                (true, Some(Committed)) => Some(ValidateState::TemporaryCommitted),
-                (true, None) if self.own_insert_refilled(rc) => Some(ValidateState::TemporaryRefilled),
-                (false, _) if self.never_read_record(&r, true) && self.temp_store_unwritten(rc) => {
-                    Some(ValidateState::TemporaryFresh)
-                }
-                _ => None,
-            };
+        if self.buffer_of_test_page(&r) {
+            return Some(BufferClass::TestPage);
         }
-        if Self::buffer_of_own_insert(&r) {
-            let how = r.version_entry.0.as_ref().map(|h| h.source.how);
-            if how != Some(al_builtins::value::VersionHow::OwnInsert) {
-                return None;
-            }
-            match own {
-                Some(Insert) => Some(ValidateState::OwnInsert),
-                Some(Surrounded | Emptied) => Some(ValidateState::OwnInsertSurrounded),
-                Some(Committed) => Some(ValidateState::OwnInsertCommitted),
-                Some(CommittedOtherModified) => Some(ValidateState::OwnInsertCommittedOtherModified),
-                _ => None,
-            }
-        } else if let Some(step) = own {
-            // The buffers after the variable's own Modify (`own_step` read that the buffer holds that Modify's version).
-            match step {
-                Modified => Some(ValidateState::OwnInsertModified),
-                ModifiedCommitted => Some(ValidateState::OwnInsertModifiedCommitted),
-                CommittedModified => Some(ValidateState::OwnInsertCommittedModified),
-                GotModified => Some(ValidateState::GetModified),
-                _ => None,
-            }
-        } else if self.buffer_after_get(&r) {
-            Some(ValidateState::Get)
-        } else if self.buffer_after_get_of_committed_row(&r) {
-            Some(ValidateState::GetCommitted)
-        } else if self.read_of_unwritten_insert(&r, (true, true, false, false, false, AlFindFirst)) {
-            Some(ValidateState::FindFirst)
-        } else if self.buffer_of_test_page(&r) {
-            Some(ValidateState::PageRead)
-        } else if self.never_read_record(&r, false) {
-            self.fresh_table(rc).map(|t| match t {
-                FreshTable::Empty => ValidateState::Fresh,
-                FreshTable::OneRowOfTransaction if self.fill_beyond_key(r.table as usize, &xrec.borrow().fields) => {
-                    ValidateState::FreshOverRow
-                }
-                FreshTable::OneRowOfTransaction => ValidateState::FreshOverRowKeyOnly,
-            })
-        } else {
-            None
+        // A temporary record has its own store; a CRM table and a table whose rows are computed have none a cell measured.
+        if self.crm_connection_of(rec).is_some() || r.temporary != r.temp_id.is_some() || self.store.is_virtual(t) {
+            return None;
         }
-    }
-
-    /// The buffer of a Get of a committed row (corpus PR 2197, `Db_*_InsertCommitThenGet` and `Db_*_CommittedRowThenGet`): not
-    /// temporary, read by Get after the last Commit, which was a `Commit` statement, of a row that the transaction it ended
-    /// inserted (and wrote nothing to afterwards), with nothing written since.
-    fn buffer_after_get_of_committed_row(&self, r: &RecordState) -> bool {
-        use al_builtins::value::ReadBy::Get;
-        let Some(t) = self.engine.tables.get(r.table as usize).and_then(|t| t.as_deref()) else {
-            return false;
-        };
-        let inserted_by_the_commit = self.tx.last_commit.as_ref().is_some_and(|c| {
-            c.ended == self.tx.ended
-                && c.statement
-                && super::write_notes::inserted_unwritten(&c.writes, t.object, &r.company, &t.primary_key(&r.fields))
-        });
-        !r.temporary
-            && Self::origin_facts(r) == Some((false, false, false, false, false, Get))
-            && r.row_origin.is_some_and(|o| o.commits == self.commits)
-            && inserted_by_the_commit
-            && self.tx.open.writes.is_empty()
-            && self.stale_writes_noted()
+        let key = t.primary_key(&r.fields);
+        let cx = self.cx_for(rec, t).ok()?;
+        let (store, unmeasured) = self.store_of(rec);
+        if unmeasured {
+            return None;
+        }
+        let row = store.row_field_holds(&cx, t, &key, 0, |_| true);
+        match (r.temporary, row) {
+            (true, false) => Some(BufferClass::TempNoRow),
+            (true, true) => Some(BufferClass::TempRow),
+            (false, false) => Some(BufferClass::DbNoRow),
+            // The open transaction's writes tell the durability only when every store write is in them.
+            (false, true) if self.row_writes(&r, super::write_notes::untouched) => Some(BufferClass::DbRowCommitted),
+            (false, true) if self.row_writes(&r, super::write_notes::inserted_or_modified_last) => {
+                Some(BufferClass::DbRowOpenTx)
+            }
+            (false, true) => None,
+        }
     }
 }
 

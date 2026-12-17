@@ -332,7 +332,6 @@ pub(crate) mod tests {
             version_entry: Default::default(),
             own_read: Default::default(),
             rolled_read: Default::default(),
-            own_history: Default::default(),
             page_view: Default::default(),
             codeunit_read: Default::default(),
             methods: Default::default(),

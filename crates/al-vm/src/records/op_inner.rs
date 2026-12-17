@@ -100,19 +100,6 @@ impl Session {
         Ok(t)
     }
 
-    /// A table declared ObsoleteState = Moved is not in the runtime app: AllObj has no row for it and RecordRef.Open
-    /// fails (metadata/platform-tables/AwTests.al:413-442). What a record of it does is not pinned.
-    fn refuse_moved_table(&self, t: &TableDef, method: RecordOp) -> Result<(), Signal> {
-        if self.engine.object_facts.get(t.object as usize).is_some_and(|f| f.moved) {
-            return unsupported(format!(
-                "{} on table {}, which is declared ObsoleteState = Moved (what BC does is not pinned)",
-                method.name(),
-                t.name
-            ));
-        }
-        Ok(())
-    }
-
     pub(crate) fn record_op_inner(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         self.connection_check(rec)?;
         if rec.borrow().unpinned_buffer.is_some() && !self.by_value_view_runs(method, rec)? {
@@ -125,11 +112,17 @@ impl Session {
         if !rec.borrow().temporary {
             self.install_assumed(t.object);
         }
-        self.refuse_moved_table(&t, method)?;
+        // A table declared ObsoleteState = Moved is not in the runtime app: AllObj has no row for it and RecordRef.Open
+        // fails (metadata/platform-tables/AwTests.al:413-442). What a record of it does is not pinned.
+        if self.engine.object_facts.get(t.object as usize).is_some_and(|f| f.moved) {
+            return unsupported(format!(
+                "{} on table {}, which is declared ObsoleteState = Moved (what BC does is not pinned)",
+                method.name(),
+                t.name
+            ));
+        }
         self.table_op_checks(&t, rec, method, args)?;
         self.note_table(t.object, method.writes());
-        let own_modify = self.own_modify_start(rec, method);
-        Self::end_own_history(method, rec);
         if !rec.borrow().temporary {
             self.note_watch_site(t.object);
         }
@@ -643,7 +636,6 @@ impl Session {
                 let empty_blob = Self::temp_insert_blobs(rec, &stored);
                 let never_loaded = self.blobs_to_insert(rec, &mut stored);
                 let before = self.store.change_counter();
-                let table_before = self.own_table_before(rec, &t, &cx);
                 // The SQL counters' buffer before their first read (sqlcount.rs, `SqlCounters::pre_insert`).
                 let pre_ops = (!self.sql.active && !rec.borrow().temporary).then(al_data::memory::store_ops);
                 call.0.iter().for_each(|c| c.writes());
@@ -659,7 +651,6 @@ impl Session {
                         let plain = !run && auto.is_none() && rec.borrow().company.is_none();
                         self.sql.pre_insert(t.object, plain, pre_ops);
                         self.note_insert(rec, &t, before, run);
-                        self.note_own_insert(rec, &t, table_before);
                         self.queue_stored_row(rec, &t);
                         Self::blobs_after_insert(rec, &t, empty_blob, &never_loaded);
                         rec.borrow_mut().inserted = true;
@@ -918,7 +909,6 @@ impl Session {
                 let changed = Self::modified_fields(&t, stored_row.as_deref(), &stored);
                 self.modify_before_insert_write(&t, rec)?;
                 let before = self.store.change_counter();
-                let own_modify = own_modify.map(|start| (start, self.store_changes(rec)));
                 let store = self.store_for(rec)?;
                 store.mark_next_write(mark);
                 match store
@@ -929,7 +919,6 @@ impl Session {
                         self.note_modify(rec, &t, &pk, before, (run, changed));
                         Self::clear_blob_written(rec);
                         Self::take_stored_system_id(rec, &t, stored_row.as_deref());
-                        self.note_own_history_modify(rec, &t, own_modify);
                         if !rec.borrow().temporary {
                             self.note_own_modify(&t, rec);
                             self.set_own_modify_origin(rec, version_before);

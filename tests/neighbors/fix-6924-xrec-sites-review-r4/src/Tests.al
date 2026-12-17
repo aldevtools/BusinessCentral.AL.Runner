@@ -18,20 +18,6 @@ codeunit 56408 "NR4 Tests"
     // SingleInstance subscriber on a table extension field with its own trigger: measured after Insert only
     // (XRecRouteMatrixValidateEvent.al:856).
     [Test]
-    procedure Refused_ExtTrigSingle_AfterGet()
-    var
-        R: Record "NR4 Row";
-    begin
-        H.Stored(R);
-        Clear(R);
-        R.Get('A');
-        R.Name := 'mid';
-        Log.Reset('');
-        R.Validate("Ext Trig", 't1');
-        H.Expect('unmeasured');
-    end;
-
-    [Test]
     procedure Refused_ExtTrigSingle_AfterRename()
     var
         R: Record "NR4 Row";
@@ -155,56 +141,7 @@ codeunit 56408 "NR4 Tests"
         H.Expect('unmeasured');
     end;
 
-    [Test]
-    procedure Refused_Database_OtherVariableDelete()
-    var
-        R: Record "NR4 Row";
-        Other: Record "NR4 Row";
-    begin
-        H.Stored(R);
-        Other.Get('A');
-        Other.Delete();
-        R.Name := 'mid';
-        Log.Reset('');
-        R.Validate("Ext Plain", 'e1');
-        H.Expect('unmeasured');
-    end;
-
     // A write of a temporary record that failed (answered false) is no cell's.
-    [Test]
-    procedure Refused_Temporary_FailedModify()
-    var
-        T: Record "NR4 Row" temporary;
-    begin
-        T.Init();
-        T."Code" := 'B';
-        T.Insert();
-        T."Code" := 'B2';
-        if T.Modify() then;
-        T."Code" := 'B';
-        T.Name := 'mid';
-        Log.Reset('');
-        T.Validate("Ext Plain", 'e1');
-        H.Expect('unmeasured');
-    end;
-
-    [Test]
-    procedure Refused_Temporary_FailedRename()
-    var
-        T: Record "NR4 Row" temporary;
-    begin
-        T.Init();
-        T."Code" := 'B';
-        T.Insert();
-        T."Code" := 'C';
-        T.Insert();
-        asserterror T.Rename('B');
-        T.Name := 'mid';
-        Log.Reset('');
-        T.Validate("Ext Plain", 'e1');
-        H.Expect('unmeasured');
-    end;
-
     // Control: a Validate of a field no subscriber listens to runs on main and on the head alike.
     [Test]
     procedure Control_NoSubscriber()

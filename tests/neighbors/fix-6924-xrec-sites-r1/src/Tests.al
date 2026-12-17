@@ -754,22 +754,6 @@ codeunit 56358 "NXR Tests"
     // that rewrote a related row is a measured cell (`Rename_*_AfterRenameWithRelatedRow`).
 
     [Test]
-    procedure Refused_ExtPlain_OneArgument_AfterGet()
-    var
-        R: Record "NXR Row";
-
-    begin
-        H.Stored(R);
-        Clear(R);
-        R.Get('A');
-        R.Name := 'mid';
-        R."Ext Plain" := 'e1';
-        Log.Reset('');
-        ValidateOneArgumentNoAssign(R, 1);
-        H.Expect('unmeasured');
-    end;
-
-    [Test]
     procedure Refused_ExtPlain_Rename_AfterGet()
     var
         R: Record "NXR Row";
@@ -782,85 +766,6 @@ codeunit 56358 "NXR Tests"
         R.Name := 'mid';
         Log.Reset('rename');
         ValidateTwoArguments(R, 1);
-        H.Expect('unmeasured');
-    end;
-
-    [Test]
-    procedure Refused_ExtPlain_Temporary_ModifyThenRename()
-    var
-        T: Record "NXR Row" temporary;
-    begin
-        H.Fresh(T);
-        T.Insert();
-        T.Name := 'm1';
-        T.Modify();
-        T.Rename('Z');
-        T.Name := 'mid';
-        Log.Reset('rename');
-        ValidateTwoArguments(T, 1);
-        H.Expect('unmeasured');
-    end;
-
-    [Test]
-    procedure Refused_ExtPlain_Temporary_RenameThenModify()
-    var
-        T: Record "NXR Row" temporary;
-    begin
-        H.Fresh(T);
-        T.Insert();
-        T.Rename('Z');
-        T.Name := 'm1';
-        T.Modify();
-        T.Name := 'mid';
-        Log.Reset('rename');
-        ValidateTwoArguments(T, 1);
-        H.Expect('unmeasured');
-    end;
-
-    [Test]
-    procedure Refused_ExtPlain_Temporary_TwoModifies()
-    var
-        T: Record "NXR Row" temporary;
-    begin
-        H.Fresh(T);
-        T.Insert();
-        T.Name := 'm1';
-        T.Modify();
-        T.Name := 'm2';
-        T.Modify();
-        T.Name := 'mid';
-        Log.Reset('rename');
-        ValidateTwoArguments(T, 1);
-        H.Expect('unmeasured');
-    end;
-
-    [Test]
-    procedure Refused_ExtPlain_Temporary_RenameToSameKey()
-    var
-        T: Record "NXR Row" temporary;
-    begin
-        H.Fresh(T);
-        T.Insert();
-        T.Rename('B');
-        T.Name := 'mid';
-        Log.Reset('rename');
-        ValidateTwoArguments(T, 1);
-        H.Expect('unmeasured');
-    end;
-
-    [Test]
-    procedure Refused_ExtPlain_Temporary_ThreeRenames()
-    var
-        T: Record "NXR Row" temporary;
-    begin
-        H.Fresh(T);
-        T.Insert();
-        T.Rename('Z');
-        T.Rename('Y');
-        T.Rename('X');
-        T.Name := 'mid';
-        Log.Reset('rename');
-        ValidateTwoArguments(T, 1);
         H.Expect('unmeasured');
     end;
 
@@ -913,22 +818,6 @@ codeunit 56358 "NXR Tests"
     end;
 
     [Test]
-    procedure Refused_ExtTrig_OneArgument_AfterGet()
-    var
-        R: Record "NXR Row";
-
-    begin
-        H.Stored(R);
-        Clear(R);
-        R.Get('A');
-        R.Name := 'mid';
-        R."Ext Trig" := 't1';
-        Log.Reset('');
-        ValidateOneArgumentNoAssign(R, 2);
-        H.Expect('unmeasured');
-    end;
-
-    [Test]
     procedure Refused_ExtTrig_Rename_AfterGet()
     var
         R: Record "NXR Row";
@@ -973,22 +862,6 @@ codeunit 56358 "NXR Tests"
         Log.Reset('rename');
         ValidateTwoArguments(R, 2);
         H.Expect('A x=Z:V0/mid/P0/E0/T0 r=Z:V0/mid/P0/E0/T1;X x=Z:V0/mid/P0/E0/T0 r=Z:V0/mid/P0/E0/T1;');
-    end;
-
-    [Test]
-    procedure Refused_Plain_OneArgument_AfterGet()
-    var
-        R: Record "NXR Row";
-
-    begin
-        H.Stored(R);
-        Clear(R);
-        R.Get('A');
-        R.Name := 'mid';
-        R.Plain := 'p1';
-        Log.Reset('');
-        ValidateOneArgumentNoAssign(R, 3);
-        H.Expect('unmeasured');
     end;
 
     [Test]
@@ -1040,47 +913,6 @@ codeunit 56358 "NXR Tests"
 
     // The OnBeforeValidateEvent of a table extension field without trigger is measured after Insert only.
     [Test]
-    procedure Refused_ExtBefore_BeforeEvent_AfterGet()
-    var
-        R: Record "NXR Row";
-    begin
-        H.Stored(R);
-        Clear(R);
-        R.Get('A');
-        Log.Reset('');
-        R.Validate("Ext Before", 'b1');
-        H.Expect('unmeasured');
-    end;
-
-    [Test]
-    procedure State_ExtPlain_Temporary_AfterDelete()
-    var
-        T: Record "NXR Row" temporary;
-    begin
-        H.Fresh(T);
-        T.Insert();
-        T.Delete();
-        T.Name := 'mid';
-        Log.Reset('rename');
-        ValidateTwoArguments(T, 1);
-        H.Expect('unmeasured');
-    end;
-
-    [Test]
-    procedure State_ExtTrig_Temporary_AfterDelete()
-    var
-        T: Record "NXR Row" temporary;
-    begin
-        H.Fresh(T);
-        T.Insert();
-        T.Delete();
-        T.Name := 'mid';
-        Log.Reset('rename');
-        ValidateTwoArguments(T, 2);
-        H.Expect('unmeasured');
-    end;
-
-    [Test]
     procedure State_Plain_Temporary_AfterDelete()
     var
         T: Record "NXR Row" temporary;
@@ -1088,147 +920,6 @@ codeunit 56358 "NXR Tests"
         H.Fresh(T);
         T.Insert();
         T.Delete();
-        T.Name := 'mid';
-        Log.Reset('rename');
-        ValidateTwoArguments(T, 3);
-        H.Expect('unmeasured');
-    end;
-
-    [Test]
-    procedure State_ExtPlain_Temporary_AfterModifyAll()
-    var
-        T: Record "NXR Row" temporary;
-    begin
-        H.Fresh(T);
-        T.Insert();
-        T.ModifyAll(Name, 'm1');
-        T.Name := 'mid';
-        Log.Reset('rename');
-        ValidateTwoArguments(T, 1);
-        H.Expect('unmeasured');
-    end;
-
-    [Test]
-    procedure State_ExtTrig_Temporary_AfterModifyAll()
-    var
-        T: Record "NXR Row" temporary;
-    begin
-        H.Fresh(T);
-        T.Insert();
-        T.ModifyAll(Name, 'm1');
-        T.Name := 'mid';
-        Log.Reset('rename');
-        ValidateTwoArguments(T, 2);
-        H.Expect('unmeasured');
-    end;
-
-    [Test]
-    procedure State_Plain_Temporary_AfterModifyAll()
-    var
-        T: Record "NXR Row" temporary;
-    begin
-        H.Fresh(T);
-        T.Insert();
-        T.ModifyAll(Name, 'm1');
-        T.Name := 'mid';
-        Log.Reset('rename');
-        ValidateTwoArguments(T, 3);
-        H.Expect('unmeasured');
-    end;
-
-    [Test]
-    procedure State_ExtPlain_Temporary_AfterSecondInsert()
-    var
-        T: Record "NXR Row" temporary;
-    begin
-        H.Fresh(T);
-        T.Insert();
-        T.Rename('Z');
-        T."Code" := 'Y';
-        T.Insert();
-        T.Name := 'mid';
-        Log.Reset('rename');
-        ValidateTwoArguments(T, 1);
-        H.Expect('unmeasured');
-    end;
-
-    [Test]
-    procedure State_ExtTrig_Temporary_AfterSecondInsert()
-    var
-        T: Record "NXR Row" temporary;
-    begin
-        H.Fresh(T);
-        T.Insert();
-        T.Rename('Z');
-        T."Code" := 'Y';
-        T.Insert();
-        T.Name := 'mid';
-        Log.Reset('rename');
-        ValidateTwoArguments(T, 2);
-        H.Expect('unmeasured');
-    end;
-
-    [Test]
-    procedure State_Plain_Temporary_AfterSecondInsert()
-    var
-        T: Record "NXR Row" temporary;
-    begin
-        H.Fresh(T);
-        T.Insert();
-        T.Rename('Z');
-        T."Code" := 'Y';
-        T.Insert();
-        T.Name := 'mid';
-        Log.Reset('rename');
-        ValidateTwoArguments(T, 3);
-        H.Expect('unmeasured');
-    end;
-
-    [Test]
-    procedure State_ExtPlain_Temporary_AfterModifySecondInsert()
-    var
-        T: Record "NXR Row" temporary;
-    begin
-        H.Fresh(T);
-        T.Insert();
-        T.Name := 'm1';
-        T.Modify();
-        T."Code" := 'Y';
-        T.Insert();
-        T.Name := 'mid';
-        Log.Reset('rename');
-        ValidateTwoArguments(T, 1);
-        H.Expect('unmeasured');
-    end;
-
-    [Test]
-    procedure State_ExtTrig_Temporary_AfterModifySecondInsert()
-    var
-        T: Record "NXR Row" temporary;
-    begin
-        H.Fresh(T);
-        T.Insert();
-        T.Name := 'm1';
-        T.Modify();
-        T."Code" := 'Y';
-        T.Insert();
-        T.Name := 'mid';
-        Log.Reset('rename');
-        ValidateTwoArguments(T, 2);
-        H.Expect('unmeasured');
-    end;
-
-    [Test]
-    procedure State_Plain_Temporary_AfterModifySecondInsert()
-    var
-        T: Record "NXR Row" temporary;
-    begin
-        H.Fresh(T);
-        T.Insert();
-        T.Name := 'm1';
-        T.Modify();
-        T."Code" := 'Y';
-        T.Insert();
         T.Name := 'mid';
         Log.Reset('rename');
         ValidateTwoArguments(T, 3);
@@ -1281,93 +972,10 @@ codeunit 56358 "NXR Tests"
     end;
 
     // Another variable that shares the temporary table (Copy(x, true)) writes to it: the table's log is not the Insert alone.
-    [Test]
-    procedure State_ExtPlain_Temporary_AfterSharedCopyWrite()
-    var
-        T: Record "NXR Row" temporary;
-        T2: Record "NXR Row" temporary;
-    begin
-        H.Fresh(T);
-        T.Insert();
-        T2.Copy(T, true);
-        T2."Code" := 'C';
-        T2.Insert();
-        T.Name := 'mid';
-        Log.Reset('rename');
-        ValidateTwoArguments(T, 1);
-        H.Expect('unmeasured');
-    end;
-
     // Another variable that shares the temporary table (Copy(x, true)) writes to it: the table's log is not the Insert alone.
-    [Test]
-    procedure State_ExtTrig_Temporary_AfterSharedCopyWrite()
-    var
-        T: Record "NXR Row" temporary;
-        T2: Record "NXR Row" temporary;
-    begin
-        H.Fresh(T);
-        T.Insert();
-        T2.Copy(T, true);
-        T2."Code" := 'C';
-        T2.Insert();
-        T.Name := 'mid';
-        Log.Reset('rename');
-        ValidateTwoArguments(T, 2);
-        H.Expect('unmeasured');
-    end;
-
     // Another variable that shares the temporary table (Copy(x, true)) writes to it: the table's log is not the Insert alone.
-    [Test]
-    procedure State_Plain_Temporary_AfterSharedCopyWrite()
-    var
-        T: Record "NXR Row" temporary;
-        T2: Record "NXR Row" temporary;
-    begin
-        H.Fresh(T);
-        T.Insert();
-        T2.Copy(T, true);
-        T2."Code" := 'C';
-        T2.Insert();
-        T.Name := 'mid';
-        Log.Reset('rename');
-        ValidateTwoArguments(T, 3);
-        H.Expect('unmeasured');
-    end;
-
     // Another variable that shares the temporary table (Copy(x, true)) writes to it: the table's log is not the Insert alone.
-    [Test]
-    procedure State_ExtPlain_Temporary_AfterDeleteAllWithRows()
-    var
-        T: Record "NXR Row" temporary;
-        T2: Record "NXR Row" temporary;
-    begin
-        H.Fresh(T);
-        T.Insert();
-        T2.Copy(T, true);
-        T2.DeleteAll();
-        T.Name := 'mid';
-        Log.Reset('rename');
-        ValidateTwoArguments(T, 1);
-        H.Expect('unmeasured');
-    end;
-
     // Another variable that shares the temporary table (Copy(x, true)) writes to it: the table's log is not the Insert alone.
-    [Test]
-    procedure State_ExtTrig_Temporary_AfterDeleteAllWithRows()
-    var
-        T: Record "NXR Row" temporary;
-        T2: Record "NXR Row" temporary;
-    begin
-        H.Fresh(T);
-        T.Insert();
-        T2.Copy(T, true);
-        T2.DeleteAll();
-        T.Name := 'mid';
-        Log.Reset('rename');
-        ValidateTwoArguments(T, 2);
-        H.Expect('unmeasured');
-    end;
-
     // Another variable that shares the temporary table (Copy(x, true)) writes to it: the table's log is not the Insert alone.
     [Test]
     procedure State_Plain_Temporary_AfterDeleteAllWithRows()

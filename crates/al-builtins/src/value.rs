@@ -762,8 +762,6 @@ pub struct RecordState {
     pub own_read: OwnRead,
     /// The read of a row holding a Time stored past the day that the variable's buffer holds (see [`RolledRead`]).
     pub rolled_read: RolledRead,
-    /// The variable's own writes since the row was read or written, as far as a cell measured them (see [`OwnHistory`]).
-    pub own_history: OwnHistory,
     /// The record is a source the Blob copy probes measured (see [`ProbedSource`]).
     pub probed_source: ProbedSource,
     /// The by-value copy is one whose RecordRef members KeyIndex and Blob CalcField are measured (see [`ByValueRefSource`]).
@@ -938,113 +936,6 @@ pub enum RolledReadBy {
     Get,
     /// ModifyAll, for the row it modifies.
     ModifyAll,
-}
-
-/// What a record variable's own writes did to the row its buffer holds, and that nothing else wrote since (al-vm
-/// `records/own_history.rs`: the one owner of the rule; the cells of corpus PR 1870 `record/validate/
-/// XRecRouteMatrixFieldKindsCallersStates.al` read it through `Session::measured_validate_state`). Born by the variable's own
-/// write, only as one of the measured sequences ([`OwnStep`]); it holds while the open transaction, the company, the row's key
-/// and the store's change counter are those it was born with. The store's counter moves with every write of any table, so a
-/// write of another variable, a trigger, a subscriber, a RecordRef or a Rename's cascade ends it without a log of them.
-///
-/// `Clone` gives none and no write: a copy of a record state (a record passed by value, `Copy`, `GetTable`, xRec) is not the
-/// variable that wrote; a var parameter is the same variable and keeps it.
-#[derive(Debug, Default)]
-pub struct OwnHistory {
-    pub at: Option<OwnHistoryAt>,
-    /// How many writing methods the variable started (`Session::end_own_history`): 1 at its first Insert.
-    pub writes: u32,
-}
-
-impl Clone for OwnHistory {
-    fn clone(&self) -> Self {
-        OwnHistory::default()
-    }
-}
-
-/// The sequences of own writes the cells measured (corpus PR 1870, PR 2170 and PR 2197). A step stands for the buffer of the
-/// variable after exactly those events, and the events that move a step to the next are the ones a cell measured, each from
-/// the state it was measured in ([`OwnStep::after_commit`], [`OwnStep::after_modify`]): any other event ends the history.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OwnStep {
-    /// The row's Insert into a table that held no row (a temporary table also never written to), and nothing wrote to the
-    /// store since (corpus PR 1870).
-    Insert,
-    /// The row's Insert with the other writes of corpus PR 2170 around it (`record/validate/XRecOwnHistoryStates.al`): into a
-    /// table that held the rows of another variable, or a write to another table since.
-    Surrounded,
-    /// The row's Insert into a table that rows were written to and removed from (corpus PR 2170: the cells' `DeleteAll` of rows
-    /// before the Insert). The same cells as `Surrounded`, and the one `Surrounded` the cells of corpus PR 2197 continue from.
-    Emptied,
-    /// After `Insert` or `Emptied`, the variable's own Modify of the row (`record/validate/XRecOwnHistoryCommitModify.al`,
-    /// corpus PR 2197).
-    Modified,
-    /// After `Insert` or `Emptied`, a `Commit` statement.
-    Committed,
-    /// After `Modified`, a `Commit` statement.
-    ModifiedCommitted,
-    /// After `Committed`, the variable's own Modify of the row.
-    CommittedModified,
-    /// After `Committed`, another variable's Modify of the same row, and nothing else written (the variable is stale).
-    CommittedOtherModified,
-    /// The buffer a Get read of a row another variable inserted in the open transaction, nothing written to the row since. It is
-    /// never the history of a write: only the step a Modify of the variable starts from.
-    Got,
-    /// After `Got`, the variable's own Modify of the row.
-    GotModified,
-}
-
-impl OwnStep {
-    /// The step after a `Commit` statement ended the transaction, from the states a cell measured it in.
-    pub fn after_commit(self) -> Option<OwnStep> {
-        match self {
-            OwnStep::Insert | OwnStep::Emptied => Some(OwnStep::Committed),
-            OwnStep::Modified => Some(OwnStep::ModifiedCommitted),
-            _ => None,
-        }
-    }
-
-    /// The step after the variable's own Modify of its row, from the states a cell measured it in.
-    pub fn after_modify(self) -> Option<OwnStep> {
-        match self {
-            OwnStep::Insert | OwnStep::Emptied => Some(OwnStep::Modified),
-            OwnStep::Committed => Some(OwnStep::CommittedModified),
-            OwnStep::Got => Some(OwnStep::GotModified),
-            _ => None,
-        }
-    }
-
-    /// The write or read that gave the buffer its row version in this step: the Insert, the Modify, or the Get.
-    pub fn version_how(self) -> VersionHow {
-        match self {
-            OwnStep::Insert
-            | OwnStep::Surrounded
-            | OwnStep::Emptied
-            | OwnStep::Committed
-            | OwnStep::CommittedOtherModified => VersionHow::OwnInsert,
-            OwnStep::Modified | OwnStep::ModifiedCommitted | OwnStep::CommittedModified | OwnStep::GotModified => {
-                VersionHow::OwnModify
-            }
-            OwnStep::Got => VersionHow::Get,
-        }
-    }
-}
-
-/// See [`OwnHistory`].
-#[derive(Debug, Clone)]
-pub struct OwnHistoryAt {
-    pub step: OwnStep,
-    /// `ended` of the session's transactions at the write: a Commit or a rollback ends the history.
-    pub tx: u64,
-    /// The record's company at the write.
-    pub company: Option<String>,
-    /// The row's primary key.
-    pub key: Vec<Value>,
-    /// The change counter of the record's store right after the write.
-    pub counter: u64,
-    /// The change counter of the database store right after the write: the same as `counter` unless the record is
-    /// temporary (its own store has its own counter).
-    pub db_counter: u64,
 }
 
 /// See [`OwnRead`].
