@@ -1,6 +1,7 @@
 //! A Record assigned to a RecordRef or passed to a by-value RecordRef parameter: the RecordRef holds a copy of the record's
-//! table, filters and current row, not shared with the record (corpus:"LT CX Variants"/RecordToRecordRef_Implicit
-//! RecordToRecordRef_Implicit). A temporary record is not pinned and stays refused.
+//! table, filters and current row, not shared with the record (corpus:"LT CX Variants"/RecordToRecordRef_Implicit).
+//! A temporary record converts the same way, through the assumption entry
+//! `temporary-record-into-recordref` (open corpus PR 1889, RecordToRecordRefTemp.al:258).
 
 use al_builtins::native::Signal;
 use al_testkit::text;
@@ -42,9 +43,6 @@ fn a_record_passed_to_a_recordref_parameter() {
 }
 
 #[test]
-fn a_temporary_record_stays_refused() {
-    assert!(matches!(
-        run("temporary", "exit(RefInfo(Row));"),
-        Err(Signal::Unsupported(_))
-    ));
+fn a_temporary_record_converts_with_its_filters_and_row() {
+    assert_eq!(text(run("temporary", "exit(RefInfo(Row));")), "69984|2|2");
 }

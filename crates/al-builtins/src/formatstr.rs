@@ -11,6 +11,7 @@
 //!
 //! Entry points: `format_with_string`.
 
+mod boolean_number;
 mod comma_point;
 mod second_dec;
 mod separators;
@@ -226,6 +227,10 @@ fn format_with_places(
     if template == "<Text>" && matches!(v, Value::Library(crate::library_kind::LibraryKind::TextBuilder, _)) {
         return format_value(v, length, 0, ctx).map_err(fail);
     }
+    // The Boolean cells of corpus PR 1889 (owner: `boolean_number`).
+    if let Some(r) = boolean_number::serve(v, length, template, ctx) {
+        return r;
+    }
     if let Some(out) = option_number_in_length(v, length, template) {
         return Ok(out);
     }
@@ -258,6 +263,22 @@ fn format_codes(
     format_pieces(v, length, template, places, &[], ctx)
 }
 
+/// The pieces of a format string in order: `(false, literal text)` and `(true, code)` for each `<code>`. `None` when a `<` has
+/// no `>` after it.
+fn split_pieces(template: &str) -> Option<Vec<(bool, &str)>> {
+    let mut pieces = Vec::new();
+    let mut rest = template;
+    while let Some(open) = rest.find('<') {
+        pieces.push((false, &rest[..open]));
+        let after = &rest[open + 1..];
+        let close = after.find('>')?;
+        pieces.push((true, &after[..close]));
+        rest = &after[close + 1..];
+    }
+    pieces.push((false, rest));
+    Some(pieces)
+}
+
 /// [`format_codes`] without the `comma_point` cells. `precision_pairs`: the `<Precision,A:B>` pairs its one caller
 /// (`comma_point`) takes on top of the pinned ones below; empty for every other caller.
 fn format_pieces(
@@ -288,23 +309,14 @@ fn format_pieces(
     }
     let canon = canonical_template(template, matches!(v, Value::Decimal(_)));
     let template = canon.as_deref().unwrap_or(template);
-    let mut pieces: Vec<(bool, &str)> = Vec::new();
-    let mut rest = template;
-    while let Some(open) = rest.find('<') {
-        pieces.push((false, &rest[..open]));
-        let after = &rest[open + 1..];
-        let Some(close) = after.find('>') else {
-            // `<Precision,2:2` on a Decimal is the invalid-format error (format-evaluate/
-            // corpus:"LT P86 Format Decimal"/Str_Mid_5 `s46`); on other types it is not pinned.
-            if matches!(v, Value::Decimal(_) | Value::Integer(_) | Value::BigInteger(_)) {
-                return Err(format!("{INVALID_FORMAT_MARK}{template}"));
-            }
-            return Err(format!("format string `{template}`: `<` without `>`"));
-        };
-        pieces.push((true, &after[..close]));
-        rest = &after[close + 1..];
-    }
-    pieces.push((false, rest));
+    let Some(pieces) = split_pieces(template) else {
+        // `<Precision,2:2` on a Decimal is the invalid-format error (format-evaluate/
+        // corpus:"LT P86 Format Decimal"/Str_Mid_5 `s46`); on other types it is not pinned.
+        if matches!(v, Value::Decimal(_) | Value::Integer(_) | Value::BigInteger(_)) {
+            return Err(format!("{INVALID_FORMAT_MARK}{template}"));
+        }
+        return Err(format!("format string `{template}`: `<` without `>`"));
+    };
     // A Duration takes no date, time or number code: `<Integer Thousand>` and `<Hours24,2>:<Minutes,2>` are the invalid-format
     // error (corpus:"LT DurSum Typed"/Sum_FormatWithFormatString `af74`; corpus:"LT DtT Format"/Duration_Format `af279`).
     // Other codes on a Duration are not pinned.
