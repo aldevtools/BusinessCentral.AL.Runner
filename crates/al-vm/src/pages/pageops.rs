@@ -1477,10 +1477,11 @@ impl Session {
         dst.borrow_mut().filters.clear();
         // The target's fields stay as they were: only the filters and the marks change
         // (ASSUMED setselectionfilter-keeps-target-fields, corpus PR 2353, `LT SSB Buffer`: empty, assigned, Get, Get+CalcFields,
-        // filtered, marked, page Rec, List/Card/Page variable). A target that already holds the page row's values answers as
-        // before and runs clean.
+        // filtered, marked, page Rec, List/Card/Page variable). Only a read of a kept value that the selected row does not hold
+        // flags the test (`selection_kept_read`): the idiom `SetSelectionFilter(R); R.FindSet()` never reads it and runs clean.
         if !Rc::ptr_eq(dst, src) && !fields_equal(&dst.borrow().fields, &src.borrow().fields) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SetselectionfilterKeepsTargetFields);
+            let kept = (dst.borrow().fields.clone(), src.borrow().fields.clone());
+            dst.borrow_mut().selection_kept = Some(Rc::new(kept));
         }
         // The primary key's fields alone get the filter, whatever the current key: a record with `SetCurrentKey(Grp, Name)` ends
         // with `Id: 2` only and keeps its key (corpus:"LT P135 Sel Filter Tests":
@@ -1498,5 +1499,15 @@ impl Session {
             d.filters.push(al_builtins::filter::FieldFilter::new(p, expr, group));
         }
         Ok(())
+    }
+}
+
+/// A read of field `pos` of a record that `SetSelectionFilter` left as it was: the read is the observable use of the assumption
+/// `setselectionfilter-keeps-target-fields` when the buffer still holds the kept value and the selected row holds another.
+pub(crate) fn selection_kept_read(r: &al_builtins::value::RecordState, pos: usize) {
+    let Some(k) = &r.selection_kept else { return };
+    let same = |a: &Value, b: &Value| al_builtins::ops::compare(a, b).ok() == Some(std::cmp::Ordering::Equal);
+    if same(&r.fields[pos], &k.0[pos]) && !same(&k.0[pos], &k.1[pos]) {
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SetselectionfilterKeepsTargetFields);
     }
 }

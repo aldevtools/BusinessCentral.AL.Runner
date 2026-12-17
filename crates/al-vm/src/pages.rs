@@ -367,6 +367,7 @@ mod page_get_record;
 mod page_var_modeless_temp;
 mod page_var_view;
 mod pageops;
+pub(crate) use pageops::selection_kept_read;
 mod part_assist_edit;
 mod part_field_gate;
 mod part_filter_find;

@@ -158,6 +158,7 @@ impl Session {
             assigned: false,
             inserted: false,
             fields_from_other: false,
+            selection_kept: None,
             whole_write_unmeasured: false,
             copied_in: false,
             dirty_base: None,
