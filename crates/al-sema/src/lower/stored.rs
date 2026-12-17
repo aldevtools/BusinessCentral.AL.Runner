@@ -428,11 +428,7 @@ pub fn canonical_dump(lowered: &Lowered) -> String {
     let _ = writeln!(out, "tdd_stubs {tdd_stubs:?}");
     let _ = writeln!(out, "assumes {assumes:?}");
     let _ = writeln!(out, "implied_compile_apps {}", json(implied_compile_apps));
-    let _ = writeln!(
-        out,
-        "table_extensions_by_file {}",
-        json(table_extensions_by_file)
-    );
+    let _ = writeln!(out, "table_extensions_by_file {}", json(table_extensions_by_file));
     for o in 0..objects.len() {
         let _ = writeln!(
             out,
