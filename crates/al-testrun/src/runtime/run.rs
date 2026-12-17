@@ -1701,14 +1701,15 @@ fn carry_disabled(
     // step may have made other writes than BC's (it copied what the refused install code did not leave): the tables it
     // names count too, so a later reader of them is refused or flagged (`carry_after.rs` `After::mark`).
     let mut unbounded = false;
-    if unfinished.is_some() || after_refused.is_some() {
+    let partial = unfinished.is_some() || after_refused.is_some();
+    if partial {
         for r in routines.clone() {
             tables.extend(tables_touched(lowered, object, r));
             unbounded |= unfinished.is_some() && super::not_run_link::writes_unbounded(engine, lowered, object, r);
         }
     }
     // Isolated storage and number sequences carry over as well, but who reads them later is not followed.
-    let storage = session.storage_kinds_differ(&start);
+    let storage = super::carry_after::widen_if_partial(partial, session.storage_kinds_differ(&start));
     let storage_why = (!storage.is_empty()).then(|| {
         format!(
             "an earlier codeunit under {mode}, {}, changed isolated storage or a number sequence, which every \

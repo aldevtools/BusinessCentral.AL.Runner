@@ -119,6 +119,7 @@ impl<'c> After<'c> {
 /// links before them left stays known (`Carried::unknown`). An unbounded carry stays unbounded (`Carried::unbounded`):
 /// every table it names counts as not known ([`After::new`]).
 pub(super) fn follow(left: &mut Carried, before: &Carried, known_run: bool) {
+    let partial = left.unfinished.is_some() || left.after_refused.is_some();
     if before.unfinished.is_some() && !known_run {
         left.unknown.extend(left.tables.iter().copied());
     }
@@ -128,11 +129,19 @@ pub(super) fn follow(left: &mut Carried, before: &Carried, known_run: bool) {
     left.unfinished = left.unfinished.take().or_else(|| before.unfinished.clone());
     left.after_refused = left.after_refused.take().or_else(|| before.after_refused.clone());
     left.storage_why = left.storage_why.take().or_else(|| before.storage_why.clone());
-    left.storage |= before.storage;
+    left.storage = widen_if_partial(partial, left.storage | before.storage);
     left.storage_by_reach |= before.storage_by_reach;
     if left.baseline.is_none() {
         left.baseline = before.baseline.clone();
     }
+}
+
+/// The kinds of storage a link carries on: a link that did not run to its end (`Carried::unfinished`) or that ran after a
+/// refused step (`Carried::after_refused`) may have made other store writes than BC's, as for its tables (`run.rs`
+/// `carry_disabled`), so when any kind is changed (by it or by the links before it) a later reader of either store
+/// is refused, as on main (`StorageKinds::ALL`).
+pub(super) fn widen_if_partial(partial: bool, kinds: al_vm::StorageKinds) -> al_vm::StorageKinds {
+    if partial && !kinds.is_empty() { al_vm::StorageKinds::ALL } else { kinds }
 }
 
 /// The tables `carry` left rows in, for `Unit::leak`: a run notes in `leak_hits` the ones it reads.
@@ -315,5 +324,37 @@ mod tests {
         before.storage = StorageKinds::only(StorageKind::IsolatedStorage);
         follow(&mut left, &before, true);
         assert_eq!(left.storage, StorageKinds::ALL);
+    }
+
+    /// A link that did not run to its end, or ran after a refused step, may have made other store writes than BC's: what
+    /// it changed (alone or with the links before it) counts as both kinds, so a later reader of either store is refused
+    /// as on main (review of al-runner PR 10707, HIGH 1 and MED 1). A link that ran clean keeps its kind.
+    #[test]
+    fn a_link_that_may_have_made_other_writes_than_bc_carries_both_stores() {
+        let (seq, iso) = (StorageKind::Sequences, StorageKind::IsolatedStorage);
+        let (only_seq, only_iso) = (StorageKinds::only(seq), StorageKinds::only(iso));
+        assert_eq!(widen_if_partial(true, only_seq), StorageKinds::ALL);
+        assert_eq!(widen_if_partial(true, StorageKinds::NONE), StorageKinds::NONE);
+        assert_eq!(widen_if_partial(false, only_seq), only_seq);
+        // Across two links: the second stopped before its IsolatedStorage.Set and has an empty diff of its own.
+        let mut before = Carried::nothing();
+        before.storage = only_seq;
+        let mut stopped = Carried::nothing();
+        stopped.unfinished = Some("stopped".into());
+        follow(&mut stopped, &before, false);
+        assert_eq!(stopped.storage, StorageKinds::ALL);
+        let mut after_refused = Carried::nothing();
+        after_refused.after_refused = Some(super::super::after_refused::Step::new("refused install code", "why"));
+        before.storage = only_iso;
+        follow(&mut after_refused, &before, true);
+        assert_eq!(after_refused.storage, StorageKinds::ALL);
+        // A clean link after a clean link keeps the united kinds; a partial link with nothing before it changed nothing.
+        let mut clean = Carried::nothing();
+        follow(&mut clean, &before, true);
+        assert_eq!(clean.storage, only_iso);
+        let mut empty = Carried::nothing();
+        empty.unfinished = Some("stopped".into());
+        follow(&mut empty, &Carried::nothing(), false);
+        assert_eq!(empty.storage, StorageKinds::NONE);
     }
 }
