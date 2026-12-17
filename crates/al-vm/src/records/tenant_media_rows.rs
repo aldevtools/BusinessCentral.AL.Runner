@@ -168,9 +168,12 @@ fn tenant_media_read_refusal() -> Result<(), Signal> {
 /// DeleteAll of a new ID would otherwise find no row and pass without a measurement.
 fn tenant_media_set_write_check(method: RecordOp) -> Result<(), Signal> {
     match method {
-        RecordOp::Insert | RecordOp::Modify | RecordOp::ModifyAll | RecordOp::Delete | RecordOp::DeleteAll | RecordOp::Rename => {
-            unsupported("a write to Tenant Media Set (only a read of an unused set ID is measured)")
-        }
+        RecordOp::Insert
+        | RecordOp::Modify
+        | RecordOp::ModifyAll
+        | RecordOp::Delete
+        | RecordOp::DeleteAll
+        | RecordOp::Rename => unsupported("a write to Tenant Media Set (only a read of an unused set ID is measured)"),
         _ => Ok(()),
     }
 }
