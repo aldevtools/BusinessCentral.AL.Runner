@@ -1120,6 +1120,7 @@ impl Merges {
             for (e, p) in &contribs {
                 for m in &p.mods {
                     let c = &mut controls[at(&m.target)?];
+                    c.ext_modifies.push(*e);
                     for (name, val) in &m.props {
                         al_ir::apply_modify_prop(&mut c.props, &mut c.ext_replaced, name, val.clone());
                     }
@@ -1889,6 +1890,7 @@ mod tests {
             ext_triggers: vec![],
             caption_modifies: vec![],
             ext_replaced: vec![],
+            ext_modifies: vec![],
             run_object: None,
             action_ref: None,
             prop_texts: vec![],
@@ -1911,6 +1913,8 @@ mod tests {
 
     /// A `modify` block that sets `Caption` or `CaptionML` of a symbolic base page's control adds (extension, the name as
     /// the block writes it) to `caption_modifies`, the extensions in program order; one that sets other properties does not.
+    /// Every `modify` block lists its extension in `ext_modifies`, also one that only adds a property the control does not
+    /// state (`visible` of Code), which leaves `ext_replaced` empty.
     #[test]
     fn a_modify_that_sets_a_caption_is_listed_on_the_control_of_a_symbolic_page() {
         use al_ir::sym::{ControlId, ControlMod, Join, ListKind, PageContribution};
@@ -1982,6 +1986,9 @@ mod tests {
             [(2, "amount".to_string()), (0, "Amount".to_string())]
         );
         assert!(controls[1].caption_modifies.is_empty());
+        assert_eq!(controls[0].ext_modifies, [2, 0]);
+        assert_eq!(controls[1].ext_modifies, [2]);
+        assert!(controls[1].ext_replaced.is_empty());
     }
 
     #[test]

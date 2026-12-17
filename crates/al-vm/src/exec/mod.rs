@@ -367,9 +367,11 @@ pub(crate) enum Op {
         d: u16,
     },
     /// `asserterror`: the body is the code up to `end`; a caught error rolls back, anything else leaves as it would.
+    /// `lone`: the body is one `FieldRef.Value` write (`fieldref_value_into::lone_write`).
     Assert {
         end: u32,
         from: u16,
+        lone: bool,
     },
     /// `foreach`: evaluates the collection in `a` once into the items held in the site's register.
     ForeachInit {
@@ -671,13 +673,15 @@ pub(crate) struct ForSite {
     pub cap_loop: Option<u16>,
 }
 
-/// The compiled form of one routine.
-/// A statement a capture watches: its marker and the locals it writes by its shape.
+/// A statement a capture watches: its marker, the locals it writes and the field it assigns by its shape.
 pub(crate) struct CapSite {
     pub pos: u32,
     pub writes: Vec<usize>,
+    /// The record local and the position of the field (`capture::assigned_field`).
+    pub field: Option<(usize, usize)>,
 }
 
+/// The compiled form of one routine.
 pub(crate) struct Chunk {
     pub code: Vec<Op>,
     pub cap_sites: Vec<CapSite>,

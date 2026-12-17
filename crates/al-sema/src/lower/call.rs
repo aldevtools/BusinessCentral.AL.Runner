@@ -365,10 +365,12 @@ impl Lowerer<'_> {
             .then_some("System.FormatRecordId#1")
     }
 
-    /// The id of the implementation for a call whose argument type BC treats apart: a RecordId, then a Variant.
-    fn typed_argument_id(&self, id: &str, args: &[SyntaxNode]) -> Option<&'static str> {
+    /// The id of the implementation for a call whose argument type BC treats apart: a RecordId, then a Variant, then the
+    /// value of `FieldRef.Value(X)` with its `receiver` ([`Self::fieldref_value_written_id`]).
+    fn typed_argument_id(&self, id: &str, receiver: Option<&SyntaxNode>, args: &[SyntaxNode]) -> Option<&'static str> {
         self.record_id_argument_id(id, args)
             .or_else(|| self.variant_argument_id(id, args))
+            .or_else(|| (id == "FieldRef.Value#1").then(|| self.fieldref_value_written_id(receiver, args.first()))?)
     }
 
     /// The id of the implementation for a call whose argument is written as a Variant, where BC treats it apart.
@@ -391,6 +393,43 @@ impl Lowerer<'_> {
             }
             _ => None,
         }
+    }
+
+    /// The id for the `FieldRef.Value#1` setter (`FR.Value(X)`, and `FR.Value := X` in `stmt.rs`, `assign`) by how the
+    /// write is written (issue 9264): `FieldRef.ValueInteger#1` when, as the cells write it,
+    /// - the receiver is a FieldRef named alone that is a local variable or a `var` parameter of the routine (the local
+    ///   `FR0` of FvcIntegerIntoDateAssertError.al:48 and :115, the `var FR` parameter of
+    ///   FvcIntegerIntoDateRecordStates.al:39-47),
+    /// - and the value is an Integer named alone that is a local variable or a by-value parameter of the routine (the
+    ///   parameter `X` of FvcIntegerIntoDateRecordStates.al:39-47, the local `X` of FvcIntegerIntoDateAssertError.al:40).
+    ///
+    /// It tells al-builtins `fieldref_variant_cells::integer_into_date_field` that the value was written as a typed
+    /// Integer, which the run-time value does not show. It writes as `FieldRef.Value#1` does. Every other receiver (a
+    /// global, an array element, a call such as `RR.Field(2)`, a by-value FieldRef parameter) and every other operand
+    /// keeps `FieldRef.Value#1`: a literal, an expression, a global, a `var` parameter, a field, a call, and a Variant.
+    /// The write cannot tell a Variant's Integer from a record's Option member constant the runner holds as an Integer
+    /// (`V := Rec.Opt::Member`), which no cell measures in a Variant: a local option's literal is an Integer in a
+    /// Variant (corpus:"LT P89 Is Misc"/NearTypes_TextVsCode_IntegerVsBigInteger), and the constant formats as its member name (corpus:"Test Code Coverage Table"/CodeCoverage_AfterRecording_LineRowsFollowTheSource).
+    pub(super) fn fieldref_value_written_id(
+        &self,
+        receiver: Option<&SyntaxNode>,
+        value: Option<&SyntaxNode>,
+    ) -> Option<&'static str> {
+        let declared = |n: &String| self.local_var_section_names.contains(n.as_str());
+        let param = |n: &String, by_var: bool| {
+            self.locals
+                .get(n)
+                .is_some_and(|&l| self.var_params.get(l) == Some(&by_var))
+        };
+        let named = |n: &SyntaxNode| n.kind() == SyntaxKind::NameRef;
+        let fieldref = receiver.is_some_and(|r| {
+            named(r)
+                && matches!(self.ty_of(r), Ty::Builtin(ref b) if b.eq_ignore_ascii_case("FieldRef"))
+                && matches!(self.res(r), Some(Res::Local(n)) if declared(n) || param(n, true))
+        });
+        let value = value?;
+        let local = named(value) && matches!(self.res(value), Some(Res::Local(n)) if declared(n) || param(n, false));
+        ((self.ty_of(value), fieldref, local) == (Ty::Integer, true, true)).then_some("FieldRef.ValueInteger#1")
     }
 
     pub(crate) fn call(&mut self, node: &SyntaxNode, callee: &SyntaxNode, args: &[SyntaxNode]) -> L<ir::Expr> {
@@ -429,6 +468,7 @@ impl Lowerer<'_> {
             }
             Some(Res::Proc { object, offset }) => {
                 self.proc_call_refusal(node, object, offset)?;
+                self.mark_return_namespace(node, object, offset);
                 let routine = self.routine_at.get(&(object, offset)).ok_or("procedure not found")?;
                 let sig = self.request_proc_refusal(object, offset)?;
                 let instance = match &receiver_node {
@@ -527,7 +567,7 @@ impl Lowerer<'_> {
                         }
                         // A Variant handed to a by-value Record parameter goes in as it is too: the binding gives a RecordRef of
                         // another table the ObjectDefinitionChanged error, where an assignment raises NotSupportedOperation
-                        // (streams/ArRecordProbes.al:410-436 SG_VariantRecordRef_OtherTable_AssignAndParameter `param`;
+                        // (corpus:"LT AR Record Probes"/SG_VariantRecordRef_OtherTable_AssignAndParameter `param`;
                         // al-vm `record_ref_into_record_param`). A Record is a Record of any table there as before. For a
                         // TryFunction callee the conversion stays at the call: whether it runs inside the try is not pinned.
                         if !try_call && matches!(p.ty, Ty::Record { .. }) && matches!(self.ty_ref(a), Ty::Variant) {
@@ -562,7 +602,7 @@ impl Lowerer<'_> {
                         // (corpus:"LT TxB TextAssign"/LT_BU_TextAssign_LongTextToCode20Parameter, LT_BU_TextAssign_LongTextToCode20Parameter). A Decimal or
                         // a BigInteger handed to an Integer parameter too: 2.5 and 3000000000 make it answer false with the conversion
                         // error (corpus:"LT TxB TextAssign"/PYC_TryFunction_NumberArgumentConversion, corpus:"LT TxB TextAssign"/OuterDecimal, corpus:"LT TxB TextAssign"/OuterBig, corpus:"LT TxB TextAssign"/TryTakeInteger PYC_TryFunction_NumberArgumentConversion; types/operators-expressions/
-                        // corpus:"LT P79 Enum From Numbers"/TryFromInt, corpus:"LT P79 Enum From Numbers"/TryEvalBig, corpus:"LT P79 Enum From Numbers"/TryFromBigViaInteger, corpus:"LT P79 Enum From Numbers"/Run, corpus:"LT P79 Enum From Numbers"/FromInteger_WithBigIntegerArgument FromInteger_WithBigIntegerArgument). The other types keep the conversion at the call:
+                        // corpus:"LT P79 Enum From Numbers"/TryFromInt, corpus:"LT P79 Enum From Numbers"/TryEvalBig, corpus:"LT P79 Enum From Numbers"/TryFromBigViaInteger, corpus:"LT P79 Enum From Numbers"/Run, corpus:"LT P79 Enum From Numbers"/FromInteger_WithBigIntegerArgument). The other types keep the conversion at the call:
                         // whether theirs runs inside the try is not pinned.
                         if try_call
                             && ((matches!(p.ty, Ty::Text(_) | Ty::Code(_))
@@ -591,7 +631,7 @@ impl Lowerer<'_> {
             Some(Res::Builtin(id)) if id.starts_with("Text.MaxStrLen#") => {
                 let arg = args.first().ok_or("MaxStrLen without an argument")?;
                 // A `var` Text or Code parameter reports the declared length of the caller's variable or field, which the
-                // call hands to the frame (text/text-methods/MaxStrLen.Codeunit.al:91-151, LT_BU_MaxStrLen_TextParameters:
+                // call hands to the frame (corpus:"LT TxB MaxStrLen"/LT_BU_MaxStrLen_TextParameters:
                 // `var text with field text100 = 100`, `var text30 with field text100 = 100`, `var code30 with code20 = 20`).
                 if arg.kind() == SyntaxKind::NameRef
                     && matches!(self.ty_of(arg), Ty::Text(_) | Ty::Code(_))
@@ -664,7 +704,7 @@ impl Lowerer<'_> {
             }
             // Refused when it runs, so code that never reaches it still runs: Base Application's Item Picture page exports in an
             // action's trigger, which a test that only opens an Item Card never invokes. What the call writes is not pinned (the
-            // corpus skips it: streams/media/P102Media.al line 5).
+            // corpus skips it: corpus:"LT P102 Media" line 5).
             // `MediaSet.ExportFile` runs in the company build only (al-builtins media.rs `set_export_file`).
             Some(Res::Builtin(id)) if id == "Media.ExportFile#1" => Ok(ir::Expr::Refused(format!(
                 "builtin {id}: what a media export writes to the server's file system is not pinned (docs/probes-needed.md)"
@@ -752,7 +792,7 @@ impl Lowerer<'_> {
                     "ErrorInfo.CreateLiteral#1".to_string()
                 } else if matches!(id.as_str(), "Record.FieldError#1" | "Record.FieldError#2") && args.len() == 2 {
                     self.field_error_variant_id(&id, args)
-                } else if let Some(typed_id) = self.typed_argument_id(&id, args) {
+                } else if let Some(typed_id) = self.typed_argument_id(&id, receiver_node.as_ref(), args) {
                     typed_id.to_string()
                 } else if let Some(field_value_id) = self.field_value_argument_id(&id, args) {
                     field_value_id.to_string()
@@ -816,7 +856,8 @@ impl Lowerer<'_> {
                     })),
                     // `this.Run()` in a codeunit runs the codeunit's own instance: its globals see the run, an error is
                     // returned when the result is used, and the record form hands the record to OnRun
-                    // (xmlports/shapes-properties/AjRunAndXmlPort.al:6-140, the ThisRun_* tests). The bare `Run()` / `Run(Rec)`
+                    // (corpus:"LT AJ This Run"/ThisRun_WithOnRunCode, corpus:"LT AJ This Run"/ThisRun_EmptyOnRun,
+                    // corpus:"LT AJ This Run"/ThisRun_OnRunRaisesError, corpus:"LT AJ This Run"/ThisRun_WithRecordParameter). The bare `Run()` / `Run(Rec)`
                     // does the same (corpus:"LT AJ This Run"/QZ_BareRun_WithOnRunCode, corpus:"LT AJ This Run"/QZ_BareRun_OnRunRaisesError, corpus:"LT AJ This Run"/QZ_BareRunRec_IfNotRun, the QZ_BareRun* tests).
                     None if sig.instance
                         && id == "Codeunit.Run#1"
@@ -1223,6 +1264,21 @@ impl Lowerer<'_> {
         }
     }
 
+    /// The checker named the returned record in the declaring object's namespace (`Checker::qualify_ret`): the call
+    /// runs on the assumption `return-type-declaring-namespace` when that name differs from the declared one.
+    fn mark_return_namespace(&mut self, node: &SyntaxNode, object: usize, offset: usize) {
+        let declared = self.members[object]
+            .procedures
+            .iter()
+            .find(|p| p.offset == offset)
+            .and_then(|p| p.ret.as_ref());
+        if let (Some(Ty::Record { table: declared, .. }), Ty::Record { table, .. }) = (declared, self.ty_of(node)) {
+            if *declared != table {
+                self.assume(al_builtins::assumptions::Assumption::ReturnTypeDeclaringNamespace);
+            }
+        }
+    }
+
     /// A call of a procedure AL code declares that the lowering refuses: two overloads take the arguments and one needs an
     /// enum conversion (the checker's AR1008, `check/enum_overload.rs`), or the procedure has a twin in a page or report
     /// extension (`twin_call_refusal`). An overload chosen by an assumed rule (AR1009) marks the assumption.
@@ -1271,9 +1327,9 @@ impl Lowerer<'_> {
     /// How the text argument `a` of `Error` or `FieldError` is written, as far as the corpus tells the forms apart for
     /// `GetLastErrorText(true)`: a string literal; a Label or TextConst variable of the object or of the routine
     /// (corpus:"LT Err Text Exclude Label", lt-last-error-text-forms/
-    /// corpus:"LT LET TextConst", FieldErrorTextConst.al:28); a Text or Code variable of the routine, a
+    /// corpus:"LT LET TextConst", corpus:"LT FETC FieldError Const"); a Text or Code variable of the routine, a
     /// concatenation with `+` or a `StrSubstNo` call (corpus:"LT LET TextVar"/TryTextVar, corpus:"LT LET TextVar"/TryTextVarPercentNoArg, corpus:"LT LET TextVar"/TryTextVarWithArg, corpus:"LT LET TextVar"/TryCodeVar, corpus:"LT LET TextVar"/TryTextVarEmpty, corpus:"LT LET TextVar"/ErrorTextVariable_Asserterror_ExcludeFlag,
-    /// corpus:"LT FET FieldError Text"/FieldErrorTextVariable_FilledField_ExcludeFlag, corpus:"LT Err Text Exclude Label"/TryStrSubstNo). Anything else (a global Text variable, a field,
+    /// corpus:"LT FET FieldError Text"/FieldErrorTextVariable_FilledField_ExcludeFlag, corpus:"LT Err Text Exclude Label"/TryStrSubstNo). Anything else (a global variable, a field,
     /// another call that is not a procedure with a Text result) is `Other`.
     /// The catalog id of `Error(Label, ...)` or `Error(Variable, ...)`: the text `GetLastErrorText(true)` answers depends on
     /// how the text is written (al_builtins::native::ErrorTextForm); a string literal keeps `Dialog.Error#2` (corpus
@@ -1282,6 +1338,11 @@ impl Lowerer<'_> {
         use al_builtins::native::ErrorTextForm;
         if args.first().is_some_and(|a| self.is_user_proc_text(a)) {
             self.assume(al_builtins::assumptions::Assumption::ErrorTextProcedureResult);
+        }
+        // `Error(<global Text or Code variable>)`: the measured shapes answer as a local Text variable does
+        // (`error_global_text.rs`); every other keeps `Dialog.ErrorNotLiteral#1`.
+        if let Some(id) = super::error_global_text::global_text_error_id(self, args) {
+            return id.to_string();
         }
         match args.first().map_or(ErrorTextForm::Other, |a| self.error_text_form(a)) {
             ErrorTextForm::Constant => "Dialog.ErrorConstant#1",
@@ -1292,7 +1353,7 @@ impl Lowerer<'_> {
     }
 
     /// The catalog id of `FieldError(Field, Text)`: as for `Error`, the flag's text depends on how the text is written.
-    /// Only a Label or TextConst of the object is pinned (FieldErrorTextConst.al:28); a local one stays refused.
+    /// Only a Label or TextConst of the object is pinned (corpus:"LT FETC FieldError Const"); a local one stays refused.
     fn field_error_variant_id(&self, id: &str, args: &[SyntaxNode]) -> String {
         use al_builtins::native::ErrorTextForm;
         let local_label = args

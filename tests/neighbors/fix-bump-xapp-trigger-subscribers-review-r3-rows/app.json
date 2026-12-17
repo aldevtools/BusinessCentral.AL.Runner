@@ -1,0 +1,10 @@
+{
+  "id": "6d1f3c20-1a2b-4c3d-9e8f-d15ab1e10299",
+  "name": "Probe rows read across a ReadPermission setup ask",
+  "publisher": "AL Runner",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [ { "from": 52980, "to": 52989 } ]
+}
