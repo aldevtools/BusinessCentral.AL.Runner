@@ -52,3 +52,23 @@ fn recording_counts_no_operation_of_the_store() {
     assert_eq!((without.1, with.1), (0, 10));
     assert_eq!(without.0, with.0);
 }
+
+/// What a test reached of the tables (`Session::data_access`) and the watch the runner keeps on them compare between tests, so
+/// the rows the recorder reads before a write are no access either (review of pull request 10895, MED 1).
+#[test]
+fn recording_reaches_no_table() {
+    let reached = |events: bool| {
+        let mut b = Built::from_source(SRC);
+        b.session.enable_capture(al_vm::CaptureConfig {
+            values: !events,
+            loops: false,
+            events,
+        });
+        b.session.store_mut().watch([50970].into());
+        b.run_in("RE C", "Writes").unwrap();
+        let store = b.session.store_mut();
+        let watched = (store.watch_hits(), store.watch_reads(), store.writes());
+        (b.session.data_access(), watched)
+    };
+    assert_eq!(reached(false), reached(true));
+}
