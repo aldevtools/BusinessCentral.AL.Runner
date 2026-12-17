@@ -56,6 +56,7 @@ pub mod errorinfo;
 pub mod evaluate;
 mod evaluate_table_filter_forms;
 mod evaluate_table_filter_member;
+pub mod failed_insert;
 pub mod features;
 pub mod fieldref_value_temporal;
 pub mod fieldref_value_text;

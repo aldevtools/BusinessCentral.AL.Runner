@@ -335,7 +335,7 @@ impl Walker<'_> {
             dirty_base,
             is_dirty_base,
             last_modify,
-            failed_insert: *failed_insert,
+            failed_insert: failed_insert.as_ref().map(|f| f.version),
             row_origin: *row_origin,
             version_entry,
             own_read,
@@ -584,7 +584,8 @@ impl Maker<'_> {
                 },
             },
             last_modify: rows(last_modify),
-            failed_insert: *failed_insert,
+            // The session's counters start again at the thaw: only the version goes on.
+            failed_insert: failed_insert.map(|v| Rc::new(al_builtins::failed_insert::FailedInsert::of_version(v))),
             row_origin: *row_origin,
             version_entry: VersionEntry(version_entry.as_ref().map(|e| self.version_entry(e))),
             own_read: OwnRead(own_read.as_ref().map(|m| self.own_read(m, temp_id.as_ref()))),

@@ -980,6 +980,7 @@ impl Session {
         self.note_commit_for_query_cache();
         self.guarded_body_commit();
         self.send_pending_inserts();
+        self.send_queues_at_commit();
         al_data::Store::commit(&mut self.store);
         self.crm_committed();
         self.commits += 1;
