@@ -719,7 +719,7 @@ impl MemStore {
     }
 
     /// The company whose backing rows `company` holds: its source if it is a copy, else itself.
-    pub fn copy_source(&self, company: &str) -> std::sync::Arc<str> {
+    fn copy_source(&self, company: &str) -> std::sync::Arc<str> {
         let key: std::sync::Arc<str> = company.into();
         self.copies.get(&key).cloned().unwrap_or(key)
     }

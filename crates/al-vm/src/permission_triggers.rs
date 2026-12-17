@@ -3,7 +3,6 @@
 
 use crate::Session;
 use crate::permissions::{Access, Op};
-use al_builtins::assumptions::Assumption;
 use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::Value;
@@ -140,14 +139,6 @@ impl Session {
 /// denial (corpus:"LT Y84 Perm Execute" Y84_Exec_PageAction) and an Insert denial (permissions/permission-sets/
 /// corpus:"LT P116 Page Perms"/P116_PageWithPermissions).
 pub(crate) fn wraps_as_permission(code: &str, message: &str) -> bool {
-    message.starts_with("Sorry, the current permissions prevented the action.")
-        && matches!(code, "DB:ExecuteObjDenied" | "DB:ClientInsertDenied")
-}
-
-/// Whether error `e` out of an action is the denied read that the Permissions property of a page grants to a procedure of that page,
-/// as the read gate marks it (`Session::granted_read_denial`), and the action has an OnAction body (`on_action`): the test page's
-/// Invoke wraps it as `TestWrapped:Permission` (corpus-pr2329:"REC DnRt Tests", cells LA, UA, MA and NA). Every other read denial,
-/// a FlowField's or one raised by a subscriber of an action without a body, keeps its code (review of PR 10879, round 3).
-pub(crate) fn wraps_granted_read(e: &al_builtins::native::AlError, on_action: bool) -> bool {
-    on_action && e.code == "DB:ClientReadDenied" && e.code_read_hit == Some(Assumption::ReadNoMatchWithoutGrant)
+    matches!(code, "DB:ExecuteObjDenied" | "DB:ClientInsertDenied")
+        && message.starts_with("Sorry, the current permissions prevented the action.")
 }

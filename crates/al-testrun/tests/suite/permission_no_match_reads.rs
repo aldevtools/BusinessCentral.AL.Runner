@@ -119,8 +119,6 @@ page 52519 "NR Granted Page"
 {
     PageType = Card;
     Permissions = tabledata "NR Row" = rm;
-    actions { area(Processing) { action(ReadRows) { trigger OnAction() begin CountAt(100); end; } } }
-
     procedure IsEmptyAt(RowId: Integer): Boolean
     var
         Row: Record "NR Row";
@@ -369,22 +367,6 @@ codeunit 52520 "NR Served"
         if not Dep.IsEmpty() then
             Error('not empty');
     end;
-
-    // An action of an open page: the code says that a permission error came out of it.
-    [Test]
-    procedure PageAction()
-    var
-        Card: TestPage "NR Granted Page";
-    begin
-        Card.OpenView();
-        Steps.Lower('NR None');
-        asserterror Card.ReadRows.Invoke();
-        Steps.Stop();
-        if GetLastErrorText() <> 'Sorry, the current permissions prevented the action. (TableData 52510 NR Row IndirectRead: main)' then
-            Error('text: %1', GetLastErrorText());
-        if GetLastErrorCode() <> 'TestWrapped:Permission' then
-            Error('code: %1', GetLastErrorCode());
-    end;
 }
 
 codeunit 52521 "NR Refused"
@@ -502,16 +484,12 @@ fn reads_that_match_no_row_answer_as_the_cells() {
         "FilterOutsideTheKey",
         "GrantedIsEmptyNoMatch",
         "GrantedCountNoMatch",
-        "GrantedIsEmptyMatch",
-        "GrantedUpperRMatch",
-        "GrantedPage",
         "DependencyTableFindSet",
         "SecurityFilteringSet",
         "SecurityFilteringDeclared",
         "ThroughRecordRef",
         "TableWithInherentPermissions",
         "AttributeOnTheStack",
-        "PageAction",
     ] {
         let r = result(test);
         let ids: Vec<&str> = r.assumptions.iter().map(|a| a.info().id).collect();
@@ -525,8 +503,6 @@ fn reads_that_match_no_row_answer_as_the_cells() {
 #[test]
 fn shapes_without_a_cell_refuse_with_their_reason() {
     for (test, reason) in [
-        ("DependencyTableIsEmpty", "may hold a demo row that matches"),
-        ("GrantedDependencyTableCount", "may hold a demo row that matches"),
         ("IndirectLevelInTheSets", "an indirect Read in the assigned sets"),
         ("FindSetWithArgument", "that finds no row on a table that has rows"),
         ("FindLastText", "that finds no row on a table that has rows"),
@@ -544,6 +520,11 @@ fn shapes_without_a_cell_refuse_with_their_reason() {
             "a read granted by an object, letters or a way to the read that no cell has",
         ),
         ("GrantedCountMatch", "by code whose Permissions property grants it"),
+        // A read with a matching row in an object that grants it: main's refusal (corpus PR 2294's cells KR and UK are left to a
+        // pull request of their own).
+        ("GrantedIsEmptyMatch", "by code whose Permissions property grants it"),
+        ("GrantedUpperRMatch", "by code whose Permissions property grants it"),
+        ("GrantedPage", "by code whose Permissions property grants it"),
     ] {
         match &result(test).outcome {
             Outcome::NotRun(why) if why.contains(reason) => {}

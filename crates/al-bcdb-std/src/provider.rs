@@ -547,10 +547,6 @@ fn al_company_name(src: &dyn BcSource, tables: &[BcTable], sql_company: &str) ->
 }
 
 impl TableProvider for BackupProvider {
-    fn holds_every_row(&self) -> bool {
-        true
-    }
-
     fn company(&self) -> &str {
         &self.company
     }

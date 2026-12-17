@@ -1438,10 +1438,7 @@ impl Session {
             id,
             op: Op::Read,
         };
-        let verdict = crate::permission_shadow::apart(self.shadow_active, || {
-            self.permission_verdict(access, Some(table), true)
-        });
-        match verdict {
+        match self.permission_verdict(access, Some(table), true) {
             Verdict::Allow => Ok(false),
             Verdict::Refuse(why) if self.shadow_active => {
                 self.shadow_note("unknown", "flowfield page control", &why);
@@ -1737,18 +1734,6 @@ impl Session {
         Ok(total == 0)
     }
 
-    /// Whether BC's database may hold demo rows of `rec`'s table that the store lacks: for a table of a dependency app, what the
-    /// store knows of its rows in the record's company ([`Session::database_rows`]); a table of the app under test is known.
-    /// The one owner of that question for a denied read, whether the store holds rows of the table or none.
-    pub(crate) fn demo_rows(&self, rec: &crate::records::Rec) -> crate::testdata::RowsCoverage {
-        let r = rec.borrow();
-        let app = self.engine.program.objects.heads()[r.table as usize].app as usize;
-        if self.engine.program.apps.get(app).is_some_and(|a| !a.dependency) {
-            return crate::testdata::RowsCoverage::Known;
-        }
-        self.database_rows(r.table, r.company.as_deref().unwrap_or(&self.cx.company))
-    }
-
     /// A denied Read of a record method AL code calls (the checks of `write_denied` have passed). Pinned
     /// (corpus:"LT Y24 Perm Reads" Y24_P14_ReadShapesWithRows and Y24_P14_ReadShapesEmptyTable, BC 27.5, 28.5, 29.0):
     /// - on a table with rows, Get of an existing key, Find, FindLast, FindSet, IsEmpty, CountApprox, FindFirst after
@@ -1779,20 +1764,15 @@ impl Session {
             // Pinned for a table of the app under test (corpus:"LT Y24 Perm Reads" Y24_P14_ReadShapesEmptyTable). A table of a dependency
             // app that is empty here may hold rows in BC's Cronus database (corpus:"LT Y69 System Grants" Y69_SY_ReporterShapes reads
             // Customer under a set without Read and BC denies): the answer is not known.
-            // With a whole database loaded (the restored company, ADR-020) the store holds its full content for every table
+            let heads = self.engine.program.objects.heads();
+            let app = heads[t.object as usize].app as usize;
+            // With test data loaded (the restored company, ADR-020) the store holds the database's full content for every table
             // the backup offers, so an empty table is empty in BC's database too: corpus:"LT AE Dependency Reads"
             // Read_StdCost_SetOwnOnly_Part1 and _Part2 (Standard Cost Worksheet, empty in Cronus): typed reads raise nothing.
-            // Rows not known at all (no test data, a refused load) refuse. From a source that is no whole database main answered
-            // empty, and this keeps that answer under the assumption: the rows of the table in this company are not known
-            // (review of PR 10879, round 3).
-            match self.demo_rows(rec) {
-                crate::testdata::RowsCoverage::Known => {}
-                crate::testdata::RowsCoverage::NotWhole => assume(Assumption::ReadNoMatchWithoutGrant),
-                crate::testdata::RowsCoverage::Unknown => {
-                    return refuse(
-                        "a read of an empty table of a dependency app, which BC's database may fill with demo rows (its test data is not loaded)",
-                    );
-                }
+            if self.engine.program.apps.get(app).is_none_or(|a| a.dependency) && self.engine.test_data.is_none() {
+                return refuse(
+                    "a read of an empty table of a dependency app, which BC's database may fill with demo rows (no test data is loaded)",
+                );
             }
             return Ok(());
         }
@@ -1813,10 +1793,6 @@ impl Session {
             let found = al_data::Store::get(&*self.store_for(rec)?, &cx, &t, &pk)
                 .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
             return if found.is_some() {
-                let key_fields = t.keys.first().map_or(0, Vec::len);
-                if self.match_denied_by_company(method, rec, &[], access, indirect, caller, key_fields) {
-                    return Err(self.read_denial_other_company(rec, access, by));
-                }
                 Err(self.read_denial(method, access, indirect, by))
             } else {
                 Ok(())
@@ -1874,12 +1850,6 @@ impl Session {
                 return Err(self.read_denial_no_match(access, indirect, by));
             }
             return self.read_no_match(method, rec, args, access, indirect, by, caller, total);
-        }
-        if method == R::IsEmpty && indirect {
-            return Err(self.is_empty_denied_with_grant(rec, access, by, caller));
-        }
-        if self.match_denied_by_company(method, rec, args, access, indirect, caller, 0) {
-            return Err(self.read_denial_other_company(rec, access, by));
         }
         match method {
             // Next on a fresh record: no filter and a blank key (`Customer_next`).

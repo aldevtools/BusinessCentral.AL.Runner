@@ -252,12 +252,6 @@ pub trait TableProvider: Send + Sync {
     fn wants_fields(&self) -> bool {
         false
     }
-    /// Whether the source is a whole database: a table it reads is there with every row, and one it does not have
-    /// ([`TableError::Absent`]) is empty in each of [`companies`](Self::companies). A configuration package leaves out tables and
-    /// rows, so it says no, and so does a provider that does not answer. Additive.
-    fn holds_every_row(&self) -> bool {
-        false
-    }
     /// The number sequences of the restored database (a company's own and the global ones). Additive: a
     /// provider without any answers none.
     fn sequences(&self) -> Vec<TestSequence> {
@@ -456,14 +450,6 @@ impl LoadStats {
             .iter()
             .find(|((_, id), _)| *id == object)
             .map(|(_, (_, _, o))| o.clone())
-    }
-
-    /// The outcome recorded for this table in `company` (empty for a shared table); `None` when nothing asked for it there.
-    pub fn outcome_in(&self, company: &str, object: u32) -> Option<Outcome> {
-        let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        g.tables
-            .get(&(company.to_lowercase(), object))
-            .map(|(_, _, o)| o.clone())
     }
 
     /// The counts of the run so far.
@@ -689,8 +675,6 @@ mod tests {
         assert!(s.record_for_company("", 8, "Company", loaded(4)));
         assert!(!s.record_for_company("", 8, "Company", loaded(99)));
         assert_eq!(s.summary().rows, 12);
-        assert_eq!(s.outcome_in("other", 7), Some(loaded(5)));
-        assert_eq!(s.outcome_in("Third", 7), None);
     }
 
     #[test]

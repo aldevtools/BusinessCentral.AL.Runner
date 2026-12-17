@@ -5,8 +5,7 @@
 //! The other reads: corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete pins one shape, and corpus PR 2294 (open) measures that the shape does
 //! not matter, as corpus PR 2329 (open) does for SecurityFiltering, inherent rights, another company and a RecordRef. So every
 //! other one runs through the assumption `read-no-match-without-grant` or refuses by name
-//! (`Session::read_without_cell`). Entry points: `Session::read_denial`, `Session::read_no_match`,
-//! `Session::is_empty_denied_with_grant`.
+//! (`Session::read_without_cell`). Entry points: `Session::read_denial`, `Session::read_no_match`.
 use crate::Session;
 use crate::permission_bulk_no_match::{RecordCaller, Target};
 use crate::permissions::{Access, SetModel, unpinned_denial};
@@ -104,15 +103,8 @@ impl Session {
         if let Some(why) = self.read_without_cell(rec, access, indirect) {
             return refuse(why);
         }
-        if indirect && !self.grant_measured(rec, access, by, caller, method) {
+        if indirect && !self.grant_measured(access, by, caller, method) {
             return refuse(GRANT_WITHOUT_CELL);
-        }
-        // With a matching row IsEmpty is denied, and the other reads have no cell when `indirect`. Without `indirect` they are
-        // denied with `Read` either way.
-        if (!denied || indirect) && self.demo_rows(rec) != crate::testdata::RowsCoverage::Known {
-            return refuse(
-                "a read of a table of a dependency app: BC's database may hold a demo row that matches (its test data is not loaded, or is no whole database)",
-            );
         }
         assume(Assumption::ReadNoMatchWithoutGrant);
         if !denied {
@@ -122,41 +114,9 @@ impl Session {
             return Err(self.read_denial_other_company(rec, access, by));
         }
         if indirect {
-            return Err(self.granted_read_denial(access, by));
+            return Err(self.denial_error(access, "IndirectRead", "Read", by));
         }
         Err(self.denial_error(access, "Read", "Read", by))
-    }
-
-    /// BC's error for an IsEmpty that finds a row, in the code of object `by` whose Permissions property grants the read: denied
-    /// with `IndirectRead` (corpus-pr2294:"LT NMR No Match Reads", cells KR and UK).
-    pub(crate) fn is_empty_denied_with_grant(
-        &self,
-        rec: &crate::records::Rec,
-        access: Access,
-        by: usize,
-        caller: RecordCaller,
-    ) -> Signal {
-        if let Some(why) = self.read_without_cell(rec, access, true) {
-            return Signal::unsupported(unpinned_denial(access, why));
-        }
-        if !self.grant_measured(rec, access, by, caller, RecordOp::IsEmpty) {
-            return Signal::unsupported(unpinned_denial(access, GRANT_WITHOUT_CELL));
-        }
-        assume(Assumption::ReadNoMatchWithoutGrant);
-        self.granted_read_denial(access, by)
-    }
-
-    /// BC's error for a denied read that the Permissions property of object `by` grants, with `IndirectRead`. When `by` is a page,
-    /// the error is marked (`AlError::code_read_hit`): an action's Invoke wraps that denial alone as `TestWrapped:Permission`
-    /// (`permission_triggers::wraps_granted_read`), and a reader of its code marks the assumption.
-    fn granted_read_denial(&self, access: Access, by: usize) -> Signal {
-        let mut denial = self.denial_error(access, "IndirectRead", "Read", by);
-        if let Signal::Error(e) = &mut denial
-            && self.engine.program.objects[by].kind == al_ir::ObjKind::Page
-        {
-            e.code_read_hit = Some(Assumption::ReadNoMatchWithoutGrant);
-        }
-        denial
     }
 
     /// Whether the read through `rec`, which the Permissions property of object `by` grants, is in a shape with a cell, all read
@@ -167,14 +127,7 @@ impl Session {
     /// reads otherwise (cells SO and SA), and the grant is one explicit entry, without wildcards. On a codeunit, `r`, `R` and `rimd`
     /// are measured for FindSet and IsEmpty only (corpus PR 2318): their FindLast, Find('-') and Count refuse. Every other shape
     /// refuses (review of PR 10879, round 3).
-    fn grant_measured(
-        &self,
-        rec: &crate::records::Rec,
-        access: Access,
-        by: usize,
-        caller: RecordCaller,
-        method: RecordOp,
-    ) -> bool {
+    fn grant_measured(&self, access: Access, by: usize, caller: RecordCaller, method: RecordOp) -> bool {
         // r, R, rm, RM, rimd and RIMD, the order the cells give them.
         const CODEUNIT: [[u8; 5]; 6] = [
             [2, 0, 0, 0, 0],
@@ -205,18 +158,6 @@ impl Session {
                 } else {
                     &CODEUNIT_EVERY_READ
                 }),
-                al_ir::ObjKind::Page => {
-                    let table = rec.borrow().table;
-                    let source_other = o.rec_slot.is_none_or(
-                        |s| !matches!(o.globals.get(s).map(|g| &g.ty), Some(RtType::Record(t, _)) if *t == table),
-                    );
-                    self.engine.object_facts[by].page_type == Some(al_ir::PageType::Card)
-                        && source_other
-                        && (self.call_stack.last())
-                            .and_then(|f| o.routines.get(f.routine))
-                            .is_some_and(|r| !r.is_trigger)
-                        && letters(&CODEUNIT[..4])
-                }
                 _ => false,
             }
     }
@@ -226,34 +167,8 @@ impl Session {
         rec.borrow().company.as_deref().is_some_and(|c| c != &*self.cx.company)
     }
 
-    /// Whether `method` of `rec` with `args`, which finds a row of another company, has a cell there: IsEmpty, Get, FindFirst, FindSet and
-    /// Count (corpus-pr2329:"REC DnRd Tests", OC_isempty_match to OC_count_match), in the cells' shape: a Record, no grant of the reading
-    /// object's Permissions property, no Read of any level in the assigned sets, and for a Get a primary key of one field ("REC DnRd Row",
-    /// key Id), `key_fields` its number of fields. `args` is empty for a Get, whose key the caller has read. Every other read of another
-    /// company keeps the own company's text, as before this rule (review of PR 10879, round 3).
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn match_denied_by_company(
-        &self,
-        method: RecordOp,
-        rec: &crate::records::Rec,
-        args: &[Value],
-        access: Access,
-        indirect: bool,
-        caller: RecordCaller,
-        key_fields: usize,
-    ) -> bool {
-        use RecordOp as R;
-        !indirect
-            && caller == RecordCaller::Record
-            && args.is_empty()
-            && matches!(method, R::IsEmpty | R::Get | R::FindFirst | R::FindSet | R::Count)
-            && (method != R::Get || key_fields == 1)
-            && self.session_read_level(access) == 0
-            && self.reads_other_company(rec)
-    }
-
     /// BC's error for a denied read of another company's rows: FindSet with no match (corpus-pr2329:"REC DnRd Tests", OC_findset_none)
-    /// and the reads of [`Session::match_denied_by_company`]. It names the company and the session, not the app that reads.
+    /// It names the company and the session, not the app that reads.
     pub(crate) fn read_denial_other_company(&self, rec: &crate::records::Rec, access: Access, by: usize) -> Signal {
         assume(Assumption::ReadNoMatchWithoutGrant);
         let denial = self.denial_error(access, "Read", "Read", by);
@@ -279,7 +194,7 @@ impl Session {
         if indirect && self.reads_other_company(rec) {
             return Some("a read of another company's rows that the Permissions property of the reading object grants");
         }
-        if self.engine.license_caps_read(access.id) {
+        if !self.engine.license_leaves_read(access.id) {
             return Some("a read of a table whose Read a license limits");
         }
         if self.session_read_level(access) != 0 {

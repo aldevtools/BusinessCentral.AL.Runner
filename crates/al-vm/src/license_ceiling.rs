@@ -36,32 +36,27 @@ impl Engine {
     /// the BC artifacts, which grants everything there: an unrestricted session then checks nothing.
     pub(crate) fn license_caps(&self) -> bool {
         *self.license_caps.get_or_init(|| {
-            self.license.is_some()
-                && self.program.objects.heads().iter().any(|o| {
-                    let Some(id) = o.id.filter(|&id| id < SYSTEM_FIRST) else {
-                        return false;
-                    };
-                    if o.kind != al_ir::ObjKind::Table {
-                        return false;
-                    }
-                    self.license_caps_table(id)
-                })
+            let Some(lic) = self.license.as_deref() else {
+                return false;
+            };
+            self.program.objects.heads().iter().any(|o| {
+                let Some(id) = o.id.filter(|&id| id < SYSTEM_FIRST) else {
+                    return false;
+                };
+                if o.kind != al_ir::ObjKind::Table {
+                    return false;
+                }
+                !matches!(lic.levels("TableData", i64::from(id)), Ok(Some(l)) if l[..4].iter().all(|&l| l == Level::Yes))
+            })
         })
     }
 
-    /// Whether the license gives table `id`, below the system range, less than Yes on Read: a denied read with such a
-    /// license has no cell (al-runner issue 7854). A limit on Insert, Modify or Delete only leaves the read as it is.
-    pub(crate) fn license_caps_read(&self, id: u32) -> bool {
+    /// Whether the run has no license, or its license gives table `id` Read at Yes. A flagged denied read that finds no row asks
+    /// for it (al-runner issue 7854): no cell has a license that limits the read (corpus PR 2329, DeniedReadOtherShapes.al:37).
+    pub(crate) fn license_leaves_read(&self, id: u32) -> bool {
         self.license
             .as_deref()
-            .is_some_and(|lic| !matches!(lic.levels("TableData", i64::from(id)), Ok(Some(l)) if l[0] == Level::Yes))
-    }
-
-    /// Whether the license gives table `id`, below the system range, less than Yes on Read, Insert, Modify or Delete.
-    pub(crate) fn license_caps_table(&self, id: u32) -> bool {
-        self.license.as_deref().is_some_and(|lic| {
-            !matches!(lic.levels("TableData", i64::from(id)), Ok(Some(l)) if l[..4].iter().all(|&l| l == Level::Yes))
-        })
+            .is_none_or(|lic| matches!(lic.levels("TableData", i64::from(id)), Ok(Some(l)) if l[0] == Level::Yes))
     }
 }
 
