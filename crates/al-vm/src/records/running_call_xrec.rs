@@ -137,6 +137,13 @@ impl Session {
         args: &[Value],
     ) {
         self.end_codeunit_read(method, rec, args);
+        // A getter of the view is no act on Rec for the calls that watch it (`xrec_methods.rs` `view_getter`).
+        if super::xrec_methods::view_getter(method, args) {
+            if !self.ext_before_watch.borrow().is_empty() || !self.write_trigger_runs.is_empty() {
+                assumptions::assume(Assumption::XrecOnePerOperation);
+            }
+            return;
+        }
         if !self.ext_before_watch.borrow().is_empty() {
             self.note_ext_before_touch(method, rec);
         }

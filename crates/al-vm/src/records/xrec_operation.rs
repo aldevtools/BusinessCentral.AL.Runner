@@ -45,11 +45,12 @@
 //! trigger, every extension trigger, a table procedure a trigger calls on Rec and a codeunit that got it by var: what any of
 //! them does to it shows at every later site and never at an earlier one, and Rec and the stored row keep their values. Which
 //! methods run on it is one table, `xrec_methods.rs` [`admit`]; a write of the view on a stored record is Rec's too
-//! (`insert_delete_xrec.rs` `xrec_view_write`), on a temporary one xRec's only. A table procedure shares the xRec of a
+//! (`insert_delete_xrec.rs` `xrec_view_write`), on a temporary one xRec's only (not served: the variable's later xRec would show it).
+//! The view writes on the xRec of a Rename keep main's answer. A table procedure shares the xRec of a
 //! Rename (`running_call_xrec.rs` `ProcXrec::Shared`, `write_call_xrec.rs` `rename_trigger_xrec`).
 //!
 //! Refused (each is a test of `tests/neighbors/fix-10147-xrec-trigger-writes`): every method `admit` has no row for, on the
-//! xRec of an Insert or Delete; every view write on the xRec of a Rename; a stream write to a Blob or Media field of xRec
+//! xRec of an Insert or Delete; a stream write to a Blob or Media field of xRec
 //! (`xrec_blobs.rs`). The caller-filter shapes of Insert and Delete (the caller's record has a filter or a current key) keep
 //! main's refusal.
 //!

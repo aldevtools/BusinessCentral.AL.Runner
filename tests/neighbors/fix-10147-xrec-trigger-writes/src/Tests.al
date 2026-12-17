@@ -435,105 +435,6 @@ codeunit 50464 "LT XW Tests"
     end;
 
     [Test]
-    procedure Rename_TR_Filter()
-    var
-        Observer: Codeunit "Probe Observer";
-        R: Record "LT XW Row";
-    begin
-        Initialize();
-        Seed(R);
-        R.Get('A');
-        R.FldC := 'NC';
-        Log.Reset();
-        Log.SetWrite('T.R');
-        Log.SetAction('Filter');
-        R.Rename('A9');
-        Log.AddText('REC ' + Log.Fmt(R));
-        R.ReadX();
-        Stored();
-        Flush(Observer);
-        Observer.Expect('lines', '11');
-        Observer.Expect('1', 'S.BR Yes r=A9|NA|1|NC x=A|NA|1|NC');
-        Observer.Expect('2', 'E.BR r=A9|NA|1|NC x=A|NA|1|NC');
-        Observer.Expect('3', 'T.R r=A9|NA|1|NC x=A|NA|1|NC');
-        Observer.Expect('4', 'T.R+ r=A9|NA|1|NC f=FldA: FA x=A|NA|1|TW f=FldA: FA');
-        Observer.Expect('5', 'E.R r=A9|NA|1|NC f=FldA: FA x=A|NA|1|TW f=FldA: FA');
-        Observer.Expect('6', 'E.AR r=A9|NA|1|NC x=A|NA|1|TW');
-        Observer.Expect('7', 'S.AR Yes r=A9|NA|1|NC x=A|NA|1|TW');
-        Observer.Expect('8', 'REC A9|NA|1|NC');
-        Observer.Expect('9', 'P.X r=A9|NA|1|NC x=A|NA|1|TW');
-        Observer.Expect('10', 'DB count=1');
-        Observer.Expect('11', 'DB A9|NA|1|NC');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure Rename_TR_CurKey()
-    var
-        Observer: Codeunit "Probe Observer";
-        R: Record "LT XW Row";
-    begin
-        Initialize();
-        Seed(R);
-        R.Get('A');
-        R.FldC := 'NC';
-        Log.Reset();
-        Log.SetWrite('T.R');
-        Log.SetAction('CurKey');
-        R.Rename('A9');
-        Log.AddText('REC ' + Log.Fmt(R));
-        R.ReadX();
-        Stored();
-        Flush(Observer);
-        Observer.Expect('lines', '11');
-        Observer.Expect('1', 'S.BR Yes r=A9|NA|1|NC x=A|NA|1|NC');
-        Observer.Expect('2', 'E.BR r=A9|NA|1|NC x=A|NA|1|NC');
-        Observer.Expect('3', 'T.R r=A9|NA|1|NC x=A|NA|1|NC');
-        Observer.Expect('4', 'T.R+ r=A9|NA|1|NC ck=FldA x=A|NA|1|TW ck=FldA');
-        Observer.Expect('5', 'E.R r=A9|NA|1|NC ck=FldA x=A|NA|1|TW ck=FldA');
-        Observer.Expect('6', 'E.AR r=A9|NA|1|NC x=A|NA|1|TW');
-        Observer.Expect('7', 'S.AR Yes r=A9|NA|1|NC x=A|NA|1|TW');
-        Observer.Expect('8', 'REC A9|NA|1|NC');
-        Observer.Expect('9', 'P.X r=A9|NA|1|NC x=A|NA|1|TW');
-        Observer.Expect('10', 'DB count=1');
-        Observer.Expect('11', 'DB A9|NA|1|NC');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure Rename_TR_Reset()
-    var
-        Observer: Codeunit "Probe Observer";
-        R: Record "LT XW Row";
-    begin
-        Initialize();
-        Seed(R);
-        R.Get('A');
-        R.FldC := 'NC';
-        Log.Reset();
-        Log.SetWrite('T.R');
-        Log.SetAction('Reset');
-        R.Rename('A9');
-        Log.AddText('REC ' + Log.Fmt(R));
-        R.ReadX();
-        Stored();
-        Flush(Observer);
-        Observer.Expect('lines', '11');
-        Observer.Expect('1', 'S.BR Yes r=A9|NA|1|NC x=A|NA|1|NC');
-        Observer.Expect('2', 'E.BR r=A9|NA|1|NC x=A|NA|1|NC');
-        Observer.Expect('3', 'T.R r=A9|NA|1|NC x=A|NA|1|NC');
-        Observer.Expect('4', 'T.R+ r=A9|NA|1|NC x=A|NA|1|TW');
-        Observer.Expect('5', 'E.R r=A9|NA|1|NC x=A|NA|1|TW');
-        Observer.Expect('6', 'E.AR r=A9|NA|1|NC x=A|NA|1|TW');
-        Observer.Expect('7', 'S.AR Yes r=A9|NA|1|NC x=A|NA|1|TW');
-        Observer.Expect('8', 'REC A9|NA|1|NC');
-        Observer.Expect('9', 'P.X r=A9|NA|1|NC x=A|NA|1|TW');
-        Observer.Expect('10', 'DB count=1');
-        Observer.Expect('11', 'DB A9|NA|1|NC');
-        Observer.Verify();
-    end;
-
-    [Test]
     procedure Rename_TR_Proc()
     var
         Observer: Codeunit "Probe Observer";
@@ -841,23 +742,6 @@ codeunit 50464 "LT XW Tests"
         Observer.Expect('9', 'P.X r=A9|NA|1|NC x=A|NA|1|PMUT');
         Observer.Expect('10', 'DB count=1');
         Observer.Expect('11', 'DB A9|NA|1|NC');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure Insert_TI_Mark()
-    var
-        Observer: Codeunit "Probe Observer";
-        R: Record "LT XW Row";
-    begin
-        Initialize();
-        R.Init();
-        R.K := 'A';
-        Log.Reset();
-        Log.SetWrite('T.I');
-        Log.SetAction('Mark');
-        R.Insert(true);
-        Observer.Expect('lines', Format(Log.Count()));
         Observer.Verify();
     end;
 

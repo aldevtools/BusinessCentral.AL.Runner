@@ -976,10 +976,11 @@ impl Session {
         x
     }
 
-    /// The call, and the Rec, of xRec `x` when `x` is the one xRec of a served call of a single statement ([`LiveCall::op`]).
+    /// The call, and the Rec, of xRec `x` when `x` is the one xRec of a served call, a single statement or a row of a `DeleteAll`
+    /// ([`LiveCall::op`]; corpus PR 2356 XRecOpBufferTests.al G2 :3565: every action on the xRec of a row gives what `Delete(true)` gives).
     fn call_of_served_xrec(&self, x: &Rec) -> Option<(Rc<LiveCall>, Rec)> {
         (self.insert_delete_calls.borrow().iter()).find_map(|c| {
-            let rec = c.op.borrow().as_ref().filter(|op| c.statement && op.is(x))?.rec()?;
+            let rec = c.op.borrow().as_ref().filter(|op| op.is(x))?.rec()?;
             Some((c.clone(), rec))
         })
     }
@@ -1000,17 +1001,6 @@ impl Session {
         x: &Rec,
         args: &[Value],
     ) -> Result<Option<Rc<LiveCall>>, Signal> {
-        if self.xrec_of_live_rename(x) || self.xrec_operation.of_unmeasured_rename(x) {
-            // A Rename's view write holds until the extension's `OnRename` and reaches Rec at the After sites (round 2, G5).
-            return if writes_xrec_view(method, args) {
-                Err(Signal::unsupported(format!(
-                    "Record.{}() on the xRec of a Rename: its view is Rec's until the extension's OnRename and the caller's again after (corpus PR 2109 rule 6), not measured",
-                    method.name()
-                )))
-            } else {
-                Ok(None)
-            };
-        }
         let Some((call, rec)) = self.call_of_served_xrec(x) else {
             return Ok(None);
         };
@@ -1020,6 +1010,14 @@ impl Session {
             in_ext_before: false,
             temporary: x.borrow().temporary,
         };
+        if !call.statement && writes_xrec_view(method, args) {
+            // G2 :3565 measures the view write in a row of a `DeleteAll` at the sites before the After ones; at `OnAfterDelete` it also
+            // reaches the caller's Rec (`G2_Del_all_EAD_Filter`), which a row's Rec does not here: main's refusal stays.
+            return Err(Signal::unsupported(format!(
+                "Record.{}() on the xRec of a row of a DeleteAll: its view write is not served (the caller's Rec after it is not measured for a row)",
+                method.name()
+            )));
+        }
         if !admit(method, args, at).is_some_and(|a| a.view) {
             // The own trigger's xRec is unmarked and runs every method: a view write no row serves refuses here, as it does on the
             // marked xRec of an extension (`insert_delete_xrec_op`).

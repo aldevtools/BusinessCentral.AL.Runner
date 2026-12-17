@@ -1088,26 +1088,6 @@ impl Session {
         r
     }
 
-    /// Whether `x` is an xRec of a live `Rename`: one it handed out, or the xRec of a trigger of the table or its extensions
-    /// that runs on the Rename's record.
-    pub(super) fn xrec_of_live_rename(&self, x: &Rec) -> bool {
-        let calls: Vec<_> = (self.write_calls.borrow().iter())
-            .filter(|c| c.kind == CallKind::Rename)
-            .cloned()
-            .collect();
-        calls.iter().any(|c| {
-            let of_x = |h: &Rc<RefCell<RecordState>>| Rc::ptr_eq(h, x);
-            c.xrecs
-                .borrow()
-                .iter()
-                .any(|h| std::ptr::eq(h.x.as_ptr(), Rc::as_ptr(x)))
-                || c.rec.upgrade().is_some_and(|rec| {
-                    let table = rec.borrow().table as usize;
-                    self.running_xrecs(table, &rec).iter().any(|(_, r)| of_x(r))
-                })
-        })
-    }
-
     /// The xRec the own or an extension's trigger of a live `Rename` on `rc` runs with, when that trigger (the newest frame, `f`)
     /// calls a procedure on Rec: the procedure shares it, so its write shows at every later site of the operation (corpus PR 2109
     /// XRecOwnWritesTests.al `Rename_TR_Proc*`, `Rename_ER_Proc*`, `Rename_SBR_Proc*`, `Rename_EAR_Proc*`).

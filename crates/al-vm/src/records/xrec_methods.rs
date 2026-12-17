@@ -8,10 +8,11 @@
 //! - read: the getters of the view and `Count`, as main serves them (`xrec-insert-delete-call`), and in a codeunit that got
 //!   the xRec by var (the log of 2109).
 //! - write (the buffer): `Init`, `Clear`, `TransferFields`, `Copy` and `Get` (a hit loads the row and it stays, a miss changes
-//!   nothing). `Copy` with `ShareTable` is served only for a temporary xRec and a temporary source: it attaches to the
-//!   source's table.
+//!   nothing). `Copy` with `ShareTable = true` is no row: BC attaches a temporary xRec to the source's table (G7 `CopyT1`
+//!   :21291, `Count` shows its rows) or raises its own error (G7 `CopyT0` :21055); this runner does neither, so main's
+//!   refusal stays.
 //! - write (the view), on a stored record only: `SetRange`, `SetFilter`, `SetCurrentKey`, `Reset`, `FilterGroup(n)`,
-//!   `MarkedOnly(b)`, `Ascending(b)`, `SetView` and `CopyFilters`. They are Rec's too (`view: true`). On a temporary record
+//!   `MarkedOnly(b)`, `Ascending(b)`, `SetView`, `CopyFilters`, `Mark(b)`, `ClearMarks` and `SetRecFilter`. They are Rec's too (`view: true`). On a temporary record
 //!   the view stays in the variable's xRec for a later procedure's xRec (`InsertTmp_TI_Filter` `P.X ... f=FldA: FA`): this
 //!   runner keeps no such view, so no row.
 //!
@@ -47,6 +48,7 @@ pub(super) fn admit(method: RecordOp, args: &[Value], at: Site) -> Option<Admit>
     let one = Some(Assumption::XrecOnePerOperation);
     let row = |view: bool, assume| Some(Admit { view, assume });
     match method {
+        // The reads main serves (`xrec-insert-delete-call`): in an extension without an assumption of ours.
         RecordOp::GetFilters | RecordOp::MarkedOnly | RecordOp::CurrentKey | RecordOp::Count if args.is_empty() => {
             if at.in_extension {
                 row(false, None)
@@ -59,15 +61,32 @@ pub(super) fn admit(method: RecordOp, args: &[Value], at: Site) -> Option<Admit>
         RecordOp::FilterGroup if args.is_empty() && at.in_extension && at.in_ext_before => {
             row(false, Some(Assumption::XrecCopyAtCall))
         }
+        // The getters of the view change nothing, at every site (corpus PR 2356 XRecOpBufferTests.al G3 :8465, `G3_*_gFG`).
+        RecordOp::FilterGroup
+        | RecordOp::Ascending
+        | RecordOp::GetView
+        | RecordOp::HasFilter
+        | RecordOp::Mark
+        | RecordOp::IsTemporary
+            if args.is_empty() && (at.in_extension || at.in_codeunit) =>
+        {
+            row(false, one)
+        }
+        RecordOp::GetView | RecordOp::GetFilter if args.len() == 1 && (at.in_extension || at.in_codeunit) => {
+            row(false, one)
+        }
         _ if !at.in_extension => None,
         RecordOp::Init | RecordOp::Clear | RecordOp::TransferFields | RecordOp::Get => row(false, one),
         RecordOp::Copy => match (args.first(), args.get(1)) {
-            (Some(Value::Record(src)), Some(Value::Boolean(true))) if !(at.temporary && src.borrow().temporary) => None,
+            (_, Some(Value::Boolean(true))) => None,
             _ => row(false, one),
         },
         RecordOp::SetRange | RecordOp::SetFilter | RecordOp::SetCurrentKey | RecordOp::Reset if !at.temporary => {
             row(true, one)
         }
+        // Marks (G3 `sMkR`, `sClM`): Mark(true) marks Rec too for a stored Insert and Delete; ClearMarks shows no effect.
+        RecordOp::Mark if args.len() == 1 => row(!at.temporary, one),
+        RecordOp::ClearMarks | RecordOp::SetRecFilter if args.is_empty() && !at.temporary => row(true, one),
         RecordOp::FilterGroup
         | RecordOp::MarkedOnly
         | RecordOp::Ascending
@@ -81,16 +100,26 @@ pub(super) fn admit(method: RecordOp, args: &[Value], at: Site) -> Option<Admit>
     }
 }
 
+/// Whether `method` with `args` is a getter of Rec's view that the calls watching Rec do not count as an act on it: the log of
+/// corpus PR 2356 XRecOpBufferTests.al (`REC XOpBuf Log`.Fmt, :1882) reads `FilterGroup()` and `Ascending()` of Rec at every site
+/// of every cell, and xRec's values there are those of a Rec nobody touched.
+pub(super) fn view_getter(method: Option<RecordOp>, args: &[Value]) -> bool {
+    args.is_empty() && matches!(method, Some(RecordOp::FilterGroup | RecordOp::Ascending))
+}
+
 /// Whether `method` with `args` writes the view of xRec (`write_call_xrec.rs` `writes_view`), the getters of the view (`FilterGroup()`,
-/// `MarkedOnly()`, `Ascending()`) and the writes of the buffer (`Copy`, `Clear`) apart: a view write no [`admit`] row serves refuses
+/// `MarkedOnly()`, `Ascending()`) and the writes of the buffer (`Copy` unless `ShareTable`, `Clear`) apart: a view write no [`admit`] row serves refuses
 /// on the unmarked xRec of the table's own trigger too.
 pub(super) fn writes_xrec_view(method: RecordOp, args: &[Value]) -> bool {
     let getter = args.is_empty()
         && matches!(
             method,
-            RecordOp::FilterGroup | RecordOp::MarkedOnly | RecordOp::Ascending
+            RecordOp::FilterGroup | RecordOp::MarkedOnly | RecordOp::Ascending | RecordOp::Mark
         );
-    super::write_call_xrec::writes_view(Some(method)) && !getter && !matches!(method, RecordOp::Copy | RecordOp::Clear)
+    let share_table = method == RecordOp::Copy && matches!(args.get(1), Some(Value::Boolean(true)));
+    super::write_call_xrec::writes_view(Some(method))
+        && !getter
+        && (share_table || !matches!(method, RecordOp::Copy | RecordOp::Clear))
 }
 
 #[cfg(test)]
@@ -118,8 +147,11 @@ mod tests {
         let temporary = Site { temporary: true, ..EXT };
         assert!(admit(RecordOp::SetRange, &[], temporary).is_none());
         assert!(admit(RecordOp::Init, &[], temporary).is_some());
-        assert!(admit(RecordOp::Mark, std::slice::from_ref(&t), EXT).is_none());
-        assert!(admit(RecordOp::SetRecFilter, &[], EXT).is_none());
+        assert!(admit(RecordOp::Mark, std::slice::from_ref(&t), EXT).is_some_and(|a| a.view));
+        assert!(admit(RecordOp::Mark, std::slice::from_ref(&t), temporary).is_some_and(|a| !a.view));
+        assert!(admit(RecordOp::ChangeCompany, &[], EXT).is_none());
+        assert!(admit(RecordOp::SetRecFilter, &[], EXT).is_some_and(|a| a.view));
+        assert!(admit(RecordOp::SetRecFilter, &[], temporary).is_none());
         let codeunit = Site {
             in_extension: false,
             in_codeunit: true,
