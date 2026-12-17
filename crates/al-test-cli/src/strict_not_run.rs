@@ -160,6 +160,7 @@ mod tests {
             .map(|n| OracleCase {
                 id: id(1, n),
                 bc_failed: false,
+                bc_skipped: false,
             })
             .collect()
     }

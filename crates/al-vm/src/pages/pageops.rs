@@ -12,6 +12,7 @@ impl Session {
         recv: Option<&mut Value>,
         args: &mut [Value],
     ) -> Result<Value, Signal> {
+        self.note_page_method_call(method, recv.as_deref(), args);
         if let Some(Value::TestControl(c)) = recv.as_deref()
             && let Some(v) = Self::by_id_call(control_of(c), method.method())?
         {
@@ -69,6 +70,7 @@ impl Session {
     }
 
     fn page_op_outer(&mut self, method: PageOp, recv: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        self.runner_log_other_step(crate::storage_checkpoint::NotKept::PageOperation);
         // A TestPage begins a transaction of its own (see `in_page_transaction`). Page.Run and Page.RunModal with a handler that writes are allowed under None, and the
         // transaction the page began has ended afterwards
         // (corpus:"Probe Write Tx None Model"/NoneModel_Test11_ClearsTheMarkerAgain, corpus:"Probe Write Tx None Model"/NoneModel_Test12_TestPageOperations_LeaveNoWriteTransaction, corpus:"Probe Write Tx None Model"/NoneModel_Test08_RunModal_HandlerEditsAndWrites, corpus:"Probe Write Tx None Model"/NoneModel_Test09_ClearsTheMarker, corpus:"Probe Write Tx None Model"/NoneModel_Test10_PageRun_HandlerEditsAndWrites).
@@ -300,7 +302,7 @@ impl Session {
                         s.shown_client_call(method, &st, None, arg_false, |s| s.test_page_op_held(method, &st, args))
                     })
                 });
-                self.test_call_ended(&st, &moved);
+                self.test_call_ended(method, &st, &moved);
                 let moved = self.lookup_move_stopped(&st, carried, moved)?;
                 self.lookup_move_refresh_after(&st, &moved)?;
                 Ok(moved)
@@ -319,7 +321,7 @@ impl Session {
                         })
                     })
                 });
-                self.test_call_ended(&page, &result);
+                self.test_call_ended(method, &page, &result);
                 Self::factbox_line_after_set_value(method, &page, &result);
                 let result = self.refuse_error_after_found_row_save(&page, result);
                 if method == PageOp::TestFieldSetValue {
@@ -347,9 +349,9 @@ impl Session {
     }
 
     /// Only Close, OK and Cancel are pinned on a request page after New() (`request_new_blank_row`), and only Close and a part's
-    /// Visible() and Editable() after a swallowed insert of a new host (`refuse_after_swallowed_part_insert`).
+    /// Visible() and Editable() after a swallowed insert of a new host (`refuse_after_part_insert`).
     fn refuse_after_request_new(&self, st: &St, name: PageMethod) -> Result<PageMethod, Signal> {
-        self.refuse_after_swallowed_part_insert(st, Some(name))?;
+        self.refuse_after_part_insert(st, Some(name), false)?;
         if st.borrow().request_new_blank && !matches!(name, PageMethod::Close | PageMethod::OK | PageMethod::Cancel) {
             return unsupported(format!(
                 "TestPage.{name} on a request page after New() (only Close, OK and Cancel are pinned)"
@@ -660,6 +662,7 @@ impl Session {
                 self.refresh_parts_unfollow(st, &waiting, name == PageMethod::Next, skipped_unlinked)?;
             }
         }
+        Self::end_host_move_refills(st);
         Ok(r)
     }
     /// The save of `CurrPage.Update(true)`, `CurrPage.Update()` and `CurrPage.SaveRecord()` on an open page.
@@ -670,6 +673,8 @@ impl Session {
         st.borrow_mut().refresh.ask_by_update(save);
         Self::note_update_asked_on_rows_held(st);
         Self::note_part_update_in_host_validate(st, save);
+        self.note_part_update_after_refill(st, save);
+        self.note_part_update_in_host_open_read(st, save);
         self.keep_part_view(st)?;
         self.validate_view_update(st, save);
         self.note_view_left(st)?;
@@ -951,11 +956,7 @@ impl Session {
                         // corpus:"PW Page Editable Probe"/ViewPage_EditableTrueBeforeRunModal, corpus:"PW Page Editable Probe"/EditablePage_CurrPageEditableInTriggers: a page with `Editable = false`
                         // reads No before it runs).
                         None => {
-                            let engine = self.engine();
-                            let object = st.borrow().object as usize;
-                            let own = !engine.program.objects[object].properties.iter().any(|(k, v)| {
-                                k.eq_ignore_ascii_case("Editable") && v.trim().eq_ignore_ascii_case("false")
-                            });
+                            let own = !self.says_editable_false(st);
                             Ok(Value::Boolean(st.borrow().editable_preset.unwrap_or(own)))
                         }
                     };
@@ -978,8 +979,12 @@ impl Session {
                                 }
                                 s.editable_off = true;
                             }
-                        } else if st.borrow().running_action.is_some() {
-                            st.borrow_mut().editable_set_later = Some(on);
+                        } else {
+                            let mut s = st.borrow_mut();
+                            s.editable_set_after_open = true;
+                            if s.running_action.is_some() {
+                                s.editable_set_later = Some(on);
+                            }
                         }
                         Ok(Value::Null)
                     }
