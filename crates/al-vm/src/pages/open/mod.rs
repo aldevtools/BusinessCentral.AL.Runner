@@ -1,7 +1,7 @@
 //! Opening, closing, tree repeaters, landing on a row and part links of a page (`Session` methods).
 //!
 //! Opening and closing a page, rows loaded on open. Submodules: `page_open`, `close`, `empty_view_open`, `landing`,
-//! `or_group`, `part_links`, `record_refusals`, `saved_row`, `temp_list_key`, `tree`, `values`. Entry
+//! `new_record_error`, `or_group`, `part_links`, `record_refusals`, `saved_row`, `temp_list_key`, `tree`, `values`. Entry
 //! points: `page_open`, `open_page_as` (page_open.rs), `page_close`, `close_with` (close.rs).
 
 use super::*;
@@ -13,6 +13,7 @@ mod empty_view_open;
 mod handed_moved;
 mod landing;
 mod modal_card_find;
+mod new_record_error;
 mod or_group;
 mod page_open;
 mod part_links;

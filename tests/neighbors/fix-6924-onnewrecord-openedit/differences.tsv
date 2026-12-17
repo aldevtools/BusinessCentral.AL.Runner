@@ -1,0 +1,5 @@
+# key	entry
+NB Open Tests::List_Raise_Served	ASSUMED open-edit-new-record-error (corpus PR 2359 List_OpenEdit, Plain_List_OpenEdit_NoRows_Raise)
+NB Open Tests::Card_Quiet_First_Served	ASSUMED open-edit-new-record-error (corpus PR 2359 Card_OpenEdit)
+NB Open Tests::ListRO_OpenNew_Raise_Served	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_Rows_Raise)
+NB Open Tests::ListRO_OpenNew_ThenFirst	REFUSED a read-only list opened with OpenNew (only the open and Close are measured)
