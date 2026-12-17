@@ -46,7 +46,6 @@ use super::write_call_xrec::{
     XrecReaders,
 };
 use crate::Session;
-use crate::ext_validate_order::MEASURED_CROSS_APP_TRIGGERS;
 use crate::records::{Rec, XrecView};
 use crate::table_facts::extensions_of;
 use al_builtins::assumptions::{Assumption, assume};
@@ -57,6 +56,16 @@ use al_builtins::value::{RecordState, Value};
 use al_data::TableDef;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+
+/// The table-level triggers an extension declares that an insert or delete call runs.
+const INSERT_DELETE_TRIGGERS: [&str; 6] = [
+    "OnBeforeInsert",
+    "OnInsert",
+    "OnAfterInsert",
+    "OnBeforeDelete",
+    "OnDelete",
+    "OnAfterDelete",
+];
 
 /// The `RecordState::unpinned_buffer` reason of xRec in a table extension's insert or delete trigger of a measured call.
 pub(crate) const XREC_OF_INSERT_DELETE_CALL: &str = "xRec in a table extension's insert or delete trigger: only its fields, Format, GetFilters, MarkedOnly, CurrentKey, Count, Get and an assignment of Rec into it are measured";
@@ -712,7 +721,7 @@ impl Session {
         // `DeleteAll` runs the call at all, is `Self::own_trigger_readers`'s answer.
         let microsoft = self.microsoft_table(table);
         let temporary = rec.borrow().temporary;
-        let declared = (MEASURED_CROSS_APP_TRIGGERS.iter()).any(|name| !self.ext_triggers(t, name).is_empty());
+        let declared = (INSERT_DELETE_TRIGGERS.iter()).any(|name| !self.ext_triggers(t, name).is_empty());
         let outside_subscribers = delete_all.is_some() && self.outside_delete_subscribers(table);
         let scope = self.call_scope(t, rec, delete_all, outside_subscribers);
         if !declared && !self.placement_pinned(t) {
@@ -828,7 +837,7 @@ impl Session {
             layout.add(app);
         }
         if of_1829 {
-            for name in MEASURED_CROSS_APP_TRIGGERS {
+            for name in INSERT_DELETE_TRIGGERS {
                 for (e, _) in self.ext_triggers(t, name) {
                     let app = objects[e].app;
                     if app != o.app {
@@ -861,13 +870,17 @@ impl Session {
         self.plain_frames_miss(end).is_ok()
     }
 
+    /// The newest `[Test]` method frame below `end`.
+    pub(super) fn test_frame(&self, end: usize) -> Option<usize> {
+        (0..end)
+            .rev()
+            .find(|&i| !self.call_stack[i].event && self.is_test_method(self.frames[i], self.call_stack[i].routine))
+    }
+
     /// [`Self::plain_frames_below`], with the first fact that does not hold: of the first frame from the test method up.
     pub(super) fn plain_frames_miss(&self, end: usize) -> Result<(), ExtXrecMiss> {
         let objects = &self.engine.program.objects;
-        let Some(test) = (0..end)
-            .rev()
-            .find(|&i| !self.call_stack[i].event && self.is_test_method(self.frames[i], self.call_stack[i].routine))
-        else {
+        let Some(test) = self.test_frame(end) else {
             return Err(ExtXrecMiss::NoTestMethod);
         };
         (test..end).try_for_each(|i| {

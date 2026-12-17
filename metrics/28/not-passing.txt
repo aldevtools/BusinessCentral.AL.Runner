@@ -2,10 +2,6 @@
 # CI fails when a case that is not listed does not pass, and when a listed case passes or left the oracle.
 # `al-test-cli --prune-not-passing` deletes stale lines; a corpus bump adds new cases with `--list-new-cases`.
 # A line for a case the oracle already had is a regression: it needs the owner's OK (CLAUDE.md hard rule 2).
-50311 Wide_Delete_Order
-50311 Wide_Insert_Order
-50311 Wide_Modify_Order
-50311 Wide_Rename_Order
 50316 Committed_CodeunitRunUsed
 50316 Fresh_CodeunitRun
 50316 Fresh_CodeunitVar
@@ -4311,25 +4307,6 @@
 78170 Val_CP_I
 78170 Val_TD_I
 78170 Val_TP_I
-78294 SameABM_DeleteAll_True
-78294 SameABM_Delete_True
-78294 SameABM_Insert_True
-78294 SameABM_ModifyAll_True
-78294 SameABM_Modify_True
-78294 SameABM_Rename
-78294 SameAB_DeleteAll_True
-78294 SameAB_Delete_True
-78294 SameAB_Insert_True
-78294 SameAB_ModifyAll_True
-78294 SameAB_Modify_True
-78294 SameAB_Rename
-78294 SameAM_DeleteAll_True
-78294 SameAM_Delete_True
-78294 SameAM_Insert_True
-78294 SameAM_ModifyAll_True
-78294 SameAM_Modify_True
-78294 SameAM_Rename
-78294 SameA_ModifyAll_True
 78327 WK_Post_AllDb_HeldEnd
 78327 WK_Post_AllDb_HeldErr
 78327 WK_Post_All_HeldEnd
@@ -4645,29 +4622,6 @@
 78343 WH_Preview_TableRecLocalV_Mem_HeldEnd
 78343 WH_Preview_TableRecMarker_Db_HeldEnd
 78343 WH_Preview_TableRecMarker_Mem_HeldEnd
-78356 SubABM_DeleteAll_True
-78356 SubABM_Delete_True
-78356 SubABM_Insert_True
-78356 SubABM_ModifyAll_False
-78356 SubABM_ModifyAll_True
-78356 SubABM_Modify_True
-78356 SubABM_Rename
-78356 SubAB_DeleteAll_True
-78356 SubAB_Delete_True
-78356 SubAB_Insert_True
-78356 SubAB_ModifyAll_False
-78356 SubAB_ModifyAll_True
-78356 SubAB_Modify_True
-78356 SubAB_Rename
-78356 SubAM_DeleteAll_True
-78356 SubAM_Delete_True
-78356 SubAM_Insert_True
-78356 SubAM_ModifyAll_False
-78356 SubAM_ModifyAll_True
-78356 SubAM_Modify_True
-78356 SubAM_Rename
-78356 SubA_ModifyAll_False
-78356 SubA_ModifyAll_True
 78600 OrXor_AllCombinations
 78600 XorOr_AllCombinations
 78600 XorOr_WithAnd_AndNot
