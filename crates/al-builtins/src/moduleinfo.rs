@@ -603,16 +603,13 @@ const PINNED_FILTERS: [&str; 22] = [
     "session/res/nrs/*",
 ];
 
-/// Whether this call is one the pinned cells measure: the whole package is [`PINNED_NAMES`] and the filter is one of
-/// [`PINNED_FILTERS`]. Every other package and filter keeps the matcher of main (unmeasured until corpus PR 2299 and 2271
-/// are pinned: they show that BC lists the names that contain a filter without `*`, and a filter with `*` follows rules
-/// that are no plain glob), so [`glob`] is called with `pinned == false` for them.
+/// Whether this call is one the pinned cells measure: the package holds every name of [`PINNED_NAMES`] (the cells read the app that
+/// holds them, which holds other files too: the cells count `others=0` for them) and the filter is one of [`PINNED_FILTERS`].
+/// Every other package and filter keeps the matcher of main (unmeasured until corpus PR 2299 and 2271 are pinned: they show that BC
+/// lists the names that contain a filter without `*`, and a filter with `*` follows rules that are no plain glob), so
+/// [`glob`] is called with `pinned == false` for them.
 fn is_pinned_call(filter: &str, names: &[String]) -> bool {
-    let mut sorted: Vec<&str> = names.iter().map(String::as_str).collect();
-    sorted.sort_unstable();
-    let mut pinned = PINNED_NAMES;
-    pinned.sort_unstable();
-    PINNED_FILTERS.contains(&filter) && sorted == pinned
+    PINNED_FILTERS.contains(&filter) && PINNED_NAMES.iter().all(|p| names.iter().any(|n| n == p))
 }
 
 /// A glob over characters, `*` matching any run of characters, `/` too.
@@ -697,6 +694,9 @@ mod tests {
     fn pinned_call_is_the_whole_package_and_a_pinned_filter() {
         assert!(is_pinned_call("*.YAML", &pinned_names()));
         assert!(!is_pinned_call("*.YAML", &pinned_names()[1..]));
+        let mut more = pinned_names();
+        more.push("session/res/other.txt".into());
+        assert!(is_pinned_call("*.YAML", &more));
         assert!(!is_pinned_call("nrs/*/?.yaml", &pinned_names()));
         assert!(!is_pinned_call("d.yaml", &pinned_names()));
     }
