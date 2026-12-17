@@ -364,6 +364,8 @@ impl Session {
         let nested = root.borrow().host.is_some();
         let mark = self.write_mark();
         let page = self.gap_page_view(&root);
+        let page_table =
+            super::empty_part_rec_list_triggers::source_table(&self.engine.program, root.borrow().object as usize);
         let stepped_up = Self::stepped_up(st);
         let rec_before = (part.is_none() && !nested && matches!(call, TestCall::Write(_)))
             .then(|| self.rec_fields_if_open(&root))
@@ -385,7 +387,9 @@ impl Session {
         // one that stamped no row (a ModifyAll or DeleteAll of no row, or one that failed) or that a rollback took back.
         let gap = r.tree_call_end.is_some_and(|end| end.wrote_before(&self.call_end()));
         if r.tree_calls_mark.is_some_and(|m| m != mark) || gap {
-            r.tree_gap_not_plain |= !r.tree_call_end.is_some_and(|end| self.plain_writes_since(end));
+            r.tree_gap_not_plain |= !r
+                .tree_call_end
+                .is_some_and(|end| self.plain_writes_since(end, page_table));
         }
         if nested || r.tree_calls.len() >= KEPT_TREE_CALLS {
             r.tree_calls_unknown = true;

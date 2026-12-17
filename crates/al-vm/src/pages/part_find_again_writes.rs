@@ -26,7 +26,9 @@
 //! Measured by corpus PR 2191 (open, head 01535e62; the same on BC 27.5, 28.5 and 29.0), the same file and cells:
 //! - 68772 (`Shape::Wide`) with RunTrigger true: Insert, Modify, Delete, ModifyAll and DeleteAll (`_WideInsertRunTrigger_`
 //!   :5317 to `_WideDeleteAllRunTrigger_` :5494); a RecordRef Insert, Delete and DeleteAll (`_RecRefInsert_` :5584,
-//!   `_RecRefDelete_` :5632, `_RecRefDeleteAll_` :5679); ModifyAll and DeleteAll on three and fifty rows
+//!   `_RecRefDelete_` :5632, `_RecRefDeleteAll_` :5679), each on one stored row with no filter or mark. Those kinds are
+//!   served only as one row of a table the pages do not show (`one_table_kind`); their ModifyAll and DeleteAll are refused,
+//!   as the runner notes no row count for a bulk write (review round 8); ModifyAll and DeleteAll on three and fifty rows
 //!   (`_WideModifyAllThreeRows_` :5770 to `_WideDeleteAllFiftyRows_` :5908);
 //! - 68778, 68772's fields under another name and id (`Shape::Wide`): Insert (`_WideTwoInsert_` :6088);
 //! - 68776 (`Shape::WideNotBlank`): Insert (`_PropsInsert_` :5537);
@@ -114,7 +116,8 @@ fn fields_of(shape: Shape) -> [(u32, &'static str, RtType, FieldIs); 2] {
 
 /// Whether a write of `kind` through a Record (or a RecordRef with `through_recordref`), with RunTrigger `run_trigger`,
 /// into a table of `shape` is one the cells make (the header). On `Shape::Wide`: every kind through a Record, with
-/// RunTrigger false or true, and every kind but ModifyAll through a RecordRef (RunTrigger false). On `Shape::WideNotBlank`:
+/// RunTrigger false or true, and every kind but ModifyAll through a RecordRef (RunTrigger false); `one_table_kind` narrows
+/// the RunTrigger true and RecordRef ones further. On `Shape::WideNotBlank`:
 /// an Insert through a Record. On the others, RunTrigger false: every kind through a Record (a ModifyAll only on
 /// `Shape::AutoInc`, which has a `Name` field), and a Modify through a RecordRef.
 fn kind_measured(kind: TxWriteKind, through_recordref: bool, run_trigger: bool, shape: Shape) -> bool {
@@ -133,18 +136,28 @@ fn kind_measured(kind: TxWriteKind, through_recordref: bool, run_trigger: bool, 
     }
 }
 
+/// Whether a write of `kind` through a Record (or a RecordRef with `through_recordref`), with RunTrigger `run_trigger`, is one
+/// the cells make on the two-field table 68772 alone, in one state each (corpus PR 2191: every Record kind with RunTrigger
+/// true, `_Wide{Insert,Modify,Delete,ModifyAll,DeleteAll}RunTrigger_` :5317 to :5494, and a RecordRef Insert, Delete and
+/// DeleteAll, `_RecRefInsert_` :5584, `_RecRefDelete_` :5632, `_RecRefDeleteAll_` :5679, each with one stored row and no
+/// filter or mark). 68772 is not the table the pages show, and the runner notes no row count for a bulk write, so such a
+/// write is served on one row of another table only: a ModifyAll or DeleteAll of these kinds is refused (review round 8).
+fn one_table_kind(kind: TxWriteKind, through_recordref: bool, run_trigger: bool) -> bool {
+    run_trigger || through_recordref && kind != TxWriteKind::Modify
+}
+
 impl Session {
     /// Whether every write since `end` is one the cells make (`kind_measured`), of the session's
     /// company, into a table of a measured shape (`shape_of`), noted in the write log in one unbroken run of the store's
     /// change counter, with no write that is not noted; a ModifyAll or DeleteAll ended without an error. Its rows' own
     /// notes follow it in the log and are checked as single-row writes.
-    pub(super) fn plain_writes_since(&self, end: CallEnd) -> bool {
+    pub(super) fn plain_writes_since(&self, end: CallEnd, page_table: Option<u32>) -> bool {
         let Some(writes) = self.tx.writes_since(end.log) else {
             return false;
         };
         let mut at = end.counter;
         let plain = writes.iter().all(|w| {
-            let ok = w.before == at && self.write_measured(w);
+            let ok = w.before == at && self.write_measured(w, page_table);
             // A DeleteAll the store did in one step notes no row after it: the counter it ended at follows.
             at = match w.bulk {
                 Some(b) if b.entries == 0 => b.counter,
@@ -158,8 +171,10 @@ impl Session {
 
     /// The facts of one write `w` the cells make: its kind, way and RunTrigger on its table's shape, the session's company,
     /// a bulk write that ended without an error, and no code of a `Global Triggers` subscriber the write ran
-    /// (`Session::global_code_quiet`; the cells' app has subscribers whose setup leaves their tables off).
-    fn write_measured(&self, w: &TxWrite) -> bool {
+    /// (`Session::global_code_quiet`; the cells' app has subscribers whose setup leaves their tables off). A write the cells
+    /// make on one table only (`one_table_kind`) is one row of a table other than `page_table`, the table the host and its
+    /// part show.
+    fn write_measured(&self, w: &TxWrite, page_table: Option<u32>) -> bool {
         use crate::globaltriggers::GlobalOp;
         let (bulk, op) = match w.kind {
             TxWriteKind::Insert => (false, GlobalOp::Insert),
@@ -173,8 +188,11 @@ impl Session {
             && (!bulk || w.bulk.is_some_and(|b| b.ok))
             && self.global_code_quiet(w.table as usize, op)
             && w.by.is_some_and(|b| {
-                self.shape_of(w.table as usize)
-                    .is_some_and(|shape| kind_measured(w.kind, w.through_recordref, b.run_trigger, shape))
+                let one_table = one_table_kind(w.kind, w.through_recordref, b.run_trigger);
+                (!one_table || !bulk && Some(w.table) != page_table)
+                    && self
+                        .shape_of(w.table as usize)
+                        .is_some_and(|shape| kind_measured(w.kind, w.through_recordref, b.run_trigger, shape))
             })
     }
 

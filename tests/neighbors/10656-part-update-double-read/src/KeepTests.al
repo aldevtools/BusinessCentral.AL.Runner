@@ -1252,3 +1252,283 @@ codeunit 70713 "NB10656 Keep Empty DeleteAll"
         H.Close();
     end;
 }
+
+codeunit 70714 "NB10656 Keep ModifyAll True"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB10656 Log";
+        Mode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared;
+
+    local procedure Initialize(NewMode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared)
+    begin
+        Log.Clear();
+        Log.SetMode(NewMode);
+    end;
+
+    local procedure Check(Have: Text; Want: Text)
+    var
+        Checker: Codeunit "NB10656 Check";
+    begin
+        Checker.Open(Have, Want);
+    end;
+
+    // A ModifyAll(Name, 'Z', true) of the two-field table (corpus PR 2191 measures it on one row only, with no filter or mark, :5451; the runner notes no row count for it), in the earlier open: main's one read.
+    [Test]
+    procedure Update_FirstOpenWideModifyAllRunTrigger_Reopen_ReadsOnce()
+    var
+        H: TestPage "NB10656 Host Update";
+        Other: Record "NB10656 Other";
+    begin
+        Initialize(Mode::FirstRow);
+        Other.DeleteAll();
+        Other.Init();
+        Other."No." := 'X';
+        Other.Insert();
+        H.OpenView();
+        H.Close();
+        H.OpenView();
+        H.HostNo.Value();
+        Other.ModifyAll(Name, 'Z', true);
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // The field cell's open, a ModifyAll(Name, 'Z', true) of the two-field table (corpus PR 2191 measures it on one row only, with no filter or mark, :5451; the runner notes no row count for it), then a read of the field: refused.
+    [Test]
+    procedure Field_ReadAfterWideModifyAllRunTrigger_Refused()
+    var
+        H: TestPage "NB10656 Host Field";
+        Other: Record "NB10656 Other";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Other.DeleteAll();
+        Other.Init();
+        Other."No." := 'X';
+        Other.Insert();
+        H.OpenView();
+        H.HostNo.Value();
+        Other.ModifyAll(Name, 'Z', true);
+        if H.PartUpdate.Value() <> 'U' then
+            Error('field %1', H.PartUpdate.Value());
+        H.Close();
+    end;
+}
+
+codeunit 70715 "NB10656 Keep DeleteAll True"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB10656 Log";
+        Mode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared;
+
+    local procedure Initialize(NewMode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared)
+    begin
+        Log.Clear();
+        Log.SetMode(NewMode);
+    end;
+
+    local procedure Check(Have: Text; Want: Text)
+    var
+        Checker: Codeunit "NB10656 Check";
+    begin
+        Checker.Open(Have, Want);
+    end;
+
+    // A DeleteAll(true) of the two-field table (corpus PR 2191 measures it on one row only, with no filter or mark, :5494; the runner notes no row count for it), in the earlier open: main's one read.
+    [Test]
+    procedure Update_FirstOpenWideDeleteAllRunTrigger_Reopen_ReadsOnce()
+    var
+        H: TestPage "NB10656 Host Update";
+        Other: Record "NB10656 Other";
+    begin
+        Initialize(Mode::FirstRow);
+        Other.DeleteAll();
+        Other.Init();
+        Other."No." := 'X';
+        Other.Insert();
+        H.OpenView();
+        H.Close();
+        H.OpenView();
+        H.HostNo.Value();
+        Other.DeleteAll(true);
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // The field cell's open, a DeleteAll(true) of the two-field table (corpus PR 2191 measures it on one row only, with no filter or mark, :5494; the runner notes no row count for it), then a read of the field: refused.
+    [Test]
+    procedure Field_ReadAfterWideDeleteAllRunTrigger_Refused()
+    var
+        H: TestPage "NB10656 Host Field";
+        Other: Record "NB10656 Other";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Other.DeleteAll();
+        Other.Init();
+        Other."No." := 'X';
+        Other.Insert();
+        H.OpenView();
+        H.HostNo.Value();
+        Other.DeleteAll(true);
+        if H.PartUpdate.Value() <> 'U' then
+            Error('field %1', H.PartUpdate.Value());
+        H.Close();
+    end;
+}
+
+codeunit 70716 "NB10656 Keep RecRef DeleteAll"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB10656 Log";
+        Mode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared;
+
+    local procedure Initialize(NewMode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared)
+    begin
+        Log.Clear();
+        Log.SetMode(NewMode);
+    end;
+
+    local procedure Check(Have: Text; Want: Text)
+    var
+        Checker: Codeunit "NB10656 Check";
+    begin
+        Checker.Open(Have, Want);
+    end;
+
+    // A RecordRef DeleteAll of the two-field table (corpus PR 2191 measures it on one row only, :5679; the runner notes no row count for it), in the earlier open: main's one read.
+    [Test]
+    procedure Update_FirstOpenRecRefDeleteAll_Reopen_ReadsOnce()
+    var
+        H: TestPage "NB10656 Host Update";
+        Other: Record "NB10656 Other";
+        RecRef: RecordRef;
+    begin
+        Initialize(Mode::FirstRow);
+        Other.DeleteAll();
+        Other.Init();
+        Other."No." := 'X';
+        Other.Insert();
+        H.OpenView();
+        H.Close();
+        H.OpenView();
+        H.HostNo.Value();
+        RecRef.Open(Database::"NB10656 Other");
+        RecRef.DeleteAll();
+        RecRef.Close();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // The field cell's open, a RecordRef DeleteAll of the two-field table (corpus PR 2191 measures it on one row only, :5679; the runner notes no row count for it), then a read of the field: refused.
+    [Test]
+    procedure Field_ReadAfterRecRefDeleteAll_Refused()
+    var
+        H: TestPage "NB10656 Host Field";
+        Other: Record "NB10656 Other";
+        RecRef: RecordRef;
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Other.DeleteAll();
+        Other.Init();
+        Other."No." := 'X';
+        Other.Insert();
+        H.OpenView();
+        H.HostNo.Value();
+        RecRef.Open(Database::"NB10656 Other");
+        RecRef.DeleteAll();
+        RecRef.Close();
+        if H.PartUpdate.Value() <> 'U' then
+            Error('field %1', H.PartUpdate.Value());
+        H.Close();
+    end;
+}
+
+codeunit 70717 "NB10656 Keep Row Insert True"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB10656 Log";
+        Mode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared;
+
+    local procedure Initialize(NewMode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared)
+    begin
+        Log.Clear();
+        Log.SetMode(NewMode);
+    end;
+
+    local procedure Check(Have: Text; Want: Text)
+    var
+        Checker: Codeunit "NB10656 Check";
+    begin
+        Checker.Open(Have, Want);
+    end;
+
+    // An Insert(true) into the table the host and its part show (corpus PR 2191 writes with RunTrigger true into the two-field table 68772 only, not into the pages' own table), in the earlier open: main's one read.
+    [Test]
+    procedure Update_FirstOpenPageTableInsertRunTrigger_Reopen_ReadsOnce()
+    var
+        H: TestPage "NB10656 Host Update";
+        Row: Record "NB10656 Row";
+    begin
+        Initialize(Mode::FirstRow);
+        Row.DeleteAll();
+        H.OpenView();
+        H.Close();
+        H.OpenView();
+        H.HostNo.Value();
+        Row.Init();
+        Row."No." := 'Y';
+        Row.Insert(true);
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // The field cell's open, an Insert(true) into the table the host and its part show (corpus PR 2191 writes with RunTrigger true into the two-field table 68772 only, not into the pages' own table), then a read of the field: refused.
+    [Test]
+    procedure Field_ReadAfterPageTableInsertRunTrigger_Refused()
+    var
+        H: TestPage "NB10656 Host Field";
+        Row: Record "NB10656 Row";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Row.DeleteAll();
+        H.OpenView();
+        H.HostNo.Value();
+        Row.Init();
+        Row."No." := 'Y';
+        Row.Insert(true);
+        if H.PartUpdate.Value() <> 'U' then
+            Error('field %1', H.PartUpdate.Value());
+        H.Close();
+    end;
+}
