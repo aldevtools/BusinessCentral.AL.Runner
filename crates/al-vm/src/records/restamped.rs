@@ -72,6 +72,7 @@ impl Session {
             .filter_map(|(_, _, v, b)| b.upgrade().map(|b| (*v, b)))
             .collect();
         let last = self.send_entry(at);
+        self.tx.open.row_versions.assumed_full_send = true;
         let Some(pos) = self.engine.tables[table as usize]
             .as_deref()
             .and_then(|t| t.fields.iter().position(|f| f.id == ROW_VERSION))
@@ -104,11 +105,7 @@ impl Session {
 
     /// Whether `rows` waiting Inserts fill the insert buffer of `table` (`insert_buffer_size`).
     pub(crate) fn insert_buffer_full(&self, table: u32, rows: usize) -> bool {
-        let full = self.insert_buffer_size(table) == Some(rows);
-        if full {
-            assume(Assumption::InsertBufferVersionRead);
-        }
-        full
+        self.insert_buffer_size(table) == Some(rows)
     }
 
     /// A Commit sends every inserted row nothing sent yet (`send_pending_insert`).
@@ -144,7 +141,8 @@ impl Session {
     /// served (its first row version is above `committed.max(sent)`): a batch at or below one sent before it gets a higher
     /// version on BC, which this runtime does not give (`restamped_read` refuses that read).
     pub(crate) fn send_on_version_read(&mut self, rc: &Rc<RefCell<RecordState>>, pos: usize) {
-        if self.tx.open.row_versions.pending_inserts.is_empty() {
+        let rv = &self.tx.open.row_versions;
+        if rv.pending_inserts.is_empty() && !rv.assumed_full_send {
             return;
         }
         let (object, company, v) = {
@@ -157,8 +155,11 @@ impl Session {
                 _ => return,
             }
         };
-        let current = self.tx.committed_row_version.max(self.tx.open.row_versions.sent);
         let rv = &self.tx.open.row_versions;
+        if rv.assumed_full_send {
+            assume(Assumption::InsertBufferVersionRead);
+        }
+        let current = self.tx.committed_row_version.max(rv.sent);
         let own = rv
             .insert_buffers
             .iter()

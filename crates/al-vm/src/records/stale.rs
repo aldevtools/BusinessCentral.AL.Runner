@@ -306,6 +306,9 @@ impl Session {
         if rv.assumed_write {
             assume(Assumption::RowVersionWriteAfterInsert);
         }
+        if rv.assumed_full_send {
+            assume(Assumption::InsertBufferVersionRead);
+        }
         Ok(self.tx.committed_row_version.max(rv.sent).max(1))
     }
 

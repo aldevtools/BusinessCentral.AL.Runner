@@ -7,6 +7,7 @@
 // - Get, Copy, Param, FieldRef: another buffer reads (the cells' `get`, `findfirst`, `recref`);
 // - Blob, Wide, Ext: a table with a Blob field, with 61 fields, with a table extension (the cells measure none);
 // - Sixth: six waiting rows of a narrow table (the buffer holds 5);
+// - Full*: five waiting rows of a narrow table fill the buffer (the cells' `Batch5`): the full buffer sends by itself;
 // - Temp: a temporary Record;
 // - LineAhead: a row of another table inserted after the Insert and before the read (the cells' `lineget` NoBefore);
 // - OtherWaits: a row of another table waits with a lower row version (the cells' `notrig`).
@@ -343,6 +344,51 @@ codeunit 50106 "NB RV Tests"
         O.Get(1);
         if O.SystemRowVersion > Before then
             exit;
+        Clean();
+    end;
+
+    [Test]
+    procedure Full_NoRead()
+    var
+        N: Record "NB RV Narrow";
+        I: Integer;
+    begin
+        Clean();
+        for I := 1 to 5 do begin
+            N.Id := I;
+            N.Insert();
+        end;
+        Clean();
+    end;
+
+    [Test]
+    procedure Full_LastUsed()
+    var
+        N: Record "NB RV Narrow";
+        I: Integer;
+    begin
+        Clean();
+        for I := 1 to 5 do begin
+            N.Id := I;
+            N.Insert();
+        end;
+        if Database.LastUsedRowVersion() = 0 then
+            Error('Database.LastUsedRowVersion() is 0');
+        Clean();
+    end;
+
+    [Test]
+    procedure Full_OwnRead()
+    var
+        N: Record "NB RV Narrow";
+        I: Integer;
+    begin
+        Clean();
+        for I := 1 to 5 do begin
+            N.Id := I;
+            N.Insert();
+        end;
+        Check(N.SystemRowVersion);
         Clean();
     end;
 }

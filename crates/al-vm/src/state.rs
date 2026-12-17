@@ -280,6 +280,9 @@ pub(crate) struct RowVersionTx {
     /// The value moved by a write after an Insert through the assumption `row-version-write-after-insert`
     /// (`Session::note_row_versions`); `Session::last_used_row_version` marks the answer.
     pub(crate) assumed_write: bool,
+    /// A full insert buffer sent its rows (`Session::send_full_buffer`, assumption `insert-buffer-version-read`): the reads of
+    /// `Database.LastUsedRowVersion` and of a SystemRowVersion mark the answer, nothing else shows the send.
+    pub(crate) assumed_full_send: bool,
 }
 
 /// The rows of `table` whose SystemRowVersion lies in (`from`, `to`], in any company: the open transaction inserted them, and a row
