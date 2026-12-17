@@ -7,14 +7,8 @@
 //! own codeunit, even one with a platform codeunit's name, keeps main's result.
 
 use al_builtins::native::Signal;
+use al_testkit::refusal as refused;
 use al_testkit::{error_message, run_in, text};
-
-fn refused(r: Result<al_builtins::value::Value, Signal>) -> String {
-    match r {
-        Err(Signal::Unsupported(m)) => m.to_string(),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
-}
 
 /// A record filter whose Integer text the runtime hands to `MakeIntFilter` of the platform codeunit Filter Helper Triggers.
 /// No source declares the platform codeunit: System.app is not loaded (a `--no-deps` run), the subscriber is decided by

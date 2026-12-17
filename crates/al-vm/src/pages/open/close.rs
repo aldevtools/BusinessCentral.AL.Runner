@@ -98,11 +98,7 @@ impl Session {
                 // :269 _LastErrorPerOpenMode, :335 _ReplacesAnEarlierLastError, :351 RP_ConfirmNoVeto_LastErrorAfterClose;
                 // al-runner issue 5769). Pinned outside a page handler only.
                 self.last_error = if self.ui_state.page_handler_depth == 0 {
-                    al_builtins::native::AlError {
-                        message: "The page cannot be closed at this time.".into(),
-                        code: "FormCloseNotAllowed".into(),
-                        ..Default::default()
-                    }
+                    crate::pages::state::veto_error()
                 } else {
                     al_builtins::native::unpinned_error()
                 };
