@@ -11,37 +11,35 @@ codeunit 50152 "Twin Table Tests"
         Log: Text;
 
     [Test]
-    procedure InsertOwnNamespaceTwin()
+    procedure PingOwnNamespaceTwin()
     var
         Row: Record Neighbor.Alpha."Shared Row";
     begin
         Row.DeleteAll();
         Log := '';
         BindSubscription(this);
-        Row.K := 1;
-        Row.Insert();
+        Row.Ping();
         UnbindSubscription(this);
         if Log <> 'hit;' then
             Error('log: %1', Log);
     end;
 
     [Test]
-    procedure InsertOtherNamespaceTwin()
+    procedure PingOtherNamespaceTwin()
     var
         Row: Record Neighbor.Beta."Shared Row";
     begin
         Row.DeleteAll();
         Log := '';
         BindSubscription(this);
-        Row.K := 1;
-        Row.Insert();
+        Row.Ping();
         UnbindSubscription(this);
         if Log <> '' then
             Error('log: %1', Log);
     end;
 
-    [EventSubscriber(ObjectType::Table, Database::"Shared Row", OnAfterInsertEvent, '', false, false)]
-    local procedure OnInsert()
+    [EventSubscriber(ObjectType::Table, Database::"Shared Row", OnPing, '', false, false)]
+    local procedure OnPing()
     begin
         Log += 'hit;';
     end;

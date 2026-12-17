@@ -230,23 +230,29 @@ fn a_twin_without_a_namespace_is_not_picked() {
 
 /// The three apps of [`repro`] with a table or page "Shared Name" in place of the codeunits, and a subscriber in a file with
 /// `using Repro.Copy;` to that name's insert (table) or open (page) event; `Raise` raises the event of the twin of `raised`.
-fn twin_kind(kind: &str, raised: &str) -> Vec<AppSource> {
+fn twin_kind(kind: &str, raised: &str, table_event: &str) -> Vec<AppSource> {
     let object = |kind: &str, ns: &str, id: u32| match kind {
         "table" => format!(
-            "namespace {ns};\ntable {id} \"Shared Name\" {{ fields {{ field(1; K; Integer) {{ }} }} keys {{ key(PK; K) {{ }} }} }}\n"
+            "namespace {ns};\ntable {id} \"Shared Name\" {{ fields {{ field(1; K; Integer) {{ }} }} keys {{ key(PK; K) {{ }} }} \
+             procedure Ping() begin OnPing(); end; [IntegrationEvent(false, false)] local procedure OnPing() begin end; }}\n"
         ),
         _ => format!("namespace {ns};\npage {id} \"Shared Name\" {{ layout {{ area(Content) {{ }} }} }}\n"),
     };
     let tests = |kind: &str| {
         let (sub, raise, var) = match kind {
             "table" => (
-                "ObjectType::Table, Database::\"Shared Name\", 'OnAfterInsertEvent'",
-                "T.K := 1; T.Insert();",
+                format!("ObjectType::Table, Database::\"Shared Name\", '{table_event}'"),
+                if table_event == "OnPing" {
+                    "T.Ping();"
+                } else {
+                    "T.K := 1; T.Insert();"
+                }
+                .to_string(),
                 format!("T: Record {raised}.\"Shared Name\""),
             ),
             _ => (
-                "ObjectType::Page, Page::\"Shared Name\", 'OnOpenPageEvent'",
-                "T.OpenView(); T.Close();",
+                "ObjectType::Page, Page::\"Shared Name\", 'OnOpenPageEvent'".to_string(),
+                "T.OpenView(); T.Close();".to_string(),
                 format!("T: TestPage {raised}.\"Shared Name\""),
             ),
         };
@@ -264,25 +270,33 @@ fn twin_kind(kind: &str, raised: &str) -> Vec<AppSource> {
 }
 
 /// Table twins are picked as codeunit twins are (al-runner issue 9893, corpus:"LT SN Using Tests" and corpus:"LT SN Own Ns Tests",
-/// TableSubscriber tests): the subscriber runs on the insert of the
+/// TableSubscriber tests): the subscriber runs on the event of the
 /// twin its `using` names, not on the other twin's.
 #[test]
 fn table_twins_are_picked_as_codeunit_twins_are() {
-    let (r, hits) = run(twin_kind("table", "Repro.Copy"), "Raise");
-    assert!(al_testkit::boolean(r), "the subscriber runs on the insert of 51655");
+    let (r, hits) = run(twin_kind("table", "Repro.Copy", "OnPing"), "Raise");
+    assert!(al_testkit::boolean(r), "the subscriber runs on the event of 51655");
     assert!(hits.is_empty(), "{hits:?}");
-    let (r, hits) = run(twin_kind("table", "Repro.Base"), "Raise");
+    let (r, hits) = run(twin_kind("table", "Repro.Base", "OnPing"), "Raise");
     assert!(
         !al_testkit::boolean(r),
-        "51650's insert does not reach a subscriber of 51655"
+        "the event of 51650 does not reach a subscriber of 51655"
     );
     assert!(hits.is_empty(), "{hits:?}");
+}
+
+/// A database event of table twins is not measured (the TableSubscriber tests raise a custom event): the subscriber is bound to
+/// neither twin and the insert refuses.
+#[test]
+fn a_database_event_of_table_twins_is_not_picked() {
+    let why = refused(run(twin_kind("table", "Repro.Copy", "OnAfterInsertEvent"), "Raise").0);
+    assert!(why.contains("Shared Name"), "{why}");
 }
 
 /// Page twins are not measured: a subscriber to a page name two namespaces have is bound to neither, also through a `using` of one
 /// of them, and the event of each twin refuses.
 #[test]
 fn page_twins_are_not_picked() {
-    let why = refused(run(twin_kind("page", "Repro.Copy"), "Raise").0);
+    let why = refused(run(twin_kind("page", "Repro.Copy", ""), "Raise").0);
     assert!(why.contains("Shared Name"), "{why}");
 }
