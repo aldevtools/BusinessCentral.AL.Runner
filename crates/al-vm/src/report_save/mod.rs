@@ -139,6 +139,7 @@ fn call_fact(save_call: Option<SaveCall>) -> Call {
     match save_call.map(|c| (c.by_number, c.parameters, c.record_ref)) {
         Some((true, false, false)) => Call::StaticPlain,
         Some((true, false, true)) => Call::StaticRecordRef,
+        Some((false, false, true)) => Call::VariableRecordRef,
         _ => Call::Other,
     }
 }

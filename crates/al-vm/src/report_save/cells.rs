@@ -263,16 +263,18 @@ fn stored_rows(t: &mut Vec<Cell>) {
         // The Custom Layout row was measured without a RecordRef only; another call under the RDLC row refuses, where the
         // rows of the other kind would answer with the default layout.
         if call == Call::StaticPlain {
-            t.push(cell(
-                Key {
-                    call: Is(Call::Other),
-                    rows: Is(Rows::Some),
-                    ..rdlc
-                },
-                Answer::Refuse(STORED_RDLC_OTHER_CALL),
-                Events::NotChecked,
-                Evidence::Pinned(STORED_RDLC),
-            ));
+            for other in [Call::Other, Call::VariableRecordRef] {
+                t.push(cell(
+                    Key {
+                        call: Is(other),
+                        rows: Is(Rows::Some),
+                        ..rdlc
+                    },
+                    Answer::Refuse(STORED_RDLC_OTHER_CALL),
+                    Events::NotChecked,
+                    Evidence::Pinned(STORED_RDLC),
+                ));
+            }
             let none = Key {
                 format: Is(format),
                 call: Is(call),

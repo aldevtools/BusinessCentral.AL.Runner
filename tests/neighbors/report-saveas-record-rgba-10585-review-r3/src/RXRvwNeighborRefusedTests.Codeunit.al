@@ -1,4 +1,4 @@
-// Neighbors of corpus pull request 2328 (RXRvwRaiseTests.Codeunit.al): the shapes next to its 14 cells. Each test saves the report and
+// Neighbors of corpus pull request 2328 (RXRvwRaiseTests.Codeunit.al): the shapes next to its 35 cells. Each test saves the report and
 // expects the save to fail (an error or the answer false); it is no pin, it shows which shapes the runner serves and which keep main's answer.
 codeunit 96899 "RX Rvw Neighbor Refused Tests"
 {
@@ -59,20 +59,6 @@ codeunit 96899 "RX Rvw Neighbor Refused Tests"
         Rep: Report "RX Rvw Fan Legacy";
     begin
         exit(Rep.SaveAs('', Format, OutS, RecRef));
-    end;
-
-    [Test]
-    procedure HeadNoRow_Used_KidLink_Html()
-    begin
-        if not Failed(Report::"RX Rvw Fan KidLink", ReportFormat::Html, 0, "RX Rvw Rec"::HeadNoRow, "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::None) then
-            Error('the save did not fail');
-    end;
-
-    [Test]
-    procedure StoredRdlc_Statement_RenderExtra_HeadNoRow()
-    begin
-        if not Failed(Report::"RX Rvw Fan RenderExtraRdlc", ReportFormat::Html, 1, "RX Rvw Rec"::HeadNoRow, "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::RdlcCompany) then
-            Error('the save did not fail');
     end;
 
     [Test]

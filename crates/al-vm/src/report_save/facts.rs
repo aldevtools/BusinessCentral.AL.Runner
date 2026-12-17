@@ -18,7 +18,9 @@ pub(crate) enum Call {
     StaticPlain,
     /// The same with a RecordRef as the fifth argument.
     StaticRecordRef,
-    /// A report variable, request parameters, or a test request page.
+    /// `Rep.SaveAs('', Format, Stream, RecordRef)` on a report variable: no request parameters, a RecordRef.
+    VariableRecordRef,
+    /// Request parameters, a report variable with no RecordRef, or a test request page.
     Other,
 }
 
@@ -354,6 +356,7 @@ describe!(Target { Target::Stream => "a stream", Target::File => "a file" });
 describe!(Call {
     Call::StaticPlain => "Report.SaveAs by number, no request parameters",
     Call::StaticRecordRef => "Report.SaveAs by number, no request parameters, a RecordRef",
+    Call::VariableRecordRef => "Report.SaveAs on a report variable, no request parameters, a RecordRef",
     Call::Other => "another call",
 });
 describe!(AnswerForm { AnswerForm::Used => "used", AnswerForm::Statement => "a statement", AnswerForm::None => "none (request page)" });

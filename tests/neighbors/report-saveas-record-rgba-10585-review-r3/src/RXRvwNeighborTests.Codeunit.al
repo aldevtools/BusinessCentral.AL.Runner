@@ -1,4 +1,4 @@
-// Neighbors of corpus pull request 2328 (RXRvwRaiseTests.Codeunit.al): the shapes next to its 14 cells. Each test saves the report and
+// Neighbors of corpus pull request 2328 (RXRvwRaiseTests.Codeunit.al): the shapes next to its 35 cells. Each test saves the report and
 // expects the save to fail (an error or the answer false); it is no pin, it shows which shapes the runner serves and which keep main's answer.
 codeunit 96898 "RX Rvw Neighbor Tests"
 {
@@ -8,7 +8,7 @@ codeunit 96898 "RX Rvw Neighbor Tests"
     var
         Lib: Codeunit "RX Rvw Lib";
 
-    // Form: 0 the answer used, 1 a statement, 2 the answer used on a report variable, 3 a statement to a file, 4 the answer used with parameters.
+    // Form: 0 the answer used, 1 a statement, 2 the answer used on a report variable, 3 a statement to a file, 4 the answer used with parameters, 5 a statement on a report variable, 6 the answer used on a variable of the decl report.
     local procedure Failed(ReportId: Integer; Format: ReportFormat; Form: Integer; Rec: Enum "RX Rvw Rec"; Temp: Enum "RX Rvw Temp"; Stored: Enum "RX Rvw Stored"): Boolean
     var
         TempBlob: Codeunit "Temp Blob";
@@ -35,6 +35,11 @@ codeunit 96898 "RX Rvw Neighbor Tests"
             3:
                 if not TryFile(ReportId, RecRef) then
                     Ok := false;
+            5:
+                if not TryVariableStatement(ReportId, Format, OutS, RecRef) then
+                    Ok := false;
+            6:
+                Ok := ViaDeclVariable(ReportId, Format, OutS, RecRef);
             4:
                 Ok := Report.SaveAs(ReportId, '<?xml version="1.0" standalone="yes"?><ReportParameters/>', Format, OutS, RecRef);
         end;
@@ -54,6 +59,21 @@ codeunit 96898 "RX Rvw Neighbor Tests"
         Report.SaveAsHtml(ReportId, 'neighbor.html', RecRef);
     end;
 
+    [TryFunction]
+    local procedure TryVariableStatement(ReportId: Integer; Format: ReportFormat; var OutS: OutStream; var RecRef: RecordRef)
+    var
+        Rep: Report "RX Rvw Fan Legacy";
+    begin
+        Rep.SaveAs('', Format, OutS, RecRef);
+    end;
+
+    local procedure ViaDeclVariable(ReportId: Integer; Format: ReportFormat; var OutS: OutStream; var RecRef: RecordRef): Boolean
+    var
+        Rep: Report "RX Rvw Decl";
+    begin
+        exit(Rep.SaveAs('', Format, OutS, RecRef));
+    end;
+
     local procedure ViaVariable(ReportId: Integer; Format: ReportFormat; var OutS: OutStream; var RecRef: RecordRef): Boolean
     var
         Rep: Report "RX Rvw Fan Legacy";
@@ -62,23 +82,72 @@ codeunit 96898 "RX Rvw Neighbor Tests"
     end;
 
     [Test]
-    procedure NoItem_Used_Pdf()
+    procedure NoItem_Used_Pdf_Decl()
     begin
-        if not Failed(Report::"RX Rvw Fan Legacy", ReportFormat::Pdf, 0, "RX Rvw Rec"::ChildUnfiltered, "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::None) then
+        if not Failed(Report::"RX Rvw Decl", ReportFormat::Pdf, 0, "RX Rvw Rec"::ChildUnfiltered, "RX Rvw Temp"::TenantLayout, "RX Rvw Stored"::None) then
             Error('the save did not fail');
     end;
 
     [Test]
-    procedure NoItem_Used_Word()
+    procedure NoItem_Used_Variable_Decl_Html()
     begin
-        if not Failed(Report::"RX Rvw Fan Legacy", ReportFormat::Word, 0, "RX Rvw Rec"::ChildUnfiltered, "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::None) then
+        if not Failed(Report::"RX Rvw Decl", ReportFormat::Html, 6, "RX Rvw Rec"::ChildUnfiltered, "RX Rvw Temp"::TenantLayout, "RX Rvw Stored"::None) then
             Error('the save did not fail');
     end;
 
     [Test]
-    procedure NoItem_Used_Excel()
+    procedure NoItem_Used_RenderExtra_Html()
     begin
-        if not Failed(Report::"RX Rvw Fan Legacy", ReportFormat::Excel, 0, "RX Rvw Rec"::ChildUnfiltered, "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::None) then
+        if not Failed(Report::"RX Rvw Fan RenderExtraRdlc", ReportFormat::Html, 0, "RX Rvw Rec"::ChildUnfiltered, "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::None) then
+            Error('the save did not fail');
+    end;
+
+    [Test]
+    procedure NoItem_Used_FanRender_Pdf()
+    begin
+        if not Failed(Report::"RX Rvw Fan Render", ReportFormat::Pdf, 0, "RX Rvw Rec"::ChildUnfiltered, "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::None) then
+            Error('the save did not fail');
+    end;
+
+    [Test]
+    procedure NoItem_Used_StoredWord_Pdf()
+    begin
+        if not Failed(Report::"RX Rvw Fan Legacy", ReportFormat::Pdf, 0, "RX Rvw Rec"::ChildUnfiltered, "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::WordCompany) then
+            Error('the save did not fail');
+    end;
+
+    [Test]
+    procedure NoItem_Used_StoredWord_Decl_Html()
+    begin
+        if not Failed(Report::"RX Rvw Decl", ReportFormat::Html, 0, "RX Rvw Rec"::ChildUnfiltered, "RX Rvw Temp"::TenantLayout, "RX Rvw Stored"::WordCompany) then
+            Error('the save did not fail');
+    end;
+
+    [Test]
+    procedure NoItem_Used_Variable_Pdf()
+    begin
+        if not Failed(Report::"RX Rvw Fan Legacy", ReportFormat::Pdf, 2, "RX Rvw Rec"::ChildUnfiltered, "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::None) then
+            Error('the save did not fail');
+    end;
+
+    [Test]
+    procedure NoItem_Statement_Variable_Html()
+    begin
+        if not Failed(Report::"RX Rvw Fan Legacy", ReportFormat::Html, 5, "RX Rvw Rec"::ChildUnfiltered, "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::None) then
+            Error('the save did not fail');
+    end;
+
+    [Test]
+    procedure NoItem_Statement_Excel()
+    begin
+        if not Failed(Report::"RX Rvw Fan Legacy", ReportFormat::Excel, 1, "RX Rvw Rec"::ChildUnfiltered, "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::None) then
+            Error('the save did not fail');
+    end;
+
+    [Test]
+    procedure NoItem_Used_StoredRdlc_Pdf()
+    begin
+        if not Failed(Report::"RX Rvw Fan Legacy", ReportFormat::Pdf, 0, "RX Rvw Rec"::ChildUnfiltered, "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::RdlcCompany) then
             Error('the save did not fail');
     end;
 
@@ -90,44 +159,9 @@ codeunit 96898 "RX Rvw Neighbor Tests"
     end;
 
     [Test]
-    procedure NoItem_Used_Variable_Html()
-    begin
-        if not Failed(Report::"RX Rvw Fan Legacy", ReportFormat::Html, 2, "RX Rvw Rec"::ChildUnfiltered, "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::None) then
-            Error('the save did not fail');
-    end;
-
-    [Test]
-    procedure NoItem_Used_FanRender_Html()
-    begin
-        if not Failed(Report::"RX Rvw Fan Render", ReportFormat::Html, 0, "RX Rvw Rec"::ChildUnfiltered, "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::None) then
-            Error('the save did not fail');
-    end;
-
-    [Test]
     procedure NoItem_Statement_Decl_Html()
     begin
         if not Failed(Report::"RX Rvw Decl", ReportFormat::Html, 1, "RX Rvw Rec"::ChildUnfiltered, "RX Rvw Temp"::TenantLayout, "RX Rvw Stored"::None) then
-            Error('the save did not fail');
-    end;
-
-    [Test]
-    procedure NoItem_Used_StoredWord_Html()
-    begin
-        if not Failed(Report::"RX Rvw Fan Legacy", ReportFormat::Html, 0, "RX Rvw Rec"::ChildUnfiltered, "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::WordCompany) then
-            Error('the save did not fail');
-    end;
-
-    [Test]
-    procedure NoItem_Used_ChildFiltered_Html()
-    begin
-        if not Failed(Report::"RX Rvw Fan Legacy", ReportFormat::Html, 0, "RX Rvw Rec"::ChildFiltered, "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::None) then
-            Error('the save did not fail');
-    end;
-
-    [Test]
-    procedure NoItem_Used_TempNone_Html()
-    begin
-        if not Failed(Report::"RX Rvw Fan Legacy", ReportFormat::Html, 0, "RX Rvw Rec"::ChildUnfiltered, "RX Rvw Temp"::None, "RX Rvw Stored"::None) then
             Error('the save did not fail');
     end;
 

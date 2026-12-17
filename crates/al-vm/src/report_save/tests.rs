@@ -35,7 +35,11 @@ fn report_save_rows_that_overlap_nest() {
 fn report_save_a_row_answered_before_the_run_wins_over_every_row_it_overlaps() {
     let before = is_before;
     for a in CELLS.iter().filter(|c| before(c)) {
-        for b in CELLS.iter().filter(|b| b.key != a.key && overlap(&a.key, &b.key)) {
+        // Between two rows that answer before the run the more specific one answers (`lookup::before_run`; the nesting check above).
+        for b in CELLS
+            .iter()
+            .filter(|b| b.key != a.key && !before(b) && overlap(&a.key, &b.key))
+        {
             assert!(
                 refines_before_run(&a.key, &b.key),
                 "a row that answers before the run is overlapped by a more specific row:\n{a:?}\n{b:?}"
@@ -144,7 +148,7 @@ fn report_save_a_miss_names_the_fact_no_row_has_and_the_nearest_rows() {
     assert!(
         why.contains(
             "Never measured: data items = another tree (measured: a tree whose top-level items all break as measured; \
-             a tree whose top-level items are all empty as measured; a tree whose top-level items are all empty, by a Break and by an empty view; one; three top-level; two top-level)"
+             a tree whose top-level items are all empty as measured; a tree whose top-level items are all empty, by a Break and by an empty view; one; one top-level item with a tree below it; three top-level; two top-level)"
         ),
         "{why}"
     );

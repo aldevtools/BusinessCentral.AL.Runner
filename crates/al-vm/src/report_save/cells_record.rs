@@ -1,5 +1,5 @@
 //! The rows of the save table for a RecordRef the call hands the save (`Facts::record`), measured by corpus pull request 2328
-//! (open), tests/al-language/datatypes/report/saveas/RXRvwRaiseTests.Codeunit.al, on BC 27.5, 28.5 and 29.0 (the same on all
+//! (open, head 4d803f680), tests/al-language/datatypes/report/saveas/RXRvwRaiseTests.Codeunit.al, on BC 27.5, 28.5 and 29.0 (the same on all
 //! three). Each saves a report of the pull request's fixtures as Html to a stream, by number with no request parameters and a
 //! RecordRef, with no report trigger, no report extension and no request page trigger:
 //! - `fan`: "RX Rvw Fan Legacy" and "RX Rvw Fan KidLink", `DefaultLayout = Word` with `WordLayout`, one top-level item with two or
@@ -8,10 +8,13 @@
 //!   layout selection;
 //! - `render_extra`: "RX Rvw Fan RenderExtraRdlc", `DefaultRenderingLayout` with a Word and an RDLC layout in the section.
 //!
-//! The rows answer: the RecordRef of a table no data item reads, the answer used (the statement raises the same error before the
-//! table, as it did on main: corpus:"LT P136 Report Tests"); a head filtered to no row; a stored RDLC (built-in) row of the
-//! company (alone or with a row of an empty Company Name: BC reads the company's only) on a report with no RDLC layout; the same
-//! row on a report with an RDLC rendering layout, as a statement. Every other value of a fact keeps main's answer: no row reads it.
+//! The rows answer: the RecordRef of a table no data item reads, the answer used, as Html with a filtered or an unfiltered
+//! RecordRef, with an empty or no temporary selection, as Pdf, Word and Excel (fan tree), through a report variable (fan tree),
+//! on the rendering report (`sole_layout`) and under a stored Word row (fan tree); the statement raises the same error before
+//! the table, as it did on main: corpus:"LT P136 Report Tests". Also: a head filtered to no row; a stored RDLC (built-in) row of
+//! the company (alone or with a row of an empty Company Name: BC reads the company's only) on a report with no RDLC layout,
+//! with the head filtered or not; the same row on a report with an RDLC rendering layout, as a statement. Every other value of
+//! a fact keeps main's answer: no row reads it.
 
 use super::Format;
 use super::cell::K::Is;
@@ -21,11 +24,23 @@ use super::facts::*;
 use al_builtins::assumptions::Assumption;
 
 const RAISE: &str = "datatypes/report/saveas/RXRvwRaiseTests.Codeunit.al";
-const NO_ITEM: &[Pin] = &[pin(RAISE, 77), pin(RAISE, 100)];
-const NO_ROW_STATEMENT: &[Pin] = &[pin(RAISE, 123), pin(RAISE, 139), pin(RAISE, 155)];
-const NO_ROW_USED: &[Pin] = &[pin(RAISE, 171)];
-const NO_RDLC_LAYOUT: &[Pin] = &[pin(RAISE, 194), pin(RAISE, 210), pin(RAISE, 226)];
-const UNSUPPORTED: &[Pin] = &[pin(RAISE, 249), pin(RAISE, 265)];
+const NO_ITEM: &[Pin] = &[pin(RAISE, 80), pin(RAISE, 103), pin(RAISE, 284), pin(RAISE, 307)];
+const NO_ITEM_NO_TEMP: &[Pin] = &[pin(RAISE, 362), pin(RAISE, 385), pin(RAISE, 440), pin(RAISE, 463)];
+const NO_ITEM_FORMAT: &[Pin] = &[pin(RAISE, 587), pin(RAISE, 610), pin(RAISE, 633)];
+const NO_ITEM_VARIABLE: &[Pin] = &[pin(RAISE, 656)];
+const NO_ITEM_RENDERING: &[Pin] = &[pin(RAISE, 680)];
+const NO_ITEM_STORED_WORD: &[Pin] = &[pin(RAISE, 703)];
+const NO_ROW_STATEMENT: &[Pin] = &[pin(RAISE, 126), pin(RAISE, 142), pin(RAISE, 158)];
+const NO_ROW_USED: &[Pin] = &[pin(RAISE, 174), pin(RAISE, 486), pin(RAISE, 509)];
+const NO_RDLC_LAYOUT: &[Pin] = &[
+    pin(RAISE, 197),
+    pin(RAISE, 213),
+    pin(RAISE, 229),
+    pin(RAISE, 532),
+    pin(RAISE, 548),
+    pin(RAISE, 571),
+];
+const UNSUPPORTED: &[Pin] = &[pin(RAISE, 252), pin(RAISE, 268)];
 
 /// The facts of a save of the fan reports, before the run.
 fn fan(answer: AnswerForm, record: Record) -> Key {
@@ -65,13 +80,45 @@ fn decl(answer: AnswerForm, record: Record) -> Key {
 pub(super) fn record_rows(t: &mut Vec<Cell>) {
     let marks = |pins| Evidence::Awaiting(Assumption::ReportSaveAsRecordrefErrorCells, pins);
     let push = |t: &mut Vec<Cell>, key, answer, pins| t.push(cell(key, answer, Events::NotRaised(&[]), marks(pins)));
-    // The RecordRef of a table no data item reads, the answer used.
-    for key in [
-        fan(AnswerForm::Used, Record::NoItem),
-        decl(AnswerForm::Used, Record::NoItem),
-    ] {
-        push(t, key, Answer::False(ErrorId::NoDataItem), NO_ITEM);
+    // The RecordRef of a table no data item reads, the answer used: filtered or not (the error reads no view).
+    let no_item = |t: &mut Vec<Cell>, key, pins| push(t, key, Answer::False(ErrorId::NoDataItem), pins);
+    no_item(t, fan(AnswerForm::Used, Record::NoItem), NO_ITEM);
+    no_item(t, decl(AnswerForm::Used, Record::NoItem), NO_ITEM);
+    // The same with no `SetTempLayoutSelected` call: the decl report then has no selection at all.
+    no_item(
+        t,
+        Key {
+            selection: Is(Selection::None),
+            ..decl(AnswerForm::Used, Record::NoItem)
+        },
+        NO_ITEM_NO_TEMP,
+    );
+    // The same as Pdf, Word and Excel, on a report variable, on a report with a rendering layout, and under a stored Word
+    // (built-in) row of the company.
+    let fan_used = fan(AnswerForm::Used, Record::NoItem);
+    for format in [Format::Pdf, Format::Word, Format::Excel] {
+        let key = Key {
+            format: Is(format),
+            ..fan_used
+        };
+        no_item(t, key, NO_ITEM_FORMAT);
     }
+    let variable = Key {
+        call: Is(Call::VariableRecordRef),
+        ..fan_used
+    };
+    no_item(t, variable, NO_ITEM_VARIABLE);
+    let rendering = Key {
+        decl: Is(Decl::Rendering),
+        sole_layout: Is(true),
+        ..fan_used
+    };
+    no_item(t, rendering, NO_ITEM_RENDERING);
+    let stored_word = Key {
+        selection: Is(Selection::SameKind),
+        ..fan_used
+    };
+    no_item(t, stored_word, NO_ITEM_STORED_WORD);
     // A head filtered to no row: the run writes no dataset row.
     let no_row = |key| Key {
         rows: Is(Rows::Zero),
