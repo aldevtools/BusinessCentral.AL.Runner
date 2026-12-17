@@ -189,6 +189,7 @@ fn base(answer: AnswerForm, format: Format, kind: Kind, data_items: DataItems) -
         listed: Is(false),
         selection: Is(Selection::None),
         stored: Is(Stored::None),
+        record: K::Unread,
         named: Is(false),
         rows: Is(Rows::Zero),
         dataset_rgba: Is(false),

@@ -6,8 +6,8 @@
 
 use super::Format;
 use super::facts::{
-    AnswerForm, Call, DataItems, Decl, Declares, Extensions, Facts, Kind, Layout, LayoutFile, Rows, Selection, Stored,
-    Target, Triggers,
+    AnswerForm, Call, DataItems, Decl, Declares, Extensions, Facts, Kind, Layout, LayoutFile, Record, Rows, Selection,
+    Stored, Target, Triggers,
 };
 
 /// The facts of the cells, each by equality:
@@ -44,6 +44,7 @@ pub(super) const HTML_HASH_CELL: Facts = Facts {
     listed: false,
     selection: Selection::None,
     stored: Stored::None,
+    record: Record::NotGiven,
     named: Some(false),
     rows: Some(Rows::Some),
     dataset_rgba: Some(false),

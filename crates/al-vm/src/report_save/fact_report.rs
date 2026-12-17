@@ -40,6 +40,7 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
         [top, inner] if top.parent.is_none() && inner.parent == Some(0) => DataItems::ParentAndChild,
         [a, b] if a.parent.is_none() && b.parent.is_none() => DataItems::TwoTopLevel,
         [a, b, c] if a.parent.is_none() && b.parent.is_none() && c.parent.is_none() => DataItems::ThreeTopLevel,
+        _ if one_top_tree(program, report) => DataItems::OneTopTree,
         _ => DataItems::Other,
     };
     // A tree whose top-level items all yield no row (`tops_empty_at_once`); two or three top-level items without an item below
@@ -122,6 +123,59 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
         layouts_only_extension: matches!(report.extensions.as_slice(), [e] if adds_nothing_to_the_run(program, *e)),
         empty_tree,
     }
+}
+
+/// `DataItemTableView` of the items on Integer below the top-level item of the reports of corpus pull request 1952
+/// (reports/html-email-body/RxTreeFixtures.al, reports 80046-80057).
+const TREE_VIEW_ONE: &str = "sorting(Number) where(Number = const(1))";
+
+/// The data items of the trees of corpus pull request 1952 (RxTreeFixtures.al, reports 80048-80057: a fan of 2 and of 7, a chain of 3, a
+/// middle item with 2 and with 7 items below it) and the trees of the local BC observation of review round 1 of issue 10585
+/// (tests/neighbors/report-saveas-record-rgba-10585-review-r1: BC 27.5, 28.5 and 29.0, every one rendered the same static
+/// text), whatever the depth and branching below the one top-level item:
+/// - the report declares no label and no request page (`UseRequestPage = false`);
+/// - the top-level item reads a table of the app that states no TableType, with no property but its columns;
+/// - every item below it (two or more) is either an item on Integer that states `DataItemTableView` and no other property, through
+///   exactly `TREE_VIEW_ONE`, or an item on a table of the app that states `DataItemLink` (and `DataItemLinkReference`) and no other
+///   property, whatever the link's fields (the observation: the key of the item's table, another field, a link that matches no row, a
+///   link to the top-level item through `DataItemLinkReference`) and the mix of both kinds;
+/// - an item may declare a trigger (`OnAfterGetRecord`) and a column on a variable: the run executes them, and the dataset it
+///   writes is read after the run (`Rows`, `dataset_rgba`);
+/// - no column has IncludeCaption or a property.
+fn one_top_tree(program: &al_ir::Program, report: &al_ir::Report) -> bool {
+    let plain_column = |i: &al_ir::ReportItem| {
+        i.columns.iter().all(|c| {
+            !c.include_caption
+                && c.stated_properties.is_empty()
+                && c.unsupported.is_none()
+                && c.value_unsupported.is_none()
+        })
+    };
+    fn stated(i: &al_ir::ReportItem) -> Vec<&str> {
+        i.stated_properties.iter().map(String::as_str).collect()
+    }
+    let below = |i: &al_ir::ReportItem| {
+        let integer = item_source(program, i, Some(TREE_VIEW_ONE)) && stated(i) == ["dataitemtableview"];
+        let linked = app_table_without_type(program, i)
+            && matches!(
+                stated(i).as_slice(),
+                ["dataitemlink"] | ["dataitemlink", "dataitemlinkreference"]
+            );
+        i.parent.is_some() && (integer || linked)
+    };
+    let [top, rest @ ..] = report.items.as_slice() else {
+        return false;
+    };
+    rest.len() >= 2
+        && top.parent.is_none()
+        && app_table_without_type(program, top)
+        && top.view.is_none()
+        && stated(top).is_empty()
+        && report.items.iter().all(plain_column)
+        && rest.iter().all(below)
+        && report.labels.is_empty()
+        && report.use_request_page == Some(false)
+        && !report.has_request_page
 }
 
 /// How the top-level item yields no row (`top_empty_way`).

@@ -18,7 +18,9 @@ pub(crate) enum Call {
     StaticPlain,
     /// The same with a RecordRef as the fifth argument.
     StaticRecordRef,
-    /// A report variable, request parameters, or a test request page.
+    /// `Rep.SaveAs('', Format, Stream, RecordRef)` on a report variable: no request parameters, a RecordRef.
+    VariableRecordRef,
+    /// Request parameters, a report variable with no RecordRef, or a test request page.
     Other,
 }
 
@@ -96,6 +98,11 @@ pub(crate) enum DataItems {
     TwoTopLevel,
     /// Exactly three items, all top-level (the same file, report 75461).
     ThreeTopLevel,
+    /// One top-level item with two or more items below it, in any depth and branching (`fact_report::one_top_tree`; corpus pull
+    /// request 1952, reports/html-email-body/RxTreeFixtures.al, reports 80048-80057: fans of 2 and 7, a chain of 3, a middle
+    /// item with 2 and with 7 items below it) and the trees with item triggers, variable columns and other links of review
+    /// round 1 (corpus pull request 2328).
+    OneTopTree,
     Other,
 }
 
@@ -147,8 +154,42 @@ pub(crate) enum Stored {
     None,
     /// The one row of the report is the company's, Type "RDLC (built-in)", an empty code; the report declares an RDLC layout.
     RdlcBuiltin,
+    /// The same row, and the report declares no RDLC layout (corpus pull request 2328, RXRvwRaiseTests.al:194-246: the layout the
+    /// row names is not there).
+    RdlcBuiltinUndeclared,
     /// The one row of the report is the company's, Type "Custom Layout", a code that names no layout.
     CustomUnknownCode,
+}
+
+/// Whether a data item of the report reads the table of the RecordRef the call hands the save (`reports::report_table_reader`, the
+/// one resolver `report_set_view` shares): corpus pull request 2328, reports/datatypes/report/saveas/RXRvwRaiseTests.al.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Record {
+    /// The call hands no RecordRef.
+    NotGiven,
+    /// A data item of the report, or one a report extension adds, reads the RecordRef's table.
+    ReadByItem,
+    /// No data item of the report and none a report extension adds reads the RecordRef's table.
+    NoItem,
+    /// The same, and a Report Layout Selection row of the report belongs to another company or has an empty Company Name
+    /// (`fact_selection::other_company_row`): BC reads only the company's row, and answers this as `NoItem` (corpus pull request
+    /// 2328, RXRvwRaiseTests.Codeunit.al:924-1269).
+    NoItemOtherCompanyRow,
+}
+
+/// The RecordRef a call hands the save: its `Record` fact and its table (the text of `ReportNoDataItem` names it).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct SaveRecord {
+    pub fact: Record,
+    pub table: u32,
+}
+
+impl SaveRecord {
+    /// The call hands no RecordRef.
+    pub(crate) const NONE: SaveRecord = SaveRecord {
+        fact: Record::NotGiven,
+        table: 0,
+    };
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -190,6 +231,8 @@ pub(crate) struct Facts {
     pub listed: bool,
     pub selection: Selection,
     pub stored: Stored,
+    /// Whether a data item reads the RecordRef's table (`Record`).
+    pub record: Record,
     /// A row of Report Layout Selection (any company) or Tenant Report Layout Selection names the report; read again after
     /// the run.
     pub named: Option<bool>,
@@ -222,13 +265,14 @@ pub(crate) enum Fact {
     Listed,
     Selection,
     Stored,
+    Record,
     Named,
     Rows,
     DatasetRgba,
 }
 
 impl Fact {
-    pub(crate) const ALL: [Fact; 24] = [
+    pub(crate) const ALL: [Fact; 25] = [
         Fact::Format,
         Fact::Target,
         Fact::Call,
@@ -250,6 +294,7 @@ impl Fact {
         Fact::Listed,
         Fact::Selection,
         Fact::Stored,
+        Fact::Record,
         Fact::Named,
         Fact::Rows,
         Fact::DatasetRgba,
@@ -283,6 +328,7 @@ impl Fact {
             Fact::Listed => "allow-listed",
             Fact::Selection => "layout selection",
             Fact::Stored => "stored selection row",
+            Fact::Record => "a data item reads the RecordRef's table",
             Fact::Named => "a selection row names the report",
             Fact::Rows => "dataset rows",
             Fact::DatasetRgba => "dataset holds rgba(",
@@ -314,6 +360,7 @@ describe!(Target { Target::Stream => "a stream", Target::File => "a file" });
 describe!(Call {
     Call::StaticPlain => "Report.SaveAs by number, no request parameters",
     Call::StaticRecordRef => "Report.SaveAs by number, no request parameters, a RecordRef",
+    Call::VariableRecordRef => "Report.SaveAs on a report variable, no request parameters, a RecordRef",
     Call::Other => "another call",
 });
 describe!(AnswerForm { AnswerForm::Used => "used", AnswerForm::Statement => "a statement", AnswerForm::None => "none (request page)" });
@@ -333,6 +380,7 @@ describe!(DataItems {
     DataItems::TreeTopsBreakAndView => "a tree whose top-level items are all empty, by a Break and by an empty view",
     DataItems::TwoTopLevel => "two top-level",
     DataItems::ThreeTopLevel => "three top-level",
+    DataItems::OneTopTree => "one top-level item with a tree below it",
     DataItems::Other => "another tree",
 });
 describe!(Extensions {
@@ -354,7 +402,14 @@ describe!(Selection {
 describe!(Stored {
     Stored::None => "none",
     Stored::RdlcBuiltin => "the company's RDLC (built-in) row",
+    Stored::RdlcBuiltinUndeclared => "the company's RDLC (built-in) row, and the report declares no RDLC layout",
     Stored::CustomUnknownCode => "the company's Custom Layout row with an unknown code",
+});
+describe!(Record {
+    Record::NotGiven => "no RecordRef",
+    Record::ReadByItem => "a RecordRef of a table a data item reads",
+    Record::NoItem => "a RecordRef of a table no data item reads",
+    Record::NoItemOtherCompanyRow => "a RecordRef of a table no data item reads, and a layout row of another company",
 });
 describe!(Rows { Rows::Zero => "none", Rows::Some => "some" });
 impl Describe for bool {
@@ -408,6 +463,7 @@ impl Facts {
             Fact::Listed => self.listed.describe(),
             Fact::Selection => self.selection.describe(),
             Fact::Stored => self.stored.describe(),
+            Fact::Record => self.record.describe(),
             Fact::Named => self.named.describe(),
             Fact::Rows => self.rows.describe(),
             Fact::DatasetRgba => self.dataset_rgba.describe(),
