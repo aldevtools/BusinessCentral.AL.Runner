@@ -618,7 +618,10 @@ fn statements_kept(f: &Facts, on_run: &Stretch, test: &Stretch) -> Result<(), No
     check(f.kind == Kind::Sequence, NotKept::IsolatedStorage)?;
     check(f.key.0.is_empty() || f.key.0 == f.company, NotKept::OtherCompany)?;
     check(f.end == TestEnd::Passed, NotKept::TestFailed)?;
-    check(on_run.only_read(), NotKept::OnRun)?;
+    // An OnRun that did a step no cell has is named by that step (review of PR 10910, MED 1).
+    if !on_run.only_read() {
+        return Err(on_run.other.clone().unwrap_or(NotKept::OnRun));
+    }
     check(!test.writes(f.kind, f.key).is_empty(), NotKept::Unseen)?;
     test.only_draws_and_rows()?;
     f.other_before.map_or(Ok(()), |why| Err(why.clone()))
