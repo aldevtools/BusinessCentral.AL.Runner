@@ -1,0 +1,114 @@
+// The two tables of another app that the neighbor app extends, and the code that copies a customer into a contact when the
+// customer is inserted (the shape of a base application: Init and TransferFields in the OnInsert trigger of the source).
+table 50530 "TRS Customer"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys { key(PK; "No.") { } }
+
+    trigger OnInsert()
+    var Update: Codeunit "TRS Contact Update";
+    begin
+        Update.InsertNewContact(Rec);
+    end;
+
+    trigger OnModify()
+    var Update: Codeunit "TRS Contact Update";
+    begin
+        Update.ModifyContact(Rec);
+    end;
+
+    procedure CopyTo(var Cont: Record "TRS Contact")
+    begin
+        Cont.TransferFields(Rec);
+    end;
+}
+
+table 50531 "TRS Contact"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys { key(PK; "No.") { } }
+}
+
+codeunit 50532 "TRS Contact Update"
+{
+    procedure InsertNewContact(var Cust: Record "TRS Customer")
+    var Cont: Record "TRS Contact";
+    begin
+        Cont.Init();
+        Cont.TransferFields(Cust);
+        Cont.Insert(true);
+    end;
+
+    procedure CopyByValue(Cust: Record "TRS Customer"; var Cont: Record "TRS Contact")
+    begin
+        Cont.TransferFields(Cust);
+    end;
+
+    procedure ModifyContact(var Cust: Record "TRS Customer")
+    var Cont: Record "TRS Contact";
+    begin
+        if Cont.Get(Cust."No.") then begin
+            Cont.TransferFields(Cust);
+            Cont.Modify(true);
+        end;
+    end;
+}
+
+// Four pairs of tables for the other pairs of the cells: a removed Code[20] into a live Code[5], a removed Date into a live
+// Date, a removed Code[10] into a removed Code[10], a removed Code[10] into a Pending Code[20].
+table 50533 "TRS Left A" { fields { field(1; "No."; Code[20]) { } field(2; Name; Text[30]) { } } keys { key(PK; "No.") { } } }
+table 50534 "TRS Right A" { fields { field(1; "No."; Code[20]) { } field(2; Name; Text[30]) { } } keys { key(PK; "No.") { } } }
+table 50535 "TRS Left B" { fields { field(1; "No."; Code[20]) { } field(2; Name; Text[30]) { } } keys { key(PK; "No.") { } } }
+table 50536 "TRS Right B" { fields { field(1; "No."; Code[20]) { } field(2; Name; Text[30]) { } } keys { key(PK; "No.") { } } }
+table 50537 "TRS Left C" { fields { field(1; "No."; Code[20]) { } field(2; Name; Text[30]) { } } keys { key(PK; "No.") { } } }
+table 50538 "TRS Right C" { fields { field(1; "No."; Code[20]) { } field(2; Name; Text[30]) { } } keys { key(PK; "No.") { } } }
+table 50539 "TRS Left D" { fields { field(1; "No."; Code[20]) { } field(2; Name; Text[30]) { } } keys { key(PK; "No.") { } } }
+table 50540 "TRS Right D" { fields { field(1; "No."; Code[20]) { } field(2; Name; Text[30]) { } } keys { key(PK; "No.") { } } }
+
+// Two enum pairs: a closed enum of this app, and (in the neighbor app) an extensible enum of another app.
+enum 50541 "TRS Closed Kind"
+{
+    Extensible = false;
+    value(0; One) { }
+    value(1; Two) { }
+}
+
+table 50542 "TRS Left E" { fields { field(1; "No."; Code[20]) { } field(2; Name; Text[30]) { } } keys { key(PK; "No.") { } } }
+table 50543 "TRS Right E" { fields { field(1; "No."; Code[20]) { } field(2; Name; Text[30]) { } } keys { key(PK; "No.") { } } }
+table 50544 "TRS Left F" { fields { field(1; "No."; Code[20]) { } field(2; Name; Text[30]) { } } keys { key(PK; "No.") { } } }
+table 50545 "TRS Right F" { fields { field(1; "No."; Code[20]) { } field(2; Name; Text[30]) { } } keys { key(PK; "No.") { } } }
+
+// Own tables: the removed Code[20] field and the live Code[5] field of the same number are declared in this app.
+table 50546 "TRS Own Src"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Name; Text[30]) { }
+        field(50000; Tier; Code[20]) { ObsoleteState = Removed; ObsoleteReason = 'x'; ObsoleteTag = '1.0'; }
+    }
+    keys { key(PK; "No.") { } }
+}
+
+table 50547 "TRS Own Tgt"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Name; Text[30]) { }
+        field(50000; Tier; Code[5]) { }
+    }
+    keys { key(PK; "No.") { } }
+}
+
+// Pair G: a removed Code[10] field into a FlowField of the same number (a FlowField is no stored field).
+table 50550 "TRS Left G" { fields { field(1; "No."; Code[20]) { } field(2; Name; Text[30]) { } } keys { key(PK; "No.") { } } }
+table 50551 "TRS Right G" { fields { field(1; "No."; Code[20]) { } field(2; Name; Text[30]) { } } keys { key(PK; "No.") { } } }

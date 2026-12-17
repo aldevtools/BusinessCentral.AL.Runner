@@ -1,0 +1,11 @@
+{
+  "id": "8e4c9b52-7a31-4d6b-b1c4-2f0a93d5e602",
+  "name": "Neighbors TransferFields record state base",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 50530, "to": 50559 }],
+  "dependencies": []
+}

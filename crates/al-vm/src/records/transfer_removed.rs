@@ -2,7 +2,8 @@
 //! value and nothing raises. `recmeta.rs` `transfer_field` asks [`removed_pair_measured`] for the assumption entry of one
 //! field move: `transferfields-removed-field` (corpus PR 1486), `transferfields-removed-source` (corpus PR 1743),
 //! `transferfields-removed-source-other-app` (corpus PR 1796, al-runner issue 6924) or `transferfields-removed-source-types`
-//! (corpus PR 2026) or `transferfields-removed-text-code` (corpus PR 2067). A cell is the removed side, the type pair, the two
+//! (corpus PR 2026) or `transferfields-removed-text-code` (corpus PR 2067) or `transferfields-removed-state` (corpus PR 2309, `state.rs`: the
+//! cells that no history of a record decides). A cell is the removed side, the type pair, the two
 //! arguments, the [`Layout`] of the apps of the tables and of the fields and, for the last, the [`MoveState`] of the records.
 //! Entry points: [`removed_pair_measured`], [`enum_facts`].
 
@@ -12,6 +13,8 @@ use al_builtins::value::{ReadBy, RecordState, RowOrigin, RtType};
 
 use crate::state::{TxState, TxWrite, TxWriteKind};
 use al_data::memory::MemStore;
+
+mod state;
 
 /// How the app of the target side stands to the app of the source side (tables or fields) in one field move.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -85,10 +88,13 @@ pub(crate) struct TransferApps<'a> {
 
 /// What the two records and the target field of one field move were in the cells of corpus PR 2067.
 #[derive(Clone, Copy)]
-pub(crate) struct MoveState {
+pub(crate) struct MoveState<'a> {
     pub(crate) rows: Rows,
     /// The target field is declared ObsoleteState = Pending.
     pub(crate) target_pending: bool,
+    /// Whether the cells of corpus PR 2309 are measured on the run's major (`al_version::transferfields_removed_state_measured`;
+    /// a later major inherits the answer with the flag, so it is asked only by a cell that reads it).
+    pub(crate) state_cells: &'a dyn Fn() -> bool,
 }
 
 /// The records of one field move, the target built in memory (no row origin, no record method ever called on it) in each but
@@ -232,7 +238,7 @@ pub(crate) fn removed_pair_measured(
     (from, to): (&RtType, &RtType),
     args: (bool, bool),
     apps: TransferApps<'_>,
-    state: MoveState,
+    state: MoveState<'_>,
     enums: impl Fn(u32, u32) -> EnumFacts,
 ) -> Option<Assumption> {
     if apps.one && removed_pair_pr1486(removed, from, to, args) {
@@ -248,6 +254,8 @@ pub(crate) fn removed_pair_measured(
         Some(Assumption::TransferFieldsRemovedSourceTypes)
     } else if removed == (true, false) && removed_text_code(from, to, args, state, apps) {
         Some(Assumption::TransferFieldsRemovedTextCode)
+    } else if state::measured(removed, (from, to), args, state, apps) {
+        Some(Assumption::TransferFieldsRemovedState)
     } else {
         None
     }
@@ -327,7 +335,13 @@ fn removed_source_types(from: &RtType, to: &RtType, apps: TransferApps<'_>, enum
 /// The cells of corpus PR 2067 (record/crud/TransferFieldsRemovedText.al at 2f22132d17, assumption
 /// transferfields-removed-text-code): a removed Code or Text source field and a live target field of the same number. The
 /// arguments are not read except where the cell says so. `Rows` and Pending are read as each cell had them.
-fn removed_text_code(from: &RtType, to: &RtType, args: (bool, bool), state: MoveState, apps: TransferApps<'_>) -> bool {
+fn removed_text_code(
+    from: &RtType,
+    to: &RtType,
+    args: (bool, bool),
+    state: MoveState<'_>,
+    apps: TransferApps<'_>,
+) -> bool {
     use RtType as T;
     use layouts::{ONE_APP, ONE_APP_EXT_FIELDS};
     let default = args == (false, true);

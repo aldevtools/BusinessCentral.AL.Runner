@@ -1784,6 +1784,13 @@ impl Session {
         let state = MoveState {
             rows: Rows::of(&cx.src.borrow(), &cx.rec.borrow(), &self.tx, &self.store),
             target_pending: self.field_obsolete_state_is(t, dp, "Pending"),
+            state_cells: &|| {
+                let target = self.engine.target.as_ref();
+                al_builtins::assumptions::inherited_in(
+                    target,
+                    al_version::transferfields_removed_state_measured(target),
+                )
+            },
         };
         if let Some(entry) =
             removed_pair_measured(removed, types, args, apps, state, |e, app| enum_facts(objects, e, app))
