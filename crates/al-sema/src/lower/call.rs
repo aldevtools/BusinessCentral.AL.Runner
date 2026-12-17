@@ -857,7 +857,7 @@ impl Lowerer<'_> {
                     // `this.Run()` in a codeunit runs the codeunit's own instance: its globals see the run, an error is
                     // returned when the result is used, and the record form hands the record to OnRun
                     // (corpus:"LT AJ This Run"/ThisRun_WithOnRunCode, corpus:"LT AJ This Run"/ThisRun_EmptyOnRun,
-                    // corpus:"LT AJ This Run"/ThisRun_OnRunRaisesError). The bare `Run()` / `Run(Rec)`
+                    // corpus:"LT AJ This Run"/ThisRun_OnRunRaisesError, corpus:"LT AJ This Run"/ThisRun_WithRecordParameter). The bare `Run()` / `Run(Rec)`
                     // does the same (corpus:"LT AJ This Run"/QZ_BareRun_WithOnRunCode, corpus:"LT AJ This Run"/QZ_BareRun_OnRunRaisesError, corpus:"LT AJ This Run"/QZ_BareRunRec_IfNotRun, the QZ_BareRun* tests).
                     None if sig.instance
                         && id == "Codeunit.Run#1"
