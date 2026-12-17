@@ -132,7 +132,7 @@ impl Session {
         let started_at = self.waited_ms;
         let slept_before = self.slept_in_test;
         // A session's run is no run of the test: no cell of `runner_rollback::statements_kept` starts a session.
-        self.runner_log_other_step();
+        self.runner_log_other_step(crate::storage_checkpoint::NotKept::SessionStart);
         let ran = self.codeunit_run(ids::CODEUNIT_RUN_3, None, &args, true);
         // The session's time is what it waited (Sleep) and the clock steps of its reads: its code takes no time.
         let reached_timeout = timeout_ms.is_some_and(|t| self.waited_ms - started_at >= t);

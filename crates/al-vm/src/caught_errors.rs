@@ -31,8 +31,12 @@ pub(crate) enum TrappedBy {
     GuardedRun,
     /// A TryFunction call whose result is used: it rolls nothing back.
     TryFunction,
-    /// Another trap: an isolated event subscriber, the arguments of a TryFunction call, a guarded run that fails at its commit.
-    Other,
+    /// An isolated event's subscriber.
+    IsolatedSubscriber,
+    /// The arguments of a TryFunction call.
+    TryArguments,
+    /// A guarded run that fails at its commit.
+    FailedCommit,
 }
 
 impl Session {

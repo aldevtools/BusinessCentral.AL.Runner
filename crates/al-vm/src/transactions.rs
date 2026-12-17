@@ -12,6 +12,7 @@
 
 use crate::caught_errors::TrappedBy;
 use crate::consistent_marks::{ArgRecord, MarkerUses, RunArg, RunEnd, RunStart};
+use crate::storage_checkpoint::NotKept;
 use crate::{AlError, Session, Signal};
 use al_builtins::builtin_id::ids;
 use al_builtins::native::unsupported;
@@ -779,7 +780,7 @@ impl Session {
         self.note_sequence_tx_run(true, on_run.is_none());
         let Some(on_run) = on_run else {
             // No cell of `runner_rollback::statements_kept` runs a codeunit without an OnRun.
-            self.runner_log_other_step();
+            self.runner_log_other_step(NotKept::RunWithoutOnRun);
             return Ok(if guarded { Value::Boolean(true) } else { Value::Null });
         };
 
@@ -806,7 +807,7 @@ impl Session {
                 .iter()
                 .any(|(k, v)| k.eq_ignore_ascii_case("Subtype") && v.trim().eq_ignore_ascii_case("TestRunner"));
         if runner {
-            self.runner_log_other_step();
+            self.runner_log_other_step(NotKept::TestRunnerRun);
             self.enter_test_runner(object, inst.clone());
         }
         let caller_frame = self.frames.len();
@@ -867,7 +868,7 @@ impl Session {
                         self.rollback_failed_run();
                     }
                     // No cell of `runner_rollback::statements_kept` has a run that fails at its commit.
-                    self.catch_error(*e, TrappedBy::Other)?;
+                    self.catch_error(*e, TrappedBy::FailedCommit)?;
                     if let Some(c) = caller_rec.take() {
                     c.restore();
                 }

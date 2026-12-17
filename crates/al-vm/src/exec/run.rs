@@ -551,7 +551,7 @@ impl Session {
                 self.cap_stmt_truncate(open);
                 self.add_top_frame(&mut e);
                 // No cell of `runner_rollback::statements_kept` has an error in the arguments.
-                self.catch_error(*e, crate::caught_errors::TrappedBy::Other)?;
+                self.catch_error(*e, crate::caught_errors::TrappedBy::TryArguments)?;
                 set(&mut f.locals[d as usize], Value::Boolean(false));
                 Ok(stop + 1)
             }
