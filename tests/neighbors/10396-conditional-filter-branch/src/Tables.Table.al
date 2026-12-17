@@ -33,9 +33,24 @@ table 50101 "NB CFB Parcel"
         field(20; Moment; DateTime) { }
         field(21; ConstBlankMember; Code[20]) { TableRelation = if (Place = const(" ")) "NB CFB Shelf"; }
         field(22; ConstDateTime; Code[20]) { TableRelation = if (Moment = const(0DT)) "NB CFB Shelf"; }
+        // Not measured yet (review of PR 10864, round 1): a const() on a blank first Option member, an Enum, a Boolean, a Code and a Text
+        // field, a Code const beside a filter, and three filter conditions.
+        field(23; Slot; Option) { OptionMembers = " ",A,B; }
+        field(24; Sort; Enum "NB CFB Sort") { }
+        field(25; Flag; Boolean) { }
+        field(26; Label; Text[20]) { }
+        field(30; ConstBlankFirst; Code[20]) { TableRelation = if (Slot = const(" ")) "NB CFB Shelf"; }
+        field(31; ConstEnum; Code[20]) { TableRelation = if (Sort = const(Y)) "NB CFB Shelf"; }
+        field(32; ConstBoolean; Code[20]) { TableRelation = if (Flag = const(true)) "NB CFB Shelf"; }
+        field(33; ConstCode; Code[20]) { TableRelation = if ("Group Code" = const('X')) "NB CFB Shelf"; }
+        field(34; ConstText; Code[20]) { TableRelation = if (Label = const('X')) "NB CFB Shelf"; }
+        field(35; CodeConstAndFilter; Code[20]) { TableRelation = if ("Group Code" = const('X'), Kind = filter(A | B)) "NB CFB Shelf"; }
+        field(36; ThreeFilters; Code[20]) { TableRelation = if (Kind = filter(A | B), Level = filter(1 .. 5), "Group Code" = filter(<> '')) "NB CFB Shelf"; }
     }
     keys { key(PK; Id) { Clustered = true; } }
 }
+
+enum 50104 "NB CFB Sort" { value(0; X) { } value(1; Y) { } }
 
 tableextension 50103 "NB CFB Category Ext" extends "Item Category"
 {

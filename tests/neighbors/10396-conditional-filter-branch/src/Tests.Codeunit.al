@@ -198,4 +198,49 @@ codeunit 50150 "NB CFB Tests"
     begin
         Check(Database::"NB CFB Parcel", 22, 0, 0);
     end;
+
+    // Not measured yet: main's answer on both until the held probe reads them; 0/0 is what BC gives every other conditional relation.
+
+    [Test]
+    procedure Unmeasured_ConstBlankFirst()
+    begin
+        Check(Database::"NB CFB Parcel", 30, 0, 0);
+    end;
+
+    [Test]
+    procedure Unmeasured_ConstEnum()
+    begin
+        Check(Database::"NB CFB Parcel", 31, 0, 0);
+    end;
+
+    [Test]
+    procedure Unmeasured_ConstBoolean()
+    begin
+        Check(Database::"NB CFB Parcel", 32, 0, 0);
+    end;
+
+    [Test]
+    procedure Unmeasured_ConstCode()
+    begin
+        Check(Database::"NB CFB Parcel", 33, 0, 0);
+    end;
+
+    [Test]
+    procedure Unmeasured_ConstText()
+    begin
+        Check(Database::"NB CFB Parcel", 34, 0, 0);
+    end;
+
+    [Test]
+    procedure Unmeasured_CodeConstAndFilter()
+    begin
+        Check(Database::"NB CFB Parcel", 35, 0, 0);
+    end;
+
+    // Three conditions: served as one and two are (the count is not capped); its cell is in the held probe.
+    [Test]
+    procedure Served_ThreeFilters()
+    begin
+        Check(Database::"NB CFB Parcel", 36, 0, 0);
+    end;
 }
