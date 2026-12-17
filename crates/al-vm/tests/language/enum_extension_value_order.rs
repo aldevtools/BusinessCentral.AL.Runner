@@ -68,16 +68,19 @@ codeunit 69890 C
     }
 }
 
-/// Extensions of several apps keep the order of the apps, which no cell measures; those of one app go by object id inside it.
+/// Extensions of two or more apps, or of another app than the enum's, keep the order of the program without a mark, as on main: no
+/// cell measures it (al-runner pull request 10900, review round 1, HIGH 1 and MED 1; the owner's decision for unmeasured shapes).
 #[test]
-fn the_order_of_the_apps_stays() {
+fn extensions_of_other_apps_keep_the_order_of_the_program() {
     let mut b = Built::new(compile_apps(vec![
         app(
             "base",
             &[],
             r#"
 enum 69890 "EVO Base" { Extensible = true; value(0; Zero) { } }
-enum 69891 "EVO One Each" { Extensible = true; value(0; Zero) { } }"#,
+enum 69891 "EVO One Each" { Extensible = true; value(0; Zero) { } }
+enum 69892 "EVO Two Elsewhere" { Extensible = true; value(0; Zero) { } }
+enum 69893 "EVO Single" { Extensible = true; value(0; Zero) { } }"#,
         ),
         app(
             "one",
@@ -93,6 +96,9 @@ enumextension 69898 "EVO One Each One" extends "EVO One Each" { value(8; Eight) 
 enumextension 69893 "EVO Two Late" extends "EVO Base" { value(3; Three) { } }
 enumextension 69892 "EVO Two Early" extends "EVO Base" { value(2; Two) { } }
 enumextension 69891 "EVO One Each Two" extends "EVO One Each" { value(1; One) { } }
+enumextension 69895 "EVO Elsewhere Late" extends "EVO Two Elsewhere" { value(5; Five) { } }
+enumextension 69894 "EVO Elsewhere Early" extends "EVO Two Elsewhere" { value(4; Four) { } }
+enumextension 69896 "EVO Single One" extends "EVO Single" { value(6; Six) { } }
 codeunit 69890 C
 {
     local procedure Join(Ordinals: List of [Integer]) Numbers: Text
@@ -103,9 +109,17 @@ codeunit 69890 C
 
     procedure TwoOfOneApp(): Text begin exit(Join(Enum::"EVO Base".Ordinals())); end;
     procedure OneEach(): Text begin exit(Join(Enum::"EVO One Each".Ordinals())); end;
+    procedure TwoInAnotherApp(): Text begin exit(Join(Enum::"EVO Two Elsewhere".Ordinals())); end;
+    procedure Single(): Text begin exit(Join(Enum::"EVO Single".Ordinals())); end;
 }"#,
         ),
     ]));
-    assert_eq!(answer(&mut b, "TwoOfOneApp"), ("0 9 2 3 ".to_string(), true));
-    assert_eq!(answer(&mut b, "OneEach"), ("0 8 1 ".to_string(), false));
+    for (procedure, want) in [
+        ("TwoOfOneApp", "0 9 3 2 "),
+        ("OneEach", "0 8 1 "),
+        ("TwoInAnotherApp", "0 5 4 "),
+        ("Single", "0 6 "),
+    ] {
+        assert_eq!(answer(&mut b, procedure), (want.to_string(), false), "{procedure}");
+    }
 }
