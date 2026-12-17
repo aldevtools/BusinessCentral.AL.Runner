@@ -12,9 +12,11 @@
 //! reset in place in the cells of open corpus PR 1800 (ClearAllTempRowsRun.al, `temp_rows.rs`). The store
 //! shapes are also what the login check counts at their declared value (`Session::login_store`, read by
 //! `state_stamp.rs`). Entry points: `Session::clear_shared_codeunit` (from the `Clear` site, `exec/run.rs`) and
-//! `Session::clear_all_in_place` (from `clear_all`).
+//! `Session::clear_all_in_place` (from `clear_all`). An unshared store with a TableNo whose temporary records hold rows is
+//! reset in place in the cells of corpus PR 2018 (merged, pin pending; `tableno_temp_store.rs`).
 
 mod self_tree;
+mod tableno_temp_store;
 mod temp_rows;
 mod uncalled_tree;
 mod walk;
@@ -135,6 +137,19 @@ impl Session {
                         continue;
                     };
                     if !self.measured_cell(owner, v, holding, hold, site) {
+                        // Corpus PR 2018 (merged, pin pending): a store with a TableNo that nothing else holds, whose
+                        // temporary records hold rows (`tableno_temp_store.rs`).
+                        if holding == Holding::Written
+                            && hold == TempHold::Rows
+                            && !self.holds_bound_codeunit(v)
+                            && !self.store_runs(v)
+                            && self.tableno_temp_store(owner, rc)
+                        {
+                            assume(Assumption::ClearAllTableNoTempStore);
+                            self.reset_keeping_rows(rc);
+                            kept.push(i);
+                            continue;
+                        }
                         // The walk's probes share a made instance that is written (Holding::Shared), or, in the
                         // SingleInstance session only, one with nothing written since a ClearAll reset it
                         // (Holding::SharedUnwritten: ClearSharedCodeunitTreeIface.al Setup :363, the session's ClearAll
