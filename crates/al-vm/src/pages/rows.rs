@@ -2540,6 +2540,8 @@ impl Session {
         // A new run forgets what an earlier Page-typed handler set (`handler_set_record`).
         st.borrow_mut().handler_set_record = false;
         let handed = record.clone();
+        // The page stands on the record's key and shows its values: one that holds a value written through a shared xRec is read.
+        record.iter().for_each(crate::records::write_call_xrec::note_alias_read);
         let object = st.borrow().object;
         self.clientless_page_ui_guard()?;
         if let Some(refused) = self.install_page_run(object as usize, modal) {

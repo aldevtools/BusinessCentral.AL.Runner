@@ -252,11 +252,6 @@ impl Session {
                 // A record of another table than the page's is refused before anything opens, and so is a field number the table
                 // lacks (a negative one or 0 goes on; corpus:"LT P106 Run Errors": Err_WrongTableRecord,
                 // Err_FieldNoNotExisting).
-                // The page stands on the record's key and shows its values: a record that holds a value written through a shared
-                // xRec is read (`xrec-var-param-alias`).
-                if let Some(r) = &record {
-                    crate::records::write_call_xrec::note_alias_read(r);
-                }
                 if let (Some(r), true) = (&record, self.has_source(&st)) {
                     self.page_instance(&st)?;
                     if self.page_rec(&st).borrow().table != r.borrow().table {
