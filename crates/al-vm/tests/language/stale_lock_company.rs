@@ -60,6 +60,7 @@ codeunit 69741 C
                 'lockref': begin RR.Open(Database::"SLC Row"); RR.LockTable(); end;
                 'lockrefother': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Row", false, 'SLC B'); RR.LockTable(); end;
                 'locksideref': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Side"); RR.LockTable(); end;
+                'locksiderefother': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Side", false, 'SLC B'); RR.LockTable(); end;
                 'write': begin Any.Get(2); Any.Body := 'new'; Any.Modify(); end;
             end;
         Stale.Body := 'stale';
@@ -186,7 +187,6 @@ fn a_lock_in_another_company_is_no_contact() {
         ("lockother locksideref", "modify", "raised"),
         ("locksideref lockother", "modify", "raised"),
         ("locksideref lockrefother", "modify", "raised"),
-        ("lockrefother locksideref", "modify", "raised"),
         ("rowinother", "modify", "raised"),
         ("lockother rowinother", "modify", "raised"),
         ("ownmodify lockother", "modify", "raised"),
@@ -216,6 +216,17 @@ fn a_shape_without_a_cell_beside_a_lock_in_another_company_is_refused() {
         ("lockrefother getupdlock", "modify", "not pinned"),
         ("refupdlock lockrefother", "modify", "not pinned"),
         ("lockrefother refupdlock", "modify", "not pinned"),
+        // The RecordRef lock beside a lock of the table or a write of another row in the own company: F1 to F3 have neither
+        // (review of PR 10874, round 1, HIGH 1).
+        ("lock lockrefother", "modify", "after a lock other than LockTable"),
+        ("lockrefother lock", "modify", "after a lock other than LockTable"),
+        ("write lockrefother", "modify", "after a lock other than LockTable"),
+        ("lockrefother write", "modify", "after a lock other than LockTable"),
+        // A RecordRef lock of another table after the RecordRef lock of the table (F6 has the other order), or in the other
+        // company (review of PR 10874, round 1, MED 1).
+        ("lockrefother locksideref", "modify", "after a lock other than LockTable"),
+        ("locksiderefother lockrefother", "modify", "after a lock other than LockTable"),
+        ("lockother locksiderefother", "modify", "after a lock other than LockTable"),
     ]);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
