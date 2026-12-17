@@ -70,6 +70,12 @@ codeunit 50761 "RR Steps"
     procedure Nested() begin asserterror Error('inner'); Error('outer'); end;
 
     procedure RunFailsThenErrors() begin if Codeunit.Run(Codeunit::"RR Fails") then; Error('outer'); end;
+
+    [TryFunction]
+    procedure TryBlockedCommit() begin BlockedCommit(); end;
+
+    [CommitBehavior(CommitBehavior::Error)]
+    local procedure BlockedCommit() begin Commit(); end;
 }
 "#;
 
@@ -140,10 +146,13 @@ const CELLS: &[(u32, &str, &str, &str)] = &[
         "asserterror Steps.RunFailsThenErrors();",
         "a guarded Codeunit.Run that failed inside an asserterror",
     ),
+    // Pull request 10827, review round 2.
+    (21, "", "", "a draw from a sequence with a negative increment"),
+    (22, "", "if Steps.TryBlockedCommit() then;", "a Commit() that raised an error"),
 ];
 
 /// The sequences of the cells, of every company, made before the tests by an install codeunit.
-const SEQUENCES: &[u32] = &[1, 2, 3, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
+const SEQUENCES: &[u32] = &[1, 2, 3, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23];
 
 fn cell(n: u32, on_run: &str, a: &str) -> String {
     format!(
@@ -172,7 +181,8 @@ codeunit {id} "RR Cell {n}"
     )
 }
 
-/// The cells whose test A is not the plain one: a TransactionModel (9), a failed test (17), an earlier test (18).
+/// The cells whose test A is not the plain one: a TransactionModel (9), a failed test (17), an earlier test (18), an earlier
+/// test under AutoRollback that only writes a row (23, pull request 10827, review round 2).
 const OWN_CELLS: &str = r#"
 codeunit 50809 "RR Cell 9"
 {
@@ -195,6 +205,15 @@ codeunit 50818 "RR Cell 18"
     [Test] procedure A_Draws() begin if NumberSequence.Range('RR 18', 2) = 0 then; end;
     [Test] procedure B_Reads() begin NumberSequence.Next('RR 18'); end;
 }
+codeunit 50823 "RR Cell 23"
+{
+    Subtype = Test;
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure A0_Writes() var Holder: Record "RR Blob"; begin Holder.K := 23; Holder.Insert(); end;
+    [Test] procedure A_Draws() begin if NumberSequence.Range('RR 23', 2) = 0 then; end;
+    [Test] procedure B_Reads() begin NumberSequence.Next('RR 23'); end;
+}
 "#;
 
 fn app(id: &str, deps: &[&str], src: String) -> AppSource {
@@ -214,7 +233,9 @@ fn outcomes() -> &'static Vec<(u32, String, Outcome)> {
         let inserts: String = SEQUENCES
             .iter()
             .map(|n| format!("NumberSequence.Insert('RR {n}'); "))
-            .collect();
+            .collect::<String>()
+            // Cell 21 draws from a sequence with a negative increment.
+            + "NumberSequence.Insert('RR 21', 0, -1); ";
         let install = format!(
             "codeunit 50749 \"RR Install\" {{ Subtype = Install; trigger OnInstallAppPerCompany() begin {inserts}end; }}"
         );
@@ -358,4 +379,23 @@ fn an_on_run_that_writes() {
 #[test]
 fn a_guarded_run_that_failed_inside_an_asserterror() {
     cell_names(20);
+}
+
+#[test]
+fn a_draw_from_a_descending_sequence() {
+    cell_names(21);
+}
+
+#[test]
+fn a_commit_that_raised_in_a_used_try_function() {
+    cell_names(22);
+}
+
+#[test]
+fn an_earlier_test_under_auto_rollback_that_only_writes_a_row() {
+    names(
+        23,
+        "A_Draws",
+        "a step under a TransactionModel other than AutoCommit, in an earlier test, A0_Writes",
+    );
 }
