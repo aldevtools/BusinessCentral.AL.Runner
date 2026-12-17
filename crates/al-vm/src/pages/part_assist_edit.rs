@@ -6,8 +6,9 @@
 //! that key; AssistEdit reads the filter's key in Rec before the row exists (:17-18). The part lands on the row
 //! the trigger inserted only when Rec equals that stored row.
 //!
-//! The local OpenNew extension uses the same seed after the Document host was stored and its link matches its current
-//! field. The part and its extensions may have OnAfterGetCurrRecord, the only other page trigger of the local probe.
+//! Corpus PR 2105, pages/parts/TestOpenNewCardPartAssistEdit.al:146,166. A saved OpenNew Document uses the
+//! same seed when the link matches its current field. The only other page trigger measured on the part and its
+//! extension is OnAfterGetCurrRecord.
 //! Its returned Rec can differ from the stored image; a shared non-null SystemId proves the trigger returned the row.
 
 use super::*;
@@ -153,7 +154,7 @@ impl Session {
         {
             return Ok(());
         }
-        // The pin returns the stored image. On the local OpenNew path the stored SystemId also identifies the
+        // The pin returns the stored image. On the saved OpenNew path the stored SystemId also identifies the
         // returned row when its buffer differs. A trigger that left only the seeded key has no such identity.
         if completed
             && self.view_row_count(st)? == 1

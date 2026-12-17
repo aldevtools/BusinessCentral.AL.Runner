@@ -1,10 +1,11 @@
-// BC Documentation: https://learn.microsoft.com/dynamics365/business-central/dev-itpro/developer/devenv-testing-pages
 // Scope: in-scope (Cloud-compatible)
 // Fixtures used: local behavior-defining objects
-// BC versions: 27.5+
-// local object: the page, its link and row triggers are part of the behavior measured.
+// BC versions: 27, 28, 29
+// Facts: The linked Code primary key is supplied to AssistEdit, and the next AssistEdit can use the returned row.
+// Not measured: Other part types, other key shapes, and write paths outside the two AssistEdit calls.
 
-table 59066 "OpenNew Assist Host Row"
+// local object: the saved Document, linked CardPart, row trigger and layout extension are the measured shape.
+table 59066 "PAG ON Assist Header"
 {
     DataClassification = SystemMetadata;
     fields
@@ -15,7 +16,8 @@ table 59066 "OpenNew Assist Host Row"
     keys { key(PK; Id) { Clustered = true; } }
 }
 
-table 59067 "OpenNew Assist Detail Row"
+// local object: the saved Document, linked CardPart, row trigger and layout extension are the measured shape.
+table 59067 "PAG ON Assist Detail Row"
 {
     DataClassification = SystemMetadata;
     fields
@@ -27,10 +29,11 @@ table 59067 "OpenNew Assist Detail Row"
     keys { key(PK; Code) { Clustered = true; } }
 }
 
-page 59068 "OpenNew Assist Detail"
+// local object: the saved Document, linked CardPart, row trigger and layout extension are the measured shape.
+page 59068 "PAG ON Assist Detail"
 {
     PageType = CardPart;
-    SourceTable = "OpenNew Assist Detail Row";
+    SourceTable = "PAG ON Assist Detail Row";
     ApplicationArea = All;
     InsertAllowed = false;
     DeleteAllowed = false;
@@ -46,7 +49,7 @@ page 59068 "OpenNew Assist Detail"
                     Editable = false;
                     trigger OnAssistEdit()
                     var
-                        Detail: Record "OpenNew Assist Detail Row";
+                        Detail: Record "PAG ON Assist Detail Row";
                         FilterGroup: Integer;
                         DetailCode: Text;
                     begin
@@ -87,7 +90,8 @@ page 59068 "OpenNew Assist Detail"
         DisplayMarker: Integer;
 }
 
-pageextension 59071 "OpenNew Assist Layout" extends "OpenNew Assist Detail"
+// local object: the saved Document, linked CardPart, row trigger and layout extension are the measured shape.
+pageextension 59071 "PAG ON Assist Layout" extends "PAG ON Assist Detail"
 {
     layout
     {
@@ -106,10 +110,11 @@ pageextension 59071 "OpenNew Assist Layout" extends "OpenNew Assist Detail"
         LastCode: Code[20];
 }
 
-page 59069 "OpenNew Assist Host"
+// local object: the saved Document, linked CardPart, row trigger and layout extension are the measured shape.
+page 59069 "PAG ON Assist Document"
 {
     PageType = Document;
-    SourceTable = "OpenNew Assist Host Row";
+    SourceTable = "PAG ON Assist Header";
     ApplicationArea = All;
 
     layout
@@ -121,7 +126,7 @@ page 59069 "OpenNew Assist Host"
                 field(Id; Rec.Id) { }
                 field("Detail Code"; Rec."Detail Code") { }
             }
-            part(Detail; "OpenNew Assist Detail")
+            part(Detail; "PAG ON Assist Detail")
             {
                 SubPageLink = Code = field("Detail Code");
                 UpdatePropagation = Both;
@@ -130,6 +135,7 @@ page 59069 "OpenNew Assist Host"
     }
 }
 
+// local object: the saved Document, linked CardPart, row trigger and layout extension are the measured shape.
 codeunit 59070 "PAG OpenNew Assist Tests"
 {
     Subtype = Test;
@@ -138,8 +144,8 @@ codeunit 59070 "PAG OpenNew Assist Tests"
     [Test]
     procedure OpenNewAssistEditReceivesTheLinkedKey()
     var
-        Detail: Record "OpenNew Assist Detail Row";
-        Host: TestPage "OpenNew Assist Host";
+        Detail: Record "PAG ON Assist Detail Row";
+        Host: TestPage "PAG ON Assist Document";
     begin
         Initialize();
         // [GIVEN] An empty CardPart linked to a stored OpenNew document.
@@ -158,8 +164,8 @@ codeunit 59070 "PAG OpenNew Assist Tests"
     [Test]
     procedure OpenNewTrackingAssistUsesReturnedDetail()
     var
-        Detail: Record "OpenNew Assist Detail Row";
-        Host: TestPage "OpenNew Assist Host";
+        Detail: Record "PAG ON Assist Detail Row";
+        Host: TestPage "PAG ON Assist Document";
     begin
         Initialize();
         // [GIVEN] The first AssistEdit creates and returns a detail with a different buffer value.
@@ -176,9 +182,9 @@ codeunit 59070 "PAG OpenNew Assist Tests"
         Host.Close();
     end;
 
-    local procedure OpenHost(var Host: TestPage "OpenNew Assist Host"; Id: Integer; DetailCode: Code[20])
+    local procedure OpenHost(var Host: TestPage "PAG ON Assist Document"; Id: Integer; DetailCode: Code[20])
     var
-        Header: Record "OpenNew Assist Host Row";
+        Header: Record "PAG ON Assist Header";
     begin
         Host.OpenNew();
         Host.Id.SetValue(Id);
@@ -188,8 +194,8 @@ codeunit 59070 "PAG OpenNew Assist Tests"
 
     local procedure Initialize()
     var
-        Header: Record "OpenNew Assist Host Row";
-        Detail: Record "OpenNew Assist Detail Row";
+        Header: Record "PAG ON Assist Header";
+        Detail: Record "PAG ON Assist Detail Row";
     begin
         Detail.DeleteAll();
         Header.DeleteAll();
