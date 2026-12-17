@@ -323,6 +323,7 @@ mod list_refresh;
 mod list_view_switch;
 mod long_view;
 mod long_view_code;
+mod long_view_triggers;
 mod lookup_editable;
 mod new_document_insert;
 mod rendered_field;

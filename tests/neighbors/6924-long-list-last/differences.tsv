@@ -11,3 +11,11 @@ NB LL Tests::Ext_LookupVarNotEditable_100Rows_Last	ASSUMED last-long-list-code (
 NB LL Tests::NoPart_OpenView_41Rows_Last_ThenNext	REFUSED a call of the test after Last on a long list with code
 NB LL Tests::NoPart_OpenView_41Rows_Last_ThenPrevious	REFUSED a call of the test after Last on a long list with code
 NB LL Tests::NoPart_OpenView_41Rows_Last_ThenReadName	REFUSED a call of the test after Last on a long list with code
+# Other trigger bodies and the page without Editable = false are served: the walk (which triggers run, in what order) is what the
+# cells measure; a body only runs as code. The plain pin of LastOnLongList.al opens a page without Editable by OpenView too.
+NB LL Tests::BodyChanged_OpenView_41Rows_Last	ASSUMED last-long-list-code,ran-after-refused-step (corpus PR 2357, LastOnLongListCode.al NoPart_OpenView_41Rows_Last)
+NB LL Tests::BodyComputes_OpenView_41Rows_Last	ASSUMED last-long-list-code,ran-after-refused-step (corpus PR 2357, LastOnLongListCode.al NoPart_OpenView_41Rows_Last)
+NB LL Tests::NotReadOnly_OpenView_41Rows_Last	ASSUMED last-long-list-code,ran-after-refused-step (corpus PR 2357, LastOnLongListCode.al NoPart_OpenView_41Rows_Last)
+NB LL Tests::ExtBare_OpenView_41Rows_Last	ASSUMED last-long-list-code,ran-after-refused-step (corpus PR 2357, LastOnLongListCode.al PartExt_OpenView_41Rows_Last: the extension without its field)
+# On main the 41-row tests before it in the codeunit were refused, which flags the later passes; on the head they run.
+NB LL Tests::NoPart_OpenView_25Rows_Last	PINNED corpus:"LT PnF Find List Moves"/FindList_Ascending_25Rows

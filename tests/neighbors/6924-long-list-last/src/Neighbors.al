@@ -541,6 +541,124 @@ page 63504 "NB LL Descending"
         Log: Codeunit "NB LL Log";
 }
 
+page 63506 "NB LL BodyComputes"
+{
+    PageType = List;
+    SourceTable = "NB LL Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Id; Rec.Id) { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        Other: Record "NB LL Other";
+        Text1: Text;
+    begin
+        Text1 := Rec.Name + '/' + Format(Rec.Id);
+        if Other.Get(Rec.Id) then
+            Text1 += Other.Name;
+        Counter += 1;
+        Log.Add('R', Rec.Id);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C', Rec.Id);
+    end;
+
+    var
+        Log: Codeunit "NB LL Log";
+        Counter: Integer;
+}
+
+page 63507 "NB LL BodyMoves"
+{
+    PageType = List;
+    SourceTable = "NB LL Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Id; Rec.Id) { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        if Rec.Id = 25 then
+            Rec.Next();
+        Log.Add('R', Rec.Id);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C', Rec.Id);
+    end;
+
+    var
+        Log: Codeunit "NB LL Log";
+}
+
+page 63508 "NB LL BodyModifies"
+{
+    PageType = List;
+    SourceTable = "NB LL Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Id; Rec.Id) { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        Other: Record "NB LL Other";
+    begin
+        if Other.Get(Rec.Id) then begin
+            Other.Name := 'M';
+            Other.Modify();
+        end;
+        Log.Add('R', Rec.Id);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C', Rec.Id);
+    end;
+
+    var
+        Log: Codeunit "NB LL Log";
+}
+
 page 63496 "NB LL PartPage"
 {
     PageType = CardPart;
@@ -825,6 +943,45 @@ codeunit 63510 "NB LL Tests"
         Check('log after OK', '0:', Count());
         List.SetSelection(Selected);
         ReadSelection(Selected);
+    end;
+
+    local procedure OpenView_BodyComputes(Rows: Integer)
+    var
+        P: TestPage "NB LL BodyComputes";
+    begin
+        Initialize(Rows);
+        P.OpenView();
+        OpenLog := Count();
+        Moved := P.Last();
+        ShownId := P.Id.Value();
+        LastLog := Count();
+        P.Close();
+    end;
+
+    local procedure OpenView_BodyMoves(Rows: Integer)
+    var
+        P: TestPage "NB LL BodyMoves";
+    begin
+        Initialize(Rows);
+        P.OpenView();
+        OpenLog := Count();
+        Moved := P.Last();
+        ShownId := P.Id.Value();
+        LastLog := Count();
+        P.Close();
+    end;
+
+    local procedure OpenView_BodyModifies(Rows: Integer)
+    var
+        P: TestPage "NB LL BodyModifies";
+    begin
+        Initialize(Rows);
+        P.OpenView();
+        OpenLog := Count();
+        Moved := P.Last();
+        ShownId := P.Id.Value();
+        LastLog := Count();
+        P.Close();
     end;
 
     local procedure OpenView_BodyChanged(Rows: Integer)
@@ -1317,5 +1474,26 @@ codeunit 63510 "NB LL Tests"
     begin
         OpenView_Descending(41);
         Check('shown', '1', ShownId);
+    end;
+
+    [Test]
+    procedure BodyComputes_OpenView_41Rows_Last()
+    begin
+        OpenView_BodyComputes(41);
+        Check('shown', '41', ShownId);
+    end;
+
+    [Test]
+    procedure BodyMoves_OpenView_41Rows_Last()
+    begin
+        OpenView_BodyMoves(41);
+        Check('shown', '41', ShownId);
+    end;
+
+    [Test]
+    procedure BodyModifies_OpenView_41Rows_Last()
+    begin
+        OpenView_BodyModifies(41);
+        Check('shown', '41', ShownId);
     end;
 }

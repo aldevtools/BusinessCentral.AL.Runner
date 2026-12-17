@@ -30,24 +30,9 @@ pub(super) type Callees = Vec<(usize, usize)>;
 /// (`trigger OnOpenPage: begin ... end`). `None` for a page with an extension, an extension trigger, a refusal, a control
 /// declared by an extension, or anything else the renderer does not write.
 pub(super) fn page_lines(program: &ir::Program, object: usize, callees: &mut Callees) -> Option<Vec<String>> {
-    page_lines_of(program, object, callees, false)
-}
-
-/// As `page_lines`, and with `extensions` a page extension of the page is written too: after the page's own lines, `extension
-/// <name>` and its properties, a control it adds as `ext field ExtName in Rows = ...` (no trigger on it), each trigger it
-/// declares as `ext trigger onaftergetrecord: <body>`. A page extension's own code the page calls is added to `callees`.
-pub(super) fn page_lines_with_extensions(
-    program: &ir::Program,
-    object: usize,
-    callees: &mut Callees,
-) -> Option<Vec<String>> {
-    page_lines_of(program, object, callees, true)
-}
-
-fn page_lines_of(program: &ir::Program, object: usize, callees: &mut Callees, extensions: bool) -> Option<Vec<String>> {
     let o = &program.objects[object];
     let page = o.page.as_ref()?;
-    if !page.unsupported.is_empty() || (!extensions && (!page.extensions.is_empty() || !page.ext_triggers.is_empty())) {
+    if !page.extensions.is_empty() || !page.ext_triggers.is_empty() || !page.unsupported.is_empty() {
         return None;
     }
     let table_object = page_table(program, object).and_then(|t| program.objects.get(t));
@@ -70,7 +55,7 @@ fn page_lines_of(program: &ir::Program, object: usize, callees: &mut Callees, ex
                 .iter()
                 .any(|(pk, v)| pk == k && matches!(v, ir::PropVal::Routine(_)))
         });
-        let plain = (c.owner.is_none() || (extensions && c.triggers.is_empty()))
+        let plain = c.owner.is_none()
             && c.ext_triggers.is_empty()
             && c.run_object.is_none()
             && routine_props
@@ -87,10 +72,8 @@ fn page_lines_of(program: &ir::Program, object: usize, callees: &mut Callees, ex
             return None;
         }
         let kind = match (&c.kind, &c.action_ref) {
-            _ if c.owner.is_some() && (c.kind != ir::ControlKind::Field || c.action_ref.is_some()) => return None,
             (_, Some(ir::ActionRef::Target(_))) => "actionref",
             (_, Some(ir::ActionRef::Unresolved(_))) => return None,
-            (ir::ControlKind::Field, None) if c.owner.is_some() => "ext field",
             (ir::ControlKind::Field, None) => "field",
             (ir::ControlKind::Group, None) => "group",
             (ir::ControlKind::Repeater, None) => "repeater",
@@ -193,14 +176,6 @@ fn page_lines_of(program: &ir::Program, object: usize, callees: &mut Callees, ex
     }
     for (t, r) in &page.triggers {
         lines.push(format!("trigger {t}: {}", routine_text(program, object, *r, callees)?));
-    }
-    for &e in &page.extensions {
-        let ext = program.objects.get(e)?;
-        lines.push(format!("extension {}", ext.name));
-        lines.extend(ext.properties.iter().map(|(k, v)| format!("  {k} = {v}")));
-    }
-    for (t, e, r) in &page.ext_triggers {
-        lines.push(format!("ext trigger {t}: {}", routine_text(program, *e, *r, callees)?));
     }
     Some(lines)
 }
@@ -328,8 +303,7 @@ pub(super) fn object_code_lines(program: &ir::Program, object: usize, callees: &
 }
 
 /// The lines `object_code_lines` writes before the procedures of `object`: for a codeunit its properties
-/// (`SingleInstance = true`), then each global variable but Rec, xRec and CurrPage (`var Entries: Text`; a page
-/// extension's own Rec, xRec and CurrPage are the page's).
+/// (`SingleInstance = true`), then each global variable but Rec, xRec and CurrPage (`var Entries: Text`).
 pub(super) fn declaration_lines(program: &ir::Program, object: usize) -> Option<Vec<String>> {
     let o = &program.objects[object];
     let mut lines: Vec<String> = if o.table.is_none() && o.page.is_none() {
@@ -339,10 +313,7 @@ pub(super) fn declaration_lines(program: &ir::Program, object: usize) -> Option<
     };
     let curr_page = o.page.as_ref().map(|p| p.curr_page_slot);
     for (g, slot) in o.globals.iter().enumerate() {
-        // A page extension has the page's Rec, xRec and CurrPage as globals too, under those names.
-        let page_slot =
-            o.kind == ir::ObjKind::PageExtension && ["Rec", "xRec", "CurrPage"].contains(&slot.name.as_str());
-        if Some(g) == o.rec_slot || Some(g) == o.xrec_slot || Some(g) == curr_page || page_slot {
+        if Some(g) == o.rec_slot || Some(g) == o.xrec_slot || Some(g) == curr_page {
             continue;
         }
         lines.push(format!("var {}: {}", slot.name, type_text(program, &slot.ty)?));
@@ -764,7 +735,6 @@ fn type_text(program: &ir::Program, ty: &RtType) -> Option<String> {
         RtType::Time => "Time".into(),
         RtType::DateTime => "DateTime".into(),
         RtType::Option(members) => format!("Option {}", members.join(",")),
-        RtType::List(t) => format!("List of [{}]", type_text(program, t)?),
         RtType::Dictionary(k, v) => format!("Dictionary of [{}, {}]", type_text(program, k)?, type_text(program, v)?),
         RtType::Record(t, false) => format!("Record \"{}\"", program.objects.get(*t as usize)?.name),
         RtType::Record(t, true) => format!("Record \"{}\" temporary", program.objects.get(*t as usize)?.name),
