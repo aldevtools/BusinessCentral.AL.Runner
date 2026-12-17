@@ -16,7 +16,7 @@ NM Text Guid::OwnIdAsTextIntoStoredMedia_KeepsTheValue	ASSUMED media-text-guid-a
 NM Text Guid::ParenthesesInsideBracesIntoMedia_RaisesInvalidGuidFormat	ASSUMED media-text-guid-and-tenant-media (corpus PR 2085)
 NM Text Guid::Reporter_ZeroBracedTextIntoMedia	ASSUMED media-text-guid-and-tenant-media (corpus PR 2085)
 NM Text Guid::ThirtyTwoDigitsInBracesIntoMedia_RaisesInvalidGuidFormat	ASSUMED media-text-guid-and-tenant-media (corpus PR 2085)
-NM Text Guid::VariantHoldingZeroTextIntoMedia	ASSUMED media-text-guid-and-tenant-media (corpus PR 2085)
+NM Text Guid::VariantHoldingZeroTextIntoMedia	ASSUMED media-text-guid-and-tenant-media,ran-after-refused-step (corpus PR 2085)
 NM Text Guid::ZeroCodeIntoMedia	ASSUMED media-text-guid-and-tenant-media (corpus PR 2085)
 NM Text Guid::ZeroFormsIntoMedia	ASSUMED media-text-guid-and-tenant-media (corpus PR 2085)
 NM Text Guid::ZeroPlainTextIntoMedia	ASSUMED media-text-guid-and-tenant-media (corpus PR 2085)
