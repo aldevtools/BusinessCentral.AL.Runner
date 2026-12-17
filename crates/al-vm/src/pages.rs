@@ -322,6 +322,7 @@ mod list_factbox_new_line;
 mod list_refresh;
 mod list_view_switch;
 mod long_view;
+mod long_view_code;
 mod lookup_editable;
 mod new_document_insert;
 mod rendered_field;

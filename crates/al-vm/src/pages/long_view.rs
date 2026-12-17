@@ -13,6 +13,15 @@ use super::*;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 
+/// A long view `Last` reads to its end in one go (`last_reads_long_view_pinned`).
+#[derive(Clone, Copy)]
+struct LongView {
+    /// The rows the view holds past the window.
+    rows_past_window: usize,
+    /// The page has code that corpus PR 2357 measures (`long_view_code.rs`), not the page of the corpus pin.
+    coded: bool,
+}
+
 impl Session {
     /// `Last` on a list whose window of 20 rows is full: the client reads the last row it holds again, then the rows after it in
     /// one block, and settles on the last of them (a page with OnFindRecord asks `=` for it). Pinned for 25 rows by
@@ -21,7 +30,8 @@ impl Session {
     /// block of 20 new rows, a descending view of a page with OnFindRecord, and a list with the blank line are not pinned.
     pub(super) fn last_past_the_window(&mut self, st: &St, find_page: bool) -> Result<Option<bool>, Signal> {
         let rec = self.page_rec(st);
-        let whole = self.last_reads_long_view_pinned(st, find_page)?;
+        let pinned = self.last_reads_long_view_pinned(st, find_page)?;
+        let whole = pinned.map(|p| p.rows_past_window);
         // On the pinned page an OpenEdit reads the same (corpus:"PNL Last On Long List"/OpenEdit_100Rows_Last `81: 20..100`): that page
         // has no OnNewRecord, so the blank line is not seen on the way. Every other list with the blank line keeps the earlier
         // move.
@@ -31,6 +41,9 @@ impl Session {
         }
         let before = self.xrec_before_move(st);
         self.read_block_past_the_window(st, whole)?;
+        if pinned.is_some_and(|p| p.coded) {
+            Self::long_view_code_served(st);
+        }
         // Without OnAfterGetCurrRecord the move ends with the block: `=` is not asked and the row is not read again
         // (pages/list-order/AiListOrderTests.al:958 Paging_Last_Nav `last_log` ends `R:R1025;N:1=0`).
         if !self.declares(st, "onaftergetcurrrecord") {
@@ -108,7 +121,7 @@ impl Session {
     /// - where it stands: on the first row of the view, the window the first 20 rows of the view as they are stored, nothing
     ///   typed, no new row;
     /// - what the test did since the open: read control values and `Editable()` (:218, :424), then this `Last`.
-    fn last_reads_long_view_pinned(&mut self, st: &St, find_page: bool) -> Result<Option<usize>, Signal> {
+    fn last_reads_long_view_pinned(&mut self, st: &St, find_page: bool) -> Result<Option<LongView>, Signal> {
         const CODE: PinnedCode = PinnedCode {
             triggers: &["onaftergetrecord"],
             control_triggers: &[],
@@ -125,7 +138,8 @@ impl Session {
                 .all(|c| matches!(c, TestCall::Read | TestCall::Page(PageMethod::Editable))),
             _ => false,
         };
-        // The row counts each pinned way to open the page is pinned for.
+        // The row counts each way to open the page is pinned for, and whether the page without code of the corpus pin may
+        // be opened that way (`LongViewCode::Plain`); every way is also measured for the pages with code (`long_view_code.rs`).
         let rows = {
             let s = st.borrow();
             let blank_line = s.new_line;
@@ -137,14 +151,16 @@ impl Session {
                 s.modal_run,
                 s.editable_preset,
             ) {
-                (true, PageMode::View, false, false, ModalRun::Other, None) if !blank_line => Some(41..=100),
-                (true, PageMode::Edit, false, false, ModalRun::Other, None) if blank_line => Some(100..=100),
-                (false, PageMode::Edit, true, true, ModalRun::Variable, Some(false)) if !blank_line => Some(41..=100),
-                (false, PageMode::Edit, true, true, ModalRun::Static, None) if !blank_line => Some(100..=100),
-                _ => None,
+                (true, PageMode::View, false, false, ModalRun::Other, None) if !blank_line => Some((41..=100, true)),
+                (true, PageMode::Edit, false, false, ModalRun::Other, None) if blank_line => Some((100..=100, true)),
+                (false, PageMode::Edit, true, true, ModalRun::Variable, Some(false)) if !blank_line => {
+                    Some((41..=100, true))
+                }
+                (false, PageMode::Edit, true, true, ModalRun::Static, None) if !blank_line => Some((100..=100, true)),
+                _ => self.long_view_code_opening(st).map(|rows| (rows, false)),
             }
         };
-        let Some(rows) = rows else {
+        let Some((rows, plain_open)) = rows else {
             return Ok(None);
         };
         let shape = calls
@@ -153,13 +169,18 @@ impl Session {
             && self.tree_indentation(st).is_none()
             && st.borrow().host.is_none()
             && !rec.borrow().temporary
-            && self.rec_view_is(st, 0)
-            && self.page_code_is(st, &CODE)?;
-        if !shape || !self.stands_on_first_row_of_unread_view(st)? {
+            && self.rec_view_is(st, 0);
+        // The page's code: the one page of the corpus pin, else a page with code that corpus PR 2357 measures (assumed).
+        let plain = shape && plain_open && self.page_code_is(st, &CODE)?;
+        let coded = shape && !plain && self.long_view_code_is(st)?;
+        if !(plain || coded) || !self.stands_on_first_row_of_unread_view(st)? {
             return Ok(None);
         }
         let n = self.view_row_count(st)?;
-        Ok(rows.contains(&n).then(|| n as usize - Self::WINDOW))
+        Ok(rows.contains(&n).then(|| LongView {
+            rows_past_window: n as usize - Self::WINDOW,
+            coded,
+        }))
     }
 
     /// Whether the page stands as a pinned long view does right after it opened: on the first row of the view, a stored row with
