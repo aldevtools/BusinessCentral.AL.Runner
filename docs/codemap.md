@@ -165,7 +165,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `contract.rs`: The conformance suite every `Store` must pass. Entry: `table`.
 - `lib.rs`: The Store trait and table definitions. Entry: `Store`.
 - `memory.rs`: In-memory store on persistent maps. Entry: `MemStore`.
-- `memory/` (11 files): Parts of `MemStore`. Files: `key.rs`, `held_cols.rs`, `alt_cache.rs`, `band.rs`, `scan.rs`, `export.rs`, `order_carry.rs`, `source_stamps.rs`, `shape.rs`, ...
+- `memory/` (11 files): Parts of `MemStore`: `key.rs`, `held_cols.rs`, `alt_cache.rs`, `band.rs`, `scan.rs`, `export.rs`, `order_carry.rs`, `source_stamps.rs`, `shape.rs`, `append_watch.rs`, `row_writes.rs`
 
 ### al-deps
 
@@ -383,7 +383,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 
 ### al-vm
 
-- `app_graph.rs`: Which app of the program depends on which, with and without implied dependencies; the objects and routines an implied compile answer reaches. Entry: `AppGraph::answer`.
+- `app_graph.rs`: App dependencies, with and without implied ones; objects and routines an implied compile answer reaches. Entry: `AppGraph::answer`.
 - `module_dependencies.rs`: What `ModuleInfo.Dependencies` lists: declared dependencies, plus Application for an `application` floor (issue 10062). Entry: `module_dependencies`.
 - `autoinc.rs`: AutoIncrement fields: taking the next value, explicit keys. Entry: `auto_increment_field`.
 - `baseline.rs`: Install baseline. Entry: `Baseline`.
@@ -444,7 +444,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `state.rs`: Sub-states of `Session`: `TxState` (what ends…
 - `pages.rs`: Page test client: shared helpers.
 - `permissions.rs`: The session's permission sets. Entry: `SetModel::compose`.
-- `permissions/` (4 files): Permission decisions (ADR-062). Entry: `decide`. Files: `permission_probed/` (`inherent_letter.rs`, `reads.rs`, `runner_sets_insert.rs`, `extension_code.rs`)
+- `permissions/` (4 files): Permission decisions (ADR-062). Entry: `decide`. Files: `permission_probed/inherent_letter.rs`, `permission_probed/reads.rs`, `permission_probed/runner_sets_insert.rs`, `permission_probed/extension_code.rs`
 - `permission_trigger_setup.rs`: A trigger setup's read… Entry: `Session::trigger_setup_read_unchecked`.
 - `permission_system_flowfield.rs`: Tenant Visible's read… Entry: `Session::system_flowfield_reads_unchecked`.
 - `permission_system_table_reads.rs`: Denied system reads. Entry: `Session::system_table_read_answer`.
@@ -459,13 +459,13 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `recmeta.rs`: Table metadata builtins. Entry: `string_literal`.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
-- `records/` (51 files): `Record.*` on the store; `xrec_operation.rs`: one xRec per operation. Entry: `Session::gettable_xrec_copy`; `xrec_methods.rs`: `admit`. See the directory.
+- `records/` (51 files): `Record.*`; `xrec_operation.rs`: one xRec per operation. Entry: `Session::gettable_xrec_copy`; `xrec_methods.rs`: `admit`.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` on the VM. Entry: `record_ref_value`.
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.
 - `fieldref_media_filter.rs`: FieldRef filters on Media. Entry: `media_fieldref_filter_argument`.
 - `fieldref_option_text.rs`: A member text given to FieldRef.Validate of an Option or Enum field. Entry: `fieldref_option_text`.
 - `recordid_key_values.rs`: The key text of `Evaluate(RecordId, ...)`: its split, and the reader of the key layouts corpus PR 1877 measures. Entry: `split_key_text`, `measured_key_values`.
-- `recordid_table_name.rs`: Table a RecordId text names beyond the exact name, and the RecordId of a table number no table has. Entry: `record_id_tables_bracketed`, `record_id_of_no_table`.
+- `recordid_table_name.rs`: RecordId text to table beyond the exact name; RecordId of a table number no table has. Entry: `record_id_tables_bracketed`, `record_id_of_no_table`.
 - `relations.rs`: TableRelation: lookups, Validate checks… Entry: `field_relation`.
 - `rename.rs`: Rename propagation to related tables. Entry: `rename_references`.
 - `rename_blank_key.rs`: A Rename of a database record in which a primary…
