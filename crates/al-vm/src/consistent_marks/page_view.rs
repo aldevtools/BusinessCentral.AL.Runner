@@ -225,7 +225,8 @@ impl Session {
     }
 
     /// The code a test page's Invoke gives `e` from action `idx`: `TestWrapped:CSide` for the error a page view run end
-    /// raised from an action of the page itself (Ends :690-:1185), `fallback`'s code (main's) for every other error.
+    /// raised from an action of the page itself (Ends :690-:1185), `TestWrapped:Permission` for the read denial the read gate
+    /// marks (`permission_triggers::wraps_granted_read`), `fallback`'s code (main's) for every other error.
     pub(crate) fn page_view_action_code(
         &self,
         st: &Rc<RefCell<PageState>>,
@@ -238,6 +239,10 @@ impl Session {
         let raised = e.exception == ExceptionKind::ConsistentPageViewEnd && e.code == "DB:TableInConsistent";
         if raised && own_action && self.page_view_page(object) {
             return ACTION_CODE.into();
+        }
+        let on_action = page_of(&self.engine, st).controls[idx].trigger("onaction").is_some();
+        if crate::permission_triggers::wraps_granted_read(e, on_action) {
+            return "TestWrapped:Permission".into();
         }
         fallback(&e.code, &e.message)
     }
