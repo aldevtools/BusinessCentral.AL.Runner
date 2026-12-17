@@ -9,6 +9,7 @@
 //! (`SkippedInstall`: `tables`, `assumed`, `why`). Entry points: `Baseline`, `SkippedInstall`.
 
 use crate::Session;
+use crate::storage_kind::{StorageKind, StorageKinds};
 
 mod shared;
 pub use shared::{NotShared, SharedBaseline};
@@ -381,6 +382,17 @@ impl Baseline {
         self
     }
 
+    /// This baseline with the rows of `start` in place of its own (every table and company), and everything else as it
+    /// is: the counters, isolated storage, number sequences and last stamp. It holds data of its own, so it gets an origin
+    /// of its own.
+    pub fn with_rows_of(&self, start: &Baseline) -> Baseline {
+        Baseline {
+            store: start.store.clone(),
+            origin: new_origin(),
+            ..self.clone()
+        }
+    }
+
     /// The table objects that hold a row in the baseline.
     pub fn nonempty_tables(&self) -> std::collections::BTreeSet<u32> {
         self.store.nonempty_tables()
@@ -472,10 +484,45 @@ impl Session {
         old
     }
 
-    /// The isolated storage and the number sequences of the session now differ from those of `start` (state a later
-    /// session sees besides the tables).
-    pub fn storage_or_sequences_differ(&self, start: &Baseline) -> bool {
-        self.isolated_storage != start.isolated_storage || self.sequences != start.sequences
+    /// The stores of the session (isolated storage, number sequences) that now differ from those of `start`: state a
+    /// later session sees besides the tables, kept per kind ([`StorageKinds`]).
+    pub fn storage_kinds_differ(&self, start: &Baseline) -> StorageKinds {
+        let mut kinds = StorageKinds::NONE;
+        if self.isolated_storage != start.isolated_storage {
+            kinds = kinds.with(StorageKind::IsolatedStorage);
+        }
+        if self.sequences != start.sequences {
+            kinds = kinds.with(StorageKind::Sequences);
+        }
+        kinds
+    }
+
+    /// What differs from `start` of the two stores ([`StorageKinds`]) and which sequences ([`SeqScope`]).
+    pub fn storage_set_differ(&self, start: &Baseline) -> crate::StorageSet {
+        crate::StorageSet::new(
+            self.storage_kinds_differ(start),
+            crate::SeqScope::Keys(self.sequence_keys_differ(start)),
+            crate::storage_kind::iso_slots_differ(&start.isolated_storage, &self.isolated_storage),
+        )
+    }
+
+    /// The sequences (company, name) that differ from those of `start`: added, removed or changed. A later session reads
+    /// a sequence only through a call that names it, so the sequences outside this set hold what `start` holds.
+    pub fn sequence_keys_differ(&self, start: &Baseline) -> std::collections::BTreeSet<(String, String)> {
+        let mut keys = std::collections::BTreeSet::new();
+        for (k, v) in &self.sequences {
+            if start.sequences.get(k) != Some(v) {
+                keys.insert(k.clone());
+            }
+        }
+        keys.extend(
+            start
+                .sequences
+                .keys()
+                .filter(|k| !self.sequences.contains_key(*k))
+                .cloned(),
+        );
+        keys
     }
 
     /// Whether a session restored from a capture of this one now ([`Session::capture_baseline`]) would start exactly as one
@@ -586,7 +633,16 @@ impl Session {
         // code); the session starts on the real clock again, and a stamp must not stay ahead of it: a row inserted by the
         // first test would otherwise be stamped hours after CurrentDateTime (corpus:"Probe System Field Stamps":
         // Insert_StampsBothFieldsWithTheUtcClock_SystemIdIsSetBeforeOnInsert).
-        self.last_stamp = b.last_stamp.min(self.now_millis());
+        //
+        // What a test codeunit left is not install code: its last stamp stands, and the clock starts no earlier than it,
+        // so stamps stay strictly increasing over the codeunits that carry (ADR-045; the earlier session's clock may
+        // have run ahead, `restore_install_left`; the case DLW_G1B_AfterDisabledA of the corpus bump 1210, LgnDisabledLoginWrites.al:470-493).
+        if b.codeunit_left {
+            self.last_stamp = b.last_stamp;
+            self.waited_ms += (b.last_stamp - self.now_millis()).max(0);
+        } else {
+            self.last_stamp = b.last_stamp.min(self.now_millis());
+        }
         self.baseline_rows = b.install_rows.clone().unwrap_or_else(|| b.nonempty_tables());
         self.company_built = b.company_built;
         self.held_logins = b.held_logins.clone();
@@ -1017,5 +1073,32 @@ mod tests {
         older.last_stamp = session.now_millis() - 10_000;
         session.restore_baseline(&older);
         assert!(session.stamp_millis() > older.last_stamp);
+    }
+
+    // ADR-045 (stamps strictly increasing): a session that starts from what a test codeunit left starts its clock no earlier
+    // than the last stamp that codeunit's session wrote, whose clock may have run ahead (an install's Sleep calls,
+    // `restore_install_left`); a session that starts from install code is clamped as above.
+    // the case DLW_G1B_AfterDisabledA of the corpus bump 1210 (LgnDisabledLoginWrites.al:470-493): a login stamped by an earlier
+    // codeunit's session is not later than the end of the next codeunit.
+    #[test]
+    fn a_session_that_starts_from_what_a_codeunit_left_starts_no_earlier_than_its_last_stamp() {
+        let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+        let mut session = Session::new(engine);
+        let mut b = sample();
+        b.codeunit_left = true;
+        b.last_stamp = session.now_millis() + 31 * 60_000;
+        session.restore_baseline(&b);
+        assert!(
+            session.now_millis() >= b.last_stamp,
+            "the clock starts behind the carried stamp"
+        );
+        assert!(session.stamp_millis() > b.last_stamp);
+        // A carried stamp in the past moves nothing.
+        let before = session.now_millis();
+        let mut older = sample();
+        older.codeunit_left = true;
+        older.last_stamp = before - 10_000;
+        session.restore_baseline(&older);
+        assert_eq!(session.now_millis(), before);
     }
 }

@@ -566,6 +566,8 @@ pub(crate) struct UiState {
     pub(crate) clientless: bool,
     /// The login code that sets WorkDate did not run because of `clientless` (`clientless.rs`).
     pub(crate) clientless_login_skipped: bool,
+    /// The OnRun trigger of a test codeunit the bc-linux websocket runner runs is executing (`Session::in_test_onrun`).
+    pub(crate) in_test_onrun: bool,
 }
 
 /// What the TestPage client keeps between calls.
@@ -616,6 +618,9 @@ pub(crate) struct PageClients {
     /// page saving a row passes its own xRec (corpus
     /// corpus:"TPARPR Tests"/HostSaveAfterTheTargetEditedTheRowCarriesXRec).
     pub(crate) page_xrec: Option<Vec<Value>>,
+    /// The insert a top-level card makes now, when its extensions' insert triggers get the page's xRec
+    /// (`pages/card_insert_xrec.rs`).
+    pub(crate) card_insert: Option<crate::records::page_insert_xrec::CardInsert>,
     /// The page whose OnModifyRecord runs now, innermost last: a `Rec.Validate` of its Rec in its own code takes its xRec
     /// (`pages/modify_record_xrec.rs`).
     pub(crate) modify_record_xrec: Vec<crate::pages::modify_record_xrec::ModifyRecordXRec>,

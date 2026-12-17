@@ -3,6 +3,7 @@
 use crate::Session;
 use crate::isolated_storage_reads::{isolated_long_key, refuse_missing_key_form};
 use crate::storage_checkpoint::runner_rollback::{Kind, writes};
+use crate::storage_kind::StorageKind;
 use al_builtins::builtin_id::ids;
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal, unsupported};
@@ -350,13 +351,13 @@ impl Session {
             return v;
         }
         if let Some((method, n)) = isolated_storage_method(id) {
-            self.note_storage_call();
+            self.note_storage_call(StorageKind::IsolatedStorage);
             return self.isolated_storage_op(method, n, args);
         }
         let Some(method) = number_sequence_method(id) else {
             return unsupported(format!("builtin {id}"));
         };
-        self.note_storage_call();
+        self.note_storage_call(StorageKind::Sequences);
         // The position of the optional CompanySpecific argument per overload.
         let scope = match id {
             ids::NUMBERSEQUENCE_INSERT_1 | ids::NUMBERSEQUENCE_RANGE_2 => 3,
@@ -364,6 +365,7 @@ impl Session {
             _ => 1,
         };
         let key = self.sequence_key(args, scope)?;
+        self.note_sequence_named(&key);
         self.note_sequence_call(method, &key);
         self.hub_log_call(method, &key);
         self.runner_log_call(Kind::Sequence, method, &key);
@@ -613,6 +615,9 @@ impl Session {
             return r;
         }
         let scope = self.storage_scope(scope_at.and_then(|i| args.get(i)))?;
+        // A Get or Set reads only the slot it names (`IsoScope`); every other method counts as any slot. A call that returned
+        // above read no slot.
+        self.note_isolated_named(matches!(method, "Get" | "Set").then(|| crate::storage_kind::iso_slot(&scope, &key)));
         self.check_unmeasured_key(&scope, &key, method)?;
         // A key that matches a stored key only without their trailing spaces (isolated_storage_reads.rs `trailing_twin`).
         let slot = self.trailing_twin(method, scope, &key)?;

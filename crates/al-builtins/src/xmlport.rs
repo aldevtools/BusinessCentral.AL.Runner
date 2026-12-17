@@ -13,7 +13,11 @@ use rust_decimal::Decimal;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Elem {
+    /// The name as the document writes it: `p:Name` for a prefixed element.
     pub name: String,
+    /// The namespace uri the element is in (a read document: resolved by the declarations in scope, whatever prefix or
+    /// declaration put it there; empty for none and for an element made in code).
+    pub ns: String,
     pub attrs: Vec<(String, String)>,
     pub children: Vec<Node>,
     /// Read from `<x />`: an element the document closed in its start tag. `<x></x>` is false (an XmlPort import runs a leaf
@@ -61,6 +65,7 @@ impl Elem {
     pub fn new(name: &str) -> Elem {
         Elem {
             name: name.to_string(),
+            ns: String::new(),
             attrs: Vec::new(),
             children: Vec::new(),
             self_closed: false,
@@ -101,6 +106,11 @@ pub enum ReadFailure {
     /// Well-formed, with the root element in namespace `ns` (by `prefix`, empty for a default namespace), which the port
     /// reports (al-vm xmlports/import_xml.rs).
     RootInNamespace { prefix: String, local: String, ns: String },
+}
+
+/// Whether a malformed-document message of `parse` is that of a prefix the document does not declare.
+pub fn is_undeclared_prefix(message: &str) -> bool {
+    message.contains(crate::xml::UNDECLARED_PREFIX)
 }
 
 /// Reads the root element of `text`.

@@ -1045,9 +1045,18 @@ impl Lowerer<'_> {
             key_props.push(Vec::new());
         }
         let key_declared_in: Vec<Option<u32>> = key_owners.iter().map(|&o| (!added_key).then_some(o as u32)).collect();
-        let per_company = !obj.properties().any(|p| {
-            p.name().eq_ignore_ascii_case("DataPerCompany") && p.value_text().trim().eq_ignore_ascii_case("false")
+        // The platform's Windows Language table is no per-company table: the host computes its rows, and install code reads them with
+        // no company chosen, in OnInstallAppPerDatabase, and in every company alike (install-upgrade/WlInstallWindowsLanguageTests.al:117-128).
+        let host_computed_for_all_companies = self.ws.objects[oi].id.is_some_and(|id| {
+            matches!(
+                al_builtins::platform::virtual_table(id),
+                Some(al_builtins::platform::Virtual::WindowsLanguage)
+            )
         });
+        let per_company = !host_computed_for_all_companies
+            && !obj.properties().any(|p| {
+                p.name().eq_ignore_ascii_case("DataPerCompany") && p.value_text().trim().eq_ignore_ascii_case("false")
+            });
         (
             ir::Table {
                 fields,

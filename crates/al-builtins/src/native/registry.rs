@@ -173,8 +173,11 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
         Ok(Value::Text("Microsoft Dynamics 365 Business Central".into()))
     }),
     // False in a test: measured on real BC by corpus:"Probe Environment Contracts"/UserPermissions_And_AzureAdUserManagement_Answers
-    // (Assert.IsFalse(TaskScheduler.CanCreateTask())).
-    ("TaskScheduler.CanCreateTask#1", |_, _, _| Ok(Value::Boolean(false))),
+    // (Assert.IsFalse(TaskScheduler.CanCreateTask())); true in install code and in the Company Triggers subscribers of the install
+    // session (corpus tests/al-language-install-session/IsInstallSessionTests.al:89, :94, :138, :16 "true in install code, false in the test").
+    ("TaskScheduler.CanCreateTask#1", |c, _, _| {
+        Ok(Value::Boolean(c.install_without_client()))
+    }),
     // CreateTask, TaskExists, CancelTask and SetTaskReady keep the session's tasks: `Ctx::session_op` (al-vm tasks.rs).
     ("Session.StartSession#1", start_session),
     ("Session.StartSession#2", start_session_timeout),

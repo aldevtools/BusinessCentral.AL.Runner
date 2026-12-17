@@ -49,6 +49,7 @@ pub(crate) mod ext_trigger_xrec;
 pub(crate) mod insert_delete_cells;
 pub(crate) mod insert_delete_xrec;
 mod nested_validate;
+pub(crate) mod page_insert_xrec;
 mod running_call_xrec;
 pub(crate) mod same_dep_cell;
 pub(crate) mod transfer_removed;
@@ -58,15 +59,18 @@ pub(crate) mod write_call_xrec;
 pub(crate) mod xrec_operation;
 mod xrec_route_cells;
 mod xrec_view_to_rec;
+mod xrec_written;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
 use insert_delete_xrec::{ByStatement, CallKind, RowOf, XREC_OF_INSERT_DELETE_CALL};
 pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
+use page_insert_xrec::served_page_xrec_read;
 pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
 mod by_value_view;
 mod codeunit_read;
 pub(crate) use by_value_view::{ArgOrigin, ByValueCall, EventArg, RefStep, by_value_mark, primary_view};
 mod appended_key;
 mod op_inner;
+mod other_company_stale;
 mod own_rolled_back_modify;
 mod platform_rows;
 mod restamped;
@@ -77,7 +81,7 @@ mod time_rollover;
 pub(crate) use stale_rule::{TrappedRollback, same_key};
 pub(crate) use time_rollover::rolled_read_end_for_operands;
 mod guarded_run_body;
-mod initial;
+pub(crate) mod initial;
 pub(crate) use guarded_run_body::GuardedBody;
 pub(crate) use initial::{InitialFields, declared_view, state_with_fields};
 mod locking_read_cells;
@@ -235,7 +239,9 @@ pub(crate) fn buffer_read_refused(rec: &Rec) -> Option<&'static str> {
         insert_delete_xrec::served_xrec_read();
         return None;
     }
-    why.filter(|w| !run_page_link_fields_read(w) && *w != HELD_PART_REC && !by_value_mark(w))
+    why.filter(|w| {
+        !run_page_link_fields_read(w) && *w != HELD_PART_REC && !by_value_mark(w) && !served_page_xrec_read(w)
+    })
 }
 
 /// Whether field reads of a record whose buffer has the reason `why` run.
@@ -657,7 +663,9 @@ impl Session {
         facts.unknown.get(&(object as usize)).map(String::as_str)
     }
 
-    /// Marks the assumption the install rows of table `object` rely on (`InstallFacts::assumed`), outside install code.
+    /// Marks the assumption the install rows of table `object` rely on (`InstallFacts::assumed`), outside install code. In
+    /// the code the test session runs when it opens the company the marks are kept apart (`company_open_assumed`): what
+    /// that step wrote carries them to the tests that see it, not every test (al-testrun `install::company_open_marks`).
     pub(crate) fn install_assumed(&self, object: u32) {
         if self.install_scope {
             return;
@@ -665,8 +673,11 @@ impl Session {
         let Some(facts) = self.engine.install_facts.get() else {
             return;
         };
-        for &a in facts.assumed.get(&(object as usize)).into_iter().flatten() {
-            al_builtins::assumptions::assume(a);
+        for a in facts.assumed_for(object) {
+            match self.opening_company {
+                true => self.company_open_assumed.set(self.company_open_assumed.get().with(a)),
+                false => al_builtins::assumptions::assume(a),
+            }
         }
     }
 
@@ -894,10 +905,10 @@ impl Session {
         // A temporary record raises the table events and runs the triggers like any other
         // (corpus:"Probe Table Events"/TemporaryRecord_RaisesTheEventsAndRunsTheTriggers).
         let (names, tail): (&[&str], Value) = match event {
-            "onbeforeinsertevent" | "onafterinsertevent" if self.run_trigger_unknown.is_some() => (
-                &["Rec", "RunTrigger"],
-                Value::Unknown(self.run_trigger_unknown.unwrap_or_default().into()),
-            ),
+            // The Company row `Database.CopyCompany` inserts gets RunTrigger true, a plain Insert() false (corpus:"LT CS Combined Steps", LtCsCombinedTests.al:124, :110, BC 27-29).
+            "onbeforeinsertevent" | "onafterinsertevent" if self.is_copy_company_row(rec) => {
+                (&["Rec", "RunTrigger"], Value::Boolean(true))
+            }
             "onbeforeinsertevent" | "onafterinsertevent" | "onbeforedeleteevent" | "onafterdeleteevent" => {
                 (&["Rec", "RunTrigger"], Value::Boolean(run_trigger))
             }
@@ -1351,6 +1362,7 @@ impl Session {
         t: &TableDef,
         row: &[Value],
         own: Option<&[Value]>,
+        write: crate::decimal_column::Write,
     ) -> Result<Option<usize>, Signal> {
         let unique: Vec<usize> = {
             let schema = self.engine.program.objects[t.object as usize]
@@ -1364,6 +1376,9 @@ impl Session {
         if unique.is_empty() {
             return Ok(None);
         }
+        // Two values the Decimal column cuts to the same value repeat each other (corpus:"LT RcA GetFind"/Record_Insert_UniqueDecimalCollision_ReturnsFalse).
+        let held = self.column_row_of(rec, t, row, write)?;
+        let row = held.as_deref().unwrap_or(row);
         let cx = self.cx_for(rec, t)?;
         if own.is_none() {
             let pk = Self::sql_key(rec, t, row);
@@ -1766,7 +1781,7 @@ impl Session {
         self.coverage_read(t, temporary)?;
         let key = rec.borrow().key;
         // Filters on FlowFilter fields drop out; those on FlowFields are checked per row.
-        let (filters, flow_field_filters) = self.split_filters(rec)?;
+        let (filters, flow_field_filters) = self.split_filters_read(rec, self.measured_decimal_read(rec))?;
         let marked_only = rec.borrow().marked_only;
         let cx = self.cx_for(rec, t)?;
         let mut after = after;
@@ -1801,7 +1816,7 @@ impl Session {
     /// Whether `row` passes the record's filters (every group), its FlowField filters and
     /// MarkedOnly. A filter answer that rests on the letters `Æ` or `É` is measured only for the rows of the database.
     fn row_passes(&mut self, rec: &Rec, t: &TableDef, row: &[Value]) -> Result<bool, Signal> {
-        let (filters, flow_field_filters) = self.split_filters(rec)?;
+        let (filters, flow_field_filters) = self.split_filters_read(rec, self.measured_decimal_read(rec))?;
         let store = self.store_of(rec).0;
         let normal_record = store.holds_normal_records();
         // `@` alone as BC checks a row it found against the filters (al-data `MemStore::at_sign_alone_read`; Find('='),
@@ -2008,8 +2023,9 @@ impl Session {
     }
 
     /// The primary key of `fields` where a key value the SQL column rounds is not pinned (`what` names the operation).
-    fn exact_key(rec: &Rec, t: &TableDef, fields: &[Value], what: &str) -> Result<Vec<Value>, Signal> {
+    fn exact_key(&self, rec: &Rec, t: &TableDef, fields: &[Value], what: &str) -> Result<Vec<Value>, Signal> {
         let pk = t.primary_key(fields);
+        self.refuse_cut_key_lookup(rec, t, &pk, what)?;
         if !rec.borrow().temporary && crate::sqltime::key_rounds(&pk) {
             return Err(Signal::unsupported(format!(
                 "{what} of a record whose Time or DateTime primary key value the SQL column rounds (not pinned)"
@@ -2058,7 +2074,7 @@ impl Session {
             let keeps_content = buf.borrow().fetched && (!buf.borrow().refetch || copied_write) && !temporary;
             if stored.is_none() {
                 let fields = rec.borrow().fields.clone();
-                let pk = Self::exact_key(rec, &t, &fields, "a Blob read")?;
+                let pk = self.exact_key(rec, &t, &fields, "a Blob read")?;
                 self.refuse_blob_of_replayed(rec, &t, &pk)?;
                 stored = self
                     .store_for(rec)?
@@ -2917,28 +2933,6 @@ impl Session {
 #[allow(dead_code)]
 fn _uses(_: RtType, a: &[Value], b: &[Value]) -> std::cmp::Ordering {
     key_cmp(a, b)
-}
-
-/// The error BC raises when it evaluates the `InitValue` of `f`, for the two forms the corpus pins as
-/// unevaluable (corpus:"Test DateTime InitValue"): `0DT` on a DateTime, and a closing-date
-/// literal (`C20260101D`) on a Date. Every other form is `None`.
-pub(crate) fn unevaluable_init_value(f: &al_ir::Field) -> Option<String> {
-    use al_builtins::value::RtType;
-    let text = f.init_text.as_deref()?.trim();
-    if f.init.is_some() {
-        return None;
-    }
-    match &f.ty {
-        RtType::DateTime if text.eq_ignore_ascii_case("0DT") => {
-            Some("The value \"01/01/0001 00:00:00\" can't be evaluated into type DateTime.".into())
-        }
-        RtType::Date => {
-            let inner = text.strip_prefix(['C', 'c'])?.strip_suffix(['D', 'd'])?;
-            (inner.len() == 8 && inner.chars().all(|c| c.is_ascii_digit()))
-                .then(|| format!("The format of the Date '{text}' does not match your device's date settings."))
-        }
-        _ => None,
-    }
 }
 
 impl Session {

@@ -81,7 +81,7 @@ impl Session {
             }
             Self::xp_clear_flow(inst);
             Self::xp_stop_import(inst);
-            return Ok(Row::Other);
+            return Ok(Row::InitBroke);
         }
         // A Skip of OnAfterInitRecord stands until the save's OnBeforeInsertRecord site answers it (`Saved::InsertSkipped`).
         let init_skip = Self::xp_flow(inst) == Some(Flow::Skip);
@@ -94,7 +94,9 @@ impl Session {
         Self::xp_linked_view_after_init(inst, &view_const)?;
         // Whether a trigger of a field attribute or field element asked for Skip, Break or BreakUnbound, which the import does
         // not act on there: read by the second save of a row stored before its linked child rows (`Save::Again`).
+        let carried = Self::xp_flow(inst);
         let mut field_flow = self.xp_import_attrs(inst, schema, node, elem, Some(&mut assigned))?;
+        Self::xp_act_on_attr_flow(inst, carried)?;
         // Whether every linked row below this one was skipped by its OnAfterInitRecord (`Row::InitSkipped`).
         let mut below_skipped = true;
         if sibling {
@@ -438,6 +440,37 @@ impl Session {
             seq.finish(schema)?;
         }
         self.xp_assign_variable(inst, schema, node, elem.text())
+    }
+
+    /// What a text attribute's OnAfterAssignVariable asked for is acted on there, not by a later trigger of the row: Quit ends
+    /// the import at once, before OnBeforeInsertRecord of the row, and Break and BreakUnbound change nothing (the row is
+    /// stored, the rows after it are read: corpus:"LT XmlPort AutoUpdate Assign"/FreshChild_LangTagQuit, _LangTagBreak,
+    /// _LangTagBreakUnbound, XpAutoUpdateAssign.al:2386, :2334, :2438). Assumption `xmlport-stored-again-assign-triggers`.
+    /// The flow `carried` into the row (an OnAfterInitRecord's Quit or BreakUnbound, the head text element's BreakUnbound:
+    /// AyXmlPortFlowTriggers.al:404 Import_head_BreakUnbound, :443 Import_init_BreakUnbound, :456 Import_init_Quit) is acted on
+    /// as before and rests on nothing unmeasured; only a flow a text attribute's trigger changed carries the assumption.
+    fn xp_act_on_attr_flow(inst: &Inst, carried: Option<Flow>) -> Result<(), Signal> {
+        let asked_by_attr = Self::xp_flow(inst) != carried;
+        match Self::xp_flow(inst) {
+            Some(Flow::Quit) => {
+                if asked_by_attr {
+                    al_builtins::assumptions::assume(
+                        al_builtins::assumptions::Assumption::XmlportStoredAgainAssignTriggers,
+                    );
+                }
+                return Err(Signal::Exit(None));
+            }
+            Some(Flow::Break | Flow::Unbound) => {
+                if asked_by_attr {
+                    al_builtins::assumptions::assume(
+                        al_builtins::assumptions::Assumption::XmlportStoredAgainAssignTriggers,
+                    );
+                }
+                Self::xp_drop_flow(inst);
+            }
+            _ => {}
+        }
+        Ok(())
     }
 
     /// A line whose LinkTable is the table element right before it, with a link field the document gives a value other than the
