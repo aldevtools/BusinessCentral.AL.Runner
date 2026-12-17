@@ -3,7 +3,7 @@
 //! after the first window: what a trigger body computes is the code running (the interpreter), and does not change that walk.
 //! A body that moves Rec, writes the database, raises a dialog or an error, drives a page or leaves the interpreter's own code
 //! would change the rows or the order the walk reads, and no cell has one: such a trigger keeps main's answer. The cells' bodies
-//! only add to a log (corpus-pr2357:codeunit:"PNL LC Log"/Add). Entry point: `triggers_keep_rows`.
+//! only add to a log (corpus-pr2357:"PNL LC Log"/Add). Entry point: `triggers_keep_rows`.
 
 use crate::Engine;
 use al_builtins::builtin_id::BuiltinId;
