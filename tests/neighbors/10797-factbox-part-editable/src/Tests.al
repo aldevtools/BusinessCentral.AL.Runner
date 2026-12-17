@@ -271,6 +271,30 @@ codeunit 50110 "NB FB Tests"
         Error(L(TP.FbBase.Quantity.Editable()) + L(TP.FbBase.NoteField.Editable()) + L(TP.FbBase.Editable()));
     end;
 
+    // A part control that says Editable = false on a List host: no cell (review round 3).
+    [Test]
+    procedure Unmeasured_ControlEditableFalse_ListHost()
+    var
+        TP: TestPage "NB FB List";
+    begin
+        Initialize();
+        TP.OpenView();
+        TP.GoToKey('H1');
+        Error(L(TP.FbFalse.Quantity.Editable()) + L(TP.FbFalse.NoteField.Editable()) + L(TP.FbFalse.Editable()));
+    end;
+
+    // A part control that says Editable = false on a Card that says Editable = false: no cell (review round 3).
+    [Test]
+    procedure Unmeasured_ControlEditableFalse_ReadOnlyCard()
+    var
+        TP: TestPage "NB FB RO Card";
+    begin
+        Initialize();
+        TP.OpenEdit();
+        TP.GoToKey('H1');
+        Error(L(TP.FbFalse.Quantity.Editable()) + L(TP.FbFalse.NoteField.Editable()) + L(TP.FbFalse.Editable()));
+    end;
+
     // The field bound to an expression: the gate leaves it to its own answer (refused on main; last, so no test runs after it).
     [Test]
     procedure Unmeasured_ExpressionField_OpenEdit()

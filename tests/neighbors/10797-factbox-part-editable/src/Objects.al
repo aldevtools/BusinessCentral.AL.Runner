@@ -226,6 +226,13 @@ page 50107 "NB FB List"
                 ApplicationArea = All;
                 SubPageLink = Head = field("No.");
             }
+            // A part control that says Editable = false: the cells read one only on a Card with a source table (review round 3).
+            part(FbFalse; "NB FB Line Card")
+            {
+                ApplicationArea = All;
+                SubPageLink = Head = field("No.");
+                Editable = false;
+            }
         }
     }
 }
@@ -320,6 +327,13 @@ page 50111 "NB FB RO Card"
             {
                 ApplicationArea = All;
                 SubPageLink = Head = field("No.");
+            }
+            // A part control that says Editable = false: the cells read one only on a Card with a source table (review round 3).
+            part(FbFalse; "NB FB Line Card")
+            {
+                ApplicationArea = All;
+                SubPageLink = Head = field("No.");
+                Editable = false;
             }
         }
     }

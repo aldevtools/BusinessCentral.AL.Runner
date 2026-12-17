@@ -30,7 +30,9 @@
 //!   table (`NoSrc_*`) only with OpenEdit or OpenView; a part on no row only on a Card opened with OpenEdit
 //!   (`Card_OpenEdit_NoLines`) or OpenNew (`Card_OpenNew`), and on OpenNew only on no row; a host that says
 //!   `Editable = false` only as in `CardRO_OpenEdit`: a Card with a source table opened with OpenEdit, the host and the
-//!   part on a row;
+//!   part on a row; a part control's literal `Editable = true` only on a Card with a source table opened with OpenEdit,
+//!   OpenView, OpenNew or Run behind Trap (`FbCardTrue`), its `Editable = false` only on a Card with a source table opened
+//!   with OpenEdit or OpenView, the part on a row, or OpenNew (`FbCardFalse`);
 //! - no code that set the Editable of the host or the part; a host and a part page without SourceTableTemporary or
 //!   SourceTableView; a part page with a source table that does not say `Editable = false` and that no page extension
 //!   extends; a part control with no property but ApplicationArea, SubPageLink (`field(...)` entries), Provider and a
@@ -116,11 +118,11 @@ impl Session {
         if !control.factbox || !field_link_or_none(control.part_link.as_ref()) {
             return None;
         }
-        let mut says_read_only = false;
+        let mut control_editable = None;
         for (name, value) in &control.props {
             match (name.as_str(), value) {
                 ("applicationarea" | "subpagelink" | "provider", _) => {}
-                ("editable", ir::PropVal::Lit(v)) => says_read_only = !is_true(v),
+                ("editable", ir::PropVal::Lit(v)) => control_editable = Some(is_true(v)),
                 _ => return None,
             }
         }
@@ -147,6 +149,7 @@ impl Session {
         let state = HostState {
             card,
             says_read_only: self.says_editable_false(&host),
+            control_editable,
             has_source: self.has_source(&host),
             on_row: host_on_row,
             part_on_row,
@@ -159,7 +162,7 @@ impl Session {
                 route,
                 CellRoute::OpenEdit | CellRoute::RunTrapped | CellRoute::RunModal | CellRoute::ViewAfterEdit
             ) || list_part
-                || says_read_only,
+                || control_editable == Some(false),
         })
     }
 }
@@ -189,6 +192,8 @@ struct HostState {
     card: bool,
     /// The host's own property says `Editable = false`.
     says_read_only: bool,
+    /// The part control's literal `Editable`, if it says one.
+    control_editable: Option<bool>,
     has_source: bool,
     /// The host is on a row (OpenNew: its new row).
     on_row: bool,
@@ -231,6 +236,27 @@ fn pair_measured(route: CellRoute, s: &HostState) -> bool {
     let open_edit_or_view = matches!(route, CellRoute::OpenEdit | CellRoute::OpenView);
     if !(s.card || open_edit_or_view) {
         return false;
+    }
+    // A part control with a literal Editable: only where the cells read one (review round 3), on a Card with a source table
+    // that does not say `Editable = false`. `Editable = true`: FactBoxPartEditable.al `FbCardTrue`, opened with OpenEdit
+    // (also on no row), OpenView, OpenNew and Run behind Trap. `Editable = false`: FactBoxPartNeighbours.al `FbCardFalse`,
+    // opened with OpenEdit or OpenView on a row, and with OpenNew.
+    if let Some(literal) = s.control_editable {
+        let route_measured = if literal {
+            matches!(
+                route,
+                CellRoute::OpenEdit | CellRoute::OpenView | CellRoute::OpenNew | CellRoute::RunTrapped
+            )
+        } else {
+            match route {
+                CellRoute::OpenEdit | CellRoute::OpenView => s.part_on_row,
+                CellRoute::OpenNew => true,
+                _ => false,
+            }
+        };
+        if !(s.card && s.has_source && !s.says_read_only && route_measured) {
+            return false;
+        }
     }
     // A host that says `Editable = false`: only the state of `CardRO_OpenEdit`, a Card with a source table opened with
     // OpenEdit, on a row, its parts on a row (review round 2).
