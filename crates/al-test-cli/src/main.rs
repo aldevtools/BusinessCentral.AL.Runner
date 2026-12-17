@@ -4,7 +4,7 @@
 //! (oracle and corpus disagree, unreadable input, bad arguments).
 //!
 //! The binary: run each oracle version, report, check the not-passing lists. Exit 0 ok, 1 a list does
-//! not hold, 2 setup error. A version runs in passes (`passes`, `run_version_passes`): the main app
+//! not hold, 2 setup error. A version runs in passes (`pass::passes`, `run_version_passes`): the main app
 //! with the suites of the main environment, then one pass per set of `extra_apps` (oracle.toml) with
 //! only those suites; the reports are joined before `--json`/`--markdown` are written. The main pass
 //! keeps its compile (`PassCompile`), and the next pass grows it by its own apps (ADR-063;
@@ -14,9 +14,10 @@
 use al_host::dotnet::DotNetHost;
 use al_test_cli::args::{self, Args, Parsed};
 use al_test_cli::dotnet::{SidecarConfig, SidecarHost};
+use al_test_cli::pass::{Pass, passes};
 use al_test_cli::{
-    awaiting_pending, awaiting_remove, cell_report, config, corpus, deps, drift, explain, insight, not_passing, oracle,
-    output, pass_loss, pin, report, runner::Runner, runtime, select, target, work,
+    awaiting_pending, awaiting_pending_removal, awaiting_remove, cell_report, config, corpus, deps, drift, explain,
+    insight, not_passing, oracle, output, pass_loss, pin, report, runner::Runner, runtime, select, target, work,
 };
 use al_testrun::report_render::RenderHost;
 use std::collections::BTreeSet;
@@ -85,8 +86,9 @@ fn read(p: &Path) -> Result<String, String> {
     std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))
 }
 
+/// Every file this tool writes goes through the one atomic write (`awaiting_remove::replace_file`).
 fn write(p: &Path, s: &str) -> Result<(), String> {
-    std::fs::write(p, s).map_err(|e| format!("{}: {e}", p.display()))
+    awaiting_remove::replace_file(p, s)
 }
 
 fn run() -> Result<ExitCode, String> {
@@ -309,6 +311,11 @@ fn awaiting_assumptions(
     if args.update_awaiting_pending && !complete {
         return Err("--update-awaiting-pending needs every configured BC version: leave out --bc-version".into());
     }
+    // A version a run leaves out may be the one real BC skipped a case on: only a run of every configured version
+    // removes an entry. Whether the run compared an entry's awaited tests decides the rest (`Lists::settle`).
+    if args.apply_removals && !complete {
+        return Err("--apply-removals needs every configured BC version: leave out --bc-version".into());
+    }
     let corpus_root = root.join(&cfg.corpus_repo);
     let pin = awaiting::Pin::at_checkout(&corpus_root)?;
     let mut list: Vec<(awaiting::Entry, Presence)> = Vec::new();
@@ -319,6 +326,13 @@ fn awaiting_assumptions(
     let pending_path =
         std::env::var_os("AL_AWAITING_PENDING_FILE").map_or_else(|| root.join(awaiting_pending::PATH), PathBuf::from);
     let pending_file = awaiting_pending::Pending::parse(&read(&pending_path)?)?;
+    let lists = Lists {
+        complete,
+        pin: &cfg.corpus_commit,
+        path: &pending_path,
+        file: &pending_file,
+        known: list.iter().map(|(e, _)| e.id.to_string()).collect(),
+    };
     if args.summary {
         let oracle = oracle_case_ids(oracle_path, versions)?;
         let mut lacking = std::collections::BTreeMap::new();
@@ -361,14 +375,7 @@ fn awaiting_assumptions(
     }
     if landed.is_empty() {
         println!("awaiting assumptions: {}, none with its corpus pin landed", list.len());
-        let failed = pending_ratchet(
-            args,
-            complete,
-            &pending_path,
-            &pending_file,
-            &cfg.corpus_commit,
-            &BTreeSet::new(),
-        )?;
+        let failed = lists.settle(args, Default::default())?;
         return Ok(ExitCode::from(u8::from(failed)));
     }
     // Run exactly the codeunits of the landed entries; the verdict, not the ratchet, decides.
@@ -397,54 +404,110 @@ fn awaiting_assumptions(
     println!();
     let run: Vec<&str> = versions.iter().map(|v| v.bc_version.as_str()).collect();
     let mut failed = false;
-    let mut pending = BTreeSet::new();
-    for (e, keys, compiles) in &landed {
+    let mut staged = awaiting_remove::Staged::read(root)?;
+    let mut found = awaiting_pending::Run::default();
+    let mut oracle = Vec::new();
+    for v in versions {
+        oracle.extend(
+            oracle_case_ids(oracle_path, &[v])?
+                .into_iter()
+                .map(|id| (v.bc_version.clone(), id)),
+        );
+    }
+    // The evidence rule: the run changes an entry's rows or files only when it ran every oracle case of the entry's
+    // awaited tests on every version (`awaiting_pending::Run`). A wrong value it found stands either way.
+    let ran_all: Vec<bool> = landed
+        .iter()
+        .map(|(_, keys, _)| awaiting::ran_every_oracle_case(keys, &cases, &oracle))
+        .collect();
+    for ((e, _, _), ran) in landed.iter().zip(&ran_all) {
+        if !ran {
+            // An oracle case of the entry did not run (a dependency fetch collects none): the run cannot settle it.
+            found.unsettled.insert(e.id.to_string());
+        }
+    }
+    // One decision for the combined command: a run that may not publish the list's new pin edits no file either.
+    let may_edit = !(lists.complete
+        && args.update_awaiting_pending
+        && awaiting_pending::refuses_new_pin(lists.file, lists.pin, &found.unsettled).is_some());
+    for ((e, keys, compiles), &ran) in landed.iter().zip(&ran_all) {
         let v = awaiting::verdict(e.id, keys, &cases, compiles);
         let m = awaiting::message(e, &v, &run.join(", "));
+        let whole = v.compared() && ran;
+        if whole {
+            found.observed.insert(e.id.to_string());
+        }
         match &v {
             awaiting::Verdict::NoOracleCase { .. } => eprintln!("{m}"),
+            // Only tests that ran are evidence: a partial run lists no id, prints no `pending-serve` line, removes nothing.
+            awaiting::Verdict::PendingServe { .. } | awaiting::Verdict::Remove { .. } if !whole => eprintln!(
+                "assumption `{}`: the run did not run every awaited test on every version, so it decides nothing for the entry (its lists and files stay)",
+                e.id
+            ),
             awaiting::Verdict::PendingServe { .. } => {
                 println!("{m}");
-                pending.insert(e.id.to_string());
+                found.pending.insert(e.id.to_string());
             }
-            awaiting::Verdict::Remove { .. } => {
-                failed |= remove(args, root, e, &m)?;
+            awaiting::Verdict::Remove { areas, unmeasured, .. } => {
+                failed |= remove(
+                    args.apply_removals && may_edit,
+                    e,
+                    &m,
+                    areas,
+                    unmeasured,
+                    &mut found.removals,
+                    &mut staged,
+                )?;
                 continue;
             }
             _ => println!("{m}"),
         }
         failed |= v.blocks();
     }
-    failed |= pending_ratchet(
-        args,
-        complete,
-        &pending_path,
-        &pending_file,
-        &cfg.corpus_commit,
-        &pending,
-    )?;
+    // The write order of the combined command (review of PR 10785, round 9): the list first (one rename, and it refuses
+    // before any file changes), then the staged files. A failure at any step leaves a state the complete retry finishes.
+    failed |= lists.settle(args, found)?;
+    for p in staged.commit(root)? {
+        println!("  applied: {}", p.display());
+    }
     Ok(ExitCode::from(u8::from(failed)))
 }
 
-/// ADR-081 decision 3 for landed entry `e` whose awaited tests all pass (message `m`): with `--apply-removals` and an
-/// automatic plan (`awaiting_remove::plan`) it removes the entry and prints `applied: <path>` per file; else it prints
-/// the edits and why the tool does not apply them. Whether the check fails.
-fn remove(args: &Args, root: &Path, e: &al_test_cli::awaiting::Entry, m: &str) -> Result<bool, String> {
-    let file = root.join(awaiting_remove::ENTRY_DIR).join(format!("{}.rs", e.id));
-    let text = std::fs::read_to_string(&file).unwrap_or_default();
-    // An entry of `AL_AWAITING_EXTRA` has no file: its edits name the id.
-    let variant = awaiting_remove::variant(&text).unwrap_or(e.id);
-    // Read the texts now: an earlier removal of this run may have rewritten a file this entry shares with it.
-    let (plan, edits) = awaiting_remove::plan_now(root, e, variant)?;
-    match (plan, args.apply_removals) {
+/// ADR-081 decision 3 for landed entry `e` whose awaited tests all pass (message `m`, `areas` of its cases): with `apply`
+/// (`--apply-removals` and a run that may publish the list pin, round 7) and an automatic plan (`awaiting_remove::plan`) it removes the entry and prints `applied: <path>`
+/// per file. A removal the tool cannot apply changes no test result, so it prints the edits, why the tool does not, and
+/// a `pending-remove <area>` line per area, adds the entry to `removals` (`awaiting_pending_removal.rs`) and does not
+/// fail (owner, 2026-12-13). A removal with `unmeasured` cases (skipped by real BC on a version) is never automatic. An automatic removal without `--apply-removals` is a dry run: it names the flag and fails.
+/// Whether the check fails.
+fn remove(
+    apply: bool,
+    e: &al_test_cli::awaiting::Entry,
+    m: &str,
+    areas: &BTreeSet<String>,
+    unmeasured: &[String],
+    removals: &mut awaiting_pending_removal::Now,
+    staged: &mut awaiting_remove::Staged,
+) -> Result<bool, String> {
+    // The staged texts include what an earlier removal of this run rewrites in a file this entry shares with it.
+    let (plan, edits) = staged.plan(e);
+    // A case real BC skipped on a version gives that version no pin: the mark of a shape served there stays until a
+    // person has measured it (review of PR 10785, HIGH 2).
+    let plan = match plan {
+        awaiting_remove::Plan::Auto(_) if !unmeasured.is_empty() => awaiting_remove::Plan::Manual(vec![format!(
+            "{}: real BC skipped awaited test(s) on a version, so no pin measures them there: {}",
+            e.id,
+            unmeasured.join(", ")
+        )]),
+        plan => plan,
+    };
+    match (plan, apply) {
         (awaiting_remove::Plan::Auto(edits), true) => {
             println!(
                 "assumption `{}`: the pin landed: removed by the bump tool (ADR-081)",
                 e.id
             );
-            for p in awaiting_remove::apply(root, &edits)? {
-                println!("  applied: {}", p.display());
-            }
+            // Nothing is written here: `commit` runs after the list (`Lists::settle`).
+            staged.stage(edits);
             Ok(false)
         }
         (plan, _) => {
@@ -454,48 +517,58 @@ fn remove(args: &Args, root: &Path, e: &al_test_cli::awaiting::Entry, m: &str) -
             }
             match plan {
                 awaiting_remove::Plan::Auto(_) => {
-                    println!("  the bump tool removes it by itself: run with --apply-removals")
+                    println!("  the bump tool removes it by itself: run with --apply-removals");
+                    Ok(true)
                 }
                 awaiting_remove::Plan::Manual(why) => {
                     println!("  the bump tool cannot remove it by itself; apply the edits by hand:");
                     why.iter().for_each(|w| println!("  cannot: {w}"));
+                    print!("{}", al_test_cli::awaiting::pending_remove_lines(e, areas));
+                    removals.insert(e.id.to_string(), areas.clone());
+                    Ok(false)
                 }
             }
-            Ok(true)
         }
     }
 }
 
-/// ADR-081: `metrics/awaiting-pending.txt` against the entries serving pending now (`pending`) at corpus pin `pin`.
-/// With `--update-awaiting-pending` it rewrites the file (an id is added only at a new pin); else it prints each
-/// problem. Whether the check fails. Only when `complete` (every configured version ran): the pending set of a
-/// selection is no judge of the global file.
-fn pending_ratchet(
-    args: &Args,
+/// `metrics/awaiting-pending.txt` (ADR-081 decisions 2 and 3: the serving-pending ids, the pending-removal rows and the
+/// corpus pin they share), its path and parsed text, and the ids of every entry of the registry. Only when `complete`
+/// (every configured version ran) does a run judge the list: the sets of a selection are no judge of the global file.
+struct Lists<'a> {
     complete: bool,
-    path: &Path,
-    file: &awaiting_pending::Pending,
-    pin: &str,
-    pending: &BTreeSet<String>,
-) -> Result<bool, String> {
-    if !complete {
-        return Ok(false);
-    }
-    if args.update_awaiting_pending {
-        let new = awaiting_pending::update(file, pin, pending)?;
-        std::fs::write(path, new.render()).map_err(|e| format!("{}: {e}", path.display()))?;
+    pin: &'a str,
+    path: &'a Path,
+    file: &'a awaiting_pending::Pending,
+    known: BTreeSet<String>,
+}
+
+impl Lists<'_> {
+    /// The list against what the run found (`found.pending`, `found.removals`, and the `observed` ids, the entries whose
+    /// awaited tests it compared; an entry it did not compare keeps its id and rows, whatever the reason). With
+    /// `--update-awaiting-pending` it rewrites the file by one rename (an id or row is added only at a new pin);
+    /// else it prints each problem. Whether the check fails. The one path of every run, with or without a landed entry.
+    fn settle(&self, args: &Args, mut found: awaiting_pending::Run) -> Result<bool, String> {
+        if !self.complete {
+            return Ok(false);
+        }
+        found.known = self.known.clone();
+        if !args.update_awaiting_pending {
+            let problems = awaiting_pending::check(self.file, self.pin, &found);
+            problems.iter().for_each(|p| println!("{p}"));
+            return Ok(!problems.is_empty());
+        }
+        let new = awaiting_pending::update(self.file, self.pin, &found)?;
+        awaiting_remove::replace_file(self.path, &new.render())?;
         println!(
-            "{}: {} serving pending at corpus pin {pin}",
-            path.display(),
-            new.ids.len()
+            "{}: {} serving pending, {} pending removal(s) at corpus pin {}",
+            self.path.display(),
+            new.ids.len(),
+            new.removals.lines.len(),
+            self.pin
         );
-        return Ok(false);
+        Ok(false)
     }
-    let problems = awaiting_pending::check(file, pin, pending);
-    for p in &problems {
-        println!("{p}");
-    }
-    Ok(!problems.is_empty())
 }
 
 /// The pass-loss input of BC major `major` (ADR-081 decision 1): the old pin's report (`--pass-loss-before`) and the
@@ -653,7 +726,7 @@ fn awaiting_pending_grown(root: &Path, base: &al_test_cli::base_oracle::Base) ->
     };
     let was = Pending::parse(&was)?;
     let now = Pending::parse(&read(&root.join(PATH))?)?;
-    match awaiting_pending::update(&was, &now.pin, &now.ids) {
+    match awaiting_pending::update(&was, &now.pin, &awaiting_pending::Run::of(&now)) {
         Ok(_) => Ok(false),
         Err(e) => {
             println!("\n### {e}\n");
@@ -797,74 +870,6 @@ impl VersionRun {
 struct PassCompile {
     keep: bool,
     kept: Option<runtime::KeptCompile>,
-}
-
-/// One compile and run of a version. The main pass runs the main app and the suites that need no app beyond the
-/// corpus CI's main environment; each other pass runs the suites whose CI job installs the same extra apps
-/// (`SuiteEntry::extra_apps`), in an environment of their own, without the main app's tests.
-struct Pass {
-    main: bool,
-    /// (id, name) of the apps this pass loads beyond the declared dependencies.
-    extra_apps: Vec<(String, String)>,
-    /// The service-tier settings of the pass's suites (`SuiteEntry::server_settings`, as written there) and what they ask for.
-    server_settings: Vec<String>,
-    settings: config::ServerSettings,
-    /// The pass loads its suites' apps only: no main app, no other corpus app (`SuiteEntry::alone`).
-    alone: bool,
-}
-
-impl Pass {
-    /// The pass's name in `metrics/<major>/work.json` (`work::pass_name`).
-    fn work_name(&self) -> String {
-        let extra_names: Vec<String> = self.extra_apps.iter().map(|(_, name)| name.clone()).collect();
-        work::pass_name(self.main, &extra_names, &self.server_settings)
-    }
-}
-
-/// The passes of `version`, the main one first, each with the version's table narrowed to its suites.
-fn passes(version: &config::VersionEntry) -> Vec<(config::VersionEntry, Pass)> {
-    let mut groups: Vec<(Vec<config::ExtraApp>, Vec<config::SuiteEntry>)> = vec![(Vec::new(), Vec::new())];
-    for suite in &version.suites {
-        // One pass per environment: the same extra apps, the same extra corpus folders and the same server settings.
-        let same_env = |(extra, suites): &&mut (Vec<config::ExtraApp>, Vec<config::SuiteEntry>)| {
-            *extra == suite.extra_apps
-                && suites.first().map_or(
-                    suite.extra_dirs.is_empty()
-                        && suite.server_settings.is_empty()
-                        && !suite.alone
-                        && !suite.own_environment,
-                    |s| {
-                        s.extra_dirs == suite.extra_dirs
-                            && s.server_settings == suite.server_settings
-                            && s.alone == suite.alone
-                            && s.own_environment == suite.own_environment
-                    },
-                )
-        };
-        match groups.iter_mut().find(same_env) {
-            Some((_, suites)) => suites.push(suite.clone()),
-            None => groups.push((suite.extra_apps.clone(), vec![suite.clone()])),
-        }
-    }
-    groups
-        .into_iter()
-        .enumerate()
-        .map(|(i, (extra, suites))| {
-            let server_settings = suites.first().map(|s| s.server_settings.clone()).unwrap_or_default();
-            // `OracleFile::parse` checked every suite's settings.
-            let settings = suites.first().and_then(|s| s.settings().ok()).unwrap_or_default();
-            let mut view = version.clone();
-            view.suites = suites;
-            let pass = Pass {
-                main: i == 0,
-                extra_apps: extra.into_iter().map(|a| (a.id, a.name)).collect(),
-                server_settings,
-                settings,
-                alone: view.suites.first().is_some_and(|s| s.alone),
-            };
-            (view, pass)
-        })
-        .collect()
 }
 
 /// Runs every pass of `version` and joins them: one exit code, the main app's sets, one report.
@@ -1472,6 +1477,34 @@ fn without_readings_only(
     .without(cases, index)
 }
 
+/// The awaited cases of one suite's oracle `cases` on BC `bc_version`, with the outcome and the recorded marks the
+/// run gave each (`--awaiting-assumptions`).
+fn awaited_cases(
+    bc_version: &str,
+    cases: &[oracle::OracleCase],
+    ix: &corpus::CorpusIndex,
+    outcome: &dyn Fn(&al_testrun::CaseId) -> al_testrun::Outcome,
+    marks: &dyn Fn(&al_testrun::CaseId) -> Option<Vec<&'static str>>,
+) -> Vec<al_test_cli::awaiting::AwaitedCase> {
+    cases
+        .iter()
+        .filter_map(|c| {
+            let cu = ix.codeunits.get(&c.id.codeunit)?;
+            Some(al_test_cli::awaiting::AwaitedCase {
+                bc_version: bc_version.to_string(),
+                codeunit: c.id.codeunit,
+                codeunit_name: cu.name.clone(),
+                name: c.id.name.clone(),
+                outcome: outcome(&c.id),
+                bc_failed: c.bc_failed,
+                bc_skipped: c.bc_skipped,
+                marks: marks(&c.id),
+                area: al_test_cli::awaiting::area_label(&cu.area),
+            })
+        })
+        .collect()
+}
+
 #[allow(clippy::too_many_arguments)]
 fn run_version_inner(
     args: &Args,
@@ -2017,21 +2050,16 @@ fn run_version_inner(
     // `--awaiting-assumptions`: every selected case with its codeunit's name.
     if let Some(out) = awaited {
         let mut take = |cases: &[oracle::OracleCase], ix: &corpus::CorpusIndex, suite: &str| {
-            for c in cases {
-                let Some(cu) = ix.codeunits.get(&c.id.codeunit) else {
-                    continue;
-                };
-                out.push(al_test_cli::awaiting::AwaitedCase {
-                    bc_version: version.bc_version.clone(),
-                    codeunit: c.id.codeunit,
-                    codeunit_name: cu.name.clone(),
-                    name: c.id.name.clone(),
-                    outcome: rt.outcome_in(suite, &c.id),
-                    bc_failed: c.bc_failed,
-                    marks: rt.assumptions_in(suite, &c.id).iter().map(|a| a.info().id).collect(),
-                    area: cu.area.clone(),
-                });
-            }
+            out.extend(awaited_cases(
+                &version.bc_version,
+                cases,
+                ix,
+                &|c| rt.outcome_in(suite, c),
+                &|c| {
+                    rt.recorded_assumptions_in(suite, c)
+                        .map(|m| m.iter().map(|a| a.info().id).collect())
+                },
+            ));
         };
         take(&cases, index, "");
         for ((suite, cases), (_, ix)) in version.suites.iter().zip(&suite_cases).zip(&suite_data) {
@@ -2920,6 +2948,7 @@ mod tests {
                 name: "A".into(),
             },
             bc_failed: false,
+            bc_skipped: false,
         }];
         let index = corpus::CorpusIndex::default();
         let target = |path: &Path| Target {

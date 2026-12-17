@@ -253,6 +253,8 @@ fn every_registered_id_is_in_the_catalog() {
         "Dialog.ErrorNotLiteral#1",
         "Dialog.ErrorConstant#1",
         "Dialog.ErrorComputed#1",
+        "Dialog.ErrorGlobalText#1",
+        "Dialog.ErrorGlobalTextPinned#1",
         "Record.FieldErrorConstant#1",
         "Record.FieldErrorComputed#1",
         "ErrorInfo.CreateLiteral#1",
