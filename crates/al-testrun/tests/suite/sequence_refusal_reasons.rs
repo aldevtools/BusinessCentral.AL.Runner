@@ -99,7 +99,12 @@ const CELLS: &[(u32, &str, &str, &str)] = &[
         "Codeunit.Run(Codeunit::\"RR Traps Inside\");",
         "an error trapped inside a Codeunit.Run, a report, an XMLport or a page",
     ),
-    (11, "", "asserterror Steps.Nested();", "an error trapped inside another asserterror"),
+    (
+        11,
+        "",
+        "asserterror Steps.Nested();",
+        "an error trapped inside another asserterror",
+    ),
     (
         12,
         "",
@@ -248,10 +253,7 @@ fn names(n: u32, a: &str, why: &str) {
 }
 
 fn cell_names(n: u32) {
-    let (_, _, _, why) = CELLS
-        .iter()
-        .find(|c| c.0 == n)
-        .unwrap_or_else(|| panic!("no cell {n}"));
+    let (_, _, _, why) = CELLS.iter().find(|c| c.0 == n).unwrap_or_else(|| panic!("no cell {n}"));
     names(n, "A_Draws", why);
 }
 
@@ -332,7 +334,11 @@ fn a_test_that_failed() {
 
 #[test]
 fn an_earlier_test_and_its_shape() {
-    names(18, "A_Draws", "a page or TestPage operation, in an earlier test, A0_Opens");
+    names(
+        18,
+        "A_Draws",
+        "a page or TestPage operation, in an earlier test, A0_Opens",
+    );
 }
 
 #[test]

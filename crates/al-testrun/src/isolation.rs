@@ -256,7 +256,11 @@ pub fn after_test(
         };
         // A sequence's refusal names the first shape no cell has (al-vm `storage_checkpoint/runner_rollback.rs` `NotKept`).
         let sequence_why = |key: &(String, String)| {
-            let shape = unkept.why.iter().find(|(k, _)| k == key).map_or("it", |(_, why)| why.as_str());
+            let shape = unkept
+                .why
+                .iter()
+                .find(|(k, _)| k == key)
+                .map_or("it", |(_, why)| why.as_str());
             format!(
                 "an earlier test of this codeunit, {routine}, changed number sequence '{}' that existed before it: what \
                  the rollback of TestIsolation = Function leaves of it is not measured; no cell has {shape}",

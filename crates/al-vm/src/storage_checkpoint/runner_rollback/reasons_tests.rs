@@ -57,7 +57,10 @@ fn an_isolated_storage_key() {
         ..served(&slot)
     };
     let set = stretch(Kind::Storage, &slot, &[("Set", 0)], 0);
-    assert_eq!(text(&f, &stretch(Kind::Storage, &slot, &[], 0), &set), "an isolated storage key");
+    assert_eq!(
+        text(&f, &stretch(Kind::Storage, &slot, &[], 0), &set),
+        "an isolated storage key"
+    );
 }
 
 #[test]
@@ -91,7 +94,10 @@ fn a_run_without_a_target() {
         ..served(&all)
     };
     assert_eq!(text(&f, &found(&all), &range(&all)), "a run without a BC version");
-    assert_eq!(NotKept::outside(true, true, false).to_string(), "a run without a BC version");
+    assert_eq!(
+        NotKept::outside(true, true, false).to_string(),
+        "a run without a BC version"
+    );
 }
 
 #[test]
@@ -139,12 +145,21 @@ fn a_served_cell_is_read_in_the_next_test_only() {
         ..facts(Kind::Sequence, &all, TestEnd::Passed)
     };
     let r1 = stretch(Kind::Sequence, &all, &[("Range", 1)], 1);
-    assert_eq!(left(&f, &found(&all), &r1), Left::Kept(Assumption::RunnerFunctionNoCommit));
-    assert_eq!(not_kept(&f, &found(&all), &r1).to_string(), "a run without a BC version");
+    assert_eq!(
+        left(&f, &found(&all), &r1),
+        Left::Kept(Assumption::RunnerFunctionNoCommit)
+    );
+    assert_eq!(
+        not_kept(&f, &found(&all), &r1).to_string(),
+        "a run without a BC version"
+    );
     // With the cells of the rule, too: the rule keeps it, and the text has no reason but a later test.
     let both = Facts {
         range_commit_cells: true,
         ..f
     };
-    assert_eq!(not_kept(&both, &found(&all), &r1).to_string(), "a test after the next one");
+    assert_eq!(
+        not_kept(&both, &found(&all), &r1).to_string(),
+        "a test after the next one"
+    );
 }

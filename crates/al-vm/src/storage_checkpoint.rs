@@ -19,9 +19,9 @@ pub use runner_rollback::TestEnd;
 
 use crate::caught_errors::TrappedBy;
 use crate::{Session, sessionops};
-pub(crate) use runner_rollback::NotKept;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{Signal, unsupported};
+pub(crate) use runner_rollback::NotKept;
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
@@ -212,7 +212,9 @@ impl Session {
             TrappedBy::AssertError | TrappedBy::GuardedRun if !self.tx.assert_frames.is_empty() => {
                 Some(NotKept::TrapInsideAssertError)
             }
-            TrappedBy::AssertError | TrappedBy::GuardedRun if self.used_try_running() => Some(NotKept::TrapInTryFunction),
+            TrappedBy::AssertError | TrappedBy::GuardedRun if self.used_try_running() => {
+                Some(NotKept::TrapInTryFunction)
+            }
             TrappedBy::AssertError | TrappedBy::GuardedRun => self.other_transaction_model(),
             TrappedBy::IsolatedSubscriber => Some(NotKept::IsolatedEvent),
             TrappedBy::TryArguments => Some(NotKept::TrapInArguments),
