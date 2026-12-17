@@ -1743,20 +1743,13 @@ impl Session {
     }
 
     /// Whether BC's database may hold demo rows of `rec`'s table that the store lacks: a table of a dependency app whose rows in
-    /// the record's company are not known ([`Session::database_rows_known`]).
-    fn demo_rows_unknown(&self, rec: &crate::records::Rec) -> bool {
+    /// the record's company are not known ([`Session::database_rows_known`]: no test data, no whole database, or a refused
+    /// load). The one owner of that question for a denied read, whether the store holds rows of the table or none.
+    pub(crate) fn demo_rows_unknown(&self, rec: &crate::records::Rec) -> bool {
         let r = rec.borrow();
         let app = self.engine.program.objects.heads()[r.table as usize].app as usize;
         self.engine.program.apps.get(app).is_none_or(|a| a.dependency)
             && !self.database_rows_known(r.table, r.company.as_deref().unwrap_or(&self.cx.company))
-    }
-
-    /// Whether BC's database may hold a demo row of `rec`'s table that the store, which has rows of it, lacks: as
-    /// [`Session::demo_rows_unknown`], or the test data is no whole database (`TableProvider::holds_every_row`).
-    pub(crate) fn demo_row_may_match(&self, rec: &crate::records::Rec) -> bool {
-        let app = self.engine.program.objects.heads()[rec.borrow().table as usize].app as usize;
-        let whole = (self.engine.test_data.as_ref()).is_some_and(|td| td.provider.holds_every_row());
-        self.demo_rows_unknown(rec) || (!whole && self.engine.program.apps.get(app).is_none_or(|a| a.dependency))
     }
 
     /// A denied Read of a record method AL code calls (the checks of `write_denied` have passed). Pinned
@@ -1789,12 +1782,12 @@ impl Session {
             // Pinned for a table of the app under test (corpus:"LT Y24 Perm Reads" Y24_P14_ReadShapesEmptyTable). A table of a dependency
             // app that is empty here may hold rows in BC's Cronus database (corpus:"LT Y69 System Grants" Y69_SY_ReporterShapes reads
             // Customer under a set without Read and BC denies): the answer is not known.
-            // With test data loaded (the restored company, ADR-020) the store holds the database's full content for every table
+            // With a whole database loaded (the restored company, ADR-020) the store holds its full content for every table
             // the backup offers, so an empty table is empty in BC's database too: corpus:"LT AE Dependency Reads"
             // Read_StdCost_SetOwnOnly_Part1 and _Part2 (Standard Cost Worksheet, empty in Cronus): typed reads raise nothing.
             if self.demo_rows_unknown(rec) {
                 return refuse(
-                    "a read of an empty table of a dependency app, which BC's database may fill with demo rows (its test data is not loaded)",
+                    "a read of an empty table of a dependency app, which BC's database may fill with demo rows (its test data is not loaded, or is no whole database)",
                 );
             }
             return Ok(());

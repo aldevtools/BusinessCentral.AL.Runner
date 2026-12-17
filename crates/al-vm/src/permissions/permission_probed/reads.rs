@@ -91,14 +91,13 @@ impl Session {
             return refuse(GRANT_WITHOUT_CELL);
         }
         // With a matching row IsEmpty is denied, and the other reads have no cell when `indirect`. Without `indirect` they are
-        // denied with `Read` either way. The pinned shape answers on such a table too, flagged: the runner did so before this rule.
-        if (!denied || indirect) && !shape && self.demo_row_may_match(rec) {
+        // denied with `Read` either way. The pinned shape has no exception: its table is one of the app under test.
+        if (!denied || indirect) && self.demo_rows_unknown(rec) {
             return refuse(
                 "a read of a table of a dependency app: BC's database may hold a demo row that matches (its test data is not loaded, or is no whole database)",
             );
         }
-        // A denied read is denied whatever rows BC's database holds; an IsEmpty on such a table answers by them.
-        if !shape || !self.only_filtered(rec, access) || (!denied && self.demo_row_may_match(rec)) {
+        if !shape || !self.only_filtered(rec, access) {
             assume(Assumption::ReadNoMatchWithoutGrant);
         }
         if !denied {

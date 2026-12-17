@@ -865,9 +865,10 @@ impl Backing for TestBacking {
 }
 
 impl crate::Session {
-    /// Whether the store holds what BC's database holds of table object `object` in `company`: its rows were loaded, or the
-    /// restored database has none, also because it has no such company. Not without test data, nor when the load of the
-    /// table was refused: the store then reads as empty.
+    /// Whether the store holds what BC's database holds of table object `object` in `company`: its rows were loaded from a
+    /// whole database, or that database has none, also because it has no such company. Not without test data, not from a
+    /// source that is no whole database (a configuration package leaves out tables and rows, and a table it leaves out
+    /// loads as empty), nor when the load of the table was refused: the store then reads as empty.
     pub(crate) fn database_rows_known(&self, object: u32, company: &str) -> bool {
         let Some(td) = &self.engine.test_data else {
             return false;
@@ -882,7 +883,7 @@ impl crate::Session {
         self.store.backed_rows(&company, object);
         match td.stats.outcome_in(&company, object) {
             Some(Outcome::Refused(_)) => false,
-            Some(Outcome::Loaded { .. } | Outcome::Empty) => true,
+            Some(Outcome::Loaded { .. } | Outcome::Empty) => td.provider.holds_every_row(),
             // A company nothing was loaded for: one the database has and the run did not select, or none of it.
             None => !td.provider.companies().iter().any(|c| eq_ci(c, &company)),
         }
@@ -927,8 +928,11 @@ mod tests {
 
     #[test]
     fn the_rows_of_a_table_are_known_by_its_load_in_the_company() {
-        struct Two(Result<Arc<TableRows>, TableError>);
+        struct Two(Result<Arc<TableRows>, TableError>, bool);
         impl al_host::testdata::TableProvider for Two {
+            fn holds_every_row(&self) -> bool {
+                self.1
+            }
             fn company(&self) -> &str {
                 "C"
             }
@@ -942,12 +946,12 @@ mod tests {
                 self.0.clone()
             }
         }
-        let known = |read, company: &str| {
+        let known_from = |read, company: &str, whole| {
             let l = al_testkit::compile(
                 "table 50100 Row { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }",
             );
             let mut engine = Engine::new(l.program.clone(), al_testkit::blocked(&l));
-            Arc::get_mut(&mut engine).expect("not shared").test_data = Some(TestData::new(Arc::new(Two(read))));
+            Arc::get_mut(&mut engine).expect("not shared").test_data = Some(TestData::new(Arc::new(Two(read, whole))));
             let row = engine
                 .program
                 .objects
@@ -956,11 +960,15 @@ mod tests {
                 .expect("Row");
             crate::Session::new(engine).database_rows_known(row as u32, company)
         };
+        let known = |read, company: &str| known_from(read, company, true);
         let loaded = Ok(Arc::new(TableRows {
             columns: vec!["Id".into()],
             rows: vec![vec![Cell::Int(1)]],
         }));
-        assert!(known(loaded, "C"));
+        assert!(known(loaded.clone(), "C"));
+        // A configuration package: neither its rows nor a table it leaves out say what the database holds.
+        assert!(!known_from(loaded, "C", false));
+        assert!(!known_from(Err(TableError::Absent), "C", false));
         assert!(known(Err(TableError::Absent), "C"));
         assert!(!known(Err(TableError::Reader("torn".into())), "C"));
         assert!(!known(Err(TableError::Ambiguous("two tables".into())), "C"));

@@ -514,7 +514,6 @@ fn reads_that_match_no_row_answer_as_the_cells() {
         "ThroughRecordRef",
         "TableWithInherentPermissions",
         "AttributeOnTheStack",
-        "DependencyTableInThePinnedShape",
         "PageAction",
     ] {
         let r = result(test);
@@ -530,6 +529,9 @@ fn reads_that_match_no_row_answer_as_the_cells() {
 fn shapes_without_a_cell_refuse_with_their_reason() {
     for (test, reason) in [
         ("DependencyTableIsEmpty", "may hold a demo row that matches"),
+        // The pinned layout skips no coverage check: a dependency table is not known without a whole database (review
+        // of PR 10879, round 3).
+        ("DependencyTableInThePinnedShape", "may hold a demo row that matches"),
         ("GrantedDependencyTableCount", "may hold a demo row that matches"),
         ("IndirectLevelInTheSets", "an indirect Read in the assigned sets"),
         (
