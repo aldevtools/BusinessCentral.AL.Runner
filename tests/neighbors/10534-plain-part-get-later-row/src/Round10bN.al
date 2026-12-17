@@ -241,7 +241,7 @@ codeunit 70975 "NB534W Flip Tests"
         Observer.Verify();
     end;
 
-    // The cells' logging OnValidate with Update(false) on row 5 of 10, a row no cell measured (probe PR 2248 measured rows 2 of 10 and 30, and 25 of 60): main's path after the open (review of runner PR 10543, round 9, HIGH 2).
+    // The cells' logging OnValidate with Update(false) on row 5 of 10, no cell (probe PR 2248 measured rows 2 of 10 and 30, and 25 of 60): it reads on the window state as they do (review of runner PR 10543, round 10, HIGH 1).
     [Test]
     procedure OpenEdit_N10R5_CellBody_UpdateFalse()
     var
@@ -259,8 +259,8 @@ codeunit 70975 "NB534W Flip Tests"
         Observer.Observe('close', Walker.Take());
         Cleanup();
         Observer.Expect('open', '5|O5;P5;P6;P7;P8;P9;P10;P5;P4;P3;P2;P1;');
-        Observer.Expect('call', '5|V5;');
-        Observer.Expect('close', '');
+        Observer.Expect('call', '5|P5;V5;P5;P6;P7;P8;P9;P10;P5;P4;P3;P2;P1;');
+        Observer.Expect('close', 'P5;');
         Observer.Verify();
     end;
 }

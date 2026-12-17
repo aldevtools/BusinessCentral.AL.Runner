@@ -1072,7 +1072,7 @@ codeunit 70960 "NB534R Flip Tests"
         Observer.Verify();
     end;
 
-    // The part's logging write on row 5 of 10, a row no cell measured (they measured row 2 of 10 and row 25 of 60): main's path after the open (review of runner PR 10543, round 9, HIGH 2).
+    // The part's logging write on row 5 of 10, no cell (they measured row 2 of 10 and row 25 of 60): it reads on the window state as they do (review of runner PR 10543, round 10, HIGH 1).
     [Test]
     procedure OpenEdit_N10R5_PartField_ValidatedWrite_Logs()
     var
@@ -1090,7 +1090,7 @@ codeunit 70960 "NB534R Flip Tests"
         Observer.Observe('close', WalkerP.Take());
         CleanupP();
         Observer.Expect('open', '5|O5;P5;P6;P7;P8;P9;P10;P5;P4;P3;P2;P1;');
-        Observer.Expect('call', '5|V5;');
+        Observer.Expect('call', '5|P5;V5;');
         Observer.Expect('close', '');
         Observer.Verify();
     end;
