@@ -185,7 +185,7 @@ impl Session {
         if other_lock {
             return Err("after a lock other than LockTable or a ReadIsolation read in the open transaction");
         }
-        self.recordref_lock_shape(t, company, o, table_written)?;
+        self.recordref_lock_shape(t, company, (o, write), table_written)?;
         if tx.rolled_back {
             return Self::after_rollback(tx, (t, company, pk), row_touched, read_lock, write);
         }
@@ -254,7 +254,7 @@ impl Session {
         &self,
         t: &TableDef,
         company: &Option<String>,
-        o: RowOrigin,
+        (o, write): (RowOrigin, StaleWrite),
         table_written: bool,
     ) -> Result<(), &'static str> {
         let open = &self.tx.open;
@@ -271,11 +271,32 @@ impl Session {
             .any(|l| !l.plain || (l.table != t.object && l.company != *company))
             || (locked_elsewhere && (open.table_locked_in(t.object, company) || table_written))
             || unmeasured_write
-            || self.commits.saturating_sub(o.commits) > 2;
+            || self.commits.saturating_sub(o.commits) > 2
+            || self.write_heard_beyond_the_table(t, write);
         if no_cell {
             return Err("beside a RecordRef lock, in a shape no cell has");
         }
         Ok(())
+    }
+
+    /// Whether `write` runs a table extension's trigger of `t`, or an event subscriber of `t` hears it (the table events fire
+    /// whether or not the trigger runs). A Delete counts its extension triggers either way: `StaleWrite` does not say whether
+    /// it runs them.
+    fn write_heard_beyond_the_table(&self, t: &TableDef, write: StaleWrite) -> bool {
+        let (triggers, events, runs): ([&str; 3], [&str; 2], bool) = match write {
+            StaleWrite::Modify { run_trigger } => (
+                ["OnBeforeModify", "OnModify", "OnAfterModify"],
+                ["onbeforemodifyevent", "onaftermodifyevent"],
+                run_trigger,
+            ),
+            StaleWrite::Delete => (
+                ["OnBeforeDelete", "OnDelete", "OnAfterDelete"],
+                ["onbeforedeleteevent", "onafterdeleteevent"],
+                true,
+            ),
+        };
+        (runs && triggers.iter().any(|n| !self.ext_triggers(t, n).is_empty()))
+            || (events.iter()).any(|e| self.engine.events.is_subscribed(t.object as usize, e))
     }
 
     fn read_of_others_only(&self, t: &TableDef, o: RowOrigin) -> bool {
