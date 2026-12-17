@@ -2145,9 +2145,12 @@ fn the_declared_result_types_match_the_registry() {
     // The kind of value each parameterless member returns.
     for (clr, member, ret) in SIGS {
         // Need an AL stream; the tests of a DotNet Stream over an AL stream below run them.
+        // Need the array or item a call makes: `al-test-cli` tests/platform_tables.rs runs them.
         if [
             al_builtins::dotnet_sigs::NAV_BLOB_STREAM,
             al_builtins::dotnet_sigs::NAV_BLOB_STREAM_TYPE,
+            al_builtins::dotnet_sigs::PERMISSION_SET_RELATION,
+            al_builtins::dotnet_sigs::PERMISSION_SET_RELATION_ARRAY,
             // Needs an AL InStream and a handler made from one; corpus lt-image-handler (PR 1848) runs it.
             al_builtins::dotnet_sigs::IMAGE_HANDLER,
         ]
@@ -2216,6 +2219,9 @@ fn the_declared_result_types_match_the_registry() {
             | "TryGetNameIdentifier"
             | "TryGetWebServicesKey"
             | "GetAuthenticationStatus" => continue,
+            // Need the permission set relation tables: `al-test-cli` tests/platform_tables.rs
+            // get_permission_set_relations_* runs them.
+            "GetPermissionSetRelations" => continue,
             _ => vec![],
         };
         let mut s = Session::new(Engine::new(al_ir::Program::default(), vec![]));
@@ -2237,6 +2243,32 @@ fn the_declared_result_types_match_the_registry() {
         };
         assert!(ok, "{clr}.{member} declares {ret:?} but returns {v:?}");
     }
+}
+
+// The relation tables are read from the compiled program: a session that compiled none refuses instead of answering
+// an empty array (review of PR 10443).
+#[test]
+fn permission_set_relations_without_a_relation_table_refuses() {
+    let reg = Registry::builtin();
+    let m = reg
+        .get(al_builtins::dotnet_sigs::USER_ACCOUNT_HELPER)
+        .expect("NavUserAccountHelper")
+        .members
+        .iter()
+        .find(|m| m.name == "GetPermissionSetRelations")
+        .expect("GetPermissionSetRelations");
+    let mut s = Session::new(Engine::new(al_ir::Program::default(), vec![]));
+    let args = [
+        Value::Text("X".into()),
+        Value::Guid([0; 16]),
+        Value::Integer(0),
+        Value::Integer(0),
+    ];
+    let why = match (m.call)(&mut s, None, &args) {
+        Err(Signal::Unsupported(w)) => w.to_string(),
+        other => panic!("{other:?}"),
+    };
+    assert!(why.contains("not compiled in this session"), "{why}");
 }
 
 // Azure AD Graph on a tier without Entra ID, as probed on BC 27.5 (corpus branch al-runtime-rs-staging,

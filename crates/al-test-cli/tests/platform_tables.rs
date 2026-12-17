@@ -3334,6 +3334,520 @@ codeunit 50000 "T" { Subtype = Test; var H: Codeunit "H"; N: Guid;
     }
 }
 
+// NavUserAccountHelper.GetPermissionSetRelations walks the Metadata Permission Set Rel. rows on real BC as an open corpus probe
+// measured it (issue 10439, corpus PR 2029; assumption `permission-set-relations`): depth first, each node's relations in the
+// order of the related Role ID, App ID and scope, a set that two parents include listed under both, a negative depth and an
+// unknown role answering none, a scope other than System and Tenant failing, and every measured item field. A Tenant edge back
+// onto the path is left out (measured); a Metadata one refuses, since only an extension merge can form it (the separate test
+// below). The corpus cells are not in the pinned tree, so this test registers the shapes on the runtime's own app.
+const PERMISSION_SET_RELATION_SOURCE: &str = r#"dotnet { assembly("Microsoft.Dynamics.Nav.NavUserAccount") {
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper"; "NavUserAccountHelper") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation"; "NavPermissionSetRelation") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation[]"; "NavPermissionSetRelationArray") { } } }
+permissionset 50001 "LTPS ROOT" { IncludedPermissionSets = "LTPS A", "LTPS MID", "LTPS Z"; ExcludedPermissionSets = "LTPS X"; }
+permissionset 50002 "LTPS A" { }
+permissionset 50003 "LTPS MID" { IncludedPermissionSets = "LTPS ALEAF", "LTPS DEEP"; }
+permissionset 50004 "LTPS DEEP" { IncludedPermissionSets = "LTPS ALEAF", "LTPS DEEPLEAF"; }
+permissionset 50005 "LTPS ALEAF" { }
+permissionset 50006 "LTPS X" { }
+permissionset 50007 "LTPS Z" { }
+permissionset 50008 "LTPS DEEPLEAF" { }
+codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
+  local procedure Demand() var R: Record "Metadata Permission Set Rel."; begin if R.Count() < 0 then; end;
+  local procedure Call(App: Guid; Scope: Integer; Depth: Integer): Text
+  var H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray; Rel: DotNet NavPermissionSetRelation;
+      S: Text; I: Integer;
+  begin
+    Demand();
+    Arr := H.GetPermissionSetRelations('LTPS ROOT', App, Scope, Depth);
+    S := 'n=' + Format(Arr.Length);
+    for I := 0 to Arr.Length - 1 do begin
+      Rel := Arr.GetValue(I);
+      S += '|' + Rel.RoleId + '>' + Rel.RelatedRoleId + '/' + Format(Rel.Scope) + '/' + Format(Rel.RelatedScope) + '/' + Format(Rel.RelationType) + '/' + Format(Rel.Indent);
+    end;
+    exit(S);
+  end;
+  local procedure Echo(App: Guid): Text
+  var H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray; Rel: DotNet NavPermissionSetRelation;
+  begin
+    Demand();
+    Arr := H.GetPermissionSetRelations('LTPS ROOT', App, 0, 1);
+    if Arr.Length = 0 then exit('n=0');
+    Rel := Arr.GetValue(0);
+    if Rel.AppId = App then exit('echo') else exit('stored');
+  end;
+  [Test] procedure DepthZero() var N: Guid; S: Text; begin S := Call(N, 0, 0); if S <> 'n=4|LTPS ROOT>LTPS A/0/0/0/0|LTPS ROOT>LTPS MID/0/0/0/0|LTPS ROOT>LTPS X/0/0/1/0|LTPS ROOT>LTPS Z/0/0/0/0' then Error('%1', S); end;
+  [Test] procedure DepthOne() var N: Guid; S: Text; begin S := Call(N, 0, 1); if S <> 'n=6|LTPS ROOT>LTPS A/0/0/0/0|LTPS ROOT>LTPS MID/0/0/0/0|LTPS MID>LTPS ALEAF/0/0/0/1|LTPS MID>LTPS DEEP/0/0/0/1|LTPS ROOT>LTPS X/0/0/1/0|LTPS ROOT>LTPS Z/0/0/0/0' then Error('%1', S); end;
+  [Test] procedure DepthTwo() var N: Guid; S: Text; begin S := Call(N, 0, 2); if S <> 'n=8|LTPS ROOT>LTPS A/0/0/0/0|LTPS ROOT>LTPS MID/0/0/0/0|LTPS MID>LTPS ALEAF/0/0/0/1|LTPS MID>LTPS DEEP/0/0/0/1|LTPS DEEP>LTPS ALEAF/0/0/0/2|LTPS DEEP>LTPS DEEPLEAF/0/0/0/2|LTPS ROOT>LTPS X/0/0/1/0|LTPS ROOT>LTPS Z/0/0/0/0' then Error('%1', S); end;
+  [Test] procedure NegativeDepth() var N: Guid; S: Text; begin S := Call(N, 0, -1); if S <> 'n=0' then Error('%1', S); end;
+  [Test] procedure UnknownScope() var N: Guid; begin
+    asserterror Call(N, 2, 0);
+    if GetLastErrorCode() <> 'DotNetInvoke:NotImplemented' then Error('code %1', GetLastErrorCode());
+    if GetLastErrorText() <> 'A call to Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations failed with this message: Scope' then Error('%1', GetLastErrorText());
+    asserterror Call(N, -1, 0); end;
+  [Test] procedure NullAppIdEchoesTheArgument() var N, S: Guid; begin
+    Evaluate(S, '63ca2fa4-4f03-4f2b-a480-172fef340d3f');
+    if Echo(N) <> 'echo' then Error('null %1', Echo(N));
+    if Echo(S) <> 'echo' then Error('system app %1', Echo(S)); end;
+  [Test] procedure NullAppIdWithAnUnmeasuredAppRefuses() var O: Guid; begin
+    Evaluate(O, '22222222-2222-2222-2222-222222222222');
+    Call(O, 0, 0); end;
+  [Test] procedure StatusRefuses() var N: Guid; H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray;
+      Rel: DotNet NavPermissionSetRelation; S: Text;
+  begin
+    Arr := H.GetPermissionSetRelations('LTPS ROOT', N, 0, 0); Rel := Arr.GetValue(0); S := Format(Rel.Status); end;
+  [Test] procedure GetValueOutOfRangeRefuses() var N: Guid; H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray;
+      Rel: DotNet NavPermissionSetRelation;
+  begin
+    Arr := H.GetPermissionSetRelations('LTPS ROOT', N, 0, 0); Rel := Arr.GetValue(9); end;
+  [Test] procedure TenantRowsUnderTwoAppIds_Refused() var N, A1, A2: Guid; R: Record "Tenant Permission Set Rel.";
+  begin
+    Evaluate(A1, '11111111-1111-1111-1111-111111111111'); Evaluate(A2, '22222222-2222-2222-2222-222222222222');
+    R."App ID" := A1; R."Role ID" := 'LTPS ROOT'; R."Related App ID" := A1; R."Related Role ID" := 'NB39 X'; R."Related Scope" := 1; R.Insert();
+    R.Init(); R."App ID" := A2; R."Role ID" := 'LTPS ROOT'; R."Related App ID" := A2; R."Related Role ID" := 'NB39 Y'; R."Related Scope" := 1; R.Insert();
+    Call(N, 1, 1); end;
+  [Test] procedure Order_UnmeasuredCharacter_Refused() var N: Guid; R: Record "Tenant Permission Set Rel.";
+  begin
+    R."Role ID" := 'LTPS ROOT'; R."Related App ID" := N; R."Related Role ID" := 'LTPS A@'; R."Related Scope" := 1; R.Insert();
+    R.Init(); R."Role ID" := 'LTPS ROOT'; R."Related App ID" := N; R."Related Role ID" := 'LTPS A!'; R."Related Scope" := 1; R.Insert();
+    Call(N, 1, 1); end;
+}"#;
+
+#[test]
+fn get_permission_set_relations_walks_as_the_probe_measured_and_refuses_the_rest() {
+    let o = outcomes(PERMISSION_SET_RELATION_SOURCE);
+    for t in [
+        "DepthZero",
+        "DepthOne",
+        "DepthTwo",
+        "NegativeDepth",
+        "UnknownScope",
+        "NullAppIdEchoesTheArgument",
+    ] {
+        passes(&o, t);
+    }
+    assert!(not_run(&o, "NullAppIdWithAnUnmeasuredAppRefuses").contains("null App ID"));
+    assert!(not_run(&o, "StatusRefuses").contains("permission math"));
+    assert!(not_run(&o, "GetValueOutOfRangeRefuses").contains("out of range"));
+    assert!(not_run(&o, "TenantRowsUnderTwoAppIds_Refused").contains("two App IDs"));
+    assert!(not_run(&o, "Order_UnmeasuredCharacter_Refused").contains("sort position was not measured"));
+}
+
+/// The App ID argument of a Metadata set that is not the set's app: 27.5 and 28.5 ignore it and echo it on the root items,
+/// 29.0 answers none (corpus PR 2029 M_AppMismatch; `al_version::permission_set_relations_ignore_app_id`).
+#[test]
+fn get_permission_set_relations_serves_the_app_id_argument_by_version() {
+    const APP: &str = "11111111-1111-1111-1111-111111111111";
+    let source = |want: &str| {
+        format!(
+            r#"dotnet {{ assembly("Microsoft.Dynamics.Nav.NavUserAccount") {{
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper"; "NavUserAccountHelper") {{ }}
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation"; "NavPermissionSetRelation") {{ }}
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation[]"; "NavPermissionSetRelationArray") {{ }} }} }}
+permissionset 50001 "LTPS ROOT" {{ IncludedPermissionSets = "LTPS A"; }}
+permissionset 50002 "LTPS A" {{ }}
+codeunit 50000 "T" {{ Subtype = Test; TestPermissions = Disabled;
+  [Test] procedure Mismatch() var H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray;
+      Rel: DotNet NavPermissionSetRelation; O: Guid; R: Record "Metadata Permission Set Rel.";
+  begin
+    if R.Count() < 0 then;
+    Evaluate(O, '22222222-2222-2222-2222-222222222222');
+    Arr := H.GetPermissionSetRelations('LTPS ROOT', O, 0, 1);
+    if Arr.Length = 0 then begin if '{want}' <> 'n=0' then Error('none'); exit; end;
+    Rel := Arr.GetValue(0);
+    if ('{want}' = 'echo') <> (Rel.AppId = O) then Error('app id');
+  end; }}"#
+        )
+    };
+    let roots = al_sema::check::Roots::default();
+    passes(
+        &outcomes_bc(APP, &source("echo"), roots.clone(), "27.5.0.0"),
+        "Mismatch",
+    );
+    passes(
+        &outcomes_bc(APP, &source("echo"), roots.clone(), "28.5.0.0"),
+        "Mismatch",
+    );
+    passes(&outcomes_bc(APP, &source("n=0"), roots, "29.0.0.0"), "Mismatch");
+}
+
+// A Metadata permission set that extensions of another app extend (corpus PR 2029, LtPsOtherAppExtensions.al, cells X_*): the
+// extension's includes are listed with the set's own, one item per include, the set's own exclude stays, and only the set with
+// a row the pins do not cover refuses. The direct read of the table keeps refusing such a set. The sets live in a dependency
+// app; the extensions live in the app under test.
+const OTHER_APP_EXTENSION_SETS: &str = r#"permissionset 50100 "EX ROOT" { IncludedPermissionSets = "EX A", "EX DEEP"; ExcludedPermissionSets = "EX X"; }
+permissionset 50101 "EX A" { }
+permissionset 50102 "EX DEEP" { IncludedPermissionSets = "EX A"; }
+permissionset 50103 "EX X" { }
+permissionset 50104 "EX CLEAN" { IncludedPermissionSets = "EX A"; }
+permissionset 50105 "EX BROKEN" { IncludedPermissionSets = "EX MISSING"; }
+permissionset 50106 "EX DUPB" { IncludedPermissionSets = "EX LEAF"; }
+permissionset 50107 "EX LEAF" { }
+permissionset 50108 "EX DUP2" { IncludedPermissionSets = "EX LEAF"; }
+permissionset 50109 "EX ADD1" { }
+permissionset 50110 "EX DUPX" { ExcludedPermissionSets = "EX ADD1"; }
+permissionset 50111 "EX ADD2" { }
+permissionsetextension 50112 "EX EXT SAME DUP2" extends "EX DUP2" { IncludedPermissionSets = "EX ADD1"; }"#;
+
+const OTHER_APP_EXTENSION_SOURCE: &str = r#"dotnet { assembly("Microsoft.Dynamics.Nav.NavUserAccount") {
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper"; "NavUserAccountHelper") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation"; "NavPermissionSetRelation") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation[]"; "NavPermissionSetRelationArray") { } } }
+permissionsetextension 50200 "EX EXT MAIN ROOT" extends "EX ROOT" { IncludedPermissionSets = "EX A", "EX ADD2"; }
+permissionsetextension 50201 "EX EXT MAIN DUPB" extends "EX DUPB" { IncludedPermissionSets = "EX LEAF"; }
+permissionsetextension 50202 "EX EXT MAIN DUP2" extends "EX DUP2" { IncludedPermissionSets = "EX ADD1"; }
+permissionsetextension 50203 "EX EXT MAIN DUPX" extends "EX DUPX" { IncludedPermissionSets = "EX ADD1"; }
+codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
+  local procedure Walk(Role: Text; App: Guid; Scope: Integer; Depth: Integer): Text
+  var H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray; Rel: DotNet NavPermissionSetRelation;
+      S: Text; I: Integer; R: Record "Metadata Permission Set Rel.";
+  begin
+    R.SetRange("Role ID", 'EX NO SUCH SET'); if R.Count() < 0 then;
+    Arr := H.GetPermissionSetRelations(Role, App, Scope, Depth);
+    S := 'n=' + Format(Arr.Length);
+    for I := 0 to Arr.Length - 1 do begin
+      Rel := Arr.GetValue(I);
+      S += '|' + Rel.RoleId + '>' + Rel.RelatedRoleId + '/' + Format(Rel.Scope) + '/' + Format(Rel.RelatedScope) + '/' + Format(Rel.RelationType) + '/' + Format(Rel.Indent);
+    end;
+    exit(S);
+  end;
+  [Test] procedure ExtendedRoot() var N: Guid; S: Text; begin
+    S := Walk('EX ROOT', N, 0, 2);
+    if S <> 'n=5|EX ROOT>EX A/0/0/0/0|EX ROOT>EX ADD2/0/0/0/0|EX ROOT>EX DEEP/0/0/0/0|EX DEEP>EX A/0/0/0/1|EX ROOT>EX X/0/0/1/0' then Error('%1', S); end;
+  [Test] procedure IncludeNamedTwice() var N: Guid; S: Text; begin
+    S := Walk('EX DUPB', N, 0, 1);
+    if S <> 'n=1|EX DUPB>EX LEAF/0/0/0/0' then Error('%1', S); end;
+  [Test] procedure ExcludedStays() var N: Guid; S: Text; begin
+    S := Walk('EX DUPX', N, 0, 1);
+    if S <> 'n=1|EX DUPX>EX ADD1/0/0/1/0' then Error('%1', S); end;
+  [Test] procedure TwoExtensionsOneInclude() var N: Guid; S: Text; begin
+    S := Walk('EX DUP2', N, 0, 1);
+    if S <> 'n=2|EX DUP2>EX ADD1/0/0/0/0|EX DUP2>EX LEAF/0/0/0/0' then Error('%1', S); end;
+  [Test] procedure TenantSetIncludesExtendedSet() var N: Guid; R: Record "Tenant Permission Set Rel."; S: Text;
+  begin
+    R."Role ID" := 'EX TEN'; R."Related App ID" := N; R."Related Role ID" := 'EX ROOT'; R."Related Scope" := 0; R.Insert();
+    S := Walk('EX TEN', N, 1, 2);
+    if S <> 'n=6|EX TEN>EX ROOT/1/0/0/0|EX ROOT>EX A/0/0/0/1|EX ROOT>EX ADD2/0/0/0/1|EX ROOT>EX DEEP/0/0/0/1|EX DEEP>EX A/0/0/0/2|EX ROOT>EX X/0/0/1/1' then Error('%1', S); end;
+  [Test] procedure UnrelatedSetStillServed() var N: Guid; S: Text; begin
+    S := Walk('EX CLEAN', N, 0, 1);
+    if S <> 'n=1|EX CLEAN>EX A/0/0/0/0' then Error('%1', S);
+    S := Walk('EX BROKEN', N, 0, 1); end;
+  [Test] procedure DirectReadRefused() var N: Guid; R: Record "Metadata Permission Set Rel.";
+  begin
+    R.SetRange("Role ID", 'EX ROOT'); if R.Count() < 0 then; end;
+}"#;
+
+#[test]
+fn get_permission_set_relations_serves_a_set_that_another_apps_extension_extends() {
+    const APP: &str = "11111111-1111-1111-1111-111111111111";
+    let o = outcomes_over(
+        APP,
+        OTHER_APP_EXTENSION_SOURCE,
+        Some(OTHER_APP_EXTENSION_SETS),
+        al_sema::check::Roots::default(),
+        "27.5.0.0",
+    );
+    for t in [
+        "ExtendedRoot",
+        "IncludeNamedTwice",
+        "ExcludedStays",
+        "TenantSetIncludesExtendedSet",
+    ] {
+        passes(&o, t);
+    }
+    // EX DUP2 is extended by EX EXT SAME DUP2 (the base's own app) and EX EXT MAIN DUP2 (another app): the probe measured
+    // two extensions of two other apps, not a base app's extension beside another app's, so the walk refuses that set
+    // (review of PR 10443, HIGH 8).
+    assert!(
+        not_run(&o, "TwoExtensionsOneInclude").contains("own app and one of another app"),
+        "{:?}",
+        o
+    );
+    assert!(not_run(&o, "UnrelatedSetStillServed").contains("which is not one set"));
+    assert!(not_run(&o, "DirectReadRefused").contains("has an extension in another app"));
+}
+
+// The role argument the walk compares with the stored keys. Only an ASCII name in another case was measured
+// (corpus PR 2029 M_Role_LowerCase). The Unicode case folding of a non-ASCII name, the Code comparison of a leading or trailing
+// blank and the truncation of a 31 or 40 character argument were not probed, so the walk refuses them at both scopes; cells
+// for these shapes are proposed in corpus PR 2029 (review of PR 10443).
+const ROLE_ARGUMENT_SOURCE: &str = r#"dotnet { assembly("Microsoft.Dynamics.Nav.NavUserAccount") {
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper"; "NavUserAccountHelper") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation"; "NavPermissionSetRelation") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation[]"; "NavPermissionSetRelationArray") { } } }
+permissionset 50001 "LTPS ROOT" { IncludedPermissionSets = "LTPS A"; }
+permissionset 50002 "LTPS A" { }
+permissionset 50003 "LTPS ÄRGER" { IncludedPermissionSets = "LTPS A"; }
+codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
+  local procedure Call(Role: Text; Scope: Integer; Depth: Integer): Text
+  var H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray; N: Guid; S: Text; I: Integer;
+      Rel: DotNet NavPermissionSetRelation; R: Record "Metadata Permission Set Rel.";
+  begin
+    R.SetRange("Role ID", 'LTPS NO SUCH SET'); if R.Count() < 0 then;
+    Arr := H.GetPermissionSetRelations(Role, N, Scope, Depth);
+    S := 'n=' + Format(Arr.Length);
+    for I := 0 to Arr.Length - 1 do begin
+      Rel := Arr.GetValue(I);
+      S += '|' + Rel.RoleId + '>' + Rel.RelatedRoleId;
+    end;
+    exit(S);
+  end;
+  [Test] procedure AsciiLowerCaseServed() begin
+    if Call('ltps root', 0, 0) <> 'n=1|LTPS ROOT>LTPS A' then Error('ascii lower case'); end;
+  [Test] procedure NonAsciiLowerCaseAtSystem() begin Call('ltps ärger', 0, 0); end;
+  [Test] procedure NonAsciiLowerCaseAtTenant() begin Call('ltps ärger', 1, 0); end;
+  [Test] procedure LeadingBlankAtSystem() begin Call(' LTPS ROOT', 0, 0); end;
+  [Test] procedure TrailingBlankAtTenant() begin Call('LTPS ROOT ', 1, 0); end;
+  [Test] procedure ThirtyOneAtSystem() begin Call('LTPS ROOT0123456789012345678901', 0, 0); end;
+  [Test] procedure ThirtyOneAtTenant() begin Call('LTPS ROOT0123456789012345678901', 1, 0); end;
+  [Test] procedure FortyAtSystem() begin Call('LTPS ROOT0123456789012345678901234567890123456789', 0, 0); end;
+}"#;
+
+#[test]
+fn get_permission_set_relations_refuses_the_unmeasured_role_arguments() {
+    let o = outcomes(ROLE_ARGUMENT_SOURCE);
+    passes(&o, "AsciiLowerCaseServed");
+    for t in ["NonAsciiLowerCaseAtSystem", "NonAsciiLowerCaseAtTenant"] {
+        assert!(not_run(&o, t).contains("non-ASCII character"), "{t}");
+    }
+    for t in ["LeadingBlankAtSystem", "TrailingBlankAtTenant"] {
+        assert!(not_run(&o, t).contains("leading or trailing blank"), "{t}");
+    }
+    for t in ["ThirtyOneAtSystem", "ThirtyOneAtTenant", "FortyAtSystem"] {
+        assert!(not_run(&o, t).contains("longer than 30 characters"), "{t}");
+    }
+}
+
+// The cells of corpus PR 2029 ran under TestPermissions = Disabled. A Restrictive test codeunit leaves the session
+// unrestricted, so it answers as the Disabled cells do; a Permissions Mock session serves only when its sets let it read the
+// relation tables, and the member refuses a restricted session whose sets cannot (review of PR 10443, HIGH 6).
+const RESTRICTIVE_SOURCE: &str = r#"dotnet { assembly("Microsoft.Dynamics.Nav.NavUserAccount") {
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper"; "NavUserAccountHelper") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation"; "NavPermissionSetRelation") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation[]"; "NavPermissionSetRelationArray") { } } }
+permissionset 50001 "LTPS ROOT" { IncludedPermissionSets = "LTPS A"; }
+permissionset 50002 "LTPS A" { }
+codeunit 50000 "T" { Subtype = Test; TestPermissions = Restrictive;
+  [Test] procedure ServedUnderRestrictive()
+  var H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray; N: Guid;
+      R: Record "Metadata Permission Set Rel.";
+  begin
+    R.SetRange("Role ID", 'LTPS NO SUCH SET'); if R.Count() < 0 then;
+    Arr := H.GetPermissionSetRelations('LTPS ROOT', N, 0, 0);
+    if Arr.Length <> 1 then Error('%1', Arr.Length);
+  end;
+}"#;
+
+const PERMISSIONS_MOCK_SOURCE: &str = r#"dotnet { assembly("Microsoft.Dynamics.Nav.NavUserAccount") {
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper"; "NavUserAccountHelper") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation"; "NavPermissionSetRelation") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation[]"; "NavPermissionSetRelationArray") { } }
+    assembly("Microsoft.Dynamics.Nav.PermissionTestHelper") {
+      type("Microsoft.Dynamics.Nav.Runtime.PermissionTestHelper"; "PermissionTestHelper") { } } }
+permissionset 50001 "LTPS ROOT" { IncludedPermissionSets = "LTPS A"; }
+permissionset 50002 "LTPS A" { }
+permissionset 50010 "LTPS PTREAD" { Assignable = true; Permissions = tabledata "Metadata Permission Set Rel." = R, tabledata "Tenant Permission Set Rel." = R; }
+codeunit 131006 "Permissions Mock" { SingleInstance = true;
+  var P: DotNet PermissionTestHelper; Started: Boolean;
+  procedure Start() begin P := P.PermissionTestHelper(); Started := true; end;
+  procedure Set(RoleID: Code[30]) begin if not Started then exit; P.Clear(); P.AddEffectivePermissionSet(RoleID); end;
+  procedure Stop() begin if not Started then exit; Started := false; P.Dispose(); end; }
+codeunit 50000 "T" { Subtype = Test;
+  [Test] procedure ServedUnderMock()
+  var H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray; N: Guid;
+      Mock: Codeunit "Permissions Mock"; R: Record "Metadata Permission Set Rel.";
+  begin
+    R.SetRange("Role ID", 'LTPS NO SUCH SET'); if R.Count() < 0 then;
+    Mock.Start();
+    Mock.Set('LTPS PTREAD');
+    Arr := H.GetPermissionSetRelations('LTPS ROOT', N, 0, 0);
+    Mock.Stop();
+    if Arr.Length <> 1 then Error('%1', Arr.Length);
+  end;
+}"#;
+
+#[test]
+fn get_permission_set_relations_serves_a_restrictive_and_a_permissions_mock_session() {
+    passes(&outcomes(RESTRICTIVE_SOURCE), "ServedUnderRestrictive");
+    passes(&outcomes(PERMISSIONS_MOCK_SOURCE), "ServedUnderMock");
+}
+
+// A Metadata cycle that only the merge of another app's extension forms: the extension adds a set that includes the base set.
+// The Tenant chain cycle was measured and is left out; the Metadata one was not, so it refuses (review of PR 10443).
+const METADATA_CYCLE_SETS: &str = r#"permissionset 50100 "CY BASE" { }
+permissionset 50101 "CY ADD" { IncludedPermissionSets = "CY BASE"; }"#;
+
+const METADATA_CYCLE_SOURCE: &str = r#"dotnet { assembly("Microsoft.Dynamics.Nav.NavUserAccount") {
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper"; "NavUserAccountHelper") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation"; "NavPermissionSetRelation") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation[]"; "NavPermissionSetRelationArray") { } } }
+permissionsetextension 50200 "CY EXT" extends "CY BASE" { IncludedPermissionSets = "CY ADD"; }
+codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
+  local procedure Walk(Role: Text; App: Guid; Scope: Integer; Depth: Integer): Text
+  var H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray; S: Text; I: Integer;
+      Rel: DotNet NavPermissionSetRelation; R: Record "Metadata Permission Set Rel.";
+  begin
+    R.SetRange("Role ID", 'CY NO SUCH SET'); if R.Count() < 0 then;
+    Arr := H.GetPermissionSetRelations(Role, App, Scope, Depth);
+    S := 'n=' + Format(Arr.Length);
+    for I := 0 to Arr.Length - 1 do begin
+      Rel := Arr.GetValue(I);
+      S += '|' + Rel.RoleId + '>' + Rel.RelatedRoleId + '/' + Format(Rel.Indent);
+    end;
+    exit(S);
+  end;
+  [Test] procedure CycleThroughExtension() var N: Guid; begin Walk('CY BASE', N, 0, 5); end;
+  [Test] procedure TenantCycleStillLeftOut() var N: Guid; S: Text; R: Record "Tenant Permission Set Rel.";
+  begin
+    R."Role ID" := 'CY TEN A'; R."Related App ID" := N; R."Related Role ID" := 'CY TEN B'; R."Related Scope" := 1; R.Insert();
+    R.Init(); R."Role ID" := 'CY TEN B'; R."Related App ID" := N; R."Related Role ID" := 'CY TEN A'; R."Related Scope" := 1; R.Insert();
+    S := Walk('CY TEN A', N, 1, 4);
+    if S <> 'n=1|CY TEN A>CY TEN B/0' then Error('%1', S);
+  end;
+}"#;
+
+#[test]
+fn get_permission_set_relations_refuses_a_metadata_cycle_through_an_extension() {
+    const APP: &str = "11111111-1111-1111-1111-111111111111";
+    let o = outcomes_over(
+        APP,
+        METADATA_CYCLE_SOURCE,
+        Some(METADATA_CYCLE_SETS),
+        al_sema::check::Roots::default(),
+        "27.5.0.0",
+    );
+    passes(&o, "TenantCycleStillLeftOut");
+    assert!(
+        not_run(&o, "CycleThroughExtension").contains("cycle no probe measured"),
+        "{:?}",
+        o
+    );
+}
+
+// A caller whose only access is the member: it never reads a Metadata Permission Set Rel. record, so demand does not compile
+// the virtual table. The member builds the rows from the catalog, so it must still answer (review of PR 10443, HIGH 1).
+const MEMBER_ONLY_SOURCE: &str = r#"dotnet { assembly("Microsoft.Dynamics.Nav.NavUserAccount") {
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper"; "NavUserAccountHelper") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation"; "NavPermissionSetRelation") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation[]"; "NavPermissionSetRelationArray") { } } }
+permissionset 50001 "LTPS ROOT" { IncludedPermissionSets = "LTPS A"; }
+permissionset 50002 "LTPS A" { }
+codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
+  [Test] procedure ServedWithoutTheTableCompiled()
+  var H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray; N: Guid;
+  begin
+    Arr := H.GetPermissionSetRelations('LTPS ROOT', N, 0, 0);
+    if Arr.Length <> 1 then Error('%1', Arr.Length);
+  end;
+}"#;
+
+#[test]
+fn get_permission_set_relations_serves_when_only_the_member_is_used() {
+    passes(&outcomes(MEMBER_ONLY_SOURCE), "ServedWithoutTheTableCompiled");
+}
+
+// The shapes the review of PR 10443 names as unmeasured: a bad scope beside another argument whose precedence was not
+// measured (HIGH 4), a stored Relation Type or Related Scope outside the measured ordinals (HIGH 5), a shared unmeasured
+// character before a sibling difference (HIGH 7), and maxLevel -2147483648 (HIGH 8). Each refuses.
+const REFUSAL_SOURCE: &str = r#"dotnet { assembly("Microsoft.Dynamics.Nav.NavUserAccount") {
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper"; "NavUserAccountHelper") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation"; "NavPermissionSetRelation") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation[]"; "NavPermissionSetRelationArray") { } } }
+permissionset 50001 "LTPS ROOT" { IncludedPermissionSets = "LTPS A"; }
+permissionset 50002 "LTPS A" { }
+codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
+  local procedure Call(Role: Text; Scope: Integer; Depth: Integer): Text
+  var H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray; N: Guid; S: Text; I: Integer;
+      Rel: DotNet NavPermissionSetRelation;
+  begin
+    Arr := H.GetPermissionSetRelations(Role, N, Scope, Depth);
+    S := 'n=' + Format(Arr.Length);
+    for I := 0 to Arr.Length - 1 do begin
+      Rel := Arr.GetValue(I); S += '|' + Rel.RoleId + '>' + Rel.RelatedRoleId;
+    end;
+    exit(S);
+  end;
+  [Test] procedure ScopeWithEmptyRoleRefuses() begin Call('', 2, 0); end;
+  [Test] procedure ScopeWithNegativeDepthRefuses() begin Call('LTPS ROOT', 2, -1); end;
+  [Test] procedure TenantBadRelatedScopeRefuses() var N: Guid; R: Record "Tenant Permission Set Rel.";
+  begin
+    R."Role ID" := 'LTPS BAD'; R."Related App ID" := N; R."Related Role ID" := 'LTPS A'; R."Related Scope" := 2; R.Type := 0; R.Insert();
+    Call('LTPS BAD', 1, 1);
+  end;
+  [Test] procedure TenantBadTypeRefuses() var N: Guid; R: Record "Tenant Permission Set Rel.";
+  begin
+    R."Role ID" := 'LTPS BAD'; R."Related App ID" := N; R."Related Role ID" := 'LTPS A'; R."Related Scope" := 1; R.Type := 2; R.Insert();
+    Call('LTPS BAD', 1, 1);
+  end;
+  [Test] procedure TenantSharedUnmeasuredPrefixRefuses() var N: Guid; R: Record "Tenant Permission Set Rel.";
+  begin
+    R."Role ID" := 'LTPS PAR'; R."Related App ID" := N; R."Related Role ID" := 'LTPS B@A'; R."Related Scope" := 1; R.Type := 0; R.Insert();
+    R.Init();
+    R."Role ID" := 'LTPS PAR'; R."Related App ID" := N; R."Related Role ID" := 'LTPS B@B'; R."Related Scope" := 1; R.Type := 0; R.Insert();
+    Call('LTPS PAR', 1, 1);
+  end;
+}"#;
+
+#[test]
+fn get_permission_set_relations_refuses_the_unmeasured_argument_and_row_shapes() {
+    let o = outcomes(REFUSAL_SOURCE);
+    assert!(
+        not_run(&o, "ScopeWithEmptyRoleRefuses").contains("empty Role ID"),
+        "{:?}",
+        o
+    );
+    assert!(
+        not_run(&o, "ScopeWithNegativeDepthRefuses").contains("negative maxLevel"),
+        "{:?}",
+        o
+    );
+    assert!(
+        not_run(&o, "TenantBadRelatedScopeRefuses").contains("Related Scope 2"),
+        "{:?}",
+        o
+    );
+    assert!(not_run(&o, "TenantBadTypeRefuses").contains("Type 2"), "{:?}", o);
+    assert!(
+        not_run(&o, "TenantSharedUnmeasuredPrefixRefuses").contains("sort position was not measured"),
+        "{:?}",
+        o
+    );
+}
+
+// The member answers the same under a mock session only when its sets grant everything (None, as `SUPER` does). A mock that
+// assigns a set lacking the metadata and tenant grants leaves a restricted session, whose result the probe did not measure:
+// the member refuses (review of PR 10443, HIGH 6).
+const RESTRICTED_MOCK_SOURCE: &str = r#"dotnet { assembly("Microsoft.Dynamics.Nav.NavUserAccount") {
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper"; "NavUserAccountHelper") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation"; "NavPermissionSetRelation") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation[]"; "NavPermissionSetRelationArray") { } }
+    assembly("Microsoft.Dynamics.Nav.PermissionTestHelper") {
+      type("Microsoft.Dynamics.Nav.Runtime.PermissionTestHelper"; "PermissionTestHelper") { } } }
+permissionset 50001 "LTPS ROOT" { IncludedPermissionSets = "LTPS A"; }
+permissionset 50002 "LTPS A" { }
+codeunit 131006 "Permissions Mock" { SingleInstance = true;
+  var P: DotNet PermissionTestHelper; Started: Boolean;
+  procedure Start() begin P := P.PermissionTestHelper(); Started := true; end;
+  procedure SetLimited(RoleID: Code[30]) begin if not Started then exit; P.Clear(); P.AddEffectivePermissionSet(RoleID); end;
+  procedure Stop() begin if not Started then exit; Started := false; P.Dispose(); end; }
+codeunit 50000 "T" { Subtype = Test;
+  [Test] procedure RefusesUnderARestrictedSession()
+  var H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray; N: Guid; Mock: Codeunit "Permissions Mock";
+  begin
+    Mock.Start();
+    Mock.SetLimited('LTPS ROOT');
+    Arr := H.GetPermissionSetRelations('LTPS ROOT', N, 0, 0);
+    Mock.Stop();
+    if Arr.Length <> 0 then Error('served');
+  end;
+}"#;
+
+#[test]
+fn get_permission_set_relations_refuses_a_restricted_mock_session() {
+    let why = not_run(&outcomes(RESTRICTED_MOCK_SOURCE), "RefusesUnderARestrictedSession");
+    assert!(why.contains("restricted"), "{why}");
+}
+
 // Page Control Field reports a Visible, Enabled or Editable expression as text: a page variable as p<id>p<id><Name>, a source
 // table field as its name (quoted only when it needs quotes), with `not`, `and` and a comparison with a number written out
 // (corpus:"LT P132 Ctl Tests"/P132_VisibleExpressions, corpus:"LT P132 Ctl Tests"/P132_EnabledEditableExpressions, corpus:"LT P132 Ctl Tests"/P132_GroupWithVisibleExpression, corpus:"LT P132 Ctl Tests"/ReadRvControl, corpus:"LT P132 Ctl Tests"/P132_RV_RecFieldExpressions, AL Runner issue 5786). Other expression shapes are not pinned.

@@ -1,0 +1,254 @@
+codeunit 54400 "NB39 Relations"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Helper: DotNet NB10439Helper;
+
+    local procedure Own(): Guid
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetCurrentModuleInfo(Info);
+        exit(Info.Id);
+    end;
+
+    local procedure Walk(Role: Text; App: Guid; Scope: Integer; Depth: Integer): Text
+    var
+        Arr: DotNet NB10439Relations;
+        Rel: DotNet NB10439Relation;
+        Result: Text;
+        I: Integer;
+    begin
+        Arr := Helper.GetPermissionSetRelations(Role, App, Scope, Depth);
+        for I := 0 to Arr.Length - 1 do begin
+            Rel := Arr.GetValue(I);
+            Result += StrSubstNo('%1>%2/%3/%4;', Rel.RoleId, Rel.RelatedRoleId, Rel.RelationType, Rel.Indent);
+        end;
+        exit(Format(Arr.Length) + ':' + Result);
+    end;
+
+    local procedure Check(Expected: Text; Actual: Text)
+    begin
+        if Expected <> Actual then
+            Error('Expected %1 but got %2', Expected, Actual);
+    end;
+
+    [Test]
+    procedure DepthFirst_SiblingsByRoleId()
+    begin
+        Check('5:NB39 ROOT>NB39 EXCL/1/0;NB39 EXCL>NB39 EXCLCHILD/0/1;NB39 ROOT>NB39 MID/0/0;NB39 MID>NB39 ALEAF/0/1;NB39 ROOT>NB39 ZLEAF/0/0;',
+            Walk('NB39 ROOT', Own(), 0, 5));
+    end;
+
+    [Test]
+    procedure DepthZero_OwnRelationsOnly()
+    begin
+        Check('3:NB39 ROOT>NB39 EXCL/1/0;NB39 ROOT>NB39 MID/0/0;NB39 ROOT>NB39 ZLEAF/0/0;', Walk('NB39 ROOT', Own(), 0, 0));
+    end;
+
+    [Test]
+    procedure NegativeDepth_Empty()
+    begin
+        Check('0:', Walk('NB39 ROOT', Own(), 0, -1));
+    end;
+
+    [Test]
+    procedure UnknownRole_Empty()
+    begin
+        Check('0:', Walk('NB39 NOSUCH', Own(), 0, 3));
+    end;
+
+    [Test]
+    procedure RoleWithoutCase()
+    begin
+        Check('3:NB39 ROOT>NB39 EXCL/1/0;NB39 ROOT>NB39 MID/0/0;NB39 ROOT>NB39 ZLEAF/0/0;', Walk('nb39 root', Own(), 0, 0));
+    end;
+
+    [Test]
+    procedure UnknownScope_Errors()
+    begin
+        asserterror Walk('NB39 ROOT', Own(), 2, 0);
+        if GetLastErrorCode <> 'DotNetInvoke:NotImplemented' then
+            Error('Wrong error code %1', GetLastErrorCode);
+    end;
+
+    // The review of PR 10443 (HIGH 4) asks for the Scope error's precedence over the other argument checks. The probe
+    // measured it only with an ordinary non-empty role and depth 0 (UnknownScope_Errors); an empty or malformed role, or a
+    // negative maxLevel, beside a bad scope refuses. main refused the member, so a refusal here is not a difference.
+    [Test]
+    procedure ScopeWithEmptyRole_Refused()
+    begin
+        Walk('', Own(), 2, 0);
+    end;
+
+    [Test]
+    procedure ScopeWithMalformedRole_Refused()
+    begin
+        Walk('NB39 RÖOT', Own(), 2, 0);
+    end;
+
+    [Test]
+    procedure ScopeWithNegativeDepth_Refused()
+    begin
+        Walk('NB39 ROOT', Own(), 2, -1);
+    end;
+
+    // Scope -1 and a non-null App ID beside scope 2, each with an ordinary role and depth 0: the measured Scope error comes
+    // first (review of PR 10443, HIGH 4).
+    [Test]
+    procedure ScopeMinusOne_Errors()
+    begin
+        asserterror Walk('NB39 ROOT', Own(), -1, 0);
+        if GetLastErrorCode <> 'DotNetInvoke:NotImplemented' then
+            Error('Wrong error code %1', GetLastErrorCode);
+    end;
+
+    [Test]
+    procedure ScopeWithUnrelatedAppId_Errors()
+    var
+        Other: Guid;
+    begin
+        Evaluate(Other, '22222222-2222-2222-2222-222222222222');
+        asserterror Walk('NB39 ROOT', Other, 2, 0);
+        if GetLastErrorCode <> 'DotNetInvoke:NotImplemented' then
+            Error('Wrong error code %1', GetLastErrorCode);
+    end;
+
+    // The depth boundary beyond the measured chain: Indent <= maxLevel at depth 4 lists five relations, at depth 5 six
+    // (review of PR 10443, HIGH 8).
+    [Test]
+    procedure DepthBoundary_FourAndFive()
+    begin
+        Check('5:NB39 L1>NB39 L2/0/0;NB39 L2>NB39 L3/0/1;NB39 L3>NB39 L4/0/2;NB39 L4>NB39 L5/0/3;NB39 L5>NB39 L6/0/4;',
+            Walk('NB39 L1', Own(), 0, 4));
+        Check('6:NB39 L1>NB39 L2/0/0;NB39 L2>NB39 L3/0/1;NB39 L3>NB39 L4/0/2;NB39 L4>NB39 L5/0/3;NB39 L5>NB39 L6/0/4;NB39 L6>NB39 L7/0/5;',
+            Walk('NB39 L1', Own(), 0, 5));
+    end;
+
+    // Siblings that differ by measured punctuation at one position: the proper prefix first, then space, underscore and
+    // hyphen (review of PR 10443, HIGH 7).
+    [Test]
+    procedure SiblingOrder_PunctuationPositions()
+    begin
+        Check('4:NB39 ORDER>NB39 TB/0/0;NB39 ORDER>NB39 TB 2/0/0;NB39 ORDER>NB39 TB_3/0/0;NB39 ORDER>NB39 TB-4/0/0;',
+            Walk('NB39 ORDER', Own(), 0, 0));
+    end;
+
+    // Two siblings whose Role IDs share '@', whose sort position was not measured: the order refuses (review of PR 10443,
+    // HIGH 7).
+    [Test]
+    procedure SiblingOrder_SharedUnmeasured_Refused()
+    begin
+        Walk('NB39 UNM', Own(), 0, 0);
+    end;
+
+    // A stored Tenant relation whose Related Scope or Type is outside the measured ordinals refuses when the walk reaches
+    // its set (review of PR 10443, HIGH 5).
+    [Test]
+    procedure TenantBadRelatedScope_Refused()
+    var
+        Null: Guid;
+        Rel: Record "Tenant Permission Set Rel.";
+    begin
+        Rel."Role ID" := 'NB39 BADS';
+        Rel."Related Role ID" := 'NB39 MID';
+        Rel."Related Scope" := 2;
+        Rel.Type := 0;
+        Rel.Insert();
+        Walk('NB39 BADS', Null, 1, 1);
+    end;
+
+    [Test]
+    procedure TenantBadType_Refused()
+    var
+        Null: Guid;
+        Rel: Record "Tenant Permission Set Rel.";
+    begin
+        Rel."Role ID" := 'NB39 BADT';
+        Rel."Related Role ID" := 'NB39 MID';
+        Rel."Related Scope" := 1;
+        Rel.Type := 2;
+        Rel.Insert();
+        Walk('NB39 BADT', Null, 1, 1);
+    end;
+
+    // A base set that excludes ADD1 and a same-app extension that includes it share the direct table's key. Main lists the
+    // include first, so the direct read keeps Include (review of PR 10443, HIGH 3).
+    [Test]
+    procedure DirectTableCollisionKeepsInclude()
+    var
+        Rel: Record "Metadata Permission Set Rel.";
+    begin
+        Rel.SetRange("Role ID", 'NBX DCOL');
+        Rel.SetRange("Related Role ID", 'NBX ADD1');
+        if not Rel.FindFirst() then
+            Error('no row for NBX DCOL>NBX ADD1');
+        if Rel.Type <> Rel.Type::Include then
+            Error('Type %1', Rel.Type);
+    end;
+
+    // 27.5 and 28.5 ignore an App ID that is not the set's app and answer its relations (the test of the other major fails:
+    // both tests run on every major).
+    [Test]
+    procedure NullAppForMetadataSet_Ignored27And28()
+    var
+        Null: Guid;
+    begin
+        Check('3:NB39 ROOT>NB39 EXCL/1/0;NB39 ROOT>NB39 MID/0/0;NB39 ROOT>NB39 ZLEAF/0/0;', Walk('NB39 ROOT', Null, 0, 0));
+    end;
+
+    // 29.0 answers none.
+    [Test]
+    procedure NullAppForMetadataSet_None29()
+    var
+        Null: Guid;
+    begin
+        Check('0:', Walk('NB39 ROOT', Null, 0, 0));
+    end;
+
+    [Test]
+    procedure TenantScope_NoRowsForMetadataSet()
+    var
+        Null: Guid;
+    begin
+        Check('0:', Walk('NB39 ROOT', Null, 1, 3));
+    end;
+
+    [Test]
+    procedure TenantScope_ChainAndCycle()
+    var
+        Null: Guid;
+    begin
+        InsertRel('NB39 TA', 'NB39 TB');
+        InsertRel('NB39 TB', 'NB39 TA');
+        Check('1:NB39 TA>NB39 TB/0/0;', Walk('NB39 TA', Null, 1, 4));
+    end;
+
+    [Test]
+    procedure Status_Refused()
+    var
+        Arr: DotNet NB10439Relations;
+        Rel: DotNet NB10439Relation;
+        Dummy: Integer;
+    begin
+        Arr := Helper.GetPermissionSetRelations('NB39 ROOT', Own(), 0, 0);
+        Rel := Arr.GetValue(0);
+        Dummy := Rel.Status;
+    end;
+
+    local procedure InsertRel(RoleId: Code[20]; RelatedRole: Code[20])
+    var
+        TenantRel: Record "Tenant Permission Set Rel.";
+        Null: Guid;
+    begin
+        TenantRel."App ID" := Null;
+        TenantRel."Role ID" := RoleId;
+        TenantRel."Related App ID" := Null;
+        TenantRel."Related Role ID" := RelatedRole;
+        TenantRel."Related Scope" := 1;
+        TenantRel.Type := 0;
+        TenantRel.Insert();
+    end;
+}

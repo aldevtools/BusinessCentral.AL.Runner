@@ -15,10 +15,10 @@ mod symbols;
 pub use awaited::{
     BulkWrite, analysisviews_is_a_section, app_logo_jpeg_sizes_measured, bulk_commit_ends_cached_row,
     control_expr_arithmetic_visible_reads, http_probe_1424_measured, journal_temp_part_reads_after_refresh,
-    member_text_into_option_evaluate_error, page_save_values_function_measured, runner_function_next_kept_measured,
-    runner_function_no_commit_measured, runner_function_storage_measured, section_order_al0926,
-    system_table_reads_measured, temporary_table_blob_line_breaks_measured, visible_names_row_field_reads_yes,
-    web_service_client_type_measured, web_service_session_measured,
+    member_text_into_option_evaluate_error, page_save_values_function_measured, permission_set_relations_ignore_app_id,
+    runner_function_next_kept_measured, runner_function_no_commit_measured, runner_function_storage_measured,
+    section_order_al0926, system_table_reads_measured, temporary_table_blob_line_breaks_measured,
+    visible_names_row_field_reads_yes, web_service_client_type_measured, web_service_session_measured,
 };
 pub use choose::{AppVersions, Chosen, TargetError, choose_target};
 pub use gates::{
