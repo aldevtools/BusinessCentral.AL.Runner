@@ -6,6 +6,20 @@ use super::*;
 use al_builtins::page_op::PageMethod;
 
 impl Session {
+    /// A copy of the record a page keeps: it decides at the copy whether it holds a value written through a shared xRec
+    /// (`xrec-var-param-alias`, [`al_builtins::xrec_alias::AliasWatch`]).
+    pub(super) fn copy_for_page(r: &Rec) -> Rec {
+        let copy = Rc::new(RefCell::new(r.borrow().clone()));
+        copy.borrow_mut().alias_watch = r.borrow().alias_copied();
+        copy
+    }
+
+    /// `dst` takes the field values of `r` (`SetRecord` on a page that holds the record already), with the answer of the copy.
+    pub(super) fn take_page_fields(dst: &Rec, r: &Rec) {
+        dst.borrow_mut().fields = r.borrow().fields.clone();
+        dst.borrow_mut().alias_watch = r.borrow().alias_copied();
+    }
+
     /// `P.SetTableView(Rec)` hands the page variable the view of Rec (filters and sorting) but not its position, so the page opens
     /// on its first row (corpus:"Test Modal New Row Line": ReEditable_LookupModeTrue_HasNoNewRowLine,
     /// Plain_LookupModeFalse_HasTheNewRowLine). The marks and MarkedOnly go with the view: the page shows only the marked rows, also
@@ -13,8 +27,7 @@ impl Session {
     /// _FilterGroups, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_FilterGroups _NoMarks, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetRecord_MarkedOnly _TempRec).
     pub(super) fn page_var_set_table_view(&mut self, st: &St, r: &Rec) -> Result<Value, Signal> {
         self.note_kept_view(st, r);
-        let copy = Rc::new(RefCell::new(r.borrow().clone()));
-        copy.borrow_mut().alias_watch = r.borrow().alias_copied();
+        let copy = Self::copy_for_page(r);
         // The view is its filters and sorting only: the rows of a temporary record stay with it (Item Tracking Summary is handed
         // `SetTableView(TempGlobalEntrySummary)` and then fills its own temporary Rec; the page must keep that Rec).
         copy.borrow_mut().temporary = false;
