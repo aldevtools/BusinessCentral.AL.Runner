@@ -91,6 +91,9 @@ pub(crate) struct InsertQueue {
     /// last sent. The count of five and what a worker sees stay as they were: on BC that access sends the rows, so where the count
     /// stands there is not measured, and a duplicate that it raises or leaves pending runs through `failed-insert-target-batched`.
     batch_ended_unsent: bool,
+    /// Whether it is not certain that the rows that wait are one batch on BC ([`FollowedBatch::doubt`]): an access that no cell
+    /// measures may have sent some of them. Set by [`InsertQueue::doubt`] alone; the batch that ends takes it.
+    doubt: bool,
     /// The lowest and the highest row version of the rows that wait as one batch.
     versions: Option<(i64, i64)>,
     /// The Inserts of that batch, those of `keys` and the rows of an XmlPort import: the 5th ends it (N1 to N5 of corpus PR 2331, open,
@@ -108,6 +111,7 @@ impl InsertQueue {
             hidden: Vec::new(),
             restarted_by: None,
             batch_ended_unsent: false,
+            doubt: false,
             versions: None,
             batched: 0,
         }
@@ -131,9 +135,17 @@ impl InsertQueue {
     /// The waiting rows are a batch: they go to `followed`, and the next row starts another.
     fn end_batch(&mut self, followed: &mut FollowedRows) {
         self.batched = 0;
+        let doubt = std::mem::take(&mut self.doubt);
         if let Some((first, last)) = self.versions.take().filter(|(first, last)| first < last) {
-            let doubt = false;
             (followed.tables.entry(self.table, &self.company)).add(FollowedBatch { first, last, doubt });
+        }
+    }
+
+    /// The rows that wait may not be one batch on BC: a target among them keeps the older rule (`followed_target.rs`
+    /// `followed_without_cell`). The one place that sets [`InsertQueue::doubt`].
+    fn doubt(&mut self) {
+        if self.versions.is_some() {
+            self.doubt = true;
         }
     }
 
@@ -537,7 +549,21 @@ impl Session {
                 ));
             }
         }
+        // Whether such a read sends the rows of the table that wait for other companies, as a record method does (O1 and O2 of corpus
+        // PR 2325), no cell has.
+        if !worker {
+            let company = company.map(str::to_string);
+            self.doubt_other_companies(&company, |t| t as usize == table);
+        }
         Ok(())
+    }
+
+    /// The rows that wait for other companies than `company`, of the tables `which` takes, may have been sent by an access that no cell
+    /// measures ([`InsertQueue::doubt`]).
+    fn doubt_other_companies(&mut self, company: &Option<String>, which: impl Fn(u32) -> bool) {
+        for q in (self.tx.open.insert_buffer.iter_mut()).filter(|q| q.company != *company && which(q.table)) {
+            q.doubt();
+        }
     }
 
     pub(crate) fn refuse_read_while_deferred(&self, table: usize, read: &str) -> Result<(), Signal> {
@@ -762,6 +788,11 @@ impl Session {
         }
         if insert == InsertKind::Queued {
             self.send_other_companies(None, &company);
+        } else if method == RecordOp::Insert {
+            // A statement Insert sends the rows of every table that wait for other companies (RowVersionBulkFlush.al:49-52 of corpus PR
+            // 1831), any Insert those of its own table (O1 and O2 of corpus PR 2325). What an Insert that is not queued does to the other
+            // tables no cell has.
+            self.doubt_other_companies(&company, |t| t != table);
         }
         if insert != InsertKind::Queued || r.is_err() {
             // A read or a write of the table sends what is queued, with a row or without one, through a Record or a RecordRef (corpus PR 2314

@@ -181,6 +181,9 @@ codeunit 50702 "NFB Commit"
 // The steps of a cell, from left to right, on rows 'Grp/Line No.'. S/1 is the source row, T/1 the target row.
 codeunit 50703 "NFB Cells"
 {
+    var
+        CompanyBId: Guid;
+
     // The answer of the last step, the Modify: 'written', 'raised short' or 'raised long'.
     procedure Answer(Sequence: Text) Result: Text
     var
@@ -292,6 +295,79 @@ codeunit 50703 "NFB Cells"
             Commit();
     end;
 
+    // An access of the company NFB B. setup inserts its row B/1 there and keeps its SystemId.
+    local procedure InCompanyB(Access: Text)
+    var
+        Company: Record Company;
+        Any: Record "NFB Row";
+        Other: Record "NFB Other";
+        Ref: RecordRef;
+    begin
+        Company.Name := 'NFB B';
+        if Company.Insert() then;
+        Any.ChangeCompany('NFB B');
+        Other.ChangeCompany('NFB B');
+        case Access of
+            'setup':
+                begin
+                    if Any.Get('B', 1) then
+                        Any.Delete();
+                    Any.Grp := 'B';
+                    Any."Line No." := 1;
+                    Any.Insert();
+                    CompanyBId := Any.SystemId;
+                end;
+            'get':
+                if not Any.Get('B', 1) then
+                    Error('not found');
+            'getmiss':
+                if Any.Get('B', 9) then
+                    Error('found');
+            'sysidhit':
+                if not Any.GetBySystemId(CompanyBId) then
+                    Error('not found');
+            'sysidmiss':
+                if Any.GetBySystemId(CreateGuid()) then
+                    Error('found');
+            'refsysidhit':
+                begin
+                    Ref.Open(Database::"NFB Row", false, 'NFB B');
+                    if not Ref.GetBySystemId(CompanyBId) then
+                        Error('not found');
+                end;
+            'refsysidmiss':
+                begin
+                    Ref.Open(Database::"NFB Row", false, 'NFB B');
+                    if Ref.GetBySystemId(CreateGuid()) then
+                        Error('found');
+                end;
+            'guardedsame':
+                begin
+                    Any.Grp := 'B';
+                    Any."Line No." := 2;
+                    if not Any.Insert() then
+                        Error('not inserted');
+                end;
+            'statementsame':
+                begin
+                    Any.Grp := 'B';
+                    Any."Line No." := 3;
+                    Any.Insert();
+                end;
+            'guardedother':
+                begin
+                    Other.Code := 'G';
+                    if not Other.Insert() then
+                        Error('not inserted');
+                end;
+            'statementother':
+                begin
+                    Other.Code := 'H';
+                    Other.Insert();
+                end;
+        end;
+    end;
+
     local procedure RunSteps(Steps: List of [Text]; var Row: Record "NFB Row"; var NewRow: Record "NFB Row")
     var
         Inserted: Record "NFB Row";
@@ -307,6 +383,8 @@ codeunit 50703 "NFB Cells"
             case true of
                 Step = 'commit':
                     Commit();
+                Step.StartsWith('b:'):
+                    InCompanyB(Step.Substring(3));
                 Step = 'importsix':
                     Import('T', 1, 6);
                 Step = 'importone':

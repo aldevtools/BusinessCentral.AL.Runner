@@ -88,6 +88,8 @@ codeunit 69742 "FBT Worker"
 }
 codeunit 69733 C
 {
+    var BId: Guid;
+
     /// What a page background task's worker sees of the waiting row A after `How` (`none`, `version`, `versionref`), with ` lock` by a
     /// locking read.
     procedure WorkerSees(How: Text): Text
@@ -443,6 +445,7 @@ codeunit 69733 C
             Step = 'insert': if NewRow.Insert(true) then Error('inserted');
             Step = 'transfer': NewRow.TransferFields(Row, false);
             Step = 'othercompanyread': begin OtherCompany(Any); if Any.FindSet() then; end;
+            Step.StartsWith('b:'): InOtherCompany(Step.Substring(3));
             Step = 'othercompanytable':
                 begin
                     OtherCompany(Any);
@@ -463,6 +466,30 @@ codeunit 69733 C
             Step = 'renamelast': begin Any.Get('T', 2); Any.Rename('T', 5); end;
             Step = 'keepkey': NewRow := Row;
             else InsertRow(Any, Step, false);
+        end;
+    end;
+
+    /// An access of company FBT B. `setup` inserts its row B/1 and keeps its SystemId.
+    local procedure InOtherCompany(Access: Text)
+    var Any: Record "FBT Row"; Found: Record "FBT Row"; Other: Record "FBT Other"; Head: Record "FBT Head"; Ref: RecordRef;
+    begin
+        OtherCompany(Any);
+        OtherCompany(Found);
+        Other.ChangeCompany('FBT B');
+        Head.ChangeCompany('FBT B');
+        case Access of
+            'setup': begin InsertRow(Any, 'B/1', false); BId := Any.SystemId; end;
+            'sysidhit': if not Found.GetBySystemId(BId) then Error('not found');
+            'sysidmiss': if Found.GetBySystemId(CreateGuid()) then Error('found');
+            'refsysidhit': begin Ref.Open(Database::"FBT Row", false, 'FBT B'); if not Ref.GetBySystemId(BId) then Error('not found'); end;
+            'refsysidmiss': begin Ref.Open(Database::"FBT Row", false, 'FBT B'); if Ref.GetBySystemId(CreateGuid()) then Error('found'); end;
+            'get': if not Found.Get('B', 1) then Error('not found');
+            'getmiss': if Found.Get('B', 9) then Error('found');
+            'approx': if Found.CountApprox() < 0 then Error('count');
+            'flowfield': begin Head.Grp := 'T'; Head.CalcFields(Rows); end;
+            'guardedother': begin Other.Code := 'G'; if not Other.Insert() then Error('not inserted'); end;
+            'guardedsame': begin SetRow(Any, 'B/2'); if not Any.Insert() then Error('not inserted'); end;
+            'statementother': begin Other.Code := 'H'; Other.Insert(); end;
         end;
     end;
 
@@ -1051,4 +1078,20 @@ fn a_version_read_leaves_what_a_worker_sees() {
             assert_eq!(answer_of("WorkerSees", &format!("{how}{lock}")), none, "{how}{lock}");
         }
     }
+}
+
+/// An access of the table in another company sends the rows that wait here when it is a record method or a statement Insert (O1 and O2
+/// of corpus PR 2325, RowVersionBulkFlush.al:49-52 of corpus PR 1831): T/1 is then the last row of its batch. GetBySystemId through a
+/// Record or a RecordRef, CountApprox, a FlowField and an Insert of another table that is not queued may send them too, which no cell
+/// has: the batch is in doubt and the older rule answers, which writes here (al-runner issue 10598).
+#[test]
+fn an_unmeasured_access_in_another_company_leaves_the_batch_in_doubt() {
+    let mut cases = Vec::new();
+    for access in ["get", "getmiss", "guardedsame", "statementother", "sysidhit", "sysidmiss", "refsysidhit", "refsysidmiss", "approx", "flowfield", "guardedother"] {
+        cases.push(format!("b:setup S/1 T/1 b:{access} T/2 findset insert transfer"));
+    }
+    let cases: Vec<_> = cases.iter().map(|steps| (steps.as_str(), "written|")).collect();
+    check(&cases);
+    // Without the access the two rows are one batch.
+    check(&[("b:setup S/1 T/1 T/2 findset insert transfer", SHORT)]);
 }

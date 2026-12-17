@@ -733,4 +733,72 @@ codeunit 50704 "NFB Tests"
     begin
         CheckWorker('get lock', 'Yes');
     end;
+
+    // An access of the table in another company between T/1 and T/2: a record method or a statement Insert sends the rows that wait
+    // here, so T/1 is the last row of its batch; for GetBySystemId and an Insert of another table that is not queued no cell says.
+    [Test]
+    procedure OtherCompany_None()
+    begin
+        Check('b:setup S/1 T/1 T/2 findset insert transfer modify', 'raised short');
+    end;
+
+    [Test]
+    procedure OtherCompany_Get()
+    begin
+        Check('b:setup S/1 T/1 b:get T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure OtherCompany_GetMiss()
+    begin
+        Check('b:setup S/1 T/1 b:getmiss T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure OtherCompany_GetBySystemId()
+    begin
+        Check('b:setup S/1 T/1 b:sysidhit T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure OtherCompany_GetBySystemIdMiss()
+    begin
+        Check('b:setup S/1 T/1 b:sysidmiss T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure OtherCompany_RecordRefGetBySystemId()
+    begin
+        Check('b:setup S/1 T/1 b:refsysidhit T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure OtherCompany_RecordRefGetBySystemIdMiss()
+    begin
+        Check('b:setup S/1 T/1 b:refsysidmiss T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure OtherCompany_GuardedInsertSameTable()
+    begin
+        Check('b:setup S/1 T/1 b:guardedsame T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure OtherCompany_StatementInsertSameTable()
+    begin
+        Check('b:setup S/1 T/1 b:statementsame T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure OtherCompany_GuardedInsertOtherTable()
+    begin
+        Check('b:setup S/1 T/1 b:guardedother T/2 findset insert transfer modify', 'written');
+    end;
+
+    [Test]
+    procedure OtherCompany_StatementInsertOtherTable()
+    begin
+        Check('b:setup S/1 T/1 b:statementother T/2 findset insert transfer modify', 'written');
+    end;
 }
