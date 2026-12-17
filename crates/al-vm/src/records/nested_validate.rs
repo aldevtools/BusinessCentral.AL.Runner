@@ -36,7 +36,7 @@ pub(crate) const XREC_OF_RUNNING_CALL: &str = "xRec in a table procedure called 
 
 /// How many Validates of one record record/validate/XRecNestedValidateShapes.al ran in one another (the two-level cells
 /// `Validate_TwoLevel*_OneXRec`, :1292-1387: "Item No." nests Mode, which nests Grade); the nested one is the third at most.
-pub(super) const NESTED_VALIDATES_MEASURED: usize = 3;
+const NESTED_VALIDATES_MEASURED: usize = 3;
 
 /// The before-image a Validate hands its triggers as xRec: the field values, and the `RecordState::unpinned_buffer` reason
 /// the xRec gets (the procedure xRec's mark when `records.rs` `unmeasured_xrec_mark` holds for it, `validate_before_image`).

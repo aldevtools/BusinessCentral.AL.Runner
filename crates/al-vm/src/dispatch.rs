@@ -993,9 +993,8 @@ fn app_order(
     //   SubscriberOrder_PlatformTableEvent_DependenciesVisitedInAppIdOrder_DuringInstall,
     //   `A1;A2;F1;F2;B1;B2;D1;D2;C1;C2;M1;M2;`: B declares F before A and A still runs first (declared order has no
     //   effect); B (Zulu) runs before D (Mike) by app id (the publisher does not order dependencies).
-    // Still not pinned, so still refused where it changes the order (`visit_orders`): whether BC walks from every
-    // app or only from the apps no other app depends on, and whether it sorts those apps by publisher first. Both
-    // probes give the same order under each of these readings.
+    // The corpus:"LT TT Subscriber Order Tests"/SubscriberOrder_CompanyOnAfterModifyEvent_TwoTopLevelApps cell below pins that BC walks from every
+    // app and does not sort by publisher; `visit_order_by_id` is the one reading.
     // Measured pairs of apps that do not depend on each other, for one event (`MEASURED_PAIRS`): when they and the
     // dependencies order every pair of apps here, that order is served; anything else falls through to the readings.
     if let Some(measured) = measured_order(program, object, event, &order, &depends) {
@@ -1006,8 +1005,10 @@ fn app_order(
     // BC walks from every app, not only from the apps no other app depends on, and does not sort by publisher; al-runner
     // issue 6924).
     // Pinned by corpus:"LT BW Subscriber Order Tests" SubscriberOrder_PlatformTableEvent_AppsThatDoNotDependOnEachOther_SixApps, SubscriberOrder_PlatformTableEvent_DuringInstallOfTheTestApp, SubscriberOrder_PlatformTableEvent_DependenciesVisitedInAppIdOrderNotDeclaredOrder, SubscriberOrder_PlatformTableEvent_DependenciesVisitedInAppIdOrder_DuringInstall (was assumption `cross-app-subscriber-order-by-app-id`).
-    let models = visit_orders(&program.apps, graph);
-    models[0].1.iter().copied().filter(|a| order.contains(a)).collect()
+    visit_order_by_id(&program.apps, graph)
+        .into_iter()
+        .filter(|a| order.contains(a))
+        .collect()
 }
 
 /// The order of the apps in `apps` (indexes into `program.apps`) when the dependencies (`depends(a, b)`: a depends on b)
@@ -1072,18 +1073,13 @@ fn reaches(a: usize, b: usize, apps: &[usize], before: &dyn Fn(usize, usize) -> 
     false
 }
 
-pub(crate) fn visit_orders(
-    apps: &[al_ir::AppInfo],
-    graph: crate::app_graph::View<'_>,
-) -> Vec<(&'static str, Vec<usize>)> {
+/// The apps in ascending app id, each app's dependencies before it (depth first, post-order).
+pub(crate) fn visit_order_by_id(apps: &[al_ir::AppInfo], graph: crate::app_graph::View<'_>) -> Vec<usize> {
     // Each app's dependencies that are apps here, in ascending app id (`app_graph.rs`).
     let keys: Vec<String> = apps.iter().map(|a| a.id.to_ascii_lowercase()).collect();
     let key = |a: usize| keys[a].as_str();
     let deps: Vec<&[usize]> = (0..apps.len()).map(|a| graph.direct(a)).collect();
     let deps_of = |a: usize| -> Vec<usize> { deps[a].to_vec() };
-    let depended_on: Vec<bool> = (0..apps.len())
-        .map(|a| (0..apps.len()).any(|o| o != a && deps[o].contains(&a)))
-        .collect();
     let visit = |roots: Vec<usize>| -> Vec<usize> {
         let mut placed = vec![false; apps.len()];
         let mut entered = vec![false; apps.len()];
@@ -1122,22 +1118,7 @@ pub(crate) fn visit_orders(
     };
     let mut all: Vec<usize> = (0..apps.len()).collect();
     all.sort_by_key(|&a| key(a));
-    let mut tops: Vec<usize> = all.iter().copied().filter(|&a| !depended_on[a]).collect();
-    let by_id = visit(all);
-    let tops_by_id = visit(tops.clone());
-    tops.sort_by_cached_key(|&a| (apps[a].publisher.to_lowercase(), key(a).to_string()));
-    let tops_by_publisher = visit(tops);
-    vec![
-        ("", by_id),
-        (
-            "whether BC walks from every app in ascending app id or only from the apps no other app depends on",
-            tops_by_id,
-        ),
-        (
-            "whether BC sorts the apps no other app depends on by publisher before app id",
-            tops_by_publisher,
-        ),
-    ]
+    visit(all)
 }
 
 #[cfg(test)]
