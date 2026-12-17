@@ -306,7 +306,9 @@ pub struct Engine {
     pub(crate) field_facts: Arc<[Vec<ir::FieldFacts>]>,
     /// Per table object, the positions of the fields `RecordRef.FieldCount` and `FieldIndex` enumerate, in their order
     /// (`refs.rs` `enumerable_fields`), worked out on first use: they depend on the program alone (al-runner issue 5911).
-    pub(crate) enumerable_fields: Arc<[std::sync::OnceLock<Box<[usize]>>]>,
+    pub(crate) enumerable_fields: Arc<[std::sync::OnceLock<refs::FieldOrder>]>,
+    /// The same for the keys, as `RecordRef.KeyIndex` numbers them (`refs.rs` `key_numbers`).
+    pub(crate) key_numbers: Arc<[std::sync::OnceLock<refs::KeyOrder>]>,
     /// Names this engine among all those the process built: state shared between sessions of one engine is keyed by it.
     pub uid: u64,
     /// The lookups of `platform::objects::Catalog` by object name and id, built on the first ask. The program is shared
@@ -537,6 +539,7 @@ impl Engine {
             })
             .collect();
         let enumerable_fields = (0..heads.len()).map(|_| Default::default()).collect();
+        let key_numbers = (0..heads.len()).map(|_| Default::default()).collect();
         let mut unevaluable_init = std::collections::HashMap::new();
         for (i, o) in heads.iter().enumerate() {
             for (pos, f) in o.table.iter().flat_map(|t| t.fields.iter().enumerate()) {
@@ -592,6 +595,7 @@ impl Engine {
             object_facts: object_facts.into(),
             field_facts: field_facts.into(),
             enumerable_fields,
+            key_numbers,
             uid: NEXT_ENGINE_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             catalog_maps: Default::default(),
             delete_subscribed: Default::default(),
@@ -645,6 +649,7 @@ impl Engine {
             object_facts: self.object_facts.clone(),
             field_facts: self.field_facts.clone(),
             enumerable_fields: self.enumerable_fields.clone(),
+            key_numbers: self.key_numbers.clone(),
             uid: NEXT_ENGINE_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             catalog_maps: self.catalog_maps.clone(),
             delete_subscribed: Default::default(),
@@ -736,6 +741,7 @@ impl Engine {
             caption_open_risks: _,
             positions_by_object: _,
             enumerable_fields: _,
+            key_numbers: _,
             served_tables: _,
             derived: _,
             install_facts: _,

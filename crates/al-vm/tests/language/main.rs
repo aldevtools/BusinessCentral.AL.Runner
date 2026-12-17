@@ -220,6 +220,7 @@ mod recordid_bookmark;
 mod recordid_code_text_key;
 mod recordid_evaluate_fieldref;
 mod recordref_by_name;
+mod recordref_field_index_order;
 mod recordref_property_assign;
 mod recordref_system_id_no;
 mod relation_blank_member;
