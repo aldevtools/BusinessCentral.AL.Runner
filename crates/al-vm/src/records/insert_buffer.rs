@@ -87,9 +87,11 @@ pub(crate) struct InsertQueue {
     /// there: a read outside the record methods (`note_indirect_read_of_queue`). What a worker sees after it is measured (:708); a
     /// duplicate that the count then raises or leaves pending is not, and runs through this assumption (`note_insert_buffer`).
     restarted_by: Option<Assumption>,
-    /// An access that only the cells of `followed_target.rs` show to send the queue ended its batch (`send_queue_assumed`) since it was
-    /// last sent. The count of five and what a worker sees stay as they were: on BC that access sends the rows, so where the count
-    /// stands there is not measured, and a duplicate that it raises or leaves pending runs through `failed-insert-target-batched`.
+    /// An access that only the cells of `followed_target.rs` show to send the queue ended the batch of the rows before it
+    /// (`send_queue_assumed`) since the queue was last sent. Both counts of five, `keys` and `batched`, and what a worker sees stay as
+    /// they were: on BC that access sends the rows, so where a count stands after it is not measured. Each row that joins the queue
+    /// until it is sent leaves its batch in doubt (`al_row`), and a duplicate that the count raises or leaves pending runs through
+    /// `failed-insert-target-batched`.
     batch_ended_unsent: bool,
     /// Whether it is not certain that the rows that wait are one batch on BC ([`FollowedBatch::doubt`]): an access that no cell
     /// measures may have sent some of them. Set by [`InsertQueue::doubt`] alone; the batch that ends takes it.
@@ -135,6 +137,11 @@ impl InsertQueue {
     /// The waiting rows are a batch: they go to `followed`, and the next row starts another.
     fn end_batch(&mut self, followed: &mut FollowedRows) {
         self.batched = 0;
+        self.close_batch(followed);
+    }
+
+    /// The waiting rows go to `followed` as one batch; the count of the batch stays.
+    fn close_batch(&mut self, followed: &mut FollowedRows) {
         let doubt = std::mem::take(&mut self.doubt);
         if let Some((first, last)) = self.versions.take().filter(|(first, last)| first < last) {
             (followed.tables.entry(self.table, &self.company)).add(FollowedBatch { first, last, doubt });
@@ -173,6 +180,11 @@ impl InsertQueue {
             self.versions
                 .map_or((version, version), |(a, b)| (a.min(version), b.max(version))),
         );
+        // No cell has where BC's batches end after an access that only `followed_target.rs` shows to send the queue (al-runner issue
+        // 10598).
+        if self.batch_ended_unsent {
+            self.doubt();
+        }
     }
 
     /// The platform inserted the row with the row version `version`. The row of an XmlPort import is one of the batch, also its first
@@ -668,9 +680,10 @@ impl Session {
         self.note_version_read_of_queue(t.object, &company, version);
     }
 
-    /// Ends the batch of the queue at `i` for an access that only the cells of `followed_target.rs` show to send it. While a duplicate of
-    /// its table is pending it stays: no cell has the two together. Only the batch ends: the count of five and the rows a page background
-    /// task's worker does not see stay as on a run without this send, as no cell measures them after it (`InsertQueue::batch_ended_unsent`).
+    /// Ends the batch of the rows that wait in the queue at `i` for an access that only the cells of `followed_target.rs` show to send it.
+    /// While a duplicate of its table is pending it stays: no cell has the two together. Both counts of five and the rows a page
+    /// background task's worker does not see stay as on a run without this send, and the rows after it are in doubt, as no cell measures
+    /// them after it (`InsertQueue::batch_ended_unsent`).
     fn send_queue_assumed(&mut self, i: usize) {
         let q = &self.tx.open.insert_buffer[i];
         let pending = (self.tx.open.deferred_insert.as_ref()).is_some_and(|d| d.table == q.table as usize);
@@ -678,7 +691,7 @@ impl Session {
             return;
         }
         let q = &mut self.tx.open.insert_buffer[i];
-        q.end_batch(&mut self.tx.followed);
+        q.close_batch(&mut self.tx.followed);
         q.batch_ended_unsent = true;
     }
 
