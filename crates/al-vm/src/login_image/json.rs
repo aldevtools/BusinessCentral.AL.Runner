@@ -154,6 +154,66 @@ impl JsonFrozen {
     }
 }
 
+impl JsonFrozen {
+    /// The nodes this node holds as children.
+    fn children(&self) -> Vec<NodeId> {
+        match &self.shape {
+            Shape::Object(entries) => entries.iter().map(|&(_, id)| id).collect(),
+            Shape::Array(items) => items.clone(),
+            _ => Vec::new(),
+        }
+    }
+}
+
+/// `Some(what)` when the JSON links of `arena` are not a forest: a child link or a parent link that leads back to its own
+/// node. A walk of a live session never writes one; a broken image does, and the JSON writer recurses over the children
+/// and `Path()` over the parents without end (reviewer bot, PR 9497, round 5). The two directions are checked apart: a
+/// node may be a child of its parent and name that parent as its own parent.
+pub(super) fn cycle(arena: &super::arena::Arena) -> Option<&'static str> {
+    let json = |id: NodeId| match arena.nodes.get(id.0 as usize) {
+        Some(Node::Library(_, super::library::LibraryNode::Json(j))) => Some(j),
+        _ => None,
+    };
+    let directions: [(&'static str, fn(&JsonFrozen) -> Vec<NodeId>); 2] = [
+        ("a JSON child link leads back to its own node", JsonFrozen::children),
+        ("a JSON parent link leads back to its own node", |j| {
+            j.parent.into_iter().collect()
+        }),
+    ];
+    for (what, next) in directions {
+        // 0 = not seen, 1 = on the current path, 2 = done; an explicit stack, as the cycle must not overflow ours.
+        let mut state = vec![0u8; arena.nodes.len()];
+        for start in 0..arena.nodes.len() {
+            if json(NodeId(start as u32)).is_none() || state[start] != 0 {
+                continue;
+            }
+            state[start] = 1;
+            let mut stack = vec![(start, next(json(NodeId(start as u32)).unwrap()).into_iter())];
+            while let Some((at, kids)) = stack.last_mut() {
+                let at = *at;
+                match kids.next() {
+                    None => {
+                        state[at] = 2;
+                        stack.pop();
+                    }
+                    Some(kid) => {
+                        let Some(j) = json(kid) else { continue };
+                        match state[kid.0 as usize] {
+                            1 => return Some(what),
+                            0 => {
+                                state[kid.0 as usize] = 1;
+                                stack.push((kid.0 as usize, next(j).into_iter()));
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
 impl Maker<'_> {
     /// The JSON cell of `j`, every handle it names made already.
     pub(crate) fn json(&self, j: &JsonFrozen) -> LibraryValue {

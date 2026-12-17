@@ -1594,9 +1594,16 @@ fn a_saved_system_id_of_the_wrong_kind_refuses_the_thaw_and_a_guid_is_taken() {
     assert!(matches!(target.thaw_login_image(&wrong), Err(NotThawed::Image(_))));
     let mut guid = image(&mut f.session);
     record(&mut guid).plant("saved system id", Frozen::Plain(plain::Plain::Guid([7; 16])));
-    new_session(&f.session)
+    let mut taken = new_session(&f.session);
+    taken
         .thaw_login_image(&guid)
         .unwrap_or_else(|why| panic!("a saved Guid: {}", why.reason()));
+    // The installed record's own read kept the Guid the image saved, not a Null in its place.
+    let kept = taken.codeunit_instance(f.keeper).borrow().globals.iter().any(|g| {
+        matches!(g, Value::Record(r) if matches!(
+            &r.borrow().own_read.0, Some(m) if matches!(m.system_id, Value::Guid(id) if id == [7; 16])))
+    });
+    assert!(kept, "a record of the keeper holds the saved Guid in its own read");
 }
 
 /// The image of Keeper's run with a JSON tree planted in its arena: a JsonObject cell under which `child` is the one
@@ -1632,6 +1639,52 @@ fn image_with_json_link(f: &mut Fx, place: &str, payload_is_json: bool) -> Login
         },
     ));
     image
+}
+
+// A JSON child link or parent link that leads back to its own node is a broken image, in each direction: a self-link and
+// a two-cell cycle are refused (`NotThawed::Image`) before the thaw builds a cell, where the JSON writer and `Path()` would
+// recurse without end; a tree whose child names its parent weakly thaws (reviewer bot, PR 9497, round 5).
+#[test]
+fn json_links_that_lead_back_to_their_own_node_refuse_the_thaw() {
+    use arena::{Node, NodeId};
+    use library::LibraryNode;
+    let mut f = fx();
+    f.run("FillDatabase");
+    f.run("FillCollections");
+    let cases: [(&str, [(Vec<usize>, Option<usize>); 2]); 5] = [
+        ("a tree with a weak parent", [(vec![1], None), (vec![], Some(0))]),
+        ("a child that is its own cell", [(vec![0], None), (vec![], None)]),
+        ("two cells that hold each other", [(vec![1], None), (vec![0], None)]),
+        ("a parent that is its own cell", [(vec![], Some(0)), (vec![], None)]),
+        (
+            "two cells that are each other's parent",
+            [(vec![], Some(1)), (vec![], Some(0))],
+        ),
+    ];
+    for (name, cells) in cases {
+        let mut image = image(&mut f.session);
+        let first = image.arena.nodes.len();
+        for (kids, parent) in cells {
+            let plant = |i: usize| NodeId((first + i) as u32);
+            image.arena.nodes.push(Node::Library(
+                LibraryKind::JsonToken,
+                LibraryNode::Json(Box::new(json::JsonFrozen::plant(
+                    "array",
+                    kids.into_iter().map(plant).collect(),
+                    parent.map(plant),
+                ))),
+            ));
+        }
+        let refused = new_session(&f.session).thaw_login_image(&image);
+        assert_eq!(
+            refused.is_ok(),
+            name == "a tree with a weak parent",
+            "{name}: {refused:?}"
+        );
+        if let Err(why) = refused {
+            assert!(matches!(why, NotThawed::Image(_)), "{name}: {why:?}");
+        }
+    }
 }
 
 // A JSON tree names its children and its parent by node: the thaw takes a cell that is a JSON one by its tag and by its

@@ -249,6 +249,9 @@ pub(crate) fn make(
         callstacks: Vec::new(),
         emptied: Vec::new(),
     };
+    if let Some(what) = super::json::cycle(arena) {
+        return Err(what);
+    }
     make_shells(&mut m, session);
     make_xrecs(&mut m);
     make_tables_and_rows(&mut m);
