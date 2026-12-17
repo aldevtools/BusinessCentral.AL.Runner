@@ -361,7 +361,8 @@ pub(crate) enum Left {
     /// As the test left it.
     Kept(Assumption),
     /// As the test left it: the next test reads it on the first assumption, as [`Left::Kept`], and the tests after that one
-    /// on the second ([`statements_kept`]).
+    /// on the second ([`statements_kept`]). When the second is `runner-function-codeunit-run`, the next test reads on both:
+    /// the cells of the first have no run.
     KeptOn(Assumption, Assumption),
     /// As at the checkpoint after OnRun.
     Restored(Assumption),
