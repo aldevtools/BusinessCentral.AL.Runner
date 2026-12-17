@@ -530,6 +530,63 @@ codeunit 53101 "SLC Tests"
         ModifyRaises(Stale);
     end;
 
+    // The RecordRef lock in the other company beside a lock or a write of the table in the own company, and a buffer a find
+    // loaded: no cell has them, and each reads as on main.
+    [Test]
+    procedure Same_RecordRefLockThenOwnLock()
+    var
+        Stale: Record "SLC Row";
+        Own: Record "SLC Row";
+    begin
+        MakeStale(Stale);
+        LockByRef();
+        Own.LockTable();
+        Stale.Body := 'stale';
+        Stale.Modify(false);
+    end;
+
+    [Test]
+    procedure Same_OwnLockThenRecordRefLock()
+    var
+        Stale: Record "SLC Row";
+        Own: Record "SLC Row";
+    begin
+        MakeStale(Stale);
+        Own.LockTable();
+        LockByRef();
+        Stale.Body := 'stale';
+        Stale.Modify(false);
+    end;
+
+    [Test]
+    procedure Same_RecordRefLockThenWriteOfAnotherRow()
+    var
+        Stale: Record "SLC Row";
+        Second: Record "SLC Row";
+    begin
+        MakeStale(Stale);
+        LockByRef();
+        Second.Get(2);
+        Second.Body := 'second';
+        Second.Modify(false);
+        Stale.Body := 'stale';
+        Stale.Modify(false);
+    end;
+
+    [Test]
+    procedure Same_BufferFromFindFirst()
+    var
+        Stale: Record "SLC Row";
+    begin
+        InsertRows(Stale);
+        Stale.SetRange("No.", 1);
+        Stale.FindFirst();
+        ModifyByOther();
+        LockInOther();
+        Stale.Body := 'stale';
+        Stale.Modify(false);
+    end;
+
     local procedure ReadLocking()
     var
         Any: Record "SLC Row";
