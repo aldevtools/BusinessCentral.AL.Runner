@@ -2057,7 +2057,12 @@ impl Session {
                             .version_entry
                             .carried(al_builtins::value::VersionVia::Assigned);
                         let mut d = dst.borrow_mut();
-                        self.replace_record_fields(&dst, &mut d, fields.into(), crate::records::WholeWriter::Assignment);
+                        self.replace_record_fields(
+                            &dst,
+                            &mut d,
+                            fields.into(),
+                            crate::records::WholeWriter::Assignment,
+                        );
                         d.row_origin = row_origin;
                         d.version_entry = entry;
                         d.failed_insert_id = failed_insert_id;

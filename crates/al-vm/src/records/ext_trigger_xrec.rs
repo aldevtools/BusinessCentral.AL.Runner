@@ -77,7 +77,7 @@ pub(crate) enum ExtXrecMiss {
     NotAlStatement,
     InTryFunction,
     NoTestMethod,
-    /// A call already runs on the record's handle (`write_call_xrec.rs` `Session::write_call_miss`).
+    /// A call already runs on a record of the table (`write_call_xrec.rs` `Session::write_call_miss`).
     CallRunning,
     TriggerFrame,
     EventFrame,
@@ -134,7 +134,7 @@ impl ExtXrecMiss {
             }
             Self::InTryFunction => ext_trigger_mark!("the call runs in a TryFunction"),
             Self::NoTestMethod => ext_trigger_mark!("no [Test] method runs below the call"),
-            Self::CallRunning => ext_trigger_mark!("an insert or delete already runs on the record"),
+            Self::CallRunning => ext_trigger_mark!("an insert or delete already runs on a record of the table"),
             Self::TriggerFrame => ext_trigger_mark!("a trigger runs between the [Test] method and the call"),
             Self::EventFrame => {
                 ext_trigger_mark!("an event subscriber or publisher runs between the [Test] method and the call")

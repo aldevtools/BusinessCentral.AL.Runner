@@ -43,6 +43,71 @@ codeunit 52320 "NXH Tests"
         S.Description := 'SRC';
     end;
 
+    // The shapes that keep main's result and pass on both sides come first: a test after a refused one is flagged
+    // `ran-after-refused-step` on main, which would be a difference that has nothing to do with the shape.
+
+    [Test]
+    procedure Keep_ModifyTrue_FromParentTrigger()
+    var
+        P: Record "XA NXH Parent";
+    begin
+        Start();
+        P.Init();
+        P."Entry No." := 1;
+        P.Kind := 'HIM';
+        P.Insert(true);
+        Log.AssertSame(1);
+    end;
+
+    [Test]
+    procedure Keep_ModifyTrue_AfterWholeWrite()
+    var
+        L: Record "XA NXH Line";
+        S: Record "XA NXH Line";
+    begin
+        StoredRow(S);
+        L := S;
+        L.Modify(true);
+        Log.AssertSame(1);
+    end;
+
+    [Test]
+    procedure Keep_Rename_AfterWholeWrite()
+    var
+        L: Record "XA NXH Line";
+        S: Record "XA NXH Line";
+    begin
+        StoredRow(S);
+        L := S;
+        L.Rename(2);
+        Log.AssertSame(1);
+    end;
+
+    [Test]
+    procedure Keep_InsertFalse_AfterWholeWrite()
+    var
+        L: Record "XA NXH Line";
+        S: Record "XA NXH Line";
+    begin
+        StoredRow(S);
+        L := S;
+        NewLine(L, 2, 'D2');
+        L.Insert(false);
+        Log.AssertSame(0);
+    end;
+
+    [Test]
+    procedure Keep_DeleteFalse_AfterWholeWrite()
+    var
+        L: Record "XA NXH Line";
+        S: Record "XA NXH Line";
+    begin
+        StoredRow(S);
+        L := S;
+        L.Delete(false);
+        Log.AssertSame(0);
+    end;
+
     // Waldo's first shape: CreateSalesLine twice on one variable.
     [Test]
     procedure Waldo1_CreateLineTwice_OneVariable()
@@ -94,19 +159,6 @@ codeunit 52320 "NXH Tests"
         Log.AssertSame(2);
     end;
 
-    // The extension's OnInsert inserts another row of its own table through a local variable (assumed, no cell: the inner call
-    // and the outer call after it).
-    [Test]
-    procedure Nested_SameTableInExtensionOnInsert()
-    var
-        L: Record "XA NXH Line";
-    begin
-        Start();
-        NewLine(L, 1, 'NEST');
-        L.Insert(true);
-        Log.AssertSame(4);
-    end;
-
     [Test]
     procedure History_AssignInTest_ThenInitInsert()
     var
@@ -156,6 +208,19 @@ codeunit 52320 "NXH Tests"
         L := S;
         L.Delete(true);
         Log.AssertSame(1);
+    end;
+
+    [Test]
+    procedure History_TemporaryTarget_AfterWholeWrite()
+    var
+        T: Record "XA NXH Line" temporary;
+        S: Record "XA NXH Line";
+    begin
+        StoredRow(S);
+        T := S;
+        NewLine(T, 2, 'D2');
+        T.Insert(true);
+        Log.AssertSame(2);
     end;
 
     [Test]
@@ -234,69 +299,7 @@ codeunit 52320 "NXH Tests"
         Reply := true;
     end;
 
-    // The shapes below keep main's result.
-
-    [Test]
-    procedure Keep_ModifyTrue_FromParentTrigger()
-    var
-        P: Record "XA NXH Parent";
-    begin
-        Start();
-        P.Init();
-        P."Entry No." := 1;
-        P.Kind := 'HIM';
-        P.Insert(true);
-        Log.AssertSame(1);
-    end;
-
-    [Test]
-    procedure Keep_ModifyTrue_AfterWholeWrite()
-    var
-        L: Record "XA NXH Line";
-        S: Record "XA NXH Line";
-    begin
-        StoredRow(S);
-        L := S;
-        L.Modify(true);
-        Log.AssertSame(1);
-    end;
-
-    [Test]
-    procedure Keep_Rename_AfterWholeWrite()
-    var
-        L: Record "XA NXH Line";
-        S: Record "XA NXH Line";
-    begin
-        StoredRow(S);
-        L := S;
-        L.Rename(2);
-        Log.AssertSame(1);
-    end;
-
-    [Test]
-    procedure Keep_InsertFalse_AfterWholeWrite()
-    var
-        L: Record "XA NXH Line";
-        S: Record "XA NXH Line";
-    begin
-        StoredRow(S);
-        L := S;
-        NewLine(L, 2, 'D2');
-        L.Insert(false);
-        Log.AssertSame(0);
-    end;
-
-    [Test]
-    procedure Keep_DeleteFalse_AfterWholeWrite()
-    var
-        L: Record "XA NXH Line";
-        S: Record "XA NXH Line";
-    begin
-        StoredRow(S);
-        L := S;
-        L.Delete(false);
-        Log.AssertSame(0);
-    end;
+    // The shapes below keep main's refusal.
 
     [Test]
     procedure Keep_DeleteAllRows_AfterWholeWrite()
@@ -381,16 +384,15 @@ codeunit 52320 "NXH Tests"
         Log.AssertSame(1);
     end;
 
+    // The extension's OnInsert inserts another row of its own table through a local variable (no cell: the inner call and the outer call after it): keeps main's refusal.
     [Test]
-    procedure Keep_TemporaryRecord_AfterWholeWrite()
+    procedure Nested_SameTableInExtensionOnInsert()
     var
-        T: Record "XA NXH Line" temporary;
-        S: Record "XA NXH Line";
+        L: Record "XA NXH Line";
     begin
-        StoredRow(S);
-        T := S;
-        NewLine(T, 2, 'D2');
-        T.Insert(true);
-        Log.AssertSame(2);
+        Start();
+        NewLine(L, 1, 'NEST');
+        L.Insert(true);
+        Log.AssertSame(4);
     end;
 }

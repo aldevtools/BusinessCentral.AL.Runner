@@ -835,7 +835,9 @@ impl Session {
     ///   `OnOpenPage` and an action (corpus PR 1910, merged, not pinned: tableextension/general/LTXRFFramesTests.Codeunit.al,
     ///   168 cells, header "the frame makes no difference"; `Codeunit.Run`: XRecMsTablesTests.al:1291-1359). A [Test] method
     ///   runs below the statement, as in every cell.
-    /// - No call runs on the handle already (main refused every frame such a statement could stand in).
+    /// - No call runs on a record of the table already: a statement of the table inside its own call (an extension's `OnInsert`
+    ///   that inserts a row of its own table through a local variable) has no cell, so it keeps main's answer, the refusal
+    ///   (assumption `xrec-insert-delete-call`, shape still to measure).
     ///
     /// Every other statement (`Modify(true)`, `Rename`, `Insert(false)`, `Delete(false)`, a row of a `DeleteAll`) keeps main's
     /// answer: no whole write into the record (`RecordState::fields_from_other`), the frames of `call_site_miss`.
@@ -856,7 +858,7 @@ impl Session {
         let statement = matches!(kind, CallKind::Insert | CallKind::Delete) && run_trigger && !delete_all;
         if statement {
             self.test_method_below(self.frames.len())?;
-            if self.write_calls_on(caller) != 0 {
+            if self.write_call_on_table(table) {
                 return Err(ExtXrecMiss::CallRunning);
             }
         } else {
@@ -967,10 +969,14 @@ impl Session {
         }
     }
 
-    /// How many calls run on `rec` ([`Self::write_call_miss`]: a statement on a handle a call already runs on keeps main's answer).
-    pub(super) fn write_calls_on(&self, rec: &Rec) -> usize {
-        let handle = Rc::as_ptr(rec) as usize;
-        self.write_calls.borrow().iter().filter(|c| c.handle == handle).count()
+    /// Whether a call runs on a record of table object `table`, or on one that cannot be read now
+    /// ([`Self::write_call_miss`]: a statement of the table inside its own call keeps main's answer).
+    fn write_call_on_table(&self, table: usize) -> bool {
+        let table = u32::try_from(table).ok();
+        let calls = self.write_calls.borrow();
+        calls
+            .iter()
+            .any(|c| same_table(c.rec.upgrade().and_then(|rc| table_of(&rc)), table))
     }
 
     /// The newest call running on `rc` while it is still in its measured shape.
