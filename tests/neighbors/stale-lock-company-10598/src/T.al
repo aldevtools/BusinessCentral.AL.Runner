@@ -1,6 +1,7 @@
 // A Modify through a buffer made stale by another variable's committed Modify, after a LockTable (al-runner issue 10598).
 // Q1 and Q2 are the cells of corpus PR 2293, "REC Stale Lock Company"; Q3 to Q8 those of corpus PR 2313, "REC Stale Lock Company Beside".
 // E_ tests: the shapes of corpus PR 2325, "REC FailEd Stale Lock Tests". Refused_ tests: shapes beside such a lock that no cell has.
+// RefLock_ tests: a RecordRef lock beside a step no cell has.
 table 53100 "SLC Row"
 {
     fields
@@ -585,6 +586,140 @@ codeunit 53101 "SLC Tests"
         LockInOther();
         Stale.Body := 'stale';
         Stale.Modify(false);
+    end;
+
+    // RefLock_ tests: the Record cells Q3 to Q8, K1, W1 and W-Delete with the lock through a RecordRef. No cell has these chains yet
+    // (corpus PR 2335 comes next): main's refusal on both. The expected values are those of the Record cells.
+
+    [Test]
+    procedure RefLock_GetOfAnotherRow()
+    var
+        Stale: Record "SLC Row";
+        Any: Record "SLC Row";
+        Side: Record "SLC Side";
+        N: Integer;
+    begin
+        MakeStale(Stale);
+        LockByRef();
+        Any.Get(2);
+        ModifyRaises(Stale);
+    end;
+
+    [Test]
+    procedure RefLock_FindFirst()
+    var
+        Stale: Record "SLC Row";
+        Any: Record "SLC Row";
+        Side: Record "SLC Side";
+        N: Integer;
+    begin
+        MakeStale(Stale);
+        LockByRef();
+        Any.SetRange("No.", 1);
+        Any.FindFirst();
+        ModifyRaises(Stale);
+    end;
+
+    [Test]
+    procedure RefLock_Count()
+    var
+        Stale: Record "SLC Row";
+        Any: Record "SLC Row";
+        Side: Record "SLC Side";
+        N: Integer;
+    begin
+        MakeStale(Stale);
+        LockByRef();
+        N := Any.Count();
+        ModifyRaises(Stale);
+    end;
+
+    [Test]
+    procedure RefLock_InsertOfOtherTable()
+    var
+        Stale: Record "SLC Row";
+        Any: Record "SLC Row";
+        Side: Record "SLC Side";
+        N: Integer;
+    begin
+        MakeStale(Stale);
+        LockByRef();
+        Side."No." := 1;
+        Side.Insert(false);
+        ModifyRaises(Stale);
+    end;
+
+    [Test]
+    procedure RefLock_LockOfOtherTable()
+    var
+        Stale: Record "SLC Row";
+        Any: Record "SLC Row";
+        Side: Record "SLC Side";
+        N: Integer;
+    begin
+        MakeStale(Stale);
+        LockByRef();
+        Side.LockTable();
+        ModifyRaises(Stale);
+    end;
+
+    [Test]
+    procedure RefLock_AllSteps()
+    var
+        Stale: Record "SLC Row";
+        Any: Record "SLC Row";
+        Side: Record "SLC Side";
+        N: Integer;
+    begin
+        MakeStale(Stale);
+        LockByRef();
+        Any.Get(1);
+        Side."No." := 1;
+        Side.Insert(false);
+        Side.LockTable();
+        ModifyRaises(Stale);
+    end;
+
+    [Test]
+    procedure RefLock_TwoCommits()
+    var
+        Stale: Record "SLC Row";
+        Any: Record "SLC Row";
+        Side: Record "SLC Side";
+        N: Integer;
+    begin
+        MakeStale(Stale);
+        Commit();
+        LockByRef();
+        ModifyRaises(Stale);
+    end;
+
+    [Test]
+    procedure RefLock_ModifyTrue()
+    var
+        Stale: Record "SLC Row";
+        Any: Record "SLC Row";
+        Side: Record "SLC Side";
+        N: Integer;
+    begin
+        MakeStale(Stale);
+        LockByRef();
+        asserterror Stale.Modify(true);
+        RecordChanged();
+    end;
+
+    [Test]
+    procedure RefLock_Delete()
+    var
+        Stale: Record "SLC Row";
+        Any: Record "SLC Row";
+        Side: Record "SLC Side";
+        N: Integer;
+    begin
+        MakeStale(Stale);
+        LockByRef();
+        asserterror Stale.Delete(false);
+        RecordChanged();
     end;
 
     local procedure ReadLocking()

@@ -212,12 +212,15 @@ impl Session {
         self.lock_through_recordref(locked, UnpinnedLock::RecordRefLockTable);
         self.note_recordref_lock(rec, t);
         if !temporary && r.is_ok() {
+            let at = self.tx.open.locked_tables.len().saturating_sub(1);
             let lock = {
                 let st = rec.borrow();
                 crate::state::RecordRefLock {
                     table: st.table,
                     company: st.company.clone(),
                     plain: args.is_empty() && st.filters.is_empty(),
+                    positioned: st.position.is_some(),
+                    at,
                 }
             };
             self.tx.open.locks.recordref_locks.push(lock);

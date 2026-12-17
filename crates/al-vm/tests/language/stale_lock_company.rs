@@ -15,7 +15,7 @@ table 2000000006 Company { DataPerCompany = false; fields { field(1; Name; Text[
 codeunit 69741 C
 {
     procedure Answer(Steps: Text; Write: Text): Text
-    var Stale: Record "SLC Row"; Any: Record "SLC Row"; InOther: Record "SLC Row"; Side: Record "SLC Side"; SideInOther: Record "SLC Side"; Company: Record Company; RR: RecordRef; Iso: RecordRef; Step: Text; N: Integer;
+    var Stale: Record "SLC Row"; Any: Record "SLC Row"; Fresh: Record "SLC Row"; InOther: Record "SLC Row"; Side: Record "SLC Side"; SideInOther: Record "SLC Side"; Company: Record Company; RR: RecordRef; Iso: RecordRef; Step: Text; N: Integer;
     begin
         Company.Name := 'SLC B';
         Company.Insert();
@@ -67,7 +67,10 @@ codeunit 69741 C
                 'locksideother': begin SideInOther.ChangeCompany('SLC B'); SideInOther.LockTable(); end;
                 'refupdlock': begin Iso.Open(Database::"SLC Row"); Iso.ReadIsolation := IsolationLevel::UpdLock; if Iso.FindFirst() then; end;
                 'lockref': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Row"); RR.LockTable(); end;
-                'lockgettable': begin if RR.Number() <> 0 then RR.Close(); RR.GetTable(Any); RR.LockTable(); end;
+                'lockgettable': begin if RR.Number() <> 0 then RR.Close(); RR.GetTable(Fresh); RR.LockTable(); end;
+                'getreflock': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Row"); RR.Get(Any.RecordId()); RR.LockTable(); end;
+                'findreflock': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Row"); RR.FindFirst(); RR.LockTable(); end;
+                'gettablereadlock': begin if RR.Number() <> 0 then RR.Close(); RR.GetTable(Any); RR.LockTable(); end;
                 'lockrefother': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Row", false, 'SLC B'); RR.LockTable(); end;
                 'locksideref': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Side"); RR.LockTable(); end;
                 'locksiderefother': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Side", false, 'SLC B'); RR.LockTable(); end;
@@ -290,8 +293,6 @@ fn a_lock_in_another_company_is_no_contact() {
         ("lockother locksideref", "modify", "raised"),
         ("locksideref lockother", "modify", "raised"),
         ("locksideref lockrefother", "modify", "raised"),
-        // The other order: corpus PR 2335 locks another table before and after the table, through a Record or a RecordRef.
-        ("lockrefother locksideref", "modify", "raised"),
         ("rowinother", "modify", "raised"),
         ("lockother rowinother", "modify", "raised"),
         ("ownmodify lockother", "modify", "raised"),
@@ -349,7 +350,7 @@ fn a_recordref_lock_beside_an_extension_trigger_or_a_subscriber_is_refused() {
 
 /// A RecordRef lock in a shape corpus PR 2335 does not have keeps main's refusal: a LockTable with a Wait argument or on a
 /// filtered RecordRef (2335 opens or GetTables and locks at once), a write of another row of the table other than a Modify
-/// (2335 has a Modify of another row only), and three Commits after the buffer's write (2335 has one and two) (review of PR
+/// (2335 has a Modify of another row only), three Commits after the buffer's write (2335 has one and two) (review of PR
 /// 10898, round 1, HIGH 1).
 #[test]
 fn a_recordref_lock_in_a_shape_corpus_pr_2335_does_not_have_is_refused() {
@@ -361,6 +362,33 @@ fn a_recordref_lock_in_a_shape_corpus_pr_2335_does_not_have_is_refused() {
         ("lockref modifyallother", "modify", "beside a RecordRef lock"),
         ("lockref deleteallother", "modify", "beside a RecordRef lock"),
         ("threecommits lockref", "modify", "beside a RecordRef lock"),
+    ]);
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A RecordRef lock of the table in another company beside a step no F cell of corpus PR 2325 has keeps main's refusal: the
+/// Record cells Q3 to Q8, K1, W1 and W-Delete through a RecordRef wait for corpus PR 2335 (review of PR 10874, round 3, HIGH 1).
+/// F3 (`lockrefother get`) is measured and stays served.
+#[test]
+fn a_recordref_lock_beside_a_step_no_cell_has_keeps_mains_refusal() {
+    let refused = "beside a RecordRef lock";
+    let wrong = wrong(&[
+        // F6 has the RecordRef lock of another table first; the other order has no cell in another company.
+        ("lockrefother locksideref", "modify", refused),
+        ("lockrefother get get", "modify", refused),
+        ("lockrefother getrow2", "modify", refused),
+        ("lockrefother find", "modify", refused),
+        ("lockrefother count", "modify", refused),
+        ("lockrefother side", "modify", refused),
+        ("lockrefother lockside", "modify", refused),
+        ("lockrefother get side lockside", "modify", refused),
+        ("twocommits lockrefother", "modify", refused),
+        ("lockrefother", "modifytrue", refused),
+        ("lockrefother", "delete", refused),
+        ("get lockrefother", "modify", refused),
+        ("side lockrefother", "modify", refused),
+        ("ownmodify lockrefother", "modify", refused),
+        ("getbuffer lockrefother", "modify", refused),
     ]);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
