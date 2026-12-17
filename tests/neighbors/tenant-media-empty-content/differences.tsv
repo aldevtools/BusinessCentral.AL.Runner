@@ -1,1 +1,3 @@
 TM Empty ID Tests::Record_CalcFields_NullMediaIdSubscriber_ContentEmpty	ASSUMED tenant-media-empty-content,tenant-media-empty-id
+TM Empty ID Tests::ReadInTestMethod	ASSUMED tenant-media-empty-id
+TM Empty ID Tests::ReadWithReturnValue	ASSUMED tenant-media-empty-id
