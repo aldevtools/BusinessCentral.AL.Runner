@@ -222,8 +222,7 @@ impl Session {
             // The instance of a SingleInstance codeunit holds no globals (its state is the session's): read the declared ones.
             return match o.globals.iter().find(|g| !self.si_global(g)) {
                 Some(g) => Err(format!(
-                    "the nested SingleInstance codeunit \"{name}\" has global \"{}\", which is no record, scalar or error \
-                     context element",
+                    "the nested SingleInstance codeunit \"{name}\" has global \"{}\", which is no record, scalar, Label or unbound Manual codeunit of such kinds",
                     g.name
                 )),
                 None => Ok(()),
@@ -260,21 +259,22 @@ impl Session {
     }
 
     /// Whether global `g` of a SingleInstance codeunit the store holds is one the cells measure kept as it is
-    /// (ClearAllTableNoStoreKinds.al `Si_*`, ClearAllTableNoStoreDiamond.al `Lece*`): a record, a scalar, a Label, or the Manual
-    /// codeunit of "Error Context Element" (`LeceDirect_*`, `LeceDeep_*`: a RecordID, two Integers and a Text[250]).
+    /// (ClearAllTableNoStoreKinds.al `Si_*`, ClearAllTableNoStoreDiamond.al `Lece*`): a record, a scalar, a Label, or an unbound
+    /// Manual codeunit whose globals are records, scalars, Labels or a RecordID (`LeceDirect_*`, `LeceDeep_*`).
     fn si_global(&self, g: &al_ir::Slot) -> bool {
+        // A Manual codeunit, by the kinds of its globals (never their count); bound keeps main's answer: the SingleInstance
+        // codeunit's own instance holds no state, so the binding is read from the session.
         let element = |object: u32| {
             let object = object as usize;
             let o = &self.engine.program.objects[object];
-            let count = |t: &RtType| o.globals.iter().filter(|g| &g.ty == t).count();
             self.engine.object_facts[object].manual_subscriber
                 && self.plain_codeunit(object)
                 && self.declared_subtype(object).is_none()
                 && self.implements_no_interface(object)
-                && o.globals.len() == 4
-                && count(&RtType::Library(LibraryKind::RecordId)) == 1
-                && count(&RtType::Integer) == 2
-                && count(&RtType::Text(Some(250))) == 1
+                && !self.is_bound_object(object)
+                && o.globals
+                    .iter()
+                    .all(|g| kept_kind(g) || matches!(g.ty, RtType::Library(LibraryKind::RecordId)))
         };
         kept_kind(g) || matches!(g.ty, RtType::Codeunit(c) if element(c))
     }

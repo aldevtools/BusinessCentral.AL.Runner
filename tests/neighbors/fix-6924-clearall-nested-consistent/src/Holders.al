@@ -411,6 +411,178 @@ codeunit 88807 "NB H Owner SiEceOther"
     end;
 }
 
+// A SingleInstance codeunit that holds a Manual codeunit of the kinds the cells measure (a RecordID, Integers, Text, Code) in another count: served by kind, not by count.
+codeunit 88820 "NB H Ece Count"
+{
+    EventSubscriberInstance = Manual;
+
+    var
+        Rid: RecordId;
+        A: Integer;
+        B: Integer;
+        C: Integer;
+        D: Integer;
+        K: Code[20];
+
+    procedure Set(N: Integer)
+    begin
+        A := N;
+        B := N;
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Format(A) + Format(B));
+    end;
+}
+
+codeunit 88821 "NB H Si Ece Count"
+{
+    SingleInstance = true;
+
+    var
+        E: Codeunit "NB H Ece Count";
+
+    procedure Set(N: Integer)
+    begin
+        E.Set(N);
+
+    end;
+
+    procedure State(): Text
+    begin
+        exit(E.State());
+    end;
+}
+
+codeunit 88822 "NB H Store SiCount"
+{
+    TableNo = "NB Doc";
+
+    var
+        TempA: Record "NB Other" temporary;
+        Si: Codeunit "NB H Si Ece Count";
+
+    procedure Prepare()
+    begin
+        TempA.Init();
+        TempA.Id := 1;
+        TempA.Insert();
+        Si.Set(4);
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Format(TempA.Count()) + '/' + Si.State());
+    end;
+}
+
+codeunit 88823 "NB H Owner SiCount"
+{
+    var
+        Store: Codeunit "NB H Store SiCount";
+
+    procedure Prepare()
+    begin
+        Store.Prepare();
+    end;
+
+    procedure Reset()
+    begin
+        ClearAll();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Store.State());
+    end;
+}
+
+// A SingleInstance codeunit that has bound its Manual codeunit: no cell measures a bound one there, main keeps its answer.
+codeunit 88824 "NB H Ece Bound"
+{
+    EventSubscriberInstance = Manual;
+
+    var
+        Rid: RecordId;
+        A: Integer;
+        B: Integer;
+        T: Text[250];
+
+    procedure Set(N: Integer)
+    begin
+        A := N;
+        B := N;
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Format(A) + Format(B));
+    end;
+}
+
+codeunit 88825 "NB H Si Ece Bound"
+{
+    SingleInstance = true;
+
+    var
+        E: Codeunit "NB H Ece Bound";
+
+    procedure Set(N: Integer)
+    begin
+        E.Set(N);
+        BindSubscription(E);
+    end;
+
+    procedure State(): Text
+    begin
+        exit(E.State());
+    end;
+}
+
+codeunit 88826 "NB H Store SiBound"
+{
+    TableNo = "NB Doc";
+
+    var
+        TempA: Record "NB Other" temporary;
+        Si: Codeunit "NB H Si Ece Bound";
+
+    procedure Prepare()
+    begin
+        TempA.Init();
+        TempA.Id := 1;
+        TempA.Insert();
+        Si.Set(4);
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Format(TempA.Count()) + '/' + Si.State());
+    end;
+}
+
+codeunit 88827 "NB H Owner SiBound"
+{
+    var
+        Store: Codeunit "NB H Store SiBound";
+
+    procedure Prepare()
+    begin
+        Store.Prepare();
+    end;
+
+    procedure Reset()
+    begin
+        ClearAll();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Store.State());
+    end;
+}
+
 codeunit 88798 "NB H Tests"
 {
     Subtype = Test;
@@ -489,5 +661,25 @@ codeunit 88798 "NB H Tests"
         O.Prepare();
         O.Reset();
         Expect(O.State(), '1/44x');
+    end;
+
+    [Test]
+    procedure Holders_SingleInstanceHoldingManualOtherCount_OwnerClearAll()
+    var
+        O: Codeunit "NB H Owner SiCount";
+    begin
+        O.Prepare();
+        O.Reset();
+        Expect(O.State(), '1/44');
+    end;
+
+    [Test]
+    procedure Holders_SingleInstanceHoldingBoundManual_OwnerClearAll()
+    var
+        O: Codeunit "NB H Owner SiBound";
+    begin
+        O.Prepare();
+        O.Reset();
+        Expect(O.State(), '1/44');
     end;
 }
