@@ -93,7 +93,12 @@ fn a_run_without_a_target() {
         range_commit_cells: false,
         ..served(&all)
     };
-    assert_eq!(text(&f, &found(&all), &range(&all)), "a run without a BC version");
+    // The version has no measurement of the rule; a run with no version at all is named by `outside` (review of PR 10910,
+    // LOW 3).
+    assert_eq!(
+        text(&f, &found(&all), &range(&all)),
+        "a BC version without a measurement"
+    );
     assert_eq!(
         NotKept::outside(true, true, false).to_string(),
         "a run without a BC version"
@@ -171,7 +176,7 @@ fn a_served_cell_is_read_in_the_next_test_only() {
     );
     assert_eq!(
         not_kept(&f, &found(&all), &r1).to_string(),
-        "a run without a BC version"
+        "a BC version without a measurement"
     );
     // With the cells of the rule, too: the rule keeps it, and the text has no reason but a later test.
     let both = Facts {
