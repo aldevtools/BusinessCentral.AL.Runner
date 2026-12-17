@@ -5,12 +5,12 @@
 //!
 //! The measured shapes (assumption `modal-handler-error-close-outside-lookup`): a modal page run by a Page variable's
 //! `RunModal()`, with `LookupMode(false)` or none, of page type Worksheet, Card, List (corpus-pr2350:"LT WB Modal Close Tests"
-//! `VarNoLookup_*_Allowed` and `VarLookupFalse_*_Allowed`: `Part:None|Page:OK`, BC 27.5, 28.5 and 29.0) or Document, Card, List
+//! `VarNoLookup_*_Allowed` and `VarLookupFalse_*_Allowed`: `Part:None|Page:OK`, each of the three majors) or Document, Card, List
 //! and Worksheet (corpus-pr2352:ModalCloseOutsideLookup{Document,Card,List,Worksheet}.al, cells `NoLookup_<type>_*_Allowed`: a
 //! part that declares OnQueryClosePage gets None, one that declares none is not asked, then the page gets OK). Parts of any
 //! number: two ListParts (corpus-pr2352:ModalCloseTwoParts.al, all TrigTrig, TrigPlain and PlainTrig cells: `PartB:None|PartA:None|Page:OK`,
 //! `PartA:None|Page:OK`, `PartB:None|Page:OK`) and three (ModalCloseThreeParts.al, TrigTrigTrig `PartC:None|PartB:None|PartA:None|Page:OK`,
-//! PlainTrigPlain `PartB:None|Page:OK`), all cells equal on BC 27.5, 28.5 and 29.0. The handler raised the error itself (code
+//! PlainTrigPlain `PartB:None|Page:OK`), all cells equal on each of the three majors. The handler raised the error itself (code
 //! Dialog) or invoked an action of the page that raised (code TestWrapped:Dialog). Every other page type, run form or part kind
 //! keeps the refusal.
 
