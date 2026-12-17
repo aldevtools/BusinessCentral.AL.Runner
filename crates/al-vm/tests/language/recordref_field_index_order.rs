@@ -374,9 +374,9 @@ fn the_folders_are_parts_of_one_string_on_every_host() {
     assert_eq!(order_of_files(files.collect()), order);
 }
 
-/// The keys of several extensions of one app go by file, upper and lower case alike, in `KeyIndex` and in `CurrentKeyIndex`, after those of
-/// the table and before `$systemId` (Keys_Files of corpus PR 2338). Only an index where the order of the program gives another key is
-/// marked.
+/// The keys of several extensions of one app go by file, upper and lower case alike, in `KeyIndex`, after those of the table and before
+/// `$systemId` (Keys_Files of corpus PR 2338). Only an index where the order of the program gives another key is marked. `CurrentKeyIndex`
+/// keeps main's order of the program, without a mark: no cell reads it there (al-runner pull request 10899, review round 1, HIGH 3).
 #[test]
 fn the_keys_of_several_extensions_go_by_file() {
     let ext = |id: u32, name: &str| {
@@ -442,10 +442,10 @@ codeunit 69890 C
         ("At3", "69892", true),
         ("At4", "69893", false),
         ("At5", "2000000000", false),
-        ("Select2", "F69891", true),
+        ("Select2", "F69892", false),
         ("Select4", "F69893", false),
-        ("TellAlpha", "2", true),
-        ("TellBeta", "3", true),
+        ("TellAlpha", "3", false),
+        ("TellBeta", "2", false),
     ] {
         assumptions::clear_hits();
         assert_eq!(text(b.run_in("C", procedure)), want, "{procedure}");
@@ -457,3 +457,83 @@ codeunit 69890 C
         );
     }
 }
+
+/// FieldIndex(1) to FieldIndex(FieldCount) of the table "FIO Shapes" of `apps` (id, dependencies, files), and whether it was marked.
+fn order_of_apps(apps: Vec<(&str, Vec<&str>, Vec<(&str, String)>)>) -> (String, bool) {
+    let apps = apps
+        .into_iter()
+        .map(|(id, deps, files)| al_testkit::AppSource {
+            id: id.into(),
+            name: id.into(),
+            dependencies: deps.iter().map(|d| d.to_string()).collect(),
+            files: files.into_iter().map(|(path, src)| (path.to_string(), src)).collect(),
+        })
+        .collect();
+    let mut b = al_testkit::Built::new(al_testkit::compile_apps(apps));
+    assumptions::clear_hits();
+    let order = text(b.run_in("C", "Order"));
+    (order, assumptions::take_hits().contains(&Assumption::RecordRefFieldIndexOrder))
+}
+
+const SHAPES: &str = r#"
+table 69890 "FIO Shapes" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
+codeunit 69890 C
+{
+    procedure Order() Numbers: Text
+    var RR: RecordRef; I: Integer;
+    begin
+        RR.Open(Database::"FIO Shapes");
+        for I := 1 to RR.FieldCount() do
+            Numbers += Format(RR.FieldIndex(I).Number(), 0, 9) + ' ';
+    end;
+}"#;
+
+/// A table extension of "FIO Shapes" with id `id` that adds field `field`, or no field.
+fn shape_ext(id: u32, field: Option<u32>) -> String {
+    let fields = field.map_or(String::new(), |f| format!("fields {{ field({f}; F{f}; Integer) {{ }} }}"));
+    format!(r#"tableextension {id} "FIO Shape {id}" extends "FIO Shapes" {{ {fields} }}"#)
+}
+
+/// Shapes no cell measures keep main's order, by number, without a mark (al-runner pull request 10899, review round 1; the owner's
+/// decision for unmeasured shapes): two extensions of one app on a table of another app (HIGH 1), an extension of a second app that adds
+/// no field (MED 1), and a path with a character the cells of corpus PR 2336 do not have (HIGH 2). Each shape by file would give 69899
+/// before 69898: the first file of each pair holds 69899 and comes first by the codes of the capital letters (ß as SS).
+#[test]
+fn unmeasured_shapes_keep_the_order_by_number() {
+    let by_number = ("1 69898 69899 ".to_string(), false);
+    let other_app = order_of_apps(vec![
+        ("base", vec![], vec![("Table.al", SHAPES.to_string())]),
+        (
+            "ext",
+            vec!["base"],
+            vec![("Beta.al", shape_ext(69891, Some(69898))), ("alpha.al", shape_ext(69892, Some(69899)))],
+        ),
+    ]);
+    assert_eq!(other_app, by_number, "a table of another app");
+    let fieldless = order_of_apps(vec![
+        (
+            "app",
+            vec![],
+            vec![
+                ("Beta.al", shape_ext(69891, Some(69898))),
+                ("Table.al", SHAPES.to_string()),
+                ("alpha.al", shape_ext(69892, Some(69899))),
+            ],
+        ),
+        ("other", vec!["app"], vec![("Ext.al", shape_ext(69893, None))]),
+    ]);
+    assert_eq!(fieldless, by_number, "an extension of a second app without fields");
+    for (first, second) in [("a b.al", "b.al"), ("b.al", "\u{e4}.al"), ("Stra\u{df}e.al", "Strasse1.al")] {
+        let files = order_of_apps(vec![(
+            "app",
+            vec![],
+            vec![
+                ("Table.al", SHAPES.to_string()),
+                (first, shape_ext(69892, Some(69899))),
+                (second, shape_ext(69891, Some(69898))),
+            ],
+        )]);
+        assert_eq!(files, by_number, "{first} and {second}");
+    }
+}
+
