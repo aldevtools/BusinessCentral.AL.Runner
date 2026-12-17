@@ -26,6 +26,19 @@ codeunit 79901 "NB Log"
         NewRecordCount := 0;
     end;
 
+    procedure Seed(NewRaiseMode: Text)
+    var
+        Row: Record "NB Row";
+    begin
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Insert();
+        Row.Id := 2;
+        Row.Insert();
+        Start(NewRaiseMode);
+        ClearLastError();
+    end;
+
     procedure NewRecords(): Integer
     begin
         exit(NewRecordCount);

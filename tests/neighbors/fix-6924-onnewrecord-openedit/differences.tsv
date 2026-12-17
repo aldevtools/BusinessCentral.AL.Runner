@@ -1,5 +1,10 @@
 # key	entry
-NB Open Tests::List_Raise_Served	ASSUMED open-edit-new-record-error (corpus PR 2359 List_OpenEdit, Plain_List_OpenEdit_NoRows_Raise)
-NB Open Tests::Card_Quiet_First_Served	ASSUMED open-edit-new-record-error (corpus PR 2359 Card_OpenEdit)
+NB Open Refused List::List_Raise_Served	ASSUMED open-edit-new-record-error (corpus PR 2359 List_OpenEdit, Plain_List_OpenEdit_NoRows_Raise)
+NB Open Refused Card::Card_Quiet_First_Served	ASSUMED open-edit-new-record-error (corpus PR 2359 Card_OpenEdit)
 NB Open Tests::ListRO_OpenNew_Raise_Served	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_Rows_Raise)
-NB Open Tests::ListRO_OpenNew_ThenFirst	REFUSED a read-only list opened with OpenNew (only the open and Close are measured)
+NB Open Tests::ListRO_OpenNew_ThenFirst	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenFirst)
+NB Open Tests::ListRO_OpenNew_ThenNext	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenNext)
+NB Open Tests::ListRO_OpenNew_ThenField	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenField)
+NB Open Tests::ListRO_OpenNew_ThenGoToRecord	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenGoToRecord)
+NB Open Tests::ListRO_OpenNew_ThenOpenNewAgain	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenOpenNewAgain)
+NB Open Refused Last::ListRO_OpenNew_ThenLast	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenFirst; Last is not measured, the page is on its first row as after OpenView)

@@ -945,7 +945,7 @@ impl Session {
             // OnNewRecord with BelowxRec true and xRec on the last row.
             // A page with an OnFindRecord trigger is opened the same way: the trigger is not asked, xRec is the last row
             // (corpus:"LT OpenNew FindRecord", a card and a list, empty and with rows).
-            if self.serve_open_new_read_only_list(st) {
+            if self.serve_open_new_read_only_list(st)? {
                 return Ok(());
             }
             self.ret_used = true;

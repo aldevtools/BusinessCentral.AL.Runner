@@ -10,7 +10,7 @@
 //! by `page_move_inner`).
 //!
 //! `open-new-read-only-list`: OpenNew of a List with `Editable = false` runs no OnNewRecord, quiet or raising, and the open
-//! raises nothing (`serve_open_new_read_only_list`, called by `open_page_rows`); only Close is measured after it.
+//! raises nothing (`serve_open_new_read_only_list`, called by `open_page_rows`); it opens on the view's rows as OpenView does.
 //!
 //! Not measured, so main's answer stays: an error of any other code, of a page extension's OnNewRecord, of an OnNewRecordEvent
 //! subscriber or of OnAfterGetCurrRecord; a trigger that wrote to the database; Document, ListPlus and Worksheet pages; a
@@ -136,17 +136,16 @@ impl Session {
         Ok(Some(false))
     }
 
-    /// OpenNew of a List with `Editable = false` runs no OnNewRecord (corpus PR 2359, ListRO_OpenNew_Rows_Quiet and _Raise).
-    /// The page then shows no row and holds no new record; what a call other than Close does there is not measured.
-    pub(in crate::pages) fn serve_open_new_read_only_list(&mut self, st: &St) -> bool {
+    /// OpenNew of a List with `Editable = false` runs no OnNewRecord and opens on the view's own rows, as OpenView does (corpus
+    /// PR 2359, ListRO_OpenNew_Rows_Quiet and _Raise for the trigger; ListRO_OpenNew_ThenFirst, _ThenNext, _ThenField and
+    /// _ThenGoToRecord for the page after it, with rows and with none). The open therefore loads the first row as OpenView does.
+    pub(in crate::pages) fn serve_open_new_read_only_list(&mut self, st: &St) -> Result<bool, Signal> {
         if !self.new_record_probe_page(st, PageMode::New, true) {
-            return false;
+            return Ok(false);
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenNewReadOnlyList);
-        let mut s = st.borrow_mut();
-        s.cursor = Cursor::None;
-        s.unpinned_state = Some("a read-only list opened with OpenNew (only the open and Close are measured)".into());
-        true
+        self.load_first_row(st, PageMode::View, false)?;
+        Ok(true)
     }
 
     pub(super) fn assume_open_edit_new_record_error() {
