@@ -1087,21 +1087,7 @@ impl Lowerer<'_> {
                 Err("indexing a DotNet value is not lowered yet (call get_Item / GetValue instead)".into())
             }
             // `P.GetInts()[i]`: an element of the array a procedure returns (`returned_array_element`).
-            IndexExpr if self.returned_array_element(n).is_some() => {
-                let Some((call, indexes, pinned)) = self.returned_array_element(n) else {
-                    unreachable!()
-                };
-                if !pinned {
-                    self.assume(al_builtins::assumptions::Assumption::ReturnedArrayElement);
-                }
-                let Ty::Array(dims, _) = self.ty_ref(&call) else {
-                    unreachable!()
-                };
-                let dims = dims.clone();
-                let base = self.expr(&call)?;
-                let idx = indexes.iter().map(|k| self.expr(k)).collect::<L<Vec<_>>>()?;
-                Ok(ir::Expr::IndexOf(Box::new(base), dims, idx))
-            }
+            IndexExpr if self.returned_array_element(n).is_some() => self.returned_element_expr(n),
             TernaryExpr => {
                 let cond = self.expr(&kids[0])?;
                 let yes = self.expr(&kids[1])?;
@@ -1343,6 +1329,24 @@ impl Lowerer<'_> {
             },
             other => Err(format!("expression {other:?} `{}` is not lowered yet", n.text())),
         }
+    }
+
+    /// The lowering of `Call()[i]` for a shape `returned_array_element` accepts: the call, then each index in order, and the
+    /// assumption when the shape is not one of the two pinned cells.
+    fn returned_element_expr(&mut self, n: &SyntaxNode) -> L<ir::Expr> {
+        let Some((call, indexes, pinned)) = self.returned_array_element(n) else {
+            return Err("an element of a returned array: not a measured shape".into());
+        };
+        if !pinned {
+            self.assume(al_builtins::assumptions::Assumption::ReturnedArrayElement);
+        }
+        let Ty::Array(dims, _) = self.ty_ref(&call) else {
+            return Err("an element of a returned array: the call returns no array".into());
+        };
+        let dims = dims.clone();
+        let base = self.expr(&call)?;
+        let idx = indexes.iter().map(|k| self.expr(k)).collect::<L<Vec<_>>>()?;
+        Ok(ir::Expr::IndexOf(Box::new(base), dims, idx))
     }
 
     /// `Call()[i]`, `Call()[i, j]` and `Call()[i][j]`: an element of the array a procedure returns (al-runner issue 9890). A call
