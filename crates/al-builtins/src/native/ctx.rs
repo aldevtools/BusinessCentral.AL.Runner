@@ -211,6 +211,12 @@ pub trait Ctx: FormatCtx {
         Ok(())
     }
 
+    /// The code that raises runs directly in the body of a TryFunction whose result its caller uses (and no `asserterror` body
+    /// is running): that TryFunction catches the error. A context without TryFunctions answers `false`.
+    fn raised_in_own_used_try(&self) -> bool {
+        false
+    }
+
     fn last_error(&self) -> AlError;
     /// The code runs in a session that started with no error and has had none since, a page background task's worker
     /// (`GetLastErrorObject` answers null there); a context that does not know answers `false`.
@@ -312,6 +318,10 @@ pub trait Ctx: FormatCtx {
     /// Set around a `TestField.SetValue` whose argument is written as a Variant (lowering picks
     /// `TestField.SetValueVariant#1`): BC reads a Text inside a Variant differently on an Enum or Option control.
     fn set_value_from_variant(&mut self, _on: bool) {}
+
+    /// Set around a call lowering picked by the written type of its argument (`fieldref_variant_cells::WrittenArg`), `None`
+    /// after it: read by `fieldref_variant_cells::integer_into_date_field` (through al-vm `fieldref_value_into`).
+    fn set_written_arg(&mut self, _w: Option<crate::fieldref_variant_cells::WrittenArg>) {}
 
     /// `Query` variable methods: the VM executes the query (`al-vm/src/queries.rs`).
     /// `method` is the catalog name (`Open`, `SetRange`, ...).

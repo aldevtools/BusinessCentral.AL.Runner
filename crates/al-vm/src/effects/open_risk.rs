@@ -366,7 +366,8 @@ impl Walk<'_> {
         at: (usize, usize),
         inst: Inst,
     ) -> Found {
-        let full = id.name().split('#').next().unwrap_or(id.name());
+        let base = id.written_base().name();
+        let full = base.split('#').next().unwrap_or(base);
         let writes = match class_method(id) {
             // A length or a format argument can raise ("An invalid field or attribute has been specified for the 'Format'
             // property.").

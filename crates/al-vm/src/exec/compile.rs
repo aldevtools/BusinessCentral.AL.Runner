@@ -1036,6 +1036,7 @@ impl<'a> Compiler<'a> {
                     self.chunk.cap_sites.push(CapSite {
                         pos: *p,
                         writes: crate::capture::written_locals(next),
+                        field: crate::capture::assigned_field(next),
                     });
                     let s = (self.chunk.cap_sites.len() - 1) as u32;
                     self.emit(Op::CapEnd { s });
@@ -1357,6 +1358,7 @@ impl<'a> Compiler<'a> {
                 let at = self.emit(Op::Assert {
                     end: 0,
                     from: self.next,
+                    lone: crate::fieldref_value_into::lone_write(body),
                 });
                 self.block(body)?;
                 let end = self.here();

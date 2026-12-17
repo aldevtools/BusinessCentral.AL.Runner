@@ -271,6 +271,8 @@ impl Session {
             bulk_modify: _,
             variant_refs: _,
             set_value_from_variant: _,
+            written_arg: _,
+            lone_assert: _,
             host_new_running: _,
             part_open_running: _,
             host_move_running: _,
@@ -423,7 +425,7 @@ pub(crate) fn tx_not_as_new(tx: &crate::state::TxState) -> Option<&'static str> 
 /// [`tx_not_as_new`]'s rows: the state of a call in progress, with no comparable form (`reads::Stop::AsNew`), and the
 /// stale-buffer rule's rollback marks ([`STALE_RULE`]). Not checked: what a Commit leaves for a later test to read
 /// (`phase`, `transaction_type`, `type_origin`, `lock_timeout`, `lock_timeout_duration`, `committed_row_version`,
-/// `commit_counter`, `write_counts`, `ended`, `rolled_back`, `last_commit_wrote`), which the callers decide: no transaction is
+/// `commit_counter`, `write_counts`, `followed`, `ended`, `rolled_back`, `last_commit_wrote`), which the callers decide: no transaction is
 /// open and no call left anything behind.
 fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
     let crate::state::TxState {
@@ -438,7 +440,10 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
         lock_timeout_duration: _,
         committed_row_version: _,
         commit_counter: _,
+        // Read only against the counts a record's version entry noted (`version_entry.rs`), and no record outlives the
+        // install code: any value.
         write_counts: _,
+        followed: _,
         ended: _,
         rolled_back: _,
         rollback_unpinned,
@@ -448,6 +453,7 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
         open,
         failed_sql_rename,
         insert_from_al,
+        insert_from_import,
         rename_from_al,
         get_from_al,
         write_of_al,
@@ -479,6 +485,7 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
             "tx.failed_sql_rename",
         ),
         reads::as_new(!insert_from_al, "tx.insert_from_al"),
+        reads::as_new(!insert_from_import, "tx.insert_from_import"),
         reads::as_new(!rename_from_al, "tx.rename_from_al"),
         reads::as_new(!get_from_al, "tx.get_from_al"),
         reads::as_new(write_of_al.is_none(), "tx.write_of_al"),

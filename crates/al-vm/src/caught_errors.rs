@@ -22,13 +22,31 @@ use al_builtins::native::{AlError, ExceptionKind, Signal};
 
 use crate::Session;
 
+/// What trapped an error of AL code ([`Session::catch_error`]): every trap names it, for the rule of the number sequences
+/// (`Session::runner_log_trapped`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TrappedBy {
+    AssertError,
+    /// `Codeunit.Run` with its result used, whose OnRun raised the error.
+    GuardedRun,
+    /// A TryFunction call whose result is used: it rolls nothing back.
+    TryFunction,
+    /// An isolated event's subscriber.
+    IsolatedSubscriber,
+    /// The arguments of a TryFunction call.
+    TryArguments,
+    /// A guarded run that fails at its commit.
+    FailedCommit,
+}
+
 impl Session {
     /// AL code caught error `e`: asserterror, a TryFunction call whose result is used, `Codeunit.Run` with its result used,
-    /// an isolated event subscriber, or a builtin with its result used. `e` becomes the last error and the count goes up.
+    /// an isolated event subscriber, or a builtin with its result used (`by`). `e` becomes the last error and the count goes up.
     ///
     /// The record of a Rename that raised the SQL range error of its new key still lives where the error is caught: what it
     /// holds then is not measured (corpus:"LT SD Floor 1753"/Rename_DateKey_1, corpus:"LT SD Floor 1753"/Rename_DateKey_2, corpus:"LT SD Floor 1753"/Rename_DateKey_NextAccess_1, corpus:"LT SD Floor 1753"/Rename_DateKey_NextAccess_2, corpus:"LT SD Floor 1753"/Rename_DateTimeKey_1, corpus:"LT SD Floor 1753"/Rename_DateTimeKey_2 reads only the stored row), so that is refused.
-    pub(crate) fn catch_error(&mut self, e: AlError) -> Result<(), Signal> {
+    pub(crate) fn catch_error(&mut self, e: AlError, by: TrappedBy) -> Result<(), Signal> {
+        self.runner_log_trapped(by);
         self.refuse_live_failed_rename()?;
         if self.bg_catch_keeps_last_error() {
             self.clear_trigger_origin();

@@ -98,11 +98,7 @@ impl Session {
                 // :269 _LastErrorPerOpenMode, :335 _ReplacesAnEarlierLastError, :351 RP_ConfirmNoVeto_LastErrorAfterClose;
                 // al-runner issue 5769). Pinned outside a page handler only.
                 self.last_error = if self.ui_state.page_handler_depth == 0 {
-                    al_builtins::native::AlError {
-                        message: "The page cannot be closed at this time.".into(),
-                        code: "FormCloseNotAllowed".into(),
-                        ..Default::default()
-                    }
+                    crate::pages::state::veto_error()
                 } else {
                     al_builtins::native::unpinned_error()
                 };
@@ -213,6 +209,7 @@ impl Session {
         self.rows_held_above_read_at_close(st, action, test_close || via_action)?;
         // After the read above a refilled part stands on the row it read last: it reads nothing more.
         self.read_refilled_parts_on_close(st)?;
+        self.cursor_row_read_at_test_close(st, test_close)?;
         self.code_inserted_row_at_close(st)?;
         st.borrow_mut().close.close_started();
         self.note_relation_close(st, action, test_close, via_action);
