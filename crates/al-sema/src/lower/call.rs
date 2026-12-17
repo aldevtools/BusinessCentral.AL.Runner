@@ -296,15 +296,34 @@ impl Lowerer<'_> {
         }
     }
 
-    /// The argument `a` of an Integer parameter of the builtin `id` is a Variant: it goes through
-    /// `System.HeldDecimalAsInteger#1`, which converts a Variant that holds a Decimal and passes any other kind on
-    /// (assumption `decimal-in-integer-parameter`, set when a Decimal is held). The text functions and the List methods read
-    /// a Decimal themselves as main did, so their Variant is passed as it is.
-    fn variant_integer_arg(&self, id: &str, param: &str, receiver: Option<&SyntaxNode>, a: &SyntaxNode) -> bool {
-        param == "Integer"
+    /// The argument `a` of a builtin parameter `param`, converted before the call when it converts: to the type
+    /// `builtin_arg_slot` names, or, for a Variant argument of an Integer parameter, through `System.HeldDecimalAsInteger#1`,
+    /// which converts a Variant that holds a Decimal and passes any other kind on (assumption `decimal-in-integer-parameter`,
+    /// set when a Decimal is held). The text functions and the List methods read a Decimal themselves as main did, so their
+    /// Variant is passed as it is.
+    fn builtin_arg_conversion(
+        &mut self,
+        id: &str,
+        param: &str,
+        receiver: Option<&SyntaxNode>,
+        a: &SyntaxNode,
+    ) -> Result<Option<ir::Expr>, String> {
+        if let Some(el) = self.builtin_arg_slot(id, param, receiver, a) {
+            return Ok(Some(ir::Expr::Convert(self.rt(&el)?, Box::new(self.expr(a)?))));
+        }
+        let variant_in_integer = param == "Integer"
             && *self.ty_ref(a) == Ty::Variant
             && !text_function_reads_decimal(id)
-            && !matches!(receiver.map(|r| self.ty_of(r)), Some(Ty::List(_)))
+            && !matches!(receiver.map(|r| self.ty_of(r)), Some(Ty::List(_)));
+        if !variant_in_integer {
+            return Ok(None);
+        }
+        Ok(Some(ir::Expr::Builtin {
+            id: builtin_id("System.HeldDecimalAsInteger#1")?,
+            receiver: None,
+            args: vec![ir::Arg::Value(self.expr(a)?)],
+            ret_used: true,
+        }))
     }
 
     /// Whether `name` is a variable of the routine's own `var` section: not a parameter, a return value or a global.
@@ -1043,20 +1062,13 @@ impl Lowerer<'_> {
                             a.text()
                         ));
                     }
-                    let elem = self.builtin_arg_slot(&id, &p.ty, receiver_node.as_ref(), a);
+                    let elem = self.builtin_arg_conversion(&id, &p.ty, receiver_node.as_ref(), a)?;
                     // CopyArray writes into its destination in place, so both arrays are passed as places: the destination can be a
                     // row of a two-dimensional array (a copy that is written back), and the source's dimensions are checked at run time.
                     out.push(if p.by_var || (id == "System.CopyArray#1" && i < 2) {
                         self.ref_arg(&id, i, a)?
-                    } else if let Some(el) = elem {
-                        ir::Arg::Value(ir::Expr::Convert(self.rt(&el)?, Box::new(self.expr(a)?)))
-                    } else if self.variant_integer_arg(&id, &p.ty, receiver_node.as_ref(), a) {
-                        ir::Arg::Value(ir::Expr::Builtin {
-                            id: builtin_id("System.HeldDecimalAsInteger#1")?,
-                            receiver: None,
-                            args: vec![ir::Arg::Value(self.expr(a)?)],
-                            ret_used: true,
-                        })
+                    } else if let Some(converted) = elem {
+                        ir::Arg::Value(converted)
                     // A Variant argument with a standard format number 3 to 8 raises an error that names the type
                     // 'Variant' (corpus:"LT ScT Fmt Integer"): `System.FormatVariant#1` checks the number when it runs,
                     // a literal, a variable or an expression alike.
