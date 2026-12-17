@@ -22,7 +22,7 @@ NB Nested Tests::Nested_OuterNotSingle_RecOther_ErrEmpty	REFUSED A guarded Codeu
 NB Nested Tests::Nested_OuterWithoutArg_RecOther_ErrEmpty	REFUSED A guarded Codeunit.Run ends after a guarded run inside it dropped its Consistent(false) marks
 NB Nested Tests::Nested_OuterTwiceNested_RecOther_ErrEmpty	REFUSED A guarded Codeunit.Run ends while Consistent(false) marks table NB Other in a shape no probe measured
 NB ClearAll Tests::ClearAll_TableNoOwner_StoreNestedSingle	ASSUMED clear-all-tableno-temp-store,ran-after-refused-step (corpus PR 2018 merged, pin pending; corpus PR 2345 open)
-NB Nested Tests::Nested_OuterDeleteAfter_RecOther_Ends	ASSUMED guarded-run-nested-drop-cells,ran-after-refused-step (a modify or delete of the outer run after the nested drop: unmeasured, served like the insert of corpus PR 2345 (open))
-NB Nested Tests::Nested_OuterDeleteAfter_RecOther_ErrEmpty	ASSUMED guarded-run-nested-drop-cells,ran-after-refused-step (a modify or delete of the outer run after the nested drop: unmeasured, served like the insert of corpus PR 2345 (open))
-NB Nested Tests::Nested_OuterModifyAfter_RecOther_Ends	ASSUMED guarded-run-nested-drop-cells,ran-after-refused-step (a modify or delete of the outer run after the nested drop: unmeasured, served like the insert of corpus PR 2345 (open))
-NB Nested Tests::Nested_OuterModifyAfter_RecOther_ErrEmpty	ASSUMED guarded-run-nested-drop-cells,ran-after-refused-step (a modify or delete of the outer run after the nested drop: unmeasured, served like the insert of corpus PR 2345 (open))
+NB Nested Tests::Nested_OuterDeleteAfter_RecOther_Ends	REFUSED A guarded Codeunit.Run ends after a guarded run inside it dropped its Consistent(false) marks and the run modified or deleted a row after it
+NB Nested Tests::Nested_OuterDeleteAfter_RecOther_ErrEmpty	REFUSED A guarded Codeunit.Run ends after a guarded run inside it dropped its Consistent(false) marks and the run modified or deleted a row after it
+NB Nested Tests::Nested_OuterModifyAfter_RecOther_Ends	REFUSED A guarded Codeunit.Run ends after a guarded run inside it dropped its Consistent(false) marks and the run modified or deleted a row after it
+NB Nested Tests::Nested_OuterModifyAfter_RecOther_ErrEmpty	REFUSED A guarded Codeunit.Run ends after a guarded run inside it dropped its Consistent(false) marks and the run modified or deleted a row after it

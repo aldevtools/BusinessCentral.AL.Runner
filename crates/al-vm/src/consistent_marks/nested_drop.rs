@@ -9,7 +9,7 @@
 //! then ends with `Error('')`, `Error('check failed')` or normally, and a Commit in the caller does not raise. The outer run
 //! may insert a row after the nested drop (corpus PR 2345 GRIInsertAfter.Codeunit.al "CGI Tests", 36 cells: rolled back with
 //! an error end, kept by a normal end). Not measured: a Commit in the outer codeunit, a modify or delete after the nested
-//! drop, a nested run that ends normally with a mark held.
+//! drop (`note_write_after_drop` keeps main's answer), a nested run that ends normally with a mark held.
 //!
 //! Entry points: [`cells`] (by `Session::guarded_run_end_marks` at the end of the nested run) and
 //! `Session::outer_end_by_nested_cells` (at the end of the outer run).
@@ -29,6 +29,9 @@ pub(crate) enum DropCells {
     Shared,
     /// The drop only the cells serve (`cells` and not `drop_scope_measured`).
     New,
+    /// A `New` drop after which the outer run wrote a row by anything but an Insert (`Session::note_write_after_drop`): a
+    /// Modify, Delete or other write after the drop is not measured, so the outer end refuses as main does.
+    NewRefused,
 }
 
 /// Whether a failed nested run that left `marks` held marks, started inside an outer run that began under the
@@ -57,12 +60,32 @@ pub(super) fn cells(outer_start: CommitBehavior, facts: &ArgFacts, marks: usize)
 }
 
 impl Session {
+    /// A Record write of `kind` went to the log: in an outer run whose nested drop the cells serve, only the Insert of corpus PR
+    /// 2345 is measured; a write of another kind takes the run back to main's answer (`push_write`).
+    pub(crate) fn note_write_after_drop(&mut self, kind: crate::state::TxWriteKind) {
+        if kind == crate::state::TxWriteKind::Insert {
+            return;
+        }
+        for body in &mut self.tx.guarded_bodies {
+            body.drop_cells = match body.drop_cells {
+                DropCells::New | DropCells::NewRefused => DropCells::NewRefused,
+                DropCells::Shared | DropCells::No => DropCells::No,
+            };
+        }
+    }
+
     /// The end of an outer run inside which a nested run dropped its marks in a cell of corpus PR 2340 (`start.drop_cells`),
     /// top level, no Commit since the outer run started and no mark before or after: `Ok` for the ends the cells measure,
     /// `Error('')`, `Error('check failed')` (code Dialog) or a normal end, of a SingleInstance codeunit with a TableNo that
     /// the caller ran with a database record argument that has no filter.
     pub(super) fn outer_end_by_nested_cells(&self, start: &RunStart, end: RunEnd) -> Result<(), Signal> {
         let object = start.run_object;
+        if start.drop_cells == DropCells::NewRefused {
+            return Err(Signal::unsupported(
+                "A guarded Codeunit.Run ends after a guarded run inside it dropped its Consistent(false) marks and the run \
+                 modified or deleted a row after it: no probe measured that",
+            ));
+        }
         let measured = self.engine.object_facts[object].single_instance
             && self.engine.program.objects[object].rec_slot.is_some()
             && matches!(

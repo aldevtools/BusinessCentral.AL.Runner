@@ -658,6 +658,9 @@ impl Session {
         end: RunEnd,
     ) -> Result<(), Signal> {
         // A drop the nested-run cells of corpus PR 2340 served: the outer ends they measure (`nested_drop.rs`).
+        if start.drop_cells == DropCells::NewRefused {
+            return self.outer_end_by_nested_cells(start, end);
+        }
         if start.drop_cells != DropCells::No && top_level_no_commit && before.is_empty() && after.is_empty() {
             // `Shared`: main serves a failed end; the normal end is the cells' alone.
             if start.drop_cells == DropCells::New || end == RunEnd::Succeeded {
