@@ -1,0 +1,10 @@
+# key	entry
+CR Find Tests::Above_Mark2_CountFindFirstFindLastIsEmpty	ASSUMED restamped-committed-find (corpus PR 2355)
+CR Find Tests::Above_Mark2_ReturnsLaterRowOnly	ASSUMED restamped-committed-find (corpus PR 2355)
+CR Find Tests::CommittedByTestEnd_2_Finds	ASSUMED restamped-committed-find,ran-after-refused-step (corpus PR 2355)
+CR Find Tests::CommittedInCodeunitRun_Above_Mark2	ASSUMED restamped-committed-find,ran-after-refused-step (corpus PR 2355)
+CR Find Tests::Key_With_Name_And_Version_Above_Mark2	ASSUMED restamped-committed-find,ran-after-refused-step (corpus PR 2355)
+CR Find Tests::RecordRef_FindSet_Above_Mark2	ASSUMED restamped-committed-find,ran-after-refused-step (corpus PR 2355)
+CR Find Tests::Sorted_And_Filtered	ASSUMED restamped-committed-find (corpus PR 2355)
+CR Find Tests::Unfiltered_And_Sorted	ASSUMED restamped-committed-find (corpus PR 2355)
+CR Find Tests::Windows_Around_R	ASSUMED restamped-committed-find (corpus PR 2355)

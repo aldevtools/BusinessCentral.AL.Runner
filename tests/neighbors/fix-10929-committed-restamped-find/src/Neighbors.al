@@ -1,0 +1,409 @@
+// Neighbors of al-runner issue 10929: a find filtered or sorted on SystemRowVersion of a table that holds a restamped row
+// (a row whose Insert was sent after a higher row version, so BC gives it a later row version than this runtime does) that an
+// earlier transaction committed. Row R (Id 20) is inserted first, the other table is written, R is committed; row S (Id 10) is
+// inserted and committed afterwards, so primary key order (10, 20) differs from row version order (20, 10). The bounds come from
+// Database.LastUsedRowVersion(): Mark0 before R, Mark1 after R's commit, Mark2 after S's commit, Mark3 after a third row U (Id 5) is committed. The tests compare the runner's
+// main and head binaries; they are not pins (corpus PR 2355 RowVersionCommittedRestampedFind.al measures the served shapes).
+table 98300 "CR Row"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Name; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+        key(ByName; Name, SystemRowVersion) { }
+    }
+}
+
+table 98301 "CR Other"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; V; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+}
+
+// Codeunit.Run target: inserts R and writes the other table, then commits inside.
+codeunit 98302 "CR Run Helper"
+{
+    trigger OnRun()
+    var
+        Row: Record "CR Row";
+        Other: Record "CR Other";
+    begin
+        Row.Id := 20;
+        Row.Insert();
+        Other.Id := 1;
+        Other.Insert();
+        Other.V := 1;
+        Other.Modify();
+        Commit();
+    end;
+}
+
+codeunit 98303 "CR Scenario"
+{
+    procedure Clear()
+    var
+        Row: Record "CR Row";
+        Other: Record "CR Other";
+    begin
+        Row.DeleteAll();
+        Other.DeleteAll();
+        Commit();
+    end;
+
+    procedure InsertR()
+    var
+        Row: Record "CR Row";
+        Other: Record "CR Other";
+    begin
+        Row.Id := 20;
+        Row.Insert();
+        Other.Id := 1;
+        Other.Insert();
+        Other.V := 1;
+        Other.Modify();
+    end;
+
+    procedure InsertS(Id: Integer)
+    var
+        Row: Record "CR Row";
+    begin
+        Row.Id := Id;
+        Row.Insert();
+        Commit();
+    end;
+
+    procedure Ids(var Row: Record "CR Row"): Text
+    var
+        Result: Text;
+    begin
+        if Row.FindSet() then
+            repeat
+                Result += Format(Row.Id) + ',';
+            until Row.Next() = 0;
+        exit('[' + Result + ']');
+    end;
+
+    procedure Check(Name: Text; Got: Text; Want: Text)
+    begin
+        if Got <> Want then
+            Error('%1: got %2, want %3', Name, Got, Want);
+    end;
+}
+
+codeunit 98304 "CR Find Tests"
+{
+    Subtype = Test;
+
+    var
+        Scenario: Codeunit "CR Scenario";
+        Mark0: BigInteger;
+        Mark1: BigInteger;
+        Mark2: BigInteger;
+        Mark3: BigInteger;
+
+    local procedure Setup()
+    begin
+        Scenario.Clear();
+        Mark0 := LastUsedRowVersion();
+        Scenario.InsertR();
+        Commit();
+        Mark1 := LastUsedRowVersion();
+        Scenario.InsertS(10);
+        Mark2 := LastUsedRowVersion();
+        Scenario.InsertS(5);
+        Mark3 := LastUsedRowVersion();
+    end;
+
+    // Served on the head, refused on main.
+
+    [Test]
+    procedure Above_Mark2_ReturnsLaterRowOnly()
+    var
+        Row: Record "CR Row";
+    begin
+        Setup();
+        Row.SetFilter(SystemRowVersion, '>%1', Mark2);
+        Scenario.Check('>mark2', Scenario.Ids(Row), '[5,]');
+    end;
+
+    [Test]
+    procedure Above_Mark2_CountFindFirstFindLastIsEmpty()
+    var
+        Row: Record "CR Row";
+    begin
+        Setup();
+        Row.SetFilter(SystemRowVersion, '>%1', Mark2);
+        Scenario.Check('count', Format(Row.Count()), '1');
+        Scenario.Check('findfirst', Format(Row.FindFirst()) + ' ' + Format(Row.Id), 'Yes 5');
+        Scenario.Check('findlast', Format(Row.FindLast()) + ' ' + Format(Row.Id), 'Yes 5');
+        Scenario.Check('isempty', Format(Row.IsEmpty()), 'No');
+    end;
+
+    [Test]
+    procedure Windows_Around_R()
+    var
+        Row: Record "CR Row";
+    begin
+        Setup();
+        Row.SetFilter(SystemRowVersion, '>%1', Mark0);
+        Scenario.Check('>mark0', Scenario.Ids(Row), '[5,10,20,]');
+        Row.SetFilter(SystemRowVersion, '<=%1', Mark2);
+        Scenario.Check('<=mark2', Scenario.Ids(Row), '[10,20,]');
+        Row.SetFilter(SystemRowVersion, '>%1&<=%2', Mark0, Mark2);
+        Scenario.Check('>mark0&<=mark2', Scenario.Ids(Row), '[10,20,]');
+        Row.SetFilter(SystemRowVersion, '>%1&<=%2', Mark2, Mark3);
+        Scenario.Check('>mark2&<=mark3', Scenario.Ids(Row), '[5,]');
+    end;
+
+    [Test]
+    procedure Unfiltered_And_Sorted()
+    var
+        Row: Record "CR Row";
+    begin
+        Setup();
+        Scenario.Check('unfiltered', Scenario.Ids(Row), '[5,10,20,]');
+        Row.SetCurrentKey(SystemRowVersion);
+        Scenario.Check('asc', Scenario.Ids(Row), '[20,10,5,]');
+        Row.Ascending(false);
+        Scenario.Check('desc', Scenario.Ids(Row), '[5,10,20,]');
+    end;
+
+    [Test]
+    procedure Sorted_And_Filtered()
+    var
+        Row: Record "CR Row";
+    begin
+        Setup();
+        Row.SetCurrentKey(SystemRowVersion);
+        Row.SetFilter(SystemRowVersion, '>%1', Mark0);
+        Scenario.Check('sorted >mark0', Scenario.Ids(Row), '[20,10,5,]');
+        Row.SetFilter(SystemRowVersion, '>%1', Mark2);
+        Scenario.Check('sorted >mark2', Scenario.Ids(Row), '[5,]');
+    end;
+
+    // The bound is the LastUsedRowVersion() right after R's commit, which BC's R lies at or below, or the version of the other
+    // table's row, which BC's R lies above: this runtime's two numbers are equal, so the find keeps main's answer.
+    [Test]
+    procedure Above_Mark1_Is_Ambiguous()
+    var
+        Row: Record "CR Row";
+    begin
+        Setup();
+        Row.SetFilter(SystemRowVersion, '>%1', Mark1);
+        Scenario.Check('>mark1', Scenario.Ids(Row), '[5,10,]');
+    end;
+
+    [Test]
+    procedure RecordRef_FindSet_Above_Mark2()
+    var
+        Row: Record "CR Row";
+        RecRef: RecordRef;
+        Result: Text;
+    begin
+        Setup();
+        RecRef.Open(Database::"CR Row");
+        RecRef.Field(Row.FieldNo(SystemRowVersion)).SetFilter('>%1', Mark2);
+        if RecRef.FindSet() then
+            repeat
+                Result += Format(RecRef.Field(1).Value) + ',';
+            until RecRef.Next() = 0;
+        Scenario.Check('ref >mark2', '[' + Result + ']', '[5,]');
+    end;
+
+    [Test]
+    procedure CommittedInCodeunitRun_Above_Mark2()
+    var
+        Row: Record "CR Row";
+        Helper: Codeunit "CR Run Helper";
+    begin
+        Scenario.Clear();
+        Helper.Run();
+        Scenario.InsertS(10);
+        Mark2 := LastUsedRowVersion();
+        Scenario.InsertS(5);
+        Row.SetFilter(SystemRowVersion, '>%1', Mark2);
+        Scenario.Check('>mark2', Scenario.Ids(Row), '[5,]');
+    end;
+
+    [Test]
+    procedure CommittedByTestEnd_1_Inserts()
+    begin
+        Scenario.Clear();
+        Scenario.InsertR();
+    end;
+
+    [Test]
+    procedure CommittedByTestEnd_2_Finds()
+    var
+        Row: Record "CR Row";
+        Last: BigInteger;
+    begin
+        Scenario.InsertS(10);
+        Last := LastUsedRowVersion();
+        Scenario.InsertS(5);
+        Row.SetFilter(SystemRowVersion, '>%1', Last);
+        Scenario.Check('>last', Scenario.Ids(Row), '[5,]');
+    end;
+
+    // Neighbors that keep main's answer: unmeasured shapes.
+
+    [Test]
+    procedure SameTransaction_Find_Above_Mark()
+    var
+        Row: Record "CR Row";
+    begin
+        Scenario.Clear();
+        Mark0 := LastUsedRowVersion();
+        Scenario.InsertR();
+        Row.SetFilter(SystemRowVersion, '>%1', Mark0 + 1000);
+        Scenario.Check('same transaction', Scenario.Ids(Row), '[]');
+    end;
+
+    [Test]
+    procedure Bound_Taken_From_The_Other_Table_Row()
+    var
+        Row: Record "CR Row";
+        Other: Record "CR Other";
+    begin
+        Setup();
+        Other.Get(1);
+        Row.SetFilter(SystemRowVersion, '>%1', Other.SystemRowVersion);
+        Scenario.Check('>other', Scenario.Ids(Row), '[5,10,20,]');
+    end;
+
+    [Test]
+    procedure Literal_Bound_Inside_The_Rows_Window()
+    var
+        Row: Record "CR Row";
+    begin
+        Setup();
+        Row.SetFilter(SystemRowVersion, '>%1', Mark0 + 1);
+        Scenario.Check('>mark0+1', Scenario.Ids(Row), '[5,10,20,]');
+    end;
+
+    [Test]
+    procedure R_Modified_After_Commit()
+    var
+        Row: Record "CR Row";
+    begin
+        Setup();
+        Row.Get(20);
+        Row.Name := 'x';
+        Row.Modify();
+        Commit();
+        Row.Reset();
+        Row.SetFilter(SystemRowVersion, '>%1', Mark3);
+        Scenario.Check('modified', Scenario.Ids(Row), '[20,]');
+    end;
+
+    [Test]
+    procedure R_Renamed_After_Commit()
+    var
+        Row: Record "CR Row";
+    begin
+        Setup();
+        Row.Get(20);
+        Row.Rename(30);
+        Commit();
+        Row.Reset();
+        Row.SetFilter(SystemRowVersion, '>%1', Mark3);
+        Scenario.Check('renamed', Scenario.Ids(Row), '[30,]');
+    end;
+
+    [Test]
+    procedure R_Deleted_After_Commit()
+    var
+        Row: Record "CR Row";
+    begin
+        Setup();
+        Row.Get(20);
+        Row.Delete();
+        Commit();
+        Row.Reset();
+        Row.SetFilter(SystemRowVersion, '>%1', Mark0);
+        Scenario.Check('deleted', Scenario.Ids(Row), '[5,10,]');
+    end;
+
+    [Test]
+    procedure Two_Committed_Restamped_Rows()
+    var
+        Row: Record "CR Row";
+        Other: Record "CR Other";
+    begin
+        Setup();
+        Row.Id := 40;
+        Row.Insert();
+        Other.Get(1);
+        Other.V := 2;
+        Other.Modify();
+        Commit();
+        Row.Reset();
+        Row.SetFilter(SystemRowVersion, '>%1', LastUsedRowVersion());
+        Scenario.Check('two restamped', Scenario.Ids(Row), '[]');
+    end;
+
+    [Test]
+    procedure Sorted_With_Another_Row_Written_Inside_The_Window()
+    var
+        Row: Record "CR Row";
+        Other: Record "CR Other";
+    begin
+        Scenario.Clear();
+        Row.Id := 10;
+        Row.Insert();
+        Commit();
+        Row.Id := 20;
+        Row.Insert();
+        Other.Id := 1;
+        Other.Insert();
+        Other.V := 1;
+        Other.Modify();
+        Row.Get(10);
+        Row.Name := 'q';
+        Row.Modify();
+        Commit();
+        Row.Reset();
+        Row.SetCurrentKey(SystemRowVersion);
+        Scenario.Check('sorted', Scenario.Ids(Row), '[20,10,]');
+    end;
+
+    [Test]
+    procedure Key_With_Name_And_Version_Above_Mark2()
+    var
+        Row: Record "CR Row";
+    begin
+        Setup();
+        Row.SetCurrentKey(Name, SystemRowVersion);
+        Row.SetFilter(SystemRowVersion, '>%1', Mark2);
+        Scenario.Check('byname >mark2', Scenario.Ids(Row), '[5,]');
+    end;
+
+    [Test]
+    procedure Temporary_Table_Copy()
+    var
+        Tmp: Record "CR Row" temporary;
+    begin
+        Setup();
+        Tmp.Id := 7;
+        Tmp.Insert();
+        Tmp.SetFilter(SystemRowVersion, '>%1', Mark1);
+        Scenario.Check('temporary', Format(Tmp.Count()), '1');
+    end;
+}
