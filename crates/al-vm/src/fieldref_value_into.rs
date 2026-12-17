@@ -114,7 +114,7 @@ impl Session {
     /// non-temporary record of the session's company, as the Date field of every cell is
     /// (FvcIntegerIntoDateRecordStates.al:59-121, FvcIntegerIntoDateAssertError.al:34-48, FvcIntegerIntoSecondaryKeyDate.al:40-56,
     /// and the tables of the other key cells), outside the primary key or in one of a layout with a cell
-    /// ([`measured_primary_key`]) and a record state with one (its key as read, no InitValue in the table); and the frame the write
+    /// ([`measured_primary_key`]) and a record state with one (its key as read, no InitValue and no OnInit in the table); and the frame the write
     /// runs in.
     fn integer_into_date_write(
         &self,
@@ -129,7 +129,8 @@ impl Session {
         // has keep main's refusal (pull request 10784, review round 4). A key that differs from the row the record last read: the
         // cells write into a read row whose key is unchanged (FvcIntegerIntoPkDateSteps.al of corpus PR 2321). A table with a field
         // that declares an InitValue: the cells write the companion Id explicitly, on tables without one. Both are facts of the
-        // record and the table, not of the steps that led there. A Date outside the primary key is served as on main.
+        // record and the table, not of the steps that led there. An OnInit trigger counts as an InitValue. A Date outside the primary
+        // key is served as on main.
         let in_key = t.keys[0].contains(&pos);
         let key_as_read = || {
             r.position.as_deref().is_none_or(|read| {
@@ -137,7 +138,12 @@ impl Session {
                 now.len() == read.len() && al_builtins::filter::key_cmp(&now, read) == std::cmp::Ordering::Equal
             })
         };
-        let no_init_value = || schema.is_some_and(|s| s.fields.iter().all(|f| f.init_text.is_none()));
+        // An OnInit of the table or of a table extension can set the companion value as an InitValue does (review round 5, MED 2).
+        let no_init_value = || {
+            schema.is_some_and(|s| s.fields.iter().all(|f| f.init_text.is_none()))
+                && self.table_trigger(t, "OnInit").is_none()
+                && self.ext_triggers(t, "OnInit").is_empty()
+        };
         let key =
             !in_key || schema.is_some_and(|s| measured_primary_key(t, s, pos)) && key_as_read() && no_init_value();
         let field = (t.fields[pos].stored, r.temporary, r.company.is_none()) == (true, false, true);
