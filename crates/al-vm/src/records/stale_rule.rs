@@ -185,6 +185,7 @@ impl Session {
         if other_lock {
             return Err("after a lock other than LockTable or a ReadIsolation read in the open transaction");
         }
+        self.recordref_lock_shape(t, company, o, table_written)?;
         if tx.rolled_back {
             return Self::after_rollback(tx, (t, company, pk), row_touched, read_lock, write);
         }
@@ -244,6 +245,39 @@ impl Session {
     /// another table only, beside writes of other tables only, decides as the same writes after a plain Get: DB:RecordChanged
     /// (corpus:"LT WB P4 Stale Buffer"/UpdLockReadOfAnotherTableFourCommitsLaterRecordChanged, contrast corpus:"LT WB P4 Stale Buffer"/PlainWritesOfAnotherTableFourCommitsLaterRecordChanged; al-runner
     /// issue 6287). The lock then comes from ReadIsolation alone (no LockTable), on other tables only (the caller checks that).
+    /// Beside a `RecordRef.LockTable`, the shapes corpus PR 2335 has: each RecordRef opened or got by GetTable and locked at
+    /// once (no Wait argument, no filter); a RecordRef lock of another table only in the buffer's company; the table locked in
+    /// another company only, with no lock of it in the buffer's company and no write of it there; no write of the table but an
+    /// Insert or a Modify; one or two Commits after the buffer's write. Any other shape keeps main's refusal (review of PR 10898,
+    /// round 1, HIGH 1).
+    fn recordref_lock_shape(
+        &self,
+        t: &TableDef,
+        company: &Option<String>,
+        o: RowOrigin,
+        table_written: bool,
+    ) -> Result<(), &'static str> {
+        let open = &self.tx.open;
+        let locks = &open.locks.recordref_locks;
+        if locks.is_empty() {
+            return Ok(());
+        }
+        let locked_elsewhere = (open.locked_tables.iter()).any(|l| l.table == t.object && l.company != *company);
+        let unmeasured_write = open.writes.iter().any(|w| {
+            w.table == t.object && w.company == *company && !matches!(w.kind, TxWriteKind::Insert | TxWriteKind::Modify)
+        });
+        let no_cell = locks
+            .iter()
+            .any(|l| !l.plain || (l.table != t.object && l.company != *company))
+            || (locked_elsewhere && (open.table_locked_in(t.object, company) || table_written))
+            || unmeasured_write
+            || self.commits.saturating_sub(o.commits) > 2;
+        if no_cell {
+            return Err("beside a RecordRef lock, in a shape no cell has");
+        }
+        Ok(())
+    }
+
     fn read_of_others_only(&self, t: &TableDef, o: RowOrigin) -> bool {
         let tx = &self.tx;
         o.commits + 4 == self.commits

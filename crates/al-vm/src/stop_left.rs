@@ -185,6 +185,7 @@ impl crate::Session {
                     locking_reads,
                     db_reads: _,
                     locking_read_tx_unpinned,
+                    recordref_locks,
                 },
             moment,
             runner_tx,
@@ -196,6 +197,7 @@ impl crate::Session {
             isolation_lock,
             isolation_lock_tables,
             locking_reads,
+            recordref_locks,
         );
         crate::state_render::content(&(
             (

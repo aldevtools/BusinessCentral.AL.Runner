@@ -198,6 +198,18 @@ pub(crate) struct TxLocks {
     /// (a FindFirst, FindSet, FindLast or another Find under an isolation set in an earlier transaction): `lock_unpinned`
     /// then refuses IsInWriteTransaction. Without it, the pinned reads that set `lock_unpinned` open no write transaction.
     pub(crate) locking_read_tx_unpinned: bool,
+    /// The `RecordRef.LockTable` calls on database tables since the last Commit, in order (al-vm `records/stale_rule.rs`
+    /// `recordref_lock_shape` reads them against the shapes of corpus PR 2335).
+    pub(crate) recordref_locks: Vec<RecordRefLock>,
+}
+
+/// One `RecordRef.LockTable` on a database table (`TxLocks::recordref_locks`).
+#[derive(Debug)]
+pub(crate) struct RecordRefLock {
+    pub(crate) table: u32,
+    pub(crate) company: Option<String>,
+    /// No Wait argument and no filter on the RecordRef: corpus PR 2335 opens or GetTables and locks at once.
+    pub(crate) plain: bool,
 }
 
 /// Why a lock's effect on the write transaction is not pinned (`TxLocks::lock_unpinned`).
@@ -1154,6 +1166,7 @@ impl OpenTx {
                     locking_reads,
                     db_reads,
                     locking_read_tx_unpinned,
+                    recordref_locks,
                 },
             // `Session::start_test_method` sets them before any test code runs.
             moment: _,
@@ -1183,6 +1196,7 @@ impl OpenTx {
             && locking_reads.is_empty()
             && *db_reads == 0
             && !locking_read_tx_unpinned
+            && recordref_locks.is_empty()
     }
 }
 
