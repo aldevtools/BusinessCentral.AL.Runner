@@ -138,7 +138,8 @@ impl Session {
             })
         };
         let no_init_value = || schema.is_some_and(|s| s.fields.iter().all(|f| f.init_text.is_none()));
-        let key = !in_key || schema.is_some_and(|s| measured_primary_key(t, s, pos)) && key_as_read() && no_init_value();
+        let key =
+            !in_key || schema.is_some_and(|s| measured_primary_key(t, s, pos)) && key_as_read() && no_init_value();
         let field = (t.fields[pos].stored, r.temporary, r.company.is_none()) == (true, false, true);
         let frame = match (self.own_used_try_alone(), self.own_lone_assert_alone()) {
             (true, false) => Some(WriteFrame::UsedTry),
