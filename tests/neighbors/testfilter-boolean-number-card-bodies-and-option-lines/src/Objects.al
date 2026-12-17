@@ -110,6 +110,96 @@ page 52003 "TF3 Card"
                     Rec.SetRange(Flag, true);
                 end;
             }
+            action(AssignOtherModifyAct)
+            {
+                trigger OnAction()
+                var
+                    Other: Record "TF3 Row";
+                begin
+                    Rec.SetRange(Flag, true);
+                    Other.Get(3);
+                    Other.Txt := 'M';
+                    Other.Modify();
+                end;
+            }
+            action(AssignFromFieldAct)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Flag, true);
+                    Rec.Txt := Rec.Tag;
+                    Rec.Modify();
+                end;
+            }
+            action(SetRangeFromVarAct)
+            {
+                trigger OnAction()
+                var
+                    V: Boolean;
+                begin
+                    V := true;
+                    Rec.SetRange(Flag, V);
+                end;
+            }
+            action(GetFromFieldAct)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Flag, true);
+                    if Rec.Get(Rec.Id + 1) then;
+                end;
+            }
+            action(ModifyTrueAct)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Flag, true);
+                    Rec.Txt := 'M';
+                    Rec.Modify(true);
+                end;
+            }
+            action(GetOtherAct)
+            {
+                trigger OnAction()
+                var
+                    Other: Record "TF3 Row";
+                begin
+                    Rec.SetRange(Flag, true);
+                    Other.Get(2);
+                end;
+            }
+            action(NextOtherAct)
+            {
+                trigger OnAction()
+                var
+                    Other: Record "TF3 Row";
+                begin
+                    Rec.SetRange(Flag, true);
+                    Other.SetRange(Flag, true);
+                    if Other.Next() = 0 then;
+                end;
+            }
+            action(ModifyOtherAct)
+            {
+                trigger OnAction()
+                var
+                    Other: Record "TF3 Row";
+                begin
+                    Rec.SetRange(Flag, true);
+                    if Other.FindFirst() then begin
+                        Other.Txt := 'M';
+                        Other.Modify();
+                    end;
+                end;
+            }
+            action(ModifyCopyAct)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Flag, true);
+                    ModifyCopy(Rec);
+                end;
+            }
             action(UpdateTrueAct)
             {
                 trigger OnAction()
@@ -278,6 +368,12 @@ page 52003 "TF3 Card"
             }
         }
     }
+
+    local procedure ModifyCopy(Copy: Record "TF3 Row")
+    begin
+        Copy.Txt := 'M';
+        Copy.Modify();
+    end;
 }
 
 page 52004 "TF3 Kids"

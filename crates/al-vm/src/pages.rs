@@ -217,6 +217,7 @@ use array_element_editable::{ArrayElementEditable, NewLineEntry};
 mod auto_format_writer_cell;
 mod background;
 mod builtin_mode_action;
+mod card_action_body;
 mod card_action_landing;
 mod end_move_no_read;
 mod flowfield_hidden;
