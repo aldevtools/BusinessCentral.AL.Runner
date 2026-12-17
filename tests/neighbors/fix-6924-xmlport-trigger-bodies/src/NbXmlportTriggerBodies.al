@@ -354,7 +354,7 @@ xmlport 88920 "NB TB U16 Root Sets Line"
 
 xmlport 88921 "NB TB U16 Local Only"
 {
-    // UTF-16: a root trigger that sets no text element: not a ROZL_* port, refused.
+    // UTF-16: a root trigger that sets no text element (measured, corpus PR 2361: UTF-16 behaves as UTF-8 in every cell).
     Format = Xml;
     FormatEvaluate = Legacy;
     UseRequestPage = false;
@@ -490,7 +490,7 @@ xmlport 88923 "NB TB Line Reads Root"
 
 xmlport 88924 "NB TB Calls Codeunit"
 {
-    // A trigger that calls a procedure of a codeunit: refused.
+    // A root trigger that calls a procedure of a codeunit (measured, corpus PR 2361 XpRtCalls.al).
     Format = Xml;
     FormatEvaluate = Legacy;
     UseRequestPage = false;
@@ -584,7 +584,7 @@ xmlport 88925 "NB TB Skips"
 
 xmlport 88926 "NB TB Writes"
 {
-    // A line trigger that inserts a row of another table: the write is not measured, refused when it happens.
+    // A line trigger that inserts a row of another table (measured, corpus PR 2361 XpRtCalls.al insert-row mode).
     Format = Xml;
     FormatEvaluate = Legacy;
     UseRequestPage = false;
@@ -633,7 +633,7 @@ xmlport 88926 "NB TB Writes"
 
 xmlport 88927 "NB TB Commits"
 {
-    // A line trigger that commits: refused when it happens.
+    // A line trigger that commits (measured, corpus PR 2361 XpRtCommit.al).
     Format = Xml;
     FormatEvaluate = Legacy;
     UseRequestPage = false;
@@ -679,7 +679,7 @@ xmlport 88927 "NB TB Commits"
 
 xmlport 88928 "NB TB Errors"
 {
-    // A line trigger whose Get fails: the error is not measured, refused when it happens.
+    // A line trigger whose Get fails: measured when the result of Export is used (corpus PR 2361 XpRtCalls.al error mode), refused when it is not.
     Format = Xml;
     FormatEvaluate = Legacy;
     UseRequestPage = false;
@@ -817,6 +817,187 @@ xmlport 88930 "NB TB Assigns Field"
     }
 }
 
+xmlport 88931 "NB TB Validates Own"
+{
+    // A root trigger that calls Validate on the port's own record: not measured, refused.
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+    Encoding = UTF8;
+
+    schema
+    {
+        tableelement(Document; "NB TB Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(SenderID) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(ReceiverID) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(DocumentDate) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(DocumentNumber) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(TestIndicator) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(Version) { MinOccurs = Once; MaxOccurs = Once; }
+            tableelement(Desadv; "NB TB Line")
+            {
+                MinOccurs = Once;
+                MaxOccurs = Unbounded;
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                textelement(MessageReferenceNumber) { }
+                textelement(referenceIdentification) { }
+                textelement(Status) { }
+
+            }
+
+            trigger OnAfterGetRecord()
+            begin
+                Document.Validate("Test Mode", true);
+                TestIndicator := 'P';
+            end;
+        }
+    }
+}
+
+xmlport 88932 "NB TB Line View Key"
+{
+    // A line with a SourceTableView that has a filter and a key: not measured (the cells have one or the other), refused.
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+    Encoding = UTF8;
+
+    schema
+    {
+        tableelement(Document; "NB TB Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(SenderID) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(ReceiverID) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(DocumentDate) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(DocumentNumber) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(TestIndicator) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(Version) { MinOccurs = Once; MaxOccurs = Once; }
+            tableelement(Desadv; "NB TB Line")
+            {
+                MinOccurs = Once;
+                MaxOccurs = Unbounded;
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                SourceTableView = sorting("Line No.") where("Line No." = filter(>= 10));
+                textelement(MessageReferenceNumber) { }
+                textelement(referenceIdentification) { }
+                textelement(Status) { }
+
+            }
+
+            trigger OnAfterGetRecord()
+            begin
+                TestIndicator := 'P';
+            end;
+        }
+    }
+}
+
+xmlport 88933 "NB TB Write Then Error"
+{
+    // A line trigger that inserts a row and then fails: an error after a write is not measured, refused.
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+    Encoding = UTF8;
+
+    schema
+    {
+        tableelement(Document; "NB TB Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(SenderID) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(ReceiverID) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(DocumentDate) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(DocumentNumber) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(TestIndicator) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(Version) { MinOccurs = Once; MaxOccurs = Once; }
+            tableelement(Desadv; "NB TB Line")
+            {
+                MinOccurs = Once;
+                MaxOccurs = Unbounded;
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                textelement(MessageReferenceNumber) { }
+                textelement(referenceIdentification) { }
+                textelement(Status) { }
+
+                trigger OnAfterGetRecord()
+                var
+                    Source: Record "NB TB Source";
+                begin
+                    Source."No." := 'E' + Format(Desadv."Line No.");
+                    Source.Insert();
+                    Source.Get('MISSING');
+                end;
+            }
+
+            trigger OnAfterGetRecord()
+            begin
+                TestIndicator := 'P';
+            end;
+        }
+    }
+}
+
+xmlport 88934 "NB TB Xml Name"
+{
+    // The line table element has an XmlName that differs from its name and its trigger fails: not measured, refused.
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+    Encoding = UTF8;
+
+    schema
+    {
+        tableelement(Document; "NB TB Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(SenderID) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(ReceiverID) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(DocumentDate) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(DocumentNumber) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(TestIndicator) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(Version) { MinOccurs = Once; MaxOccurs = Once; }
+            tableelement(Desadv; "NB TB Line")
+            {
+                MinOccurs = Once;
+                MaxOccurs = Unbounded;
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                XmlName = 'Row';
+                textelement(MessageReferenceNumber) { }
+                textelement(referenceIdentification) { }
+                textelement(Status) { }
+
+                trigger OnAfterGetRecord()
+                var
+                    Source: Record "NB TB Source";
+                begin
+                    Source.Get('MISSING');
+                end;
+            }
+
+            trigger OnAfterGetRecord()
+            begin
+                TestIndicator := 'P';
+            end;
+        }
+    }
+}
+
 codeunit 88940 "NB TB Tests"
 {
     Subtype = Test;
@@ -845,6 +1026,21 @@ codeunit 88940 "NB TB Tests"
     begin
         if StrPos(Doc, Part) = 0 then
             Error('missing %1 in %2', Part, Doc);
+    end;
+
+    local procedure HasDate(Doc: Text)
+    var
+        P: Integer;
+        Stamp: Text;
+        Number: BigInteger;
+    begin
+        // The clock is not fixed: the element holds 14 digits of the format picture and starts with this year.
+        P := StrPos(Doc, '<DocumentDate>');
+        if P = 0 then
+            Error('missing DocumentDate in %1', Doc);
+        Stamp := CopyStr(Doc, P + 14, 14);
+        if (StrLen(Stamp) <> 14) or not Evaluate(Number, Stamp) or (CopyStr(Stamp, 1, 4) <> Format(Today(), 0, '<Year4>')) or (StrPos(Doc, '<DocumentDate>' + Stamp + '</DocumentDate>') = 0) then
+            Error('wrong DocumentDate in %1', Doc);
     end;
 
     local procedure Seed()
@@ -880,6 +1076,7 @@ codeunit 88940 "NB TB Tests"
         // The reported bodies, no Encoding (UTF-16): locals, CurrentDateTime, Format with a picture, if/else on a root field; Clear and GetBySystemId of a local record of another table.
         Doc := Run(Xmlport::"NB TB Report", TextEncoding::UTF16);
         Has(Doc, '<TestIndicator>T</TestIndicator>');
+        HasDate(Doc);
         Has(Doc, '<MessageReferenceNumber>S1</MessageReferenceNumber>');
         Has(Doc, '<MessageReferenceNumber>S2</MessageReferenceNumber>');
     end;
@@ -892,6 +1089,7 @@ codeunit 88940 "NB TB Tests"
         // The reported bodies with Encoding = UTF8.
         Doc := Run(Xmlport::"NB TB Report Utf8", TextEncoding::UTF8);
         Has(Doc, '<TestIndicator>T</TestIndicator>');
+        HasDate(Doc);
         Has(Doc, '<MessageReferenceNumber>S1</MessageReferenceNumber>');
         Has(Doc, '<MessageReferenceNumber>S2</MessageReferenceNumber>');
     end;
@@ -914,6 +1112,70 @@ codeunit 88940 "NB TB Tests"
         // UTF8: the root trigger only sets a local, no text element (text elements as ROZM_DecNoRootTrigger).
         Doc := Run(Xmlport::"NB TB Local Only", TextEncoding::UTF8);
         Has(Doc, '<MessageReferenceNumber>10</MessageReferenceNumber>');
+    end;
+
+    [Test]
+    procedure Served_CallsCodeunit()
+    var
+        Doc: Text;
+    begin
+        // A root trigger that calls a procedure of a codeunit: the call runs (corpus PR 2361, XpRtCalls.al CuRunRoot).
+        Doc := Run(Xmlport::"NB TB Calls Codeunit", TextEncoding::UTF8);
+        Has(Doc, '<TestIndicator>C</TestIndicator>');
+        Has(Doc, '<MessageReferenceNumber>10</MessageReferenceNumber>');
+        Has(Doc, '<MessageReferenceNumber>20</MessageReferenceNumber>');
+    end;
+
+    [Test]
+    procedure Served_DatabaseWrite()
+    var
+        Doc: Text;
+        Source: Record "NB TB Source";
+    begin
+        // A line trigger that inserts a row of another table: the rows are in the caller's transaction (XpRtCalls.al insert-row mode).
+        Doc := Run(Xmlport::"NB TB Writes", TextEncoding::UTF8);
+        Has(Doc, '<MessageReferenceNumber>W10</MessageReferenceNumber>');
+        Has(Doc, '<MessageReferenceNumber>W20</MessageReferenceNumber>');
+        Source.Get('W10');
+        Source.Get('W20');
+    end;
+
+    [Test]
+    procedure Served_Commit()
+    var
+        Doc: Text;
+    begin
+        // A line trigger that commits (XpRtCommit.al): the export finishes with the same document.
+        Doc := Run(Xmlport::"NB TB Commits", TextEncoding::UTF8);
+        Has(Doc, '<MessageReferenceNumber>c</MessageReferenceNumber>');
+    end;
+
+    [Test]
+    procedure Served_ErrorUsedResult()
+    var
+        Blob: Record "NB TB Blob";
+        Head: Record "NB TB Head";
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        // A line trigger whose Get fails, the result of Export used: Export returns false (XpRtCalls.al error mode).
+        Seed();
+        Head.Get('H1');
+        Head.SetRecFilter();
+        Blob.Data.CreateOutStream(OutS);
+        Ok := Xmlport.Export(Xmlport::"NB TB Errors", OutS, Head);
+        if Ok then
+            Error('Export returned true');
+    end;
+
+    [Test]
+    procedure RootLocalOnly_Utf16()
+    var
+        Doc: Text;
+    begin
+        // UTF-16: a root trigger that sets no text element (UTF-16 = UTF-8 in every cell of corpus PR 2361).
+        Doc := Run(Xmlport::"NB TB U16 Local Only", TextEncoding::UTF16);
+        Has(Doc, '<TestIndicator />');
     end;
 }
 
@@ -991,15 +1253,6 @@ codeunit 88941 "NB TB Refused"
     end;
 
     [Test]
-    procedure Refused_Utf16RootLocalOnly()
-    var
-        Doc: Text;
-    begin
-        // UTF-16: a root trigger that sets no text element: not a ROZL_* port, refused.
-        Doc := Run(Xmlport::"NB TB U16 Local Only", TextEncoding::UTF16);
-    end;
-
-    [Test]
     procedure Refused_ReadsTextElement()
     var
         Doc: Text;
@@ -1018,48 +1271,12 @@ codeunit 88941 "NB TB Refused"
     end;
 
     [Test]
-    procedure Refused_CallsCodeunit()
-    var
-        Doc: Text;
-    begin
-        // A trigger that calls a procedure of a codeunit: refused.
-        Doc := Run(Xmlport::"NB TB Calls Codeunit", TextEncoding::UTF8);
-    end;
-
-    [Test]
     procedure Refused_Skip()
     var
         Doc: Text;
     begin
         // A line trigger that skips: refused.
         Doc := Run(Xmlport::"NB TB Skips", TextEncoding::UTF8);
-    end;
-
-    [Test]
-    procedure Refused_DatabaseWrite()
-    var
-        Doc: Text;
-    begin
-        // A line trigger that inserts a row of another table: the write is not measured, refused when it happens.
-        Doc := Run(Xmlport::"NB TB Writes", TextEncoding::UTF8);
-    end;
-
-    [Test]
-    procedure Refused_Commit()
-    var
-        Doc: Text;
-    begin
-        // A line trigger that commits: refused when it happens.
-        Doc := Run(Xmlport::"NB TB Commits", TextEncoding::UTF8);
-    end;
-
-    [Test]
-    procedure Refused_Error()
-    var
-        Doc: Text;
-    begin
-        // A line trigger whose Get fails: the error is not measured, refused when it happens.
-        Doc := Run(Xmlport::"NB TB Errors", TextEncoding::UTF8);
     end;
 
     [Test]
@@ -1078,5 +1295,69 @@ codeunit 88941 "NB TB Refused"
     begin
         // A root trigger that assigns a field of the root record: refused.
         Doc := Run(Xmlport::"NB TB Assigns Field", TextEncoding::UTF8);
+    end;
+
+    [Test]
+    procedure Refused_ErrorUnusedResult()
+    var
+        Doc: Text;
+    begin
+        // A line trigger whose Get fails, the result of Export not used: not measured, refused.
+        Doc := Run(Xmlport::"NB TB Errors", TextEncoding::UTF8);
+    end;
+
+    [Test]
+    procedure Refused_ValidatesOwnRecord()
+    var
+        Doc: Text;
+    begin
+        // A root trigger that validates a field of the port's own record: refused.
+        Doc := Run(Xmlport::"NB TB Validates Own", TextEncoding::UTF8);
+    end;
+
+    [Test]
+    procedure Refused_LineViewFilterAndKey()
+    var
+        Doc: Text;
+    begin
+        // A line view with a filter and a key at once: refused.
+        Doc := Run(Xmlport::"NB TB Line View Key", TextEncoding::UTF8);
+    end;
+
+    [Test]
+    procedure Refused_ErrorAfterWrite()
+    var
+        Doc: Text;
+    begin
+        // A line trigger that writes a row and then fails: refused.
+        Doc := Run(Xmlport::"NB TB Write Then Error", TextEncoding::UTF8);
+    end;
+
+    [Test]
+    procedure Refused_XmlNameDiffers()
+    var
+        Blob: Record "NB TB Blob";
+        Head: Record "NB TB Head";
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        // A line table element whose XmlName differs from its name, its trigger failing, the result of Export used: refused.
+        Seed();
+        Head.Get('H1');
+        Head.SetRecFilter();
+        Blob.Data.CreateOutStream(OutS);
+        Ok := Xmlport.Export(Xmlport::"NB TB Xml Name", OutS, Head);
+    end;
+
+    [Test]
+    procedure Refused_Utf16StaticNoRecord()
+    var
+        Blob: Record "NB TB Blob";
+        OutS: OutStream;
+    begin
+        // UTF-16 static Export without a record: refused.
+        Seed();
+        Blob.Data.CreateOutStream(OutS);
+        Xmlport.Export(Xmlport::"NB TB Report", OutS);
     end;
 }

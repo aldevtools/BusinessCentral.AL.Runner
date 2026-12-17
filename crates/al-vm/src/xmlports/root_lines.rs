@@ -511,7 +511,7 @@ fn pre_filter_measured(passed: &[al_builtins::filter::FieldFilter]) -> bool {
 
 impl Session {
     /// Runs OnAfterGetRecord `run` of table element `node`. In a measured root-with-lines port the trigger runs as AL code in the
-    /// caller's transaction (corpus PR 2361, assumption `xmlport-root-line-trigger-bodies`): a call of a codeunit, a procedure, a
+    /// caller's transaction (corpus PR 2361, assumption `xmlport-root-once-zero-lines`): a call of a codeunit, a procedure, a
     /// Validate, a NumberSequence and a Commit run for real (XpRtCalls.al:144-:368, XpRtSeq.al:44-:128, XpRtCommit.al:35-:79). An
     /// error that leaves the trigger ends the export, which answers false with "Could not process node <element>. The following
     /// error occurred: <text>" (XpRtCalls.al:240, _Mode3 cells); the caller's rows stay. Not measured and refused: an error after
