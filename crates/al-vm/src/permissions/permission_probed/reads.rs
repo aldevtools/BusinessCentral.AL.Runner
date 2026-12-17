@@ -15,6 +15,9 @@ use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RtType, Value};
 
+/// Main's reason for a no-match read outside the shape of corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete.
+const NO_CELL: &str = "a read other than FindFirst that finds no row on a table that has rows";
+
 /// The reason for a read by code of a kind that has no cell.
 const GRANT_WITHOUT_CELL: &str = "a read granted by an object, letters or a way to the read that no cell has (a codeunit with rm, RM or RIMD, \
      or r, R or rimd for FindSet and IsEmpty; a procedure of a Card page with r, R, rm or RM whose source table is another one; through a Record)";
@@ -81,45 +84,37 @@ impl Session {
             (RecordOp::FindSet | RecordOp::FindLast | RecordOp::Count, []) => true,
             (RecordOp::Find, [Value::Text(s)]) if s.as_str() == "-" => true,
             (RecordOp::IsEmpty, []) => false,
-            _ => return refuse("this method or these arguments, in a read that finds no row on a table that has rows"),
+            _ => return refuse(NO_CELL),
         };
-        // In another company only FindSet through a Record has a cell (corpus-pr2329:"REC DnRd Tests", OC_findset_none). The other
-        // denied reads there keep main's answer: the own company's text in the shape of corpus:"LT PC Probes"/Op, below the test
-        // method, and a refusal elsewhere (review of PR 10879, round 3).
-        if denied && self.reads_other_company(rec) && (method != RecordOp::FindSet || caller != RecordCaller::Record) {
-            let below_test_method = self.frames.len() > self.test_frame_base() + 1;
-            return if caller == RecordCaller::Record
-                && below_test_method
-                && self.pinned_shape(rec, access, indirect, by, rows)?
-            {
+        let other_company = self.reads_other_company(rec);
+        // Main's answer in main's shape. In another company FindSet has its own text (corpus-pr2329:"REC DnRd Tests",
+        // OC_findset_none), the other reads keep main's.
+        if self.read_no_match_probed(rec, access, indirect, by, caller, rows)?
+            && !(other_company && method == RecordOp::FindSet)
+        {
+            return if denied {
                 Err(self.denial_error(access, "Read", "Read", by))
             } else {
-                refuse("a read other than FindFirst that finds no row on a table that has rows")
+                Ok(())
             };
         }
-        let shape = caller == RecordCaller::Record && self.pinned_shape(rec, access, indirect, by, rows)?;
-        if let Some(why) = self.read_without_cell(rec, access, indirect, shape) {
+        if denied && other_company && (method != RecordOp::FindSet || caller != RecordCaller::Record) {
+            return refuse(NO_CELL);
+        }
+        if let Some(why) = self.read_without_cell(rec, access, indirect) {
             return refuse(why);
         }
         if indirect && !self.grant_measured(rec, access, by, caller, method) {
             return refuse(GRANT_WITHOUT_CELL);
         }
         // With a matching row IsEmpty is denied, and the other reads have no cell when `indirect`. Without `indirect` they are
-        // denied with `Read` either way. When the store does not hold every row of the table in this company, the read keeps
-        // main's answer: in main's shape (a Record below the test method in the pinned shape) IsEmpty answers true under the
-        // assumption, and elsewhere it refuses (review of PR 10879, round 3).
+        // denied with `Read` either way.
         if (!denied || indirect) && self.demo_rows(rec) != crate::testdata::RowsCoverage::Known {
-            let below_test_method = self.frames.len() > self.test_frame_base() + 1;
-            if !(shape && below_test_method) {
-                return refuse(
-                    "a read of a table of a dependency app: BC's database may hold a demo row that matches (its test data is not loaded, or is no whole database)",
-                );
-            }
-            assume(Assumption::ReadNoMatchWithoutGrant);
+            return refuse(
+                "a read of a table of a dependency app: BC's database may hold a demo row that matches (its test data is not loaded, or is no whole database)",
+            );
         }
-        if !shape || !self.pinned_route(rec, by) || !self.only_filtered(rec, access) {
-            assume(Assumption::ReadNoMatchWithoutGrant);
-        }
+        assume(Assumption::ReadNoMatchWithoutGrant);
         if !denied {
             return Ok(());
         }
@@ -141,7 +136,7 @@ impl Session {
         by: usize,
         caller: RecordCaller,
     ) -> Signal {
-        if let Some(why) = self.read_without_cell(rec, access, true, false) {
+        if let Some(why) = self.read_without_cell(rec, access, true) {
             return Signal::unsupported(unpinned_denial(access, why));
         }
         if !self.grant_measured(rec, access, by, caller, RecordOp::IsEmpty) {
@@ -279,14 +274,8 @@ impl Session {
     }
 
     /// Why a denied read of `rec` is in no shape that corpus PRs 2294, 2318 and 2329 measure, whatever its method and filter; `None`
-    /// when it is in one. `shape`: the read is in [`Session::pinned_shape`], which the runner answers whatever inherent right there is.
-    fn read_without_cell(
-        &self,
-        rec: &crate::records::Rec,
-        access: Access,
-        indirect: bool,
-        shape: bool,
-    ) -> Option<&'static str> {
+    /// when it is in one.
+    fn read_without_cell(&self, rec: &crate::records::Rec, access: Access, indirect: bool) -> Option<&'static str> {
         if indirect && self.reads_other_company(rec) {
             return Some("a read of another company's rows that the Permissions property of the reading object grants");
         }
@@ -297,12 +286,11 @@ impl Session {
             return Some("a read with an indirect Read in the assigned sets");
         }
         let table = rec.borrow().table as usize;
-        if !shape && self.inherent_right(access, table, |l| l[0] != 0) {
+        if self.inherent_right(access, table, |l| l[0] != 0) {
             return Some("a read with an inherent Read on the table, or an inherent permission that is not known");
         }
-        // Only an inherent Insert has cells (corpus-pr2329:"REC DnRd Tests", cells TI and PI); Modify and Delete are not read from it
-        // (review of PR 10879, round 3).
-        (!shape && self.inherent_right(access, table, |l| l[2] != 0 || l[3] != 0))
+        // Only an inherent Insert has cells (corpus-pr2329:"REC DnRd Tests", cells TI and PI).
+        self.inherent_right(access, table, |l| l[2] != 0 || l[3] != 0)
             .then_some("a read with an inherent Modify or Delete on the table, which no cell has")
     }
 
@@ -324,90 +312,32 @@ impl Session {
             })
     }
 
-    /// Whether the read through a Record variable has the table, the filter, the sets and the code of
-    /// corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete (ops 42-46): code of the test codeunit, whose object grants nothing on the table (there
-    /// the procedure Op, :561; which of its procedures reads changes neither the record nor a right); the sets give nothing on it
-    /// (`LT PC Only B`, :230, assigned by `Mock.Set`, :522-523).
-    fn pinned_shape(
+    /// Whether the read of `rec`, whose filter matches no row while the table holds `rows` rows, is in the shape
+    /// corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete measures (ops 42-46): `T.FindSet()`, `T.FindLast()`, `T.Find('-')`,
+    /// `T.Count()` denied, `T.IsEmpty()` allowed and true. `by` is the object whose code makes the access; `indirect` whether its
+    /// Permissions property grants it.
+    #[allow(clippy::too_many_arguments)]
+    fn read_no_match_probed(
         &mut self,
         rec: &crate::records::Rec,
         access: Access,
         indirect: bool,
         by: usize,
+        caller: RecordCaller,
         rows: usize,
     ) -> Result<bool, Signal> {
         let table = rec.borrow().table as usize;
         let target = self.no_match_target(rec, rows)?;
-        Ok(!indirect
+        // A Record variable of the test codeunit's procedure Op (:561), not the test method, whose object grants nothing on
+        // the table; the sets give nothing on it (`LT PC Only B`, :230, assigned by `Mock.Set`, :522-523).
+        let below_test_method = self.frames.len() > self.test_frame_base() + 1;
+        Ok(caller == RecordCaller::Record
+            && !indirect
             && probed_read_target(&target)
             && self.levels_are(access, &[[0, 0, 0, 0]])
             && self.probed_sets(table)
-            && self.test_codeunit_code(by))
-    }
-
-    /// Whether the read is made where the pinned one is: in a procedure that the test method calls, not in the test method
-    /// (corpus:"LT PC Probes"/Op, :561), through a local record variable of that procedure (`T`, :563). The procedure declares
-    /// a local record of the table, takes none as a parameter, and its object has no global record of the table, through which
-    /// the read may be ([`Session::global_of_table`]). A read in the test method itself and one through a parameter are corpus
-    /// PR 2329's direct and forwarding cells, and a global has no cell: they keep main's answer under the assumption (review
-    /// of PR 10879, round 3).
-    fn pinned_route(&self, rec: &crate::records::Rec, by: usize) -> bool {
-        let table = rec.borrow().table;
-        let below_test_method = self.frames.len() > self.test_frame_base() + 1;
-        let Some(frame) = self.call_stack.last() else {
-            return false;
-        };
-        let Some(routine) = self.engine.program.objects[by].routines.get(frame.routine) else {
-            return false;
-        };
-        let (params, locals) = routine.locals.split_at(routine.params.min(routine.locals.len()));
-        below_test_method
-            && locals
-                .iter()
-                .any(|s| matches!(s.ty, RtType::Record(t, false) if t == table))
-            && !params.iter().any(|s| holds_table(&s.ty, table))
-            && !self.global_of_table(rec, by)
-    }
-
-    /// Whether object `by`, whose code reads, declares a global variable that holds a record of `rec`'s table: the read may
-    /// then be through it, and no cell reads through a global.
-    fn global_of_table(&self, rec: &crate::records::Rec, by: usize) -> bool {
-        let table = rec.borrow().table;
-        self.engine.program.objects[by]
-            .globals
-            .iter()
-            .any(|s| holds_table(&s.ty, table))
-    }
-
-    /// Whether a read in [`Session::pinned_shape`] needs no assumption: a filter is all that the code gave the record variable, as in
-    /// the measured reads (`T` of corpus:"LT PC Probes"/Op, a local variable), so it read no row, and no field, key, mark, company,
-    /// SecurityFiltering or load setting of it was set; and its table has no inherent permission on its data.
-    fn only_filtered(&self, rec: &crate::records::Rec, access: Access) -> bool {
-        let r = rec.borrow();
-        !r.temporary
-            // Not `position`, which a filter set after the read forgets.
-            && r.load.buffer.is_none()
-            && !(r.touched || r.assigned || r.inserted || r.fields_from_other || r.change_company_called)
-            // 0 is Validated, the value of a variable that sets none.
-            && r.security_filtering == 0
-            && !r.security_filtering_unpinned
-            && r.key == 0
-            && r.ascending
-            && r.field_descending == 0
-            && r.marks.is_empty()
-            && r.auto_calc.is_empty()
-            && r.load.list.request().is_none()
-            // The fifth level is Execute, which is no right on the data.
-            && !self.inherent_right(access, r.table as usize, |l| l[..4].iter().any(|&l| l != 0))
-    }
-}
-
-/// Whether a variable of type `ty` holds a record of table object `table`, also as an array.
-fn holds_table(ty: &RtType, table: u32) -> bool {
-    match ty {
-        RtType::Record(t, _) => *t == table,
-        RtType::Array(_, inner) => holds_table(inner, table),
-        _ => false,
+            && self.test_codeunit_code(by)
+            && below_test_method)
     }
 }
 

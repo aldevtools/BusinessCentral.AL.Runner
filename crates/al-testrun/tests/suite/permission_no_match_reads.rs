@@ -528,11 +528,8 @@ fn shapes_without_a_cell_refuse_with_their_reason() {
         ("DependencyTableIsEmpty", "may hold a demo row that matches"),
         ("GrantedDependencyTableCount", "may hold a demo row that matches"),
         ("IndirectLevelInTheSets", "an indirect Read in the assigned sets"),
-        (
-            "FindSetWithArgument",
-            "a read that finds no row on a table that has rows",
-        ),
-        ("FindLastText", "a read that finds no row on a table that has rows"),
+        ("FindSetWithArgument", "that finds no row on a table that has rows"),
+        ("FindLastText", "that finds no row on a table that has rows"),
         (
             "GrantedReport",
             "a read granted by an object, letters or a way to the read that no cell has",

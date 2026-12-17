@@ -854,14 +854,10 @@ fn measured_no_match_reads_pass_clean_and_neighbors_flagged() {
     assert_clean(28, "NoMatchFindSetDenied");
     assert_clean(28, "NoMatchIsEmptyAllowed");
     assert_clean(28, "NoMatchThroughForwarder");
-    // A read in the test method itself is corpus PR 2329's direct cell, not the pinned route (review of PR 10879, round 3).
-    for test in [
-        "NoMatchInTestMethod",
-        "NoMatchIsEmptyOfDependency",
-        "NoMatchThreeRows",
-        "NoMatchOtherValue",
-        "NoMatchOfPositionedRecord",
-    ] {
+    // Main's predicate asks neither for the app of the table nor for the state of the record.
+    assert_clean(28, "NoMatchIsEmptyOfDependency");
+    assert_clean(28, "NoMatchOfPositionedRecord");
+    for test in ["NoMatchInTestMethod", "NoMatchThreeRows", "NoMatchOtherValue"] {
         let r = result(28, test);
         assert_eq!(r.outcome, Outcome::Pass, "{test}");
         let ids: Vec<&str> = r.assumptions.iter().map(|a| a.info().id).collect();
