@@ -282,8 +282,8 @@ codeunit 55789 "RC Blocked Commit C"
     [Test]
     procedure B_ReadsNext()
     begin
-        if Calls.Rows() <> 0 then
-            Error('rows: %1', Calls.Rows());
+        if Calls.Rows('Blocked Commit C') <> 0 then
+            Error('rows: %1', Calls.Rows('Blocked Commit C'));
         Calls.Expect('Blocked Commit C', 4);
         Calls.TakeNext('Blocked Commit C');
     end;
@@ -308,14 +308,14 @@ codeunit 55790 "RC Blocked Commit Row C"
     [Test]
     procedure A_Draws()
     begin
-        Calls.Steps('Blocked Commit Row C', 'N W K R3');
+        Calls.Steps('Blocked Commit Row C', 'N w K R3');
     end;
 
     [Test]
     procedure B_ReadsNext()
     begin
-        if Calls.Rows() <> 0 then
-            Error('rows: %1', Calls.Rows());
+        if Calls.Rows('Blocked Commit Row C') <> 0 then
+            Error('rows: %1', Calls.Rows('Blocked Commit Row C'));
         Calls.Expect('Blocked Commit Row C', 4);
         Calls.TakeNext('Blocked Commit Row C');
     end;
