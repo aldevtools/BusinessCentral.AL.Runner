@@ -137,6 +137,13 @@ impl Session {
         args: &[Value],
     ) {
         self.end_codeunit_read(method, rec, args);
+        // A getter of the view is no act on Rec for the calls that watch it (`xrec_methods.rs` `view_getter`).
+        if super::xrec_methods::view_getter(method, args) {
+            if !self.ext_before_watch.borrow().is_empty() || !self.write_trigger_runs.is_empty() {
+                assumptions::assume(Assumption::XrecOnePerOperation);
+            }
+            return;
+        }
         if !self.ext_before_watch.borrow().is_empty() {
             self.note_ext_before_touch(method, rec);
         }
@@ -197,6 +204,20 @@ impl Session {
             && let Some(x) = self.write_trigger_own_call_xrec(object, table, rc, f)
         {
             return ProcXrec::PlainWith(x.borrow().fields.clone());
+        }
+        // The own or an extension's trigger of a served insert or delete calls a procedure on Rec: it shares the trigger's xRec
+        // (one xRec per operation, corpus PR 2109 `Insert_TI_Proc*`, `Insert_EI_Proc*`).
+        if own
+            && let Some((_, r, x)) = self.instance_rec_xrec(f)
+            && Rc::ptr_eq(&r, rc)
+            && self.rec_of_served_xrec(&x).is_some()
+        {
+            assumptions::assume(Assumption::XrecOnePerOperation);
+            return ProcXrec::Shared(x);
+        }
+        if let Some(x) = self.rename_trigger_xrec(rc, f) {
+            assumptions::assume(Assumption::XrecOnePerOperation);
+            return ProcXrec::Shared(x);
         }
         // Called from a trigger of a measured Insert, Delete, Modify or Rename call on the record, or from the subscriber chain
         // of an Insert or Delete (`write_call_xrec.rs`).
@@ -1146,6 +1167,7 @@ impl Session {
 /// What a reader can tell apart on an xRec besides its field values: filters, filter group, marks, MarkedOnly, key and sort.
 /// Under a nested Validate the two xRecs this runner keeps must agree on all of it at the call, and the shared one must keep
 /// it to the end of the call (`interp.rs`, `ProcXrec::SharedReadOnly`).
+#[derive(Clone)]
 pub(crate) struct XrecView {
     filters: Vec<al_builtins::filter::FieldFilter>,
     filter_group: i32,

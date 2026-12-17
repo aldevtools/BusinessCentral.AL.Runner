@@ -1,0 +1,74 @@
+# key	entry
+# Corpus PR 2356 (open draft): XRecOpBufferTests.al, codeunit "REC XOpBuf Tests" (630 cells, one per test; this app keeps a sample of each group G1-G8).
+# Main ran no cell with a wrong value that head now refuses; main refused the cells head runs, or ran them with a wrong value (Rename procedure writes).
+REC XOpBuf Tests::G1_Del_ED_FOrig	REFUSED RecordRef.GetTable of a record: xRec in a table extension's
+REC XOpBuf Tests::G1_Del_ED_VOrig	ASSUMED xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G1_Del_ED_VOrig; group G1)
+REC XOpBuf Tests::G1_Del_TD_RWrit	ASSUMED xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G1_Del_TD_RWrit; group G1)
+REC XOpBuf Tests::G1_InsTmp_EAI_RThenW	REFUSED RecordRef.GetTable of a record: xRec in a table extension's
+REC XOpBuf Tests::G1_InsTmp_EBI_VThenW	ASSUMED xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G1_InsTmp_EBI_VThenW; group G1)
+REC XOpBuf Tests::G1_InsTmp_TI_VOrig	ASSUMED xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G1_InsTmp_TI_VOrig; group G1)
+REC XOpBuf Tests::G1_Ins_EAI_FWrit	REFUSED RecordRef.GetTable of a record: xRec in a table extension's
+REC XOpBuf Tests::G1_Ins_EBI_VWrit	ASSUMED xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G1_Ins_EBI_VWrit; group G1)
+REC XOpBuf Tests::G1_Ins_TI_VThenW	ASSUMED xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G1_Ins_TI_VThenW; group G1)
+REC XOpBuf Tests::G1_Ins_TI_VWrit	ASSUMED xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G1_Ins_TI_VWrit; group G1)
+REC XOpBuf Tests::G1_Ren_ER_VOrig	ASSUMED xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G1_Ren_ER_VOrig; group G1)
+REC XOpBuf Tests::G2_DelTmp_all_EBD_C	REFUSED xRec in a table extension's insert or delete trigger (OnBefo
+REC XOpBuf Tests::G2_DelTmp_single_EBD_C	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G2_DelTmp_single_EBD_C; group G2)
+REC XOpBuf Tests::G2_DelTmp_single_EBD_Filter	REFUSED Record.SetRange() on the xRec of a trigger of an Insert or D
+REC XOpBuf Tests::G2_DelTmp_single_TD_Init	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G2_DelTmp_single_TD_Init; group G2)
+REC XOpBuf Tests::G2_Del_all_EAD_ProcC	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G2_Del_all_EAD_ProcC; group G2)
+REC XOpBuf Tests::G2_Del_all_EBD_C	REFUSED xRec in a table's OnInsert or OnDelete after a table extensi
+REC XOpBuf Tests::G2_Del_all_TD_ProcFilter	REFUSED Record.SetRange() on the xRec of a row of a DeleteAll: its v
+REC XOpBuf Tests::G2_Del_allf_EAD_VarC	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G2_Del_allf_EAD_VarC; group G2)
+REC XOpBuf Tests::G2_Del_single_EAD_ProcC	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G2_Del_single_EAD_ProcC; group G2)
+REC XOpBuf Tests::G2_Del_single_EBD_Init	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G2_Del_single_EBD_Init; group G2)
+REC XOpBuf Tests::G2_Del_single_ED_FilterC	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G2_Del_single_ED_FilterC; group G2)
+REC XOpBuf Tests::G3_Del_EBD_gAsc	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G3_Del_EBD_gAsc; group G3)
+REC XOpBuf Tests::G3_Del_EBD_sCFi	REFUSED Record.CopyFilter() on the xRec of a trigger of an Insert or
+REC XOpBuf Tests::G3_Del_EBD_sMk	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G3_Del_EBD_sMk; group G3)
+REC XOpBuf Tests::G3_InsTmp_EBI_sChC	REFUSED Record.ChangeCompany() on the xRec of a trigger of an Insert
+REC XOpBuf Tests::G3_Ins_EBI_gFG	ASSUMED ran-after-refused-step,xrec-copy-at-call,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G3_Ins_EBI_gFG; group G3)
+REC XOpBuf Tests::G3_Ins_EBI_sCFo	REFUSED xRec in a table's OnInsert or OnDelete after a table extensi
+REC XOpBuf Tests::G3_Ins_EBI_sFG	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G3_Ins_EBI_sFG; group G3)
+REC XOpBuf Tests::G3_Ins_EI_gAsc	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G3_Ins_EI_gAsc; group G3)
+REC XOpBuf Tests::G3_Ins_EI_sMk	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G3_Ins_EI_sMk; group G3)
+REC XOpBuf Tests::G4_Del_GetHitW_none	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G4_Del_GetHitW_none; group G4)
+REC XOpBuf Tests::G4_Del_GetHit_none	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G4_Del_GetHit_none; group G4)
+REC XOpBuf Tests::G4_Del_GetMiss_none	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G4_Del_GetMiss_none; group G4)
+REC XOpBuf Tests::G4_Del_InnerW_none	REFUSED Record.Get(): xRec in a table extension's insert or delete t
+REC XOpBuf Tests::G4_InsTmp_GetMiss_C	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G4_InsTmp_GetMiss_C; group G4)
+REC XOpBuf Tests::G4_InsTmp_TI_GetMissW_none	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G4_InsTmp_TI_GetMissW_none; group G4)
+REC XOpBuf Tests::G4_InsTmp_TI_InnerW_none	REFUSED Record.Get(): xRec in a table extension's insert or delete t
+REC XOpBuf Tests::G4_Ins_GetHit_none	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G4_Ins_GetHit_none; group G4)
+REC XOpBuf Tests::G4_Ins_GetMiss_none	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G4_Ins_GetMiss_none; group G4)
+REC XOpBuf Tests::G4_Ins_TI_GetHit_C	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G4_Ins_TI_GetHit_C; group G4)
+REC XOpBuf Tests::G4_Ins_TI_InnerW_none	REFUSED Record.Get(): xRec in a table extension's insert or delete t
+REC XOpBuf Tests::G5_Ren_blank_EAR_ProcC	ASSUMED ran-after-refused-step,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G5_Ren_blank_EAR_ProcC; group G5)
+REC XOpBuf Tests::G5_Ren_blank_EAR_ProcInit	ASSUMED ran-after-refused-step,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G5_Ren_blank_EAR_ProcInit; group G5)
+REC XOpBuf Tests::G5_Ren_blank_SAR_ProcInit	ASSUMED ran-after-refused-step,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G5_Ren_blank_SAR_ProcInit; group G5)
+REC XOpBuf Tests::G5_Ren_f_ER_EAR_ProcC	ASSUMED ran-after-refused-step,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G5_Ren_f_ER_EAR_ProcC; group G5)
+REC XOpBuf Tests::G6_Del_EBD_Filter	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G6_Del_EBD_Filter; group G6)
+REC XOpBuf Tests::G6_Del_EBD_ProcFilter	REFUSED Record.SetRange(): xRec in a table extension's insert or del
+REC XOpBuf Tests::G6_Del_ED_Init	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G6_Del_ED_Init; group G6)
+REC XOpBuf Tests::G6_InsTmp_EBI_ProcFilter	REFUSED Record.SetRange() on the xRec of a trigger of an Insert or D
+REC XOpBuf Tests::G6_InsTmp_TI_ProcC	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G6_InsTmp_TI_ProcC; group G6)
+REC XOpBuf Tests::G6_Ins_EAI_ProcC	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G6_Ins_EAI_ProcC; group G6)
+REC XOpBuf Tests::G6_Ins_EAI_VarFilter	REFUSED Record.SetRange(): xRec in a table extension's insert or del
+REC XOpBuf Tests::G6_Ins_EBI_VarFilter	REFUSED Record.SetRange(): xRec in a table extension's insert or del
+REC XOpBuf Tests::G6_Ins_EI_Filter	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G6_Ins_EI_Filter; group G6)
+REC XOpBuf Tests::G6_Ins_TI_Init	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G6_Ins_TI_Init; group G6)
+REC XOpBuf Tests::G6_Ins_TI_ProcInit	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G6_Ins_TI_ProcInit; group G6)
+REC XOpBuf Tests::G7_Del_EBD_CopyO0	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G7_Del_EBD_CopyO0; group G7)
+REC XOpBuf Tests::G7_Del_EBD_CopyST	REFUSED Record.Copy() on the xRec of a trigger of an Insert or Delet
+REC XOpBuf Tests::G7_InsTmp_EBI_CopyO1	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G7_InsTmp_EBI_CopyO1; group G7)
+REC XOpBuf Tests::G7_InsTmp_EI_CopyO3	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G7_InsTmp_EI_CopyO3; group G7)
+REC XOpBuf Tests::G7_InsTmp_EI_CopyT0	REFUSED Record.Copy() on the xRec of a trigger of an Insert or Delet
+REC XOpBuf Tests::G7_InsTmp_TI_CopyRec	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G7_InsTmp_TI_CopyRec; group G7)
+REC XOpBuf Tests::G7_InsTmp_TI_CopyT1	REFUSED Record.Copy() on the xRec of a trigger of an Insert or Delet
+REC XOpBuf Tests::G7_Ins_EBI_CopyS	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G7_Ins_EBI_CopyS; group G7)
+REC XOpBuf Tests::G7_Ins_EBI_CopyT1	REFUSED Record.Copy() on the xRec of a trigger of an Insert or Delet
+REC XOpBuf Tests::G7_Ins_TI_CopyO0	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G7_Ins_TI_CopyO0; group G7)
+REC XOpBuf Tests::G7_Ins_TI_CopyO1	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2356, XRecOpBufferTests.al G7_Ins_TI_CopyO1; group G7)
+REC XOpBuf Tests::G7_Ins_TI_CopyST	REFUSED Record.Copy() on the xRec of a trigger of an Insert or Delet
+REC XOpBuf Tests::G7_Ins_TI_CopyT0	REFUSED Record.Copy() on the xRec of a trigger of an Insert or Delet
+REC XOpBuf Tests::G8_Multi_ExtAWrites	REFUSED RecordRef.GetTable of a record: xRec in a table extension's

@@ -55,6 +55,7 @@ pub(crate) mod transfer_removed;
 pub(crate) mod validate_event_xrec;
 pub(crate) mod whole_write_cells;
 pub(crate) mod write_call_xrec;
+pub(crate) mod xrec_methods;
 pub(crate) mod xrec_operation;
 mod xrec_route_cells;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
@@ -134,12 +135,15 @@ pub(crate) fn unmeasured_xrec_mark(why: &str) -> bool {
 }
 
 /// A field write on a record whose buffer is `why`: on Rec of a held part it runs and marks the assumption (not measured); on
-/// a mark of [`every_method_refuses`] and on [`XREC_OF_INSERT_DELETE_CALL`] (no cell writes a field of that xRec) it refuses.
+/// a mark of [`every_method_refuses`] it refuses; on [`XREC_OF_INSERT_DELETE_CALL`] it runs and marks `xrec-one-per-operation`
+/// (corpus PR 2109 XRecOwnWritesTests.al `Insert_EBI_C` :9554: the write shows at every later site of the operation).
 /// Every other buffer writes as before.
 pub(crate) fn held_part_field_write(why: &str) -> Result<(), Signal> {
     if why == HELD_PART_REC {
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HeldPagePartAfterTestPageClose);
-    } else if every_method_refuses(why) || why == XREC_OF_INSERT_DELETE_CALL {
+    } else if why == XREC_OF_INSERT_DELETE_CALL {
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XrecOnePerOperation);
+    } else if every_method_refuses(why) {
         return Err(Signal::unsupported(why));
     }
     Ok(())
@@ -2495,6 +2499,7 @@ impl Session {
     pub(crate) fn record_op(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         // An xRec of a running call reads Rec's view at this moment (`write_call_xrec.rs`).
         self.pull_xrec_view(rec);
+        let view_written = self.xrec_view_write(method, rec, args)?;
         for a in args.iter() {
             if let Value::Record(r) = a {
                 self.pull_xrec_view(r);
@@ -2508,7 +2513,9 @@ impl Session {
             self.note_record_op_under_validate(method, rec, args);
         }
         self.note_record_touch(Some(method), rec, args);
-        self.note_write_call_touch(Some(method), rec);
+        if !xrec_methods::view_getter(Some(method), args) {
+            self.note_write_call_touch(Some(method), rec); // a getter of the view is no act (`xrec_methods.rs`)
+        }
         self.probed_source_before(method, rec, args);
         Self::rolled_read_before(method, rec);
         let inserted = self.own_read_before(method, rec, args);
@@ -2521,6 +2528,9 @@ impl Session {
             self.record_op_unprofiled(method, rec, args)
         };
         self.show_queued_to_test_session(hidden);
+        if let Some(call) = view_written {
+            Self::xrec_view_written(&call, rec);
+        }
         if let Some(tally) = self.pages.action_tally.as_mut() {
             tally.note_record_op(method, rec.borrow().table as usize, args.is_empty());
         }

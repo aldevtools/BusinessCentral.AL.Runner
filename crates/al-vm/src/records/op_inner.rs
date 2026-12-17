@@ -1989,12 +1989,7 @@ impl Session {
                 rec.borrow_mut().fields = new.clone().into();
                 let (xrec, _write_call) = self.write_call_xrec(CallKind::Rename, from_al, rec, old.clone());
                 // Rename always runs the trigger; RunTrigger is true (docs/probes-needed.md).
-                self.table_event(&t, "onbeforerenameevent", rec, Some(&xrec), true, None)?;
-                self.run_ext_trigger(&t, "OnBeforeRename", rec, Some(&xrec))?;
-                if let Some(tr) = self.table_trigger(&t, "OnRename") {
-                    self.run_trigger(t.object as usize, tr, rec, Some(&xrec))?;
-                }
-                self.run_ext_trigger(&t, "OnRename", rec, Some(&xrec))?;
+                self.run_rename_triggers(&t, rec, &xrec, _write_call.is_none())?;
                 self.raise_deferred_auto_increment(&cx, &t, rec, &xrec, (&old_pk, &old), auto_increment_refusal)?;
                 self.blank_key_rename_raise(&t, rec, blank_key, &old)?;
                 let (_, mark) = self.marked(|s| s.bump_row_version(&t, rec));
