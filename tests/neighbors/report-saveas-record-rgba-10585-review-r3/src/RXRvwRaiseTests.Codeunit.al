@@ -1,0 +1,279 @@
+// BC Documentation: https://learn.microsoft.com/en-us/dynamics365/business-central/dev-itpro/developer/methods-auto/report/report-saveas-method
+// Scope: in-scope
+// Fixtures used: Probe Observer (codeunit 69160); tables, enums, reports and codeunit RX Rvw Lib of RxRvwFixtures.al (96862 - 96895)
+// Probe (al-runner issue 10585): the cells of RXRvwBodyTests.Codeunit.al that do not produce a body. Report.SaveAs as Html with a RecordRef
+//   raises (the statement) or returns false (the answer used) when the RecordRef is of a table no data item of the report reads
+//   (ReportNoDataItem), when the head table is filtered to a row that does not exist (ReportResultEmpty), and when a stored Report Layout
+//   Selection row of type RDLC (built-in) of the company names a layout the report does not have (ReportNoLayout) or has as an RDLC
+//   rendering layout (ReportUnsupportedFormat). Each test asserts the text and the code of the error, or the answer (No) and what
+//   GetLastErrorText and GetLastErrorCode hold after it.
+// BC versions: 27, 28, 29 (same values on all three)
+
+codeunit 96897 "RX Rvw Raise Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "RX Rvw Lib";
+
+    local procedure Prepare(ReportId: Integer; Temp: Enum "RX Rvw Temp"; Stored: Enum "RX Rvw Stored")
+    begin
+        Lib.Rows(2);
+        Lib.Cleanup(ReportId);
+        Lib.Store(ReportId, Stored.AsInteger());
+        Lib.SetTemp(ReportId, Temp.AsInteger());
+    end;
+
+    [Test]
+    procedure FanLegacy_StatementRecord_ChildUnfiltered_NoDataItem()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+    begin
+        Prepare(Report::"RX Rvw Fan Legacy", "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::None);
+        ClearLastError();
+        asserterror Lib.Save(Report::"RX Rvw Fan Legacy", "RX Rvw Form"::StatementRecord.AsInteger(), "RX Rvw Rec"::ChildUnfiltered.AsInteger(), TempBlob);
+        Observer.ObserveError('e');
+        Observer.Expect('e|text', 'The RX Rvw Fan Legacy report does not have a DataItem that uses the table (Table 96863 RX Rvw Kid) specified in the function SetTableView.');
+        Observer.Expect('e|code', 'ReportNoDataItem');
+        Observer.Verify();
+        Lib.Cleanup(Report::"RX Rvw Fan Legacy");
+    end;
+
+    [Test]
+    procedure FanLegacy_StatementRecord_ChildFiltered_NoDataItem()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+    begin
+        Prepare(Report::"RX Rvw Fan Legacy", "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::None);
+        ClearLastError();
+        asserterror Lib.Save(Report::"RX Rvw Fan Legacy", "RX Rvw Form"::StatementRecord.AsInteger(), "RX Rvw Rec"::ChildFiltered.AsInteger(), TempBlob);
+        Observer.ObserveError('e');
+        Observer.Expect('e|text', 'The RX Rvw Fan Legacy report does not have a DataItem that uses the table (Table 96863 RX Rvw Kid) specified in the function SetTableView.');
+        Observer.Expect('e|code', 'ReportNoDataItem');
+        Observer.Verify();
+        Lib.Cleanup(Report::"RX Rvw Fan Legacy");
+    end;
+
+    [Test]
+    procedure Decl_StatementRecord_ChildUnfiltered_NoDataItem()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+    begin
+        Prepare(Report::"RX Rvw Decl", "RX Rvw Temp"::TenantLayout, "RX Rvw Stored"::None);
+        ClearLastError();
+        asserterror Lib.Save(Report::"RX Rvw Decl", "RX Rvw Form"::StatementRecord.AsInteger(), "RX Rvw Rec"::ChildUnfiltered.AsInteger(), TempBlob);
+        Observer.ObserveError('e');
+        Observer.Expect('e|text', 'The RX Rvw Decl report does not have a DataItem that uses the table (Table 96863 RX Rvw Kid) specified in the function SetTableView.');
+        Observer.Expect('e|code', 'ReportNoDataItem');
+        Observer.Verify();
+        Lib.Cleanup(Report::"RX Rvw Decl");
+    end;
+
+    [Test]
+    procedure FanLegacy_UsedRecord_ChildUnfiltered_ReturnsFalse()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+        RecRef: RecordRef;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Prepare(Report::"RX Rvw Fan Legacy", "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::None);
+        ClearLastError();
+        Lib.Record_(RecRef, "RX Rvw Rec"::ChildUnfiltered.AsInteger());
+        TempBlob.CreateOutStream(OutS, TextEncoding::UTF8);
+        Ok := Report.SaveAs(Report::"RX Rvw Fan Legacy", '', ReportFormat::Html, OutS, RecRef);
+        Observer.Observe('answer', Format(Ok));
+        Observer.ObserveError('e');
+        Observer.Expect('answer', 'No');
+        Observer.Expect('e|text', 'The RX Rvw Fan Legacy report does not have a DataItem that uses the table (Table 96863 RX Rvw Kid) specified in the function SetTableView.');
+        Observer.Expect('e|code', 'ReportNoDataItem');
+        Observer.Verify();
+        Lib.Cleanup(Report::"RX Rvw Fan Legacy");
+    end;
+
+    [Test]
+    procedure Decl_UsedRecord_ChildUnfiltered_ReturnsFalse()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+        RecRef: RecordRef;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Prepare(Report::"RX Rvw Decl", "RX Rvw Temp"::TenantLayout, "RX Rvw Stored"::None);
+        ClearLastError();
+        Lib.Record_(RecRef, "RX Rvw Rec"::ChildUnfiltered.AsInteger());
+        TempBlob.CreateOutStream(OutS, TextEncoding::UTF8);
+        Ok := Report.SaveAs(Report::"RX Rvw Decl", '', ReportFormat::Html, OutS, RecRef);
+        Observer.Observe('answer', Format(Ok));
+        Observer.ObserveError('e');
+        Observer.Expect('answer', 'No');
+        Observer.Expect('e|text', 'The RX Rvw Decl report does not have a DataItem that uses the table (Table 96863 RX Rvw Kid) specified in the function SetTableView.');
+        Observer.Expect('e|code', 'ReportNoDataItem');
+        Observer.Verify();
+        Lib.Cleanup(Report::"RX Rvw Decl");
+    end;
+
+    [Test]
+    procedure FanLegacy_StatementRecord_HeadNoRow_Empty()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+    begin
+        Prepare(Report::"RX Rvw Fan Legacy", "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::None);
+        ClearLastError();
+        asserterror Lib.Save(Report::"RX Rvw Fan Legacy", "RX Rvw Form"::StatementRecord.AsInteger(), "RX Rvw Rec"::HeadNoRow.AsInteger(), TempBlob);
+        Observer.ObserveError('e');
+        Observer.Expect('e|text', 'The report couldn’t be generated, because it was empty. Adjust your filters and try again.');
+        Observer.Expect('e|code', 'ReportResultEmpty');
+        Observer.Verify();
+        Lib.Cleanup(Report::"RX Rvw Fan Legacy");
+    end;
+
+    [Test]
+    procedure Decl_StatementRecord_HeadNoRow_Empty()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+    begin
+        Prepare(Report::"RX Rvw Decl", "RX Rvw Temp"::TenantLayout, "RX Rvw Stored"::None);
+        ClearLastError();
+        asserterror Lib.Save(Report::"RX Rvw Decl", "RX Rvw Form"::StatementRecord.AsInteger(), "RX Rvw Rec"::HeadNoRow.AsInteger(), TempBlob);
+        Observer.ObserveError('e');
+        Observer.Expect('e|text', 'The report couldn’t be generated, because it was empty. Adjust your filters and try again.');
+        Observer.Expect('e|code', 'ReportResultEmpty');
+        Observer.Verify();
+        Lib.Cleanup(Report::"RX Rvw Decl");
+    end;
+
+    [Test]
+    procedure FanKidLink_StatementRecord_HeadNoRow_Empty()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+    begin
+        Prepare(Report::"RX Rvw Fan KidLink", "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::None);
+        ClearLastError();
+        asserterror Lib.Save(Report::"RX Rvw Fan KidLink", "RX Rvw Form"::StatementRecord.AsInteger(), "RX Rvw Rec"::HeadNoRow.AsInteger(), TempBlob);
+        Observer.ObserveError('e');
+        Observer.Expect('e|text', 'The report couldn’t be generated, because it was empty. Adjust your filters and try again.');
+        Observer.Expect('e|code', 'ReportResultEmpty');
+        Observer.Verify();
+        Lib.Cleanup(Report::"RX Rvw Fan KidLink");
+    end;
+
+    [Test]
+    procedure FanLegacy_UsedRecord_HeadNoRow_ReturnsFalse()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+        RecRef: RecordRef;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Prepare(Report::"RX Rvw Fan Legacy", "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::None);
+        ClearLastError();
+        Lib.Record_(RecRef, "RX Rvw Rec"::HeadNoRow.AsInteger());
+        TempBlob.CreateOutStream(OutS, TextEncoding::UTF8);
+        Ok := Report.SaveAs(Report::"RX Rvw Fan Legacy", '', ReportFormat::Html, OutS, RecRef);
+        Observer.Observe('answer', Format(Ok));
+        Observer.ObserveError('e');
+        Observer.Expect('answer', 'No');
+        Observer.Expect('e|text', 'The report couldn’t be generated, because it was empty. Adjust your filters and try again.');
+        Observer.Expect('e|code', 'ReportResultEmpty');
+        Observer.Verify();
+        Lib.Cleanup(Report::"RX Rvw Fan Legacy");
+    end;
+
+    [Test]
+    procedure FanLegacy_StatementRecord_StoredRdlcCompany_NoLayout()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+    begin
+        Prepare(Report::"RX Rvw Fan Legacy", "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::RdlcCompany);
+        ClearLastError();
+        asserterror Lib.Save(Report::"RX Rvw Fan Legacy", "RX Rvw Form"::StatementRecord.AsInteger(), "RX Rvw Rec"::HeadFiltered.AsInteger(), TempBlob);
+        Observer.ObserveError('e');
+        Observer.Expect('e|text', 'Report 96873 does not have a layout of type Rdlc.');
+        Observer.Expect('e|code', 'ReportNoLayout');
+        Observer.Verify();
+        Lib.Cleanup(Report::"RX Rvw Fan Legacy");
+    end;
+
+    [Test]
+    procedure FanLegacy_StatementRecord_StoredRdlcBoth_NoLayout()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+    begin
+        Prepare(Report::"RX Rvw Fan Legacy", "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::RdlcBoth);
+        ClearLastError();
+        asserterror Lib.Save(Report::"RX Rvw Fan Legacy", "RX Rvw Form"::StatementRecord.AsInteger(), "RX Rvw Rec"::HeadFiltered.AsInteger(), TempBlob);
+        Observer.ObserveError('e');
+        Observer.Expect('e|text', 'Report 96873 does not have a layout of type Rdlc.');
+        Observer.Expect('e|code', 'ReportNoLayout');
+        Observer.Verify();
+        Lib.Cleanup(Report::"RX Rvw Fan Legacy");
+    end;
+
+    [Test]
+    procedure FanLegacy_UsedRecord_StoredRdlcCompany_ReturnsFalse()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+        RecRef: RecordRef;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Prepare(Report::"RX Rvw Fan Legacy", "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::RdlcCompany);
+        ClearLastError();
+        Lib.Record_(RecRef, "RX Rvw Rec"::HeadFiltered.AsInteger());
+        TempBlob.CreateOutStream(OutS, TextEncoding::UTF8);
+        Ok := Report.SaveAs(Report::"RX Rvw Fan Legacy", '', ReportFormat::Html, OutS, RecRef);
+        Observer.Observe('answer', Format(Ok));
+        Observer.ObserveError('e');
+        Observer.Expect('answer', 'No');
+        Observer.Expect('e|text', 'Report 96873 does not have a layout of type Rdlc.');
+        Observer.Expect('e|code', 'ReportNoLayout');
+        Observer.Verify();
+        Lib.Cleanup(Report::"RX Rvw Fan Legacy");
+    end;
+
+    [Test]
+    procedure FanRenderExtraRdlc_StatementRecord_StoredRdlcCompany_UnsupportedFormat()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+    begin
+        Prepare(Report::"RX Rvw Fan RenderExtraRdlc", "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::RdlcCompany);
+        ClearLastError();
+        asserterror Lib.Save(Report::"RX Rvw Fan RenderExtraRdlc", "RX Rvw Form"::StatementRecord.AsInteger(), "RX Rvw Rec"::HeadFiltered.AsInteger(), TempBlob);
+        Observer.ObserveError('e');
+        Observer.Expect('e|text', 'The Html output format is not supported by the current report layout format.');
+        Observer.Expect('e|code', 'ReportUnsupportedFormat');
+        Observer.Verify();
+        Lib.Cleanup(Report::"RX Rvw Fan RenderExtraRdlc");
+    end;
+
+    [Test]
+    procedure FanRenderExtraRdlc_StatementRecord_StoredRdlcBoth_UnsupportedFormat()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+    begin
+        Prepare(Report::"RX Rvw Fan RenderExtraRdlc", "RX Rvw Temp"::EmptySelection, "RX Rvw Stored"::RdlcBoth);
+        ClearLastError();
+        asserterror Lib.Save(Report::"RX Rvw Fan RenderExtraRdlc", "RX Rvw Form"::StatementRecord.AsInteger(), "RX Rvw Rec"::HeadFiltered.AsInteger(), TempBlob);
+        Observer.ObserveError('e');
+        Observer.Expect('e|text', 'The Html output format is not supported by the current report layout format.');
+        Observer.Expect('e|code', 'ReportUnsupportedFormat');
+        Observer.Verify();
+        Lib.Cleanup(Report::"RX Rvw Fan RenderExtraRdlc");
+    end;
+}

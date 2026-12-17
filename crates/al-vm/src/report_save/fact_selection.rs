@@ -179,8 +179,12 @@ impl Session {
                 };
                 let report = schema.report();
                 let declares_rdlc = report.rendering_layouts.iter().any(|l| l.kind == "rdlc") || property_rdlc;
-                let stored = if builtin == RDLC && tenant.is_none() && !held && declares_rdlc {
-                    Stored::RdlcBuiltin
+                let stored = if builtin == RDLC && tenant.is_none() && !held {
+                    if declares_rdlc {
+                        Stored::RdlcBuiltin
+                    } else {
+                        Stored::RdlcBuiltinUndeclared
+                    }
                 } else {
                     Stored::None
                 };

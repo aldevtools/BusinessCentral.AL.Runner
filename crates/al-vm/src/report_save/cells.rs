@@ -107,6 +107,7 @@ fn cells() -> Vec<Cell> {
     rgba_rows(&mut t);
     no_row_rows(&mut t);
     super::cells_decl::decl_rows(&mut t);
+    super::cells_record::record_rows(&mut t);
     super::cells_rgba_trees::tree_rgba_rows(&mut t);
     super::cells_items::top_level_items_rows(&mut t);
     super::cells_items::tree_tops_rows(&mut t);

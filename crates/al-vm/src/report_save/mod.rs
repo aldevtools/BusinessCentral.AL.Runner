@@ -18,7 +18,9 @@
 //! the row shape; `cells.rs` the rows with their corpus lines; `cells_decl.rs` the rows of a report
 //! whose `WordLayout` and `RDLCLayout` properties declare its layouts (corpus pull request 1381); `cells_items.rs` the
 //! rows of two or three top-level data items, or nested items whose top item breaks, with no row; `cells_platform_first.rs` the rows where the platform's check
-//! comes before any trigger (corpus pull request 1579); `cells_rgba_trees.rs` the rgba replace on the Html of a data item tree (corpus pull request 1952);
+//! comes before any trigger (corpus pull request 1579); `cells_rgba_trees.rs` the rgba replace on the Html of a data item tree (corpus pull request 1952); `cells_record.rs` the errors of a RecordRef that no
+//! data item reads, a head filtered to no row and a stored RDLC row of a report with no RDLC layout (corpus pull request 2328; the `record` fact comes from
+//! `reports/table_readers.rs`, the resolver `report_set_view` shares);
 //! `lookup.rs` the exact lookup (overlapping rows nest, the most specific answers), the miss reason
 //! (facts never measured, nearest rows) and the rgba reason; `events.rs` the layout-event subscribers
 //! that refuse; `errors.rs` the error texts; `mod.rs` `save_before_run` (called by `reports.rs`
@@ -30,6 +32,7 @@ mod cells;
 mod cells_decl;
 mod cells_items;
 mod cells_platform_first;
+mod cells_record;
 mod cells_rgba_trees;
 mod errors;
 mod events;
@@ -56,7 +59,9 @@ use al_builtins::native::AlError;
 pub(crate) use cell::Renders;
 use cell::{Answer, Cell, Events};
 pub(crate) use fact_report::{ReportFacts, report_facts as report_facts_of};
-pub(crate) use facts::{AnswerForm, Call, DataItems, Decl, Extensions, Facts, Kind, Selection, Stored, Target};
+pub(crate) use facts::{
+    AnswerForm, Call, DataItems, Decl, Extensions, Facts, Kind, Record, SaveRecord, Selection, Stored, Target,
+};
 
 /// A save that runs: its facts, to look up again after the run.
 #[derive(Clone, Debug)]
@@ -145,7 +150,7 @@ impl Session {
         &mut self,
         schema: &Schema,
         format: Format,
-        (target, call): (&SaveTarget, Call),
+        (target, call, record): (&SaveTarget, Call, Record),
         answer: AnswerForm,
         custom: bool,
     ) -> Result<Plan, Signal> {
@@ -176,6 +181,7 @@ impl Session {
             listed: self.output_is_ignored(schema),
             selection: sel.selection,
             stored: sel.stored,
+            record,
             named: None,
             rows: None,
             dataset_rgba: None,
@@ -192,11 +198,11 @@ impl Session {
         &mut self,
         schema: &Schema,
         format: Format,
-        how: (&SaveTarget, Call),
+        (target, call, record): (&SaveTarget, Call, SaveRecord),
         answer: AnswerForm,
         custom: bool,
     ) -> Result<BeforeRun, Signal> {
-        let plan = self.save_facts(schema, format, how, answer, custom)?;
+        let plan = self.save_facts(schema, format, (target, call, record.fact), answer, custom)?;
         let facts = plan.facts;
         let table: &[Cell] = &cells::CELLS;
         match lookup::before_run(table, &facts) {
@@ -204,6 +210,12 @@ impl Session {
                 self.check_events(schema, &facts, row.events)?;
                 mark(row);
                 match row.answer {
+                    // The one error that names a table, not a report number and a format: the resolver's own text
+                    // (`Session::report_no_data_item`).
+                    Answer::False(cell::ErrorId::NoDataItem) => match self.report_no_data_item(schema, record.table) {
+                        Signal::Error(e) => Ok(BeforeRun::False(*e)),
+                        other => Err(other),
+                    },
                     Answer::False(e) => Ok(BeforeRun::False(errors::error_of(
                         e,
                         self.object_id_of(schema.object as u32)?,
@@ -243,7 +255,7 @@ impl Session {
         &mut self,
         schema: &Schema,
         format: &str,
-        (target, save_call): (&SaveTarget, Option<SaveCall>),
+        (target, save_call, record): (&SaveTarget, Option<SaveCall>, SaveRecord),
         result_used: bool,
         custom: bool,
     ) -> Result<Result<SaveOutput, AlError>, Signal> {
@@ -259,7 +271,7 @@ impl Session {
             AnswerForm::Statement
         };
         Ok(Ok(
-            match self.save_before_run(schema, format, (target, call_fact(save_call)), answer, custom)? {
+            match self.save_before_run(schema, format, (target, call_fact(save_call), record), answer, custom)? {
                 BeforeRun::Run(plan) => SaveOutput::Rendered(Box::new(plan)),
                 BeforeRun::Dataset => SaveOutput::Dataset,
                 BeforeRun::Discard => SaveOutput::Discard,

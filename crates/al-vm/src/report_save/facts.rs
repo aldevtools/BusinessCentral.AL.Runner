@@ -152,8 +152,38 @@ pub(crate) enum Stored {
     None,
     /// The one row of the report is the company's, Type "RDLC (built-in)", an empty code; the report declares an RDLC layout.
     RdlcBuiltin,
+    /// The same row, and the report declares no RDLC layout (corpus pull request 2328, RXRvwRaiseTests.al:194-246: the layout the
+    /// row names is not there).
+    RdlcBuiltinUndeclared,
     /// The one row of the report is the company's, Type "Custom Layout", a code that names no layout.
     CustomUnknownCode,
+}
+
+/// Whether a data item of the report reads the table of the RecordRef the call hands the save (`reports::report_table_reader`, the
+/// one resolver `report_set_view` shares): corpus pull request 2328, reports/datatypes/report/saveas/RXRvwRaiseTests.al.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Record {
+    /// The call hands no RecordRef.
+    NotGiven,
+    /// A data item of the report, or one a report extension adds, reads the RecordRef's table.
+    ReadByItem,
+    /// No data item of the report and none a report extension adds reads the RecordRef's table.
+    NoItem,
+}
+
+/// The RecordRef a call hands the save: its `Record` fact and its table (the text of `ReportNoDataItem` names it).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct SaveRecord {
+    pub fact: Record,
+    pub table: u32,
+}
+
+impl SaveRecord {
+    /// The call hands no RecordRef.
+    pub(crate) const NONE: SaveRecord = SaveRecord {
+        fact: Record::NotGiven,
+        table: 0,
+    };
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -195,6 +225,8 @@ pub(crate) struct Facts {
     pub listed: bool,
     pub selection: Selection,
     pub stored: Stored,
+    /// Whether a data item reads the RecordRef's table (`Record`).
+    pub record: Record,
     /// A row of Report Layout Selection (any company) or Tenant Report Layout Selection names the report; read again after
     /// the run.
     pub named: Option<bool>,
@@ -227,13 +259,14 @@ pub(crate) enum Fact {
     Listed,
     Selection,
     Stored,
+    Record,
     Named,
     Rows,
     DatasetRgba,
 }
 
 impl Fact {
-    pub(crate) const ALL: [Fact; 24] = [
+    pub(crate) const ALL: [Fact; 25] = [
         Fact::Format,
         Fact::Target,
         Fact::Call,
@@ -255,6 +288,7 @@ impl Fact {
         Fact::Listed,
         Fact::Selection,
         Fact::Stored,
+        Fact::Record,
         Fact::Named,
         Fact::Rows,
         Fact::DatasetRgba,
@@ -288,6 +322,7 @@ impl Fact {
             Fact::Listed => "allow-listed",
             Fact::Selection => "layout selection",
             Fact::Stored => "stored selection row",
+            Fact::Record => "a data item reads the RecordRef's table",
             Fact::Named => "a selection row names the report",
             Fact::Rows => "dataset rows",
             Fact::DatasetRgba => "dataset holds rgba(",
@@ -360,7 +395,13 @@ describe!(Selection {
 describe!(Stored {
     Stored::None => "none",
     Stored::RdlcBuiltin => "the company's RDLC (built-in) row",
+    Stored::RdlcBuiltinUndeclared => "the company's RDLC (built-in) row, and the report declares no RDLC layout",
     Stored::CustomUnknownCode => "the company's Custom Layout row with an unknown code",
+});
+describe!(Record {
+    Record::NotGiven => "no RecordRef",
+    Record::ReadByItem => "a RecordRef of a table a data item reads",
+    Record::NoItem => "a RecordRef of a table no data item reads",
 });
 describe!(Rows { Rows::Zero => "none", Rows::Some => "some" });
 impl Describe for bool {
@@ -414,6 +455,7 @@ impl Facts {
             Fact::Listed => self.listed.describe(),
             Fact::Selection => self.selection.describe(),
             Fact::Stored => self.stored.describe(),
+            Fact::Record => self.record.describe(),
             Fact::Named => self.named.describe(),
             Fact::Rows => self.rows.describe(),
             Fact::DatasetRgba => self.dataset_rgba.describe(),

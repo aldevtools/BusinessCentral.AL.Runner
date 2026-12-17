@@ -40,6 +40,7 @@ pub(crate) struct Key {
     pub listed: K<bool>,
     pub selection: K<Selection>,
     pub stored: K<Stored>,
+    pub record: K<Record>,
     pub named: K<bool>,
     pub rows: K<Rows>,
     pub dataset_rgba: K<bool>,
@@ -69,6 +70,7 @@ impl Key {
         listed: Unread,
         selection: Unread,
         stored: Unread,
+        record: Unread,
         named: Unread,
         rows: Unread,
         dataset_rgba: Unread,
@@ -95,6 +97,11 @@ pub(crate) enum ErrorId {
     NoLayout,
     /// `ReportUnsupportedFormat`.
     UnsupportedFormat,
+    /// `ReportNoDataItem`: its text names the report and the table (`Session::report_no_data_item`), so `errors::error_of` does
+    /// not make it.
+    NoDataItem,
+    /// `ReportNoLayout` for a stored RDLC (built-in) row of a report that declares no RDLC layout.
+    NoRdlcLayout,
     /// `ReportResultEmpty`.
     ResultEmpty,
 }

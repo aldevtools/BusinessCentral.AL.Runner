@@ -17,8 +17,8 @@ N85 Tests::Decl_StatementRecord_StoredWordCompany	ASSUMED email-body-rgba-replac
 N85 Tests::Decl_StatementRecord_StoredWordOtherCompany	ASSUMED email-body-rgba-replace-keeps-content,ran-after-refused-step (corpus pull request 2328, open: "RX Rvw Body Tests")
 N85 Tests::Decl_UsedPlain	ASSUMED email-body-rgba-replace-keeps-content (corpus pull request 2328, open: "RX Rvw Body Tests")
 N85 Tests::Decl_UsedRecord	ASSUMED email-body-rgba-replace-keeps-content (corpus pull request 2328, open: "RX Rvw Body Tests")
-N85 Tests::Decl_UsedRecord_ChildFiltered	PINNED corpus:"LT P136 Report Tests"/P136_Report_ViewOverTableWithoutDataItem
-N85 Tests::Decl_UsedRecord_ChildUnfiltered	PINNED corpus:"LT P136 Report Tests"/P136_Report_ViewOverTableWithoutDataItem
+N85 Tests::Decl_UsedRecord_ChildFiltered	ASSUMED report-saveas-recordref-error-cells (corpus pull request 2328, open: "RX Rvw Raise Tests"): the answer used is false with ReportNoDataItem (RXRvwRaiseTests.Codeunit.al:100); the test here expects a body
+N85 Tests::Decl_UsedRecord_ChildUnfiltered	ASSUMED report-saveas-recordref-error-cells (corpus pull request 2328, open: "RX Rvw Raise Tests"): the answer used is false with ReportNoDataItem (RXRvwRaiseTests.Codeunit.al:100); the test here expects a body
 N85 Tests::Decl_UsedRecord_HeadUnfiltered	ASSUMED email-body-rgba-replace-keeps-content (corpus pull request 2328, open: "RX Rvw Body Tests")
 N85 Tests::FanAltLink_SelectionsForm	ASSUMED email-body-rgba-replace-keeps-content (corpus pull request 2328, open: "RX Rvw Body Tests")
 N85 Tests::FanAltLink_UsedPlain	ASSUMED email-body-rgba-replace-keeps-content (corpus pull request 2328, open: "RX Rvw Body Tests")
@@ -71,3 +71,8 @@ N85 Tests::PcChildVar_UsedPlain	ASSUMED email-body-rgba-replace-keeps-content (c
 N85 Tests::PcLegacy_SelectionsForm	ASSUMED email-body-rgba-replace-keeps-content (corpus pull request 2328, open: "RX Rvw Body Tests")
 N85 Tests::PcLegacy_UsedPlain	ASSUMED email-body-rgba-replace-keeps-content (corpus pull request 2328, open: "RX Rvw Body Tests")
 N85 Tests::PcRender_SelectionsForm	ASSUMED email-body-rgba-replace-keeps-content (corpus pull request 2328, open: "RX Rvw Body Tests")
+N85 Tests::Decl_StatementRecord_HeadNoRow	ASSUMED report-saveas-recordref-error-cells (corpus pull request 2328, open: "RX Rvw Raise Tests"): a head filtered to no row raises ReportResultEmpty (RXRvwRaiseTests.Codeunit.al:139); the test here expects a body
+N85 Tests::FanKidLink_SelectionsForm_HeadNoRow	ASSUMED report-saveas-recordref-error-cells (corpus pull request 2328, open: "RX Rvw Raise Tests"): ReportResultEmpty (RXRvwRaiseTests.Codeunit.al:155); the test here expects a body
+N85 Tests::FanLegacy_SelectionsForm_HeadNoRow	ASSUMED report-saveas-recordref-error-cells (corpus pull request 2328, open: "RX Rvw Raise Tests"): ReportResultEmpty (RXRvwRaiseTests.Codeunit.al:123); the test here expects a body
+N85 Tests::FanLegacy_SelectionsForm_StoredRdlcBoth	ASSUMED report-saveas-recordref-error-cells,ran-after-refused-step (corpus pull request 2328, open: "RX Rvw Raise Tests"): ReportNoLayout (RXRvwRaiseTests.Codeunit.al:210); the test here expects a body
+N85 Tests::FanLegacy_SelectionsForm_StoredRdlcCompany	ASSUMED report-saveas-recordref-error-cells,ran-after-refused-step (corpus pull request 2328, open: "RX Rvw Raise Tests"): ReportNoLayout (RXRvwRaiseTests.Codeunit.al:194); the test here expects a body

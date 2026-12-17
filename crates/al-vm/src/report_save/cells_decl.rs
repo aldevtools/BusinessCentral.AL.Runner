@@ -88,7 +88,7 @@ const RGBA_FORMS: [(AnswerForm, Call, &[Pin]); 4] = [
 ];
 
 /// The facts every row here requires, as the probe measured them.
-fn base(answer: AnswerForm, format: Format, selection: Selection, stored: Stored) -> Key {
+pub(super) fn base(answer: AnswerForm, format: Format, selection: Selection, stored: Stored) -> Key {
     Key {
         format: Is(format),
         target: Is(Target::Stream),

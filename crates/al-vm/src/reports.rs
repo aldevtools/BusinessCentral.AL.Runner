@@ -1181,7 +1181,7 @@ impl Session {
 
     /// "The <report> report does not have a DataItem that uses the table ..." (corpus:"LT P136 Report Tests":
     /// P136_Report_ViewOverTableWithoutDataItem).
-    fn report_no_data_item(&self, schema: &Schema, table: u32) -> Signal {
+    pub(super) fn report_no_data_item(&self, schema: &Schema, table: u32) -> Signal {
         let o = &self.engine.program.objects[table as usize];
         let (id, name) = match crate::object_ids::declared_id(o.id) {
             Ok(id) => (id, o.name.clone()),
@@ -1214,36 +1214,17 @@ impl Session {
         };
         self.by_value_view_handed(&view, || "a report's table view of a record".into())?;
         let table = view.borrow().table;
-        let items: Vec<&ir::ReportItem> = schema
-            .report()
-            .items
-            .iter()
-            .filter(|i| i.table == Some(table as usize))
-            .collect();
+        let readers = schema.readers_of(table);
         // No data item over the table is an error; with several the view filters the first
         // (corpus:"LT P136 Report Tests"/P136_Report_ViewOverTableWithoutDataItem and
         // P136_Report_ViewWithTwoDataItemsOverTheTable: `A:a;A:b;B:a;B:b;B:c;`).
-        let target = if let Some(&item) = items.first() {
+        let target = if let Some(&item) = readers.base.first() {
             self.base_item_record(inst, item)?
         } else {
             // A data item a reportextension adds over the table: the view reaches it as it reaches a base item
             // (corpus:"LT Y17 Ext SetTableView Tests"/ExtItem_SetTableView_Header, corpus master; Microsoft's Get Source Documents,
             // whose Serv. Get Source Documents extension adds the Service Header and Service Line items).
-            let engine = self.engine.clone();
-            let added: Vec<(usize, &ir::ReportItem)> = schema
-                .report()
-                .extensions
-                .iter()
-                .flat_map(|&e| {
-                    engine.program.objects[e]
-                        .report_ext
-                        .as_ref()
-                        .into_iter()
-                        .flat_map(move |x| x.added.iter().map(move |a| (e, &a.item)))
-                })
-                .filter(|(_, i)| i.table == Some(table as usize))
-                .collect();
-            match added.as_slice() {
+            match readers.added.as_slice() {
                 [] => return Err(self.report_no_data_item(schema, table)),
                 [(e, item)] => {
                     let v = view.borrow();
@@ -2427,7 +2408,14 @@ impl Session {
         }
         // ADR-040 and its amendments: the save table (`report_save`).
         if format != "Xml" {
-            match self.static_or_variable_save(&schema, &format, (&target, save_call), result_used, custom.is_some())? {
+            let record = self.record_fact(&schema, record_ref);
+            match self.static_or_variable_save(
+                &schema,
+                &format,
+                (&target, save_call, record),
+                result_used,
+                custom.is_some(),
+            )? {
                 Ok(o) => output = o,
                 Err(e) => {
                     self.last_error = e;
@@ -3716,6 +3704,7 @@ mod request_unshown;
 mod running;
 mod save_processing_only;
 mod save_trigger_error;
+mod table_readers;
 pub(crate) mod transaction_world;
 use transaction_world::ReportCall;
 pub(crate) mod word_xml_part;
