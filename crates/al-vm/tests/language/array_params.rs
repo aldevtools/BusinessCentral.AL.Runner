@@ -43,56 +43,96 @@ fn an_element_of_a_returned_array_is_read_off_the_call() {
     assert!(matches!(al_testkit::run_in(src, "C", "F"), Ok(Value::Integer(70))));
 }
 
-// Only the measured shape of `Call()[i]` runs (corpus:"LT Y66 CopyArray Fn Result"/Y66_CopyArray_FnResult_SourceKinds#'element read'):
-// a procedure of a codeunit variable, a one-dimensional Integer or Guid result, one index. Every other shape keeps main's refusal.
+// The shapes of `Call()[i]` that corpus PR 2367 (`ReturnedArrayElement.al`) measures run, whatever the receiver of the procedure:
+// each element type, a variable, an expression and a call as the index, a local procedure of the codeunit, both indexes of a
+// two-dimensional result, and the index error of an element of a variable.
+#[test]
+fn an_element_of_a_returned_array_runs_for_every_measured_shape() {
+    for (members, body, expected) in [
+        ("procedure G(): array[3] of Integer begin end;", "exit(Format(S.G()[1]))", "0"),
+        ("procedure G() R: array[3] of Integer begin R[3] := 9; end;", "exit(Format(S.G()[3]))", "9"),
+        ("procedure G() R: array[3] of Integer begin R[3] := 9; end;", "exit(Format(S.G()[I + 2]))", "9"),
+        ("procedure G() R: array[2] of Text[10] begin R[2] := 'cd'; end;", "exit(S.G()[2])", "cd"),
+        ("procedure G() R: array[2] of Decimal begin R[2] := 2.25; end;", "exit(Format(S.G()[2]))", "2.25"),
+        ("procedure G() R: array[2] of Boolean begin R[2] := true; end;", "exit(Format(S.G()[2]))", "Yes"),
+        ("procedure G() R: array[2, 3] of Integer begin R[2, 3] := 23; end;", "exit(Format(S.G()[2, 3]))", "23"),
+        ("procedure G() R: array[2, 3] of Integer begin R[2, 3] := 23; end;", "exit(Format(S.G()[2][3]))", "23"),
+        // The index runs after the procedure: an `exit` of the global array returns the array itself, so the change the index
+        // makes is read (corpus PR 2367, Order_ExitGlobal); a named result is a copy made at the call (Order_NamedResult).
+        (
+            "var A: array[3] of Integer; procedure G(): array[3] of Integer begin A[2] := 20; exit(A); end;
+             procedure Bump(): Integer begin A[2] := 99; exit(2); end;",
+            "exit(Format(S.G()[S.Bump()]))",
+            "99",
+        ),
+        (
+            "var A: array[3] of Integer; procedure G() R: array[3] of Integer begin A[2] := 20; CopyArray(R, A, 1); end;
+             procedure Bump(): Integer begin A[2] := 99; exit(2); end;",
+            "exit(Format(S.G()[S.Bump()]))",
+            "20",
+        ),
+    ] {
+        let src = format!(
+            "codeunit 50101 Src {{ {members} }}
+             codeunit 50102 C {{ procedure F(): Text var S: Codeunit Src; I: Integer; begin I := 1; {body}; end; }}"
+        );
+        match al_testkit::run_in(&src, "C", "F") {
+            Ok(Value::Text(t)) => assert_eq!(&*t, expected, "`{body}` over `{members}`"),
+            other => panic!("`{body}` over `{members}`: {other:?}"),
+        }
+    }
+}
+
+// The procedure of a codeunit runs before the index is read, and the index error is the one of an element of a variable
+// (corpus:"LT P129 Array Index"/P129_Array_Integer_ReadAndWrite_OutOfBounds#'read 4'; corpus PR 2367, Index_Integer_Variable).
+#[test]
+fn an_index_past_the_end_of_a_returned_array_raises_the_index_error_after_the_procedure_ran() {
+    let src = "codeunit 50101 Src { var Log: Text; procedure Values() R: array[3] of Integer begin Log += 'p'; end; procedure Seen(): Text begin exit(Log); end; }
+        codeunit 50102 C { procedure F(): Text var S: Codeunit Src; I: Integer; begin I := 4; asserterror Message(Format(S.Values()[I])); exit(GetLastErrorText() + '|' + S.Seen()); end; }";
+    match al_testkit::run_in(src, "C", "F") {
+        Ok(Value::Text(t)) => assert_eq!(&*t, "Index out of bounds.|p"),
+        other => panic!("{other:?}"),
+    }
+}
+
+// The shapes the probe does not measure stay main's refusal: a row of a two-dimensional result, the other element types, an
+// index that is not an Integer, a procedure of a page, and a write through the result.
 #[test]
 fn an_element_of_any_other_returned_array_is_refused() {
     for (members, body) in [
         (
             "procedure G(): array[2, 3] of Integer begin end;",
-            "exit(Format(S.G()[2]))",
+            "exit(Format(ArrayLen(S.G()[2])))",
         ),
-        (
-            "procedure G(): array[2, 3] of Integer begin end;",
-            "exit(Format(S.G()[2][3]))",
-        ),
-        (
-            "procedure G(): array[2, 3] of Integer begin end;",
-            "exit(Format(S.G()[2, 3]))",
-        ),
-        ("procedure G(): array[2] of Text[10] begin end;", "exit(S.G()[1])"),
-        (
-            "procedure G(): array[2] of Text[10] begin end;",
-            "exit(S.G()[1].ToUpper())",
-        ),
+        ("procedure G(): array[2] of Code[10] begin end;", "exit(S.G()[1])"),
+        ("procedure G(): array[2] of Text begin end;", "exit(S.G()[1])"),
+        ("procedure G(): array[2] of Option begin end;", "exit(Format(S.G()[1]))"),
+        ("procedure G(): array[2] of Time begin end;", "exit(Format(S.G()[1]))"),
         (
             "procedure G(): array[2] of JsonObject begin end;",
             "S.G()[1].Add('a', 1); exit('')",
         ),
-        // Not the measured positions: element 1 of an Integer array of 3, element 2 of a Guid array of 2, a variable index, an
-        // index past the end (main's refusal, no cell reads a returned array out of range).
         (
             "procedure G(): array[3] of Integer begin end;",
-            "exit(Format(S.G()[1]))",
+            "exit(Format(S.G()[1.5]))",
         ),
         (
             "procedure G(): array[3] of Integer begin end;",
-            "exit(Format(S.G()[4]))",
+            "exit(Format(S.G()['2']))",
         ),
-        ("procedure G(): array[2] of Guid begin end;", "exit(Format(S.G()[2]))"),
         (
             "procedure G(): array[3] of Integer begin end;",
-            "exit(Format(S.G()[I]))",
+            "S.G()[1] := 5; exit('')",
         ),
-        // A call with an argument, `this`, a global variable and a call result as the receiver.
+        // Two indexes on a one-dimensional result do not compile on BC (AL0144), one index on a two-dimensional result is a row.
         (
-            "procedure G(N: Integer): array[3] of Integer begin end;",
-            "exit(Format(S.G(1)[2]))",
+            "procedure G(): array[2, 3] of Integer begin end;",
+            "exit(Format(S.G()[2]))",
         ),
     ] {
         let src = format!(
             "codeunit 50101 Src {{ {members} }}
-             codeunit 50102 C {{ procedure F(): Text var S: Codeunit Src; I: Integer; begin {body}; end; }}"
+             codeunit 50102 C {{ procedure F(): Text var S: Codeunit Src; begin {body}; end; }}"
         );
         assert!(
             matches!(
@@ -100,35 +140,6 @@ fn an_element_of_any_other_returned_array_is_refused() {
                 Err(al_builtins::native::Signal::Unsupported(_))
             ),
             "`{body}` over `{members}` must stay refused"
-        );
-    }
-}
-
-// A returned Integer or Guid array through a local procedure is main's refusal too: the pin names a codeunit variable.
-#[test]
-fn an_element_of_the_array_a_local_procedure_returns_is_refused() {
-    let src = "codeunit 50102 C { procedure G(): array[2] of Integer begin end;
-                 procedure F(): Integer begin exit(G()[1]); end; }";
-    assert!(matches!(
-        al_testkit::run_in(src, "C", "F"),
-        Err(al_builtins::native::Signal::Unsupported(_))
-    ));
-}
-
-// The receiver of the measured call is a local variable: a global variable and `this` stay main's refusal (no cell has them).
-#[test]
-fn an_element_of_the_array_a_global_or_this_codeunit_returns_is_refused() {
-    for body in ["exit(S.Values()[2])", "exit(this.S.Values()[2])"] {
-        let src = format!(
-            "codeunit 50101 Src {{ procedure Values() R: array[3] of Integer begin R[2] := 7; end; }}
-             codeunit 50102 C {{ var S: Codeunit Src; procedure F(): Integer begin {body}; end; }}"
-        );
-        assert!(
-            matches!(
-                al_testkit::run_in(&src, "C", "F"),
-                Err(al_builtins::native::Signal::Unsupported(_))
-            ),
-            "`{body}` must stay refused"
         );
     }
 }

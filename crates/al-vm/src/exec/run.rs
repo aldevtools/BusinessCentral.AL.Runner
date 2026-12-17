@@ -853,6 +853,16 @@ impl Session {
             // A field read off what a procedure returns is the field of the returned copy (corpus record/
             // corpus:"LT P98 RecResultField").
             AuxSite::FieldOf { pos } => self.read_record_field(v, *pos)?,
+            AuxSite::IndexOf { dims, indexes } => {
+                let ints = indexes
+                    .iter()
+                    .map(|r| int(&f.locals[*r as usize]))
+                    .collect::<Result<Vec<_>, _>>()?;
+                for r in indexes {
+                    release(f, *r, nl);
+                }
+                Self::returned_element(&v, dims, &ints)?
+            }
             AuxSite::QueryColumn { column, global } => self.query_column(v, *column, global.map(|g| (f.object, g)))?,
             AuxSite::Fit { max, why } => match &v {
                 Value::Text(s) | Value::Code(s) if Value::text_len(s) > *max as usize => {

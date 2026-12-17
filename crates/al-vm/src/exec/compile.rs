@@ -815,7 +815,7 @@ impl<'a> Compiler<'a> {
                 let a = self.expr_any(base)?;
                 self.aux(AuxSite::FieldOf { pos: *pos }, d, a);
             }
-            E::IndexOf(base, idx) => self.index_of_into(base, idx, d)?,
+            E::IndexOf(base, dims, idx) => self.index_of_into(base, dims, idx, d)?,
             E::QueryColumn { query, column } => self.query_column(query, *column, d)?,
             E::VarSectionValue(inner) | E::CompoundFieldValue(inner) => self.expr_into(inner, d)?,
             E::TddFit { max, why, inner } | E::FitOrRefuse { max, why, inner } => self.fit_into(*max, why, inner, d)?,
@@ -924,19 +924,25 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
-    /// `Call()[i]` (corpus:"LT Y66 CopyArray Fn Result"/Y66_CopyArray_FnResult_SourceKinds#'element read'): the array is held in
-    /// a temporary and its element read as an element of a local is. Lowering emits it for one index of a one-dimensional result.
-    fn index_of_into(&mut self, base: &'a ir::Expr, idx: &'a [ir::Expr], d: u16) -> R<()> {
+    /// `Call()[i]` (`ir::Expr::IndexOf`): the array the call returned, then each index in order, are held in temporaries and the
+    /// element is read off the array (`Session::returned_element`).
+    fn index_of_into(&mut self, base: &'a ir::Expr, dims: &[u32], idx: &'a [ir::Expr], d: u16) -> R<()> {
         let a = self.expr_copy(base)?;
         self.keep(a);
         let mut regs = Vec::with_capacity(idx.len());
         for e in idx {
             let r = self.expr_copy(e)?;
             self.keep(r);
-            regs.push(ir::Expr::Load(ir::Place::Local(r as usize)));
+            regs.push(r);
         }
-        let p = self.place(&ir::Place::Index(Box::new(ir::Place::Local(a as usize)), regs));
-        self.emit(Op::ReadPlace { d, p, value: true });
+        self.aux(
+            AuxSite::IndexOf {
+                dims: dims.to_vec(),
+                indexes: regs,
+            },
+            d,
+            a,
+        );
         Ok(())
     }
 

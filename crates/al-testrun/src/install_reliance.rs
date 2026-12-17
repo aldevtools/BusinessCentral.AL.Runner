@@ -284,7 +284,7 @@ impl<F: Fn(u32) -> bool> Walk<'_, F> {
                 let (tb, sb) = self.expr(b);
                 raising((ta || tb, sa || sb))
             }
-            Expr::IndexOf(a, idx) => {
+            Expr::IndexOf(a, _, idx) => {
                 let (mut t, mut s) = self.expr(a);
                 for i in idx {
                     let (ti, si) = self.expr(i);

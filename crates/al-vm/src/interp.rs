@@ -2476,6 +2476,59 @@ impl Session {
         Ok(Some((arr, start, len)))
     }
 
+    /// One dimension of the flat position of an element: `flat` so far, the dimension's length `d`, the 1-based index `i`.
+    /// An index below 1, or past `d` in an array of more dimensions, raises BC's index error.
+    fn flat_step(flat: usize, d: u32, i: i64, ndims: usize) -> Result<usize, Signal> {
+        // A one-dimensional array is measured by the array the variable holds: a parameter declared `array[3]` takes the caller's
+        // array of any length and indexes within it (corpus:"W7 Var Array"; Tests-Bank, Tests-Cash Flow and Tests-SCM-Manufacturing
+        // index a parameter within the argument's length), so the check against the length follows (`cell_in_range`).
+        if i < 1 || (ndims > 1 && i > i64::from(d)) {
+            // Index out of bounds.: corpus:"LT ARR Tests", corpus:"LT ErT Runtime Errors"/IndexAndRangeErrors
+            // (zero, negative and too high), corpus:"LT P129 Array Index".
+            return al_builtins::native::raise("Index out of bounds.", "IndexOutOfBounds");
+        }
+        Ok(flat * d as usize + (i as usize - 1))
+    }
+
+    /// The flat position `flat` against the `len` cells the array holds.
+    fn cell_in_range(flat: usize, len: usize, dims: &[u32]) -> Result<(), Signal> {
+        // A parameter declared with more elements than the argument has (Tests-ERM codeunit 134831 passes
+        // an `array[2]` to `var DimensionValue: array[9]`): the stored cells are the argument's. What BC does
+        // is not pinned by the corpus, so it is refused rather than indexed out of range.
+        // A one-dimensional array passed to a parameter declared with more elements: reading or writing past the argument's
+        // elements is an index error (corpus:"LT PnE Array Arg"/SmallerArray_VarParameter, SmallerArray_ByValue).
+        if flat >= len && dims.len() == 1 {
+            // GetLastErrorText(true) leaves the text of a write past the end (errors/last-error/LastErrorFlagRuntimeCodes.al:
+            // 188-189, :194) and of a read (IndexSites_ExcludeFlag `arrayread_true`; corpus pull request 1327).
+            return al_builtins::native::raise_same_text("Index out of bounds.", "IndexOutOfBounds");
+        }
+        if flat >= len {
+            return Err(Signal::unsupported(format!(
+                "array element {} of an argument that has {} elements, passed to a parameter declared with {}; not pinned (docs/probes-needed.md)",
+                flat + 1,
+                len,
+                dims.iter().map(|d| d.to_string()).collect::<Vec<_>>().join(", ")
+            )));
+        }
+        Ok(())
+    }
+
+    /// `Call()[i]` (`ir::Expr::IndexOf`): the element at the Integer indexes `ints` of the array a call returned, an array of
+    /// `dims`, with the index errors of an element of a variable (corpus pull request 2367, `ReturnedArrayElement.al`: the same
+    /// text and code as the same read on a local array).
+    pub(crate) fn returned_element(array: &Value, dims: &[u32], ints: &[i64]) -> Result<Value, Signal> {
+        let Value::Array(a) = array else {
+            return Err(Signal::unsupported(format!("indexing {}", array.describe())));
+        };
+        let mut flat = 0usize;
+        for (d, i) in dims.iter().zip(ints) {
+            flat = Self::flat_step(flat, *d, *i, dims.len())?;
+        }
+        let cells = a.borrow();
+        Self::cell_in_range(flat, cells.len(), dims)?;
+        Ok(cells[flat].clone())
+    }
+
     /// The array behind `base` and the flat position of `idx` (1-based, row-major).
     pub(crate) fn element(
         &mut self,
@@ -2490,17 +2543,7 @@ impl Session {
         let mut n = usize::MAX;
         {
             let declared = match base {
-                ir::Place::Local(i) => {
-                    match self.engine.program.objects[f.object].routines[f.routine].locals.get(*i) {
-                        Some(l) => Some(&l.ty),
-                        // A temporary that holds the array a call returned (`ir::Expr::IndexOf`): lowering emits it only for
-                        // a one-dimensional result and one index, so the array is read as one-dimensional.
-                        None => {
-                            n = 1;
-                            None
-                        }
-                    }
-                }
+                ir::Place::Local(i) => Some(&self.engine.program.objects[f.object].routines[f.routine].locals[*i].ty),
                 ir::Place::Global(i) => {
                     let o = f.instance.borrow().object as usize;
                     Some(&self.engine.program.objects[o].globals[*i].ty)
@@ -2552,34 +2595,9 @@ impl Session {
                 }
                 _ => int(&at)?,
             };
-            // A one-dimensional array is measured by the array the variable holds: a parameter declared `array[3]` takes the caller's
-            // array of any length and indexes within it (corpus:"W7 Var Array"; Tests-Bank, Tests-Cash Flow and Tests-SCM-Manufacturing
-            // index a parameter within the argument's length), so the check against the length follows below.
-            if i < 1 || (dims.len() > 1 && i > i64::from(*d)) {
-                // Index out of bounds.: corpus:"LT ARR Tests", corpus:"LT ErT Runtime Errors"/IndexAndRangeErrors
-                // (zero, negative and too high), corpus:"LT P129 Array Index".
-                return al_builtins::native::raise("Index out of bounds.", "IndexOutOfBounds");
-            }
-            flat = flat * (*d as usize) + (i as usize - 1);
+            flat = Self::flat_step(flat, *d, i, dims.len())?;
         }
-        // A parameter declared with more elements than the argument has (Tests-ERM codeunit 134831 passes
-        // an `array[2]` to `var DimensionValue: array[9]`): the stored cells are the argument's. What BC does
-        // is not pinned by the corpus, so it is refused rather than indexed out of range.
-        // A one-dimensional array passed to a parameter declared with more elements: reading or writing past the argument's
-        // elements is an index error (corpus:"LT PnE Array Arg"/SmallerArray_VarParameter, SmallerArray_ByValue).
-        if flat >= arr.borrow().len() && dims.len() == 1 {
-            // GetLastErrorText(true) leaves the text of a write past the end (errors/last-error/LastErrorFlagRuntimeCodes.al:
-            // 188-189, :194) and of a read (IndexSites_ExcludeFlag `arrayread_true`; corpus pull request 1327).
-            return al_builtins::native::raise_same_text("Index out of bounds.", "IndexOutOfBounds");
-        }
-        if flat >= arr.borrow().len() {
-            return Err(Signal::unsupported(format!(
-                "array element {} of an argument that has {} elements, passed to a parameter declared with {}; not pinned (docs/probes-needed.md)",
-                flat + 1,
-                arr.borrow().len(),
-                dims.iter().map(|d| d.to_string()).collect::<Vec<_>>().join(", ")
-            )));
-        }
+        Self::cell_in_range(flat, arr.borrow().len(), dims)?;
         Ok((arr, flat))
     }
 }

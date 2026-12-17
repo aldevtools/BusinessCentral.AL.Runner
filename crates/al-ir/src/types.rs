@@ -311,7 +311,7 @@ pub fn children(e: &Expr, f: &mut dyn FnMut(&Expr)) {
             runtime: _,
         } => f(page),
         Expr::FieldOf(x, _) => f(x),
-        Expr::IndexOf(x, idx) => {
+        Expr::IndexOf(x, _, idx) => {
             f(x);
             idx.iter().for_each(&mut *f);
         }
