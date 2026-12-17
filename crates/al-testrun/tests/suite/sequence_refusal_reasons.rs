@@ -148,7 +148,12 @@ const CELLS: &[(u32, &str, &str, &str)] = &[
     ),
     // Pull request 10827, review round 2.
     (21, "", "", "a draw from a sequence with a negative increment"),
-    (22, "", "if Steps.TryBlockedCommit() then;", "a Commit() that raised an error"),
+    (
+        22,
+        "",
+        "if Steps.TryBlockedCommit() then;",
+        "a Commit() that raised an error",
+    ),
 ];
 
 /// The sequences of the cells, of every company, made before the tests by an install codeunit.
