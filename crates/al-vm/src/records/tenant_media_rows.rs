@@ -58,7 +58,7 @@ impl Session {
     }
 
     /// The Record calls on a stored Tenant Media row: an Insert is the measured one or refused; a Delete of a stored row is
-    /// the measured `Delete()` or refused; a CalcFields of one is refused; while such a row is there, a Find is refused (a
+    /// the measured `Delete()` or refused; only the empty Content read below is served; while such a row is there, a Find is refused (a
     /// RecordRef Get: `tenant_media_recordref_get_check`). The case makes both writes through a Record
     /// variable in their statement form: through a RecordRef or with the return value used they are refused. Every other
     /// table and a temporary record keep their path.
@@ -76,7 +76,11 @@ impl Session {
             RecordOp::Insert => self.tenant_media_insert_check(t, rec, args),
             RecordOp::Delete if self.tenant_media_stored_key(t, rec)? => self.tenant_media_delete_check(t, args),
             RecordOp::CalcFields if self.tenant_media_stored_key(t, rec)? => {
-                unsupported("CalcFields of a Tenant Media row an AL Insert stored (not pinned)")
+                if !self.empty_media_content(t, &rec.borrow(), args) {
+                    return unsupported("CalcFields of a Tenant Media row an AL Insert stored (not pinned)");
+                }
+                assumptions::assume(Assumption::TenantMediaEmptyContent);
+                Ok(())
             }
             // The case reads the stored row with a Record `Get` (:646) only.
             RecordOp::Find if self.tenant_media_has_stored_rows(t, rec)? => tenant_media_read_refusal(),
@@ -109,7 +113,7 @@ impl Session {
                 .all(|(field, value)| match (field.id, value) {
                     (1, Value::Guid(id)) => {
                         null_id = *id == [0; 16];
-                        !null_id || self.empty_media_insert_caller(&record)
+                        !null_id || self.empty_media_caller(&record, RecordOp::Insert)
                     }
                     (2, Value::Text(text)) => !text.is_empty(),
                     (3, Value::Blob(blob)) => {
@@ -143,10 +147,30 @@ impl Session {
         Ok(())
     }
 
+    /// TM Empty ID Tests, Record_CalcFields_NullMediaIdSubscriber_ContentEmpty (native run 49943438323).
+    /// The table event subscriber got the row by the null key. Content is still an empty Blob.
+    /// Keep the normal CalcFields path so all its read checks still apply.
+    fn empty_media_content(&self, t: &TableDef, record: &RecordState, args: &[Value]) -> bool {
+        let [Value::Integer(pos)] = args else {
+            return false;
+        };
+        let pos = *pos as usize;
+        !self.through_recordref
+            && !self.ret_used
+            && t.fields.get(pos).is_some_and(|field| field.id == 3)
+            && matches!(t.primary_key(&record.fields).as_slice(), [Value::Guid(id)] if *id == [0; 16])
+            && matches!(record.position.as_deref(), Some([Value::Guid(id)]) if *id == [0; 16])
+            && matches!(record.fields.get(pos), Some(Value::Blob(blob)) if {
+                let content = blob.borrow();
+                content.bytes.is_empty() && content.render_pending.is_none()
+            })
+            && self.empty_media_caller(record, RecordOp::CalcFields)
+    }
+
     /// TM Empty ID Tests, Record_Insert_NullGuidDescription_ReadsBack and
     /// Record_Insert_EmptyMediaIdSubscriber_ReadsBack (native BC 27.5, 28.5 and 29.0, run 49940755935).
     /// A fresh description-only record keeps the null GUID. No key is generated.
-    fn empty_media_insert_caller(&self, record: &RecordState) -> bool {
+    fn empty_media_caller(&self, record: &RecordState, method: RecordOp) -> bool {
         if record.inserted
             || record.change_company_called
             || !record.filters.is_empty()
@@ -161,10 +185,12 @@ impl Session {
         if self.of_microsoft_app(owner.app) {
             return false;
         }
+        let inserting = matches!(method, RecordOp::Insert);
         if self.is_test_method(object, call.routine) {
-            return true;
+            return inserting;
         }
-        self.is_bound_object(object)
+        // The writer is manually bound. The reader is an automatic subscriber.
+        self.is_bound_object(object) == inserting
             && owner.routines[call.routine].attributes.iter().any(|a| {
                 let PublisherRef::Only(publisher) = &a.publisher else {
                     return false;
