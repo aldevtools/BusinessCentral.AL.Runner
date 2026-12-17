@@ -17,6 +17,7 @@ mod hub_rollback;
 pub(crate) mod runner_rollback;
 pub use runner_rollback::TestEnd;
 
+use crate::caught_errors::TrappedBy;
 use crate::{Session, sessionops};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{Signal, unsupported};
@@ -181,23 +182,39 @@ impl Session {
         }
     }
 
-    /// A Codeunit.Run begins (`runner_rollback::Log::run_begins`). Inside a TryFunction whose result is used, and under a
+    /// A Codeunit.Run begins (`runner_rollback::Beyond::Run`). Inside a TryFunction whose result is used, and under a
     /// TransactionModel other than AutoCommit, no cell has one: there it is another step.
-    pub(crate) fn runner_log_run_begins(&mut self) {
-        if self.used_try_running() || self.tx_model != crate::transactions::TxModel::AutoCommit {
-            self.runner_log_other_step();
-        }
-        let own = self.outside_uncounted_step();
-        if let (Some(log), true) = (&mut self.unmeasured.runner_log, own) {
-            log.run_begins();
-        }
+    pub(crate) fn runner_log_run(&mut self) {
+        let measured = !self.used_try_running() && self.tx_model == crate::transactions::TxModel::AutoCommit;
+        self.runner_log_beyond(measured, runner_rollback::Beyond::Run);
     }
 
-    /// The Codeunit.Run that began last ended without an error (`runner_rollback::Log::run_ended_well`).
-    pub(crate) fn runner_log_run_ended_well(&mut self) {
+    /// AL code trapped an error (`runner_rollback::Beyond::TrappedError`). The cells have an asserterror and a failed guarded
+    /// run directly in the test: one inside a run, another asserterror or a TryFunction whose result is used, one under a
+    /// TransactionModel other than AutoCommit, and any other trap are another step. A TryFunction that fails rolls nothing
+    /// back and is no step of its own (`runner_rollback::statements_kept`).
+    pub(crate) fn runner_log_trapped(&mut self, by: TrappedBy) {
+        let measured = match by {
+            TrappedBy::TryFunction => return,
+            TrappedBy::AssertError | TrappedBy::GuardedRun => {
+                self.tx.tx_world == 0
+                    && self.tx.assert_frames.is_empty()
+                    && !self.used_try_running()
+                    && self.tx_model == crate::transactions::TxModel::AutoCommit
+            }
+            TrappedBy::Other => false,
+        };
+        self.runner_log_beyond(measured, runner_rollback::Beyond::TrappedError);
+    }
+
+    /// Notes `step` of the test codeunit's own code, as another step when no cell has it there (`measured` false).
+    fn runner_log_beyond(&mut self, measured: bool, step: runner_rollback::Beyond) {
         let own = self.outside_uncounted_step();
         if let (Some(log), true) = (&mut self.unmeasured.runner_log, own) {
-            log.run_ended_well();
+            log.went_beyond(step);
+            if !measured {
+                log.other_step();
+            }
         }
     }
 
@@ -284,9 +301,9 @@ impl Session {
             Assumption::RunnerFunctionStorage => al_version::runner_function_storage_measured(target),
             Assumption::RunnerFunctionNoCommit => al_version::runner_function_no_commit_measured(target),
             Assumption::RunnerFunctionNextKept => al_version::runner_function_next_kept_measured(target),
-            Assumption::RunnerFunctionRangeCommit | Assumption::RunnerFunctionCodeunitRun => {
-                al_version::runner_function_range_commit_measured(target)
-            }
+            Assumption::RunnerFunctionRangeCommit
+            | Assumption::RunnerFunctionCodeunitRun
+            | Assumption::RunnerFunctionTrappedError => al_version::runner_function_range_commit_measured(target),
             _ => None,
         };
         let (e_cells, no_commit_cells, next_kept_cells, range_commit_cells) = (
@@ -312,7 +329,7 @@ impl Session {
                 first: log.first_when_second(),
                 kept_before: log.kept(key),
                 other_before: log.other_before(),
-                ran_before: log.ran_before(),
+                beyond_before: log.beyond_before(),
                 end,
                 e_cells,
                 no_commit_cells,
@@ -388,6 +405,7 @@ impl Session {
                 Assumption::RunnerFunctionNextKept
                     | Assumption::RunnerFunctionRangeCommit
                     | Assumption::RunnerFunctionCodeunitRun
+                    | Assumption::RunnerFunctionTrappedError
             )
         });
         changes.served_sequences = next_test.into_iter().map(|(k, _)| k).collect();

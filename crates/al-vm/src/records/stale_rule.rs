@@ -363,7 +363,6 @@ impl Session {
         kind: TrappedRollback,
     ) -> Result<(), Signal> {
         use al_builtins::native::ExceptionKind;
-        self.runner_log_other_step();
         let before = self.tx.rollback_unpinned;
         let held_lock = self.tx.open.locks.lock_tx
             || !self.tx.open.locked_tables.is_empty()

@@ -10,6 +10,7 @@
 //! Entry points: `TxModel`, `CommitBehavior`, `codeunit_run`, `commit_transaction` (every commit and
 //! what it ends).
 
+use crate::caught_errors::TrappedBy;
 use crate::consistent_marks::{ArgRecord, MarkerUses, RunArg, RunEnd, RunStart};
 use crate::{AlError, Session, Signal};
 use al_builtins::builtin_id::ids;
@@ -587,8 +588,8 @@ impl Session {
             .map(|_| ())
     }
 
-    /// `Codeunit.Run` ([`Session::codeunit_run_body`]), noted in the runner log: a run that raises or answers false did not
-    /// end well (`runner_rollback::Log::run_ended_well`).
+    /// `Codeunit.Run`: `Codeunit.Run#1` is the instance form, `#3` the static form by id. The
+    /// call is guarded when its result is used (`ret_used`).
     pub(crate) fn codeunit_run(
         &mut self,
         id: al_ir::BuiltinId,
@@ -596,23 +597,7 @@ impl Session {
         args: &[Value],
         guarded: bool,
     ) -> Result<Value, Signal> {
-        self.runner_log_run_begins();
-        let result = self.codeunit_run_body(id, receiver, args, guarded);
-        if matches!(&result, Ok(v) if !matches!(v, Value::Boolean(false))) {
-            self.runner_log_run_ended_well();
-        }
-        result
-    }
-
-    /// `Codeunit.Run`: `Codeunit.Run#1` is the instance form, `#3` the static form by id. The
-    /// call is guarded when its result is used (`ret_used`).
-    fn codeunit_run_body(
-        &mut self,
-        id: al_ir::BuiltinId,
-        receiver: Option<Value>,
-        args: &[Value],
-        guarded: bool,
-    ) -> Result<Value, Signal> {
+        self.runner_log_run();
         if let Some(tally) = self.pages.action_tally.as_mut() {
             tally.note_codeunit_run();
         }
@@ -881,7 +866,8 @@ impl Session {
                     if self.pages.bg_worker.is_none() {
                         self.rollback_failed_run();
                     }
-                    self.catch_error(*e)?;
+                    // No cell of `runner_rollback::statements_kept` has a run that fails at its commit.
+                    self.catch_error(*e, TrappedBy::Other)?;
                     if let Some(c) = caller_rec.take() {
                     c.restore();
                 }
@@ -921,7 +907,7 @@ impl Session {
                 if self.pages.bg_worker.is_none() {
                     self.guarded_run_rollback(&e, body)?;
                 }
-                self.catch_error(*e)?;
+                self.catch_error(*e, TrappedBy::GuardedRun)?;
                 if let Some(c) = caller_rec.take() {
                     c.restore();
                 }
