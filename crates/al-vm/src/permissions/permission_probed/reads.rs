@@ -192,8 +192,8 @@ impl Session {
         if indirect && self.reads_other_company(rec) {
             return Some("a read of another company's rows that the Permissions property of the reading object grants");
         }
-        if self.engine.license_caps_table(access.id) {
-            return Some("a read of a table that a license limits");
+        if self.engine.license_caps_read(access.id) {
+            return Some("a read of a table whose Read a license limits");
         }
         if self.session_read_level(access) != 0 {
             return Some("a read with an indirect Read in the assigned sets");

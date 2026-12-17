@@ -549,10 +549,11 @@ fn shapes_without_a_cell_refuse_with_their_reason() {
     }
 }
 
-/// The shape corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete pins, under a license: a limit on another table changes nothing, and
-/// one on the read table has no cell (review of PR 10879).
+/// The shape corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete pins, under a license: a limit on another table changes nothing,
+/// nor does one on the read table that leaves Read whole, as on `main` (review of PR 10879, round 3). A license that limits the
+/// Read has no cell, so that read refuses.
 #[test]
-fn only_a_license_that_limits_the_read_table_refuses_the_pinned_read() {
+fn only_a_license_that_limits_the_read_refuses_the_pinned_read() {
     let run = |license| {
         let target = al_version::Target::for_bc(al_version::BcVersion::new(28, 5));
         let main = format!("{MAIN}{PINNED}");
@@ -565,14 +566,16 @@ fn only_a_license_that_limits_the_read_table_refuses_the_pinned_read() {
         (r.outcome.clone(), r.assumptions.len())
     };
     assert_eq!(run(None), (Outcome::Pass, 0));
-    let limits = |table: i64| {
+    // Masks: 31 gives every right directly; 387 is direct Read and Insert, indirect Modify and Delete; 62 is an indirect
+    // Read with direct Insert, Modify, Delete and Execute.
+    let limits = |table: i64, mask: u32| {
         let bytes = al_host::license::synthetic::file(
             "Synthetic Licensee",
             "1/2/2040",
             &[
                 (
                     "TableData",
-                    &[(1, table - 1, 31), (table, table, 387), (table + 1, 999999, 31)],
+                    &[(1, table - 1, 31), (table, table, mask), (table + 1, 999999, 31)],
                 ),
                 ("Codeunit", &[(1, 999999, 31)]),
                 ("TableDescription", &[(1, 999999, 31)]),
@@ -582,9 +585,10 @@ fn only_a_license_that_limits_the_read_table_refuses_the_pinned_read() {
             al_host::license::parse(&bytes).expect("the synthetic license parses"),
         ))
     };
-    assert_eq!(run(limits(52512)), (Outcome::Pass, 0));
-    match run(limits(52531)).0 {
-        Outcome::NotRun(why) if why.contains("a license limits") => {}
+    assert_eq!(run(limits(52512, 387)), (Outcome::Pass, 0));
+    assert_eq!(run(limits(52531, 387)), (Outcome::Pass, 0));
+    match run(limits(52531, 62)).0 {
+        Outcome::NotRun(why) if why.contains("whose Read a license limits") => {}
         other => panic!("{other:?}"),
     }
 }
