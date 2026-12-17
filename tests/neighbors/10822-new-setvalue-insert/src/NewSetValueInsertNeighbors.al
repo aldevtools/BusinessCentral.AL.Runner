@@ -2,7 +2,8 @@
 // TestPage New() on a ListPlus, Card or Document page that shows one row, the focused control stands in the new row, so a
 // SetValue on another control outside the key inserts the row with the field still blank. Served_* are shapes the probe
 // measures (assumption new-row-focus-stays-in-row); Kept_* change one fact the gate reads and keep main's path (the focus
-// stays on the old row); Refused_* is a chain with a step no cell measures (a variable control's OnValidate after New()).
+// stays on the old row): the page type, the open, two parts, a Provider part, DelayedInsert, a variable control, the first
+// field control not on the key or not plain, a page trigger, a page extension, a field OnValidate of the host table.
 // Each test fails on purpose with its trace, so the table shows what both binaries did.
 
 table 51600 "NB NSI Host"
@@ -300,6 +301,154 @@ page 51614 "NB NSI Document Scan"
         Input: Text[30];
 }
 
+page 51615 "NB NSI Card Name First"
+{
+    PageType = Card;
+    SourceTable = "NB NSI Host";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(Name; Rec.Name) { }
+                field("No."; Rec."No.") { }
+                field(Code2; Rec.Code2) { }
+            }
+        }
+    }
+}
+
+page 51616 "NB NSI Card Key Hidden"
+{
+    PageType = Card;
+    SourceTable = "NB NSI Host";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { Visible = false; }
+                field(Name; Rec.Name) { }
+                field(Code2; Rec.Code2) { }
+            }
+        }
+    }
+}
+
+page 51617 "NB NSI Card Triggered"
+{
+    PageType = Card;
+    SourceTable = "NB NSI Host";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { }
+                field(Name; Rec.Name) { }
+                field(Code2; Rec.Code2) { }
+            }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Seen += 1;
+    end;
+
+    var
+        Seen: Integer;
+}
+
+page 51621 "NB NSI Card Extended"
+{
+    PageType = Card;
+    SourceTable = "NB NSI Host";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { }
+                field(Name; Rec.Name) { }
+                field(Code2; Rec.Code2) { }
+            }
+        }
+    }
+}
+
+pageextension 51618 "NB NSI Card Ext" extends "NB NSI Card Extended"
+{
+    layout
+    {
+        addlast(General)
+        {
+            field(ExtNote; Rec.Code2) { Caption = 'Ext'; }
+        }
+    }
+}
+
+table 51619 "NB NSI Valid Host"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Name; Text[30])
+        {
+            trigger OnValidate()
+            begin
+                Code2 := 'V';
+            end;
+        }
+        field(3; Code2; Code[20]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB NSI Log";
+    begin
+        Log.Add('V.OnInsert:' + "No." + '/' + Name + '/' + Code2);
+    end;
+
+    trigger OnModify()
+    var
+        Log: Codeunit "NB NSI Log";
+    begin
+        Log.Add('V.OnModify:' + "No." + '/' + Name + '/' + Code2);
+    end;
+}
+
+page 51620 "NB NSI Valid Card"
+{
+    PageType = Card;
+    SourceTable = "NB NSI Valid Host";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { }
+                field(Name; Rec.Name) { }
+                field(Code2; Rec.Code2) { }
+            }
+        }
+    }
+}
+
 codeunit 51613 "NB NSI Tests"
 {
     Subtype = Test;
@@ -313,9 +462,11 @@ codeunit 51613 "NB NSI Tests"
     var
         Host: Record "NB NSI Host";
         Line: Record "NB NSI Line";
+        Valid: Record "NB NSI Valid Host";
     begin
         Host.DeleteAll();
         Line.DeleteAll();
+        Valid.DeleteAll();
         Log.Take();
         Trace := '';
         Handled := '';
@@ -491,7 +642,7 @@ codeunit 51613 "NB NSI Tests"
 
 
     [Test]
-    procedure Served_Card_Delayed()
+    procedure Kept_Card_Delayed()
     var
         P: TestPage "NB NSI Card Delayed";
     begin
@@ -625,7 +776,7 @@ codeunit 51613 "NB NSI Tests"
     end;
 
     [Test]
-    procedure Refused_Document_VariableControlAfterNew()
+    procedure Kept_Document_VariableControlAfterNew()
     var
         P: TestPage "NB NSI Document Scan";
     begin
@@ -634,6 +785,82 @@ codeunit 51613 "NB NSI Tests"
         P.New();
         asserterror P.Scan.SetValue('S1');
         Trace += 'typed=' + Log.Take() + ' rows=' + Rows() + ' error=' + GetLastErrorText();
+        Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Kept_Card_NameFirst()
+    var
+        P: TestPage "NB NSI Card Name First";
+    begin
+        Initialize();
+        AddHost();
+        P.OpenEdit();
+        P.New();
+        P.Name.SetValue('N1');
+        Trace += 'typed=' + Log.Take() + ' rows=' + Rows() + ' ';
+        P.Close();
+        Trace += 'close=' + Log.Take() + ' rows=' + Rows();
+        Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Kept_Card_KeyHidden()
+    var
+        P: TestPage "NB NSI Card Key Hidden";
+    begin
+        Initialize();
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        Trace += 'typed=' + Log.Take() + ' rows=' + Rows() + ' ';
+        P.Close();
+        Trace += 'close=' + Log.Take() + ' rows=' + Rows();
+        Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Kept_Card_PageTrigger()
+    var
+        P: TestPage "NB NSI Card Triggered";
+    begin
+        Initialize();
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        Trace += 'typed=' + Log.Take() + ' rows=' + Rows() + ' ';
+        P.Close();
+        Trace += 'close=' + Log.Take() + ' rows=' + Rows();
+        Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Kept_Card_PageExtension()
+    var
+        P: TestPage "NB NSI Card Extended";
+    begin
+        Initialize();
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        Trace += 'typed=' + Log.Take() + ' rows=' + Rows() + ' ';
+        P.Close();
+        Trace += 'close=' + Log.Take() + ' rows=' + Rows();
+        Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Kept_Card_FieldValidate()
+    var
+        P: TestPage "NB NSI Valid Card";
+    begin
+        Initialize();
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        Trace += 'typed=' + Log.Take() + ' rows=' + Rows() + ' ';
+        P.Close();
+        Trace += 'close=' + Log.Take() + ' rows=' + Rows();
         Error('%1', Trace);
     end;
 }

@@ -3016,16 +3016,14 @@ codeunit 69502 T {{ Subtype = Test;
 
 /// Issue 7770: only the focus move on an unfiltered OpenNew Document without parts
 /// is covered by corpus:"TPBK Tests". The neighboring focus moves must refuse; a value typed into the variable
-/// control with no focus move (the first control) keeps main's outcome (its Modify finds no row). After `New` the focus
-/// stands in the new row of a Document (corpus PR 2241 "NSI Tests", assumption new-row-focus-stays-in-row), so the move to
-/// the variable control is one no cell measures and refuses.
+/// control with no focus move (first control, or after `New`) keeps main's outcome (its Modify finds no row).
 #[test]
 fn issue_7770_document_variable_validation_refuses_unmeasured_shapes() {
     let key = "field(Id; Rec.Id) { ApplicationArea = All; }";
     let scan = "field(Scan; Input) { ApplicationArea = All; trigger OnValidate() begin Rec.Payload := Input; Rec.Modify(); end; }";
     for (controls, part, open, extra, insert, refusal) in [
         (format!("{scan} {key}"), "", "", "", "", "does not exist"),
-        (format!("{key} {scan}"), "", "Doc.New();", "", "", "OpenNew focus move"),
+        (format!("{key} {scan}"), "", "Doc.New();", "", "", "does not exist"),
         (
             format!("{key} {scan}"),
             "part(Lines; Lines) { ApplicationArea = All; }",

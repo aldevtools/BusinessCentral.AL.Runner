@@ -11,6 +11,8 @@ table 52822 "NRF Host"
 }
 page 52823 "NRF Card" { PageType = Card; SourceTable = "NRF Host";
     layout { area(Content) { group(G) { field("No."; Rec."No.") { } field(Name; Rec.Name) { } field(Code2; Rec.Code2) { } } } } }
+page 52826 "NRF Card Name First" { PageType = Card; SourceTable = "NRF Host";
+    layout { area(Content) { group(G) { field(Name; Rec.Name) { } field("No."; Rec."No.") { } field(Code2; Rec.Code2) { } } } } }
 page 52824 "NRF List" { PageType = List; SourceTable = "NRF Host";
     layout { area(Content) { repeater(Rows) { field("No."; Rec."No.") { } field(Name; Rec.Name) { } field(Code2; Rec.Code2) { } } } } }
 codeunit 52825 C
@@ -40,6 +42,16 @@ codeunit 52825 C
         P.Name.SetValue('E');
         P.New();
         P.Name.SetValue('N1');
+        s := Rows();
+        P.Close();
+        exit(s + ' ' + Rows());
+    end;
+    procedure CardNameFirst(): Text
+    var P: TestPage "NRF Card Name First"; s: Text;
+    begin
+        P.OpenNew();
+        P.New();
+        P.Code2.SetValue('C1');
         s := Rows();
         P.Close();
         exit(s + ' ' + Rows());
@@ -81,4 +93,14 @@ fn a_set_value_on_the_control_focused_before_new_inserts_at_close() {
 #[test]
 fn a_set_value_after_new_on_a_list_inserts_at_close() {
     assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", "ListNew")), "0 1[|N1|]");
+}
+
+/// Every cell of corpus PR 2241 has the key's control first; on a page whose first field control is another one, where the
+/// focus stands after New() is not measured, so main's rule holds (the focus stays on the old row; Close inserts).
+#[test]
+fn a_page_whose_first_field_is_not_the_key_keeps_the_focus_on_the_old_row() {
+    assert_eq!(
+        al_testkit::text(al_testkit::run_in(SRC, "C", "CardNameFirst")),
+        "0 1[||C1]"
+    );
 }
