@@ -1,7 +1,5 @@
 NB DAM Tests::Trigger_DeleteAll_TwoRows	PINNED corpus:"REC RPU Probe"/DeleteAll_MediaRows_TenantMedia#'deleteall|tenant media pic/set'
 NB DAM Tests::Trigger_DeleteAllTrue_TwoRows	PINNED corpus:"REC RPU Probe"/DeleteAll_MediaRows_TenantMedia#'deleteall_true|tenant media pic/set'
-NB DAM Tests::Trigger_DeleteAll_TwoRows_ItemOfRow2Stays	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Trigger_UnfilteredRows 'deleteall' per ID; the pin asserts the aggregate only)
-NB DAM Tests::Trigger_DeleteAllTrue_TwoRows_ItemOfRow2Stays	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Trigger_UnfilteredRows 'deleteall_true' per ID; the pin asserts the aggregate only)
 NB DAM Tests::Trigger_DeleteAll_OtherTableHoldsSetOfRow1	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetHoldersTests.al Holders_OtherTable 'other table holds set id of row 1'; flagged, never clean: a row outside the statement holds the released set)
 NB DAM Tests::Plain_DeleteAll_ThreeRows	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Plain_UnfilteredRows)
 NB DAM Tests::Plain_DeleteAllTrue_ThreeRows	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Plain_UnfilteredRows)
@@ -25,11 +23,6 @@ NB MX Tests::Matrix_Plain_RowCounts	ASSUMED delete-all-media-set-first-row (corp
 NB MX Tests::Matrix_Plain_SecondaryKeyTies	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Matrix_Plain_SecondaryKeyTies)
 NB MX Tests::Matrix_Plain_SetStates	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Matrix_Plain_SetStates)
 NB MX Tests::Matrix_Plain_TimeKey	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Matrix_Plain_TimeKey)
-# key	entry
-# No row, same outcome on main and head: Plain_DeleteEach_ReleasesAll (a Delete of each row, main's), and the unserved shapes Subscriber_DeleteAll,
-# TableExtensionTrigger_DeleteAllTrue, MarkedOnly_DeleteAll, Plain_FilterOnOtherField, Plain_SetAscendingOfSecondaryKey, MediaOnlyTable_DeleteAll,
-# TwoMediaSets_DeleteAll and RecordRef_DeleteAll (main's answer, not measured by PR 2262). Not run on main and head: the Observed tests
-# of a descending order with a row-code body (delete_all_order.rs: the order of the row code is not pinned, main's refusal; the row only gains the flag).
 NB DMH Tests::Combinations_BothGroups	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetHoldersTests.al Combinations_BothGroups)
 NB DMH Tests::Combinations_DisjointGroups7	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetHoldersTests.al Combinations_DisjointGroups7)
 NB DMH Tests::Combinations_DisjointGroups8	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetHoldersTests.al Combinations_DisjointGroups8)
@@ -70,3 +63,20 @@ NB DMH Tests::Shared_SetRange	ASSUMED delete-all-media-set-first-row (corpus PR 
 NB MX Tests::Matrix_Body_OnDeleteCode_NotRun_Observed	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Matrix_Body_OnDeleteCode_NotRun_Observed)
 NB MX Tests::Matrix_Body_OnDeleteCode_Runs_Observed	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Matrix_Body_OnDeleteCode_Runs_Observed)
 NB MX Tests::Matrix_Body_OnDeleteCode_Runs_SetRangeLoadList	ASSUMED delete-all-live-cursor,delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetItemsTests.al Matrix_Body_OnDeleteCode_Runs_SetRangeLoadList)
+NB DAM Tests::FilterGroup2Active_SrBody	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetHoldersTests.al View_0G2, View_mG2: filter group 2 stored and active, a SetRange body)
+NB DAM Tests::LoadList_NotPrimaryKey	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetHoldersTests.al View_m: load list of the set field 'loadpics' and the Media field 'loadpic' change nothing)
+NB DAM Tests::Trigger_DeleteAllTrue_TwoRows_ItemOfRow2Stays	PINNED corpus:"REC RPU Probe"/DeleteAll_MediaRows_TenantMedia#'deleteall_true|tenant media pic/set' (two rows, the pinned shape: the item left is the one of row 2, the pin asserts the count)
+NB DAM Tests::Trigger_DeleteAll_TwoRows_ItemOfRow2Stays	PINNED corpus:"REC RPU Probe"/DeleteAll_MediaRows_TenantMedia#'deleteall|tenant media pic/set' (two rows, the pinned shape: the item left is the one of row 2, the pin asserts the count)
+NB DMH Tests::Holders_SetSizesLarge	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetHoldersTests.al Holders_SetSizesLarge: sets of 10 and 15 items)
+NB DMH Tests::Holders_SetSizesLargeShared	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetHoldersTests.al Holders_SetSizesLargeShared)
+NB DMH Tests::Holders_UnrelatedTables	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetHoldersTests.al Holders_UnrelatedTables)
+NB DMH Tests::View_0G2	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetHoldersTests.al View_0G2)
+NB DMH Tests::View_0m	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetHoldersTests.al View_0m)
+NB DMH Tests::View_m	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetHoldersTests.al View_m)
+NB DMH Tests::View_m0	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetHoldersTests.al View_m0)
+NB DMH Tests::View_mG2	ASSUMED delete-all-media-set-first-row (corpus PR 2262 DeleteAllMediaSetHoldersTests.al View_mG2)
+# key	entry
+# No row, same outcome on main and head: Plain_DeleteEach_ReleasesAll (a Delete of each row, main's), and the unserved shapes Subscriber_DeleteAll,
+# TableExtensionTrigger_DeleteAllTrue, MarkedOnly_DeleteAll, (no test of a filter in group 1 or 3: unmeasured, and a group 1 filter leaks into every later test of the session, BC 28.5 cannot seed the next cell; main refuses a DeleteAll with such a filter and head keeps that, VIEW_GROUPS in delete_all_media.rs), Plain_FilterOnOtherField, Plain_SetAscendingOfSecondaryKey, MediaOnlyTable_DeleteAll,
+# TwoMediaSets_DeleteAll and RecordRef_DeleteAll (main's answer, not measured by PR 2262). Not run on main and head: the Observed tests
+# of a descending order with a row-code body (delete_all_order.rs: the order of the row code is not pinned, main's refusal; the row only gains the flag).
