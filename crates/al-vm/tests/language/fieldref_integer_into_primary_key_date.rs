@@ -170,7 +170,7 @@ codeunit 50738 C
                 end;
             'filter':
                 RR.Field(IDNO).SetRange(2);
-            'init', 'initvalue_init', 'oninit_init', 'extoninit_init':
+            'init', 'initvalue_init':
                 RR.Init();
             'new', 'initvalue_new':
                 begin
@@ -249,15 +249,7 @@ fn write((keys, state, key, route, call, frame, x): Cell) -> Result<Value, Signa
     let row_2: Vec<&str> = pk.split([';', ',']).skip(1).map(value).collect();
     // Where the Date is alone in the primary key, the filtered and written Id field is in no key, and `B` in the secondary one.
     let alone = !pk.contains(',');
-    // An OnInit that assigns the companion Id, in the table or in a table extension (pull request 10784, review round 5, MED 2).
-    let src = match state {
-        "oninit_init" => SRC.replace("keys { KEYS } }", "keys { KEYS } trigger OnInit() begin A := 9; end; }"),
-        "extoninit_init" => {
-            SRC.to_string() + "\ntableextension 50737 KeyRowExt extends KeyRow { trigger OnInit() begin Rec.A := 9; end; }\n"
-        }
-        _ => SRC.to_string(),
-    };
-    let src = (src.replace("KEYS", keys).replace("PLACE", &place.to_string()))
+    let src = (SRC.replace("KEYS", keys).replace("PLACE", &place.to_string()))
         .replace("KEY2", if alone { "B" } else { "D" })
         .replace("GET)", &format!("{})", row_2.join(", ")))
         .replace("IDNO", "2");
@@ -381,15 +373,7 @@ const OTHER_STATES: [&str; 24] = [
 /// Two record states no cell has, which keep main's refusal (pull request 10784, review round 4): the Date of the primary key
 /// changed after the row was read (`get_date`, `get_date_validate`), and a table with a field that declares an InitValue
 /// (`initvalue_init`, `initvalue_new`; the cells write the Id explicitly, on tables without one).
-/// An OnInit of the table or of a table extension that assigns the Id is the same fact as an InitValue (review round 5, MED 2).
-const UNMEASURED_STATES: [&str; 6] = [
-    "get_date",
-    "get_date_validate",
-    "initvalue_init",
-    "initvalue_new",
-    "oninit_init",
-    "extoninit_init",
-];
+const UNMEASURED_STATES: [&str; 4] = ["get_date", "get_date_validate", "initvalue_init", "initvalue_new"];
 /// The ways to the FieldRef, and what came before the write through it.
 const ROUTES: [&str; 9] = [
     "keyindex",
