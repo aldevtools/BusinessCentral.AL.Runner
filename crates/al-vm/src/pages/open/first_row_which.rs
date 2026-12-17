@@ -8,8 +8,8 @@
 //!   (merged as 342302b) are in the corpus pin (`onopenpage-first-row-find-forward`): Rec on the first row of its view,
 //!   in the cells those probes measured (`onopenpage_left_rec_on_the_first_row`).
 //!
-//! Every other shape with Rec on the first row keeps `=><`, main's answer, until a probe measures it. On the first row, a
-//! `=>` that finds nothing is asked again with `=><` (`open_find`). Entry points: `Session::onopenpage_row_asks_forward`,
+//! Every other shape with Rec on the first row keeps `=><`, main's answer, until a probe measures it. On the first row, only
+//! the outcomes of that `=>` the cells measure are served (`open_find`). Entry points: `Session::onopenpage_row_asks_forward`,
 //! `Session::open_find`.
 
 use super::*;
@@ -25,7 +25,31 @@ const TEXT_30: RtType = RtType::Text(Some(30));
 pub(in crate::pages) enum Forward {
     No,
     PastTheFirstRow,
-    OnTheFirstRow,
+    OnTheFirstRow(FirstRowAsk),
+}
+
+/// What the cells measure of the answer to the first-row `=>` in the shape of this open (`open_find`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::pages) struct FirstRowAsk {
+    /// A false answer is asked again with `=><` (corpus PR 2249, the false-answer cells).
+    miss_asks_again: bool,
+    /// A true answer may land on the last row of the view (corpus PR 2249, the cells whose OnFindRecord reads the last row).
+    last_row_measured: bool,
+}
+
+/// The one field of Rec's buffer that differs from its stored row in a measured shape (`rec_holds_its_stored_row`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Held {
+    /// None: every field as stored.
+    Exactly,
+    /// An assigned SystemId.
+    SystemId,
+    /// A count over the counted table's first key field (`Lines` of corpus PR 2249).
+    CountFirstKey,
+    /// A count over a field outside the counted table's key (`LinesAlt` of corpus PR 2249).
+    CountOther,
+    /// Another measured field: a Date FlowFilter, a Blob not loaded, a Copy's SystemRowVersion.
+    Other,
 }
 
 impl Session {
@@ -37,32 +61,87 @@ impl Session {
         }
         Ok(if self.onopenpage_left_rec_past_the_first_row(st)? {
             Forward::PastTheFirstRow
-        } else if self.onopenpage_left_rec_on_the_first_row(st)? {
-            Forward::OnTheFirstRow
+        } else if let Some(ask) = self.onopenpage_left_rec_on_the_first_row(st)? {
+            Forward::OnTheFirstRow(ask)
         } else {
             Forward::No
         })
     }
 
-    /// The open's first find with `which`. When the first-row rule asked `=>` (`again`) and OnFindRecord found nothing, it is
-    /// asked again with `=><` (corpus PR 2249, an OnFindRecord that answers false to `=>`: `List_OpenView_SetSystemId` and the
-    /// other three `*_OpenView_SetSystemId` with an assigned SystemId, `F:=>=No:R1;V:0/0/assigned;F:=><=Yes:R1;R:R1;...`;
-    /// `ListB_OpenView_CalcLines` and the other `*B_OpenView_CalcLines` and `*B_OpenView_SetLines` with a count,
-    /// `F:=>=No:R1;V:1/0/other;F:=><=Yes:R1;...`). That `=><` finding nothing too is not measured: refused.
-    pub(in crate::pages) fn open_find(&mut self, st: &St, which: &str, again: bool) -> Result<bool, Signal> {
+    /// The open's first find with `which`. On the first-row rule (`ask`), only the outcomes the cells measure are served; every
+    /// other is refused (review round 17), whatever OnFindRecord's body does:
+    /// - the view (filters, key, order, marks) as it was before OnFindRecord ran: every cell's body finds within it;
+    /// - a true answer with Rec on the row OnOpenPage left it on (corpus PRs 2044, 2072, 2141, 2156 and 2249, `Rec.Find(Which)`
+    ///   from the first row), or on the last row of the view where the cells' body reads it (corpus PR 2249: `Rec.FindLast()`
+    ///   on a count, `RealList_OpenView_CalcLines` and the other `*_OpenView_CalcLines`, `_SetLines`, `_CalcAlt`, `_SetAlt`,
+    ///   and on an assigned SystemId, `*B_OpenView_SetSystemId`; `F:=>=Yes:R3;R:R3;N:1=0;...`, the page on R3);
+    /// - a false answer asked again with `=><` (corpus PR 2249, an OnFindRecord that answers false to `=>` on a List opened
+    ///   with OpenView: `List_OpenView_SetSystemId` and the other three `*_OpenView_SetSystemId` with an assigned SystemId,
+    ///   `F:=>=No:R1;V:0/0/assigned;F:=><=Yes:R1;R:R1;...`; `ListB_OpenView_CalcLines` and the other `*B_OpenView_CalcLines`
+    ///   and `*B_OpenView_SetLines` with a count, `F:=>=No:R1;V:1/0/other;F:=><=Yes:R1;...`), which finds the row Rec stood on.
+    pub(in crate::pages) fn open_find(
+        &mut self,
+        st: &St,
+        which: &str,
+        ask: Option<FirstRowAsk>,
+    ) -> Result<bool, Signal> {
+        let Some(ask) = ask else {
+            return self.nav_find(st, which);
+        };
+        let rec = self.page_rec(st);
+        let before = rec.borrow().clone();
+        let stood = self.row_key(&rec)?;
         if self.nav_find(st, which)? {
-            return Ok(true);
+            self.first_find_kept_view(&before, &rec)?;
+            if Self::same_key(&stood, &self.row_key(&rec)?)
+                || (ask.last_row_measured && self.on_last_row_of_view(&rec)?)
+            {
+                return Ok(true);
+            }
+            return unsupported(
+                "an open's first OnFindRecord that answered true to `=>` with Rec on a row no cell measures (not pinned)",
+            );
         }
-        if !again {
-            return Ok(false);
+        self.first_find_kept_view(&before, &rec)?;
+        if !ask.miss_asks_again {
+            return unsupported(
+                "an open's first OnFindRecord that answered false to `=>` on the first row of its view, in a shape no cell measures (not pinned)",
+            );
         }
         // Not pinned yet: corpus PR 2249 (`onopenpage-first-row-forward-miss-asks-again`).
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OnopenpageFirstRowForwardMissAsksAgain);
-        if self.nav_find(st, "=><")? {
+        let found = self.nav_find(st, "=><")?;
+        self.first_find_kept_view(&before, &rec)?;
+        if found && Self::same_key(&stood, &self.row_key(&rec)?) {
             return Ok(true);
         }
         unsupported(
-            "an open's first OnFindRecord that found nothing for `=>` and then for `=><` on the first row of its view (not pinned)",
+            "an open's first OnFindRecord that answered false to `=>` and then found nothing or another row than the first for `=><` (not pinned)",
+        )
+    }
+
+    /// Refuses when the first OnFindRecord changed the view of Rec (filters, filter group, key, order, marks) from `before`:
+    /// every cell's body finds within the view the open gave it.
+    fn first_find_kept_view(&self, before: &RecordState, rec: &Rec) -> Result<(), Signal> {
+        let after = rec.borrow();
+        let kept = crate::records::same_filters(&before.filters, &after.filters)
+            && before.filter_group == after.filter_group
+            && before.key == after.key
+            && before.adhoc == after.adhoc
+            && before.ascending == after.ascending
+            && before.field_descending == after.field_descending
+            && before.marked_only == after.marked_only
+            && before.marks.len() == after.marks.len()
+            && before
+                .marks
+                .iter()
+                .zip(&after.marks)
+                .all(|(a, b)| Self::same_values(a, b));
+        if kept {
+            return Ok(());
+        }
+        unsupported(
+            "an open's first OnFindRecord that changed the view of Rec (filters, key, order or marks) (not pinned)",
         )
     }
 
@@ -122,10 +201,10 @@ impl Session {
     /// OnFindRecord, OnNextRecord and OnAfterGetRecord and no other trigger but an OnInit on a database source; on a
     /// temporary source its OnOpenPage moved Rec (`onopenpage_kept_rec`); the view in its primary key, ascending in
     /// every field, with no mark; Rec's buffer the stored row (`rec_holds_its_stored_row`), the state every source
-    /// above leaves.
-    fn onopenpage_left_rec_on_the_first_row(&mut self, st: &St) -> Result<bool, Signal> {
+    /// above leaves. Served, it gives what the cells measure of the answer in this shape (`FirstRowAsk`, `open_find`).
+    fn onopenpage_left_rec_on_the_first_row(&mut self, st: &St) -> Result<Option<FirstRowAsk>, Signal> {
         if !self.page_code_measured(st) || st.borrow().onopenpage_kept_rec || !self.first_row_route_measured(st) {
-            return Ok(false);
+            return Ok(None);
         }
         let rec = self.page_rec(st);
         let pk = self.table(&rec)?.keys[0].clone();
@@ -155,15 +234,24 @@ impl Session {
             let s = st.borrow();
             s.host.is_none() && s.opened_by_test && !s.caught_by_trap && s.mode == PageMode::View
         };
-        let served = view_measured
-            && self.rec_on_a_stored_row(st)?
-            && self.rec_holds_its_stored_row(&rec, list_open_view)?
-            && self.on_first_row_of_view(&rec)?;
-        if served {
-            // Not pinned yet: corpus PRs 2044, 2072, 2141 and 2156 (`onopenpage-first-row-find-forward`).
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OnopenpageFirstRowFindForward);
+        if !view_measured || !self.rec_on_a_stored_row(st)? {
+            return Ok(None);
         }
-        Ok(served)
+        let Some(held) = self.rec_holds_its_stored_row(&rec, list_open_view)? else {
+            return Ok(None);
+        };
+        if !self.on_first_row_of_view(&rec)? {
+            return Ok(None);
+        }
+        // Not pinned yet: corpus PRs 2044, 2072, 2141, 2156 and 2249 (`onopenpage-first-row-find-forward`).
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OnopenpageFirstRowFindForward);
+        // The cells of corpus PR 2249 are Lists opened with OpenView. Their false answers hold an assigned SystemId or a count
+        // over the counted table's first key field; their bodies read the last row on a SystemId or either count.
+        let counted = matches!(held, Held::CountFirstKey | Held::CountOther);
+        Ok(Some(FirstRowAsk {
+            miss_asks_again: list_open_view && matches!(held, Held::SystemId | Held::CountFirstKey),
+            last_row_measured: list_open_view && (held == Held::SystemId || counted),
+        }))
     }
 
     /// The page of `st` is unextended with no subscriber and declares OnOpenPage, OnFindRecord, OnNextRecord and
@@ -181,7 +269,8 @@ impl Session {
         others_measured && ROW_TRIGGERS.iter().all(|t| self.declares(st, t)) && self.unextended_unsubscribed(st)
     }
 
-    /// Rec's buffer holds its row as stored (found again on a copy), every field: what every source of the cells leaves,
+    /// Rec's buffer holds its row as stored (found again on a copy), every field (`Held::Exactly`), or one field differs
+    /// (which: `Held`), else `None`. The row as stored, every field: what every source of the cells leaves,
     /// a read, an Insert, a shared `Copy`, or a `Copy(Buffer, false)` (OpenFirstRowCopyAndMoves.al, corpus PR 2141, merged
     /// as 9a79f35, :715 RealList_OpenView_CopyNoShareFirstRow). On a List the test opened with OpenView (`list_open_view`),
     /// the one route the cells measure it on, one field may differ, of a kind a cell measured, on a temporary source and
@@ -202,14 +291,14 @@ impl Session {
     /// another FlowField or FlowFilter, another system field, a SystemRowVersion assigned or stale), or a field that
     /// differs on another route, is not measured. Which code made the difference is not a fact: the Which is decided before
     /// the read, from the buffer as it stands then.
-    fn rec_holds_its_stored_row(&mut self, rec: &Rec, list_open_view: bool) -> Result<bool, Signal> {
+    fn rec_holds_its_stored_row(&mut self, rec: &Rec, list_open_view: bool) -> Result<Option<Held>, Signal> {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
         if !matches!(
             self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,
             Value::Boolean(true)
         ) {
-            return Ok(false);
+            return Ok(None);
         }
         let table = self.table(rec)?;
         let (stored, buffer) = (probe.borrow(), rec.borrow());
@@ -258,10 +347,28 @@ impl Session {
                 }
             }
         };
+        // Which measured field it is: SystemId, or a count whose one condition targets the counted table's first key field
+        // (`Lines` of corpus PR 2249) or another field (`LinesAlt`).
+        let held = |i: usize| {
+            if table.fields[i].id == crate::hostvalues::SYSTEM_ID {
+                return Held::SystemId;
+            }
+            let calc = schema.and_then(|s| s.fields.get(i)).and_then(|f| f.calc.as_ref());
+            match calc.map(|c| (c.method, c.table, c.conds.as_slice())) {
+                Some((al_ir::CalcMethod::Count, counted, [al_ir::CalcCond { field: target, .. }])) => {
+                    if first_key_field(&engine.program, counted) == Some(*target) {
+                        Held::CountFirstKey
+                    } else {
+                        Held::CountOther
+                    }
+                }
+                _ => Held::Other,
+            }
+        };
         Ok(match differs.as_slice() {
-            [] => true,
-            [i] => list_open_view && measured(*i),
-            _ => false,
+            [] => Some(Held::Exactly),
+            [i] if list_open_view && measured(*i) => Some(held(*i)),
+            _ => None,
         })
     }
 
@@ -687,6 +794,19 @@ fn later_parts_measured(first_temporary: bool, later: &[LaterPart]) -> bool {
             LaterPart::List(Body::SetFlag | Body::SetFlagExtension) => first_temporary,
             _ => true,
         })
+}
+
+/// The first field of the primary key of table `table`.
+fn first_key_field(program: &al_ir::Program, table: usize) -> Option<usize> {
+    program
+        .objects
+        .get(table)?
+        .table
+        .as_ref()?
+        .keys
+        .first()?
+        .first()
+        .copied()
 }
 
 /// Table `table` has the primary key of the cells' counted tables: a Code[10] field and an Integer field (LT OFX Other,

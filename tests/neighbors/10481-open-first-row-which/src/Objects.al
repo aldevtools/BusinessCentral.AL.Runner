@@ -65,6 +65,12 @@ codeunit 79601 "NB OFR Log"
         Entries: Text;
         FirstRowId: Guid;
         Flag: Text;
+        // Review round 17 (H1): the next `=>` the Find below gets answers false without finding (corpus PR 2249's OnFindRecord
+        // that answers false to `=>`).
+        MissForward: Boolean;
+        // Review round 17 (H2): what the next Find below does in place of `Row.Find(Which)` (bodies no cell runs): set a filter
+        // first, find the last row whatever the Which, find and then move Rec in a procedure, or answer true without a find.
+        Body: Option Plain,FilterFirst,FixedLast,MovesInProcedure,Ignore;
         SharedRows: Record "NB OFR Row" temporary;
         Later: Option Plain,DbWrite,Update,Commit,Message,NumberSequence,SharedInsert;
         Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields,AssignTwoFields,AssignName,AssignCodeFlowFilter,AssignExistFlowField,AssignUnfilteredCount,AssignCountOtherColumn,AssignCountOneFieldKey,CalcCountOneFieldKey,CalcCountTwoLines;
@@ -78,6 +84,23 @@ codeunit 79601 "NB OFR Log"
     begin
         Entries := '';
         Flag := '';
+        MissForward := false;
+        Body := Body::Plain;
+    end;
+
+    procedure SetBody(NewBody: Option Plain,FilterFirst,FixedLast,MovesInProcedure,Ignore)
+    begin
+        Body := NewBody;
+    end;
+
+    local procedure MoveOn(var Row: Record "NB OFR Row")
+    begin
+        Row.Next();
+    end;
+
+    procedure SetMissForward()
+    begin
+        MissForward := true;
     end;
 
     procedure Add(Entry: Text)
@@ -386,7 +409,28 @@ codeunit 79601 "NB OFR Log"
 
     procedure Find(var Row: Record "NB OFR Row"; Which: Text) Found: Boolean
     begin
-        Found := Row.Find(Which);
+        if MissForward and (Which = '=>') then
+            MissForward := false
+        else
+            case Body of
+                Body::FilterFirst:
+                    begin
+                        Row.SetFilter("No.", '<>%1', 'ZZZ');
+                        Found := Row.Find(Which);
+                    end;
+                Body::FixedLast:
+                    Found := Row.Find('+');
+                Body::MovesInProcedure:
+                    begin
+                        Found := Row.Find(Which);
+                        MoveOn(Row);
+                    end;
+                Body::Ignore:
+                    Found := true;
+                else
+                    Found := Row.Find(Which);
+            end;
+        Body := Body::Plain;
         if Flag <> '' then
             Add('F:' + Which + '=' + Format(Found) + '@' + Flag)
         else
