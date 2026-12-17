@@ -363,6 +363,20 @@ codeunit 50150 "NB RWF Tests"
         Check(Database::"NBO Shelf", 7, Database::"NB RWF Box", 0);
     end;
 
+    // A base relation that names a field, then a modify() relation that ends in a condition: the row is refused on both
+    // (the measured cell, Shape_ModifyAddsACondition, names no field).
+    [Test]
+    procedure Refused_ModifyAddsAConditionToKeyField()
+    begin
+        Check(Database::"NBO Shelf", 8, Database::"NBO Bin", 1);
+    end;
+
+    [Test]
+    procedure Refused_ModifyAddsAConditionToOtherField()
+    begin
+        Check(Database::"NBO Shelf", 9, Database::"NBO Bin", 3);
+    end;
+
     // Both give Vendor for RelationTableNo, and refuse RelationFieldNo; Business Central gives 0 and 0 (a change of its own).
     [Test]
     procedure Refused_OneFilterBranch()

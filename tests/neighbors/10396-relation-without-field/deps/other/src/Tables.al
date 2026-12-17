@@ -1,7 +1,7 @@
 // The tables of another app that the relations of the neighbor app name, extend or modify (issue 10396).
 table 50200 "NBO Bin"
 {
-    fields { field(1; "Code"; Code[20]) { } field(2; Name; Text[50]) { } }
+    fields { field(1; "Code"; Code[20]) { } field(2; Name; Text[50]) { } field(3; "Alt Code"; Code[20]) { } }
     keys { key(PK; "Code") { Clustered = true; } }
 }
 
@@ -39,6 +39,8 @@ table 50204 "NBO Shelf"
         field(5; "No Relation 20"; Code[20]) { }
         field(6; "Bin Then Condition"; Code[20]) { TableRelation = "NBO Bin"; }
         field(7; "No Relation Where"; Code[20]) { }
+        field(8; "Bin Key Then Condition"; Code[20]) { TableRelation = "NBO Bin"."Code"; }
+        field(9; "Bin Alt Then Condition"; Code[20]) { TableRelation = "NBO Bin"."Alt Code"; }
     }
     keys { key(PK; "No.") { Clustered = true; } }
 }

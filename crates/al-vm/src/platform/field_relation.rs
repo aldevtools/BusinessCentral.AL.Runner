@@ -43,8 +43,9 @@ pub(super) fn relation_columns(
     // first): a conditional base relation reads 0 whatever the extension adds (tableextension/
     // corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseConditional_ExtUnconditional_XY, corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseElseArm_ExtConditional_XY, corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_TwoExtensions_Conditional_XY, corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_TwoExtensions_Unconditional_XY). An unconditional base relation keeps its table when
     // the extension's relation ends in an unconditional arm (an unconditional relation corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Unconditional_ValidateUsesWhichTable, an else arm corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseUnconditional_ExtElseArm_XY); an
-    // extension relation that ends in a condition leaves both columns as the base relation has them too (corpus PR 2287,
-    // FieldTable_Modify_VendorThenConditional, through the assumption); with the relations of two extensions that is not measured.
+    // extension relation that ends in a condition leaves both columns as the base relation has them too when the base
+    // relation names no field (corpus PR 2287, FieldTable_Modify_VendorThenConditional, through the assumption); with a
+    // field named, or with the relations of two extensions, that is not measured.
     let relations: Vec<&str> = f.relation_texts.iter().map(String::as_str).collect();
     let mut table_too = false;
     if relations.len() > 1 {
@@ -52,12 +53,6 @@ pub(super) fn relation_columns(
             return Ok(None);
         }
         table_too = !relations[1..].iter().all(|t| relation_ends_unconditional(t));
-        if table_too && relations.len() > 2 {
-            return Err(format!(
-                "{}: a TableRelation that two tableextensions add ends in a condition; the Field row of such a relation is not pinned",
-                what()
-            ));
-        }
     }
     let single: Option<(Option<usize>, Option<usize>, String)> =
         match (f.relation_arms.as_slice(), f.relation_meta.as_slice()) {
@@ -80,6 +75,13 @@ pub(super) fn relation_columns(
             // corpus:"Probe Metadata Declaration"/Field_RelationTableAndField_PlainAndConditional, corpus:"Probe Metadata Declaration"/Key_MaintainSIFTIndexAndObsoleteState_FromTheDeclaration).
             _ => return Ok(None),
         };
+    let names_field = matches!(single, Some((_, Some(_), _)));
+    if table_too && (names_field || relations.len() > 2) {
+        return Err(format!(
+            "{}: the TableRelation a tableextension adds ends in a condition; the Field row of such a relation is not pinned",
+            what()
+        ));
+    }
     // Created By and Modified By relate to the User table's field 0 (record/
     // corpus:"Probe Metadata Declaration"/Field_TableNameClassEnabledCaption_FromTheDeclaration).
     if matches!(f.id, 2_000_000_002 | 2_000_000_004) {
@@ -102,7 +104,7 @@ pub(super) fn relation_columns(
         };
         if let Some(p) = field {
             r[pos(t, 22)] = Value::Integer(related_schema.fields.get(p).map_or(0, |x| x.id) as i32);
-            return Ok(table_too.then_some(rest));
+            return Ok(None);
         }
         // No field written: 0, the related table's number next to it.
         let relation = WithoutField {

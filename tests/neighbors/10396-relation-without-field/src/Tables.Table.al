@@ -86,6 +86,8 @@ tableextension 50120 "NB RWF Shelf Ext" extends "NBO Shelf"
         modify("No Relation 20") { TableRelation = "NBO Bin"; }
         modify("Bin Then Condition") { TableRelation = if ("No." = const('A')) "NB RWF Box"; }
         modify("No Relation Where") { TableRelation = "NB RWF Box" where(Name = const('X')); }
+        modify("Bin Key Then Condition") { TableRelation = if ("No." = const('A')) "NB RWF Box"; }
+        modify("Bin Alt Then Condition") { TableRelation = if ("No." = const('A')) "NB RWF Box"; }
     }
 }
 
