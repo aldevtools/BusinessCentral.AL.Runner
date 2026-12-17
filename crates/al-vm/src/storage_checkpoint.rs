@@ -181,6 +181,26 @@ impl Session {
         }
     }
 
+    /// A Codeunit.Run begins (`runner_rollback::Log::run_begins`). Inside a TryFunction whose result is used, and under a
+    /// TransactionModel other than AutoCommit, no cell has one: there it is another step.
+    pub(crate) fn runner_log_run_begins(&mut self) {
+        if self.used_try_running() || self.tx_model != crate::transactions::TxModel::AutoCommit {
+            self.runner_log_other_step();
+        }
+        let own = self.outside_uncounted_step();
+        if let (Some(log), true) = (&mut self.unmeasured.runner_log, own) {
+            log.run_begins();
+        }
+    }
+
+    /// The Codeunit.Run that began last ended without an error (`runner_rollback::Log::run_ended_well`).
+    pub(crate) fn runner_log_run_ended_well(&mut self) {
+        let own = self.outside_uncounted_step();
+        if let (Some(log), true) = (&mut self.unmeasured.runner_log, own) {
+            log.run_ended_well();
+        }
+    }
+
     /// The test codeunit's OnRun ran, from `writes` writes of the session.
     pub(crate) fn runner_log_on_run(&mut self, writes: u64) {
         if let (Some(log), true) = (&mut self.unmeasured.runner_log, self.tx.write_counts.all != writes) {
@@ -264,7 +284,9 @@ impl Session {
             Assumption::RunnerFunctionStorage => al_version::runner_function_storage_measured(target),
             Assumption::RunnerFunctionNoCommit => al_version::runner_function_no_commit_measured(target),
             Assumption::RunnerFunctionNextKept => al_version::runner_function_next_kept_measured(target),
-            Assumption::RunnerFunctionRangeCommit => al_version::runner_function_range_commit_measured(target),
+            Assumption::RunnerFunctionRangeCommit | Assumption::RunnerFunctionCodeunitRun => {
+                al_version::runner_function_range_commit_measured(target)
+            }
             _ => None,
         };
         let (e_cells, no_commit_cells, next_kept_cells, range_commit_cells) = (
@@ -290,6 +312,7 @@ impl Session {
                 first: log.first_when_second(),
                 kept_before: log.kept(key),
                 other_before: log.other_before(),
+                ran_before: log.ran_before(),
                 end,
                 e_cells,
                 no_commit_cells,
@@ -311,13 +334,13 @@ impl Session {
         changes.sequences.retain(|key| {
             let present = (self.sequences.contains_key(key), sequences.contains_key(key));
             let left = left(log, Kind::Sequence, key, Scope::Other, false, present);
-            if let Left::KeptOn(_) = left {
-                log.kept_on.insert(loose(&key.0, &key.1));
+            if let Left::KeptOn(_, on) = left {
+                log.kept_on.insert(loose(&key.0, &key.1), on);
             }
             match left {
                 // `left` serves a kept or put-back sequence only when it was there at the checkpoint and is there
                 // after the test (gone after its own Delete for E5): a missing value is no cell's shape.
-                Left::Kept(a) | Left::KeptOn(a) => {
+                Left::Kept(a) | Left::KeptOn(a, _) => {
                     if let (Some(now), Some(then)) = (self.sequences.get(key), sequences.get(key)) {
                         log.keep(key.clone(), now.clone(), then.clone());
                         sequences.insert(key.clone(), now.clone());
@@ -340,7 +363,7 @@ impl Session {
                     served_slots.push((slot.clone(), a));
                     false
                 }
-                Left::Kept(_) | Left::KeptOn(_) | Left::Unmeasured => true,
+                Left::Kept(_) | Left::KeptOn(..) | Left::Unmeasured => true,
             }
         });
         // A served cell of a major that inherits the answer: its reader takes the inherited mark too.
@@ -362,7 +385,9 @@ impl Session {
         let (lasting, next_test): (Vec<_>, Vec<_>) = served_sequences.into_iter().partition(|(_, a)| {
             matches!(
                 a,
-                Assumption::RunnerFunctionNextKept | Assumption::RunnerFunctionRangeCommit
+                Assumption::RunnerFunctionNextKept
+                    | Assumption::RunnerFunctionRangeCommit
+                    | Assumption::RunnerFunctionCodeunitRun
             )
         });
         changes.served_sequences = next_test.into_iter().map(|(k, _)| k).collect();
@@ -410,8 +435,8 @@ impl Session {
                         }
                     }
                     let log = self.unmeasured.runner_log.as_mut();
-                    if log.is_some_and(|log| log.kept_on.remove(&key)) {
-                        self.assume_kept_on(&key);
+                    if let Some(on) = log.and_then(|log| log.kept_on.remove(&key)) {
+                        self.assume_kept_on(&key, on);
                     } else {
                         self.unmeasured.sequences.insert(key, reason);
                     }
@@ -420,9 +445,8 @@ impl Session {
         }
     }
 
-    /// From now on the calls on sequence `key` pass through `runner-function-range-commit` (`Left::KeptOn`).
-    fn assume_kept_on(&mut self, key: &Key) {
-        let a = Assumption::RunnerFunctionRangeCommit;
+    /// From now on the calls on sequence `key` pass through `a`, the second assumption of `Left::KeptOn`.
+    fn assume_kept_on(&mut self, key: &Key, a: Assumption) {
         let target = self.engine.target.as_ref();
         let inherited = al_version::runner_function_range_commit_measured(target)
             .is_some_and(|r| al_builtins::assumptions::inherited_noted(target, r.source));

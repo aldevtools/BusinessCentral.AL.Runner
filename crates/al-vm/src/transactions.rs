@@ -587,9 +587,26 @@ impl Session {
             .map(|_| ())
     }
 
+    /// `Codeunit.Run` ([`Session::codeunit_run_body`]), noted in the runner log: a run that raises or answers false did not
+    /// end well (`runner_rollback::Log::run_ended_well`).
+    pub(crate) fn codeunit_run(
+        &mut self,
+        id: al_ir::BuiltinId,
+        receiver: Option<Value>,
+        args: &[Value],
+        guarded: bool,
+    ) -> Result<Value, Signal> {
+        self.runner_log_run_begins();
+        let result = self.codeunit_run_body(id, receiver, args, guarded);
+        if matches!(&result, Ok(v) if !matches!(v, Value::Boolean(false))) {
+            self.runner_log_run_ended_well();
+        }
+        result
+    }
+
     /// `Codeunit.Run`: `Codeunit.Run#1` is the instance form, `#3` the static form by id. The
     /// call is guarded when its result is used (`ret_used`).
-    pub(crate) fn codeunit_run(
+    fn codeunit_run_body(
         &mut self,
         id: al_ir::BuiltinId,
         receiver: Option<Value>,
@@ -599,8 +616,6 @@ impl Session {
         if let Some(tally) = self.pages.action_tally.as_mut() {
             tally.note_codeunit_run();
         }
-        // Noted here: a codeunit without an OnRun ends before its body begins.
-        self.runner_log_other_step();
         // Only the guarded form is pinned inside a page background worker
         // (corpus:"Test Page BgTask Tx Tests"/RunPageBackgroundTask_WorkerIsOutsideCallersWriteTransaction).
         if !guarded {
@@ -778,6 +793,8 @@ impl Session {
         // corpus:"Test Codeunit Run Contracts"/Codeunit_Run_SetsErrorTextOnFailure).
         self.note_sequence_tx_run(true, on_run.is_none());
         let Some(on_run) = on_run else {
+            // No cell of `runner_rollback::statements_kept` runs a codeunit without an OnRun.
+            self.runner_log_other_step();
             return Ok(if guarded { Value::Boolean(true) } else { Value::Null });
         };
 
@@ -804,6 +821,7 @@ impl Session {
                 .iter()
                 .any(|(k, v)| k.eq_ignore_ascii_case("Subtype") && v.trim().eq_ignore_ascii_case("TestRunner"));
         if runner {
+            self.runner_log_other_step();
             self.enter_test_runner(object, inst.clone());
         }
         let caller_frame = self.frames.len();
