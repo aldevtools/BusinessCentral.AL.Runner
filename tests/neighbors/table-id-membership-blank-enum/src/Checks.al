@@ -1,4 +1,3 @@
-// BC Documentation: https://learn.microsoft.com/en-us/dynamics365/business-central/dev-itpro/developer/devenv-al-operators
 // Scope: Cloud. No application dependency.
 // Each test checks the subscriber result and the explicitly grouped equivalent.
 enum 69981 "IP Choice"
