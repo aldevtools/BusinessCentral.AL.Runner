@@ -114,8 +114,10 @@ impl Session {
         if self.reads_other_company(rec) {
             return Err(self.read_denial_other_company(rec, access, by));
         }
-        let right = if indirect { "IndirectRead" } else { "Read" };
-        Err(self.denial_error(access, right, "Read", by))
+        if indirect {
+            return Err(self.granted_read_denial(access, by));
+        }
+        Err(self.denial_error(access, "Read", "Read", by))
     }
 
     /// BC's error for an IsEmpty that finds a row, in the code of object `by` whose Permissions property grants the read: denied
@@ -134,7 +136,20 @@ impl Session {
             return Signal::unsupported(unpinned_denial(access, GRANT_WITHOUT_CELL));
         }
         assume(Assumption::ReadNoMatchWithoutGrant);
-        self.denial_error(access, "IndirectRead", "Read", by)
+        self.granted_read_denial(access, by)
+    }
+
+    /// BC's error for a denied read that the Permissions property of object `by` grants, with `IndirectRead`. When `by` is a page,
+    /// the error is marked (`AlError::code_read_hit`): an action's Invoke wraps that denial alone as `TestWrapped:Permission`
+    /// (`permission_triggers::wraps_granted_read`), and a reader of its code marks the assumption.
+    fn granted_read_denial(&self, access: Access, by: usize) -> Signal {
+        let mut denial = self.denial_error(access, "IndirectRead", "Read", by);
+        if let Signal::Error(e) = &mut denial
+            && self.engine.program.objects[by].kind == al_ir::ObjKind::Page
+        {
+            e.code_read_hit = Some(Assumption::ReadNoMatchWithoutGrant);
+        }
+        denial
     }
 
     /// Whether the read through `rec`, which the Permissions property of object `by` grants, is in a shape with a cell, all read

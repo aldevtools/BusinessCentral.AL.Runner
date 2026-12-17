@@ -1158,7 +1158,12 @@ impl Session {
             let r = match r {
                 Err(Signal::Error(mut e)) => {
                     let add_in = e.code == crate::control_add_in::NOT_CREATED;
-                    e.code = self.page_view_action_code(st, idx, &e, action_error_code);
+                    let on_action = page_of(&self.engine(), st).controls[idx].trigger("onaction").is_some();
+                    e.code = if crate::permission_triggers::wraps_granted_read(&e, on_action) {
+                        "TestWrapped:Permission".into()
+                    } else {
+                        self.page_view_action_code(st, idx, &e, action_error_code)
+                    };
                     if add_in {
                         self.read_row_after_add_in_error(st)?;
                     }

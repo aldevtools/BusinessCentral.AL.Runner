@@ -574,3 +574,66 @@ table 78809 "NMN Inherent D"
     fields { field(1; "Code"; Code[10]) { } field(2; Active; Boolean) { } }
     keys { key(PK; "Code") { Clustered = true; } }
 }
+
+// Cell 66 (review of PR 10879, round 3): read denials out of an action that are not the read a page's grant gives its own procedure.
+page 78811 "NMN Action Controls"
+{
+    PageType = Card;
+    SourceTable = "NMN Other";
+    Permissions = tabledata "NMN Row" = rm;
+
+    actions
+    {
+        area(Processing)
+        {
+            action(FindFirstMatch)
+            {
+                trigger OnAction()
+                var
+                    R: Record "NMN Row";
+                begin
+                    R.SetRange(Active, false);
+                    Error('NMN ok %1', R.FindFirst());
+                end;
+            }
+            action(FlowRead)
+            {
+                trigger OnAction()
+                var
+                    F: Record "NMN Flow";
+                begin
+                    F.Id := 1;
+                    F.CalcFields(Rows);
+                    Error('NMN ok %1', F.Rows);
+                end;
+            }
+            action(NoBody)
+            {
+            }
+        }
+    }
+}
+
+table 78812 "NMN Flow"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Rows; Integer) { FieldClass = FlowField; CalcFormula = count("NMN Row"); }
+    }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+codeunit 78813 "NMN Action Subscriber"
+{
+    Permissions = tabledata "NMN Row" = rm;
+
+    [EventSubscriber(ObjectType::Page, Page::"NMN Action Controls", 'OnAfterActionEvent', 'NoBody', false, false)]
+    local procedure OnNoBody(var Rec: Record "NMN Other")
+    var
+        R: Record "NMN Row";
+    begin
+        R.SetRange(Active, true);
+        Error('NMN ok %1', R.FindSet());
+    end;
+}

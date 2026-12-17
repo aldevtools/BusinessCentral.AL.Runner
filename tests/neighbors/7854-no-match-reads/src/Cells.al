@@ -2819,3 +2819,59 @@ codeunit 78810 "NMN Cell 65"
         if D.Insert() then;
     end;
 }
+
+// Cell 66: an action wraps as TestWrapped:Permission only the read that a page's grant gives a procedure of that page (Cells 48 to 53).
+// A FindFirst that finds a row, a FlowField and a subscriber of an action without OnAction keep their code, as on main.
+codeunit 78814 "NMN Cell 66"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Action_FindFirst_Match()
+    var
+        Steps: Codeunit "NMN Steps";
+        P: TestPage "NMN Action Controls";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        P.OpenView();
+        Steps.SetOnly('NMN None');
+        asserterror P.FindFirstMatch.Invoke();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    [Test]
+    procedure Action_FlowField()
+    var
+        Steps: Codeunit "NMN Steps";
+        P: TestPage "NMN Action Controls";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        P.OpenView();
+        Steps.SetOnly('NMN None');
+        asserterror P.FlowRead.Invoke();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    [Test]
+    procedure Action_Subscriber_NoBody()
+    var
+        Steps: Codeunit "NMN Steps";
+        P: TestPage "NMN Action Controls";
+        Observed: Text;
+    begin
+        Steps.Seed();
+        P.OpenView();
+        Steps.SetOnly('NMN None');
+        asserterror P.NoBody.Invoke();
+        Observed := GetLastErrorText() + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+}
