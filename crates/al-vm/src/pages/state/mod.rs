@@ -16,21 +16,25 @@
 //! `register_closed_page` (called by `Engine::with_config`).
 
 mod after_go_to_key;
+mod calls_after_open;
 mod close;
 mod control_onvalidate;
 mod list_view;
 mod lookup_left;
 mod mode_actions;
+mod open_read_asks;
 mod part_kept_view;
 mod refresh;
 mod row_keyed;
 mod stages;
 pub use after_go_to_key::AfterGoToKey;
-pub use close::CloseOutcome;
+pub use calls_after_open::{AfterOpenCall, CallsAfterOpen};
+pub use close::{CloseOutcome, veto_error};
 pub use control_onvalidate::{ControlOnValidate, CurrPageSave, RecCall};
 pub use list_view::ListViewSwitch;
 pub use lookup_left::LookupLeft;
 pub use mode_actions::{EarlierOpen, ModeActions};
+pub use open_read_asks::OpenReadAsks;
 pub use part_kept_view::{KeptPartView, PartKeptView};
 pub use refresh::{RefreshRequest, TakenRefresh};
 pub use row_keyed::{RowKeyed, same_key};
@@ -467,6 +471,9 @@ pub struct PageState {
     /// The new row is the one TestPage.OpenNew started (not a later New() or a filter's new row): its parts' blank reads are
     /// pinned (`card_part_new_host.rs`).
     pub draft_from_open: bool,
+    /// The new row is the one TestPage.New() started (`new_record`): a part without a link inserts it at its first call as on
+    /// OpenNew's row (`new_host_part_access.rs`).
+    pub draft_from_new: bool,
     /// A part a Visible expression hid at open has been visible since, at one of the times the runner looks: the refill as
     /// the host opens, a later refill, before or after an action's body (`provider_hidden.rs`).
     pub seen_visible: bool,
@@ -561,6 +568,9 @@ pub struct PageState {
     pub static_run_record_only: bool,
     /// What page code assigned to `CurrPage.Editable` while this page opened (`OpenEditable`). Set again at each open.
     pub open_editable: OpenEditable,
+    /// Page code assigned `CurrPage.Editable` after the page opened (a row trigger, an action, a procedure another page
+    /// called). Set again at each open.
+    pub editable_set_after_open: bool,
     /// The filters the test's `TestFilter.SetFilter` put on fields of Rec, with the text it typed (`filter.rs`). Read through
     /// `PageState::test_typed_filter`, which checks that the filter is still on the field. Cleared at the open and the close.
     pub test_filters: Vec<TestTypedFilter>,
@@ -758,6 +768,12 @@ pub struct PageState {
     pub part_kept_view: PartKeptView,
     /// The refill of a part whose `CurrPage.Update(false)` a host control's OnValidate asked for (`part_refill_from_host.rs`).
     pub host_refill: crate::pages::part_refill_from_host::HostRefill,
+    /// The parts' `CurrPage.Update` calls the host's OnAfterGetRecord made at the open read (`state/open_read_asks.rs`,
+    /// `part_refill_at_open.rs`).
+    pub open_read_asks: OpenReadAsks,
+    /// The test's calls on the page and its parts since it opened, counted for the close after a part's second read at the
+    /// open (`state/calls_after_open.rs`, `part_refill_at_open.rs`).
+    pub calls_after_open: CallsAfterOpen,
     /// A list opened for edit over an empty view went back to its new-row line after an action stored one row through another
     /// variable: First then reads that row as the list reads it on open (corpus:"LT PnG Show Row"/QG_EmptyList_InsertViaOtherVariable_StepLog).
     pub empty_list_row_behind: bool,
@@ -798,6 +814,10 @@ pub struct PageState {
     pub stay_answered: bool,
     /// A Next of the test client on this page answered No since it opened (`first_last_stays.rs` `stay_answer_or_move`).
     pub next_answered_no: bool,
+    /// The test's calls on this page that `host_moves_quiet_parts.rs` and `first_last_stays.rs` (the
+    /// First between two served host moves) served as their cells measure them since it opened: a later call of a cell is
+    /// served only after each one before it was.
+    pub cells_calls_served: u8,
     /// The calls the test client made on the page and on its direct parts since it opened, in the order it made them, the
     /// running one last (`pinned_shape.rs`, `Session::part_steps`).
     pub tree_calls: Vec<crate::pages::pinned_shape::TreeCall>,
@@ -812,6 +832,11 @@ pub struct PageState {
     pub tree_call_running: bool,
     /// What the writes between two calls were (`tree_gap.rs`); `tree_calls_unknown` is set for each of them.
     pub tree_gap: crate::pages::tree_gap::TreeGap,
+    /// Each distinct call the test client made on the page itself since it opened, for any number of calls (`tree_calls`
+    /// keeps only the first ones, in order), and whether since then a call answered No or raised, a call was made on a part,
+    /// or the test wrote to the store between two calls (`pinned_shape.rs`, `Session::test_calls_since_open_only`).
+    pub tree_call_kinds: Vec<crate::pages::pinned_shape::TestCall>,
+    pub tree_calls_eventful: bool,
     /// A ListPart that shows no row on a top-level List host landed in a cell BC was measured at: Rec holds the link values
     /// only inside a measured read (`empty_part_rec.rs`, `reading_empty_list_rec`).
     pub empty_list_landing: Option<crate::pages::empty_part_rec::EmptyListLanding>,
@@ -1012,12 +1037,16 @@ pub struct PageState {
     pub trapped_blank_part_edit: bool,
     /// New() on the request page of a report landed on a blank row that nothing stores (Y80_RX_New_*).
     pub request_new_blank: bool,
-    /// A new host card or document that a first part access stored with its blank key (corpus:"LT Y80 NH Tests"
-    /// Y80_NH_*): a key typed afterwards runs its OnValidate, then the page shows and stores the old key again.
-    pub host_stored_blank_key: bool,
+    /// A new host that a first part access stored (`new_host_part_access.rs`): a key typed afterwards runs its OnValidate,
+    /// then the page shows and stores the old key again (corpus:"LT Y80 NH Tests" Y80_NH_*, a card or document host stored
+    /// with its blank key; corpus PR 2048 and 2062 for a part without a link, a blank key or one the host's OnInsert assigned).
+    pub host_stored_by_part_access: bool,
     /// A new host whose insert, tried by the first Visible() or Editable() of a part, failed and was swallowed (pages/parts/
     /// corpus:"LT DL Tests" R7031_*): only Close and Visible() or Editable() of its parts are pinned afterwards.
     pub part_insert_swallowed: bool,
+    /// A row New() started that the first call on a part without a link inserted (`new_host_part_access.rs`): only Close is
+    /// pinned afterwards (corpus PR 2062 Route_*, RouteCall_ListPlus_*).
+    pub new_row_stored_by_part_access: bool,
     /// A field outside the key was typed on that host row: its parts read their rows again (once is pinned).
     pub blank_key_edit_reread: bool,
     /// `P.Editable(false)` or `P.Editable := false` on a Page variable before it runs: the page
@@ -1064,6 +1093,9 @@ pub struct PageState {
     pub set_view: bool,
     /// The line the page stands on was started by a `New()` call, not reached by moving onto the blank line.
     pub new_by_call: bool,
+    /// How the page came onto the line not stored yet it stands on (`draft`), set by every entry to one, so it describes the
+    /// current one (`array_element_editable.rs`).
+    pub new_line_entry: crate::pages::array_element_editable::NewLineEntry,
     /// A `Page`-typed modal handler is running on this page: the page never opened, `GetRecord` and `SetRecord`
     /// read and write its Rec (corpus:"PS Modal Typed Probe").
     pub typed_handler: bool,
@@ -1205,6 +1237,8 @@ pub struct PageState {
     pub trapped_run: Option<super::page_run_close::PageRunCall>,
     /// What the page was when its last open ended (`post_left_new_line.rs`, `Session::note_open_end`).
     pub open_end: Option<crate::pages::post_left_new_line::OpenEnd>,
+    /// The store's write mark when the page opened (`request_query_close.rs`: a handler that wrote to the store is not measured).
+    pub open_writes: Option<(i64, u64)>,
 }
 
 // The page instance holds `CurrPage`, which points back here: print only the facts.
@@ -1253,6 +1287,11 @@ impl PageState {
     /// The same for the test's own `TestPage.OpenView`: the entry condition of a rule whose pins all open with OpenView.
     pub(crate) fn test_open_view(&self) -> bool {
         self.opened_by_test && self.mode == PageMode::View && !self.modal && self.host.is_none()
+    }
+
+    /// The same for the test's own `TestPage.OpenNew`.
+    pub(crate) fn test_open_new(&self) -> bool {
+        self.opened_by_test && self.mode == PageMode::New && !self.modal && self.host.is_none()
     }
 
     /// The page is a Page variable's `Run` after `SetTableView` and `SetRecord`, caught by `TestPage.Trap`, not modal: the
@@ -1432,12 +1471,16 @@ impl PageState {
         self.first_last_stay = false;
         self.stay_answered = false;
         self.next_answered_no = false;
+        self.cells_calls_served = 0;
         self.tree_calls = Vec::new();
         self.tree_calls_unknown = false;
         self.tree_calls_mark = None;
         self.tree_call_end = None;
         self.tree_call_running = false;
         self.tree_gap = Default::default();
+        self.tree_call_kinds = Vec::new();
+        self.tree_calls_eventful = false;
+        self.calls_after_open = CallsAfterOpen::default();
         self.open_end = None;
         self.empty_list_landing = None;
         self.factbox_line = Default::default();
@@ -1454,6 +1497,7 @@ impl PageState {
         self.ws_trigger_order = None;
         self.test_filters = Vec::new();
         self.open_editable = OpenEditable::Unset;
+        self.editable_set_after_open = false;
         self.provider_no_row_landed = false;
         self.empty_selection_given = false;
         self.temp_ws_edit = None;
