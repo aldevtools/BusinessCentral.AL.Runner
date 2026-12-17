@@ -1,6 +1,5 @@
 // The calls after the served open, which this PR does not serve (al-runner PR 10724 serves those corpus PRs 2151 and 2179
-// measure): each test is refused (Claude sanity check of al-runner PR 10669,
-// HIGH 1). A refusal flags the tests that run after it in the same codeunit, so they live here, and the codeunit rolls its
+// measure): each test is refused (self_filled_part.rs `AFTER_SERVED_OPEN`). A refusal flags the tests that run after it in the same codeunit, so they live here, and the codeunit rolls its
 // writes back (TestIsolation = Codeunit) so that no later codeunit reads them.
 codeunit 79679 "NB OFR Refused Tests"
 {
@@ -80,7 +79,7 @@ codeunit 79679 "NB OFR Refused Tests"
         Error('not refused');
     end;
 
-    // The host's filter after the served open, then First on the part: the host's filter keeps main's path, a call on the
+    // The host's filter after the served open, then First on the part: the part keeps R1 at the filter, and a call on the
     // part after it is not served here (al-runner PR 10724 serves the calls corpus PRs 2151 and 2179 measure).
     [Test]
     procedure Cell_ThenHostFilterThenFirst()
@@ -95,25 +94,6 @@ codeunit 79679 "NB OFR Refused Tests"
         H.OpenView();
         H.Filter.SetFilter("No.", 'H');
         H.Lines.First();
-        Error('not refused');
-    end;
-
-    // The host's filter after the served open, then a read of the part: main's code lands the part on no row again at the
-    // filter, where BC keeps R1 (corpus PR 2179, merged as df927f4, NoRowHostCalls.al:2554), so the read is refused here
-    // (al-runner PR 10724 serves it).
-    [Test]
-    procedure Cell_ThenHostFilterThenPartRead()
-    var
-        H: TestPage "NB OFR Host No Row";
-    begin
-        Log.Clear();
-        Log.SetMode(Mode::FirstRow);
-        H.OpenView();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        H.Filter.SetFilter("No.", 'H');
-        if H.Lines.NoCtl.Value() = 'R1' then;
         Error('not refused');
     end;
 
@@ -132,6 +112,20 @@ codeunit 79679 "NB OFR Refused Tests"
         H.OpenView();
         H.Filter.SetFilter("No.", 'X');
         H.Filter.SetFilter("No.", '');
+        Error('not refused');
+    end;
+
+    // The host's filter after the served open on the Document host: no cell measures it there (the host's filter is
+    // measured on the Card host only, OpenFirstRowWhich.al:1425), so it is refused.
+    [Test]
+    procedure Doc_ThenHostFilter()
+    var
+        H: TestPage "NB OFR Doc No Row";
+    begin
+        Log.Clear();
+        Log.SetMode(Mode::FirstRow);
+        H.OpenView();
+        H.Filter.SetFilter("No.", 'H');
         Error('not refused');
     end;
 

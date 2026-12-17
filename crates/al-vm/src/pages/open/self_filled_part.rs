@@ -3,24 +3,25 @@
 //! stands on a row: corpus PR 2072 (merged into corpus master as e5f2752, not in the pin),
 //! tests/al-language/pages/onopenpage-moves-rec/OpenFirstRowWhich.al:989 HostNoRow_OpenView_PartFirstRow (`open`
 //! `F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;`, `current` `R1`), the same on BC 27.5, 28.5 and 29.0. Which host
-//! of `HOSTS` it is, and which open of the host, change nothing: corpus PR 2187 (green, not merged),
-//! NoRowHostPartLogs.al:1450 - :1795 measures this part and log on the first, second (log kept or taken) and third open, on a
-//! Card, Document, ListPlus and empty-OnOpenPage Card host, and reads them exactly as the part 67229 of corpus PR 2179 in every
-//! cell (:1814 - :2176), so the part's code decides nothing there; PR 2179 (merged as df927f4, not in the pin:
-//! NoRowHostCalls.al:1887 - :2374) measures the other histories on its part. Until those files are in the corpus pin the
-//! shape runs under Assumption::HostNoRowSelfFilledPartReads.
+//! of `HOSTS` it is, and which open of the host, change nothing: corpus PR 2187 (merged into corpus master as b8189c8, not in
+//! the pin), NoRowHostPartLogs.al:1450 - :1795 measures this part and log on the first, second (log kept or taken) and third
+//! open, on a Card, Document, ListPlus and empty-OnOpenPage Card host, and reads them exactly as the part 67229 of corpus PR
+//! 2179 in every cell (:1814 - :2176); PR 2179 (merged as df927f4, not in the pin: NoRowHostCalls.al:1887 - :2374) measures
+//! the other histories on its part. Until those files are in the corpus pin the shape runs under
+//! Assumption::HostNoRowSelfFilledPartReads.
 //!
 //! Served: the cell's part, table and whole log codeunit line for line (`pinned_body.rs`), the log in the cell's mode, on a
 //! host of `HOSTS`, at any OpenView of the test, the part landing as the host opens. Every other part of a Document, Card
 //! or ListPlus host opened for view on no row keeps the pinned "no row" (`page_first_row_from`;
 //! pages/parts/PartLineBeforeHostKey.al:1797 QH_OpenView_NoRow_BlankKeyLinesExist, a part linked by SubPageLink over a stored
 //! table whose rows have the blank key; :1845 QH_OpenView_NoRow_UnlinkedPart, an unlinked part over an empty stored table).
-//! After the served open the host takes `AFTER_SERVED_OPEN`: the test's calls that only read the host or the part run as on
-//! main, and so do one filter on the host (then only reads of the host), the host's OK, Close and the next open;
-//! every other call on the host or the part is refused, since main's answers there rest on the no row it no longer shows
-//! (Claude sanity check of al-runner PR 10669, HIGH 1; PR 10724 serves the calls corpus PR 2151 and 2179 measure). Entry
-//! points: `Session::self_filled_part_reads` (by `page_first_row_from`), `Session::self_filled_part_host_filter` (by
-//! `sync_part`).
+//! An open of the cell's part that is not served marks its log for the rest of the log's life (`UNSERVED_BEFORE`).
+//! After the served open the host lets through what `AFTER_SERVED_OPEN` says: the test's calls that only read the host or
+//! the part run as on main; on the Card host one filter on the host, at which the part keeps its row and reads nothing
+//! (`self_filled_part_keeps_at_host_filter`); the host's OK, Close and the next open. Every other call on the host or the
+//! part is refused: main's answers there rest on the no row the part no longer shows (al-runner PR 10724 serves the calls
+//! corpus PRs 2151 and 2179 measure). Entry points: `Session::self_filled_part_reads` (by `page_first_row_from`),
+//! `Session::self_filled_part_keeps_at_host_filter` (by `sync_part`).
 
 use super::super::pinned_body::{Callees, Names, object_code_reads_as, page_is, table_is};
 use super::super::pinned_shape::{NextEnd, PartStep, PinnedEnd, PinnedPart, Reads, TestCall};
@@ -32,7 +33,7 @@ use al_builtins::page_op::PageMethod;
 /// calls corpus PRs 2151 and 2179 measure after it are served by al-runner PR 10724 (issue 10682), not here.
 const NOT_SERVED_AFTER: &str = "a test call after the read of a self-filled part on a host that shows no row is not served yet (al-runner issue 10682)";
 
-/// The refusal of a served open after an open of the same log's part that was not served (`self_filled_part_reads`).
+/// The refusal of a served open of a log that an earlier open of its part, not served, wrote into (`self_filled_part_reads`).
 const UNSERVED_BEFORE: &str = "a self-filled part read on a host that shows no row after an earlier open of it that was not \
                                served is not measured: the log lacks that open's entries (corpus PR 2187, \
                                NoRowHostPartLogs.al:1522)";
@@ -40,16 +41,15 @@ const UNSERVED_BEFORE: &str = "a self-filled part read on a host that shows no r
 /// The host's `Filter.SetFilter`.
 const HOST_SET_FILTER: PartStep = PartStep::Host(TestCall::Other(PageMethod::SetFilter));
 
-/// No call after the served open but those that only read the host or the part, and one filter on the host
-/// (`PinnedEnd::part_steps`). The filter runs main's code, which lands the part on no row again where BC keeps R1 (corpus
-/// PR 2151, merged as 6bf578b, OpenFirstRowWhich.al:1425; corpus PR 2179, merged as df927f4, NoRowHostCalls.al:2554), so
-/// the host then takes `AFTER_HOST_FILTER` (`self_filled_part_host_filter`).
+/// No call after the served open on the Card host but those that only read the host or the part, and one filter on the host
+/// (`PinnedEnd::part_steps`), at which the part keeps its row and reads nothing (`self_filled_part_keeps_at_host_filter`).
 const AFTER_OPEN_STEPS: &[&[PartStep]] = &[&[HOST_SET_FILTER]];
 
-/// No call on the part, not even a read, and no further call on the host but those that only read it.
+/// No call after the served open on another host of `HOSTS` but those that only read the host or the part: the host's
+/// filter is measured on the Card host only (OpenFirstRowWhich.al:1425).
 const NO_STEPS: &[&[PartStep]] = &[&[]];
 
-/// What the host lets through after the served open: the calls on the host or the part that only read them
+/// What the Card host lets through after the served open: the calls on the host or the part that only read them
 /// (`call_only_reads`; a part's value read also after a write to the store, its table being temporary), one filter on the
 /// host (`AFTER_OPEN_STEPS`), the host's OK, Close and the next open. Every other call is refused.
 const AFTER_SERVED_OPEN: PinnedEnd = PinnedEnd {
@@ -71,13 +71,8 @@ const AFTER_SERVED_OPEN: PinnedEnd = PinnedEnd {
     steps_assumption: None,
 };
 
-/// What the host lets through after its filter that followed the served open: the calls on the host that only read it
-/// (main's answers, which are BC's: the host shows no row, NoRowHostCalls.al:2554 `host_no_after` ''), its OK, Close and
-/// the next open; every call on the part, a read too, is refused, since main's answers there rest on the no row the
-/// filter landed the part on. What BC's Close and OK read after the host's filter is not measured: they keep main's path,
-/// which runs no code of the part, as main passes a test that reads only the host there (rule 3; neighbor
-/// Cell_ThenHostFilter_HostReads).
-const AFTER_HOST_FILTER: PinnedEnd = PinnedEnd {
+/// `AFTER_SERVED_OPEN` on a host of `HOSTS` other than the Card host with no trigger: no filter on the host.
+const AFTER_SERVED_OPEN_NO_FILTER: PinnedEnd = PinnedEnd {
     part_steps: NO_STEPS,
     ..AFTER_SERVED_OPEN
 };
@@ -110,11 +105,12 @@ const PAGES: PinnedPart = PinnedPart {
     temporary: true,
 };
 
-/// A host the part may stand on: its page type, its triggers and its lines.
+/// A host the part may stand on: its page type, its triggers, its lines and what it lets through after the served open.
 struct Host {
     page_type: ir::PageType,
     triggers: &'static [&'static str],
     lines: &'static [&'static str],
+    after_open: PinnedEnd,
 }
 
 /// The lines every host shares: over a temporary table, a field and the unlinked part, no global or procedure.
@@ -134,42 +130,36 @@ macro_rules! host_lines {
 }
 
 /// The hosts that show no row, line for line, on which an unlinked part reads its rows: the cell's host 68779 "LT OFR Host
-/// No Row" (OpenFirstRowWhich.al:480), a Card host with no trigger, and the same host as a Document or a ListPlus, and each
-/// of the three with an empty OnOpenPage. Which of them the host is changes nothing (corpus PR 2179, merged as
-/// df927f4, not in the pin: NoRowHostCalls.al:1887 Card, :2015 Document, :2143 ListPlus, :2271
-/// Card with an empty OnOpenPage, each `open` `F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;`, `current` `R1`;
-/// corpus PR 2151, NoRowHostNeighborsMore.al:1729 Document and :1747 ListPlus with an empty OnOpenPage). This part on the Card,
-/// Document, ListPlus and empty-OnOpenPage Card hosts: corpus PR 2187, NoRowHostPartLogs.al:1450, :1541, :1632, :1723.
+/// No Row" (OpenFirstRowWhich.al:480), a Card host with no trigger, the same host as a Document or a ListPlus, and the Card
+/// host with an empty OnOpenPage. This part on them: corpus PR 2187, NoRowHostPartLogs.al:1450 Card, :1541 Document, :1632
+/// ListPlus, :1723 Card with an empty OnOpenPage, each `open` `F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;`,
+/// `current` `R1` (corpus PR 2179, NoRowHostCalls.al:1887, :2015, :2143, :2271 on its part). No cell measures this part on
+/// a Document or ListPlus host with an empty OnOpenPage: they keep main's no row. The host's filter after the open is
+/// measured on the Card host with no trigger (OpenFirstRowWhich.al:1425), so only that host lets it through.
 const HOSTS: &[Host] = &[
     Host {
         page_type: ir::PageType::Card,
         triggers: &[],
         lines: host_lines!("Card"),
+        after_open: AFTER_SERVED_OPEN,
     },
     Host {
         page_type: ir::PageType::Document,
         triggers: &[],
         lines: host_lines!("Document"),
+        after_open: AFTER_SERVED_OPEN_NO_FILTER,
     },
     Host {
         page_type: ir::PageType::ListPlus,
         triggers: &[],
         lines: host_lines!("ListPlus"),
+        after_open: AFTER_SERVED_OPEN_NO_FILTER,
     },
     Host {
         page_type: ir::PageType::Card,
         triggers: &["onopenpage"],
         lines: host_lines!("Card", "trigger onopenpage: begin end"),
-    },
-    Host {
-        page_type: ir::PageType::Document,
-        triggers: &["onopenpage"],
-        lines: host_lines!("Document", "trigger onopenpage: begin end"),
-    },
-    Host {
-        page_type: ir::PageType::ListPlus,
-        triggers: &["onopenpage"],
-        lines: host_lines!("ListPlus", "trigger onopenpage: begin end"),
+        after_open: AFTER_SERVED_OPEN_NO_FILTER,
     },
 ];
 
@@ -242,14 +232,25 @@ const LOG: &[&str] = &[
 ];
 
 impl Session {
-    /// At the host's filter that followed a served open (`AFTER_SERVED_OPEN`), as it syncs part `child`: the host takes
-    /// `AFTER_HOST_FILTER`, and main's code syncs the part (by `sync_part`).
-    pub(in crate::pages) fn self_filled_part_host_filter(&self, host: &St, child: &St) {
-        let after_filter = Self::part_steps_past_reads(child).is_some_and(|steps| steps == [HOST_SET_FILTER]);
-        let mut h = host.borrow_mut();
-        if after_filter && h.pinned_end.is_some_and(|e| e.reason == NOT_SERVED_AFTER) {
-            h.pinned_end = Some(AFTER_HOST_FILTER);
+    /// Whether part `child`, served at its host's open (`AFTER_SERVED_OPEN`), keeps its row and reads nothing as its host
+    /// syncs it: at the test's one filter on the host, as BC does (corpus PR 2151, merged as 6bf578b, not in the pin:
+    /// OpenFirstRowWhich.al:1425 OfrHostNoRow_OpenView_ThenHostFilter, `call_log` '', `after` R1; the host's Close and OK
+    /// after it read nothing, corpus PR 2231, merged as 27139c2, not in the pin: NoRowHostClosePartKinds.al:2062
+    /// OFR_CardNoRow_HostFilter_Close `close_log` '', :2089 _OK `ok_log` '', the part copied line for line). Any other sync of
+    /// such a part is refused: no cell measures it. `false` for every other part (`sync_part` runs main's code).
+    pub(in crate::pages) fn self_filled_part_keeps_at_host_filter(
+        &mut self,
+        host: &St,
+        child: &St,
+    ) -> Result<bool, Signal> {
+        if !host.borrow().pinned_end.is_some_and(|e| e.reason == NOT_SERVED_AFTER) {
+            return Ok(false);
         }
+        if Self::part_steps_past_reads(child).is_some_and(|steps| steps == [HOST_SET_FILTER]) {
+            assume(Assumption::HostNoRowSelfFilledPartReads);
+            return Ok(true);
+        }
+        unsupported(NOT_SERVED_AFTER)
     }
 
     /// Whether part `st` reads its rows although its host shows no row, as the cells measure (see the file header): every
@@ -266,8 +267,8 @@ impl Session {
     /// - The log's `Mode` is the cell's FirstRow (`Log.SetMode(Mode::FirstRow)`, :994): Fill inserted R1, R2, R3 and left Rec
     ///   on R1 by FindFirst. Rec stands on the first row of its view, in the primary key ascending, as that leaves it.
     ///
-    /// When they hold, the shape is marked under Assumption::HostNoRowSelfFilledPartReads and the host takes
-    /// `AFTER_SERVED_OPEN`. Every other part keeps the no-row landing.
+    /// When they hold, the shape is marked under Assumption::HostNoRowSelfFilledPartReads and the host takes its
+    /// `Host::after_open`. Every other part keeps the no-row landing.
     pub(in crate::pages) fn self_filled_part_reads(&mut self, st: &St) -> Result<bool, Signal> {
         let Some(host) = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
             return Ok(false);
@@ -276,16 +277,16 @@ impl Session {
         if !Self::part_steps(st).is_some_and(|steps| steps.is_empty()) {
             return Ok(false);
         }
-        let mut log = None;
+        let mut found = None;
         for h in HOSTS {
             if self.part_pages_are(st, &pages(h))?
                 && let Some(l) = self.cell_log(&host, st, h)?
             {
-                log = Some(l);
+                found = Some((l, h.after_open));
                 break;
             }
         }
-        let Some(log) = log else {
+        let Some((log, after_open)) = found else {
             return Ok(false);
         };
         let route = {
@@ -300,30 +301,44 @@ impl Session {
         if !route || !self.log_in_first_row(log) || !primary_ascending || !self.on_first_row_of_view(&rec)? {
             // Main's landing logs nothing where BC reads the part (in OneRow `F:=>=Yes;R:R1;N:1=0;N:-1=0;`, corpus PR 2187
             // NoRowHostPartLogs.al:1522 for this part, PR 2179 NoRowHostCalls.al:2533 for its part 67229): the log now lacks
-            // those entries.
-            let mark = (log, self.pages.test_methods_started);
-            self.pages.self_filled_unserved.retain(|&(_, t)| t == mark.1);
-            if !self.pages.self_filled_unserved.contains(&mark) {
-                self.pages.self_filled_unserved.push(mark);
-            }
+            // those entries, for as long as it lives.
+            self.mark_self_filled_unserved(log);
             return Ok(false);
         }
-        // A served open after such an open in the same test method would read into a log that lacks the earlier open's
-        // entries, cleared since or not (nothing tells a Clear apart from a log that was already empty): BC's log holds both
-        // opens (corpus PR 2187, NoRowHostPartLogs.al:1522 `log` `F:=>=Yes;R:R1;N:1=0;N:-1=0;` then the full read), so it is
-        // refused (hard rule 4; review of al-runner PR 10669 round 5, HIGH 1). An open in an earlier test method is not
-        // counted: each test starts its log as its own (the cells and the neighbors clear it).
-        let test = self.pages.test_methods_started;
-        self.pages.self_filled_unserved.retain(|&(_, t)| t == test);
-        if self.pages.self_filled_unserved.contains(&(log, test)) {
+        // A served open of a log marked so, in this test method or a later one (the log is SingleInstance: its entries
+        // outlive the method), would read into a log that lacks the earlier open's entries, cleared since or not (nothing
+        // tells a Clear apart from a log that was already empty): BC's log holds both opens (corpus PR 2187,
+        // NoRowHostPartLogs.al:1522 `log` `F:=>=Yes;R:R1;N:1=0;N:-1=0;` then the full read), so it is refused (hard rule 4).
+        if self.self_filled_unserved_before(log) {
             return unsupported(UNSERVED_BEFORE);
         }
         assume(Assumption::HostNoRowSelfFilledPartReads);
         let mut h = host.borrow_mut();
         if h.pinned_end.is_none() {
-            h.pinned_end = Some(AFTER_SERVED_OPEN);
+            h.pinned_end = Some(after_open);
         }
         Ok(true)
+    }
+
+    /// Marks the single instance of `log` that an open of the part, not served, wrote into (`self_filled_unserved`). The
+    /// part's OnOpenPage (`Log.Fill`) made it.
+    fn mark_self_filled_unserved(&mut self, log: usize) {
+        let Some(inst) = self.singletons.get(&log).cloned() else {
+            return;
+        };
+        let marks = &mut self.pages.self_filled_unserved;
+        marks.retain(|m| m.strong_count() > 0);
+        if !marks.iter().any(|m| std::ptr::eq(m.as_ptr(), Rc::as_ptr(&inst))) {
+            marks.push(Rc::downgrade(&inst));
+        }
+    }
+
+    /// Whether the single instance of `log` carries the mark of `mark_self_filled_unserved`.
+    fn self_filled_unserved_before(&self, log: usize) -> bool {
+        self.singletons.get(&log).is_some_and(|inst| {
+            (self.pages.self_filled_unserved.iter())
+                .any(|m| m.strong_count() > 0 && std::ptr::eq(m.as_ptr(), Rc::as_ptr(inst)))
+        })
     }
 
     /// The log codeunit when the host reads as `h` and the part (with their globals and procedures), the part's table and
