@@ -90,6 +90,11 @@ fn composed(b: bool, length: i32, template: &str, v: &Value, ctx: &dyn FormatCtx
             _ => {}
         }
     }
+    // A code spelled other than canonically (a name in other case, a blank after the comma) is not measured: main reads it through
+    // `canonical_template`, and which error wins next to another code is main's (FMBooleanCompose.al measured the canonical names only).
+    if super::canonical_template(template, false).is_some() {
+        return None;
+    }
     let pieces = super::split_pieces(template)?;
     let codes: Vec<&str> = pieces.iter().filter(|(c, _)| *c).map(|(_, t)| *t).collect();
     // A Standard Format code next to an invalid code: which error wins is not measured, main answers.
