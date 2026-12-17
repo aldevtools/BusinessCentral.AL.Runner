@@ -135,6 +135,22 @@ fn assume_page_record_five_arguments() {
     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GetUrlPageRecordFiveArguments);
 }
 
+/// Whether the record of a measured empty-text form is in the state every cell of corpus PR 2098 had: stored, no filter, no
+/// mark. A temporary, filtered or marked record is not measured and keeps main's answer.
+fn plain_record(rec: &Rec) -> bool {
+    let r = rec.borrow();
+    !r.temporary && r.filters.is_empty() && r.marks.is_empty() && !r.marked_only
+}
+
+/// Whether `v` is an open RecordRef over a [`plain_record`]. Takes the by-value view mark of the record first, as
+/// `record_arg` does for every older arm.
+fn measured_recordref(s: &crate::Session, v: Option<&Value>) -> Result<bool, Signal> {
+    if !is_open_recordref(v) {
+        return Ok(false);
+    }
+    Ok(plain_record(&record_arg(s, v)?))
+}
+
 /// Whether `v` is an open RecordRef (a closed one is another library value, see `record_arg`).
 fn is_open_recordref(v: Option<&Value>) -> bool {
     matches!(v, Some(Value::Library(_, l)) if matches!(&*l.borrow(), LibraryValue::RecordRef(_)))
@@ -225,7 +241,7 @@ impl Session {
                 Some(Value::Integer(0))
                     if args.len() == 5
                         && member(args.get(2)).as_deref() == Some("Page")
-                        && is_open_recordref(args.get(4)) =>
+                        && measured_recordref(self, args.get(4))? =>
                 {
                     assume_page_record_five_arguments();
                     return Ok(Value::Text("".into()));
@@ -284,12 +300,12 @@ impl Session {
                 // Report, Table, Codeunit, Query and XMLport with a RecordRef and 5 arguments, and Report and Table with UseFilters
                 // false: the empty text (corpus PR 2098, GetUrlPageRecordClients.al ObjectTypes `report 6`, `table 18`, `codeunit 80`,
                 // `query 9150`, `xmlport 1`, `report 6, false`, `table 18, false`).
-                (Some("Report" | "Table" | "Codeunit" | "Query" | "XmlPort"), 5) if is_open_recordref(args.get(4)) => {
+                (Some("Report" | "Table" | "Codeunit" | "Query" | "XmlPort"), 5) if measured_recordref(self, args.get(4))? => {
                     assume_page_record_five_arguments();
                     return Ok(Value::Text("".into()));
                 }
                 (Some("Report" | "Table"), 6)
-                    if is_open_recordref(args.get(4)) && matches!(args.get(5), Some(Value::Boolean(false))) =>
+                    if matches!(args.get(5), Some(Value::Boolean(false))) && measured_recordref(self, args.get(4))? =>
                 {
                     assume_page_record_five_arguments();
                     return Ok(Value::Text("".into()));
@@ -556,7 +572,7 @@ impl Session {
                 }
                 // Codeunit and XMLport with a RecordRef and 5 arguments: the empty text (corpus PR 2098, GetUrlPageRecordClients.al
                 // Web_RecordRef_FiveArguments_ObjectTypes `codeunit 80`, `xmlport 1`, assumption `geturl-page-record-five-arguments`).
-                Some("Codeunit") | Some("XmlPort") if args.len() == 5 && is_open_recordref(args.get(4)) => {
+                Some("Codeunit") | Some("XmlPort") if args.len() == 5 && id > 0 && measured_recordref(self, args.get(4))? => {
                     assume_page_record_five_arguments();
                     return Ok(Value::Text("".into()));
                 }
@@ -585,7 +601,7 @@ impl Session {
                     // and without filters on the record; a query with UseFilters false). Other forms are not pinned.
                     // 5 arguments with a RecordRef: `report 6` and `query 9150` of corpus PR 2098, GetUrlPageRecordClients.al
                     // Web_RecordRef_FiveArguments_ObjectTypes (assumption `geturl-page-record-five-arguments`).
-                    let five_with_recordref = args.len() == 5 && is_open_recordref(args.get(4));
+                    let five_with_recordref = args.len() == 5 && id > 0 && is_open_recordref(args.get(4)) && plain_record(&rec);
                     let pinned = five_with_recordref
                         || matches!(
                             (key, args.len(), args.get(5)),
@@ -731,10 +747,11 @@ impl Session {
         // A key with a Guid: one Guid, or a Guid and a Code[10], for Web, Default and Windows (corpus PR 2098,
         // GetUrlGuidKeyBookmark.al, assumption `geturl-guid-key-bookmark`).
         let guid_key =
-            matches!(client, "Web" | "Default" | "Windows") && al_builtins::bookmark::url_guid_shape_pinned(&shape);
+            matches!(client, "Web" | "Default" | "Windows")
+                && al_builtins::bookmark::url_guid_shape_pinned(&shape, client == "Windows");
         if !guid_key && !al_builtins::bookmark::url_shape_pinned(&shape) {
             return unsupported(
-                "GetUrl bookmark of a primary key other than Code[10], Code[20], Code[50], Integer, Code[20] and Integer, two Code[20], or (for Web, Default and Windows) a Guid alone or with a Code[10] (not pinned)",
+                "GetUrl bookmark of a primary key other than Code[10], Code[20], Code[50], Integer, Code[20] and Integer, two Code[20], or (for Web, Default and Windows) a Guid alone or (for Web and Default) with a Code[10] (not pinned)",
             );
         }
         let values: Vec<&Value> = key.iter().map(|&p| &r.fields[p]).collect();

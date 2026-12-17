@@ -2,7 +2,7 @@
 //! (unescaped), read back by `Evaluate(RecordId, Text, 10)`. The text is `<size>;<base64>`: the table number (4 bytes, little
 //! endian), then per key field a Code as `02 7b <marker>` and its UTF-16 characters ended by two zero bytes, an Enum or Option
 //! as `00 8b` and its number, an Integer as `00 87` and its number, a Guid (GetUrl only) as `00 91` and its 16 bytes; zero bytes at the end are dropped. `<size>` counts 6, then
-//! 5 plus 2 per character for a Code and 6 for a number.
+//! 5 plus 2 per character for a Code, 6 for a number and 18 for a Guid.
 
 use crate::value::{RtType, Value};
 
@@ -21,14 +21,16 @@ pub fn url_shape_pinned(shape: &[&RtType]) -> bool {
     )
 }
 
-/// The key shapes with a Guid whose bookmark GetUrl serves: one Guid field, or a Guid and a Code[10] field in either order
+/// The key shapes with a Guid whose bookmark GetUrl serves: one Guid field (Web, Default and Windows), or a Guid and a
+/// Code[10] field in either order (Web and Default only: `windows` refuses them, GuidAndCode ran for Web and Default)
 /// (corpus PR 2098, assumption `geturl-guid-key-bookmark`: GetUrlGuidKeyBookmark.al, tables 76342 to 76344 and Job Queue Entry).
 /// Not part of `url_shape_pinned`, so `Format(RecordId)` does not take them.
-pub fn url_guid_shape_pinned(shape: &[&RtType]) -> bool {
-    matches!(
-        shape,
-        [RtType::Guid] | [RtType::Guid, RtType::Code(Some(10))] | [RtType::Code(Some(10)), RtType::Guid]
-    )
+pub fn url_guid_shape_pinned(shape: &[&RtType], windows: bool) -> bool {
+    match shape {
+        [RtType::Guid] => true,
+        [RtType::Guid, RtType::Code(Some(10))] | [RtType::Code(Some(10)), RtType::Guid] => !windows,
+        _ => false,
+    }
 }
 
 /// The key shapes `Format(RecordId, 0, 10)` and `Evaluate(RecordId, Text, 10)` take: those of GetUrl (the text is the same,
@@ -49,8 +51,8 @@ pub fn encode(table_id: u32, shape: &[&RtType], values: &[&Value]) -> Result<(us
     // A key of one Code[20] field: every Code that starts with a digit is pinned (corpus:"LT Y6 GetUrl Digit Code"/CodeKey_AllDigits_Lengths, corpus:"LT Y6 GetUrl Digit Code"/CodeKey_DigitsThenLetters, corpus:"LT Y6 GetUrl Digit Code"/CodeKey_AllDigits_InsertedRowSameAsNotInserted,
     // corpus master).
     let one_code20 = matches!(shape, [RtType::Code(Some(20))]);
-    // A Guid and a Code: an empty Code and a Code that starts with a letter are measured (GetUrlGuidKeyBookmark.al,
-    // GuidAndCode: `A1` and blank in both orders, corpus PR 2098).
+    // A Guid and a Code: only the empty Code and `A1` are measured (GetUrlGuidKeyBookmark.al, GuidAndCode: `A1` and
+    // blank in both orders, corpus PR 2098); every other Code keeps main's refusal.
     let guid_code = shape.len() == 2 && shape.iter().any(|t| matches!(t, RtType::Guid));
     for v in values {
         match v {
@@ -59,9 +61,9 @@ pub fn encode(table_id: u32, shape: &[&RtType], values: &[&Value]) -> Result<(us
                 if !s.is_ascii() {
                     return Err("GetUrl bookmark of a Code value with a non-ASCII character (not pinned)".into());
                 }
-                if guid_code && !s.is_empty() && !s.starts_with(|c: char| c.is_ascii_alphabetic()) {
+                if guid_code && !matches!(s, "" | "A1") {
                     return Err(
-                        "GetUrl bookmark of a Code next to a Guid that does not start with a letter (not pinned)"
+                        "GetUrl bookmark of a Code next to a Guid other than the empty Code and `A1` (not pinned)"
                             .into(),
                     );
                 }
