@@ -4,8 +4,8 @@ TenantMediaEmptyId => {
     tests: "No Microsoft test. All three supported native BC versions, run 49940755935, TM Empty ID Tests. Get by the null key reads the description and Delete removes that key.",
     probe: "Record_Insert_NullGuidDescription_ReadsBack and Record_Insert_EmptyMediaIdSubscriber_ReadsBack in TM Empty ID Tests, with a non-null GUID control.",
     awaiting: Awaiting {
-        issues: &[],
-        cases: &["no-open-probe:TenantMediaEmptyId"],
+        issues: &[10902],
+        cases: &[r#"corpus-pr2343:"REC TenantMediaZeroGu Tests"/DirectTenantMediaInsertKeepsExplicitZeroGuid"#, r#"corpus-pr2343:"REC TenantMediaZeroGu Tests"/Record_Insert_EmptyMediaIdSubscriber_ReadsBack"#],
         since: "2026-12-17",
     },
 }

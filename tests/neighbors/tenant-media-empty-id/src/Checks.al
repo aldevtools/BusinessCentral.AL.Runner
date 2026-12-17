@@ -1,4 +1,3 @@
-// BC Documentation: https://learn.microsoft.com/en-us/dynamics365/business-central/dev-itpro/developer/methods-auto/record/record-insert-boolean-method
 // Scope: in-scope (Cloud). Uses only platform records.
 // BC versions: 27.5, 28.5, 29.0
 
