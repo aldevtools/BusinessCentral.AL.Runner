@@ -1344,7 +1344,7 @@ impl RecordState {
 
     /// The alias state a copy of this buffer starts with ([`crate::xrec_alias::SharedXrecWatch::copied`]).
     pub fn alias_copied(&self) -> crate::xrec_alias::SharedXrecWatch {
-        self.alias_watch.copied(&self.fields)
+        self.alias_watch.copied(self)
     }
 
     /// A copy of the record that is a variable of its own: a by-value parameter (also a temporary one). It reads the

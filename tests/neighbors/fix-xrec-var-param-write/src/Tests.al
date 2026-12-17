@@ -430,4 +430,89 @@ codeunit 51783 "NXV Tests"
         R.V := 'sto';
         R.Insert();
     end;
+
+    [Test]
+    procedure Modify_SetRecNamed()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('setrecnamed');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'pg x=xch ; T! x=xch' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_RunKeyNamed()
+    var
+        R: Record "NXV Row";
+        B: Record "NXV Row";
+        TP: TestPage "NXV Card";
+    begin
+        Seed(R);
+        B.K := 'B';
+        B.V := 'bee';
+        B.Insert();
+        Log.Reset('runkeynamed');
+        R.V := 'buf';
+        TP.Trap();
+        R.Modify(true);
+        Log.Add('tp=' + TP.V.Value);
+        if Log.Dump() <> 'T! x=buf ; tp=bee' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_FilterNamed()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('filternamed');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'fp VERSION(1) SORTING(Field1) WHERE(Field2=1(xf)) ; T! x=buf' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_ViewNamed()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('viewnamed');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'pt x= ; T! x=buf' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_DeadName()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('deadname');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'r x=xch ; T! x=xch' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_XRecWriteNoRead()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('xrecwritenoread');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'T! x=xch' then
+            Error('log: %1', Log.Dump());
+    end;
 }

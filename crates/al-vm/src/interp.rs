@@ -1235,6 +1235,20 @@ impl Session {
     /// (`single_unmeasured::unread_value`), the instance's mark is neither checked nor noted.
     #[inline]
     pub(crate) fn global_value_as(&mut self, i: usize, f: &Frame, read: bool) -> Result<Value, Signal> {
+        let v = self.global_value_quiet(i, f, read)?;
+        // Code reaches the xRec a procedure shares by its name other than as a field (`xRec.SetRange`, `Format(xRec)`, `xRec := R`):
+        // the route of a by-name field read or write is lost after the load (`xrec_alias::note_escape`).
+        if !self.shared_proc_xrec.is_empty()
+            && let Value::Record(x) = &v
+            && self.engine.program.objects[f.object].xrec_slot == Some(i)
+        {
+            al_builtins::xrec_alias::note_escape(&mut x.borrow_mut());
+        }
+        Ok(v)
+    }
+
+    /// [`Self::global_value_as`] without the note of a by-name access: the read of the record a field is read or written on.
+    fn global_value_quiet(&mut self, i: usize, f: &Frame, read: bool) -> Result<Value, Signal> {
         self.alias_access(i, f)?;
         let unread = !read && crate::single_unmeasured::unread_value(&f.instance.borrow().globals[i]);
         if !unread && let Some(mark) = &f.instance.borrow().unmeasured {
@@ -1252,7 +1266,7 @@ impl Session {
     /// (a trigger a builtin runs) reaches it while the parameter holds the value.
     #[inline]
     pub(crate) fn alias_access(&self, i: usize, f: &Frame) -> Result<(), Signal> {
-        if self.var_alias_watch.is_empty() && self.shared_proc_xrec.is_empty() {
+        if self.var_alias_watch.is_empty() {
             return Ok(());
         }
         self.alias_access_slow(i, f)
@@ -1261,7 +1275,6 @@ impl Session {
     #[cold]
     #[inline(never)]
     fn alias_access_slow(&self, i: usize, f: &Frame) -> Result<(), Signal> {
-        self.note_xrec_named(i, f);
         for w in &self.var_alias_watch {
             if w.global != i || !Rc::ptr_eq(&w.instance, &f.instance) {
                 continue;
@@ -1685,8 +1698,12 @@ impl Session {
                 Ok(v)
             }
             ir::Place::Field(base, pos) => {
-                let record = self.read(base, f)?;
-                self.read_record_field(record, *pos)
+                let by_name = self.xrec_by_name(base, f);
+                let record = match (by_name, &**base) {
+                    (true, ir::Place::Global(i)) => self.global_value_quiet(*i, f, true)?,
+                    _ => self.read(base, f)?,
+                };
+                self.read_record_field_as(record, *pos, by_name)
             }
         }
     }
@@ -1694,11 +1711,29 @@ impl Session {
     /// The value of field `pos` of the record `record` holds (the read of `Rec.Field`, also of a field of a procedure's
     /// result).
     pub(crate) fn read_record_field(&mut self, record: Value, pos: usize) -> Result<Value, Signal> {
+        self.read_record_field_as(record, pos, false)
+    }
+
+    /// Whether `base` is the xRec slot of the running object, holding an xRec a procedure on Rec shares with its trigger: a field
+    /// read or written on it is a read or write by the name `xRec`, which main answers from the procedure's own copy
+    /// (`xrec_alias.rs`).
+    fn xrec_by_name(&self, base: &ir::Place, f: &Frame) -> bool {
+        let ir::Place::Global(i) = base else {
+            return false;
+        };
+        !self.shared_proc_xrec.is_empty()
+            && self.engine.program.objects[f.object].xrec_slot == Some(*i)
+            && matches!(&f.instance.borrow().globals[*i], Value::Record(x) if x.borrow().alias_watch.is_window())
+    }
+
+    /// [`Self::read_record_field`]; `by_name` for a read by the name `xRec` ([`Self::xrec_by_name`]).
+    fn read_record_field_as(&mut self, record: Value, pos: usize, by_name: bool) -> Result<Value, Signal> {
+        let by_name = by_name.then_some(pos);
         let pos = &pos;
         match record {
             Value::Record(rc) => {
                 self.connection_check(&rc)?;
-                if let Some(why) = crate::records::buffer_read_refused(&rc) {
+                if let Some(why) = crate::records::buffer_read_refused_as(&rc, by_name) {
                     if why == crate::records::RUN_PAGE_LINK_OPEN {
                         return Err(Signal::unsupported(format!("a read of a field of Rec {why}")));
                     }
@@ -2109,8 +2144,21 @@ impl Session {
             } else {
                 ops::convert(v, &ty)?
             };
-            return match self.read(base, f)? {
-                Value::Record(rc) => self.write_record_field(&rc, *pos, v, how),
+            let by_name = self.xrec_by_name(base, f);
+            let record = match (by_name, &**base) {
+                (true, ir::Place::Global(i)) => self.global_value_quiet(*i, f, true)?,
+                _ => self.read(base, f)?,
+            };
+            return match record {
+                Value::Record(rc) => {
+                    self.write_record_field(&rc, *pos, v, how)?;
+                    // A write by the name `xRec` goes to the procedure's own copy on main (`xrec_alias.rs`).
+                    if by_name {
+                        let wrote = rc.borrow().fields[*pos].clone();
+                        rc.borrow_mut().alias_watch.name_write(*pos, wrote);
+                    }
+                    Ok(())
+                }
                 other => Err(Signal::unsupported(format!("field of {}", other.describe()))),
             };
         }

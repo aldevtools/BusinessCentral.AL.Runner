@@ -1,92 +1,163 @@
 //! What a record buffer remembers of an xRec shared through a var parameter (assumption `xrec-var-param-alias`, al-vm
 //! `records/write_call_xrec.rs` `Session::write_call_var_param_xrec`): a procedure on Rec that gets the xRec of a trigger bound
 //! to a var parameter shares it as its own, so a write through the parameter shows in the procedure's xRec (corpus PR 1912
-//! XRecParam*.al). Only a value that came from such a write differs from main's answer, so only a read of one marks the id.
+//! XRecParam*.al).
 //!
-//! The mark rides on the buffer ([`SharedXrecWatch`]). While the procedure runs, the shared xRec watches its fields against the
-//! call's copy; a copy taken from it (`RecordState::copy_as_new_variable`, an assignment, `Copy`, a page that takes the
-//! record) decides at the copy whether it holds such a value and keeps that answer, so a later write of the copy's own code
-//! does not mark it, and a copy that is never read marks nothing.
+//! Main has two buffers there: the trigger's xRec, which is the var parameter (one handle), and the procedure's own xRec, a copy
+//! of the call's fields. BC and this runner have one. The answers differ from main's on one route only: a value that crosses it,
+//! by the name `xRec` (a field read or write at the place of the xRec slot) or by a handle (the parameter, the trigger's xRec
+//! after the procedure, a copy, a sink). Writes through the parameter and every read of it after such writes are main's answer.
+//!
+//! The mark is one list on the buffer ([`SharedXrecWatch`]): the fields a write by name put there. A read through a handle of
+//! the buffer while one of them is still in it marks the id; a read by name marks it where the buffer differs from the copy main
+//! gives that read; a copy of the buffer, and the trigger's xRec after the procedure, carry the mark.
 
-use crate::value::Value;
-use std::rc::Rc;
+use crate::value::{RecordState, Value};
+use crate::view_same::XrecView;
 
 /// The alias state of a record buffer ([`crate::value::RecordState::alias_watch`]).
 #[derive(Clone, Debug, Default)]
 pub enum SharedXrecWatch {
-    /// No alias: the buffer is not a shared xRec and holds nothing a shared xRec wrote.
+    /// No alias: the buffer is not a shared xRec and holds nothing a write by name put there.
     #[default]
     None,
-    /// The buffer is an xRec a procedure on Rec shares while it runs; `base` holds the fields of the call's copy.
-    Window {
-        base: Rc<[Value]>,
-        /// The procedure named its xRec (a read or a write by its name) while it ran: only then a value that differs from the
-        /// call's copy is a read main answers differently, for a read of the parameter alone sees what main gives.
-        named: bool,
-        /// The route measures what a sink does with the buffer (corpus PR 2360 `XRecVarSinksTests.al`): a table procedure of a
-        /// normal record called from the table's own trigger or from an extension's OnBefore or OnAfter trigger. A copy taken
-        /// on another route that holds a written value is [`SharedXrecWatch::Unmeasured`].
-        sinks: bool,
-    },
-    /// The buffer is a copy that holds a value written through a shared xRec, taken on a route whose sinks the cells measure.
+    /// The buffer is an xRec a procedure on Rec shares while it runs.
+    Window(Box<Window>),
+    /// The buffer is a copy, or the trigger's xRec after the procedure, that holds a value a write by name put there.
     Carried,
-    /// The buffer is a copy that holds such a value, taken on a route whose sinks no cell measures: a read of it refuses.
-    Unmeasured,
+}
+
+/// A shared xRec while the procedure runs.
+#[derive(Clone, Debug)]
+pub struct Window {
+    /// What the procedure's own xRec holds on main: the call's fields, with the fields written by name.
+    copy: Vec<Value>,
+    /// The fields code wrote by the name `xRec` into the buffer.
+    named: Vec<NameWrite>,
+    /// The fields that held another value than the copy when code handed the buffer on by the name `xRec`: a copy taken from it
+    /// holds a value main hands differently (main hands the copy); the trigger's own xRec does not (it is the parameter there too).
+    handed: Vec<NameWrite>,
+    /// The buffer held a value an earlier procedure of the same call wrote by name, when this one started.
+    carried: bool,
+    /// The buffer when code reached it by name other than a field read or write (`xRec.SetRange`, `Format(xRec)`, `xRec := R`):
+    /// a view or a field that differs from it afterwards counts as written by name.
+    escaped: Option<Escape>,
+}
+
+#[derive(Clone, Debug)]
+struct NameWrite {
+    pos: usize,
+    wrote: Value,
+}
+
+impl NameWrite {
+    /// Whether the buffer still holds the value.
+    fn holds(&self, r: &RecordState) -> bool {
+        r.fields.get(self.pos).is_some_and(|v| v.identical(&self.wrote))
+    }
+}
+
+#[derive(Clone, Debug)]
+struct Escape {
+    fields: Vec<Value>,
+    view: XrecView,
 }
 
 impl SharedXrecWatch {
-    /// Whether a read of a buffer with `fields` shows a value a write through the shared xRec put there.
-    pub fn written(&self, fields: &[Value]) -> bool {
-        match self {
-            SharedXrecWatch::None => false,
-            SharedXrecWatch::Window { base, named, .. } => *named && !Self::same(base, fields),
-            SharedXrecWatch::Carried | SharedXrecWatch::Unmeasured => true,
-        }
+    /// The state of an xRec a procedure starts to share: `copy` the call's fields, `carried` the buffer holds a value written by
+    /// name already.
+    pub fn window(copy: Vec<Value>, carried: bool) -> SharedXrecWatch {
+        SharedXrecWatch::Window(Box::new(Window {
+            copy,
+            named: Vec::new(),
+            handed: Vec::new(),
+            carried,
+            escaped: None,
+        }))
     }
 
-    /// Whether the procedure named its xRec and the buffer still holds the call's copy: a read answers as main's copy does, and
-    /// flags as the read of that copy does.
-    pub fn named_unchanged(&self, fields: &[Value]) -> bool {
-        matches!(self, SharedXrecWatch::Window { base, named: true, .. } if Self::same(base, fields))
-    }
-
-    /// Whether a read of the fields at `positions` (the primary key) shows a value a write through the shared xRec put there.
-    /// A copy that holds such a value no longer knows which fields it changed: it counts as written.
-    pub fn written_at(&self, fields: &[Value], positions: &[usize]) -> bool {
+    /// Whether a value a write by name put into the buffer is still in it: what the trigger's xRec keeps after the procedure.
+    pub fn live(&self, r: &RecordState) -> bool {
         match self {
             SharedXrecWatch::None => false,
-            SharedXrecWatch::Window { base, named, .. } => {
-                *named
-                    && positions
-                        .iter()
-                        .any(|&i| !matches!((base.get(i), fields.get(i)), (Some(a), Some(b)) if a.identical(b)))
+            SharedXrecWatch::Carried => true,
+            SharedXrecWatch::Window(w) => {
+                w.carried || w.named.iter().any(|n| n.holds(r)) || w.escaped.as_ref().is_some_and(|e| !e.same(r, None))
             }
-            SharedXrecWatch::Carried | SharedXrecWatch::Unmeasured => true,
         }
     }
 
-    /// The state of a copy of a buffer with this state and `fields`: [`SharedXrecWatch::Carried`] (or
-    /// [`SharedXrecWatch::Unmeasured`], when the buffer's route measures no sink) when the buffer shows such a value now, else
-    /// none.
-    pub fn copied(&self, fields: &[Value]) -> SharedXrecWatch {
+    /// Whether a read through a handle of the buffer while the procedure runs shows a value main answers differently: a value
+    /// written by name, or one the buffer held when code handed it on by the name `xRec` (the callee reads the buffer itself).
+    pub fn handle_differs(&self, r: &RecordState) -> bool {
+        self.live(r) || matches!(self, SharedXrecWatch::Window(w) if w.handed.iter().any(|n| n.holds(r)))
+    }
+
+    /// [`Self::live`] for the fields at `positions` (the primary key): `Page.Run` shows the row of the key. A copy that holds
+    /// such a value no longer knows which fields changed: it counts as written.
+    pub fn live_at(&self, r: &RecordState, positions: &[usize]) -> bool {
         match self {
-            _ if !self.written(fields) => SharedXrecWatch::None,
-            SharedXrecWatch::Window { sinks: true, .. } | SharedXrecWatch::Carried => SharedXrecWatch::Carried,
-            _ => SharedXrecWatch::Unmeasured,
+            SharedXrecWatch::None => false,
+            SharedXrecWatch::Carried => true,
+            SharedXrecWatch::Window(w) => {
+                w.carried
+                    || w.named
+                        .iter()
+                        .chain(&w.handed)
+                        .any(|n| positions.contains(&n.pos) && n.holds(r))
+                    || w.escaped.as_ref().is_some_and(|e| !e.same(r, Some(positions)))
+            }
         }
     }
 
-    /// Whether the buffer shows a written value that a sink has no cell for: `measured` false for a kind of sink no cell
-    /// measures (an opened page, RunModal, a handler), else a buffer of a route without measured sinks.
-    pub fn unmeasured_sink(&self, fields: &[Value], measured: bool) -> bool {
-        self.written(fields) && (!measured || matches!(self.copied(fields), SharedXrecWatch::Unmeasured))
+    /// Whether a read by name of field `pos` sees a value other than the copy main gives it.
+    pub fn name_read_differs(&self, r: &RecordState, pos: usize) -> bool {
+        match self {
+            SharedXrecWatch::Window(w) => {
+                !matches!((w.copy.get(pos), r.fields.get(pos)), (Some(a), Some(b)) if a.identical(b))
+            }
+            _ => false,
+        }
     }
 
-    /// A copy or an assignment into a buffer with this state brings `copied` (from [`SharedXrecWatch::copied`]): a shared xRec keeps
-    /// watching its own fields (a record assigned to it differs from the call's copy, so a read of it marks); every other
-    /// buffer takes the copy's answer.
+    /// Code wrote `v` into field `pos` by the name `xRec`: on main that writes the procedure's own xRec.
+    pub fn name_write(&mut self, pos: usize, v: Value) {
+        let SharedXrecWatch::Window(w) = self else {
+            return;
+        };
+        if let Some(c) = w.copy.get_mut(pos) {
+            *c = v.clone();
+        }
+        match w.named.iter_mut().find(|n| n.pos == pos) {
+            Some(n) => n.wrote = v,
+            None => w.named.push(NameWrite { pos, wrote: v }),
+        }
+    }
+
+    /// The state of a copy of the buffer `r` carries: [`SharedXrecWatch::Carried`] when `r` shows a value main answers
+    /// differently now, else none.
+    pub fn copied(&self, r: &RecordState) -> SharedXrecWatch {
+        if self.handle_differs(r) {
+            SharedXrecWatch::Carried
+        } else {
+            SharedXrecWatch::None
+        }
+    }
+
+    /// The state the trigger's xRec keeps when the procedure ends: [`SharedXrecWatch::Carried`] while a value a write by name put
+    /// there is in it.
+    pub fn kept(&self, r: &RecordState) -> SharedXrecWatch {
+        if self.live(r) {
+            SharedXrecWatch::Carried
+        } else {
+            SharedXrecWatch::None
+        }
+    }
+
+    /// A copy or an assignment into a buffer with this state brings `copied` (from [`SharedXrecWatch::copied`]): a shared xRec
+    /// keeps watching its own fields; every other buffer takes the copy's answer.
     pub fn take_over(&mut self, copied: SharedXrecWatch) {
-        if !matches!(self, SharedXrecWatch::Window { .. }) {
+        if !matches!(self, SharedXrecWatch::Window(_)) {
             *self = copied;
         }
     }
@@ -94,21 +165,9 @@ impl SharedXrecWatch {
     /// Some of the fields of a buffer with state `copied` (from [`SharedXrecWatch::copied`]) went into this one: it holds such a
     /// value from now on, whatever it held before.
     pub fn add_fields_from(&mut self, copied: SharedXrecWatch) {
-        if !matches!(copied, SharedXrecWatch::None) && !matches!(self, SharedXrecWatch::Window { .. }) {
+        if !matches!(copied, SharedXrecWatch::None) && !matches!(self, SharedXrecWatch::Window(_)) {
             *self = copied;
         }
-    }
-
-    /// The procedure that shares this xRec named it: from now on a differing value is one main answers differently.
-    pub fn name(&mut self) {
-        if let SharedXrecWatch::Window { named, .. } = self {
-            *named = true;
-        }
-    }
-
-    /// Whether this is [`SharedXrecWatch::Unmeasured`].
-    pub fn is_unmeasured(&self) -> bool {
-        matches!(self, SharedXrecWatch::Unmeasured)
     }
 
     /// Whether this is [`SharedXrecWatch::None`].
@@ -116,7 +175,52 @@ impl SharedXrecWatch {
         matches!(self, SharedXrecWatch::None)
     }
 
-    fn same(a: &[Value], b: &[Value]) -> bool {
-        a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.identical(y))
+    /// Whether this is a shared xRec while its procedure runs.
+    pub fn is_window(&self) -> bool {
+        matches!(self, SharedXrecWatch::Window(_))
+    }
+
+    /// Whether this is [`SharedXrecWatch::Carried`].
+    pub fn is_carried(&self) -> bool {
+        matches!(self, SharedXrecWatch::Carried)
+    }
+}
+
+/// Code reached the shared xRec `r` by its name other than as a field read or write: it hands the buffer on by that name
+/// (`Format(xRec)`, `Cu.P(xRec)`, `xRec.SetRange`, `xRec := R`), where main hands the procedure's own copy. A field that holds
+/// another value than the copy makes a copy taken from the buffer one that main answers differently (until a write through a
+/// handle changes it again); a field or a view that differs afterwards from what `r` holds at the first such access counts as
+/// written by name.
+pub fn note_escape(r: &mut RecordState) {
+    let SharedXrecWatch::Window(w) = &mut r.alias_watch else {
+        return;
+    };
+    w.handed = (w.copy.iter().zip(r.fields.iter()).enumerate())
+        .filter(|(_, (c, f))| !c.identical(f))
+        .map(|(pos, (_, f))| NameWrite { pos, wrote: f.clone() })
+        .collect();
+    if w.escaped.is_none() {
+        let escaped = Escape {
+            fields: r.fields.to_vec(),
+            view: XrecView::of(r),
+        };
+        if let SharedXrecWatch::Window(w) = &mut r.alias_watch {
+            w.escaped = Some(escaped);
+        }
+    }
+}
+
+impl Escape {
+    /// Whether `r` still holds the fields (those at `positions`, all when none) and the view of the escape.
+    fn same(&self, r: &RecordState, positions: Option<&[usize]>) -> bool {
+        let fields = |i: usize| matches!((self.fields.get(i), r.fields.get(i)), (Some(a), Some(b)) if a.identical(b));
+        match positions {
+            Some(p) => p.iter().all(|&i| fields(i)),
+            None => {
+                self.fields.len() == r.fields.len()
+                    && (0..r.fields.len()).all(fields)
+                    && XrecView::of(r).same(&self.view)
+            }
+        }
     }
 }

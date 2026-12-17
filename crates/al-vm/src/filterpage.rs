@@ -151,7 +151,6 @@ impl Session {
                     }
                     ids::FILTERPAGEBUILDER_ADDRECORD_1 => match args.get(1) {
                         Some(Value::Record(r)) => {
-                            crate::records::var_param_alias::refuse_unmeasured_sink(r, true)?;
                             self.by_value_view_handed(r, || "FilterPageBuilder.AddRecord of a record".into())?;
                             let copy = Rc::new(RefCell::new(r.borrow().clone()));
                             copy.borrow_mut().alias_watch = r.borrow().alias_copied();

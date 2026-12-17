@@ -344,18 +344,6 @@ pub(crate) enum CallKind {
     Rename,
 }
 
-impl CallKind {
-    /// The table-level triggers of the operation: OnBefore, On and OnAfter.
-    pub(crate) fn trigger_names(self) -> [&'static str; 3] {
-        match self {
-            CallKind::Insert => ["OnBeforeInsert", "OnInsert", "OnAfterInsert"],
-            CallKind::Delete => ["OnBeforeDelete", "OnDelete", "OnAfterDelete"],
-            CallKind::Modify => ["OnBeforeModify", "OnModify", "OnAfterModify"],
-            CallKind::Rename => ["OnBeforeRename", "OnRename", "OnAfterRename"],
-        }
-    }
-}
-
 /// The path an insert or delete takes in `Session::insert_delete_call`.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum CallPath {

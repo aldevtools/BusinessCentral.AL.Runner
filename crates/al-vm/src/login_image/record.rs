@@ -63,6 +63,9 @@ pub(crate) struct RecordNode {
     view_assumption: Option<al_builtins::assumptions::Assumption>,
     buffer_assumption: Option<al_builtins::assumptions::Assumption>,
     auto_calc_dropped: bool,
+    /// The buffer holds a value written by the name `xRec` in a procedure that shared the trigger's xRec
+    /// (`SharedXrecWatch::Carried`).
+    alias_carried: bool,
     methods: al_builtins::record_op::MethodTrail,
 }
 
@@ -269,11 +272,6 @@ impl Walker<'_> {
         if *crm {
             return Err(refuse("Record of a CRM table"));
         }
-        if !alias_watch.is_none() {
-            return Err(refuse(
-                "Record that holds a value written through an xRec a procedure shared",
-            ));
-        }
         if *failed_insert_id {
             return Err(refuse("Record whose SystemId a failed Insert nulled on an assumption"));
         }
@@ -376,6 +374,7 @@ impl Walker<'_> {
             view_assumption: *view_assumption,
             buffer_assumption: *buffer_assumption,
             auto_calc_dropped: *auto_calc_dropped,
+            alias_carried: alias_watch.is_carried(),
             methods: *methods,
         })
     }
@@ -560,6 +559,7 @@ impl Maker<'_> {
             view_assumption,
             buffer_assumption,
             auto_calc_dropped,
+            alias_carried,
             methods,
         } = n;
         let temp_id = temp.and_then(|t| self.temp_id(t));
@@ -631,7 +631,11 @@ impl Maker<'_> {
             value_marks: Default::default(),
             rolled_read: Default::default(),
             failed_insert_id: false,
-            alias_watch: Default::default(),
+            alias_watch: if *alias_carried {
+                al_builtins::xrec_alias::SharedXrecWatch::Carried
+            } else {
+                Default::default()
+            },
             auto_calc_dropped: *auto_calc_dropped,
             methods: *methods,
             temp_id,

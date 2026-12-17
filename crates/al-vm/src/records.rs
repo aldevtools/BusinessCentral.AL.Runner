@@ -59,10 +59,11 @@ pub(crate) mod whole_write_cells;
 pub(crate) mod write_call_xrec;
 pub(crate) mod xrec_operation;
 mod xrec_route_cells;
+pub(crate) use al_builtins::view_same::{XrecView, same_expr, same_filters};
 use ext_trigger_xrec::unmeasured_trigger_xrec;
 use insert_delete_xrec::{ByStatement, CallKind, RowOf, XREC_OF_INSERT_DELETE_CALL};
 pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
-pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
+pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE};
 mod by_value_view;
 mod codeunit_read;
 pub(crate) use by_value_view::{ArgOrigin, ByValueCall, EventArg, RefStep, by_value_mark, primary_view};
@@ -226,18 +227,19 @@ pub(crate) fn media_key_marked(rec: &Rec) -> bool {
     matches!(rec.borrow().unpinned_buffer, Some(w) if w == MEDIA_KEY || w == FLOWFIELD_KEY)
 }
 
-/// The refusal of a read of a copy that holds a value written through a shared xRec on a route whose sinks no cell measures
-/// (`SharedXrecWatch::Unmeasured`; corpus PR 2360 measures them only for table procedures on normal records, from the table's
-/// own trigger and an extension's OnBefore and OnAfter trigger).
-const UNMEASURED_SHARED_XREC_COPY: &str = "a copy of an xRec a procedure shares, holding a value written through its var parameter, on a route whose copies no cell measures";
-
 /// The mark of `rec` that refuses a read of its buffer: a field read (`interp.rs` `read_record_field`) and `Format(Rec)`
 /// (`recmeta.rs` `format_composite_value`), which reads every field. A read of an xRec marked
 /// [`XREC_OF_INSERT_DELETE_CALL`] runs and flags the test (`insert_delete_xrec::served_xrec_read`).
 pub(crate) fn buffer_read_refused(rec: &Rec) -> Option<&'static str> {
-    write_call_xrec::note_buffer_read(rec);
-    if rec.borrow().alias_watch.is_unmeasured() {
-        return Some(UNMEASURED_SHARED_XREC_COPY);
+    buffer_read_refused_as(rec, None)
+}
+
+/// [`buffer_read_refused`]; `by_name` the position of the field when code reads it by the name `xRec` of a procedure that
+/// shares the trigger's xRec, which main answers from the procedure's own copy (`write_call_xrec::note_name_read`).
+pub(crate) fn buffer_read_refused_as(rec: &Rec, by_name: Option<usize>) -> Option<&'static str> {
+    match by_name {
+        Some(pos) => write_call_xrec::note_name_read(rec, pos),
+        None => write_call_xrec::note_buffer_read(rec),
     }
     let why = rec.borrow().unpinned_buffer;
     if why == Some(XREC_OF_INSERT_DELETE_CALL) {
@@ -255,46 +257,6 @@ pub(crate) fn run_page_link_fields_read(why: &str) -> bool {
         || why == MEDIA_KEY
         || why == FLOWFIELD_KEY
         || why == XP_VIEW_AFTER_EXPORT
-}
-
-/// Whether two filter lists are the same filters, in any order.
-pub(crate) fn same_filters(a: &[FieldFilter], b: &[FieldFilter]) -> bool {
-    a.len() == b.len()
-        && a.iter().all(|f| {
-            b.iter()
-                .any(|g| f.group == g.group && f.field == g.field && same_expr(&f.expr, &g.expr))
-        })
-        && b.iter().all(|g| {
-            a.iter()
-                .any(|f| f.group == g.group && f.field == g.field && same_expr(&f.expr, &g.expr))
-        })
-}
-
-/// Whether two filter expressions are the same filter.
-pub(crate) fn same_expr(a: &FilterExpr, b: &FilterExpr) -> bool {
-    let v = |x: &Value, y: &Value| ops::compare(x, y).is_ok_and(|o| o.is_eq());
-    let ov = |x: &Option<Value>, y: &Option<Value>| match (x, y) {
-        (None, None) => true,
-        (Some(x), Some(y)) => v(x, y),
-        _ => false,
-    };
-    match (a, b) {
-        (FilterExpr::Range(a1, a2), FilterExpr::Range(b1, b2)) => ov(a1, b1) && ov(a2, b2),
-        (FilterExpr::Eq(x), FilterExpr::Eq(y))
-        | (FilterExpr::RangeSame(x), FilterExpr::RangeSame(y))
-        | (FilterExpr::Ne(x), FilterExpr::Ne(y))
-        | (FilterExpr::Lt(x), FilterExpr::Lt(y))
-        | (FilterExpr::Le(x), FilterExpr::Le(y))
-        | (FilterExpr::Gt(x), FilterExpr::Gt(y))
-        | (FilterExpr::Ge(x), FilterExpr::Ge(y)) => v(x, y),
-        (FilterExpr::Or(x), FilterExpr::Or(y)) | (FilterExpr::And(x), FilterExpr::And(y)) => {
-            x.len() == y.len() && x.iter().zip(y).all(|(x, y)| same_expr(x, y))
-        }
-        (FilterExpr::Like(x, i), FilterExpr::Like(y, j)) | (FilterExpr::NotLike(x, i), FilterExpr::NotLike(y, j)) => {
-            x == y && i == j
-        }
-        _ => false,
-    }
 }
 
 fn arg_bool(args: &[Value], i: usize) -> Result<bool, Signal> {

@@ -1035,7 +1035,7 @@ impl Session {
         let (o, i) = (outer.borrow(), inner.borrow());
         Self::same_values(&o.fields, before)
             && Self::same_values(&i.fields, before)
-            && XrecView::of(&o).same(&XrecView::of(&i))
+            && super::XrecView::of(&o).same(&super::XrecView::of(&i))
     }
 
     /// The buffers record/validate/XRecTableProcThroughCodeunit.al tried the chain through a procedure of the table on: every
@@ -1140,73 +1140,5 @@ impl Session {
     pub(super) fn buffer_of_own_insert(r: &RecordState) -> bool {
         use al_builtins::value::ReadBy::NoRead;
         !r.temporary && Self::origin_facts(r) == Some((true, false, false, false, false, NoRead))
-    }
-}
-
-/// What a reader can tell apart on an xRec besides its field values: filters, filter group, marks, MarkedOnly, key and sort.
-/// Under a nested Validate the two xRecs this runner keeps must agree on all of it at the call, and the shared one must keep
-/// it to the end of the call (`interp.rs`, `ProcXrec::SharedReadOnly`).
-pub(crate) struct XrecView {
-    filters: Vec<al_builtins::filter::FieldFilter>,
-    filter_group: i32,
-    marks: usize,
-    marked_only: bool,
-    key: usize,
-    adhoc: bool,
-    ascending: bool,
-    field_descending: u32,
-}
-
-impl XrecView {
-    pub(crate) fn of(r: &RecordState) -> Self {
-        XrecView {
-            filters: r.filters.clone(),
-            filter_group: r.filter_group,
-            marks: r.marks.len(),
-            marked_only: r.marked_only,
-            key: r.key,
-            adhoc: r.adhoc.is_some(),
-            ascending: r.ascending,
-            field_descending: r.field_descending,
-        }
-    }
-
-    /// The view of a record no filter, mark, key or sort was set on: what the buffer `AfterInsert` has.
-    pub(crate) fn untouched(&self) -> bool {
-        self.filters.is_empty()
-            && (
-                self.filter_group,
-                self.marks,
-                self.marked_only,
-                self.key,
-                self.adhoc,
-                self.ascending,
-                self.field_descending,
-            ) == (0, 0, false, 0, false, true, 0)
-    }
-
-    pub(crate) fn same(&self, o: &Self) -> bool {
-        crate::records::same_filters(&self.filters, &o.filters) && self.same_beside_filters(o)
-    }
-
-    /// [`Self::same`] apart from the filters, which an xRec of `write_call_xrec.rs` takes from Rec.
-    pub(crate) fn same_beside_filters(&self, o: &Self) -> bool {
-        (
-            self.filter_group,
-            self.marks,
-            self.marked_only,
-            self.key,
-            self.adhoc,
-            self.ascending,
-            self.field_descending,
-        ) == (
-            o.filter_group,
-            o.marks,
-            o.marked_only,
-            o.key,
-            o.adhoc,
-            o.ascending,
-            o.field_descending,
-        )
     }
 }

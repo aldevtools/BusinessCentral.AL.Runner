@@ -98,6 +98,18 @@ table 51780 "NXV Row"
                 Rec.PCpyIn(xRec);
             'tfin':
                 Rec.PTfIn(xRec);
+            'setrecnamed':
+                Rec.PSetRecNamed(xRec);
+            'runkeynamed':
+                Rec.PRunKeyNamed(xRec);
+            'filternamed':
+                Rec.PFilterNamed(xRec);
+            'viewnamed':
+                Rec.PViewNamed(xRec);
+            'deadname':
+                Rec.PDeadName(xRec);
+            'xrecwritenoread':
+                Rec.PXRecWriteNoRead(xRec);
         end;
         Log.Add('T! x=' + xRec.V);
     end;
@@ -271,6 +283,51 @@ table 51780 "NXV Row"
     begin
         X.K := 'B';
         Page.Run(Page::"NXV Card", xRec);
+    end;
+
+    procedure PSetRecNamed(var X: Record "NXV Row")
+    var
+        P: Page "NXV Card";
+    begin
+        xRec.V := 'xch';
+        P.SetRecord(X);
+        Log.Add('pg x=' + P.GetV());
+    end;
+
+    procedure PRunKeyNamed(var X: Record "NXV Row")
+    begin
+        xRec.K := 'B';
+        Page.Run(Page::"NXV Card", X);
+    end;
+
+    procedure PFilterNamed(var X: Record "NXV Row")
+    var
+        Fpb: FilterPageBuilder;
+    begin
+        xRec.SetFilter(V, 'xf');
+        Fpb.AddRecord('T', X);
+        Log.Add('fp ' + Fpb.GetView('T', false));
+    end;
+
+    procedure PViewNamed(var X: Record "NXV Row")
+    var
+        P: Page "NXV Card";
+    begin
+        xRec.SetFilter(V, 'xf');
+        P.SetTableView(X);
+        Log.Add('pt x=' + P.GetV());
+    end;
+
+    procedure PDeadName(var X: Record "NXV Row")
+    begin
+        xRec.V := 'nam';
+        X.V := 'xch';
+        Log.Add('r x=' + X.V);
+    end;
+
+    procedure PXRecWriteNoRead(var X: Record "NXV Row")
+    begin
+        xRec.V := 'xch';
     end;
 
     procedure PIgnore(var X: Record "NXV Row")

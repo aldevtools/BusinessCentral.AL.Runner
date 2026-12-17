@@ -3,7 +3,6 @@
 
 use super::pinned_shape::{TestCall, capital_word, open_page_filters_then_find, table_code};
 use super::*;
-use crate::records::var_param_alias::refuse_unmeasured_sink;
 use al_builtins::page_op::PageMethod;
 
 impl Session {
@@ -27,7 +26,6 @@ impl Session {
     /// for a temporary record and with no mark at all (corpus:"LT Y41 Page Var MarkedOnly"/WalkGoToR4OkHandler _Shown, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_SelectionAfter
     /// _FilterGroups, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_FilterGroups _NoMarks, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetRecord_MarkedOnly _TempRec).
     pub(super) fn page_var_set_table_view(&mut self, st: &St, r: &Rec) -> Result<Value, Signal> {
-        refuse_unmeasured_sink(r, !st.borrow().open && !st.borrow().typed_handler)?;
         self.note_kept_view(st, r);
         let copy = Self::copy_for_page(r);
         // The view is its filters and sorting only: the rows of a temporary record stay with it (Item Tracking Summary is handed

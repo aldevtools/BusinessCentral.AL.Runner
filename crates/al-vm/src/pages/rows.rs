@@ -2543,7 +2543,6 @@ impl Session {
         // The page stands on the record's key and shows the row the database has under it: a value written through a shared xRec
         // reaches it only as a key (`note_alias_key_read`); the cells run `Page.Run` trapped by a TestPage, not modal.
         if let Some(r) = &record {
-            crate::records::var_param_alias::refuse_unmeasured_sink(r, !modal)?;
             let key = self.table(r)?.keys[0].clone();
             crate::records::write_call_xrec::note_alias_key_read(r, &key);
         }
