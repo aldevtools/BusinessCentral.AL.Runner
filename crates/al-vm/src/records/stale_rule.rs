@@ -94,6 +94,7 @@ impl Session {
         }
         match origin.filter(|o| o.version == mine) {
             // A buffer that only got TransferFields from a record (corpus:"LT Y76 Stale Buffers" Y76_Part1_Copy_TransferFromRecord).
+            // Outside the company rule of `stale-buffer-lock-other-company`: a lock in any company is contact here, as on main.
             Some(o) if o.own_write && o.lock_only => {
                 let touched = self.row_touched(t, &company, pk);
                 let contact = touched
