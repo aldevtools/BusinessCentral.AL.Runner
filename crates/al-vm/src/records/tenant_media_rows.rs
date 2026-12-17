@@ -14,6 +14,11 @@ impl Session {
         self.engine.program.objects.get(t.object as usize).and_then(|o| o.id) == Some(crate::permissions::TENANT_MEDIA)
     }
 
+    /// Whether `t` is the platform table Tenant Media Set.
+    fn is_tenant_media_set(&self, t: &TableDef) -> bool {
+        self.engine.program.objects.get(t.object as usize).and_then(|o| o.id) == Some(2_000_000_183)
+    }
+
     /// `RecordRef.Get(RecordId)` of Tenant Media while a row an AL Insert stored is there: the case reads that row with a
     /// Record `Get` (corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack) only. Every other table and a temporary record keep their path.
     pub(crate) fn tenant_media_recordref_get_check(&self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
@@ -67,7 +72,13 @@ impl Session {
         method: RecordOp,
         args: &[Value],
     ) -> Result<(), Signal> {
-        if rec.borrow().temporary || !self.is_tenant_media(t) {
+        if rec.borrow().temporary {
+            return Ok(());
+        }
+        if self.is_tenant_media_set(t) {
+            return tenant_media_set_write_check(method);
+        }
+        if !self.is_tenant_media(t) {
             return Ok(());
         }
         match method {
@@ -150,4 +161,16 @@ impl Session {
 
 fn tenant_media_read_refusal() -> Result<(), Signal> {
     unsupported("a Find or a RecordRef Get of Tenant Media while a row an AL Insert stored is there (not pinned)")
+}
+
+/// A write to Tenant Media Set is refused, filtered or not: only the read of one unused set ID is measured (corpus PR 2085
+/// (open) TenantMediaInsertAndSetReads.al:740 TMS_UnusedId_Reads; assumption `media-text-guid-and-tenant-media`). The filtered
+/// DeleteAll of a new ID would otherwise find no row and pass without a measurement.
+fn tenant_media_set_write_check(method: RecordOp) -> Result<(), Signal> {
+    match method {
+        RecordOp::Insert | RecordOp::Modify | RecordOp::ModifyAll | RecordOp::Delete | RecordOp::DeleteAll | RecordOp::Rename => {
+            unsupported("a write to Tenant Media Set (only a read of an unused set ID is measured)")
+        }
+        _ => Ok(()),
+    }
 }

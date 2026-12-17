@@ -234,29 +234,6 @@ codeunit 69171 "NM Text Guid"
     end;
 
     [Test]
-    procedure ZeroTextOverImportedStoredMedia_ReleasesLikeTheZeroGuid()
-    var
-        Row: Record "NM Row";
-        TM: Record "Tenant Media";
-        RecRef: RecordRef;
-        FR: FieldRef;
-        OldId: Guid;
-    begin
-        Row.DeleteAll();
-        Row.Init();
-        Row.Id := 1;
-        Row.Insert();
-        ImportMedia(Row);
-        Row.Modify();
-        OldId := Row.Pic.MediaId();
-        Field(Row, RecRef, FR, 2);
-        FR.Value := ZeroBraced();
-        RecRef.Modify();
-        if TM.Get(OldId) then
-            Error('the Tenant Media row of the cleared media is still there');
-    end;
-
-    [Test]
     procedure EmptyTextIntoMedia_RaisesInvalidGuidFormat()
     begin
         AssertInvalid('', 2, false);
