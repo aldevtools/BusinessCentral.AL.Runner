@@ -200,7 +200,9 @@ impl Session {
             && body_measured
             && keys
             && r.field_descending == 0
-            && r.filters.iter().all(|f| t.keys[0] == [f.field] && VIEW_GROUPS.contains(&f.group));
+            && r.filters
+                .iter()
+                .all(|f| t.keys[0] == [f.field] && VIEW_GROUPS.contains(&f.group));
         measured.then(|| {
             StatementMedia::new(
                 empty_body && r.load.list.request().is_none() && r.key == 0 && r.ascending && r.filters.is_empty(),
@@ -235,8 +237,10 @@ impl Session {
             }
         }
         Ok(held.iter().any(|set| {
-            sets.get(set)
-                .is_some_and(|items| sets.iter().any(|(other, members)| other != set && items.iter().any(|i| members.contains(i))))
+            sets.get(set).is_some_and(|items| {
+                sets.iter()
+                    .any(|(other, members)| other != set && items.iter().any(|i| members.contains(i)))
+            })
         }))
     }
 
