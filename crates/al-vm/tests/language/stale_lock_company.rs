@@ -177,6 +177,54 @@ codeunit 69741 C
             Answer := 'raised';
         exit(Answer + ' ' + Format(Stale.Runs));
     end;
+
+    procedure ExtOrSubscriber(Kind: Text; Write: Text): Text
+    var Ext: Record "SLC Ext"; ExtAny: Record "SLC Ext"; Sub: Record "SLC Sub"; SubAny: Record "SLC Sub"; Company: Record Company; RR: RecordRef;
+    begin
+        Company.Name := 'SLC B';
+        Company.Insert();
+        Ext."No." := 1;
+        Ext.Insert();
+        Sub."No." := 1;
+        Sub.Insert();
+        ExtAny.Get(1);
+        ExtAny.Body := 'other';
+        ExtAny.Modify();
+        SubAny.Get(1);
+        SubAny.Body := 'other';
+        SubAny.Modify();
+        Commit();
+        if Kind = 'ext' then
+            RR.Open(Database::"SLC Ext", false, 'SLC B')
+        else
+            RR.Open(Database::"SLC Sub", false, 'SLC B');
+        RR.LockTable();
+        Ext.Body := 'stale';
+        Sub.Body := 'stale';
+        asserterror begin
+            case Kind + ' ' + Write of
+                'ext modifytrue': Ext.Modify(true);
+                'ext delete': Ext.Delete(false);
+                'sub modify': Sub.Modify(false);
+                'sub delete': Sub.Delete(false);
+            end;
+            Error('written');
+        end;
+        if GetLastErrorCode() = 'DB:RecordChanged' then
+            exit('raised');
+        exit(GetLastErrorText());
+    end;
+}
+table 69760 "SLC Ext" { fields { field(1; "No."; Integer) { } field(2; Body; Text[30]) { } } keys { key(PK; "No.") { Clustered = true; } } }
+tableextension 69761 "SLC Ext Ext" extends "SLC Ext" { trigger OnModify() begin end; trigger OnDelete() begin end; }
+table 69762 "SLC Sub" { fields { field(1; "No."; Integer) { } field(2; Body; Text[30]) { } } keys { key(PK; "No.") { Clustered = true; } } }
+codeunit 69763 "SLC Sub Listener"
+{
+    [EventSubscriber(ObjectType::Table, Database::"SLC Sub", 'OnAfterModifyEvent', '', false, false)]
+    local procedure OnAfterModify(var Rec: Record "SLC Sub") begin end;
+
+    [EventSubscriber(ObjectType::Table, Database::"SLC Sub", 'OnAfterDeleteEvent', '', false, false)]
+    local procedure OnAfterDelete(var Rec: Record "SLC Sub") begin end;
 }
 "#;
 
@@ -281,6 +329,22 @@ fn a_shape_without_a_cell_beside_a_lock_in_another_company_is_refused() {
         ("lockother locksiderefother", "modify", "beside a RecordRef lock"),
     ]);
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A write that runs a table extension's trigger or that an event subscriber of the table hears, beside a RecordRef lock of the
+/// table in the other company: corpus PR 2335 has the table's own OnModify only, so it keeps main's refusal (review of PR 10898,
+/// round 1, HIGH 1).
+#[test]
+fn a_recordref_lock_beside_an_extension_trigger_or_a_subscriber_is_refused() {
+    for (kind, write) in [
+        ("ext", "modifytrue"),
+        ("ext", "delete"),
+        ("sub", "modify"),
+        ("sub", "delete"),
+    ] {
+        let got = run("ExtOrSubscriber", &[kind, write]);
+        assert!(got.contains("beside a RecordRef lock"), "{kind} {write}: {got}");
+    }
 }
 
 /// A RecordRef lock in a shape corpus PR 2335 does not have keeps main's refusal: a LockTable with a Wait argument or on a
