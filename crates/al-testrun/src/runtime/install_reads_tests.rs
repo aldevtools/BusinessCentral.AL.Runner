@@ -47,13 +47,13 @@ fn run(a: &str) -> OutcomesAndHitsByName {
     OutcomesAndHitsByName { o, h }
 }
 
-struct OutcomesAndHitsByName {
-    o: Vec<(String, Outcome)>,
-    h: Vec<(String, Vec<&'static str>)>,
+pub(super) struct OutcomesAndHitsByName {
+    pub(super) o: Vec<(String, Outcome)>,
+    pub(super) h: Vec<(String, Vec<&'static str>)>,
 }
 
 impl OutcomesAndHitsByName {
-    fn outcome(&self, name: &str) -> &Outcome {
+    pub(super) fn outcome(&self, name: &str) -> &Outcome {
         &self
             .o
             .iter()
@@ -66,7 +66,7 @@ impl OutcomesAndHitsByName {
     }
     /// Test `name` touched a table the stopped install code touches: it ran after that refused step (ADR-083 decision
     /// 2), a pass flagged `ran-after-refused-step`, a failure with the reporter line.
-    fn after_install(&self, name: &str) -> bool {
+    pub(super) fn after_install(&self, name: &str) -> bool {
         match self.outcome(name) {
             Outcome::Pass => self
                 .h
