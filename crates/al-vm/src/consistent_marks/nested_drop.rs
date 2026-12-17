@@ -7,9 +7,10 @@
 //! each table it marks, marks it (one table: the header's own through another variable or another table; two tables: other
 //! tables), and ends with `Error('')`. The nested run returns No with code Dialog and its marks go with it; the outer run
 //! then ends with `Error('')`, `Error('check failed')` or normally, and a Commit in the caller does not raise. The outer run
-//! may insert a row after the nested drop (corpus PR 2345 GRIInsertAfter.Codeunit.al "CGI Tests", 36 cells: rolled back with
-//! an error end, kept by a normal end; the same for a Modify or Delete of Ignore with no argument and of none with the header as argument, :1283 to the end). Not measured: a write after a drop under CommitBehavior Error, a Modify or Delete of the other pairs, a Commit in the outer
-//! codeunit, a ModifyAll, DeleteAll, Rename or RecordRef write after the nested drop (`note_write_after_drop` keeps main's
+//! then Insert, Modify or Delete a row after the nested drop (corpus PR 2345 GRIInsertAfter.Codeunit.al "CGI Tests": the
+//! nested kinds NoArg_Other, Rec_DocTable and Rec_Other under Ignore, none and Error, the three outer ends: no error on the
+//! write, rolled back with an error end, kept and durable by a normal end). Not measured: a Commit in the outer codeunit, a
+//! ModifyAll, DeleteAll, Rename, Truncate or RecordRef write after the nested drop (`note_write_after_drop` keeps main's
 //! answer for these), a nested run that ends normally with a mark held.
 //!
 //! Entry points: [`cells`] (by `Session::guarded_run_end_marks` at the end of the nested run) and
@@ -28,50 +29,11 @@ pub(crate) enum DropCells {
     No,
     /// The drop `guarded_run_end_marks` served before the cells (no argument, CommitBehavior Error) and that is a cell.
     Shared,
-    /// The drop only the cells serve (`cells` and not `drop_scope_measured`), with the writes of the outer run after it that
-    /// the cells of corpus PR 2345 measure for this CommitBehavior and argument.
-    New(Writes),
+    /// The drop only the cells serve (`cells` and not `drop_scope_measured`).
+    New,
     /// A `New` drop after which the outer run wrote a row by a write 2345 does not measure (`Session::note_write_after_drop`: a
     /// ModifyAll, DeleteAll, Rename, Truncate or RecordRef write), so the outer end refuses as main does.
     NewRefused,
-}
-
-/// The writes of the outer run after a drop that the cells of corpus PR 2345 (GRIInsertAfter.Codeunit.al "CGI Tests") measure.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Writes {
-    /// None: any write after the drop takes main's answer (CommitBehavior Error: no cell writes after such a drop).
-    Nothing,
-    /// An Insert only: the 36 cells of Insert, behavior Ignore or none with NoArg_Other, Rec_DocTable or Rec_Other.
-    Insert,
-    /// Insert, Modify and Delete: the 24 cells of Modify and Delete exist for Ignore with NoArg_Other and for none with
-    /// Rec_DocTable (GRIInsertAfter.Codeunit.al:1283 to the end).
-    Row,
-}
-
-impl Writes {
-    fn measures(self, kind: crate::state::TxWriteKind) -> bool {
-        use crate::state::TxWriteKind as K;
-        match kind {
-            K::Insert => self != Writes::Nothing,
-            K::Modify | K::Delete => self == Writes::Row,
-            _ => false,
-        }
-    }
-}
-
-/// The writes measured after a drop of a nested run with `facts` that left `marks` marks, when the procedure that holds
-/// the nested call runs under `behavior`: the cells' pairs; every other pair keeps main's answer.
-pub(super) fn writes(behavior: CommitBehavior, facts: &ArgFacts, marks: usize) -> Writes {
-    let is_record = matches!(facts.arg, RunArg::Record { .. });
-    let doc_table = is_record && facts.table == ArgTable::First && marks == 1;
-    let other = is_record && facts.table == ArgTable::Unmarked;
-    let no_arg = facts.arg == RunArg::None;
-    match behavior {
-        CommitBehavior::Ignore if no_arg => Writes::Row,
-        CommitBehavior::Allow if doc_table => Writes::Row,
-        CommitBehavior::Ignore | CommitBehavior::Allow if no_arg || doc_table || other => Writes::Insert,
-        _ => Writes::Nothing,
-    }
 }
 
 /// Whether a failed nested run that left `marks` held marks, started inside an outer run that began under the
@@ -100,17 +62,20 @@ pub(super) fn cells(outer_start: CommitBehavior, facts: &ArgFacts, marks: usize)
 }
 
 impl Session {
-    /// A write of `kind` went to the log (`push_write`): in an outer run whose nested drop the cells serve, the Record writes
-    /// of [`Writes`] (corpus PR 2345, GRIInsertAfter.Codeunit.al, same on 27.5, 28.5, 29.0) are measured; any write after a
-    /// drop under CommitBehavior Error, a Modify or Delete of an unmeasured pair, a ModifyAll, DeleteAll, Rename, Truncate or a write through a RecordRef takes the run back to main's answer.
+    /// A write of `kind` went to the log (`push_write`): in an outer run whose nested drop the cells serve, an Insert, Modify
+    /// or Delete of a row through a Record variable is measured (corpus PR 2345, GRIInsertAfter.Codeunit.al: Insert :733 to
+    /// :1328, Modify and Delete :1416 to :2215, CommitBehavior Error :2232 to :2533, for every nested kind and behavior; same
+    /// on 27.5, 28.5, 29.0). A ModifyAll, DeleteAll, Rename, Truncate or a write through a RecordRef takes the run back to
+    /// main's answer.
     pub(crate) fn note_write_after_drop(&mut self, kind: crate::state::TxWriteKind) {
-        let through_recordref = self.through_recordref;
+        use crate::state::TxWriteKind as K;
+        let measured = matches!(kind, K::Insert | K::Modify | K::Delete) && !self.through_recordref;
         for body in &mut self.tx.guarded_bodies {
-            body.drop_cells = match body.drop_cells {
-                DropCells::New(w) if w.measures(kind) && !through_recordref => DropCells::New(w),
-                DropCells::New(_) | DropCells::NewRefused => DropCells::NewRefused,
-                // A drop under CommitBehavior Error: no cell writes after it.
-                DropCells::Shared | DropCells::No => DropCells::No,
+            body.drop_cells = match (body.drop_cells, measured) {
+                (DropCells::New, true) => DropCells::New,
+                (DropCells::Shared, true) => DropCells::Shared,
+                (DropCells::New | DropCells::NewRefused, _) => DropCells::NewRefused,
+                (DropCells::Shared | DropCells::No, _) => DropCells::No,
             };
         }
     }

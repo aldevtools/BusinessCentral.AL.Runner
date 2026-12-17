@@ -260,6 +260,157 @@ codeunit 88797 "NB H Owner Iface"
     end;
 }
 
+// A diamond whose shared codeunit holds a List: the cells' diamond holds an Integer, temporary rows and a SingleInstance codeunit.
+codeunit 88801 "NB H X List"
+{
+    var
+        L: List of [Integer];
+        Tmp: Record "NB Other" temporary;
+
+    procedure Fill()
+    begin
+        L.Add(3);
+        Tmp.Init();
+        Tmp.Id := 1;
+        Tmp.Insert();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Format(L.Count()) + '/' + Format(Tmp.Count()));
+    end;
+}
+
+codeunit 88802 "NB H Store DiamondList"
+{
+    TableNo = "NB Doc";
+
+    var
+        TempA: Record "NB Other" temporary;
+        X1: Codeunit "NB H X List";
+        X2: Codeunit "NB H X List";
+
+    procedure Prepare()
+    begin
+        TempA.Init();
+        TempA.Id := 1;
+        TempA.Insert();
+        X1.Fill();
+        X2 := X1;
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Format(TempA.Count()) + '/' + X1.State() + '|' + X2.State());
+    end;
+}
+
+codeunit 88803 "NB H Owner DiamondList"
+{
+    var
+        Store: Codeunit "NB H Store DiamondList";
+
+    procedure Prepare()
+    begin
+        Store.Prepare();
+    end;
+
+    procedure Reset()
+    begin
+        ClearAll();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Store.State());
+    end;
+}
+
+// A SingleInstance codeunit that holds a Manual codeunit that is no "Error Context Element" (no RecordID): the cells' one has a
+// RecordID, two Integers and a Text[250].
+codeunit 88804 "NB H Ece Other"
+{
+    EventSubscriberInstance = Manual;
+
+    var
+        A: Integer;
+        B: Integer;
+        T: Text[250];
+
+    procedure Set(N: Integer)
+    begin
+        A := N;
+        B := N;
+        T := 'x';
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Format(A) + Format(B) + T);
+    end;
+}
+
+codeunit 88805 "NB H Si Ece Other"
+{
+    SingleInstance = true;
+
+    var
+        E: Codeunit "NB H Ece Other";
+
+    procedure Set(N: Integer)
+    begin
+        E.Set(N);
+    end;
+
+    procedure State(): Text
+    begin
+        exit(E.State());
+    end;
+}
+
+codeunit 88806 "NB H Store SiEceOther"
+{
+    TableNo = "NB Doc";
+
+    var
+        TempA: Record "NB Other" temporary;
+        Si: Codeunit "NB H Si Ece Other";
+
+    procedure Prepare()
+    begin
+        TempA.Init();
+        TempA.Id := 1;
+        TempA.Insert();
+        Si.Set(4);
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Format(TempA.Count()) + '/' + Si.State());
+    end;
+}
+
+codeunit 88807 "NB H Owner SiEceOther"
+{
+    var
+        Store: Codeunit "NB H Store SiEceOther";
+
+    procedure Prepare()
+    begin
+        Store.Prepare();
+    end;
+
+    procedure Reset()
+    begin
+        ClearAll();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Store.State());
+    end;
+}
+
 codeunit 88798 "NB H Tests"
 {
     Subtype = Test;
@@ -318,5 +469,25 @@ codeunit 88798 "NB H Tests"
         O.Prepare();
         O.Reset();
         Expect(O.State(), '1/0/1');
+    end;
+
+    [Test]
+    procedure Holders_DiamondWithListInside_OwnerClearAll()
+    var
+        O: Codeunit "NB H Owner DiamondList";
+    begin
+        O.Prepare();
+        O.Reset();
+        Expect(O.State(), '1/0/1|0/1');
+    end;
+
+    [Test]
+    procedure Holders_SingleInstanceHoldingOtherManual_OwnerClearAll()
+    var
+        O: Codeunit "NB H Owner SiEceOther";
+    begin
+        O.Prepare();
+        O.Reset();
+        Expect(O.State(), '1/44x');
     end;
 }

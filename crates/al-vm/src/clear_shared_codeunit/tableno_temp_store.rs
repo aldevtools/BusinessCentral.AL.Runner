@@ -71,6 +71,23 @@ impl Session {
             && self.tableno_store(site, site.instance, 1).is_ok()
     }
 
+    /// How many holders of global instance `rc` of the store, besides its own global and the copy `ClearAll()` takes, are
+    /// variables inside the store itself, when `ClearAll()` runs in a store of the second cell of
+    /// [`Session::tableno_temp_store`] (ClearAllTableNoStoreDiamond.al `Diamond_M4_TableNoOwner_ClearAllInStore`: the store's
+    /// global "CGD X" adopted by a codeunit it holds): those are no holder outside, so the instance is not shared. 0 otherwise.
+    pub(super) fn in_store_extra_holders(
+        &self,
+        site: &ClearAllSite<'_>,
+        owner: usize,
+        rc: &Rc<RefCell<Instance>>,
+    ) -> usize {
+        if Rc::strong_count(rc) > 2 && self.tableno_in_store(site, owner) {
+            holders_inside(site.instance, rc).0.saturating_sub(1)
+        } else {
+            0
+        }
+    }
+
     /// Whether global `slot` of `owner`, which holds instance `rc`, is the alias cell of ClearAllTableNoStoreKinds.al
     /// `Man_OwnerAlias_*` (:3052, :3078, :3104-3148, :3174-3229, :3244; 27.5, 28.5, 29.0): a Manual subscriber the owner bound
     /// through its own variable (`BindSubscription(Alias)`), which another global of the owner, a store [`Session::tableno_held_store`]
@@ -177,20 +194,20 @@ impl Session {
     }
 
     /// Whether codeunit instance `n`, a global of the store or of a codeunit it holds, is one the cells measure:
-    /// - a plain codeunit held by that global alone, not SingleInstance, no Subtype, with or without a TableNo ("CTO Leaf",
+    /// - a plain codeunit held by that global alone (or, not a Manual one, by several variables inside the store: [`Session::diamond`]), not
+    ///   SingleInstance, no Subtype, with or without a TableNo ("CTO Leaf",
     ///   TableNoStore.al :27-37; "CTN Check" :28-35; "CTN Chain Outer" holding "CTN Chain Inner", TableNoChain.al :59-70),
     ///   with or without EventSubscriberInstance = Manual, bound by the store or not ("CGK Leaf Man", `Man_*`), and globals
     ///   of the kinds of [`Session::tableno_global`] (the nodes of ClearSharedCodeunitWhseTree.al :1023-1056);
     /// - the same, Manual and bound, with one more holder outside, the test's alias (`Man_AliasBoundByTest_ClearAll`);
-    /// - a SingleInstance codeunit, kept as it is ("CGK Leaf SI", `Si_*`), whose globals are records or scalars.
+    /// - a SingleInstance codeunit, kept as it is ("CGK Leaf SI", `Si_*`), whose globals are those of [`Session::si_global`].
     ///
     /// `tree` says where the store is and how many copies of its globals the running `ClearAll()` holds; the holders of `n`
-    /// are counted by walking the tree: one variable inside it, and outside it at most the test's alias of a bound Manual one.
+    /// are counted by walking the tree: one variable inside it (more only for the diamond), and outside it at most the test's alias of a bound Manual one.
     fn tableno_nested(&self, site: &ClearAllSite<'_>, n: &Rc<RefCell<Instance>>, tree: Tree<'_>) -> Result<(), String> {
         let object = n.borrow().object as usize;
         let o = &self.engine.program.objects[object];
         let inst = n.borrow();
-        let globals = o.globals.iter().enumerate().zip(&inst.globals);
         let name = &o.name;
         let single = self.engine.object_facts[object].single_instance;
         if !self.implements_no_interface(object) {
@@ -202,12 +219,11 @@ impl Session {
             if o.kind != al_ir::ObjKind::Codeunit || self.declared_subtype(object).is_some() {
                 return Err(format!("the nested object \"{name}\" is no codeunit without a Subtype"));
             }
-            return match globals
-                .into_iter()
-                .find(|((_, g), _)| !(matches!(g.ty, RtType::Record(..)) || scalar_kind(&g.ty)))
-            {
-                Some(((_, g), _)) => Err(format!(
-                    "the nested SingleInstance codeunit \"{name}\" has global \"{}\", which is no record or scalar",
+            // The instance of a SingleInstance codeunit holds no globals (its state is the session's): read the declared ones.
+            return match o.globals.iter().find(|g| !self.si_global(g)) {
+                Some(g) => Err(format!(
+                    "the nested SingleInstance codeunit \"{name}\" has global \"{}\", which is no record, scalar or error \
+                     context element",
                     g.name
                 )),
                 None => Ok(()),
@@ -222,9 +238,7 @@ impl Session {
         let outside = Rc::strong_count(n).saturating_sub(inside + copied + 2 * aliases);
         let manual_bound = self.engine.object_facts[object].manual_subscriber && self.is_bound(n);
         if inside != 1 {
-            return Err(format!(
-                "the nested codeunit \"{name}\" is held by {inside} variables inside the store (no cell measures it)"
-            ));
+            self.diamond(n, inside)?;
         }
         if !(aliases == 0 && (outside == 0 || outside == 1 && manual_bound)
             || aliases == 1 && outside == 0 && manual_bound)
@@ -236,7 +250,7 @@ impl Session {
         if !self.plain_codeunit(object) || self.declared_subtype(object).is_some() {
             return Err(format!("the nested object \"{name}\" is no codeunit without a Subtype"));
         }
-        for ((i, g), v) in globals {
+        for ((i, g), v) in o.globals.iter().enumerate().zip(&inst.globals) {
             if o.rec_slot != Some(i) {
                 self.tableno_global(site, g, v, tree)
                     .map_err(|why| format!("global \"{}\" of \"{name}\": {why}", g.name))?;
@@ -244,6 +258,62 @@ impl Session {
         }
         Ok(())
     }
+
+    /// Whether global `g` of a SingleInstance codeunit the store holds is one the cells measure kept as it is
+    /// (ClearAllTableNoStoreKinds.al `Si_*`, ClearAllTableNoStoreDiamond.al `Lece*`): a record, a scalar, a Label, or the Manual
+    /// codeunit of "Error Context Element" (`LeceDirect_*`, `LeceDeep_*`: a RecordID, two Integers and a Text[250]).
+    fn si_global(&self, g: &al_ir::Slot) -> bool {
+        let element = |object: u32| {
+            let object = object as usize;
+            let o = &self.engine.program.objects[object];
+            let count = |t: &RtType| o.globals.iter().filter(|g| &g.ty == t).count();
+            self.engine.object_facts[object].manual_subscriber
+                && self.plain_codeunit(object)
+                && self.declared_subtype(object).is_none()
+                && self.implements_no_interface(object)
+                && o.globals.len() == 4
+                && count(&RtType::Library(LibraryKind::RecordId)) == 1
+                && count(&RtType::Integer) == 2
+                && count(&RtType::Text(Some(250))) == 1
+        };
+        kept_kind(g) || matches!(g.ty, RtType::Codeunit(c) if element(c))
+    }
+
+    /// Whether the plain codeunit `n`, held by `inside` (more than one) variables of the store tree, is the diamond of
+    /// ClearAllTableNoStoreDiamond.al `Diamond_M1..M4_*` (corpus PR 2345; 27.5, 28.5, 29.0): one codeunit "CGD X" with an
+    /// Integer, a temporary record and a SingleInstance codeunit, held by two variables inside the store (the store's own
+    /// global and a nested codeunit's, or two nested codeunits'), as one instance or as two. ClearAll in the owner and in
+    /// the store resets every holder the same way and keeps the sharing. Not measured: a Manual subscriber held twice, a Dialog,
+    /// List, array or codeunit other than SingleInstance inside the diamond's codeunit.
+    fn diamond(&self, n: &Rc<RefCell<Instance>>, inside: usize) -> Result<(), String> {
+        let object = n.borrow().object as usize;
+        let name = &self.engine.program.objects[object].name;
+        let refuse = |what: &str| {
+            Err(format!(
+                "the nested codeunit \"{name}\" is held by {inside} variables inside the store: {what}"
+            ))
+        };
+        if self.engine.object_facts[object].manual_subscriber {
+            return refuse("a Manual subscriber (no cell measures it)");
+        }
+        let single = |g: &al_ir::Slot| matches!(g.ty, RtType::Codeunit(c) if self.engine.object_facts[c as usize].single_instance);
+        match self.engine.program.objects[object]
+            .globals
+            .iter()
+            .find(|g| !(kept_kind(g) || single(g)))
+        {
+            Some(g) => refuse(&format!(
+                "global \"{}\" is no record, scalar or SingleInstance codeunit (no cell measures it)",
+                g.name
+            )),
+            None => Ok(()),
+        }
+    }
+}
+
+/// Whether global `g` is a Label, a record or a scalar: the kinds the cells measure reset (or kept) with the codeunit that holds them.
+fn kept_kind(g: &al_ir::Slot) -> bool {
+    g.label || matches!(g.ty, RtType::Record(..)) || scalar_kind(&g.ty)
 }
 
 /// The store of a walk and how many copies of its globals the running `ClearAll()` holds (0 when the owner runs it, 1 when

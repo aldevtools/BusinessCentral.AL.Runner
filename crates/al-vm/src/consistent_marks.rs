@@ -596,10 +596,9 @@ impl Session {
             && end == RunEnd::Failed("Dialog");
         if nested_cells {
             assume(Assumption::GuardedRunNestedDropCells);
-            let writes = nested_drop::writes(self.tx.commit_behavior, &facts, after.len());
             if let Some(o) = outer {
                 o.marks_dropped_inside = true;
-                o.drop_cells = DropCells::New(writes);
+                o.drop_cells = DropCells::New;
             }
             return Ok(None);
         }
@@ -664,7 +663,7 @@ impl Session {
         }
         if start.drop_cells != DropCells::No && top_level_no_commit && before.is_empty() && after.is_empty() {
             // `Shared`: main serves a failed end; the normal end is the cells' alone.
-            if matches!(start.drop_cells, DropCells::New(_)) || end == RunEnd::Succeeded {
+            if start.drop_cells == DropCells::New || end == RunEnd::Succeeded {
                 return self.outer_end_by_nested_cells(start, end);
             }
         }

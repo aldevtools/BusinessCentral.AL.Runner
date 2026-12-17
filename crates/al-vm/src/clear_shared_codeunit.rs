@@ -72,7 +72,7 @@ impl Session {
             }
             match v {
                 Value::Codeunit(rc) if self.plain_codeunit(rc.borrow().object as usize) => {
-                    let holders = Rc::strong_count(rc);
+                    let holders = Rc::strong_count(rc) - self.in_store_extra_holders(site, owner, rc);
                     let shared = holders > 2;
                     match self.engine.program.objects[owner].globals.get(i).map(|g| &g.ty) {
                         Some(RtType::Codeunit(_)) => {}
