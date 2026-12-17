@@ -156,9 +156,7 @@ impl Session {
                 (false, PageMode::Edit, true, true, ModalRun::Variable, Some(false)) if !blank_line => {
                     (Some(41..=100), true)
                 }
-                (false, PageMode::Edit, true, true, ModalRun::Static, None) if !blank_line => {
-                    (Some(100..=100), false)
-                }
+                (false, PageMode::Edit, true, true, ModalRun::Static, None) if !blank_line => (Some(100..=100), false),
                 _ => (None, self.long_view_code_opening(st)),
             }
         };
