@@ -860,8 +860,7 @@ impl Registry {
                             if let Some(id) = by_id {
                                 let global = kind == ObjKind::Codeunit && is_global_triggers(&target);
                                 if measured {
-                                    reg.note_by_id((oi, ri), id, found, &event);
-                                    reg.note_by_id_codeunit(program, (oi, ri, o), found, (&event, &args));
+                                    reg.note_measured_by_id(program, (oi, ri, o), id, (found, (&event, &args)));
                                 } else if let Some(key) = found.or(global.then_some(reg.global_key)) {
                                     // Bound to no publisher: raising the event it names refuses.
                                     reg.has_global_triggers |= global;
@@ -1112,6 +1111,19 @@ impl Registry {
             from: Some(oi),
             why: MissingWhy::PublisherByIdNotMeasured(id.to_string(), is_manual(o).then_some(oi)),
         });
+    }
+
+    /// Notes subscriber `(oi, ri)` of head `o`, written with the bare publisher id `id` in a measured shape, bound to `found`
+    /// ([`Registry::note_by_id`], [`Registry::note_by_id_codeunit`]).
+    fn note_measured_by_id(
+        &mut self,
+        program: &ir::Program,
+        (oi, ri, o): (usize, usize, &ir::ObjectHead),
+        id: &str,
+        (found, event_args): (Option<usize>, (&str, &[String])),
+    ) {
+        self.note_by_id((oi, ri), id, found, event_args.0);
+        self.note_by_id_codeunit(program, (oi, ri, o), found, event_args);
     }
 
     /// Subscriber `(oi, ri)` of head `o`, bound to `found` and measured ([`by_id_measured`]): lists it when its shape is one of
