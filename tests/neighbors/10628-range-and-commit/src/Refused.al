@@ -1,46 +1,5 @@
-// Refused at the read, as on main: a step other than a draw or a Commit() beside a draw; a draw that failed; a test before that ran
-// something or had such a draw; a failed test (A_Draws fails on purpose); another
-// TransactionModel; an OnRun that does more than read. Run Between: its first two readers are served, its last is refused.
-codeunit 55663 "RC Range Guarded Run C"
-{
-    Subtype = Test;
-
-    var
-        Calls: Codeunit "RC Calls";
-
-    [Test]
-    procedure A_Draws()
-    begin
-        Calls.Steps('Range Guarded Run C', 'R3 G');
-    end;
-
-    [Test]
-    procedure B_Reads()
-    begin
-        Calls.Read('Range Guarded Run C');
-    end;
-}
-
-codeunit 55664 "RC Range Run C"
-{
-    Subtype = Test;
-
-    var
-        Calls: Codeunit "RC Calls";
-
-    [Test]
-    procedure A_Draws()
-    begin
-        Calls.Steps('Range Run C', 'R3 U');
-    end;
-
-    [Test]
-    procedure B_Reads()
-    begin
-        Calls.Read('Range Run C');
-    end;
-}
-
+// Refused at the read, as on main: a step other than a draw or a Commit() beside a draw; a draw that failed; a test before that had such
+// a draw; a failed test (A_Draws fails on purpose); another TransactionModel; an OnRun that does more than read.
 codeunit 55665 "RC Range Event C"
 {
     Subtype = Test;
@@ -181,46 +140,6 @@ codeunit 55671 "RC Range Zero C"
     end;
 }
 
-codeunit 55672 "RC Guarded Run Range C"
-{
-    Subtype = Test;
-
-    var
-        Calls: Codeunit "RC Calls";
-
-    [Test]
-    procedure A_Draws()
-    begin
-        Calls.Steps('Guarded Run Range C', 'G R3');
-    end;
-
-    [Test]
-    procedure B_Reads()
-    begin
-        Calls.Read('Guarded Run Range C');
-    end;
-}
-
-codeunit 55673 "RC Run Range F"
-{
-    Subtype = Test;
-
-    var
-        Calls: Codeunit "RC Calls";
-
-    [Test]
-    procedure A_Draws()
-    begin
-        Calls.Steps('Run Range F', 'U R3');
-    end;
-
-    [Test]
-    procedure B_Reads()
-    begin
-        Calls.Read('Run Range F');
-    end;
-}
-
 codeunit 55674 "RC Zero Range C"
 {
     Subtype = Test;
@@ -258,57 +177,6 @@ codeunit 55675 "RC Zero Error Range C"
     procedure B_Reads()
     begin
         Calls.Read('Zero Error Range C');
-    end;
-}
-
-codeunit 55676 "RC Commit Next Run C"
-{
-    Subtype = Test;
-
-    var
-        Calls: Codeunit "RC Calls";
-
-    [Test]
-    procedure A0_Before()
-    begin
-    end;
-
-    [Test]
-    procedure A_Draws()
-    begin
-        Calls.Steps('Commit Next Run C', 'C N G');
-    end;
-
-    [Test]
-    procedure B_Reads()
-    begin
-        Calls.Read('Commit Next Run C');
-    end;
-}
-
-codeunit 55677 "RC Run Before Range C"
-{
-    Subtype = Test;
-
-    var
-        Calls: Codeunit "RC Calls";
-
-    [Test]
-    procedure A0_Before()
-    begin
-        Calls.Steps('Run Before Range C', 'G');
-    end;
-
-    [Test]
-    procedure A_Draws()
-    begin
-        Calls.Steps('Run Before Range C', 'R3');
-    end;
-
-    [Test]
-    procedure B_Reads()
-    begin
-        Calls.Read('Run Before Range C');
     end;
 }
 
@@ -424,38 +292,6 @@ codeunit 55682 "RC Auto Rollback C"
     procedure B_Reads()
     begin
         Calls.Read('Auto Rollback C');
-    end;
-}
-
-codeunit 55683 "RC Run Between C"
-{
-    Subtype = Test;
-
-    var
-        Calls: Codeunit "RC Calls";
-
-    [Test]
-    procedure A_Draws()
-    begin
-        Calls.Steps('Run Between C', 'R3');
-    end;
-
-    [Test]
-    procedure B_Runs()
-    begin
-        Calls.Steps('Run Between C', 'G');
-    end;
-
-    [Test]
-    procedure C_Draws()
-    begin
-        Calls.Steps('Run Between C', 'R3');
-    end;
-
-    [Test]
-    procedure D_Reads()
-    begin
-        Calls.Read('Run Between C');
     end;
 }
 

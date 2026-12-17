@@ -3,7 +3,8 @@
 // and draws once. "F" at the end of a name: of every company (CompanySpecific false); "C": of the company.
 // `Steps` runs the steps of a test: N Next; R<n> Range(n); T<n> Range(n) in a TryFunction; X a Range(0) trapped by a TryFunction;
 // A a Range(0) trapped by asserterror; L, J, M, Q a TryFunction that fails with no draw (FailedTry.al); C Commit(); W a row; G a guarded run; U an unguarded run; E an isolated event; O a report;
-// I an XMLport import; P a TestPage; S Restart; D Delete and Insert; V a read.
+// I an XMLport import; P a TestPage; S Restart; D Delete and Insert; V a read; F a guarded run that fails; H a guarded run of a
+// codeunit without an OnRun; Y a run in a TryFunction; Z an Error; B a session start.
 codeunit 55600 "RC Install"
 {
     Subtype = Install;
@@ -12,7 +13,7 @@ codeunit 55600 "RC Install"
     var
         Name: Text;
     begin
-        foreach Name in 'Range F|Range C|Range One C|Range Thousand C|Range Commit F|Range Commit C|Commit Range Commit F|Commit Range Commit C|Range Commit Range F|Range Commit Range C|Two Ranges C|Range Next C|Next Range F|Next Range C|Try Range F|Try Range Commit F|Two Commits Next F|Next Commit Next C|Commits Around F|Five Commits C|Range Row F|Range Row C|Mixed F|Mixed C|Long Mix C|Second Range F|Second Range C|Second Commit Range C|Second Commit Next F|Second Commit Next C|Second Mix F|Second Mix C|Third Range C|Read Before Range F|Read Before Range C|Read Before Next F|Read Before Next C|Row Before Range C|Row Before Commit Next F|Row Before Commit Next C|Row Commit Before F|Row Commit Before C|Commit Before Range C|Two Before C|Chain Ranges C|Chain Commit Nexts F|Chain Suite C|Chain Range Then Next F|Chain Next Then Range C|Life Range F|Life Next F|Life Next C|Life Next Commit F|Range Guarded Run C|Range Run C|Range Event C|Range Report C|Range Import C|Range Page C|Range Restart C|Range Insert C|Range Zero C|Guarded Run Range C|Run Range F|Zero Range C|Zero Error Range C|Commit Next Run C|Run Before Range C|Zero Before Range C|Zero Error Before C|Failed C|No Transaction C|Auto Rollback C|Run Between C|OnRun Next C|OnRun Commit C|OnRun Row C|OnRun Run C|Try Error C|Try Error F|Try Error Commits F|Try Argument C|Try Insert C|Try Insert Commits F|Try Get C|Try Get Commits F|Try Error Before C|Next Try Error C'.Split('|') do begin
+        foreach Name in 'Range F|Range C|Range One C|Range Thousand C|Range Commit F|Range Commit C|Commit Range Commit F|Commit Range Commit C|Range Commit Range F|Range Commit Range C|Two Ranges C|Range Next C|Next Range F|Next Range C|Try Range F|Try Range Commit F|Two Commits Next F|Next Commit Next C|Commits Around F|Five Commits C|Range Row F|Range Row C|Mixed F|Mixed C|Long Mix C|Second Range F|Second Range C|Second Commit Range C|Second Commit Next F|Second Commit Next C|Second Mix F|Second Mix C|Third Range C|Read Before Range F|Read Before Range C|Read Before Next F|Read Before Next C|Row Before Range C|Row Before Commit Next F|Row Before Commit Next C|Row Commit Before F|Row Commit Before C|Commit Before Range C|Two Before C|Chain Ranges C|Chain Commit Nexts F|Chain Suite C|Chain Range Then Next F|Chain Next Then Range C|Life Range F|Life Next F|Life Next C|Life Next Commit F|Range Guarded Run C|Range Run C|Range Event C|Range Report C|Range Import C|Range Page C|Range Restart C|Range Insert C|Range Zero C|Guarded Run Range C|Run Range F|Zero Range C|Zero Error Range C|Commit Next Run C|Run Before Range C|Zero Before Range C|Zero Error Before C|Failed C|No Transaction C|Auto Rollback C|Run Between C|OnRun Next C|OnRun Commit C|OnRun Row C|OnRun Run C|Try Error C|Try Error F|Try Error Commits F|Try Argument C|Try Insert C|Try Insert Commits F|Try Get C|Try Get Commits F|Try Error Before C|Next Try Error C|Row Run Before C|Row Run Before F|Two Runs Before F|Chain Row Runs C|Range Row Run F|Drawing Run C|Drawing Run F|Chain Drawing Runs C|Chain Drawing Runs F|Draw Then Run C|Run Then Draw F|Two Drawing Runs C|Nested Guarded C|Nested Guarded F|Failed Run Before C|Range Failed Run C|Failed Drawing Run C|Nested Failed Run C|Run Page C|Run Restart C|OnRun Unguarded C|Run In Try C|No Transaction Run C|Session Start C|No OnRun C'.Split('|') do begin
             NumberSequence.Insert(Name, 100, 1, Name.EndsWith('C'));
             if NumberSequence.Next(Name, Name.EndsWith('C')) = 0 then;
         end;
@@ -33,11 +34,35 @@ codeunit 55601 "RC Calls"
             RunStep(Name, CopyStr(Step, 1, 1), CopyStr(Step, 2));
     end;
 
+    procedure RunSteps(Name: Text; StepList: Text; Guarded: Boolean)
+    var
+        StepsRun: Codeunit "RC Steps Run";
+    begin
+        Base := Read(Name);
+        StepsRun.Prepare(Name, StepList);
+        if not Guarded then
+            StepsRun.Run()
+        else
+            if not StepsRun.Run() then
+                Error('the run failed: %1', GetLastErrorText());
+    end;
+
+    procedure RunFails(Name: Text; StepList: Text)
+    var
+        StepsRun: Codeunit "RC Steps Run";
+    begin
+        Base := Read(Name);
+        StepsRun.Prepare(Name, StepList);
+        if StepsRun.Run() then
+            Error('the run did not fail');
+    end;
+
     local procedure RunStep(Name: Text; Step: Text; Number: Text)
     var
         Row: Record "RC Row";
         QuietPage: TestPage "RC Quiet Page";
         HowMany: Integer;
+        SessionNo: Integer;
     begin
         if Number <> '' then
             Evaluate(HowMany, Number);
@@ -69,7 +94,10 @@ codeunit 55601 "RC Calls"
             'C':
                 Commit();
             'W':
-                Row.Insert();
+                begin
+                    Row.Code := Format(Row.Count() + 1);
+                    Row.Insert();
+                end;
             'G':
                 if not Codeunit.Run(Codeunit::"RC Quiet Run") then
                     Error('the run failed');
@@ -95,6 +123,19 @@ codeunit 55601 "RC Calls"
                 end;
             'V':
                 Read(Name);
+            'F':
+                if Codeunit.Run(Codeunit::"RC Failing Run") then
+                    Error('the run did not fail');
+            'B':
+                StartSession(SessionNo, Codeunit::"RC Quiet Run");
+            'H':
+                if not Codeunit.Run(Codeunit::"RC No OnRun") then
+                    Error('the run failed');
+            'Y':
+                if not TryRun() then
+                    Error('the TryFunction failed');
+            'Z':
+                Error('on purpose');
         end;
     end;
 
@@ -147,6 +188,12 @@ codeunit 55601 "RC Calls"
     begin
     end;
 
+    [TryFunction]
+    local procedure TryRun()
+    begin
+        Codeunit.Run(Codeunit::"RC Quiet Run");
+    end;
+
     local procedure Fails(): Integer
     begin
         Error('on purpose');
@@ -190,6 +237,42 @@ codeunit 55602 "RC Subscriber"
 }
 
 codeunit 55603 "RC Quiet Run"
+{
+    trigger OnRun()
+    begin
+    end;
+}
+
+codeunit 55700 "RC Steps Run"
+{
+    var
+        SequenceName: Text;
+        StepList: Text;
+
+    trigger OnRun()
+    var
+        Calls: Codeunit "RC Calls";
+    begin
+        Calls.Steps(SequenceName, StepList);
+    end;
+
+    procedure Prepare(NewName: Text; NewStepList: Text)
+    begin
+        SequenceName := NewName;
+        StepList := NewStepList;
+    end;
+}
+
+codeunit 55701 "RC Failing Run"
+{
+    trigger OnRun()
+    begin
+        Commit();
+        Error('on purpose');
+    end;
+}
+
+codeunit 55702 "RC No OnRun"
 {
 }
 
