@@ -1006,6 +1006,20 @@ codeunit 88742 "NB Inner"
     end;
 }
 
+// A write of the outer run after the nested drop.
+codeunit 88749 "NB Writes"
+{
+    procedure InsertOther()
+    var
+        Other: Record "NB Other";
+    begin
+        Other.Init();
+        Other.Id := 0;
+        Other.Name := 'after';
+        Other.Insert();
+    end;
+}
+
 codeunit 88743 "NB Outer Ignore"
 {
     SingleInstance = true;
@@ -1014,6 +1028,7 @@ codeunit 88743 "NB Outer Ignore"
     trigger OnRun()
     var
         Mode: Codeunit "NB Mode";
+        Writes: Codeunit "NB Writes";
         Ref: RecordRef;
     begin
         RunNested(Rec);
@@ -1027,6 +1042,8 @@ codeunit 88743 "NB Outer Ignore"
         end;
         if Mode.Extra() = 'DeleteAfter' then
             Rec.Delete();
+        if Mode.Extra() = 'InsertAfter' then
+            Writes.InsertOther();
         if Mode.Extra() = 'ModifyAllAfter' then
             Rec.ModifyAll(Name, 'changed');
         if Mode.Extra() = 'DeleteAllAfter' then
@@ -1089,12 +1106,21 @@ codeunit 88744 "NB Outer Error"
     trigger OnRun()
     var
         Mode: Codeunit "NB Mode";
+        Writes: Codeunit "NB Writes";
     begin
         RunNested(Rec);
         if Mode.Extra() = 'Twice' then
             RunNested(Rec);
         if Mode.Extra() = 'CommitAfter' then
             Commit();
+        if Mode.Extra() = 'ModifyAfter' then begin
+            Rec.Name := 'changed';
+            Rec.Modify();
+        end;
+        if Mode.Extra() = 'DeleteAfter' then
+            Rec.Delete();
+        if Mode.Extra() = 'InsertAfter' then
+            Writes.InsertOther();
         case Mode.OuterEnd() of
             'ErrEmpty':
                 Error('');
@@ -1146,12 +1172,21 @@ codeunit 88745 "NB Outer Plain"
     trigger OnRun()
     var
         Mode: Codeunit "NB Mode";
+        Writes: Codeunit "NB Writes";
     begin
         RunNested(Rec);
         if Mode.Extra() = 'Twice' then
             RunNested(Rec);
         if Mode.Extra() = 'CommitAfter' then
             Commit();
+        if Mode.Extra() = 'ModifyAfter' then begin
+            Rec.Name := 'changed';
+            Rec.Modify();
+        end;
+        if Mode.Extra() = 'DeleteAfter' then
+            Rec.Delete();
+        if Mode.Extra() = 'InsertAfter' then
+            Writes.InsertOther();
         case Mode.OuterEnd() of
             'ErrEmpty':
                 Error('');
@@ -1577,5 +1612,86 @@ codeunit 88748 "NB Nested Tests"
     procedure Nested_OuterRecordRefModifyAfter_RecOther_Ends()
     begin
         Cell('Ignore', 'RecOther', 'Ends', 'RefModifyAfter', true);
+    end;
+
+    // Writes of the outer run after the nested drop, per CommitBehavior of the procedure that holds the call and per
+    // nested shape: the cells of corpus PR 2345 measure Insert for Ignore and none, Modify and Delete for Ignore with no
+    // argument and for none with the header as argument; every other pair and every write under Error keep main's answer.
+    [Test]
+    procedure Nested_Ignore_NoArg_ModifyAfter_Ends()
+    begin
+        Cell('Ignore', 'NoArg', 'Ends', 'ModifyAfter', true);
+    end;
+
+    [Test]
+    procedure Nested_Ignore_NoArg_DeleteAfter_ErrEmpty()
+    begin
+        Cell('Ignore', 'NoArg', 'ErrEmpty', 'DeleteAfter', false);
+    end;
+
+    [Test]
+    procedure Nested_Plain_RecDoc_ModifyAfter_Ends()
+    begin
+        Cell('Plain', 'RecDoc', 'Ends', 'ModifyAfter', true);
+    end;
+
+    [Test]
+    procedure Nested_Plain_RecDoc_DeleteAfter_ErrEmpty()
+    begin
+        Cell('Plain', 'RecDoc', 'ErrEmpty', 'DeleteAfter', false);
+    end;
+
+    [Test]
+    procedure Nested_Ignore_RecOther_InsertAfter_Ends()
+    begin
+        Cell('Ignore', 'RecOther', 'Ends', 'InsertAfter', true);
+    end;
+
+    [Test]
+    procedure Nested_Plain_RecOther_InsertAfter_ErrEmpty()
+    begin
+        Cell('Plain', 'RecOther', 'ErrEmpty', 'InsertAfter', false);
+    end;
+
+    [Test]
+    procedure Nested_Ignore_RecDoc_ModifyAfter_Ends()
+    begin
+        Cell('Ignore', 'RecDoc', 'Ends', 'ModifyAfter', true);
+    end;
+
+    [Test]
+    procedure Nested_Plain_NoArg_ModifyAfter_Ends()
+    begin
+        Cell('Plain', 'NoArg', 'Ends', 'ModifyAfter', true);
+    end;
+
+    [Test]
+    procedure Nested_Plain_RecOther_DeleteAfter_Ends()
+    begin
+        Cell('Plain', 'RecOther', 'Ends', 'DeleteAfter', true);
+    end;
+
+    [Test]
+    procedure Nested_Error_NoArg_InsertAfter_Ends()
+    begin
+        Cell('Error', 'NoArg', 'Ends', 'InsertAfter', true);
+    end;
+
+    [Test]
+    procedure Nested_Error_NoArg_ModifyAfter_Ends()
+    begin
+        Cell('Error', 'NoArg', 'Ends', 'ModifyAfter', true);
+    end;
+
+    [Test]
+    procedure Nested_Error_RecOther_InsertAfter_Ends()
+    begin
+        Cell('Error', 'RecOther', 'Ends', 'InsertAfter', true);
+    end;
+
+    [Test]
+    procedure Nested_Error_RecDoc_DeleteAfter_ErrEmpty()
+    begin
+        Cell('Error', 'RecDoc', 'ErrEmpty', 'DeleteAfter', false);
     end;
 }

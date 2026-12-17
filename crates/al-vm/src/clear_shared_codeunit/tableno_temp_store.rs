@@ -63,7 +63,8 @@ impl Session {
     /// Whether `ClearAll()` at `site` runs in the store itself (the second cell of [`Session::tableno_temp_store`]); a
     /// codeunit the store holds and BindSubscription binds is reset in place and stays bound (`Man_TableNoOwner_ClearAllInStore`).
     pub(crate) fn tableno_in_store(&self, site: &ClearAllSite<'_>, owner: usize) -> bool {
-        // One variable holds the store and the running call: two holders.
+        // Two holders: the owner's variable and the running call. A test alias or a second variable makes three and
+        // refuses; this counts holders, it is no depth gate.
         self.owner_kind(owner) == Some(Owner::TableNo)
             && site.object == owner
             && Rc::strong_count(site.instance) == 2
@@ -102,6 +103,7 @@ impl Session {
     /// tables: the cells hold one or two, a temporary record is one shape wherever it stands). `copies` is how many copies
     /// of its globals the running `ClearAll()` holds.
     fn tableno_store(&self, site: &ClearAllSite<'_>, rc: &Rc<RefCell<Instance>>, copies: usize) -> Result<(), String> {
+        let tree = Tree { root: rc, copies };
         let object = rc.borrow().object as usize;
         let o = &self.engine.program.objects[object];
         let inst = rc.borrow();
@@ -111,7 +113,7 @@ impl Session {
                 temps += 1;
             }
             if o.rec_slot != Some(i) {
-                self.tableno_global(site, g, v, copies)
+                self.tableno_global(site, g, v, tree)
                     .map_err(|why| format!("global \"{}\" of \"{}\": {why}", g.name, o.name))?;
             }
         }
@@ -144,7 +146,13 @@ impl Session {
     /// - a List of [`list_element`], an array of [`array_dims_element`] (`Lists_*`, `Arrays_*`);
     /// - a Dialog, opened or not (`Dialog_*`: closed afterwards);
     /// - a codeunit that [`Session::tableno_nested`] accepts.
-    fn tableno_global(&self, site: &ClearAllSite<'_>, g: &al_ir::Slot, v: &Value, copies: usize) -> Result<(), String> {
+    fn tableno_global(
+        &self,
+        site: &ClearAllSite<'_>,
+        g: &al_ir::Slot,
+        v: &Value,
+        tree: Tree<'_>,
+    ) -> Result<(), String> {
         let kind = |ok: bool, what: &str| {
             if ok {
                 Ok(())
@@ -157,7 +165,7 @@ impl Session {
         }
         match (&g.ty, v) {
             (RtType::Record(..), _) => Ok(()),
-            (RtType::Codeunit(_), Value::Codeunit(n)) => self.tableno_nested(site, n, copies),
+            (RtType::Codeunit(_), Value::Codeunit(n)) => self.tableno_nested(site, n, tree),
             (RtType::List(e), _) => kind(list_element(e), &format!("a List of {}", e.describe())),
             (RtType::Array(d, e), _) => kind(
                 array_dims_element(d.len(), e),
@@ -176,14 +184,20 @@ impl Session {
     /// - the same, Manual and bound, with one more holder outside, the test's alias (`Man_AliasBoundByTest_ClearAll`);
     /// - a SingleInstance codeunit, kept as it is ("CGK Leaf SI", `Si_*`), whose globals are records or scalars.
     ///
-    /// `copies` is how many copies of the globals the running `ClearAll()` holds.
-    fn tableno_nested(&self, site: &ClearAllSite<'_>, n: &Rc<RefCell<Instance>>, copies: usize) -> Result<(), String> {
+    /// `tree` says where the store is and how many copies of its globals the running `ClearAll()` holds; the holders of `n`
+    /// are counted by walking the tree: one variable inside it, and outside it at most the test's alias of a bound Manual one.
+    fn tableno_nested(&self, site: &ClearAllSite<'_>, n: &Rc<RefCell<Instance>>, tree: Tree<'_>) -> Result<(), String> {
         let object = n.borrow().object as usize;
         let o = &self.engine.program.objects[object];
         let inst = n.borrow();
         let globals = o.globals.iter().enumerate().zip(&inst.globals);
         let name = &o.name;
         let single = self.engine.object_facts[object].single_instance;
+        if !self.implements_no_interface(object) {
+            return Err(format!(
+                "the nested codeunit \"{name}\" implements an interface (no cell measures it)"
+            ));
+        }
         if single {
             if o.kind != al_ir::ObjKind::Codeunit || self.declared_subtype(object).is_some() {
                 return Err(format!("the nested object \"{name}\" is no codeunit without a Subtype"));
@@ -199,15 +213,24 @@ impl Session {
                 None => Ok(()),
             };
         }
-        // The owner's own variable that holds it and its `ClearAll` copy hold it twice (`Man_OwnerAlias_*`).
-        let aliases = owner_aliases(site, n, copies);
-        let holders = Rc::strong_count(n) - copies - 2 * aliases;
+        // Where the holders are: inside the store's tree (its globals and those of the codeunits it reaches), the owner's own
+        // variable with its `ClearAll` copy (`Man_OwnerAlias_*`), the copy of the store's own globals when `ClearAll()`
+        // runs in the store (direct children only), and outside, a variable of the test.
+        let aliases = owner_aliases(site, n, tree.copies);
+        let (inside, direct) = holders_inside(tree.root, n);
+        let copied = if tree.copies == 1 { direct } else { 0 };
+        let outside = Rc::strong_count(n).saturating_sub(inside + copied + 2 * aliases);
         let manual_bound = self.engine.object_facts[object].manual_subscriber && self.is_bound(n);
-        if !(aliases == 0 && (holders == 1 || holders == 2 && manual_bound)
-            || aliases == 1 && holders == 1 && manual_bound)
+        if inside != 1 {
+            return Err(format!(
+                "the nested codeunit \"{name}\" is held by {inside} variables inside the store (no cell measures it)"
+            ));
+        }
+        if !(aliases == 0 && (outside == 0 || outside == 1 && manual_bound)
+            || aliases == 1 && outside == 0 && manual_bound)
         {
             return Err(format!(
-                "another variable shares the nested codeunit \"{name}\" ({holders} holders)"
+                "another variable shares the nested codeunit \"{name}\" ({outside} outside the store)"
             ));
         }
         if !self.plain_codeunit(object) || self.declared_subtype(object).is_some() {
@@ -215,12 +238,42 @@ impl Session {
         }
         for ((i, g), v) in globals {
             if o.rec_slot != Some(i) {
-                self.tableno_global(site, g, v, copies)
+                self.tableno_global(site, g, v, tree)
                     .map_err(|why| format!("global \"{}\" of \"{name}\": {why}", g.name))?;
             }
         }
         Ok(())
     }
+}
+
+/// The store of a walk and how many copies of its globals the running `ClearAll()` holds (0 when the owner runs it, 1 when
+/// it runs in the store itself).
+#[derive(Clone, Copy)]
+struct Tree<'a> {
+    root: &'a Rc<RefCell<Instance>>,
+    copies: usize,
+}
+
+/// How many globals of the store `root` and of the codeunits it reaches hold instance `n`, and how many of them are the
+/// store's own (the ones `ClearAll()` copies when it runs in the store).
+fn holders_inside(root: &Rc<RefCell<Instance>>, n: &Rc<RefCell<Instance>>) -> (usize, usize) {
+    let (mut total, mut direct) = (0, 0);
+    let mut seen = vec![Rc::as_ptr(root)];
+    let mut todo = vec![root.clone()];
+    while let Some(node) = todo.pop() {
+        for g in &node.borrow().globals {
+            let Value::Codeunit(c) = g else { continue };
+            if Rc::ptr_eq(c, n) {
+                total += 1;
+                direct += usize::from(Rc::ptr_eq(&node, root));
+            }
+            if !seen.contains(&Rc::as_ptr(c)) {
+                seen.push(Rc::as_ptr(c));
+                todo.push(c.clone());
+            }
+        }
+    }
+    (total, direct)
 }
 
 /// How many globals of the owner (`site.globals`, the copy `ClearAll()` takes) hold instance `n`, when the owner holds the
