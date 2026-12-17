@@ -4,15 +4,15 @@
 //! RunModal then raises the handler's error. Entry point: `close_outside_lookup_pinned`.
 //!
 //! The measured shapes (assumption `modal-handler-error-close-outside-lookup`): a modal page run by a Page variable's
-//! `RunModal()`, with `LookupMode(false)` or none, of page type Worksheet, Card, List (corpus-pr2350:"LT WB Modal Close Tests"
-//! `VarNoLookup_*_Allowed` and `VarLookupFalse_*_Allowed`: `Part:None|Page:OK`, each of the three majors) or Document, Card, List
-//! and Worksheet (corpus-pr2352:ModalCloseOutsideLookup{Document,Card,List,Worksheet}.al, cells `NoLookup_<type>_*_Allowed`: a
-//! part that declares OnQueryClosePage gets None, one that declares none is not asked, then the page gets OK). Parts of any
-//! number: two ListParts (corpus-pr2352:ModalCloseTwoParts.al, all TrigTrig, TrigPlain and PlainTrig cells: `PartB:None|PartA:None|Page:OK`,
-//! `PartA:None|Page:OK`, `PartB:None|Page:OK`) and three (ModalCloseThreeParts.al, TrigTrigTrig `PartC:None|PartB:None|PartA:None|Page:OK`,
-//! PlainTrigPlain `PartB:None|Page:OK`), all cells equal on each of the three majors. The handler raised the error itself (code
-//! Dialog) or invoked an action of the page that raised (code TestWrapped:Dialog). Every other page type, run form or part kind
-//! keeps the refusal.
+//! `RunModal()`, with `LookupMode(false)` or none, of page type Worksheet, Card, List or Document, whose parts are ListParts.
+//! Cells of corpus PR 2350 (WbModalHandlerCloseTests.al, `VarNoLookup_*_Allowed` and `VarLookupFalse_*_Allowed`: `Part:None|Page:OK`)
+//! and of corpus PR 2352 (ModalCloseOutsideLookup{Document,Card,List,Worksheet}.al, `NoLookup_<type>_*_Allowed`: a part that
+//! declares OnQueryClosePage gets None, one that declares none is not asked, then the page gets OK). Parts of any number:
+//! two ListParts (ModalCloseTwoParts.al, TrigTrig, TrigPlain and PlainTrig cells: `PartB:None|PartA:None|Page:OK`,
+//! `PartA:None|Page:OK`, `PartB:None|Page:OK`) and three (ModalCloseThreeParts.al, TrigTrigTrig
+//! `PartC:None|PartB:None|PartA:None|Page:OK`, PlainTrigPlain `PartB:None|Page:OK`), all cells equal on each of the three
+//! majors. The handler raised the error itself (code Dialog) or invoked an action of the page that raised (code
+//! TestWrapped:Dialog). Every other run form or part kind keeps the refusal.
 
 use super::pinned_shape::{TestCall, TreeCall};
 use super::*;
@@ -46,7 +46,7 @@ impl Session {
             ) => true,
             _ => false,
         };
-        // A host without a source table was measured with one part only (corpus-pr2350 pages); the order of several parts of such
+        // A host without a source table was measured with one part only (the pages of corpus PR 2350); the order of several parts of such
         // a host is `no_source_host_part_close_order`'s.
         let order_measured = self.has_source(st) || parts.len() == 1;
         handler_calls
