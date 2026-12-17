@@ -76,12 +76,24 @@ impl Session {
         let a = self.unattended_action(st);
         let lookup = st.borrow().lookup;
         let outside_lookup = self.close_outside_lookup_pinned(st, &parts, e);
+        self.pages.parts_last_first = outside_lookup;
         match self.close_with(st, a, false, false) {
-            Ok(_) if st.borrow().open && st.borrow().close.vetoed() => self.refuse_unpinned_modal_veto(st),
+            // A refused close keeps main's answer (the handler's error is raised; corpus PR 2352 shows the platform raises
+            // FormCloseNotAllowed, a difference with corpus PR 2350 whose cause is not measured). Only the walk order is
+            // the measured one, and a pass depends on it when two parts declare the trigger.
+            Ok(_) if st.borrow().open && st.borrow().close.vetoed() => {
+                self.refuse_unpinned_modal_veto(st)?;
+                if outside_lookup && parts.iter().filter(|p| self.declares(p, "onqueryclosepage")).count() >= 2 {
+                    al_builtins::assumptions::assume(
+                        al_builtins::assumptions::Assumption::ModalHandlerErrorCloseOutsideLookup,
+                    );
+                }
+                Ok(())
+            }
             // Allowed in lookup mode: the part answers None, the page LookupCancel, the page closes and RunModal raises the
             // handler's error, also an error of a page action the handler invoked (corpus:"LT WB Modal Close Tests"/HandlerErrorLeavesPageOpenAndCloseIsAllowed, corpus:"LT WB Modal Close Tests"/PageActionErrorLeavesPageOpenAndCloseIsAllowed
             // `Part:None|Page:LookupCancel`, al-runner issue 6291). Outside lookup mode the measured shapes close the same way through assumption
-            // `modal-handler-error-close-outside-lookup` (`close_outside_lookup_pinned`, corpus PR 2350); every other shape refuses.
+            // `modal-handler-error-close-outside-lookup` (`close_outside_lookup_pinned`, corpus PRs 2350 and 2352); every other shape refuses.
             Ok(_) if lookup && !st.borrow().open => Ok(()),
             Ok(_) if outside_lookup && !st.borrow().open => {
                 al_builtins::assumptions::assume(

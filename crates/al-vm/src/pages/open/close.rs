@@ -205,6 +205,7 @@ impl Session {
         via_action: bool,
     ) -> Result<Value, Signal> {
         let test_close = std::mem::take(&mut self.pages.test_close);
+        let parts_last_first = std::mem::take(&mut self.pages.parts_last_first);
         self.require_open(st)?;
         self.rows_held_above_read_at_close(st, action, test_close || via_action)?;
         // After the read above a refilled part stands on the row it read last: it reads nothing more.
@@ -363,6 +364,9 @@ impl Session {
         }
         let mut open_parts: Vec<St> = open_parts.into_iter().map(|(_, c, _)| c).collect();
         self.no_source_host_part_close_order(st, &mut open_parts)?;
+        if parts_last_first {
+            open_parts.reverse();
+        }
         let none_ordinal = al_builtins::value::ACTION_MEMBERS
             .iter()
             .position(|m| *m == "None")
