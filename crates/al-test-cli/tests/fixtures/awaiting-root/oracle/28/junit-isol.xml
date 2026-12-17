@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuites name="fixture" tests="2" failures="0" errors="0" skipped="0" time="1.0" timestamp="2026-11-22T07:52:06Z"><testsuite name="Codeunit 50200" tests="2" failures="0" errors="0" skipped="0" time="0.5" timestamp="2026-11-19T17:47:21Z">
+    <testcase classname="Codeunit 50200" name="Isolation_One" time="0.1" />
+    <testcase classname="Codeunit 50200" name="Isolation_Two" time="0.1" />
+  </testsuite>
+</testsuites>
