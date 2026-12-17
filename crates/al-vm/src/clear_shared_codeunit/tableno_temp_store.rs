@@ -51,6 +51,8 @@ impl Session {
         if !matches!(self.owner_kind(owner), Some(Owner::TableNo | Owner::Plain))
             || self.holds_bound_codeunit(v)
             || self.store_runs(v)
+            // a store without a TableNo is no shape of this cell: `unmeasured_why` names it
+            || self.engine.program.objects[rc.borrow().object as usize].rec_slot.is_none()
         {
             return None;
         }
