@@ -1526,6 +1526,20 @@ codeunit 51553 "NBX Refused Effects"
         EffectAt(32, true);
     end;
 
+    // Review round 10: a measured code from a measured call on a table unlike the cells' table 73870 (a table of the app with no
+    // trigger): a failed Get of the system table Company and a failed Delete on a table with an OnDelete trigger.
+    [Test]
+    procedure ExtFailedSystemTableGet_AtClose_Refused()
+    begin
+        EffectAt(33, true);
+    end;
+
+    [Test]
+    procedure ExtFailedDeleteWithTrigger_AtClose_Refused()
+    begin
+        EffectAt(34, true);
+    end;
+
     local procedure EmptyStored()
     var
         Stored: Record "NBX Stored";

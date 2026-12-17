@@ -335,6 +335,8 @@ pageextension 51505 "NBX Part Reads" extends "NBX Part"
     var
         Stored: Record "NBX Stored";
         TempStored: Record "NBX Stored" temporary;
+        Company: Record Company;
+        Guarded: Record "NBX Guarded";
         StoredRef: RecordRef;
         StorageValue: Text;
     begin
@@ -470,6 +472,13 @@ pageextension 51505 "NBX Part Reads" extends "NBX Part"
                     Stored.Init();
                     Stored.Id := 7;
                     Stored.Validate("Cond Ref", 'NOPE');
+                end;
+            33:
+                Company.Get('NBX NO COMPANY');
+            34:
+                begin
+                    Guarded.Id := -7;
+                    Guarded.Delete();
                 end;
         end;
         Log.Add('XR');
@@ -1433,6 +1442,24 @@ table 51535 "NBX Stored"
     {
         key(PK; Id) { Clustered = true; }
     }
+}
+
+// Left empty; its OnDelete trigger makes it a table unlike the cells' (effect 34, review round 10).
+table 51555 "NBX Guarded"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    begin
+    end;
 }
 
 // Run by the extension's OnAfterGetRecord (effects 8 and 11).

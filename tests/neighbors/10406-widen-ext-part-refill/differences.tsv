@@ -119,13 +119,16 @@ NBX Refused Effects::ExtError_AtClose_ByCloseAction_Refused	REFUSED an action of
 # Find('=') of the blank key on the empty stored table (DB:RecordNotFound from Find) at the close read: no cell raises the code
 # from these calls; the head refuses, main read nothing at the SetValue. A Find('=') of a key value other than the default
 # refuses in page code before it raises (the control). A failed Get of a temporary record and the Validate of a conditional
-# relation raise a measured code from a measured call on a record state or relation shape no cell runs: they refuse too.
+# relation raise a measured code from a measured call on a record state or relation shape no cell runs: they refuse too, and
+# (review round 10) so do a failed Get of the system table Company and a failed Delete on a table with an OnDelete trigger.
 NBX Refused Effects::ExtFailedRecRefFindFirst_AtClose_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord raised an error
 NBX Refused Effects::ExtFailedNonKeyRelation_AtClose_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord raised an error
 NBX Refused Effects::ExtFindEqualsBlankKey_AtClose_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord raised an error
 NBX Refused Effects::ExtFindEqualsKeySet_AtClose_Refused	REFUSED Find on table 'NBX Stored' in page code
 NBX Refused Effects::ExtFailedTempGet_AtClose_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord raised an error
 NBX Refused Effects::ExtFailedConditionalRelation_AtClose_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord raised an error
+NBX Refused Effects::ExtFailedSystemTableGet_AtClose_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord raised an error
+NBX Refused Effects::ExtFailedDeleteWithTrigger_AtClose_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord raised an error
 NBX Refused Effects::ExtReportRunModal_AtRefill_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord made a report run other than Report.Run(Id, false)
 NBX Refused Effects::ExtReportRunModal_AtClose_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord made a report run other than Report.Run(Id, false)
 # HIGH 2: the host's Next whose OnAfterGetCurrRecord, or whose page extension's OnAfterGetRecord, asks the part's Update(false):
