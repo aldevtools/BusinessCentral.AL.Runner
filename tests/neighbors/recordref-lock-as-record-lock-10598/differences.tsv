@@ -25,3 +25,4 @@ RLR Tests::OtherTable_ThenInsertOfOtherTable	ASSUMED recordref-lock-as-record-lo
 RLR Tests::Trigger_ModifyTrue	ASSUMED recordref-lock-as-record-lock (corpus PR 2335)
 RLR Tests::Trigger_ModifyTrue_OtherTable	ASSUMED recordref-lock-as-record-lock (corpus PR 2335)
 RLR Tests::OtherCompanyBuffer_LockInBufferCompany	ASSUMED recordref-lock-as-record-lock (corpus PR 2335)
+RLR Tests::Refused_LockThenIsolation	ASSUMED recordref-lock-as-record-lock (refused on main too, with another reason)

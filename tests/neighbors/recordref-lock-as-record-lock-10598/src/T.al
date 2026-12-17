@@ -49,6 +49,37 @@ codeunit 53101 "RLR Tests"
 {
     Subtype = Test;
 
+    // These five come first: main answers them as the head does, and a test after one that main refuses is flagged there.
+    [Test]
+    procedure ThenCommit()
+    begin
+        Check('insert', 'lockref commit', 'modify', 'raised');
+    end;
+
+    [Test]
+    procedure GetBuffer()
+    begin
+        Check('get', 'lockref', 'modify', 'raised');
+    end;
+
+    [Test]
+    procedure OtherTableRecord_ThenThisRecordRef()
+    begin
+        Check('insert', 'lockside lockref', 'modify', 'written');
+    end;
+
+    [Test]
+    procedure ThisRecord_ThenOtherTableRecordRef()
+    begin
+        Check('insert', 'lock lockrefside', 'modify', 'written');
+    end;
+
+    [Test]
+    procedure OtherCompanyBuffer_LockInSessionCompany()
+    begin
+        CheckOtherCompany(false);
+    end;
+
     [Test]
     procedure S5_ModifyFalse()
     begin
@@ -89,24 +120,6 @@ codeunit 53101 "RLR Tests"
     procedure OtherTable_ThenThis()
     begin
         Check('insert', 'lockrefside lockref', 'modify', 'written');
-    end;
-
-    [Test]
-    procedure ThenCommit()
-    begin
-        Check('insert', 'lockref commit', 'modify', 'raised');
-    end;
-
-    [Test]
-    procedure GetBuffer()
-    begin
-        Check('get', 'lockref', 'modify', 'raised');
-    end;
-
-    [Test]
-    procedure OtherTableRecord_ThenThisRecordRef()
-    begin
-        Check('insert', 'lockside lockref', 'modify', 'written');
     end;
 
     [Test]
@@ -170,12 +183,6 @@ codeunit 53101 "RLR Tests"
     end;
 
     [Test]
-    procedure ThisRecord_ThenOtherTableRecordRef()
-    begin
-        Check('insert', 'lock lockrefside', 'modify', 'written');
-    end;
-
-    [Test]
     procedure ThenCount()
     begin
         Check('insert', 'lockref count', 'modify', 'written');
@@ -228,12 +235,6 @@ codeunit 53101 "RLR Tests"
     procedure OtherCompanyBuffer_LockInBufferCompany()
     begin
         CheckOtherCompany(true);
-    end;
-
-    [Test]
-    procedure OtherCompanyBuffer_LockInSessionCompany()
-    begin
-        CheckOtherCompany(false);
     end;
 
     [Test]
