@@ -38,7 +38,7 @@ pub(super) fn covers(family: Family, a: &Ty, b: &Ty) -> bool {
 impl super::Lowerer<'_> {
     /// An element of `in [...]` or a case label `n` (of `family`, `CmpIn` or `CmpCase`) whose type differs from the selector's
     /// `sel` and whose pair the matrix holds: the element converts to the selector's type before the comparison
-    /// (types/operators-expressions/Y31ConvCmp.al: `Integer_Decimal` 1 in [1.5] raises ConversionCast to Int32,
+    /// (corpus:"LT Y31 Cmp Integer"/Integer_Decimal: `Integer_Decimal` 1 in [1.5] raises ConversionCast to Int32,
     /// `Code10_Text` 'ABC' in ['abc'] is true, `Text10_Text` a 36-character element raises StringLengthExceeded, `Text_Guid`
     /// 'a' in [Guid] is false). The matrix tries variables only: a literal or a range keeps the plain comparison (`None`).
     pub(super) fn matrix_set_elem(
@@ -118,7 +118,7 @@ impl super::Lowerer<'_> {
 
     /// `V := B ? x : y` into a Variant with a Label branch and one of another type: in BC the Variant holds the branch taken
     /// with its own type, a Label answering no Is... test and a Code staying a Code (types/operators-expressions/
-    /// Y31ConvCd.al, LT Y31 Cd Label `Label_Text`, `Label_Code10`: `|abc` and `Code|A`). That Variant kind is not built
+    /// corpus:"LT Y31 Cd Label"/Label_Text, corpus:"LT Y31 Cd Label"/Label_Code10, LT Y31 Cd Label `Label_Text`, `Label_Code10`: `|abc` and `Code|A`). That Variant kind is not built
     /// (a plain Label goes in as a TextConstant only where `text_constant_into_variant` says), so the shape is refused.
     pub(super) fn refuse_label_ternary_into_variant(
         &mut self,
@@ -138,7 +138,7 @@ impl super::Lowerer<'_> {
             // A Label against a text literal is a Text whichever branch is taken (Y81LabelVariant.al routes 2 and 12).
             || (matches!(t, Ty::Label) && matches!(f, Ty::Text(_) | Ty::Code(_)));
         // A Label false branch after a Text or Code true branch takes the true branch's type: `Text|abc` and `Code|ABC`
-        // (Y31ConvCd.al Text10_Label :3187-3212, Code10_Label :3660-3700).
+        // (corpus:"LT Y31 Cd Text10"/Text10_Label, corpus:"LT Y31 Cd Code10"/Code10_Label).
         let label_takes_text = matches!(f, Ty::Label) && matches!(t, Ty::Text(_) | Ty::Code(_));
         // Two Labels hold a TextConstant in BC (corpus:"LT Y66 Ternary Label"/Y66_Ternary_Pair_14, corpus:"LT Y66 Ternary Label"/Pair14, corpus:"LT Y66 Ternary Label"/Pair14Variant, corpus:"LT Y66 Ternary Label"/Pair14Into, corpus:"LT Y66 Ternary Label"/Y66_Ternary_Pair_15, corpus:"LT Y66 Ternary Label"/Pair15, corpus:"LT Y66 Ternary Label"/Pair15Variant, corpus:"LT Y66 Ternary Label"/Pair15Into, `LblMax : Lbl` and
         // `Lbl : LblMax`, real BC values not on corpus master yet), which is not built either.
@@ -200,7 +200,7 @@ impl super::Lowerer<'_> {
 
 impl super::Lowerer<'_> {
     /// `G += T` with a Guid `G` and a Text, Code or Label `T`: the Guid stays as it was, whatever the text, a text that is no
-    /// GUID included (types/operators-expressions/Y31ConvAr.al, LT Y31 Ar Text `Text_Guid`, Text10, Code10, Label:
+    /// GUID included (corpus:"LT Y31 Ar Text"/Text_Guid, LT Y31 Ar Text `Text_Guid`, Text10, Code10, Label:
     /// `compound_add`). The right side is still evaluated.
     pub(super) fn guid_plus_text_is_kept(&self, target: &Ty, rhs: &al_syntax::SyntaxNode) -> bool {
         matches!(target, Ty::Guid) && covers(Family::AddAssign, &self.ty_of(rhs), target)

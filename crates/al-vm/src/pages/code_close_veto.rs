@@ -27,7 +27,8 @@ use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum TriggerKind {
     AfterGetCurrRecord,
-    /// OnAfterGetRecord: a part's `CurrPage.Update` asked from its host's at the open read is pinned
+    /// OnAfterGetRecord: a part's `CurrPage.Update` asked in its host's is counted for the host's Next
+    /// (`part_refill_from_host.rs` `note_part_update_after_refill`), and one asked at the host's open read is pinned
     /// (`part_refill_at_open.rs`).
     AfterGetRecord,
     Action,
