@@ -223,8 +223,7 @@ impl Session {
         let ir::Binding::Field(f) = page_of(&self.engine(), st).controls[i].binding else {
             return false;
         };
-        self.table(&self.page_rec(st))
-            .map_or(true, |t| t.keys[0].contains(&f))
+        self.table(&self.page_rec(st)).map_or(true, |t| t.keys[0].contains(&f))
     }
 
     pub(super) fn assume_open_edit_new_record_error() {
