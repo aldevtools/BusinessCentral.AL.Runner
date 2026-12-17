@@ -172,19 +172,22 @@ impl Session {
         // RecordRef.LockTable calls that all lock the buffer's table in another company count as that lock through a Record (corpus
         // PR 2325 F1 to F3). That cause stands alone (`TxLocks::note_unpinned`), and its lock is in `locked_tables`.
         // Beside a lock of the table in another company only, RecordRef locks of other tables change nothing either (F4 to F6).
-        let recref_in_other_company = tx.open.locks.lock_unpinned
-            == Some(crate::state::UnpinnedLock::RecordRefLockTable)
+        // Any other RecordRef lock is another lock ([`Session::recordref_locks_measured`]).
+        let recref_measured = self.recordref_locks_measured(t, company, table_written);
+        let recref_in_other_company = recref_measured
+            && tx.open.locks.lock_unpinned == Some(crate::state::UnpinnedLock::RecordRefLockTable)
             && ((tx.open.table_locked(t.object) && !tx.open.table_locked_in(t.object, company))
                 || (tx.open.locked_tables.iter().filter(|l| l.through_recordref))
                     .all(|l| l.table == t.object && l.company != *company));
-        let other_lock = !recref_in_other_company
-            && (tx.open.locks.recref_lock_tx
-                || tx
-                    .open
-                    .locks
-                    .lock_unpinned
-                    .is_some_and(|w| w != crate::state::UnpinnedLock::LockingRead)
-                || (tx.open.locks.lock_tx && tx.open.locked_tables.is_empty() && !read_lock));
+        let other_lock = !recref_measured
+            || (!recref_in_other_company
+                && (tx.open.locks.recref_lock_tx
+                    || tx
+                        .open
+                        .locks
+                        .lock_unpinned
+                        .is_some_and(|w| w != crate::state::UnpinnedLock::LockingRead)
+                    || (tx.open.locks.lock_tx && tx.open.locked_tables.is_empty() && !read_lock)));
         if other_lock {
             return Err("after a lock other than LockTable or a ReadIsolation read in the open transaction");
         }
@@ -239,6 +242,20 @@ impl Session {
         o.commits + 4 == self.commits
             && tx.open.locked_tables.is_empty()
             && tx.open.writes.iter().all(|w| w.table != t.object)
+    }
+
+    /// Whether every RecordRef.LockTable of the open transaction is one corpus PR 2325 measured beside a buffer of `t` in
+    /// `company`: of `t` in another company (F1 to F3), or of another table in `company` before any of those (F4 to F6). Beside
+    /// a lock of `t` in another company the cells have no LockTable of `t` in `company` and no write of another row of it
+    /// (`table_written`). Any other RecordRef lock is another lock (review of PR 10874, round 1, HIGH 1 and MED 1).
+    fn recordref_locks_measured(&self, t: &TableDef, company: &Option<String>, table_written: bool) -> bool {
+        let refs: Vec<_> = self.tx.open.locked_tables.iter().filter(|l| l.through_recordref).collect();
+        let of_t_elsewhere = |l: &&crate::state::LockedTable| l.table == t.object && l.company != *company;
+        let other_here = |l: &&crate::state::LockedTable| l.table != t.object && l.company == *company;
+        let first_of_t = refs.iter().position(of_t_elsewhere).unwrap_or(refs.len());
+        refs.iter().all(|l| of_t_elsewhere(l) || other_here(l))
+            && !refs[first_of_t..].iter().any(other_here)
+            && (first_of_t == refs.len() || (!table_written && !self.tx.open.table_locked_in(t.object, company)))
     }
 
     /// Whether the open transaction wrote another row of `t` by a write the rule knows. `Err` for a write it does not know: one
