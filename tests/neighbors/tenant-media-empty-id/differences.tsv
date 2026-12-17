@@ -4,3 +4,7 @@ TM Empty ID Tests::Record_Insert_NonNullGuidDescription_ReadsBack	PINNED corpus:
 TM Empty ID Tests::Record_CalcFields_NullMediaIdSubscriber_ContentEmpty	ASSUMED tenant-media-empty-content,tenant-media-empty-id
 TM Empty ID Tests::ReadInTestMethod	ASSUMED tenant-media-empty-id
 TM Empty ID Tests::ReadWithReturnValue	ASSUMED tenant-media-empty-id
+TM Empty ID Tests::Record_CalcFields_DirectWriter_Empty	ASSUMED tenant-media-empty-id,tenant-media-empty-content
+TM Empty ID Tests::Record_CalcFields_AfterDelete_Absent	ASSUMED tenant-media-empty-id
+TM Empty ID Tests::Record_CalcFields_SingleReader_Empty	ASSUMED tenant-media-empty-id,tenant-media-empty-content
+TM Empty ID Tests::Record_CalcFields_AfterInsertReader_Empty	ASSUMED tenant-media-empty-id,tenant-media-empty-content

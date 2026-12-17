@@ -237,6 +237,103 @@ codeunit 51883 "TM Empty ID Tests"
     end;
 
     [Test]
+    procedure Record_CalcFields_NullMediaIdSubscriber_ContentEmpty()
+    var
+        Source: Record "TM Empty Source";
+        Subscriber: Codeunit "TM Empty Subscriber";
+        EmptyId: Guid;
+        Seen: Boolean;
+    begin
+        Initialize();
+        BindSubscription(Subscriber);
+        Source.ReadPicture();
+        Source.CheckPicture(Seen);
+        UnbindSubscription(Subscriber);
+        if not Seen then
+            Error('The reader did not run.');
+        CheckAndRemove(EmptyId, 'Empty picture');
+    end;
+
+    [Test]
+    procedure Record_CalcFields_DirectWriter_Empty()
+    var
+        Source: Record "TM Empty Source";
+        Row: Record "Tenant Media";
+        EmptyId: Guid;
+        Seen: Boolean;
+    begin
+        Initialize();
+        Row.Init();
+        Row.ID := EmptyId;
+        Row.Description := 'Empty picture';
+        Row.Insert(false);
+        Source.CheckPicture(Seen);
+        if not Seen then
+            Error('The reader did not run.');
+        CheckAndRemove(EmptyId, 'Empty picture');
+    end;
+
+    [Test]
+    procedure Record_CalcFields_AfterDelete_Absent()
+    var
+        Source: Record "TM Empty Source";
+        Row: Record "Tenant Media";
+        EmptyId: Guid;
+        Seen: Boolean;
+    begin
+        Initialize();
+        Row.Init();
+        Row.ID := EmptyId;
+        Row.Description := 'Empty picture';
+        Row.Insert(false);
+        Row.Delete();
+        Source.CheckAbsent(Seen);
+        if not Seen then
+            Error('The reader did not run.');
+    end;
+
+    [Test]
+    procedure Record_CalcFields_SingleReader_Empty()
+    var
+        Source: Record "TM Empty Source";
+        Row: Record "Tenant Media";
+        EmptyId: Guid;
+        Seen: Boolean;
+    begin
+        Initialize();
+        Row.Init();
+        Row.ID := EmptyId;
+        Row.Description := 'Empty picture';
+        Row.Insert(false);
+        Source.SingleRead(Seen);
+        if not Seen then
+            Error('The reader did not run.');
+        CheckAndRemove(EmptyId, 'Empty picture');
+    end;
+
+    [Test]
+    procedure Record_CalcFields_AfterInsertReader_Empty()
+    var
+        Source: Record "TM Empty Source";
+        Row: Record "Tenant Media";
+        EmptyId: Guid;
+        Seen: Boolean;
+    begin
+        Initialize();
+        Row.Init();
+        Row.ID := EmptyId;
+        Row.Description := 'Empty picture';
+        Row.Insert(false);
+        Source.Entry := 1;
+        Source.Insert(false);
+        Seen := Source.Checked;
+        Source.Delete();
+        if not Seen then
+            Error('The reader did not run.');
+        CheckAndRemove(EmptyId, 'Empty picture');
+    end;
+
+    [Test]
     procedure EmptyDescription()
     var
         Row: Record "Tenant Media";
@@ -339,24 +436,6 @@ codeunit 51883 "TM Empty ID Tests"
     end;
 
     [Test]
-    procedure Record_CalcFields_NullMediaIdSubscriber_ContentEmpty()
-    var
-        Source: Record "TM Empty Source";
-        Subscriber: Codeunit "TM Empty Subscriber";
-        EmptyId: Guid;
-        Seen: Boolean;
-    begin
-        Initialize();
-        BindSubscription(Subscriber);
-        Source.ReadPicture();
-        Source.CheckPicture(Seen);
-        UnbindSubscription(Subscriber);
-        if not Seen then
-            Error('The reader did not run.');
-        CheckAndRemove(EmptyId, 'Empty picture');
-    end;
-
-    [Test]
     procedure ReadInTestMethod()
     var
         Row: Record "Tenant Media";
@@ -404,25 +483,6 @@ codeunit 51883 "TM Empty ID Tests"
     end;
 
     [Test]
-    procedure Record_CalcFields_DirectWriter_Empty()
-    var
-        Source: Record "TM Empty Source";
-        Row: Record "Tenant Media";
-        EmptyId: Guid;
-        Seen: Boolean;
-    begin
-        Initialize();
-        Row.Init();
-        Row.ID := EmptyId;
-        Row.Description := 'Empty picture';
-        Row.Insert(false);
-        Source.CheckPicture(Seen);
-        if not Seen then
-            Error('The reader did not run.');
-        CheckAndRemove(EmptyId, 'Empty picture');
-    end;
-
-    [Test]
     procedure Record_CalcFields_AutoWriter_Empty()
     var
         Source: Record "TM Empty Source";
@@ -432,66 +492,6 @@ codeunit 51883 "TM Empty ID Tests"
         Initialize();
         Source.AutoWrite();
         Source.CheckPicture(Seen);
-        if not Seen then
-            Error('The reader did not run.');
-        CheckAndRemove(EmptyId, 'Empty picture');
-    end;
-
-    [Test]
-    procedure Record_CalcFields_AfterDelete_Absent()
-    var
-        Source: Record "TM Empty Source";
-        Row: Record "Tenant Media";
-        EmptyId: Guid;
-        Seen: Boolean;
-    begin
-        Initialize();
-        Row.Init();
-        Row.ID := EmptyId;
-        Row.Description := 'Empty picture';
-        Row.Insert(false);
-        Row.Delete();
-        Source.CheckAbsent(Seen);
-        if not Seen then
-            Error('The reader did not run.');
-    end;
-
-    [Test]
-    procedure Record_CalcFields_SingleReader_Empty()
-    var
-        Source: Record "TM Empty Source";
-        Row: Record "Tenant Media";
-        EmptyId: Guid;
-        Seen: Boolean;
-    begin
-        Initialize();
-        Row.Init();
-        Row.ID := EmptyId;
-        Row.Description := 'Empty picture';
-        Row.Insert(false);
-        Source.SingleRead(Seen);
-        if not Seen then
-            Error('The reader did not run.');
-        CheckAndRemove(EmptyId, 'Empty picture');
-    end;
-
-    [Test]
-    procedure Record_CalcFields_AfterInsertReader_Empty()
-    var
-        Source: Record "TM Empty Source";
-        Row: Record "Tenant Media";
-        EmptyId: Guid;
-        Seen: Boolean;
-    begin
-        Initialize();
-        Row.Init();
-        Row.ID := EmptyId;
-        Row.Description := 'Empty picture';
-        Row.Insert(false);
-        Source.Entry := 1;
-        Source.Insert(false);
-        Seen := Source.Checked;
-        Source.Delete();
         if not Seen then
             Error('The reader did not run.');
         CheckAndRemove(EmptyId, 'Empty picture');
