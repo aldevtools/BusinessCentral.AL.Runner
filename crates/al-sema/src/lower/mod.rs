@@ -652,6 +652,7 @@ mod coverage_ids;
 mod dotnet;
 mod dotnet_arg;
 mod enum_lists_both;
+mod error_global_text;
 mod evaluate_id;
 mod expr;
 mod ext_mirror;
