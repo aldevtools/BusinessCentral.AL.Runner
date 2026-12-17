@@ -99,6 +99,8 @@ RC Range Failed Run C::B_ReadsNext	ASSUMED runner-function-trapped-error (corpus
 RC Range Failed Run C::C_Reads	ASSUMED runner-function-next-kept,runner-function-trapped-error (corpus PR 2342)
 RC Range Guarded Run C::B_ReadsNext	ASSUMED runner-function-codeunit-run (corpus PR 2341)
 RC Range Guarded Run C::C_Reads	ASSUMED runner-function-codeunit-run,runner-function-next-kept (corpus PR 2341)
+RC Range Record Run C::B_ReadsNext	ASSUMED runner-function-codeunit-run (corpus PR 2341)
+RC Range Record Run C::C_Reads	ASSUMED runner-function-codeunit-run,runner-function-next-kept (corpus PR 2341)
 RC Range Next C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
 RC Range Next C::C_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PRs 2260 and 2286)
 RC Range One C::B_ReadsNext	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)

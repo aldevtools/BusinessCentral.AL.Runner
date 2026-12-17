@@ -40,9 +40,13 @@ pub(crate) const NEXT_TEST_MARKS: [Assumption; 3] = [
 ];
 
 /// The assumptions of [`statements_kept`], which serve every later test of the codeunit. Every test between the draws and a
-/// read in their cells passed and did nothing else, so a test that did not ([`Log::note_ended`]) ends them
+/// read in their cells passed and did nothing else (in those with a run too: SqCodeunitRunFunction.al:12 of corpus PR 2341,
+/// "B and C each read, then take a Next"), so a test that did not ([`Log::note_ended`]) ends them
 /// (`Session::restore_storage_checkpoint`).
-pub(crate) const RULE_MARKS: [Assumption; 1] = [Assumption::RunnerFunctionRangeCommit];
+pub(crate) const RULE_MARKS: [Assumption; 2] = [
+    Assumption::RunnerFunctionRangeCommit,
+    Assumption::RunnerFunctionCodeunitRun,
+];
 
 /// How the test that just ended ended, for [`left`]; `None` where it is passed: the runner is not one the probe ran.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -509,7 +513,8 @@ pub(crate) enum Left {
     /// As the test left it.
     Kept(Assumption),
     /// As the test left it: the next test reads it on the first assumption, as [`Left::Kept`], and the tests after that one
-    /// on the second ([`statements_kept`]).
+    /// on the second ([`statements_kept`]). When the second is `runner-function-codeunit-run`, the next test reads on both:
+    /// the cells of the first have no run.
     KeptOn(Assumption, Assumption),
     /// As at the checkpoint after OnRun.
     Restored(Assumption),
@@ -604,7 +609,8 @@ pub(crate) fn left(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
 ///   and take a Next. A test that did not ends what the rule serves ([`RULE_MARKS`]).
 /// - A TryFunction that fails with an error that is no failed draw (SqFailedTryFunction.al of corpus PR 2286, TE, TG, TW, TI,
 ///   TM, TP, TD): it rolls nothing back, and a draw it took before its error is kept (TD1, TD2).
-/// - A Codeunit.Run that ended without an error, guarded or not, by id or through a variable: what it does counts as done by the
+/// - A Codeunit.Run that ended without an error, guarded or not, by id or through a variable, with a record (J, P, U1 to U5, U8)
+///   or without one (U9, V4, W4): what it does counts as done by the
 ///   test. It writes rows beside the draws (U1 to U5, U8, U9, Q21, Q22, Q29 of PR 2260; J3, J4) or in a test before (J1, J2,
 ///   J6), or draws and commits itself, with a guarded or unguarded run inside it, once, twice, in three tests in a row, after
 ///   a test that draws and before one (P1 to P6).

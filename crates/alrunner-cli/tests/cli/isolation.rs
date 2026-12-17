@@ -807,6 +807,83 @@ codeunit 50675 "SF Next"
     }
 }
 
+/// A first-test cell (E2 of corpus PR 1624: one `Commit()`, then `Next`) with a guarded Codeunit.Run in the same test: the cell has
+/// no run, so its reader in the next test carries `runner-function-codeunit-run` (corpus PR 2341) beside the cell's own
+/// assumption, and the test after it carries it alone (review of PR 10901, round 1).
+#[test]
+fn a_run_beside_a_first_test_cell_marks_the_next_reader_too() {
+    const APP: &str = r#"codeunit 50676 "SR Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    begin
+        NumberSequence.Insert('SR2', 100, 1);
+        if NumberSequence.Next('SR2') = 0 then;
+    end;
+}
+codeunit 50677 "SR Reader"
+{
+    trigger OnRun()
+    begin
+        if NumberSequence.Current('SR2') = 0 then;
+    end;
+}
+codeunit 50678 "SR Next Run"
+{
+    Subtype = Test;
+    local procedure Expect(Expected: BigInteger)
+    begin
+        if NumberSequence.Current('SR2') <> Expected then Error('current %1', NumberSequence.Current('SR2'));
+    end;
+    [Test] procedure A_Draws() begin Commit(); if NumberSequence.Next('SR2') = 0 then; if Codeunit.Run(Codeunit::"SR Reader") then; end;
+    [Test] procedure B_Reads() begin Expect(101); end;
+    [Test] procedure C_Reads() begin Expect(101); end;
+}
+"#;
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("first-run");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010901", "FirstRun", &[]),
+    );
+    write(&dir, "src/Tests.al", APP);
+    let junit = dir.join("out.xml");
+    for bc in ["27.5.0.0", "28.5.0.0", "29.0.0.0"] {
+        let o = alrunner(&[
+            "test",
+            dir.to_str().unwrap(),
+            "--no-download",
+            "--output-json",
+            "--isolation",
+            "test",
+            "--bc-version",
+            bc,
+            "--junit",
+            junit.to_str().unwrap(),
+        ]);
+        let doc = json_of(&o);
+        let xml = std::fs::read_to_string(&junit).unwrap();
+        let ids = |test: &str| {
+            let case = format!("<testcase classname=\"SR Next Run\" name=\"{test}\"");
+            xml.lines().find(|l| l.contains(&case)).unwrap_or_default()
+        };
+        let (next, after) = (ids("B_Reads"), ids("C_Reads"));
+        assert!(
+            next.contains("runner-function-storage") && next.contains("runner-function-codeunit-run"),
+            "{bc}: {next}"
+        );
+        assert!(
+            after.contains("runner-function-codeunit-run") && !after.contains("runner-function-storage"),
+            "{bc}: {after}"
+        );
+        for reader in ["B_Reads", "C_Reads"] {
+            let read = row(&doc, &format!("Codeunit50678.{reader}"));
+            assert_eq!(read["status"], "pass", "{bc} {reader}: {doc}");
+        }
+    }
+}
+
 /// A test between the draws and a read that failed, or ran a step no cell has (a page), ends what
 /// `runner-function-range-commit` serves: no cell of corpus PRs 2260 and 2286 has such a test before a read, so the later read
 /// keeps main's refusal. A test between them that only reads keeps it served (review of PR 10908, round 1, MED 3).
@@ -885,6 +962,96 @@ codeunit 50707 "MB Read Between"
         assert_eq!(row(&doc, "Codeunit50706.D_Reads")["status"], "error", "{bc}: {doc}");
         for reader in ["C_Reads", "D_Reads"] {
             let read = row(&doc, &format!("Codeunit50707.{reader}"));
+            assert_eq!(read["status"], "pass", "{bc} {reader}: {doc}");
+        }
+    }
+}
+
+/// The same as [`a_failed_or_other_test_between_the_draws_and_a_read_keeps_mains_refusal`] for a sequence that
+/// `runner-function-codeunit-run` serves (a Codeunit.Run beside the Range): no cell of corpus PR 2341 has a failed test or a
+/// page between the draws and a read either, so the later read keeps main's refusal. A test between them that only reads
+/// keeps it served.
+#[test]
+fn a_failed_or_other_test_after_a_run_beside_the_draws_keeps_mains_refusal() {
+    const APP: &str = r#"codeunit 50713 "MR Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var
+        Name: Text;
+    begin
+        foreach Name in 'MR1|MR2|MR3'.Split('|') do begin
+            NumberSequence.Insert(Name, 100, 1);
+            if NumberSequence.Next(Name) = 0 then;
+        end;
+    end;
+}
+codeunit 50714 "MR Quiet Run"
+{
+    trigger OnRun()
+    begin
+    end;
+}
+page 50715 "MR Page"
+{
+    PageType = Card;
+}
+codeunit 50716 "MR Failed Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws() begin Codeunit.Run(Codeunit::"MR Quiet Run"); if NumberSequence.Range('MR1', 3) = 0 then; end;
+    [Test] procedure C_Fails() begin if NumberSequence.Current('MR1') = 0 then; Error('on purpose'); end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MR1') <> 103 then Error('current'); end;
+}
+codeunit 50717 "MR Page Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws() begin Codeunit.Run(Codeunit::"MR Quiet Run"); if NumberSequence.Range('MR2', 3) = 0 then; end;
+    [Test] procedure C_Page()
+    var
+        P: TestPage "MR Page";
+    begin
+        P.OpenView();
+        P.Close();
+    end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MR2') <> 103 then Error('current'); end;
+}
+codeunit 50718 "MR Read Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws() begin Codeunit.Run(Codeunit::"MR Quiet Run"); if NumberSequence.Range('MR3', 3) = 0 then; end;
+    [Test] procedure C_Reads() begin if NumberSequence.Current('MR3') <> 103 then Error('current'); end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MR3') <> 103 then Error('current'); end;
+}
+"#;
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("run-between");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010913", "RunBetween", &[]),
+    );
+    write(&dir, "src/Tests.al", APP);
+    for bc in ["27.5.0.0", "28.5.0.0", "29.0.0.0"] {
+        let o = alrunner(&[
+            "test",
+            dir.to_str().unwrap(),
+            "--no-download",
+            "--output-json",
+            "--isolation",
+            "test",
+            "--bc-version",
+            bc,
+        ]);
+        let doc = json_of(&o);
+        assert_eq!(row(&doc, "Codeunit50716.C_Fails")["status"], "fail", "{bc}: {doc}");
+        assert_eq!(row(&doc, "Codeunit50716.D_Reads")["status"], "error", "{bc}: {doc}");
+        assert_eq!(row(&doc, "Codeunit50717.D_Reads")["status"], "error", "{bc}: {doc}");
+        for reader in ["C_Reads", "D_Reads"] {
+            let read = row(&doc, &format!("Codeunit50718.{reader}"));
             assert_eq!(read["status"], "pass", "{bc} {reader}: {doc}");
         }
     }

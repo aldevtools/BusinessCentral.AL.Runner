@@ -407,6 +407,7 @@ impl Session {
             _ => Scope::Other,
         };
         let (mut served_sequences, mut served_slots, mut why) = (Vec::new(), Vec::new(), Vec::new());
+        let mut ran_now = Vec::new();
         changes.sequences.retain(|key| {
             let present = (self.sequences.contains_key(key), sequences.contains_key(key));
             let (left, not_kept) = left(log, Kind::Sequence, key, Scope::Other, false, present);
@@ -415,6 +416,11 @@ impl Session {
             }
             if let Left::KeptOn(_, on) = left {
                 log.kept_on.insert(loose(&key.0, &key.1), on);
+                // The first assumption's cells have no Codeunit.Run: the run's assumption marks the next reader too (review
+                // of PR 10901, round 1).
+                if on == Assumption::RunnerFunctionCodeunitRun {
+                    ran_now.push(key.clone());
+                }
             }
             match left {
                 // `left` serves a kept or put-back sequence only when it was there at the checkpoint and is there
@@ -455,6 +461,9 @@ impl Session {
             if inherits {
                 self.assume_sequence(key, Assumption::VersionInheritsNearestMeasured);
             }
+        }
+        for key in &ran_now {
+            self.assume_kept_on(key, Assumption::RunnerFunctionCodeunitRun);
         }
         for ((slot, a), inherits) in served_slots.iter().zip(slot_marks) {
             self.unmeasured
