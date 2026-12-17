@@ -306,7 +306,7 @@ fn field_order(s: &Session, t: &TableDef) -> FieldOrder {
     };
     fields.sort_by_key(|&i| (class(i), t.fields[i].id));
     // Two or more extensions add fields: BC lists those of one file by their place in it, not by their ids (Order_ThreeExtensions of
-    // corpus PR 2321). No cell has them in several files or of several apps.
+    // corpus PR 2321), and several files by file (Order_ThreeFiles, served in pull request 10899). No cell has them of several apps.
     let mut extensions = fields.iter().filter_map(|&i| extension(i)).map(|e| (e.app, e.id));
     let first = extensions.next();
     // A table with TableType = Temporary: no cell reads its order yet (Order_TableTypeTemporary of corpus PR 2321 is to come), so
