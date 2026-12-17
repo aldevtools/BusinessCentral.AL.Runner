@@ -291,6 +291,17 @@ impl Session {
         }
     }
 
+    /// The call of AL code that [`Session::cap_al_write`] announced ended: a write that returned before the recorder took the
+    /// address leaves none behind for a later write of the platform on the same record (review of pull request 10895, LOW 1).
+    #[inline]
+    pub(crate) fn cap_al_write_end(&mut self) {
+        if self.capture.is_some()
+            && let Some(r) = self.recorder()
+        {
+            r.al_write = None;
+        }
+    }
+
     /// `Session::record_op` starts `method` on `rec`. True: a write the recorder follows, which `cap_write_close` ends.
     #[inline]
     pub(crate) fn cap_write_open(&mut self, method: RecordOp, rec: &Rec, args: &[Value]) -> bool {
