@@ -1759,7 +1759,13 @@ fn ended(
         scratch.note_reads(session.take_impact_trace());
     }
     scratch.storage_calls = session.storage_calls() > 0;
-    let out = singles_out(session, execute, scratch.refused_mid_run, scratch.hands_on_none(), carry_clock);
+    let out = singles_out(
+        session,
+        execute,
+        scratch.refused_mid_run,
+        scratch.hands_on_none(),
+        carry_clock,
+    );
     // Notes taken only for the partner login subscribers' SingleInstance globals (`run_codeunit_inner`) are not the lane's.
     out.filter(|_| scratch.watch)
 }
