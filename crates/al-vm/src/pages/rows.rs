@@ -2579,6 +2579,9 @@ impl Session {
             }
             self.mark_closed(&st);
         }
+        if let Some(answer) = self.report_preview_run(&st, (modal, trapped), record.is_some() || field)? {
+            return Ok(answer);
+        }
         if modal {
             if let Some(handler) = self.take_typed_modal_handler(object) {
                 let answer = self.answer_typed_modal(&st, record, handler)?;
