@@ -212,14 +212,16 @@ fn clear_all_of_an_unshared_register_keeps_its_rows() {
 }
 
 // The register shapes ClearSharedCodeunitSetterOwner.al lists as not measured refuse: a SingleInstance or Subtype = Normal
-// owner, a record that is not temporary that read a row, a register with one more global, and an unshared register whose
+// owner, a record that is not temporary that read a row, and an unshared register whose
 // table a record outside shares.
 #[test]
 fn clear_all_of_a_register_in_an_unmeasured_shape_refuses() {
     assert_refused("RegSiOwner", "whose instance another variable shares");
     assert_refused("RegNormalOwner", "whose instance holds temporary rows");
     assert_refused("RegRecRead", "whose instance another variable shares");
-    assert_refused("RegOtherGlobal", "whose instance holds temporary rows");
+    // A register with one more global of a scalar kind (a Text) is served: a TableNo store nothing else holds, whose
+    // temporary rows stay, with the scalar kinds of corpus PR 1587 (assumption clear-all-tableno-temp-store).
+    assert_eq!(run_cell(SOURCE, "RegOtherGlobal", vec![]).0, "done");
     assert_refused("RegUnsharedCopy", "a temporary table that another record shares");
 }
 
