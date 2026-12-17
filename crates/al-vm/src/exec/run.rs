@@ -1438,6 +1438,8 @@ impl Session {
             }
             _ => self.run_builtin(site, f, nl),
         };
+        // The one place an error of `Error(<global Text variable>)` crosses a builtin (al-builtins `leave_builtin`).
+        let v = al_builtins::native::leave_builtin(site.id, v);
         if let Some(g) = site.single_write {
             self.single_written(&f.instance, g as usize);
         }
