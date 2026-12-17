@@ -137,6 +137,7 @@ impl Session {
             return unsupported("an Insert into Tenant Media of an ID that has a row (not pinned)");
         }
         if null_id {
+            // Corpus PR 2343, record/crud/TestTenantMediaZeroGuid.al, direct and manually bound inserts.
             assumptions::assume(Assumption::TenantMediaEmptyId);
         }
         Ok(())
