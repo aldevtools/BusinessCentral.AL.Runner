@@ -1104,9 +1104,9 @@ fn secret_str_subst_no_takes_a_text_variable() {
 }
 
 // corpus:"LT T GetUrl Tests"/GetUrl_Web_ReportQueryCodeunitWithRecord GetUrl_Web_ReportQueryCodeunitWithRecord: a report, a query or a codeunit
-// with a record and UseFilters false has no address, the empty text. A query with UseFilters true is not pinned.
+// with a record and UseFilters false has no address, the empty text.
 #[test]
-fn geturl_of_report_query_or_codeunit_with_a_record_is_empty_and_a_query_with_filters_is_refused() {
+fn geturl_of_report_query_or_codeunit_with_a_record_is_empty() {
     for obj in ["Report, 6", "Query, 9150", "Codeunit, 80"] {
         let body = format!(
             "var R: Record \"ALT T\"; begin exit(GetUrl(ClientType::Web, 'C', ObjectType::{obj}, R, false)); end;"
@@ -1119,10 +1119,8 @@ fn geturl_of_report_query_or_codeunit_with_a_record_is_empty_and_a_query_with_fi
         "var R: Record \"ALT T\"; begin exit(GetUrl(ClientType::Web, 'C', ObjectType::Query, 9150, R, true)); end;";
     let (engine, oi) = compile(&format!("procedure F(): Text {body}"));
     let r = call(&mut Session::with_host(engine, al_host::Host::deterministic()), oi, "F");
-    assert!(
-        matches!(&r, Err(Signal::Unsupported(w)) if w.contains("no query part")),
-        "{r:?}"
-    );
+    // Query with UseFilters true: the empty text too (corpus PR 2365, GetUrlRecordStates.al, assumption `geturl-page-record-five-arguments`).
+    assert!(matches!(&r, Ok(Value::Text(t)) if t.is_empty()), "{r:?}");
 }
 
 // corpus:"LT PnE Record Misc"/TestField_Blob `af219`: an error inside ASSERTERROR rolls the Insert back, and a
