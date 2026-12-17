@@ -6,6 +6,7 @@
 
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
+use al_testkit::refusal as refused;
 use al_testkit::{AppSource, text};
 
 const BASE_ID: &str = "437dbf0e-84ff-417a-965d-ed2bb9650972";
@@ -101,13 +102,6 @@ fn run(extra: Option<&str>, routine: &str) -> Result<Value, Signal> {
     }
     let mut b = al_testkit::Built::new(al_testkit::compile_apps(apps));
     b.run_in("T", routine)
-}
-
-fn refused(r: Result<Value, Signal>) -> String {
-    match r {
-        Err(Signal::Unsupported(m)) => m.to_string(),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
 }
 
 #[test]

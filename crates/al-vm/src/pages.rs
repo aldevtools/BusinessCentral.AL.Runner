@@ -212,6 +212,8 @@ type Handler = (usize, usize, Rc<RefCell<al_builtins::value::Instance>>);
 
 mod action_enabled_row;
 mod areas;
+mod array_element_editable;
+use array_element_editable::{ArrayElementEditable, NewLineEntry};
 mod auto_format_writer_cell;
 mod background;
 mod builtin_mode_action;
@@ -226,6 +228,8 @@ mod filter_eq_text;
 mod filter_link_numbers;
 mod filter_option_ne;
 mod first_last_stays;
+mod first_stay_cells;
+mod host_moves_quiet_parts;
 mod modal_handler_error;
 mod page_run_close;
 pub(crate) use page_run_close::PageRunCall;
@@ -234,6 +238,7 @@ mod blank_enum_rows;
 mod empty_list_one_row;
 mod held_above;
 mod held_above_close;
+mod held_above_quiet_close;
 mod param_read;
 mod part_tree_typed;
 mod part_unsettled;
@@ -254,6 +259,7 @@ mod request_expr_params;
 mod request_ext_triggers;
 mod request_ok_only;
 pub(crate) mod request_options;
+mod request_query_close;
 pub(crate) use request::{ParamsCall, RequestClosed};
 mod access_by_permission;
 mod action_blob_change;
@@ -297,6 +303,7 @@ mod empty_view_update;
 use empty_view_update::EmptyViewMove;
 mod ext_column_visible;
 mod ext_validate_part_reads;
+mod factbox_part_editable;
 mod failed_step_blank;
 mod fn_controls;
 mod format;
@@ -351,6 +358,8 @@ mod go_to_key_read_up;
 mod hidden_part_journal;
 mod hidden_part_journal_code;
 mod list_card_action;
+mod new_host_part_access;
+mod new_host_part_bodies;
 mod no_row_part_cells;
 mod no_row_part_served;
 mod no_source_part_pins;
@@ -360,12 +369,15 @@ mod page_var_modeless_temp;
 mod page_var_view;
 mod pageops;
 mod part_assist_edit;
+mod part_field_gate;
 mod part_filter_find;
 mod part_filter_unsaved_host;
 mod part_host_update;
 mod part_insert_swallowed;
 mod part_kept_view;
 mod part_kept_view_pins;
+mod part_open_pins;
+mod part_refill_at_open;
 pub(crate) mod part_refill_from_host;
 mod part_refill_pins;
 mod part_refresh_find_forward;
@@ -395,6 +407,7 @@ mod typed_new_host_part_visible;
 mod validate_view_cells;
 mod validate_view_refresh;
 mod walk_parts;
+pub(crate) mod watched_calls;
 pub(crate) mod ws_trigger_order;
 pub(crate) use shown::ShownNote;
 pub(crate) use state::{
@@ -506,6 +519,10 @@ impl Session {
     fn page_trigger(&mut self, st: &St, name: &str, args: Vec<Value>) -> Result<Option<Value>, Signal> {
         self.data_caption_before_trigger(st, name)?;
         self.ws_caption_before_trigger(st, name)?;
+        let part_marks = match name {
+            "onaftergetrecord" => self.host_read_part_marks(st),
+            _ => Vec::new(),
+        };
         let r = self.in_page_trigger(st, name, |s| s.page_trigger_run(st, name, args));
         if name == "onaftergetcurrrecord" && matches!(r, Err(Signal::Error(_))) {
             // `lookup_refresh.rs` `lookup_move_stopped` reads it.
@@ -515,6 +532,10 @@ impl Session {
         self.data_caption_after_trigger(st, name);
         self.ws_caption_after_trigger(st, name)?;
         self.show_ext_columns_after_first_open_row(st, name)?;
+        if name == "onaftergetrecord" {
+            // The Update of a part it asked lands now, after the second read at the open (`part_refill_from_host.rs`).
+            self.refill_part_after_host_read(st, &part_marks)?;
+        }
         Ok(r)
     }
 
