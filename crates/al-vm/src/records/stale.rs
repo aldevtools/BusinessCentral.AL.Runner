@@ -61,6 +61,7 @@ impl Session {
         before: u64,
         (bulk_shape, by, changed): (crate::state::BulkShape, Option<crate::state::WriteBy>, Vec<u32>),
     ) {
+        self.note_write_after_drop(kind);
         self.note_row_lock_write(t.object, &company, kind, pk);
         let verdict = crate::version_entry::write_verdict(kind, self.through_recordref);
         self.tx.open.table_writes.note(t.object, &company, verdict);
