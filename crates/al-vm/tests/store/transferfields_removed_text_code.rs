@@ -1,5 +1,5 @@
 //! TransferFields from a removed Code or Text source field into a live Code or Text target field of the same number, the cells
-//! of corpus PR 2067 (record/crud/TransferFieldsRemovedText.al, al-runner issues 10194, 10187 and 10001): nothing raises and
+//! of corpus PR 2067 (corpus-pr2067:"TFX TransferFields Text Code", al-runner issues 10194, 10187 and 10001): nothing raises and
 //! the target keeps its value, on the assumption transferfields-removed-text-code. Every other cell keeps main's refusal.
 
 use al_builtins::assumptions::{Assumption, take_hits};

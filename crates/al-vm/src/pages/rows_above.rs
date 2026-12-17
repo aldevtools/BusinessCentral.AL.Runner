@@ -7,15 +7,15 @@ impl Session {
     /// The open read of a plain list (no OnFindRecord or OnNextRecord) that opens on the row its OnOpenPage left Rec on, after the
     /// rows from it on are read: the client steps back from that row and reads each row above it up to the first of the view,
     /// then reads the row again; the rows it holds then start at the first row of the view (corpus
-    /// pages/onopenpage-moves-rec/QrMovedTests.al:292 QR_List_OpenView_Get `O:C;R:C;R:D;R:C;R:B;R:A;R:C;R:C;C:C;`, :305
-    /// _FindLast `O:D;R:D;R:C;R:B;R:A;R:D;R:D;C:D;`, :318 _FindFirstNext `O:B;R:B;R:C;R:D;R:B;R:A;R:B;R:B;C:B;`, :331
-    /// _SetRangeFindLast `O:D;R:D;R:C;R:B;R:D;R:D;C:D;`, :370 _GetThenFilterExcludes `O:C;R:B;R:A;R:B;R:B;C:B;`): the row is read
+    /// corpus:"LT QR Moved Tests"/QR_List_OpenView_Get `O:C;R:C;R:D;R:C;R:B;R:A;R:C;R:C;C:C;`, corpus:"LT QR Moved Tests"/QR_List_OpenView_FindLast
+    /// _FindLast `O:D;R:D;R:C;R:B;R:A;R:D;R:D;C:D;`, corpus:"LT QR Moved Tests"/QR_List_OpenView_FindFirstNext `O:B;R:B;R:C;R:D;R:B;R:A;R:B;R:B;C:B;`, corpus:"LT QR Moved Tests"/QR_List_OpenView_SetRangeFindLast
+    /// _SetRangeFindLast `O:D;R:D;R:C;R:B;R:D;R:D;C:D;`, corpus:"LT QR Moved Tests"/QR_List_OpenView_GetThenFilterExcludes `O:C;R:B;R:A;R:B;R:B;C:B;`): the row is read
     /// again before the step back only when rows followed it. Pinned for a view that ends inside the window, with rows above
     /// the row, on a page of its own; more rows than a window holds are refused.
     ///
     /// With more rows the client reads at most a window of 20 rows from the row on, and steps back over at most 20 rows above
-    /// it (pages/long-list-open/Y37LongListTests.al:101 Get(25) of 30 `R:25..R:30;R:25;R:24..R:5;R:25;R:25;C:25`, :141
-    /// FindLast, :180 a temporary list, :241 Get(5) `R:5..R:24;R:5;R:4..R:1;...`, :281 and :304 21 rows); `First` and `Last`
+    /// it (corpus:"LT Y37 Long List Tests"/LT_C312_List_30Rows_GetRow25 Get(25) of 30 `R:25..R:30;R:25;R:24..R:5;R:25;R:25;C:25`, corpus:"LT Y37 Long List Tests"/LT_C312_List_30Rows_FindLast
+    /// FindLast, corpus:"LT Y37 Long List Tests"/LT_C312_TempList_40Rows_LastInsertMiddle a temporary list, corpus:"LT Y37 Long List Tests"/LT_C312_List_30Rows_GetRow5 Get(5) `R:5..R:24;R:5;R:4..R:1;...`, corpus:"LT Y37 Long List Tests"/LT_C312_List_21Rows_GetRow21 and corpus:"LT Y37 Long List Tests"/LT_C312_List_21Rows_GetRow20 21 rows); `First` and `Last`
     /// then read on from the edge of the rows it holds (`PageState::moved_rec_open_partial`).
     pub(super) fn read_rows_above_the_moved_rec(
         &mut self,
@@ -56,8 +56,8 @@ impl Session {
         self.record_op(RecordOp::Get, &rec, &mut start.clone())?;
         let stored = rec.borrow().fields.clone();
         // The move back onto the row is the client's two reads of a row it holds: the first runs no function control
-        // (Y15LookupThreeFieldLink.al:337 Y26_ThreeLinkCurr_LookupRefresh `next log`). A host without OnAfterGetCurrRecord
-        // reads nothing here (:467 Y26_ThreeLinkPlain_LookupRefresh).
+        // (corpus:"LT Y15 Lookup Three Link Tests"/Y26_ThreeLinkCurr_LookupRefresh `next log`). A host without OnAfterGetCurrRecord
+        // reads nothing here (corpus:"LT Y15 Lookup Three Link Tests"/Y26_ThreeLinkPlain_LookupRefresh).
         if st.borrow().lookup_left.next_plain() {
             self.record_op(RecordOp::Get, &rec, &mut start.clone())?;
         } else {

@@ -70,7 +70,7 @@ impl Session {
         }
         // Import begins a transaction of its own, so a write is allowed inside it even under
         // TransactionModel::None, and the transaction ends with the import
-        // (codeunits/TestWriteTxTestBoundary.al:WriteTx_Test12_AnXmlPortImportMayWriteUnderNone).
+        // (corpus:"Test Write Tx Test Boundary":WriteTx_Test12_AnXmlPortImportMayWriteUnderNone).
         let began_world = self.no_transaction();
         self.tx.tx_world += 1;
         let result = self
@@ -588,7 +588,7 @@ impl Session {
         match schema.node(node).trigger(name) {
             Some(r) => {
                 // `CurrentPath` in a trigger of an export is the path of the element; in an import and outside the triggers it
-                // is empty (metadata/session-system/P94XpPathFlow.al: Export_PathsInTriggers,
+                // is empty (corpus:"LT P94 Xp Path"/Export_PathsInTriggers: Export_PathsInTriggers,
                 // Import_PathsInTriggers).
                 let exporting = inst.borrow().xp_text.iter().any(|(k, _)| *k == 6);
                 if exporting {
@@ -743,7 +743,7 @@ impl Session {
                     self.xp_assign_leaf_text(inst, schema, child, ce)?;
                     // Break in OnAfterAssignVariable of a text element right below the root ends the import there and
                     // OnPostXmlPort runs; Quit ends it without OnPostXmlPort (xmlports/shapes-properties/AyXmlPortFlowTriggers.al:391
-                    // Import_head_Break `pre1;head1;post;`, :417 Import_head_Quit `pre1;head1;`, no rows). Deeper it is not pinned.
+                    // Import_head_Break `pre1;head1;post;`, corpus:"LT AY Flow Trigger Tests"/Import_head_Quit `pre1;head1;`, no rows). Deeper it is not pinned.
                     if let Some(f @ (Flow::Break | Flow::Quit)) = Self::xp_flow(inst) {
                         if schema.node(node).parent.is_some() {
                             return unsupported(
@@ -779,7 +779,7 @@ impl Session {
         // corpus:"LT QR XP Container Tests"/QS_TextAttr_Import_Root, QS_TextAttr_Import_Rows; corpus:"LT U Property Tests"/XmlPort_Import_MissingAndInvalid).
         // A text attribute without `Occurrence` may be missing, as before these pins. A field attribute declared
         // `Occurrence = Optional` may be missing and leaves its field as it is, one declared Required may not
-        // (metadata/platform-tables/AgXmlPortImport.al:248 FieldAttribute_Occurrence_RequiredAndOptional_Import).
+        // (corpus:"LT AG XP Import"/FieldAttribute_Occurrence_RequiredAndOptional_Import).
         // A text attribute of the root text element without `Occurrence` is required too
         // (corpus:"LT XpT Import Options"/Import_TextElementsMissingAttribute, xmlport 73421).
         // So is a text attribute without `Occurrence` of a text element right below a table element in a pinned shape
@@ -1131,9 +1131,9 @@ impl Session {
         // A field element bound to a FlowField is skipped by an import: the field keeps its value and OnAfterAssignField
         // does not run. Xml: every method, with the trigger or without (corpus:"LT AY Lk FlowField Tests":
         // Import_AutoCalc and Import_NoAutoCalc for Lookup, `before-insert=;`; corpus:"LT AY Lk FlowField Tests"/PYD_Import_Xml_ExistMinMaxAverage for Exist,
-        // Min, Max, Average, Lookup and Count with triggers; xmlports/shapes-properties/XmlPortFlowFieldSumCount.al:
-        // 326-372 for Sum and Count). VariableText: Lookup, Count and Min (:415); FixedText: Lookup and Count (:439). A text that
-        // is no value of the type is skipped too for a Decimal or Boolean element (:389, :402); for an Integer one the schema
+        // Min, Max, Average, Lookup and Count with triggers; corpus:"LT XpFS FlowField":
+        // 326-372 for Sum and Count). VariableText: Lookup, Count and Min (corpus:"LT XpFS FlowField"/Export_Xml_FlowFilterOnView_Utf16); FixedText: Lookup and Count (corpus:"LT XpFS FlowField"/Export_Xml_FlowFilterRangeOnView_Utf16). A text that
+        // is no value of the type is skipped too for a Decimal or Boolean element (corpus:"LT XpFS FlowField"/Export_Xml_SumAndCountFlowFields_Utf16); for an Integer one the schema
         // check fails (:377 `many`). The other methods of the text formats and the other wrong texts are not pinned.
         if let Some(method) = calc {
             use al_ir::CalcMethod;
@@ -1371,7 +1371,7 @@ impl Session {
             return Ok(());
         }
         // A blank field attribute is not validated, even with FieldValidate = Yes, where a blank field element is
-        // (BjXmlPortDefaultValidation.al:625 'AttrDef blank'/'AttrYes blank' against :641 'ElDef blank'). Pinned for a field
+        // (corpus:"LT BJ Xv Tests"/RG_FieldAttribute_Relation_DfvTrue_AutoSaveOn 'AttrDef blank'/'AttrYes blank' against corpus:"LT BJ Xv Tests"/RG_FieldElement_Relation_DfvTrue_AutoSaveOn 'ElDef blank'). Pinned for a field
         // with a TableRelation, and for an Enum or Option field with OnValidate, an empty or one-blank attribute giving member 0
         // (corpus:"LT Y72 XP TextType Enum"/BlankAttribute_Import_Literal `ins 5 res=0 plain=0 opt=0`,
         // corpus:"LT Y72 XP TextType Enum"/BlankAttribute_Import_Literal_ValidateYes_And_Off with FieldValidate = Yes and DefaultFieldsValidation = false).

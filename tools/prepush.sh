@@ -8,7 +8,8 @@
 #      `#if BCnnPLUS` corpus file cited by a gate (gate_completeness).
 #   3. al-builtins: the assumption registry tests, and builtin_ids.rs up to date.
 #   4. code ratchets: file_size_ratchet (metrics/file-sizes.toml), fn_length_ratchet
-#      (metrics/fn-lengths.toml) and os_access_ratchet (metrics/os-access.toml).
+#      (metrics/fn-lengths.toml), os_access_ratchet (metrics/os-access.toml) and
+#      old_citation_ratchet (metrics/old-citations.toml).
 #   5. clippy -D warnings on the crates the branch changed (all targets). A change to a workspace
 #      file (Cargo.toml, Cargo.lock, rustfmt.toml, clippy.toml, .cargo/) runs it on the workspace.
 #
@@ -82,7 +83,7 @@ cmds=(
     "cargo test -p al-test-cli --test gate_completeness -q"
     "cargo test -p al-builtins --lib -q assumptions"
     "cargo test -p al-builtins --test builtin_ids_current -q"
-    "cargo test -p al-test-cli --test file_size_ratchet --test fn_length_ratchet --test os_access_ratchet -q"
+    "cargo test -p al-test-cli --test file_size_ratchet --test fn_length_ratchet --test os_access_ratchet --test old_citation_ratchet -q"
 )
 if [ -n "$sel" ]; then
     cmds+=("cargo clippy $sel --all-targets -- -D warnings")

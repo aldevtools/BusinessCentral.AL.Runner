@@ -5,8 +5,8 @@ use super::Schema;
 use crate::{Session, Signal};
 
 /// The events of codeunit "Reporting Triggers" BC raises around a render (reports/layouts-saveas, events/platform-
-/// triggers/PeVTests.al:721 `saveas static html`: SubstituteReport, SelectReportLayoutCode, HasCustomLayout,
-/// SelectedBuiltinLayoutType, ApplicationReportMergeStrategy; :750 OnDocumentReady after a render), and the ones
+/// corpus:"LT V Platform Event Tests"/PW_RaisedEvents_HtmlFormat `saveas static html`: SubstituteReport, SelectReportLayoutCode, HasCustomLayout,
+/// SelectedBuiltinLayoutType, ApplicationReportMergeStrategy; corpus:"LT V Platform Event Tests"/PW_RaisedEvents_Execute OnDocumentReady after a render), and the ones
 /// Base Application answers for a render (FetchReportLayoutByCode, OnIntermediateDocumentReady, GetCompanyMetadata).
 /// This runtime raises none of them for a placeholder.
 const LAYOUT_EVENTS: &[(&str, &str)] = &[

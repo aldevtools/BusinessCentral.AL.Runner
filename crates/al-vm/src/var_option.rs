@@ -1,7 +1,7 @@
 //! An Option handed to a `var` parameter whose declared member list differs from the variable's (al-runner issues 7994 and
 //! 8291): which members the parameter reads while the call runs, and which the caller's variable has after it. Pinned by
 //! tests/al-language/types/enum-option/: corpus:"OVM Member Lists Tests", corpus:"OVM Memberless Eval Tests" (OVME),
-//! corpus:"OVN Memberless Writes Tests" (OVMW), corpus:"OVN Memberless Callers Tests" (OVMC), OptionVarMemberlessUnheard.al (OVMU, an event
+//! corpus:"OVN Memberless Writes Tests" (OVMW), corpus:"OVN Memberless Callers Tests" (OVMC), corpus:"OVU Unheard Callers Tests", corpus:"OVU Unheard Hand On Tests", corpus:"OVU Unheard Elem Store Tests" (OVMU, an event
 //! publisher no subscriber hears) and corpus:"OVN Direct Callers Tests". The callers the corpus does not pin are refused
 //! where the call is lowered (al-sema `lower/var_option_arg.rs`).
 //!
@@ -262,7 +262,7 @@ pub(crate) fn cleared_array(v: Value, declared: impl FnOnce() -> RtType, id: Bui
 /// The value an element of an array of Options declared without members (`el`) takes when `how` stores `v` into it, in
 /// `array`, while it holds `current` with members: a caller's members, of a `var` array parameter, of a by-value array
 /// parameter, or CopyArray filled. `v` comes unconverted from `A[i] := x` (al-sema `memberless_option_array_assign`).
-/// Pinned (corpus:"OVN Memberless Writes Tests" (OVMW), OptionVarMemberlessEvaluate.al (OVME)):
+/// Pinned (corpus:"OVN Memberless Writes Tests" (OVMW), corpus:"OVM Memberless Eval Tests" (OVME)):
 /// - an Integer assigned keeps the held members, with the ordinal: in a `var` array parameter (OVMW:790, :801), a by-value
 ///   array parameter (OVMW:833) and a local array CopyArray filled (OVMW:560, :813);
 /// - in a `var` array parameter only: Evaluate keeps them (OVME:552), and so does Clear of the element (OVMW:799); an Option
@@ -274,7 +274,7 @@ pub(crate) fn cleared_array(v: Value, declared: impl FnOnce() -> RtType, id: Bui
 /// memberless store, OVMU:988-1003).
 ///
 /// An element declared with members that holds none refuses every store: a memberless store or CopyArray from memberless
-/// Options left it so (OVMW:771, :539), and on BC it keeps no members when the caller assigns it, so the held list then
+/// Options left it so (OVMW:771, corpus:"OVM Memberless Eval Tests"/Event_MembersPublisher_Evaluate), and on BC it keeps no members when the caller assigns it, so the held list then
 /// takes no members either (OVMW:483-491); the run does not model that state. Refusing the caller's store keeps the state
 /// from reaching the arms above. Its reads stay (OVMW:488-489). Every other store refuses: another store kind, another value or the value of another place (an element of an array, a
 /// `var` parameter, a global: it may hold another list than its own), or another array. `None`: the usual conversion.

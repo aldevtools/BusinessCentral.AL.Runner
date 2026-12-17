@@ -203,7 +203,7 @@ fn change_log_loaded_on_the_insert_event_is_kept() {
 }
 
 // Cell M3 in the plain job (LmLoginCacheTests.al:570-581): 423 loads in the setup ask of the login's first write; the test
-// session asks it again after the install sessions did (Y69InstallTriggerSetup.al:134).
+// session asks it again after the install sessions did (corpus:"LT Y69 Install Trigger Setup"/Y69_InstallTriggerSetup_SubscribersInATestSession).
 #[test]
 fn change_log_loaded_in_the_setup_ask_is_kept() {
     let got = run(&partner("Q.K := 1; Q.Insert();", ""), READ_423);

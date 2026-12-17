@@ -192,8 +192,8 @@ fn written_layout(fields: &[&str]) -> String {
 
 /// The error of a parameters string without the XML declaration: BC reads the text as a filter on the Parameter Name field of
 /// the Object Options table and fails on the first character its filter syntax does not allow there. Pinned for two roots
-/// (reports/request-page/ReportParametersBareRoot.al:294-309 RPB_SaveAs_NoDeclaration, :329-339 RPB_Execute_NoDeclaration,
-/// :362-376 RPB_RunRequestPage_NoDeclaration; code `Filter:CSide`, `log` empty):
+/// (corpus:"LT RPB Bare Root"/RPB_SaveAs_NoDeclaration, corpus:"LT RPB Bare Root"/RPB_Execute_NoDeclaration,
+/// corpus:"LT RPB Bare Root"/RPB_RunRequestPage_NoDeclaration; code `Filter:CSide`, `log` empty):
 /// `<ReportParameters>` fails on `>` (SaveAs, Execute, RunRequestPage), `<ReportParameters name="` on `=` (SaveAs). The
 /// parameters are read after OnInitReport (:226-236 `bare self-closing` blanks the option OnInitReport set), so under SaveAs and
 /// Execute the error comes where they are applied; RunRequestPage raises it before the page opens (`run_request_page`). Any
@@ -275,7 +275,7 @@ impl Session {
         let refuse = || unsupported(format!("the parameter {name} = {text} (this form is not pinned)"));
         // An empty text sets the variable to its blank value, whatever the request page's OnInit or OnInitReport set: Text
         // and Code '', Date, Time and DateTime undefined, Integer, Decimal and BigInteger 0, Boolean No, an Option its first
-        // member and an Enum the value 0 (Y68SelfClosingParams.al:263-343, :373-405).
+        // member and an Enum the value 0 (corpus:"LT Y68 SC Tests"/Q1_Execute_SelfClosing_TextLike, corpus:"LT Y68 SC Tests"/Q1_Execute_SelfClosing_OtherTypes, corpus:"LT Y68 SC Tests"/Q1_Execute_EmptyWithEndTag_AndMixed, corpus:"LT Y68 SC Tests"/Q1_Execute_SelfClosing_OptionsAndRoot, corpus:"LT Y68 SC Tests"/DataXml).
         if text.is_empty() {
             return match current {
                 Value::Text(_) => Ok(Value::Text("".into())),

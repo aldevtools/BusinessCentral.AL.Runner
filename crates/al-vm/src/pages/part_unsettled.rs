@@ -22,11 +22,11 @@ use super::pinned_shape::{PartStep, PinnedPart, TestCall};
 use super::*;
 use al_builtins::page_op::PageMethod;
 
-/// The pages of the pin (PartNewRowPageVariable.al pages 62635..62637 on hosts 62640..62642), see `part_pages_are`: a Document
-/// host with no trigger whose controls are fields of Rec and this part (:419); a ListPart with AutoSplitKey, with or without
-/// DelayedInsert and PopulateAllFields (:335, :449, :564), whose triggers are OnAfterGetRecord, OnNewRecord, OnInsertRecord and
+/// The pages of the pin (corpus:"PG NV New Row Page Variable" pages 62635..62637 on hosts 62640..62642), see `part_pages_are`: a Document
+/// host with no trigger whose controls are fields of Rec and this part (corpus:page:"PG NV Doc Split"); a ListPart with AutoSplitKey, with or without
+/// DelayedInsert and PopulateAllFields (corpus:page:"PG NV Lines Split", corpus:page:"PG NV Lines DelayedSplit", corpus:page:"PG NV Lines DelayedSplitPop"), whose triggers are OnAfterGetRecord, OnNewRecord, OnInsertRecord and
 /// OnModifyRecord (:386..:410; no OnAfterGetCurrRecord); controls over fields of Rec without a trigger and over page variables,
-/// those with or without OnValidate (:346, :359, :371); `SubPageLink = "Doc No." = field("No.")` (:437), no view, no filter but
+/// those with or without OnValidate (:346, :359, :371); `SubPageLink = "Doc No." = field("No.")` (corpus:page:"PG NV Doc Split"), no view, no filter but
 /// the link's; no page extension, table extension or subscriber.
 const PAGES: PinnedPart = PinnedPart {
     host_type: ir::PageType::Document,

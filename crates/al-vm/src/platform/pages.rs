@@ -166,7 +166,7 @@ fn view_text(o: &Object, table: Option<&al_ir::ObjectHead>, table_objects: &al_i
                 )
             {
                 // A Date field blank or not blank: `filter('')` and `filter(0D)` read `Field7=FILTER('')`, `filter(<> '')` reads
-                // `Field7=FILTER(<>'')` (testpage/CdTestPageLeads.al:890-905
+                // `Field7=FILTER(<>'')` (corpus:"LT CD TestPage Leads"/SH_SourceTableView_DateFilterBlank_PageMetadata
                 // SH_SourceTableView_DateFilterBlank_PageMetadata).
                 conds.push(format!("Field{}=FILTER({text})", f.id));
             } else if let Some(n) = rest

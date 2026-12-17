@@ -1,9 +1,9 @@
 //! Frees the XML nodes that only the cycle between a node and its parent keeps alive (al-runner issue 8560).
 //!
 //! A node holds its parent strongly, as BC does: AL that keeps only a node of a document still reaches the document
-//! (`GetDocument` answers Yes and writes it, xml/XmlElement.al:349 Navigation_Parent_Document, xml/XmlNodes.al:363
+//! (`GetDocument` answers Yes and writes it, corpus:"LT XmT Element"/Navigation_Parent_Document, corpus:"LT XmT Nodes"/Node_Navigation
 //! Node_Navigation), and a root element whose document variable went out of scope still has its document as parent
-//! (xml/XmlElement.al:521 AddAfterSelf_Root_Error, :601 ReplaceWith_Root_Unparented). The parent holds its children
+//! (corpus:"LT XmT Element"/AddAfterSelf_Root_Error, corpus:"LT XmT Element"/ReplaceWith_Root_Unparented). The parent holds its children
 //! strongly too, so a node with a parent is in a reference cycle that `Rc` never frees; BC's .NET garbage collector does.
 //!
 //! [`note`] registers every node that gets a parent, on the thread that made it (`Rc` never leaves that thread). When

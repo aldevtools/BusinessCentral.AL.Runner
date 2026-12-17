@@ -302,12 +302,12 @@ the argument count of a measured cell. Such a call builds or reads a .NET object
 the type keeps touching everything.
 
 - `System.Net.Mail.MailAddress`: the constructor with one argument (valid and invalid text, the invalid one caught by a
-  TryFunction) and with two arguments, `Address`, `DisplayName`, `User`, `Host` and `ToString()` (corpus
-  `tests/al-language-onprem-dotnet/dotnet/dotnet/AfMailAddress.al:21-31`, `:48-128`). Email Account Impl.
+  TryFunction) and with two arguments, `Address`, `DisplayName`, `User`, `Host` and `ToString()`
+  (`corpus:"LT AF MailAddress"/TryCreate`, `corpus:"LT AF MailAddress"/TryCreateWithName`; the tests `corpus:"LT AF MailAddress"/AF_MailAddress_Valid`, `corpus:"LT AF MailAddress"/AF_MailAddress_WithDisplayName`, `corpus:"LT AF MailAddress"/AF_MailAddress_Invalid_NoAt`, `corpus:"LT AF MailAddress"/AF_MailAddress_Invalid_Empty`, `corpus:"LT AF MailAddress"/AF_MailAddress_Invalid_TwoAt` and `corpus:"LT AF MailAddress"/AF_MailAddress_TwoArguments`). Email Account Impl.
   `ConvertEmailAddress` calls the constructor and `Address` from the Base app's install; on main that tied every
   unordered install of an outside suite (al-runner issue 6924). `MailAddressCollection`, the constructor with three
   arguments, `Equals`, `GetHashCode` and `GetType` are not listed. The list does not read whether a TryFunction traps
-  the error of an invalid text: that error's text depends only on the argument (`AfMailAddress.al:82`, `:93`, `:104`),
+  the error of an invalid text: that error's text depends only on the argument (`corpus:"LT AF MailAddress"/AF_MailAddress_Invalid_NoAt`, `corpus:"LT AF MailAddress"/AF_MailAddress_Invalid_Empty`, `corpus:"LT AF MailAddress"/AF_MailAddress_Invalid_TwoAt`),
   so the install order cannot change it.
 
 The list decides the install footprint only. The stop of install code (`stop_form`) still counts a call of the list as

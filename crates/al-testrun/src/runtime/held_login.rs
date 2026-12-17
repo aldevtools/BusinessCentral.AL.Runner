@@ -223,7 +223,7 @@ pub(super) fn held_reads(
 /// `OwnLogin`). A test that sees none of it sees what main, with a login of its own per codeunit,
 /// gave it: the rows an earlier Disabled codeunit committed, which a later codeunit sees whatever the login
 /// (QuCommitIsolation.al:711-760, corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees), and session state that lasts for
-/// the session (TestCuP7BReader.al:24-37). Not moved, the session keeps them: a login of which the runner noted nothing
+/// the session (corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft). Not moved, the session keeps them: a login of which the runner noted nothing
 /// (`held_opened` `None`). A later codeunit under Disabled isolation adds its carry mark here ([`carried_mark`]).
 pub(super) fn held_marks(
     held: Option<&al_vm::HeldLogin>,

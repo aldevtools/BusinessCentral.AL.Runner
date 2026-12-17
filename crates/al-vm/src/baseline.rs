@@ -512,11 +512,11 @@ impl Session {
     /// Puts into `b` the numbers the session took since `b` from the sequences `b` holds. Under runner 130450 a test's
     /// `NumberSequence.Next` is not given back when the codeunit's writes are rolled back, while its new sequences and its
     /// isolated storage writes are (testlibraries test-framework/onrun-storage/Y35OnRunStorage.al:30-31, C302_B2_TestWritesStorage
-    /// :447-457). A test's Restart of a sequence of `b` is rolled back too, with the numbers taken after it: the later
+    /// corpus:"LT Y35 B2 Reads Test"/C302_B2_TestWritesStorage). A test's Restart of a sequence of `b` is rolled back too, with the numbers taken after it: the later
     /// codeunits see the sequence as it was just before the first Restart, the numbers taken before it included. A test's
     /// Delete of a sequence of `b` that it had not taken numbers from, and what it did with the name after (Insert,
     /// Next), is rolled back the same way. codeunits/run-onrun/SeqCarry.al (corpus pin 9cf26907, every CI major and
-    /// SaaS): Restart R1_Act :391-411, read by R2_Act :503-510; Delete D1_Act :123-132, read by D2_Act :206-211.
+    /// SaaS): Restart corpus:"LT Y56 R1 Restarts"/R1_Act, read by corpus:"LT Y56 R2 Reads"/R2_Act; Delete corpus:"LT Y56 D1 Deletes"/D1_Act, read by corpus:"LT Y56 D2 Reads"/D2_Act.
     /// `None`: no number was taken and nothing was rolled back. `Some(false)`: a sequence of `b` was changed otherwise (a
     /// Delete after numbers were taken from it, or both Restart and Delete), which is not pinned; `b` is left as it was.
     pub fn carry_numbers_taken(&self, b: &mut Baseline) -> Option<bool> {
@@ -879,7 +879,7 @@ mod tests {
     }
 
     // A platform table of `UNSEEDED_ROWS` that the session's own DeleteAll without filters emptied is read
-    // (`Session::is_unseeded`, al-vm records.rs; al-language-onprem/metadata/PtOnPremTables.al Y17_PowerBIBlob_BlobRoundTrip,
+    // (`Session::is_unseeded`, al-vm records.rs; corpus:"LT PT OnPrem Tables"/Y17_PowerBIBlob_BlobRoundTrip,
     // corpus master 97c29f86). A baseline read back from its bytes (a thread's own copy, the shared baseline, the baseline
     // cache) holds what the captured one holds, so it holds the mark too.
     #[test]

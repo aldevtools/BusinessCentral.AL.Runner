@@ -397,11 +397,11 @@ fn codeunit_id(codeunit: i32) -> Option<u32> {
 /// `AddAction` whose method is not `Run` in any letter case. Only a name of `REFUSED_MEMBERS` (any letter case) on a codeunit
 /// that exists (`CodeunitShape::Normal` or `Other`) leaves main's answer. Its one measured cell is the three-argument call,
 /// the name spelled as listed, on a compiled codeunit of the app under test of no Subtype with neither an OnRun trigger nor
-/// TableNo that declares no procedure of the name (73027, EnTErrorInfoRaise.al:9): it raises the unknown-type error. Every
+/// TableNo that declares no procedure of the name (73027, corpus:"LT EnT ErrorInfo Actions"): it raises the unknown-type error. Every
 /// other shape of those five names on a codeunit that exists refuses (the issue 9543 probe measures them). Everything else
 /// keeps main's answer, the action is taken: every measured name outside the five takes it (NoSuchMethod and the empty name,
-/// EnTErrorInfoRaise.al:152, :154; `ASSUMED_TAKEN`), and so does codeunit 0 or an id no codeunit has (EnTErrorInfoRaise.al:148,
-/// :150); a negative id is taken as main did.
+/// corpus:"LT EnT ErrorInfo Raise"/AddAction_Invalid; `ASSUMED_TAKEN`), and so does codeunit 0 or an id no codeunit has (corpus:"LT EnT ErrorInfo Raise"/AddAction_Invalid,
+/// corpus:"LT EnT ErrorInfo Raise"/AddAction_Invalid); a negative id is taken as main did.
 fn add_named_action(c: &dyn Ctx, codeunit: i32, method: &str, args: usize) -> Result<(), Signal> {
     let id = codeunit_id(codeunit);
     let shape = id.map(|id| c.codeunit_shape(id));
@@ -675,7 +675,7 @@ pub fn copy_of(v: &Value) -> Option<Value> {
 }
 
 /// The error a collecting scope raises when it ends holding one Internal error `held`, whose Message is `collected`, code
-/// Dialog (session-system/TestProbeSessionMiscContracts.al:ErrorCollection_ScopeExitText). The raised text has a backslash
+/// Dialog (corpus:"PA Misc Contracts"/ErrorCollection_ScopeExitText). The raised text has a backslash
 /// where the collected Message has a line break (corpus:"LT PnB ErrorInfo"/RO_CollectedErrorInfo_Internal_NotCleared_ScopeExit;
 /// corpus PR 1666 ErrorInfoInternalText.al:365-389). Where the held Message is still the one a measured collection gave
 /// (`collect_measured`), through assumption `errorinfo-internal-text`: the exception `GetLastErrorObject` answers has the

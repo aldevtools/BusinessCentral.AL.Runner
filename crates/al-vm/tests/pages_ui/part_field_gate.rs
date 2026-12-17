@@ -626,7 +626,7 @@ fn a_host_with_other_page_properties_is_flagged() {
 }
 
 // Review round 1, HIGH 1: another expression, the literal Editable = false beside an Enabled expression, or a variable another
-// code sets is no pinned cell, also on the pinned layout. Corpus PR 2161 measures them (PartEditableMatrix.al
+// code sets is no pinned cell, also on the pinned layout. Corpus PR 2161 measures them (corpus-pr2161:"LT PEM Part Editable Matrix"
 // `CardLnkLP_Validate` `EdNot`, `EdRec`, `EdLitEnVar`; `CardLnkLP_Action` `EdVar` `Y...` after OpenAll): flagged.
 #[test]
 fn other_expressions_and_setters_on_the_pinned_layout_are_flagged() {
@@ -636,7 +636,7 @@ fn other_expressions_and_setters_on_the_pinned_layout_are_flagged() {
     answers("PinnedLayoutActionSetter", true, true);
 }
 
-// Review round 1, HIGH 4: an action of the part reads Enabled() Yes behind a false Enabled expression (PartEditableMatrix.al,
+// Review round 1, HIGH 4: an action of the part reads Enabled() Yes behind a false Enabled expression (corpus-pr2161:"LT PEM Part Editable Matrix",
 // `Mark` Yes in every read): flagged. Review round 2, HIGH 3: on a flip no probe measures for its layout (the Edit action on a
 // Card with an unlinked ListPart) it answers as before: a false Enabled expression is refused.
 #[test]
@@ -653,7 +653,7 @@ fn the_literal_editable_false_answers_no_before_any_other_fact() {
     answers("SourcelessEmptyLiteral", false, false);
 }
 
-// A group of the host that says Editable = false: BC answers No for the part's fields (PartEditableMatrix.al
+// A group of the host that says Editable = false: BC answers No for the part's fields (corpus-pr2161:"LT PEM Part Editable Matrix"
 // `GrpEdOff_Action`). Behind a part control that says No too: No. Behind one that says Yes the runner's own answer leaves the
 // group out: refused. A group's Editable does not decide Enabled() (`GrpEdOff_Action` `.N..` with Flag false).
 #[test]
@@ -665,7 +665,7 @@ fn a_host_group_that_says_false_answers_no_or_is_refused() {
     answers("GroupedEnabled", true, true);
 }
 
-// PartEditableFlips.al: on its hosts one flip and two flips at once are measured; the part control decides as without them.
+// corpus-pr2166:"LT PEF Part Editable Flips": on its hosts one flip and two flips at once are measured; the part control decides as without them.
 // The View action on a Card without a source table (`CardNoSrcLP_Base_ViewAction` `EdVar` `N...`), a page that says
 // Editable = false (`CardNoSrcLP_HostEdOff_Action` `EnVar` `.N..`), the Edit action on the pinned layout and on its host on no
 // row (`CardLnkLP_Base_EditAction`, `CardLnkLP_Base_HostNoRowEdit`), a page that says Editable = true with the Edit action on
@@ -695,14 +695,14 @@ fn unmeasured_flips_answer_as_before() {
         "Editable expression that is false (not pinned)",
     );
     refused("GroupTrueThreeFlips", "Editable expression that is false (not pinned)");
-    // A page without a source table has no Edit action on BC (PartEditableFlips.al, header): no cell, as before.
+    // A page without a source table has no Edit action on BC (corpus-pr2166:"LT PEF Part Editable Flips", header): no cell, as before.
     refused(
         "SourcelessViewThenEdit",
         "Editable expression that is false (not pinned)",
     );
 }
 
-// PartEditableFlips.al `CardLnkCP_Base_EmptyPart`: every field of a CardPart that shows no row reads Editable() No, also
+// corpus-pr2166:"LT PEF Part Editable Flips" `CardLnkCP_Base_EmptyPart`: every field of a CardPart that shows no row reads Editable() No, also
 // behind a part control that says Yes. The runner's own answer is Yes there: refused. A field that is read-only itself reads
 // No either way: flagged.
 #[test]
@@ -712,7 +712,7 @@ fn an_empty_card_part_refuses_where_its_own_answer_differs() {
 }
 
 // Review round 1, HIGH 6: on a page without a source table opened for view, a true Editable leaves the field's own answer,
-// Yes on BC (PartEditableMatrix.al `CardNoSrcLP_ViewOnOpen` `EdVar` `Y...`) and No here: refused. A field that says
+// Yes on BC (corpus-pr2161:"LT PEM Part Editable Matrix" `CardNoSrcLP_ViewOnOpen` `EdVar` `Y...`) and No here: refused. A field that says
 // Editable = false itself reads No there (`..N` in the same cell), its own answer: flagged. Review round 2, HIGH 1: a field
 // read-only through its part page answers as before (No, assumption part-field-under-true-part-expression). On a host with a
 // source table every part field reads No in view mode (`CardLnkLP_ViewOnOpen` `EdVar` `N...`), its own answer here too:
@@ -728,7 +728,7 @@ fn open_view_refuses_only_the_reads_whose_own_answer_differs() {
 }
 
 // Review round 3, HIGH 1: a group of the host that says false is a flip of its own, measured on the pinned layout opened for
-// edit with no other flip (PartEditableMatrix.al `GrpEdOff_Action`). With another flip (`CurrPage.Editable(false)`; the Edit
+// edit with no other flip (corpus-pr2161:"LT PEM Part Editable Matrix" `GrpEdOff_Action`). With another flip (`CurrPage.Editable(false)`; the Edit
 // action and a host on no row) the cell is unmeasured and answers as before: a false expression is refused.
 #[test]
 fn a_host_group_that_says_false_with_other_flips_answers_as_before() {
@@ -737,7 +737,7 @@ fn a_host_group_that_says_false_with_other_flips_answers_as_before() {
 }
 
 // Review round 3, HIGH 2: an action of the part under a group that says Enabled = false reads Enabled() Yes on the pinned
-// layout (PartEditableMatrix.al `GrpEnOff_Action` `....Y`): flagged. On a Document no probe measures that group, and a group
+// layout (corpus-pr2161:"LT PEM Part Editable Matrix" `GrpEnOff_Action` `....Y`): flagged. On a Document no probe measures that group, and a group
 // whose Editable is an expression is measured nowhere: both answer as before (a false Editable expression is refused).
 #[test]
 fn a_host_group_is_served_only_where_its_form_and_value_are_measured() {
@@ -750,7 +750,7 @@ fn a_host_group_is_served_only_where_its_form_and_value_are_measured() {
 }
 
 // Review round 3, HIGH 3: an unlinked ListPart shows its own table, so a host on no row says nothing of the part's rows. With
-// rows in the part's table the host on no row is the measured cell (PartEditableMatrix.al `Unlinked_HostOnNoRow`, whose
+// rows in the part's table the host on no row is the measured cell (corpus-pr2161:"LT PEM Part Editable Matrix" `Unlinked_HostOnNoRow`, whose
 // `Seed` keeps the lines): flagged. With none it is a second flip no probe measures on that layout: as before, refused.
 #[test]
 fn an_unlinked_part_on_a_host_on_no_row_counts_its_own_rows() {
@@ -761,7 +761,7 @@ fn an_unlinked_part_on_a_host_on_no_row_counts_its_own_rows() {
     );
 }
 
-// An empty ListPart opened for edit shows only its blank new line: that is the part on no row PartEditableFlips.al measures
+// An empty ListPart opened for edit shows only its blank new line: that is the part on no row corpus-pr2166:"LT PEF Part Editable Flips" measures
 // (`CardLnkLP_Base_EmptyPart`). A cursor on the blank line past rows the part shows is a state no probe has: as before, a false
 // expression is refused.
 #[test]
@@ -770,8 +770,8 @@ fn a_part_past_its_rows_answers_as_before() {
 }
 
 // Review round 4, HIGH 1: a group that says a literal true is a flip also beside a literal false, on the same group or on a
-// group around it. The probes measure a group with one false literal (PartEditableMatrix.al `GrpEdOff_Action`,
-// `GrpEnOff_Action`) and a group with a true literal (PartEditableFlips.al `GrpEdOn`), never both on one chain: two flips, as
+// group around it. The probes measure a group with one false literal (corpus-pr2161:"LT PEM Part Editable Matrix" `GrpEdOff_Action`,
+// `GrpEnOff_Action`) and a group with a true literal (corpus-pr2166:"LT PEF Part Editable Flips" `GrpEdOn`), never both on one chain: two flips, as
 // before. A false part control expression is refused; a true one is taken as no property (assumption
 // part-field-under-true-part-expression).
 #[test]

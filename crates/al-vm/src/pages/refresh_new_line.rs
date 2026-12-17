@@ -181,8 +181,8 @@ impl Session {
 
     /// The refresh of a page that offers the new-row line, on a view without rows: it shows that line, OnNewRecord and
     /// OnAfterGetCurrRecord run twice, the key from the filters, nothing is inserted (corpus master 97c29f86,
-    /// pages/journal-batch-switch/Y17JournalBatchSwitch.al:485 UpdWs_BatchSwitch_ToEmptyBatch `V:done 20000;N:B3/0 below=Yes;
-    /// C:B3/0;N:B3/0 below=Yes;C:B3/0`, :560 without the Find in code); with `once` one time (`failed_step_lands_on_new_line`).
+    /// corpus:"LT Y17 JB Tests"/UpdWs_BatchSwitch_ToEmptyBatch `V:done 20000;N:B3/0 below=Yes;
+    /// C:B3/0;N:B3/0 below=Yes;C:B3/0`, corpus:"LT Y17 JB Tests"/UpdWs_BatchSwitch_NoFindInCode_ToEmptyBatch without the Find in code); with `once` one time (`failed_step_lands_on_new_line`).
     pub(super) fn show_new_line_of_empty_view(
         &mut self,
         st: &St,

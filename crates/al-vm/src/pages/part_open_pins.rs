@@ -5,10 +5,10 @@
 //! trigger names served parts whose OnOpenPage set another key or filter, procedures that replaced the rows before the ask,
 //! three host rows, a SubPageView without a link and combinations of a route and asks no cell made.
 //!
-//! The cells: corpus PR 2007 (pages/parts/PartRefillFromHostVariable.al, merged, not yet in the pin) `OpenEdit_Open_PartReadsTwice`;
-//! probe PR 2050 (pages/parts/PartOpenReadsTwiceShapes.al, merged, not yet in the pin) and probe PR 2071
-//! (pages/parts/PartOpenReadsTwiceOpenPage.al, merged, not yet in the pin) and probe PR 2118
-//! (pages/parts/PartOpenReadsTwiceAfterCalls.al, open), each the same on every supported major. Name slots: `«T»` the host's
+//! The cells: corpus PR 2007 (corpus-pr2007:"PAG RH Refill Tests", merged, not yet in the pin) `OpenEdit_Open_PartReadsTwice`;
+//! probe PR 2050 (corpus-pr2050:"PAG OR Open Read Tests", merged, not yet in the pin) and probe PR 2071
+//! (corpus-pr2071:"PAG OP Open Page Tests", merged, not yet in the pin) and probe PR 2118
+//! (corpus-pr2118:"PAG OC After Open Tests", open), each the same on every supported major. Name slots: `«T»` the host's
 //! table, `«L»` the part's table, `«P»` the part page, `«W»` the log codeunit, `«O»` the once-flag codeunit. The find parts
 //! whose OnOpenPage ends with FindFirst or Get (probe PR 2071) are no cell: their first read asks `=>`, which main does not
 //! serve (`open/first_row_which.rs`, runner PR 10506); issue 10660 adds them once it lands.
@@ -68,13 +68,13 @@ const OPEN_VIEW: Open = Open {
     rows: 1,
 };
 
-/// The cells. Corpus PR 2007 `OpenEdit_Open_PartReadsTwice` (:789). Probe PR 2050: `OpenEdit_Open_PartReadsTwice` and
+/// The cells. Corpus PR 2007 corpus-pr2007:"PAG RH Refill Tests"/OpenEdit_Open_PartReadsTwice. Probe PR 2050: `OpenEdit_Open_PartReadsTwice` and
 /// `OpenEdit_RowsKept_PartReadsTwice` (the ListPlus host, OpenEdit, one `Update(false)`), `OpenView_Open_PartReadsTwice`,
 /// `OpenEdit_UpdateTrue_PartReadsTwice`, `OpenEdit_TwoUpdates_PartReadsTwice`, `OpenEdit_TwoHostRows_HostNextRefillsThePart`
 /// (two host rows), `OpenEdit_CardHost_PartReadsTwice`, `OpenView_CardHost_PartReadsTwice`, the plain part's
 /// `OpenEdit_PlainPart_ReadsAgainFromFirstRow` and `OpenView_PlainPart_ReadsAgainFromFirstRow`. Probe PR 2071:
 /// `OpenEdit_ListPlus_PartEmptyOnOpenPage`, `OpenEdit_HostOwnUpdateAfterPart` and `OpenEdit_HostOwnUpdateBeforePart`. Probe
-/// PR 2118 (pages/parts/PartOpenReadsTwiceAfterCalls.al, codeunit 69929): the ListPlus host by OpenEdit with one
+/// PR 2118 (corpus-pr2118:"PAG OC After Open Tests", codeunit 69929): the ListPlus host by OpenEdit with one
 /// `Update(false)` and one, two or three host rows, then the host's and the part's moves (`SecondHostMoves`).
 const CELLS: &[Cell] = &[
     Cell {
@@ -230,7 +230,7 @@ impl Session {
     }
 }
 
-/// Corpus PR 2007 (pages/parts/PartRefillFromHostVariable.al) page 69432 "PAG RH Period Host".
+/// Corpus PR 2007 (corpus-pr2007:"PAG RH Refill Tests") page 69432 "PAG RH Period Host".
 const RH_HOST: &[&str] = &[
     "PageType = ListPlus",
     "SourceTable = \"«T»\"",
@@ -302,8 +302,8 @@ const RH_CALLEES: &[&str] = &[
     "\"«W»\".IsStart: begin exit((((No >= 1) and (No <= LastDayNo)) and (((No - 1) mod Len(Length)) = 0))); end",
 ];
 
-/// Probe PR 2050 (pages/parts/PartOpenReadsTwiceShapes.al) page 69905 "PAG OR Host"; probe PR 2071
-/// (pages/parts/PartOpenReadsTwiceOpenPage.al) page 69917 "PAG OP Empty Host" reads the same.
+/// Probe PR 2050 (corpus-pr2050:"PAG OR Open Read Tests") page 69905 "PAG OR Host"; probe PR 2071
+/// (corpus-pr2071:"PAG OP Open Page Tests") page 69917 "PAG OP Empty Host" reads the same.
 const LIST_PLUS_HOST: &[&str] = &[
     "PageType = ListPlus",
     "SourceTable = \"«T»\"",
@@ -503,7 +503,7 @@ const OWN_CALLEES: &[&str] = &[
     "\"«W»\".YesNo: begin if Value then begin exit('Y'); end; exit('N'); end",
 ];
 
-/// The part's table, testpage/PnF06FindListMoves.al table 89310 "LT SF Day Row".
+/// The part's table, corpus:"LT PnF Find List Moves" table 89310 "LT SF Day Row".
 const ROW_TABLE: &[&str] = &[
     "TableType = Temporary",
     "field 1 \"Day\": Date",

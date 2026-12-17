@@ -42,7 +42,7 @@ impl Session {
     /// BC's error for denied read `method`, which finds a row when `found`. Without the grant of the Permissions property the
     /// text names `Read` (corpus:"LT Y24 Perm Reads" Y24_P14_ReadShapesWithRows; corpus:"LT AE Dependency Reads" for GetBySystemId,
     /// Find('='), Next and a FindFirst that finds no row). With it, `IndirectRead` for a Get and a FindFirst that find a
-    /// row (tests/al-language/permissions/testpermissions/Y19InherentAttrIndirect.al:59-76, :153-185) in the shapes of [`Session::indirect_read_measured`];
+    /// row (corpus:"LT IA With Perms"/ModifyM, corpus:"LT IA With Perms"/DeleteD, corpus:"LT IA Inherent Lower Case"/IA_LowerCaseAttribute) in the shapes of [`Session::indirect_read_measured`];
     /// every other read with the grant is refused.
     fn read_denial_of(&self, method: RecordOp, found: bool, access: Access, indirect: bool, by: usize) -> Signal {
         if !indirect {

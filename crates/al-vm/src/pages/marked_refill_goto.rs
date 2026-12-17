@@ -35,11 +35,11 @@ impl Session {
         let outside = self.marked_refill_outside(st, &rec)?;
         let left_key = self.row_key(&rec)?;
         let of_recs_row = Self::same_key(want, &left_key);
-        // With a part the GoToRecord of Rec's row refills as without one, in either key (corpus SuRefillKey.al:518, :562
+        // With a part the GoToRecord of Rec's row refills as without one, in either key (corpus:"LT SU Refill Key Tests"/TW_NameKeyWithPart_GoToRecordOfRecsRow, corpus:"LT SU Refill Key Tests"/TW_IdKeyWithPart_GoToRecordOfRecsRow
         // TW_*WithPart_GoToRecordOfRecsRow). A GoToRecord of another row walks the marked rows after the refill: in a key other
-        // than the primary key all of them, ending on Rec's row (:541 TW_NameKeyWithPart_GoToRecordOfUnmarkedRow `goto 2`
+        // than the primary key all of them, ending on Rec's row (corpus:"LT SU Refill Key Tests"/TW_NameKeyWithPart_GoToRecordOfUnmarkedRow `goto 2`
         // `No/1:R1;R1;R3;R1;R1;R1;C1;R3;R3;R3;C3;R1;R1;R1;C1;`, al-runner issue 6141); in the primary key only a move onto the
-        // first marked row, where the page stays (:585 TW_IdKeyWithPart_GoToRecordOfUnmarkedRow `goto 2`
+        // first marked row, where the page stays (corpus:"LT SU Refill Key Tests"/TW_IdKeyWithPart_GoToRecordOfUnmarkedRow `goto 2`
         // `No/1:R3;R1;R3;R3;C3;R1;R1;C1;`). Both are pinned with two marked rows, Rec's row the last.
         let with_parts = !st.borrow().parts.is_empty();
         if with_parts {
@@ -136,7 +136,7 @@ impl Session {
             self.torn_down_on_error(st, r)?;
         }
         // A false GoToRecord moves no part (`page_method`); here the page did move, and the part follows to the row it ends on
-        // (corpus writer UD, branch al-runtime-rs-staging-ud, SuRefillKey.al:630, :722 `goto 2 again` `No/1`, `part` `D1`). What
+        // (corpus writer UD, branch al-runtime-rs-staging-ud, corpus:"LT SU Refill Key Tests"/UD_NameKeyWithPart_DrillDownAgainAfterRowLostFlag, corpus:"LT SU Refill Key Tests"/UD_IdKeyWithPart_DrillDownAgainAfterRowLostFlag `goto 2 again` `No/1`, `part` `D1`). What
         // the part reads on the way is not pinned.
         if with_parts {
             self.sync_parts(st)?;

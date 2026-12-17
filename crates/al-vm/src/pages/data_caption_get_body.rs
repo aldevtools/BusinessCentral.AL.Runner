@@ -2,8 +2,8 @@
 //! code before the expression runs at the open (`data_caption_get_open.rs`). The measured bodies (DataCaptionGetOpen.al :83-98,
 //! :184-198, the DCG Log procedures :222-240) read a local record with a Get whose result is the condition of an If, keyed by a
 //! constant (:90 `Other.Get('K1')`) or by a field of Rec on a record of the page's table (:191 `Twin.Get(Rec."Code")`, page DCG
-//! WS Own only), join texts, assign a local and a page variable (:95 `G := 'cap-ran'`) and call procedures of a SingleInstance
-//! codeunit that add to a List, count and copy a record (:222-240). The check is an allowlist of those forms over the expression
+//! WS Own only), join texts, assign a local and a page variable (corpus:page:"DCG WS Get"/Cap `G := 'cap-ran'`) and call procedures of a SingleInstance
+//! codeunit that add to a List, count and copy a record (corpus:"DCG Log"/Add, corpus:"DCG Log"/Count). The check is an allowlist of those forms over the expression
 //! and every procedure it calls: anything else (another Get, a read of Rec outside that key, an assignment to Rec or one of its
 //! fields, a method of Rec, a CurrPage or UI call, Commit, Codeunit.Run, a loop, an event, code the runtime refused to lower) is
 //! outside the cells.

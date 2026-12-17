@@ -169,8 +169,8 @@ impl Session {
         } else {
             None
         };
-        // MaxOccurs = Once writes the first row only (xmlports/shapes-properties/SgXmlPortOccurs.al:259 SG_OnceTemp_Export_TwoRowsEach,
-        // :390 SG_OnceReal_Export `two`). Pinned without export triggers; whether a trigger sees the rows after the first is not.
+        // MaxOccurs = Once writes the first row only (corpus:"LT SG XP Occurs Tests"/SG_OnceTemp_Export_TwoRowsEach,
+        // corpus:"LT SG XP Occurs Tests"/SG_OnceReal_Export `two`). Pinned without export triggers; whether a trigger sees the rows after the first is not.
         // With export triggers and two rows (corpus:"LT QR XP Container Tests" TR_Booking_TwoReplyRows on branch al-runtime-rs-staging-tr):
         // only the first row's OnAfterGetRecord runs and the record holds the second row afterwards. With three rows only the
         // first is written, with one OnAfterGetRecord (TS_Again_TrMember on branch al-runtime-rs-staging-pub-ts); the row the
@@ -203,7 +203,7 @@ impl Session {
                 nested_after = true;
             }
         } else if once_zero_root {
-            // The root with MaxOccurs = Once and MinOccurs = Zero (xmlports/shapes-properties/XpRootTableOnceZeroExport.al:204-274):
+            // The root with MaxOccurs = Once and MinOccurs = Zero (corpus:"XP ROZ Tests"):
             // the first row is written; the record OnPostXmlPort reads is the last row read, the row after the first when there are
             // two or more (read ahead), with and without OnAfterGetRecord, which runs once (corpus PR 2016,
             // XpRootTableOnceZeroRows.al ROR_NoTrigger_ZeroToThreeRows, ROR_LoggingTrigger_ZeroToThreeRows, assumption

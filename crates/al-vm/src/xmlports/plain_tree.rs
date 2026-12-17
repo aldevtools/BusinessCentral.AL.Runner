@@ -34,10 +34,10 @@ pub(super) fn plain_text_tree(schema: &Schema, c: usize) -> bool {
 }
 
 /// Whether a text element above text element `c`, below the nearest table element, holds a table element itself, and that nearest
-/// table element is not the root (al-runner issue 7349; xmlports/shapes-properties/XpTextValueNestedTable.al, in the row of a table
-/// element below the root text element: :1255 XTN_R1_Export, :1271 XTN_R2_Export, :1287 XTN_R3_Export, :1303 XTN_Around_Export,
-/// :1319 XTN_TwoTexts_Export, :1335 XTN_TwoTables_Export, :1351 XTN_Mixed_Export, :1367 XTN_DeepTable_Export, :1383
-/// XTN_DeepValue_Export, :1399 XTN_FieldValueAround_Export). BC writes the text element with content once and whole where the schema
+/// table element is not the root (al-runner issue 7349; corpus:"LT X63 Tests", in the row of a table
+/// element below the root text element: corpus:"LT X63 Tests"/XTN_R1_Export, corpus:"LT X63 Tests"/XTN_R2_Export, corpus:"LT X63 Tests"/XTN_R3_Export, corpus:"LT X63 Tests"/XTN_Around_Export,
+/// corpus:"LT X63 Tests"/XTN_TwoTexts_Export, corpus:"LT X63 Tests"/XTN_TwoTables_Export, corpus:"LT X63 Tests"/XTN_Mixed_Export, corpus:"LT X63 Tests"/XTN_DeepTable_Export, corpus:"LT X63 Tests"/XTN_DeepValue_Export
+/// XTN_DeepValue_Export, corpus:"LT X63 Tests"/XTN_FieldValueAround_Export). BC writes the text element with content once and whole where the schema
 /// places it. The same shapes below the root table element are not pinned and stay refused.
 fn table_in_text_above(schema: &Schema, c: usize) -> bool {
     let mut at = schema.node(c).parent;
@@ -99,17 +99,17 @@ fn is_root_table(schema: &Schema, node: Option<usize>) -> bool {
 /// table element through text elements only, at any depth, in the root table element or in the row of another table element:
 /// - right below the root table element (corpus:"LT XNT Table Root Tests" XNT_NsTblText_Export, XNT_NsDfltTblText_Export, XNT_TblText_*,
 ///   XNT_TextTbl_*);
-/// - two text levels below it (al-runner issue 7263; xmlports/shapes-properties/XpTextValueNestedTable.al:954
-///   XTV_RootTextsTableThenValue_Export, :969 XTV_RootTextsValueThenTable_Export, :984 XTV_RootTextsNamespaces_Export);
+/// - two text levels below it (al-runner issue 7263; corpus:"LT X63 Tests"/XTV_RootTextsTableThenValue_Export
+///   XTV_RootTextsTableThenValue_Export, corpus:"LT X63 Tests"/XTV_RootTextsValueThenTable_Export, corpus:"LT X63 Tests"/XTV_RootTextsNamespaces_Export);
 /// - three and four text levels below it, and two value elements in one text element (al-runner issue 7309; the same file:
-///   :1060 XTV_Root3TextsTableThenValue_Export, :1073
-///   XTV_Root3TextsValueThenTable_Export, :1089 XTV_Root3TextsNamespaces_Export, :1109 XTV_Root4TextsTableThenValue_Export, :1122
-///   XTV_Root3TextsTwoValues_Export, :1135 XTV_Root2TextsTwoValues_Export);
+///   corpus:"LT X63 Tests"/XTV_Root3TextsTableThenValue_Export, corpus:"LT X63 Tests"/XTV_Root3TextsValueThenTable_Export
+///   XTV_Root3TextsValueThenTable_Export, corpus:"LT X63 Tests"/XTV_Root3TextsNamespaces_Export, corpus:"LT X63 Tests"/XTV_Root4TextsTableThenValue_Export, corpus:"LT X63 Tests"/XTV_Root3TextsTwoValues_Export
+///   XTV_Root3TextsTwoValues_Export, corpus:"LT X63 Tests"/XTV_Root2TextsTwoValues_Export);
 /// - one to three text levels inside the row of a table element that is not the root, with one to three value elements before,
-///   around or after the table element (:999 XTV_RowTextValueThenTable_Export, :1029 XTV_RowTextTableThenValue_Export, :1044
-///   XTV_RowTextFieldValueThenTable_Export, :1148 XTV_RowTextTwoValuesThenTable_Export, :1164
-///   XTV_RowTextValueTableValue_Export, :1177 XTV_RowTextTableThenTwoValues_Export, :1190 XTV_RowTextThreeValuesThenTable_Export,
-///   :1216 XTV_RowDeepTwoValuesThenTable_Export, :1229 XTV_RowDeep3OneValueThenTable_Export, :1242
+///   around or after the table element (corpus:"LT X63 Tests"/XTV_RowTextValueThenTable_Export, corpus:"LT X63 Tests"/XTV_RowTextTableThenValue_Export, corpus:"LT X63 Tests"/XTV_RowTextFieldValueThenTable_Export
+///   XTV_RowTextFieldValueThenTable_Export, corpus:"LT X63 Tests"/XTV_RowTextTwoValuesThenTable_Export, corpus:"LT X63 Tests"/XTV_RowTextValueTableValue_Export
+///   XTV_RowTextValueTableValue_Export, corpus:"LT X63 Tests"/XTV_RowTextTableThenTwoValues_Export, corpus:"LT X63 Tests"/XTV_RowTextThreeValuesThenTable_Export,
+///   corpus:"LT X63 Tests"/XTV_RowDeepTwoValuesThenTable_Export, corpus:"LT X63 Tests"/XTV_RowDeep3OneValueThenTable_Export, corpus:"LT X63 Tests"/XTV_RowFieldTwoValuesThenTable_Export
 ///   XTV_RowFieldTwoValuesThenTable_Export); one row of the outer table element.
 fn valued_place(schema: &Schema, c: usize) -> bool {
     let mut at = schema.node(c).parent;

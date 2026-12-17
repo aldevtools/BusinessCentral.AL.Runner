@@ -3,7 +3,7 @@
 //! Measured shape (pages/parts/TestCardPartAssistEditKey.al:11-38, fixtures TestCardPartAssistEditKey1Fixture*.al): a CardPart
 //! with InsertAllowed = false, a stored source table keyed by one Code field, no OnAfterGetRecord or OnAfterGetCurrRecord, no
 //! page extension and no subscriber, on a Document the test opened with OpenEdit (:52) linked by one `field(...)` entry on
-//! that key; AssistEdit reads the filter's key in Rec before the row exists (:17-18). The part lands on the row
+//! that key; AssistEdit reads the filter's key in Rec before the row exists (corpus:"PAG CardPartAssistEdi Tests"/AssistEditUsesTheLinkedPrimaryKey). The part lands on the row
 //! the trigger inserted only when Rec equals that stored row. Other shapes keep main's result.
 
 use super::*;

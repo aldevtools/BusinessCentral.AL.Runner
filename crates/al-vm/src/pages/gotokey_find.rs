@@ -35,7 +35,7 @@ impl Session {
 
     /// GoToKey on a list that declares OnAfterGetCurrRecord and no OnAfterGetRecord: from a row other than the first the client goes to the
     /// first row, then steps on row by row until the key is there, each arrival one current-record read; standing on the first row it
-    /// does not read that row again (testpage/ListRowsWindow.al:GoToKeyLastThenRow2_OnlyCurr41Rows `C2;...;C41`, then
+    /// does not read that row again (corpus:"LT ListRows Window":GoToKeyLastThenRow2_OnlyCurr41Rows `C2;...;C41`, then
     /// back to row 2: `C1;C2`). A key the list does not hold walks every row the same way and then moves back to the row it started
     /// from, one more read unless that is the last row; the answer is false, and with the result unused the row error
     /// (corpus:"LT Y61 GoToKey Edges"/G613_Current_Miss_FromFirstRow `C:002;C:003;C:001`, corpus:"LT Y61 GoToKey Edges"/G613_Current_Miss_FromLaterRow
@@ -181,7 +181,7 @@ impl Session {
     /// (`R:x;F:==Yes;R:x;C:x`); arriving on the last row it holds it first reads that row and the rest of the view with
     /// OnNextRecord(1) (`R:R020;N:1=1;R:R021;...;R:R030;N:1=0`), then moves on. From another row the walk starts with a move to the
     /// first row; a key the view does not have walks every row and goes back to the row it started from and answers false. Pinned for 30
-    /// rows by testpage/Y41GoToKeyFindListCurr.al:157 GK_FindList_Curr_PastWindow_GoToRecord, :178 _GoToKey, :199
+    /// rows by corpus:"LT Y41 GoToKey Find Curr"/GK_FindList_Curr_PastWindow_GoToRecord, corpus:"LT Y41 GoToKey Find Curr"/GK_FindList_Curr_PastWindow_GoToKey, :199
     /// _LastRow, :213 _Missing, :227 _FromOtherRow (the second walk), :253 _ThenNext, and by pages/lt-y61-page-probes/
     /// corpus:"LT Y61 GoToKey Edges": corpus:"LT Y61 GoToKey Edges"/G613_Find_45Rows_KeyInSecondBlock a key in the second block of 45 rows (arriving on row 20 reads one full block of 20 more rows,
     /// `R:020;N:1=1;R:021;...;R:040`), corpus:"LT Y61 GoToKey Edges"/G613_Find_25Rows_KeyIsFirstRow the first row while standing on it reads nothing and from row 10 is one move, corpus:"LT Y61 GoToKey Edges"/G613_Find_25Rows_KeyIsCurrentRow_NotFirst the

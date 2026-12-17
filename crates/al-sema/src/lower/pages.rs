@@ -7,7 +7,7 @@ use super::*;
 impl Lowerer<'_> {
     /// The binding of a control over `Rec.<name>`: the field of that name, else, in an extension, the source routine
     /// (`pages::needed` made it) when `name` is a parameterless procedure of the table: the control shows its value as the call
-    /// does (corpus:"PAG Record Method Tests"/PageExtension_RecordMethod_NoParentheses_ReadsCalculatedValue PageExtension_RecordMethod_NoParentheses_ReadsCalculatedValue,
+    /// does (corpus:"PAG Record Method Tests"/PageExtension_RecordMethod_NoParentheses_ReadsCalculatedValue,
     /// corpus pull request 1152, al-runner issue 7133).
     fn rec_name_binding(
         &self,
@@ -629,7 +629,7 @@ impl Lowerer<'_> {
             Some(v) => out.unsupported = Some(format!("RunPageMode = {v}")),
         }
         // The test surface refuses a report, xmlport or query before it looks at the target
-        // (corpus testpage/TestPageActionRunObjectKinds_Tests.al:RunObjectNamingAReportIsRefused...,
+        // (corpus:"TPAROK Tests":RunObjectNamingAReportIsRefused...,
         // ...KindsPrecompiled_Tests.al: the same for objects outside the workspace), so none of
         // them needs resolving.
         let target = match kind {
@@ -740,7 +740,7 @@ impl Lowerer<'_> {
                 LinkRhs::Filter(t) if t.is_empty() => ir::LinkEntry::Filter(pf, "''".to_string()),
                 // A member name in AL's identifier quotes is the member, as in a TableRelation filter (`rewrite_quotes`): `filter(Open | "Bank
                 // Acc. Entry Applied")` on an Option or Enum field (corpus:"LT Y42 Lq Link Quoted"/Lq_Option_FilterQuoted
-                // Lq_Option_FilterQuoted, corpus:"LT Y42 Lq Link Quoted"/Lq_Option_ConstQuoted Lq_Option_ConstQuoted, corpus:"LT Y42 Lq Link Quoted"/Lq_Option_NotEqualQuoted Lq_Option_NotEqualQuoted; AL Runner issue 6915).
+                // Lq_Option_FilterQuoted, corpus:"LT Y42 Lq Link Quoted"/Lq_Option_ConstQuoted, corpus:"LT Y42 Lq Link Quoted"/Lq_Option_NotEqualQuoted; AL Runner issue 6915).
                 LinkRhs::Filter(t)
                     if t.contains('"')
                         && matches!(self.members[target_table].fields[pf].ty, Ty::Option(_) | Ty::Enum(_)) =>

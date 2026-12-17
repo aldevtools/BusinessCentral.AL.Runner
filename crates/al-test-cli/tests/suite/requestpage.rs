@@ -577,7 +577,7 @@ fn the_reports_caption_wins_over_the_request_pages() {
     ));
 }
 
-// reports/TestReqPageBoundVisibility.al:OwnReport_*
+// corpus:"Req Page Bound Visibility":OwnReport_*
 #[test]
 fn visible_and_editable_follow_the_reports_variables() {
     passes(&format!(
@@ -697,7 +697,7 @@ fn a_foreign_seed_is_refused() {
     assert!(why.contains("without the XML declaration"), "{why}");
 }
 
-// reports/TestRequestPageControlErrorName.al:SourceReportExtension_Control_AssertEquals_*,
+// corpus:"RPN Request Page Control Name":SourceReportExtension_Control_AssertEquals_*,
 // corpus:"PAA RExt ReqPage Tests"/ExtField_SetValue_RunsItsOnValidate,
 // corpus:"TP Ext Modify Caption"/SameAppReport_ModifiedRequestPageCaptions;
 // the parameters name a field by its variable, not by its control (corpus:"PA Report Contracts")
@@ -764,7 +764,7 @@ local procedure BaseExists(EntryNo: Integer): Boolean var B: Record \"RQ Base\";
 local procedure Check(Expected: Boolean; Actual: Boolean; What: Text) begin if Expected <> Actual then Error('%1: expected %2', What, Expected); end;
 [RequestPageHandler] procedure Confirm(var RP: TestRequestPage \"RQ Tx Marker\") begin HandlerRan := true; RP.OK().Invoke(); end;";
 
-// record/TestTxModelReportRun.al:Test04, Test05, Test06, Test09, Test12 (with a table of numbers
+// corpus:"Test TxModel Report Run":Test04, Test05, Test06, Test09, Test12 (with a table of numbers
 // for the Integer table the corpus reports loop over)
 #[test]
 fn a_report_that_shows_its_request_page_follows_the_transaction_rules() {
@@ -845,7 +845,7 @@ fn a_request_page_with_show_filter_false_opens_but_its_data_items_are_refused() 
     assert!(why.contains("ShowFilter"), "{why}");
 }
 
-// al-language-onprem/reports/TestRequestPageSaveAsXmlContracts.al:SaveAsXml_ParametersFile_RawForm and
+// corpus:"Probe RP SaveAsXml"/SaveAsXml_ParametersFile_RawForm and
 // :TemporaryPath_EndsWithTheTempFolderAndABackslash: CR LF line ends, no line end after the last element, the parameter names
 // followed by their fixed GUIDs, an execution time with seven fraction digits and +00:00.
 #[test]
@@ -1072,7 +1072,7 @@ local procedure Check(Expected: Text; Actual: Text) begin if Expected <> Actual 
     if Mode = 'ok' then RP.OK().Invoke() else RP.Cancel().Invoke();
 end;";
 
-// corpus:"LT RpT Request Page"/RI_HandlerSetValue_OnValidateError_ReachesRun RI_HandlerSetValue_OnValidateError_ReachesRun and corpus:"LT RpT Request Page"/RI_HandlerSetValue_NotEvaluable_ReachesRun
+// corpus:"LT RpT Request Page"/RI_HandlerSetValue_OnValidateError_ReachesRun and corpus:"LT RpT Request Page"/RI_HandlerSetValue_NotEvaluable_ReachesRun
 // RI_HandlerSetValue_NotEvaluable_ReachesRun: the error leaves Report.Run as the TestValidation error, the page closes with
 // Cancel (the refused value is not kept), OnPreReport does not run, and the next run is a normal one.
 #[test]

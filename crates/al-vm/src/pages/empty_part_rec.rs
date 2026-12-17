@@ -2,7 +2,7 @@
 //! (al-runner issue 6924; Base Application page 1178 "Doc. Attachment List Factbox" exits its OpenInDetail action on
 //! `Rec."Table ID" = 0`).
 //!
-//! Measured on BC 27.5 and 28.5 by corpus pull request 1335, pages/parts/EmptyPartRecLink.al (an action of the part reads Rec):
+//! Measured on BC 27.5 and 28.5 by corpus pull request 1335, corpus:"PG EPR Tests" (an action of the part reads Rec):
 //! a `const(..)`, a `field(..)` and a `filter(..)` of one value put their value on Rec, a `filter(..)` of a range does not
 //! (:373 const + field `act=75160/A/0/`, :433 field only `act=0/A/0/`, :448 const only `act=75160//0/`, :463 filter of one
 //! value, :478 filter of a range `act=0/A/0/`); in a FactBox and in the content area (:403, :418), on a Card and on a Document
@@ -164,7 +164,7 @@ impl Session {
     ///   step, `Session::part_steps`);
     /// - the store is as the landing found it (`landing_store_state`), and no call on the host or its parts since the host
     ///   opened has raised (no cell writes, rolls back or fails between the landing and its read; the probe's action only
-    ///   appends to a codeunit's text, :630).
+    ///   appends to a codeunit's text, corpus:"PG EPL Log"/AddAction).
     fn measured_read(&self, st: &St, landing: &EmptyListLanding, call: Option<TestCall>) -> bool {
         let read = TestCall::Other(PageMethod::Invoke);
         let (at, last) = (landing.steps, landing.steps + landing.reads);

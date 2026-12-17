@@ -477,7 +477,7 @@ fn assume_partner_dependency_company_triggers(
 /// `companies.rs`): what those subscribers can change, and what the apps under test's per-company install code and own
 /// Company Triggers subscribers write after they read such a table or reach a SingleInstance codeunit those subscribers
 /// reach ([`relying_on`]). Every other table keeps main's answer: install code writes it there as on BC
-/// (record/BfInstallTests.al:125-140).
+/// (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder).
 fn refuse_company_open_elsewhere(
     lowered: &Lowered,
     events: &al_vm::events::Registry,

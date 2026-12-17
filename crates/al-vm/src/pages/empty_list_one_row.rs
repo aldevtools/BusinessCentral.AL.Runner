@@ -28,7 +28,7 @@ use al_builtins::record_op::RecordOp;
 const AFTER_CALL_REASON: &str = "a TestPage call after the call that followed an action that stored one row behind the new-row \
      line of an empty list, other than a control's value read and OK (not pinned)";
 
-/// After Next, Previous, Last or GoToKey: control value reads, then OK (:88-:89 `ShownDelayed`, `TryCallDelayed(Pg, 'ok', ..)`).
+/// After Next, Previous, Last or GoToKey: control value reads, then OK (corpus:"PAG OneRow Tests"/ShownDelayed, `TryCallDelayed(Pg, 'ok', ..)` of corpus:"PAG OneRow Tests"/TryCallDelayed).
 const AFTER_MOVE: PinnedEnd = PinnedEnd {
     reason: AFTER_CALL_REASON,
     reads: Reads::Any,
@@ -49,18 +49,18 @@ impl Session {
     /// Whether `name` on `st`, right after the action that left one row behind the new-row line, is a pinned call, every fact
     /// required; a pinned call sets what may follow it (`PinnedEnd`):
     /// - the cell: OK, Next, Previous, Last, or GoToKey of the row's key on the List with DelayedInsert = true (page 62387 of
-    ///   ActionReportInsertsRowsOnEmptyList.al:133-:199; :43-:58 `TryCallDelayed`), or OK on the List without DelayedInsert
-    ///   (page 62388, :201; :62-:66 `TryOkPlain`);
-    /// - the page: opened by the test with OpenEdit (:78 `Pg.OpenEdit()`), no trigger, no property but the plain ones (and
+    ///   corpus:page:"PAG AddRows Delayed"; corpus:"PAG OneRow Tests"/TryCallDelayed), or OK on the List without DelayedInsert
+    ///   (page 62388, corpus:page:"PAG AddRows Plain"; corpus:"PAG OneRow Tests"/TryOkPlain);
+    /// - the page: opened by the test with OpenEdit (corpus:"PAG OneRow Tests"/RunDelayed `Pg.OpenEdit()`), no trigger, no property but the plain ones (and
     ///   DelayedInsert), no extension and no subscriber; its controls are a repeater of fields of Rec without a trigger and
-    ///   actions whose only trigger is OnAction (:144-:195); its table runs no code (:22-:37);
+    ///   actions whose only trigger is OnAction (corpus:page:"PAG AddRows Delayed"); its table runs no code (corpus:table:"PAG AddRows Line");
     /// - the calls the test made since the open, each answered Yes or nothing: the filter, the action's Invoke, then this call,
-    ///   with only control value reads between (:79-:84);
-    /// - the test's filter is the one filter of Rec: one value of letters and digits on the first key field (:79
+    ///   with only control value reads between (corpus:"PAG OneRow Tests"/RunDelayed);
+    /// - the test's filter is the one filter of Rec: one value of letters and digits on the first key field (corpus:"PAG OneRow Tests"/RunDelayed
     ///   `SetFilter("Parent No.", 'P1')`);
     /// - the page still stands on the new-row line it went back to, typed into nothing: Rec as the action left it (`rec_left`)
-    ///   and as it is now holds the filter's value and the initial value of every other field (:83 `row after action`
-    ///   `[P1 0 ]`), and its view holds that one row (:82 `stored after action` `[P1 10000 by report 1]`).
+    ///   and as it is now holds the filter's value and the initial value of every other field (corpus:"PAG OneRow Tests"/OneRow_DelayedInsertList_ReportWithRequestPage_Ok#'row after action'
+    ///   `[P1 0 ]`), and its view holds that one row (corpus:"PAG OneRow Tests"/OneRow_DelayedInsertList_ReportWithRequestPage_Ok#'stored after action' `[P1 10000 by report 1]`).
     pub(super) fn one_row_behind_call_pinned(
         &mut self,
         st: &St,
@@ -117,7 +117,7 @@ impl Session {
     /// At the flag site (`actions.rs`, `empty_page_after_action`): the action did what the pinned one did, and `found` is the one
     /// row it stored. The tally says the action ran one report with its request page that did one plain `Insert()` into the
     /// page's table and nothing else (`ActionTally::is_one_report_insert`); the row's key is the test's filter value and
-    /// Line No. 10000 (:82 `stored after action` `[P1 10000 by report 1]`, :58 `GoToKey('P1', 10000)`), and no CurrPage.Update
+    /// Line No. 10000 (corpus:"PAG OneRow Tests"/OneRow_DelayedInsertList_ReportWithRequestPage_Ok#'stored after action' `[P1 10000 by report 1]`, corpus:"PAG OneRow Tests"/TryCallDelayed `GoToKey('P1', 10000)`), and no CurrPage.Update
     /// ran (the caller checked the refresh flag).
     pub(super) fn one_row_action_pinned(&mut self, st: &St, found: &[Value]) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
@@ -176,7 +176,7 @@ impl Session {
         Ok(new_line(&rec.borrow().fields) && new_line(rec_left))
     }
 
-    /// GoToKey of that row's key (:58 `Pg.GoToKey('P1', 10000)`); another key is not pinned.
+    /// GoToKey of that row's key (corpus:"PAG OneRow Tests"/TryCallDelayed `Pg.GoToKey('P1', 10000)`); another key is not pinned.
     fn go_to_key_of_the_row(&mut self, st: &St, args: &[Value]) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));

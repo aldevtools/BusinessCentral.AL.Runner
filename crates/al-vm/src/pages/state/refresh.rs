@@ -35,10 +35,10 @@ pub struct RefreshRequest {
     /// `note_view_left`); taken by the refresh of a list with OnFindRecord.
     view_left: bool,
     /// The action changed the row a list shows: it is saved after the first read of the refresh (misc/lt-probes-needed-7/
-    /// PnGRefresh.al:503).
+    /// corpus:"LT PnG Refresh"/QL_RecAssign_OwnRowChanged_ThenClose).
     save_after_first_read: bool,
     /// The refresh that runs now follows an action on a card with OnFindRecord, without CurrPage.Update: pinned
-    /// (pages/triggers/BeCardOnFindRecord.al), so it marks no assumption. Set only while that refresh runs.
+    /// (corpus:"LT BE Card OnFindRecord Tests"), so it marks no assumption. Set only while that refresh runs.
     pinned: bool,
     /// The row's read keeps xRec as it was while its triggers run (a host re-read after a part's Update). Set only while that
     /// refresh runs.
@@ -55,7 +55,7 @@ struct NextRefresh {
     /// The refresh does not make the parts read their rows again (they just did).
     without_parts: bool,
     /// The reads after an action on a list without OnAfterGetCurrRecord ended the refresh: `CurrPage.Update` reads nothing
-    /// more (pages/list-order/AiListOrderTests.al:233 Keep_Plain).
+    /// more (corpus:"LT AI List Update Order"/Keep_Plain).
     reads_done: bool,
     /// The refresh starts from a new line the table code inserted inside the validation (`code_inserted_new_line.rs`).
     from_code_inserted_line: bool,

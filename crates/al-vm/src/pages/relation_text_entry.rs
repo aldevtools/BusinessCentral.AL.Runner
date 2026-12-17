@@ -21,7 +21,7 @@
 //!   way (:606, :1196; More :662, :676, :704, :746); its exact key, no-row error, blank entry, filtered relation and captions
 //!   were main's answer already (:580, :619, :1101, :1170, :1183, :1227; More :690, :758).
 //!
-//! Corpus PR 2041 (tests/al-language/testpage/SetValueTableRelationDialogs.al, assumption
+//! Corpus PR 2041 (corpus-pr2041:"LT SVD Tests", assumption
 //! `test-page-set-value-table-relation-dialogs`, local BC 27.5, 28.5 and 29.0) measures the same entry on a Text variable of
 //! a ConfirmationDialog, StandardDialog or NavigatePage without a source table (RunModal with a handler, Page.Run with a
 //! PageHandler, OpenEdit, OpenView, and OpenNew of a ConfirmationDialog, StandardDialog or NavigatePage, which opens as OpenView
@@ -113,7 +113,7 @@ impl Session {
                 }
                 let ty = self.control_type(st, idx, value);
                 let text_variable = matches!(ty, Some(RtType::Text(_)));
-                // An Integer into a Text variable reads as its digits (Edges :582, :599).
+                // An Integer into a Text variable reads as its digits (corpus-pr1668:"LT TSG SetValue Tests"/TextVar_IntegerNoRow, corpus-pr1668:"LT TSG SetValue Tests"/TextVar_IntegerRow).
                 let typed = match value {
                     Value::Integer(n) if text_variable => Some(n.to_string()),
                     _ => typed,
@@ -200,7 +200,7 @@ impl Session {
         let Some(related) = self.measured_relation(text, text_variable, request)? else {
             return outside();
         };
-        // A non-English session gives the platform's own texts, which are not modelled (Edges :522, :546: Dutch).
+        // A non-English session gives the platform's own texts, which are not modelled (corpus-pr1668:"LT TSG SetValue Tests"/Session1043_PrefixAndNoRow, corpus-pr1668:"LT TSG SetValue Tests"/Session1043_CaptionMLNoRow: Dutch).
         if al_builtins::format::FormatCtx::language(self) != 1033 {
             return outside();
         }
@@ -218,7 +218,7 @@ impl Session {
         let empty = held.is_empty();
         if let Shape::NonKey(field) = related.shape {
             // NameVar_* (:519-:567), NameVar_Blank (:1082), RequestName_Exact (More :434) and a Code variable's
-            // Edges :399, :784, :795: from an empty control; the blank entry on a Card.
+            // corpus-pr1668:"LT TSG SetValue Tests"/CodeName_Exact, corpus-pr1668:"LT TSG SetValue Tests"/CodeName_NoRow, corpus-pr1668:"LT TSG SetValue Tests"/CodeName_Blank: from an empty control; the blank entry on a Card.
             let blank_measured = !blank || !request;
             // A Text variable that holds a value (dialogs probe, _Held NameExact) on a page that is no request page.
             let held_measured = empty || (text_variable && !request);
@@ -232,14 +232,14 @@ impl Session {
             );
             return Err(self.relation_entry_error(st, idx, msg)?);
         }
-        // A blank entry is taken and OnValidate runs (TextVar_Blank :1070), as on main. A text of spaces only, into a Text
+        // A blank entry is taken and OnValidate runs (corpus-pr1646:"LT TSV SetValue Tests"/TextVar_Blank), as on main. A text of spaces only, into a Text
         // variable of a page that is no request page, is no blank entry but one that finds no row: the does-not-exist error
         // with Code='' (dialogs probe, _Spaces and _Project2 Blank, SpaceOne).
         let spaces = blank && text_variable && !request && !typed.is_empty();
         if blank && !spaces {
             return Ok(());
         }
-        // A text longer than the variable gives the control's length error (Edges :570), as on main. On a dialog page the
+        // A text longer than the variable gives the control's length error (corpus-pr1668:"LT TSG SetValue Tests"/TextVar_LongerThanKey), as on main. On a dialog page the
         // dialogs probe measures it on the bare relation only (_ShortVar TypedLonger).
         if !fits(typed, control_length) {
             if self.dialog_page(st) {
@@ -254,8 +254,8 @@ impl Session {
             return outside();
         };
         let upper = upper.to_string();
-        // An Integer-stored key is measured with digits, no leading zero and a number in the Integer range, on a Card (Edges
-        // :439, :706); a CaptionML table on a Card, with an ENU caption on the table and the key field (Edges :417).
+        // An Integer-stored key is measured with digits, no leading zero and a number in the Integer range, on a Card (corpus-pr1668:"LT TSG SetValue Tests"/SqlDataType_Cells,
+        // corpus-pr1668:"LT TSG SetValue Tests"/SqlDataType_Prefix100); a CaptionML table on a Card, with an ENU caption on the table and the key field (corpus-pr1668:"LT TSG SetValue Tests"/CaptionML_LowerCaseAndNoRow).
         let card = !request;
         let digits =
             upper.bytes().all(|b| b.is_ascii_digit()) && !upper.starts_with('0') && upper.parse::<i32>().is_ok();
@@ -279,8 +279,7 @@ impl Session {
         // related to an Integer-stored key, a text of spaces only, a padded exact key and a lower-case exact key inside a
         // filter. They mark the dialogs entry whatever the page is.
         let mut new_card_cell = text_variable && (related.integer_key || spaces);
-        // A text longer than the key (and not the variable) fails with the length error at the key's length (Edges :736,
-        // :747), measured on an empty Text variable of a Card, typed in upper case.
+        // A text longer than the key (and not the variable) fails with the length error at the key's length (corpus-pr1668:"LT TSG SetValue Tests"/LongTextVar_NoRow11, corpus-pr1668:"LT TSG SetValue Tests"/LongTextVar_RowPrefix11), measured on an empty Text variable of a Card, typed in upper case.
         if !fits(&upper, key_length) {
             if !(text_variable && card && empty && typed == upper && matches!(related.shape, Shape::Bare)) {
                 return outside();
@@ -305,7 +304,7 @@ impl Session {
             "the TableRelation completion of a TestPage entry",
         )?;
         let first = if padded {
-            // A text with a leading or trailing space completes nothing (Edges :682, :693); beside an exact key (inside the
+            // A text with a leading or trailing space completes nothing (corpus-pr1668:"LT TSG SetValue Tests"/TextVar_LeadingSpace, corpus-pr1668:"LT TSG SetValue Tests"/TextVar_TrailingSpace); beside an exact key (inside the
             // filter) it takes the stored key when the trimmed text is that key in upper case (dialogs probe, _Project2
             // PadLead, _PaddedShapes, _IntKeyPadded, _CaptionMLPadded); with no such key it fails with the does-not-exist
             // error of the trimmed text, measured on the bare relation (_Project2, _IntKeyPadded, _CaptionMLPadded) and, for
@@ -330,9 +329,9 @@ impl Session {
         };
         match first {
             // The first key in key order inside the filter that starts with the text, case ignored, gives its stored key
-            // (:408, :457, :958, :971, :1010, :1248, :1269; More :377, :422, :504, :547, :628, :785; Edges :439), also
-            // beside an exact key outside the filter (More :797, Edges :629) and as the exact key inside it beside a longer
-            // one outside (Edges :617). A lower-case exact key inside a filter gives the stored key too (dialogs probe), not
+            // (:408, :457, :958, :971, :1010, :1248, :1269; More :377, :422, :504, :547, :628, :785; corpus-pr1668:"LT TSG SetValue Tests"/SqlDataType_Cells), also
+            // beside an exact key outside the filter (More :797, corpus-pr1668:"LT TSG SetValue Tests"/Filtered_LowerPrefixInsideAndExactOutside) and as the exact key inside it beside a longer
+            // one outside (corpus-pr1668:"LT TSG SetValue Tests"/Filtered_ExactInsideLongerOutside). A lower-case exact key inside a filter gives the stored key too (dialogs probe), not
             // measured on a request page.
             Some(found) => {
                 if filter.is_some() && typed != upper && found == upper {
@@ -346,7 +345,7 @@ impl Session {
                 if self.dialog_page(st) && !empty && typed != found && held == found {
                     return outside();
                 }
-                // A key longer than the control: the length error (Edges :641), measured on a Code variable and, on the
+                // A key longer than the control: the length error (corpus-pr1668:"LT TSG SetValue Tests"/ShortVar_CompletedLonger), measured on a Code variable and, on the
                 // bare relation of a Text variable that is no request page's, empty or holding a value (_ShortVar KeyLonger,
                 // _HeldMore2 ShortKeyLonger: the control keeps its value).
                 if !fits(&found, control_length) {
@@ -369,7 +368,7 @@ impl Session {
                 Ok(())
             }
             // Else the does-not-exist error with the captions and the Code-converted text (:432, :469, :506, :997, :1023,
-            // :1035, :1159, :1210; More :388, :411, :458, :486, :525, :564, :617; Edges :417, :439, :582, :682); the control
+            // :1035, :1159, :1210; More :388, :411, :458, :486, :525, :564, :617; corpus-pr1668:"LT TSG SetValue Tests"/CaptionML_LowerCaseAndNoRow, corpus-pr1668:"LT TSG SetValue Tests"/SqlDataType_Cells, corpus-pr1668:"LT TSG SetValue Tests"/TextVar_IntegerNoRow, corpus-pr1668:"LT TSG SetValue Tests"/TextVar_LeadingSpace); the control
             // keeps its value (:1048; More :525).
             None => {
                 assume(self.entry(st, new_card_cell));
@@ -387,7 +386,7 @@ impl Session {
 
     /// The first key of the related table in key order, inside `filter`, that starts with `upper`. A key stored as text is
     /// read from `upper` on, one row; a key stored as an Integer sorts by number, so the rows are read until one starts with it
-    /// (Edges :439: '1' gives 12 before 123, past 5).
+    /// (corpus-pr1668:"LT TSG SetValue Tests"/SqlDataType_Cells: '1' gives 12 before 123, past 5).
     fn first_key_starting(
         &mut self,
         related: &Related,
@@ -410,7 +409,7 @@ impl Session {
         Ok(found.map(|row| key_text(&row[key])))
     }
 
-    /// The related table's caption in the does-not-exist text: its CaptionML's ENU entry where it declares one (Edges :417),
+    /// The related table's caption in the does-not-exist text: its CaptionML's ENU entry where it declares one (corpus-pr1668:"LT TSG SetValue Tests"/CaptionML_LowerCaseAndNoRow),
     /// else its caption.
     fn related_caption(&self, related: &Related) -> String {
         let engine = self.engine();
@@ -428,8 +427,8 @@ impl Session {
     /// captions its names, and the bare table with one `where(Field = const(x))` on a stored Boolean or Text field outside
     /// the key, `x` a plain value. The table is one of the workspace whose primary key is one Code field stored as text, with
     /// no CaptionML on the table or that field; for a Code variable, and for a Text variable of a Card or dialog page, the bare
-    /// table may store that key as an Integer (Edges :439; dialogs probe _IntegerKey), and for a Text variable the table or its
-    /// key field may declare a CaptionML (Edges :417; dialogs probe _CaptionML, _KeyCaptionML).
+    /// table may store that key as an Integer (corpus-pr1668:"LT TSG SetValue Tests"/SqlDataType_Cells; dialogs probe _IntegerKey), and for a Text variable the table or its
+    /// key field may declare a CaptionML (corpus-pr1668:"LT TSG SetValue Tests"/CaptionML_LowerCaseAndNoRow; dialogs probe _CaptionML, _KeyCaptionML).
     fn measured_relation(&self, text: &str, text_variable: bool, request: bool) -> Result<Option<Related>, Signal> {
         let head = before_where(text);
         let Some((table_name, field_name)) = simple_relation(head) else {
@@ -447,8 +446,8 @@ impl Session {
             Some([k]) if matches!(table.fields[*k].ty, RtType::Code(_)) => *k,
             _ => return Ok(None),
         };
-        // A key stored as an Integer is measured on a Code variable (Edges :439) and on a Text variable of a Card or dialog page
-        // (dialogs probe), CaptionML on a Text variable (Edges :417).
+        // A key stored as an Integer is measured on a Code variable (corpus-pr1668:"LT TSG SetValue Tests"/SqlDataType_Cells) and on a Text variable of a Card or dialog page
+        // (dialogs probe), CaptionML on a Text variable (corpus-pr1668:"LT TSG SetValue Tests"/CaptionML_LowerCaseAndNoRow).
         let storage = match table.fields[key].code_storage {
             CodeStorage::Text => true,
             CodeStorage::Integer => !text_variable || !request,
@@ -533,12 +532,12 @@ impl Session {
 
     /// The entry `typed` into a Code table field (position `pos` of the page's record) related to a table: a prefix of a key,
     /// case ignored, where no key is the text, takes the first such key in key order (:606, :1196; More :662, :676, :704,
-    /// :746; Edges :485, through the arm that applies), also over a held value and on an OpenNew row; a
-    /// key longer than the empty field gives the length error (Edges :658). Measured on a Card over its source table opened on
+    /// :746; corpus-pr1668:"LT TSG SetValue Tests"/IfRelation_Kind1Prefix, through the arm that applies), also over a held value and on an OpenNew row; a
+    /// key longer than the empty field gives the length error (corpus-pr1668:"LT TSG SetValue Tests"/ShortHost_CompletedLonger). Measured on a Card over its source table opened on
     /// its own, the control the page's own with no extension trigger, related to the table or its key field, whose primary key
     /// is one Code field stored as text, with no CaptionML, in an English session. Everywhere else, and for an exact key or no
     /// key that starts with the text, the entry keeps main's path: it gives the "cannot be found" error and keeps the held
-    /// value (:619; More :690, :758; Edges :509), and a where() relation applies its filter to the exact key (:1170, :1183).
+    /// value (:619; More :690, :758; corpus-pr1668:"LT TSG SetValue Tests"/IfRelation_Kind2OtherTable), and a where() relation applies its filter to the exact key (:1170, :1183).
     fn field_prefix_entry(
         &mut self,
         st: &St,
@@ -569,7 +568,7 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
-        // The arm whose condition holds (an `if` relation: Edges :485-:509), as the TableRelation check picks it.
+        // The arm whose condition holds (an `if` relation: corpus-pr1668:"LT TSG SetValue Tests"/IfRelation_Kind1Prefix..IfRelation_Kind2OtherTable), as the TableRelation check picks it.
         let Some(arm) = self.relation_arm(&rec, &table, pos)? else {
             return Ok(());
         };
@@ -637,7 +636,7 @@ impl Session {
     }
 }
 
-/// The length error of `value` written into a control of `length` characters (Edges :641, :658).
+/// The length error of `value` written into a control of `length` characters (corpus-pr1668:"LT TSG SetValue Tests"/ShortVar_CompletedLonger, corpus-pr1668:"LT TSG SetValue Tests"/ShortHost_CompletedLonger).
 fn too_long(value: &str, length: Option<u32>) -> String {
     format!(
         "The length of the string is {}, but it must be less than or equal to {} characters. Value: {value}",

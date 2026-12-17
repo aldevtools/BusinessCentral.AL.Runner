@@ -54,7 +54,7 @@ impl Session {
 
     /// A page open runs the CaptionClass expression of every field of the source table that has one, also those without a
     /// control, 20 times with an empty record, then once for each control over such a field with the current row; `Caption()`
-    /// of the control reads that caption and runs nothing (record/captions/QdCaptionClassAreas.al:422-481
+    /// of the control reads that caption and runs nothing (corpus:"LT QD CaptionClass Areas"/Page_ControlCaptions
     /// Page_ControlCaptions, a Card opened with OpenView: `open_calls = id0=240 ... rest=20@3;...`, `exprId = Id 3 call 245`
     /// twice; corpus bump 37 asserts only that empty-record calls happened, their number differs between BC runs). An empty
     /// result and `3,` read as the empty text on a control (`exprEmpty`, `expr3`). The other rows of the open and a Next() run
@@ -85,7 +85,7 @@ impl Session {
         }
         let pinned = self.caption_expressions_pinned(st);
         // An action of a Document page whose host holds a SetValue, with CurrPage.Update in its trigger: BC runs the host's
-        // expressions three times, then the part's once (QdCaptionClassAreas.al:1015-1049 QO_Doc_OpenEdit_HostSteps
+        // expressions three times, then the part's once (corpus:"LT QD CaptionClass Areas"/QO_Doc_OpenEdit_HostSteps
         // `update = rest=60@1;60@1;60@1;70@1;71@1;`, `update_exprA = Line 1`). The save before the trigger runs the host's once and
         // not the part's; the trigger's refresh runs the host's twice, then the part's. Without CurrPage.Update the part's
         // captions are not run again: not pinned (`action_save_captions_done`).
@@ -124,7 +124,7 @@ impl Session {
             }
         } else {
             // The other rows the open reads and a Next() run no expression, and Caption() keeps the open's value
-            // (QdCaptionClassAreas.al:591-630 QF_List_OpenView `rest=20@3;23@3;24@3;`, `next_calls = id0>0=No fields0= rest=`,
+            // (corpus:"LT QD CaptionClass Areas"/QF_List_OpenView `rest=20@3;23@3;24@3;`, `next_calls = id0>0=No fields0= rest=`,
             // `next_exprId = Id 3` on row 5; QF_List_OpenEdit, QF_ListPart_OnCard, QF_Card_Next).
             // A refill after a SetValue of the host's link field that finds no row (a new line only) runs nothing
             // (corpus:"LT QD CaptionClass Areas"/QO_Doc_OpenNew, corpus:"LT QD CaptionClass Areas"/QO_Card_OpenEdit QO_Doc_OpenNew `no_setvalue = empty>0=No ... rest=`, `no_exprA = Line 0`). After a
@@ -230,8 +230,8 @@ impl Session {
     }
 
     /// A move that saved the changed row runs the CaptionClass expressions once for each control with the saved row, before it
-    /// moves on, and `Caption()` then reads those (QdCaptionClassAreas.al:986-1020 QO_Doc_OpenEdit_PartSteps `part_next =
-    /// rest=70@1;71@1;`, :1110-1137 QO_Card_OpenEdit `next = rest=20@3;...`, corpus bump 45: a SetValue, then Next()). Another
+    /// moves on, and `Caption()` then reads those (corpus:"LT QD CaptionClass Areas"/QO_Doc_OpenEdit_PartSteps `part_next =
+    /// rest=70@1;71@1;`, corpus:"LT QD CaptionClass Areas"/QO_Card_OpenEdit `next = rest=20@3;...`, corpus bump 45: a SetValue, then Next()). Another
     /// move after a change is not pinned.
     fn caption_expressions_after_save(&mut self, st: &St, next: bool) -> Result<(), Signal> {
         if !st.borrow().field_captions_opened {
@@ -268,7 +268,7 @@ impl Session {
         let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
         let mode = st.borrow().mode;
         match (page_type(st), host) {
-            // A Card opened with OpenEdit too (QdCaptionClassAreas.al:1110-1137 QO_Card_OpenEdit, corpus bump 45).
+            // A Card opened with OpenEdit too (corpus:"LT QD CaptionClass Areas"/QO_Card_OpenEdit, corpus bump 45).
             (Some(PageType::Card), None) => matches!(mode, PageMode::View | PageMode::Edit),
             // A Worksheet as a List (`caption_runs_like`).
             (Some(PageType::Worksheet), None) => self.caption_runs_like(st).is_some(),
@@ -289,7 +289,7 @@ impl Session {
     }
 
     /// The FlowFields the page shows are calculated when a row loads. A temporary source row
-    /// reads them from the database tables (corpus pages/TestPageRunTempRecordStoredRow_Tests.al:
+    /// reads them from the database tables (corpus:"TPRTR Tests":
     /// TempRecordFlowFieldIsCalculatedFromTheDatabase).
     pub(super) fn calc_row_flowfields(&mut self, st: &St) -> Result<(), Signal> {
         if !self.has_source(st) {
@@ -550,8 +550,8 @@ impl Session {
             let stepped_back = self.open_read_steps_back(st, moved_open)?;
             // On a row set before the open (a temporary Worksheet, `open_on_rec_moved_by_onopenpage`) the client reads each row
             // above it, stepping back with OnNextRecord(-1) until that answers 0, then reads the row again; the rows it holds then
-            // start at the first row of the view (QrMovedTests.al:2538 QT_TempWsNext_RunModal_B
-            // `O:B;R:B;N:1>C;R:C;N:1>D;R:D;N:1>D;R:B;N:-1>A;R:A;N:-1>A;R:B;R:B;C:B;`, :2554 _BB_Between, :2586
+            // start at the first row of the view (corpus:"LT QR Moved Tests"/QT_TempWsNext_RunModal_B
+            // `O:B;R:B;N:1>C;R:C;N:1>D;R:D;N:1>D;R:B;N:-1>A;R:A;N:-1>A;R:B;R:B;C:B;`, corpus:"LT QR Moved Tests"/QT_TempWsNext_RunModal_BB_Between, corpus:"LT QR Moved Tests"/QT_TempWsFind_RunModal_B
             // QT_TempWsFind_RunModal_B `...;N:-1>A;R:B;F:=>B;R:B;C:B;`).
             let mut above = Vec::new();
             if moved_open {
@@ -635,7 +635,7 @@ impl Session {
                 // stays on the row it opened on (corpus:"LT PnF Find List Moves"/QV_DescKind_FindNext_Moves
                 // `open = 1|F(=><)=Yes:1;N(1)=0:1;N(-1)=-1:3;N(-1)=-1:5;N(-1)=0:5;`, `01_first = Yes|5|`; corpus:"LT PnF Find List Moves"/QV_DescKind_FindOnly_Moves
                 // QV_DescKind_FindOnly_Moves, the same rows with an empty log). A view of one row: one OnNextRecord(-1) that answers 0
-                // (PnF06FindListMoves.al:1185 RK_DescKind_FindNext_1Rows `open = 1|F(=><)=Yes:1;N(1)=0:1;N(-1)=0:1;`, :1072
+                // (corpus:"LT PnF Find List Moves"/RK_DescKind_FindNext_1Rows `open = 1|F(=><)=Yes:1;N(1)=0:1;N(-1)=0:1;`, corpus:"LT PnF Find List Moves"/RK_DescKind_Find_1Rows
                 // RK_DescKind_Find_1Rows, AL Runner issue 5738). The step back stops after a window of 20 rows above the row it opened
                 // on and asks no more (RK_DescKind_FindNext_21Rows, _25Rows `open` ends with `N(-1)=-1:41;`, _20Rows with
                 // `N(-1)=-1:39;N(-1)=0:39;`); First reads the rest (`first_above_the_find_list_window`).
@@ -671,8 +671,8 @@ impl Session {
             }
             // An ascending find list without row triggers whose view ends inside the window, also a view of one row: the same
             // probe, and the moves then ask the page nothing, Next on the last row included (misc/lt-probes-needed-6/
-            // PnF06FindListMoves.al:1857, :1873 RK_Asc_FindNext_1Rows `open = 1|F(=><)=Yes:1;N(1)=0:1;N(-1)=0:1;`, _5Rows
-            // `walk = 2,3,4,5,end:5`; :1409, :1425 RK_AscKind_FindNext_1Rows, _5Rows; :1745 RK_Asc_Find_1Rows).
+            // corpus:"LT PnF Find List Moves"/RK_Asc_FindNext_1Rows `open = 1|F(=><)=Yes:1;N(1)=0:1;N(-1)=0:1;`, _5Rows
+            // `walk = 2,3,4,5,end:5`; :1409, corpus:"LT PnF Find List Moves"/RK_AscKind_FindNext_1Rows, _5Rows; corpus:"LT PnF Find List Moves"/RK_Asc_Find_1Rows).
             let ascending_find_list_ended = no_row_triggers
                 && view_ended_at_open
                 && keys.len() < Self::WINDOW
@@ -755,11 +755,11 @@ impl Session {
         }
         // A refill from the first row (a TestPage filter change) after such an open reads the same: the window, then the first row
         // three times before OnAfterGetCurrRecord (pages/onopenpage-moves-rec/SuRefillKey.al:299 Name_Filter_Refill `filter`
-        // `4:R4;R2;R3;R4;R4;R4;C4;` against :409 Id_Filter_Refill `2:R2;R3;R4;R2;R2;C2;`; corpus:"LT SY Key Moves Tests"/Name_FilterMoves).
+        // `4:R4;R2;R3;R4;R4;R4;C4;` against corpus:"LT SU Refill Key Tests"/Id_Filter_Refill `2:R2;R3;R4;R2;R2;C2;`; corpus:"LT SY Key Moves Tests"/Name_FilterMoves).
         // A view of one row and one of more rows than a window holds read the same: the window from the first row of the view,
-        // then that row three more times (corpus master 97c29f86, pages/list-refill-key-order/Y17RefillKey.al:341 Refill_Desc_OneRow
-        // `10:R10;R10;R10;C10;`, :364 Refill_Desc_MoreThanWindow `29:R29;R28;...;R7;R29;R29;R29;C29;`, :392 and :415 ascending,
-        // :443 and :466 a Worksheet keyed in OnOpenPage, :311 Refill_Desc_ManyThenOne the Customer Ledger Entries path).
+        // then that row three more times (corpus master 97c29f86, corpus:"LT Y17 RK Tests"/Refill_Desc_OneRow
+        // `10:R10;R10;R10;C10;`, corpus:"LT Y17 RK Tests"/Refill_Desc_MoreThanWindow `29:R29;R28;...;R7;R29;R29;R29;C29;`, corpus:"LT Y17 RK Tests"/Refill_Asc_OneRow and corpus:"LT Y17 RK Tests"/Refill_Asc_MoreThanWindow ascending,
+        // corpus:"LT Y17 RK Tests"/Refill_Ws_OneRow and corpus:"LT Y17 RK Tests"/Refill_Ws_MoreThanWindow a Worksheet keyed in OnOpenPage, corpus:"LT Y17 RK Tests"/Refill_Desc_ManyThenOne the Customer Ledger Entries path).
         let refill_in_key = opening && !st.borrow().open_read && self.still_reads_once_more(st);
         if refill_in_key {
             self.page_trigger(st, "onaftergetrecord", vec![])?;
@@ -900,9 +900,9 @@ impl Session {
 
     /// `First` on a descending find list whose window was read up from its last row (see `read_rows_up_from_the_last`) and
     /// holds a full block: the client reads the top row it holds again, then asks OnNextRecord(-1) and reads each row above until
-    /// it answers 0, asks OnFindRecord(`=`) for the top row and reads it again (testpage/PnF06FindListMoves.al:318
+    /// it answers 0, asks OnFindRecord(`=`) for the top row and reads it again (corpus:"LT PnF Find List Moves"/FindList_Descending_25Rows
     /// FindList_Descending_25Rows `desc25_first` = `R21;N(-1);R22;...;R25;N(-1);F(=);R25;C`). When there is no row above, the top
-    /// row is read once more before `=` (:404 PW_FindList_Descending_21Rows `desc21_first` = `R21;N(-1);R21;F(=);R21;C`). A second
+    /// row is read once more before `=` (corpus:"LT PnF Find List Moves"/PW_FindList_Descending_21Rows `desc21_first` = `R21;N(-1);R21;F(=);R21;C`). A second
     /// full block is refused.
     fn first_above_the_window(&mut self, st: &St) -> Result<Option<bool>, Signal> {
         let before = self.xrec_before_move(st);
@@ -948,9 +948,9 @@ impl Session {
 
     /// `First` on a descending find list without row triggers whose open read stopped a full window above the row it opened on
     /// (`PageState::window_top_unread`): the client steps on up from the top row it holds, with OnNextRecord(-1) when the page
-    /// declares it, until that answers 0, and asks the page nothing else (testpage/PnF06FindListMoves.al:1248
+    /// declares it, until that answers 0, and asks the page nothing else (corpus:"LT PnF Find List Moves"/RK_DescKind_FindNext_25Rows
     /// RK_DescKind_FindNext_25Rows `first = Yes|49|N(-1)=-1:43;N(-1)=-1:45;N(-1)=-1:47;N(-1)=-1:49;N(-1)=0:49;`, _21Rows
-    /// `first = Yes|41|N(-1)=0:41;`; :1137 RK_DescKind_Find_25Rows `first = Yes|49|`, AL Runner issue 5739). The walk, Last and the
+    /// `first = Yes|41|N(-1)=0:41;`; corpus:"LT PnF Find List Moves"/RK_DescKind_Find_25Rows `first = Yes|49|`, AL Runner issue 5739). The walk, Last and the
     /// walk back then ask nothing. A second full window above is not pinned.
     fn first_above_the_find_list_window(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
@@ -1260,7 +1260,7 @@ impl Session {
         }
         let answer_used = self.ret_used;
         // A list row whose OnValidate refused an entry: Next() raises nothing, runs no OnModify and stores nothing of the row
-        // (testpage/PwCloseRevalidate.al:270 PW_List_RefusedOnValidate_ThenNext_ThenClose). Where the cursor lands
+        // (corpus:"LT PW Close Revalidate"/PW_List_RefusedOnValidate_ThenNext_ThenClose). Where the cursor lands
         // and what Next() answers are not pinned, and neither are the other moves.
         let refused_entry = {
             let s = st.borrow();
@@ -1296,7 +1296,7 @@ impl Session {
         let writes = self.write_mark();
         let (left, origin) = self.traced(st, |s| s.leave_row(st, how));
         let left = match (left, origin.as_deref()) {
-            // corpus testpage/CcPageLeads.al:598-608 TriggerError_OnModifyRecord: Next() raises nothing. What it
+            // corpus:"LT CC Page Leads"/TriggerError_OnModifyRecord: Next() raises nothing. What it
             // answers is not pinned: refused when the caller uses the answer.
             (Err(Signal::Error(e)), Some("onmodifyrecord")) if how == PageMethod::Next => {
                 self.swallowed_trigger_error(st, "OnModifyRecord", "Next()", &e, writes)?;
@@ -1367,7 +1367,7 @@ impl Session {
     }
 
     /// An AL error of OnNextRecord on `Next()` of a card opened for editing: "Page <caption> has to close.", the caption with
-    /// the key of the row the page stood on (corpus testpage/CcPageLeads.al:559-569 TriggerError_OnNextRecord
+    /// the key of the row the page stood on (corpus:"LT CC Page Leads"/TriggerError_OnNextRecord
     /// `Page LT CC Err Card - 1 has to close.`), and the page is closed. The same error of another move, of OnFindRecord, on
     /// another page type or mode, or after the trigger moved the record, is not pinned: its text and code cannot be read.
     fn move_trigger_error(
@@ -1596,11 +1596,11 @@ impl Session {
             return Ok(Some(true));
         }
         // Previous on the top row of a descending filtered find list without row triggers whose whole view the client holds
-        // answers false and asks the page nothing, OnNextRecord declared or not (testpage/PnF06FindListMoves.al:
-        // 870-908 QV_DescKind_FindNext_Moves `12_previous_top = No|5|`, :825-868 QV_DescKind_FindOnly_Moves), also when the rows it
+        // answers false and asks the page nothing, OnNextRecord declared or not (
+        // corpus:"LT PnF Find List Moves"/QV_DescKind_FindNext_Moves `12_previous_top = No|5|`, corpus:"LT PnF Find List Moves"/QV_DescKind_FindOnly_Moves), also when the rows it
         // holds are a full window or more and the step back up to the top answered 0 (RK_DescKind_FindNext_20Rows, _21Rows, _25Rows
         // `back` ends with `end:<top>`, nothing asked). The same on an ascending view whose first row the client holds
-        // (PnF06FindListMoves.al:1409-1440 RK_AscKind_FindNext_1Rows, _5Rows, :1857-1888 RK_Asc_FindNext_1Rows, _5Rows `back` ends
+        // (corpus:"LT PnF Find List Moves"/RK_AscKind_FindNext_1Rows, _5Rows, corpus:"LT PnF Find List Moves"/RK_Asc_FindNext_1Rows, _5Rows `back` ends
         // with `end:1`, nothing asked).
         if how == PageMethod::Previous
             && at == 0
@@ -1793,7 +1793,7 @@ impl Session {
     /// A plain list (no OnFindRecord or OnNextRecord, with OnAfterGetRecord and OnAfterGetCurrRecord) on a page of its own whose
     /// Rec is in a key other than the primary key, over a database table: the client reads each row once more than in the
     /// primary key, when the list opens and at each Next and Previous between the rows it holds (corpus
-    /// pages/onopenpage-moves-rec/QrMovedTests.al:345 QR_List_OpenView_SetCurrentKeyGet `...;R:B;R:B;R:B;C:B;`, `next log`
+    /// corpus:"LT QR Moved Tests"/QR_List_OpenView_SetCurrentKeyGet `...;R:B;R:B;R:B;C:B;`, `next log`
     /// `R:A;R:A;R:A;C:A;`; the QS_KeyAsc_List_*, QS_KeyDesc_List_* and QS_KeyWhere_List_* tests from :856, for example
     /// QS_KeyAsc_List_NoMove `O:;R:D;R:C;R:B;R:A;R:D;R:D;R:D;C:D;` against QS_PkDesc_List_NoMove `...;R:D;R:D;C:D;`, the key
     /// set by SourceTableView or by OnOpenPage). Pinned for views that end inside the window; the other moves are assumed
@@ -1810,7 +1810,7 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let r = rec.borrow();
-        // A temporary Worksheet opened in a key set before the open reads the same (QrMovedTests.al:2458
+        // A temporary Worksheet opened in a key set before the open reads the same (corpus:"LT QR Moved Tests"/QT_TempWs_RunModal_ByName_B
         // QT_TempWs_RunModal_ByName_B); other temporary sources are not pinned.
         r.key != 0 && (!r.temporary || st.borrow().temp_reads_once_more)
     }
@@ -1923,7 +1923,7 @@ impl Session {
         if idx + 1 == held && held >= Self::WINDOW && !st.borrow().window_eof {
             // The row the move lands on is the last the client holds and the view may go on: the client reads it, then up to 20 rows
             // after it, one call each (a block of fewer than 20 ends the view, a full block leaves it open); the move itself follows.
-            // Pinned by testpage/ListRowsWindow.al:GoToKeyLastThenRow2_Both41Rows, _Both60Rows (the probe read
+            // Pinned by corpus:"LT ListRows Window":GoToKeyLastThenRow2_Both41Rows, _Both60Rows (the probe read
             // `G60` at the end of a full block) and _Both61Rows, and by corpus:"W1 Nav Tests"/GoToKey_List_FiftyRows_RowsReadByAFarJump.
             let rec = self.page_rec(st);
             let last = st.borrow().window[idx].stored.clone();
@@ -2385,7 +2385,7 @@ impl Session {
         let mut key = origin;
         self.page_go_to_key(st, &mut key)?;
         // A Find...Field whose result is not used raises when no row carries the value
-        // (corpus:"Test Page Platform Src Tests"/MissingValueRaisesRowDoesNotExist, the whole message; pages/controls/W2FindFieldAssign.al:
+        // (corpus:"Test Page Platform Src Tests"/MissingValueRaisesRowDoesNotExist, the whole message; corpus:"W2 Find Tests", corpus:"W2 Assign Tests":
         // FindNextField_MissWithResultUnused and FindPreviousField_MissWithResultUnused, BC 27.5 and 29.0).
         if !result_used && searched {
             return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
@@ -2558,7 +2558,7 @@ impl Session {
                 trap.borrow_mut().trapping = false;
                 super::page_run_close::PageRun::catch_by_trap(&trap, &st);
                 // A variable that still holds an open page closes it first, as Close() does: OnQueryClosePage(OK), then OnClosePage
-                // with the old record (ui-handlers/F3TrappedAndModal.al:Trap_02_SameVariableTrappedAgain line 36).
+                // with the old record (corpus:"LT F3 Trapped Page", corpus:"LT F3 RunModal Field":Trap_02_SameVariableTrappedAgain line 36).
                 if trap.borrow().open {
                     let a = self.close_action(&trap, "Close");
                     self.close_with(&trap, &a, false, false)?;
@@ -2786,7 +2786,7 @@ impl Session {
         {
             // The handler reads the lookup mode the run gave the page: Yes for the static Page.RunModal, which sets it, and the
             // variable's own for a Page variable, No unless LookupMode(true) was called (errors/lt-ms-refusals-128/
-            // P128ModalOnInit.al:175 `lookup=Yes`, :210 P128_TypedModalHandler_PageWithOnInit_PageVariable `lookup=No`).
+            // P128ModalOnInit.al:175 `lookup=Yes`, corpus:"LT P128 Modal Tests"/P128_TypedModalHandler_PageWithOnInit_PageVariable `lookup=No`).
             let mut s = st.borrow_mut();
             s.typed_handler = true;
             s.handler_set_record = false;
@@ -2920,8 +2920,8 @@ impl Session {
                 // ErrorInQueryClosePage_MessageConsumed_CallerRegainsControl, ..._SettlesThePagesUncommittedWrite).
                 // A refusal by a plain `false` of a modal page's own OnQueryClosePage: RunModal answers None without an error,
                 // the last error is the veto's, and OnClosePage does not run (pages/triggers/
-                // PageModalQueryCloseVeto.al:275 Modal_HandlerDoesNothing_VetoAlways; after a vetoed OK or Cancel in the
-                // handler the platform asks once more with its own action, :129, :148, :255; the next run is a clean one, :309).
+                // corpus:"LT Modal Close Veto"/Modal_HandlerDoesNothing_VetoAlways; after a vetoed OK or Cancel in the
+                // handler the platform asks once more with its own action, corpus:"LT Modal Close Veto"/Modal_HandlerOk_AllowedControl, corpus:"LT Modal Close Veto"/Modal_HandlerOk_VetoAlways, corpus:"LT Modal Close Veto"/Modal_HandlerOkThenClose_VetoAlways; the next run is a clean one, corpus:"LT Modal Close Veto"/Modal_Lookup_HandlerLookupOk_VetoAlways).
                 let vetoed = st.borrow().close.vetoed();
                 if !(modal && (st.borrow().close.error() || vetoed)) {
                     return unsupported("a page whose OnQueryClosePage refused the platform's close");

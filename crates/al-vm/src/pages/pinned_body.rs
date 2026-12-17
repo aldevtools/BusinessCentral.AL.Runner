@@ -1267,7 +1267,7 @@ page 50771 "Render Part"
         assert_eq!(names.bound('K'), Some("97108"));
     }
 
-    /// The walkers of corpus PRs 2007, 2050 and 2071 (pages/parts/PartRefillFromHostVariable.al, PartOpenReadsTwiceShapes.al):
+    /// The walkers of corpus PRs 2007, 2050 and 2071 (corpus-pr2007:"PAG RH Refill Tests", corpus-pr2050:"PAG OR Open Read Tests"):
     /// a `for` loop up or down, a `while` loop, a character of a text at an index and a date constant (`part_open_pins.rs`).
     #[test]
     fn loops_a_character_of_a_text_and_a_date_render() {

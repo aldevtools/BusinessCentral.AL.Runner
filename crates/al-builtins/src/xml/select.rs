@@ -117,7 +117,7 @@ pub(super) fn xpath_error_text(why: &str, path: &str) -> Option<String> {
 pub(super) fn select_single_node(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = recv_text_kind_or_uninit(r)?;
     let found = select(c, &h, &arg_text(a, 0)?, None)?;
-    // The not-found state the corpus measures: XmlDocument.SelectSingleNode(path, N) (xml/XmlXPathNamespaces.al:689).
+    // The not-found state the corpus measures: XmlDocument.SelectSingleNode(path, N) (corpus:"LT XmT XPath Namespaces"/SelectSingleNode_Missing_Into_Unassigned).
     let measured = kind(&h) == "XmlDocument";
     single_result(c, found, a, 1, measured)
 }

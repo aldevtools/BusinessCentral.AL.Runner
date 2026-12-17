@@ -2,11 +2,11 @@
 //! the repository texts that cite them (`crates/`, `docs/`, the strict-order list, the `differences.tsv` of each
 //! neighbor folder), and the corpus pull requests the assumption registry names. `citation.rs` owns what a citation
 //! means. Entry points: `check` (`--check-citations`), `rewrite_all` (`--rewrite-citations REV`, run by the corpus
-//! bump).
+//! bump), `old_form_counts` (the ratchet on the old path-and-line form, `metrics/old-citations.toml`).
 
 use crate::citation::{self, Corpus};
 use crate::config::OracleFile;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -227,6 +227,42 @@ fn citing_texts(root: &Path) -> Result<Vec<(PathBuf, String)>, String> {
     Ok(out)
 }
 
+/// The old path-and-line citations (`citation_old::find`, prose only) of the UTF-8 files under `crates/` and `docs/`
+/// of `root`, counted per area: `crates/<name>` or `docs`. Areas without one are left out.
+pub fn old_form_counts(root: &Path) -> Result<BTreeMap<String, usize>, String> {
+    use crate::citation_old::{Form, find};
+    let mut files = Vec::new();
+    for dir in CITING {
+        walk(&root.join(dir), &mut files)?;
+    }
+    let mut counts = BTreeMap::new();
+    for path in files {
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let n = find(&text, Form::of(&path)).iter().filter(|c| c.in_comment).count();
+        if n == 0 {
+            continue;
+        }
+        let rel = path
+            .strip_prefix(root)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        *counts.entry(area_key(rel)).or_insert(0) += n;
+    }
+    Ok(counts)
+}
+
+/// The area of a path relative to the root, as the key of `metrics/old-citations.toml`: `crates/<name>` or `docs`,
+/// joined with `/` on every platform (a native `PathBuf` join would give `crates\\al-vm` on Windows).
+fn area_key(rel: &Path) -> String {
+    let depth = if rel.starts_with("crates") { 2 } else { 1 };
+    rel.iter()
+        .take(depth)
+        .map(|c| c.to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
 /// Every file under `dir`, sorted; `target` and hidden folders skipped.
 pub fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
     let mut entries: Vec<_> = std::fs::read_dir(dir)
@@ -254,6 +290,14 @@ pub fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_area_key_joins_its_parts_with_a_slash() {
+        let krate: PathBuf = ["crates", "al-vm", "src", "lib.rs"].iter().collect();
+        let docs: PathBuf = ["docs", "adr", "001.md"].iter().collect();
+        assert_eq!(area_key(&krate), "crates/al-vm");
+        assert_eq!(area_key(&docs), "docs");
+    }
 
     /// Corpus-detach step 4: the strict-order list names codeunits by token, so the check resolves it and a bump
     /// rewrites it like a citation of `crates/` or `docs/`.

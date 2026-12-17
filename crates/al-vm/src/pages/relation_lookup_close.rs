@@ -203,7 +203,7 @@ impl Session {
     }
 
     /// A `TestPage.Close()` in the handler of the relation's list page from a pinned place: the lookup comes back without an
-    /// error (CemLookupTests.al:124 CardField_Lookup_HandlerClose_NoError and ListPartField_Lookup_HandlerClose_NoError
+    /// error (corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerClose_NoError and ListPartField_Lookup_HandlerClose_NoError
     /// `end|text` CEM_NO_ERROR); what it writes is `relation_pick_written`. `false` for every other page (refused by the caller).
     pub(super) fn relation_closed_in_handler(&self, st: &St) -> bool {
         Self::pinned_origin(st).is_some()

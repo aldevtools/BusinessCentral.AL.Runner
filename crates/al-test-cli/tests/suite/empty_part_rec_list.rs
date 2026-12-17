@@ -2893,7 +2893,7 @@ fn empty_list_part_rec_reporter_shape_unmeasured_refuses() {
 /// control with UpdatePropagation = SubPart, a host with Editable = false whose part control has only a SubPageLink, a host with
 /// two of the new properties, a part without page 1178's triggers, a link without its const, and a CardPart. Each refuses the
 /// read of the part's Rec. A Card host whose part control has the reporter's properties keeps
-/// main's result (the Card rule, EmptyPartRecLink.al:558), and so does the part's OnAfterGetCurrRecord on a DocBoth host opened
+/// main's result (the Card rule, corpus:"PG EPR Tests"/EmptyPart_DocumentOpenView_ContentWithNewLine_ActionReadsRec), and so does the part's OnAfterGetCurrRecord on a DocBoth host opened
 /// for view and moved by a GoToRecord that stays on its row (no probe cell reads it there; main runs it once at the move,
 /// `agcr=76910/A`).
 const WIDEN_NEIGHBOR_SRC: &str = r#"

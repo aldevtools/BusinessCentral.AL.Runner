@@ -211,7 +211,7 @@ impl Session {
     }
 
     /// `Record.Relation`: the table of the matched arm. A field without a TableRelation and a conditional relation no arm matches
-    /// raise NoRelationship: the unmatched arm pinned (metadata/platform-tables/FieldRelationFieldNo.al:337-351
+    /// raise NoRelationship: the unmatched arm pinned (corpus:"RFN Relation Field No Tests"/Relation_NoRelationAndUnmatchedCondition
     /// Relation_NoRelationAndUnmatchedCondition), the field without a relation on assumption `record-relation-no-relationship`
     /// (corpus PR 1477 metadata/platform-tables/FieldRelationFieldNoReaders.al:462-472, :476-495). The measured tables are in
     /// no namespace and their fields are the table object's own, neither with a caption; any other field without a
@@ -248,7 +248,7 @@ impl Session {
     }
 
     /// The fields whose NoRelationship text is measured: a field the table object declares itself, below the system field
-    /// range, whose caption is its name, of a table in no namespace whose caption is its name (FieldRelationFieldNo.al:80
+    /// range, whose caption is its name, of a table in no namespace whose caption is its name (corpus:table:"RFN Source"
     /// table 75924 "RFN Source"; corpus PR 1477 FieldRelationFieldNoReaders.al:462-495).
     fn relation_text_measured(&self, t: &TableDef, pos: usize) -> bool {
         let object = &self.engine.program.objects[t.object as usize];

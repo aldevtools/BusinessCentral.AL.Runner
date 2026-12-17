@@ -8,7 +8,7 @@ use crate::Session;
 
 impl Session {
     /// `value` as the member of the field's enum `field_enum` when the other enum names a member with the same name and ordinal
-    /// (record/qualified-enum-filters/TestQualifiedEnumFilters.al:162); otherwise `value` as it is, which the filter parser then refuses.
+    /// (corpus:"REC Enum Const Tests"/SubPageView_CrossEnumQualifier_SelectsPurchaseOrderComment); otherwise `value` as it is, which the filter parser then refuses.
     pub(crate) fn cross_enum_member<'a>(&self, value: &'a str, field_enum: u32) -> Cow<'a, str> {
         let objects = &self.engine.program.objects;
         let members_of = |name: &str| {

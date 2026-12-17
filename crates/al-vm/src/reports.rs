@@ -267,8 +267,8 @@ impl Session {
                             // corpus:"LT P105 LytXls Tests"/P105_ExcelLayout_UnknownId, id 72399).
                             Ok(Value::Boolean(false))
                         } else {
-                            // As a statement: the missing-object error (corpus:"LT P91 Static Tests":
-                            // 127-128, corpus:"LT P91 Static Tests"/WordLayout_Reports, corpus:"LT P91 Static Tests"/ExcelLayout_Reports, ids 0 and 71999).
+                            // As a statement: the missing-object error (
+                            // corpus:"LT P91 Static Tests"/RdlcLayout_Reports, corpus:"LT P91 Static Tests"/WordLayout_Reports, corpus:"LT P91 Static Tests"/ExcelLayout_Reports, ids 0 and 71999).
                             if self.tx.try_depth == 0 {
                                 return unsupported(format!(
                                     "Report.{kind}Layout of an id no report has, called outside a try function (only from a try function is it pinned)"
@@ -440,8 +440,8 @@ impl Session {
             // `CurrReport.Preview()` is false in a report run by `Report.Run` (with and without the request
             // page) and `RunModal` (corpus:"Probe Report RPU":
             // RequestPageUpdate_RefreshesTheOtherControls, ObjectIdAndPreview_WithoutTheRequestPage_AndWithRunModal).
-            // It is false in every trigger of a report run by `SaveAs`, as Xml and as Pdf (corpus:"W3 ObjId Probe":
-            // 626-673 QV_Preview_SaveAsXml_Column, QV_Preview_SaveAsPdf; AL Runner issue 5666). The request page's
+            // It is false in every trigger of a report run by `SaveAs`, as Xml and as Pdf (
+            // corpus:"W3 ObjId Probe"/QV_Preview_SaveAsXml_Column, QV_Preview_SaveAsPdf; AL Runner issue 5666). The request page's
             // preview action is refused.
             ids::REPORT_PREVIEW_1 => match self.report.report_preview_pinned.last() {
                 // OnInitReport answers false whatever started the report: Run, Execute, SaveAs and RunRequestPage
@@ -455,7 +455,7 @@ impl Session {
                 // (W3ReportObjectIdPreviewLanguage.al:676-690 QV_Preview_Execute `pre preview=Yes;get preview=Yes;column preview=Yes;
                 // post preview=Yes`).
                 Some(crate::state::ReportStart::Execute) => Ok(Value::Boolean(true)),
-                // The request page triggers of a `RunRequestPage` answer false (W3ReportObjectIdPreviewLanguage.al:696-714
+                // The request page triggers of a `RunRequestPage` answer false (corpus:"W3 ObjId Probe"/QV_Preview_RunRequestPage
                 // QV_Preview_RunRequestPage `rp open preview=No;rp close OK preview=No`).
                 Some(crate::state::ReportStart::RequestOnly) => Ok(Value::Boolean(false)),
                 _ => unsupported(
@@ -625,7 +625,7 @@ impl Session {
                 let parameters = self.report_execute_args(id, args.get(1), args.get(2))?;
                 // With parameters, SubstituteReport is raised first, RunMode Execute, the parameters as RequestPageXml; a
                 // report a subscriber sets runs instead and the parameters of the other report set nothing on it
-                // (reports/Y14ReportSubstitute.al:389 Execute_SaveAs_Swap `Sub(91650,Execute,xmlLen=155,in=-1)`,
+                // (corpus:"LT Y14 Rep Tests"/Execute_SaveAs_Swap `Sub(91650,Execute,xmlLen=155,in=-1)`,
                 // corpus master), and without parameters as well (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_ProcessingOnlyRuns
                 // PW_RaisedEvents_ProcessingOnlyRuns `SubstituteReport(86147,Execute,in=-1)`).
                 let number = self.substitute_static(args.first(), 2, parameters.as_deref().unwrap_or(""))?;
@@ -837,7 +837,7 @@ impl Session {
 
     /// The instance of reportextension `ext` that belongs to report variable `base`: made at first use and kept
     /// with the variable, so the extension's globals and added data items keep their state across calls, `SaveAs`
-    /// and `Execute`; a `Run` and a `Clear` drop it (reports/extensions/W3RpExtProcedures.al:ExtensionProcedure_*).
+    /// and `Execute`; a `Run` and a `Clear` drop it (corpus:"W3 ExtProc Probe":ExtensionProcedure_*).
     /// The first use of the variable runs `OnInitReport`, as a call of any of its procedures does.
     pub(crate) fn report_extension_instance(&mut self, base: &Inst, ext: usize) -> Result<Inst, Signal> {
         let (base, _) = self.report_instance(Some(Value::Codeunit(base.clone())), InitQuit::Refuses)?;
@@ -1631,8 +1631,8 @@ impl Session {
                 // (corpus:"Probe RP SaveAsXml":
                 // SaveAsXml_RunsTheReportOnce_AndClosesTheRequestPage): it does not run a second time.
                 RequestClosed::SavedAsXml => return Ok(true),
-                // After the Preview action a report without a valid layout fails as after OK (W3ReportObjectIdPreviewLanguage.al:
-                // 484-511 Preview_RequestPagePreviewAction, `ReportNoLayout`). With a layout the report runs its triggers
+                // After the Preview action a report without a valid layout fails as after OK (
+                // corpus:"W3 ObjId Probe"/Preview_RequestPagePreviewAction, `ReportNoLayout`). With a layout the report runs its triggers
                 // (:717-752), which is refused here: the runtime renders no output. Print without a layout,
                 // and either action on a report with neither a layout nor columns, are not pinned.
                 closed @ (RequestClosed::Preview | RequestClosed::Print) => {
@@ -1956,7 +1956,7 @@ impl Session {
                 }
             }
             // MaxIteration stops the item after that many rows, a skipped row counting (misc/lt-probes-needed-8/
-            // PnH3Link.al:MaxIteration_* for an Integer item; corpus:"LT MaxIter Zero" for a
+            // corpus:"LT PnH Link Tests":MaxIteration_* for an Integer item; corpus:"LT MaxIter Zero" for a
             // record item). A record item moves to the next row first: OnPostDataItem reads row 3 after two rows
             // (corpus:"LT MaxIter Zero"/SG_MaxIterationTwo_TableItem_FiveRows `post at 3`). Where an Integer item stands then is not pinned; it stays.
             if item.max_iteration.is_some_and(|m| iterations >= m) {
@@ -2349,7 +2349,7 @@ impl Session {
             let pinned = dependency_items::check_static_save(&schema, &format, &parameters, record_ref, &target)?;
             // An Xml SaveAs to a stream of a processing-only report raises SubstituteReport (RunMode SaveAs, the
             // parameters as RequestPageXml), and a report a subscriber sets is the one that runs and fails as processing-only
-            // (reports/Y14ReportSubstitute.al:389 Execute_SaveAs_Swap `saveas xmlA`: `Sub(91650,SaveAs,xmlLen=155,
+            // (corpus:"LT Y14 Rep Tests"/Execute_SaveAs_Swap `saveas xmlA`: `Sub(91650,SaveAs,xmlLen=155,
             // in=-1);B-init;` and `Report 91651 is a processing-only report.`, corpus master); without parameters too
             // (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_SaveAsForms `procOnly saveas xml` `SubstituteReport(86147,SaveAs,in=-1);`).
             if format == "Xml"
@@ -2362,7 +2362,7 @@ impl Session {
                 }
             }
             // An Html SaveAs of a report with an RDLC layout raises SubstituteReport with the parameters as RequestPageXml before it
-            // fails for the layout, and nothing after (reports/layouts-saveas/AMRdlcOutput.al:TextRdlc_SaveAsHtml_IsRefused,
+            // fails for the layout, and nothing after (corpus:"LT AM Rdlc Output Tests"/TextRdlc_SaveAsHtml_IsRefused,
             // `SubstituteReport(79256,SaveAs,req=Yes);`; :460-484 the text is the parameters as given, empty for none). A
             // subscriber that substitutes another report is not pinned.
             if record_ref.is_none()
@@ -2441,7 +2441,7 @@ impl Session {
             return self.save_of_processing_only(&inst, &schema, xml, at, quit, result_used);
         }
         property_gates::save_as_declaration_refusals(&schema)?;
-        // The language and region of the run: the session's, or what the variable set (reports/W3ReportObjectIdPreviewLanguage.al:
+        // The language and region of the run: the session's, or what the variable set (corpus:"W3 ObjId Probe":
         // 854-930, writer RB). Pinned: en-US; GlobalLanguage 1031 (:870); Language := 1031 on the variable (:893); FormatRegion :=
         // 'de-DE' on the variable (:912). The language changes the dataset's language and Format, not the column values; the
         // region changes both. Every other combination is refused.
@@ -2561,9 +2561,9 @@ impl Session {
             &mut self.report.region_property,
             schema.report().format_region.is_some(),
         );
-        // Each SaveAs starts with no language set, whatever an earlier run set (reports/W3ReportObjectIdPreviewLanguage.al:572-583
+        // Each SaveAs starts with no language set, whatever an earlier run set (corpus:"W3 ObjId Probe"/LanguageAndFormatRegion_BothSet_Columns
         // LanguageAndFormatRegion_BothSet_Columns `language before set equals GlobalLanguage=Yes` after the run of :546-557;
-        // reports/runtime/BdRegionTests.al:1045-1056 BdSetterLanguage_1033_EnUS `before=... language=1033`).
+        // corpus:"BD Region Tests"/BdSetterLanguage_1033_EnUS `before=... language=1033`).
         let outer_language = self.report.curr_report_language.take();
         let outer_run_language = std::mem::replace(&mut self.report.run_language, variable_language);
         let outer_variable_region = std::mem::replace(&mut self.report.variable_region, variable_region.is_some());
@@ -2952,8 +2952,8 @@ impl Session {
     /// `documenttype` (corpus:"LT RptMrg Payload"/SaveAs_Pdf_CustomLayout_PayloadText Pdf, corpus:"LT RptMrg Payload"/SaveAs_Word_CustomLayout_PayloadText Word, corpus:"LT RptMrg Payload"/SaveAs_Excel_CustomLayout_PayloadText Excel, corpus:"LT RptMrg Payload"/SaveAs_Html_CustomLayout_PayloadText Html,
     /// corpus:"LT RptMrg Payload"/SaveAs_PayloadKeys_SameAcrossFormats the keys of all four, corpus:"LT RptMrg Payload"/SaveAs_NoDefaultReport_PayloadText a second report; corpus:"LT RptMrg Layout"/SaveAs_Pdf_DefaultRenderingLayout_ChoosesCustomA, corpus:"LT RptMrg Layout"/SaveAs_NoDefaultRenderingLayout_TwoCustomLayouts_Choice the layout's name
     /// and mime type; corpus:"LT RptMrg Static Tests"/SaveAs_StaticReportSaveAs_PayloadSameAsInstance the static form). `objectname` is the report's caption (`LT Merger Main`),
-    /// or its object name when it has no Caption (ReportMergerUnmasked.al:398-425, Payload_ReportWithoutCaption).
-    /// The values the other files mask are pinned by ReportMergerUnmasked.al: invokedby is UserSecurityId(), layoutapplicationid
+    /// or its object name when it has no Caption (corpus:"LT Y2 RptMrg Unmasked"/Payload_ReportWithoutCaption, Payload_ReportWithoutCaption).
+    /// The values the other files mask are pinned by corpus:"LT Y2 RptMrg Unmasked": invokedby is UserSecurityId(), layoutapplicationid
     /// the app id and reportrunid a new id per call, each as lower-case GUID text without braces (:171-205, :247-263);
     /// companyname is CompanyName() (:171-205); invokeddatetime is the clock as `yyyy-mm-ddThh:mm:ss.fff+hh:mm` (:213-245; the
     /// session time zone is UTC here, so the offset is `+00:00`). `filter_views` is the text of filterviews, or why it is not

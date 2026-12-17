@@ -44,7 +44,7 @@ pub(super) fn object_type(kind: al_ir::ObjKind) -> Option<i32> {
 
 /// Whether AllObjWithCaption fills "App ID" for the kind: tables, reports, xmlports, pages, queries,
 /// codeunits and the extension kinds, not enums, permission sets or profiles (corpus
-/// record/TestAllObjVirtualTable.al `AllObjWithCaption_FindEnum_BaseApplicationEnum_AppIdIsEmpty`
+/// corpus:"Test AllObj Virtual Table"/AllObjWithCaption_FindEnum_BaseApplicationEnum_AppIdIsEmpty
 /// pins the enum; the rest is AL Runner's reading of the platform provider).
 fn carries_app_id(kind: al_ir::ObjKind) -> bool {
     matches!(
@@ -638,8 +638,8 @@ pub(super) fn all_obj_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
     }
     // Every table has a TableData row (ordinal 0) next to its Table row, with the Table row's name, namespace, package id and
     // runtime package id: a table of the app under test, a temporary one, a dependency's (Base Application's Customer and
-    // Contact) and the platform's (Company, the virtual Integer and AllObj) (metadata/session-system/AllObjNamespace.al:
-    // 143-218 PW_AllObj_*, :220-262 UG_AllObj_TableDataRow_OfContact_AllColumns). A table declared Moved has no Table row, and
+    // Contact) and the platform's (Company, the virtual Integer and AllObj) (
+    // corpus:"LT P163 AllObj Namespace"/PW_AllObj_RowsOfTheNamespace PW_AllObj_*, corpus:"LT P163 AllObj Namespace"/UG_AllObj_TableDataRow_OfContact_AllColumns). A table declared Moved has no Table row, and
     // so none here.
     for o in c.objects {
         if let (Some(id), al_ir::ObjKind::Table) = (o.id, o.kind)
@@ -896,8 +896,8 @@ pub(super) fn table_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
                 }
             };
             r[pos(t, 2)] = Value::Text(o.name.clone().into());
-            // Caption is a Text[80] field that holds a 120-character caption whole (corpus:"LT CY Long Caption Probe":
-            // 47-56); a longer one is not pinned.
+            // Caption is a Text[80] field that holds a 120-character caption whole (
+            // corpus:"LT CY Long Caption Probe"/CY_TableCaption_LongerThan80_PerSource); a longer one is not pinned.
             r[pos(t, 3)] = if caption(o).chars().count() > 120 {
                 Value::Unknown(
                     format!(

@@ -10,7 +10,7 @@
 //!    corpus:"LT HSF Round Trip"/HSF_Html_BLOBExportToServerFile_RoundTrip; by hand corpus:"LT HSF Round Trip"/HSF_Html_ByHandWithFile_RoundTrip): `WriteMode(true)`, `Create(Name)`, one `CreateOutStream`, `CopyStream`, `Close`;
 //! 3. the import, File Management.BLOBImportFromServerFile (corpus:"LT HSF Round Trip"/ImportFacts; by hand corpus:"LT HSF Round Trip"/HSF_Html_ByHandWithFile_RoundTrip): `Open(Name)`, one `CreateInStream`,
 //!    `CopyStream`, `Close`;
-//! 4. File Management.DeleteServerFile (:149): `Exists`, then the DotNet delete.
+//! 4. File Management.DeleteServerFile (corpus:"LT HSF Round Trip"/DeleteFacts): `Exists`, then the DotNet delete.
 //!
 //! [`Session::dotnet_delete_placeholder_file`] is the one gate. It requires each fact by equality; every other file that
 //! holds a placeholder refuses there, as on main.

@@ -75,10 +75,10 @@ impl Session {
 
     /// Whether `First()` on a list an action opened through `RunPageLink` stands on the first row of its view already: it then
     /// answers Yes and runs no OnAfterGetCurrRecord (testpage/SjRunPageLinkOpenFind.al:337-350, :368-410
-    /// `agcr row=4;agcr row=3;...`: the handler's First() on the row the page opened on adds no `agcr`; :412-425 from another row
+    /// `agcr row=4;agcr row=3;...`: the handler's First() on the row the page opened on adds no `agcr`; corpus:"LT SJ RunPageLink Open Find"/SJ_DescFindLast_Handler_I1 from another row
     /// it does). Pinned for a list that declares OnAfterGetCurrRecord and no other row trigger, not a part, whose OnOpenPage
-    /// moved Rec with FindFirst or FindLast, and for one whose OnOpenPage did not move Rec (testpage/R7138RunPageLinkCopyGet.al:210,
-    /// :218 `agcr O3;...;handler;agcr O4`: OnAfterGetCurrRecord runs once at the open, First() on O3 runs it not again).
+    /// moved Rec with FindFirst or FindLast, and for one whose OnOpenPage did not move Rec (corpus:"TP R7138 Probe"/TP7138_RunPageLinkList_WalkFirstNext_CopyGet,
+    /// corpus:"TP R7138 Probe"/TP7138_RunPageLinkList_WalkFirstNext_CopyGet `agcr O3;...;handler;agcr O4`: OnAfterGetCurrRecord runs once at the open, First() on O3 runs it not again).
     fn first_on_first_row_of_a_linked_list(&mut self, st: &St) -> Result<bool, Signal> {
         let shape = {
             let s = st.borrow();

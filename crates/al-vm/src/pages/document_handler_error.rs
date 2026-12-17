@@ -250,8 +250,8 @@ impl Session {
     ///   HandlerTableRefusesReturns_NoError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerTableRefusesOk_NoError _TableRefusesOk_, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerTableRefusesReturns_QueryCloseError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerTableRefusesOk_QueryCloseError, the `close` cases, and the PageModifyRecordError
     ///   cases, `log` `M-doc FAILMOD; T-mod R1 FAILMOD;` `TestValidation`).
     /// - Any other error with nothing unsaved: the platform asks the close with LookupCancel, OnQueryClosePage and OnClosePage
-    ///   run with the hidden parts, and the handler's error comes out (:185 HandlerError_NoError `Q-doc LookupCancel; C-doc;`
-    ///   `Dialog`); an error of that close comes out instead, an OnQueryClosePage message as it is (:457
+    ///   run with the hidden parts, and the handler's error comes out (corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerError_NoError HandlerError_NoError `Q-doc LookupCancel; C-doc;`
+    ///   `Dialog`); an error of that close comes out instead, an OnQueryClosePage message as it is (corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerError_QueryCloseError
     ///   HandlerError_QueryCloseError `MissingUIHandler`), an OnClosePage error wrapped (HandlerError_ClosePageError
     ///   `One or more errors occurred while closing the page.\\CEM close page error` `TestWrapped`).
     ///

@@ -610,7 +610,7 @@ impl Session {
     ) -> Result<Value, Signal> {
         // Format 0 answers No and writes nothing; formats 1 and 2 with an empty FormatArgument write the default file, and
         // format 1 with a one-character FormatArgument separates the values with it
-        // (reports/request-page/P105QryCsv.al:49-155, :250-268). Other formats and arguments, format 0
+        // (corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_Default, corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_Format0, corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_Format1, corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_Format2, corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_FormatArgument, corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_FormatArgumentTab, corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_Static, corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_StaticFormat). Other formats and arguments, format 0
         // with the answer dropped, and a separator that a value contains, are not pinned.
         let sep = match (args.get(1), args.get(2)) {
             (None, _) => ",".to_string(),
@@ -979,7 +979,7 @@ impl Session {
         let top = q.top.unwrap_or(def.top);
         let run = q.run.as_mut().expect("open");
         // The cap counts the rows returned since Open, so a re-read returns only the rows still owed
-        // (corpus queries/TestQueryOrderAfterWrite.al:127-149, TestQueryTopProperty.al:94-108).
+        // (corpus:"QRO Query Order After Write"/Top2_NoWrite_ReadsTwoRows, corpus:"QRO Query Order After Write"/Top2_ModifyInLoop_StillReadsTwoRows, corpus:"QTP Query Top Property"/Property_ModifyInLoop_StillReadsTwoRows).
         if (top > 0 && run.returned >= top as usize) || run.next >= run.rows.len() {
             run.current = None;
             return Ok(Value::Boolean(false));
@@ -994,7 +994,7 @@ impl Session {
 
     /// The aggregated queries whose Read after a write is pinned: Read reads the groups again with the table as it is now and
     /// goes on after the last group it returned, in the query's order, as a plain query does. Pinned facts, each required:
-    /// - one dataitem with no DataItemTableFilter (queries/read-lifecycle/QueryAggregatedWriteInLoop.al:41-84,
+    /// - one dataitem with no DataItemTableFilter (corpus:query:"LT QAW Overlap", corpus:query:"LT QAW Overlap Descending", corpus:query:"LT QAW Sum By Kind",
     ///   corpus:query:"LT P160 QLiveAgg");
     /// - every column a column of a normal field of type Code or Integer (a group column), or a Count column, or a Sum over a
     ///   normal Integer or Decimal field; no filter element, ColumnFilter or ReverseSign (the same lines);
@@ -1004,8 +1004,8 @@ impl Session {
     /// - the group columns, the run-time filters and the OrderBy form one of the measured cells (`aggregated_reread_cell`).
     ///
     /// The re-read reads the table as it is, so the kind of write is not a fact of the gate; the probes wrote with Insert, Modify,
-    /// Delete, ModifyAll and DeleteAll (QueryAggregatedWriteInLoop.al:166-236 and :373-416, QueryLiveWrite.al:90-163). Expected
-    /// rows: QueryAggregatedWriteInLoop.al:254-433, QueryLiveWrite.al:108-159.
+    /// Delete, ModifyAll and DeleteAll (corpus:"LT QAW Aggregated Write Loop"/RunLoop, corpus:"LT QAW Aggregated Write Loop"/DoAction, corpus:"LT QAW Aggregated Write Loop"/RunSums, corpus:"LT P160 Query Live Write"). Expected
+    /// rows: corpus:"LT QAW Aggregated Write Loop"/Aggregated_NoOrderBy_NoWrite_Control, corpus:"LT QAW Aggregated Write Loop"/Aggregated_NoOrderBy_ModifyOfFieldOutsideTheQuery, corpus:"LT QAW Aggregated Write Loop"/Aggregated_NoOrderBy_ModifyOfFilterAndGroupFields, corpus:"LT QAW Aggregated Write Loop"/Aggregated_NoOrderBy_InsertAndDelete, corpus:"LT QAW Aggregated Write Loop"/RunDescending, corpus:"LT QAW Aggregated Write Loop"/Aggregated_OrderByDescending_WritesInLoop, corpus:"LT QAW Aggregated Write Loop"/RunSums, corpus:"LT QAW Aggregated Write Loop"/AggregatedSum_NoOrderBy_NoFilter_WritesInLoop, corpus:"LT P160 Query Live Write"/Aggregated_InsertIntoReadGroupAndNewGroups, corpus:"LT P160 Query Live Write"/Aggregated_DeleteAndModifyBetweenReads, corpus:"LT P160 Query Live Write"/Aggregated_DeleteAllBetweenReads.
     fn aggregated_reread_pinned(&self, def: &ir::Query, qs: &Qs) -> bool {
         use ir::QueryMethod as M;
         let [item] = def.items.as_slice() else {
@@ -1680,7 +1680,7 @@ impl Session {
                             match &c.ty {
                                 // An Integer column averages to an Integer, truncated: 1.33 and 1.5
                                 // both give 1 (Query_Average_IntegerColumnTruncates_...). So do a BigInteger column
-                                // (queries/W7QueryAggregates.al:163 `1`, :172 -14 / 3 = `-4`; corpus:"LT CG Query Leads"/Aggregates_OverIntegerAndBigInteger_TypesAndValues) and
+                                // (corpus:"W7 Query Aggregates"/Aggregates_OverBigInteger `1`, corpus:"W7 Query Aggregates"/Aggregates_OverBigInteger -14 / 3 = `-4`; corpus:"LT CG Query Leads"/Aggregates_OverIntegerAndBigInteger_TypesAndValues) and
                                 // a Duration column (W7QueryAggregates.al:239 5000 / 3 = 1.666 s).
                                 RtType::Decimal => {
                                     // A Decimal column keeps 18 places less the digits before the point:
@@ -1777,7 +1777,7 @@ impl Session {
                 columns[ci] = v;
             }
             // HAVING: the filters on aggregated columns see the group's result (corpus
-            // queries/TestQueryAggregation.al:182-221, TestQueryColumnFilter.al:36-100).
+            // corpus:"QJ Query Aggregation Tests"/FilterOnAggregatedColumn_EvaluatesAgainstGroupResult_NotRawRow, corpus:"QJ Query Aggregation Tests"/FilterOnAggregatedColumn_ExcludingEveryGroup_ReturnsNoRows, corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnSum_ExcludesZeroOrNegativeGroup_KeepsOnlyPositiveGroups, corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnSum_EveryGroupFails_ReturnsNoRows, corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnSum_RuntimeFilterOnSameColumn_ReplacesStaticFilter).
             if !columns_pass(&plan.having, &columns)? {
                 continue;
             }
@@ -1817,10 +1817,10 @@ fn sum_fits_column(ty: &RtType, sum: Decimal) -> bool {
 /// - every group column but the last two filtered by a SetRange to one value, no OrderBy (corpus:query:"LT QAW Overlap",
 ///   corpus:"LT QAW Aggregated Write Loop"/Seed, corpus:"LT QAW Aggregated Write Loop"/OpenFiltered);
 /// - every group column but the last filtered by a SetRange to one value, OrderBy descending on the last
-///   (QueryAggregatedWriteInLoop.al:57-72, :318-328).
+///   (corpus:query:"LT QAW Overlap Descending", corpus:"LT QAW Aggregated Write Loop"/RunDescending).
 ///
 /// In the two filtered cells the filtered columns and the first free one hold every field of the table's primary key, so no
-/// two groups tie on what the re-read resumes after (the probe's key is Header No., Line No., :34).
+/// two groups tie on what the re-read resumes after (the probe's key is Header No., Line No., corpus:table:"LT QAW Line").
 fn aggregated_reread_cell(
     def: &ir::Query,
     table: &al_data::TableDef,

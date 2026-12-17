@@ -303,7 +303,7 @@ fn editable_false_part_still_takes_writes() {
 }
 
 // Page.RunModal(Id, Rec, Field) with a handler that does not answer LookupOK (Segment Line.RunCreateInteraction, Tests-Marketing, 33 tests):
-// the field is kept (corpus:"LT F3 RunModal Field"/Card_PageTypedHandler Card_PageTypedHandler); the unhandled case is pinned by corpus:"LT P70 RunModal Field".
+// the field is kept (corpus:"LT F3 RunModal Field"/Card_PageTypedHandler); the unhandled case is pinned by corpus:"LT P70 RunModal Field".
 #[test]
 fn run_modal_with_a_field_argument_and_a_handler_that_does_not_answer_lookup_ok() {
     passes(&format!(

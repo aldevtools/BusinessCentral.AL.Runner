@@ -1,6 +1,6 @@
 //! `DataTransfer` inside install code (al-builtins `datatransfer` hands each call here through `Ctx::ref_op`). The staging
 //! calls keep a [`Plan`] in the variable; `CopyRows` and `CopyFields` write the destination rows straight into the store,
-//! without the table's triggers. Pinned by install-upgrade/AsDtInstaller.al and corpus:"LT AS DT Install Read":
+//! without the table's triggers. Pinned by corpus:"LT AS DT Installer", corpus:"LT UM Cu Install" and corpus:"LT AS DT Install Read":
 //! - `CopyRows` inserts one destination row per source row the source filters keep, with the mapped fields and the constants;
 //!   the other fields hold their type's default (S1);
 //! - `CopyFields` with `AddJoin` changes each destination row the destination filters keep that one source row matches on the
@@ -257,7 +257,7 @@ impl Session {
 
     /// Refuses a copy into table `no` when it has a table extension of another app. A table extension of the table's own app
     /// is pinned: its fields are copied, filtered and joined like the table's, an unmapped one gets its InitValue on CopyRows,
-    /// and no trigger of the table or of an extension runs (record/Y47DtInstall.al S4-S7 on Y57DtExtTables.al,
+    /// and no trigger of the table or of an extension runs (record/Y47DtInstall.al S4-S7 on corpus:table:"LT Y57 DT Src", corpus:tableextension:"LT Y57 DT Src Ext", corpus:table:"LT Y57 DT Dest", corpus:tableextension:"LT Y57 DT Dest Ext",
     /// corpus:"LT Y47 DT Install Read" Y57_DtExt_Outcomes, Y57_DtExt_Rows).
     fn dt_refuse_extensions(&self, no: i32) -> Result<(), Signal> {
         let Some(object) = self.compiled_table(no as u32) else {

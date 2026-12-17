@@ -40,8 +40,8 @@ impl Session {
             return r;
         }
         // A text that is no number into an Integer, BigInteger, Decimal or Boolean field raises the Evaluate error from BC 28 and
-        // `The type Nav<Type> is unknown.` before; the field keeps its value (recordref-fieldref/fieldref/TestFieldRefValue.al:202
-        // FieldRef_Value_TextIntoInteger_ErrorText, :229 FieldRef_Value_TextIntoNumberTypes): `abc` into each type, an
+        // `The type Nav<Type> is unknown.` before; the field keeps its value (corpus:"Test FieldRef Value"/FieldRef_Value_TextIntoInteger_ErrorText
+        // FieldRef_Value_TextIntoInteger_ErrorText, corpus:"Test FieldRef Value"/FieldRef_Value_TextIntoNumberTypes): `abc` into each type, an
         // empty text into an Integer.
         if let Value::Text(s) | Value::Code(s) = v {
             let s = s.as_str();

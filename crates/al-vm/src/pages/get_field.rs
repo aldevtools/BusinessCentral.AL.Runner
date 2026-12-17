@@ -11,7 +11,7 @@
 //! the extension's id from BC 28 when it states no ApplicationArea, :589: BC 27 finds it,
 //! `al_version::getfield_finds_extension_fields`; one with ApplicationArea = All is found by the extension's id, :2804,
 //! al-runner issue 8944), a control of another page
-//! or of the part's page (:468 :484 :545 :611 :705; testpage/TestPageRuntimeContracts.al:274-275 the code).
+//! or of the part's page (:468 :484 :545 :611 :705; corpus:"Probe TestPage Contracts"/TestPage_GetField_WithAnIdThatIsNotThere_NamesTheId the code).
 //! On the other page kinds the cells measure an id no control has, a Worksheet's action ids and a field's Value by its own id
 //! (al-runner issue 8887, :1631-:2702); the ids of page extension controls refuse (:3015-:3051; `get_field_id_owner`).
 //! `get_field_kind`, `get_field_missing`.

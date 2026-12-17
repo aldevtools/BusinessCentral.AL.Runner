@@ -3,7 +3,7 @@
 //! only: the static `Report.RunRequestPage(id)` with no parameters and no SubstituteReport subscriber, whose
 //! `[RequestPageHandler]` has the one statement `<its page>.OK().Invoke()` (checked on the handler's body before the handler runs),
 //! on a report no event subscriber listens to
-//! (reports/extensions/IndependentAppsReportExtensions.al:73-81 `ObserveRequestPage`, :103-111, :133-141, handlers :143-153).
+//! (corpus:"RPT Indep Ext Tests"/ObserveRequestPage, corpus:"RPT Indep Ext Tests"/IndependentApps_ReportOne_RequestPageOrder, corpus:"RPT Indep Ext Tests"/IndependentApps_ReportTwo_RequestPageOrder, handlers :143-153).
 //! Every other call that opens the page, every other handler step, every other close and every error raised while the page
 //! is open is refused here, each at its own step.
 //!

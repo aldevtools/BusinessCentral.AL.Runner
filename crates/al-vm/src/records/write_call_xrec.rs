@@ -981,8 +981,8 @@ impl Session {
     ///   `case Act` in the table's triggers, XRecRecMethodsSExt1.al:17-45 in the extension's);
     /// - or a procedure that such a trigger called unqualified, each frame between them a procedure on the same instance:
     ///   the table's OnInsert, OnModify and OnDelete calling `RunWriteTrigger`, which calls `Rec.ProcRead` and
-    ///   `Rec.ProcValidateOther` (record/validate/XRecTableProcThroughCodeunit.al:104-119, `OnInsert_RecProc` :577
-    ///   `T x=10;R x=10;`, `OnInsert_RecProcValidates` :587);
+    ///   `Rec.ProcValidateOther` (record/validate/XRecTableProcThroughCodeunit.al:104-119, corpus:"XTC XRec Through Cu Tests"/OnInsert_RecProc
+    ///   `T x=10;R x=10;`, corpus:"XTC XRec Through Cu Tests"/OnInsert_RecProcValidates);
     /// - or a procedure called on Rec from such a frame, which holds the copy the call handed it ([`WriteCall::fill`]): a
     ///   trigger calls ProcA on Rec, ProcA calls ProcB on Rec, both see the trigger's xRec, qualified or not (assumption
     ///   `xrec-copy-at-call`, corpus PR 1938 XRecCallShapesTests.al `Chain_*` from :2619, not yet pinned).

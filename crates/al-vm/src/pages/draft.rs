@@ -140,7 +140,7 @@ impl Session {
     /// The error of `TestPage.OpenNew` on an API page: `Sorry, the current permissions prevented the action. (Page <id> <name>
     /// Insert: <app>)`, code DB:ClientInsertDenied, and no trigger runs (corpus:"LT CF Page Leads"/TryApiTrueClose, corpus:"LT CF Page Leads"/ApiPage_OnInsertRecordInsertsAndReturnsFalse
     /// ApiPage_OnInsertRecordInsertsAndReturnsFalse and corpus:"LT CF Page Leads"/ApiPage_OnInsertRecordInsertsAndReturnsFalse, corpus:"LT CF Page Leads"/ApiPage_OnInsertRecordInsertsAndReturnsTrue _ReturnsTrue, both on an API page with DelayedInsert = true that
-    /// declares OnInsertRecord and nothing else, CfPageObjects.al:122-189). Any other API page shape is refused: not pinned.
+    /// declares OnInsertRecord and nothing else, corpus:page:"LT CF P Api False" and corpus:page:"LT CF P Api True"). Any other API page shape is refused: not pinned.
     pub(super) fn api_open_new_denied(&self, st: &St) -> Result<Signal, Signal> {
         let engine = self.engine();
         let object = st.borrow().object as usize;
@@ -317,7 +317,7 @@ impl Session {
     }
 
     /// An AL error of OnInsertRecord when SetValue on a non-key control inserts the new row of a card opened for editing: a
-    /// TestValidation error that names no field (corpus testpage/CcPageLeads.al:585-595 TriggerError_OnInsertRecord
+    /// TestValidation error that names no field (corpus:"LT CC Page Leads"/TriggerError_OnInsertRecord
     /// `Validation error for Field: ,  Message = 'LT CC failure in OnInsertRecord'`). The page stays open; what it shows and
     /// saves afterwards is not pinned, so every later call on it is refused (as for `swallowed_trigger_error`).
     pub(super) fn insert_trigger_error(
@@ -334,8 +334,8 @@ impl Session {
     }
 
     /// An AL error of OnNewRecord on `New()`, or of OnModifyRecord when `Next()` saves the row, raises nothing on a card
-    /// opened for editing (corpus testpage/CcPageLeads.al:572-582 TriggerError_OnNewRecord and :598-608
-    /// TriggerError_OnModifyRecord, `step = ok`). Which row the page shows then, and what a later save or Close does, is not
+    /// opened for editing (corpus:"LT CC Page Leads"/TriggerError_OnNewRecord and
+    /// corpus:"LT CC Page Leads"/TriggerError_OnModifyRecord, `step = ok`). Which row the page shows then, and what a later save or Close does, is not
     /// pinned (docs/probes-needed.md): every later call on the page is refused. Another error, another page shape, or a trigger
     /// that wrote to the database before it failed (whether the write survives is not pinned) is refused at once.
     pub(super) fn swallowed_trigger_error(
@@ -636,7 +636,7 @@ impl Session {
                 .is_some_and(|h| !self.is_list(&h))
         {
             // The same for a ListPart in a Document page: OnNewRecord sees the last row as xRec, OnAfterGetCurrRecord the blank new
-            // row (pages/parts/QjPartPropagation.al:763 QJ_SubformSaveRecord_NewRow
+            // row (corpus:"LT QJ Part Propagation Tests"/QJ_SubformSaveRecord_NewRow
             // `S.NEW(x=1 x.ln=10000) S.AGCR(0 r=0 x=0)`).
             self.set_xrec(st);
         }
@@ -697,8 +697,8 @@ impl Session {
             return self.insert_draft(st).map(|()| None);
         }
         let rec = self.page_rec(st);
-        // A SetValue of the value already stored: an action saves the row all the same (pages/actions/
-        // Y45SaveBeforeAction.al:371 Card_SetSameName_Action `pM old/old;...;eAM`), Close does not (handlers/
+        // A SetValue of the value already stored: an action saves the row all the same (
+        // corpus:"LT Y45 Save Before Action"/Card_SetSameName_Action `pM old/old;...;eAM`), Close does not (handlers/
         // corpus:"SVM Tests" SetValue_WithTheSameValue_DoesNotRunOnModify). Other steps keep the Close rule.
         let set_value_held =
             std::mem::take(&mut st.borrow_mut().set_value_held) && st.borrow().running_action.is_some();
@@ -1056,10 +1056,10 @@ impl Session {
         // corpus:"Probe TestPage Contracts"/TestPage_SetValue_OfTheValueAlreadyHeld_StillRunsOnValidate, corpus:"Probe TestPage Contracts"/TestPage_New_AtTheEnd_PassesBelowxRecTrueToOnInsertRecord).
         // A row added in the middle is not pinned; it is given the same Yes as OnNewRecord gets.
         let anchor = st.borrow().after_new.clone();
-        // In a part whose whole view the client holds, a line started below a row other than the last one (pages/
-        // lt-qj-part-propagation/QjPartPropagation.al:3000 QN_PartDelayedOnly_NewTyped_ThenNew `D.INSR(0 a=7 x=3 x.ln=30000)` after
-        // New() from row 30000 of two; :3106, :3212, :3318, :3424). From the last row the insert keeps the blank xRec (:925
-        // QJ_SubformSaveRecord_NewRow `S.INSR(20000 r=5 x=0 x.ln=0)`).
+        // In a part whose whole view the client holds, a line started below a row other than the last one (
+        // corpus:"LT QJ Part Propagation Tests"/QN_PartDelayedOnly_NewTyped_ThenNew `D.INSR(0 a=7 x=3 x.ln=30000)` after
+        // New() from row 30000 of two; corpus:"LT QJ Part Propagation Tests"/QN_PartSplitOnly_NewTyped_ThenNew, corpus:"LT QJ Part Propagation Tests"/QN_PartPlain_NewTyped_ThenNew, corpus:"LT QJ Part Propagation Tests"/QN_PartAGR_NewTyped_ThenNew, corpus:"LT QJ Part Propagation Tests"/QN_PartNoAGCR_NewTyped_ThenNew). From the last row the insert keeps the blank xRec (
+        // corpus:"LT QJ Part Propagation Tests"/QJ_SubformSaveRecord_NewRow `S.INSR(20000 r=5 x=0 x.ln=0)`).
         let anchor = match anchor {
             Some(a)
                 if self.is_list(st)
@@ -1070,7 +1070,7 @@ impl Session {
             _ => None,
         };
         if let Some(anchor) = anchor {
-            // The insert sees the row the line was started below as xRec (testpage/W2BelowXRec.al:NewInTheMiddle_*).
+            // The insert sees the row the line was started below as xRec (corpus:"W2 Below Tests"/NewInTheMiddle_CursorOnFirstRow_KeyBetween and the NewInTheMiddle_ tests after it).
             self.set_xrec_fields(st, anchor);
         }
         // A line of a part is inserted while a stored host row may hold an edit of its own. The line goes in first, so the header's
@@ -1084,9 +1084,8 @@ impl Session {
             .as_ref()
             .and_then(|(h, _)| h.upgrade())
             .filter(|h| self.has_source(h) && !h.borrow().draft && h.borrow().cursor == Cursor::Row);
-        // The AutoSplitKey number is assigned before OnInsertRecord, which sees it (pages/parts/
-        // PartLineBeforeHostKey.al:612 `LP.OnInsertRecord:D2/20000 | L.OnInsert:D2/20000`, :551, :945; pages/
-        // corpus:"LT BG Part Line All Versions"/BG_PartLine_EnteredBeforeHostKey_ThenKeyTyped_AllVersions).
+        // The AutoSplitKey number is assigned before OnInsertRecord, which sees it (the trace of corpus:page:"LT QH DL Doc Trace"
+        // `LP.OnInsertRecord:D2/20000 | L.OnInsert:D2/20000`; corpus:"LT BG Part Line All Versions"/BG_PartLine_EnteredBeforeHostKey_ThenKeyTyped_AllVersions).
         self.auto_split_key(st)?;
         let go = self.page_trigger_answer(st, "oninsertrecord", vec![Value::Boolean(true)])?;
         // A page extension's false answer: the row is not stored, and the page goes on as if it were: the next edit runs

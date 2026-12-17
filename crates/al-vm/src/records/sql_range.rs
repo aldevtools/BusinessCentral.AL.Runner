@@ -361,7 +361,7 @@ impl Session {
     /// of AL code on a Record variable, its result not used, of a stored row whose fields outside the key the record holds as
     /// stored (the cells read the row with Get, then Rename). What the record holds after the error is not measured: the
     /// record is marked, and catching the error while it still lives is refused (`catch_error`). Pinned (corpus:"LT SD Floor 1753"/Extra_RenameAbsentKey_1
-    /// Extra_RenameAbsentKey_1, :1544 _2): when no row has the key the record holds (the cells assigned it, read nothing),
+    /// Extra_RenameAbsentKey_1, corpus:"LT SD Floor 1753"/Extra_RenameAbsentKey_2 _2): when no row has the key the record holds (the cells assigned it, read nothing),
     /// the Rename to a Date or a DateTime in 1753 raises the RecordNotFound of a missing row first, as a Rename to a value the
     /// column holds does. Every other Rename of such a value is refused.
     pub(super) fn fail_rename_sql_range(

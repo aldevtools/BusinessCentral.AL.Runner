@@ -105,10 +105,10 @@ impl Session {
 
     /// The Rec of a card whose row is gone, as its OnQueryClosePage sees it: the next row of the view, else the nearest row
     /// before it, else a blank record (corpus:"LT Y89 Gone Single Move" Y89_CA_True_*_2Row_delcur `Q:OK:20`, _1Row_* and
-    /// _2Row_delall{,upd} `Q:OK:0`; corpus pages/deleted-rows-navigation/Y89GoneSingleMove.al:4328 Y89_CA_True_*_3Row_delcur_last
+    /// _2Row_delall{,upd} `Q:OK:0`; corpus:"LT Y89 Gone Single Move"/CardTrueLastRow Y89_CA_True_*_3Row_delcur_last
     /// `D:30/Q:OK:20;X:20`). OnAfterGetRecord runs for the row the card moves to, before OnQueryClosePage, whether it lies
-    /// after or before the deleted one (:4372 Y89_CA_Get_OpenEdit_3Row_delcur_last `D:30/G:30;G:20;Q:OK:20;X:20`, :4378
-    /// _delcur_first `D:10/G:10;G:20;Q:OK:20;X:20`, :4420 Y89_CA_Modal_Get_3Row_DeleteCurrentLast; OnAfterGetCurrRecord does
+    /// after or before the deleted one (corpus:"LT Y89 Gone Single Move"/Y89_CA_Get_OpenEdit_3Row_delcur_last `D:30/G:30;G:20;Q:OK:20;X:20`, corpus:"LT Y89 Gone Single Move"/Y89_CA_Get_OpenEdit_3Row_delcur_first
+    /// _delcur_first `D:10/G:10;G:20;Q:OK:20;X:20`, corpus:"LT Y89 Gone Single Move"/Y89_CA_Modal_Get_3Row_DeleteCurrentLast; OnAfterGetCurrRecord does
     /// not run for it). A page that finds its own rows is not pinned and is refused.
     fn rec_after_forced_close(&mut self, st: &St) -> Result<(), Signal> {
         if self.declares(st, "onfindrecord") || self.declares(st, "onnextrecord") {

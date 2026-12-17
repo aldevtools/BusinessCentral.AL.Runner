@@ -115,7 +115,7 @@ impl Session {
     ///
     /// Only a `[Test]` procedure that AL code calls while no recorded test runs is noted as a test
     /// (corpus:"Test Code Coverage Per Test"/RecordedTest_RunsTripled is called directly). A test the
-    /// runner starts while recording is on (codeunits/PWCodeCoverageRows.al:Outlives_2_...) is not, nor is
+    /// runner starts while recording is on (corpus:"PW Code Coverage Rows Probe":Outlives_2_...) is not, nor is
     /// a test procedure that runs inside a recorded one (NestedTest_TestsRunAndLookupRows: one Tests
     /// Run row for the outer test, no Test Lookup row for the inner `[Test]` procedure).
     pub(crate) fn coverage_enter(&mut self, object: usize, routine: usize) -> Option<TestScope> {

@@ -108,7 +108,7 @@ impl Session {
             Value::Null => al_builtins::stream::new_blob(),
             _ => return unsupported("XmlPort export without SetDestination (a download is not supported)"),
         };
-        // BC's export of a port with an unbound field element does not end (YXmlPortProps.al:715-716), nor of one with an unbound
+        // BC's export of a port with an unbound field element does not end (corpus:"LT Y XmlPort Tests"/XmlVersionNo_Export_Declaration), nor of one with an unbound
         // text element (corpus:"LT Y60 UT Tests" Unbound_Text_Xml_Export, not a test).
         if let Some(n) = xp.nodes.iter().find(|n| n.unbound) {
             let what = if n.kind == ir::XmlNodeKind::Text {
@@ -325,7 +325,7 @@ impl Session {
     }
 
     /// The export of a port with `InlineSchema = true`: the root, an XSD with a complex type for the table element and one
-    /// for the root, then the rows on one line (xmlports/shapes-properties/YXmlPortProps.al:563
+    /// for the root, then the rows on one line (corpus:"LT Y XmlPort Tests"/InlineSchema_Export_ContainsSchema
     /// InlineSchema_Export_ContainsSchema). Pinned for a root text element holding one table element whose children are
     /// Integer and Text field elements, with at least one row; anything else is refused.
     pub(super) fn xp_export_inline(&mut self, inst: &Inst, schema: &Schema, top: usize) -> Result<String, Signal> {
@@ -641,7 +641,7 @@ impl Session {
                     }
                 }
                 // A text element holding only attributes below a table element is written as any container (xmlport/
-                // lt-sg-xmlport-occurs/SgXmlPortOccurs.al:78-110 SG_AttrBelowText_Export_*). Its own text beside a field
+                // corpus:"LT SG XP Occurs Tests"/SG_AttrBelowText_Export_ValuesSet, corpus:"LT SG XP Occurs Tests"/SG_AttrBelowText_Export_BlankAndZero, corpus:"LT SG XP Occurs Tests"/SG_AttrBelowText_Export_NoRow). Its own text beside a field
                 // attribute is not pinned.
                 ir::XmlNodeKind::Text
                     if schema.node(node).kind == ir::XmlNodeKind::Table
@@ -771,7 +771,7 @@ impl Session {
         if !(empty && text_below) {
             e.children.push(Node::Text(v));
         }
-        // The attributes and elements below a field element follow its value (AfXmlPortAttrChildren.al:255, 285, 313:
+        // The attributes and elements below a field element follow its value (corpus:"LT AF XmlPort Attr Children"/AF_Attributes_In_FieldElement, corpus:"LT AF XmlPort Attr Children"/AF_FieldElement_With_TextElement_Child, corpus:"LT AF XmlPort Attr Children"/AF_FieldElement_With_FieldElement_Child:
         // `<Name Lang="en" Kind="K1">Alpha</Name>`, `<Name>Alpha<Child>c1</Child></Name>`).
         if !schema.children(child).is_empty() {
             // How an empty value is written before an element is pinned for leaf text elements only.

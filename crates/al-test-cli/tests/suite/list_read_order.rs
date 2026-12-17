@@ -1,5 +1,5 @@
 //! The read order of a list that serves its rows from OnFindRecord and OnNextRecord and has OnAfterGetRecord but no
-//! OnAfterGetCurrRecord (testpage/F3ListTests.al, F3PartTests.al). AL source → compile → run as a test codeunit.
+//! OnAfterGetCurrRecord (corpus:"LT F3 List Cursor", corpus:"LT F3 List Delete Select", corpus:"LT F3 Part Reads", corpus:"LT F3 Part Of Closed Page"). AL source → compile → run as a test codeunit.
 //! Each test names the corpus test or the Microsoft test it mirrors.
 
 use al_test_cli::report::Outcome;
@@ -186,7 +186,7 @@ fn seed_days() -> &'static str {
     "procedure SeedDays() var D: Record \"LRO Day\"; I: Integer; begin D.DeleteAll(); for I := 1 to 6 do begin D.\"Day No.\" := I; D.Insert(); end; end;"
 }
 
-// corpus:"LT AI List Navigation Order"/OpenOnRow_SetPositionInOnOpenPage OpenOnRow_SetPositionInOnOpenPage: a list whose OnOpenPage puts the cursor on
+// corpus:"LT AI List Navigation Order"/OpenOnRow_SetPositionInOnOpenPage: a list whose OnOpenPage puts the cursor on
 // row 4 of 6 reads on to the end, then back from row 3 to the first row, each row once, until OnNextRecord(-1) answers 0 (the
 // corpus log loses its first entry, the OnFindRecord call: its first Add writes Id 0, which Dump leaves out; that call is
 // `=>`, AiListOrderTests.al:851, :871 OpenOnRow_SetPositionInOnOpenPage_LastRow_OpenLog / _SecondLastRow_OpenLog); the
@@ -210,7 +210,7 @@ fn a_list_opened_on_a_later_row_reads_back_to_the_first_row() {
     ));
 }
 
-// A part in the same shape is not pinned (testpage/F3PartTests.al pins parts whose OnNextRecord(-1) answers 0): refused.
+// A part in the same shape is not pinned (corpus:"LT F3 Part Reads", corpus:"LT F3 Part Of Closed Page" pins parts whose OnNextRecord(-1) answers 0): refused.
 #[test]
 fn a_part_with_rows_before_the_first_one_read_is_refused() {
     let o = outcomes(&format!(

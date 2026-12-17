@@ -1,7 +1,7 @@
 //! The bodies of the page triggers that `new_host_part_access.rs` admits by name on a new host and its part without a link
 //! (`unlinked_first_call_measured`): each trigger runs one of the bodies the probes measure, compared line for line
-//! (`pinned_body::routine_text`), and its one callee is the log codeunit's Add (recurring finding 25). The pages are corpus PR 2048 pages/parts/NewHostUnlinkedPartShapes.al "LT NX Traced ListPlus",
-//! "LT NX Traced Document" and "LT NX Traced Lines", and corpus PR 2062 pages/parts/NewHostUnlinkedPartRoutes.al
+//! (`pinned_body::routine_text`), and its one callee is the log codeunit's Add (recurring finding 25). The pages are corpus PR 2048 (corpus-pr2048:"LT NX Tests") "LT NX Traced ListPlus",
+//! "LT NX Traced Document" and "LT NX Traced Lines", and corpus PR 2062 (corpus-pr2062:"LT NHR Route Tests")
 //! "LT NHR Traced ListPlus", "LT NHR Traced Lines", "LT NHR Veto ListPlus", "LT NHR Veto Document", "LT NHR Page Error
 //! ListPlus", "LT NHR Page Error Document", "LT NHR Modify Trigger ListPlus" and "LT NHR Close Trigger ListPlus". `«V»` is
 //! the page's log variable, `«L»` the log codeunit, `«E»` the text of the error. Entry point: `unlinked_trigger_bodies_are`.

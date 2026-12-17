@@ -2,7 +2,7 @@
 //! counts targets that key field (al-runner issue 7937).
 //!
 //! Business Central raises an error for it after the OnRename trigger and the database rename event, and OnAfterRenameEvent
-//! does not run. Pinned by corpus record/table-relation/RenameBlankKeyRelation.al, the same on BC 27.5, 28.5 and 29.0. The
+//! does not run. Pinned by corpus:"RBK Rename Blank Key", corpus:"RBK Rename Blank Relations", corpus:"RBK Rename Blank Shapes", the same on BC 27.5, 28.5 and 29.0. The
 //! `:line` citations in this file are lines of that file.
 //!
 //! The error is raised only in the cells that file measures: the base cell (`:1239` from blank, `:1279` to blank) and each
@@ -14,7 +14,7 @@
 //! a Rename of a database record in which a primary key field changes to or from its blank or zero
 //! value while a relation that counts (`relation_counts`: validated, Normal, not Removed) targets
 //! that field (`RenameRef::related_field`; al-runner issue 7937, pinned by corpus record/table-
-//! relation/RenameBlankKeyRelation.al). BC's error is raised after the OnRename trigger and the
+//! corpus:"RBK Rename Blank Key", corpus:"RBK Rename Blank Relations", corpus:"RBK Rename Blank Shapes"). BC's error is raised after the OnRename trigger and the
 //! database rename event, only in the measured cells: the base cell or one fact away from it (one
 //! allowlist predicate, `measured_blank_rename`); any other such rename is refused; everything else
 //! keeps main's rename. Called twice by the Rename arm of `records/op_inner.rs`: `blank_key_rename`

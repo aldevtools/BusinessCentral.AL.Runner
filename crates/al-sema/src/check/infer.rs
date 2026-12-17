@@ -1176,7 +1176,7 @@ impl<'a> Checker<'a> {
         // A name that is the receiver of a member access (`"Warehouse Activity Type".FromInteger(99)`) can name an
         // enum or another object of an app that is not loaded (`--no-deps`, a package not found), so it is not
         // judged then: absence is unknown while an app the file sees declares a dependency that is not loaded (`Workspace::has_unloaded_dependency`;
-        // corpus format-evaluate/format-matrix/FMEnum.al:327 compiles on BC with the Base App enum). The run
+        // corpus:"LT FM Enum"/Format_Enum_ordinal99_1 compiles on BC with the Base App enum). The run
         // refuses what needs the object ("outside the workspace") instead of failing the whole app's compile.
         let may_name_absent_object = node
             .parent()
@@ -1912,7 +1912,7 @@ impl<'a> Checker<'a> {
                 }
                 // `Host.OpenView.Invoke()` is the control called OpenView, not the built-in method:
                 // a member that is itself the receiver of another member can only be a control
-                // (corpus testpage/TestPageActionRunPageMode.al: actions named OpenView and OpenEdit).
+                // (corpus:"ARPM Tests", corpus:"ARPM Precompiled Tests": actions named OpenView and OpenEdit).
                 // `Part.Page` is the page the part shows, also when that page has a control called Page (Base
                 // Application's Purch. Invoice Subform has a group "Page"): real BC compiles
                 // `CurrPage.PurchLines.Page.ForceTotalsCalculation()`; no corpus test names a control Page.

@@ -19,7 +19,7 @@
 //! sessions (hard rules 3 and 4); the worker's answers do not stand in for the web-service session.
 //!
 //! what a dialog does in a session without a client (`Session::without_client`): a page background
-//! task worker, where the answers are pinned (BjNoGuiDialogs.al, BjNoClientDialogs.al), and the test
+//! task worker, where the answers are pinned (corpus:"LT BJ NoGui Tests", corpus:"LT BJ NoGui Tests NoHandler", corpus:"LT BJ NoClient Tests", corpus:"LT BJ NoClient Tests Handlers"), and the test
 //! session under `--no-client` (`Session::no_client_test_session`, `set_clientless_session`), a web-
 //! service session as a user measured it on BC 28.4 (al-runner issues 8154, 8158, 8028; assumption
 //! `no-client-session`, written probe corpus PR 1420; `no_client_measured` serves its answers on that
@@ -250,7 +250,7 @@ impl Session {
     }
 
     /// Builtin `id` with the operands `args` in a session without a client. `Some`: the worker's answer, the builtin is
-    /// not called and no handler of the test sees the call (BjNoClientDialogs.al RunPageBackgroundTask_Dialogs_WithHandlers,
+    /// not called and no handler of the test sees the call (corpus:"LT BJ NoClient Tests Handlers"/RunPageBackgroundTask_Dialogs_WithHandlers,
     /// `handlers after the task` empty). `None`: the builtin runs as in a session with a client. An error: the builtin, or
     /// this shape of it, is not probed.
     pub(crate) fn clientless_guard(&self, id: BuiltinId, args: &[Value]) -> Result<Option<Value>, Signal> {
@@ -333,7 +333,7 @@ impl Session {
     }
 
     /// `Page.Run` and `Page.RunModal` in a session without a client. In a page background task worker `Page.RunModal(Id)`,
-    /// `Page.RunModal()` on a variable and `Page.Run(Id)` raise CallbackNotAllowed (BjNoClientDialogs.al `03 Page.RunModal by
+    /// `Page.RunModal()` on a variable and `Page.Run(Id)` raise CallbackNotAllowed (corpus:"LT BJ NoClient Tests", corpus:"LT BJ NoClient Tests Handlers" `03 Page.RunModal by
     /// id`, `13 Page.RunModal on a variable`, `04 Page.Run by id`); the other shapes are refused there: `Run` on a variable, a
     /// call with a record, and a page with triggers, extensions or a Caption (whether its triggers run first and which name
     /// the text shows is not pinned). In the test session under `--no-client` every page run of an existing page is refused:
@@ -424,7 +424,7 @@ impl Session {
     /// argument `explicit`, else the report's UseRequestPage, as for a fresh instance in `report_builtin`), in a session without
     /// a client. `plain`: the call names the report and nothing else. A run that shows no page goes on: `explicit` as it is.
     ///
-    /// In a page background task worker: CallbackNotAllowed, and no code of the report ran (BjNoClientDialogs.al `08
+    /// In a page background task worker: CallbackNotAllowed, and no code of the report ran (corpus:"LT BJ NoClient Tests", corpus:"LT BJ NoClient Tests Handlers" `08
     /// Report.RunModal`, `09 Report.Run`: a report with a requestpage section and no triggers). Refused there: a report with
     /// an OnInitReport trigger or a report extension (whether they run first is not pinned), one without a requestpage
     /// section, and a run for which the test bound a RequestPageHandler or ReportHandler (whether the handler is reached is

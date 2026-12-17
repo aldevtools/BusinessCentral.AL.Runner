@@ -88,7 +88,7 @@ impl Session {
         Ok(true)
     }
 
-    /// The pages of ProviderNoRowFirst.al (:18-55 the tables, :57 the Card, :78 the Provider part, :97 the linked part, :147
+    /// The pages of corpus:"TP R7392 Tests" (:18-55 the tables, :57 the Card, :78 the Provider part, :97 the linked part, :147
     /// the extension):
     /// - the host: a top-level Card with no property but the plain ones, no trigger, no routine, no variable, no subscriber,
     ///   exactly one page extension; its controls are fields of Rec with exactly the property ApplicationArea (:68) and

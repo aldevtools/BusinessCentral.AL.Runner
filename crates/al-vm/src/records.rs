@@ -146,7 +146,7 @@ pub(crate) fn held_part_field_write(why: &str) -> Result<(), Signal> {
 }
 
 /// The `RecordState::unpinned_buffer` reason of a table element record after an export under `SourceTableView` (set in
-/// xmlports.rs `xp_export_table`). The export order is pinned (xmlports/shapes-properties/RaXmlPortExport.al:416, :448, :474,
+/// xmlports.rs `xp_export_table`). The export order is pinned (corpus:xmlport:"LT RD XP Linked Where Link", corpus:xmlport:"LT RD XP Linked None", corpus:"LT RA XP Import Runner",
 /// corpus:"LT AG XP Import"/TableElement_SourceTableView_Export); the key, order, filters and position the record has afterwards are not,
 /// so every read of them refuses until `Reset` or `SetView` gives the record a view of its own ([`XP_BUFFER_AFTER_EXPORT`]
 /// then). Its methods in [`Session::xp_view_after_export_op`].
@@ -196,7 +196,7 @@ pub(crate) const RUN_PAGE_LINK_COPY: &str = "a by-value copy of Rec of a page an
 
 /// [`RUN_PAGE_LINK_COPY`] for a copy taken in the OnOpenPage of the page: it holds Rec's fields and no link filter
 /// (corpus:"ARLG Tests"), but whether it reads rows without the link was probed only after the page opened
-/// (R7138RunPageLinkCopyGet.al, OnAfterGetCurrRecord), so its `Count` and `Get` stay refused.
+/// (corpus:"TP R7138 Probe", OnAfterGetCurrRecord), so its `Count` and `Get` stay refused.
 pub(crate) const RUN_PAGE_LINK_OPEN_COPY: &str = "a by-value copy of Rec in the OnOpenPage of a page an action opened through RunPageLink: real BC hands it Rec's fields and no link filter, whether it reads rows without the link is not pinned";
 
 /// The `RecordState::unpinned_buffer` reason of Rec of a page an action opened through `RunPageLink` handed to a Variant parameter:
@@ -963,7 +963,7 @@ impl Session {
         let (before, after) = self.ext_validate_order(t, field)?;
         // An error in an OnBeforeValidate or OnAfterValidate trigger a table extension adds to the field puts the whole record
         // back too (al-runner issue 6978; corpus
-        // record/TestValidateRaisesAndHandlerAsserterrorContracts.al:167-274, ExtOnBeforeValidate_Raises_RecordAfterwards,
+        // corpus:"Probe Validate Rollback Tests"/ExtOnBeforeValidate_Raises_RecordAfterwards, ExtOnBeforeValidate_Raises_RecordAfterwards,
         // ExtOnAfterValidate_Raises_RecordAfterwards, ExtOnAfterValidate_Raises_FieldOnValidateChangesUndone).
         for &(object, routine) in &before {
             if let Err(e) = self.run_trigger(object, routine, rec, Some(xrec)) {
@@ -1028,7 +1028,7 @@ impl Session {
                 .map_err(|e| Signal::unsupported(format!("{e}")))?
                 .is_some())
         };
-        // Another row of the same table holding it in the same field keeps it (streams/media/TestMediaPngImport.al:297-334
+        // Another row of the same table holding it in the same field keeps it (corpus:"Test Media Png Import"/Media_Replace_WhileAnotherRowSharesTheMedia
         // Media_Replace_WhileAnotherRowSharesTheMedia). A row of another table, or another field of a row, does not: the
         // media leaves Tenant Media, and that holder keeps the MediaId with HasValue false and ExportStream false, before
         // and after Commit (TestMediaPngImport.al:441-674 QE_Media_*).
@@ -1448,7 +1448,7 @@ impl Session {
             return Ok(Value::Boolean(false));
         }
         // The fields of the violated key with their values (corpus
-        // record/TestCalcFieldsTruncateUniqueContracts.al:UniqueIndex_Violation_FullTextAndCode_...).
+        // corpus:"Probe CalcFields Truncate":UniqueIndex_Violation_FullTextAndCode_...).
         let mut parts = Vec::new();
         for &i in &t.keys[key] {
             let v = al_builtins::format::try_format(&row[i], 0, 0, self).map_err(Signal::unsupported)?;
@@ -1857,7 +1857,7 @@ impl Session {
     }
 
     /// Refuses an explicit SystemId another row already holds. The wording after the pinned
-    /// fragments is docs/probes-needed.md (record/TestRecordSystemId.al:86-168, TestAutoIncrementEdges.al:282).
+    /// fragments is docs/probes-needed.md (corpus:"Test Record SystemId"/Record_Insert_DuplicateSystemId_Refused, corpus:"Test Record SystemId"/Record_Insert_DifferentSystemIds_BothSucceed, corpus:"Test Record SystemId"/Record_Insert_DuplicateSystemId_ErrorNamesFieldByCaption, corpus:"Test Record SystemId"/Record_Insert_DuplicateSystemId_ErrorQuotesTheFormattedValue, corpus:"Test AutoInc Counter Edge"/AutoInc_UniqueKeyRefusedInsert_UnderAsserterror_LeavesTheKeyZeroOnTheRecord).
     fn check_system_id_unique(&mut self, rec: &Rec, t: &TableDef) -> Result<(), Signal> {
         let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_000) else {
             return Ok(());
@@ -2109,7 +2109,7 @@ impl Session {
                 }
             } else if keeps_content && (stored.is_some() || !rec.borrow().inserted) {
                 // An assigned copy of an in-memory write in a record never inserted and without filters reads empty
-                // (streams/BlobCopyNeighbors.al:3102-3134, :3311-3316, `AssignedNeverInserted`; no cell sets a filter).
+                // (corpus:"LT BC4 Sequences"/HByValueAssignedNeverInserted, corpus:"LT BC4 Sequences"/HCopyAssignedNeverInserted, corpus:"LT BC4 Sequences"/CalcFields_AfterAssign_ByValueAndCopy, `AssignedNeverInserted`; no cell sets a filter).
                 let never_inserted = stored.is_none() && !rec.borrow().inserted;
                 let unfiltered = rec.borrow().filters.is_empty();
                 match buf.borrow().assigned_write {
@@ -2717,7 +2717,7 @@ impl Session {
 
     /// Whether `rec` is of a shape whose buffered Inserts and Count the corpus measured: the shape of
     /// [`Session::sql_copy_shape`] (corpus:table:"LT SK Rule Line"), or a database table of one Integer key
-    /// field and one Text field (SkSqlBudget.al:380-400, SqlCounters.al:7-20) and a record with no state set but at most one
+    /// field and one Text field (corpus:"LT SZ Sql Budget"/Delta, corpus:"LT SZ Sql Budget"/Stmt, corpus:"LT SZ Sql Budget"/SZ_FirstInsert_TriggerSetupRunsAl, corpus:table:"LT BL Sql Row") and a record with no state set but at most one
     /// filter, on the key field (corpus:"LT SZ Sql Budget"/Buffered).
     fn sql_buffer_shape(&mut self, rec: &Rec, copy: crate::sqlcount::CopyShape) -> bool {
         if copy != crate::sqlcount::CopyShape::No {
@@ -2980,7 +2980,7 @@ fn redact_error(s: Signal, redacted: String) -> Signal {
 }
 
 /// The error of `Get` with the RecordId of the table captioned `other` on a record of the table captioned `own`
-/// (record/crud/GetRecordId.al:123-164, Y8GetRecordIdCaption.al:48-63).
+/// (corpus:"LT P98 GetRecordId"/P98_Get_RecordId_OtherTable, corpus:"LT P98 GetRecordId"/P98_Get_RecordId_OtherTable_ResultUsed, corpus:"LT Y8 Get RecordId Caption"/Y8_Get_OtherTable_Unused_WithCaptions).
 fn record_id_of_other_table(other: &str, own: &str) -> Signal {
     Signal::Error(Box::new(AlError {
         message: format!("A RecordID from table '{other}' cannot be used with a record from table '{own}'."),

@@ -6,13 +6,13 @@
 //! - a Record variable, not a RecordRef (corpus:"REC Audit Assign Tests"/Seed, corpus:"REC Audit Assign Tests"/Temporary_AssignedValuesStay), of a table whose Insert and write run no trigger, event subscriber or
 //!   global trigger (table 61800, corpus:table:"REC Audit Assign Row");
 //! - the buffer is the row the variable itself inserted with `Insert()`, no argument (corpus:"REC Audit Assign Tests"/Seed, corpus:"REC Audit Assign Tests"/Temporary_AssignedValuesStay), and then read with `Get`
-//!   (`OwnRead`: `Seed` at :140-148, the temporary record at :650-655), with no other record method through the variable in
-//!   between but the ones the cell names, no builtin given the variable as an operand but the `Clear` of :652 (RecordRef
+//!   (`OwnRead`: `Seed` at corpus:"REC Audit Assign Tests"/Seed, the temporary record at corpus:"REC Audit Assign Tests"/Temporary_AssignedValuesStay), with no other record method through the variable in
+//!   between but the ones the cell names, no builtin given the variable as an operand but the `Clear` of corpus:"REC Audit Assign Tests"/Temporary_AssignedValuesStay (RecordRef
 //!   GetTable and SetTable, Page.GetRecord, ...), no Commit and no write to the record's store since the Insert;
 //! - the variable is in the state the cells' variables are in: no filter, no MarkedOnly and no other company, and no load
 //!   fields, the default ReadIsolation, filter group 0 and no marks (`default_variable`).
 //!
-//! `ModifyAll` on an audit field (:594-631) is not a write of this module: it raises its error before it writes, whatever the
+//! `ModifyAll` on an audit field (corpus:"REC Audit Assign Tests"/ModifyAll_CreatedAt) is not a write of this module: it raises its error before it writes, whatever the
 //! buffer holds (its three observations run in three buffer and transaction states, the same error each time), see
 //! `Session::modify_all_audit_field` in `recmeta.rs`.
 //!
@@ -230,7 +230,7 @@ pub(crate) fn temporary_modify_writes_created_at(
 }
 
 /// The system fields a `Modify` writes from the stored row `stored`, whatever the buffer holds: SystemId and the created
-/// pair (record/TestRecordSystemId.al:176-215, :285-330; AssignedAuditFields.al:243-267, :301-325). On the temporary cell of
+/// pair (corpus:"Test Record SystemId"/Record_SystemId_FieldCaption_IsSystemID, corpus:"Test Record SystemId"/Record_Modify_KeepsOriginalSystemId, corpus:"Test Record SystemId"/Record_Modify_AfterGet_KeepsOriginalSystemId, corpus:"Test Record SystemId"/Record_ModifyAll_OnTemporarySystemId_Fails, corpus:"Test Record SystemId"/Record_ModifyAll_OnOrdinaryField_SucceedsAndKeepsSystemId, corpus:"Test Record SystemId"/Record_Insert_SystemIdOfADeletedRow_IsAcceptedAgain; corpus:"REC Audit Assign Tests"/Modify_CreatedAtAssigned_NothingElse, corpus:"REC Audit Assign Tests"/Modify_CreatedByAssigned_NothingElse, corpus:"REC Audit Assign Tests"/Modify_CreatedAtAssigned_NameChanged, corpus:"REC Audit Assign Tests"/Modify_CreatedByAssigned_NameChanged). On the temporary cell of
 /// `temporary_modify_writes_created_at` the row takes the buffer's SystemCreatedAt.
 pub(crate) fn modify_kept(
     t: &al_data::TableDef,

@@ -1,6 +1,6 @@
 //! The root table element with `MaxOccurs = Once` and `MinOccurs = Zero` of an export that has a linked line table element
 //! below it (`shape::zero_once_root_with_lines`): the two export ports of a partner EDI app (al-runner issue 6924), measured by
-//! corpus PR 2069 (`XpRootTableOnceZeroExport.al`, ROZL_*) and corpus PR 2076 (`XpRootLineShapes.al`, ROZM_*), assumption
+//! corpus PR 2069 (`corpus:"XP ROZ Tests"`, ROZL_*) and corpus PR 2076 (`XpRootLineShapes.al`, ROZM_*), assumption
 //! `xmlport-root-once-zero-lines`.
 //!
 //! The root holds leaf text elements and one line table element, linked to the root with LinkFields, that holds leaf text
@@ -327,7 +327,7 @@ fn value(e: &Expr, slot: usize, formatted: bool) -> bool {
     }
 }
 
-/// Whether routine `r` of the table element of `from` is the one assignment of the UTF-16 cells (ROZL_*, XpRootTableOnceZeroExport.al
+/// Whether routine `r` of the table element of `from` is the one assignment of the UTF-16 cells (ROZL_*, corpus:"XP ROZ Tests"
 /// xmlports 75207-75209): the root's sets its second text element (`DocumentNumber`) to a field of the root record, the line's sets
 /// its first (`Reference`) to `Format(Line."Line No.") + '/' + Format(Line.Qty)`; each port has two text elements in the root and two
 /// in the line.
@@ -423,7 +423,7 @@ impl Session {
 }
 
 /// A linked table element with an explicit MinOccurs = Once and no MaxOccurs (MaxOccurs = Once is Y9_XmlPort_LinkedOnceOnce_*, not this) on an export port that is a temporary table or has a SourceTableView
-/// of the shape of ROZM_NmoTempLine, ROZM_NmoViewLine and ROZM_NmoTempLineTextTrigger, ROZM_NmoViewLineTextTrigger (`nmo_line_measured`; the shape of XpNestedMinOnceExport.al
+/// of the shape of ROZM_NmoTempLine, ROZM_NmoViewLine and ROZM_NmoTempLineTextTrigger, ROZM_NmoViewLineTextTrigger (`nmo_line_measured`; the shape of corpus:"XP NMO Tests"
 /// NMO_LinkedMin_Export with that line): marks the assumption. A view that is no filter, both a view and UseTemporary, an explicit
 /// MaxOccurs = Unbounded (the cells set no MaxOccurs) and any other port shape are not measured and refuse.
 pub(super) fn assume_min_once_line_source(schema: &Schema, node: usize) -> Result<(), Signal> {

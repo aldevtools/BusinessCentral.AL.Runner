@@ -95,7 +95,7 @@ impl Session {
                             return unsupported("TestFilter.GetFilter of an Enum range that holds no Enum value");
                         };
                         // A range of two values reads as the two ordinals, from SetRange and from a SetFilter text range alike
-                        // (testpage/CdTestPageLeads.al:923 SH_TestPageFilter_GetFilter_EnumRangeAndList
+                        // (corpus:"LT CD TestPage Leads"/SH_TestPageFilter_GetFilter_EnumRangeAndList
                         // `SetRange First..Second = 0..1`, `Second..Third = 1..2`, `SetFilter text First..Second = 0..1`), and over
                         // more than two ordinals (corpus:"LT Y76 TF Tests"/Y76_SetRange_ThreeAndMoreMembers `0..2`, `0..7`).
                         if x != y {
@@ -237,7 +237,7 @@ impl Session {
     }
 
     /// The page reads its rows again after the filter or the key changed, and stands on the first
-    /// match (corpus testpage/TestPageFilterPosition_Tests.al:SetFilter_ExcludingTheCurrentRow_*,
+    /// match (corpus:"Test Page Filter Position":SetFilter_ExcludingTheCurrentRow_*,
     /// SetFilter_EvenWhenCurrentRowStillQualifies_RepositionsToTheFirstMatch). `set_filter`: the change came from
     /// `Filter.SetFilter` (not `SetCurrentKey` or `Ascending`).
     fn filter_changed(&mut self, st: &St, set_filter: bool) -> Result<(), Signal> {

@@ -7,7 +7,7 @@
 use crate::native::{Ctx, NativeFn};
 
 /// BC's FieldNotFound text: `The supplied field number '<supplied>' cannot be found in the '<table>' table.`
-/// (recordref-fieldref/recordref/RfTMeta.al:114-123). The one copy of the English text: RecordRef/FieldRef, a TableFilter
+/// (corpus:"LT RfT Meta"/Field_Invalid_Numbers). The one copy of the English text: RecordRef/FieldRef, a TableFilter
 /// condition and a field only a Moved stub declares raise it.
 pub fn field_not_found_text(supplied: &str, table: &str) -> String {
     format!("The supplied field number '{supplied}' cannot be found in the '{table}' table.")

@@ -97,7 +97,7 @@ fn passes(tests: &str) {
     }
 }
 
-// corpus:"W3 Order Probe"/Run_HandlerLeavesThePageOpen Run_HandlerLeavesThePageOpen; corpus:"LT RpT Request Page"/Handler_DoesNotClosePage
+// corpus:"W3 Order Probe"/Run_HandlerLeavesThePageOpen; corpus:"LT RpT Request Page"/Handler_DoesNotClosePage
 // Handler_DoesNotClosePage (OnQueryClosePage sees the handler's SetValue).
 #[test]
 fn report_run_with_a_handler_that_leaves_the_page_open_closes_it_with_cancel() {
@@ -110,8 +110,8 @@ fn report_run_with_a_handler_that_leaves_the_page_open_closes_it_with_cancel() {
     );
 }
 
-// corpus:"W3 Order Probe"/RunRequestPage_HandlerLeavesThePageOpen RunRequestPage_HandlerLeavesThePageOpen; reports/request-page/
-// corpus:"LT Y42 Rq Left Open"/RqOpen_RunRequestPage_NotProcessing RqOpen_RunRequestPage_NotProcessing (`rrp result` '').
+// corpus:"W3 Order Probe"/RunRequestPage_HandlerLeavesThePageOpen; reports/request-page/
+// corpus:"LT Y42 Rq Left Open"/RqOpen_RunRequestPage_NotProcessing (`rrp result` '').
 #[test]
 fn run_request_page_with_an_empty_handler_returns_empty_text() {
     passes(
@@ -124,7 +124,7 @@ fn run_request_page_with_an_empty_handler_returns_empty_text() {
     );
 }
 
-// corpus:"LT Y42 Rq Left Open"/RqOpen_RunRequestPage_SetValue RqOpen_RunRequestPage_SetValue: the page RunRequestPage opens shows the
+// corpus:"LT Y42 Rq Left Open"/RqOpen_RunRequestPage_SetValue: the page RunRequestPage opens shows the
 // defaults, not the stored values; the Cancel close stores nothing, the next run shows what the earlier OK stored.
 #[test]
 fn a_save_values_page_left_open_stores_nothing() {
@@ -165,7 +165,7 @@ fn a_left_open_page_of_a_rendering_report_whose_on_query_close_page_answers_fals
     }
 }
 
-// corpus:"W3 Order Probe"/Run_NonProcessingOnly_ActionsOfThePage Run_NonProcessingOnly_ActionsOfThePage: on the request page Report.Run opens for a
+// corpus:"W3 Order Probe"/Run_NonProcessingOnly_ActionsOfThePage: on the request page Report.Run opens for a
 // report that renders and has no layout, Preview is not visible and Print is.
 #[test]
 fn preview_is_not_visible_on_the_request_page_of_a_report_without_a_layout() {

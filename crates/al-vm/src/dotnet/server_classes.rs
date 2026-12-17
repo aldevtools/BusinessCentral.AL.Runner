@@ -313,11 +313,11 @@ fn environment_name(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -
 /// `TryGetStringTenantSetting(name, out value)`: the three settings System Application reads, with
 /// the values the oracle tenant answers through the wrappers `Tenant Information.GetTenantId` and
 /// `GetTenantDisplayName` and `Azure AD Tenant.GetAadTenantId`
-/// (session-system/TestEnvironmentUserTenantContracts.al:TenantAndAzureAd_Answers, :206-209). The
+/// (corpus:"Probe Environment Contracts"/TenantAndAzureAd_Answers, corpus:"Probe Environment Contracts"/TenantAndAzureAd_Answers). The
 /// wrappers return the out value as it is; `GetAadTenantId` returns it when it is not a Guid, so
 /// the setting itself is `common`. The names are matched without regard to case. Any other name (`DatabaseServer`,
 /// `DatabaseName`, `DefaultCompany`, the other Mount-NAVTenant settings, the empty name, an unknown one) is not found: false,
-/// and the out value is cleared (al-language-onprem-dotnet/dotnet/dotnet/BbNavHelpers.al:127
+/// and the out value is cleared (corpus:"LT BB Nav Helpers"/TenantSettings_TryGetStringTenantSetting
 /// TenantSettings_TryGetStringTenantSetting `LTBBNOSUCHSETTING`, and TenantSettings_TryGetStringTenantSetting_SettingNames
 /// at :185; al-runner issue 6925).
 // Listed in CONSTANT_ANSWERS: must stay read-only; a write here must remove it from the list.
@@ -1014,7 +1014,7 @@ pub fn types() -> Vec<RegistryType> {
 
 /// Microsoft's client camera on the service tier (a variable without `[RunOnClient]`, or a by-value parameter that got the
 /// Camera page's provider): the static `IsAvailable()` answers No and `Create()` gives null with no error (corpus master
-/// 92fdde19, tests/al-language-onprem-dotnet/dotnet/runonclient/BgRunOnClient.al:244-262 and :304-326, with Y16RunOnClientShapes.al
+/// 92fdde19, tests/al-language-onprem-dotnet/dotnet/runonclient/BgRunOnClient.al:244-262 and :304-326, with corpus:page:"LT Y16 RoC Camera Host", corpus:"LT Y16 RoC Camera Impl"
 /// codeunit 99476). On a `[RunOnClient]` variable the calls run on the client instead (`dotnet/mod.rs` `run_on_client_call`).
 fn camera_provider() -> RegistryType {
     const PIN: &str =

@@ -168,7 +168,7 @@ fn a_blank_entry_into_a_text_variable_related_to_a_compound_key_is_taken() {
 
 // Text variables refuse the shapes no cell measures.
 
-// Corpus PR 2041 (assumption test-page-set-value-table-relation-dialogs), SetValueTableRelationDialogs.al _ShortVar KeyLonger:
+// Corpus PR 2041 (assumption test-page-set-value-table-relation-dialogs), corpus-pr2041:"LT SVD Tests" _ShortVar KeyLonger:
 // a key longer than the Text variable of the bare relation gives the length error.
 #[test]
 fn a_key_longer_than_the_text_variable_gives_the_length_error() {
@@ -196,7 +196,7 @@ fn a_prefix_inside_the_filter_wins_over_an_exact_key_outside_it() {
     assert_eq!(al_testkit::text(r), "XYZA");
 }
 
-// Corpus PR 2041 (assumption test-page-set-value-table-relation-dialogs), SetValueTableRelationDialogs.al Card_Filtered
+// Corpus PR 2041 (assumption test-page-set-value-table-relation-dialogs), corpus-pr2041:"LT SVD Tests" Card_Filtered
 // InsideLower and Card_Project2 Padded, PadLead: the stored key.
 #[test]
 fn a_lower_case_exact_key_inside_the_filter_gives_the_stored_key() {
@@ -231,7 +231,7 @@ fn an_integer_into_a_text_variable_without_a_row_names_its_digits() {
     );
 }
 
-// A completed key longer than the control gives the length error (corpus PR 1668 at 16373dca, SetValueTableRelationEdges.al:641, :658).
+// A completed key longer than the control gives the length error (corpus PR 1668 at 16373dca, corpus-pr1668:"LT TSG SetValue Tests"/ShortVar_CompletedLonger, corpus-pr1668:"LT TSG SetValue Tests"/ShortHost_CompletedLonger).
 
 #[test]
 fn a_completed_key_longer_than_a_table_field_gives_the_length_error() {

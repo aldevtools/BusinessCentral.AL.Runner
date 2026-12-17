@@ -213,11 +213,11 @@ impl Session {
         Ok(())
     }
 
-    /// Whether a save is in the shapes ReportObjectOptionsSaveValues.al measures. Each fact is required by equality: the
-    /// request page of the static `Report.RunModal(Id)` with no other argument and no substitution (:106-112 `RunSet`), closed
-    /// by OK (:394-398; Cancel writes no row, :374), no write transaction open (`RunSet` commits first), a ProcessingOnly
-    /// report with no data item, no report extension and no trigger or procedure (:20-40), its globals exactly the probe
-    /// report's one Text (`PROBE_GLOBALS`), and one stored control, bound to that global (:33, :39).
+    /// Whether a save is in the shapes corpus:"OBO Object Options Tests" measures. Each fact is required by equality: the
+    /// request page of the static `Report.RunModal(Id)` with no other argument and no substitution (corpus:"OBO Object Options Tests"/RunSet), closed
+    /// by OK (:394-398; Cancel writes no row, corpus:"OBO Object Options Tests"/CancelledRun_RowsAndNextRun), no write transaction open (`RunSet` commits first), a ProcessingOnly
+    /// report with no data item, no report extension and no trigger or procedure (corpus:report:"OBO Saved A"), its globals exactly the probe
+    /// report's one Text (`PROBE_GLOBALS`), and one stored control, bound to that global (corpus:report:"OBO Saved A").
     fn measured_save(&mut self, st: &St, saved: &[(Option<usize>, usize, Value)], by_ok: bool) -> bool {
         let object = st.borrow().object as usize;
         let o = &self.engine.program.objects[object];

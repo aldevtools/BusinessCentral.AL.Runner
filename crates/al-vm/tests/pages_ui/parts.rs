@@ -1118,7 +1118,7 @@ fn a_field_of_a_part_with_a_literal_editable_false_reads_not_editable() {
 // other read (corpus:"LT BE Part Editable Tests"/PartEditableExpr_FlagFalse_ControlStates#'H1-ed-editable' No, `H1-ed-enabled`
 // Yes, `H1-en-editable` Yes, `H1-en-enabled` No). Here no code sets Flag and the parts show no row, which no pinned cell has
 // (the pinned host passes clean in part_field_gate.rs): the cells of corpus PRs 2143 and 2161, assumption
-// part-field-under-part-control-property, also for the literal `Enabled = false` (PartEditableMatrix.al `EnLit` `YN..`).
+// part-field-under-part-control-property, also for the literal `Enabled = false` (corpus-pr2161:"LT PEM Part Editable Matrix" `EnLit` `YN..`).
 #[test]
 fn a_part_controls_editable_and_enabled_decide_the_matching_read_of_its_fields() {
     for (part, method, want) in [
@@ -1166,7 +1166,7 @@ fn enabled_of_a_field_behind_a_read_only_part_is_its_own_answer() {
 
 // An Editable or Enabled expression on a part control that comes out true leaves the fields of the part answering by
 // themselves (corpus:"LT BE Part Editable Tests"/PartEditableExpr_FlagTrue_ControlStates#'H2-ed-editable' Yes). Set by
-// OnOpenPage it is a cell of corpus PR 2161 (PartEditableMatrix.al `CardLnkLP_OnOpen` `EdVar` `YY..`): assumed.
+// OnOpenPage it is a cell of corpus PR 2161 (corpus-pr2161:"LT PEM Part Editable Matrix" `CardLnkLP_OnOpen` `EdVar` `YY..`): assumed.
 #[test]
 fn a_part_expression_that_is_true_leaves_its_fields_answering_by_themselves() {
     clear_hits();
@@ -1183,7 +1183,7 @@ fn a_part_expression_that_is_true_leaves_its_fields_answering_by_themselves() {
 }
 
 // OpenView (corpus PR 2161, assumption part-field-under-part-control-property): an Editable expression that is false reads No
-// on a Card without a source table (PartEditableMatrix.al `CardNoSrcLP_View` `EdVar` `N...`) and with one
+// on a Card without a source table (corpus-pr2161:"LT PEM Part Editable Matrix" `CardNoSrcLP_View` `EdVar` `N...`) and with one
 // (`CardLnkLP_View` `EdVar` `N...`). True on the Card without one is refused: BC answers the field's own Editable() Yes there
 // (`CardNoSrcLP_ViewOnOpen` `EdVar` `Y...`), which a field of a part of a page opened for view answers No here.
 #[test]

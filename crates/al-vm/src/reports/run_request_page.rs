@@ -32,7 +32,7 @@ impl Session {
             // `SubstituteReport(69860,ParametersOnly,in=-1)`; corpus:"LT Y14 Rep Tests"/RunRequestPage_Swap_After_HandlerB, corpus:"LT Y14 Rep Tests"/RunRequestPage_Old_Swap_HandlerA).
             // A subscriber that sets another report swaps it: that report's request page opens, its handler runs and
             // the parameters are that report's (Y14ReportSubstitute.al:225 platform event, :261 OnAfterSubstituteReport,
-            // :447 with old parameters; corpus master).
+            // corpus:"LT Y14 Rep Tests"/RunRequestPage_Old_Swap_HandlerA with old parameters; corpus master).
             let number = self.substitute_static(args.first(), 1, "")?;
             // SetupPrinters follows, once, with an empty Printers (corpus:"LT V Platform Event Tests"/RunRequestPage_RaisedEvents
             // RunRequestPage_RaisedEvents `SubstituteReport(69860,ParametersOnly,in=-1);SetupPrinters(in=0);`, corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RequestPage).
@@ -63,7 +63,7 @@ impl Session {
         self.request_ext_triggers_call(schema.object, id == ids::REPORT_RUNREQUESTPAGE_1)?;
         // Only the empty string and the text this runtime produced are understood; how BC
         // loads a parameters string into the page is pinned only by its result
-        // (reports/TestReportInstanceRunReqPage.al:SeededWithParameters_StillRunsTheHandler).
+        // (corpus:"Test Report Inst RunReqPage":SeededWithParameters_StillRunsTheHandler).
         let seed = match seed {
             Some(Value::Text(s)) if !s.is_empty() => Some(s.clone()),
             None | Some(Value::Text(_)) => None,

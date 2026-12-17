@@ -4,7 +4,7 @@
 //! A plain Run or RunModal without the page of a report that renders output (not processing-only) calls the handler bound for
 //! it too, and the run ends there: Run is pinned by corpus:"LT Y43 SP Request Page Tests"/Y43_G411_Layout_Run_ReqFalse_Sp_ReportHandler
 //! Y43_G411_Layout_Run_ReqFalse_Sp_ReportHandler (`ok / handler;`, no OnPreReport, no data item); RunModal by
-//! reports/reporthandler/AeReportHandler.al:237 Report_RunModal_RdlcReportCallsRegisteredHandler (corpus pull request 1199,
+//! corpus:"LT AE Report Handler"/Report_RunModal_RdlcReportCallsRegisteredHandler (corpus pull request 1199,
 //! al-runner issue 7269: `Report.RunModal(Report::"Assembly Order", false, false)` logs only what the handler adds). Execute and SaveAs keep not calling it (corpus:"LT AE Report Handler"/Execute_WithReportHandler,
 //! corpus:"LT AE Report Handler"/SaveAs_WithReportHandler). A processing-only report run without its page is left as it was: whether the handler is called there is not pinned.
 

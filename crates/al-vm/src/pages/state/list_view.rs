@@ -3,8 +3,8 @@
 //! field `PageState::list_view`.
 #![deny(clippy::wildcard_enum_match_arm)]
 //! Where the built-in View and Edit left a list without a card (al-runner issues 6977, 8501): on a list opened for edit View
-//! switched it to view (testpage/R6977ListViewNext.al:138, R6977ListAfterView.al:125), and Edit after that switched it back
-//! (R6977ListAfterView.al:187); on a list opened for view Edit switched it to edit (assumption `list-mode-switch-reads-row`,
+//! switched it to view (corpus:"TP R6977 Probe"/TP6977_PageRun_View_FirstNextWalk, corpus:"TP R6977B After View"/TP6977B_View_FieldEditable), and Edit after that switched it back
+//! (corpus:"TP R6977B After View"/TP6977B_View_ThenEditInvoke); on a list opened for view Edit switched it to edit (assumption `list-mode-switch-reads-row`,
 //! corpus PR 1467, merged). The rules that read it are in `pages/list_view_switch.rs`.
 
 /// What View and Edit left. View, Edit and View again leave the list in view with the switch back noted.

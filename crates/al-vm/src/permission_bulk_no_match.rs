@@ -200,8 +200,8 @@ impl Session {
 
     /// record/Y19PermWrites.al:294-307 (Y19_P2_SetR, Y19_P2_SetRI; BC 27, 28, 29): `Row.SetRange(Id, 100)` then
     /// `DeleteAll()`, `DeleteAll(true)`, `ModifyAll(Value, 99)` or `ModifyAll(Value, 99, true)` in local procedure `Op` of
-    /// test codeunit 91950, called by the test method (RunCase, :257-265). The table "LT Y19 Row" has an Integer primary
-    /// key Id and an Integer field Value (corpus:table:"LT Y19 Row") and two rows (Seed, Y19PermObjects.al:443-462); the sets
+    /// test codeunit 91950, called by the test method (RunCase, corpus:"LT Y19 Perm Writes"/RunCase). The table "LT Y19 Row" has an Integer primary
+    /// key Id and an Integer field Value (corpus:table:"LT Y19 Row") and two rows (Seed, corpus:"LT Y19 Perm Helper"/Seed); the sets
     /// are R and RI on it (Y19_P2_SetR :57, Y19_P2_SetRI :85).
     fn pinned_no_match(&self, method: RecordOp, args: &[Value], access: Access, by: usize, t: &Target) -> bool {
         let Some((field, value)) = &t.filter else {

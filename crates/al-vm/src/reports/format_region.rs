@@ -7,8 +7,8 @@ impl Session {
     pub(super) fn report_format_region(&mut self, args: &[Value]) -> Result<Value, Signal> {
         // A region the platform does not know raises at the assignment, in a report started by Run and in a SaveAs: the blank
         // text (`Invalid language ID supplied: 0.`, Argument), `zz-ZZ` and the neutral culture `de` (`An unsupported language was
-        // selected`, ReportFormatCultureNotFound); the log stops after `before=` (corpus:"BD Region Tests":
-        // 773-801 BdSetter_ZzZZ and BdSetter_Blank, corpus:"BD Region Tests"/BdSetter_Neutral, corpus:"BD Region Tests"/BdSetterLanguage_1031_EnUS BdSetter_Neutral). `zz-ZZ` is fine as the property
+        // selected`, ReportFormatCultureNotFound); the log stops after `before=` (
+        // corpus:"BD Region Tests"/BdSetter_ZzZZ and BdSetter_Blank, corpus:"BD Region Tests"/BdSetter_Neutral, corpus:"BD Region Tests"/BdSetterLanguage_1031_EnUS BdSetter_Neutral). `zz-ZZ` is fine as the property
         // (corpus:"LT Y Report Props Tests"/FormatRegion_UnknownRegion_XmlOrError); other texts are not pinned.
         if let Some(Value::Text(t) | Value::Code(t)) = args.first()
             && let Some(error) = region_setter_error(t)
@@ -78,7 +78,7 @@ impl Session {
                 Ok(Value::Null)
             }
             // Outside a report started by Run a region changes the formats and the dataset of a SaveAs
-            // (reports/W3ReportObjectIdPreviewLanguage.al:559-570 FormatRegion_SetDeDE_FormatAndColumns), which is not built;
+            // (corpus:"W3 ObjId Probe"/FormatRegion_SetDeDE_FormatAndColumns), which is not built;
             // the session's own region changes nothing.
             Some(Value::Text(t) | Value::Code(t)) if t.as_str() != "en-US" => unsupported(format!(
                 "CurrReport.FormatRegion := '{t}' in a report not started by Run (its formats and dataset in that region are not built)"
@@ -104,7 +104,7 @@ impl Session {
     /// `CurrReport.Language := n` in a trigger of a SaveAs: the dataset names the language's culture on its top data items and in
     /// its header: `de-DE` for 1031 (corpus:"W3 ObjId Probe"/Language_Set1031_FormatAndColumns `item
     /// language=de-DE`; corpus:"BD Region Tests"/BdSetterLanguage_1031_EnUS the header), and the cultures of [`language_culture`], whose datasets
-    /// are pinned only with a region a trigger sets after the language (BdRegionTests.al:1350-1460, :1712-1912: `language="es-ES"`
+    /// are pinned only with a region a trigger sets after the language (corpus:"BD Region Tests"/BdSetterLanguage_1034_EsEsTradnl, corpus:"BD Region Tests"/BdSetterLanguage_1034_EsEsTradnl_Run, corpus:"BD Region Tests"/BdSetterLanguage_2057_EnGB, corpus:"BD Region Tests"/BdSetterLanguage_2057_EnGB_Run, corpus:"BD Region Tests"/BdSetterLanguage_1043_NlNL, corpus:"BD Region Tests"/BdSetterLanguage_1043_NlNL_Run, corpus:"BD Region Tests"/BdSetterLanguage_1030_DaDK, corpus:"BD Region Tests"/Y89_Lang_DaDK_1030_D, corpus:"BD Region Tests"/Y89_Lang_DaDK_1030_R, corpus:"BD Region Tests"/Y89_Lang_NlNL_1043_D, corpus:"BD Region Tests"/Y89_Lang_NlNL_1043_R, corpus:"BD Region Tests"/Y89_Lang_EsES_1034_D, corpus:"BD Region Tests"/Y89_Lang_EsES_1034_R, corpus:"BD Region Tests"/Y89_Lang_SvSE_1053_D, corpus:"BD Region Tests"/Y89_Lang_SvSE_1053_R, corpus:"BD Region Tests"/Y89_Lang_NbNO_1044_D, corpus:"BD Region Tests"/Y89_Lang_NbNO_1044_R, corpus:"BD Region Tests"/Y89_Lang_EnGB_2057_D, corpus:"BD Region Tests"/Y89_Lang_EnGB_2057_R, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_D, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_R: `language="es-ES"`
     /// for 1034, `da-DK` for 1030). Another language, a language set after the first data item was written, a language of that
     /// list without its region and the Labels block in another language are not pinned: the dataset is refused when it is written.
     pub(super) fn saveas_language_set(&mut self, n: i32, running: &Inst) -> Result<(), Signal> {
@@ -181,7 +181,7 @@ fn region_setter_error(t: &str) -> Option<Signal> {
 }
 
 /// The culture name a dataset writes for language `n` set by a trigger, for the languages pinned only together with a region set
-/// after them (reports/runtime/BdRegionTests.al: :1086 `language="da-DK"`, :1350 `es-ES` for 1034, :1388 `en-GB`, :1422 `nl-NL`,
+/// after them (corpus:"BD Region Tests"/BdSetterLanguage_1030_FrFR `language="da-DK"`, corpus:"BD Region Tests"/BdSetterLanguage_1034_EsEsTradnl `es-ES` for 1034, corpus:"BD Region Tests"/BdSetterLanguage_2057_EnGB `en-GB`, corpus:"BD Region Tests"/BdSetterLanguage_1043_NlNL `nl-NL`,
 /// :1803 `sv-SE`, :1832 `nb-NO`, :1890 `de-AT`).
 fn language_culture(n: i32) -> Option<&'static str> {
     Some(match n {
@@ -197,7 +197,7 @@ fn language_culture(n: i32) -> Option<&'static str> {
 }
 
 /// Whether `CurrReport.FormatRegion := region` after `CurrReport.Language := language` is pinned, in a report started by Run and in
-/// a SaveAs (reports/runtime/BdRegionTests.al: :955 de-DE after 1031, :1082 fr-FR after 1030, :1346-1480 es-ES_tradnl after
+/// a SaveAs (corpus:"BD Region Tests"/BdSetterLanguage_1031_DeDE de-DE after 1031, corpus:"BD Region Tests"/BdSetterLanguage_1030_FrFR fr-FR after 1030, :1346-1480 es-ES_tradnl after
 /// 1034, en-GB after 2057, nl-NL after 1043, da-DK after 1030, :1712-1912 Y89_Lang_* da-DK, nl-NL, es-ES, sv-SE, nb-NO, en-GB and
 /// de-AT after their own language). What Format writes then is decided in al-builtins format.rs `format_in_region`.
 pub(crate) fn language_region_pinned(language: i32, region: &str) -> bool {

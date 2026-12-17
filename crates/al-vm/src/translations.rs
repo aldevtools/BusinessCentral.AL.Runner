@@ -156,7 +156,7 @@ impl Session {
     /// The caption `Format(RecordId, 0, 1)` names table `t` by: the caption as its source declares it, which no translation
     /// file changes (`TableCaption` reads the unit, `Self::caption_checked`). `None` where the format is refused. Where the
     /// language gate refuses the caption, only in the two measured shapes ([`Self::record_id_caption_shape`]; al-runner issue
-    /// 8135): localization/app-xliff/lt-r7144-ext-caption/R7184BaseAppCaption.al:305-336 R8123_RecordIdFormat1_Dutch_SourceCaptions,
+    /// 8135): corpus:"LT R7184 Base App Caption"/R8123_RecordIdFormat1_Dutch_SourceCaptions,
     /// `LT TA Item: R8123` for the corpus app's own table whose unit gives `TableCaption` `LT TA Artikel`, and `Item: R8123` and
     /// `Sales Invoice Header: R8123` for the tables it extends. Any other refused caption, and an own table whose file could not be
     /// read for the language, keeps format 1 refused.
@@ -613,7 +613,7 @@ impl Session {
     /// Item and the enum Sales Document Type, extended by an app with an nl-NL file under 1043: fields the extension does not
     /// touch, fields it modifies with a `Caption` (with a unit of the extension's own id, of the original table's id, or of
     /// the wrong kind in the file, all ignored), and enum values (localization/app-xliff/lt-r7144-ext-caption/
-    /// R7184BaseAppCaption.al:91-122, :145-165 and Sales Line in R7187PageCaption.al, al-runner issue 7184). For a page it
+    /// corpus:"LT R7184 Base App Caption"/R7184_ItemFieldCaptions_English, corpus:"LT R7184 Base App Caption"/R7184_ItemOptionCaptions_Dutch, corpus:"LT R7184 Base App Caption"/R7184_BaseAppEnumValue_Dutch and Sales Line in corpus:"LT R7187 Page Caption", al-runner issue 7184). For a page it
     /// decides the controls the extensions leave alone (`control_caption_translation`, which reads the extensions' own units
     /// for the captions they set): Base Application's Payment Methods and Territories, extended by an app with an nl-NL file
     /// under 1043 (corpus:"LPX Base Page Caption"/LPX_ExtendedPage_ControlCaptions_Dutch, corpus:"LPX Base Page Caption"/LPX_ActionOnlyExtensionAndPlainPage_ControlCaptions_Dutch, al-runner issue 7327). Not decided here

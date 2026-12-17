@@ -30,9 +30,9 @@ const PERIOD_NO: u32 = 4;
 const PERIOD_NAME: u32 = 5;
 const PERIOD_INVARIANT_NAME: u32 = 6;
 
-/// 3 January of year 1, the first Date period (TestDateVirtualTable.al:293, 405).
+/// 3 January of year 1, the first Date period (corpus:"Test Date Virtual Table"/Record_Date_TwoClosedRanges_SelectTheirUnionNotTheirEnvelope, corpus:"Test Date Virtual Table"/Record_Date_FirstPeriodStart_PerPeriodType_IsTheFirstPeriodThatFitsInYearOne).
 const FIRST_DAY: i64 = 3;
-/// 31 December 9999, the last day the platform can represent (TestDateVirtualTable.al:341).
+/// 31 December 9999, the last day the platform can represent (corpus:"Test Date Virtual Table"/Record_Date_ClosedRangePlusRangeOpenAtTheHighEnd_SelectsBoth).
 fn last_day() -> i64 {
     i64::from(day_from_civil(9999, 12, 31))
 }

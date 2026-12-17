@@ -77,7 +77,7 @@ fn a_session_without_a_program_refuses_run() {
     assert!(why.contains("on codeunit 50100, no program in this session"), "{why}");
 }
 
-/// The procedures of codeunit 73027 of the probe's test app (EnTErrorInfoRaise.al:9).
+/// The procedures of codeunit 73027 of the probe's test app (corpus:"LT EnT ErrorInfo Actions").
 const PROBE_PROCEDURES: &[&str] = &["DoAction", "Other"];
 
 const BARE: Option<CodeunitShape> = Some(CodeunitShape::Normal { on_run: false });
@@ -164,7 +164,7 @@ fn refused_member_names_outside_the_measured_shape_refuse() {
 }
 
 /// Names BC takes on codeunit 73027 (no Subtype, no OnRun, no TableNo, of the app under test, the name not declared):
-/// pinned NoSuchMethod and the empty name (EnTErrorInfoRaise.al:152, :154), the names of corpus PR 1601.
+/// pinned NoSuchMethod and the empty name (corpus:"LT EnT ErrorInfo Raise"/AddAction_Invalid), the names of corpus PR 1601.
 #[test]
 fn measured_taken_names_take_the_action() {
     for name in [
@@ -182,7 +182,7 @@ fn measured_taken_names_take_the_action() {
 }
 
 /// A declared procedure (any app, any letter case), codeunit 0, a missing id and a codeunit that was not compiled take the
-/// action (EnTErrorInfoRaise.al:121-128, :148, :150; TestErrorInfoType.al:536; main's answer for the rest).
+/// action (corpus:"LT EnT ErrorInfo Raise"/AddAction_Variants, corpus:"LT EnT ErrorInfo Raise"/AddAction_Invalid; corpus:"Test ErrorInfo Type"/AddAction_WithRealTarget_NoThrow_AndLeavesStateIntact; main's answer for the rest).
 #[test]
 fn declared_procedures_and_unknown_codeunits_take_the_action() {
     assert!(add(BARE, "DoAction", false).is_ok());
@@ -215,7 +215,7 @@ fn declared_procedures_and_unknown_codeunits_take_the_action() {
 
 /// The five names where no codeunit class exists (codeunit 0, a missing id, a negative id) keep main's answer, the action
 /// is taken: no cell shows a name refusing there, and Run's cells take it on codeunit 0 and a missing id
-/// (EnTErrorInfoRaise.al:148, :150).
+/// (corpus:"LT EnT ErrorInfo Raise"/AddAction_Invalid).
 #[test]
 fn refused_member_names_without_a_codeunit_take_the_action() {
     for (codeunit, name) in [(0, "RunAsync"), (99999999, "ToString"), (-1, "CompareTo")] {
@@ -225,7 +225,7 @@ fn refused_member_names_without_a_codeunit_take_the_action() {
 }
 
 /// A name outside the five keeps main's answer in every shape, the action is taken: every measured name outside the five
-/// takes it (EnTErrorInfoRaise.al:152, :154 and the cells of corpus PR 1601).
+/// takes it (corpus:"LT EnT ErrorInfo Raise"/AddAction_Invalid and the cells of corpus PR 1601).
 #[test]
 fn other_names_in_unmeasured_shapes_take_the_action() {
     let subtype = Some(CodeunitShape::Other("a codeunit that declares a Subtype"));

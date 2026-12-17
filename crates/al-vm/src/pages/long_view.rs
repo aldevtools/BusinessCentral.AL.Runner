@@ -32,7 +32,7 @@ impl Session {
         let before = self.xrec_before_move(st);
         self.read_block_past_the_window(st, whole)?;
         // Without OnAfterGetCurrRecord the move ends with the block: `=` is not asked and the row is not read again
-        // (pages/list-order/AiListOrderTests.al:958 Paging_Last_Nav `last_log` ends `R:R1025;N:1=0`).
+        // (corpus:"LT AI List Paging Order"/Paging_Last_Nav `last_log` ends `R:R1025;N:1=0`).
         if !self.declares(st, "onaftergetcurrrecord") {
             return Ok(Some(true));
         }
@@ -95,16 +95,16 @@ impl Session {
     }
 
     /// `Last` past a full window reads the last row it holds again, then every row after it in one go (corpus
-    /// pages/long-list-open/LastOnLongList.al `reads of Last`). The rule runs only on the pinned scenario; the rows the view
+    /// corpus:"PNL Last On Long List" `reads of Last`). The rule runs only on the pinned scenario; the rows the view
     /// holds past the window when it is that one, else `None` and the earlier behavior (the refusal of a second block, or the
     /// move of a list with the blank line). Every fact below is what the pin has, and all of them are required:
-    /// - the page (page 63432, :92): PageType List; no property but its source table; a stored table without code, in its
+    /// - the page (page 63432, corpus:page:"PNL LL List"): PageType List; no property but its source table; a stored table without code, in its
     ///   primary key, ascending, no filter, no marks; its only code the page trigger OnAfterGetRecord; a repeater of fields of
     ///   Rec; no part, no action, no page extension, no subscriber (`page_code_is`); not a tree; on its own, not a part;
-    /// - how it opened and how many rows the view holds: `TestPage.OpenView` with 41 to 100 rows (:253 41 rows `22: 20..41`,
-    ///   :269 61 rows `42: 20..61`, :285 100 rows `81: 20..100`); `TestPage.OpenEdit` with 100 rows (:306); a Page variable
-    ///   after `Editable(false)` and `LookupMode(true)`, run modally, with 41 to 100 rows (:341, :362, :383); the static
-    ///   `Page.RunModal(Page::X, Rec)` with 100 rows (:411);
+    /// - how it opened and how many rows the view holds: `TestPage.OpenView` with 41 to 100 rows (corpus:"PNL Last On Long List"/OpenView_41Rows_Last 41 rows `22: 20..41`,
+    ///   corpus:"PNL Last On Long List"/OpenView_61Rows_Last 61 rows `42: 20..61`, corpus:"PNL Last On Long List"/OpenView_100Rows_Last 100 rows `81: 20..100`); `TestPage.OpenEdit` with 100 rows (corpus:"PNL Last On Long List"/OpenEdit_100Rows_Last); a Page variable
+    ///   after `Editable(false)` and `LookupMode(true)`, run modally, with 41 to 100 rows (corpus:"PNL Last On Long List"/LookupVariable_41Rows_Last_GetRecord, corpus:"PNL Last On Long List"/LookupVariable_61Rows_Last_GetRecord, corpus:"PNL Last On Long List"/LookupVariable_100Rows_Last_GetRecord); the static
+    ///   `Page.RunModal(Page::X, Rec)` with 100 rows (corpus:"PNL Last On Long List"/StaticRunModal_100Rows_Last_RecAfter);
     /// - where it stands: on the first row of the view, the window the first 20 rows of the view as they are stored, nothing
     ///   typed, no new row;
     /// - what the test did since the open: read control values and `Editable()` (:218, :424), then this `Last`.
@@ -228,7 +228,7 @@ impl Session {
     ///   (`page_code_is`); on its own;
     /// - how it opened: `TestPage.OpenView`, no call of the test since;
     /// - the rows: 60, every fifth one from the first at level 0 and the four after each at level 1 (corpus:page:"PNL LL Tree"/OnOpenPage), so the tree shows 12;
-    /// - where it stands: OnOpenPage left Rec on the first row of the view (:159), and the window is the first 20 rows.
+    /// - where it stands: OnOpenPage left Rec on the first row of the view (corpus:page:"PNL LL Tree"/OnOpenPage), and the window is the first 20 rows.
     fn tree_open_reads_on_pinned(&mut self, st: &St) -> Result<Option<usize>, Signal> {
         const CODE: PinnedCode = PinnedCode {
             triggers: &["onopenpage", "onaftergetrecord"],

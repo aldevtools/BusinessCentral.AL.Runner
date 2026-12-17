@@ -42,7 +42,7 @@ const NAVIGATE_TYPES: [&str; 4] = ["", "card", "list", "worksheet"];
 
 /// The page types on which an action after a SetValue on an expression control is pinned: the page refreshes after the action
 /// and the expression controls read as they are now (corpus:"W1 Controls Tests"/TempRecordControl_SetValue on a Card,
-/// testpage/no-source-controls/NoSourceArrayAndWizard.al:302 Wizard_SetValues_ThenNextAction_EnabledAndVisible on a NavigatePage).
+/// corpus:"PNL No Source Array Wizard"/Wizard_SetValues_ThenNextAction_EnabledAndVisible on a NavigatePage).
 const EXPR_SET_ACTION_TYPES: [&str; 3] = ["", "card", "navigatepage"];
 
 /// The page types on which a ModalPageHandler error closes the page with its close triggers (corpus:"LT PNS Events"/NoSourceNavPage_RunModal_Cancel_EventLog
@@ -182,7 +182,7 @@ impl Session {
     /// and a ListPart, after OnOpenPage and OnOpenPageEvent (corpus:"LT PNS Events"/NoSourceCard_OpenNew_EventLog,
     /// corpus:"LT PNS Events"/NoSourceList_OpenNew_EventLog List, corpus:"LT PNS Events"/NoSourceListPlus_OpenNew_EventLog ListPlus, corpus:"LT PNS Events"/NoSourceCardPart_OpenNew_EventLog CardPart, corpus:"LT PNS Events"/NoSourceListPart_OpenNew_EventLog ListPart). A StandardDialog and a NavigatePage open as with OpenView (corpus:"LT PNS Events"/NoSourceStdDialog_OpenNew_EventLog,
     /// corpus:"LT PNS Events"/NoSourceNavPage_OpenNew_EventLog). A ConfirmationDialog opens as with OpenView (corpus PR 2041,
-    /// corpus-pr2041:"LT PNS Events"/NoSourceConfirmDialog_OpenNew_EventLog, and SetValueTableRelationDialogs.al OpenConfirm_New and
+    /// corpus-pr2041:"LT PNS Events"/NoSourceConfirmDialog_OpenNew_EventLog, and corpus-pr2041:"LT SVD Tests"/OpenConfirm_New and
     /// OpenConfirm_NewHeld), so it carries the mark of `mark_no_source_confirm`. A Worksheet fails before
     /// (`open_page_as`); another page type is not pinned.
     pub(in crate::pages) fn no_source_open_new(&self, st: &St) -> Result<NoSourceNew, Signal> {

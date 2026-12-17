@@ -1,5 +1,5 @@
 //! What a List page reads when an action's RunPageLink opens it on one row and a page handler walks it with First/Next
-//! (corpus:"LT PnG RunObject Options"/LinkAndViewOnAList LinkAndViewOnAList, codeunit 70188).
+//! (corpus:"LT PnG RunObject Options"/LinkAndViewOnAList, codeunit 70188).
 
 use al_test_cli::report::Outcome;
 

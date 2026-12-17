@@ -2,7 +2,7 @@
 //! (al-runner issue 7950).
 //!
 //! Business Central raises DB:RecordChanged with the stale-write text (`Session::record_changed`) and leaves the rows as they
-//! were: record/table-relation/RenameBlankKeyRelation.al, the probe runner's Mode 5 (`:887`) and the cells `:2920` (X to Y)
+//! were: corpus:"RBK Rename Blank Key", corpus:"RBK Rename Blank Relations", corpus:"RBK Rename Blank Shapes", the probe runner's Mode 5 (`:887`) and the cells `:2920` (X to Y)
 //! and `:2894` (from the blank key, where this error comes and not the blank-key error of `rename_blank_key.rs`), the same
 //! on all three majors. The `:line` citations are lines of that file.
 //!

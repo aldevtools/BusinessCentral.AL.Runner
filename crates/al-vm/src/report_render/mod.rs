@@ -112,7 +112,7 @@ impl Session {
         if !major.is_some_and(|m| shape::build_is_measured(shape::BUILDS, m, &html)) {
             return Ok(None);
         }
-        // BC writes these bytes: RxHtmlHashTests.al:192, :218, :395, :433 and :471 assert their SHA-256 and length, and
+        // BC writes these bytes: corpus:"RX Html Hash Tests"/Hash_WordAlpha_TwoRows, corpus:"RX Html Hash Tests"/Hash_WordRgba_TwoRows, corpus:"RX Html Hash Tests"/Bound_OneRow, corpus:"RX Html Hash Tests"/Bound_ThreeRows, corpus:"RX Html Hash Tests"/Bound_RowCountChangesHash assert their SHA-256 and length, and
         // corpus:"RX Html Widen Tests"/Plain_TwoRows, corpus:"RX Html Widen Tests"/Styles_ArialParagraphStyle, corpus:"RX Html Widen Tests"/Theme_FontScheme, corpus:"RX Html Widen Tests"/Header_FromSectPr, corpus:"RX Html Widen Tests"/Caption_RxCap_PlainBoundLayout assert the Html's facts.
         Ok(Some(html))
     }

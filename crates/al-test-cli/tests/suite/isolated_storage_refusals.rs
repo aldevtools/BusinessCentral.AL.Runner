@@ -146,9 +146,9 @@ const WORKER_RUN: &str = "P.Add('Key', 'ISR2k'); Card.OpenView(); R := Card.RunP
 #[test]
 fn isolated_storage_pinned_key_forms_run_and_the_unpinned_ones_refuse() {
     let long201 = "PadStr('', 201, 'k')";
-    // Pinned: Set and Contains of a key of more than 200 characters in the default scope (errors/errorinfo/EnTSecret.al:
-    // 250-283), Contains of a key Set with a trailing space (:182-183, :199), a missing key as a statement in the Module
-    // scope (:127-128).
+    // Pinned: Set and Contains of a key of more than 200 characters in the default scope (corpus:"LT EnT SecretText", corpus:"LT EnT Isolated Storage":
+    // 250-283), Contains of a key Set with a trailing space (corpus:"LT EnT Isolated Storage"/KeyCase_Characters), a missing key as a statement in the Module
+    // scope (corpus:"LT EnT Isolated Storage"/Get_Missing).
     for (name, vars, body) in [
         ("long Set", "", format!("asserterror IsolatedStorage.Set({long201}, 'v'); Check('Key must not be longer than 200.', GetLastErrorText());")),
         ("long Contains", "", format!("asserterror IsolatedStorage.Contains({long201}); Check('Key must not be longer than 200.', GetLastErrorText());")),

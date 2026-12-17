@@ -2,7 +2,7 @@
 //! `ir::Control::array_element`): it answers as a control bound to a plain page variable does in the same state (al-runner
 //! issue 10710). Entry: `array_element_editable`, asked by `control_editable` (format.rs).
 //!
-//! Probe corpus PR 2144, tests/al-language/pages/array-element-fields/ArrayElementCellEditable.al, codeunit 78883 "LT ACE
+//! Probe corpus PR 2144, corpus-pr2144:"LT ACE Tests", codeunit 78883 "LT ACE
 //! Tests" (assumption `array-element-control-editable` until it is in the pin). It reads every array-element cell next to a
 //! plain-variable twin, and the two answer alike in every state, on every major of the corpus CI. Served are only the facts
 //! it measured, each by equality:
