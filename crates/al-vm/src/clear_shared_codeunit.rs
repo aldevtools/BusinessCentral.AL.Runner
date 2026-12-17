@@ -12,9 +12,11 @@
 //! reset in place in the cells of open corpus PR 1800 (ClearAllTempRowsRun.al, `temp_rows.rs`). The store
 //! shapes are also what the login check counts at their declared value (`Session::login_store`, read by
 //! `state_stamp.rs`). Entry points: `Session::clear_shared_codeunit` (from the `Clear` site, `exec/run.rs`) and
-//! `Session::clear_all_in_place` (from `clear_all`).
+//! `Session::clear_all_in_place` (from `clear_all`). An unshared store with a TableNo whose temporary records hold rows is
+//! reset in place in the cells of corpus PRs 2018 (merged, pin pending) and 2345 (open; `tableno_temp_store.rs`).
 
 mod self_tree;
+mod tableno_temp_store;
 mod temp_rows;
 mod uncalled_tree;
 mod walk;
@@ -70,7 +72,7 @@ impl Session {
             }
             match v {
                 Value::Codeunit(rc) if self.plain_codeunit(rc.borrow().object as usize) => {
-                    let holders = Rc::strong_count(rc);
+                    let holders = Rc::strong_count(rc) - self.in_store_extra_holders(site, owner, rc);
                     let shared = holders > 2;
                     match self.engine.program.objects[owner].globals.get(i).map(|g| &g.ty) {
                         Some(RtType::Codeunit(_)) => {}
@@ -105,6 +107,14 @@ impl Session {
                              shape the corpus does not pin",
                         ));
                     }
+                    // The owner's own variable of a Manual subscriber it bound, which a store it holds holds too
+                    // (ClearAllTableNoStoreKinds.al `Man_OwnerAlias_*`; the store's slot resets the instance).
+                    if shared && self.tableno_owner_alias(site, owner, i, rc) {
+                        assume(Assumption::ClearAllTableNoTempStore);
+                        self.reset_keeping_rows(rc);
+                        kept.push(i);
+                        continue;
+                    }
                     let hold = self.temp_hold(v);
                     let holding = if shared {
                         if !rc.borrow().initialized {
@@ -135,6 +145,17 @@ impl Session {
                         continue;
                     };
                     if !self.measured_cell(owner, v, holding, hold, site) {
+                        // Corpus PRs 2018 (merged, pin pending) and 2345 (open): a store with a TableNo that nothing else
+                        // holds, whose temporary records hold rows (`tableno_temp_store.rs`).
+                        if holding == Holding::Written
+                            && hold == TempHold::Rows
+                            && self.tableno_temp_store(site, owner, v, rc)
+                        {
+                            assume(Assumption::ClearAllTableNoTempStore);
+                            self.reset_keeping_rows(rc);
+                            kept.push(i);
+                            continue;
+                        }
                         // The walk's probes share a made instance that is written (Holding::Shared), or, in the
                         // SingleInstance session only, one with nothing written since a ClearAll reset it
                         // (Holding::SharedUnwritten: ClearSharedCodeunitTreeIface.al Setup :363, the session's ClearAll
@@ -154,7 +175,8 @@ impl Session {
                                 self.shared_store_refusal(owner, v, holding, hold)
                             }
                             Holding::Written => {
-                                let why = self.unmeasured_why(owner, v, holding, hold);
+                                let why = (self.tableno_why(site, owner, v, rc))
+                                    .unwrap_or_else(|| self.unmeasured_why(owner, v, holding, hold));
                                 self.temp_rows_refusal(owner, i, v, &why)
                             }
                         });
