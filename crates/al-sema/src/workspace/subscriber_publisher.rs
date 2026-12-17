@@ -16,7 +16,7 @@ use al_ir::PublisherRef;
 use al_syntax::ast;
 
 /// What an `[EventSubscriber]` subscribes with besides the publisher: the part of the subscription that a table twin's pick
-/// depends on (corpus:"LT SN Using Tests"/TableSubscriberViaUsing_PingAlpha measures a manual subscriber, an event the table declares
+/// depends on (the TableSubscriber tests of SnUsingTests.al:81/:96 and SnOwnNamespaceTests.al:65/:80, corpus 245ca3a4b, the next pin, measure a manual subscriber, an event the table declares
 /// with `[IntegrationEvent]`, and an empty element).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Subscription<'a> {
@@ -153,7 +153,7 @@ impl Workspace {
 
     /// Whether a subscription to table twins is a measured one: exactly two twins, a manual subscriber, an empty element, and an
     /// event that each twin declares as one `[IntegrationEvent]` or `[BusinessEvent]` procedure
-    /// (corpus:"LT SN Using Tests"/TableSubscriberViaUsing_PingAlpha, corpus:"LT SN Own Ns Tests"/TableSubscriberViaOwnNamespace_PingBeta:
+    /// (the TableSubscriber tests of SnUsingTests.al:81/:96 and SnOwnNamespaceTests.al:65/:80 at corpus 245ca3a4b, not yet pinned:
     /// twin tables that each raise OnPing from Ping, one manual subscriber codeunit, `''` as the element). Database events
     /// (OnAfterInsertEvent, field events), static subscribers and other twin counts are not measured: they stay unpicked.
     fn table_subscription_measured(&self, twins: &[usize], sub: &Subscription) -> bool {
