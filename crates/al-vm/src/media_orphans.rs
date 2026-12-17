@@ -14,12 +14,13 @@ type HolderTable = (std::sync::Arc<al_data::TableDef>, Vec<(usize, bool)>);
 
 impl Session {
     pub(crate) fn media_holders_impl(&mut self) -> Result<MediaHolders, Signal> {
-        self.media_holders(true)
+        self.media_holders(true, false)
     }
 
     /// The Media and MediaSet values the stored rows of every table hold, in every company (`all_companies`) or in the
     /// session's company alone (a company's Tenant Media Set rows are its own: corpus PR 2262 `Holders_OtherCompany`).
-    pub(crate) fn media_holders(&mut self, all_companies: bool) -> Result<MediaHolders, Signal> {
+    /// `sets_only`: the MediaSet fields alone (a table with only a Media field cannot hold a set and is not read).
+    pub(crate) fn media_holders(&mut self, all_companies: bool, sets_only: bool) -> Result<MediaHolders, Signal> {
         let mut companies = vec![self.cx.company.to_string()];
         if let Some(ct) = self.company_table().filter(|_| all_companies) {
             for row in self.all_rows(&self.cx.clone(), &ct)? {
@@ -31,7 +32,7 @@ impl Session {
             }
         }
         let mut held = MediaHolders::default();
-        for (t, fields) in self.holder_tables() {
+        for (t, fields) in self.holder_tables(sets_only) {
             if let Some(refusal) = self.holders_refusal(&t) {
                 return Err(refusal);
             }
@@ -66,7 +67,7 @@ impl Session {
     /// Every table whose stored rows can hold Media or a MediaSet, with its (field position, is a MediaSet) pairs. A platform
     /// table nothing provides cannot be written, so it holds nothing (its reads are refused); the rows of a virtual one are
     /// the platform's lists (a report layout's media is no Tenant Media row).
-    fn holder_tables(&self) -> Vec<HolderTable> {
+    fn holder_tables(&self, sets_only: bool) -> Vec<HolderTable> {
         let mut out = Vec::new();
         for t in self.engine.tables.iter().flatten() {
             let fields: Vec<(usize, bool)> = t
@@ -74,7 +75,7 @@ impl Session {
                 .iter()
                 .enumerate()
                 .filter_map(|(i, f)| match f.ty {
-                    RtType::Library(LibraryKind::Media) => Some((i, false)),
+                    RtType::Library(LibraryKind::Media) if !sets_only => Some((i, false)),
                     RtType::Library(LibraryKind::MediaSet) => Some((i, true)),
                     _ => None,
                 })
@@ -110,9 +111,10 @@ impl Session {
         })
     }
 
-    /// `media_holders` finds the rows of every table (it refuses none): for a caller that decides before it scans.
-    pub(crate) fn holders_known(&self) -> bool {
-        self.holder_tables()
+    /// `media_holders(_, sets_only)` finds the rows of every table it reads (it refuses none): for a caller that decides
+    /// before it scans.
+    pub(crate) fn holders_known(&self, sets_only: bool) -> bool {
+        self.holder_tables(sets_only)
             .iter()
             .all(|(t, _)| self.holders_refusal(t).is_none())
     }

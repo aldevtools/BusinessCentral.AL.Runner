@@ -24,6 +24,10 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use std::cell::{Cell, RefCell};
 
+/// The filter groups the view cells measure, for the groups a filter is stored in and the group active at the statement
+/// (`View_*` of corpus PR 2262 `DeleteAllMediaSetHoldersTests.al`; a filter in group 1 leaves BC unable to seed the next cell).
+const VIEW_GROUPS: [i32; 3] = [-1, 0, 2];
+
 /// What the stored row holds: its Media (field position, id) and MediaSet (field position, set id) values.
 #[derive(Default)]
 pub(super) struct MediaHeld {
@@ -174,15 +178,12 @@ impl Session {
             && t.keys
                 .get(r.key)
                 .is_some_and(|k| k.len() == 1 && matches!(t.fields[k[0]].ty, RtType::Integer | RtType::Time));
-        // The measured cells call `FilterGroup(0)` before the statement (`Holders.al:331`, `Matrix.al:320`) and have no load
-        // list or `SetLoadFields(<primary key>)` (`Holders.al:345`): any other group or list keeps main's answer.
-        let load_measured = r.load.list.request().is_none_or(|l| *l == t.keys[0]);
-        // An item listed by two sets of the store: the holders of the sets decide what stays, so they must be known before the
-        // statement (`release_first_set`), else main's answer.
-        let shared_unknown = self.item_in_two_sets() && !self.holders_known();
+        // A set a row of the table holds shares an item with another set: the holders of the sets decide what stays
+        // (`release_first_set`), so the tables that can hold a set must be known before the statement, else main's answer.
+        // A table with only a Media field, and sets no row of the table holds, are not read (`Holders_UnrelatedTables`).
+        let shared_unknown = !self.holders_known(true) && self.set_shares_item(t).unwrap_or(true);
         let measured = facts.rows_of_al
-            && r.filter_group == 0
-            && load_measured
+            && VIEW_GROUPS.contains(&r.filter_group)
             && !shared_unknown
             && !r.temporary
             && r.company.is_none()
@@ -199,7 +200,7 @@ impl Session {
             && body_measured
             && keys
             && r.field_descending == 0
-            && r.filters.iter().all(|f| t.keys[0] == [f.field]);
+            && r.filters.iter().all(|f| t.keys[0] == [f.field] && VIEW_GROUPS.contains(&f.group));
         measured.then(|| {
             StatementMedia::new(
                 empty_body && r.load.list.request().is_none() && r.key == 0 && r.ascending && r.filters.is_empty(),
@@ -221,11 +222,22 @@ impl Session {
         Ok(())
     }
 
-    /// An item of the store is listed by two sets.
-    fn item_in_two_sets(&self) -> bool {
+    /// A set a stored row of `t` holds lists an item that another set lists too.
+    fn set_shares_item(&self, t: &TableDef) -> Result<bool, Signal> {
+        let (_, set_fields) = media_fields(t);
         let sets = self.media.sets.borrow();
-        let mut seen = std::collections::HashSet::new();
-        sets.values().flatten().any(|item| !seen.insert(*item))
+        let mut held = std::collections::HashSet::new();
+        for row in self.all_rows(&self.cx, t)? {
+            for &i in &set_fields {
+                if let Value::Guid(g) = &row[i] {
+                    held.insert(*g);
+                }
+            }
+        }
+        Ok(held.iter().any(|set| {
+            sets.get(set)
+                .is_some_and(|items| sets.iter().any(|(other, members)| other != set && items.iter().any(|i| members.contains(i))))
+        }))
     }
 
     /// The set `set` holds items: the first of the rows with such a set is the one that lets its items go.
@@ -326,10 +338,10 @@ impl Session {
     /// No row of the session's company, after the statement, holds a Media id of `media` or the released set `set`: the
     /// pinned cell has none (`Holders_*` cells are open probes). Holders that are not known: not clean.
     fn no_outside_holder(&mut self, media: &[(usize, [u8; 16])], set: Option<[u8; 16]>) -> bool {
-        if !self.holders_known() {
+        if !self.holders_known(false) {
             return false;
         }
-        self.media_holders(false).is_ok_and(|h| {
+        self.media_holders(false, false).is_ok_and(|h| {
             !media.iter().any(|(_, id)| h.media.contains(id)) && !set.is_some_and(|s| h.sets.contains(&s))
         })
     }
@@ -351,7 +363,7 @@ impl Session {
         let held = if sharing.is_empty() {
             None
         } else {
-            Some(self.media_holders(false)?)
+            Some(self.media_holders(false, true)?)
         };
         let kept = |id: &[u8; 16]| {
             held.as_ref().is_some_and(|h| {
@@ -409,16 +421,15 @@ impl Session {
                     try_call: false,
                     ..
                 } => {
-                    // A dialog or a guarded Record write of the callee is not in the measured callee (`Cfg.LogRow`,
-                    // `Matrix.al:137`): `lasting_effect_reading_collections` lets both through.
+                    // One collection-reading walk of the callee: no dialog, no checked Record write and no effect but a
+                    // write to a SingleInstance variable (`Cfg.LogRow`, `Matrix.al:137`); a read of a collection before a
+                    // dialog hides none of them.
+                    let walked = self.engine.walk_reading_collections(*object, *routine);
                     args.iter().all(|a| matches!(a, al_ir::Arg::Value(_)))
-                        && self.engine.walked_dialog(*object, *routine).is_none()
-                        && self.engine.caption_checked_write(*object, *routine).is_none()
+                        && walked.dialog().is_none()
+                        && walked.checked_write().is_none()
                         && self.engine.program.objects[*object].kind == al_ir::ObjKind::Codeunit
-                        && matches!(
-                            self.engine.lasting_effect_reading_collections(*object, *routine),
-                            None | Some(Effect::Kept(_))
-                        )
+                        && matches!(walked.effect(), None | Some(Effect::Kept(_)))
                 }
                 _ => false,
             };

@@ -29,9 +29,11 @@ codeunit 50238 "NB DAM Tests"
         Two: Record "NB DAM TwoSets";
         Sr: Record "NB DAM Sr";
         Cfm: Record "NB DAM Confirm";
+        CCfm: Record "NB DAM CountConfirm";
     begin
         Sr.DeleteAll();
         Cfm.DeleteAll();
+        CCfm.DeleteAll();
         Plain.DeleteAll();
         Trig.DeleteAll();
         Sub.DeleteAll();
@@ -61,6 +63,7 @@ codeunit 50238 "NB DAM Tests"
         Two: Record "NB DAM TwoSets";
         Sr: Record "NB DAM Sr";
         Cfm: Record "NB DAM Confirm";
+        CCfm: Record "NB DAM CountConfirm";
         TempBlob: Codeunit "Temp Blob";
         Ins: InStream;
         r: Integer;
@@ -81,6 +84,18 @@ codeunit 50238 "NB DAM Tests"
                         Sr.Insert();
                         PicIds.Add(Sr.Pic.MediaId());
                         Note('r' + Format(r), Sr.Pics.Item(1));
+                    end;
+                'countconfirm':
+                    begin
+                        CCfm.Init();
+                        CCfm.Id := r;
+                        Png(TempBlob, Ins);
+                        CCfm.Pic.ImportStream(Ins, 'pic');
+                        Png(TempBlob, Ins);
+                        CCfm.Pics.ImportStream(Ins, 'set');
+                        CCfm.Insert();
+                        PicIds.Add(CCfm.Pic.MediaId());
+                        Note('r' + Format(r), CCfm.Pics.Item(1));
                     end;
                 'confirm':
                     begin
@@ -191,6 +206,25 @@ codeunit 50238 "NB DAM Tests"
 
     // The test fails when the Tenant Media rows left are not the ones BC leaves where the cell is measured (corpus PR 2262
     // DeleteAllMediaSetItemsTests.al), and where it is not measured the ones the rule of the measured cells gives.
+    // The aggregate the pinned corpus case asserts (RecordPathsUnpinned.al:328: Tenant Media rows of the Media and of the set
+    // items left), not which item stays.
+    local procedure CheckAggregate(Pics: Integer; Set: Integer)
+    var
+        TenantMedia: Record "Tenant Media";
+        i: Integer;
+        P: Integer;
+        S: Integer;
+    begin
+        for i := 1 to PicIds.Count() do
+            if TenantMedia.Get(PicIds.Get(i)) then
+                P += 1;
+        for i := 1 to Items.Count() do
+            if TenantMedia.Get(Items.Get(i)) then
+                S += 1;
+        if (P <> Pics) or (S <> Set) then
+            Error('Tenant Media rows left: pics %1, set items %2, expected %3 and %4', P, S, Pics, Set);
+    end;
+
     local procedure Check(Expected: Text)
     begin
         if Kept() <> Expected then
@@ -219,8 +253,30 @@ codeunit 50238 "NB DAM Tests"
         Check('[r2 r3 ]');
     end;
 
+    // The two pinned cells assert the aggregate; which item stays is the cell of corpus PR 2262 below.
     [Test]
     procedure Trigger_DeleteAll_TwoRows()
+    var
+        Trig: Record "NB DAM Trig";
+    begin
+        Seed('trig', 2, '11');
+        Trig.DeleteAll();
+        CheckAggregate(0, 1);
+    end;
+
+    [Test]
+    procedure Trigger_DeleteAllTrue_TwoRows()
+    var
+        Trig: Record "NB DAM Trig";
+    begin
+        Seed('trig', 2, '11');
+        Trig.DeleteAll(true);
+        CheckAggregate(0, 1);
+    end;
+
+    // The item that stays, per ID (corpus PR 2262 Plain_UnfilteredRows: the first row's set lets go, the second keeps its item).
+    [Test]
+    procedure Trigger_DeleteAll_TwoRows_ItemOfRow2Stays()
     var
         Trig: Record "NB DAM Trig";
     begin
@@ -230,7 +286,7 @@ codeunit 50238 "NB DAM Tests"
     end;
 
     [Test]
-    procedure Trigger_DeleteAllTrue_TwoRows()
+    procedure Trigger_DeleteAllTrue_TwoRows_ItemOfRow2Stays()
     var
         Trig: Record "NB DAM Trig";
     begin
@@ -421,6 +477,40 @@ codeunit 50238 "NB DAM Tests"
     begin
         Seed('confirm', 3, '111');
         Cfm.DeleteAll();
+        Check('[r2 r3 ]');
+    end;
+
+    // The same callee after a read of a list a global variable holds (`Count` does not hide the dialog from the walk).
+    [Test]
+    [HandlerFunctions('ConfirmYes')]
+    procedure OnDeleteCallee_CountThenHandledConfirm()
+    var
+        CCfm: Record "NB DAM CountConfirm";
+    begin
+        Seed('countconfirm', 3, '111');
+        CCfm.DeleteAll();
+        Check('[r2 r3 ]');
+    end;
+
+    [Test]
+    [HandlerFunctions('ConfirmYes')]
+    procedure OnDeleteCallee_CountThenHandledConfirm_DeleteAllTrue()
+    var
+        CCfm: Record "NB DAM CountConfirm";
+    begin
+        Seed('countconfirm', 3, '111');
+        CCfm.DeleteAll(true);
+        Check('[r2 r3 ]');
+    end;
+
+    [Test]
+    [HandlerFunctions('ConfirmYes')]
+    procedure OnDeleteCallee_HandledConfirm_DeleteAllTrue()
+    var
+        Cfm: Record "NB DAM Confirm";
+    begin
+        Seed('confirm', 3, '111');
+        Cfm.DeleteAll(true);
         Check('[r2 r3 ]');
     end;
 

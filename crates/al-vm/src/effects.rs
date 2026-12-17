@@ -149,7 +149,7 @@ struct Walk<'a> {
     /// (`open_risk.rs`). False for [`Engine::lasting_effect`], whose walk it leaves as it is.
     strict: bool,
     /// The reads of a List or a Dictionary (`Count`, `Get`, ...) leave nothing behind, whichever variable holds the
-    /// collection (`Engine::lasting_effect_reading_collections`). False for the CaptionClass walks.
+    /// collection (`Engine::walk_reading_collections`). False for the CaptionClass walks.
     reads_collections: bool,
     /// The routines on the current call path, kept by the strict walk only (a call back into one of them is a recursion).
     path: Vec<(usize, usize)>,
@@ -198,6 +198,26 @@ pub(crate) struct Walked {
     dialog: Option<String>,
 }
 
+impl Walked {
+    /// What the routine leaves behind that AL code may read later (`None`: nothing).
+    pub(crate) fn effect(&self) -> Option<&Effect> {
+        self.effect.as_ref()
+    }
+
+    /// The first Record write let through because a run of it is checked, when the routine leaves nothing refused behind.
+    pub(crate) fn checked_write(&self) -> Option<&str> {
+        match self.effect {
+            Some(Effect::Refused(_)) => None,
+            _ => self.checked_write.as_deref(),
+        }
+    }
+
+    /// The first dialog the walk let through because a run of it is checked.
+    pub(crate) fn dialog(&self) -> Option<&str> {
+        self.dialog.as_deref()
+    }
+}
+
 impl Engine {
     /// What a run of routine `routine` of object `object` on a transient instance (the empty record of a page open) can
     /// leave behind that AL code may read later; `None` when it leaves nothing. Worked out once per routine.
@@ -205,10 +225,10 @@ impl Engine {
         self.walked(object, routine, false).effect
     }
 
-    /// [`Engine::lasting_effect`] where reading a List or a Dictionary (`Count`, `Get`, `Contains`, ...) is no effect,
-    /// whichever variable holds it: for the caller that only asks whether a run writes anything but SingleInstance variables.
-    pub(crate) fn lasting_effect_reading_collections(&self, object: usize, routine: usize) -> Option<Effect> {
-        self.walked(object, routine, true).effect
+    /// The one collection-reading walk of the routine: effect, checked write and dialog from the same walk, so a read of a
+    /// collection before a dialog hides none of them (`delete_all_media.rs` `on_delete_measured`).
+    pub(crate) fn walk_reading_collections(&self, object: usize, routine: usize) -> Walked {
+        self.walked(object, routine, true)
     }
 
     /// The first Record write of the routine that [`Engine::lasting_effect`] let through because a run of it is checked

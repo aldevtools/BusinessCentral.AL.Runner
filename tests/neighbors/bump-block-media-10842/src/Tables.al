@@ -138,3 +138,36 @@ codeunit 50248 "NB DAM Asker"
         if Confirm('Delete the row?') then;
     end;
 }
+
+table 50254 "NB DAM CountConfirm"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Pic; Media) { }
+        field(3; Pics; MediaSet) { }
+    }
+    keys { key(PK; Id) { Clustered = true; } }
+    trigger OnDelete()
+    var
+        Asker: Codeunit "NB DAM CountAsker";
+    begin
+        Asker.Ask();
+    end;
+}
+
+// The Confirm of `NB DAM Asker`, after a read of a list held by a global variable of the codeunit.
+codeunit 50255 "NB DAM CountAsker"
+{
+    var
+        Seen: List of [Text];
+
+    procedure Ask()
+    var
+        N: Integer;
+    begin
+        N := Seen.Count();
+        if Confirm('Delete the row?') then;
+    end;
+}
