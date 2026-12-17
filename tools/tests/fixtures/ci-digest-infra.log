@@ -1,0 +1,4 @@
+build	UNKNOWN STEP	﻿2026-12-10T10:00:00.1234567Z Run actions/checkout
+build	UNKNOWN STEP	2026-12-10T10:00:01.1234567Z fatal: unable to access 'https://github.com/x/y/': Could not resolve host: github.com
+build	UNKNOWN STEP	2026-12-10T10:00:02.1234567Z ##[error]The runner has received a shutdown signal. This can happen when the runner service is stopped.
+build	UNKNOWN STEP	2026-12-10T10:00:03.1234567Z ##[error]The operation was canceled.

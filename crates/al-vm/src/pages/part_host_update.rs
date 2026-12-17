@@ -31,7 +31,7 @@ impl Session {
     /// the old value (:25), and its next SetValue validates against the stored header (:26-28). Measured sequence: the
     /// drilldown, reads of host fields, then the host's SetValue; every other test call on the page tree ends the pending
     /// reread (`end_deferred_host_reread`). The saved OpenNew variant before a variable control's Value write
-    /// is tracked separately as a local assumption.
+    /// is measured by corpus PR 2104, pages/parts/TestOpenNewCardPartDrilldown.al:178,202.
     pub(super) fn defer_host_refresh_after_part_drilldown(&mut self, part: &St) -> Result<(), Signal> {
         let (host, index) = {
             let child = part.borrow();
@@ -119,7 +119,7 @@ impl Session {
 
     /// The test makes call `call` (method `method`) on page `st`: a pending reread of its page tree's host stays only for the
     /// measured next steps, a read of a host field and a SetValue of a host control (which takes it).
-    /// The local OpenNew path uses Value with an argument. A drilldown on a part leaves it `Spent`.
+    /// The saved OpenNew path uses Value with an argument. A drilldown on a part leaves it `Spent`.
     pub(super) fn end_deferred_host_reread(st: &St, call: Option<TestCall>, method: PageMethod) {
         let Some(call) = call else { return };
         let (root, part) = Self::tree_root(st);

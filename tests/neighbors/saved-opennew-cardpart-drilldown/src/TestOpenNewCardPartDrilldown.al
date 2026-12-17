@@ -1,10 +1,11 @@
-// BC Documentation: https://learn.microsoft.com/dynamics365/business-central/dev-itpro/developer/devenv-testing-pages
 // Scope: in-scope (Cloud-compatible)
 // Fixtures used: local behavior-defining objects
-// BC versions: 27.5+
-// local object: the page, its link and row triggers are part of the behavior measured.
+// BC versions: 27, 28, 29
+// Facts: Value validation after a same-table CardPart drilldown, with a second scan that has no drilldown as a control.
+// Not measured: Other page types, custom navigation, propagation modes, and SetValue on an OpenNew host.
 
-table 59060 "OpenNew Refresh Header"
+// local object: the saved Document, linked CardPart, layout extension and scan control are the measured shape.
+table 59060 "PAG ON Refresh Header"
 {
     fields
     {
@@ -22,16 +23,18 @@ table 59060 "OpenNew Refresh Header"
     end;
 }
 
-table 59061 "OpenNew Refresh Line"
+// local object: the saved Document, linked CardPart, layout extension and scan control are the measured shape.
+table 59061 "PAG ON Refresh Line"
 {
     fields { field(1; "Header No."; Code[20]) { } field(2; "Line No."; Integer) { } }
     keys { key(PK; "Header No.", "Line No.") { } }
 }
 
-page 59061 "OpenNew Refresh Lines"
+// local object: the saved Document, linked CardPart, layout extension and scan control are the measured shape.
+page 59061 "PAG ON Refresh Lines"
 {
     PageType = ListPart;
-    SourceTable = "OpenNew Refresh Line";
+    SourceTable = "PAG ON Refresh Line";
     ApplicationArea = All;
     layout
     {
@@ -45,10 +48,11 @@ page 59061 "OpenNew Refresh Lines"
     }
 }
 
-page 59060 "OpenNew Refresh Document"
+// local object: the saved Document, linked CardPart, layout extension and scan control are the measured shape.
+page 59060 "PAG ON Refresh Document"
 {
     PageType = Document;
-    SourceTable = "OpenNew Refresh Header";
+    SourceTable = "PAG ON Refresh Header";
     ApplicationArea = All;
     layout
     {
@@ -69,18 +73,18 @@ page 59060 "OpenNew Refresh Document"
                     end;
                 }
             }
-            part(FirstLines; "OpenNew Refresh Lines")
+            part(FirstLines; "PAG ON Refresh Lines")
             {
                 ApplicationArea = All;
                 SubPageLink = "Header No." = field("No.");
             }
-            part(PackageActions; "OpenNew Refresh Actions")
+            part(PackageActions; "PAG ON Refresh Actions")
             {
                 ApplicationArea = All;
                 SubPageLink = "No." = field("No.");
                 UpdatePropagation = Both;
             }
-            part(SecondLines; "OpenNew Refresh Lines")
+            part(SecondLines; "PAG ON Refresh Lines")
             {
                 ApplicationArea = All;
                 SubPageLink = "Header No." = field("No.");
@@ -96,7 +100,7 @@ page 59060 "OpenNew Refresh Document"
         CurrentDescription: Text[50];
     local procedure ValidateScan()
     var
-        Worker: Codeunit "OpenNew Refresh Scan Worker";
+        Worker: Codeunit "PAG ON Refresh Worker";
     begin
         Worker.ApplyScan(Rec);
         ScanText := '';
@@ -104,10 +108,11 @@ page 59060 "OpenNew Refresh Document"
     end;
 }
 
-page 59062 "OpenNew Refresh Actions"
+// local object: the saved Document, linked CardPart, layout extension and scan control are the measured shape.
+page 59062 "PAG ON Refresh Actions"
 {
     PageType = CardPart;
-    SourceTable = "OpenNew Refresh Header";
+    SourceTable = "PAG ON Refresh Header";
     ApplicationArea = All;
 
     layout
@@ -122,7 +127,7 @@ page 59062 "OpenNew Refresh Actions"
 
                     trigger OnDrillDown()
                     var
-                        Header: Record "OpenNew Refresh Header";
+                        Header: Record "PAG ON Refresh Header";
                     begin
                         Rec.FilterGroup(4);
                         Header.Get(Rec.GetRangeMax("No."));
@@ -140,7 +145,8 @@ page 59062 "OpenNew Refresh Actions"
         Count: Integer;
 }
 
-pageextension 59060 "OpenNew Refresh Layout" extends "OpenNew Refresh Document"
+// local object: the saved Document, linked CardPart, layout extension and scan control are the measured shape.
+pageextension 59060 "PAG ON Refresh Layout" extends "PAG ON Refresh Document"
 {
     layout
     {
@@ -151,15 +157,17 @@ pageextension 59060 "OpenNew Refresh Layout" extends "OpenNew Refresh Document"
     }
 }
 
-codeunit 59060 "OpenNew Refresh Scan Worker"
+// local object: the saved Document, linked CardPart, layout extension and scan control are the measured shape.
+codeunit 59060 "PAG ON Refresh Worker"
 {
-    procedure ApplyScan(var Header: Record "OpenNew Refresh Header")
+    procedure ApplyScan(var Header: Record "PAG ON Refresh Header")
     begin
         Header."Scanned Package" := Header."Package Code";
         Header.Modify();
     end;
 }
 
+// local object: the saved Document, linked CardPart, layout extension and scan control are the measured shape.
 codeunit 59061 "PAG OpenNew Drilldown Tests"
 {
     Subtype = Test;
@@ -168,8 +176,8 @@ codeunit 59061 "PAG OpenNew Drilldown Tests"
     [Test]
     procedure LinkedDrilldownRefreshesHostBeforeValueWrite()
     var
-        Document: TestPage "OpenNew Refresh Document";
-        Header: Record "OpenNew Refresh Header";
+        Document: TestPage "PAG ON Refresh Document";
+        Header: Record "PAG ON Refresh Header";
     begin
         Initialize();
         // [GIVEN] A stored document opened with OpenNew and displaying the first package.
@@ -192,8 +200,8 @@ codeunit 59061 "PAG OpenNew Drilldown Tests"
     [Test]
     procedure ValueWriteWithoutDrilldownUsesInitialPackage()
     var
-        Document: TestPage "OpenNew Refresh Document";
-        Header: Record "OpenNew Refresh Header";
+        Document: TestPage "PAG ON Refresh Document";
+        Header: Record "PAG ON Refresh Header";
     begin
         Initialize();
         // [GIVEN] The first scan used the document's initial package.
@@ -209,9 +217,9 @@ codeunit 59061 "PAG OpenNew Drilldown Tests"
         Document.Close();
     end;
 
-    local procedure OpenSavedDocument(var Document: TestPage "OpenNew Refresh Document")
+    local procedure OpenSavedDocument(var Document: TestPage "PAG ON Refresh Document")
     var
-        Header: Record "OpenNew Refresh Header";
+        Header: Record "PAG ON Refresh Header";
     begin
         Document.OpenNew();
         Document.No.SetValue('HOST');
@@ -221,8 +229,8 @@ codeunit 59061 "PAG OpenNew Drilldown Tests"
 
     local procedure Initialize()
     var
-        Header: Record "OpenNew Refresh Header";
-        Line: Record "OpenNew Refresh Line";
+        Header: Record "PAG ON Refresh Header";
+        Line: Record "PAG ON Refresh Line";
     begin
         Line.DeleteAll();
         Header.DeleteAll();

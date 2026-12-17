@@ -1,0 +1,11 @@
+{
+  "id": "3c7f1d52-6a0e-4b9d-8f21-10488a0b0c01",
+  "name": "Neighbors new host unlinked part read",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 79600, "to": 79699 }, { "from": 79700, "to": 79799 }],
+  "dependencies": []
+}
