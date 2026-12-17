@@ -77,8 +77,6 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 ### al-builtins
 
 - `catalog.rs`: Generating the signature catalog from the docs scrape. Entry: `Catalog`.
-- `xrec_alias.rs`: the by-name writes a shared xRec holds (assumption `xrec-var-param-alias`). Entry: `SharedXrecWatch`.
-- `view_same.rs`: Whether two record views (filters, marks, key, sort) are the same. Entries: `XrecView`, `same_filters`.
 - `collation.rs`: Text order for `<`, `>`, `<=` and `>=`. Entry: `compare`.
 - `collections.rs`: List and Dictionary methods.
 - `describe.rs`: How a value or type reads in a refusal reason… Entry: `Describe`.
