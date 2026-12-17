@@ -482,6 +482,8 @@ codeunit 69733 C
             Step = 'getmiss': if not Any.Get('X', 99) then;
             Step = 'refget': begin Ref.Open(Database::"FBT Row"); Ref.FindFirst(); end;
             Step.StartsWith('sysid:'): begin SetRow(Any, Step); Any.SystemId := CreateGuid(); Any.Insert(false, true); end;
+            Step.StartsWith('ver:'): begin InsertRow(Any, Step, false); V := Any.SystemRowVersion; end;
+            Step.StartsWith('verref:'): begin InsertRow(Any, Step, false); Ref.GetTable(Any); V := Ref.Field(Any.FieldNo(SystemRowVersion)).Value(); end;
             Step = 'own': begin InsertRow(NewRow, 'S/1', false); Row := NewRow; NewRow.Grp := 'T'; end;
             Step = 'fresh': begin SetRow(NewRow, 'T/1'); NewRow.Body := 'fresh'; end;
             Step = 'insert': if NewRow.Insert(true) then Error('inserted');
@@ -1177,4 +1179,37 @@ fn a_sixth_row_from_the_fifth_rows_hooks_leaves_the_batch_in_doubt() {
         let got = answer_of("SixthRow", arg);
         assert!(got.contains(want), "{arg}: {got}");
     }
+}
+
+/// A read of a waiting row's SystemRowVersion, through the variable or a FieldRef, and an Insert in another company end the batch of the
+/// rows before them (RowVersionBulkFlush.al:24-37 and :49-52 of corpus PR 1831, Q2 of corpus PR 2327). Where BC's count of five stands
+/// after them no cell has: each row inserted after them, until the queue is sent, is in doubt, and the older rule answers, which writes
+/// here (al-runner issue 10598). A Commit sends the queue, and the rows after it are one batch again.
+#[test]
+fn rows_after_an_unmeasured_send_are_in_doubt() {
+    let mut cases = Vec::new();
+    for send in [
+        "ver:S/1",
+        "S/1 ver:S/2",
+        "verref:S/1",
+        "S/1 verref:S/2",
+        "S/1 othercompany",
+        "S/1 S/2 othercompany",
+    ] {
+        for n in [2, 3, 5] {
+            for at in 0..n - 1 {
+                let rows: Vec<String> = (0..n)
+                    .map(|i| match i {
+                        _ if i == at => "T/1".to_string(),
+                        _ if i == n - 1 => "T/2".to_string(),
+                        _ => format!("S/{}", 10 + i),
+                    })
+                    .collect();
+                cases.push((format!("{send} {} findset insert transfer", rows.join(" ")), "written|"));
+            }
+        }
+        cases.push((format!("{send} commit T/1 T/2 findset insert transfer"), SHORT));
+    }
+    let cases: Vec<_> = cases.iter().map(|(steps, want)| (steps.as_str(), *want)).collect();
+    check(&cases);
 }
