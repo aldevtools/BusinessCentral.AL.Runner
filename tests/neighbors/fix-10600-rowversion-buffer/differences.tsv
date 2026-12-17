@@ -3,3 +3,5 @@ NB RV Tests::Own_Multi	ASSUMED insert-buffer-version-read (corpus PR 2152 RowVer
 NB RV Tests::Own_Reread	ASSUMED insert-buffer-version-read (corpus PR 2152 RowVersionJournalBatch.al Run, own read: main shows the Insert's version, the cell the sent one)
 NB RV Tests::Own_Single	ASSUMED insert-buffer-version-read (corpus PR 2152 RowVersionJournalBatch.al Run, own read: main shows the Insert's version, the cell the sent one)
 NB RV Tests::Sixth_Own	ASSUMED insert-buffer-version-read (corpus PR 2152 RowVersionJournalBatch.al Run, own read: main shows the Insert's version, the cell the sent one)
+NB RV Tests::Full_LastUsed	ASSUMED insert-buffer-version-read (corpus PR 2152 RowVersionJournalBatch.al Batch5: the full buffer sends its rows, so LastUsedRowVersion reads their version; main answered the same clean, the read now carries the entry)
+NB RV Tests::Full_OwnRead	ASSUMED insert-buffer-version-read (corpus PR 2152 RowVersionJournalBatch.al Batch5 cells, lur/v same: main shows the first Insert value in the buffer, the cell the last row of the batch)
