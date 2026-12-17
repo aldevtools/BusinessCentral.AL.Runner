@@ -298,6 +298,8 @@ mod delayed_blank_key_save;
 mod dev_endpoint;
 mod dirty_step;
 mod draft;
+mod open_mode;
+use open_mode::{OpenOn, OpenRoute};
 mod empty_after_action;
 mod empty_view_update;
 use empty_view_update::EmptyViewMove;

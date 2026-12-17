@@ -169,6 +169,14 @@ impl Session {
         }
         target_state.borrow_mut().modal = modal;
         target_state.borrow_mut().page_run = None;
+        // A Create of a page that cannot insert shows its first row (`open_mode`): only a caught run of an action with no
+        // RunPageOnRec, RunPageLink or RunPageView, whose handed record the measured shape does not have.
+        let mode = match (trapped && !ro.on_rec && ro.link.is_none())
+            .then(|| self.open_on(&target_state, OpenRoute::TrappedAction, mode))
+        {
+            Some(OpenOn::FirstRow(first_row)) => first_row,
+            _ => mode,
+        };
         let record = self.run_object_record(st, &target_state, ro, mode)?;
         // What Rec holds in the target's OnOpenPage when only `RunPageLink` hands it the host's values: real BC fills the linked
         // fields and GetFilters() reads '' (corpus issue 712), the runtime holds the link as a filter. The corpus pins GetFilter
