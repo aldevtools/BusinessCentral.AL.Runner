@@ -884,6 +884,89 @@ codeunit 50678 "SR Next Run"
     }
 }
 
+/// A test between the draws and a read that failed, or ran a step no cell has (a page), ends what
+/// `runner-function-range-commit` serves: no cell of corpus PRs 2260 and 2286 has such a test before a read, so the later read
+/// keeps main's refusal. A test between them that only reads keeps it served (review of PR 10908, round 1, MED 3).
+#[test]
+fn a_failed_or_other_test_between_the_draws_and_a_read_keeps_mains_refusal() {
+    const APP: &str = r#"codeunit 50703 "MB Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var
+        Name: Text;
+    begin
+        foreach Name in 'MB1|MB2|MB3'.Split('|') do begin
+            NumberSequence.Insert(Name, 100, 1);
+            if NumberSequence.Next(Name) = 0 then;
+        end;
+    end;
+}
+page 50704 "MB Page"
+{
+    PageType = Card;
+}
+codeunit 50705 "MB Failed Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws() begin if NumberSequence.Range('MB1', 3) = 0 then; end;
+    [Test] procedure C_Fails() begin if NumberSequence.Current('MB1') = 0 then; Error('on purpose'); end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MB1') <> 103 then Error('current'); end;
+}
+codeunit 50706 "MB Page Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws() begin if NumberSequence.Range('MB2', 3) = 0 then; end;
+    [Test] procedure C_Page()
+    var
+        P: TestPage "MB Page";
+    begin
+        P.OpenView();
+        P.Close();
+    end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MB2') <> 103 then Error('current'); end;
+}
+codeunit 50707 "MB Read Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws() begin if NumberSequence.Range('MB3', 3) = 0 then; end;
+    [Test] procedure C_Reads() begin if NumberSequence.Current('MB3') <> 103 then Error('current'); end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MB3') <> 103 then Error('current'); end;
+}
+"#;
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("between");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010908", "Between", &[]),
+    );
+    write(&dir, "src/Tests.al", APP);
+    for bc in ["27.5.0.0", "28.5.0.0", "29.0.0.0"] {
+        let o = alrunner(&[
+            "test",
+            dir.to_str().unwrap(),
+            "--no-download",
+            "--output-json",
+            "--isolation",
+            "test",
+            "--bc-version",
+            bc,
+        ]);
+        let doc = json_of(&o);
+        assert_eq!(row(&doc, "Codeunit50705.C_Fails")["status"], "fail", "{bc}: {doc}");
+        assert_eq!(row(&doc, "Codeunit50705.D_Reads")["status"], "error", "{bc}: {doc}");
+        assert_eq!(row(&doc, "Codeunit50706.D_Reads")["status"], "error", "{bc}: {doc}");
+        for reader in ["C_Reads", "D_Reads"] {
+            let read = row(&doc, &format!("Codeunit50707.{reader}"));
+            assert_eq!(read["status"], "pass", "{bc} {reader}: {doc}");
+        }
+    }
+}
+
 /// Issue 9941: a test that `--exclude-test-exact` or `--exclude-test` leaves out does not run, also when the rest of
 /// its codeunit runs whole (no `--run-selected-only`): it costs no time, and its global does not reach the later tests,
 /// as BC's test tool skips a test method that is not enabled (issue 5611). The siblings no option names still run.
