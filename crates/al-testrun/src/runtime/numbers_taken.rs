@@ -21,6 +21,8 @@ pub(super) fn onrun_left(
         b.workspace_installs.as_deref() == Some(skipped_installs) && session.holds_what_it_started_from(b)
     });
     let mut left = session.capture_baseline();
+    // Assumption `carried-clock-not-behind`.
+    left.clock_at = Some(session.clock_now_millis());
     left.workspace_installs = Some(skipped_installs.to_vec());
     // The rows OnRun wrote are in the session company only.
     left.install_rows = Some(session.install_rows());

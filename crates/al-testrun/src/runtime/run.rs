@@ -1717,6 +1717,11 @@ fn carry_disabled(
         )
     });
     let mut baseline = session.capture_baseline();
+    // The hub's Disabled carry keeps the codeunit's clock for the later codeunits (assumption `carried-clock-not-behind`); a
+    // test runner's own TestIsolation = Disabled is not measured and keeps main's clock.
+    if !runner_disabled {
+        baseline.clock_at = Some(session.clock_now_millis());
+    }
     // The install code already ran for what it left; the later codeunits must not run it again on top.
     baseline.workspace_installs = Some(skipped_installs.to_vec());
     let carried = Carried {

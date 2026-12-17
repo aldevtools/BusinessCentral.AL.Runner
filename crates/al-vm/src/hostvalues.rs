@@ -43,6 +43,10 @@ impl Session {
     /// One reading of the clock, in milliseconds since the Unix epoch, plus the time `Sleep` has
     /// waited.
     pub(crate) fn now_millis(&self) -> i64 {
+        // A clock that was moved up to the earlier codeunit's clock is not main's (`Baseline::clock_at`).
+        if self.carried_clock_ms > 0 {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CarriedClockNotBehind);
+        }
         self.host.clock.now_utc_millis() + self.waited_ms
     }
 

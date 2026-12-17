@@ -1,0 +1,1 @@
+# Default runner (130450) with Codeunit isolation: the OnRun trigger of codeunit A writes, the carry of corpus PR 2364 (CCK Run Cu A and B).

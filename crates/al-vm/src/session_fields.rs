@@ -184,6 +184,8 @@ macro_rules! session_fields {
                 held_logins,
                 // The session's data is what a test codeunit left (`Baseline::codeunit_left`): set by the baseline.
                 codeunit_left,
+                // How far the baseline's carried clock moved the clock at the start (`Baseline::clock_at`).
+                carried_clock_ms,
             }
             counter {
                 // Read only as a difference around one call, never by AL code: `page_run_close.rs`,

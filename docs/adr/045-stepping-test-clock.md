@@ -184,10 +184,17 @@ every read, and by n milliseconds on `Sleep(n)`.
    fresh process does; a baseline file a kept process wrote today holds today's instant; three requests of one server,
    the first begun yesterday.
 
-## Amendment: a codeunit that starts from what another left starts no earlier than its last stamp (2026-12-11)
+## Amendment: a codeunit that starts from what another left starts no earlier than its clock (2026-12-11, revised 2026-12-17)
 
-Decided without owner review (orchestrator call of 2026-12-11, in `owner-review.md`; revert if you see it as a clock-semantics change).
-Stamps stay strictly increasing over the codeunits that carry data (item 4 above, "later than"): `Session::restore_baseline` of a
-baseline that a test codeunit left (`Baseline::codeunit_left`) keeps its last stamp and moves the clock up to it. A baseline of
-install code keeps the clamp (the install's Sleep calls moved its clock ahead). Pin: the case DLW_G1B_AfterDisabledA of the corpus bump 1210
-(LgnDisabledLoginWrites.al:470-493). Test: `a_session_that_starts_from_what_a_codeunit_left_starts_no_earlier_than_its_last_stamp`.
+Decided without owner review (orchestrator call of 2026-12-11, recorded in `docs/owner-review.md`; revert if you see it as a clock-semantics change).
+Real BC never has the clock behind carried data: every value a later codeunit reads from an earlier one (a row's SystemCreatedAt, a time
+in a table row, in IsolatedStorage or in a SingleInstance codeunit, the time after the earlier codeunit's last `Sleep`, `Today`) is not after its
+own `CurrentDateTime` or `Today`, and `Sleep` moves the clock by at least its duration (corpus pull request 2364, CarryClock.al, local BC 27.5, 28.5, 29.0).
+So `Baseline::clock_at` holds the instant the earlier session's clock had reached, and `Session::restore_baseline` starts the clock no earlier
+than it and keeps the last stamp. Only the carries the probe measured set it: the hub's Disabled carry (`carry_disabled`) and the OnRun carry under runner
+130450 (`onrun_left`). Every other baseline keeps the clamp of item 4: an install baseline (its `Sleep` calls moved its clock ahead), a test runner of
+our own with `TestIsolation = Disabled` (not measurable in the corpus CI), the hub with Codeunit or Function isolation (the SingleInstance time reaches the
+later codeunit there too, through the lane, and is not served yet), a real midnight crossing (only "Today is not before the earlier Today" is measured).
+A session whose clock the carry moved marks the assumption `carried-clock-not-behind` on every reading of the clock. The pin of the stamp shape
+is the case DLW_G1B_AfterDisabledA of the corpus bump 1210 (LgnDisabledLoginWrites.al:470-493). Test:
+`a_session_that_starts_from_data_a_carry_left_starts_no_earlier_than_its_clock`.

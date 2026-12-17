@@ -117,6 +117,8 @@ impl Session {
             held_logins: _,
             // Carried: `Baseline::codeunit_left`.
             codeunit_left: _,
+            // Set by `restore_baseline` from a carry's clock; install code has none.
+            carried_clock_ms: _,
             demo_written: _,
             gl_setup_written: _,
             setup_caption_read_early: _,
