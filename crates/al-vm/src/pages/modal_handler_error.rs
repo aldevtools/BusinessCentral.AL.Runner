@@ -86,7 +86,13 @@ impl Session {
         let assume_outside_lookup = || {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ModalHandlerErrorCloseOutsideLookup)
         };
-        match self.close_with(st, a, false, false) {
+        let commits_before = self.commits;
+        let closed = self.close_with(st, a, false, false);
+        // A Commit in a close trigger is not measured (the probe ModalFormsWrites.al commits in the handler and the action only).
+        if outside_lookup && self.commits != commits_before {
+            return unsupported("a Commit in a close trigger of a page left open by a ModalPageHandler that raised an error (not pinned)");
+        }
+        match closed {
             // A refused close outside lookup mode (`close_outside_lookup_pinned`): RunModal raises FormCloseNotAllowed when the
             // RunModal call is compiled in the method body of the asserterror (corpus PR 2352 `NoLookup_*_Refused`, the probe
             // ModalFormsStatement.al `<Form>_Herr_Refused`), and the handler's or the action's error otherwise (corpus PR 2350

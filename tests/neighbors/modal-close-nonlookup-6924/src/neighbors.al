@@ -250,13 +250,13 @@ codeunit 69281 "NB Modal 69281"
     Subtype = Test;
     TestPermissions = Disabled;
     [Test] [HandlerFunctions('H_NBCard_Herr')]
-    procedure StaticId_Card_HandlerError_Allowed()
+    procedure StaticIdStatement_Card_HandlerError_Allowed()
     var Row: Record "NB Row"; T: Codeunit "NB Trace"; Msg: Text;
     begin
         T.Reset(true);
         asserterror Page.RunModal(Page::"NB Card");
         Msg := GetLastErrorText() + ';' + GetLastErrorCode() + ';' + T.GetTrace();
-        if Msg <> 'Handler failure;Dialog;Part:None|Page:LookupCancel' then Error('got ' + Msg);
+        if Msg <> 'Handler failure;Dialog;Part:None|Page:OK' then Error('got ' + Msg);
     end;
     [ModalPageHandler] procedure H_NBCard_Herr(var Modal: TestPage "NB Card") begin Error('Handler failure'); end;
 }

@@ -1,7 +1,7 @@
 //! A ModalPageHandler that raised an error left a modal page with an open part: the platform asks the part (None), then the
 //! page (its own action); when both allow the close, the page closes and RunModal raises the handler's error
 //! (corpus:"LT WB Modal Close Tests"/HandlerErrorLeavesPageOpenAndCloseIsAllowed, corpus:"LT WB Modal Close Tests"/PageActionErrorLeavesPageOpenAndCloseIsAllowed, al-runner issue 6291). Outside lookup mode (a Page variable's RunModal) it runs through assumption
-//! `modal-handler-error-close-outside-lookup` for ListParts only (corpus PRs 2350 and 2352); the other part kinds stay refused.
+//! `modal-handler-error-close-outside-lookup` (corpus PRs 2350 and 2352 and the probe files ModalForms*.al, which pin the statement forms, CardParts and part counts).
 
 use al_testkit::outcomes_in;
 
@@ -28,18 +28,6 @@ page 50103 "MW Worksheet"
     PageType = Worksheet; UsageCategory = None;
     layout { area(Content) { part(Lines; "MW Part") { } } }
     actions { area(Processing) { action(RaisePageError) { trigger OnAction() begin Error('Page failure'); end; } } }
-    trigger OnQueryClosePage(CloseAction: Action): Boolean var T: Codeunit "MW Trace"; begin T.Add('Page', CloseAction); exit(T.IsCloseAllowed()); end;
-}
-page 50105 "MW Card Part"
-{
-    PageType = CardPart; SourceTable = "MW Row"; SourceTableTemporary = true;
-    layout { area(Content) { field("Entry No."; Rec."Entry No.") { } } }
-    trigger OnQueryClosePage(CloseAction: Action): Boolean var T: Codeunit "MW Trace"; begin T.Add('Part', CloseAction); exit(T.IsCloseAllowed()); end;
-}
-page 50106 "MW Card Part Host"
-{
-    PageType = Worksheet; UsageCategory = None;
-    layout { area(Content) { part(Lines; "MW Card Part") { } } }
     trigger OnQueryClosePage(CloseAction: Action): Boolean var T: Codeunit "MW Trace"; begin T.Add('Page', CloseAction); exit(T.IsCloseAllowed()); end;
 }
 codeunit 50104 T
@@ -70,13 +58,6 @@ codeunit 50104 T
         if GetLastErrorText() <> 'Handler failure' then Error('error %1', GetLastErrorText());
         if T.GetTrace() <> 'Part:None|Page:OK' then Error('trace %1', T.GetTrace());
     end;
-    [Test] [HandlerFunctions('CardPartHandler')]
-    procedure CardPartIsRefused()
-    var T: Codeunit "MW Trace"; W: Page "MW Card Part Host";
-    begin
-        T.Reset(true);
-        asserterror W.RunModal();
-    end;
     [Test] [HandlerFunctions('LeaveOpenHandler')]
     procedure RefusedCloseDirectUnderAsserterror()
     var T: Codeunit "MW Trace"; W: Page "MW Worksheet";
@@ -87,31 +68,12 @@ codeunit 50104 T
         if T.GetTrace() <> 'Part:None' then Error('trace %1', T.GetTrace());
     end;
     [Test] [HandlerFunctions('LeaveOpenHandler')]
-    procedure RefusedCloseInAnArgumentKeepsTheHandlerError()
-    var T: Codeunit "MW Trace"; W: Page "MW Worksheet";
-    begin
-        T.Reset(false);
-        asserterror Take(W.RunModal());
-        if GetLastErrorText() <> 'Handler failure' then Error('error %1', GetLastErrorText());
-    end;
-    [Test] [HandlerFunctions('LeaveOpenHandler')]
     procedure RefusedCloseInAProcedureKeepsTheHandlerError()
     var T: Codeunit "MW Trace";
     begin
         T.Reset(false);
         asserterror RunModalWorksheet(false);
         if GetLastErrorText() <> 'Handler failure' then Error('error %1', GetLastErrorText());
-    end;
-    [Test] [HandlerFunctions('LeaveOpenHandler')]
-    procedure RefusedCloseOfTwoStatementsKeepsTheHandlerError()
-    var T: Codeunit "MW Trace"; W: Page "MW Worksheet";
-    begin
-        T.Reset(false);
-        asserterror begin W.RunModal(); W.RunModal(); end;
-        if GetLastErrorText() <> 'Handler failure' then Error('error %1', GetLastErrorText());
-    end;
-    local procedure Take(Answer: Action)
-    begin
     end;
     local procedure Check(Expected: Text; Trace: Text)
     begin
@@ -125,7 +87,6 @@ codeunit 50104 T
         exit(W.RunModal());
     end;
     [ModalPageHandler] procedure LeaveOpenHandler(var W: TestPage "MW Worksheet") begin Error('Handler failure'); end;
-    [ModalPageHandler] procedure CardPartHandler(var W: TestPage "MW Card Part Host") begin Error('Handler failure'); end;
     [ModalPageHandler] procedure PageErrorHandler(var W: TestPage "MW Worksheet") begin W.RaisePageError.Invoke(); end;
 }
 "#;
@@ -137,13 +98,8 @@ fn a_handler_error_closes_a_modal_page_with_a_part_whose_close_is_allowed() {
     assert_eq!(get("HandlerError"), "Some(Pass)");
     assert_eq!(get("PageActionError"), "Some(Pass)");
     assert_eq!(get("NotLookupModeCloses"), "Some(Pass)");
-    // A refused close raises FormCloseNotAllowed only when the asserterror statement itself holds the RunModal call (the probe
-    // ModalCloseErrorOrigin.al of the corpus); a call in an argument, in a procedure or one of two statements keeps the
-    // handler's error (not measured, main's answer).
+    // A refused close raises FormCloseNotAllowed when the RunModal call is in the method body of the asserterror and leaves the
+    // handler's error one frame below (the probe ModalFormsStatement.al of the corpus pins every statement form).
     assert_eq!(get("RefusedCloseDirectUnderAsserterror"), "Some(Pass)");
-    assert_eq!(get("RefusedCloseInAnArgumentKeepsTheHandlerError"), "Some(Pass)");
     assert_eq!(get("RefusedCloseInAProcedureKeepsTheHandlerError"), "Some(Pass)");
-    assert_eq!(get("RefusedCloseOfTwoStatementsKeepsTheHandlerError"), "Some(Pass)");
-    let g = get("CardPartIsRefused");
-    assert!(g.contains("NotRun") && g.contains("whose close is allowed"), "{g}");
 }

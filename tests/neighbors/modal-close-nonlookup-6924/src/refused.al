@@ -261,14 +261,14 @@ codeunit 69316 "NB Modal 69316"
     Subtype = Test;
     TestPermissions = Disabled;
     [Test] [HandlerFunctions('H')]
-    procedure InArgumentOfCall_Refused()
+    procedure InArgumentOfCall_FormCloseNotAllowed()
     var P: Page "NB Worksheet"; T: Codeunit "NB Trace"; Ok: Boolean; Act: Action; Runner: Codeunit "NB Runner"; Msg: Text;
     begin
         T.Reset(false);
         
         asserterror Take(P.RunModal());
         Msg := GetLastErrorText() + ';' + GetLastErrorCode() + ';' + T.GetTrace();
-        if Msg <> 'Handler failure;Dialog;Part:None' then Error('got ' + Msg);
+        if Msg <> 'The page cannot be closed at this time.;FormCloseNotAllowed;Part:None' then Error('got ' + Msg);
     end;
     local procedure Take(Answer: Action) begin end;
     [ModalPageHandler] procedure H(var Modal: TestPage "NB Worksheet") begin Error('Handler failure'); end;
@@ -279,14 +279,14 @@ codeunit 69317 "NB Modal 69317"
     Subtype = Test;
     TestPermissions = Disabled;
     [Test] [HandlerFunctions('H')]
-    procedure TwoRunModalStatements_Refused()
+    procedure TwoRunModalStatements_FormCloseNotAllowed()
     var P: Page "NB Worksheet"; T: Codeunit "NB Trace"; Ok: Boolean; Act: Action; Runner: Codeunit "NB Runner"; Msg: Text;
     begin
         T.Reset(false);
         
         asserterror begin P.RunModal(); P.RunModal(); end;
         Msg := GetLastErrorText() + ';' + GetLastErrorCode() + ';' + T.GetTrace();
-        if Msg <> 'Handler failure;Dialog;Part:None' then Error('got ' + Msg);
+        if Msg <> 'The page cannot be closed at this time.;FormCloseNotAllowed;Part:None' then Error('got ' + Msg);
     end;
     [ModalPageHandler] procedure H(var Modal: TestPage "NB Worksheet") begin Error('Handler failure'); end;
 }
@@ -314,14 +314,14 @@ codeunit 69319 "NB Modal 69319"
     Subtype = Test;
     TestPermissions = Disabled;
     [Test] [HandlerFunctions('H')]
-    procedure DirectStaticRunModal_Refused()
+    procedure DirectStaticRunModal_FormCloseNotAllowed()
     var P: Page "NB Worksheet"; T: Codeunit "NB Trace"; Ok: Boolean; Act: Action; Runner: Codeunit "NB Runner"; Msg: Text;
     begin
         T.Reset(false);
         
         asserterror Page.RunModal(Page::"NB Worksheet");
         Msg := GetLastErrorText() + ';' + GetLastErrorCode() + ';' + T.GetTrace();
-        if Msg <> 'Handler failure;Dialog;Part:None' then Error('got ' + Msg);
+        if Msg <> 'The page cannot be closed at this time.;FormCloseNotAllowed;Part:None' then Error('got ' + Msg);
     end;
     [ModalPageHandler] procedure H(var Modal: TestPage "NB Worksheet") begin Error('Handler failure'); end;
 }
@@ -331,14 +331,14 @@ codeunit 69320 "NB Modal 69320"
     Subtype = Test;
     TestPermissions = Disabled;
     [Test] [HandlerFunctions('H')]
-    procedure Direct_CardPartHost_Refused()
+    procedure Direct_CardPartHost_FormCloseNotAllowed()
     var P: Page "NB Card Part Host"; T: Codeunit "NB Trace"; Ok: Boolean; Act: Action; Runner: Codeunit "NB Runner"; Msg: Text;
     begin
         T.Reset(false);
         
         asserterror P.RunModal();
         Msg := GetLastErrorText() + ';' + GetLastErrorCode() + ';' + T.GetTrace();
-        if Msg <> 'Handler failure;Dialog;Part:None' then Error('got ' + Msg);
+        if Msg <> 'The page cannot be closed at this time.;FormCloseNotAllowed;Page:OK' then Error('got ' + Msg);
     end;
     [ModalPageHandler] procedure H(var Modal: TestPage "NB Card Part Host") begin Error('Handler failure'); end;
 }
@@ -365,14 +365,14 @@ codeunit 69322 "NB Modal 69322"
     Subtype = Test;
     TestPermissions = Disabled;
     [Test] [HandlerFunctions('H')]
-    procedure Direct_NoSourceTwoParts_Refused()
+    procedure Direct_NoSourceTwoParts_FormCloseNotAllowed()
     var P: Page "NB Card NoSrc Two TrigTrig"; T: Codeunit "NB Multi Trace"; Ok: Boolean; Act: Action; Runner: Codeunit "NB Runner"; Msg: Text;
     begin
         T.Reset(true,true,false,true);
         
         asserterror P.RunModal();
         Msg := GetLastErrorText() + ';' + GetLastErrorCode() + ';' + T.GetTrace();
-        if Msg <> 'Handler failure;Dialog;PartB:None' then Error('got ' + Msg);
+        if Msg <> 'The page cannot be closed at this time.;FormCloseNotAllowed;PartB:None' then Error('got ' + Msg);
     end;
     [ModalPageHandler] procedure H(var Modal: TestPage "NB Card NoSrc Two TrigTrig") begin Error('Handler failure'); end;
 }
