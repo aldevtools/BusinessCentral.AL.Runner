@@ -7,3 +7,5 @@ NNL Tests::Nested_LocalVariable_InsertTrue	ASSUMED xrec-insert-delete-call (corp
 NNL Tests::Nested_OneProcedureDeeper	ASSUMED xrec-insert-delete-call (corpus PR 2358, open probe)
 NNL Tests::Nested_WholeWriteIntoLocalVariable	ASSUMED xrec-insert-delete-call (corpus PR 2358, open probe)
 NNL Tests::Keep_LoadFields_GetNewKeyThenInsert	ASSUMED ran-after-refused-step (both fail with the same wrong $systemId error, runner issue 10939; only the list of refused tests it ran after differs)
+NNL Tests::LoadFields_NeverFetched_KeyOnly_DeleteTrue	ASSUMED ran-after-refused-step,xrec-insert-delete-call (corpus PR 2358, open probe)
+NNL Tests::Temporary_WholeWrite_InsertTrue	ASSUMED ran-after-refused-step,xrec-insert-delete-call (corpus PR 2047 branch, XWtTests.al TMP_*, local corpus commit 65d42bbb7; open probe)
