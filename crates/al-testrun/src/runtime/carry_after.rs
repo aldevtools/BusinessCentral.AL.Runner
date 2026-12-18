@@ -119,7 +119,6 @@ impl<'c> After<'c> {
 /// links before them left stays known (`Carried::unknown`). An unbounded carry stays unbounded (`Carried::unbounded`):
 /// every table it names counts as not known ([`After::new`]).
 pub(super) fn follow(left: &mut Carried, before: &Carried, known_run: bool) {
-    let partial = left.unfinished.is_some() || left.after_refused.is_some();
     if before.unfinished.is_some() && !known_run {
         left.unknown.extend(left.tables.iter().copied());
     }
@@ -129,6 +128,8 @@ pub(super) fn follow(left: &mut Carried, before: &Carried, known_run: bool) {
     left.unfinished = left.unfinished.take().or_else(|| before.unfinished.clone());
     left.after_refused = left.after_refused.take().or_else(|| before.after_refused.clone());
     left.storage_why = left.storage_why.take().or_else(|| before.storage_why.clone());
+    // After the merge: a partial link anywhere in the chain, the earlier one included, widens what the chain changed.
+    let partial = left.unfinished.is_some() || left.after_refused.is_some();
     left.storage = widen_if_partial(partial, left.storage | before.storage);
     left.storage_by_reach |= before.storage_by_reach;
     if left.baseline.is_none() {
@@ -360,5 +361,19 @@ mod tests {
         empty.unfinished = Some("stopped".into());
         follow(&mut empty, &Carried::nothing(), false);
         assert_eq!(empty.storage, StorageKinds::NONE);
+        // The partial link first, a clean link after it (round 2 HIGH 1): the first link's diff is empty, the second changes
+        // one store, a later reader of the other store may not be served.
+        let mut stopped_first = Carried::nothing();
+        stopped_first.unfinished = Some("stopped".into());
+        let mut clean_after = Carried::nothing();
+        clean_after.storage = only_seq;
+        follow(&mut clean_after, &stopped_first, true);
+        assert_eq!(clean_after.storage, StorageKinds::ALL);
+        let mut refused_first = Carried::nothing();
+        refused_first.after_refused = Some(super::super::after_refused::Step::new("refused install code", "why"));
+        let mut clean_after = Carried::nothing();
+        clean_after.storage = only_iso;
+        follow(&mut clean_after, &refused_first, true);
+        assert_eq!(clean_after.storage, StorageKinds::ALL);
     }
 }
