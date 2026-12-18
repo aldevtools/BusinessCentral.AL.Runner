@@ -48,7 +48,10 @@ pub(crate) const NEXT_TEST_MARKS: [Assumption; 3] = [
 /// keeps main's answer, a flagged pass, until its cells are measured.
 /// `runner-function-trapped-error` serves later tests too but is not in this list, as on main: main serves the later read through it after a failed test or a
 /// TestPage between, a flagged pass, and no cell reads those middle tests yet (review of PR 10949, round 3, HIGH 2).
-pub(crate) const RULE_MARKS: [Assumption; 2] = [Assumption::RunnerFunctionRangeCommit, Assumption::RunnerFunctionCodeunitRun];
+pub(crate) const RULE_MARKS: [Assumption; 2] = [
+    Assumption::RunnerFunctionRangeCommit,
+    Assumption::RunnerFunctionCodeunitRun,
+];
 
 /// How the test that just ended ended, for [`left`]; `None` where it is passed: the runner is not one the probe ran.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
