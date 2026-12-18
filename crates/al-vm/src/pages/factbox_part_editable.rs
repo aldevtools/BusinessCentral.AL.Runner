@@ -18,9 +18,9 @@
 //!   (`FbList`, `FbListFields`: `..N.` after OpenView and OpenNew), which is the FactBoxes area's doing (the content ListPart
 //!   `MainList` reads `..Y.` there).
 //! - A field behind a part control that says the literal `Editable = false` reads No in every cell (`False_OpenView`,
-//!   `False_OpenNew`). That read is not this module's: `part_field_gate` answers it on its pin (corpus:"LT PnG Part
-//!   Rows"/ReadOnlyPartSetValue `ro-descr-editable`) before every other fact, clean, so `factbox_field_editable` leaves it to
-//!   the gate. `TestPart.Editable()` behind that control is read here (the last letter of those cells).
+//!   `False_OpenNew`). That read is not this module's: `part_field_gate` answers it on its pin
+//!   (corpus:"LT PnG Part Rows"/ReadOnlyPartSetValue `ro-descr-editable`) before every other fact, clean, so
+//!   `factbox_field_editable` leaves it to the gate. `TestPart.Editable()` behind that control is read here (the last letter of those cells).
 //! - `Enabled()` is not changed: it reads Yes in every cell, as the runner's own answer does.
 //!
 //! Gated on what the cells have (`measured_factbox`), every fact by equality; every other shape keeps the earlier answer:
