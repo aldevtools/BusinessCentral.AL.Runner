@@ -176,6 +176,39 @@ codeunit 56311 "NXS A Tests"
         H.Expect('V0/R0/n0////;');
     end;
 
+    // one running subscriber that leaves out the trailing parameter, an unbound manual one.
+    [Test]
+    procedure A_OneRunning_LeavesOutOne_UnboundManualSubscriber()
+    var
+        R: Record "NXS Row";
+    begin
+        H.Stored(R);
+        R.Validate(OneUnbound, 'x1');
+        H.Expect('V0/R0/n0////;');
+    end;
+
+    // one running subscriber that declares only the record, an unbound manual one.
+    [Test]
+    procedure A_OneRunning_OnlyTheRecord_UnboundManualSubscriber()
+    var
+        R: Record "NXS Row";
+    begin
+        H.Stored(R);
+        R.Validate(RecUnbound, 'x1');
+        H.Expect('V0/R0/n0////;');
+    end;
+
+    // two running subscribers, one with all parameters and one with only the record, an unbound manual one.
+    [Test]
+    procedure A_TwoRunning_AllParams_OnlyTheRecord_UnboundManualSubscriber()
+    var
+        R: Record "NXS Row";
+    begin
+        H.Stored(R);
+        R.Validate(RecFullUnbound, 'x1');
+        H.Expect('V0/R0/n0////;');
+    end;
+
     [Test]
     procedure A_ManualSubscriberDeclaresOnlyTheRecord()
     var
