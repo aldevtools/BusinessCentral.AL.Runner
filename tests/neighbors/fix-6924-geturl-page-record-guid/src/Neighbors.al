@@ -1749,7 +1749,7 @@ codeunit 76352 "N6924 GetUrl States Served"
     begin
         Row.Init();
         Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
-        Row."Code" := 'ABCDEFGHIJ';
+        Row."Code" := 'ZZZZZZZZZZ';
         RecRef.GetTable(Row);
         R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
     end;
@@ -1763,7 +1763,7 @@ codeunit 76352 "N6924 GetUrl States Served"
     begin
         Row.Init();
         Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
-        Row."Code" := 'ABCDEFGHIJ';
+        Row."Code" := 'ZZZZZZZZZZ';
         RecRef.GetTable(Row);
         R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 21, RecRef);
     end;
