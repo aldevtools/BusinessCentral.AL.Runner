@@ -554,7 +554,7 @@ impl Session {
                                     "a SystemId an Insert trigger sets on a temporary record that another of its rows holds (not pinned)",
                                 );
                             }
-                        } else if let Err(e) = self.check_system_id_unique(rec, &t) {
+                        } else if let Err(e) = self.check_system_id_unique(rec, &t, true) {
                             if self.ret_used && matches!(e, Signal::Error(_)) {
                                 rec.borrow_mut().fields[i] = platform;
                                 return Ok(Value::Boolean(false));
@@ -564,7 +564,7 @@ impl Session {
                     }
                 }
                 if keep_id {
-                    self.check_system_id_unique(rec, &t)?;
+                    self.check_system_id_unique(rec, &t, false)?;
                 }
                 self.check_code_storage(&t, rec, false)?;
                 self.sql_timestamp_before(&t, rec, None)?;

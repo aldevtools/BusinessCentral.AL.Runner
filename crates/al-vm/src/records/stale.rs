@@ -1,7 +1,8 @@
 //! Row-version notes and the stale-record verdict (moved out of `records.rs`).
 //!
 //! row-version notes (`note_write`, `note_bulk_write`/`note_bulk_end` for ModifyAll, DeleteAll,
-//! Rename, Truncate), `modify_row_version` and `bump_row_version`.
+//! Rename, Truncate), `modify_row_version` and `bump_row_version`; `raise_if_written_since`: the Modify or Delete whose row another
+//! variable wrote while the statement ran (assumption `row-written-during-statement`).
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};

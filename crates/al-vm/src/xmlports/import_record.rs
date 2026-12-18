@@ -621,21 +621,11 @@ impl Session {
                 "XmlPort import of a table element stored again after its linked child rows, whose first save stored no row or followed a Skip, Break or BreakUnbound of a field trigger, with triggers that assign fields (not pinned)",
             );
         }
-        if again
-            && !temporary
-            && self
-                .tx
-                .open
-                .deferred_insert
-                .as_ref()
-                .is_some_and(|d| d.table == t.object as usize)
-        {
+        if again {
             // The insert of a row whose key already existed fails after the row's child rows and before its second
             // OnBeforeModifyRecord, with the table's "already exists" error (corpus:"LT XmlPort Trigger Flow"/NoAutoReplace_ExistingParentWithChild
             // NoAutoReplace_ExistingParentWithChild: trace ends at `C.ai=10`, then DB:RecordExists).
-            let e = self.tx.open.deferred_insert.take().expect("checked").error;
-            self.tx.deferred_raised += 1;
-            return Err(Signal::Error(Box::new(e)));
+            self.raise_deferred_insert_of(&t, &rec)?;
         }
         let pk = t.primary_key(&rec.borrow().fields);
         self.note_row_code_read();

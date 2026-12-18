@@ -77,9 +77,9 @@ codeunit 52410 "NNL Tests"
         Log.Has('E.OnInsert after R=NEW/buf X=NEW/buf');
     end;
 
-    // The record is a by-value parameter that holds Rec's copy: no cell, so main's answer (refused).
+    // Served since the var-transfer cells of corpus PR 2358: a record handed on by value holds Rec's copy (rules 1 and 4).
     [Test]
-    procedure Keep_Nested_ByValueParameter()
+    procedure Nested_ByValueParameter()
     begin
         Start('EI', 5);
         InsertNew();
@@ -237,8 +237,9 @@ codeunit 52410 "NNL Tests"
         Log.Has('E.OnInsert after R=IN/inner X=IN/inner');
     end;
 
+    // A whole write into the outer record before its Modify(true): the nested statement's xRec does not read it (history-free).
     [Test]
-    procedure Keep_Nested_OuterModifyAfterWholeWrite()
+    procedure Nested_OuterModifyAfterWholeWrite()
     var
         Row: Record "NNL Row";
         Src: Record "NNL Row";
@@ -336,41 +337,42 @@ codeunit 52410 "NNL Tests"
         Log.Has('E.OnModify R=REN/stored2 X=OLD2/stored2');
     end;
 
-    // The nested statement works on the row of the running operation: main's answer, refused.
+    // Cells ED_L1V_DelSame and EM_L1V_DelSame: the nested Delete of the row the outer Delete works on, outer Delete raises DB:RecordNotFound.
     [Test]
-    procedure Keep_Nested_SameRowDeleteInOnDelete()
+    procedure Nested_SameRowDeleteInOnDelete()
     var
         Row: Record "NNL Row";
     begin
         Start('ED', 13);
         Row.Get('OLD2');
-        Row.Delete(true);
-        Log.Has('E.OnDelete after R=OLD2/stored2 X=OLD2/stored2');
+        asserterror Row.Delete(true);
+        if ErrorCode() <> 'DB:RecordNotFound' then
+            Error('expected DB:RecordNotFound, got %1', ErrorCode());
     end;
 
     [Test]
-    procedure Keep_Nested_SameRowDeleteInOnAfterInsert()
+    procedure Nested_SameRowDeleteInOnAfterInsert()
     begin
         Start('EAI2', 13);
         InsertNew();
         Log.Has('E.OnAfterInsert after R=NEW/buf X=NEW/buf');
     end;
 
-    // The trigger moves Rec's buffer to another key, then a nested statement deletes the row the Delete works on: the row of the
-    // operation is the one it began on, so main's answer.
+    // The trigger moves Rec's buffer to another key, then a nested statement deletes the row the Delete works on. No cell moves the key
+    // in the trigger itself: the outcome is not asserted, only compared with main.
     [Test]
-    procedure Keep_Nested_SameRow_TriggerMovedRec()
+    procedure Nested_SameRow_TriggerMovedRec()
     var
         Row: Record "NNL Row";
     begin
         Start('EDMOVE', 0);
         Row.Get('OLD2');
-        Row.Delete(true);
+        asserterror Row.Delete(true);
     end;
 
-    // A local record handed on by var, then Insert(true) in that procedure: the var transfer has no cell, main's answer.
+    // A local record handed on by var, then Insert(true) in that procedure: cells EI_L1V_InsOther, served.
     [Test]
-    procedure Keep_Nested_LocalHandedOnByVar_InsertTrue()
+    procedure Nested_LocalHandedOnByVar_InsertTrue()
     begin
         Start('EI', 14);
         InsertNew();
@@ -403,5 +405,172 @@ codeunit 52410 "NNL Tests"
         Row.K := 'NEW';
         Row.Insert(true);
         Log.Has('E.OnInsert R=NEW/stored2 X=NEW/stored2');
+    end;
+
+    local procedure ErrorCode(): Text
+    begin
+        exit(GetLastErrorCode());
+    end;
+
+    // Round 5, HIGH 1: AutoIncrement key, the trigger moves Rec, a codeunit deletes the row the Insert works on. No cell measures an
+    // AutoIncrement table: compared with main only.
+    [Test]
+    procedure Keep_Nested_AutoIncrement_SameRowAfterMove()
+    var
+        Auto: Record "NNL Auto";
+    begin
+        Start('', 0);
+        Auto.Init();
+        Auto.V := 'a';
+        Auto.Insert(true);
+    end;
+
+    // Round 5, HIGH 2: an element of a local array, and an element of an array handed on by var, no cell runs an array element.
+    [Test]
+    procedure Keep_Nested_LocalArrayElement_InsertTrue()
+    begin
+        Start('EI', 15);
+        InsertNew();
+    end;
+
+    [Test]
+    procedure Keep_Nested_VarArrayParameter_InsertTrue()
+    begin
+        Start('EI', 16);
+        InsertNew();
+    end;
+
+    // Rec itself handed on by var, then Insert(true) on it (cells *_R1V_Ins*): main's answer.
+    [Test]
+    procedure Keep_Nested_RecByVar_InsertTrue()
+    begin
+        Start('EAI3', 0);
+        InsertNew();
+    end;
+
+    // The outer operation is the row of a ModifyAll, not a single statement: main's answer.
+    [Test]
+    procedure Keep_Nested_OuterModifyAll_InsertTrue()
+    var
+        Row: Record "NNL Row";
+    begin
+        Start('EM', 1);
+        Row.ModifyAll(V, 'm', true);
+    end;
+
+    // Cells EM_L1V_InsSame: Insert(true) of the row the Modify works on, from a codeunit the OnModify calls, on a local record.
+    // The pending duplicate-key error is raised at the write of the Modify: DB:RecordExists, the row is not written.
+    [Test]
+    procedure Nested_LocalVariable_InsertOfOuterRow_ModifyOuter()
+    var
+        Row: Record "NNL Row";
+    begin
+        Start('EM', 17);
+        Row.Get('OLD2');
+        Row.V := 'x';
+        asserterror Row.Modify(true);
+        if ErrorCode() <> 'DB:RecordExists' then
+            Error('expected DB:RecordExists, got %1', ErrorCode());
+    end;
+
+    // Cells EM_L1V_ModSame and ED_L1V_ModSame: another variable modified the row during the statement, so the outer Modify and
+    // Delete raise DB:RecordChanged. Cells ER_L1V_ModSame (Rename) fail on main and head: main's answer, not asserted.
+    [Test]
+    procedure Nested_LocalVariable_ModifyOfOuterRow_ModifyOuter()
+    var
+        Row: Record "NNL Row";
+    begin
+        Start('EM', 18);
+        Row.Get('OLD2');
+        Row.V := 'x';
+        asserterror Row.Modify(true);
+        if ErrorCode() <> 'DB:RecordChanged' then
+            Error('expected DB:RecordChanged, got %1', ErrorCode());
+    end;
+
+    [Test]
+    procedure Nested_LocalVariable_ModifyOfOuterRow_DeleteOuter()
+    var
+        Row: Record "NNL Row";
+    begin
+        Start('ED', 18);
+        Row.Get('OLD2');
+        asserterror Row.Delete(true);
+        if ErrorCode() <> 'DB:RecordChanged' then
+            Error('expected DB:RecordChanged, got %1', ErrorCode());
+    end;
+
+    [Test]
+    procedure Keep_Nested_LocalVariable_ModifyOfOuterRow_RenameOuter()
+    var
+        Row: Record "NNL Row";
+    begin
+        Start('ER', 6);
+        Row.Get('OLD2');
+        Row.Rename('REN');
+    end;
+
+    // Plain statements: nothing is armed, so no statement runs inside the extension's triggers.
+    // Pinned, TestRecordStaleBufferWrite.al:274: a stale Modify after another variable's Modify in the same transaction is accepted.
+    [Test]
+    procedure Plain_StaleModify_SameTransaction_Accepted()
+    var
+        Row: Record "NNL Row";
+        Other: Record "NNL Row";
+    begin
+        Start('', 0);
+        Row.Get('OLD2');
+        Other.Get('OLD2');
+        Other.V := 'o';
+        Other.Modify(false);
+        Row.V := 'r';
+        Row.Modify(false);
+        Other.Get('OLD2');
+        if Other.V <> 'r' then
+            Error('last writer wins: expected r, got %1', Other.V);
+    end;
+
+    // Not measured on a plain statement (cells-10933-plain-writes.md, 1): a duplicate-key Insert pending in the insert queue, then
+    // a Modify of another row. Y7407 header: the pending error raises at the next access of the table.
+    [Test]
+    procedure Plain_PendingDuplicateInsert_ThenModify()
+    var
+        Row: Record "NNL Row";
+        Other: Record "NNL Row";
+        i: Integer;
+    begin
+        Start('', 0);
+        Row.Get('OLD2');
+        Commit();
+        for i := 1 to 5 do begin
+            Other.Init();
+            Other.K := 'P' + Format(i);
+            Other.Insert(false);
+        end;
+        Other.Init();
+        Other.K := 'P1';
+        Other.Insert(false);
+        Row.V := 'x';
+        asserterror Row.Modify(false);
+        if ErrorCode() <> 'DB:RecordExists' then
+            Error('expected DB:RecordExists, got %1', ErrorCode());
+    end;
+
+    // Plain Insert(false, true) of a record whose key and SystemId both exist: main's answer, the SystemId's error (not measured;
+    // the key's error comes only for a SystemId that a trigger put into the record, assumption insert-key-error-before-system-id).
+    [Test]
+    procedure Plain_InsertWithKeyAndSystemIdExisting()
+    var
+        Row: Record "NNL Row";
+        Dup: Record "NNL Row";
+    begin
+        Start('', 0);
+        Row.Get('OLD2');
+        Dup := Row;
+        asserterror Dup.Insert(false, true);
+        if ErrorCode() <> 'DB:RecordExists' then
+            Error('expected DB:RecordExists, got %1', ErrorCode());
+        if GetLastErrorText() = '' then
+            Error('no error text');
     end;
 }

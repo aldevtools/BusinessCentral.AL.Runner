@@ -1861,7 +1861,11 @@ impl Session {
 
     /// Refuses an explicit SystemId another row already holds. The wording after the pinned
     /// fragments is docs/probes-needed.md (record/TestRecordSystemId.al:86-168, TestAutoIncrementEdges.al:282).
-    fn check_system_id_unique(&mut self, rec: &Rec, t: &TableDef) -> Result<(), Signal> {
+    ///
+    /// `key_first`: a SystemId that the table's triggers or subscribers put into the record (the cells of assumption
+    /// `insert-key-error-before-system-id`) answers nothing when a row with the record's primary key exists too, the Insert then raises
+    /// the key's error. An `InsertWithSystemId` Insert keeps main's answer, the SystemId's error (not measured).
+    fn check_system_id_unique(&mut self, rec: &Rec, t: &TableDef, key_first: bool) -> Result<(), Signal> {
         let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_000) else {
             return Ok(());
         };
@@ -1870,14 +1874,16 @@ impl Session {
         }
         // A row with the record's primary key exists as well: the Insert reports the primary key, at its write (assumption
         // `insert-key-error-before-system-id`: cells `EI_R1V_ModOther`, `EI_R1V_RenOther`, `EI_R1V_InsOther_NoTrig`).
-        let pk = Self::sql_key(rec, t, &rec.borrow().fields);
-        let cx = self.cx_for(rec, t)?;
-        let key_exists = (self.store_for(rec)?.get(&cx, t, &pk))
-            .map_err(|e| Signal::unsupported(format!("{e}")))?
-            .is_some();
-        if key_exists {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::InsertKeyErrorBeforeSystemId);
-            return Ok(());
+        if key_first {
+            let pk = Self::sql_key(rec, t, &rec.borrow().fields);
+            let cx = self.cx_for(rec, t)?;
+            let key_exists = (self.store_for(rec)?.get(&cx, t, &pk))
+                .map_err(|e| Signal::unsupported(format!("{e}")))?
+                .is_some();
+            if key_exists {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::InsertKeyErrorBeforeSystemId);
+                return Ok(());
+            }
         }
         let id = rec.borrow().fields[i].clone();
         let shown = al_builtins::format::try_format(&id, 0, 0, self).map_err(Signal::unsupported)?;

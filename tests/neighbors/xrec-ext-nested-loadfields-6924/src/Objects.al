@@ -70,6 +70,7 @@ tableextension 52401 "NNL Row Ext" extends "NNL Row"
             exit;
         Log.Add('E.OnAfterInsert', Rec, xRec);
         Nest.RunVar('EAI', Rec);
+        Nest.RunVarInsert('EAI3', Rec);
         Nest.Run('EAI2', Rec);
         Log.Add('E.OnAfterInsert after', Rec, xRec);
     end;
@@ -85,6 +86,13 @@ tableextension 52401 "NNL Row Ext" extends "NNL Row"
             exit;
         end;
         Log.Add('E.OnModify', Rec, xRec);
+    end;
+
+    trigger OnRename()
+    var
+        Nest: Codeunit "NNL Nest";
+    begin
+        Nest.Run('ER', Rec);
     end;
 
     trigger OnDelete()
@@ -195,6 +203,18 @@ codeunit 52404 "NNL Nest"
         R.Delete(true);
     end;
 
+    // The trigger's own record handed on by var, then Insert(true) on it (cells *_R1V_Ins*: main's answer).
+    procedure RunVarInsert(Where: Text; var R: Record "NNL Row")
+    var
+        Setup: Codeunit "NNL Setup";
+    begin
+        if not Setup.Take(Where) then
+            exit;
+        R.K := 'INR';
+        R.V := 'inner';
+        R.Insert(true);
+    end;
+
     local procedure Act(Which: Integer; R: Record "NNL Row")
     var
         N: Record "NNL Row";
@@ -263,6 +283,23 @@ codeunit 52404 "NNL Nest"
                     N.Get(R.K);
                     N.Delete(true);
                 end;
+            15:
+                InsertInLocalArray();
+            16:
+                InsertInArrayParameter();
+            17:
+                begin
+                    N.Init();
+                    N.K := R.K;
+                    N.V := 'dup';
+                    N.Insert(true);
+                end;
+            18:
+                begin
+                    N.Get(R.K);
+                    N.V := 'other';
+                    N.Modify(true);
+                end;
             12:
                 begin
                     N := R;
@@ -276,6 +313,32 @@ codeunit 52404 "NNL Nest"
     local procedure PutByVar(var M: Record "NNL Row")
     begin
         M.Insert(true);
+    end;
+
+    // An element of a local array of records, and an element of an array handed on by var: no cell runs an array element.
+    local procedure InsertInLocalArray()
+    var
+        M: array[2] of Record "NNL Row";
+    begin
+        M[1].Init();
+        M[1].K := 'INA';
+        M[1].V := 'inner';
+        M[1].Insert(true);
+    end;
+
+    local procedure InsertInArrayParameter()
+    var
+        M: array[2] of Record "NNL Row";
+    begin
+        M[1].Init();
+        M[1].K := 'INA';
+        M[1].V := 'inner';
+        PutArray(M);
+    end;
+
+    local procedure PutArray(var M: array[2] of Record "NNL Row")
+    begin
+        M[1].Insert(true);
     end;
 
     local procedure Deeper()
@@ -365,6 +428,48 @@ codeunit 52415 "NNL Moved"
     procedure DeleteByKey(K: Code[20])
     var
         N: Record "NNL Row";
+    begin
+        N.Get(K);
+        N.Delete(true);
+    end;
+}
+
+// A table with an AutoIncrement key: the row gets its key after OnInsert (round 5, HIGH 1).
+table 52420 "NNL Auto"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; K; Integer) { AutoIncrement = true; }
+        field(2; V; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; K) { Clustered = true; }
+    }
+}
+
+tableextension 52421 "NNL Auto Ext" extends "NNL Auto"
+{
+    // Saves the key the row got, moves Rec's key, then a codeunit deletes the saved key's row: the row the Insert works on.
+    trigger OnAfterInsert()
+    var
+        Moved: Codeunit "NNL Auto Moved";
+        Saved: Integer;
+    begin
+        Saved := Rec.K;
+        Rec.K := 9999;
+        Moved.DeleteByKey(Saved);
+    end;
+}
+
+codeunit 52422 "NNL Auto Moved"
+{
+    procedure DeleteByKey(K: Integer)
+    var
+        N: Record "NNL Auto";
     begin
         N.Get(K);
         N.Delete(true);

@@ -30,6 +30,9 @@
 //!   SQL-range kind at a read or a Commit, and every body of corpus:"LT SD Floor 1753" ends in Error(). Whether the
 //!   leave of the body sends it, so that the asserterror catches it, is not known: refused (`refuse_pending_at_assert_end`).
 //!
+//! `send_queue_at_write`: a Modify, Delete or Rename sends the queue again at its write, after the triggers (assumption
+//! `insert-queue-sent-at-write`).
+//!
 //! the insert queue of a table (al-runner issue 7407; record/duplicate-
 //! corpus:"LT DB Duplicate Buffer"): which statement-form Inserts are queued, the 5th row,
 //! Commit and the next access that send it, and where a pending duplicate-key Insert raises. A page
