@@ -4,7 +4,7 @@ TestfilterEqTextOpenEdit => {
     tests: "No Microsoft test: the repro of al-runner issue 8230 (Waldo's suite, al-runner issue 6924: 21 tests on three search Worksheets), and corpus PR 1946 (WorksheetOpenEditTemp.al, codeunit 78903 \"WOE Tests\"), green on a local BC of each of the three supported majors.",
     probe: "Corpus PR 1946, tests/al-language/testpage/filters/WorksheetOpenEditTemp.al, codeunit 78903 \"WOE Tests\": the drop on search Worksheets opened with OpenEdit and their OpenView twins, on Boolean `=0` and `=1` (HistPlain_EqText_OpenEdit :1232, HistProps_EqText_OpenEdit :1249, HistCtls_EqText_OpenEdit :1266, HistFull_EqText_OpenEdit :1285, HistFullRo_EqText_OpenEdit :1361), with Enum fields of 4, 6 and 10 members (HistPlain_TenEnum_OpenEdit :1317, HistFull_TenEnum_OpenEdit :1331) and the OpenView cells (HistFull_EqText_OpenView :1304, :1348, :1383). Probe 8230 on the local corpus branch probe-8230-landing (not pushed): commit 9eab88a20, tests/al-language/testpage/filters/WorksheetLanding.al, codeunit \"WLD Tests\", 88 tests (cell L: the landing of a dropped `=0` and `=Order`, on temporary and database Worksheets with a FactBox, OpenEdit and OpenView, the same on the three supported majors); commit a72ffa4c2, WorksheetLandingEnum.al, codeunit \"WLE Tests\", 120 tests (cell M: Enum texts of every form, an enumextension of a second app, FactBoxes with OnFindRecord only, with OnOpenPage, OnAfterGetRecord and OnFindRecord, and with a page background task, sequences of two and three filters; green on the three supported majors).",
     awaiting: Awaiting {
-        issues: &[8230, 6924],
+        issues: &[8230, 6924, 10971],
         cases: &[
             r#"corpus-pr1946:"WOE Tests""#,
             "no-open-probe:WorksheetLanding",
