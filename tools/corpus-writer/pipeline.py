@@ -42,7 +42,7 @@ for rnd in range(10):
         for f in files:
             t = open(f).read()
             if 'procedure %s(' % name in t and re.search(r'(?m)^codeunit %s ' % cu, t) and t.index('codeunit %s ' % cu) < t.index('procedure %s(' % name):
-                t = re.sub(r"\n    \[Test\]\n    procedure %s_More\d+\(\)\n    var\n        Observer: Codeunit \"Probe Observer\";\n    begin\n        Observer.More\(\);\n    end;\n" % re.escape(name), "\n", t)
+                t = re.sub(r"\n    \[Test\]\n    procedure %s_More\d+\(\)\n(?:    var\n        Observer: Codeunit \"Probe Observer\";\n)?    begin\n        Observer.More\(\);\n    end;\n" % re.escape(name), "\n", t)
                 open(f, 'w').write(t)
                 subprocess.check_call(['python3', TOOLS + '/addmore.py', f, name, str(want + 3)])
                 break
