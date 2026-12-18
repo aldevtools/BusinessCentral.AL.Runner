@@ -27,3 +27,6 @@ RLR Tests::Trigger_ModifyTrue_OtherTable	ASSUMED recordref-lock-as-record-lock (
 RLR Tests::OtherCompanyBuffer_LockInBufferCompany	ASSUMED recordref-lock-as-record-lock (corpus PR 2335)
 RLR Tests::Refused_LockThenIsolation	ASSUMED recordref-lock-as-record-lock (refused on main too, with another reason)
 RLR Tests::OtherCompanyBuffer_LockInSessionCompany	ASSUMED stale-buffer-lock-other-company (corpus PR 2325; against main only, as al-runner pull request 10874 serves it)
+RLR Tests::OtherTableRecord_ThenThisRecordRef	ASSUMED recordref-lock-as-record-lock (every RecordRef lock carries the id, review of PR 10898 MED 2)
+RLR Tests::ThisRecord_ThenOtherTableRecordRef	ASSUMED recordref-lock-as-record-lock (every RecordRef lock carries the id, review of PR 10898 MED 2)
+RLR Tests::Refused_IsolationThenLock	ASSUMED recordref-lock-as-record-lock (refused on main too, with the same reason; the RecordRef lock carries the id)
