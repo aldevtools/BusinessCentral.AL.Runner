@@ -10,7 +10,7 @@
 //! the store (`tally_stored`) or through the condition FlowFields of source rows
 //! (`tally_source_rows`), then one `aggregate` and `finish_value` (the pinned value exceptions).
 
-use crate::platform::relation_field_no_readers::relation_field_no_value_read;
+use crate::platform::relation_field_no_readers::relation_field_no_database_row_read;
 use crate::{Engine, Session};
 use al_builtins::describe::Describe;
 use al_builtins::filter::{
@@ -73,7 +73,7 @@ impl Tally {
         use ir::CalcMethod as M;
         self.n += 1;
         if let Some(at) = calc.field {
-            relation_field_no_value_read(engine, calc.table, row, at);
+            relation_field_no_database_row_read(engine, calc.table, row, at);
             al_builtins::placeholder_output::size_read(&row[at], "a FlowField over a record field holding the value")?;
         }
         match calc.method {
@@ -1332,10 +1332,12 @@ impl Session {
         let (filters, flow_field_filters) = self.split_filters(rec)?;
         let mut sums = vec![Decimal::ZERO; positions.len()];
         let cx = self.cx_for(rec, &t)?;
+        // A database Field table's CalcSums of RelationFieldNo is refused above (`relation_field_no_calc_sum`).
+        let stored = self.relation_field_no_stored_rows(rec);
         let mut add = |row: &[Value]| -> Result<(), Signal> {
             for (s, &p) in sums.iter_mut().zip(positions) {
                 al_builtins::placeholder_output::size_read(&row[p], "CalcSums of a record field holding the value")?;
-                relation_field_no_value_read(&engine, table, row, p);
+                stored.read(&t, row, p);
                 *s += number(&row[p]).ok_or_else(|| non_number(&row[p]))?;
             }
             Ok(())
@@ -1365,7 +1367,7 @@ impl Session {
         let out = self.cached_calc_sums(rec, &cx, &t, positions, fresh)?;
         let mut r = rec.borrow_mut();
         for (&p, v) in positions.iter().zip(out) {
-            r.fields[p] = v;
+            crate::platform::relation_field_no_readers::al_write(&mut r.fields, p, v);
         }
         Ok(())
     }

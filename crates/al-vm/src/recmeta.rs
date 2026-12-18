@@ -1645,14 +1645,10 @@ impl Session {
                 continue;
             };
             if let Some(v) = self.transfer_field(&cx, (dp, sp), &updates)? {
-                // A copy of a whole row into another Field record reads nothing: it is still told by its key.
-                if !init_pk || src_table != t.object as usize {
-                    crate::platform::relation_field_no_readers::relation_field_no_value_read(
-                        &engine,
-                        src_table,
-                        &src_fields,
-                        sp,
-                    );
+                // Into another table the value leaves the Field table: it is read here. Into a Field record it keeps its mark
+                // (`relation_field_no_readers::transferred`, below).
+                if src_table != t.object as usize {
+                    crate::platform::relation_field_no_readers::relation_field_no_value_read(&src_fields, sp);
                 }
                 updates.push((dp, v));
             }
@@ -1686,6 +1682,15 @@ impl Session {
             }
         }
         let mut r = rec.borrow_mut();
+        let same_table = src_table == t.object as usize;
+        crate::platform::relation_field_no_readers::transferred(
+            &engine,
+            t.object as usize,
+            &mut r.fields,
+            &updates,
+            &src_fields,
+            same_table,
+        );
         for (dp, v) in updates {
             r.fields[dp] = v;
         }
