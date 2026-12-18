@@ -1358,8 +1358,12 @@ impl Lowerer<'_> {
     /// - the result is one-dimensional with one index, or two-dimensional with both indexes (`[i, j]` and `[i][j]`);
     ///   a row (`[i]` of two dimensions) is not measured as a value and stays refused;
     /// - the element is an Integer, Guid, Text[n], Decimal, Boolean or Date; every other element type stays refused;
-    /// - every index is an Integer expression: a literal, a variable or a call (the index runs after the procedure). A Decimal
-    ///   or Text index stays refused.
+    /// - every index is an Integer expression that runs no code (a literal, a variable, arithmetic): an index that calls a
+    ///   procedure can change the array the call returned, and the cells measure that for two return forms only
+    ///   (`exit(Global)`, a named result filled by `CopyArray`), which this gate does not read, so it stays refused.
+    ///   A Decimal or Text index stays refused;
+    /// - one or two dimensions: three or more are not measured (cells to add: a 3-dimensional and a 10-dimensional result,
+    ///   a full read and an index past the end in the middle dimension) and stay refused.
     ///
     /// Returns the call and the indexes in order, and whether the shape is one of the two pinned cells.
     fn returned_array_element(&self, n: &SyntaxNode) -> Option<(SyntaxNode, Vec<SyntaxNode>, bool)> {
@@ -1384,7 +1388,9 @@ impl Lowerer<'_> {
                 Some(Res::Proc { object, .. })
                     if matches!(self.ws.objects[*object].kind, ObjKind::Codeunit | ObjKind::Interface | ObjKind::Table)
             );
-        let integer_indexes = indexes.iter().all(|i| matches!(self.ty_ref(i), Ty::Integer));
+        let integer_indexes = indexes.iter().all(|i| {
+            matches!(self.ty_ref(i), Ty::Integer) && !al_syntax::ast::contains_kind(i, SyntaxKind::CallExpr)
+        });
         (measured_callee
             && measured_element
             && integer_indexes

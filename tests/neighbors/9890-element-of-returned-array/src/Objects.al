@@ -361,7 +361,6 @@ codeunit 50310 "R Tests"
         P.Seed();
         I := 1;
         Check(P.GetInts()[I + 1], 20);
-        Check(P.GetInts()[P.GetInts()[1] div 5], 20);
     end;
 
     [Test]
@@ -381,36 +380,6 @@ codeunit 50310 "R Tests"
         P.Seed();
         Check(P.GetInts()[1], 10);
         Check(P.GetInts()[3], 30);
-    end;
-
-    [Test]
-    procedure OrderExitGlobalReadsTheChangedGlobal()
-    var
-        P: Codeunit "R Provider";
-    begin
-        P.Seed();
-        Check(P.GetInts()[P.Bump()], 99);
-        if P.TakeLog() <> 'GB' then Error('order');
-    end;
-
-    [Test]
-    procedure OrderNamedResultReadsTheCopy()
-    var
-        P: Codeunit "R Provider";
-    begin
-        P.Seed();
-        Check(P.GetNamedInts()[P.Bump()], 20);
-        if P.TakeLog() <> 'RB' then Error('order');
-    end;
-
-    [Test]
-    procedure OrderArgumentThenProcedureThenIndex()
-    var
-        P: Codeunit "R Provider";
-    begin
-        P.Seed();
-        Check(P.GetIntsArg(P.Next())[P.Current()], 10);
-        if P.TakeLog() <> 'AGC' then Error('order');
     end;
 
     [Test]
@@ -481,6 +450,48 @@ codeunit 50310 "R Tests"
 codeunit 50311 "R Refused Tests"
 {
     Subtype = Test;
+
+    [Test]
+    procedure IndexCallInsideIndex()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.Seed();
+        Check(P.GetInts()[P.GetInts()[1] div 5], 20);
+    end;
+
+    // Measured only when the index call sets one element of an exit(Global) or CopyArray result; no other return form is
+    // measured (corpus PR 2367 cells to add: var-parameter echo, exit(Global) in a named-result procedure, an index call that
+    // assigns or clears the whole global).
+    [Test]
+    procedure IndexCallExitGlobal()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.Seed();
+        Check(P.GetInts()[P.Bump()], 99);
+        if P.TakeLog() <> 'GB' then Error('order');
+    end;
+
+    [Test]
+    procedure IndexCallNamedResult()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.Seed();
+        Check(P.GetNamedInts()[P.Bump()], 20);
+        if P.TakeLog() <> 'RB' then Error('order');
+    end;
+
+    [Test]
+    procedure IndexCallAfterArgument()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.Seed();
+        Check(P.GetIntsArg(P.Next())[P.Current()], 10);
+        if P.TakeLog() <> 'AGC' then Error('order');
+    end;
 
     [Test]
     procedure GridRow()
@@ -557,5 +568,10 @@ codeunit 50311 "R Refused Tests"
     local procedure Set(var X: Integer)
     begin
         X := 77;
+    end;
+
+    local procedure Check(Actual: Integer; Expected: Integer)
+    begin
+        if Actual <> Expected then Error('expected %1, got %2', Expected, Actual);
     end;
 }

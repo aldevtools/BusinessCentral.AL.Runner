@@ -44,7 +44,7 @@ fn an_element_of_a_returned_array_is_read_off_the_call() {
 }
 
 // The shapes of `Call()[i]` that corpus PR 2367 (`ReturnedArrayElement.al`) measures run, whatever the receiver of the procedure:
-// each element type, a variable, an expression and a call as the index, a local procedure of the codeunit, both indexes of a
+// each element type, a variable, an expression as the index, a local procedure of the codeunit, both indexes of a
 // two-dimensional result, and the index error of an element of a variable.
 #[test]
 fn an_element_of_a_returned_array_runs_for_every_measured_shape() {
@@ -57,20 +57,6 @@ fn an_element_of_a_returned_array_runs_for_every_measured_shape() {
         ("procedure G() R: array[2] of Boolean begin R[2] := true; end;", "exit(Format(S.G()[2]))", "Yes"),
         ("procedure G() R: array[2, 3] of Integer begin R[2, 3] := 23; end;", "exit(Format(S.G()[2, 3]))", "23"),
         ("procedure G() R: array[2, 3] of Integer begin R[2, 3] := 23; end;", "exit(Format(S.G()[2][3]))", "23"),
-        // The index runs after the procedure: an `exit` of the global array returns the array itself, so the change the index
-        // makes is read (corpus PR 2367, Order_ExitGlobal); a named result is a copy made at the call (Order_NamedResult).
-        (
-            "var A: array[3] of Integer; procedure G(): array[3] of Integer begin A[2] := 20; exit(A); end;
-             procedure Bump(): Integer begin A[2] := 99; exit(2); end;",
-            "exit(Format(S.G()[S.Bump()]))",
-            "99",
-        ),
-        (
-            "var A: array[3] of Integer; procedure G() R: array[3] of Integer begin A[2] := 20; CopyArray(R, A, 1); end;
-             procedure Bump(): Integer begin A[2] := 99; exit(2); end;",
-            "exit(Format(S.G()[S.Bump()]))",
-            "20",
-        ),
     ] {
         let src = format!(
             "codeunit 50101 Src {{ {members} }}
@@ -104,6 +90,16 @@ fn an_element_of_any_other_returned_array_is_refused() {
             "procedure G(): array[2, 3] of Integer begin end;",
             "exit(Format(ArrayLen(S.G()[2])))",
         ),
+        // An index that calls a procedure can change the array the call returned; the return forms measured for that (corpus PR 2367,
+        // Order_ExitGlobal and Order_NamedResult) are not read by the gate, so the shape stays refused.
+        (
+            "var A: array[3] of Integer; procedure G(): array[3] of Integer begin A[2] := 20; exit(A); end;
+             procedure Bump(): Integer begin A[2] := 99; exit(2); end;",
+            "exit(Format(S.G()[S.Bump()]))",
+        ),
+        ("procedure G(): array[3] of Integer begin end;", "exit(Format(S.G()[S.G()[1]]))"),
+        // Three dimensions are not measured.
+        ("procedure G(): array[2, 3, 4] of Integer begin end;", "exit(Format(S.G()[1, 2, 3]))"),
         ("procedure G(): array[2] of Code[10] begin end;", "exit(S.G()[1])"),
         ("procedure G(): array[2] of Text begin end;", "exit(S.G()[1])"),
         ("procedure G(): array[2] of Option begin end;", "exit(Format(S.G()[1]))"),
