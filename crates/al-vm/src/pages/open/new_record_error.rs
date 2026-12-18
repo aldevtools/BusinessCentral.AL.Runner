@@ -46,6 +46,44 @@ impl Session {
             && self.new_record_frame_measured(st) // gate 5
     }
 
+    /// Whether error `e` of the page's OnNewRecord, raised while `st` landed on its blank row at the open, ends the open with
+    /// `Page <name> has to close.` instead of becoming the last error: a TestField (corpus branch p1218-blank-row-editable
+    /// T_W_E5 and the other page shapes, trail `Init;Open;New`, no OnQueryClosePage or OnClosePage). Gates 1, 4 and 5 as above;
+    /// gate 3 is the error code `TestField`. Only the open's own landing: a Card's First() that lands again keeps main's refusal.
+    pub(super) fn open_edit_new_record_abort(
+        &self,
+        st: &St,
+        e: &al_builtins::native::AlError,
+        writes: (i64, u64),
+    ) -> bool {
+        let at_open_edit = {
+            let s = st.borrow();
+            s.test_open_edit() && !s.lookup && s.open_landing
+        };
+        at_open_edit && e.code == "TestField" && self.write_mark() == writes && self.new_record_frame_measured(st)
+    }
+
+    /// The error that ends the open of `open_edit_new_record_abort`: `Page <name> has to close.`, code `FormAbort:TestField`. The
+    /// text is measured for a page without a Caption only (`page_close_for_permission` names the Caption when there is one).
+    pub(super) fn new_record_form_abort(&self, st: &St) -> Signal {
+        let object = st.borrow().object as usize;
+        let has_caption = self.engine.program.objects[object]
+            .properties
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case("Caption") || k.eq_ignore_ascii_case("CaptionML"));
+        if has_caption {
+            return Signal::Unsupported("TestField in OnNewRecord at the open of a page with a Caption (the text of `Page <name> has to close.` is measured without one)".into());
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenEditNewRecordError);
+        match self.page_close_for_permission(object) {
+            Signal::Error(mut abort) => {
+                abort.code = "FormAbort:TestField".into();
+                Signal::Error(abort)
+            }
+            other => other,
+        }
+    }
+
     /// Gate 5: the frames that would run after the held error are the ones the cells measured. No OnAfterGetCurrRecord of a page
     /// extension or a subscriber, no OnNewRecordEvent subscriber, no OnNewRecord of a page extension, no part control. The
     /// page's own OnAfterGetCurrRecord only on a Worksheet (corpus branch p1218-blank-row-editable T_W_E0_Agcr, T_W_E5_Agcr:
@@ -96,18 +134,22 @@ impl Session {
         Ok(Some(false))
     }
 
-    /// Gate 6: after an error of OnNewRecord was held (`PageState::landing_error_held`), only First, Next and Close are measured. Any
-    /// other call of the test on the page is refused; `call` is the test's call (`note_test_call`).
+    /// Gate 6: after an error of OnNewRecord was held (`PageState::landing_error_held`), the cells measure First, Next, Close,
+    /// New and a SetValue (corpus branch p1218-blank-row-editable SEQ cells): New raises the insert-denied error (`new_record`),
+    /// SetValue raises `The row does not exist on the TestPage.` Any other call of the test on the page is refused; `call` is the
+    /// test's call (`note_test_call`).
     pub(in crate::pages) fn refuse_after_held_landing(&self, st: &St, call: Option<TestCall>) -> Result<(), Signal> {
-        let measured = matches!(
-            call,
-            None | Some(TestCall::Page(PageMethod::First | PageMethod::Next | PageMethod::Close))
-        );
-        if st.borrow().landing_error_held && !measured {
-            return unsupported(
-                "a call on a page after the error of its OnNewRecord was held at the open (only First, Next and Close are measured; what the blank record holds afterwards is not)",
-            );
+        if !st.borrow().landing_error_held {
+            return Ok(());
         }
-        Ok(())
+        match call {
+            None | Some(TestCall::Page(PageMethod::First | PageMethod::Next | PageMethod::Close | PageMethod::New)) => {
+                Ok(())
+            }
+            Some(TestCall::Write(_)) => Err(crate::pages::row_not_found()),
+            Some(_) => unsupported(
+                "a call on a page after the error of its OnNewRecord was held at the open (only First, Next, Close, New and SetValue are measured; what the blank record holds afterwards is not)",
+            ),
+        }
     }
 }

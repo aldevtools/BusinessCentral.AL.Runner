@@ -89,7 +89,9 @@ impl Session {
                 "New() on a request page that allows inserts (the new line is not pinned)"
             });
         }
-        if insert_denied {
+        // After an error of OnNewRecord was held at the open, New() raises what a page that denies inserts raises (corpus branch
+        // p1218-blank-row-editable SEQ cells, raising OnNewRecord; the text only, `refuse_after_held_landing`).
+        if insert_denied || st.borrow().landing_error_held {
             return Err(self.new_denied_error(st)?);
         }
         self.part_new_on_view_host(st)?;

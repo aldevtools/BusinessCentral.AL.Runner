@@ -757,3 +757,75 @@ page 79917 "NB BR FullFree"
         Gate: Integer;
 }
 
+
+page 79918 "NB BR ListNoProp"
+{
+    PageType = List;
+    SourceTable = "NB BR Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Id; Rec.Id) { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.FilterGroup(2);
+        Rec.SetRange(Id, 100, 200);
+        Rec.FilterGroup(0);
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    var
+        Log: Codeunit "NB BR Log";
+    begin
+        Log.NewRecordRan();
+        if Log.Mode() = 'testfield' then
+            Rec.TestField(Id);
+    end;
+}
+
+page 79919 "NB BR CardBase"
+{
+    PageType = Card;
+    SourceTable = "NB BR Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(Id; Rec.Id) { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.FilterGroup(2);
+        Rec.SetRange(Id, 100, 200);
+        Rec.FilterGroup(0);
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    var
+        Log: Codeunit "NB BR Log";
+    begin
+        Log.NewRecordRan();
+        if Log.Mode() = 'testfield' then
+            Rec.TestField(Id);
+    end;
+}

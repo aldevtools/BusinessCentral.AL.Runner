@@ -536,6 +536,10 @@ impl Session {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenEditNewRecordError);
                 Ok(true)
             }
+            Ok(Landing::NewRecordFailed(e)) if first_landing && self.open_edit_new_record_abort(st, &e, writes) => {
+                self.mark_closed(st);
+                Err(self.new_record_form_abort(st))
+            }
             Ok(Landing::NewRecordFailed(e) | Landing::NewRecordEventFailed(e) | Landing::StampFailed(e)) => {
                 Self::refuse_empty_view_landing_error(Err(Signal::Error(e))).map(|()| false)
             }

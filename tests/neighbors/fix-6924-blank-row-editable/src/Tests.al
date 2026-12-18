@@ -918,3 +918,298 @@ codeunit 79959 "NB BR T 79959"
     end;
 }
 
+
+codeunit 79960 "NB BR T 79960"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB BR Log";
+
+    [Test]
+    procedure Seq_E5()
+    var
+        P: TestPage "NB BR Base";
+        Row: Record "NB BR Row";
+    begin
+        Log.Start('none');
+        P.OpenEdit();
+        P.New();
+        if P.Id.AsInteger() <> 0 then
+            Error('id after New %1', P.Id.AsInteger());
+        P.Id.SetValue(77);
+        if P.Id.AsInteger() <> 77 then
+            Error('id after SetValue %1', P.Id.AsInteger());
+        if P.Next() then
+            Error('Next answered Yes');
+        if P.Id.AsInteger() <> 77 then
+            Error('id after Next %1', P.Id.AsInteger());
+        P.Close();
+        if Row.Count() <> 1 then
+            Error('rows %1', Row.Count());
+        if Log.NewRecords() <> 2 then
+            Error('runs %1', Log.NewRecords());
+    end;
+}
+
+codeunit 79961 "NB BR T 79961"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB BR Log";
+
+    [Test]
+    procedure Seq_E0()
+    var
+        P: TestPage "NB BR NoProp";
+        Row: Record "NB BR Row";
+    begin
+        Log.Start('none');
+        P.OpenEdit();
+        P.New();
+        P.Id.SetValue(77);
+        if P.Id.AsInteger() <> 77 then
+            Error('id after SetValue %1', P.Id.AsInteger());
+        if not P.Next() then
+            Error('Next answered No');
+        if P.Id.AsInteger() <> 0 then
+            Error('id after Next %1', P.Id.AsInteger());
+        P.Close();
+        if Row.Count() <> 1 then
+            Error('rows %1', Row.Count());
+        if Log.NewRecords() <> 4 then
+            Error('runs %1', Log.NewRecords());
+    end;
+}
+
+codeunit 79962 "NB BR T 79962"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB BR Log";
+
+    [Test]
+    procedure Seq_E5_Raise()
+    var
+        P: TestPage "NB BR Base";
+        Row: Record "NB BR Row";
+    begin
+        Log.Start('error');
+        P.OpenEdit();
+        asserterror P.New();
+        if GetLastErrorText() <> 'New method failed because Insert is not allowed. Page = NB BR Base, Id = 79902.' then
+            Error('New: %1', GetLastErrorText());
+        asserterror P.Id.SetValue(77);
+        if GetLastErrorText() <> 'The row does not exist on the TestPage.' then
+            Error('SetValue: %1', GetLastErrorText());
+        if P.Next() then
+            Error('Next answered Yes');
+        P.Close();
+        if Row.Count() <> 0 then
+            Error('rows %1', Row.Count());
+        if Log.NewRecords() <> 1 then
+            Error('runs %1', Log.NewRecords());
+    end;
+}
+
+codeunit 79963 "NB BR T 79963"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB BR Log";
+
+    [Test]
+    procedure Seq_E0_Raise()
+    var
+        P: TestPage "NB BR NoProp";
+        Row: Record "NB BR Row";
+    begin
+        Log.Start('error');
+        P.OpenEdit();
+        asserterror P.New();
+        if GetLastErrorText() <> 'New method failed because Insert is not allowed. Page = NB BR NoProp, Id = 79905.' then
+            Error('New: %1', GetLastErrorText());
+        asserterror P.Id.SetValue(77);
+        if GetLastErrorText() <> 'The row does not exist on the TestPage.' then
+            Error('SetValue: %1', GetLastErrorText());
+        if P.Next() then
+            Error('Next answered Yes');
+        P.Close();
+        if Row.Count() <> 0 then
+            Error('rows %1', Row.Count());
+        if Log.NewRecords() <> 1 then
+            Error('runs %1', Log.NewRecords());
+    end;
+}
+
+codeunit 79964 "NB BR T 79964"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB BR Log";
+
+    [Test]
+    procedure Seq_List_E0_Raise()
+    var
+        P: TestPage "NB BR ListNoProp";
+        Row: Record "NB BR Row";
+    begin
+        Log.Start('error');
+        P.OpenEdit();
+        asserterror P.New();
+        if GetLastErrorText() <> 'New method failed because Insert is not allowed. Page = NB BR ListNoProp, Id = 79918.' then
+            Error('New: %1', GetLastErrorText());
+        asserterror P.Id.SetValue(77);
+        if GetLastErrorText() <> 'The row does not exist on the TestPage.' then
+            Error('SetValue: %1', GetLastErrorText());
+        if P.Next() then
+            Error('Next answered Yes');
+        P.Close();
+        if Row.Count() <> 0 then
+            Error('rows %1', Row.Count());
+        if Log.NewRecords() <> 1 then
+            Error('runs %1', Log.NewRecords());
+    end;
+}
+
+codeunit 79965 "NB BR T 79965"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB BR Log";
+
+    [Test]
+    procedure Seq_Card_E5_Raise()
+    var
+        P: TestPage "NB BR CardBase";
+        Row: Record "NB BR Row";
+    begin
+        Log.Start('error');
+        P.OpenEdit();
+        asserterror P.New();
+        if GetLastErrorText() <> 'New method failed because Insert is not allowed. Page = NB BR CardBase, Id = 79919.' then
+            Error('New: %1', GetLastErrorText());
+        asserterror P.Id.SetValue(77);
+        if GetLastErrorText() <> 'The row does not exist on the TestPage.' then
+            Error('SetValue: %1', GetLastErrorText());
+        if P.Next() then
+            Error('Next answered Yes');
+        P.Close();
+        if Row.Count() <> 0 then
+            Error('rows %1', Row.Count());
+        if Log.NewRecords() <> 1 then
+            Error('runs %1', Log.NewRecords());
+    end;
+}
+
+codeunit 79966 "NB BR T 79966"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB BR Log";
+
+    [Test]
+    procedure Base_View_Seq()
+    var
+        P: TestPage "NB BR Base";
+        Row: Record "NB BR Row";
+    begin
+        Log.Start('none');
+        P.OpenView();
+        if P.First() then
+            Error('First answered Yes');
+        P.Close();
+        if Log.NewRecords() <> 1 then
+            Error('runs %1', Log.NewRecords());
+    end;
+}
+
+codeunit 79967 "NB BR T 79967"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB BR Log";
+
+    [Test]
+    procedure NoProp_View_Seq()
+    var
+        P: TestPage "NB BR NoProp";
+        Row: Record "NB BR Row";
+    begin
+        Log.Start('none');
+        P.OpenView();
+        if P.First() then
+            Error('First answered Yes');
+        P.Close();
+        if Log.NewRecords() <> 2 then
+            Error('runs %1', Log.NewRecords());
+    end;
+}
+
+codeunit 79968 "NB BR T 79968"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB BR Log";
+
+    [Test]
+    procedure ListBase_OpenNew_Raise()
+    var
+        P: TestPage "NB BR ListNoProp";
+        Row: Record "NB BR Row";
+    begin
+        Log.Start('error');
+        asserterror P.OpenNew();
+        if GetLastErrorText() <> 'Page New - NB BR ListNoProp has to close.' then
+            Error('text %1', GetLastErrorText());
+    end;
+}
+
+codeunit 79969 "NB BR T 79969"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB BR Log";
+
+    [Test]
+    procedure ListBase_OpenNew_TestField()
+    var
+        P: TestPage "NB BR ListNoProp";
+        Row: Record "NB BR Row";
+    begin
+        Log.Start('testfield');
+        asserterror P.OpenNew();
+        if GetLastErrorText() <> 'Page New - NB BR ListNoProp has to close.' then
+            Error('text %1', GetLastErrorText());
+    end;
+}
+
+codeunit 79970 "NB BR T 79970"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB BR Log";
+
+    [Test]
+    procedure ListBase_OpenNew()
+    var
+        P: TestPage "NB BR ListNoProp";
+        Row: Record "NB BR Row";
+    begin
+        Log.Start('none');
+        P.OpenNew();
+        P.Close();
+        if Log.NewRecords() <> 1 then
+            Error('runs %1', Log.NewRecords());
+    end;
+}

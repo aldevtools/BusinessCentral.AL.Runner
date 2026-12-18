@@ -22,5 +22,11 @@ NB BR T 79935::PlusFree_Edit_Raise	ASSUMED open-edit-new-record-error (the landi
 NB BR T 79937::ListBase_Edit_Raise	ASSUMED open-edit-new-record-error (the landing is main's step S; the raise: T_W_E0 Edit_err)
 NB BR T 79959::FullFree_Edit_Raise	ASSUMED open-edit-new-record-error (the landing is main's step S; the raise: T_W_E0 Edit_err)
 NB BR T 79947::NoProp_Edit_Asserterror	ASSUMED open-edit-new-record-error (T_W_E0: asserterror around OpenEdit catches nothing)
-NB BR T 79948::Base_Edit_TestField	REFUSED an error raised by OnNewRecord or OnAfterGetCurrRecord at the open of a page over an empty view
 NB BR T 79946::Base_Edit_Asserterror	ASSUMED blank-row-repeater-editable,open-edit-new-record-error (T_W_E5 Edit_err: asserterror around OpenEdit catches nothing; main passes it because no error is raised at all)
+NB BR T 79948::Base_Edit_TestField	ASSUMED blank-row-repeater-editable,open-edit-new-record-error (corpus branch p1218-blank-row-editable T_W_E5: TestField in OnNewRecord at OpenEdit raises FormAbort:TestField, `Page <name> has to close.`)
+NB BR T 79949::NoProp_Edit_TestField	ASSUMED open-edit-new-record-error (corpus branch p1218-blank-row-editable T_W_E0: the same abort)
+NB BR T 79960::Seq_E5	ASSUMED blank-row-repeater-editable (corpus branch p1218-blank-row-editable SEQ cells, W_E5: New, SetValue, Next answers No, Close inserts)
+NB BR T 79962::Seq_E5_Raise	ASSUMED blank-row-repeater-editable,open-edit-new-record-error (SEQ cells, raising OnNewRecord on W_E5: New raises, SetValue raises, Next answers No)
+NB BR T 79963::Seq_E0_Raise	ASSUMED open-edit-new-record-error (SEQ cells, raising OnNewRecord on W_E0)
+NB BR T 79964::Seq_List_E0_Raise	ASSUMED open-edit-new-record-error (SEQ cells, raising OnNewRecord on L_E0)
+NB BR T 79965::Seq_Card_E5_Raise	ASSUMED open-edit-new-record-error (SEQ cells, raising OnNewRecord on C_E5)
