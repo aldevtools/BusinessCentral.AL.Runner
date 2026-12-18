@@ -153,9 +153,12 @@ impl Workspace {
 
     /// Whether a subscription to table twins is a measured one: exactly two twins, a manual subscriber, an empty element, and an
     /// event that each twin declares as one `[IntegrationEvent]` or `[BusinessEvent]` procedure
-    /// (the TableSubscriber tests of SnUsingTests.al:81/:96 and SnOwnNamespaceTests.al:65/:80 at corpus 245ca3a4b, not yet pinned:
+    /// (the TableSubscriber tests of SnUsingTests.al:81/:96 (the plain name by a `using`, subscriber :120) and :126/:132 (the qualified names),
+    /// SnOwnNamespaceTests.al:65/:80 (the plain name by the own namespace, subscriber :104) at corpus 245ca3a4b, not yet pinned:
     /// twin tables that each raise OnPing from Ping, one manual subscriber codeunit, `''` as the element). Database events
-    /// (OnAfterInsertEvent, field events), static subscribers and other twin counts are not measured: they stay unpicked.
+    /// (OnAfterInsertEvent, field events), static subscribers and other twin counts are not measured: they stay unpicked. Cells
+    /// to add to the corpus (not measured; the gate refuses a twin with an `Access` property and does not read the others): 3 and 4 twin tables (the extra ones in another namespace, one more in
+    /// the selected namespace of another app); the event raised from a table trigger or a table extension; a twin reached only through a third app.
     fn table_subscription_measured(&self, twins: &[usize], sub: &Subscription) -> bool {
         let event = sub.event.trim().trim_matches(|c| c == '\'' || c == '"');
         let element = sub.element.trim().trim_matches('\'');
@@ -163,7 +166,17 @@ impl Workspace {
             && sub.manual
             && element.is_empty()
             && !event.is_empty()
-            && twins.iter().all(|&i| self.declares_custom_event(i, event))
+            && twins
+                .iter()
+                .all(|&i| self.has_no_access_property(i) && self.declares_custom_event(i, event))
+    }
+
+    /// Whether object `i` has no `Access` property: a public table, as both twins of the measured cells are.
+    fn has_no_access_property(&self, i: usize) -> bool {
+        !self
+            .object_ast(i)
+            .properties()
+            .any(|p| p.name().eq_ignore_ascii_case("Access"))
     }
 
     /// Whether object `i` has exactly one procedure named `event`, and it is an `[IntegrationEvent]` or `[BusinessEvent]`.
@@ -265,6 +278,8 @@ mod tests {
         for (header, parts, want_a) in [
             ("namespace S;\nusing B;", &["Pub"][..], false),
             ("namespace A;", &["Pub"][..], true),
+            // The own namespace over a `using` (corpus:"LT SN Own Using Tests"/SubscriberOwnNamespaceAndUsing_PingAlpha).
+            ("namespace A;\nusing B;", &["Pub"][..], true),
             ("namespace S;\nusing B;", &["A", "Pub"][..], true),
             ("namespace S;\nusing B;", &["B", "Pub"][..], false),
         ] {
@@ -390,7 +405,7 @@ mod tests {
     }
 
     /// A table subscription other than the measured one picks none, in a file that would pick: a database event, an event only
-    /// one twin declares, a static subscriber, an element, and a third twin.
+    /// one twin declares, a static subscriber, an element, a twin with an `Access` property and a third twin.
     #[test]
     fn an_unmeasured_table_subscription_picks_none() {
         let (a_src, b_src) = TABLES;
@@ -399,6 +414,8 @@ mod tests {
             "c.al",
             "namespace C;\ntable 30 Pub { [IntegrationEvent(false, false)] procedure OnX() begin end; }",
         )];
+        let internal_b =
+            "namespace B;\ntable 20 Pub { Access = Internal; [BusinessEvent(false)] procedure OnX() begin end; }";
         for (b, sub, extra_app) in [
             (
                 b_src,
@@ -409,6 +426,7 @@ mod tests {
                 false,
             ),
             (no_event_b, PING, false),
+            (internal_b, PING, false),
             (b_src, Subscription { manual: false, ..PING }, false),
             (b_src, Subscription { element: "'F'", ..PING }, false),
             (b_src, PING, true),
