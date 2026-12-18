@@ -21,7 +21,9 @@ mod no_client;
 mod object;
 mod record_part;
 
-use object::{assume_page_record_five_arguments, empty_text_form, empty_text_with_record, is_open_recordref, no_address_type};
+use object::{
+    assume_page_record_five_arguments, empty_text_form, empty_text_with_record, is_open_recordref, no_address_type,
+};
 
 impl Session {
     /// Whether the program declares an object of `kind` with id `id`.
