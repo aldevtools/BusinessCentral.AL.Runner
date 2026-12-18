@@ -17,6 +17,8 @@ NB Neighbors::EnumOrdinalTextOpenEdit	ASSUMED testfilter-eq-text-open-edit
 NB Neighbors::EarlierFilterOnTheField	ASSUMED testfilter-eq-text-open-edit
 NB Neighbors::FactBoxWithOnFindRecord	ASSUMED testfilter-eq-text-open-edit
 NB Neighbors::FactBoxWithBackgroundTask	ASSUMED testfilter-eq-text-open-edit
+NB Neighbors::TwoFactBoxesOnOneHost	ASSUMED testfilter-eq-text-open-edit
+NB Neighbors::TwoFactBoxesWithOnFindRecord	ASSUMED testfilter-eq-text-open-edit
 NB Neighbors::BooleanFilterStays	ASSUMED testfilter-eq-text-open-edit
 NB Neighbors::EnumFilterStays	ASSUMED testfilter-eq-text-open-edit
 NB Neighbors::EnumNameOfSeveralWordsAndWordOfIt	ASSUMED testfilter-eq-text-open-edit

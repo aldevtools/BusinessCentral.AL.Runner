@@ -139,6 +139,18 @@ page 82322 "NB Task Host"
     layout { area(Content) { repeater(Rows) { field(IdCtl; Rec.Id) { ApplicationArea = All; } field(NameCtl; Rec.Name) { ApplicationArea = All; } } } area(FactBoxes) { part(InfoPart; "NB Task Part") { ApplicationArea = All; SubPageLink = Id = field(Id); } } }
     actions { area(Processing) { action(Fill) { ApplicationArea = All; trigger OnAction() begin Rec.Rows(); if Rec.FindFirst() then; CurrPage.Update(false); end; } } }
 }
+page 82323 "NB Two Host"
+{
+    PageType = Worksheet; SourceTable = "NB Line"; SourceTableTemporary = true; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(Rows) { field(IdCtl; Rec.Id) { ApplicationArea = All; } field(NameCtl; Rec.Name) { ApplicationArea = All; } } } area(FactBoxes) { part(OtherPart; "NB Other Part") { ApplicationArea = All; SubPageLink = Id = field(Id); } part(SamePart; "NB Same Part") { ApplicationArea = All; SubPageLink = Id = field(Id); } } }
+    actions { area(Processing) { action(Fill) { ApplicationArea = All; trigger OnAction() begin Rec.Rows(); if Rec.FindFirst() then; CurrPage.Update(false); end; } } }
+}
+page 82324 "NB Two Find Host"
+{
+    PageType = Worksheet; SourceTable = "NB Line"; SourceTableTemporary = true; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(Rows) { field(IdCtl; Rec.Id) { ApplicationArea = All; } field(NameCtl; Rec.Name) { ApplicationArea = All; } } } area(FactBoxes) { part(FirstPart; "NB Find Part") { ApplicationArea = All; SubPageLink = Id = field(Id); } part(SecondPart; "NB Find Part") { ApplicationArea = All; SubPageLink = Id = field(Id); } } }
+    actions { area(Processing) { action(Fill) { ApplicationArea = All; trigger OnAction() begin Rec.Rows(); if Rec.FindFirst() then; CurrPage.Update(false); end; } } }
+}
 codeunit 82316 "NB Subscriber"
 {
     [EventSubscriber(ObjectType::Page, Page::"NB Rich", 'OnClearFilters', '', false, false)]
@@ -177,6 +189,8 @@ codeunit 82317 "NB Neighbors"
     // test typed that stays, the Enum texts of a Worksheet over a temporary table.
     [Test] procedure FactBoxWithOnFindRecord() var P: TestPage "NB Find Host"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Next(); P.Next(); P.Filter.SetFilter(IsHist, '=1'); Check(P.IdCtl.Value(), '1'); end;
     [Test] procedure FactBoxWithBackgroundTask() var P: TestPage "NB Task Host"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Next(); P.Next(); P.Filter.SetFilter(IsHist, '=1'); Check(P.IdCtl.Value(), '1'); end;
+    [Test] procedure TwoFactBoxesOnOneHost() var P: TestPage "NB Two Host"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Next(); P.Next(); P.Filter.SetFilter(IsHist, '=1'); Check(P.IdCtl.Value(), '1'); end;
+    [Test] procedure TwoFactBoxesWithOnFindRecord() var P: TestPage "NB Two Find Host"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Next(); P.Next(); P.Filter.SetFilter(IsHist, '=1'); Check(P.IdCtl.Value(), '1'); end;
     [Test] procedure BooleanFilterStays() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.Filter.SetFilter(IsHist, 'Yes'); P.Filter.SetFilter(IsHist, '=No'); Check(P.Filter.GetFilter(IsHist), 'Yes'); end;
     [Test] procedure EnumFilterStays() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.Filter.SetFilter(Doc, '<>Order'); P.Filter.SetFilter(Doc, '=Order'); Check(P.Filter.GetFilter(Doc), '<>1'); end;
     [Test] procedure EnumNameOfSeveralWordsAndWordOfIt() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.Filter.SetFilter(Doc, '=Credit Memo'); P.Filter.SetFilter(Doc, '=Credit'); P.Filter.SetFilter(Doc, '="Credit Memo"'); Check(P.Filter.GetFilter(Doc), ''); end;
