@@ -34,7 +34,6 @@ use crate::records::Rec;
 use crate::{Frame, Session};
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::value::{RecordState, RtType, Value};
-use al_data::TableDef;
 use al_ir::{ObjKind, Routine};
 use std::rc::Rc;
 
@@ -50,31 +49,6 @@ pub(super) const NESTING_PROCEDURES_MEASURED: usize = 3;
 /// `I filters=Series: F`), where this runner keeps the two triggers' xRecs apart: in every shape `nested_validate_xrec` does not
 /// share.
 pub(crate) const XREC_CHANGED_UNDER_NESTED_VALIDATE: &str = "a change to xRec (an assignment, a filter or another view of it) in a table procedure called through an event subscriber under a Validate that the table's own code nested: real BC shows it to the outer Validate's trigger too, which this runner keeps apart";
-
-/// The class of a record's buffer at the start of a Validate whose event subscriber calls a table procedure
-/// (`Session::buffer_class`): store kind x the row at the buffer's primary key x its durability, read once when the Validate
-/// starts and kept with the event. Which variable wrote the row, how often and in what order, the fields the buffer holds and
-/// how it was read are no part of it (owner rule 2026-12-03: content and write history are values and chains, not states).
-/// The cells (assumption `xrec-buffer-classes`; `K` corpus PR 1870, `S` PR 2170, `F` PR 2196, `C` PR 2197) all give
-/// "xRec = the buffer at the call" in every class, also where the stored row differs from the buffer (S: `Name := 'mid'`
-/// before the Validate; C:393 another variable changed the committed row; S:1195 a never-read variable over another
-/// variable's row).
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum BufferClass {
-    /// A database record, no row at its key (K:556, K:568, K:580).
-    DbNoRow,
-    /// A database record, a row at its key that the open transaction wrote (K:314, S:275, S:1195 and the cells of the other
-    /// two kinds next to them).
-    DbRowOpenTx,
-    /// A database record, a row at its key that the open transaction did not write (C:260, C:393, C:325).
-    DbRowCommitted,
-    /// A temporary record, no row at its key (F:589, F:609).
-    TempNoRow,
-    /// A temporary record, a row at its key (K:592, S:855, C:896).
-    TempRow,
-    /// The record of a page, read by `GoToKey` (K:424): another source, the page (`buffer_of_test_page`).
-    TestPage,
-}
 
 /// The facts of a buffer's origin `origin_facts` reads: own write, read in the write transaction, lock rule, own Modify, Find of a
 /// committed version, the read.
@@ -568,7 +542,7 @@ impl Session {
                 true,
                 "OnInsert",
                 RecordOp::Insert,
-                self.never_read_record(&r, false),
+                self.never_read_record(&r),
             ),
             (procedures[0], true, "OnModify", RecordOp::Modify, after_get),
             (procedures[0], true, "OnDelete", RecordOp::Delete, after_get),
@@ -1181,7 +1155,7 @@ impl Session {
             (r.temporary, Self::origin_facts(r)) == (true, Some((true, false, false, false, false, NoRead)));
         Self::buffer_of_own_insert(r)
             || self.buffer_after_get(r)
-            || self.never_read_record(r, false)
+            || self.never_read_record(r)
             || temporary_own_insert
             || self.pinned_buffer_cell(r, handle)
     }
@@ -1201,7 +1175,7 @@ impl Session {
 
     /// The buffer `AfterGet` (corpus:"XTC XRec Through Cu Tests"/AfterGet): not temporary, a Get of the row the
     /// open transaction inserted and wrote nothing to since (`write_notes::inserted_unwritten`).
-    pub(super) fn buffer_after_get(&self, r: &RecordState) -> bool {
+    fn buffer_after_get(&self, r: &RecordState) -> bool {
         self.read_of_unwritten_insert(r, AFTER_GET)
     }
 
@@ -1219,17 +1193,17 @@ impl Session {
     }
 
     /// A record that read and wrote no row and holds no other record's fields (`Way3_FreshRecord` :430-440: Init, then field
-    /// assignments; the record the OnInsert cells :567-587 insert, `InsertWith` :527): temporary or not as asked, no row
-    /// origin, no position (`RecordState::position`), no row version, and no `:=`, TransferFields or other copy of another
-    /// record's fields (`RecordState::fields_from_other`).
-    fn never_read_record(&self, r: &RecordState, temporary: bool) -> bool {
+    /// assignments; the record the OnInsert cells :567-587 insert, `InsertWith` :527): not temporary, no row origin, no position
+    /// (`RecordState::position`), no row version, and no `:=`, TransferFields or other copy of another record's fields
+    /// (`RecordState::fields_from_other`).
+    fn never_read_record(&self, r: &RecordState) -> bool {
         (
             r.temporary,
             r.row_origin,
             r.position.is_none(),
             r.version_entry.0.is_none(),
             r.fields_from_other,
-        ) == (temporary, None, true, true, false)
+        ) == (false, None, true, true, false)
     }
 
     /// Whether the open transaction inserted the row of the buffer `r` and wrote nothing to it since: every store write since
@@ -1274,40 +1248,6 @@ impl Session {
         !r.temporary && Self::origin_facts(r) == Some((true, false, false, false, false, NoRead))
     }
 
-    /// The class of the buffer of `rec`, a record of table `t`, as a Validate of it starts (`BufferClass`); `None` for a buffer
-    /// no class stands for: the answer of main stays. The one owner of the rule; read once, by `validate_hooks`.
-    pub(super) fn buffer_class(&mut self, t: &TableDef, rec: &Rec) -> Option<BufferClass> {
-        let r = rec.borrow();
-        // A whole record written into the buffer (RecordRef.SetTable, TransferFields, Page.GetRecord) is no cell's step.
-        if r.fields_from_other {
-            return None;
-        }
-        if self.buffer_of_test_page(&r) {
-            return Some(BufferClass::TestPage);
-        }
-        // A temporary record has its own store; a CRM table and a table whose rows are computed have none a cell measured.
-        if self.crm_connection_of(rec).is_some() || r.temporary != r.temp_id.is_some() || self.store.is_virtual(t) {
-            return None;
-        }
-        let key = t.primary_key(&r.fields);
-        let cx = self.cx_for(rec, t).ok()?;
-        let (store, unmeasured) = self.store_of(rec);
-        if unmeasured {
-            return None;
-        }
-        let row = store.row_field_holds(&cx, t, &key, 0, |_| true);
-        match (r.temporary, row) {
-            (true, false) => Some(BufferClass::TempNoRow),
-            (true, true) => Some(BufferClass::TempRow),
-            (false, false) => Some(BufferClass::DbNoRow),
-            // The open transaction's writes tell the durability only when every store write is in them.
-            (false, true) if self.row_writes(&r, super::write_notes::untouched) => Some(BufferClass::DbRowCommitted),
-            (false, true) if self.row_writes(&r, super::write_notes::inserted_or_modified_last) => {
-                Some(BufferClass::DbRowOpenTx)
-            }
-            (false, true) => None,
-        }
-    }
 }
 
 /// What a reader can tell apart on an xRec besides its field values: filters, filter group, marks, MarkedOnly, key and sort.

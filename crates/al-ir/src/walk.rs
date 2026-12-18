@@ -924,6 +924,7 @@ fn walk_control<V: RefVisitor>(
         ext_triggers,
         caption_modifies,
         ext_replaced: _,
+        ext_modifies,
         run_object,
         action_ref: _,
         prop_texts: _,
@@ -992,6 +993,9 @@ fn walk_control<V: RefVisitor>(
         obj(v, ext);
     }
     for (ext, _) in caption_modifies {
+        obj(v, ext);
+    }
+    for ext in ext_modifies {
         obj(v, ext);
     }
     if let Some(r) = run_object {
