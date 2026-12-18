@@ -35,6 +35,10 @@ enum Sync {
     /// corpus:"LT QC Find View Tests"/DocPart_OpenEdit_LinesOfH1: OpenEdit, GoToKey('H1'), `part_log = find(=><)=Yes:10000;`
     /// once).
     Stayed,
+    /// The host's Worksheet landed on the first row of a re-read view (`filter_changed`): every visible part as `Plain`, except a
+    /// part whose link values did not change, which runs no trigger (probe 8230 cells L and M, assumption
+    /// `testfilter-eq-text-open-edit`: Cell_*_row1_drop_*, Cell_*_real_bool_filter row 3 to row 3).
+    Landed,
 }
 
 impl Session {
@@ -420,6 +424,14 @@ impl Session {
         self.sync_parts_with(st, Sync::Plain)
     }
 
+    /// [`Self::sync_parts`] after the host's Worksheet landed on the first row of its re-read view (`Sync::Landed`).
+    pub(super) fn sync_parts_landed(&mut self, st: &St) -> Result<(), Signal> {
+        if !st.borrow().parts.is_empty() {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextOpenEdit);
+        }
+        self.sync_parts_with(st, Sync::Landed)
+    }
+
     /// [`Self::sync_parts`] as the host opens: the parts hidden by a Visible expression read their rows too, in the order of the
     /// controls (corpus:"LT P99 InvisiblePart"/P99_FlagFalseAtOpen).
     pub(super) fn sync_parts_at_open(&mut self, st: &St) -> Result<(), Signal> {
@@ -591,12 +603,14 @@ impl Session {
                     // A FactBox part of a Provider chain does not read again when the host it stands on is inserted by the first
                     // call on a part (corpus:"LT PV Provider Matrix" Provider_PartsAddedByPageExtensionInFactBoxes_OpenNew `new`
                     // ends at `detail-row()`, the read follows with the key: `keyed` `lines-row(0)`).
-                    if matches!(how, Sync::Plain | Sync::GoToKeyMoved)
+                    if matches!(how, Sync::Plain | Sync::GoToKeyMoved | Sync::Landed)
                         && child.borrow().chain_refill == ChainRefill::Skipped
                     {
                         continue;
                     }
-                    if matches!(how, Sync::Plain | Sync::GoToKeyMoved) && self.chain_part_back_walk(st, *i, child) {
+                    if matches!(how, Sync::Plain | Sync::GoToKeyMoved | Sync::Landed)
+                        && self.chain_part_back_walk(st, *i, child)
+                    {
                         child.borrow_mut().read_backwards = Some(crate::pages::ReadBackwards::AfterMove);
                     }
                     // Such a part reads nothing on a host move that keeps its link values, forward or back (corpus:"LT PartReads Open"
@@ -606,7 +620,8 @@ impl Session {
                         && (self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord")))
                     .then_some(false)
                     // A part linked through a Provider whose row did not change keeps what it shows (see `keeps_provider_link`).
-                    .or_else(|| (has_provider(*i) && self.link_by_fields_only(st, *i)).then_some(true));
+                    .or_else(|| (has_provider(*i) && self.link_by_fields_only(st, *i)).then_some(true))
+                    .or_else(|| (how == Sync::Landed).then_some(true));
                     let r = self.sync_part(st, *i, child);
                     self.part_sync_keeps_same_link = None;
                     r?;

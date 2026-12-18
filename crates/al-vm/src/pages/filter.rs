@@ -236,6 +236,19 @@ impl Session {
         }
     }
 
+    /// A landing whose window starts at the first row of the view (`landed_from_view_start`).
+    fn land_from_view_start(&mut self, st: &St) -> Result<(), Signal> {
+        st.borrow_mut().landed_from_view_start = true;
+        let r = self.page_first_row_from(st, "-", false);
+        let mut s = st.borrow_mut();
+        s.landed_from_view_start = false;
+        // A landing that found no row holds an empty window from the view's start (`end_move_without_read`).
+        if s.cursor != Cursor::Row {
+            s.find_window_at_view_start = true;
+        }
+        r
+    }
+
     /// The page reads its rows again after the filter or the key changed, and stands on the first
     /// match (corpus testpage/TestPageFilterPosition_Tests.al:SetFilter_ExcludingTheCurrentRow_*,
     /// SetFilter_EvenWhenCurrentRowStillQualifies_RepositionsToTheFirstMatch). `set_filter`: the change came from
@@ -266,24 +279,18 @@ impl Session {
         // DCE_TestPage_OpenView_Rows `OnFindRecord(-)`, DCE_TestPage_OpenEdit_Rows, DCE_TestPage_OpenView_Empty); a list keeps `=><`.
         // A Worksheet with OnFindRecord asks `-` after a filter text as well, and lands on the first row of the new view, empty text,
         // dropped `=` text and real filter alike (probe 8230 cell L: Cell_{T,F}_{Edit,View}_row3_*; assumption `testfilter-eq-text-open-edit`).
-        let worksheet_find = set_filter
-            && self.declares(st, "onfindrecord")
+        let worksheet = set_filter
             && self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Worksheet);
-        let r = if (!self.is_list(st) || worksheet_find) && self.declares(st, "onfindrecord") {
-            if worksheet_find {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextOpenEdit);
-            }
+        let worksheet_find = worksheet && self.declares(st, "onfindrecord");
+        let r = if worksheet_find {
+            // The Worksheet's window starts at the first row of the view and asks no OnNextRecord(-1) after its last read, as after a
+            // TestPart filter (`land_from_view_start`; cell L: no `Next:-1` in the log).
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextOpenEdit);
+            self.land_from_view_start(st)
+        } else if !self.is_list(st) && self.declares(st, "onfindrecord") {
             self.page_first_row_from(st, "-", false)
         } else if set_filter && Self::find_part_calls(st, FindPartAt::FilterLanding) && self.find_list_part(st)? {
-            st.borrow_mut().landed_from_view_start = true;
-            let r = self.page_first_row_from(st, "-", false);
-            let mut s = st.borrow_mut();
-            s.landed_from_view_start = false;
-            // A landing that found no row holds an empty window from the view's start (`end_move_without_read`).
-            if s.cursor != Cursor::Row {
-                s.find_window_at_view_start = true;
-            }
-            r
+            self.land_from_view_start(st)
         } else {
             self.page_first_row(st)
         };
@@ -340,6 +347,7 @@ impl Session {
             Some(super::host_moves_quiet_parts::QuietParts::Linked { backward }) => {
                 self.sync_parts_after_move(st, backward)
             }
+            Some(super::host_moves_quiet_parts::QuietParts::None) | None if worksheet => self.sync_parts_landed(st),
             Some(super::host_moves_quiet_parts::QuietParts::None) | None => self.sync_parts(st),
         }
     }

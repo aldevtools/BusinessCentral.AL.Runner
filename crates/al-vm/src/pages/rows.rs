@@ -685,7 +685,10 @@ impl Session {
                 if let Some(first) = keys.first() {
                     rec.borrow_mut().fields = first.stored.clone().into();
                 }
-                self.nav_next(st, -1)?;
+                // A landing from the view's start (`land_from_view_start`) asks no step back (probe 8230 cell L, Cell_F_*_drop_*).
+                if !st.borrow().landed_from_view_start {
+                    self.nav_next(st, -1)?;
+                }
                 if ascending_find_list_ended {
                     st.borrow_mut().view_read_to_end = true;
                 }

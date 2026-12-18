@@ -12,6 +12,7 @@
 //! the modify of a changed row first, a re-read of all rows, the landing on the first row, the record-read triggers of the host and
 //! its parts (corpus probe 8230 cell L, assumption `testfilter-eq-text-open-edit`). The calls after the drop are each their own step.
 
+use super::shown::shown_tree;
 use super::*;
 use al_builtins::value::RtType;
 use al_data::TableDef;
@@ -128,6 +129,29 @@ impl Session {
         }
     }
 
+    /// The cell of the text after the `=` (`rest`): the pinned cells, else the Worksheet landing of cells L and M.
+    fn eq_text_measured(
+        &mut self,
+        st: &St,
+        rec: &Rec,
+        table: &TableDef,
+        pos: usize,
+        rest: &str,
+        list: bool,
+    ) -> Result<EqCell, Signal> {
+        let cell = self.eq_text_pinned_cell(st, rec, table, pos, rest, list)?;
+        if matches!(cell, EqCell::Unmeasured(_)) && self.eq_text_landing_text(st, table, pos, rest, list) {
+            let (view, edit) = {
+                let s = st.borrow();
+                (s.test_open_view(), s.test_open_edit())
+            };
+            if view || edit {
+                return self.eq_text_landing_cell(st);
+            }
+        }
+        Ok(cell)
+    }
+
     /// The cell of the text after the `=` (`rest`) on a List (`list`) or Worksheet `st`. Every fact is required as the corpus
     /// measured it:
     /// - the page opened by the test's own `OpenView` (corpus:"TP TmpFilter Tests"/TempCase, corpus:"TP TmpFilter Tests"/PhysCase, corpus:"TP TmpFilter Tests"/TempList_FillOne_FirstThenTwoFiltersThenFirst, corpus:"TP TmpFilter Tests"/TempList_Fill_FirstThenTwoFiltersThenFirst;
@@ -138,7 +162,7 @@ impl Session {
     /// - no filter of group 0 on the field yet; or, on the temporary Worksheet with an Enum member's name, the test's own filter
     ///   typed as a member's name (corpus:"WEQ Tests"/TempWorksheet_BareFilterThenEqFilter: `Order`, then `=Quote` and `=Invoice` keep `Order`), which
     ///   stays.
-    fn eq_text_measured(
+    fn eq_text_pinned_cell(
         &mut self,
         st: &St,
         rec: &Rec,
@@ -169,7 +193,7 @@ impl Session {
         let temporary = rec.borrow().temporary;
         let unfiltered = rec.borrow().filters.iter().all(|f| !(f.field == pos && f.group == 0));
         if open_edit {
-            return self.eq_text_open_edit_cell(st, rec, list, temporary, unfiltered, kind);
+            return self.eq_text_open_edit_cell(st, list, temporary, unfiltered, kind);
         }
         if unfiltered {
             return Ok(Self::eq_text_cell(list, temporary, kind));
@@ -200,7 +224,6 @@ impl Session {
     fn eq_text_open_edit_cell(
         &mut self,
         st: &St,
-        rec: &Rec,
         list: bool,
         temporary: bool,
         unfiltered: bool,
@@ -222,6 +245,68 @@ impl Session {
         if draft && (from_new || dirty) {
             return Ok(EqCell::Unmeasured(
                 "that the test opened with OpenEdit, on a new row the test started with New() or typed into (not measured)",
+            ));
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextOpenEdit);
+        Ok(EqCell::Pinned)
+    }
+
+    /// Whether `rest` (the text after the `=`) on the field at `pos` is a text of cells L and M of probe 8230 on a Worksheet: the
+    /// Boolean words `0`, `1` and `No`, or on an Enum the empty text, a member's name, caption or ordinal, written bare or in quotes.
+    /// Every other text is not measured (`=Foo`, Option and Integer fields, Date fields).
+    fn eq_text_landing_text(&self, st: &St, table: &TableDef, pos: usize, rest: &str, list: bool) -> bool {
+        let worksheet = !list
+            && self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Worksheet);
+        match &table.fields[pos].ty {
+            RtType::Boolean => worksheet && ["0", "1", "No"].contains(&rest),
+            RtType::Enum(id) => {
+                let object = &self.engine.program.objects[*id as usize];
+                let word = rest.trim().trim_matches('"');
+                worksheet
+                    && (word.is_empty()
+                        || object
+                            .enum_values
+                            .iter()
+                            .any(|(o, n)| n == word || o.to_string() == word)
+                        || object.enum_captions.iter().any(|(_, c)| c == word))
+            }
+            _ => false,
+        }
+    }
+
+    /// A dropped text on a Worksheet, the page opened with the test's own `OpenView` or `OpenEdit`: the filter call of an empty text
+    /// without clearing a filter already on the field (cells L and M, assumption `testfilter-eq-text-open-edit`: `Yes` then `=No`
+    /// keeps `Yes`; `<>Order` then `=Order` keeps `<>1`). A blank row the test started with New() or typed into is not measured.
+    fn eq_text_landing_cell(&mut self, st: &St) -> Result<EqCell, Signal> {
+        let (draft, from_new, dirty) = {
+            let s = st.borrow();
+            (s.draft, s.draft_from_new, s.dirty)
+        };
+        if draft && (from_new || dirty) {
+            return Ok(EqCell::Unmeasured(
+                "on a new row the test started with New() or typed into (the landing after the dropped text is not measured there)",
+            ));
+        }
+        // Parts that read their rows from OnFindRecord or run a background task, and a changed row with a part linked from it, log
+        // what no cell has for the part after the drop (cells L and M: the part asks `-`; the part's OnAfterGetCurrRecord runs at the
+        // SetValue): refused.
+        let linked_part = |p: &St| {
+            self.declares_or_ext_declares(p, "onfindrecord")
+                || self.declares_or_ext_declares(p, "onpagebackgroundtaskcompleted")
+        };
+        let parts = shown_tree(st).into_iter().skip(1).collect::<Vec<_>>();
+        if parts.iter().any(linked_part) {
+            return Ok(EqCell::Unmeasured(
+                "on a Worksheet with a part that reads its rows from OnFindRecord or runs a page background task (the part's reads \
+                 after the dropped text are not served)",
+            ));
+        }
+        let changed = dirty
+            || (st.borrow().cursor == Cursor::Row
+                && !Self::same_values(&self.page_rec(st).borrow().fields, &self.page_xrec_fields(st)));
+        if changed && !parts.is_empty() {
+            return Ok(EqCell::Unmeasured(
+                "on a changed row of a Worksheet with a part (BC runs the part's OnAfterGetCurrRecord at the SetValue; not served)",
             ));
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextOpenEdit);
