@@ -281,20 +281,26 @@ fn the_apps_in_view_decide() {
     let lib = || app("lib", &[], &[table("")]);
     // Directly named dependency: AL0797. One level down without propagation: the compiler gives AL0185, no AL0797 here.
     assert_eq!(
-        got_apps(vec![lib(), app("main", &["lib"], &[user.clone()])], &[]),
+        got_apps(vec![lib(), app("main", &["lib"], std::slice::from_ref(&user))], &[]),
         vec![AL0797]
     );
     let mid = |deps: &[&str]| app("mid", deps, &["codeunit 50199 \"Mid\" { }".to_string()]);
     let through = |p: bool| {
         got_apps(
-            vec![lib(), mid(&["lib"]), app("main", &["mid"], &[user.clone()])],
+            vec![lib(), mid(&["lib"]), app("main", &["mid"], std::slice::from_ref(&user))],
             &[("mid", p), ("lib", false)],
         )
     };
     assert_eq!(through(true), vec![AL0797]);
     assert!(through(false).is_empty());
     // Without the manifest of `mid` the answer is not known.
-    assert!(got_apps(vec![lib(), mid(&["lib"]), app("main", &["mid"], &[user.clone()])], &[]).is_empty());
+    assert!(
+        got_apps(
+            vec![lib(), mid(&["lib"]), app("main", &["mid"], std::slice::from_ref(&user))],
+            &[]
+        )
+        .is_empty()
+    );
     // A table of the same name in an app in view: the name finds it, whatever app `MovedTo` names (here `live`'s id, then not).
     let live_app = |name: &str, id: u32| app("live", &[], &[live(name, id)]);
     let both = |live: AppSource, moved_to_live: bool| {
@@ -304,7 +310,7 @@ fn the_apps_in_view_decide() {
             lib()
         };
         got_apps(
-            vec![live, lib, app("main", &["lib", "live"], &[user.clone()])],
+            vec![live, lib, app("main", &["lib", "live"], std::slice::from_ref(&user))],
             &[("lib", false), ("live", false)],
         )
     };
@@ -321,7 +327,7 @@ fn the_apps_in_view_decide() {
                 live_app("Moved Row", 50100),
                 lib(),
                 app("mid", &["live"], &["codeunit 50199 \"Mid\" { }".to_string()]),
-                app("main", &["lib", "mid"], &[user.clone()]),
+                app("main", &["lib", "mid"], std::slice::from_ref(&user)),
             ],
             &[("lib", false), ("live", false), ("mid", p)],
         )
@@ -331,7 +337,7 @@ fn the_apps_in_view_decide() {
     // A dependency that is not loaded may propagate a table of that name: main's result.
     assert!(
         got_apps(
-            vec![lib(), app("main", &["lib", "elsewhere"], &[user.clone()])],
+            vec![lib(), app("main", &["lib", "elsewhere"], std::slice::from_ref(&user))],
             &[("lib", false)]
         )
         .is_empty()
