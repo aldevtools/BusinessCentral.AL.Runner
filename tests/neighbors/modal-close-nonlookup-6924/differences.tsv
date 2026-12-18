@@ -59,6 +59,6 @@ NB CM Tests::PartAQ_NoWrite_PageRefuses_VarPlain	ASSUMED modal-handler-error-clo
 NB CM Tests::PartAQ_NoWrite_PartBRefuses_VarPlain	ASSUMED modal-handler-error-close-outside-lookup (probe ModalCommit.al PartAQ_NoWrite_PartBRefuses_VarPlain, corpus branch p1218-modal-r3, no corpus PR yet)
 NB CM Tests::PartBQ_NoWrite_PartBRefuses_StaticStmt	ASSUMED modal-handler-error-close-outside-lookup (probe ModalCommit.al PartBQ_NoWrite_PartBRefuses_StaticStmt, corpus branch p1218-modal-r3, no corpus PR yet)
 NB CM Tests::PartBQ_Write_AllAllow_StaticAct	ASSUMED modal-handler-error-close-outside-lookup (probe ModalCommit.al PartBQ_Write_AllAllow_StaticAct, corpus branch p1218-modal-r3, no corpus PR yet)
-NB Forms 69342::PartCloseTriggerCommits_Allowed	ASSUMED modal-handler-error-close-outside-lookup (probe ModalCommit.al PartAQ_NoWrite_AllAllow_VarPlain, corpus branch p1218-modal-r3, no corpus PR yet)
+NB Forms 69342::PartCloseTriggerCommits_Allowed	ASSUMED modal-handler-error-close-outside-lookup,ran-after-refused-step (probe ModalCommit.al PartAQ_NoWrite_AllAllow_VarPlain, corpus branch p1218-modal-r3, no corpus PR yet)
 NB Modal 69301::TwoParts_LookupTrue_Allowed	ASSUMED modal-handler-error-close-outside-lookup (probe ModalLookupPartsSrc.al DocSS_AllAllow_VarLookupStmt, corpus branch p1218-modal-r3, no corpus PR yet)
 NB Modal 69318::DirectLookupModeTrue_Refused	ASSUMED modal-handler-error-close-outside-lookup (probe ModalLookupParts.al S1_Part1Refuses_VarLookupStmt, corpus branch p1218-modal-r3, no corpus PR yet)
