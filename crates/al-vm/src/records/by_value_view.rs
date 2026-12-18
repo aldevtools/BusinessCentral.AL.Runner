@@ -75,6 +75,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 mod hand_on;
+mod read_committed;
 mod ref_source;
 pub(crate) use ref_source::RefStep;
 
@@ -153,6 +154,9 @@ enum HandOn {
 enum RowOrigin {
     /// A `Get` or `FindFirst` statement of the test codeunit's own procedures (`RecordState::codeunit_read`).
     CodeunitRead,
+    /// A `FindFirst` statement and then one `Next` statement of the test codeunit's own procedures
+    /// (`RecordState::codeunit_read`, assumption `by-value-next-after-find-first`).
+    FindFirstNext,
     /// The line of a TestPage list a control's write validates (`ValidateSite::TestPageControl::trapped_static_list_line`).
     ListLine,
 }
@@ -961,6 +965,9 @@ impl Session {
                 .is_some_and(|t| t.kind == ObjKind::Table && t.id.is_some() && callee.extends_id == t.id),
             _ => false,
         };
+        let own_rec_evidence = (call.dispatch == Dispatch::Direct && own_table && callee.kind == ObjKind::Table)
+            .then(|| self.own_rec_evidence(call, source))
+            .flatten();
         match (call.dispatch, callee.kind) {
             (Dispatch::Direct, ObjKind::Table | ObjKind::TableExtension)
                 if own_table
@@ -970,15 +977,7 @@ impl Session {
                 Some(Evidence::Assumed(Assumption::ByValueOwnTableLocalCopy))
             }
             // Group A of corpus PRs 1604 and 1729: Rec handed to a procedure of its own table on the caller's instance.
-            (Dispatch::Direct, ObjKind::Table)
-                if own_table
-                    && self.hand_on_routines_plain(call)
-                    && self
-                        .own_rec_hand_on(call, source)
-                        .is_some_and(|origin| self.hand_on_view(&source.borrow(), HandOn::OwnRec(origin))) =>
-            {
-                Some(Evidence::Assumed(Assumption::ByValueHandOnView))
-            }
+            (Dispatch::Direct, ObjKind::Table) if own_table && own_rec_evidence.is_some() => own_rec_evidence,
             // Group E of corpus PRs 1604 and 1729: a plain local of another table handed within the same object.
             (Dispatch::Direct, kind @ (ObjKind::Table | ObjKind::TableExtension))
                 if !own_table
@@ -1416,6 +1415,13 @@ impl Session {
                 c.view_assumption = measured
                     .and_then(Evidence::assumption)
                     .or(load_read.then_some(Assumption::ByValueLoadFieldsAfterRead));
+            }
+            // A caller under ReadIsolation ReadCommitted (assumption `by-value-read-committed-view`): the default view, and the
+            // copy's own ReadIsolation read refuses (`read_committed.rs`).
+            None if read_committed::read_committed_view(&s, measured, callee_kind, from_codeunit) => {
+                primary_view(&mut c);
+                c.view_assumption = Some(Assumption::ByValueReadCommittedView);
+                c.read_isolation_unpinned = true;
             }
             // Another callee, or one of `by-value-table-proc-other-table` whose view the probe did not measure: main's view. A
             // report procedure's copy refuses there, whoever calls it: its cells show BC drops a secondary key main kept

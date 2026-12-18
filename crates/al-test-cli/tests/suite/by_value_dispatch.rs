@@ -216,15 +216,17 @@ codeunit 50166 "BD Test"
         Expect(Callee.TotalAfterFind(Line), '0');
     end;
 
+    // ReadCommitted of the caller gives the copy the default view (assumption `by-value-read-committed-view`; the refused
+    // neighbors of that rule are in tests/neighbors/byvalue-view-np).
     [Test]
-    procedure ReadIsolation_Refused()
+    procedure ReadIsolation_ReadCommitted_Flagged()
     var
         Line: Record "BD Row";
     begin
         Seed(Line);
         Line.ReadIsolation := IsolationLevel::ReadCommitted;
         Line.SetRange(Status, Line.Status::Posted);
-        Expect(Callee.Filters(Line), '');
+        Expect(Callee.Filters(Line), 'temp=No f={}');
     end;
 
     [Test]
@@ -282,7 +284,7 @@ fn by_value_copies_outside_the_measured_calls_and_record_state_refuse_or_keep_ma
         ("TemporaryToInterface_Refused", VIEW_REFUSED, false),
         ("SetLoadFields_AfterARead_Flagged", PASS, true),
         ("SetAutoCalcFields_Flagged", PASS, true),
-        ("ReadIsolation_Refused", VIEW_REFUSED, false),
+        ("ReadIsolation_ReadCommitted_Flagged", PASS, true),
         ("TableProcedure_SameRecord_Pinned", PASS, false),
         ("TableProcedure_OtherVariable_Refused", VIEW_REFUSED, false),
         ("TableProcedure_RecFromTableCode_Refused", VIEW_REFUSED, false),

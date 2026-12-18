@@ -1,0 +1,11 @@
+{
+  "id": "6b1d4a52-3c1e-4f4e-9b8a-5d6b0a1f7a11",
+  "name": "Neighbors by-value view NP",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 50000, "to": 50199 }],
+  "dependencies": []
+}
