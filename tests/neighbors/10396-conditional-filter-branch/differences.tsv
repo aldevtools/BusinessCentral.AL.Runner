@@ -17,3 +17,8 @@ NB CFB Tests::Measured_ExtensionFieldOfAnotherApp	ASSUMED relation-columns-filte
 NB CFB Tests::Measured_BranchWithAFilterInItsWhere	ASSUMED relation-columns-filter-branch (corpus PR 2324)
 NB CFB Tests::Measured_ConstOnABlankMember	ASSUMED relation-columns-filter-branch (corpus PR 2324)
 NB CFB Tests::Measured_ConstOnADateTime	ASSUMED relation-columns-filter-branch (corpus PR 2324)
+NB CFB Tests::Unmeasured_ConstBlankFirst	PINNED corpus:"Probe Object Metadata Tables"/FieldTable_RelationTableNo_OfConditionalRelations (as on main; main only adds ran-after-refused-step: it refuses the earlier Measured_FilterBranch)
+NB CFB Tests::Unmeasured_ConstEnum	PINNED corpus:"Probe Object Metadata Tables"/FieldTable_RelationTableNo_OfConditionalRelations (as on main; main only adds ran-after-refused-step: it refuses the earlier Measured_FilterBranch)
+NB CFB Tests::Unmeasured_ConstBoolean	PINNED corpus:"Probe Object Metadata Tables"/FieldTable_RelationTableNo_OfConditionalRelations (as on main; main only adds ran-after-refused-step: it refuses the earlier Measured_FilterBranch)
+NB CFB Tests::Unmeasured_ConstCode	PINNED corpus:"Probe Object Metadata Tables"/FieldTable_RelationTableNo_OfConditionalRelations (as on main; main only adds ran-after-refused-step: it refuses the earlier Measured_FilterBranch)
+NB CFB Tests::Unmeasured_ConstText	PINNED corpus:"Probe Object Metadata Tables"/FieldTable_RelationTableNo_OfConditionalRelations (as on main; main only adds ran-after-refused-step: it refuses the earlier Measured_FilterBranch)
