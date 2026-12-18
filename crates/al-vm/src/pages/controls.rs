@@ -1663,7 +1663,7 @@ impl Session {
                         }
                         let values = &engine.program.objects[id as usize].enum_values;
                         match &allowed {
-                            None => values.iter().map(|(v, _)| *v).collect(),
+                            None => self.enum_options(id, args.first()),
                             Some(list) => match allowed_enum_values(list, values) {
                                 Some(v) => v,
                                 None => {
