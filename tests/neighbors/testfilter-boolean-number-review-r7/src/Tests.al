@@ -394,7 +394,45 @@ codeunit 52196 "R7 After_Last"
     end;
 }
 
-codeunit 52197 "R7 After_FilterSetFilter"
+codeunit 52197 "R7 After_GoToKey"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure After_GoToKey()
+    var
+        R: Record "R7 Row";
+        C: TestPage "R7 Card";
+        Obs: Codeunit "R7 Observer";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.Go.Invoke();
+        if C.GoToKey(1) then;
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+}
+
+codeunit 52198 "R7 After_GoToKeyInside"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure After_GoToKeyInside()
+    var
+        R: Record "R7 Row";
+        C: TestPage "R7 Card";
+        Obs: Codeunit "R7 Observer";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.Go.Invoke();
+        if C.GoToKey(4) then;
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+}
+
+codeunit 52199 "R7 After_FilterSetFilter"
 {
     Subtype = Test;
 
@@ -413,7 +451,7 @@ codeunit 52197 "R7 After_FilterSetFilter"
     end;
 }
 
-codeunit 52198 "R7 After_InvokeAgain"
+codeunit 52200 "R7 After_InvokeAgain"
 {
     Subtype = Test;
 
@@ -432,7 +470,7 @@ codeunit 52198 "R7 After_InvokeAgain"
     end;
 }
 
-codeunit 52199 "R7 After_FieldCaption"
+codeunit 52201 "R7 After_FieldCaption"
 {
     Subtype = Test;
 
@@ -451,7 +489,7 @@ codeunit 52199 "R7 After_FieldCaption"
     end;
 }
 
-codeunit 52200 "R7 After_FieldVisible"
+codeunit 52202 "R7 After_FieldVisible"
 {
     Subtype = Test;
 
@@ -470,7 +508,7 @@ codeunit 52200 "R7 After_FieldVisible"
     end;
 }
 
-codeunit 52201 "R7 After_FieldEditable"
+codeunit 52203 "R7 After_FieldEditable"
 {
     Subtype = Test;
 
@@ -489,7 +527,7 @@ codeunit 52201 "R7 After_FieldEditable"
     end;
 }
 
-codeunit 52202 "R7 After_PageCaption"
+codeunit 52204 "R7 After_PageCaption"
 {
     Subtype = Test;
 
@@ -508,7 +546,7 @@ codeunit 52202 "R7 After_PageCaption"
     end;
 }
 
-codeunit 52203 "R7 After_ActionEnabled"
+codeunit 52205 "R7 After_ActionEnabled"
 {
     Subtype = Test;
 
@@ -527,26 +565,7 @@ codeunit 52203 "R7 After_ActionEnabled"
     end;
 }
 
-codeunit 52204 "R7 After_GoToKey"
-{
-    Subtype = Test;
-
-    [Test]
-    procedure After_GoToKey()
-    var
-        R: Record "R7 Row";
-        C: TestPage "R7 Card";
-        Obs: Codeunit "R7 Observer";
-    begin
-        R.Seed();
-        C.OpenView();
-        C.Go.Invoke();
-        C.GoToKey(1);
-        Error('OBS %1', C.IdCtl.Value());
-    end;
-}
-
-codeunit 52205 "R7 After_GoToRecord"
+codeunit 52206 "R7 After_GoToRecord"
 {
     Subtype = Test;
 

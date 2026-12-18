@@ -3,4 +3,10 @@ R8 Tests::LandCloseReopen	ASSUMED card-action-filtered-row-lands (corpus PR 2058
 R8 Tests::LandCloseReopenNoMove	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
 R8 Tests::LandOpenAgain	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
 R8 Tests::ClosedByLandingRead	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
-R8 Tests::ClosedByLandingReopen	REFUSED TestPage.OpenView() on a Card after an action's filter landed
+R8 Tests::ClosedByLandingReopen	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R8 Tests::IdViewFirst	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R8 Tests::IdViewGoToKey	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R8 Tests::IdViewInvokeAgain	REFUSED TestPage.Invoke() on a Card whose action filter the landing measured
+R8 Tests::IdViewSetFilter	REFUSED TestPage.SetFilter() on a Card whose action filter the landing measured
+R8 Tests::IdViewControlEditable	REFUSED TestPage.Editable() on a Card whose action filter the landing measured
+R8 Tests::IdViewPageEditable	REFUSED TestPage.Editable() on a Card whose action filter the landing measured

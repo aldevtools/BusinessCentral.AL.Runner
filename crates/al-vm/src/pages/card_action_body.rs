@@ -26,7 +26,7 @@ use al_ir::{Arg, BinOp, Const, Expr, Place, Stmt};
 
 /// The end view a body leaves (`card_end_view_measured`): the Boolean field filtered to `true`, or one Integer value on the primary key.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum BodyEnd {
+pub(in crate::pages) enum BodyEnd {
     Flag,
     Id,
 }

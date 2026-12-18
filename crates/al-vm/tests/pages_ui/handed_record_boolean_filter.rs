@@ -1142,11 +1142,9 @@ fn a_card_that_an_action_landed_or_closed_opens_again_on_the_same_variable() {
     // on the same TestPage variable are calls of a fresh page, not of a landed one.
     take_hits();
     assert_eq!(text(run_in(SRC, "T", "CardActionLandThenReopen")), "1");
-    // The Card the landing itself closed: opening it again on the same variable is not measured, so it refuses.
-    assert!(matches!(
-        run_in(SRC, "T", "CardActionClosedThenReopen"),
-        Err(al_builtins::native::Signal::Unsupported(_))
-    ));
+    // The Card the landing itself closed opens again on the same variable on row 1 (HandedFilterCardLanding.al Calls_IdNone_Reopen_Start1,
+    // corpus PR 2058 at d993559723), and GoToKey(2) moves to row 2.
+    assert_eq!(text(run_in(SRC, "T", "CardActionClosedThenReopen")), "2");
 }
 
 #[test]

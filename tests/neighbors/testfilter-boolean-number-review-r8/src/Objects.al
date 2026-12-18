@@ -57,6 +57,14 @@ page 52231 "R8 Card"
                     Rec.SetRange(Flag, true);
                 end;
             }
+            action(GoThree)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Id, 3);
+                end;
+            }
             action(GoNine)
             {
                 ApplicationArea = All;

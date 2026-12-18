@@ -22,7 +22,8 @@
 //! Every other page, route, body and state keeps main's row, and `Find` is not asked about it: another end view (`Flag = false`,
 //! another Integer field, another key, descending, MarkedOnly, a filter group, a Code or an Option filter, no filter or two), an
 //! action with an extension trigger, a page extension trigger, a subscriber, another page trigger, a systempart, a part.
-//! After a landing only the calls of the cells follow (`refuse_after_card_landing`): field reads, `Filter.GetFilter`, Next and Close.
+//! After a landing the Card answers the calls of the cells `Calls_*` (corpus PR 2058 at d993559723) and refuses the others
+//! (`refuse_after_card_landing`).
 //! The controls are those of the cell pages (`cell_control`).
 //! Assumption card-action-filtered-row-lands. Entry points: `card_action_start` and `card_lands_after_action` (by
 //! `run_action_body`).
@@ -73,6 +74,9 @@ impl Session {
         if !Self::same_values(&rec.borrow().fields, &stored) {
             return Ok(());
         }
+        // The Card stands as the cells' Card did after its action, on the row it landed on or the one it stayed on (`Calls_*`, start rows 1
+        // and 4): the calls that follow are the cells' (`refuse_after_card_landing`).
+        st.borrow_mut().card_landed = Some(end);
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
         if matches!(
@@ -82,7 +86,6 @@ impl Session {
             return Ok(());
         }
         assume(Assumption::CardActionFilteredRowLands);
-        st.borrow_mut().card_landed = true;
         self.ret_used = true;
         let found = self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=><".to_string().into())])?;
         if matches!(found, Value::Boolean(true)) {
@@ -90,7 +93,6 @@ impl Session {
             rec.borrow_mut().fields = fields;
         } else {
             self.mark_closed(st);
-            st.borrow_mut().card_landed = true;
         }
         Ok(())
     }
@@ -187,33 +189,49 @@ impl Session {
             }
     }
 
-    /// After a landing the client calls of the cells follow, and no other (`PageState::card_landed`): a field read (HCL:543
-    /// `ReadsBase`, HPF:2723), `Filter.GetFilter` (HCL:543, HFS:743-:755 `AllCard`), `Next` and `Close` (HCL:556, HPF:2731). Previous,
-    /// First, Last, GoToKey, GoToRecord, `Filter.SetFilter`, another action and the other reads of a field are not measured on a landed
-    /// Card. The landing changes only the page's own record copy and its open flag, both of the page state that ends with the test.
+    /// The calls a landed Card answers (`PageState::card_landed`), by the cells `Calls_*` of corpus PR 2058 at d993559723 (HandedFilterCardLanding.al,
+    /// codeunit "TP CL Tests", end of the codeunit): GoToKey (:1730-:1831), First, Last, Previous (:1832-:1921), Close and OpenView on the
+    /// same variable (:2124-:2191) in both views; in the Boolean view also a second Invoke (:1922-:1989) and the Editable, Visible and
+    /// Caption of a control and the Editable of the page after OpenView (:2058-:2101). The runner's answers on the landed state equal the
+    /// cells' (the neighbor rows mirror them). Not measured, so refused: the second Invoke and the properties in the Integer view,
+    /// `Filter.SetFilter` (the Boolean `SetFilter(Flag, '0')` reads `<no>` where BC reads 0, :1990-:2057), GoToRecord, the Find...Field
+    /// calls and the rest. A page the landing closed answers as every closed page does (the cells :1922-:2191 `IdNone`: TestPageNotOpened
+    /// on each call, OpenView opens row 1), so it is never refused. The mark ends with the open: `mark_closed`, `forget_flags_at_reopen`.
     pub(super) fn refuse_after_card_landing(&self, st: &St, recv: PageRecv, name: PageMethod) -> Result<(), Signal> {
-        if recv == PageRecv::Page {
+        let Some(end) = st.borrow().card_landed else {
+            return Ok(());
+        };
+        if recv == PageRecv::Page || !st.borrow().open {
             return Ok(());
         }
+        let flag = end == BodyEnd::Flag;
         let measured = match recv {
-            PageRecv::TestField => Self::field_read(name),
-            PageRecv::TestPage => matches!(
-                name,
-                PageMethod::Next
-                    | PageMethod::Close
-                    | PageMethod::Filter
-                    | PageMethod::OpenView
-                    | PageMethod::OpenEdit
-                    | PageMethod::OpenNew
-            ),
+            PageRecv::TestField => {
+                Self::field_read(name)
+                    || flag && matches!(name, PageMethod::Editable | PageMethod::Visible | PageMethod::Caption)
+            }
+            PageRecv::TestPage => {
+                matches!(
+                    name,
+                    PageMethod::Next
+                        | PageMethod::Previous
+                        | PageMethod::First
+                        | PageMethod::Last
+                        | PageMethod::GoToKey
+                        | PageMethod::Close
+                        | PageMethod::Filter
+                        | PageMethod::OpenView
+                        | PageMethod::OpenEdit
+                        | PageMethod::OpenNew
+                ) || flag && name == PageMethod::Editable
+            }
             PageRecv::TestFilter => name == PageMethod::GetFilter,
+            PageRecv::TestAction => flag && name == PageMethod::Invoke,
             _ => false,
         };
-        // A Card the landing closed (`open` is false) is not opened again on the same variable: no cell does.
-        let reopens = matches!(name, PageMethod::OpenView | PageMethod::OpenEdit | PageMethod::OpenNew);
-        if st.borrow().card_landed && (!measured || reopens && !st.borrow().open) {
+        if !measured {
             return unsupported(format!(
-                "TestPage.{}() on a Card after an action's filter landed it on another row (only field reads, Filter.GetFilter, Next and Close are measured)",
+                "TestPage.{}() on a Card whose action filter the landing measured, a call or view that no cell measured",
                 name.name()
             ));
         }
