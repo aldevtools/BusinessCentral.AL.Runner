@@ -1479,10 +1479,10 @@ fn run_codeunit_inner(
             if execute {
                 scratch.messages.push((name.clone(), session.take_messages()));
             }
-            let captured_at = scratch
-                .capture
-                .any()
-                .then(|| crate::capture::resolve(&lowered.program, &scratch.order, session.take_capture()));
+            let captured_at = scratch.capture.any().then(|| {
+                let (captured, events) = (session.take_capture(), session.take_record_events());
+                crate::capture::resolve(&lowered.program, &scratch.order, captured, events)
+            });
             if let Some(c) = &captured_at {
                 scratch.captured.push((name.clone(), c.clone()));
             }

@@ -172,9 +172,7 @@ impl Session {
                     t.name
                 ));
             }
-            self.store_for(rec)?
-                .delete_all(cx, t, &filters)
-                .map_err(|e| Signal::unsupported(format!("{e}")))?;
+            self.store_delete_all(rec, cx, t, &filters)?;
             self.writes.delete();
             return Ok(Value::Null);
         }
@@ -229,9 +227,7 @@ impl Session {
                 "DeleteAll on the Company table without delete events (a deleted company's rows go with it; not pinned)",
             );
         }
-        self.store_for(rec)?
-            .delete_all(cx, t, &filters)
-            .map_err(|e| Signal::unsupported(format!("{e}")))?;
+        self.store_delete_all(rec, cx, t, &filters)?;
         self.forget_install_emptied(cx, t, temporary);
         self.writes.delete();
         Ok(Value::Null)
