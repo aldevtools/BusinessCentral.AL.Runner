@@ -33,6 +33,16 @@ fn a_local_array_starts_with_default_elements() {
     assert!(matches!(run("exit(X[1] + X[4]);"), Value::Integer(0)));
 }
 
+// An element of the array a procedure returns is read off the call: `Values() [2]`, also through a codeunit variable.
+#[test]
+fn an_element_of_a_returned_array_is_read_off_the_call() {
+    let src =
+        "codeunit 50101 Src { procedure Values() R: array[3] of Integer begin R[1] := 4; R[2] := 7; R[3] := 9; end; }
+        codeunit 50102 C { var S: Codeunit Src;
+          procedure F(): Integer var I: Integer; begin I := 3; exit(S.Values() [2] * 10 + this.S.Values()[I]); end; }";
+    assert!(matches!(al_testkit::run_in(src, "C", "F"), Ok(Value::Integer(79))));
+}
+
 // Base Application's ServContractManagement writes `EntryAmount[AmountType::Amount] -= x` with `AmountType` an Option: an Option
 // member is an index (187 Tests-SCM-Service tests were refused with "Option member used as an integer").
 #[test]
