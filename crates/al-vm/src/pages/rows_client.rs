@@ -80,14 +80,15 @@ impl Session {
 
     /// OnFindRecord(`=`) belongs to the OnAfterGetCurrRecord that ends an arrival on a row: a host with both is asked it
     /// first. A host with OnAfterGetRecord too is asked by its window read (`populate_window`) or by `read_client_row_in`; here
-    /// the host without it, measured for the first row of a landing (probe 8230, WorksheetLandingTriggers.al Cell_Wf__c_drop,
+    /// the host without it, at every arrival (`arrive`): at a plain open (probe 8230, WorksheetLandingTriggers.al
+    /// Cell_Df__c_drop `open` = `H.Find:=><;H.Find:=;H.AGCR:1;`) and on the first row of a landing (Cell_Wf__c_drop,
     /// Cell_Wfn_c_drop, Cell_Df__c_drop `log2` = `H.Find:-;H.Find:=;H.AGCR:1;`; assumption `testfilter-eq-text-open-edit`).
     pub(super) fn find_before_current_record(&mut self, st: &St) -> Result<(), Signal> {
-        if st.borrow().landed_from_view_start
-            && self.declares(st, "onfindrecord")
+        if self.declares(st, "onfindrecord")
             && self.declares(st, "onaftergetcurrrecord")
             && !self.declares(st, "onaftergetrecord")
         {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextOpenEdit);
             self.nav_find(st, "=")?;
         }
         Ok(())
