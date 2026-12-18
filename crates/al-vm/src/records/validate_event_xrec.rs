@@ -148,7 +148,7 @@ impl Session {
 
     /// Before the events of a Validate of `field` of `rec` that hands `xrec` (a handle of its own, not the xRec of a running
     /// call): the view of that xRec for every reader of this Validate (the Before event, the table extension triggers, the
-    /// field's OnValidate, the After event), whatever the caller, the extensions and the subscribers' app (record/validate/
+    /// field's OnValidate, the After event), whatever the caller and the subscribers' app, for the triggers of at most one table extension (record/validate/
     /// XRecViewOfValidateEvent.al of corpus branch p1218-xrec-view: `Rec_*`, `Ev_*`, `Aux_*`, `FRef_*`, `Nest_*`, `Man_*`,
     /// `Own_*`, `Page_*`, `TableTemp_*`, `Link_*`, `Chg_*` cells, identical on BC 27.5, 28.5 and 29.0). Every fact by equality;
     /// any other shape keeps the xRec as it is:
@@ -174,10 +174,15 @@ impl Session {
         // The cells hold a field with no table extension validate trigger, or with one OnBeforeValidate and one OnAfterValidate
         // in one table extension (`Aux_*`, `PreName_*`: "XV Row Ext"); triggers of two extension objects, or two of one kind, keep
         // main's xRec and view (cells wanted: handoffs/cells-10963-two-extensions.md).
-        let ext_objects = || field.ext_before_validate.iter().chain(&field.ext_after_validate).map(|&(o, _)| o);
+        let mut ext_objects = field
+            .ext_before_validate
+            .iter()
+            .chain(&field.ext_after_validate)
+            .map(|&(o, _)| o);
+        let first = ext_objects.next();
         if field.ext_before_validate.len() > 1
             || field.ext_after_validate.len() > 1
-            || ext_objects().any(|o| Some(o) != ext_objects().next())
+            || ext_objects.any(|o| Some(o) != first)
         {
             return Ok(false);
         }
