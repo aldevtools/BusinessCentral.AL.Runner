@@ -159,8 +159,6 @@ codeunit 82317 "NB Neighbors"
     [Test] procedure EnumNameTenMembersPlaceFour() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(Ten, '=Order'); Check(P.Filter.GetFilter(Ten), ''); P.Filter.SetFilter(Ten, '<>Order'); Check(P.Filter.GetFilter(Ten), '<>4'); end;
     [Test] procedure EnumNameFourMembers() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(Doc, '=Order'); Check(P.Filter.GetFilter(Doc), ''); P.Filter.SetFilter(Doc, '<>Order'); Check(P.Filter.GetFilter(Doc), '<>1'); end;
     [Test] procedure OtherFieldFilterBefore() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(Name, 'R1'); P.Filter.SetFilter(IsHist, '=1'); Check(P.Filter.GetFilter(IsHist), ''); end;
-    [Test] procedure OpenViewEnumFourMembers() var P: TestPage "NB Base"; begin P.OpenView(); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(Doc, '=Order'); Check(P.Filter.GetFilter(Doc), ''); end;
-    [Test] procedure CaptionEqualsNameOpenView() var P: TestPage "NB Base"; begin P.OpenView(); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(Doc, '=Invoice'); Check(P.Filter.GetFilter(Doc), ''); end;
     [Test] procedure EmptyViewAtTheDrop() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Filter.SetFilter(IsHist, '=1'); Check(P.Filter.GetFilter(IsHist), ''); P.Fill.Invoke(); P.First(); Check(P.IdCtl.Value(), '1'); end;
 
     // Shapes that stay refused.
@@ -168,15 +166,12 @@ codeunit 82317 "NB Neighbors"
     [Test] procedure PartWithOnAfterGetRecord() var P: TestPage "NB Part Host"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(IsHist, '=1'); end;
     [Test] procedure CursorOnRowThree() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Next(); P.Next(); P.Filter.SetFilter(IsHist, '=1'); end;
     [Test] procedure TypedRowNotSaved() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.NameCtl.SetValue('X'); P.Filter.SetFilter(IsHist, '=1'); end;
-    [Test] procedure NewLineCursor() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.New(); P.Filter.SetFilter(IsHist, '=1'); end;
     [Test] procedure EnumMemberOfTwoWords() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(Doc, '=Credit Memo'); end;
     [Test] procedure EnumCaptionDiffersFromName() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(Shown, '=Quote'); end;
     [Test] procedure EnumOrdinalsNotPlaces() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(Gap, '=Order'); end;
     [Test] procedure EnumOrdinalTextOpenEdit() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(Doc, '=1'); end;
     [Test] procedure EqTextOnAnIntegerField() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(Amount, '=2'); Check(P.Filter.GetFilter(Amount), '2'); end;
-    [Test] procedure BlankBeforeTheEquals() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(IsHist, ' =1'); end;
     [Test] procedure EarlierFilterOnTheField() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(Doc, 'Quote'); P.Filter.SetFilter(Doc, '=Order'); end;
-    [Test] procedure ListOpenedWithOpenEdit() var P: TestPage "NB List"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(IsHist, '=1'); end;
     [Test] procedure DatabaseWorksheetOpenEdit() var P: TestPage "NB Database"; begin P.OpenEdit(); P.First(); P.Filter.SetFilter(IsHist, '=1'); end;
 
     // The landing after a dropped text (probe 8230 cells L and M): parts with OnFindRecord and a page background task, a filter the
@@ -187,13 +182,20 @@ codeunit 82317 "NB Neighbors"
     [Test] procedure EnumFilterStays() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.Filter.SetFilter(Doc, '<>Order'); P.Filter.SetFilter(Doc, '=Order'); Check(P.Filter.GetFilter(Doc), '<>1'); end;
     [Test] procedure EnumNameOfSeveralWordsAndWordOfIt() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.Filter.SetFilter(Doc, '=Credit Memo'); P.Filter.SetFilter(Doc, '=Credit'); P.Filter.SetFilter(Doc, '="Credit Memo"'); Check(P.Filter.GetFilter(Doc), ''); end;
     [Test] procedure EnumTextsJoinedByBar() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.Filter.SetFilter(Doc, '=Order|=Quote'); Check(P.Filter.GetFilter(Doc), ''); end;
-    [Test] procedure EnumNameOfAnUnknownWord() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.Filter.SetFilter(Doc, '=Foo'); end;
     [Test] procedure EnumTextOnTheDatabaseWorksheet() var P: TestPage "NB Database"; begin P.OpenView(); P.Filter.SetFilter(Doc, '=Order'); end;
     [Test] procedure BooleanTextOnTheDatabaseWorksheet() var P: TestPage "NB Database"; begin P.OpenView(); P.Filter.SetFilter(IsHist, '=0'); Check(P.Filter.GetFilter(IsHist), ''); end;
-    [Test] procedure OptionFieldOnTheWorksheet() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.Filter.SetFilter(Opt, '=B'); end;
-    [Test] procedure RowFieldWrittenWithAFactBox() var P: TestPage "NB Find Host"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Next(); P.Next(); P.NameCtl.SetValue('X3'); P.Filter.SetFilter(IsHist, '=1'); end;
     [Test] procedure PageVariableWrittenWithAFactBox() var P: TestPage "NB Rich"; begin P.OpenEdit(); P.CustFld.SetValue('A'); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(IsHist, '=1'); Check(P.Filter.GetFilter(IsHist), ''); end;
     [Test] procedure PlainEnumNameWithoutTheEquals() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.Filter.SetFilter(Shown, 'Quote'); end;
     [Test] procedure RealFilterOnTheWorksheetWithAFactBox() var P: TestPage "NB Find Host"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Next(); P.Next(); P.Filter.SetFilter(IsHist, 'Yes'); end;
     [Test] procedure EmptyTextOnTheWorksheetWithAFactBox() var P: TestPage "NB Find Host"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Next(); P.Next(); P.Filter.SetFilter(IsHist, ''); end;
+
+    // Refused at head (declared last: a test after a refused step is flagged).
+    [Test] procedure OpenViewEnumFourMembers() var P: TestPage "NB Base"; begin P.OpenView(); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(Doc, '=Order'); Check(P.Filter.GetFilter(Doc), ''); end;
+    [Test] procedure CaptionEqualsNameOpenView() var P: TestPage "NB Base"; begin P.OpenView(); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(Doc, '=Invoice'); Check(P.Filter.GetFilter(Doc), ''); end;
+    [Test] procedure NewLineCursor() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.New(); P.Filter.SetFilter(IsHist, '=1'); end;
+    [Test] procedure BlankBeforeTheEquals() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(IsHist, ' =1'); end;
+    [Test] procedure ListOpenedWithOpenEdit() var P: TestPage "NB List"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(IsHist, '=1'); end;
+    [Test] procedure EnumNameOfAnUnknownWord() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.Filter.SetFilter(Doc, '=Foo'); end;
+    [Test] procedure OptionFieldOnTheWorksheet() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.Filter.SetFilter(Opt, '=B'); end;
+    [Test] procedure RowFieldWrittenWithAFactBox() var P: TestPage "NB Find Host"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Next(); P.Next(); P.NameCtl.SetValue('X3'); P.Filter.SetFilter(IsHist, '=1'); end;
 }

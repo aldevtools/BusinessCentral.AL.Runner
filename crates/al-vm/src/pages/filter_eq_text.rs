@@ -7,7 +7,7 @@
 //!
 //! On a temporary Worksheet the test opened with OpenEdit the drop is one step (`eq_text_open_edit_cell`, assumption
 //! `testfilter-eq-text-open-edit`, corpus PR 1946 corpus:"WOE Tests"): the page, its properties, controls, triggers and the calls
-//! before it are not part of it. On a Worksheet opened with OpenView or OpenEdit a Boolean `0`, `1` or `No`, and on a temporary
+//! before it are not part of it. On a Worksheet opened with OpenView or OpenEdit a Boolean `0` or `No`, and on a temporary
 //! source an Enum text of every form (name, caption, ordinal, a word of a longer name, quoted, `|` lists) is the same step
 //! (`eq_text_landing_cell`, probe 8230 cells L and M, same assumption); a filter the test typed on the field stays. The page then
 //! reads like after `SetFilter('')` (`filter_changed`, `FilterStep::DroppedText`): the modify of a changed row first, a re-read of
@@ -113,20 +113,17 @@ impl Session {
         }
         // The probes wrote every text with the `=` first (corpus:"WEQ Tests"/TempWorksheet_EnumWithControl_Texts, corpus:"WEQ Tests"/PhysWorksheet_Texts;
         // corpus:"TP TmpFilter Tests"/TempList_Fill_FieldWithoutControl_BooleanTexts, corpus:"TP TmpFilter Tests"/TempList_Fill_FieldWithControl_BooleanTexts): a blank before it is in the neighborhood and not measured.
-        let cell = match text.strip_prefix('=') {
-            Some(rest) => self.eq_text_measured(st, rec, table, pos, rest, list)?,
-            None => EqCell::Unmeasured("with a blank before the '=' (only a text with the '=' first is measured)"),
-        };
         // A SetValue of the test on a Worksheet changes its row: BC runs the OnAfterGetCurrRecord of a part linked from the written
-        // field at the SetValue itself (cell L, Changed_*), and the runner logs none (not served): refused, as is every drop on a
-        // page the test wrote into with a part. The calls of `tree_call_kinds` are the host's own, since it opened, however many.
+        // field at the SetValue itself (cell L, Changed_*), and the runner logs none (not served): refused before any cell marks the
+        // assumption, as is every drop on a page the test wrote into with a part.
         let wrote_with_parts = worksheet && self.wrote_row_field(st) && shown_tree(st).len() > 1;
-        let cell = match cell {
-            EqCell::Pinned if wrote_with_parts => EqCell::Unmeasured(
+        let cell = match text.strip_prefix('=') {
+            _ if wrote_with_parts => EqCell::Unmeasured(
                 "on a Worksheet with a part after the test wrote a value into the page (BC runs the part's OnAfterGetCurrRecord \
                  at the SetValue; not served)",
             ),
-            other => other,
+            Some(rest) => self.eq_text_measured(st, rec, table, pos, rest, list)?,
+            None => EqCell::Unmeasured("with a blank before the '=' (only a text with the '=' first is measured)"),
         };
         match cell {
             EqCell::Pinned => Ok(true),
@@ -288,7 +285,7 @@ impl Session {
     }
 
     /// Whether `rest` (the text after the `=`) on the field at `pos` is a text of cells L and M of probe 8230 on a Worksheet: the
-    /// Boolean words `0`, `1` and `No`, or on an Enum the empty text, a member's name, caption or ordinal, one word of a multi-word
+    /// Boolean words `0` and `No`, or on an Enum the empty text, a member's name, caption or ordinal, one word of a multi-word
     /// name or caption (`=Blanket` of `Blanket Order`), written bare or in quotes, and such texts joined by `|` with a `=` before
     /// each later one (`=Order|=Quote`), on a temporary source. Every other text is not measured (`=Foo`, Option and Integer fields, Date fields).
     fn eq_text_landing_text(
@@ -303,7 +300,7 @@ impl Session {
         let worksheet = !list
             && self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Worksheet);
         match &table.fields[pos].ty {
-            RtType::Boolean => worksheet && ["0", "1", "No"].contains(&rest),
+            RtType::Boolean => worksheet && ["0", "No"].contains(&rest),
             RtType::Enum(id) => {
                 let object = &self.engine.program.objects[*id as usize];
                 let known = |word: &str| {
