@@ -40,10 +40,12 @@ pub(crate) const NEXT_TEST_MARKS: [Assumption; 3] = [
 ];
 
 /// The assumptions of [`statements_kept`], which serve every later test of the codeunit. Every test between the draws and a
-/// read in their cells passed and did nothing else (in those with a run too: SqCodeunitRunFunction.al:12 of corpus PR 2341,
-/// "B and C each read, then take a Next"; in those with a trapped error: SqTrappedErrorFunction.al:9-10 of corpus PR 2342,
-/// "test B reads and takes a Next, and test C only reads"), so a test that did not ([`Log::note_ended`]) ends them
-/// (`Session::restore_storage_checkpoint`).
+/// read in their cells passed and only read, or read and took a Next (in those with a run too: SqCodeunitRunFunction.al:12 of
+/// corpus PR 2341, "B and C each read, then take a Next"; in those with a trapped error: SqTrappedErrorFunction.al:9-10 of
+/// corpus PR 2342, "test B reads and takes a Next, and test C only reads"). A test there that did not pass, or whose stretch
+/// [`Stretch::only_draws_and_rows`] rejects, ends them ([`Log::note_ended`], `Session::restore_storage_checkpoint`). One that
+/// passed and only trapped an error or ran a codeunit that ended well ([`Beyond`]) does not: no cell has it, and the later read
+/// keeps main's answer, a flagged pass, until its cells are measured.
 pub(crate) const RULE_MARKS: [Assumption; 3] = [
     Assumption::RunnerFunctionRangeCommit,
     Assumption::RunnerFunctionCodeunitRun,
@@ -630,8 +632,9 @@ pub(crate) fn left(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
 /// - Each test before it passed, ran under AutoCommit and did nothing else either ([`Stretch::only_draws_and_rows`]): ten tests with a Commit() and a
 ///   Next each (Q27), ten with a Range each (Q26), three that mix Next, Range, rows and Commit() (H1 to H3), one that wrote a row
 ///   without and with a Commit() (H5, H4), one that only read (E1, E2), empty ones (Q5 to Q7, Z7).
-/// - Each test between the draws and a read passed and did nothing else too: in the cells the tests after the draws read
-///   and take a Next. A test that did not ends what the rule serves ([`RULE_MARKS`]).
+/// - Each test between the draws and a read passed: in the cells the tests after the draws read and take a Next. One that did
+///   not pass, or that [`Stretch::only_draws_and_rows`] rejects, ends what the rule serves ([`RULE_MARKS`]). One that passed
+///   and only trapped an error or ran a codeunit that ended well, drawing nothing, has no cell and keeps main's answer.
 /// - A TryFunction that fails with an error that is no failed draw (SqFailedTryFunction.al of corpus PR 2286, TE, TG, TW, TI,
 ///   TM, TP, TD): it rolls nothing back, and a draw it took before its error is kept (TD1, TD2).
 /// - A Codeunit.Run that ended without an error, guarded or not, by id or through a variable, with a record (J, P, U1 to U5, U8)
