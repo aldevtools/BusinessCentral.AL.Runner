@@ -62,8 +62,8 @@ pub struct Program {
     #[serde(default)]
     pub implied_compile_apps: Vec<u32>,
     /// Every table (index into `objects`, ascending) with two or more table extensions, with them (index into `objects`) in the order BC
-    /// compiles their files where a cell measures the shape, the order RecordRef.FieldIndex lists their fields in and KeyIndex their
-    /// keys; `None` where no cell does, so main's order (al-sema `lower/ext_order.rs`, `table_extension_order`).
+    /// compiles their files where a cell measures the shape, the order RecordRef.FieldIndex lists their fields in;
+    /// `None` where no cell does, so main's order (al-sema `lower/ext_order.rs`, `table_extension_order`).
     #[serde(default)]
     pub table_extension_order: Vec<(u32, Option<Vec<u32>>)>,
 }
