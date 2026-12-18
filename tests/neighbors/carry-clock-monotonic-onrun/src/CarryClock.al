@@ -118,7 +118,7 @@ codeunit 53613 "N CC B"
     end;
 }
 
-// Review round 3 of PR 10713: the OnRun of A2 does not sleep, its test sleeps an hour after it and keeps the time in a SingleInstance
+// Review round 3 of PR 10713: the OnRun of A2 does not sleep, its test sleeps five seconds after it and keeps the time in a SingleInstance
 // codeunit; B2 compares it with its CurrentDateTime (the clock of the OnRun carry is the one at the end of A2's tests), and a
 // second test of B2 reads no clock at all (it stays a clean pass: the assumption is marked where AL code reads the clock).
 codeunit 53616 "N CC Held"
@@ -155,11 +155,11 @@ codeunit 53614 "N CC A2"
     end;
 
     [Test]
-    procedure A2_SleepsAnHourAfterOnRun()
+    procedure A2_SleepsAfterOnRun()
     var
         Held: Codeunit "N CC Held";
     begin
-        Sleep(3600000);
+        Sleep(5000);
         Held.Keep();
     end;
 }
