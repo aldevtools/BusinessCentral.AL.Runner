@@ -33,11 +33,11 @@ mod scan;
 mod shape;
 pub use row_writes::{RowMark, WriteClock};
 pub use shape::{CommittedMarks, CommittedRows};
+#[cfg(test)]
+mod row_changes_tests;
 mod source_stamps;
 #[cfg(test)]
 mod source_stamps_tests;
-#[cfg(test)]
-mod row_changes_tests;
 #[cfg(test)]
 mod storage_tests;
 pub use export::ExportedTable;

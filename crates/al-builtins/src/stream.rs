@@ -2598,7 +2598,9 @@ fn out_write_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
     // The byte of a combining acute accent on an MS-DOS stream is measured by no corpus case: ReadFromYaml reads it as one U+FFFD
     // (JsonYamlUtf8.al:840, :849), which does not give the byte a Byte read or a copy sees. Refused until a probe reads the bytes.
     if enc == Encoding::MsDos && text.contains('\u{301}') {
-        return unsupported("OutStream.WriteText of a combining acute accent to an MS-DOS stream (its byte is not pinned)");
+        return unsupported(
+            "OutStream.WriteText of a combining acute accent to an MS-DOS stream (its byte is not pinned)",
+        );
     }
     let bytes = if enc == Encoding::MsDos && text.contains('\u{A7}') {
         // `OutStream.WriteText` writes `§` to an MS-DOS stream as the code page's 0x15 (corpus PR 1549

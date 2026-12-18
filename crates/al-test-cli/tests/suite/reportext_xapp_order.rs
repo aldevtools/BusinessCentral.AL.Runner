@@ -508,9 +508,24 @@ fn independent_extension_apps(apps: &[(&str, &[usize])]) -> bool {
 fn only_one_extension_per_independent_app_carries_the_independent_apps_bit() {
     let a = BASE.to_string();
     let (b, d) = (ext(62940, "B"), ext(62950, "D"));
-    assert!(independent_extension_apps(&[(&a, &[]), (&b, &[0]), (&d, &[0]), (TEST, &[0])]));
+    assert!(independent_extension_apps(&[
+        (&a, &[]),
+        (&b, &[0]),
+        (&d, &[0]),
+        (TEST, &[0])
+    ]));
     let b2 = format!("{}{}", ext(62940, "B2"), ext(62935, "B1"));
-    assert!(!independent_extension_apps(&[(&a, &[]), (&b2, &[0]), (&d, &[0]), (TEST, &[0])]));
+    assert!(!independent_extension_apps(&[
+        (&a, &[]),
+        (&b2, &[0]),
+        (&d, &[0]),
+        (TEST, &[0])
+    ]));
     let holder = format!("{a}{}", ext(62925, "A1"));
-    assert!(!independent_extension_apps(&[(&holder, &[]), (&b, &[0]), (&d, &[0]), (TEST, &[0])]));
+    assert!(!independent_extension_apps(&[
+        (&holder, &[]),
+        (&b, &[0]),
+        (&d, &[0]),
+        (TEST, &[0])
+    ]));
 }
