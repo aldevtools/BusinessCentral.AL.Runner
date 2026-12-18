@@ -1247,7 +1247,6 @@ impl Session {
         use al_builtins::value::ReadBy::NoRead;
         !r.temporary && Self::origin_facts(r) == Some((true, false, false, false, false, NoRead))
     }
-
 }
 
 /// What a reader can tell apart on an xRec besides its field values: filters, filter group, marks, MarkedOnly, key and sort.
