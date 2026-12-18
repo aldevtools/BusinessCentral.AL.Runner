@@ -143,6 +143,19 @@ pub enum LookupKind {
     Relation,
 }
 
+/// The route a cell has that opened a page and left it as it opened (`PageState::cell_route`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CellRoute {
+    /// The test's own OpenView or OpenEdit.
+    TestOpen,
+    /// The static `Page.Run(Id, Rec)` caught by `TestPage.Trap`.
+    TrappedStaticRun,
+    /// The static `Page.Run(Id, Rec)` answered by a PageHandler.
+    PageHandlerStaticRun,
+    /// The static `Page.RunModal(Id, Rec)`, called as a statement, answered by a ModalPageHandler.
+    StaticRunModal,
+}
+
 /// A row a repeater has populated: its primary key, the fields as stored when it was read and as
 /// the page showed them after OnAfterGetRecord (the page keeps that buffer for the row while it
 /// stays in the window, corpus:"TPARPS Tests":
@@ -948,6 +961,9 @@ pub struct PageState {
     pub opened_by_test: bool,
     /// The built-in Edit or View action switched the page's mode since it opened (`switch_mode`).
     pub mode_switched_since_open: bool,
+    /// The mode the page had before the first such switch since it opened; read only while `mode_switched_since_open`
+    /// (`opened_in`).
+    pub mode_before_switch: PageMode,
     /// What closed the page the last time (`None` before the first close, reset when the page opens). Decides what the
     /// page's code reaches through a part after the close (`pages/held_page_part.rs`).
     pub closed_by: Option<ClosedBy>,
@@ -1289,6 +1305,24 @@ impl PageState {
         self.opened_by_test && self.mode == PageMode::View && !self.modal && self.host.is_none()
     }
 
+    /// The built-in Edit or View action switches the page to `mode` (`Session::switch_mode`).
+    pub(crate) fn switch_mode_to(&mut self, mode: PageMode) {
+        if !self.mode_switched_since_open {
+            self.mode_before_switch = self.mode;
+        }
+        self.mode = mode;
+        self.mode_switched_since_open = true;
+    }
+
+    /// The mode the page opened in, whatever the Edit or View action switched it to since.
+    pub(crate) fn opened_in(&self) -> PageMode {
+        if self.mode_switched_since_open {
+            self.mode_before_switch
+        } else {
+            self.mode
+        }
+    }
+
     /// The same for the test's own `TestPage.OpenNew`.
     pub(crate) fn test_open_new(&self) -> bool {
         self.opened_by_test && self.mode == PageMode::New && !self.modal && self.host.is_none()
@@ -1316,11 +1350,27 @@ impl PageState {
     /// action switched the mode since the open and the page is not, and never was, in lookup mode. Not OpenNew, a Page
     /// variable's run (SetRecord, SetTableView, LookupMode), a field argument or a RunModal whose result is used.
     pub(crate) fn opened_by_a_cell_route(&self) -> bool {
-        let test_open = self.opened_by_test && matches!(self.mode, PageMode::View | PageMode::Edit);
-        let trapped =
-            self.caught_by_trap && self.trapped_run == Some(super::page_run_close::PageRunCall::StaticWithRecord);
-        let run = !self.caught_by_trap && self.page_run.as_ref().is_some_and(|r| r.is_static_with_record());
-        self.still_as_opened() && (test_open || trapped || run || self.static_run_modal_with_record())
+        self.cell_route().is_some()
+    }
+
+    /// Which of the routes of `opened_by_a_cell_route` opened this page, for a caller that serves only some of them;
+    /// `None` when none did or the page is no longer as it opened.
+    pub(crate) fn cell_route(&self) -> Option<CellRoute> {
+        if !self.still_as_opened() {
+            return None;
+        }
+        if self.opened_by_test && matches!(self.mode, PageMode::View | PageMode::Edit) {
+            Some(CellRoute::TestOpen)
+        } else if self.caught_by_trap && self.trapped_run == Some(super::page_run_close::PageRunCall::StaticWithRecord)
+        {
+            Some(CellRoute::TrappedStaticRun)
+        } else if !self.caught_by_trap && self.page_run.as_ref().is_some_and(|r| r.is_static_with_record()) {
+            Some(CellRoute::PageHandlerStaticRun)
+        } else if self.static_run_modal_with_record() {
+            Some(CellRoute::StaticRunModal)
+        } else {
+            None
+        }
     }
 
     /// The page is the static `Page.RunModal(Id, Rec)`, called as a statement, answered by a ModalPageHandler.

@@ -16,6 +16,11 @@
 //!   loop, the loop and pass that were active when it started (across calls), the statements of its own routine that
 //!   each pass ran (nested loops' included), and how it ended. A record of a value or a message produced inside a loop
 //!   names the innermost active loop (across calls) and its pass.
+//! * **Record events** (`CaptureConfig::events`). The writes of records, in order: `capture/events.rs`.
+
+mod events;
+
+pub use events::{FieldChange, FieldValue, MAX_RECORD_EVENTS, RecordEvents, WriteEvent};
 
 use crate::exec::CapSite;
 use crate::{Frame, Session};
@@ -32,11 +37,13 @@ pub struct CaptureConfig {
     pub values: bool,
     /// The loops and their passes.
     pub loops: bool,
+    /// The writes of records, in execution order (al-runner issue 10894).
+    pub events: bool,
 }
 
 impl CaptureConfig {
     pub fn any(self) -> bool {
-        self.values || self.loops
+        self.values || self.loops || self.events
     }
 }
 
@@ -142,6 +149,9 @@ struct Seen {
 struct CapFrame {
     /// The routine belongs to an app of the run, not to a dependency: only those are captured.
     tracked: bool,
+    /// The routine: its object and its index there.
+    object: usize,
+    routine: usize,
     scope: String,
     /// What was last seen of each local.
     last: Vec<Seen>,
@@ -162,6 +172,8 @@ pub(crate) struct Capture {
     /// The statements being executed, innermost last.
     stmt: Vec<u32>,
     open: Vec<bool>,
+    /// With `CaptureConfig::events`: the writes of records, and the order of all that is kept.
+    events: Option<Box<events::Recorder>>,
 }
 
 impl Capture {
@@ -278,6 +290,7 @@ impl Session {
                 active: Vec::new(),
                 stmt: Vec::new(),
                 open: Vec::new(),
+                events: cfg.events.then(Box::default),
             })
         });
     }
@@ -368,22 +381,27 @@ impl Session {
         if !crate::partial::holds_field(&st, pos) {
             return None;
         }
-        let value = match &field.ty {
-            RtType::Library(k @ (LibraryKind::Blob | LibraryKind::Media | LibraryKind::MediaSet)) => {
-                Rendered::Unrendered(format!("the content of a {} field is not captured", k.name()))
-            }
-            _ => self.render(st.fields.get(pos)?),
-        };
         Some(AssignedField {
             id: crate::refs::al_field_no(field.id),
             name: field.name.clone(),
-            value,
+            value: self.field_shown(&field.ty, st.fields.get(pos)?),
         })
     }
 
-    /// A routine starts: the locals it starts with are the baseline of what its statements write.
+    /// The value `v` of a field of type `ty`: never the content of a Blob, Media or MediaSet.
+    fn field_shown(&self, ty: &RtType, v: &Value) -> Rendered {
+        match ty {
+            RtType::Library(k @ (LibraryKind::Blob | LibraryKind::Media | LibraryKind::MediaSet)) => {
+                Rendered::Unrendered(format!("the content of a {} field is not captured", k.name()))
+            }
+            _ => self.render(v),
+        }
+    }
+
+    /// A routine (`routine` of `object`, which is `r`) starts: the locals it starts with are the baseline of what its statements
+    /// write.
     #[inline(never)]
-    pub(crate) fn cap_enter_frame(&mut self, object: usize, r: &ir::Routine, locals: &[Value]) {
+    pub(crate) fn cap_enter_frame(&mut self, object: usize, routine: usize, r: &ir::Routine, locals: &[Value]) {
         if self.capture.is_none() {
             return;
         }
@@ -410,6 +428,8 @@ impl Session {
         let Some(c) = self.capture.as_mut() else { return };
         c.frames.push(CapFrame {
             tracked,
+            object,
+            routine,
             scope: r.name.clone(),
             last,
             loops: Vec::new(),
@@ -524,6 +544,9 @@ impl Session {
                 });
             }
         }
+        if let Some(e) = c.events.as_mut() {
+            e.values_kept(records.len());
+        }
         c.out.values.extend(records);
     }
 
@@ -608,6 +631,9 @@ impl Session {
             c.out.truncated = true;
             return;
         }
+        if let Some(e) = c.events.as_mut() {
+            e.values_kept(1);
+        }
         c.out.values.push(ValueRecord {
             scope: fr.scope.clone(),
             variable: slot.name.clone(),
@@ -633,6 +659,9 @@ impl Session {
         if c.out.messages.len() >= MAX_RECORDS {
             c.out.truncated = true;
             return;
+        }
+        if let Some(e) = c.events.as_mut() {
+            e.message_kept();
         }
         c.out.messages.push(MessageRecord {
             text: text.to_string(),

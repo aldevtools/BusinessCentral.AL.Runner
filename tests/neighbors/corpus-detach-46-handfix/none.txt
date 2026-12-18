@@ -1,0 +1,1 @@
+Comments, docs and registry entry texts only (corpus citations by name); no AL code sees it, the al-runner binary and the runtime are unchanged.
