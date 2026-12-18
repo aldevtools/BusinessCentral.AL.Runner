@@ -2207,7 +2207,7 @@ impl<'a> Checker<'a> {
     /// not report (al-runner issue 10318): no AL0797.
     fn use_named_object(&mut self, sc: &Scope, node: &SyntaxNode, k: ObjKind, parts: &[String], i: usize) {
         self.reach_named_object(sc, node, k, i);
-        let naming = Naming::of_parts(parts).after_database();
+        let naming = Naming::of_parts(parts).after_database().held_at(node);
         if k == ObjKind::Table
             && !naming.by_id
             && let Some(message) = self.ws.moved_table_named(sc.oi, i, &naming)

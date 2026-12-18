@@ -35,7 +35,7 @@ pub(super) fn check(
         }
         let parts = t.object_name_parts();
         if let Resolution::Found(found) = ws.resolve_ref(file, ObjKind::Table, &parts)
-            && let Some(message) = ws.moved_table_named(oi, found, &Naming::of_parts(&parts))
+            && let Some(message) = ws.moved_table_named(oi, found, &Naming::of_parts(&parts).held_at(t.syntax()))
         {
             push(out, ws, file, offset_of(t.syntax()), "AL0797", message);
         }
