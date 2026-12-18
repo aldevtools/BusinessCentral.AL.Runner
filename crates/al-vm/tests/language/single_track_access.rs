@@ -304,7 +304,7 @@ fn the_notes_keep_what_a_fresh_instance_holds_only_for_instances_the_session_mad
         "a fresh instance holds what the first read saw"
     );
     assert!(out.ends.get(&k) != out.fresh.get(&k), "the append changed it");
-    let moved = b.session.take_single_instances();
+    let moved = b.session.take_single_instances(false);
     b.session.adopt_single_instances(moved);
     b.session.track_single_instances();
     b.run_in("Si Track Driver", "AppendIt").expect("ran");

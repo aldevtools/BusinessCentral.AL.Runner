@@ -195,7 +195,7 @@ fn a_row_carried_by_a_baseline_is_not_written_since_a_mark_of_the_new_session() 
 fn a_moved_single_instance_temporary_row_is_not_written_since_a_mark_of_the_new_session() {
     let mut a = fx();
     a.run("FillTemp", vec![]);
-    let moved = a.s.take_single_instances();
+    let moved = a.s.take_single_instances(false);
     let mut b = a.next_session();
     b.s.continue_temp_ids(&moved);
     b.s.adopt_single_instances(moved);

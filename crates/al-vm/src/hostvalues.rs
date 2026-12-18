@@ -41,14 +41,32 @@ pub(crate) fn day_number_of_unix_millis(ms: i64) -> i64 {
 
 impl Session {
     /// One reading of the clock, in milliseconds since the Unix epoch, plus the time `Sleep` has
-    /// waited.
+    /// waited, for a value AL code can see. A clock that was moved up to the earlier codeunit's clock is not main's
+    /// (`Baseline::clock_at`), so such a reading marks the assumption; the stamps and the internal readings
+    /// ([`Session::unmarked_now_millis`]) do not: they decide no result by themselves.
     pub(crate) fn now_millis(&self) -> i64 {
+        if self.carried_clock_ms > 0 {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CarriedClockNotBehind);
+        }
+        self.unmarked_now_millis()
+    }
+
+    /// The clock as [`Session::now_millis`] gives it, without marking the carried clock: for the system stamps (they stay
+    /// after the previous stamp, which the baseline carries) and the capture of the clock for a later session.
+    pub(crate) fn unmarked_now_millis(&self) -> i64 {
         self.host.clock.now_utc_millis() + self.waited_ms
+    }
+
+    /// Moves the clock up to `at` when it is behind (assumption `carried-clock-not-behind`); a clock that is ahead stays.
+    pub(crate) fn carry_clock_to(&mut self, at: i64) {
+        let behind = (at - self.host.clock.now_utc_millis() - self.waited_ms).max(0);
+        self.carried_clock_ms += behind;
+        self.waited_ms += behind;
     }
 
     /// The clock now, in milliseconds since the Unix epoch, without moving it on.
     pub fn clock_now_millis(&self) -> i64 {
-        self.now_millis()
+        self.unmarked_now_millis()
     }
 
     /// One reading of the clock by AL code (`Today`, `Time`, `CurrentDateTime`, the .NET clock
@@ -70,7 +88,7 @@ impl Session {
     /// two writes in one millisecond still tell which came last (corpus:"Test Record SystemId"/Record_Modify_AfterKeySetToAnotherRow_TargetKeepsItsOwnSystemCreatedAt,
     /// corpus:"Test xRec Stamp Fields"/XRecStamp_Modify_RecModifiedAtNotYetRestampedInOnModify compare stamps with `<>` and `>`).
     pub(crate) fn stamp_millis(&mut self) -> i64 {
-        let now = self.now_millis();
+        let now = self.unmarked_now_millis();
         let mut at = now.max(self.last_stamp + 1);
         // A stamp is a value the SQL datetime column holds as it is (1/300 s, corpus:"LT P130 Date Filters"/BT_DateTimeAndTime_MillisecondsAfterWrite, corpus:"LT P130 Date Filters"/BT_DateTimeFilter_999Milliseconds): whether the
         // buffer holds a stamp rounded is not pinned (sqltime.rs `store`), and with such a value the question does not arise.

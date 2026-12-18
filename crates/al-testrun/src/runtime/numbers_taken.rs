@@ -94,6 +94,10 @@ fn left_after_tests(
     let Some(b) = left.baseline.as_mut() else {
         return Some(left);
     };
+    if !onrun_left_was_none {
+        // The clock when the tests ended, after their last `Sleep` (assumption `carried-clock-not-behind`).
+        b.clock_at = Some(session.clock_now_millis());
+    }
     match session.carry_numbers_taken(b) {
         // No number taken: a codeunit without an OnRun trigger leaves the state it was given (`baseline: None`, which the
         // chain fills with that state, `corpus.rs`), not its session's. A codeunit the baseline rule check runs on an

@@ -51,6 +51,11 @@ pub struct Baseline {
     /// The data is what a test codeunit left: captured in a session that entered one (`Session::in_test_codeunit`) or
     /// that started from such data. Not part of the bytes (no such baseline goes through them); a frozen copy keeps it.
     pub codeunit_left: bool,
+    /// The instant (milliseconds since the Unix epoch) the clock of the session that left the data had reached, set by
+    /// a carry whose route the probe measured (al-testrun `carry_disabled` on the hub, `onrun_left` under runner 130450).
+    /// A session that starts from the data starts its clock no earlier (assumption `carried-clock-not-behind`). Not
+    /// part of the bytes; a frozen copy keeps it.
+    pub clock_at: Option<i64>,
     /// Names what the baseline holds: baselines with the same origin hold the same data. Each baseline made gets a
     /// number of its own; [`Baseline::with_origin`] gives a copy read from another's bytes that one's.
     origin: u64,
@@ -368,6 +373,7 @@ impl Baseline {
             // Not part of the bytes (see the field).
             held_logins: Default::default(),
             codeunit_left: false,
+            clock_at: None,
             company_unknown,
             full_copies,
             restamped_rows,
@@ -455,6 +461,7 @@ impl Session {
             company_built: self.company_built,
             held_logins: self.held_logins.clone(),
             codeunit_left: self.in_test_codeunit || self.codeunit_left,
+            clock_at: None,
             company_unknown: {
                 let mut v: Vec<(String, u32, String)> = self
                     .company_unknown
@@ -612,7 +619,21 @@ impl Session {
         // code); the session starts on the real clock again, and a stamp must not stay ahead of it: a row inserted by the
         // first test would otherwise be stamped hours after CurrentDateTime (corpus:"Probe System Field Stamps":
         // Insert_StampsBothFieldsWithTheUtcClock_SystemIdIsSetBeforeOnInsert).
-        self.last_stamp = b.last_stamp.min(self.now_millis());
+        //
+        // What a test codeunit left on a measured route is not install code: the clock of the session that left it
+        // stands, so nothing the later session reads from the data (a row's SystemCreatedAt, a time in a table row, in
+        // IsolatedStorage or in a SingleInstance codeunit, the time after the last Sleep, Today) is after its clock. Real BC
+        // never has the clock behind carried data, and Sleep moves it by at least its duration (assumption
+        // `carried-clock-not-behind`, corpus pull request 2364, CarryClock.al; the case DLW_G1B_AfterDisabledA of the corpus
+        // bump 1210, LgnDisabledLoginWrites.al:470-493, is one of its shapes). Any other baseline keeps the clamp above.
+        self.carried_clock_ms = 0;
+        match b.clock_at {
+            Some(at) => {
+                self.last_stamp = b.last_stamp;
+                self.carry_clock_to(at.max(b.last_stamp));
+            }
+            None => self.last_stamp = b.last_stamp.min(self.unmarked_now_millis()),
+        }
         self.baseline_rows = b.install_rows.clone().unwrap_or_else(|| b.nonempty_tables());
         self.company_built = b.company_built;
         self.held_logins = b.held_logins.clone();
@@ -697,6 +718,7 @@ mod tests {
             company_built: true,
             held_logins: Default::default(),
             codeunit_left: false,
+            clock_at: None,
             company_unknown: vec![("My Company".into(), 311, "why".into())],
             full_copies: vec!["Copy".into()],
             restamped_rows: vec![crate::state::RestampedRows {
@@ -1053,5 +1075,63 @@ mod tests {
         older.last_stamp = session.now_millis() - 10_000;
         session.restore_baseline(&older);
         assert!(session.stamp_millis() > older.last_stamp);
+    }
+
+    // ADR-045 (stamps strictly increasing), assumption `carried-clock-not-behind` (corpus pull request 2364, CarryClock.al: no value
+    // that reaches the later codeunit is after its clock, and Sleep moves the clock by at least its duration): a session that
+    // starts from data a measured carry left starts its clock no earlier than the clock of the session that left it, also when
+    // that session's last act was a Sleep after its last stamp. The case DLW_G1B_AfterDisabledA of the corpus bump 1210
+    // (LgnDisabledLoginWrites.al:470-493) is the stamp shape.
+    #[test]
+    fn a_session_that_starts_from_data_a_carry_left_starts_no_earlier_than_its_clock() {
+        let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+        let mut left = Session::new(engine.clone());
+        left.stamp_millis();
+        // A Sleep of an hour after the last stamp, and no stamp after it.
+        left.waited_ms += 3_600_000;
+        let mut b = left.capture_baseline();
+        b.clock_at = Some(left.clock_now_millis());
+        let mut later = Session::new(engine);
+        later.restore_baseline(&b);
+        assert!(
+            later.clock_now_millis() >= b.clock_at.unwrap(),
+            "the clock starts behind the earlier session's clock"
+        );
+        assert!(later.stamp_millis() > b.last_stamp);
+        // Time that has passed since moves nothing back: a carried clock in the past leaves the clock as it is.
+        let before = later.clock_now_millis();
+        b.clock_at = Some(before - 10_000);
+        later.restore_baseline(&b);
+        assert_eq!(later.clock_now_millis(), before);
+    }
+
+    // Review round 3 HIGH 1 of PR 10713: the assumption is marked where AL code reads the carried clock, not on a stamp or an
+    // internal reading, so a later codeunit that reads no clock stays a clean pass.
+    #[test]
+    fn a_carried_clock_marks_the_assumption_on_a_clock_read_by_al_code_only() {
+        use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
+        let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+        let mut session = Session::new(engine);
+        session.carry_clock_to(session.clock_now_millis() + 3_600_000);
+        clear_hits();
+        session.stamp_millis();
+        let _ = session.clock_now_millis();
+        assert!(take_hits().is_empty(), "a stamp or an internal reading marked it");
+        session.read_clock_millis();
+        assert_eq!(take_hits(), [Assumption::CarriedClockNotBehind]);
+        session.today_day_number();
+        assert_eq!(take_hits(), [Assumption::CarriedClockNotBehind]);
+    }
+
+    // A route the probe did not measure (no `clock_at`): the clamp of an install baseline stays, as on main.
+    #[test]
+    fn a_baseline_without_a_carried_clock_keeps_the_clamp() {
+        let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+        let mut session = Session::new(engine);
+        let mut b = sample();
+        b.codeunit_left = true;
+        b.last_stamp = session.now_millis() + 31 * 60_000;
+        session.restore_baseline(&b);
+        assert!(session.now_millis() < b.last_stamp);
     }
 }

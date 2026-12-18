@@ -540,6 +540,9 @@ pub struct MovedSingles {
     bindings: Vec<crate::dispatch::Binding>,
     /// The single instances' `Execute` check state, see [`Session::adopt_single_instances`].
     unclaimed: HashSet<usize>,
+    /// The clock of the finished session, when the next session's clock starts no earlier (assumption
+    /// `carried-clock-not-behind`: a time a SingleInstance codeunit holds is not after the later codeunit's clock).
+    clock_at: Option<i64>,
 }
 
 impl MovedSingles {
@@ -551,7 +554,7 @@ impl MovedSingles {
 
 impl Session {
     /// Moves the single instances and the temporary tables out of this finished session (see [`MovedSingles`]).
-    pub fn take_single_instances(&mut self) -> MovedSingles {
+    pub fn take_single_instances(&mut self, carry_clock: bool) -> MovedSingles {
         // A binding BC keeps for the next test codeunit (corpus:"Test SI Bind Boundary Check"/BindingsASingleInstanceKeepsAliveCrossTheCodeunitBoundary):
         // that of a single instance, and that of an ordinary instance a single instance's global holds.
         let mut held: HashSet<usize> = HashSet::new();
@@ -581,6 +584,8 @@ impl Session {
                 bound_in: None,
             })
             .collect();
+        // Only a session that holds a single instance hands its clock on: nothing else of it reaches the next codeunit.
+        let clock_at = (carry_clock && !self.singletons.is_empty()).then(|| self.clock_now_millis());
         MovedSingles {
             bindings,
             singletons: std::mem::take(&mut self.singletons),
@@ -588,6 +593,7 @@ impl Session {
             next_temp: self.next_temp,
             temp_release: self.temp_release.clone(),
             unclaimed: HashSet::new(),
+            clock_at,
         }
     }
 
@@ -607,6 +613,9 @@ impl Session {
         self.next_temp = self.next_temp.max(moved.next_temp);
         self.temps.extend(moved.temps);
         let _ = moved.unclaimed;
+        if let Some(at) = moved.clock_at {
+            self.carry_clock_to(at);
+        }
         // The globals of the single instances may hold records the earlier session marked as Blob sources.
         if !moved.singletons.is_empty() {
             self.blob_sources.records_marked();
@@ -667,7 +676,7 @@ mod tests {
         assert!(!first.blob_sources.any(), "a codeunit without records marks none");
         first.codeunit_instance(at("Keeper"));
         assert!(first.blob_sources.any(), "the global record is marked");
-        let moved = first.take_single_instances();
+        let moved = first.take_single_instances(false);
         let mut second = crate::Session::new(engine.clone());
         assert!(!second.blob_sources.any());
         second.adopt_single_instances(moved);

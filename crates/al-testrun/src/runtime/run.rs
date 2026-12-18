@@ -1545,7 +1545,7 @@ fn run_codeunit_inner(
         &mut inner,
     );
     scratch.note_ended(ends.get());
-    scratch.singles_out = ended(&mut session, lowered, object, times, execute, scratch);
+    scratch.singles_out = ended(&mut session, lowered, object, times, execute, !runner_disabled, scratch);
     let out = match ran {
         Ok(out) => out,
         Err(early) => return early,
@@ -1608,7 +1608,7 @@ fn discover(
     let objects = scratch.discovery.clone().unwrap_or_default();
     let wrote = company_open.who.is_some() || company_open.login.is_some();
     super::discovery::run_pass(session, (engine, lowered), &objects, skipped_installs, wrote, limit);
-    scratch.singles_out = ended(session, lowered, object, &[], false, scratch);
+    scratch.singles_out = ended(session, lowered, object, &[], false, false, scratch);
     Vec::new()
 }
 
@@ -1717,6 +1717,11 @@ fn carry_disabled(
         )
     });
     let mut baseline = session.capture_baseline();
+    // The hub's Disabled carry keeps the codeunit's clock for the later codeunits (assumption `carried-clock-not-behind`); a
+    // test runner's own TestIsolation = Disabled is not measured and keeps main's clock.
+    if !runner_disabled {
+        baseline.clock_at = Some(session.clock_now_millis());
+    }
     // The install code already ran for what it left; the later codeunits must not run it again on top.
     baseline.workspace_installs = Some(skipped_installs.to_vec());
     let carried = Carried {
@@ -1746,6 +1751,7 @@ fn ended(
     object: usize,
     times: &[(String, std::time::Duration)],
     execute: bool,
+    carry_clock: bool,
     scratch: &mut Scratch,
 ) -> Option<al_vm::single_track::SingleOut> {
     crate::profiling::end(session, &lowered.program, object, times);
@@ -1753,7 +1759,13 @@ fn ended(
         scratch.note_reads(session.take_impact_trace());
     }
     scratch.storage_calls = session.storage_calls() > 0;
-    let out = singles_out(session, execute, scratch.refused_mid_run, scratch.hands_on_none());
+    let out = singles_out(
+        session,
+        execute,
+        scratch.refused_mid_run,
+        scratch.hands_on_none(),
+        carry_clock,
+    );
     // Notes taken only for the partner login subscribers' SingleInstance globals (`run_codeunit_inner`) are not the lane's.
     out.filter(|_| scratch.watch)
 }
@@ -2043,12 +2055,15 @@ fn test_begins(scratch: &mut Scratch, session: &mut Session) -> u32 {
 /// What the session did with the watched single instances; in the lane, hands the instances to the next codeunit.
 /// `refused`: a test of the codeunit was refused while it ran, so what it left is not what BC's run to the end would
 /// have left (ADR-066 amendment 3, R3): it is no change for the decision. `hands_on_none`: it hands nothing on (the next
-/// codeunit starts without single instances; `Scratch::hands_on_none`).
+/// codeunit starts without single instances; `Scratch::hands_on_none`). `carry_clock`: the next session's clock starts no
+/// earlier than this one's (assumption `carried-clock-not-behind`; not for a test runner's own TestIsolation = Disabled, nor
+/// the discovery pass: not measured).
 fn singles_out(
     session: &mut Session,
     execute: bool,
     refused: bool,
     hands_on_none: bool,
+    carry_clock: bool,
 ) -> Option<al_vm::single_track::SingleOut> {
     let out = session
         .single_out()
@@ -2058,7 +2073,7 @@ fn singles_out(
     }
     LANE_SINGLES.with(|c| {
         if let Some(slot) = c.borrow_mut().as_mut() {
-            *slot = (!hands_on_none).then(|| session.take_single_instances());
+            *slot = (!hands_on_none).then(|| session.take_single_instances(carry_clock));
         }
     });
     out

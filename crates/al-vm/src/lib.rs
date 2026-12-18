@@ -956,6 +956,8 @@ pub struct Session {
     pub(crate) held_logins: HeldLogins,
     /// The session's data is what a test codeunit left (`Baseline::codeunit_left`).
     pub(crate) codeunit_left: bool,
+    /// How far the clock moved to meet the carried clock (`Baseline::clock_at`), in milliseconds; 0 when it did not.
+    pub(crate) carried_clock_ms: i64,
     /// The demo tables the running test's own code wrote, while the write stands (`records/demo_written.rs`).
     demo_written: crate::records::demo_written::DemoWritten,
     /// The running test's own code (not install code) wrote General Ledger Setup (table 98), before any caption of areas 1 or 101
@@ -1618,6 +1620,7 @@ impl Session {
             company_built: false,
             held_logins: Default::default(),
             codeunit_left: false,
+            carried_clock_ms: 0,
             demo_written: Default::default(),
             gl_setup_written: false,
             setup_caption_read_early: false,

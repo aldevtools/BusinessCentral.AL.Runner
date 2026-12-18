@@ -1,0 +1,10 @@
+# key	entry
+# Codeunit A slept after its last write; B starts no earlier than A's clock (corpus PR 2364, CCK Run Cu B, not pinned yet); main starts B on the real clock.
+N CC B::B_HeldTimeIsNotAfterNow	ASSUMED carried-clock-not-behind (corpus PR 2364, CarryClock.al:411)
+N CC B::B_RowStampIsNotAfterNow	ASSUMED carried-clock-not-behind (corpus PR 2364, CarryClock.al:411)
+N CC B::B_TodayIsNotBeforeEarlierToday	ASSUMED carried-clock-not-behind (corpus PR 2364, CarryClock.al:411)
+N CC B::B_StoredTimeIsNotAfterNow	ASSUMED carried-clock-not-behind (corpus PR 2364, CarryClock.al:411)
+# Open (review round 3, HIGH 1): under runner 130450 every test of a codeunit that starts from a carried clock is flagged, also one that reads no clock itself (B2_ReadsNoClock): the flag cannot tell the reads that depend on carried data from the runner's own. Redesign proposed in the PR answer.
+N CC A2::A2_SleepsAfterOnRun	ASSUMED carried-clock-not-behind (corpus PR 2364, CarryClock.al:411)
+N CC B2::B2_HeldAfterTestSleepIsNotAfterNow	ASSUMED carried-clock-not-behind (corpus PR 2364, CarryClock.al:411)
+N CC B2::B2_ReadsNoClock	ASSUMED carried-clock-not-behind (corpus PR 2364, CarryClock.al:411)

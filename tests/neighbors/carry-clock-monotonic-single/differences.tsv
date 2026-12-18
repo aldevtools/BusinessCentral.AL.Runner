@@ -1,0 +1,7 @@
+# key	entry
+# The SingleInstance time of codeunit A reaches B on the hub with Codeunit isolation (corpus PR 2364, CCK Hub Cu B, not pinned yet); the strict walk moves the instance on, main starts B on the real clock. BC 27 has no hub.
+N CS B::B_HeldTimeIsNotAfterNow	ASSUMED carried-clock-not-behind (corpus PR 2364, CarryClock.al:289 CCK Hub Cu B)	28
+N CS B::B_HeldTimeIsNotAfterNow	ASSUMED carried-clock-not-behind (corpus PR 2364, CarryClock.al:289 CCK Hub Cu B)	29
+# BC 27 has no hub: the codeunits run under runner 130450 with Codeunit isolation, the route of CCK Run Cu B (the SingleInstance time reaches B there too).
+N CS B::B_HeldTimeIsNotAfterNow	ASSUMED carried-clock-not-behind (corpus PR 2364, CarryClock.al:402 CCK Run Cu B)	27
+N CS B::B_HeldTimeIsKept	ASSUMED carried-clock-not-behind (corpus PR 2364, CarryClock.al:402 CCK Run Cu B; runner 130450 reads the clock itself)	27
