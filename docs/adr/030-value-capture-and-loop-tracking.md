@@ -87,9 +87,36 @@ also carries that field (`al_vm::AssignedField`), on the wire `field` `{id, name
 - **Cost.** Nothing with capture off: the field is worked out only for the captured form. On, one more value is rendered
   per statement that assigns a field.
 
+## Amendment 2026-12-13: an Enum is its member name
+
+Tooling only (ADR-009). Decision 4 says an Enum is the member name; the code gave the caption, as `Format` does. It now gives the
+name, in `value`, in `fieldValue` and in the debugger, which shows the same values (ADR-048 decision 8).
+
+- **How the name is written.** As declared, without the quotes AL code needs, as for an Option. The blank name is one space.
+- **No name.** An ordinal no member has, and a member named `""`, give the ordinal as text (`"99"`), as `Format` does
+  (corpus:"LT OB Enum"/EnumBlank_FS_Format `f3`, EnumBlank_MQ_Format). A Caption on such a member is not shown, though `Format` gives it.
+- **Unchanged.** An Enum in a record's key stays the ordinal. What AL code sees (`Format`, `Message`, an error) stays the caption.
+
+## Amendment 2026-12-16: record events
+
+Additive, tooling only (ADR-009), al-runner issue 10894. `recordEvents` gives the writes of records in the order the rows reached
+the store, each with its key, its changed fields and its statement. The wire format is in
+`docs/manual/tool-protocol.md`, section 4c.
+
+- **A recorder of its own** (`al-vm` `capture/events.rs`), beside the value records and not on the log of ADR-087 (owner,
+  2026-12-16). Its hooks are few: the start and end of `Session::record_op`, and the one place a record method writes
+  its row (`records/store_write.rs`), so they can move to the log later.
+- **The values are the stored ones**, taken where the row is written, not from the variable: a trigger may have changed them.
+- **The order** is one count over values, messages and writes. A write has the number of the moment its row is written; a write of
+  many rows that of its start; a write without a row that of its end.
+- **Nothing is passed over in silence.** A successful call that showed no row is an event marked `incomplete`. What does not
+  go through a record method is listed in the manual.
+- **No effect.** The read of the row before a write is not counted as an operation of the store, so the SQL counters AL
+  can read are the same. Records taken without the flag do not change, in content or in cost.
+
 ## Conformance
 
 `crates/al-testrun/tests/suite/capture.rs` (values, parameters, callee scopes, loop passes and tags, nesting across calls and
-`closedBy`, an error through a loop, each flag alone, the bound) and `capture_assigned_field.rs` beside it (the assigned field); `crates/alrunner-cli/src/capture.rs` (the JSON shapes);
+`closedBy`, an error through a loop, each flag alone, the bound) and `capture_assigned_field.rs` and `capture_enum.rs` beside it (the assigned field, the Enum values); `crates/alrunner-cli/src/capture.rs` (the JSON shapes);
 `crates/alrunner-cli/tests/serve.rs` (`execute` with both flags against the example of v2's documentation, and `runTests`
 lines).

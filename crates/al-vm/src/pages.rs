@@ -259,6 +259,7 @@ mod request_expr_params;
 mod request_ext_triggers;
 mod request_ok_only;
 pub(crate) mod request_options;
+mod request_query_close;
 pub(crate) use request::{ParamsCall, RequestClosed};
 mod access_by_permission;
 mod action_blob_change;
@@ -302,6 +303,7 @@ mod empty_view_update;
 use empty_view_update::EmptyViewMove;
 mod ext_column_visible;
 mod ext_validate_part_reads;
+mod factbox_part_editable;
 mod failed_step_blank;
 mod fn_controls;
 mod format;
@@ -334,6 +336,7 @@ mod modify_denied;
 pub(crate) mod modify_record_xrec;
 mod moved_onto_deleted;
 mod never_run_update;
+mod new_denied_caption;
 mod next_held_row_read;
 mod no_source_events;
 use no_source_events::NoSourceNew;
@@ -405,10 +408,11 @@ mod typed_new_host_part_visible;
 mod validate_view_cells;
 mod validate_view_refresh;
 mod walk_parts;
+pub(crate) mod watched_calls;
 pub(crate) mod ws_trigger_order;
 pub(crate) use shown::ShownNote;
 pub(crate) use state::{
-    ActionSaveCaptions, ById, ChainRefill, ClosedBy, ControlRef, ControlTarget, Cursor, HeldAbove,
+    ActionSaveCaptions, ById, CellRoute, ChainRefill, ClosedBy, ControlRef, ControlTarget, Cursor, HeldAbove,
     LiteralClassesAtOpen, LookupKind, ModalRun, OpenEditable, PageMode, PageState, ReadBackwards, ReadUpFromLast,
     UnreadEdges, WindowRow, control_of, into_st, page_value, st_of, test_control, test_control_by_id,
 };

@@ -42,9 +42,6 @@ fn measured(v: &Value, standard: i32, fit: Ordering, positive: bool) -> bool {
         // corpus:"LT SyT Format Basic"/Format_Integer (Integer, format 0); corpus:"LT ScT Fmt Decimal Nums"/FormatNumbers_Length (Decimal,
         // formats 0, 1, 2 and 9).
         (Value::Integer(_), 0, true, Less) => true,
-        // A matching width keeps the Integer text for either sign of the length
-        // (corpus:"FLN Type Lengths"/Integer_Length, corpus:"FLN Fmt Strings"/StandardFormat0_EqualLength_Numbers).
-        (Value::Integer(_), 0, _, Equal) => true,
         (Value::Decimal(_), 0 | 1 | 2 | 9, true, Less) => true,
         // A defined Date in format 9: shorter is right-aligned, as long as the length stays (corpus:"LT DtT Format"/Format_Length_Truncation).
         (Value::Date(day, false), 9, true, Less | Equal) => *day != 0,
@@ -82,6 +79,17 @@ fn measured_length(v: &Value, standard: i32, chars: usize, length: i32) -> bool 
     // The lengths the cells of 0D in formats 0 and 9 and of 0DT in format 0 measure, each with both signs.
     let measured_undefined = matches!(length.unsigned_abs(), 1 | 3 | 8 | 10 | 30);
     match (v, standard, length > 0, fit) {
+        // A positive Integer at exact width: 1234567 with either sign of the length
+        // (corpus:"FLN Type Lengths"/Integer_Length, corpus:"FLN Fmt Strings"/StandardFormat0_EqualLength_Numbers),
+        // 1 in 1, 11 in 2 and -2, 2024 in 4 (corpus:"FLN Length Neighbors"/Integer_Month_Length).
+        (Value::Integer(n), 0, _, Ordering::Equal) => {
+            // PR 2381, format-evaluate/format-length/FormatLengthTypes.al:944 onwards.
+            // Zero, negative values (including the sign) and the remaining widths await the pin.
+            if *n <= 0 || !matches!(length, 1 | 2 | -2 | 4 | 7 | -7) {
+                crate::assumptions::assume(crate::assumptions::Assumption::FormatLengthIntegerExact);
+            }
+            true
+        }
         // 0D: blanks in a positive length, '' in a negative one; L = ±1, 3, 8, 10, 30 in formats 0 and 9, L = 10 in 1 and 2
         // (corpus:"FLN Date Lengths"/UndefinedDate_Length, corpus:"FLN Date Lengths"/UndefinedDate_Length_Number, corpus:"FLN Date Lengths"/Literal_And_Field_Forms).
         (Value::Date(0, false), 0 | 9, _, _) => measured_undefined,
@@ -611,12 +619,31 @@ mod tests {
         matches!(r, Err(FormatFail::Unsupported(_)))
     }
 
-    /// corpus:"FLN Fmt Strings"/StandardFormat0_EqualLength_Numbers, both signs of the numeric length.
+    /// Distinguish the existing positive widths from the cases awaiting corpus PR 2381.
     #[test]
-    fn exact_integer_width_keeps_the_digits_in_standard_zero() {
-        assert_eq!(fmt_hits(&Value::Integer(123), 3, 0), (Ok("123".into()), vec![]));
-        assert_eq!(fmt_hits(&Value::Integer(12345), -5, 0), (Ok("12345".into()), vec![]));
-        assert!(refused(fmt(&Value::Integer(123), 3, 9)));
+    fn exact_integer_width_marks_only_the_unpinned_cells() {
+        use crate::assumptions::Assumption::FormatLengthIntegerExact;
+        for (n, width) in [(1, 1), (11, 2), (11, -2), (2024, 4), (1234567, 7), (1234567, -7)] {
+            assert_eq!(fmt_hits(&Value::Integer(n), width, 0), (Ok(n.to_string()), vec![]));
+        }
+        for (n, width) in [
+            (0, 1),
+            (0, -1),
+            (-3, 2),
+            (-18, 3),
+            (-1234567, 8),
+            (-1234567, -8),
+            (321, 3),
+            (321, -3),
+            (12345, -5),
+        ] {
+            assert_eq!(
+                fmt_hits(&Value::Integer(n), width, 0),
+                (Ok(n.to_string()), vec![FormatLengthIntegerExact])
+            );
+        }
+        let (result, hits) = fmt_hits(&Value::Integer(321), 3, 9);
+        assert!(refused(result) && hits.is_empty());
     }
 
     /// Issue 8389: types, lengths and standard formats no corpus case measures refuse instead of padding with the shared helper.
@@ -715,7 +742,7 @@ mod tests {
             (date.clone(), 20, "<Year4>-<Month,2>"),
             (time.clone(), -1, "<Hours24,2>"),
             (time.clone(), -2, "<Hours24,2>"),
-            // Only the cited cell's string runs (Format.al:1298, :1315; :1281, :1286; :537): any other string refuses.
+            // Only the cited cell's string runs (corpus:"LT DtT Format"/Y64_DateTime_Format_SecondDecPeriod_Undefined, corpus:"LT DtT Format"/Y64_SecondDecPeriod_ReporterCode, corpus:"LT DtT Format"/Format_Length_Truncation): any other string refuses.
             (Value::DateTime(0), 10, "<Year4>-<Month,2>-<Day,2>"),
             (Value::DateTime(0), 5, "<Year4>"),
             (time.clone(), -8, "<Hours24,2>"),
@@ -782,7 +809,7 @@ mod tests {
             let r = fmt_string(&v, length, template);
             assert!(refused_by_string(&r), "{v:?} {length} {template}: {r:?}");
         }
-        // The numeric call now has an exact-width pin. The template retains its narrower gate.
+        // The numeric call runs under the exact-width assumption. The template keeps its own gate.
         assert_eq!(fmt(&Value::Integer(123), 3, 0).unwrap(), "123");
         assert!(refused(fmt(&time, 30, 0)));
         // The pinned cells: corpus:"LT P86 Format Decimal"/Len_WithFormatString, no mark.
