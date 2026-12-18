@@ -312,13 +312,33 @@ pub(super) fn assert_refused(o: &[(String, Outcome, Vec<Assumption>)], names: &[
     }
 }
 
-/// The pinned shapes read 0, clean passes; the others the rule covers read 0, flagged; a fact no cell has refuses a read of
-/// RelationFieldNo; named fields and conditional relations keep main's pinned answer.
+/// The pinned shapes read 0, clean passes; a read a measured family holds reads 0, flagged; any other keeps main's refusal of a
+/// read of RelationFieldNo; named fields and conditional relations keep main's pinned answer.
 #[test]
 fn issue_8249_relation_without_field_reads_field_no_zero() {
     let src = format!("{TABLES}{TESTS}");
     let o = run_alone(&[(APP_ID, AppKind::Workspace, &src)]);
-    assert_refused(&o, &["RowVersionRelation"]);
+    // No measured family holds these reads within one app, and main refused them: main's answer (owner's decision on PR 10861,
+    // 2026-12-18).
+    assert_refused(
+        &o,
+        &[
+            "RowVersionRelation",
+            "ObsoletePendingField",
+            "DisabledField",
+            "GuidToUserWithWhere",
+            "TemporarySource",
+            "FilterWhere",
+            "FieldWhere",
+            "TextSourceField",
+            "FlowFieldSource",
+            "ShorterCodeField",
+            "LongerCodeField",
+            "TestTableRelationFalse",
+            "IntegerKeyWithWhere",
+        ],
+    );
+    // A measured family (`field_relation/families.rs`), or main's flagged shape (FieldIsPrimaryKey, corpus PR 1688).
     assert_assumed(
         &o,
         &[
@@ -327,20 +347,8 @@ fn issue_8249_relation_without_field_reads_field_no_zero() {
             "GuidOntoOtherTable",
             "TwoConstWheres",
             "TemporaryTarget",
-            "ObsoletePendingField",
-            "DisabledField",
             "RelationOntoOwnTable",
-            "GuidToUserWithWhere",
-            "TemporarySource",
-            "FilterWhere",
-            "FieldWhere",
-            "TextSourceField",
             "CodeOntoIntegerKey",
-            "FlowFieldSource",
-            "ShorterCodeField",
-            "LongerCodeField",
-            "TestTableRelationFalse",
-            "IntegerKeyWithWhere",
             "FieldIsPrimaryKey",
         ],
     );

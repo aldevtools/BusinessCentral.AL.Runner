@@ -1,13 +1,11 @@
-//! al-runner issue 10396: the rule of Field.RelationFieldNo for a TableRelation that names a table and no field
-//! (`WithoutField`): 0 through the assumption `relation-field-no-without-field`, whatever the keys, the source
-//! field's type, the where() and the apps are. One test per fact without a cell keeps the refusal. The measured cells are the
-//! awaited cases of the entry.
+//! al-runner issue 10396: Field.RelationFieldNo of a TableRelation that names a table and no field (`WithoutField`): 0 through
+//! the assumption `relation-field-no-without-field` where a measured family holds every fact of the read, main's answer
+//! everywhere else (owner's decision on PR 10861, 2026-12-18). The measured cells are the awaited cases of the entry.
 //!
 //! Needs `System.app` of the pinned build in the artifact cache (`al_testfiles`).
 
 use super::field_extension_package_ids::run_alone;
 use super::field_relation_field_no::{assert_assumed, assert_clean_pass, assert_refused, outcome};
-use al_builtins::assumptions::Assumption;
 use al_sema::workspace::AppKind;
 use al_test_cli::report::Outcome;
 
@@ -209,7 +207,46 @@ codeunit 50160 T
 #[test]
 fn issue_10396_relation_without_field_reads_field_no_zero() {
     let o = run_alone(&[(OTHER_ID, AppKind::Workspace, OTHER), (APP_ID, AppKind::Workspace, SRC)]);
+    // A measured family holds every fact of the read (`field_relation/families.rs`), or main's flagged shape
+    // (OneAppObsoleteRelatedMeasuredKeys, `field_relation/main_shapes.rs`).
     assert_assumed(
+        &o,
+        &[
+            "ExtensionFieldOntoTheHostApp",
+            "OneAppObsoleteRelatedMeasuredKeys",
+            "TwoWheres",
+            "BigIntegerSource",
+            "GuidSource",
+            "ObsoleteField",
+            "DisabledField",
+            "MediaSetSource",
+            "ModifyAddsAWhere",
+            "RemovedSourceOntoOtherApp",
+        ],
+    );
+    assert_clean_pass(
+        &o,
+        &[
+            "ReadsTableNoOnly",
+            "ReadsFieldNameOnly",
+            "FindsByTableNoOnly",
+            "CopiesRowReadsNameOnly",
+            "FormatsCopyOfRow",
+            "NamedField",
+            "Conditional",
+            // Main's clean shape (its predicate, `pinned_shape`): an obsolete related table of the same app, a where() the
+            // runtime does not read, and a relation that one modify() gives, of the same app and of a dependent one.
+            "OneAppObsoleteRelatedPinned",
+            "OneAppUnreadWherePinned",
+            "OneAppTwoWheresOneUnreadPinned",
+            "DependentModifyGivesPinnedRelation",
+            "OneAppModifyGivesPinnedRelation",
+        ],
+    );
+    // No family holds the read and main refused it: main's answer (owner's decision on PR 10861, 2026-12-18). Field 11 of
+    // Parcel (a Text[100] field with NotBlank and TestTableRelation = false onto a table of another app) has no family, so
+    // every reader of its RelationFieldNo is refused, as on main.
+    assert_refused(
         &o,
         &[
             "FirstKeyFieldOntoThreeKeys",
@@ -217,7 +254,6 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
             "FlowFilterFieldWhere",
             "TextOntoOtherApp",
             "ExtensionOfOtherAppsTable",
-            "ExtensionFieldOntoTheHostApp",
             "InternalTableOfTheSameApp",
             "FiltersOnFieldNo",
             "FiltersFieldNoOut",
@@ -230,7 +266,8 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
             "TransfersToOtherTable",
             "TestFieldOnCopy",
             "FieldRefOnCopy",
-            "OneAppObsoleteRelatedMeasuredKeys",
+            "TransfersRowAndReads",
+            "FieldRefAfterGetTable",
             "OneAppObsoleteRelated",
             "OneAppObsoleteRelatedMeasuredKeysOtherLength",
             "OneAppUnreadWhere",
@@ -238,54 +275,13 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
             "OneAppModifyGivesRelation",
             "OneAppModifyWithWhere",
             "DependentModifyGivesRelation",
-            "TwoWheres",
-            "BigIntegerSource",
-            "GuidSource",
             "ObsoleteRelatedOfOtherApp",
             "UnreadWhereOntoOtherApp",
-            "ObsoleteField",
-            "DisabledField",
             "OwnTable",
             "ObsoleteSourceOfOtherApp",
             "ModifyGivesRelation",
             "ModifyAddsToRelation",
-            "ModifyAddsACondition",
-            "ModifyAddsAConditionTableNo",
-            "FormatsCopyOfRow",
-            "TransfersRowAndReads",
-            "MediaSetSource",
-            "ModifyAddsAWhere",
             "ModifyAddsToAWhere",
-            "RemovedSourceOntoOtherApp",
-        ],
-    );
-    let (_, read, hits) = outcome(&o, "FieldRefAfterGetTable");
-    assert_eq!(*read, Outcome::Pass, "{read:?}");
-    assert!(
-        hits.contains(&Assumption::RelationFieldNoWithoutField),
-        "FieldRefAfterGetTable: {hits:?}"
-    );
-    assert_clean_pass(
-        &o,
-        &[
-            "ReadsTableNoOnly",
-            "ReadsFieldNameOnly",
-            "FindsByTableNoOnly",
-            "CopiesRowReadsNameOnly",
-            "NamedField",
-            "Conditional",
-            // Main's clean shape (its predicate, `pinned_shape`): an obsolete related table of the same app, a where() the
-            // runtime does not read, and a relation that one modify() gives, of the same app and of a dependent one.
-            "OneAppObsoleteRelatedPinned",
-            "OneAppUnreadWherePinned",
-            "OneAppTwoWheresOneUnreadPinned",
-            "DependentModifyGivesPinnedRelation",
-            "OneAppModifyGivesPinnedRelation",
-        ],
-    );
-    assert_refused(
-        &o,
-        &[
             "OneFilterBranch",
             "MovedRelatedOfOtherApp",
             "ExternalRelated",
@@ -297,9 +293,11 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
             "InternalRelatedOfTheExtensionsApp",
         ],
     );
-    // A conditional modify() over a field or related table of a shape no cell measures keeps main's row refusal, whose
-    // reason names the Field row (`crates/al-vm/src/platform/field_relation.rs:146`), not RelationFieldNo.
+    // A conditional modify() whose read no family holds keeps main's row refusal, whose reason names the Field row
+    // (`conditional_modify_refused` in crates/al-vm/src/platform/field_relation.rs), not RelationFieldNo.
     for n in [
+        "ModifyAddsACondition",
+        "ModifyAddsAConditionTableNo",
         "PendingMoveFieldModifyAddsAConditionTableNo",
         "CrmTargetModifyAddsAConditionTableNo",
     ] {

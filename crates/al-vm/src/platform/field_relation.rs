@@ -5,10 +5,15 @@
 //! corpus:"Test TableExt Field Relation". A relation that names no field: metadata/platform-tables/
 //! corpus:"RFN Relation Field No Tests" (`pinned_shape`).
 //!
-//! RelationTableNo and RelationFieldNo of a Field row (`relation_columns`, called by `field_row`); a relation that names a
-//! table and no field reads RelationFieldNo 0 by one rule (`WithoutField`): a clean pass in main's clean shapes
-//! (`pinned_shape`), through the assumption `relation-field-no-without-field` in the others, and a read of it is refused where
-//! a fact has no cell (`unmeasured`).
+//! RelationTableNo and RelationFieldNo of a Field row (`relation_columns`, called by `field_row`). A relation that names a
+//! table and no field (`WithoutField`) reads RelationFieldNo 0: a clean pass in main's clean shapes (`pinned_shape`), through
+//! the assumption `relation-field-no-without-field` where one measured family holds every fact of the read
+//! (`families::measured_family`, the cells in `field_relation/cells.tsv`), and everywhere else as main answered: main's flagged
+//! shapes (`main_shapes`), else main's refusal of the read (`not_measured`) or, for a modify() that ends in a condition, of the
+//! row (`conditional_modify_refused`).
+
+mod families;
+mod main_shapes;
 
 use super::objects::{Catalog, prop};
 use super::pos;
@@ -109,35 +114,56 @@ pub(super) fn relation_columns(
             table,
             f,
             declaring: f.declared_in.and_then(|i| c.objects.get(i as usize)).map(|o| o.app),
+            modifier: extensions_app(c, table),
             arm: f.relation_arms.first(),
             related,
             related_schema,
         };
-        // Main's clean shape keeps main's clean answer, before any refusal below.
+        // Main's clean shape keeps main's clean answer, before any other.
         if relation.pinned_shape() {
             r[pos(t, 22)] = Value::Integer(0);
             return Ok(None);
         }
-        if let Some(why) = relation.unmeasured() {
-            // RelationTableNo rests on the entry too: without a cell for the rest of the shape, main's row refusal (review of
-            // PR 10861, round 3, HIGH 1).
-            if table_too {
-                return Err(conditional_modify_refused(&what()));
-            }
-            r[pos(t, 22)] = super::unknown(
-                t,
-                22,
-                &format!(
-                    "{}, a TableRelation without a field of a shape not measured ({why})",
-                    what()
-                ),
-            );
-            return Ok(None);
+        if relation.measured_family(table_too) {
+            r[pos(t, 22)] = Value::Integer(0);
+            return Ok(Some(rest));
         }
-        r[pos(t, 22)] = Value::Integer(0);
-        return Ok(Some(rest));
+        // No family holds the read: main's answer. RelationTableNo rests on the entry too, so main's row refusal (review of
+        // PR 10861, round 3, HIGH 1).
+        if table_too {
+            return Err(conditional_modify_refused(&what()));
+        }
+        if relation.mains_flagged_shape(c) {
+            r[pos(t, 22)] = Value::Integer(0);
+            return Ok(Some(rest));
+        }
+        r[pos(t, 22)] = not_measured(t, &what());
+        return Ok(None);
     }
     Ok(None)
+}
+
+/// Main's refusal of a read of RelationFieldNo of a relation that names a table and no field, in no shape main served.
+fn not_measured(t: &TableDef, what: &str) -> Value {
+    super::unknown(
+        t,
+        22,
+        &format!("{what}, a TableRelation without a field of a shape not measured"),
+    )
+}
+
+/// The app of every table extension of `table`, when they are all of one app: the app of the one whose modify() set a
+/// relation.
+fn extensions_app(c: &Catalog, table: &Object) -> Option<u32> {
+    let mut apps = table
+        .table
+        .as_ref()?
+        .extensions
+        .iter()
+        .filter_map(|&i| c.objects.get(i))
+        .map(|o| o.app);
+    let first = apps.next()?;
+    apps.all(|a| a == first).then_some(first)
 }
 
 /// Main's refusal of the Field row of a relation that a tableextension's `modify()` ends in a condition.
@@ -162,15 +188,15 @@ fn field_prop_in(f: &Field, name: &str, values: &[&str]) -> bool {
 
 /// A relation that names the table `related` and no field, and is not conditional.
 ///
-/// Its RelationFieldNo is 0 and its RelationTableNo the related table, whatever the source field's type, class, properties and
-/// place in its own key, the where(), the related table's key and the apps of the two tables and of the declaring table
-/// extension are, also onto the field's own table (the cells: the entry `relation-field-no-without-field`). Only what
-/// [`WithoutField::unmeasured`] names has no cell.
+/// Its RelationFieldNo is 0 and its RelationTableNo the related table where a measured family holds the read
+/// ([`WithoutField::measured_family`]); elsewhere main's answer stands.
 struct WithoutField<'a> {
     table: &'a Object,
     f: &'a Field,
     /// The app that declares the field.
     declaring: Option<u32>,
+    /// The app of the table extensions of `table`, when they are of one app (`extensions_app`).
+    modifier: Option<u32>,
     /// The relation as the runtime applies it; `None`: it does not understand all of it, and the compile found the table.
     arm: Option<&'a RelationArm>,
     related: &'a Object,
@@ -178,53 +204,18 @@ struct WithoutField<'a> {
 }
 
 impl WithoutField<'_> {
-    /// The fact of the relation that no cell has; a read of RelationFieldNo is refused then.
-    fn unmeasured(&self) -> Option<&'static str> {
-        let (table, f, related) = (self.table, self.f, self.related);
-        if !self.arm.is_none_or(|arm| names_table_alone(arm, related)) {
-            return Some("a field that Field does not list");
+    /// Whether one measured family holds every fact of the read (`families`; owner's decision on PR 10861, 2026-12-18).
+    fn measured_family(&self, table_too: bool) -> bool {
+        families::facts(self, table_too).is_some_and(|read| families::measured_family(&read).is_some())
+    }
+
+    /// Whether the relation is one of main's flagged shapes (`main_shapes`), which main read only with one arm and no relation
+    /// text of a table extension.
+    fn mains_flagged_shape(&self, c: &Catalog) -> bool {
+        match (self.f.relation_arms.as_slice(), self.f.relation_texts.is_empty()) {
+            ([arm], true) => main_shapes::main_assumed(c, self.table, self.f, arm, self.related, self.related_schema),
+            _ => false,
         }
-        // One `if` branch with a filter condition: the Field row of such a relation is not the rule's.
-        if self.arm.is_none() && f.relation_texts.is_empty() {
-            return Some("a relation the runtime does not understand");
-        }
-        // A relation that two or more modify() blocks set: no measured rule picks the one that counts (corpus PR 2287 at
-        // 239edfcf, FieldRelationFieldNoMoreShapes.al:48, lists modify() "by two extensions at once" as not measured; a corpus
-        // probe, not opened yet, measures it).
-        if f.relation_set_by == RelationSetBy::SeveralModifies {
-            return Some("a relation that two or more modify() blocks set; no measured rule picks one");
-        }
-        let in_database = |o| table_prop_in(o, "TableType", &["Normal", "Temporary"]);
-        if !in_database(table) || !in_database(related) {
-            return Some("a table of an external TableType");
-        }
-        if !field_prop_in(f, "ObsoleteState", &["No", "Pending", "Removed"]) {
-            return Some("a field that is to move");
-        }
-        // Within one app a removed table and a modify() with a where() read as any other (corpus PR 2324, open,
-        // FieldRelationFieldNoTypePairs.al: FieldTable_RemovedSource, FieldTable_RemovedField and FieldTable_ModifyWhere). A moved table and one that is to move
-        // have no cell there: 0 is main's answer for them.
-        if related.app == table.app {
-            return None;
-        }
-        if !table_prop_in(table, "ObsoleteState", &["No", "Pending", "Removed"])
-            || !table_prop_in(related, "ObsoleteState", &["No", "Pending"])
-        {
-            return Some("a moved table, or a removed one of another app");
-        }
-        let has_where = self
-            .arm
-            .is_some_and(|arm| arm.wheres.as_ref().is_none_or(|w| !w.is_empty()))
-            || f.relation_texts.iter().any(|t| t.to_lowercase().contains("where"));
-        // One that modify() adds to the field's own relation changes neither column (FieldTable_ModifyWhere, the two Vendor cells).
-        if f.relation_set_by == RelationSetBy::OneModify && f.relation_texts.is_empty() && has_where {
-            return Some("modify() that gives the field a where() onto a table of another app");
-        }
-        // Across apps only a Public related table has cells (corpus PRs 2274 and 2291), whichever app declares the field.
-        if !table_prop_in(related, "Access", &["Public"]) {
-            return Some("a table of another app that is not Public");
-        }
-        None
     }
 
     /// Whether the relation is main's clean shape, main's predicate fact for fact (`no_field_measured` before issue 10396).
