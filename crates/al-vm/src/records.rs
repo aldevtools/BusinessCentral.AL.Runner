@@ -1145,7 +1145,10 @@ impl Session {
                 .map_err(|e| Signal::unsupported(format!("{e}")))?;
             let i = t.fields.iter().position(|f| f.id == 2_000_000_005).expect("checked");
             if let Some(Value::BigInteger(theirs)) = stored.as_ref().map(|r| r[i].clone()) {
-                entry = (pk.clone(), Some(Value::BigInteger(theirs)), entry.2);
+                // A buffer that does not hold the stored version (the target of a failed Insert) keeps main's answer.
+                if matches!(&rec.borrow().fields[i], Value::BigInteger(m) if *m == theirs) {
+                    entry = (pk.clone(), Some(Value::BigInteger(theirs)), entry.2);
+                }
                 let verdict = self.stale_verdict(t, rec, &cx, &pk, theirs, StaleWrite::Delete)?;
                 if verdict != StaleVerdict::Fresh {
                     let mut ext = false;
