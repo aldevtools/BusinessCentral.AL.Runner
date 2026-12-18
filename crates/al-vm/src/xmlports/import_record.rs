@@ -96,7 +96,11 @@ impl Session {
         // not act on there: read by the second save of a row stored before its linked child rows (`Save::Again`).
         let carried = Self::xp_flow(inst);
         let mut field_flow = self.xp_import_attrs(inst, schema, node, elem, Some(&mut assigned))?;
-        Self::xp_act_on_attr_flow(inst, carried, skipped_again::attr_flow_measured(schema, node, elem, parent_measured))?;
+        Self::xp_act_on_attr_flow(
+            inst,
+            carried,
+            skipped_again::attr_flow_measured(schema, node, elem, parent_measured),
+        )?;
         // Whether every linked row below this one was skipped by its OnAfterInitRecord (`Row::InitSkipped`).
         let mut below_skipped = true;
         if sibling {

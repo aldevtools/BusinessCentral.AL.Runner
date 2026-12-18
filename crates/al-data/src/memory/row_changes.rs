@@ -66,10 +66,11 @@ impl MemStore {
         Some(
             changes.gone.is_empty()
                 && !changes.tables.is_empty()
-                && changes
-                    .tables
-                    .iter()
-                    .all(|t| t.gone.is_empty() && !t.put.is_empty() && len(base, t).is_some_and(|n| len(self, t) == Some(n + t.put.len()))),
+                && changes.tables.iter().all(|t| {
+                    t.gone.is_empty()
+                        && !t.put.is_empty()
+                        && len(base, t).is_some_and(|n| len(self, t) == Some(n + t.put.len()))
+                }),
         )
     }
 }

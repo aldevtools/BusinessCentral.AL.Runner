@@ -1128,7 +1128,10 @@ mod tests {
         assert!(!b.codeunit_left);
         b.last_stamp = start + 6 * 3_600_000;
         session.restore_baseline(&b);
-        assert!(session.now_millis() < start + 1_000, "the clock moved to the install's stamp");
+        assert!(
+            session.now_millis() < start + 1_000,
+            "the clock moved to the install's stamp"
+        );
     }
 
     // A session whose baseline no test codeunit left (nothing carried) keeps its old start whatever the stamp: a later stamp
