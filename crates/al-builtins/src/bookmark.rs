@@ -21,32 +21,62 @@ pub fn url_shape_pinned(shape: &[&RtType]) -> bool {
     )
 }
 
-/// The key shapes with a Guid whose bookmark GetUrl serves: one Guid field (Web, Default and Windows), or a Guid and a
-/// Code[10] field in either order (Web and Default only: `windows` refuses them, GuidAndCode ran for Web and Default)
-/// (corpus PR 2098, assumption `geturl-guid-key-bookmark`: GetUrlGuidKeyBookmark.al, tables 76342 to 76344 and Job Queue Entry).
-/// With `wide` (a call for page 21, which corpus PR 2365 measured, `GetUrlGuidCodeValues.al`) a Guid and a Code[10], Code[20],
-/// Code[50] or Code[250] field in either order, for Web, Default and Windows. Not part of `url_shape_pinned`, so
-/// `Format(RecordId)` does not take them.
-pub fn url_guid_shape_pinned(shape: &[&RtType], windows: bool, wide: bool) -> bool {
-    match shape {
-        [RtType::Guid] => true,
-        [RtType::Guid, RtType::Code(Some(10))] | [RtType::Code(Some(10)), RtType::Guid] => wide || !windows,
-        [RtType::Guid, RtType::Code(Some(20 | 50 | 250))] | [RtType::Code(Some(20 | 50 | 250)), RtType::Guid] => wide,
-        _ => false,
-    }
+/// The keys whose bookmark GetUrl writes: every key field is a Code, an Integer, an Enum, an Option or a Guid. Each field is one
+/// transfer, written the same way next to any other (corpus PR 2365, `GetUrlGuidCodeValues.al`: a Guid and a Code of length
+/// 10, 20, 50 or 250 in both orders; corpus PR 2098, `GetUrlGuidKeyBookmark.al`: a Guid alone and with a Code; the keys of
+/// [`url_shape_pinned`] by main's pins; assumption `geturl-guid-key-bookmark`). A key that is not [`url_shape_pinned`] is a
+/// flagged pass. Not part of `url_shape_pinned`, so `Format(RecordId)` does not take it.
+pub fn url_key_served(shape: &[&RtType]) -> bool {
+    !shape.is_empty()
+        && shape.iter().all(|t| {
+            matches!(
+                t,
+                RtType::Code(_) | RtType::Integer | RtType::Enum(_) | RtType::Option(_) | RtType::Guid
+            )
+        })
 }
 
-/// The Code next to a Guid as the bookmark writes it, for the wide form of [`url_guid_shape_pinned`]: without leading and
-/// trailing spaces, and only the values of the cells of corpus PR 2365 (`GetUrlGuidCodeValues.al`, in upper case as the Code
-/// holds them): the empty Code, `A`, `A1`, `A-1`, `A 1`, `A&B`, `A=B`, `A+B`, `A/B`, `A%B`, `A;B`, `Ä1` and a value of one
-/// repeated `Z` (the full length of the field). `None` for any other Code.
-fn wide_guid_code(s: &str) -> Option<&str> {
-    let s = s.trim_matches(' ');
-    let measured = matches!(
-        s,
-        "" | "A" | "A1" | "A-1" | "A 1" | "A&B" | "A=B" | "A+B" | "A/B" | "A%B" | "A;B" | "\u{c4}1"
-    ) || s.bytes().all(|b| b == b'Z');
-    measured.then_some(s)
+/// The marker byte of a Code value of a key of `shape`, which depends on the value only: the empty Code 0x00 (alone, in a key of two fields with a Code, an
+/// Enum, an Option or a Guid, or next to a Guid), any other Code 0xff unless it starts with a digit. A Code that starts with a digit:
+/// the digit count for digits only, 0xff for digits and letters (a key of one Code[20] field: also for other characters), as
+/// main pins them (corpus:"LT Y6 GetUrl Digit Code", corpus:"LT SC GetUrl Enum Key"); next to a Guid no digit-first Code is
+/// measured (GetUrlGuidCodeValues.al has none), it refuses.
+fn code_marker(s: &str, shape: &[&RtType]) -> Result<u8, String> {
+    let one_code20 = matches!(shape, [RtType::Code(Some(20))]);
+    let has_guid = shape.iter().any(|t| matches!(t, RtType::Guid));
+    let with_marker = shape
+        .iter()
+        .filter(|t| matches!(t, RtType::Code(_) | RtType::Enum(_) | RtType::Option(_) | RtType::Guid))
+        .count();
+    if s.is_empty() {
+        // An empty Code after an Enum or Option field is pinned (corpus:"LT SC GetUrl Enum Key"/EnumAndCodeKey_OwnTable,
+        // corpus:"LT SC GetUrl Enum Key"/PurchaseHeader_DocumentTypeAndNo), next to a Code (corpus:"LT T GetUrl Tests"/GetUrl_Web_BookmarkOfCodeKeys
+        // `two second empty`, `two first empty`) and next to a Guid (corpus PR 2098, GuidAndCode `blank`).
+        return if shape.len() == 1 || with_marker >= 2 && (shape.len() == 2 || has_guid) {
+            Ok(0x00)
+        } else {
+            Err("GetUrl bookmark of an empty Code in a key that is no two fields of a Code, Enum, Option or Guid (not pinned)".into())
+        };
+    }
+    if !s.starts_with(|c: char| c.is_ascii_digit()) {
+        return Ok(0xff);
+    }
+    let digits = s.bytes().all(|b| b.is_ascii_digit());
+    // A digit count above 254 does not fit the marker byte.
+    if has_guid || (digits && s.len() > 254) {
+        return Err("GetUrl bookmark of a Code that starts with a digit next to a Guid (not measured)".into());
+    }
+    if digits {
+        // `1` 0x01, `007` 0x03, 20 digits 0x14 (corpus:"LT Y6 GetUrl Digit Code"/CodeKey_AllDigits_Lengths); `106001` 0x06, `1234567`
+        // 0x07 (corpus:"LT SC GetUrl Enum Key"/PurchaseHeader_DocumentTypeAndNo, GetUrl_PurchaseHeader_SevenDigits_UsesCompositeBookmark).
+        Ok(s.len() as u8)
+    } else if one_code20 || s.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        // `1A`, `12345A`, `1-2`, `1 2` in a key of one Code[20] field (corpus:"LT Y6 GetUrl Digit Code"/CodeKey_DigitsThenLetters);
+        // digits and letters `1A`, `1A2` in a composite key (corpus:"LT SC GetUrl Enum Key"/EnumAndCodeKey_OwnTable_NumericAndMixedCodes).
+        Ok(0xff)
+    } else {
+        Err("GetUrl bookmark of a Code that starts with a digit followed by another character in a composite key (not pinned)".into())
+    }
 }
 
 /// The key shapes `Format(RecordId, 0, 10)` and `Evaluate(RecordId, Text, 10)` take: those of GetUrl (the text is the same,
@@ -57,79 +87,24 @@ pub fn record_id_shape_pinned(shape: &[&RtType]) -> bool {
 }
 
 /// The size and the bytes (zero bytes at the end dropped) of the bookmark of table `table_id` with the key `values` of the
-/// types `shape`; `Err` names a key value whose form is not pinned. `wide_guid` takes the Code next to a Guid by
-/// [`wide_guid_code`] (GetUrl of page 21), else only the empty Code and `A1`.
-pub fn encode(
-    table_id: u32,
-    shape: &[&RtType],
-    values: &[&Value],
-    wide_guid: bool,
-) -> Result<(usize, Vec<u8>), String> {
+/// types `shape` (see [`url_key_served`]); `Err` names a key value whose form is not pinned.
+pub fn encode(table_id: u32, shape: &[&RtType], values: &[&Value]) -> Result<(usize, Vec<u8>), String> {
     let mut data: Vec<u8> = table_id.to_le_bytes().to_vec();
     let mut size = 6usize;
-    let two_codes = shape.len() == 2 && matches!(shape[1], RtType::Code(_));
-    // An empty Code after an Enum or Option field is pinned (corpus:"LT SC GetUrl Enum Key"/EnumAndCodeKey_OwnTable, corpus:"LT SC GetUrl Enum Key"/PurchaseHeader_DocumentTypeAndNo).
-    let enum_code = shape.len() == 2 && matches!(shape[0], RtType::Enum(_) | RtType::Option(_));
-    // A key of one Code[20] field: every Code that starts with a digit is pinned (corpus:"LT Y6 GetUrl Digit Code"/CodeKey_AllDigits_Lengths, corpus:"LT Y6 GetUrl Digit Code"/CodeKey_DigitsThenLetters, corpus:"LT Y6 GetUrl Digit Code"/CodeKey_AllDigits_InsertedRowSameAsNotInserted,
-    // corpus master).
-    let one_code20 = matches!(shape, [RtType::Code(Some(20))]);
-    // A Guid and a Code: only the empty Code and `A1` are measured (GetUrlGuidKeyBookmark.al, GuidAndCode: `A1` and
-    // blank in both orders, corpus PR 2098); every other Code keeps main's refusal.
-    let guid_code = shape.len() == 2 && shape.iter().any(|t| matches!(t, RtType::Guid));
+    let has_guid = shape.iter().any(|t| matches!(t, RtType::Guid));
     for v in values {
         match v {
             Value::Code(c) => {
-                let s = if guid_code && wide_guid {
-                    wide_guid_code(c.as_str()).ok_or_else(|| {
-                        String::from("GetUrl bookmark of a Code next to a Guid of characters the probes do not cover (not pinned)")
-                    })?
-                } else {
-                    c.as_str()
-                };
-                if !s.is_ascii() && !(guid_code && wide_guid) {
+                // A Code holds no leading or trailing space (` A` and `A ` give the bookmark of `A`, corpus PR 2365, GetUrlGuidCodeValues.al).
+                let s = c.as_str().trim_matches(' ');
+                // A character below U+0100 is two bytes, as the umlaut of `Ä1` is `c4 00` next to a Guid (corpus PR 2365); not
+                // measured outside a key with a Guid, and a character from U+0100 on cannot be told from a Latin-1 form there.
+                if !s.chars().all(|c| c.is_ascii() || has_guid && (c as u32) < 0x100) {
                     return Err("GetUrl bookmark of a Code value with a non-ASCII character (not pinned)".into());
                 }
-                if guid_code && !wide_guid && !matches!(s, "" | "A1") {
-                    return Err(
-                        "GetUrl bookmark of a Code next to a Guid other than the empty Code and `A1` (not pinned)"
-                            .into(),
-                    );
-                }
-                if s.is_empty() && shape.len() > 1 && !two_codes && !enum_code && !guid_code {
-                    return Err("GetUrl bookmark of an empty Code in a two-field key (not pinned)".into());
-                }
                 // A non-empty Code is marked 0xff, an empty one 0x00 (corpus:"LT T GetUrl Tests"/GetUrl_Web_BookmarkOfCodeKeys `two second empty`,
-                // `two first empty`). A Code of six digits is marked 0x06 (corpus:"LT SC GetUrl Enum Key"/PurchaseHeader_DocumentTypeAndNo
-                // `order 106001`); a Code that starts with a digit in another form is not pinned, except in a key of one
-                // Code[20] field: there a Code of digits only is marked with its digit count (`1` 0x01, `007` 0x03, 20
-                // digits 0x14) and digits followed by other characters (`1A`, `12345A`, `1-2`, `1 2`) 0xff
-                // (corpus:"LT Y6 GetUrl Digit Code"/CodeKey_AllDigits_Lengths, corpus:"LT Y6 GetUrl Digit Code"/CodeKey_DigitsThenLetters, corpus:"LT Y6 GetUrl Digit Code"/CodeKey_AllDigits_InsertedRowSameAsNotInserted, corpus master).
-                let marker = if s.is_empty() {
-                    0x00
-                } else if one_code20 && s.starts_with(|c: char| c.is_ascii_digit()) {
-                    if s.bytes().all(|b| b.is_ascii_digit()) {
-                        s.len() as u8
-                    } else {
-                        0xff
-                    }
-                } else if s.starts_with(|c: char| c.is_ascii_digit()) {
-                    // All digits, of any length: the digit count (`106001` 0x06 corpus:"LT SC GetUrl Enum Key"/PurchaseHeader_DocumentTypeAndNo, `1234567` 0x07 corpus:"LT SC GetUrl Enum Key"/GetUrl_PurchaseHeader_SevenDigits_UsesCompositeBookmark, `1`..`12345678` in
-                    // EnumAndCodeKey_OwnTable_NumericAndMixedCodes and PurchaseHeaderOrder_NumericAndMixedNumbers, corpus:"LT SC GetUrl Enum Key"
-                    // corpus:"LT SC GetUrl Enum Key"/EnumAndCodeKey_OwnTable_NumericAndMixedCodes, corpus:"LT SC GetUrl Enum Key"/PurchaseHeaderOrder_NumericAndMixedNumbers); digits and letters `1A`, `1A2` 0xff (corpus:"LT SC GetUrl Enum Key"/GetUrl_PurchaseHeader_SevenDigits_UsesCompositeBookmark, corpus:"LT SC GetUrl Enum Key"/GetUrl_PurchaseHeader_DigitThenLetter_UsesCompositeBookmark, corpus:"LT SC GetUrl Enum Key"/EnumAndCodeKey_OwnTable_NumericAndMixedCodes). A digit followed by another
-                    // character (`1-2`, `1 2`) is not pinned in a composite key.
-                    if s.bytes().all(|b| b.is_ascii_digit()) {
-                        s.len() as u8
-                    } else if s.bytes().all(|b| b.is_ascii_alphanumeric()) {
-                        0xff
-                    } else {
-                        return Err(
-                            "GetUrl bookmark of a Code value that starts with a digit (pinned for digits only, and digits with letters)"
-                                .into(),
-                        );
-                    }
-                } else {
-                    0xff
-                };
+                // `two first empty`); a Code that starts with a digit: see `code_marker`.
+                let marker = code_marker(s, shape)?;
                 data.extend_from_slice(&[0x02, 0x7b, marker]);
                 // UTF-16 characters, two bytes each (an umlaut is one character, `Ä1` is `c4 00 31 00`, corpus PR 2365).
                 let units: Vec<u16> = s.encode_utf16().collect();
@@ -269,7 +244,7 @@ mod tests {
         } else {
             (vec![&code_ty, first], vec![&code, &guid])
         };
-        encode(table, &shape, &values, true).expect("a measured Code")
+        encode(table, &shape, &values).expect("a measured Code")
     }
 
     fn corpus(b64: &str) -> Vec<u8> {
@@ -302,16 +277,36 @@ mod tests {
     }
 
     #[test]
-    fn a_code_the_cells_do_not_cover_keeps_the_refusal() {
+    fn a_code_value_next_to_a_guid_is_written_by_its_class() {
+        let guid = RtType::Guid;
+        // Symbols at the end, repeated and next to each other are bytes like any (the marker is 0xff), the cells have no list.
+        for code in ["A*B", "A\"B", "A--", "AB-", "ZZZ", "\u{d6}1"] {
+            let (size, data) = wide(&guid, code, 83651, true);
+            assert_eq!(size, 6 + 18 + 5 + 2 * code.chars().count(), "Code {code:?}");
+            assert_eq!(data[24..27], [0x02, 0x7b, 0xff], "Code {code:?}");
+        }
+    }
+
+    #[test]
+    fn a_code_that_starts_with_a_digit_next_to_a_guid_refuses() {
+        // Not in the cells of corpus PR 2365 or 2098: the marker rule is not measured with a Guid.
         let guid = RtType::Guid;
         let code_ty = RtType::Code(Some(10));
-        for code in ["1A", "-A", "A*B", "A\"B", "ä1"] {
+        for code in ["1", "1A", "12"] {
             let (g, c) = (Value::Guid(G1), Value::Code(code.into()));
-            let r = encode(83651, &[&guid, &code_ty], &[&g, &c], true);
-            assert!(r.is_err(), "Code {code:?}");
+            assert!(encode(83651, &[&guid, &code_ty], &[&g, &c]).is_err(), "Code {code:?}");
         }
-        // Without the wide form only the empty Code and `A1` are served.
-        let (g, c) = (Value::Guid(G1), Value::Code("A-1".into()));
-        assert!(encode(83651, &[&guid, &code_ty], &[&g, &c], false).is_err());
+    }
+
+    #[test]
+    fn a_character_from_u0100_on_or_outside_a_guid_key_refuses() {
+        let guid = RtType::Guid;
+        let code_ty = RtType::Code(Some(10));
+        for code in ["A\u{20ac}1", "A\u{3a9}", "A\u{1f600}"] {
+            let (g, c) = (Value::Guid(G1), Value::Code(code.into()));
+            assert!(encode(83651, &[&guid, &code_ty], &[&g, &c]).is_err(), "Code {code:?}");
+        }
+        let c = Value::Code("\u{c4}1".into());
+        assert!(encode(83651, &[&code_ty], &[&c]).is_err());
     }
 }

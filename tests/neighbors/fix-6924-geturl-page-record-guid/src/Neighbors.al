@@ -129,7 +129,7 @@ codeunit 76341 "N6924 GetUrl Served"
         Row.Init();
         Row."No." := 'A1';
         RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Report, 6, RecRef);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Report, 76361, RecRef);
         if R <> '' then Error('expected the empty text, got %1', R);
     end;
 
@@ -143,7 +143,7 @@ codeunit 76341 "N6924 GetUrl Served"
         Row.Init();
         Row."No." := 'A1';
         RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Table, 18, RecRef);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Table, 76340, RecRef);
         if R <> '' then Error('expected the empty text, got %1', R);
     end;
 
@@ -157,7 +157,7 @@ codeunit 76341 "N6924 GetUrl Served"
         Row.Init();
         Row."No." := 'A1';
         RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Codeunit, 80, RecRef);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Codeunit, 76341, RecRef);
         if R <> '' then Error('expected the empty text, got %1', R);
     end;
 
@@ -171,7 +171,7 @@ codeunit 76341 "N6924 GetUrl Served"
         Row.Init();
         Row."No." := 'A1';
         RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Query, 9150, RecRef);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Query, 76362, RecRef);
         if R <> '' then Error('expected the empty text, got %1', R);
     end;
 
@@ -185,7 +185,7 @@ codeunit 76341 "N6924 GetUrl Served"
         Row.Init();
         Row."No." := 'A1';
         RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::XmlPort, 1, RecRef);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::XmlPort, 76363, RecRef);
         if R <> '' then Error('expected the empty text, got %1', R);
     end;
 
@@ -199,7 +199,7 @@ codeunit 76341 "N6924 GetUrl Served"
         Row.Init();
         Row."No." := 'A1';
         RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Windows, 'My Company', ObjectType::Report, 6, RecRef);
+        R := GetUrl(ClientType::Windows, 'My Company', ObjectType::Report, 76361, RecRef);
         if R <> '' then Error('expected the empty text, got %1', R);
     end;
 
@@ -213,7 +213,7 @@ codeunit 76341 "N6924 GetUrl Served"
         Row.Init();
         Row."No." := 'A1';
         RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Windows, 'My Company', ObjectType::Table, 18, RecRef);
+        R := GetUrl(ClientType::Windows, 'My Company', ObjectType::Table, 76340, RecRef);
         if R <> '' then Error('expected the empty text, got %1', R);
     end;
 
@@ -227,7 +227,7 @@ codeunit 76341 "N6924 GetUrl Served"
         Row.Init();
         Row."No." := 'A1';
         RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Windows, 'My Company', ObjectType::Codeunit, 80, RecRef);
+        R := GetUrl(ClientType::Windows, 'My Company', ObjectType::Codeunit, 76341, RecRef);
         if R <> '' then Error('expected the empty text, got %1', R);
     end;
 
@@ -241,7 +241,7 @@ codeunit 76341 "N6924 GetUrl Served"
         Row.Init();
         Row."No." := 'A1';
         RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Windows, 'My Company', ObjectType::Query, 9150, RecRef);
+        R := GetUrl(ClientType::Windows, 'My Company', ObjectType::Query, 76362, RecRef);
         if R <> '' then Error('expected the empty text, got %1', R);
     end;
 
@@ -255,7 +255,7 @@ codeunit 76341 "N6924 GetUrl Served"
         Row.Init();
         Row."No." := 'A1';
         RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Windows, 'My Company', ObjectType::XmlPort, 1, RecRef);
+        R := GetUrl(ClientType::Windows, 'My Company', ObjectType::XmlPort, 76363, RecRef);
         if R <> '' then Error('expected the empty text, got %1', R);
     end;
 
@@ -269,7 +269,7 @@ codeunit 76341 "N6924 GetUrl Served"
         Row.Init();
         Row."No." := 'A1';
         RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Report, 6, RecRef, false);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Report, 76361, RecRef, false);
         if R <> '' then Error('expected the empty text, got %1', R);
     end;
 
@@ -283,7 +283,7 @@ codeunit 76341 "N6924 GetUrl Served"
         Row.Init();
         Row."No." := 'A1';
         RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Table, 18, RecRef, false);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Table, 76340, RecRef, false);
         if R <> '' then Error('expected the empty text, got %1', R);
     end;
 
@@ -297,7 +297,7 @@ codeunit 76341 "N6924 GetUrl Served"
         Row.Init();
         Row."No." := 'A1';
         RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Windows, 'My Company', ObjectType::Table, 18, RecRef, false);
+        R := GetUrl(ClientType::Windows, 'My Company', ObjectType::Table, 76340, RecRef, false);
         if R <> '' then Error('expected the empty text, got %1', R);
     end;
 
@@ -311,7 +311,7 @@ codeunit 76341 "N6924 GetUrl Served"
         Row.Init();
         Row."No." := 'A1';
         RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Report, 6, RecRef);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Report, 76361, RecRef);
         if R <> '' then Error('expected the empty text, got %1', R);
     end;
 
@@ -325,7 +325,7 @@ codeunit 76341 "N6924 GetUrl Served"
         Row.Init();
         Row."No." := 'A1';
         RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Codeunit, 80, RecRef);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Codeunit, 76341, RecRef);
         if R <> '' then Error('expected the empty text, got %1', R);
     end;
 
@@ -339,7 +339,7 @@ codeunit 76341 "N6924 GetUrl Served"
         Row.Init();
         Row."No." := 'A1';
         RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Query, 9150, RecRef);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Query, 76362, RecRef);
         if R <> '' then Error('expected the empty text, got %1', R);
     end;
 
@@ -353,7 +353,7 @@ codeunit 76341 "N6924 GetUrl Served"
         Row.Init();
         Row."No." := 'A1';
         RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Web, 'My Company', ObjectType::XmlPort, 1, RecRef);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::XmlPort, 76363, RecRef);
         if R <> '' then Error('expected the empty text, got %1', R);
     end;
 
@@ -537,7 +537,7 @@ codeunit 76350 "N6924 GetUrl Main Serves"
         Row.Init();
         Row."No." := 'A1';
         RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Windows, 'My Company', ObjectType::Report, 6, RecRef, false);
+        R := GetUrl(ClientType::Windows, 'My Company', ObjectType::Report, 76361, RecRef, false);
         if R <> '' then Error('expected the empty text, got %1', R);
     end;
 
@@ -578,7 +578,7 @@ codeunit 76350 "N6924 GetUrl Main Serves"
         Row.Init();
         Row."No." := 'A1';
         RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Table, 18, Row);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Table, 76340, Row);
         if R <> '' then Error('expected the empty text, got %1', R);
     end;
 
@@ -592,7 +592,7 @@ codeunit 76350 "N6924 GetUrl Main Serves"
         Row.Init();
         Row."No." := 'A1';
         RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Windows, 'My Company', ObjectType::Report, 6, Row, true);
+        R := GetUrl(ClientType::Windows, 'My Company', ObjectType::Report, 76361, Row, true);
         if R <> '' then Error('expected the empty text, got %1', R);
     end;
 }
@@ -676,98 +676,7 @@ codeunit 76351 "N6924 GetUrl Refused"
         RecRef: RecordRef;
         R: Text;
     begin
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Report, 6, RecRef);
-    end;
-
-    [Test]
-    procedure Phone_GuidKey_Refused()
-    var
-        Row: Record "N6924 Guid Row";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Phone, 'My Company', ObjectType::Page, 21, Row, false);
-    end;
-
-    [Test]
-    procedure Tablet_GuidKey_Refused()
-    var
-        Row: Record "N6924 Guid Row";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Tablet, 'My Company', ObjectType::Page, 21, Row, false);
-    end;
-
-    [Test]
-    procedure Desktop_GuidKey_Refused()
-    var
-        Row: Record "N6924 Guid Row";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Desktop, 'My Company', ObjectType::Page, 21, Row, false);
-    end;
-
-    [Test]
-    procedure Current_GuidKey_Refused()
-    var
-        Row: Record "N6924 Guid Row";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Current, 'My Company', ObjectType::Page, 21, Row);
-    end;
-
-    [Test]
-    procedure Web_GuidThenInteger_Refused()
-    var
-        Row: Record "N6924 Guid Integer";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Row.Num := 5;
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
-    end;
-
-    [Test]
-    procedure Web_TwoGuids_Refused()
-    var
-        Row: Record "N6924 Two Guids";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Row.B := CreateGuid();
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
-    end;
-
-    [Test]
-    procedure Web_GuidThenThreeFields_Refused()
-    var
-        Row: Record "N6924 Guid Three";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Row."Code" := 'A1';
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Report, 76361, RecRef);
     end;
 
     [Test]
@@ -837,21 +746,6 @@ codeunit 76351 "N6924 GetUrl Refused"
     end;
 
     [Test]
-    procedure Default_Page_MarkedOnlyWithFilter_FiveArguments_Refused()
-    var
-        Row: Record "N6924 Row";
-        R: Text;
-    begin
-        Row.Init();
-        Row."No." := 'A1';
-        if not Row.Insert() then;
-        Row.Mark(true);
-        Row.MarkedOnly(true);
-        Row.SetRange("No.", 'A1');
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 21, Row);
-    end;
-
-    [Test]
     procedure Default_Report_RecordRef_IdNeg2_Refused()
     var
         Row: Record "N6924 Row";
@@ -862,17 +756,6 @@ codeunit 76351 "N6924 GetUrl Refused"
         Row."No." := 'A1';
         RecRef.GetTable(Row);
         R := GetUrl(ClientType::Default, 'My Company', ObjectType::Report, -2, RecRef);
-    end;
-
-    [Test]
-    procedure Phone_Page_TemporaryRecord_UseFiltersFalse_Refused()
-    var
-        Row: Record "N6924 Row" temporary;
-        R: Text;
-    begin
-        Row.Init();
-        Row."No." := 'A1';
-        R := GetUrl(ClientType::Phone, 'My Company', ObjectType::Page, 21, Row, false);
     end;
 
     [Test]
@@ -887,90 +770,6 @@ codeunit 76351 "N6924 GetUrl Refused"
         Row."Code" := '1A';
         RecRef.GetTable(Row);
         R := GetUrl(ClientType::Windows, 'My Company', ObjectType::Page, 21, RecRef);
-    end;
-
-    [Test]
-    procedure Web_GuidThenCode10_OtherPage_CodeAMinus1_Refused()
-    var
-        Row: Record "N6924 Guid Code10";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
-        Row."Code" := 'A-1';
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 22, RecRef);
-    end;
-
-    [Test]
-    procedure Web_GuidThenCode10_CodeOUmlaut1_Refused()
-    var
-        Row: Record "N6924 Guid Code10";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
-        Row."Code" := 'Ö1';
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
-    end;
-
-    [Test]
-    procedure Web_GuidThenCode10_CodeAMinusMinus_Refused()
-    var
-        Row: Record "N6924 Guid Code10";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
-        Row."Code" := 'A--';
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
-    end;
-
-    [Test]
-    procedure Web_GuidThenCode10_CodeAAmpersandAmpersand_Refused()
-    var
-        Row: Record "N6924 Guid Code10";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
-        Row."Code" := 'A&&';
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
-    end;
-
-    [Test]
-    procedure Web_GuidThenCode10_CodeAAmpersandAtEnd_Refused()
-    var
-        Row: Record "N6924 Guid Code10";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
-        Row."Code" := 'A&';
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
-    end;
-
-    [Test]
-    procedure Web_GuidThenCode10_CodeATwoSpacesB_Refused()
-    var
-        Row: Record "N6924 Guid Code10";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
-        Row."Code" := 'A  B';
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
     end;
 
     [Test]
@@ -1038,57 +837,6 @@ codeunit 76351 "N6924 GetUrl Refused"
         R := GetUrl(ClientType::Default, 'My Company', ObjectType::XmlPort, 99999, RecRef);
     end;
 
-    [Test]
-    procedure Default_Page22_TemporaryRecord_Refused()
-    var
-        Row: Record "N6924 Row" temporary;
-        R: Text;
-    begin
-        Row.Init();
-        Row."No." := 'A1';
-        if not Row.Insert() then;
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 22, Row);
-    end;
-
-    [Test]
-    procedure Default_Page22_MarkedOnlyRecord_Refused()
-    var
-        Row: Record "N6924 Row";
-        R: Text;
-    begin
-        Row.Init();
-        Row."No." := 'A1';
-        if not Row.Insert() then;
-        Row.Mark(true);
-        Row.MarkedOnly(true);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 22, Row);
-    end;
-
-    [Test]
-    procedure Default_Page21_TemporaryGuidKeyRecord_Refused()
-    var
-        Row: Record "N6924 Guid Row" temporary;
-        R: Text;
-    begin
-        Row.Init();
-        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
-        if not Row.Insert() then;
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 21, Row);
-    end;
-
-    [Test]
-    procedure Default_Page21_MarkedOnlyGuidKeyRecord_Refused()
-    var
-        Row: Record "N6924 Guid Row";
-        R: Text;
-    begin
-        Row.Init();
-        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
-        if not Row.Insert() then;
-        Row.Mark(true);
-        Row.MarkedOnly(true);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 21, Row);
-    end;
 }
 
 codeunit 76352 "N6924 GetUrl States Served"
@@ -1139,7 +887,7 @@ codeunit 76352 "N6924 GetUrl States Served"
         Row.Init();
         Row."No." := 'A1';
         RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Report, 6, Row);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Report, 76361, Row);
     end;
 
     [Test]
@@ -1152,7 +900,7 @@ codeunit 76352 "N6924 GetUrl States Served"
         Row.Init();
         Row."No." := 'A1';
         RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Report, 6, Row);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Report, 76361, Row);
     end;
 
     [Test]
@@ -1165,7 +913,7 @@ codeunit 76352 "N6924 GetUrl States Served"
         Row.Init();
         Row."No." := 'A1';
         RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Codeunit, 80, Row);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Codeunit, 76341, Row);
     end;
 
     [Test]
@@ -1178,7 +926,7 @@ codeunit 76352 "N6924 GetUrl States Served"
         Row.Init();
         Row."No." := 'A1';
         RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Codeunit, 80, Row);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Codeunit, 76341, Row);
     end;
 
     [Test]
@@ -1191,7 +939,7 @@ codeunit 76352 "N6924 GetUrl States Served"
         Row.Init();
         Row."No." := 'A1';
         RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Report, 6, RecRef, true);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Report, 76361, RecRef, true);
     end;
 
     [Test]
@@ -1204,7 +952,7 @@ codeunit 76352 "N6924 GetUrl States Served"
         Row.Init();
         Row."No." := 'A1';
         RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Table, 18, RecRef, true);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Table, 76340, RecRef, true);
     end;
 
     [Test]
@@ -1217,7 +965,7 @@ codeunit 76352 "N6924 GetUrl States Served"
         Row.Init();
         Row."No." := 'A1';
         RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Codeunit, 80, RecRef, false);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Codeunit, 76341, RecRef, false);
     end;
 
     [Test]
@@ -1230,7 +978,7 @@ codeunit 76352 "N6924 GetUrl States Served"
         Row.Init();
         Row."No." := 'A1';
         RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Query, 9150, RecRef, false);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Query, 76362, RecRef, false);
     end;
 
     [Test]
@@ -1257,7 +1005,7 @@ codeunit 76352 "N6924 GetUrl States Served"
         Tmp."No." := 'A1';
         Tmp.Insert();
         RecRef.GetTable(Tmp);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Report, 6, RecRef);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Report, 76361, RecRef);
     end;
 
     [Test]
@@ -1271,7 +1019,7 @@ codeunit 76352 "N6924 GetUrl States Served"
         Row."No." := 'A1';
         RecRef.GetTable(Row);
         RecRef.Field(1).SetRange('A1');
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Report, 6, RecRef);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Report, 76361, RecRef);
     end;
 
     [Test]
@@ -1287,7 +1035,7 @@ codeunit 76352 "N6924 GetUrl States Served"
         RecRef.GetTable(Row);
         RecRef.Mark(true);
         RecRef.MarkedOnly(true);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Report, 6, RecRef);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Report, 76361, RecRef);
     end;
 
     [Test]
@@ -1301,7 +1049,7 @@ codeunit 76352 "N6924 GetUrl States Served"
         Tmp."No." := 'A1';
         Tmp.Insert();
         RecRef.GetTable(Tmp);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Table, 18, RecRef);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Table, 76340, RecRef);
     end;
 
     [Test]
@@ -1315,7 +1063,7 @@ codeunit 76352 "N6924 GetUrl States Served"
         Row."No." := 'A1';
         RecRef.GetTable(Row);
         RecRef.Field(1).SetRange('A1');
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Table, 18, RecRef);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Table, 76340, RecRef);
     end;
 
     [Test]
@@ -1331,7 +1079,7 @@ codeunit 76352 "N6924 GetUrl States Served"
         RecRef.GetTable(Row);
         RecRef.Mark(true);
         RecRef.MarkedOnly(true);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Table, 18, RecRef);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Table, 76340, RecRef);
     end;
 
     [Test]
@@ -1345,7 +1093,7 @@ codeunit 76352 "N6924 GetUrl States Served"
         Tmp."No." := 'A1';
         Tmp.Insert();
         RecRef.GetTable(Tmp);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Codeunit, 80, RecRef);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Codeunit, 76341, RecRef);
     end;
 
     [Test]
@@ -1359,7 +1107,7 @@ codeunit 76352 "N6924 GetUrl States Served"
         Row."No." := 'A1';
         RecRef.GetTable(Row);
         RecRef.Field(1).SetRange('A1');
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Codeunit, 80, RecRef);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Codeunit, 76341, RecRef);
     end;
 
     [Test]
@@ -1375,7 +1123,7 @@ codeunit 76352 "N6924 GetUrl States Served"
         RecRef.GetTable(Row);
         RecRef.Mark(true);
         RecRef.MarkedOnly(true);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Codeunit, 80, RecRef);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Codeunit, 76341, RecRef);
     end;
 
     [Test]
@@ -1389,7 +1137,7 @@ codeunit 76352 "N6924 GetUrl States Served"
         Tmp."No." := 'A1';
         Tmp.Insert();
         RecRef.GetTable(Tmp);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Query, 9150, RecRef);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Query, 76362, RecRef);
     end;
 
     [Test]
@@ -1403,7 +1151,7 @@ codeunit 76352 "N6924 GetUrl States Served"
         Row."No." := 'A1';
         RecRef.GetTable(Row);
         RecRef.Field(1).SetRange('A1');
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Query, 9150, RecRef);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Query, 76362, RecRef);
     end;
 
     [Test]
@@ -1419,7 +1167,7 @@ codeunit 76352 "N6924 GetUrl States Served"
         RecRef.GetTable(Row);
         RecRef.Mark(true);
         RecRef.MarkedOnly(true);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Query, 9150, RecRef);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Query, 76362, RecRef);
     end;
 
     [Test]
@@ -1433,7 +1181,7 @@ codeunit 76352 "N6924 GetUrl States Served"
         Tmp."No." := 'A1';
         Tmp.Insert();
         RecRef.GetTable(Tmp);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::XmlPort, 1, RecRef);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::XmlPort, 76363, RecRef);
     end;
 
     [Test]
@@ -1447,7 +1195,7 @@ codeunit 76352 "N6924 GetUrl States Served"
         Row."No." := 'A1';
         RecRef.GetTable(Row);
         RecRef.Field(1).SetRange('A1');
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::XmlPort, 1, RecRef);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::XmlPort, 76363, RecRef);
     end;
 
     [Test]
@@ -1463,7 +1211,7 @@ codeunit 76352 "N6924 GetUrl States Served"
         RecRef.GetTable(Row);
         RecRef.Mark(true);
         RecRef.MarkedOnly(true);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::XmlPort, 1, RecRef);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::XmlPort, 76363, RecRef);
     end;
 
     [Test]
@@ -1505,7 +1253,7 @@ codeunit 76352 "N6924 GetUrl States Served"
         Tmp."No." := 'A1';
         Tmp.Insert();
         RecRef.GetTable(Tmp);
-        R := GetUrl(ClientType::Windows, 'My Company', ObjectType::Report, 6, RecRef);
+        R := GetUrl(ClientType::Windows, 'My Company', ObjectType::Report, 76361, RecRef);
     end;
 
     [Test]
@@ -1519,7 +1267,7 @@ codeunit 76352 "N6924 GetUrl States Served"
         Tmp."No." := 'A1';
         Tmp.Insert();
         RecRef.GetTable(Tmp);
-        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Report, 6, RecRef);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Report, 76361, RecRef);
     end;
 
     [Test]
@@ -1533,7 +1281,7 @@ codeunit 76352 "N6924 GetUrl States Served"
         Row."No." := 'A1';
         RecRef.GetTable(Row);
         RecRef.Field(1).SetRange('A1');
-        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Codeunit, 80, RecRef);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Codeunit, 76341, RecRef);
     end;
 
     [Test]
@@ -1549,7 +1297,7 @@ codeunit 76352 "N6924 GetUrl States Served"
         RecRef.GetTable(Row);
         RecRef.Mark(true);
         RecRef.MarkedOnly(true);
-        R := GetUrl(ClientType::Web, 'My Company', ObjectType::XmlPort, 1, RecRef);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::XmlPort, 76363, RecRef);
     end;
 
     [Test]
@@ -1810,5 +1558,373 @@ codeunit 76352 "N6924 GetUrl States Served"
         RecRef.Mark(true);
         RecRef.MarkedOnly(true);
         R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 0, RecRef);
+    end;
+}
+
+report 76361 "N6924 Report"
+{
+    ProcessingOnly = true;
+}
+
+query 76362 "N6924 Query"
+{
+    elements
+    {
+        dataitem(Row; "N6924 Row")
+        {
+            column(No; "No.") { }
+        }
+    }
+}
+
+xmlport 76363 "N6924 XmlPort"
+{
+    schema
+    {
+        textelement(Root) { }
+    }
+}
+
+codeunit 76354 "N6924 GetUrl Steps Served"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Current_GuidKey()
+    var
+        Row: Record "N6924 Guid Row";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Current, 'My Company', ObjectType::Page, 21, Row);
+    end;
+
+
+    [Test]
+    procedure Default_Page21_MarkedOnlyGuidKeyRecord()
+    var
+        Row: Record "N6924 Guid Row";
+        R: Text;
+    begin
+        Row.Init();
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        if not Row.Insert() then;
+        Row.Mark(true);
+        Row.MarkedOnly(true);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 21, Row);
+    end;
+
+    [Test]
+    procedure Default_Page21_TemporaryGuidKeyRecord()
+    var
+        Row: Record "N6924 Guid Row" temporary;
+        R: Text;
+    begin
+        Row.Init();
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        if not Row.Insert() then;
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 21, Row);
+    end;
+
+
+    [Test]
+    procedure Default_Page22_MarkedOnlyRecord()
+    var
+        Row: Record "N6924 Row";
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        if not Row.Insert() then;
+        Row.Mark(true);
+        Row.MarkedOnly(true);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 22, Row);
+    end;
+
+
+    [Test]
+    procedure Default_Page22_TemporaryRecord()
+    var
+        Row: Record "N6924 Row" temporary;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        if not Row.Insert() then;
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 22, Row);
+    end;
+
+
+    [Test]
+    procedure Default_Page_MarkedOnlyWithFilter_FiveArguments()
+    var
+        Row: Record "N6924 Row";
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        if not Row.Insert() then;
+        Row.Mark(true);
+        Row.MarkedOnly(true);
+        Row.SetRange("No.", 'A1');
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 21, Row);
+    end;
+
+
+    [Test]
+    procedure Desktop_GuidKey()
+    var
+        Row: Record "N6924 Guid Row";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Desktop, 'My Company', ObjectType::Page, 21, Row, false);
+    end;
+
+
+    [Test]
+    procedure Phone_GuidKey()
+    var
+        Row: Record "N6924 Guid Row";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Phone, 'My Company', ObjectType::Page, 21, Row, false);
+    end;
+
+
+    [Test]
+    procedure Phone_Page_TemporaryRecord_UseFiltersFalse()
+    var
+        Row: Record "N6924 Row" temporary;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        R := GetUrl(ClientType::Phone, 'My Company', ObjectType::Page, 21, Row, false);
+    end;
+
+
+    [Test]
+    procedure Tablet_GuidKey()
+    var
+        Row: Record "N6924 Guid Row";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Tablet, 'My Company', ObjectType::Page, 21, Row, false);
+    end;
+
+
+    [Test]
+    procedure Web_GuidThenCode10_CodeAAmpersandAmpersand()
+    var
+        Row: Record "N6924 Guid Code10";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        Row."Code" := 'A&&';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
+    end;
+
+
+    [Test]
+    procedure Web_GuidThenCode10_CodeAAmpersandAtEnd()
+    var
+        Row: Record "N6924 Guid Code10";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        Row."Code" := 'A&';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
+    end;
+
+
+    [Test]
+    procedure Web_GuidThenCode10_CodeAMinusMinus()
+    var
+        Row: Record "N6924 Guid Code10";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        Row."Code" := 'A--';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
+    end;
+
+
+    [Test]
+    procedure Web_GuidThenCode10_CodeATwoSpacesB()
+    var
+        Row: Record "N6924 Guid Code10";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        Row."Code" := 'A  B';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
+    end;
+
+
+    [Test]
+    procedure Web_GuidThenCode10_CodeOUmlaut1()
+    var
+        Row: Record "N6924 Guid Code10";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        Row."Code" := 'Ö1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
+    end;
+
+
+    [Test]
+    procedure Web_GuidThenCode10_OtherPage_CodeAMinus1()
+    var
+        Row: Record "N6924 Guid Code10";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        Row."Code" := 'A-1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 22, RecRef);
+    end;
+
+
+    [Test]
+    procedure Web_GuidThenInteger()
+    var
+        Row: Record "N6924 Guid Integer";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row.Num := 5;
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
+    end;
+
+
+    [Test]
+    procedure Web_GuidThenThreeFields()
+    var
+        Row: Record "N6924 Guid Three";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row."Code" := 'A1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
+    end;
+
+
+    [Test]
+    procedure Web_TwoGuids()
+    var
+        Row: Record "N6924 Two Guids";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row.B := CreateGuid();
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
+    end;
+
+}
+
+table 76350 "N6924 Code Integer"
+{
+    fields { field(1; "Code"; Code[20]) { } field(2; Num; Integer) { } }
+    keys { key(PK; "Code", Num) { Clustered = true; } }
+}
+
+// Shapes the cells do not measure, refused with the step that has no cell (al-runner issue 6924): each keeps main's refusal.
+codeunit 76353 "N6924 GetUrl Steps Refused"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Default_Page_MarkedWithFilter_UseFiltersTrue_Refused()
+    var
+        Row: Record "N6924 Row";
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        if not Row.Insert() then;
+        Row.Mark(true);
+        Row.SetRange("No.", 'A1');
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 21, Row, true);
+    end;
+
+    [Test]
+    procedure Web_Page_Code20_UmlautWithoutGuid_Refused()
+    var
+        Row: Record "N6924 Row";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'Ä1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
+    end;
+
+    [Test]
+    procedure Web_Page_CodeThenInteger_EmptyCode_Refused()
+    var
+        Row: Record "N6924 Code Integer";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row.Num := 3;
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
+    end;
+
+    [Test]
+    procedure Web_Page_GuidThenCode10_Euro_Refused()
+    var
+        Row: Record "N6924 Guid Code10";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        Row."Code" := 'A€1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
     end;
 }
