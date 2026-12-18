@@ -1058,9 +1058,8 @@ impl Session {
         // run; corpus PR 2020's cells :682 and :698 have two such subscribers of the event next to the two that run. Counted out
         // only where a running subscriber declares only the leading parameters (`declares_leading`, the record alone too:
         // :698), for one running subscriber as for two (one running subscriber, with no unbound one, is served the same way).
-        let declares_leading = |s: &crate::events::Subscriber| {
-            self.declared_params(routine(s), publisher) == Some(Declared::Leading)
-        };
+        let declares_leading =
+            |s: &crate::events::Subscriber| self.declared_params(routine(s), publisher) == Some(Declared::Leading);
         let running: Vec<_> = subscribers.iter().filter(|s| self.subscriber_runs(s)).collect();
         let counted_out = running.len() != subscribers.len();
         match running.len() {
@@ -1068,7 +1067,9 @@ impl Session {
             1 => Some((false, false)),
             2 if running.iter().all(|s| measured(s)) => Some((
                 true,
-                running.iter().any(|s| if counted_out { declares_leading(s) } else { leading(s) }),
+                running
+                    .iter()
+                    .any(|s| if counted_out { declares_leading(s) } else { leading(s) }),
             )),
             _ => None,
         }
