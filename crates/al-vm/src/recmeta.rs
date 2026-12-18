@@ -1114,6 +1114,7 @@ impl Session {
             let src = src.borrow();
             (src.clone(), self.holder(&src))
         };
+        let carried = s.alias_copied();
         // Copy takes the fields, filters and key but does not move the target to the source's company
         // (corpus:"Probe Chg Company Arm"/ChangeCompany_KeepsFiltersKeyAndMarks_AndCopyDoesNotMoveTheTarget).
         let mut d = rec.borrow_mut();
@@ -1169,6 +1170,7 @@ impl Session {
         // `ByValueAutoCalc_Codeunit_CopyOfCopy`), which marks a read of the target.
         d.auto_calc_dropped = s.auto_calc_dropped;
         d.failed_insert_id = s.failed_insert_id;
+        d.alias_watch.take_over(carried);
         // SetLoadFields comes over with Copy (corpus:"LT RcA LoadFields"/SetLoadFields_Copy_And_Assignment).
         d.load.list = s.load.list;
         d.load.buffer = s.load.buffer;
@@ -1680,6 +1682,8 @@ impl Session {
         for (dp, v) in updates {
             r.fields[dp] = v;
         }
+        let carried = src.borrow().alias_copied();
+        r.alias_watch.add_fields_from(carried);
         // Another record's fields went into the buffer, which keeps its row version (but below).
         let write = crate::records::whole_write_cells::WholeWrite::TransferFields {
             same_table: src_table == t.object as usize,

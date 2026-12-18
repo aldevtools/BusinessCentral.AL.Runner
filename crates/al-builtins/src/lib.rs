@@ -110,3 +110,5 @@ pub mod sessiontypes;
 pub mod sqlcount;
 pub mod sysenum;
 pub mod system_option_eval;
+pub mod view_same;
+pub mod xrec_alias;

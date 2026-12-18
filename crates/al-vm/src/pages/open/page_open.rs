@@ -119,6 +119,7 @@ impl Session {
             rec.filters = given.filters.clone();
         } else {
             rec.fields = given.fields.clone();
+            rec.alias_watch = given.alias_watch.clone();
         }
     }
 

@@ -343,6 +343,7 @@ pub(crate) mod tests {
             view_assumption: None,
             buffer_assumption: None,
             failed_insert_id: false,
+            alias_watch: Default::default(),
             auto_calc_dropped: false,
             run_page_link: None,
         })))

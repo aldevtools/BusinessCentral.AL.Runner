@@ -12,6 +12,7 @@ impl Session {
     pub(super) fn typed_handler_record(&mut self, rec: &Rec, handed: &Rec) -> Result<(), Signal> {
         let h = handed.borrow();
         let mut r = rec.borrow_mut();
+        r.alias_watch = h.alias_copied();
         if !h.temporary {
             r.fields = h.fields.clone();
             return Ok(());

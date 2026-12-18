@@ -418,6 +418,8 @@ struct HandedXrec {
     /// For the xRec of the table's own trigger that holds the row as read in place of main's fields
     /// ([`WriteCall::row_as_read`]): main's.
     main: Option<MainXrec>,
+    /// A trigger's xRec ([`WriteCall::hand_out`]), not a copy made for a procedure or an OnValidate ([`WriteCall::give_copy`]).
+    trigger: bool,
 }
 
 /// Who reads the copy of a call through an xRec the call handed out ([`XrecReaders::serves`]).
@@ -488,7 +490,7 @@ impl WriteCall {
     /// [`Self::hand_out`], `main` as [`HandedXrec::main`].
     fn hand_out_holding(&self, x: &Rec, rec: &Rec, main: Option<MainXrec>) {
         let rec = matches!(self.scope, CallScope::Statement).then_some(rec);
-        self.register_as(x, rec, XrecReaders::Every, false, main);
+        self.register_as(x, rec, XrecReaders::Every, false, main, true);
     }
 
     /// Hands out `x`, the xRec of the table's own `OnInsert` or `OnDelete` on `rec`, to the readers of
@@ -642,11 +644,19 @@ impl WriteCall {
 
     /// Registers `x` for `readers`; with `rec` it follows Rec's view (on a normal record, [`follows_filters`]).
     fn register(&self, x: &Rec, rec: Option<&Rec>, readers: XrecReaders) {
-        self.register_as(x, rec, readers, false, None);
+        self.register_as(x, rec, readers, false, None, false);
     }
 
     /// [`Self::register`], `row_copy` as [`HandedXrec::row_copy`], `main` as [`HandedXrec::main`].
-    fn register_as(&self, x: &Rec, rec: Option<&Rec>, readers: XrecReaders, row_copy: bool, main: Option<MainXrec>) {
+    fn register_as(
+        &self,
+        x: &Rec,
+        rec: Option<&Rec>,
+        readers: XrecReaders,
+        row_copy: bool,
+        main: Option<MainXrec>,
+        trigger: bool,
+    ) {
         let own = FollowedView::of(&x.borrow());
         let mut h = HandedXrec {
             x: Rc::downgrade(x),
@@ -656,6 +666,7 @@ impl WriteCall {
             row_copy,
             readers,
             main,
+            trigger,
         };
         if h.follows
             && let Some(rec) = rec
@@ -720,7 +731,25 @@ impl WriteCall {
                 });
             }
         }
-        self.register_as(x, None, XrecReaders::Every, true, None);
+        self.register_as(x, None, XrecReaders::Every, true, None, false);
+    }
+
+    /// The xRec of a trigger of the call (not a copy made for a procedure or an OnValidate) bound to a `var` parameter of a
+    /// procedure called on Rec (`by_var`: its parameters, `values`: the arguments), with the call's copy of Rec's fields: the
+    /// facts `records/var_param_alias.rs` serves. A single statement's call, and an xRec that serves every reader.
+    pub(super) fn var_bound_trigger_xrec(&self, by_var: &[bool], values: &[Value]) -> Option<(Rec, Vec<Value>)> {
+        if !matches!(self.scope, CallScope::Statement) {
+            return None;
+        }
+        let xrecs = self.xrecs.borrow();
+        let x = values.iter().zip(by_var).find_map(|(a, var)| match a {
+            Value::Record(r) if *var => xrecs
+                .iter()
+                .any(|h| h.trigger && h.readers == XrecReaders::Every && std::ptr::eq(h.x.as_ptr(), Rc::as_ptr(r)))
+                .then(|| r.clone()),
+            _ => None,
+        })?;
+        Some((x, self.fields.clone()))
     }
 
     /// Whether `x` is an xRec the call handed out.
@@ -813,8 +842,70 @@ fn caller_group_2_measured(r: &RecordState) -> bool {
 /// A read of `rec`'s buffer (a field read, `Format`, a record method that reads more than the table's metadata, a copy from it):
 /// marks the assumption it was handed on (`RecordState::buffer_assumption`, set by `WriteCall::hand_out_copy` and `insert_delete_xrec.rs` `Session::run_insert_delete_ext_trigger`).
 pub(crate) fn note_buffer_read(rec: &Rec) {
+    note_buffer_assumption(rec);
+    note_alias_read(rec);
+}
+
+/// A read through a handle of `rec`'s buffer (the parameter, the trigger's xRec, a copy, a sink; not a read by the name `xRec`,
+/// [`note_name_read`]): marks `xrec-var-param-alias` while a value a write by name put there is in it
+/// (`RecordState::alias_watch`). Main answers every other such read the same.
+pub(crate) fn note_alias_read(rec: &Rec) {
+    let r = rec.borrow();
+    if r.alias_watch.handle_differs(&r) {
+        assume(Assumption::XrecVarParamAlias);
+    }
+}
+
+/// `rec` handed to code that reads its view (a page, a filter page builder, a report, an XmlPort, GetUrl: the callers of
+/// `Session::by_value_view_handed`, the one owner): marks `xrec-var-param-alias` while the view is one a write by the name
+/// `xRec` gave the shared buffer and main's copy does not have ([`al_builtins::xrec_alias::SharedXrecWatch::view_differs`]).
+/// A field value written by name changes no view and flags nothing here.
+pub(crate) fn note_view_read(rec: &Rec) {
+    let r = rec.borrow();
+    if r.alias_watch.view_differs(&r) {
+        assume(Assumption::XrecVarParamAlias);
+    }
+}
+
+/// Code hands the shared xRec on by its name (`xRec.SetRange`, `Format(xRec)`, `xRec := R`, `Cu.P(xRec)`): main hands the procedure's
+/// own copy there, which carries the mark the buffer was handed on with; the watch records what the buffer holds at that point
+/// ([`al_builtins::xrec_alias::note_escape`]).
+pub(crate) fn note_name_handon(x: &Rec) {
+    note_buffer_assumption(x);
+    al_builtins::xrec_alias::note_escape(&mut x.borrow_mut());
+}
+
+/// A read of field `pos` by the name `xRec` in a procedure that shares the trigger's xRec: main reads the procedure's own copy
+/// there and flags that (`xrec-copy-at-call`); a value the buffer holds that the copy does not (a write through the parameter)
+/// is the one this runner answers differently, so it marks `xrec-var-param-alias`.
+pub(crate) fn note_name_read(rec: &Rec, pos: usize) {
+    note_buffer_assumption(rec);
+    let r = rec.borrow();
+    if r.alias_watch.name_read_differs(&r, pos) {
+        assume(Assumption::XrecVarParamAlias);
+    } else {
+        assume(Assumption::XrecCopyAtCall);
+    }
+}
+
+/// [`note_alias_read`] for `Page.Run(Id, Rec)`: the page stands on the row of Rec's primary key (`key`: its field positions) as
+/// the database has it, so only a write by name to the key reaches the page (corpus PR 2360 `XRecVarSinksTests.al` `RunV` :128 shows the
+/// stored row after a write to a field outside the key, `RunK` :143 the row of the key written).
+pub(crate) fn note_alias_key_read(rec: &Rec, key: &[usize]) -> bool {
+    let r = rec.borrow();
+    let live = r.alias_watch.live_at(&r, key);
+    if live {
+        assume(Assumption::XrecVarParamAlias);
+    }
+    live
+}
+
+/// [`note_buffer_read`] for the assumption the buffer was handed on alone: a copy from it marks that one at the copy, as main
+/// does; the id of a value written through a shared xRec rides on the copy and marks when the copy is read
+/// (`RecordState::alias_watch`).
+pub(crate) fn note_buffer_assumption(rec: &Rec) {
     if let Some(a) = rec.borrow().buffer_assumption {
-        al_builtins::assumptions::assume(a);
+        assume(a);
     }
 }
 

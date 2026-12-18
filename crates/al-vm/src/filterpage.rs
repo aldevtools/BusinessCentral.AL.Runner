@@ -152,7 +152,9 @@ impl Session {
                     ids::FILTERPAGEBUILDER_ADDRECORD_1 => match args.get(1) {
                         Some(Value::Record(r)) => {
                             self.by_value_view_handed(r, || "FilterPageBuilder.AddRecord of a record".into())?;
-                            (r.borrow().table, Rc::new(RefCell::new(r.borrow().clone())))
+                            let copy = Rc::new(RefCell::new(r.borrow().clone()));
+                            copy.borrow_mut().alias_watch = r.borrow().alias_copied();
+                            (r.borrow().table, copy)
                         }
                         other => return unsupported(format!("FilterPageBuilder.AddRecord with {}", other.describe())),
                     },

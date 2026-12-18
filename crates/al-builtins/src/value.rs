@@ -786,6 +786,11 @@ pub struct RecordState {
     /// and `Copy` keep it; a fetch, `Init` and `Clear` end it, and a SystemId written into the variable is no longer the null id it
     /// reads.
     pub failed_insert_id: bool,
+    /// The buffer is an xRec a procedure on Rec shares through a var parameter, or a copy that holds a value written through
+    /// one (assumption `xrec-var-param-alias`, al-builtins `xrec_alias.rs`, al-vm `records/write_call_xrec.rs`
+    /// `Session::write_call_var_param_xrec`): a read of such a value marks it. A by-value copy keeps the answer
+    /// ([`RecordState::copy_as_new_variable`]); `:=`, `Copy` and a page that takes the record take it over.
+    pub alias_watch: crate::xrec_alias::SharedXrecWatch,
     /// A by-value copy that did not take its caller's SetAutoCalcFields (al-vm `records/by_value_view.rs`
     /// `measured_auto_calc`): a row read of it that calculates no field marks `by-value-record-no-auto-calc`
     /// (al-vm `flowfields.rs` `auto_calculate`). Clones of the state keep it.
@@ -1337,6 +1342,21 @@ impl RecordState {
         .count()
     }
 
+    /// The alias state a copy of this buffer starts with ([`crate::xrec_alias::SharedXrecWatch::copied`]).
+    pub fn alias_copied(&self) -> crate::xrec_alias::SharedXrecWatch {
+        self.alias_watch.copied(self)
+    }
+
+    /// [`Self::alias_copied`] for a copy a page keeps by `SetRecord`; `key`: the positions of the primary key.
+    pub fn alias_copied_for_page(&self, key: &[usize]) -> crate::xrec_alias::SharedXrecWatch {
+        self.alias_watch.for_page(self, key)
+    }
+
+    /// [`Self::alias_copied`] for the copy `Page.SetTableView` keeps: the view only.
+    pub fn alias_copied_view_only(&self) -> crate::xrec_alias::SharedXrecWatch {
+        self.alias_watch.view_only(self)
+    }
+
     /// A copy of the record that is a variable of its own: a by-value parameter (also a temporary one). It reads the
     /// original's DECLARED value, not its current one, and `Clear` on it goes back to that value; the original keeps its
     /// current value (corpus:"LT AC Attributes"/PX_Attr_SecurityFiltering_ClearAndAssign; al-language/reports/runtime/
@@ -1346,6 +1366,7 @@ impl RecordState {
     /// declared value that came with an unmeasured copy stays unpinned here too.
     pub fn copy_as_new_variable(&self) -> RecordState {
         let mut st = self.clone();
+        st.alias_watch = self.alias_copied();
         st.security_filtering_clear();
         st.security_filtering_array = false;
         if self.security_filtering_array {
