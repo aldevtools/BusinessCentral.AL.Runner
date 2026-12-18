@@ -57,14 +57,10 @@ impl Session {
         Ok(false)
     }
 
-    /// The measured shape (corpus:"PAG DocumentFlowField Tests"/CalculatedFieldDoesNotSaveStaleDocument, action
-    /// corpus:pageextension:"Action Header Ext"/WriteCommittedDescription, page ...51721.al:7-23): a top-level Document without parts, opened by the test with OpenView
-    /// (not switched by the View action, not trapped, not modal), not edited, and no OnModifyRecord in the page or an
-    /// extension and no subscriber to it. The action changed only FlowFields of Rec, with CalcFields (not by assignment),
-    /// left no uncommitted write, and the stored row differs from the one the page read. The test's calls on the page are
-    /// exactly GoToRecord and the running Invoke, with no store write between them (`test_calls_all_succeeded`), so the
-    /// stored row still was the one GoToRecord read when the action started, and the action committed its write through
-    /// another buffer.
+    /// On a clean top-level Document opened in view mode the action can commit through a different
+    /// record without making the page save its stale copy. The unassigned case without parts is
+    /// corpus:"PAG DocumentFlowField Tests"/CalculatedFieldDoesNotSaveStaleDocument. The linked,
+    /// restored and directly assigned cases are guarded separately in document_action (PRs 2089 and 2303).
     fn document_view_action_only_changed_flowfields(
         &mut self,
         st: &St,
@@ -72,12 +68,12 @@ impl Session {
         before: &[Value],
     ) -> Result<bool, Signal> {
         let state = st.borrow();
+        let with_parts = !state.parts.is_empty() || !state.hidden_parts.is_empty();
         if state.mode != PageMode::View
             || !state.opened_by_test
             || state.mode_switched_since_open
             || state.caught_by_trap
             || state.modal
-            || !state.parts.is_empty()
             || state.host.is_some()
             || self.engine.object_facts[state.object as usize].page_type != Some(ir::PageType::Document)
             || !self.tx.open.writes.is_empty()
@@ -106,11 +102,7 @@ impl Session {
             return Ok(false);
         };
         let current = rec.borrow();
-        if current.temporary
-            || current.assigned
-            || current.fields.len() != before.len()
-            || table.fields.len() != before.len()
-        {
+        if current.temporary || current.fields.len() != before.len() || table.fields.len() != before.len() {
             return Ok(false);
         }
         let same = |a, b| Self::same_values(std::slice::from_ref(a), std::slice::from_ref(b));
@@ -118,7 +110,7 @@ impl Session {
             .table
             .as_ref()
             .expect("table");
-        let mut changed_flowfield = false;
+        let mut changed = Vec::new();
         let mut stored_changed = false;
         for (i, field) in table.fields.iter().enumerate() {
             if field.stored {
@@ -130,9 +122,21 @@ impl Session {
                 if schema.fields.get(i).is_none_or(|field| field.calc.is_none()) {
                     return Ok(false);
                 }
-                changed_flowfield = true;
+                changed.push(i);
             }
         }
-        Ok(changed_flowfield && stored_changed)
+        if changed.is_empty() || !stored_changed {
+            return Ok(false);
+        }
+        if !with_parts && !current.assigned {
+            return Ok(true);
+        }
+        if !self.measured_document_action(st, rec, schema, &changed, current.assigned) {
+            return Ok(false);
+        }
+        al_builtins::assumptions::assume(
+            al_builtins::assumptions::Assumption::DocumentPartActionCalculatedFieldNotDirty,
+        );
+        Ok(true)
     }
 }

@@ -1477,6 +1477,9 @@ impl Session {
         match method {
             RecordOp::CalcFields => {
                 self.calc_fields_asked(rec, &positions, asked)?;
+                if let Some(action) = &mut self.pages.document_action {
+                    action.note_calculation(rec, &positions);
+                }
             }
             RecordOp::CalcSums => {
                 self.calc_sums(rec, &positions)?;
