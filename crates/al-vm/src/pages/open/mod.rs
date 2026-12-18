@@ -13,7 +13,6 @@ mod empty_view_open;
 mod handed_moved;
 mod landing;
 mod modal_card_find;
-mod new_record_bodies;
 mod new_record_error;
 mod or_group;
 mod page_open;

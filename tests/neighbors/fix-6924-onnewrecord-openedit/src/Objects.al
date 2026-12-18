@@ -1,4 +1,4 @@
-// The shapes next to corpus PR 2359 (NreOpenModes.al): OnNewRecord at the open of a page over a view with no row.
+// The shapes next to corpus PR 2359 (NreOpenModes.al): an error that leaves OnNewRecord while a page lands on its blank row at OpenEdit.
 table 79900 "NB Row"
 {
     fields
@@ -369,213 +369,6 @@ page 79911 "NB Card Agcr"
     end;
 }
 
-page 79912 "NB Card RO"
-{
-    PageType = Card;
-    SourceTable = "NB Row";
-    ApplicationArea = All;
-    UsageCategory = None;
-    Editable = false;
-
-    layout
-    {
-        area(Content)
-        {
-            group(General)
-            {
-                field(Id; Rec.Id) { ApplicationArea = All; }
-            }
-        }
-    }
-
-    trigger OnNewRecord(BelowxRec: Boolean)
-    var
-        Log: Codeunit "NB Log";
-    begin
-        Log.NewRecordRan();
-    end;
-}
-
-page 79913 "NB List RO"
-{
-    PageType = List;
-    SourceTable = "NB Row";
-    ApplicationArea = All;
-    UsageCategory = None;
-    Editable = false;
-
-    layout
-    {
-        area(Content)
-        {
-            repeater(Rows)
-            {
-                field(Id; Rec.Id) { ApplicationArea = All; }
-                field(Name; Rec.Name)
-                {
-                    ApplicationArea = All;
-                }
-            }
-        }
-    }
-
-    actions
-    {
-        area(Processing)
-        {
-            action(Act)
-            {
-                ApplicationArea = All;
-
-                trigger OnAction()
-                var
-                    Log: Codeunit "NB Log";
-                begin
-                    Log.Acted();
-                end;
-            }
-        }
-    }
-
-    trigger OnOpenPage()
-    var
-        Log: Codeunit "NB Log";
-    begin
-        if Log.RowsHidden() then
-            Rec.SetRange(Id, 100, 200)
-        else
-            Rec.SetRange(Id, 1, 2);
-    end;
-
-    trigger OnNewRecord(BelowxRec: Boolean)
-    var
-        Log: Codeunit "NB Log";
-    begin
-        Log.NewRecordRan();
-    end;
-}
-
-page 79916 "NB List RO Bare"
-{
-    PageType = List;
-    SourceTable = "NB Row";
-    ApplicationArea = All;
-    UsageCategory = None;
-    Editable = false;
-
-    layout
-    {
-        area(Content)
-        {
-            repeater(Rows)
-            {
-                field(Id; Rec.Id) { ApplicationArea = All; }
-            }
-        }
-    }
-
-    trigger OnNewRecord(BelowxRec: Boolean)
-    var
-        Log: Codeunit "NB Log";
-    begin
-        Log.NewRecordRan();
-    end;
-}
-
-page 79915 "NB List RO Validate"
-{
-    PageType = List;
-    SourceTable = "NB Row";
-    ApplicationArea = All;
-    UsageCategory = None;
-    Editable = false;
-
-    layout
-    {
-        area(Content)
-        {
-            repeater(Rows)
-            {
-                field(Id; Rec.Id) { ApplicationArea = All; }
-                field(Name; Rec.Name)
-                {
-                    ApplicationArea = All;
-
-                    trigger OnValidate()
-                    var
-                        Log: Codeunit "NB Log";
-                    begin
-                        Log.NewRecordRan();
-                    end;
-                }
-            }
-        }
-    }
-
-    actions
-    {
-        area(Processing)
-        {
-            action(Act)
-            {
-                ApplicationArea = All;
-
-                trigger OnAction()
-                var
-                    Log: Codeunit "NB Log";
-                begin
-                    Log.Acted();
-                end;
-            }
-        }
-    }
-
-    trigger OnOpenPage()
-    var
-        Log: Codeunit "NB Log";
-    begin
-        if Log.RowsHidden() then
-            Rec.SetRange(Id, 100, 200)
-        else
-            Rec.SetRange(Id, 1, 2);
-    end;
-
-    trigger OnNewRecord(BelowxRec: Boolean)
-    var
-        Log: Codeunit "NB Log";
-    begin
-        Log.NewRecordRan();
-    end;
-}
-
-page 79914 "NB List RO NoInsert"
-{
-    PageType = List;
-    SourceTable = "NB Row";
-    ApplicationArea = All;
-    UsageCategory = None;
-    Editable = false;
-    InsertAllowed = false;
-
-    layout
-    {
-        area(Content)
-        {
-            repeater(Rows)
-            {
-                field(Id; Rec.Id) { ApplicationArea = All; }
-            }
-        }
-    }
-
-    trigger OnNewRecord(BelowxRec: Boolean)
-    var
-        Log: Codeunit "NB Log";
-    begin
-        Log.NewRecordRan();
-    end;
-}
-
 page 79940 "NB List Wide"
 {
     PageType = List;
@@ -726,6 +519,262 @@ page 79944 "NB List TestField"
         Wide: Codeunit "NB Log Wide";
     begin
         Rec.TestField(Id, 1);
+        Log.NewRecordRan();
+    end;
+}
+
+page 79945 "NB Worksheet"
+{
+    PageType = Worksheet;
+    SourceTable = "NB Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+    DelayedInsert = true;
+    SaveValues = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) { field(Id; Rec.Id) { ApplicationArea = All; } }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(One) { ApplicationArea = All; trigger OnAction() begin end; }
+            action(Two) { ApplicationArea = All; trigger OnAction() begin end; }
+            action(Three) { ApplicationArea = All; trigger OnAction() begin end; }
+        }
+    }
+
+    trigger OnInit()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Id, 100, 200);
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    var
+        Log: Codeunit "NB Log";
+        Deep: Codeunit "NB Deep 1";
+    begin
+        Log.NewRecordRan();
+    end;
+}
+
+page 79946 "NB List Deep"
+{
+    PageType = List;
+    SourceTable = "NB Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) { field(Id; Rec.Id) { ApplicationArea = All; } }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Id, 100, 200);
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    var
+        Log: Codeunit "NB Log";
+        Deep: Codeunit "NB Deep 1";
+    begin
+        Rec.Id := 7;
+        Rec.Name := 'deep';
+        Deep.Run(1);
+    end;
+}
+
+page 79947 "NB List SourceView"
+{
+    PageType = List;
+    SourceTable = "NB Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTableView = where(Id = filter(100..200));
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) { field(Id; Rec.Id) { ApplicationArea = All; } }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    var
+        Log: Codeunit "NB Log";
+        Deep: Codeunit "NB Deep 1";
+    begin
+        Log.NewRecordRan();
+    end;
+}
+
+page 79948 "NB List Action"
+{
+    PageType = List;
+    SourceTable = "NB Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) { field(Id; Rec.Id) { ApplicationArea = All; } }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Act) { ApplicationArea = All; trigger OnAction() var Log: Codeunit "NB Log"; begin Log.Acted(); end; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Id, 100, 200);
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    var
+        Log: Codeunit "NB Log";
+        Deep: Codeunit "NB Deep 1";
+    begin
+        Log.NewRecordRan();
+    end;
+}
+
+page 79949 "NB List Rows"
+{
+    PageType = List;
+    SourceTable = "NB Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) { field(Id; Rec.Id) { ApplicationArea = All; } }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    var
+        Log: Codeunit "NB Log";
+        Deep: Codeunit "NB Deep 1";
+    begin
+        Log.NewRecordRan();
+    end;
+}
+
+codeunit 79950 "NB Deep 1" { procedure Run(N: Integer) var D: Codeunit "NB Deep 2"; begin D.Run(N + 1); end; }
+codeunit 79951 "NB Deep 2" { procedure Run(N: Integer) var D: Codeunit "NB Deep 3"; begin D.Run(N + 1); end; }
+codeunit 79952 "NB Deep 3" { procedure Run(N: Integer) var D: Codeunit "NB Deep 4"; begin D.Run(N + 1); end; }
+codeunit 79953 "NB Deep 4" { procedure Run(N: Integer) var D: Codeunit "NB Deep 5"; begin D.Run(N + 1); end; }
+codeunit 79954 "NB Deep 5" { procedure Run(N: Integer) var Log: Codeunit "NB Log"; begin Log.NewRecordRan(); end; }
+
+page 79955 "NB List Sub"
+{
+    PageType = List;
+    SourceTable = "NB Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) { field(Id; Rec.Id) { ApplicationArea = All; } }
+        }
+    }
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    var
+        Log: Codeunit "NB Log";
+    begin
+        Log.NewRecordRan();
+    end;
+}
+
+codeunit 79956 "NB Open Page Subscriber"
+{
+    [EventSubscriber(ObjectType::Page, Page::"NB List Sub", 'OnOpenPageEvent', '', false, false)]
+    local procedure OnOpenPageSub(var Rec: Record "NB Row")
+    begin
+        Rec.SetRange(Id, 100, 200);
+    end;
+}
+
+page 79957 "NB Part Page"
+{
+    PageType = ListPart;
+    SourceTable = "NB Row";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) { field(Id; Rec.Id) { ApplicationArea = All; } }
+        }
+    }
+}
+
+page 79958 "NB Card Part"
+{
+    PageType = Card;
+    SourceTable = "NB Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General) { field(Id; Rec.Id) { ApplicationArea = All; } }
+            part(Lines; "NB Part Page") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Id, 100, 200);
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    var
+        Log: Codeunit "NB Log";
+    begin
         Log.NewRecordRan();
     end;
 }

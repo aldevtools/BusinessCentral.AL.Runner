@@ -6,8 +6,10 @@ pub(in crate::pages) enum Landing {
     Done,
     /// A stamped key value failed its validation, before OnNewRecord ran.
     StampFailed(Box<al_builtins::native::AlError>),
-    /// OnNewRecord or an OnNewRecordEvent subscriber raised.
+    /// The page's OnNewRecord trigger raised.
     NewRecordFailed(Box<al_builtins::native::AlError>),
+    /// An OnNewRecordEvent subscriber raised.
+    NewRecordEventFailed(Box<al_builtins::native::AlError>),
 }
 
 impl Session {
@@ -371,7 +373,8 @@ impl Session {
                 }
             } else {
                 // An error of OnNewRecord that `open_edit_new_record_error` holds as the last error ends the landing.
-                held = self.land_on_new_line_over_empty_view(st)?;
+                let at_open = st.borrow().open_landing;
+                held = self.land_on_new_line_over_empty_view(st, at_open)?;
             }
             if held {
                 return self.populate_expressions(st);
@@ -385,7 +388,7 @@ impl Session {
                 let table = self.page_rec(st).borrow().table as usize;
                 let blank = self.initial_fields(table);
                 self.set_xrec_fields(st, blank.to_vec());
-                self.land_on_new_line_over_empty_view(st)?;
+                self.land_on_new_line_over_empty_view(st, false)?;
                 let stamped = !Self::same_values(&self.page_rec(st).borrow().fields, &blank);
                 st.borrow_mut().split_starts_low = stamped;
             }
@@ -397,7 +400,8 @@ impl Session {
             // Document_OpenEdit_EmptyTable, ListPlus_OpenEdit_EmptyTable; the same pages opened with OpenView run OnOpenPage only,
             // *_OpenView_EmptyTable).
             // An error those triggers raise there: `land_on_new_line_over_empty_view`.
-            self.land_on_new_line_over_empty_view(st)?;
+            let at_open = st.borrow().open_landing;
+            self.land_on_new_line_over_empty_view(st, at_open)?;
             {
                 let mut s = st.borrow_mut();
                 s.cursor = Cursor::None;
@@ -517,16 +521,19 @@ impl Session {
     /// over an empty table, and the open succeeded on BC 29.1. An error of OnNewRecord that `open_edit_new_record_error`
     /// measured is held as the last error (`true`: the landing ended there). What becomes of any other error is not pinned (no
     /// corpus case raises one there), so it is refused, on every page type, also when a filter emptied the view after the open.
-    pub(super) fn land_on_new_line_over_empty_view(&mut self, st: &St) -> Result<bool, Signal> {
+    /// `first_landing`: the page's first landing of its open, or the First of a Card standing on its blank record (the two
+    /// the cells measure); a second landing of the same open raises as it did.
+    pub(super) fn land_on_new_line_over_empty_view(&mut self, st: &St, first_landing: bool) -> Result<bool, Signal> {
         let writes = self.write_mark();
         match self.land_on_new_line_staged(st, false) {
             Ok(Landing::Done) => Ok(false),
-            Ok(Landing::NewRecordFailed(e)) if self.open_edit_new_record_error(st, &e, writes) => {
+            Ok(Landing::NewRecordFailed(e)) if first_landing && self.open_edit_new_record_error(st, &e, writes) => {
                 self.hold_error(*e)?;
+                st.borrow_mut().landing_error_held = true;
                 Self::assume_open_edit_new_record_error();
                 Ok(true)
             }
-            Ok(Landing::NewRecordFailed(e) | Landing::StampFailed(e)) => {
+            Ok(Landing::NewRecordFailed(e) | Landing::NewRecordEventFailed(e) | Landing::StampFailed(e)) => {
                 Self::refuse_empty_view_landing_error(Err(Signal::Error(e))).map(|()| false)
             }
             Err(e) => Self::refuse_empty_view_landing_error(Err(e)).map(|()| false),
@@ -561,7 +568,7 @@ impl Session {
         match self.land_on_new_line_staged(st, empty_view_cell)? {
             Landing::Done => Ok(None),
             Landing::StampFailed(e) => Ok(Some(e)),
-            Landing::NewRecordFailed(e) => Err(Signal::Error(e)),
+            Landing::NewRecordFailed(e) | Landing::NewRecordEventFailed(e) => Err(Signal::Error(e)),
         }
     }
 
@@ -622,12 +629,14 @@ impl Session {
             Err(Signal::Error(e)) => return Ok(Landing::StampFailed(e)),
             other => other?,
         }
-        let new_record = match self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)]) {
-            Ok(_) => self.page_event(st, "onnewrecordevent", None, Some(true)),
-            Err(e) => Err(e),
-        };
-        match new_record {
+        match self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)]) {
             Err(Signal::Error(e)) => return Ok(Landing::NewRecordFailed(e)),
+            other => {
+                other?;
+            }
+        }
+        match self.page_event(st, "onnewrecordevent", None, Some(true)) {
+            Err(Signal::Error(e)) => return Ok(Landing::NewRecordEventFailed(e)),
             other => {
                 other?;
             }

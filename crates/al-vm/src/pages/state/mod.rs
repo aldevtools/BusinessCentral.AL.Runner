@@ -906,9 +906,12 @@ pub struct PageState {
     /// A rule pinned for one scenario ran on this page or one of its parts, and the scenario does nothing after it but the
     /// calls `PinnedEnd` lets through: every other test call is refused (`Session::refuse_after_pinned_end`).
     pub pinned_end: Option<crate::pages::pinned_shape::PinnedEnd>,
-    /// The open served a read-only List the test opened with OpenNew on the view's rows (`open-new-read-only-list`,
-    /// `open/new_record_error.rs`); read by `open_new_key_set_value_ignored`, cleared at every open.
-    pub open_new_served: bool,
+    /// The open's blank-row landing is running (`load_first_row_at_open`): the one landing whose OnNewRecord error
+    /// `open/new_record_error.rs` holds (a landing after a test filter emptied the view is another source).
+    pub open_landing: bool,
+    /// An error of OnNewRecord was held at the open or at a Card's First (`open-edit-new-record-error`): only First and
+    /// Close are measured on the page now (`refuse_after_held_landing`). Cleared at every open.
+    pub landing_error_held: bool,
     /// The steps of the cells of `validate_view_refresh.rs` the test took on this page since it opened.
     pub validate_view: crate::pages::validate_view_refresh::ValidateView,
     /// `SetSelectionFilter` on the empty modal Worksheet answered once since the page opened
@@ -1515,7 +1518,7 @@ impl PageState {
         self.test_writes = Vec::new();
         self.typed_key_dropped = false;
         self.pinned_end = None;
-        self.open_new_served = false;
+        self.landing_error_held = false;
         self.validate_view = Default::default();
         self.data_caption_at_open = false;
         self.data_caption_open_kept = None;

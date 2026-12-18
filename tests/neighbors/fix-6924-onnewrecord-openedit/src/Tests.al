@@ -1,216 +1,12 @@
-// A read-only list after OpenNew stands on the view's first row (corpus PR 2359, ListRO_OpenNew_ThenFirst, _ThenNext, _ThenField,
-// _ThenGoToRecord, _ThenOpenNewAgain), then the shapes that keep main's answer. A test that main refuses and the head serves is in a
-// codeunit of its own, last, so that it does not taint the tests after it on main (ran-after-refused-step).
-codeunit 79920 "NB Open Tests"
+// One codeunit per test, so that a test main refuses does not taint the next one on main (ran-after-refused-step).
+
+codeunit 79960 "NB T 79960"
 {
     Subtype = Test;
 
     var
         Log: Codeunit "NB Log";
-
-    [Test]
-    procedure ListRO_OpenNew_Raise_Served()
-    var
-        P: TestPage "NB List RO";
-    begin
-        Log.Seed('error');
-        P.OpenNew();
-        P.Close();
-        if Log.NewRecords() <> 0 then
-            Error('runs %1', Log.NewRecords());
-    end;
-
-    [Test]
-    procedure ListRO_OpenNew_ThenFirst()
-    var
-        P: TestPage "NB List RO";
-    begin
-        Log.Seed('');
-        P.OpenNew();
-        if not P.First() then
-            Error('First answered No');
-        if P.Id.Value() <> '1' then
-            Error('Id %1', P.Id.Value());
-        P.Close();
-        if Log.NewRecords() <> 0 then
-            Error('runs %1', Log.NewRecords());
-    end;
-
-    [Test]
-    procedure ListRO_OpenNew_ThenNext()
-    var
-        P: TestPage "NB List RO";
-    begin
-        Log.Seed('');
-        P.OpenNew();
-        if not P.Next() then
-            Error('Next answered No');
-        if P.Id.Value() <> '2' then
-            Error('Id %1', P.Id.Value());
-        P.Close();
-    end;
-
-    [Test]
-    procedure ListRO_OpenNew_ThenField()
-    var
-        P: TestPage "NB List RO";
-    begin
-        Log.Seed('');
-        P.OpenNew();
-        if P.Id.Value() <> '1' then
-            Error('Id %1', P.Id.Value());
-        P.Close();
-    end;
-
-    [Test]
-    procedure ListRO_OpenNew_ThenGoToRecord()
-    var
-        P: TestPage "NB List RO";
         Row: Record "NB Row";
-    begin
-        Log.Seed('');
-        P.OpenNew();
-        Row.Get(2);
-        if not P.GoToRecord(Row) then
-            Error('GoToRecord answered No');
-        if P.Id.Value() <> '2' then
-            Error('Id %1', P.Id.Value());
-        P.Close();
-    end;
-
-    [Test]
-    procedure ListRO_OpenNew_ThenOpenNewAgain()
-    var
-        P: TestPage "NB List RO";
-    begin
-        Log.Seed('');
-        P.OpenNew();
-        asserterror P.OpenNew();
-        if GetLastErrorText() <> 'The TestPage is already open.' then
-            Error('error %1', GetLastErrorText());
-        P.Close();
-    end;
-
-    [Test]
-    procedure Document_OpenEdit_Raise()
-    var
-        P: TestPage "NB Document";
-    begin
-        Log.Seed('error');
-        P.OpenEdit();
-        P.Close();
-    end;
-
-    [Test]
-    procedure List_OtherErrorCode_Raise()
-    var
-        P: TestPage "NB List Wide";
-    begin
-        Log.Seed('get');
-        P.OpenEdit();
-        P.Close();
-    end;
-
-    [Test]
-    procedure List_WriteThenRaise()
-    var
-        P: TestPage "NB List Wide";
-    begin
-        Log.Seed('write');
-        P.OpenEdit();
-        P.Close();
-    end;
-
-    [Test]
-    procedure ListExt_PageExtensionRaises()
-    var
-        P: TestPage "NB List Ext Base";
-    begin
-        Log.Seed('error');
-        P.OpenEdit();
-        P.Close();
-    end;
-
-    [Test]
-    procedure ListEvent_SubscriberRaises()
-    var
-        P: TestPage "NB List Event";
-    begin
-        Log.Seed('error');
-        P.OpenEdit();
-        P.Close();
-    end;
-
-    [Test]
-    procedure ListAgcr_AfterGetCurrRecordRaises()
-    var
-        P: TestPage "NB List Agcr";
-    begin
-        Log.Seed('error');
-        P.OpenEdit();
-        P.Close();
-    end;
-
-    [Test]
-    procedure List_EmptyTable_Raise()
-    var
-        Row: Record "NB Row";
-        P: TestPage "NB List NoFilter";
-    begin
-        Log.Seed('error');
-        Row.DeleteAll();
-        P.OpenEdit();
-        P.Close();
-    end;
-
-    [Test]
-    procedure CardAgcr_Quiet_First()
-    var
-        P: TestPage "NB Card Agcr";
-    begin
-        Log.Seed('');
-        P.OpenEdit();
-        P.First();
-        P.Close();
-    end;
-
-    [Test]
-    procedure CardRO_OpenNew_Quiet()
-    var
-        P: TestPage "NB Card RO";
-    begin
-        Log.Seed('');
-        P.OpenNew();
-        P.Close();
-    end;
-
-    [Test]
-    procedure ListRONoInsert_OpenNew_Quiet()
-    var
-        P: TestPage "NB List RO NoInsert";
-    begin
-        Log.Seed('');
-        P.OpenNew();
-        P.Close();
-    end;
-
-    [Test]
-    procedure List_OpenView_Raise()
-    var
-        P: TestPage "NB List";
-    begin
-        Log.Seed('error');
-        P.OpenView();
-        P.Close();
-    end;
-}
-
-codeunit 79921 "NB Open Refused List"
-{
-    Subtype = Test;
-
-    var
-        Log: Codeunit "NB Log";
 
     [Test]
     procedure List_Raise_Served()
@@ -229,12 +25,62 @@ codeunit 79921 "NB Open Refused List"
     end;
 }
 
-codeunit 79922 "NB Open Refused Card"
+codeunit 79961 "NB T 79961"
 {
     Subtype = Test;
 
     var
         Log: Codeunit "NB Log";
+        Row: Record "NB Row";
+
+    [Test]
+    procedure List_ThenClear_LastErrorKept()
+    var
+        P: TestPage "NB List";
+    begin
+        Log.Seed('error');
+        P.OpenEdit();
+        P.Close();
+        if GetLastErrorText() <> 'NB new record raised' then
+            Error('after Close %1', GetLastErrorText());
+        ClearLastError();
+        if GetLastErrorText() <> '' then
+            Error('after ClearLastError %1', GetLastErrorText());
+    end;
+}
+
+codeunit 79962 "NB T 79962"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+        Row: Record "NB Row";
+
+    [Test]
+    procedure Card_Raise_First_Served()
+    var
+        P: TestPage "NB Card";
+    begin
+        Log.Seed('error');
+        P.OpenEdit();
+        if GetLastErrorText() <> 'NB new record raised' then
+            Error('last error %1', GetLastErrorText());
+        if P.First() then
+            Error('First answered Yes');
+        P.Close();
+        if Log.NewRecords() <> 2 then
+            Error('runs %1', Log.NewRecords());
+    end;
+}
+
+codeunit 79963 "NB T 79963"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+        Row: Record "NB Row";
 
     [Test]
     procedure Card_Quiet_First_Served()
@@ -251,372 +97,118 @@ codeunit 79922 "NB Open Refused Card"
     end;
 }
 
-codeunit 79923 "NB Open Refused Last"
+codeunit 79964 "NB T 79964"
 {
     Subtype = Test;
 
     var
         Log: Codeunit "NB Log";
+        Row: Record "NB Row";
 
     [Test]
-    procedure ListRO_OpenNew_ThenLast()
+    procedure Card_First_Twice()
     var
-        P: TestPage "NB List RO";
-        Row: Record "NB Row";
+        P: TestPage "NB Card";
     begin
-        Log.Seed('');
-        P.OpenNew();
-        if not P.Last() then
-            Error('Last answered No');
-        if P.Id.Value() <> '2' then
-            Error('Id %1', P.Id.Value());
+        Log.Seed('error');
+        P.OpenEdit();
+        if P.First() then
+            Error('First answered Yes');
+        if P.First() then
+            Error('second First answered Yes');
+        P.Close();
+        if Log.NewRecords() <> 3 then
+            Error('runs %1', Log.NewRecords());
+    end;
+}
+
+codeunit 79965 "NB T 79965"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+        Row: Record "NB Row";
+
+    [Test]
+    procedure ListSub_FilterFromOpenPageEvent_Raise()
+    var
+        P: TestPage "NB List Sub";
+    begin
+        Log.Seed('error');
+        P.OpenEdit();
+        P.Close();
+        if Log.NewRecords() <> 1 then
+            Error('runs %1', Log.NewRecords());
+    end;
+}
+
+codeunit 79966 "NB T 79966"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+        Row: Record "NB Row";
+
+    [Test]
+    procedure Worksheet_Raise()
+    var
+        P: TestPage "NB Worksheet";
+    begin
+        Log.Seed('error');
+        P.OpenEdit();
         P.Close();
     end;
 }
 
-codeunit 79924 "NB Open Refused Previous"
+codeunit 79967 "NB T 79967"
 {
     Subtype = Test;
 
     var
         Log: Codeunit "NB Log";
+        Row: Record "NB Row";
 
     [Test]
-    procedure ListRO_OpenNew_ThenPrevious()
+    procedure Document_Raise()
     var
-        P: TestPage "NB List RO";
-        Row: Record "NB Row";
+        P: TestPage "NB Document";
     begin
-        Log.Seed('');
-        P.OpenNew();
-        if P.Previous() then
-            Error('Previous answered Yes');
-        if P.Id.Value() <> '1' then
-            Error('Id %1', P.Id.Value());
+        Log.Seed('error');
+        P.OpenEdit();
         P.Close();
     end;
 }
 
-codeunit 79925 "NB Open Refused LastPrevious"
+codeunit 79968 "NB T 79968"
 {
     Subtype = Test;
 
     var
         Log: Codeunit "NB Log";
+        Row: Record "NB Row";
 
     [Test]
-    procedure ListRO_OpenNew_ThenLastPrevious()
+    procedure ListDeep_AssignThenNestedRaise()
     var
-        P: TestPage "NB List RO";
-        Row: Record "NB Row";
+        P: TestPage "NB List Deep";
     begin
-        Log.Seed('');
-        P.OpenNew();
-        if not P.Last() then
-            Error('Last answered No');
-        if not P.Previous() then
-            Error('Previous answered No');
-        if P.Id.Value() <> '1' then
-            Error('Id %1', P.Id.Value());
+        Log.Seed('error');
+        P.OpenEdit();
         P.Close();
+        if Log.NewRecords() <> 1 then
+            Error('runs %1', Log.NewRecords());
     end;
 }
 
-codeunit 79926 "NB Open Refused SetValue"
+codeunit 79969 "NB T 79969"
 {
     Subtype = Test;
 
     var
         Log: Codeunit "NB Log";
-
-    [Test]
-    procedure ListRO_OpenNew_ThenSetValue()
-    var
-        P: TestPage "NB List RO";
         Row: Record "NB Row";
-    begin
-        Log.Seed('');
-        P.OpenNew();
-        P.Name.SetValue('Changed');
-        if P.Name.Value() <> 'Changed' then
-            Error('Name %1', P.Name.Value());
-        P.Close();
-    end;
-}
-
-codeunit 79927 "NB Open Refused Action"
-{
-    Subtype = Test;
-
-    var
-        Log: Codeunit "NB Log";
-
-    [Test]
-    procedure ListRO_OpenNew_ThenAction()
-    var
-        P: TestPage "NB List RO";
-        Row: Record "NB Row";
-    begin
-        Log.Seed('');
-        P.OpenNew();
-        P.Act.Invoke();
-        if Log.Actions() <> 1 then
-            Error('actions %1', Log.Actions());
-        P.Close();
-    end;
-}
-
-codeunit 79928 "NB Open Refused Filter"
-{
-    Subtype = Test;
-
-    var
-        Log: Codeunit "NB Log";
-
-    [Test]
-    procedure ListRO_OpenNew_ThenFilter()
-    var
-        P: TestPage "NB List RO";
-        Row: Record "NB Row";
-    begin
-        Log.Seed('');
-        P.OpenNew();
-        P.Filter.SetFilter(Id, '2');
-        if not P.First() then
-            Error('First answered No');
-        if P.Id.Value() <> '2' then
-            Error('Id %1', P.Id.Value());
-        P.Close();
-    end;
-}
-
-codeunit 79929 "NB Open Refused GetFilter"
-{
-    Subtype = Test;
-
-    var
-        Log: Codeunit "NB Log";
-
-    [Test]
-    procedure ListRO_OpenNew_ThenGetFilter()
-    var
-        P: TestPage "NB List RO";
-        Row: Record "NB Row";
-    begin
-        Log.Seed('');
-        P.OpenNew();
-        if P.Filter.GetFilter(Id) <> '1..2' then
-            Error('filter %1', P.Filter.GetFilter(Id));
-        P.Close();
-    end;
-
-    [Test]
-    procedure ListRO_OpenNew_NoRows_ThenGetFilter()
-    var
-        P: TestPage "NB List RO";
-    begin
-        Log.Seed('');
-        Log.HideRows();
-        P.OpenNew();
-        if P.Filter.GetFilter(Id) <> '100..200' then
-            Error('filter %1', P.Filter.GetFilter(Id));
-        P.Close();
-    end;
-}
-
-codeunit 79930 "NB Open Refused KeySetValue"
-{
-    Subtype = Test;
-
-    var
-        Log: Codeunit "NB Log";
-
-    [Test]
-    procedure ListRO_OpenNew_ThenKeySetValue()
-    var
-        P: TestPage "NB List RO";
-        Row: Record "NB Row";
-    begin
-        Log.Seed('');
-        P.OpenNew();
-        P.Id.SetValue(5);
-        if P.Id.Value() <> '1' then
-            Error('Id %1', P.Id.Value());
-        P.Close();
-        if Row.Get(5) or not Row.Get(1) then
-            Error('rows changed');
-    end;
-
-    [Test]
-    procedure ListRO_OpenNew_ThenFirst_ThenKeySetValue()
-    var
-        P: TestPage "NB List RO";
-    begin
-        Log.Seed('');
-        P.OpenNew();
-        if not P.First() then
-            Error('First answered No');
-        P.Id.SetValue(5);
-        if P.Id.Value() <> '1' then
-            Error('Id %1', P.Id.Value());
-        P.Close();
-    end;
-
-    [Test]
-    procedure ListRO_OpenNew_NoRows_ThenKeySetValue()
-    var
-        P: TestPage "NB List RO";
-    begin
-        Log.Seed('');
-        Log.HideRows();
-        P.OpenNew();
-        asserterror P.Id.SetValue(5);
-        if GetLastErrorText() <> 'The row does not exist on the TestPage.' then
-            Error('error %1', GetLastErrorText());
-        P.Close();
-    end;
-}
-
-codeunit 79931 "NB Open Refused Caption"
-{
-    Subtype = Test;
-
-    var
-        Log: Codeunit "NB Log";
-
-    [Test]
-    procedure ListRO_OpenNew_ThenCaption()
-    var
-        P: TestPage "NB List RO";
-        Row: Record "NB Row";
-    begin
-        Log.Seed('');
-        P.OpenNew();
-        if P.Caption() = 'x' then
-            Error('caption');
-        P.Close();
-    end;
-}
-
-codeunit 79932 "NB Open Other Code"
-{
-    Subtype = Test;
-
-    var
-        Log: Codeunit "NB Log";
-
-    [Test]
-    procedure ListROValidate_OpenNew_ThenFirst()
-    var
-        P: TestPage "NB List RO Validate";
-        Row: Record "NB Row";
-    begin
-        Log.Seed('');
-        P.OpenNew();
-        if not P.First() then
-            Error('First answered No');
-        P.Close();
-    end;
-
-    [Test]
-    procedure ListROBare_OpenNew_ThenFirst()
-    var
-        P: TestPage "NB List RO Bare";
-        Row: Record "NB Row";
-    begin
-        Log.Seed('');
-        P.OpenNew();
-        if not P.First() then
-            Error('First answered No');
-        P.Close();
-    end;
-}
-
-codeunit 79933 "NB Open NoRows"
-{
-    Subtype = Test;
-
-    var
-        Log: Codeunit "NB Log";
-
-    [Test]
-    procedure ListRO_OpenNew_NoRows_ThenPrevious()
-    var
-        P: TestPage "NB List RO";
-    begin
-        Log.Seed('');
-        Log.HideRows();
-        P.OpenNew();
-        if P.Previous() then
-            Error('Previous answered Yes');
-        P.Close();
-    end;
-
-    [Test]
-    procedure ListRO_OpenNew_NoRows_ThenAction()
-    var
-        P: TestPage "NB List RO";
-    begin
-        Log.Seed('');
-        Log.HideRows();
-        P.OpenNew();
-        P.Act.Invoke();
-        if Log.Actions() <> 1 then
-            Error('actions %1', Log.Actions());
-        P.Close();
-    end;
-
-    [Test]
-    procedure ListRO_OpenNew_NoRows_ThenFilter()
-    var
-        P: TestPage "NB List RO";
-    begin
-        Log.Seed('');
-        Log.HideRows();
-        P.OpenNew();
-        P.Filter.SetFilter(Id, '2');
-        if not P.First() then
-            Error('First answered No');
-        if P.Id.Value() <> '2' then
-            Error('Id %1', P.Id.Value());
-        P.Close();
-    end;
-
-    [Test]
-    procedure ListRO_OpenNew_NoRows_ThenLast()
-    var
-        P: TestPage "NB List RO";
-    begin
-        Log.Seed('');
-        Log.HideRows();
-        P.OpenNew();
-        if P.Last() then
-            Error('Last answered Yes');
-        P.Close();
-    end;
-
-    [Test]
-    procedure ListRO_OpenNew_NoRows_ThenSetValue()
-    var
-        P: TestPage "NB List RO";
-    begin
-        Log.Seed('');
-        Log.HideRows();
-        P.OpenNew();
-        asserterror P.Name.SetValue('Changed');
-        if GetLastErrorText() <> 'The row does not exist on the TestPage.' then
-            Error('error %1', GetLastErrorText());
-        P.Close();
-    end;
-}
-
-// Bodies the probe does not measure and calls after the Card's First that it does not measure: main's answer on both binaries.
-codeunit 79934 "NB Open Bodies"
-{
-    Subtype = Test;
-
-    var
-        Log: Codeunit "NB Log";
 
     [Test]
     procedure ListAssign_RecFieldThenError()
@@ -627,6 +219,15 @@ codeunit 79934 "NB Open Bodies"
         P.OpenEdit();
         P.Close();
     end;
+}
+
+codeunit 79970 "NB T 79970"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+        Row: Record "NB Row";
 
     [Test]
     [HandlerFunctions('AcceptMessage')]
@@ -639,6 +240,20 @@ codeunit 79934 "NB Open Bodies"
         P.Close();
     end;
 
+    [MessageHandler]
+    procedure AcceptMessage(Message: Text[1024])
+    begin
+    end;
+}
+
+codeunit 79971 "NB T 79971"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+        Row: Record "NB Row";
+
     [Test]
     procedure ListFind_OnOpenPageFindFirst()
     var
@@ -648,32 +263,55 @@ codeunit 79934 "NB Open Bodies"
         P.OpenEdit();
         P.Close();
     end;
+}
+
+codeunit 79972 "NB T 79972"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+        Row: Record "NB Row";
 
     [Test]
-    procedure ListTestField_TestFieldThenError()
+    procedure ListSourceView_EmptyView_Raise()
     var
-        P: TestPage "NB List TestField";
+        P: TestPage "NB List SourceView";
     begin
         Log.Seed('error');
         P.OpenEdit();
         P.Close();
     end;
+}
+
+codeunit 79973 "NB T 79973"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+        Row: Record "NB Row";
 
     [Test]
-    procedure Card_First_Twice()
+    procedure List_EmptyTable_Raise()
     var
-        P: TestPage "NB Card";
+        P: TestPage "NB List NoFilter";
     begin
-        Log.Seed('');
+        Row.DeleteAll();
+        Log.Seed('error');
+        Row.DeleteAll();
         P.OpenEdit();
-        if P.First() then
-            Error('First answered Yes');
-        if P.First() then
-            Error('second First answered Yes');
         P.Close();
-        if Log.NewRecords() <> 2 then
-            Error('runs %1', Log.NewRecords());
     end;
+}
+
+codeunit 79974 "NB T 79974"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+        Row: Record "NB Row";
 
     [Test]
     procedure Card_Next_ThenFirst()
@@ -688,20 +326,15 @@ codeunit 79934 "NB Open Bodies"
             Error('First answered Yes');
         P.Close();
     end;
+}
 
-    [Test]
-    procedure Card_Last_ThenFirst()
+codeunit 79975 "NB T 79975"
+{
+    Subtype = Test;
+
     var
-        P: TestPage "NB Card";
-    begin
-        Log.Seed('');
-        P.OpenEdit();
-        if P.Last() then
-            Error('Last answered Yes');
-        if P.First() then
-            Error('First answered Yes');
-        P.Close();
-    end;
+        Log: Codeunit "NB Log";
+        Row: Record "NB Row";
 
     [Test]
     procedure Card_Filter_ThenFirst()
@@ -715,9 +348,323 @@ codeunit 79934 "NB Open Bodies"
             Error('First answered No');
         P.Close();
     end;
+}
 
-    [MessageHandler]
-    procedure AcceptMessage(Message: Text[1024])
+codeunit 79976 "NB T 79976"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+        Row: Record "NB Row";
+
+    [Test]
+    procedure ListAgcr_AfterGetCurrRecordRaises()
+    var
+        P: TestPage "NB List Agcr";
     begin
+        Log.Seed('error');
+        P.OpenEdit();
+        P.Close();
+    end;
+}
+
+codeunit 79977 "NB T 79977"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+        Row: Record "NB Row";
+
+    [Test]
+    procedure CardAgcr_Quiet_First()
+    var
+        P: TestPage "NB Card Agcr";
+    begin
+        Log.Seed('');
+        P.OpenEdit();
+        P.First();
+        P.Close();
+    end;
+}
+
+codeunit 79978 "NB T 79978"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+        Row: Record "NB Row";
+
+    [Test]
+    procedure ListEvent_SubscriberRaises()
+    var
+        P: TestPage "NB List Event";
+    begin
+        Log.Seed('error');
+        P.OpenEdit();
+        P.Close();
+    end;
+}
+
+codeunit 79979 "NB T 79979"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+        Row: Record "NB Row";
+
+    [Test]
+    procedure ListExt_PageExtensionRaises()
+    var
+        P: TestPage "NB List Ext Base";
+    begin
+        Log.Seed('error');
+        P.OpenEdit();
+        P.Close();
+    end;
+}
+
+codeunit 79980 "NB T 79980"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+        Row: Record "NB Row";
+
+    [Test]
+    procedure List_OtherErrorCode_Get()
+    var
+        P: TestPage "NB List Wide";
+    begin
+        Log.Seed('get');
+        P.OpenEdit();
+        P.Close();
+    end;
+}
+
+codeunit 79981 "NB T 79981"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+        Row: Record "NB Row";
+
+    [Test]
+    procedure List_WriteThenRaise()
+    var
+        P: TestPage "NB List Wide";
+    begin
+        Log.Seed('write');
+        P.OpenEdit();
+        P.Close();
+    end;
+}
+
+codeunit 79982 "NB T 79982"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+        Row: Record "NB Row";
+
+    [Test]
+    procedure ListTestField_TestFieldThenError()
+    var
+        P: TestPage "NB List TestField";
+    begin
+        Log.Seed('error');
+        P.OpenEdit();
+        P.Close();
+    end;
+}
+
+codeunit 79983 "NB T 79983"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+        Row: Record "NB Row";
+
+    [Test]
+    procedure CardPart_Raise()
+    var
+        P: TestPage "NB Card Part";
+    begin
+        Log.Seed('error');
+        P.OpenEdit();
+        P.Close();
+    end;
+}
+
+codeunit 79984 "NB T 79984"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+        Row: Record "NB Row";
+
+    [Test]
+    procedure List_OpenView_Raise()
+    var
+        P: TestPage "NB List";
+    begin
+        Log.Seed('error');
+        P.OpenView();
+        P.Close();
+    end;
+}
+
+codeunit 79985 "NB T 79985"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+        Row: Record "NB Row";
+
+    [Test]
+    procedure List_FilterEmptiesAfterOpen_Raise()
+    var
+        P: TestPage "NB List Rows";
+    begin
+        Log.Seed('error');
+        P.OpenEdit();
+        P.Filter.SetFilter(Id, '100..200');
+        P.First();
+        P.Close();
+    end;
+}
+
+codeunit 79986 "NB T 79986"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+        Row: Record "NB Row";
+
+    [Test]
+    procedure List_Held_ThenValueRead()
+    var
+        P: TestPage "NB List";
+    begin
+        Log.Seed('error');
+        P.OpenEdit();
+        if P.Id.Value() <> '' then
+            Error('Id %1', P.Id.Value());
+        P.Close();
+    end;
+}
+
+codeunit 79987 "NB T 79987"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+        Row: Record "NB Row";
+
+    [Test]
+    procedure List_Held_ThenSetValue()
+    var
+        P: TestPage "NB List";
+    begin
+        Log.Seed('error');
+        P.OpenEdit();
+        P.Id.SetValue(5);
+        P.Close();
+    end;
+}
+
+codeunit 79988 "NB T 79988"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+        Row: Record "NB Row";
+
+    [Test]
+    procedure List_Held_ThenNext()
+    var
+        P: TestPage "NB List";
+    begin
+        Log.Seed('error');
+        P.OpenEdit();
+        if P.Next() then
+            Error('Next answered Yes');
+        P.Close();
+    end;
+}
+
+codeunit 79989 "NB T 79989"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+        Row: Record "NB Row";
+
+    [Test]
+    procedure List_Held_ThenLast()
+    var
+        P: TestPage "NB List";
+    begin
+        Log.Seed('error');
+        P.OpenEdit();
+        if P.Last() then
+            Error('Last answered Yes');
+        P.Close();
+    end;
+}
+
+codeunit 79990 "NB T 79990"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+        Row: Record "NB Row";
+
+    [Test]
+    procedure ListAction_Held_ThenInvoke()
+    var
+        P: TestPage "NB List Action";
+    begin
+        Log.Seed('error');
+        P.OpenEdit();
+        P.Act.Invoke();
+        P.Close();
+        if Log.Actions() <> 1 then
+            Error('actions %1', Log.Actions());
+    end;
+}
+
+codeunit 79991 "NB T 79991"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+        Row: Record "NB Row";
+
+    [Test]
+    procedure Card_Held_ThenValueRead()
+    var
+        P: TestPage "NB Card";
+    begin
+        Log.Seed('error');
+        P.OpenEdit();
+        if P.Id.Value() <> '' then
+            Error('Id %1', P.Id.Value());
+        P.Close();
     end;
 }

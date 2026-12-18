@@ -1,144 +1,70 @@
-//! OnNewRecord at the open of a page the test opens with OpenEdit or OpenNew, over a table whose filters hide every row (corpus
-//! PR 2359, file pages/newrecord-error/NreOpenModes.al, al-runner issue 6924). Two assumptions, one shape each:
+//! An error that leaves OnNewRecord while a page the test opened with OpenEdit lands on its blank row (corpus PR 2359, file
+//! pages/newrecord-error/NreOpenModes.al, al-runner issue 6924), assumption `open-edit-new-record-error`.
 //!
-//! `open-edit-new-record-error`: OpenEdit of an editable List or Card whose OnOpenPage (or a subscriber of OnOpenPageEvent)
-//! filters its table, which holds rows, to none. OnNewRecord runs for the blank row and raises `Error(..)`: the error does not
-//! come out of OpenEdit, it becomes the last error (`GetLastErrorText`, kept through Close until `ClearLastError`), the page
-//! stays open and `First()` answers No. A List stops its landing at the error (one OnNewRecord run, two when it does not
-//! raise); a Card runs OnNewRecord at the open and again at the First() that follows, raising or not (`card_first_lands_again`).
-//! Entries: `open_edit_new_record_error` (called by `land_on_new_line_over_empty_view`) and `card_first_lands_again` (called
-//! by `page_move_inner`).
+//! Two steps, both measured. Step S, the landing, is main's own (`landing.rs`): OpenEdit of an editable top-level page whose view
+//! shows no row lands on a blank row and runs OnNewRecord; a List lands twice at the open, a Card once at the open and once more
+//! at the First() that follows. Step B, the boundary: an error that leaves OnNewRecord during that landing does not come out of
+//! OpenEdit. It becomes the last error (`GetLastErrorText`, kept through Close until `ClearLastError`), the landing ends there,
+//! the page stays open and shows no row, and First() answers No. Why the view is empty, the page's properties and type, and the
+//! body of the trigger (the measured raise is nested in a SingleInstance codeunit that changed globals) are not read.
 //!
-//! `open-new-read-only-list`: OpenNew of a List with `Editable = false` runs no OnNewRecord, quiet or raising, and the open
-//! raises nothing (`serve_open_new_read_only_list`, called by `open_page_rows`); it opens on the view's rows as OpenView does.
-//! The calls after that open that the probe made are served; a call that reads no record state (Caption, the page and field
-//! properties) keeps main's answer.
+//! Six gates, each one line below (`open_edit_new_record_error`, `refuse_after_held_landing`): 1 the boundary (the test's own
+//! OpenEdit, top-level, not modal, not a lookup, the first landing of the open or the First of a Card on its blank record);
+//! 2 the source (the page's own OnNewRecord trigger: `Landing::NewRecordFailed`); 3 the error code `Dialog`; 4 no database write
+//! since the landing began; 5 the frame after the raise (no OnAfterGetCurrRecord on the page, an extension or a subscriber, no
+//! OnNewRecordEvent subscriber, no page extension OnNewRecord, no part); 6 the state after (`landing_error_held`: only First and
+//! Close are served). A shape that fails a gate keeps main's refusal.
 //!
-//! Not measured, so main's answer stays: an error of any other code, of a page extension's OnNewRecord, of an OnNewRecordEvent
-//! subscriber or of OnAfterGetCurrRecord; a trigger that wrote to the database; Document, ListPlus and Worksheet pages; a
-//! page with other triggers or properties; a temporary table; a view of an empty table; a host or parts; modal runs.
+//! Still to measure (the entry's text): whether OnAfterGetCurrRecord, an OnNewRecordEvent subscriber or a page extension's
+//! OnNewRecord runs after the held error, an error of another kind (TestField, a failed Get, Evaluate, ErrorInfo), a database
+//! write before the raise, what the blank record holds after the held error (a field assigned before the raise, SetValue, Next,
+//! an action), a page with parts, the same error at a landing that is not the open, at a modal or a lookup open.
 use super::*;
-use crate::pages::pinned_shape::{PinnedCode, TestCall};
+use crate::pages::pinned_shape::TestCall;
 use al_builtins::page_op::PageMethod;
 
-/// The page properties the probe's pages set (NreOpenModes.al pages 91174-91177), and nothing else.
-const MEASURED_PAGE_PROPERTIES: &[&str] = &[
-    "PageType",
-    "SourceTable",
-    "ApplicationArea",
-    "UsageCategory",
-    "Editable",
-];
-/// What the read-only List the probe opens with OpenNew carries (NreOpenModes.al page 91175): both triggers, the one action's
-/// OnAction, no table code.
-const SERVED_CODE: PinnedCode = PinnedCode {
-    triggers: &["onopenpage", "onnewrecord"],
-    control_triggers: &["onaction"],
-    properties: &["editable"],
-    action_props: Some(&[]),
-    part_props: None,
-    table_triggers: &[],
-    action_groups: false,
-};
-/// The page triggers the probe's pages declare.
-const MEASURED_PAGE_TRIGGERS: &[&str] = &["onopenpage", "onnewrecord"];
-
 impl Session {
-    /// The page `st` is one of the probe's: a top-level List or Card the test opened as `mode`, with only the measured
-    /// properties (`Editable` only as `false`, and only when `read_only`), the measured triggers (its own OnNewRecord among them),
-    /// no extension, no part, no subscriber of its OnNewRecord or OnAfterGetCurrRecord events, no tree, not modal, not a lookup.
-    fn new_record_probe_page(&self, st: &St, mode: PageMode, read_only: bool) -> bool {
-        let object = st.borrow().object as usize;
-        let page_type = self.engine.object_facts[object].page_type.clone();
-        let own_code = {
-            let engine = self.engine();
-            let page = page_of(&engine, st);
-            page.extensions.is_empty()
-                && page.ext_triggers.is_empty()
-                && page.triggers.iter().any(|(n, _)| n == "onnewrecord")
-                && page
-                    .triggers
-                    .iter()
-                    .all(|(n, _)| MEASURED_PAGE_TRIGGERS.contains(&n.as_str()))
-                && !engine.events.is_subscribed(object, "onnewrecordevent")
-                && !engine.events.is_subscribed(object, "onaftergetcurrrecordevent")
-                && !page
-                    .controls
-                    .iter()
-                    .any(|c| c.kind == ir::ControlKind::Repeater && c.prop("editable").is_some())
-                && engine.program.objects[object]
-                    .properties
-                    .iter()
-                    .all(|(k, _)| MEASURED_PAGE_PROPERTIES.iter().any(|m| m.eq_ignore_ascii_case(k)))
-        };
-        let read_only_now = self
-            .object_property(object, "Editable")
-            .is_some_and(|v| v.eq_ignore_ascii_case("false"));
-        let editable_ok = if read_only {
-            read_only_now
-        } else {
-            self.object_property(object, "Editable").is_none()
-        };
-        let opened = {
-            let s = st.borrow();
-            s.opened_by_test && s.mode == mode && !s.modal && !s.lookup && s.host.is_none() && s.parts.is_empty()
-        };
-        opened
-            && own_code
-            && self.trigger_bodies_measured(st)
-            && editable_ok
-            && self.has_source(st)
-            && !self.is_request_page(st)
-            && self.tree_indentation(st).is_none()
-            && match page_type {
-                Some(al_ir::PageType::List) => true,
-                Some(al_ir::PageType::Card) => !read_only,
-                _ => false,
-            }
-    }
-
-    /// The page's Rec has filters and its database table holds rows (the callers reach it on an empty view; the cells measured filters that hide every row).
-    fn filtered_table_has_rows(&mut self, st: &St) -> bool {
-        let rec = self.page_rec(st);
-        let hidden = {
-            let r = rec.borrow();
-            !r.temporary && !r.filters.is_empty()
-        };
-        hidden && self.page_table_has_rows(st) == Some(true)
-    }
-
-    /// Whether error `e` of OnNewRecord, raised while `st` landed on its blank row at the open, is a measured cell.
+    /// Whether error `e` of the page's OnNewRecord, raised while `st` landed on its blank row, is held as the last error.
     /// `writes` is the write mark before the landing.
     pub(super) fn open_edit_new_record_error(
-        &mut self,
+        &self,
         st: &St,
         e: &al_builtins::native::AlError,
         writes: (i64, u64),
     ) -> bool {
-        e.code == "Dialog"
-            && self.write_mark() == writes
-            && self.new_record_probe_page(st, PageMode::Edit, false)
-            && self.filtered_table_has_rows(st)
+        let top_level_open_edit = {
+            let s = st.borrow();
+            s.test_open_edit() && !s.lookup
+        };
+        top_level_open_edit // gate 1
+            && e.code == "Dialog" // gate 3
+            && self.write_mark() == writes // gate 4
+            && self.new_record_frame_measured(st) // gate 5
     }
 
-    /// The First() of a Card the test opened with OpenEdit over a view with no row lands on the blank record once more: OnNewRecord
-    /// runs again (corpus PR 2359, Card_OpenEdit `OnOpenPage;OnNewRecord;open;OnNewRecord;first=No`). Only a page that opened on its
-    /// blank record (`blank_on_open`) and still stands there.
+    /// Gate 5: the frames that would run after the held error are the ones the cells measured: none. No OnAfterGetCurrRecord
+    /// (page, page extension, subscriber), no OnNewRecordEvent subscriber, no OnNewRecord of a page extension, no part.
+    fn new_record_frame_measured(&self, st: &St) -> bool {
+        let object = st.borrow().object as usize;
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        let ext_declares = |name: &str| page.ext_triggers.iter().any(|(n, ..)| n == name);
+        st.borrow().parts.is_empty()
+            && !page.triggers.iter().any(|(n, _)| n == "onaftergetcurrrecord")
+            && !ext_declares("onaftergetcurrrecord")
+            && !ext_declares("onnewrecord")
+            && !engine.events.is_subscribed(object, "onnewrecordevent")
+            && !engine.events.is_subscribed(object, "onaftergetcurrrecordevent")
+    }
+
+    /// The First() of a Card the test opened with OpenEdit that still stands on the blank record it landed on at the open: the
+    /// landing runs once more (corpus PR 2359 Card_OpenEdit `OnOpenPage;OnNewRecord;open;OnNewRecord;first=No`). Gate 1 and gate 5.
     pub(in crate::pages) fn card_first_lands_again(&mut self, st: &St) -> bool {
         let on_blank = {
             let s = st.borrow();
-            s.blank_on_open && s.cursor == Cursor::None
+            s.test_open_edit() && !s.lookup && s.blank_on_open && s.cursor == Cursor::None
         };
-        // The pin has First directly after the open (Card_OpenEdit): the calls so far are exactly OpenEdit and this First.
-        let first_after_open = Self::test_calls(st).as_deref() == Some(&[
-            TestCall::Page(PageMethod::OpenEdit),
-            TestCall::Page(PageMethod::First),
-        ]);
-        on_blank
-            && first_after_open
-            && self.is_card(st)
-            && self.new_record_probe_page(st, PageMode::Edit, false)
-            && self.filtered_table_has_rows(st)
+        on_blank && self.is_card(st) && self.new_record_frame_measured(st)
     }
 
     /// The First() of `card_first_lands_again`: lands on the blank record again (an error of OnNewRecord is held as at the open)
@@ -147,7 +73,7 @@ impl Session {
         if !self.card_first_lands_again(st) {
             return Ok(None);
         }
-        self.land_on_new_line_over_empty_view(st)?;
+        self.land_on_new_line_over_empty_view(st, true)?;
         {
             let mut s = st.borrow_mut();
             s.cursor = Cursor::None;
@@ -158,36 +84,16 @@ impl Session {
         Ok(Some(false))
     }
 
-    /// OpenNew of a List with `Editable = false` runs no OnNewRecord and opens on the view's own rows, as OpenView does (corpus
-    /// PR 2359, ListRO_OpenNew_Rows_Quiet and _Raise for the trigger; ListRO_OpenNew_ThenFirst, _ThenNext, _ThenField,
-    /// _ThenGoToRecord, _ThenPrevious, _ThenLast, _ThenLastPrevious, _ThenSetValue, _ThenAction and _ThenFilter for the page after
-    /// it, with rows and with none). The open therefore loads the first row as OpenView does. The page's code is the probe's
-    /// (`SERVED_CODE`).
-    pub(in crate::pages) fn serve_open_new_read_only_list(&mut self, st: &St) -> Result<bool, Signal> {
-        if !self.new_record_probe_page(st, PageMode::New, true) || !self.page_code_is(st, &SERVED_CODE)? {
-            return Ok(false);
+    /// Gate 6: after an error of OnNewRecord was held (`PageState::landing_error_held`), only First and Close are measured. Any
+    /// other call of the test on the page is refused; `call` is the test's call (`note_test_call`).
+    pub(in crate::pages) fn refuse_after_held_landing(&self, st: &St, call: Option<TestCall>) -> Result<(), Signal> {
+        let measured = matches!(call, None | Some(TestCall::Page(PageMethod::First | PageMethod::Close)));
+        if st.borrow().landing_error_held && !measured {
+            return unsupported(
+                "a call on a page after the error of its OnNewRecord was held at the open (only First and Close are measured; what the blank record holds afterwards is not)",
+            );
         }
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenNewReadOnlyList);
-        self.load_first_row(st, PageMode::View, false)?;
-        st.borrow_mut().open_new_served = true;
-        Ok(true)
-    }
-
-    /// SetValue on control `idx` of a page `serve_open_new_read_only_list` served, bound to a field of the primary key, while the
-    /// page shows a row: BC accepts it and changes nothing, the field reads its old value and the table keeps its rows (corpus PR 2359,
-    /// ListRO_OpenNew_ThenKeySetValue `set;id=1;closed;row=1:One;row=2:Two;`). With no row the write keeps main's answer, the error the
-    /// probe reads (`The row does not exist on the TestPage.`).
-    pub(in crate::pages) fn open_new_key_set_value_ignored(&self, st: &St, idx: usize) -> bool {
-        let ir::Binding::Field(pos) = page_of(&self.engine(), st).controls[idx].binding else {
-            return false;
-        };
-        let ignored = st.borrow().open_new_served
-            && !self.shows_no_row(st, idx)
-            && self.table(&self.page_rec(st)).is_ok_and(|t| t.keys[0].contains(&pos));
-        if ignored {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenNewReadOnlyList);
-        }
-        ignored
+        Ok(())
     }
 
     pub(super) fn assume_open_edit_new_record_error() {
