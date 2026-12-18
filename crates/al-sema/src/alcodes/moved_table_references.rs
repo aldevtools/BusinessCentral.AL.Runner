@@ -4,7 +4,8 @@
 //! - a section's `TableRelation` (table and table extension fields, a `modify` block, page and page extension fields, a
 //!   request page's fields; must-not-compile 5523 to 5526 of corpus PR 2377: the table, a table extension, one branch of a
 //!   conditional relation, a field of the table) and `CalcFormula`;
-//! - the table of a `dataitem` (report, query) and of a `tableelement` (XmlPort);
+//! - the table of a `dataitem` (report, report extension, query) and of a `tableelement` (XmlPort);
+//! - `Database::` in the attribute of an `[EventSubscriber]` (5540, 5556, 5577);
 //! - the properties `SourceTable`, `TableNo` and the entries of `Permissions` (`tabledata X = R`, `table X = X`).
 //!
 //! A Record type and `Database::` of such a name are the owners' of those sites (`moved_stub_variables.rs`,
@@ -14,7 +15,7 @@
 use super::{offset_of, permissions_property, push};
 use crate::workspace::{Diagnostic, Naming, ObjKind, Resolution, Workspace};
 use al_builtins::assumptions::Assumption;
-use al_syntax::ast;
+use al_syntax::ast::{self, NodeText};
 
 /// AL0797 for each moved table the members and properties of object `oi` name (see the module).
 pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnostic>) {
@@ -24,7 +25,10 @@ pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<
     let file = ws.objects[oi].file;
     let kind = ws.objects[oi].kind;
     let report = |at: usize, parts: &[String], naming: Naming, out: &mut Vec<Diagnostic>| {
-        if let Resolution::Found(t) = ws.resolve_ref(file, ObjKind::Table, parts)
+        // An id in a permission set (5567) and in a relation or a formula (5564, 5565) is a syntax error on BC: main's result.
+        let syntax_error = naming.by_id && matches!(kind, ObjKind::PermissionSet | ObjKind::PermissionSetExtension);
+        if !syntax_error
+            && let Resolution::Found(t) = ws.resolve_ref(file, ObjKind::Table, parts)
             && let Some(message) = ws.moved_table_named(oi, t, &naming)
         {
             push(out, ws, file, at, "AL0797", message);
@@ -46,14 +50,53 @@ pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<
             }
         }
     }
+    // `[EventSubscriber(ObjectType::Table, Database::"X", ...)]`: `Database::` gives AL0797 for a qualified name too (5540,
+    // 5556), whatever the state of the procedure (5577).
+    for attr in ast::routines_in(obj.syntax())
+        .into_iter()
+        .flat_map(|r| r.attributes().collect::<Vec<_>>())
+        .filter(|a| a.name().eq_ignore_ascii_case("EventSubscriber"))
+    {
+        let args: Vec<String> = attr
+            .args()
+            .map(|a| a.children().map(|c| c.text_string()).collect())
+            .unwrap_or_default();
+        let name = args.get(1).and_then(|a| {
+            a.split_once("::")
+                .filter(|(q, _)| q.trim().eq_ignore_ascii_case("Database"))
+                .map(|(_, n)| n)
+        });
+        let is_table = args
+            .first()
+            .is_some_and(|a| a.replace(' ', "").eq_ignore_ascii_case("ObjectType::Table"));
+        if let Some(name) = name.filter(|_| is_table) {
+            let parts = crate::types::property_object_parts(name);
+            // `Database::<id>` is a syntax error (4146): main's result.
+            if !Naming::of_parts(&parts).by_id {
+                report(
+                    offset_of(attr.syntax()),
+                    &parts,
+                    Naming::of_parts(&parts).after_database(),
+                    out,
+                );
+            }
+        }
+    }
     for section in ast::sections_in(obj.syntax()) {
         let at = offset_of(section.syntax());
         let section_name = section.name();
         // The table of a data item or a table element.
-        if (section_name.eq_ignore_ascii_case("dataitem") && matches!(kind, ObjKind::Report | ObjKind::Query))
+        if (section_name.eq_ignore_ascii_case("dataitem")
+            && matches!(kind, ObjKind::Report | ObjKind::ReportExtension | ObjKind::Query))
             || (section_name.eq_ignore_ascii_case("tableelement") && kind == ObjKind::XmlPort)
         {
-            if let Some(parts) = section.arg_name_parts(1) {
+            // A table id (`dataitem(D; 50100)`) is one part (5559, 5560).
+            let id = section
+                .args()
+                .get(1)
+                .filter(|a| !a.is_empty() && a.bytes().all(|b| b.is_ascii_digit()))
+                .cloned();
+            if let Some(parts) = section.arg_name_parts(1).or(id.map(|a| vec![a])) {
                 report(at, &parts, Naming::of_parts(&parts), out);
             }
             continue;
@@ -78,21 +121,21 @@ pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<
                         .filter(|&n| n > 0)
                         .map(|n| (n, ws.resolve_relation_target(file, ObjKind::Table, &arm.path[..n])))
                         .find(|(_, r)| matches!(r, Resolution::Found(_)));
-                    if let Some((n, Resolution::Found(t))) = found
-                        && let Some(message) = ws.moved_table_named(
-                            oi,
-                            t,
-                            &Naming::of_parts(&arm.path[..n]).held_by(member_state.clone()),
-                        )
-                    {
-                        push(out, ws, file, at, "AL0797", message);
+                    if let Some((n, Resolution::Found(t))) = found {
+                        let naming = Naming::of_parts(&arm.path[..n]).held_by(member_state.clone());
+                        if !naming.by_id
+                            && let Some(message) = ws.moved_table_named(oi, t, &naming)
+                        {
+                            push(out, ws, file, at, "AL0797", message);
+                        }
                     }
                 }
             } else if p.name().eq_ignore_ascii_case("CalcFormula")
                 && let Ok(formula) = crate::calcformula::parse(&text)
             {
                 let naming = Naming::of_parts(&formula.table_path).held_by(member_state.clone());
-                if let Resolution::Found(t) = ws.resolve_ref(file, ObjKind::Table, &formula.table_path)
+                if !naming.by_id
+                    && let Resolution::Found(t) = ws.resolve_ref(file, ObjKind::Table, &formula.table_path)
                     && let Some(message) = ws.moved_table_named(oi, t, &naming)
                 {
                     push(out, ws, file, at, "AL0797", message);

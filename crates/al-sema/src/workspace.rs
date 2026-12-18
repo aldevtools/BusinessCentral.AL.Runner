@@ -1700,6 +1700,12 @@ impl Workspace {
             let live = self.moved_table_of_dependency(stub);
             return tier.into_iter().filter(|&i| Some(i) != live).collect();
         }
+        // A Moved table that BC's view finds alone: the others are tables of apps it does not see.
+        if tier.len() > 1
+            && let Some(bound) = from.and_then(|from| tier.iter().copied().find(|&i| self.binds_moved_table(from, i)))
+        {
+            return vec![bound];
+        }
         let moved = |i: &usize| {
             self.objects[*i].scanned_properties.iter().any(|(n, v)| {
                 n.eq_ignore_ascii_case("ObsoleteState")

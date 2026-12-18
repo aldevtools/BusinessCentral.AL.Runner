@@ -1,6 +1,6 @@
 # key	entry
-# Every shape here keeps compiling on head: the new AL0797 check judges only a name that finds a table with ObsoleteState
-# Moved, a MovedTo, an ObsoleteReason and an ObsoleteTag, where no app in view is the one MovedTo names, from an object
-# without an ObsoleteState. The shapes that give AL0797 cannot sit in this app (a compile error fails the whole app): they
-# are Rust tests in crates/al-sema/src/alcodes/tests/moved_table_references.rs and the must-not-compile cases of corpus
-# pull request 2377 that assumption moved-table-without-live-app lists.
+# No test differs: every shape here compiles and runs the same on main and on head. The check judges only a name that
+# finds a Moved table with a MovedTo that the naming app sees, with no table of its name in view, from an object or a
+# member that has no ObsoleteState (or Pending or Removed), written plain or by id. The shapes here: NB Twin (a live
+# table of the name in view, must-not-compile 5584), NB Moved Host and MovedField (5581), the NbNs qualified name
+# (5580), NB No MovedTo and NB Pending (main's result).

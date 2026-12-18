@@ -44,7 +44,10 @@ impl Naming {
 
     /// The same, written after `Database::`.
     pub(crate) fn after_database(self) -> Self {
-        Naming { database_const: true, ..self }
+        Naming {
+            database_const: true,
+            ..self
+        }
     }
 }
 
@@ -177,13 +180,22 @@ impl Workspace {
             && self.object_property(target, "MovedTo").is_some()
             && Self::reports_in_state(self.object_property(from, "ObsoleteState").as_deref())
             && Self::reports_in_state(naming.member_state.as_deref())
-            && self.sees_on_bc(f.app, t.app) == Some(true)
+            && self.alone_in_view(f.app, target, naming.by_id);
+        pinned.then(|| self.moved_message(target))
+    }
+
+    /// Whether app `from` sees table `target` by BC's rule ([`Self::sees_on_bc`]) and no other table of its name (of its id,
+    /// when the name is an id) is in `from`'s view: every app that declares one is known not to be seen (and no app in view is missing: it may declare one). The name then
+    /// finds `target`.
+    pub(super) fn alone_in_view(&self, from: usize, target: usize, by_id: bool) -> bool {
+        let t = &self.objects[target];
+        self.sees_on_bc(from, t.app) == Some(true)
+            && !self.has_unloaded_dependency(from)
             && self.objects.iter().enumerate().all(|(j, o)| {
                 let same = o.kind == ObjKind::Table
-                    && (o.name.eq_ignore_ascii_case(&t.name) || (naming.by_id && o.id.is_some() && o.id == t.id));
-                j == target || !same || self.sees_on_bc(f.app, o.app) == Some(false)
-            });
-        pinned.then(|| self.moved_message(target))
+                    && (o.name.eq_ignore_ascii_case(&t.name) || (by_id && o.id.is_some() && o.id == t.id));
+                j == target || !same || self.sees_on_bc(from, o.app) == Some(false)
+            })
     }
 
     /// Whether a name inside an object or a member with this `ObsoleteState` is judged: none, `Pending` and `Removed` give
@@ -204,6 +216,18 @@ impl Workspace {
         };
         self.sees_on_bc(from, self.objects[stub].app) == Some(true)
             && self.sees_on_bc(from, self.objects[live].app) == Some(false)
+    }
+
+    /// Whether a name written in app `from` that finds table `moved` binds it: it is a Moved table with a `MovedTo` that
+    /// is alone in `from`'s view ([`Self::alone_in_view`]; assumption `moved-table-without-live-app`, must-not-compile
+    /// 5583 and 5585). A table of its name that the runner's wider view finds is not in BC's.
+    pub(crate) fn binds_moved_table(&self, from: usize, moved: usize) -> bool {
+        self.objects[moved].kind == ObjKind::Table
+            && self
+                .object_property(moved, "ObsoleteState")
+                .is_some_and(|s| s.eq_ignore_ascii_case("Moved"))
+            && self.object_property(moved, "MovedTo").is_some()
+            && self.alone_in_view(from, moved, false)
     }
 
     /// Sets `propagateDependencies` of the apps whose manifest the caller read: (app id, value).

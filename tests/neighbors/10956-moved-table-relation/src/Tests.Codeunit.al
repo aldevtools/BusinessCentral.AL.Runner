@@ -3,30 +3,46 @@ codeunit 50150 "NB Moved Relation Tests"
     Subtype = Test;
 
     [Test]
-    procedure RelationOntoMovedTablesTheCheckDoesNotJudge()
+    procedure TwinOfTheLiveTableFindsTheLiveTable()
     var
+        T: Record "NB Twin";
         S: Record "NB Source";
     begin
+        T.Code := 'A';
+        T.Insert();
         S.Id := 1;
         S.Insert();
-        S.CalcFields(TotalSelf);
+        S.CalcFields(TwinCount);
     end;
 
     [Test]
-    procedure RecordVariablesOfMovedTablesTheCheckDoesNotJudge()
+    procedure MovedFieldNamesAMovedTable()
     var
-        A: Record "NB Moved To Self";
-        B: Record "NB Moved To Dependency";
-        C: Record "NB Moved No Reason";
-        D: Record "NB Pending";
+        S: Record "NB Source";
     begin
-        A.Code := 'A';
-        A.Insert();
-        B.Code := 'B';
-        B.Insert();
-        C.Code := 'C';
-        C.Insert();
-        D.Code := 'D';
-        D.Insert();
+        S.Id := 2;
+        S.MovedField := 'M';
+        S.Insert();
+    end;
+
+    [Test]
+    procedure QualifiedNameOfAMovedTable()
+    var
+        Q: Record NbNs."NB Moved Qualified";
+    begin
+        Q.Code := 'Q';
+        Q.Insert();
+    end;
+
+    [Test]
+    procedure MovedTableWithoutMovedToAndPendingTableKeepMainsResult()
+    var
+        N: Record "NB No MovedTo";
+        P: Record "NB Pending";
+    begin
+        N.Code := 'N';
+        N.Insert();
+        P.Code := 'P';
+        P.Insert();
     end;
 }
