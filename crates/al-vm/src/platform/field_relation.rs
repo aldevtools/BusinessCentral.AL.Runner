@@ -66,6 +66,14 @@ pub(super) fn relation_columns(
             // EnumConditionRef; a `where(...)` clause does not make a relation conditional, :FilterConditionRef).
             ([arm], _) if !arm.conditions.is_empty() => return Ok(None),
             ([arm], _) => Some((arm.table, arm.field, arm.table_name.clone())),
+            // The same with conditions that leave no arm the runtime understands, each of a kind a cell has
+            // ([`measured_filter_branch`]): 0 and 0, also when the branch names a field (corpus PR 2287,
+            // FieldRelationFieldNoMoreShapes.al, its FilterOneBranch cells; corpus PR 2324, open, FieldRelationFieldNoTypePairs.al,
+            // FieldTable_FlowFilter, ConstBranch, BranchWhere, ModifyFilter and ExtensionFilter). Any other condition keeps main's
+            // answer, the arm below (review of PR 10864, round 1, HIGH 1).
+            ([], [m]) if !m.conditions.is_empty() && measured_filter_branch(table, m) => {
+                return Ok(Some(Assumption::RelationColumnsFilterBranch));
+            }
             ([], [m]) => Some((Some(m.table), m.field, c.objects[m.table].name.clone())),
             // A conditional relation (if ... else if ...) reads 0 and 0 (record/
             // corpus:"Probe Metadata Declaration"/Field_RelationTableAndField_PlainAndConditional, corpus:"Probe Metadata Declaration"/Key_MaintainSIFTIndexAndObsoleteState_FromTheDeclaration).
@@ -113,6 +121,42 @@ pub(super) fn relation_columns(
         return Ok(assumed);
     }
     Ok(None)
+}
+
+/// Whether every condition of the one branch `m` is of a kind the cells of `relation-columns-filter-branch` have: a `filter(...)`
+/// (on an Option, a Code and an Integer field; corpus PR 2287 FilterOneBranch, FilterFilterOneBranch, ConstFilterOneBranch), an
+/// Option `const(...)` of a named member beside a filter (ConstFilterOneBranch: `Kind = const(A), Level = filter(1 .. 5)`), and a
+/// `const(...)` the runtime does not apply on a blank Option member that is not the first or on a DateTime (corpus PR 2324,
+/// ConstBranch). The cells have one and two conditions (corpus PR 2287, FilterFilterOneBranch and ConstFilterOneBranch); a branch
+/// with more keeps main's answer until a cell reads it.
+fn measured_filter_branch(table: &Object, m: &al_ir::MetaRelationArm) -> bool {
+    let Some(schema) = table.table.as_ref() else {
+        return false;
+    };
+    // The condition counts the cells have.
+    if m.conditions.len() > 2 {
+        return false;
+    }
+    let any_filter = m.filters.iter().any(|f| *f);
+    m.conditions.iter().enumerate().all(|(i, &pos)| {
+        if m.filters.get(i).copied().unwrap_or(false) {
+            return true;
+        }
+        // `const(" ")` on a blank member that is not the first: lowering decides it (al-sema `blank_member_not_first`).
+        if m.blank_not_first.get(i).copied().unwrap_or(false) {
+            return true;
+        }
+        let member = m.values.get(i).cloned().flatten().and_then(|v| v.parse::<usize>().ok());
+        match schema.fields.get(pos).map(|f| &f.ty) {
+            Some(RtType::DateTime) => true,
+            Some(RtType::Option(members)) => match member.and_then(|o| members.get(o).map(|name| (o, name))) {
+                Some((_, name)) if name.trim().is_empty() => false,
+                Some(_) => any_filter,
+                None => false,
+            },
+            _ => false,
+        }
+    })
 }
 
 /// What [`no_field_measured`] found for a relation that names a table and no field.

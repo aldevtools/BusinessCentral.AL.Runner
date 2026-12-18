@@ -1439,8 +1439,7 @@ codeunit 50000 "T" { Subtype = Test;
 /// condition that is a `filter(...)`, which the runtime's own relation check does not understand.
 #[test]
 fn table_relations_are_rows_per_arm_and_condition() {
-    let o = outcomes(
-        r#"table 50001 "Parent" { fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
+    let src = r#"table 50001 "Parent" { fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
 table 50002 "Parent B" { fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
 table 50003 "Child" { fields { field(1; "Entry No."; Integer) { } field(2; Kind; Option) { OptionMembers = A,B; } field(3; Doc; Option) { OptionMembers = X,Y; }
     field(4; Plain; Code[20]) { TableRelation = Parent.Code; } field(5; Soft; Code[20]) { }
@@ -1453,18 +1452,18 @@ codeunit 50000 "T" { Subtype = Test;
     R.SetRange("Field No.", 5); if not R.IsEmpty() then Error('soft');
     R.SetRange("Field No.", 6); if R.Count() <> 2 then Error('cond'); R.FindSet(); if R."Relation No." <> 1 then Error('first'); if R."Condition Field No." <> 2 then Error('cond field'); R.Next(); if R."Related Table ID" <> 50002 then Error('else');
     R.SetRange("Field No.", 7); if R.Count() <> 2 then Error('two conditions %1', R.Count()); R.FindFirst(); if R."Condition Field No." <> 2 then Error('first condition'); R.Next(); if R."Condition Field No." <> 3 then Error('second condition'); end;
-  [Test] procedure FieldRelation() var F: Record "Field"; begin F.Get(50003, 7); if F.RelationTableNo <> 50001 then Error('filtered relation %1', F.RelationTableNo); end;
-  [Test] procedure FieldRelationFieldNo() var F: Record "Field"; begin F.Get(50003, 7); if F.RelationFieldNo = 0 then; end;
-  [Test] procedure ConditionalRelation() var F: Record "Field"; begin F.Get(50003, 6); if (F.RelationTableNo <> 0) or (F.RelationFieldNo <> 0) then Error('conditional relation reads 0/0'); end; }"#,
-    );
-    passes(&o, "FieldRelation");
-    // A relation without a field that the runtime keeps only as Table Relations Metadata: metadata/platform-tables/
-    // corpus:"RFN Relation Field No Tests" does not measure its RelationFieldNo, so a read refuses.
-    assert!(
-        not_run(&o, "FieldRelationFieldNo").contains("RelationFieldNo"),
-        "{:?}",
-        not_run(&o, "FieldRelationFieldNo")
-    );
+  [Test] procedure FieldRelation() var F: Record "Field"; begin F.Get(50003, 7); if F.RelationTableNo <> 0 then Error('filtered relation %1', F.RelationTableNo); end;
+  [Test] procedure FieldRelationFieldNo() var F: Record "Field"; begin F.Get(50003, 7); if F.RelationFieldNo <> 0 then Error('filtered relation field %1', F.RelationFieldNo); end;
+  [Test] procedure ConditionalRelation() var F: Record "Field"; begin F.Get(50003, 6); if (F.RelationTableNo <> 0) or (F.RelationFieldNo <> 0) then Error('conditional relation reads 0/0'); end; }"#;
+    let o = outcomes(src);
+    // One `if` branch with a const and a filter condition reads 0 and 0 as every conditional relation does, through assumption
+    // `relation-columns-filter-branch` (corpus PR 2287: FieldRelationFieldNoMoreShapes.al, FieldTable_Conditional_ConstFilterOneBranch).
+    let hits = ext_event_hits(src, None);
+    for name in ["FieldRelation", "FieldRelationFieldNo"] {
+        let (_, o, ids) = hits.iter().find(|(n, _, _)| n == name).expect(name);
+        assert_eq!(*o, Outcome::Pass, "{name}: {o:?}");
+        assert_eq!(*ids, ["relation-columns-filter-branch"], "{name}");
+    }
     // corpus:"Probe Metadata Declaration"/Field_RelationTableAndField_PlainAndConditional, corpus:"Probe Metadata Declaration"/Key_MaintainSIFTIndexAndObsoleteState_FromTheDeclaration.
     passes(&o, "ConditionalRelation");
     passes(&o, "Rows");
