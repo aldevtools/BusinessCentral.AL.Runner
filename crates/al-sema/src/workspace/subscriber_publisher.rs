@@ -85,9 +85,9 @@ impl Workspace {
     /// The one of `twins` that the publisher name `parts`, written in `file`, names; `None` outside the measured shapes. The
     /// shapes are measured on codeunit twins that each have a namespace (events/subscriber-namespace/: two
     /// codeunits "Shared Name" in namespaces of two apps), so `kind` must be `Codeunit` and every twin must have a namespace.
-    /// Table twins are picked by the same shapes, but only for the subscription the TableSubscriber tests measure
-    /// ([`Self::table_subscription_measured`]), and not for a file of a twin's namespace with a `using` of another twin's, which
-    /// no corpus case measures for tables (corpus:"LT SN Using Tests", corpus:"LT SN Own Ns Tests").
+    /// Table twins are picked by the same shapes, for the subscription the table cells measure: a manual subscriber, an empty
+    /// element and an event [`Self::table_event_measured`] names (corpus:"LT SN Using Tests", corpus:"LT SN Own Ns Tests", and the
+    /// twin-table cells `TwTable*Tests.al`, not pinned yet), whatever the number of twins.
     /// Then each shape is required by equality:
     /// - a qualified name in a file with a namespace: the one twin whose namespace is the written one (the reporter's alc 18.1
     ///   compiles `Codeunit::Repro.Copy."Shared Name"` in a file of namespace Repro.Tests, issue 8171;
@@ -109,9 +109,22 @@ impl Workspace {
         twins: &[usize],
         sub: &Subscription,
     ) -> Option<usize> {
+        self.pick_twin_by_names(file, kind, parts, twins, sub)
+            .filter(|&object| kind != ObjKind::Table || self.table_event_measured(object, sub.event))
+    }
+
+    /// The twin the names of `parts` and of `file` pick, before the event of a table twin is read ([`Self::pick_twin`]).
+    fn pick_twin_by_names(
+        &self,
+        file: usize,
+        kind: ObjKind,
+        parts: &[String],
+        twins: &[usize],
+        sub: &Subscription,
+    ) -> Option<usize> {
         let kind_measured = match kind {
             ObjKind::Codeunit => true,
-            ObjKind::Table => self.table_subscription_measured(twins, sub),
+            ObjKind::Table => sub.manual && sub.element.trim().trim_matches('\'').is_empty(),
             _ => false,
         };
         let measured = kind_measured && twins.iter().all(|&i| self.objects[i].namespace.is_some());
@@ -139,51 +152,28 @@ impl Workspace {
         }
         let own = in_ns(&file_ns);
         if !own.is_empty() {
-            // Table twins: a file that has the namespace of one twin and a `using` of another twin's is not measured
-            // (corpus:"LT SN Own Ns Tests" has no `using`); codeunit twins are, by corpus:"LT SN Own Using Tests".
-            let using_a_twin = f.usings.iter().any(|u| !in_ns(&Some(u.clone())).is_empty());
-            return if kind == ObjKind::Table && using_a_twin {
-                None
-            } else {
-                only(own)
-            };
+            // The own namespace wins over a `using` of another twin's, for codeunit twins (corpus:"LT SN Own Using Tests") and for
+            // table twins (corpus PR for twin tables, TwTable own-namespace-plus-using cells: own TW.Gamma + using TW.Beta binds Gamma).
+            return only(own);
         }
         only(f.usings.iter().flat_map(|u| in_ns(&Some(u.clone()))).collect())
     }
 
-    /// Whether a subscription to table twins is a measured one: exactly two twins, a manual subscriber, an empty element, and an
-    /// event that each twin declares as one `[IntegrationEvent]` or `[BusinessEvent]` procedure
-    /// (the TableSubscriber tests of SnUsingTests.al:81/:96 (the plain name by a `using`, subscriber :120) and :126/:132 (the qualified names),
-    /// SnOwnNamespaceTests.al:65/:80 (the plain name by the own namespace, subscriber :104) at corpus 245ca3a4b, not yet pinned:
-    /// twin tables that each raise OnPing from Ping, one manual subscriber codeunit, `''` as the element). Database events
-    /// (OnAfterInsertEvent, field events), static subscribers and other twin counts are not measured: they stay unpicked. Cells
-    /// to add to the corpus (not measured; the gate refuses a twin with an `Access` property and does not read the others): 3 and 4 twin tables (the extra ones in another namespace, one more in
-    /// the selected namespace of another app); the event raised from a table trigger or a table extension; a twin reached only through a third app.
-    fn table_subscription_measured(&self, twins: &[usize], sub: &Subscription) -> bool {
-        let event = sub.event.trim().trim_matches(|c| c == '\'' || c == '"');
-        let element = sub.element.trim().trim_matches('\'');
-        twins.len() == 2
-            && sub.manual
-            && element.is_empty()
-            && !event.is_empty()
-            && twins
-                .iter()
-                .all(|&i| self.has_no_access_property(i) && self.declares_custom_event(i, event))
-    }
-
-    /// Whether object `i` has no `Access` property: a public table, as both twins of the measured cells are.
-    fn has_no_access_property(&self, i: usize) -> bool {
-        !self
-            .object_ast(i)
-            .properties()
-            .any(|p| p.name().eq_ignore_ascii_case("Access"))
-    }
-
-    /// Whether object `i` has exactly one procedure named `event`, and it is an `[IntegrationEvent]` or `[BusinessEvent]`.
-    fn declares_custom_event(&self, i: usize, event: &str) -> bool {
-        let ast = self.object_ast(i);
-        let named: Vec<ast::Routine> = ast::routines_in(ast.syntax())
-            .into_iter()
+    /// Whether the event of a subscription to table `object` is a measured one. The twin tests measure a manual subscriber, an empty
+    /// element and, for every number of twins, the events: a custom event the table declares (`[IntegrationEvent]` or
+    /// `[BusinessEvent]`, raised from a procedure or from the table's `OnInsert` trigger), a custom event a table extension of the
+    /// table declares (raised from a procedure or from the extension's `OnInsert`), and the system event `OnAfterInsertEvent` of
+    /// `Insert(true)` (corpus PR for the twin tables, `TwTable*Tests.al`; the cells are still local). The twins' `Access`
+    /// property is not read: an Internal twin of an app that makes its internals visible behaves like any other. Other system
+    /// events, static subscribers and a twin that only a third app reaches are not measured and stay unpicked.
+    fn table_event_measured(&self, object: usize, event: &str) -> bool {
+        let event = event.trim().trim_matches(|c| c == '\'' || c == '"');
+        if event.eq_ignore_ascii_case("OnAfterInsertEvent") {
+            return true;
+        }
+        let named: Vec<ast::Routine> = std::iter::once(object)
+            .chain(self.extensions_of(object).iter().copied())
+            .flat_map(|i| ast::routines_in(self.object_ast(i).syntax()))
             .filter(|r| r.name().eq_ignore_ascii_case(event))
             .collect();
         let [routine] = named.as_slice() else { return false };
@@ -327,6 +317,8 @@ mod tests {
         for (header, parts, want_a) in [
             ("namespace S;\nusing B;", &["Pub"][..], false),
             ("namespace A;", &["Pub"][..], true),
+            // The own namespace over a `using` of another twin's (twin-table cells: own TW.Gamma + using TW.Beta binds Gamma).
+            ("namespace A;\nusing B;", &["Pub"][..], true),
             ("namespace S;\nusing B;", &["A", "Pub"][..], true),
             ("namespace S;\nusing B;", &["B", "Pub"][..], false),
         ] {
@@ -373,7 +365,6 @@ mod tests {
             (global, cu_b, ObjKind::Codeunit, "", &["Pub"][..]),
             (tab_a, tab_b, ObjKind::Table, "", &["Pub"][..]),
             (tab_a, tab_b, ObjKind::Table, "", &["A", "Pub"][..]),
-            (tab_a, tab_b, ObjKind::Table, "namespace A;\nusing B;", &["Pub"][..]),
             (
                 tab_a,
                 tab_b,
@@ -404,55 +395,65 @@ mod tests {
         }
     }
 
-    /// A table subscription other than the measured one picks none, in a file that would pick: a database event, an event only
-    /// one twin declares, a static subscriber, an element, a twin with an `Access` property and a third twin.
+    /// A table subscription other than the measured one picks none, in a file that would pick: a system event other than
+    /// `OnAfterInsertEvent`, an event the picked twin does not declare, a static subscriber and an element.
     #[test]
     fn an_unmeasured_table_subscription_picks_none() {
         let (a_src, b_src) = TABLES;
-        let no_event_b = "namespace B;\ntable 20 Pub { procedure OnX() begin end; }";
-        let third = [(
-            "c.al",
-            "namespace C;\ntable 30 Pub { [IntegrationEvent(false, false)] procedure OnX() begin end; }",
-        )];
-        let internal_b =
-            "namespace B;\ntable 20 Pub { Access = Internal; [BusinessEvent(false)] procedure OnX() begin end; }";
-        for (b, sub, extra_app) in [
-            (
-                b_src,
-                Subscription {
-                    event: "OnAfterInsertEvent",
-                    ..PING
-                },
-                false,
-            ),
-            (no_event_b, PING, false),
-            (internal_b, PING, false),
-            (b_src, Subscription { manual: false, ..PING }, false),
-            (b_src, Subscription { element: "'F'", ..PING }, false),
-            (b_src, PING, true),
+        let no_event_a = "namespace A;\ntable 10 Pub { procedure OnX() begin end; }";
+        for (a, sub) in [
+            (a_src, Subscription { event: "OnAfterModifyEvent", ..PING }),
+            (no_event_a, PING),
+            (a_src, Subscription { manual: false, ..PING }),
+            (a_src, Subscription { element: "'F'", ..PING }),
         ] {
-            let ws = if extra_app {
-                Workspace::load_apps(
-                    vec![
-                        app("s", &["a", "b", "c"], &[("s.al", &format!("namespace A;\n{SUB}"))]),
-                        app("a", &[], &[("a.al", a_src)]),
-                        app("b", &["a"], &[("b.al", b)]),
-                        app("c", &["a"], &third),
-                    ],
-                    vec![
-                        AppKind::Workspace,
-                        AppKind::Dependency,
-                        AppKind::Dependency,
-                        AppKind::Dependency,
-                    ],
-                    &Default::default(),
-                )
-            } else {
-                table_workspace("namespace A;", a_src, b)
-            };
+            let ws = table_workspace("namespace A;", a, b_src);
             let file = ws.files.iter().position(|f| f.path == "s.al").unwrap();
             let got = ws.subscriber_publisher(file, ObjKind::Table, &["Pub".to_string()], &sub);
             assert!(matches!(got, PublisherRef::Unpicked(_)), "{sub:?} {got:?}");
+        }
+    }
+
+    /// The pick reads the picked twin only, whatever the number of twins, an `Access` property, the kind of event attribute and
+    /// whether the other twins declare the event (twin-table cells: four twins, an Internal twin, a table extension event, the
+    /// system event `OnAfterInsertEvent`).
+    #[test]
+    fn table_twins_are_picked_at_any_count_and_for_every_measured_event() {
+        let (a_src, b_src) = TABLES;
+        let third = [(
+            "c.al",
+            "namespace C;\ntable 30 Pub { Access = Internal; procedure Other() begin end; }",
+        )];
+        let ext = [(
+            "e.al",
+            "namespace A;\ntableextension 40 PubExt extends Pub { [IntegrationEvent(false, false)] procedure OnExt() begin end; }",
+        )];
+        for (sub, extra) in [
+            (PING, &third[..]),
+            (Subscription { event: "OnAfterInsertEvent", ..PING }, &third[..]),
+            (Subscription { event: "'OnExt'", ..PING }, &ext[..]),
+        ] {
+            let ws = Workspace::load_apps(
+                vec![
+                    app("s", &["a", "b", "c"], &[("s.al", &format!("namespace A;\n{SUB}"))]),
+                    app("a", &[], &[("a.al", a_src)]),
+                    app("b", &["a"], &[("b.al", b_src)]),
+                    app("c", &["a"], extra),
+                ],
+                vec![
+                    AppKind::Workspace,
+                    AppKind::Dependency,
+                    AppKind::Dependency,
+                    AppKind::Dependency,
+                ],
+                &Default::default(),
+            );
+            let file = ws.files.iter().position(|f| f.path == "s.al").unwrap();
+            let got = ws.subscriber_publisher(file, ObjKind::Table, &["Pub".to_string()], &sub);
+            assert!(
+                matches!(got, PublisherRef::Picked { object, .. } if object == ix(&ws, 10)),
+                "{sub:?} {got:?}"
+            );
         }
     }
 
