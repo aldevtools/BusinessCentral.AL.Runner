@@ -1055,6 +1055,9 @@ pub struct PageState {
     /// `P.Editable(false)` or `P.Editable := false` on a Page variable before it runs: the page
     /// opens non-editable (corpus:"Probe Page Variable Editable").
     pub editable_preset: Option<bool>,
+    /// A trapped `Page.Run` of this Page variable took `editable_preset` (`adopt_editable_preset`): only the first run of the
+    /// variable is measured (corpus-pr2209:"LT PTR Tests"), a later one keeps the answer it had before.
+    pub editable_preset_adopted: bool,
     /// `CurrPage.Caption := x` (corpus:page:"TP Dynamic Caption Card"/OnOpenPage); reset when the page opens.
     pub caption: Option<String>,
     /// The pages shown by the part controls of this page: (control index, child page). Only parts
