@@ -744,7 +744,11 @@ impl Session {
                 let measured_client = matches!(client, "Web" | "Default" | "Windows");
                 let one_state = r.filters.is_empty() && (!r.temporary || !marked && !r.marked_only);
                 let key_is_code20 = matches!(
-                    t.keys[0].iter().map(|&p| &t.fields[p].ty).collect::<Vec<_>>().as_slice(),
+                    t.keys[0]
+                        .iter()
+                        .map(|&p| &t.fields[p].ty)
+                        .collect::<Vec<_>>()
+                        .as_slice(),
                     [RtType::Code(Some(20))]
                 );
                 if !(measured_client && page == 21 && one_state && key_is_code20) {
