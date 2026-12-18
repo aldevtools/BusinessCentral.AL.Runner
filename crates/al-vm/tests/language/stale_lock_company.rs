@@ -325,6 +325,9 @@ fn a_recordref_lock_beside_a_step_no_cell_has_keeps_mains_refusal() {
         ("lockrefother query", "modify", refused),
         ("lockrefother validaterel", "modify", refused),
         ("lockrefother companyread", "modify", refused),
+        // A read of the Company table before another lock than the one in another company: the cells read it in the step of
+        // that lock, directly before it (corpus PR 2325, FailedInsertEdgeShapes.al `lockother`, `reflockother`).
+        ("companyread lockside lockrefother", "modify", refused),
         // Locks of the table in two other companies.
         ("lockrefother lockotherthird", "modify", refused),
     ]);
