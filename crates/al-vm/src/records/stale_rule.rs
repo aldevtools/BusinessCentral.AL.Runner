@@ -358,7 +358,9 @@ impl Session {
         // F3: one Get of the row in its own company, after the lock, and no other read; the other cells read nothing.
         let reads_measured = match open.reads.as_slice() {
             [] => true,
-            [r] => matches!(locks.as_slice(), ["ref t elsewhere"]) && r.locks_before == 1 && is_get_of(r, t, company, pk),
+            [r] => {
+                matches!(locks.as_slice(), ["ref t elsewhere"]) && r.locks_before == 1 && is_get_of(r, t, company, pk)
+            }
             _ => false,
         };
         chain_measured
