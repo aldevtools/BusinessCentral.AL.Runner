@@ -401,18 +401,6 @@ codeunit 56360 "NVX Tests"
         Util.Check('A [Val: B] k=Code asc=Yes mo=No mk=No n=1 A/A/n0 | [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0');
     end;
 
-    // Not measured: kept as main answers it.
-    [Test]
-    procedure View_Temporary_TwoExtensionsOnOneField()
-    var
-        T: Record "NVX Row" temporary;
-    begin
-        Util.SeedTemp(T);
-        T.SetRange(Val, 'a');
-        T.Validate(Dual, 'x');
-        Util.Check('A [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0 | [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0');
-    end;
-
 }
 
 // Its own codeunit: a refused test marks the tests that run after it in the same codeunit.
@@ -557,6 +545,18 @@ codeunit 56366 "NVX Clean"
         Before := T;
         T.Validate(Trig, 'x');
         Util.SameXRec(Before, T);
+    end;
+
+    // Not measured: kept as main answers it.
+    [Test]
+    procedure View_Temporary_TwoExtensionsOnOneField()
+    var
+        T: Record "NVX Row" temporary;
+    begin
+        Util.SeedTemp(T);
+        T.SetRange(Val, 'a');
+        T.Validate(Dual, 'x');
+        Util.Check('A [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0 | [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0');
     end;
 
     [Test]

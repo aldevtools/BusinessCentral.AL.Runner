@@ -522,8 +522,9 @@ fn validate_event_subscribers_share_the_validate_xrec_clean_and_their_neighbors_
             outcome == "Pass" && *hits == [Assumption::XrecValidateEventFieldKinds]
         } else if name.starts_with("Served_") {
             // Served since the gate no longer reads the caller of the Validate or how the subscriber is bound (cells of corpus
-            // branch p1218-xrec-view XRecViewOfValidateEvent.al: Man_*, Own_*, Nest_*); main refused them.
-            outcome == "Pass"
+            // branch p1218-xrec-view XRecViewOfValidateEvent.al: Man_*, Own_*, Nest_*); main refused them. A read through a
+            // shape the pin does not have carries the assumption of the cells (the other ids are those of the Insert, Modify and nest rules).
+            outcome == "Pass" && hits.contains(&Assumption::XrecValidateEventFieldKinds)
         } else if name.starts_with("Refused_") {
             // The test's own refusal, not the distrust a refusal earlier in the codeunit puts on a later failure.
             outcome.starts_with("NotRun(\"xRec in a table procedure called through other code")
