@@ -351,8 +351,8 @@ impl Session {
             let picked = self.page_rec(related);
             self.stored_row(&picked).is_ok_and(|r| r.is_none())
         };
-        // The calls were a GoToKey to C2 (`GO1`), or a missing key (C9) and then C2, in that order (`PO`; corpus-pr2114:"CEM Lookup
-        // Read Matrix Tests" `ListField_Lookup_Rows2HandlerMissThenGoToC2DeletedC2_Ok_NoError`, :1830). Any other order is no cell.
+        // The calls were a GoToKey to C2 (`GO1`), or a missing key (C9) and then C2, in that order (`PO`, :1830 of
+        // corpus-pr2114:"CEM Lookup Read Matrix Tests" `ListField_Lookup_Rows2HandlerMissThenGoToC2DeletedC2_Ok_NoError`). Any other order is no cell.
         let went_ok = matches!(Self::served_mode(related), Some((_, Some((_, mode)))) if mode == GO1 || (mode == PO && Self::relation_miss_then_c2(related)));
         let gone_at_ok = !related.borrow().relation_pick_present;
         if cell.is_plain_blank_view() && went_ok && gone && gone_at_ok {
