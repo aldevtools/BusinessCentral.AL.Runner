@@ -1102,7 +1102,7 @@ impl Session {
         }
         let stamps = self.query_stamps(def);
         for (table, _) in &stamps {
-            self.note_indirect_read(*table);
+            self.note_table_read(*table);
         }
         // A page background task's worker does not see the rows the test session's insert queue holds (records/insert_buffer.rs).
         let hidden = self.hide_queued_from_query(def)?;

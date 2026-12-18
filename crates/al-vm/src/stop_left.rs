@@ -189,8 +189,9 @@ impl crate::Session {
             moment,
             runner_tx,
         } = &self.tx.open;
-        // The reads of an open transaction that began at a rollback, as before the reads of every open transaction were noted.
-        let reads_after_rollback: &[crate::state::OpenRead] = if self.tx.rolled_back { reads } else { &[] };
+        // The reads of an open transaction that began at a rollback that main's rollback rule saw, as before the reads of every
+        // open transaction were noted: a read the rule did not see changes nothing here.
+        let reads_after_rollback = self.tx.rolled_back.then_some(&reads.rollback);
         let locks = (
             lock_tx,
             lock_unpinned,

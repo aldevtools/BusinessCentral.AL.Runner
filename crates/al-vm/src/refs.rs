@@ -897,7 +897,7 @@ impl Session {
         let t = self.table(&rec)?;
         self.tenant_media_recordref_get_check(&t, &rec)?;
         let mut a = key;
-        let found = self.record_op(RecordOp::Get, &rec, &mut a)?;
+        let found = self.recordref_get(&rec, &mut a)?;
         match found {
             Value::Boolean(true) => {
                 self.recordref_get_of_field_row(&t, &rec);
@@ -935,7 +935,7 @@ impl Session {
         // RecordRef.Get(RecordId) of an existing row is a denied read like Record.Get (corpus:"LT AE Dependency Reads"
         // `Customer_recref_get_recordid`).
         self.recordref_permission_call();
-        let got = self.record_op(RecordOp::Get, rec, &mut a);
+        let got = self.recordref_get(rec, &mut a);
         rec.borrow_mut().load.list.restore(aside);
         if matches!(got, Ok(Value::Boolean(true))) {
             self.recordref_get_of_field_row(t, rec);

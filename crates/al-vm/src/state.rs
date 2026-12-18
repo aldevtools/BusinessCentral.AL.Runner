@@ -138,9 +138,9 @@ pub(crate) struct OpenTx {
     /// Per table and company, what those writes and LockTable did to it, kept as each is noted, so a load reads it
     /// without a scan of `writes` (`Session::load_version_entry`).
     pub(crate) table_writes: TableWrites,
-    /// The database reads of the open transaction, in order (`Session::note_open_read`): what a stale write after a rollback
-    /// (`after_rollback`) and beside a RecordRef lock (`recordref_steps_measured`) reads.
-    pub(crate) reads: Vec<OpenRead>,
+    /// The database reads of the open transaction, as a summary of fixed size (al-vm `records/stale_rule.rs` notes them):
+    /// what a stale write after a rollback (`after_rollback`) and beside a RecordRef lock (`recordref_steps_measured`) reads.
+    pub(crate) reads: OpenReads,
     /// A duplicate-key Insert into a table without a Blob field does not fail where it is
     /// called: the table (object index) and the error come out at the next access to the table
     /// or at Commit (corpus:"Probe Record Texts":
@@ -1101,7 +1101,80 @@ pub(crate) enum ReportStart {
     RequestOnly,
 }
 
-/// One database read of the open transaction (`OpenTx::reads`).
+/// The database reads of the open transaction (`OpenTx::reads`), noted by `Session::note_open_read`,
+/// `Session::note_system_id_read` and `Session::note_table_read` (al-vm `records/stale_rule.rs`). A loop of reads keeps no
+/// list (review of PR 10898, round 4, MED 1).
+#[derive(Debug, Default)]
+pub(crate) struct OpenReads {
+    /// The reads main's rollback rule saw: every noted read but a RecordRef.GetBySystemId (`after_rollback`).
+    pub(crate) rollback: ReadSummary,
+    /// The reads the chains beside a RecordRef lock read (`recordref_steps_measured`): every noted read but of the Company table.
+    pub(crate) chain: ReadSummary,
+    /// How many LockTable calls ran before the last read of the Company table.
+    pub(crate) last_company_read: Option<usize>,
+    /// A read of a table's rows that no record method noted (a Query, a TableRelation check): only the chains beside a
+    /// RecordRef lock read it.
+    pub(crate) outside_record_methods: std::cell::Cell<bool>,
+    /// How many record methods that read are running (`Session::note_open_read`, `Session::left_read_method`).
+    pub(crate) in_read_method: u32,
+}
+
+impl OpenReads {
+    /// Nothing noted.
+    pub(crate) fn is_clear(&self) -> bool {
+        self.rollback.count == 0
+            && self.chain.count == 0
+            && self.last_company_read.is_none()
+            && !self.outside_record_methods.get()
+            && self.in_read_method == 0
+    }
+}
+
+/// Reads of the open transaction (`OpenReads`): how many, the first, and whether every one was a Get of the first one's row.
+#[derive(Debug, Default)]
+pub(crate) struct ReadSummary {
+    /// How many reads (saturating).
+    pub(crate) count: u32,
+    /// The first read.
+    pub(crate) first: Option<OpenRead>,
+    /// Every read was a Get with the table, company and key of `first`.
+    pub(crate) all_gets_of_first: bool,
+}
+
+impl ReadSummary {
+    /// Notes a read of `table` in `company`, `key` for a Get: the first one whole, a later one only as whether it is a Get
+    /// of the first one's row.
+    pub(crate) fn note(
+        &mut self,
+        table: u32,
+        company: &Option<String>,
+        key: Option<&[Value]>,
+        locks_before: usize,
+        source: ReadSource,
+    ) {
+        self.count = self.count.saturating_add(1);
+        let same_row = self.first.as_ref().map(|f| {
+            f.table == table
+                && f.company == *company
+                && matches!((&f.key, key), (Some(a), Some(b)) if crate::records::same_key(a, b))
+        });
+        match same_row {
+            Some(same_row) => self.all_gets_of_first &= same_row,
+            None => {
+                self.first = Some(OpenRead {
+                    table,
+                    company: company.clone(),
+                    key: key.map(<[Value]>::to_vec),
+                    locks_before,
+                    source,
+                });
+                self.all_gets_of_first = key.is_some();
+            }
+        }
+    }
+}
+
+/// One database read of the open transaction (`ReadSummary::first`).
 #[derive(Debug)]
 pub(crate) struct OpenRead {
     pub(crate) table: u32,
@@ -1110,6 +1183,18 @@ pub(crate) struct OpenRead {
     pub(crate) key: Option<Vec<Value>>,
     /// How many LockTable calls of the open transaction ran before it (`OpenTx::locked_tables`).
     pub(crate) locks_before: usize,
+    pub(crate) source: ReadSource,
+}
+
+/// What made a read of `OpenReads`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ReadSource {
+    /// A Record method, or a RecordRef method that runs it.
+    Record,
+    /// `RecordRef.Get(RecordId)`.
+    RecordRefGet,
+    /// `RecordRef.GetBySystemId`: main's rollback rule did not see it.
+    RecordRefBySystemId,
 }
 
 /// One LockTable of the open transaction.
@@ -1136,11 +1221,24 @@ impl OpenTx {
         self.locked_tables.iter().any(|l| l.table == table)
     }
 
-    /// Whether a LockTable of `table` holds in `company` (as `RecordState::company`). A lock in another company does not count
-    /// for a stale buffer (assumption `stale-buffer-lock-other-company`).
-    pub(crate) fn table_locked_in(&self, table: u32, company: &Option<String>) -> bool {
-        let locks = &self.locked_tables;
-        locks.iter().any(|l| l.table == table && l.company == *company)
+    /// Whether the LockTable calls of `table` all lock it in one company other than `company` (as `RecordState::company`, `None`
+    /// the session's), with exactly one of the two the session's: the two companies the cells have, a buffer of the session's
+    /// company and a lock in the other (corpus PR 2293 Q2, corpus PR 2325 F1 to F6, `OtherCompany` in
+    /// FailedInsertEdgeShapes.al:3211-3218), or a buffer of the other and a lock in the session's (corpus PR 2325 P2; corpus PR
+    /// 2335 StaleWriteRecordRefLock.al:1041). Such a lock does not count for a stale buffer (assumption
+    /// `stale-buffer-lock-other-company`); a lock in a third company counts, as on main.
+    pub(crate) fn table_locked_elsewhere_only(&self, table: u32, company: &Option<String>) -> bool {
+        let mut of_table = self.locked_tables.iter().filter(|l| l.table == table);
+        let Some(first) = of_table.next() else {
+            return false;
+        };
+        first.company.is_none() != company.is_none() && of_table.all(|l| l.company == first.company)
+    }
+
+    /// Whether a LockTable of `table` is contact with the table for a stale buffer of `company`: any lock of it but one
+    /// [`OpenTx::table_locked_elsewhere_only`] covers.
+    pub(crate) fn table_lock_is_contact(&self, table: u32, company: &Option<String>) -> bool {
+        self.table_locked(table) && !self.table_locked_elsewhere_only(table, company)
     }
 
     /// Holds what a new session holds (`install_left.rs`). Every field is named: a new one does not compile here until it is
@@ -1179,7 +1277,7 @@ impl OpenTx {
             && writes.is_empty()
             && !writers_kept
             && table_writes.0.is_empty()
-            && reads.is_empty()
+            && reads.is_clear()
             && deferred_insert.is_none()
             && insert_buffer.is_empty()
             && row_versions.pending_inserts.is_empty()
