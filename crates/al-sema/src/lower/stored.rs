@@ -104,7 +104,7 @@ pub struct StoredLowered {
     pub tdd_stubs: Vec<String>,
     pub assumes: Vec<al_builtins::assumptions::Assumption>,
     pub implied_compile_apps: Vec<u32>,
-    pub table_extensions_by_file: Vec<u32>,
+    pub table_extension_order: Vec<(u32, Option<Vec<u32>>)>,
     /// Per object lowered here, the refusals; empty for an object the cache supplies.
     pub unsupported: Vec<Vec<Vec<Refusal>>>,
     pub refusal_at: Vec<Vec<Option<ir::SrcPos>>>,
@@ -172,7 +172,7 @@ pub fn store(lowered: &Lowered, apps: Vec<ir::AppInfo>, sources: Vec<ir::SourceF
         tdd_stubs,
         assumes,
         implied_compile_apps,
-        table_extensions_by_file,
+        table_extension_order,
     } = &**program;
     let n = objects.len();
     if [provided.len(), dependency.len(), pos_ranges.len(), refusal_at.len()]
@@ -214,7 +214,7 @@ pub fn store(lowered: &Lowered, apps: Vec<ir::AppInfo>, sources: Vec<ir::SourceF
         tdd_stubs: tdd_stubs.clone(),
         assumes: assumes.clone(),
         implied_compile_apps: implied_compile_apps.clone(),
-        table_extensions_by_file: table_extensions_by_file.clone(),
+        table_extension_order: table_extension_order.clone(),
         unsupported: unsupported.own().to_vec(),
         refusal_at: refusal_at.clone(),
         unresolved_calls: unresolved_calls.clone(),
@@ -253,7 +253,7 @@ pub fn restore(
         tdd_stubs,
         assumes,
         implied_compile_apps,
-        table_extensions_by_file,
+        table_extension_order,
         unsupported,
         refusal_at,
         unresolved_calls,
@@ -332,7 +332,7 @@ pub fn restore(
         tdd_stubs,
         assumes,
         implied_compile_apps,
-        table_extensions_by_file,
+        table_extension_order,
     };
     let mut lowered = Lowered {
         timings: CompileTimings::default(),
@@ -413,7 +413,7 @@ pub fn canonical_dump(lowered: &Lowered) -> String {
         tdd_stubs,
         assumes,
         implied_compile_apps,
-        table_extensions_by_file,
+        table_extension_order,
     } = &**program;
     let json = |v: &dyn erased::Json| v.json();
     let mut out = String::new();
@@ -428,7 +428,7 @@ pub fn canonical_dump(lowered: &Lowered) -> String {
     let _ = writeln!(out, "tdd_stubs {tdd_stubs:?}");
     let _ = writeln!(out, "assumes {assumes:?}");
     let _ = writeln!(out, "implied_compile_apps {}", json(implied_compile_apps));
-    let _ = writeln!(out, "table_extensions_by_file {}", json(table_extensions_by_file));
+    let _ = writeln!(out, "table_extension_order {}", json(table_extension_order));
     for o in 0..objects.len() {
         let _ = writeln!(
             out,

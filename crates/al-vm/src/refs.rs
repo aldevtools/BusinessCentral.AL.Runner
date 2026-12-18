@@ -12,6 +12,7 @@ use crate::Session;
 use crate::blob_transfer::{BlobMove, Holder};
 use crate::permission_bulk_no_match::RecordCaller;
 use crate::recordid_key_values::KeyReader;
+use crate::state::UnpinnedLock;
 use crate::unopened_refs::record_not_open;
 use al_builtins::catalog::Catalog;
 use al_builtins::describe::Describe;
@@ -20,7 +21,7 @@ use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
 use al_builtins::recordref_closed::not_open;
-use al_builtins::value::{LibraryValue, RecordState, RtType, Value};
+use al_builtins::value::{LibraryValue, RecordState, RtType, Value, VersionVia};
 use al_data::{Store, TableDef};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -201,12 +202,14 @@ impl Session {
         }
         let mut a: Vec<Value> = args.iter().take(1).cloned().collect();
         let locked = self.tx.open.locks.lock_tx;
+        let outer = std::mem::replace(&mut self.through_recordref, true);
         let r = self.record_meta_op(RecordOp::LockTable, rec, t, &mut a);
+        self.through_recordref = outer;
         // On an open database table it starts the write transaction, a read keeps it and a Commit ends it; on a
         // temporary table it starts none (corpus:"LT WC RecordRef Lock Table"/WC_RecordRef_LockTable_WriteTransaction, corpus:"LT WC RecordRef Lock Table"/WC_RecordRef_LockTable_False, corpus:"LT WC RecordRef Lock Table"/WC_RecordRef_LockTable_Temporary). What else follows from it
         // (the stale-buffer shapes and the rest that read `lock_tx`) is pinned for Record.LockTable only.
         let started = !locked && self.tx.open.locks.lock_tx;
-        self.lock_through_recordref(locked, "a RecordRef.LockTable");
+        self.lock_through_recordref(locked, UnpinnedLock::RecordRefLockTable);
         self.note_recordref_lock(rec, t);
         if started {
             self.tx.open.locks.recref_lock_tx = true;
@@ -214,10 +217,10 @@ impl Session {
         r
     }
 
-    fn lock_through_recordref(&mut self, locked_before: bool, what: &'static str) {
+    fn lock_through_recordref(&mut self, locked_before: bool, why: UnpinnedLock) {
         if !locked_before && self.tx.open.locks.lock_tx {
             self.tx.open.locks.lock_tx = false;
-            self.tx.open.locks.lock_unpinned = Some(crate::state::UnpinnedLock::Other(what));
+            self.tx.open.locks.note_unpinned(why);
         }
     }
 
@@ -278,7 +281,8 @@ fn enumerable_fields<'a>(s: &'a Session, t: &TableDef) -> &'a FieldOrder {
 /// corpus PR 2321), and the fields of its table extension follow those of the table (Order_ExtensionDeclared), also when the extension is
 /// of another app or adds Flow fields (Order_ExtensionOfOtherApp and Order_ExtensionFlow). Several extensions of one app go by their file
 /// and then by their place in it (Order_ThreeExtensions and Order_ThreeFiles; Order_Folders and Order_FileCase of corpus PR 2336):
-/// `Program::table_extensions_by_file`. With extensions of two or more apps all stay by number.
+/// `Program::table_extension_order`. Where no cell measures the shape of the extensions (several apps, a table of another app, a path
+/// with another character) all stay by number, as on main.
 fn field_order(s: &Session, t: &TableDef) -> FieldOrder {
     let mut fields: Vec<usize> = (0..t.fields.len())
         .filter(|&i| t.fields[i].id < SYSTEM_FIELD_BASE && s.field_enabled(t, i) && !s.field_removed(t, i))
@@ -306,17 +310,18 @@ fn field_order(s: &Session, t: &TableDef) -> FieldOrder {
         let owner = schema.and_then(|s| s.fields.get(i)).and_then(|f| f.declared_in);
         owner.filter(|&o| o != t.object)
     };
-    let place = |i: usize| extension(i).map(|e| extension_place(s, e));
     fields.sort_by_key(|&i| (class(i), t.fields[i].id));
     // A table with TableType = Temporary: no cell reads its order yet (Order_TableTypeTemporary of corpus PR 2321 is to come), so
     // main's order (review of PR 10891, HIGH 1).
     let temporary_type = s.engine.object_facts[t.object as usize].table_type == Some(al_ir::TableType::Temporary);
-    if temporary_type || several_apps(s, fields.iter().filter_map(|&i| extension(i))) {
+    let by_file = extension_places(s, t.object, fields.iter().filter_map(|&i| extension(i)));
+    let Some(by_file) = by_file.filter(|_| !temporary_type) else {
         return FieldOrder {
             fields: fields.into(),
             assumed: Box::default(),
         };
-    }
+    };
+    let place = |i: usize| extension(i).map(|e| place_in(by_file, e));
     let by_number = fields.clone();
     fields.sort_by_key(|&i| (in_key(i), class(i), place(i), i));
     FieldOrder {
@@ -325,21 +330,24 @@ fn field_order(s: &Session, t: &TableDef) -> FieldOrder {
     }
 }
 
-/// The place of table extension `ext` among those of its table, by file and then by its place in the file. A table with one extension is
-/// not in the list.
-fn extension_place(s: &Session, ext: u32) -> usize {
-    let by_file = &s.engine.program.table_extensions_by_file;
+/// The table extensions of `table` by file and then by place in the file (`Program::table_extension_order`), empty for a table with one,
+/// when the cells measure their shape. `None` keeps main's order: no cell measures the shape, or one of `used` (the extensions that
+/// declare a field or a key) is not among them (review of pull request 10899, LOW 2).
+fn extension_places(s: &Session, table: u32, mut used: impl Iterator<Item = u32>) -> Option<&[u32]> {
+    let orders = &s.engine.program.table_extension_order;
+    let Ok(at) = orders.binary_search_by_key(&table, |(t, _)| *t) else {
+        return Some(&[]);
+    };
+    let by_file = orders[at].1.as_deref()?;
+    used.all(|e| by_file.contains(&e)).then_some(by_file)
+}
+
+/// The place of table extension `ext` in `by_file` ([`extension_places`]); 0 for the one extension of a table.
+fn place_in(by_file: &[u32], ext: u32) -> usize {
     by_file.iter().position(|&x| x == ext).unwrap_or(0)
 }
 
-/// Whether the table extensions `exts` are of two or more apps: no cell measures their order.
-fn several_apps(s: &Session, exts: impl Iterator<Item = u32>) -> bool {
-    let mut apps = exts.map(|e| s.engine.program.objects[e as usize].app);
-    let first = apps.next();
-    apps.any(|a| Some(a) != first)
-}
-
-/// How `RecordRef.KeyIndex` and `CurrentKeyIndex` number the declared keys of a table.
+/// How `RecordRef.KeyIndex` numbers the declared keys of a table.
 #[derive(Debug, Default)]
 pub(crate) struct KeyOrder {
     /// The position in the keys of the table of each key, by its number less one. Empty: the numbers are the positions.
@@ -347,20 +355,11 @@ pub(crate) struct KeyOrder {
 }
 
 impl KeyOrder {
-    /// The position of the key with number `index + 1`. The hidden key on SystemId keeps its place after the declared ones.
+    /// The position of the key with number `index + 1`. The hidden key on SystemId keeps its place after the declared ones. A moved key
+    /// rests on the assumption.
     fn position(&self, index: usize) -> usize {
-        Self::marked(index, self.keys.get(index).copied())
-    }
-
-    /// The number, less one, of the declared key at `position`.
-    fn index(&self, position: usize) -> usize {
-        Self::marked(position, self.keys.iter().position(|&k| k == position))
-    }
-
-    /// `to`, or `from` where the order does not move it. A moved key rests on the assumption.
-    fn marked(from: usize, to: Option<usize>) -> usize {
-        let to = to.unwrap_or(from);
-        if to != from {
+        let to = self.keys.get(index).copied().unwrap_or(index);
+        if to != index {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RecordRefKeyIndexOrder);
         }
         to
@@ -374,7 +373,8 @@ fn key_numbers<'a>(s: &'a Session, t: &TableDef) -> &'a KeyOrder {
 
 /// The keys of the table come first, as declared, then those of its table extensions: several of one app by their file and then by their
 /// place in it, as their fields do (corpus PR 2338 (open), table-objects/extensions/extension-list-order/ExtensionListOrder.al: Keys_OneFile
-/// and Keys_Files). The keys of an extension stay as declared. With extensions of two or more apps the keys keep the order of the program.
+/// and Keys_Files). The keys of an extension stay as declared. Where no cell measures the shape ([`extension_places`]) the keys keep the
+/// order of the program, as on main.
 fn key_order(s: &Session, t: &TableDef) -> KeyOrder {
     let table = &s.engine.program.objects[t.object as usize];
     let Some(schema) = &table.table else {
@@ -383,10 +383,10 @@ fn key_order(s: &Session, t: &TableDef) -> KeyOrder {
     // The table extension that declares a key.
     let extension = |k: usize| (schema.key_declared_in.get(k).copied().flatten()).filter(|&o| o != t.object);
     let mut keys: Vec<usize> = (0..schema.keys.len()).collect();
-    if several_apps(s, keys.iter().filter_map(|&k| extension(k))) {
+    let Some(by_file) = extension_places(s, t.object, keys.iter().filter_map(|&k| extension(k))) else {
         return KeyOrder::default();
-    }
-    keys.sort_by_cached_key(|&k| (extension(k).map(|e| extension_place(s, e)), k));
+    };
+    keys.sort_by_cached_key(|&k| (extension(k).map(|e| place_in(by_file, e)), k));
     KeyOrder { keys: keys.into() }
 }
 
@@ -1407,7 +1407,7 @@ impl Session {
             "ReadIsolation" => {
                 let locked = self.tx.open.locks.lock_tx;
                 let r = self.record_meta_op(RecordOp::ReadIsolation, &rec, &t, args);
-                self.lock_through_recordref(locked, "a locking RecordRef.ReadIsolation");
+                self.lock_through_recordref(locked, UnpinnedLock::RecordRefReadIsolation);
                 r
             }
             "CountApprox" => {
@@ -1594,7 +1594,8 @@ impl Session {
     /// `RecordRef.CurrentKeyIndex([NewIndex])`.
     /// corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_NumbersTheKeysAndTheHiddenSystemIdKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_OutsideTheKeys_RaisesKeyNotFound, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_KeepsTheDirection_AndResetGoesBackToTheFirstKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_AfterGetTable_FollowsTheRecordsCurrentKey, corpus:"Probe RecordRef Key Index"/SeedComposite. Keys number from 1 in
     /// declaration order and the hidden SystemId key is last; an index outside them raises
-    /// DB:KeyNotFound; a current key of fields no declared key starts with reports -1.
+    /// DB:KeyNotFound; a current key of fields no declared key starts with reports -1. The order of the program, as on main, also where
+    /// `KeyIndex` lists the keys of extensions by file: no cell reads CurrentKeyIndex there (review of pull request 10899, HIGH 3).
     fn current_key_index(&self, rec: &Rec, t: &TableDef, args: &[Value]) -> Result<Value, Signal> {
         let bt = self.base_table(t);
         let base = bt.keys.len();
@@ -1611,7 +1612,7 @@ impl Session {
             }
             let mut r = rec.borrow_mut();
             if (i as usize) <= base {
-                r.key = key_numbers(self, t).position(i as usize - 1);
+                r.key = i as usize - 1;
                 r.adhoc = None;
             } else {
                 let fields = key_fields(&bt, base).expect("a counted key");
@@ -1622,7 +1623,7 @@ impl Session {
         }
         let r = rec.borrow();
         Ok(Value::Integer(match &r.adhoc {
-            _ if r.key < base => key_numbers(self, t).index(r.key) as i32 + 1,
+            _ if r.key < base => r.key as i32 + 1,
             Some((_, f)) if r.key == base && key_fields(&bt, base).as_ref() == Some(f) => base as i32 + 1,
             _ => -1,
         }))
@@ -1728,6 +1729,12 @@ impl Session {
                 source_temporary: s.temporary,
             };
             let before = self.replace_record_fields(dst, &mut d, s.fields.clone(), write);
+            // The row version comes over with the fields, and the read that gave it or write that gave it (FB5, GB5 and FB5t of corpus PR
+            // 2325, open, record/crud/FailedInsertEdgeShapes.al: Get and FindSet; W5 and R1 of corpus PR 2327, open: a RecordRef).
+            let entry = s.version_entry.carried(VersionVia::SetTable);
+            if entry.0.is_some() && !d.temporary {
+                d.version_entry = entry;
+            }
             // The Blobs move as `BlobMove::set_table` says.
             if let Some(how) = BlobMove::set_table(args.len(), share) {
                 self.move_blobs(s.table as usize, &mut d.fields, Some(&before), how, self.holder(&s))?;
@@ -1817,6 +1824,7 @@ impl Session {
             return unsupported(why.to_string());
         }
         self.relation_field_no_fieldref_value(rec, pos)?;
+        self.note_fieldref_read_of_queue(rec, t, pos);
         // A coverage Test ID read by number: no pinned shape (platform::coverage_test_id_refusal).
         if !rec.borrow().temporary && self.is_coverage_test_id(t, field.id) {
             return unsupported(al_builtins::platform::coverage_test_id_refusal(
@@ -2562,7 +2570,7 @@ fn variant_record_into_ref(s: &Session, lib: &Lib, src: &Rc<RefCell<RecordState>
     }
     let mut copy = gettable_record_copy(s, src)?;
     // Through a Variant the row version's entry is not measured (`check_failed_insert_stale`).
-    copy.version_entry.now_via(al_builtins::value::VersionVia::Cloned);
+    copy.version_entry.now_via(VersionVia::Cloned);
     match copy.unpinned_buffer {
         Some(crate::records::RUN_PAGE_LINK_VARIANT) => copy.unpinned_buffer = None,
         Some(w @ (crate::records::RUN_PAGE_LINK_COPY | crate::records::RUN_PAGE_LINK_OPEN_COPY)) => {
@@ -2587,7 +2595,7 @@ pub(crate) fn gettable_record_copy(s: &Session, src: &Rc<RefCell<RecordState>>) 
     let mut copy = al_builtins::record_into_recordref::recordref_copy(&src.borrow());
     // The ref takes the version as the record had it, carried by the clone (corpus PR 1523,
     // record/crud/TestRecordFailedInsertMovedKey.al:907 R10).
-    copy.version_entry.now_via(al_builtins::value::VersionVia::GetTable);
+    copy.version_entry.now_via(VersionVia::GetTable);
     s.ref_source_step(&src.borrow(), &mut copy, crate::records::RefStep::GetTable);
     Ok(copy)
 }

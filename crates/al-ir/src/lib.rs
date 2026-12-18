@@ -61,11 +61,11 @@ pub struct Program {
     /// `app_graph.rs`).
     #[serde(default)]
     pub implied_compile_apps: Vec<u32>,
-    /// The table extensions (index into `objects`) of every table that has two or more, in the order BC compiles their files (al-sema
-    /// `lower/ext_order.rs`, `table_extensions_by_file`). Within an app it is the order RecordRef.FieldIndex lists their fields in
-    /// and KeyIndex their keys.
+    /// Every table (index into `objects`, ascending) with two or more table extensions, with them (index into `objects`) in the order BC
+    /// compiles their files where a cell measures the shape, the order RecordRef.FieldIndex lists their fields in and KeyIndex their
+    /// keys; `None` where no cell does, so main's order (al-sema `lower/ext_order.rs`, `table_extension_order`).
     #[serde(default)]
-    pub table_extensions_by_file: Vec<u32>,
+    pub table_extension_order: Vec<(u32, Option<Vec<u32>>)>,
 }
 
 /// An event subscriber that is declared but not compiled (see [`Program::uncompiled_subscribers`]).
@@ -1599,6 +1599,10 @@ pub struct Control {
     /// its own declaration or an earlier extension ([`apply_modify_prop`]).
     #[serde(default)]
     pub ext_replaced: Vec<String>,
+    /// The page extensions (objects) whose `modify` block names the control, in the order they apply, whatever the block sets:
+    /// a property it adds leaves no trace in `ext_replaced`.
+    #[serde(default)]
+    pub ext_modifies: Vec<usize>,
     /// For actions: what `RunObject` runs (ADR-012 follow-up).
     #[serde(default)]
     pub run_object: Option<RunObject>,
@@ -2702,7 +2706,7 @@ mod tests {
             tdd_stubs: vec!["C: procedure \"P\"()".into()],
             assumes: vec![al_builtins::assumptions::Assumption::MovedTableStubOfDependency],
             implied_compile_apps: vec![1],
-            table_extensions_by_file: vec![2, 1],
+            table_extension_order: vec![(0, Some(vec![2, 1])), (3, None)],
             sources: vec![],
             positions: Default::default(),
             uncompiled_subscribers: vec![UncompiledSubscriber {

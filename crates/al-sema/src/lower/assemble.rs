@@ -897,9 +897,7 @@ fn export_lazy_facts(program: &ir::Program, out: &mut Lowered, prov: &dyn Fn(usi
     }
 }
 
-/// The assumptions every test of the program runs through: a moved table stub of a dependency's table compiles
-/// (`alcodes::duplicate_ids`, al-runner issue 7914); a property value or attribute argument written `@'...'`
-/// (`workspace/verbatim.rs`).
+/// The declaration of a .NET type of the workspace, as the program holds it.
 fn dotnet_decl(d: &crate::workspace::DotNetSym) -> ir::DotNetDecl {
     ir::DotNetDecl {
         alias: d.decl.alias.clone(),
@@ -911,6 +909,9 @@ fn dotnet_decl(d: &crate::workspace::DotNetSym) -> ir::DotNetDecl {
     }
 }
 
+/// The assumptions every test of the program runs through: a moved table stub of a dependency's table compiles
+/// (`alcodes::duplicate_ids`, al-runner issue 7914); a property value or attribute argument written `@'...'`
+/// (`workspace/verbatim.rs`).
 fn program_assumes(ws: &Workspace) -> Vec<al_builtins::assumptions::Assumption> {
     use al_builtins::assumptions::Assumption;
     [
@@ -988,7 +989,7 @@ pub(crate) fn lower_core(
         uncompiled_subscribers,
         tdd_stubs: tdd_stub_list(checked, &tdd_sites),
         assumes: program_assumes(ws),
-        table_extensions_by_file: super::ext_order::table_extensions_by_file(ws),
+        table_extension_order: super::ext_order::table_extension_order(ws),
         ..Default::default()
     };
     let mut out = Lowered {
@@ -1598,8 +1599,8 @@ impl al_ir::walk::RefVisitor for Unembed<'_> {
 type ExtTriggers = (usize, String, Vec<(usize, usize)>, Vec<(usize, usize)>);
 
 /// The object-level properties of a table that a table extension sets on it: the extension's value is the table's
-/// (record/table-properties/XTablePropsTests.al:TableProperties_Metadata_LookupDrillDownDataCaption :585-587,
-/// TableExt_DataCaptionFields_TestPageCaption :609).
+/// (corpus:"LT X Table Props Tests"/TableProperties_Metadata_LookupDrillDownDataCaption,
+/// corpus:"LT X Table Props Tests"/TableExt_DataCaptionFields_TestPageCaption).
 const TABLE_EXTENSION_TABLE_PROPERTIES: &[&str] = &["DataCaptionFields", "LookupPageId", "DrillDownPageId"];
 use al_ir::sym::UNSUPPORTED_TABLE_PROPERTY;
 
@@ -1936,6 +1937,7 @@ fn split_pages(staged: &mut StagedList, provided: &(dyn Fn(usize) -> bool + Sync
             c.ext_triggers.clear();
             c.caption_modifies.clear();
             c.ext_replaced.clear();
+            c.ext_modifies.clear();
         }
         let area_of = |i: usize| {
             page.action_areas

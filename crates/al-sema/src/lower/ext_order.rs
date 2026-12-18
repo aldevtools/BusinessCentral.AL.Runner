@@ -25,8 +25,8 @@
 //! object id within an app, dependency order along a path, app id for two independent apps
 //! (assumption `report-ext-independent-app-order`); and `page_extension_key`, the order page
 //! extensions apply in (the merge in `build_shared` and the join order of the linked page); and
-//! `table_extensions_by_file`, the order in which BC compiles the files of table extensions. Entry
-//! points: `report_extension_order`, `page_extension_key`, `table_extensions_by_file`.
+//! `table_extension_order`, the order in which BC compiles the files of table extensions. Entry
+//! points: `report_extension_order`, `page_extension_key`, `table_extension_order`.
 
 use crate::workspace::Workspace;
 use al_builtins::assumptions::Assumption;
@@ -133,16 +133,38 @@ fn file_key(path: &str) -> String {
     path.replace('\\', "/").to_uppercase()
 }
 
-/// The table extensions of every table that has two or more, by app, then by file ([`file_key`]), then by place in the file (corpus
-/// PR 2321, recordref-fieldref/recordref/FieldIndexKeyOrder.al: Order_ThreeExtensions, Order_ThreeFiles).
-pub(crate) fn table_extensions_by_file(ws: &Workspace) -> Vec<u32> {
-    let mut exts: Vec<usize> = (0..ws.objects.len())
-        .filter(|&e| ws.objects[e].kind == al_ir::ObjKind::TableExtension)
-        .filter(|&e| (ws.extension_target(e)).is_some_and(|t| ws.extensions_of(t).len() > 1))
-        .collect();
-    exts.sort_by_cached_key(|&e| {
-        let o = &ws.objects[e];
-        (o.app, file_key(&ws.files[o.file].path), o.offset)
-    });
-    exts.into_iter().map(|e| e as u32).collect()
+/// Whether every character of `path` is one the cells of corpus PR 2336 order (Order_Characters, Order_PathParts): a letter or digit of
+/// ASCII, `-`, `.`, `_` and the folder separator. Any other (a space, a letter with an accent, ß) no cell orders.
+fn measured_path(path: &str) -> bool {
+    path.chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_' | '/' | '\\'))
+}
+
+/// Every table with two or more table extensions, with them by file ([`file_key`]) and then by place in the file (corpus PR 2321,
+/// recordref-fieldref/recordref/FieldIndexKeyOrder.al: Order_ThreeExtensions, Order_ThreeFiles) where the cells measure the shape: the
+/// table and all its extensions in one app, every path of [`measured_path`]. Any other shape (a table of another app, extensions of two
+/// apps, also one that adds no field or key, another character) has `None`: main's order, without a mark, the owner's decision for
+/// unmeasured shapes (al-runner pull request 10899, review round 1, HIGH 1, HIGH 2 and MED 1).
+pub(crate) fn table_extension_order(ws: &Workspace) -> Vec<(u32, Option<Vec<u32>>)> {
+    let order = |t: usize| {
+        let mut exts: Vec<usize> = ws.extensions_of(t).iter().copied().filter(|&e| ws.usable(e)).collect();
+        if exts.len() < 2 {
+            return None;
+        }
+        let path = |e: usize| ws.files[ws.objects[e].file].path.as_str();
+        let measured = exts
+            .iter()
+            .all(|&e| ws.objects[e].app == ws.objects[t].app && measured_path(path(e)));
+        let by_file = measured.then(|| {
+            exts.sort_by_cached_key(|&e| (file_key(path(e)), ws.objects[e].offset));
+            exts.iter().map(|&e| e as u32).collect()
+        });
+        Some((t as u32, by_file))
+    };
+    // Only the tables that take part in the compile: a dependency's table the workspace does not reach keeps its files unread
+    // (al-sema tests/lazy_load.rs, a_workspace_that_reaches_nothing_in_the_dependency_reads_none_of_its_files).
+    (0..ws.objects.len())
+        .filter(|&t| ws.objects[t].kind == al_ir::ObjKind::Table && ws.in_compile(t))
+        .filter_map(order)
+        .collect()
 }
