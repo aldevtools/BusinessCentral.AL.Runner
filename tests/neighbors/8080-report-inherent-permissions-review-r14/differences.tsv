@@ -13,3 +13,4 @@ RIR Tests::RenderPre_SaveAs_Dropped	ASSUMED ran-after-refused-step,report-inhere
 RIR Tests::RenderPre_SaveAs_RecordRef_Dropped	ASSUMED ran-after-refused-step,report-inherent-permissions-execute (Twin10 G3_12b_ok_RecordRef_Dropped :2393)	29
 RIR Tests::Siblings_SaveAs	ASSUMED report-inherent-permissions-execute (Twin10 G1_S1_LP_SA :1223)	29
 RIR Tests::Siblings_SaveAs_RecordRef	ASSUMED report-inherent-permissions-execute (Twin10 G1_S1_LP_SAR :1253)	29
+RIR Tests::IntegerPre_SaveAs_Dropped	ASSUMED ran-after-refused-step,report-inherent-permissions-execute (Twin10 G3_12b_ok_NoRef_Dropped :2333)	29

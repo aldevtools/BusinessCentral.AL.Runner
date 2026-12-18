@@ -949,6 +949,7 @@ fn permission_helper_add_set(s: &mut Session, _: Option<&Rc<DotNetObject>>, args
             "DotNet PermissionTestHelper.AddEffectivePermissionSet takes one Text or Code".into(),
         ));
     };
+    s.report_assigns_set_refused()?;
     let role = role.to_string();
     s.assign_permission_set(&role);
     Ok(Value::Null)

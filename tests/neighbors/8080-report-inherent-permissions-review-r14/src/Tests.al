@@ -111,8 +111,8 @@ codeunit 51150 "RIR Tests"
     [Test] procedure RecordRef_RefChangeCompany() begin SaveRefState(0, 2); end;
     [Test] procedure RecordRef_RefReadIsolation() begin SaveRefState(0, 3); end;
 
-    // A trigger that calls the Lower Permissions library.
-    [Test] procedure Lowering_RunIdFalse() begin Report.Run(Report::"RIR Lowering X", false); end;
+    // G3_12b :2333: an Integer item with a filter on Number, the dropped result.
+    [Test] procedure IntegerPre_SaveAs_Dropped() begin SaveDropped(Report::"RIR Integer Pre X"); end;
 
     // Cells 23 and 24: OnPostReport alone.
     [Test] procedure PostOnly_RunIdFalse() begin Report.Run(Report::"RIR Post Only X", false); end;

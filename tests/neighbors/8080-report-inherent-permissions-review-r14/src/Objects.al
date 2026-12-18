@@ -321,16 +321,13 @@ report 51142 "RIR Order X"
     trigger OnPreReport() begin end;
 }
 
-// A trigger that assigns a permission set: no cell did.
-codeunit 51143 "Library - Lower Permissions"
+// G3_12b (:2333-:2483): the virtual Integer table with a filter on Number, an OnPreReport; the dropped result is served.
+report 51145 "RIR Integer Pre X"
 {
-    procedure SetOutsideWithoutExecute(Role: Code[20]) begin end;
-}
-
-report 51144 "RIR Lowering X"
-{
-    ProcessingOnly = true;
     UseRequestPage = false;
+    DefaultRenderingLayout = L;
     InherentPermissions = X;
-    trigger OnPreReport() var M: Codeunit "Library - Lower Permissions"; begin M.SetOutsideWithoutExecute('X'); end;
+    dataset { dataitem(Row; Integer) { DataItemTableView = sorting(Number) where(Number = filter(1 .. 3)); column(Num; Number) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rir.rdlc'; } }
+    trigger OnPreReport() begin end;
 }

@@ -117,9 +117,6 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Covered, 
     if quit_unmeasured(engine, object) {
         return Err("CurrReport.Quit where no cell measured it");
     }
-    if lowers_permissions(engine, object) {
-        return Err("a call that assigns a permission set from a body");
-    }
     if r.extension_order.is_some() {
         return Err("an extension order");
     }
@@ -552,28 +549,6 @@ fn used_only_structure(engine: &crate::Engine, r: &ir::Report) -> bool {
             .iter()
             .enumerate()
             .any(|(n, i)| i.parent.is_none() && r.items[..n].iter().any(|j| j.parent.is_none() && j.table == i.table))
-}
-
-/// Whether a body of the report calls codeunit "Permissions Mock" (131006) or "Library - Lower Permissions", which assign the session's
-/// permission sets. No cell assigned a set from inside a report. The twin principle (X, E and B equal N in every cell) holds for the
-/// bodies the cells ran; a set assigned in one is not among them.
-fn lowers_permissions(engine: &crate::Engine, object: usize) -> bool {
-    let objects = &engine.program.objects;
-    let Some(r) = objects[object].report.as_ref() else {
-        return false;
-    };
-    let mut found = false;
-    for routine in std::iter::once(object)
-        .chain(r.extensions.iter().copied())
-        .flat_map(|o| &objects[o].routines)
-    {
-        ir::types::for_each_expr_post(routine.body.stmts(), &mut |e| {
-            found |= matches!(e, ir::Expr::Call { object, .. }
-                if objects[*object].id == Some(crate::permissions::PERMISSIONS_MOCK)
-                    || objects[*object].name == "Library - Lower Permissions");
-        });
-    }
-    found
 }
 
 /// Whether an item's view says what only the cells of round 10 ran with the result used: `order(` (G5_19 :2693) or a `filter(` on a field

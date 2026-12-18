@@ -6,9 +6,10 @@
 //! text. A served form ends as its twin ends. A widening of the gate has to change this table.
 
 use super::permission_report_inherent_x::run_app;
+use super::permission_writes::{BASE, run_main_on};
 use al_builtins::assumptions::Assumption;
 use al_testrun::Outcome;
-use al_testrun::runtime::CorpusRuntime;
+use al_testrun::runtime::{CorpusRuntime, RunOptions};
 
 /// A report kind: the report body with `{L}` where the property lines go, and whether it has a request page (K2).
 struct Kind {
@@ -33,6 +34,14 @@ fn kinds() -> Vec<Kind> {
             key: "K1",
             page: false,
             body: leak(format!("{rdlc}{LOG}")),
+        },
+        // G3_12b's item itself: the virtual Integer table with `where(Number = filter(1 .. 3))` (:2333-:2483). Its dropped forms are served.
+        Kind {
+            key: "K1i",
+            page: false,
+            body: leak(format!(
+                "UseRequestPage = false; DefaultRenderingLayout = L; {{L}} dataset {{ dataitem(Row; Integer) {{ DataItemTableView = sorting(Number) where(Number = filter(1 .. 3)); column(Num; Number) {{ }} }} }} {RDLC} {LOG}"
+            )),
         },
         Kind {
             key: "K1q",
@@ -330,6 +339,11 @@ const SERVED: &[(&str, &str, &str)] = &[
     // Round 10: a rendering section with an OnPreReport and the result dropped, no request page (G3_12b ok :2333, :2393, error :2423, :2483).
     ("K1", "SaveXmlDropped", "G3_12b_ok_NoRef_Dropped :2333/G3_12b_err_NoRef_Dropped :2423"),
     ("K1", "SaveXmlRefDropped", "G3_12b_ok_RecordRef_Dropped :2393/G3_12b_err_RecordRef_Dropped :2483"),
+    ("K1i", "SaveXmlDropped", "G3_12b_ok_NoRef_Dropped :2333/G3_12b_err_NoRef_Dropped :2423"),
+    // The forms K1 serves with the same kind (`Earlier`); the Ref form of the matrix reads "MX Row", not the Integer table (a RecordRef of
+    // another table keeps main's refusal).
+    ("K1i", "RunIdFalse", ":3953/:3963/:3973 (as K1)"),
+    ("K1i", "SaveXmlStatic", "G3_12b_ok_NoRef_Used :2363, :2805/:2815/:2825 (as K1)"),
     // Two top-level items over one table, the result used (G1_S1_LP_SA :1223, _SAR :1253, G1_S2_LP_SA :1373, _SAR :1403).
     ("K9a", "SaveXmlStatic", "G1_S1_LP_SA :1223, G1_S2_LP_SA :1373"),
     ("K9a", "SaveXmlRef", "G1_S1_LP_SAR :1253, G1_S2_LP_SAR :1403"),
@@ -467,7 +481,11 @@ fn shape(outcome: &Outcome, name: &str) -> String {
 
 #[test]
 fn every_start_form_is_served_for_the_kinds_of_its_cells_and_refused_otherwise() {
-    let rt = run_app(&app());
+    // The base app also holds the virtual table `Integer` (G3_12b's item), which a report of K1i reads.
+    let base = format!(
+        "{BASE}\ntable 2000000026 Integer {{ fields {{ field(1; Number; Integer) {{ }} }} keys {{ key(PK; Number) {{ Clustered = true; }} }} }}"
+    );
+    let rt = run_main_on(&app(), &base, &RunOptions::default());
     let mut wrong = Vec::new();
     for k in kinds() {
         for f in forms_of(&k) {
@@ -699,19 +717,33 @@ codeunit 54220 "MR Tests"
     assert!(served_wrongly.is_empty(), "{served_wrongly:?}");
 }
 
-/// No cell assigned a permission set from inside a report: a trigger that calls codeunit "Permissions Mock" (131006) or "Library - Lower Permissions" (the latter is tested here) keeps main's refusal; the
-/// same report without the call is served.
+/// No cell assigned a permission set while a declaring report ran. The one site where the runner assigns a set
+/// (`PermissionTestHelper.AddEffectivePermissionSet`, which "Permissions Mock" calls) refuses while a declaring report is on the stack:
+/// from the report's own trigger, from a helper codeunit, from a helper two levels down, and by the DotNet helper called directly. The
+/// same report without the assignment is served.
 #[test]
-fn a_report_that_assigns_a_permission_set_keeps_mains_refusal() {
+fn a_set_assigned_while_a_declaring_report_runs_is_refused_at_the_assignment() {
     let app = r#"
-codeunit 54330 "Library - Lower Permissions" { procedure SetExactPermissionSet(Role: Code[20]) begin end; }
+dotnet { assembly("Microsoft.Dynamics.Nav.PermissionTestHelper") {
+  type("Microsoft.Dynamics.Nav.Runtime.PermissionTestHelper"; "PermissionTestHelper") { } } }
+codeunit 54340 "ML Inner" { procedure Lower() var M: Codeunit "Permissions Mock"; begin M.Start(); M.SetExactPermissionSet('ML SET'); end; }
+codeunit 54341 "ML Outer" { procedure Lower() var I: Codeunit "ML Inner"; begin I.Lower(); end; }
+codeunit 54342 "ML Dot" { procedure Lower() var H: DotNet PermissionTestHelper; begin H := H.PermissionTestHelper(); H.AddEffectivePermissionSet('ML SET'); end; }
 report 54310 "ML Plain X" { ProcessingOnly = true; UseRequestPage = false; InherentPermissions = X; trigger OnPreReport() begin end; }
-report 54311 "ML Lowering X" { ProcessingOnly = true; UseRequestPage = false; InherentPermissions = X; trigger OnPreReport() var M: Codeunit "Library - Lower Permissions"; begin M.SetExactPermissionSet('X'); end; }
+report 54311 "ML Own X" { ProcessingOnly = true; UseRequestPage = false; InherentPermissions = X; trigger OnPreReport() var M: Codeunit "Permissions Mock"; begin M.Start(); M.SetExactPermissionSet('ML SET'); end; }
+report 54312 "ML Helper X" { ProcessingOnly = true; UseRequestPage = false; InherentPermissions = X; trigger OnPreReport() var I: Codeunit "ML Inner"; begin I.Lower(); end; }
+report 54313 "ML Deep X" { ProcessingOnly = true; UseRequestPage = false; InherentPermissions = X; trigger OnPreReport() var O: Codeunit "ML Outer"; begin O.Lower(); end; }
+report 54314 "ML Dot X" { ProcessingOnly = true; UseRequestPage = false; InherentPermissions = X; trigger OnPreReport() var D: Codeunit "ML Dot"; begin D.Lower(); end; }
+report 54315 "ML DotDirect X" { ProcessingOnly = true; UseRequestPage = false; InherentPermissions = X; trigger OnPreReport() var H: DotNet PermissionTestHelper; begin H := H.PermissionTestHelper(); H.AddEffectivePermissionSet('ML SET'); end; }
 codeunit 54320 "ML Tests"
 {
     Subtype = Test; TestPermissions = Disabled;
     [Test] procedure Plain() begin Report.Run(Report::"ML Plain X", false); end;
-    [Test] procedure Lowering() begin Report.Run(Report::"ML Lowering X", false); end;
+    [Test] procedure Own() begin Report.Run(Report::"ML Own X", false); end;
+    [Test] procedure Helper() begin Report.Run(Report::"ML Helper X", false); end;
+    [Test] procedure TwoLevels() begin Report.Run(Report::"ML Deep X", false); end;
+    [Test] procedure DotNetViaCodeunit() begin Report.Run(Report::"ML Dot X", false); end;
+    [Test] procedure DotNetDirect() begin Report.Run(Report::"ML DotDirect X", false); end;
 }
 "#;
     let rt = run_app(app);
@@ -720,9 +752,11 @@ codeunit 54320 "ML Tests"
         "{:?}",
         result(&rt, "Plain").outcome
     );
-    assert!(
-        !served(&rt, "Lowering").expect("outcome"),
-        "{:?}",
-        result(&rt, "Lowering").outcome
-    );
+    for t in ["Own", "Helper", "TwoLevels", "DotNetViaCodeunit", "DotNetDirect"] {
+        let o = &result(&rt, t).outcome;
+        assert!(
+            matches!(o, Outcome::NotRun(why) if why.contains("a permission set is assigned while the report runs")),
+            "{t}: {o:?}"
+        );
+    }
 }
