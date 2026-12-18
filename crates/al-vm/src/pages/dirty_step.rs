@@ -369,6 +369,9 @@ impl Session {
             let lent = self.lend_view_line(st, call)?;
             let r = self.test_page_op(method, st, args);
             Self::end_view_line_step(st, lent);
+            if name == PageMethod::First {
+                Self::finish_scan_first(st, &r);
+            }
             return Self::journal_next_after_turn(st, name, r);
         }
         let depth = self.frames.len();
@@ -395,6 +398,7 @@ impl Session {
         self.end_read_at_test_call(st, call);
         self.served_part_read(st);
         Self::end_deferred_host_reread(st, call, method.method());
+        let scan = self.begin_saved_scan(st, call, method.method(), &c.target);
         self.refuse_after_pinned_end(st, call, Some(&c.target))?;
         Self::note_kept_view_touch(st, call);
         self.validate_view_call(st, call, Some(&c.target), args)?;
@@ -410,7 +414,11 @@ impl Session {
         self.refuse_rec_control_after_open(st, control)?;
         Self::refuse_ws_trigger_order_step(st, call)?;
         // An Invoke of an action of a part that shows no row may be a read of its Rec a List-host cell measured.
-        self.reading_empty_list_rec(st, call, |s| s.test_control_op_noted(method, c, args))
+        let result = self.reading_empty_list_rec(st, call, |s| s.test_control_op_noted(method, c, args));
+        if let Some(next) = scan {
+            Self::finish_saved_scan(st, next, result.is_ok());
+        }
+        result
     }
 
     /// `test_control_op_held` after the call is noted.
