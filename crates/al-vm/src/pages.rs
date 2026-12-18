@@ -374,7 +374,6 @@ mod part_field_gate;
 mod part_filter_find;
 mod part_filter_unsaved_host;
 mod part_host_update;
-mod part_insert_swallowed;
 mod part_kept_view;
 mod part_kept_view_pins;
 mod part_open_pins;
@@ -382,6 +381,7 @@ mod part_refill_at_open;
 pub(crate) mod part_refill_from_host;
 mod part_refill_pins;
 mod part_refresh_find_forward;
+mod part_save_swallowed;
 mod part_update_left_view;
 mod part_visible_gate;
 pub(crate) mod pinned_body;
@@ -404,7 +404,7 @@ mod temp_list_refill;
 mod test_end;
 pub(crate) mod tree_gap;
 mod typed_handler_temp;
-mod typed_new_host_part_visible;
+mod unlinked_part_saves_host_edit;
 mod validate_view_cells;
 mod validate_view_refresh;
 mod walk_parts;
@@ -414,7 +414,7 @@ pub(crate) use shown::ShownNote;
 pub(crate) use state::{
     ActionSaveCaptions, ById, ChainRefill, ClosedBy, ControlRef, ControlTarget, Cursor, HeldAbove,
     LiteralClassesAtOpen, LookupKind, ModalRun, OpenEditable, PageMode, PageState, ReadBackwards, ReadUpFromLast,
-    UnreadEdges, WindowRow, control_of, into_st, page_value, st_of, test_control, test_control_by_id,
+    SwallowedSave, UnreadEdges, WindowRow, control_of, into_st, page_value, st_of, test_control, test_control_by_id,
 };
 
 impl Session {

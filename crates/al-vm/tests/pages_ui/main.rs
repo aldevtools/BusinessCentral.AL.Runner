@@ -182,7 +182,7 @@ mod tree_refill_by_validate;
 mod tree_var_indent;
 mod trigger_errors;
 mod trust_refusals;
-mod typed_new_host_part_visible;
+mod unlinked_part_saves_host_edit;
 mod unopened_page_var;
 mod unpinned_testpage_paths;
 mod update_card_only_next_record;
