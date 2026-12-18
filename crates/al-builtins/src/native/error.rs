@@ -70,6 +70,8 @@ pub struct RaisedOnRecord {
     pub temporary: bool,
     /// Moved to another company by `ChangeCompany`.
     pub other_company: bool,
+    /// Object index of the record's table.
+    pub table: u32,
 }
 
 /// The shape of a TableRelation whose check raised an error ([`RaisedBy::relation`]); every relation is one arm without a
@@ -168,6 +170,7 @@ impl AlError {
             self.raised_by.record = Some(RaisedOnRecord {
                 temporary: rec.temporary,
                 other_company: rec.company.is_some(),
+                table: rec.table,
             });
         }
     }

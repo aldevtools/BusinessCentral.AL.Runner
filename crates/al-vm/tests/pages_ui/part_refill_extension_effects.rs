@@ -26,6 +26,38 @@ table 50175 "Wide Day Empty"
     }
 }
 
+// The platform table Company, declared as `store/delete_all_descending.rs` declares it, for the failed Get of mode 16.
+table 2000000006 Company
+{
+    DataPerCompany = false;
+    fields
+    {
+        field(1; Name; Text[30]) { }
+        field(2; "Evaluation Company"; Boolean) { }
+        field(3; "Display Name"; Text[250]) { }
+        field(8000; Id; Guid) { }
+        field(8005; "Business Profile Id"; Text[250]) { }
+    }
+    keys { key(PK; Name) { } }
+}
+
+// A stored table left empty with an OnDelete trigger, for the failed Delete of mode 17.
+table 50176 "Wide Day Guarded"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+    }
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    begin
+    end;
+}
+
 codeunit 50168 "Wide Day Effect"
 {
     SingleInstance = true;
@@ -150,12 +182,15 @@ codeunit 50169 T6
 /// `XG1`), 6 runs `Report.Run(Id, false)`, 7 runs `Report.RunModal(Id, false)`, 8 reads `CurrPage.ObjectId(false)`, 9 runs
 /// `Report.Run(Id, false)` of a report with a TransactionType, and on the empty table "Wide Day Empty" 10 a failed `Get`, 11 a
 /// `Find('=')` of the blank key, 12 a failed `RecordRef.FindFirst`, 13 a failed `Validate` of a relation to a field outside
-/// the key, 14 a failed `Get` of a temporary record, 15 a failed `Validate` of a conditional relation.
+/// the key, 14 a failed `Get` of a temporary record, 15 a failed `Validate` of a conditional relation, 16 a failed `Get` of the
+/// system table Company, and 17 a failed `Delete` on "Wide Day Guarded", a table with an OnDelete trigger.
 const EFFECT_TRIGGER: &str = r##"    trigger OnAfterGetRecord()
     var
         Empty: Record "Wide Day Empty";
         TempEmpty: Record "Wide Day Empty" temporary;
         EmptyRef: RecordRef;
+        Company: Record Company;
+        Guarded: Record "Wide Day Guarded";
         Mode: Integer;
     begin
         Mode := Effect.Mode();
@@ -210,6 +245,13 @@ const EFFECT_TRIGGER: &str = r##"    trigger OnAfterGetRecord()
                         Empty.Init();
                         Empty.Id := 7;
                         Empty.Validate(CondRef, 999);
+                    end;
+                16:
+                    Company.Get('WIDE DAY NO COMPANY');
+                17:
+                    begin
+                        Guarded.Id := -7;
+                        Guarded.Delete();
                     end;
             end;
             Log.Add('XE');
@@ -323,14 +365,15 @@ fn an_extension_trigger_with_an_unmeasured_call_refuses_at_the_refill_and_at_the
 // The same code from a `Find('=')` of a blank key on an empty table, and `DB:NothingInsideFilter` from a `RecordRef.FindFirst`
 // and from the `Validate` of a relation to a field outside the key, are raised by calls no cell measures there; a failed `Get` of
 // a temporary record and the `Validate` of a conditional relation raise a measured code from a measured call on a record state
-// or relation shape no cell runs: they all refuse.
+// or relation shape no cell runs: they all refuse. Review round 10: so do a failed `Get` of the system table Company and a failed
+// `Delete` on a table with an OnDelete trigger, tables unlike the cells' table 73870 (no trigger, a table of the app).
 #[test]
 fn an_error_at_the_close_read_is_served_only_from_a_call_the_cells_raise_it_from() {
     assert_eq!(
         error_message(refill_effect(10, true)),
         "One or more errors occurred while closing the page.\\\\The Wide Day Empty does not exist. Identification fields and values: Id='-7'"
     );
-    for mode in [11, 12, 13, 14, 15] {
+    for mode in [11, 12, 13, 14, 15, 16, 17] {
         match refill_effect(mode, true) {
             Err(Signal::Unsupported(why)) => {
                 let why = why.to_string();

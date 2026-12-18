@@ -127,15 +127,17 @@ pub struct AsksInHostCall {
 ///   `..._FailedIsolatedStorageGetOnce_AtClose_*`, `..._Failed*Once_AtClose_ByCancel`,
 ///   `..._Failed{FindLast,FindSet,FindMinus,FindPlus}Once_AtClose_*`).
 ///
-/// The cells' record methods run on a record of a stored table in the session's company, and their relations are one arm
-/// without a condition: to a one-field key (`DB:PrimRecordNotFound`), to the Field table by one const() and by one const() on a
-/// one-field key (`DB:RecordNotFound`) (`AlError::raised_by`, the probe file's table 73870 "LT PnF FL Row").
+/// The cells' record methods run on a record of the probe file's table 73870 "LT PnF FL Row", not temporary, in the session's
+/// company (`AlError::raised_by`): a table of the app (`table_measured`), and their relations are one arm without a condition:
+/// to a one-field key (`DB:PrimRecordNotFound`), to the Field table by one const() and by one const() on a one-field key
+/// (`DB:RecordNotFound`).
 ///
 /// Any other pair or state refuses, also a measured code from a call no cell raises it from (review round 9 of al-runner PR
 /// 10521): a `Find('=')` of a blank key on an empty table (`DB:RecordNotFound` from `Find`), a `RecordRef` find, the `Validate`
 /// of a relation to a field outside the key (`DB:NothingInsideFilter`) or of a conditional relation, a failed `Get` of a
-/// temporary record or of one in another company, an error AL code raised other than by a builtin call.
-fn measured_error(e: &al_builtins::native::AlError, at: ReadsAt) -> bool {
+/// temporary record or of one in another company, a record method on a table unlike 73870 (review round 10: a system or
+/// virtual table, or one with a trigger), an error AL code raised other than by a builtin call.
+fn measured_error(engine: &Engine, e: &al_builtins::native::AlError, at: ReadsAt) -> bool {
     let RaisedBy {
         call: Some(call),
         record,
@@ -144,10 +146,9 @@ fn measured_error(e: &al_builtins::native::AlError, at: ReadsAt) -> bool {
     else {
         return false;
     };
-    // The cells' record methods run on a record of a stored table in the session's company.
     let on_record = call.name().starts_with("Record.");
     let record_measured = match record {
-        Some(r) => on_record && !r.temporary && !r.other_company,
+        Some(r) => on_record && !r.temporary && !r.other_company && table_measured(engine, r.table as usize),
         None => !on_record,
     };
     let relation_measured = match (e.code.as_str(), relation) {
@@ -164,6 +165,20 @@ fn measured_error(e: &al_builtins::native::AlError, at: ReadsAt) -> bool {
         && MEASURED_ERRORS
             .iter()
             .any(|&(code, calls, at_refill)| e.code == code && (close || at_refill) && calls.contains(&call))
+}
+
+/// Whether table `t` is like the table the cells' record methods run on, 73870 "LT PnF FL Row" of the probe file: a table of
+/// the app (no `TableType` other than Normal, an id below the platform's 2000000000), with no trigger of its own or of a field, no
+/// table extension and no event subscriber. A method that misses on another table (a system or virtual table such as Company
+/// or Integer, or one whose OnDelete, OnRename or a subscriber could run before the miss) is not measured (review round 10 of
+/// al-runner PR 10521).
+fn table_measured(engine: &Engine, t: usize) -> bool {
+    let object = &engine.program.objects[t];
+    matches!(engine.object_facts[t].table_type, None | Some(al_ir::TableType::Normal))
+        && object.id.is_some_and(|id| id < 2_000_000_000)
+        && !object.routines.iter().any(|r| r.is_trigger)
+        && object.table.as_ref().is_some_and(|table| table.extensions.is_empty())
+        && !engine.events.any_subscriber_of(t)
 }
 
 /// The pairs `measured_error` serves: a code, the builtin calls the cells raise it from, and whether it is served at the refill
@@ -796,7 +811,7 @@ impl Session {
         let did = match (r, unmeasured) {
             (r @ Err(Signal::Unsupported(_)), _) => return r,
             (_, Some(call)) => format!("made {call}"),
-            (Err(Signal::Error(e)), None) if measured_error(&e, at) => {
+            (Err(Signal::Error(e)), None) if measured_error(&self.engine, &e, at) => {
                 return self.error_out_of_reads(part, at, e);
             }
             (Err(Signal::Error(_)), None) => "raised an error".to_string(),
