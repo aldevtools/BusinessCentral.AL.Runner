@@ -31,7 +31,7 @@ impl Session {
     /// the old value (:25), and its next SetValue validates against the stored header (:26-28). Measured sequence: the
     /// drilldown, reads of host fields, then the host's SetValue; every other test call on the page tree ends the pending
     /// reread (`end_deferred_host_reread`). The saved OpenNew variant before a variable control's Value write
-    /// is measured by corpus PR 2104, pages/parts/TestOpenNewCardPartDrilldown.al:178,202.
+    /// is measured by corpus PR 2104, datatypes/testpage/data-type/PAGONRefreshWorker.Codeunit.al:178,202.
     pub(super) fn defer_host_refresh_after_part_drilldown(&mut self, part: &St) -> Result<(), Signal> {
         let (host, index) = {
             let child = part.borrow();
@@ -58,10 +58,11 @@ impl Session {
             h.opened_by_test && h.mode == PageMode::New && h.draft_from_open && !h.modal
         };
         let scan = if saved_open_new {
-            let Some(SavedScan::Drilling(idx)) = host.borrow_mut().saved_scan.replace(SavedScan::Spent) else {
+            let Some(SavedScan::Drilling { idx, after_first }) = host.borrow_mut().saved_scan.replace(SavedScan::Spent)
+            else {
                 return Ok(());
             };
-            if !self.saved_scan_document(&host, part, index, idx) {
+            if !self.saved_scan_document(&host, part, index, idx) || (after_first && self.view_row_count(&host)? != 1) {
                 return Ok(());
             }
             Some(idx)
@@ -125,14 +126,10 @@ impl Session {
         let Some(call) = call else { return };
         let (root, part) = Self::tree_root(st);
         let mut r = root.borrow_mut();
-        // Corpus PR 2104, lines 185-189: exactly the PackageCode assertion, then the part
-        // drilldown. No Value reads or other host or part calls occur between these steps.
+        // Corpus PR 2373, PAGONRefreshWorker.Codeunit.al: read-only host steps before
+        // drilldown do not depend on the length or contents of the bounded call log.
         if let Some(scan) = r.saved_scan {
-            r.saved_scan = Some(match (scan, part, call) {
-                (SavedScan::Written(idx), None, TestCall::Other(PageMethod::AssertEquals)) => SavedScan::Checking(idx),
-                (SavedScan::Checked(idx), Some(_), TestCall::Other(PageMethod::DrillDown)) => SavedScan::Drilling(idx),
-                _ => SavedScan::Spent,
-            });
+            r.saved_scan = Some(scan.before_call(part, call));
         }
         if r.deferred_part_drilldown_refresh.is_none() {
             return;
@@ -269,7 +266,7 @@ impl Session {
     }
 }
 
-// Corpus PR 2104, pages/parts/TestOpenNewCardPartDrilldown.al:9-173,178,202. Only these bodies
+// Corpus PR 2104, datatypes/testpage/data-type/PAGONRefreshWorker.Codeunit.al:9-173,178,202. Only these bodies
 // can observe the extra reread. Bind object names, keeping the links and calls consistent.
 const SCAN_DOCUMENT: &[&str] = &[
     "PageType = Document",
@@ -331,12 +328,47 @@ pub(crate) enum SavedScan {
     Writing,
     Written(usize),
     Checking(usize),
-    Checked(usize),
-    Drilling(usize),
+    PackageChecked(usize),
+    Finding(usize),
+    Found(usize),
+    Drilling { idx: usize, after_first: bool },
     Spent,
 }
 
+impl SavedScan {
+    fn before_call(self, part: Option<usize>, call: TestCall) -> Self {
+        match (self, part, call) {
+            (
+                Self::Written(i) | Self::PackageChecked(i),
+                None,
+                TestCall::Read | TestCall::Other(PageMethod::AssertEquals),
+            ) => Self::Checking(i),
+            (Self::PackageChecked(i), None, TestCall::Page(PageMethod::First)) => Self::Finding(i),
+            (
+                Self::Written(idx) | Self::PackageChecked(idx) | Self::Found(idx),
+                Some(_),
+                TestCall::Other(PageMethod::DrillDown),
+            ) => Self::Drilling {
+                idx,
+                after_first: matches!(self, Self::Found(_)),
+            },
+            _ => Self::Spent,
+        }
+    }
+}
+
 impl Session {
+    pub(super) fn finish_scan_first(st: &St, answer: &Result<Value, Signal>) {
+        let mut state = st.borrow_mut();
+        if let Some(SavedScan::Finding(idx)) = state.saved_scan {
+            state.saved_scan = Some(if matches!(answer, Ok(Value::Boolean(true))) {
+                SavedScan::Found(idx)
+            } else {
+                SavedScan::Spent
+            });
+        }
+    }
+
     pub(super) fn begin_saved_scan(
         &self,
         st: &St,
@@ -346,12 +378,19 @@ impl Session {
     ) -> Option<SavedScan> {
         if let Some(SavedScan::Checking(scan)) = st.borrow().saved_scan
             && let ControlTarget::Control(idx) = target
-            && page_of(&self.engine(), st)
-                .controls
-                .get(*idx)
-                .is_some_and(|c| c.name.eq_ignore_ascii_case("PackageCode"))
         {
-            return Some(SavedScan::Checked(scan));
+            let engine = self.engine();
+            let name = &page_of(&engine, st).controls.get(*idx)?.name;
+            return match method {
+                PageMethod::AssertEquals if name.eq_ignore_ascii_case("PackageCode") => {
+                    Some(SavedScan::PackageChecked(scan))
+                }
+                PageMethod::AssertEquals | PageMethod::Value if name.eq_ignore_ascii_case("Description") => {
+                    Some(SavedScan::Written(scan))
+                }
+                PageMethod::Value if *idx == scan => Some(SavedScan::Written(scan)),
+                _ => None,
+            };
         }
         let Some(TestCall::Write(idx)) = call else { return None };
         let engine = self.engine();

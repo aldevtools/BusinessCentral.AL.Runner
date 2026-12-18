@@ -1,8 +1,9 @@
 // Scope: in-scope (Cloud-compatible)
 // Fixtures used: local behavior-defining objects
 // BC versions: 27, 28, 29
-// Facts: Value validation after a same-table CardPart drilldown, with a second scan that has no drilldown as a control.
-// Not measured: Other page types, custom navigation, propagation modes, and SetValue on an OpenNew host.
+// Matrix: 0, 1, 2 and 257 PackageCode assertions, a Description assertion, scans without drilldown,
+// 1, 2, 256 and 257 Scan or Description reads, host writes and First before a linked drilldown.
+// Not measured: Other page types, custom navigation, propagation modes, and SetValue on the scan variable.
 
 // local object: the saved Document, linked CardPart, layout extension and scan control are the measured shape.
 table 59060 "PAG ON Refresh Header"
@@ -234,5 +235,258 @@ codeunit 59061 "PAG OpenNew Drilldown Tests"
     begin
         Line.DeleteAll();
         Header.DeleteAll();
+    end;
+
+    [Test]
+    procedure Scan_NoCallBeforeDrilldown_UsesSecondPackage()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+    begin
+        Initialize();
+        StartScan(Document);
+
+        CheckScanAfterDrilldown(Document, 'SECOND');
+    end;
+
+    [Test]
+    procedure Scan_TwoPackageAssertions_UsesSecondPackage()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+    begin
+        Initialize();
+        StartScan(Document);
+        Document.PackageCode.AssertEquals('FIRST');
+        Document.PackageCode.AssertEquals('FIRST');
+        CheckScanAfterDrilldown(Document, 'SECOND');
+    end;
+
+    [Test]
+    procedure Scan_257PackageAssertions_UsesSecondPackage()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+        Index: Integer;
+    begin
+        Initialize();
+        StartScan(Document);
+        for Index := 1 to 257 do
+            Document.PackageCode.AssertEquals('FIRST');
+        CheckScanAfterDrilldown(Document, 'SECOND');
+    end;
+
+    [Test]
+    procedure Scan_DescriptionAssertion_UsesSecondPackage()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+    begin
+        Initialize();
+        StartScan(Document);
+        Document.Description.AssertEquals('READY');
+        CheckScanAfterDrilldown(Document, 'SECOND');
+    end;
+
+    [Test]
+    procedure Scan_1ScanReads_UsesSecondPackage()
+    begin
+        Initialize();
+        CheckFieldReads(false, true, 1);
+    end;
+
+    [Test]
+    procedure Scan_AssertThen1ScanReads_UsesSecondPackage()
+    begin
+        Initialize();
+        CheckFieldReads(true, true, 1);
+    end;
+
+    [Test]
+    procedure Scan_2ScanReads_UsesSecondPackage()
+    begin
+        Initialize();
+        CheckFieldReads(false, true, 2);
+    end;
+
+    [Test]
+    procedure Scan_AssertThen2ScanReads_UsesSecondPackage()
+    begin
+        Initialize();
+        CheckFieldReads(true, true, 2);
+    end;
+
+    [Test]
+    procedure Scan_256ScanReads_UsesSecondPackage()
+    begin
+        Initialize();
+        CheckFieldReads(false, true, 256);
+    end;
+
+    [Test]
+    procedure Scan_AssertThen256ScanReads_UsesSecondPackage()
+    begin
+        Initialize();
+        CheckFieldReads(true, true, 256);
+    end;
+
+    [Test]
+    procedure Scan_257ScanReads_UsesSecondPackage()
+    begin
+        Initialize();
+        CheckFieldReads(false, true, 257);
+    end;
+
+    [Test]
+    procedure Scan_AssertThen257ScanReads_UsesSecondPackage()
+    begin
+        Initialize();
+        CheckFieldReads(true, true, 257);
+    end;
+
+    [Test]
+    procedure Scan_1DescriptionReads_UsesSecondPackage()
+    begin
+        Initialize();
+        CheckFieldReads(false, false, 1);
+    end;
+
+    [Test]
+    procedure Scan_AssertThen1DescriptionReads_UsesSecondPackage()
+    begin
+        Initialize();
+        CheckFieldReads(true, false, 1);
+    end;
+
+    [Test]
+    procedure Scan_2DescriptionReads_UsesSecondPackage()
+    begin
+        Initialize();
+        CheckFieldReads(false, false, 2);
+    end;
+
+    [Test]
+    procedure Scan_AssertThen2DescriptionReads_UsesSecondPackage()
+    begin
+        Initialize();
+        CheckFieldReads(true, false, 2);
+    end;
+
+    [Test]
+    procedure Scan_256DescriptionReads_UsesSecondPackage()
+    begin
+        Initialize();
+        CheckFieldReads(false, false, 256);
+    end;
+
+    [Test]
+    procedure Scan_AssertThen256DescriptionReads_UsesSecondPackage()
+    begin
+        Initialize();
+        CheckFieldReads(true, false, 256);
+    end;
+
+    [Test]
+    procedure Scan_257DescriptionReads_UsesSecondPackage()
+    begin
+        Initialize();
+        CheckFieldReads(false, false, 257);
+    end;
+
+    [Test]
+    procedure Scan_AssertThen257DescriptionReads_UsesSecondPackage()
+    begin
+        Initialize();
+        CheckFieldReads(true, false, 257);
+    end;
+
+    [Test]
+    procedure Scan_DescriptionValueBeforeDrilldown_KeepsFirstPackage()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+    begin
+        Initialize();
+        StartScan(Document);
+        Document.PackageCode.AssertEquals('FIRST');
+        Document.Description.Value('CHANGED');
+        CheckScanAfterDrilldown(Document, 'FIRST');
+    end;
+
+    [Test]
+    procedure Scan_DescriptionSetValueBeforeDrilldown_KeepsFirstPackage()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+    begin
+        Initialize();
+        StartScan(Document);
+        Document.PackageCode.AssertEquals('FIRST');
+        Document.Description.SetValue('CHANGED');
+        CheckScanAfterDrilldown(Document, 'FIRST');
+    end;
+
+    [Test]
+    procedure Scan_FirstBeforeDrilldown_UsesSecondPackage()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+    begin
+        Initialize();
+        StartScan(Document);
+        Document.PackageCode.AssertEquals('FIRST');
+        Document.First();
+        CheckScanAfterDrilldown(Document, 'SECOND');
+    end;
+
+    [Test]
+    procedure Scan_ReadsWithoutDrilldown_KeepFirstPackage()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+        Header: Record "PAG ON Refresh Header";
+    begin
+        Initialize();
+        StartScan(Document);
+        Document.PackageCode.AssertEquals('FIRST');
+        Document.Description.AssertEquals('READY');
+        Document.Scan.Value('ORDER-2');
+
+        Header.Get('HOST');
+        Header.TestField("Scanned Package", 'FIRST');
+        Document.Close();
+    end;
+
+    local procedure StartScan(var Document: TestPage "PAG ON Refresh Document")
+    begin
+        OpenSavedDocument(Document);
+        Document.Scan.Value('ORDER-1');
+    end;
+
+    local procedure CheckFieldReads(AssertFirst: Boolean; ReadScan: Boolean; ReadCount: Integer)
+    var
+        Document: TestPage "PAG ON Refresh Document";
+        Index: Integer;
+        Observed: Text;
+        Expected: Text;
+    begin
+        StartScan(Document);
+        if AssertFirst then
+            Document.PackageCode.AssertEquals('FIRST');
+        if not ReadScan then
+            Expected := 'READY';
+        for Index := 1 to ReadCount do begin
+            if ReadScan then
+                Observed := Document.Scan.Value()
+            else
+                Observed := Document.Description.Value();
+            if Observed <> Expected then
+                Error('Read %1 returned "%2", expected "%3".', Index, Observed, Expected);
+        end;
+        CheckScanAfterDrilldown(Document, 'SECOND');
+    end;
+
+    local procedure CheckScanAfterDrilldown(var Document: TestPage "PAG ON Refresh Document"; Expected: Code[20])
+    var
+        Header: Record "PAG ON Refresh Header";
+    begin
+        Document.PackageActions.NewPackage.DrillDown();
+        Document.Scan.Value('ORDER-2');
+
+        Header.Get('HOST');
+        Header.TestField("Scanned Package", Expected);
+        Document.Close();
     end;
 }

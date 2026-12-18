@@ -369,6 +369,9 @@ impl Session {
             let lent = self.lend_view_line(st, call)?;
             let r = self.test_page_op(method, st, args);
             Self::end_view_line_step(st, lent);
+            if name == PageMethod::First {
+                Self::finish_scan_first(st, &r);
+            }
             return Self::journal_next_after_turn(st, name, r);
         }
         let depth = self.frames.len();

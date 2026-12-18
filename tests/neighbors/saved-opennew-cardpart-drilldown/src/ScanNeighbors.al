@@ -1,4 +1,4 @@
-// Adjacent sequences keep main. Only the original corpus case requests a different answer.
+// Corpus PR 2373 measures the successful read-only calls before the drilldown. Other writes still end the sequence.
 codeunit 59100 "Scan Neighbors"
 {
     Subtype = Test;
@@ -520,7 +520,7 @@ codeunit 59100 "Scan Neighbors"
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Header.Get('HOST');
-        Header.TestField("Scanned Package", 'FIRST');
+        Header.TestField("Scanned Package", 'SECOND');
         Document.Close();
     end;
 
@@ -540,7 +540,7 @@ codeunit 59100 "Scan Neighbors"
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Header.Get('HOST');
-        Header.TestField("Scanned Package", 'FIRST');
+        Header.TestField("Scanned Package", 'SECOND');
         Document.Close();
     end;
 
@@ -559,7 +559,7 @@ codeunit 59100 "Scan Neighbors"
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Header.Get('HOST');
-        Header.TestField("Scanned Package", 'FIRST');
+        Header.TestField("Scanned Package", 'SECOND');
         Document.Close();
     end;
 
@@ -582,6 +582,7 @@ codeunit 59100 "Scan Neighbors"
     [Test]
     procedure ValueBeforeDrilldown()
     var
+        Header: Record "PAG ON Refresh Header";
         Document: TestPage "PAG ON Refresh Document";
     begin
         Initialize();
@@ -593,12 +594,15 @@ codeunit 59100 "Scan Neighbors"
         Document.Description.Value('CHANGED');
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
+        Header.Get('HOST');
+        Header.TestField("Scanned Package", 'FIRST');
         Document.Close();
     end;
 
     [Test]
     procedure SetValueBeforeDrilldown()
     var
+        Header: Record "PAG ON Refresh Header";
         Document: TestPage "PAG ON Refresh Document";
     begin
         Initialize();
@@ -610,12 +614,15 @@ codeunit 59100 "Scan Neighbors"
         Document.Description.SetValue('CHANGED');
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
+        Header.Get('HOST');
+        Header.TestField("Scanned Package", 'FIRST');
         Document.Close();
     end;
 
     [Test]
     procedure FirstBeforeDrilldown()
     var
+        Header: Record "PAG ON Refresh Header";
         Document: TestPage "PAG ON Refresh Document";
     begin
         Initialize();
@@ -627,6 +634,8 @@ codeunit 59100 "Scan Neighbors"
         Document.First();
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
+        Header.Get('HOST');
+        Header.TestField("Scanned Package", 'SECOND');
         Document.Close();
     end;
 
@@ -706,7 +715,7 @@ codeunit 59100 "Scan Neighbors"
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Header.Get('HOST');
-        Header.TestField("Scanned Package", 'FIRST');
+        Header.TestField("Scanned Package", 'SECOND');
         Document.Close();
     end;
 
@@ -731,7 +740,7 @@ codeunit 59100 "Scan Neighbors"
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Header.Get('HOST');
-        Header.TestField("Scanned Package", 'FIRST');
+        Header.TestField("Scanned Package", 'SECOND');
         Document.Close();
     end;
 
@@ -756,7 +765,7 @@ codeunit 59100 "Scan Neighbors"
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Header.Get('HOST');
-        Header.TestField("Scanned Package", 'FIRST');
+        Header.TestField("Scanned Package", 'SECOND');
         Document.Close();
     end;
 
@@ -781,7 +790,7 @@ codeunit 59100 "Scan Neighbors"
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Header.Get('HOST');
-        Header.TestField("Scanned Package", 'FIRST');
+        Header.TestField("Scanned Package", 'SECOND');
         Document.Close();
     end;
 
@@ -806,7 +815,7 @@ codeunit 59100 "Scan Neighbors"
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Header.Get('HOST');
-        Header.TestField("Scanned Package", 'FIRST');
+        Header.TestField("Scanned Package", 'SECOND');
         Document.Close();
     end;
 
@@ -831,7 +840,7 @@ codeunit 59100 "Scan Neighbors"
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Header.Get('HOST');
-        Header.TestField("Scanned Package", 'FIRST');
+        Header.TestField("Scanned Package", 'SECOND');
         Document.Close();
     end;
 
@@ -856,7 +865,7 @@ codeunit 59100 "Scan Neighbors"
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Header.Get('HOST');
-        Header.TestField("Scanned Package", 'FIRST');
+        Header.TestField("Scanned Package", 'SECOND');
         Document.Close();
     end;
 
@@ -881,7 +890,7 @@ codeunit 59100 "Scan Neighbors"
         Document.PackageActions.NewPackage.DrillDown();
         Document.Scan.Value('ORDER-2');
         Header.Get('HOST');
-        Header.TestField("Scanned Package", 'FIRST');
+        Header.TestField("Scanned Package", 'SECOND');
         Document.Close();
     end;
 
