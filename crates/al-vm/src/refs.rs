@@ -2365,7 +2365,7 @@ impl Session {
             Some(members) => Some((true, members)),
             None => self.members_of_field_in(t, pos, session_language)?,
         };
-        let Some((is_enum, members)) = found else {
+        let Some((is_enum, mut members)) = found else {
             return match method {
                 "IsEnum" => Ok(Value::Boolean(false)),
                 "EnumValueCount" => Ok(Value::Integer(0)),
@@ -2386,10 +2386,19 @@ impl Session {
                 _ => int_arg(args, 0),
             }
         };
-        let at = |args: &[Value]| -> Result<Option<&(i32, String, String)>, Signal> {
-            let i = ordinal_arg(args, true)?;
-            Ok(usize::try_from(i - 1).ok().and_then(|i| members.get(i)))
+        // The methods that show the list of an enum, or count in it, see it in BC's order (`enum_list_order.rs`).
+        let place = match method {
+            "GetEnumValueOrdinal" | "GetEnumValueName" | "GetEnumValueCaption" => {
+                Some(usize::try_from(ordinal_arg(args, true)? - 1).unwrap_or(usize::MAX))
+            }
+            _ => None,
         };
+        if let RtType::Enum(id) = &t.fields[pos].ty
+            && (place.is_some() || matches!(method, "OptionMembers" | "OptionString" | "OptionCaption"))
+        {
+            self.enum_list_order(*id, &mut members, |m| m.0, place);
+        }
+        let at = || place.and_then(|i| members.get(i));
         // GetEnumValue{Caption,Name}FromOrdinalValue of an Option field: an Option value (FieldRef.Value of the field) is the ordinal
         // it holds, and an ordinal the field has no member for answers the number as its caption and an empty name (al-runner issue
         // 5987: corpus:"FieldRef Enum Ordinal By Index" SO_OptionField_ValueAsOrdinalArgument_ReproShape,
@@ -2414,9 +2423,9 @@ impl Session {
         match method {
             "IsEnum" => Ok(Value::Boolean(is_enum)),
             "EnumValueCount" => Ok(Value::Integer(members.len() as i32)),
-            "GetEnumValueOrdinal" => Ok(Value::Integer(at(args)?.map_or(-1, |m| m.0))),
-            "GetEnumValueName" => Ok(Value::Text(at(args)?.map(|m| m.1.clone()).unwrap_or_default().into())),
-            "GetEnumValueCaption" => Ok(Value::Text(at(args)?.map(|m| m.2.clone()).unwrap_or_default().into())),
+            "GetEnumValueOrdinal" => Ok(Value::Integer(at().map_or(-1, |m| m.0))),
+            "GetEnumValueName" => Ok(Value::Text(at().map(|m| m.1.clone()).unwrap_or_default().into())),
+            "GetEnumValueCaption" => Ok(Value::Text(at().map(|m| m.2.clone()).unwrap_or_default().into())),
             "GetEnumValueNameFromOrdinalValue" => Ok(Value::Text(
                 by_ordinal(args)?.1.map(|m| m.1.clone()).unwrap_or_default().into(),
             )),

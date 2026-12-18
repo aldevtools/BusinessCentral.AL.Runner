@@ -639,13 +639,9 @@ impl Session {
                 let pre_ops = (!self.sql.active && !rec.borrow().temporary).then(al_data::memory::store_ops);
                 call.0.iter().for_each(|c| c.writes());
                 call.1.iter().for_each(|w| w.call().writes());
-                let store = self.store_for(rec)?;
-                store.mark_next_write(mark);
                 // A whole key the counter gave is an append for the store's watch (al-data `append_watch.rs`).
-                match store
-                    .insert_appending(&cx, &t, stored, appended_key::counter_gave_the_key(&t, auto, taken))
-                    .map_err(|e| Signal::unsupported(format!("{e}")))?
-                {
+                let appends = appended_key::counter_gave_the_key(&t, auto, taken);
+                match self.store_insert(rec, &cx, &t, stored, mark, appends)? {
                     (InsertOutcome::Inserted, appended) => {
                         let plain = !run && auto.is_none() && rec.borrow().company.is_none();
                         self.sql.pre_insert(t.object, plain, pre_ops);
@@ -909,12 +905,7 @@ impl Session {
                 let changed = Self::modified_fields(&t, stored_row.as_deref(), &stored);
                 self.modify_before_insert_write(&t, rec)?;
                 let before = self.store.change_counter();
-                let store = self.store_for(rec)?;
-                store.mark_next_write(mark);
-                match store
-                    .modify(&cx, &t, stored)
-                    .map_err(|e| Signal::unsupported(format!("{e}")))?
-                {
+                match self.store_modify(rec, &cx, &t, stored, mark)? {
                     WriteOutcome::Done => {
                         self.note_modify(rec, &t, &pk, before, (run, changed));
                         Self::clear_blob_written(rec);
@@ -2034,22 +2025,7 @@ impl Session {
                 // stamps it (corpus:"Test Record SystemId"/Record_Rename_ToTheSameKey_MovesSystemModifiedAt, corpus:"Test Record SystemId"/Initialize).
                 let same_key = ops::compare_keys(&old_pk, &Self::sql_key(rec, &t, &row))?;
                 let before_store = self.store.change_counter();
-                self.store_for(rec)?.mark_next_write(mark);
-                let outcome = if same_key {
-                    match self
-                        .store_for(rec)?
-                        .modify(&cx, &t, stored.clone())
-                        .map_err(|e| Signal::unsupported(format!("{e}")))?
-                    {
-                        WriteOutcome::Done => RenameOutcome::Renamed,
-                        WriteOutcome::NotFound => RenameOutcome::NotFound,
-                    }
-                } else {
-                    self.store_for(rec)?
-                        .rename(&cx, &t, &old_pk, stored.clone())
-                        .map_err(|e| Signal::unsupported(format!("{e}")))?
-                };
-                match outcome {
+                match self.store_rename(rec, &cx, &t, (&old_pk, same_key), stored, mark)? {
                     RenameOutcome::Renamed => {
                         // A Rename of another key with nothing written before it (no trigger write) is noted as one write of the
                         // row (`table_writes_known`). Fields of other tables that relate to the table do not matter while no row
