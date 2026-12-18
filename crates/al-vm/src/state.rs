@@ -1127,8 +1127,10 @@ pub(crate) struct OpenReads {
     pub(crate) rollback: ReadSummary,
     /// The reads the chains beside a RecordRef lock read (`recordref_steps_measured`): every noted read but of the Company table.
     pub(crate) chain: ReadSummary,
-    /// How many LockTable calls ran before the last read of the Company table.
-    pub(crate) last_company_read: Option<usize>,
+    /// How many LockTable calls ran before the first read of the Company table.
+    pub(crate) company_read_at: Option<usize>,
+    /// A later read of the Company table came after another number of LockTable calls than the first.
+    pub(crate) company_reads_apart: bool,
     /// A read of a table's rows that no record method noted (a Query, a TableRelation check): only the chains beside a
     /// RecordRef lock read it.
     pub(crate) outside_record_methods: std::cell::Cell<bool>,
@@ -1141,7 +1143,7 @@ impl OpenReads {
     pub(crate) fn is_clear(&self) -> bool {
         self.rollback.count == 0
             && self.chain.count == 0
-            && self.last_company_read.is_none()
+            && self.company_read_at.is_none()
             && !self.outside_record_methods.get()
             && self.in_read_method == 0
     }
