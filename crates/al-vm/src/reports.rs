@@ -1332,7 +1332,7 @@ impl Session {
                 );
             }
         }
-        let shows_page = self.note_report_start(entry == Entry::Run && window);
+        let shows_page = self.note_report_start(entry == Entry::Run, window);
         self.report.report_preview_pinned.push(match entry {
             Entry::Run => crate::state::ReportStart::Run,
             Entry::Execute | Entry::Print => crate::state::ReportStart::Execute,
@@ -1373,15 +1373,15 @@ impl Session {
         ran.map(|_| ())
     }
 
-    /// Runs `body` as the platform runs a report: a run that enters no world still begins a
-    /// transaction of its own under TransactionModel::None, which ends with the run
-    /// (corpus:"Test Write Tx Test Boundary"/WriteTxBoundary_Test11_AReportMayWriteUnderNone, Test11).
+    /// Runs `body` as the platform runs a report: a run that enters no world still begins a transaction of its own under
+    /// TransactionModel::None, which ends with the run (corpus:"Test Write Tx Test Boundary"/WriteTxBoundary_Test11_AReportMayWriteUnderNone, Test11).
     fn report_in_world<T>(
         &mut self,
         enters: bool,
         body: impl FnOnce(&mut Self) -> Result<T, Signal>,
     ) -> Result<T, Signal> {
         let began_world = self.no_transaction();
+        self.runner_log_other_step(crate::storage_checkpoint::NotKept::Report);
         self.tx.tx_world += 1;
         let result = body(self);
         self.tx.tx_world -= 1;

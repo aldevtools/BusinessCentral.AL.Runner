@@ -820,7 +820,7 @@ impl Session {
         };
         // A lock the test session holds on another table (`TxState::lock_tx`) is not the read's: a worker reads outside the
         // test session's transaction (corpus:"Test Page BgTask Tx Tests").
-        if !plain || self.tx.open.locked_tables.contains(&t.object) {
+        if !plain || self.tx.open.table_locked(t.object) {
             return Ok(false);
         }
         Ok(!self.view_store(rec)?.is_virtual(t))
