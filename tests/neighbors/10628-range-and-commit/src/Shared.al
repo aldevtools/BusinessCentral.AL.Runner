@@ -5,8 +5,8 @@
 // A a Range(0) trapped by asserterror; L, J, M, Q a TryFunction that fails with no draw, K one whose Commit() under
 // CommitBehavior Error fails (FailedTry.al); C Commit(); W a row; w a row keyed by the sequence's name; G a guarded run; U an unguarded run; E an isolated event; O a report;
 // I an XMLport import; P a TestPage; S Restart; D Delete and Insert; V a read; F a guarded run that fails; H a guarded run of a
-// codeunit without an OnRun; Y a run in a TryFunction; Z an Error; B a session start;
-// f an unguarded run that fails; e, t, g, z an Error, a TestField, a Get and a division by zero, each trapped by asserterror; n an
+// codeunit without an OnRun; Y a run in a TryFunction; Z an Error; B a session start; g a guarded run with a record;
+// f an unguarded run that fails; e, t, q, z an Error, a TestField, a Get and a division by zero, each trapped by asserterror; n an
 // asserterror inside another; y an asserterror inside a TryFunction.
 codeunit 55600 "RC Install"
 {
@@ -188,7 +188,7 @@ codeunit 55601 "RC Calls"
                 asserterror Error('on purpose');
             't':
                 asserterror Row.TestField("Code");
-            'g':
+            'q':
                 asserterror Row.Get('NO ROW');
             'z':
                 asserterror HowMany := 1 div HowMany;

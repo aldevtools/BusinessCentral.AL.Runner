@@ -622,7 +622,7 @@ codeunit 55746 "RC Trap Get F"
     [Test]
     procedure A_Draws()
     begin
-        Calls.Steps('Trap Get F', 'R3 N W g');
+        Calls.Steps('Trap Get F', 'R3 N W q');
     end;
 
     [Test]
