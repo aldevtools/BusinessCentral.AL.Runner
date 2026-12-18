@@ -154,7 +154,7 @@ pub fn serialize_as(root: &Elem, encoding: &str) -> String {
 }
 
 /// A document of several root elements one after the other, as an xmlport whose root is a table element writes one root
-/// element per row (corpus:"LT AG XP Import"/QX_RootTableElement_Export_TwoRows QX_RootTableElement_Export_TwoRows).
+/// element per row (corpus:"LT AG XP Import"/QX_RootTableElement_Export_TwoRows).
 pub fn serialize_roots(roots: &[Elem], encoding: &str) -> String {
     let mut out = format!("<?xml version=\"1.0\" encoding=\"{encoding}\" standalone=\"no\"?>\r\n");
     for (i, r) in roots.iter().enumerate() {
@@ -170,7 +170,7 @@ pub fn serialize_roots(roots: &[Elem], encoding: &str) -> String {
 /// empty value is written without indentation is not pinned) or holds attributes.
 pub fn compact(e: &Elem) -> Option<String> {
     // Attributes in order and an element without content as `<Name />` (corpus:"BD XmlPort Tests"/BdInlineSchema_Attributes
-    // BdInlineSchema_Attributes, corpus:"BD XmlPort Tests"/BdInlineSchema_FieldTypesEmptyValues BdInlineSchema_FieldTypesEmptyValues: `<Row Id="1" ... Note="">`, `<Name />`). An
+    // BdInlineSchema_Attributes, corpus:"BD XmlPort Tests"/BdInlineSchema_FieldTypesEmptyValues: `<Row Id="1" ... Note="">`, `<Name />`). An
     // element with attributes and no content is not pinned.
     fn go(e: &Elem, out: &mut String) -> Option<()> {
         let empty = e.children.iter().all(|c| matches!(c, Node::Text(t) if t.is_empty()));
@@ -242,7 +242,7 @@ fn write_elem(e: &Elem, level: usize, out: &mut String) {
     }
     out.push('>');
     // Text next to elements (a field element's value before the nodes below it) puts the whole element on one line, without
-    // indentation inside it (xmlports/shapes-properties/AfXmlPortAttrChildren.al:285, 313: `<Name>Alpha<Child>c1</Child></Name>`).
+    // indentation inside it (corpus:"LT AF XmlPort Attr Children"/AF_FieldElement_With_TextElement_Child, corpus:"LT AF XmlPort Attr Children"/AF_FieldElement_With_FieldElement_Child: `<Name>Alpha<Child>c1</Child></Name>`).
     let mixed = e.children.iter().any(|c| matches!(c, Node::Text(t) if !t.is_empty()))
         && e.children.iter().any(|c| matches!(c, Node::Elem(_)));
     if mixed {

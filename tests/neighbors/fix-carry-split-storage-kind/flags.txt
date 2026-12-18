@@ -1,0 +1,3 @@
+# al-runner's own test runner with TestIsolation = Disabled: what a codeunit changed carries to the later ones (run.rs carry_disabled).
+--isolation
+disabled
