@@ -74,9 +74,6 @@ impl Session {
         if !Self::same_values(&rec.borrow().fields, &stored) {
             return Ok(());
         }
-        // The Card stands as the cells' Card did after its action, on the row it landed on or the one it stayed on (`Calls_*`, start rows 1
-        // and 4): the calls that follow are the cells' (`refuse_after_card_landing`).
-        st.borrow_mut().card_landed = Some(end);
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
         if matches!(
@@ -91,6 +88,9 @@ impl Session {
         if matches!(found, Value::Boolean(true)) {
             let fields = probe.borrow().fields.clone();
             rec.borrow_mut().fields = fields;
+            // The runner moved Rec: the Card stands as the cells Card did after its action (`Calls_*`, start rows 1 and 4), and the calls
+            // that follow are the cells (`refuse_after_card_landing`). A Card that stays keeps main state and no mark.
+            st.borrow_mut().card_landed = Some(end);
         } else {
             self.mark_closed(st);
         }
@@ -193,9 +193,9 @@ impl Session {
     /// codeunit "TP CL Tests", end of the codeunit): GoToKey (:1730-:1831), First, Last, Previous (:1832-:1921), Close and OpenView on the
     /// same variable (:2124-:2191) in both views; in the Boolean view also a second Invoke (:1922-:1989) and the Editable, Visible and
     /// Caption of a control and the Editable of the page after OpenView (:2058-:2101). The runner's answers on the landed state equal the
-    /// cells' (the neighbor rows mirror them). Not measured, so refused: the second Invoke and the properties in the Integer view,
-    /// `Filter.SetFilter` (the Boolean `SetFilter(Flag, '0')` reads `<no>` where BC reads 0, :1990-:2057), GoToRecord, the Find...Field
-    /// calls and the rest. A page the landing closed answers as every closed page does (the cells :1922-:2191 `IdNone`: TestPageNotOpened
+    /// cells' (the neighbor rows mirror them), and so is `Filter.SetFilter` (:1990-:2057). Not measured, so refused: the second Invoke and
+    /// the properties in the Integer view, the read of a Boolean field's filter after a SetFilter on it (BC reads 0, the runner `<no>`:
+    /// `refuse_get_filter_after_card_set_filter`), GoToRecord, the Find...Field calls and the rest. A page the landing closed answers as every closed page does (the cells :1922-:2191 `IdNone`: TestPageNotOpened
     /// on each call, OpenView opens row 1), so it is never refused. The mark ends with the open: `mark_closed`, `forget_flags_at_reopen`.
     pub(super) fn refuse_after_card_landing(&self, st: &St, recv: PageRecv, name: PageMethod) -> Result<(), Signal> {
         let Some(end) = st.borrow().card_landed else {
@@ -225,7 +225,7 @@ impl Session {
                         | PageMethod::OpenNew
                 ) || flag && name == PageMethod::Editable
             }
-            PageRecv::TestFilter => name == PageMethod::GetFilter,
+            PageRecv::TestFilter => matches!(name, PageMethod::GetFilter | PageMethod::SetFilter),
             PageRecv::TestAction => flag && name == PageMethod::Invoke,
             _ => false,
         };
@@ -234,6 +234,30 @@ impl Session {
                 "TestPage.{}() on a Card whose action filter the landing measured, a call or view that no cell measured",
                 name.name()
             ));
+        }
+        Ok(())
+    }
+
+    /// `Filter.SetFilter(<field>, ...)` on a Card the landing moved: the data answer is the cells' (`Calls_Flag_Filter_*`, :1990-:2057:
+    /// `'0'` row 1, `'1'` row 2, `'2..4'` row 2, `'3'` an empty row). The read of a Boolean field's filter after it is not: BC reads 0
+    /// where the runner reads `<no>` (`refuse_get_filter_after_card_set_filter`), so the Boolean field is marked here.
+    pub(super) fn note_card_set_filter(&self, st: &St, pos: usize, boolean: bool) {
+        let mut s = st.borrow_mut();
+        if boolean && s.card_landed.is_some() && !s.card_set_filter_fields.contains(&pos) {
+            s.card_set_filter_fields.push(pos);
+        }
+    }
+
+    /// `Filter.GetFilter(<Boolean field>)` after `Filter.SetFilter` on that field on a Card the landing moved reads 0 in BC and `<no>` in
+    /// the runner (`Calls_Flag_Filter_*`, HandedFilterCardLanding.al:1990-:2057): refused. The same read on a page that did not land
+    /// keeps main's answer, and so does a Boolean field no SetFilter touched.
+    pub(super) fn refuse_get_filter_after_card_set_filter(&self, st: &St, pos: usize) -> Result<(), Signal> {
+        let s = st.borrow();
+        if s.card_landed.is_some() && s.card_set_filter_fields.contains(&pos) {
+            return unsupported(
+                "TestFilter.GetFilter of a Boolean field after TestFilter.SetFilter on it on a Card whose action filter the landing measured \
+                 (BC reads 0 there, the runner reads the filter text no)",
+            );
         }
         Ok(())
     }

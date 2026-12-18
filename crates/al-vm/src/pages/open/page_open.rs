@@ -1723,6 +1723,7 @@ impl Session {
         let earlier_test_method = std::mem::replace(&mut s.opened_in_test_method, self.pages.test_methods_started);
         s.open_writes = Some(self.write_mark());
         s.card_landed = None;
+        s.card_set_filter_fields.clear();
         if first_run {
             return;
         }

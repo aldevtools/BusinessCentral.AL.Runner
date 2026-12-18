@@ -1,0 +1,17 @@
+# key	entry
+R9 Tests::First_S1	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::Landed_SetFilterGetFilterId	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::Last_S1	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::PrevPrev_S1	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::Prev_S1	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::Props_S1	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::SetFilterIdRange_S1	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::SetFilterIdThree_S1	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::SetFilterIdView_S1	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::SetFilterIdView_S4	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::SetFilterOneRead_S1	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::SetFilterZeroRead_S1	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::Landed_GetFilterFlagNoSet	ASSUMED card-action-filtered-row-lands,testfilter-view-filter-number (corpus PR 2058)
+R9 Tests::Stay_GetFilterFlag	ASSUMED testfilter-view-filter-number (corpus PR 2058)
+R9 Tests::Landed_SetFilterGetFilterFlag	REFUSED TestFilter.GetFilter of a Boolean field after TestFilter.SetFilter on it on a Card whose action filter the landing measured
+R9 Tests::Landed_SetValue	REFUSED TestPage.SetValue() on a Card whose action filter the landing measured
