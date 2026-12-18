@@ -1,0 +1,14 @@
+# key	entry
+N7586 Tests::Default_Codeunit_Own	ASSUMED geturl-client-forms (corpus PR 2323, al-runner issue 7586)
+N7586 Tests::Default_Query_Own	ASSUMED geturl-client-forms (corpus PR 2323, al-runner issue 7586)
+N7586 Tests::Phone_Codeunit_Empty	ASSUMED geturl-client-forms (corpus PR 2323, al-runner issue 7586)
+N7586 Tests::Tablet_Table_Own	ASSUMED geturl-client-forms (corpus PR 2323, al-runner issue 7586)
+N7586 Tests::Default_PageRecord_NoUseFilters	ASSUMED geturl-client-forms (corpus PR 2323, al-runner issue 7586)
+N7586 Tests::Desktop_PageRecord_FilterTrue	ASSUMED geturl-client-forms (corpus PR 2323, al-runner issue 7586)
+N7586 Tests::Default_QueryRecord_Empty	ASSUMED geturl-client-forms (corpus PR 2323, al-runner issue 7586)
+N7586 Tests::SOAP_Company_Punctuation	ASSUMED geturl-client-forms (corpus PR 2323, al-runner issue 7586)
+N7586 Tests::OData_Company_Apostrophe	ASSUMED geturl-client-forms (corpus PR 2323, al-runner issue 7586)
+N7586 Tests::Api_Company_Missing_Punctuation	ASSUMED geturl-client-forms (corpus PR 2323, al-runner issue 7586)
+N7586 Tests::Api_Company_Own	ASSUMED geturl-client-forms (corpus PR 2323, al-runner issue 7586)
+N7586 Tests::Api_Table_Empty	ASSUMED geturl-client-forms (corpus PR 2323, al-runner issue 7586)
+N7586 Tests::SOAP_CodeunitRecord_Empty	PINNED corpus:"SS UrlSvc Record Tests"/ClientCases

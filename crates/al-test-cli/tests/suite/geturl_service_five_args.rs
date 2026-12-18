@@ -66,10 +66,8 @@ fn five_argument_service_forms() {
     for name in [
         "Temporary",
         "OtherTable",
-        "Report",
         "ApiPageApi",
         "ApiPageODataV4",
-        "CardPage",
         "UnknownCodeunit",
         // A codeunit is measured with a Record only (corpus:"SS UrlSvc Record Tests"/ClientCases), not with a RecordRef.
         "CodeunitRecordRef",

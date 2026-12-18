@@ -138,6 +138,36 @@ impl Session {
             .filter(|stored| stored == name))
     }
 
+    /// The `Id` of the company `name`: the host's company id for the session company, the `Id` of the company's row in the
+    /// Company table, and for the corpus database's second company `My Company` (absent from the table unless `--companies`
+    /// declares it) the host id with bytes 8 and 9 set to 0 and 1, as the `--companies` seed gives its second company (the id
+    /// is a host value, ADR-013 decision 9). `None` for a company that does not exist.
+    pub(crate) fn company_id_of(&self, name: &str) -> Result<Option<[u8; 16]>, Signal> {
+        let host_id = self.host.identity.company_id();
+        if !self.cx.company.is_empty() && name == &*self.cx.company {
+            return Ok(Some(host_id));
+        }
+        if self.find_company(name)?.is_some()
+            && let Some(t) = self.company_table()
+            && let Ok(key) = ops::convert(Value::Text(name.to_string().into()), &t.fields[0].ty)
+            && let Some(at) = t.fields.iter().position(|f| f.id == 8000)
+            && let Some(row) = self
+                .store
+                .get(&self.cx, &t, &[key])
+                .map_err(|e| Signal::unsupported(format!("store error {e}")))?
+            && let Value::Guid(g) = row[at]
+        {
+            return Ok(Some(g));
+        }
+        if name == CORPUS_OTHER_COMPANY {
+            let mut id = host_id;
+            id[8] = 0;
+            id[9] = 1;
+            return Ok(Some(id));
+        }
+        Ok(None)
+    }
+
     /// The error of a company that does not exist, for `ChangeCompany` with the answer dropped and
     /// for `RecordRef.Open` (record/TestChangeCompanyFiltersCopyDeleteContracts.al:225-227, 253-256).
     pub(crate) fn company_missing(name: &str) -> Signal {
