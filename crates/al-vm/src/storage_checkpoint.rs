@@ -354,7 +354,7 @@ impl Session {
     /// `runner_rollback::left` measure: a kept sequence goes into `sequences` as the test left it, and every served key and
     /// sequence gets the assumption of its cell; an unmeasured sequence goes into `changes.sequences`. Those of
     /// `runner-function-storage` and `runner-function-no-commit` go into the `served_*` lists (read in the next test only);
-    /// those of `runner-function-next-kept` and `runner-function-range-commit` keep their marks until the codeunit ends, and are returned. `checkpoint`: the
+    /// those of `runner-function-next-kept` and of `runner_rollback::RULE_MARKS` keep their marks until the codeunit ends, and are returned. `checkpoint`: the
     /// slots at the checkpoint. On a major that inherits a probe's answer, a served cell's reader takes the inherited mark too.
     fn serve_measured(
         &mut self,

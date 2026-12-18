@@ -400,7 +400,7 @@ fn parity_without_the_first_test_refuses_a_runner_function_sequence_read() {
 }
 
 /// Every cell of corpus PR 2342 that traps an error draws with Range(3) and Next in one test. A trap beside a Range alone has
-/// no cell and keeps main's refusal. A trap beside a Next alone keeps main's answer: main reads it through
+/// no cell and is refused (main serves it through runner-function-trapped-error). A trap beside a Next alone keeps main's answer: main reads it through
 /// `runner-function-next-kept`, as before this pull request, without the trapped-error id (review of PR 10908, round 1, MED 1
 /// and MED 2).
 #[test]
