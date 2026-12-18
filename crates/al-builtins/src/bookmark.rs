@@ -283,7 +283,7 @@ mod tests {
         for code in ["A*B", "A\"B", "A--", "AB-", "ZZZ", "\u{d6}1"] {
             let (size, data) = wide(&guid, code, 83651, true);
             assert_eq!(size, 6 + 18 + 5 + 2 * code.chars().count(), "Code {code:?}");
-            assert_eq!(data[24..27], [0x02, 0x7b, 0xff], "Code {code:?}");
+            assert_eq!(data[22..25], [0x02, 0x7b, 0xff], "Code {code:?}");
         }
     }
 
