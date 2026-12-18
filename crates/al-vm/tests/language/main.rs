@@ -218,6 +218,7 @@ mod query_getfilters_static_filter;
 mod quoted_this_variable;
 mod rec_field_by_var;
 mod record_bare_exit;
+mod record_events;
 mod recordid_bookmark;
 mod recordid_code_text_key;
 mod recordid_evaluate_fieldref;
