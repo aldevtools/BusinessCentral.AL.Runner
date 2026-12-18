@@ -139,6 +139,29 @@ fn kinds() -> Vec<Kind> {
             page: false,
             body: "UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {L} dataset { dataitem(Row; \"MX Row\") { column(Id; Id) { } dataitem(Inner; \"MX Log\") { DataItemLinkReference = Row; DataItemLink = Name = field(Id); column(InName; Name) { } } } }",
         },
+        // Facts only the cells of the Twin10 cells (corpus PR 2136 round 10) ran, with the result used: a nested temporary item over the parent's
+        // own table (G5_20 :2753), `order(descending)` (G5_19 :2693), a `filter(` on a Text field (G5_19). Their dropped results have no cell.
+        Kind {
+            key: "K9f",
+            page: false,
+            body: leak(format!(
+                "UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {{L}} dataset {{ dataitem(Row; \"MX Row\") {{ column(Id; Id) {{ }} dataitem(Tmp; \"MX Row\") {{ UseTemporary = true; column(TmpId; Id) {{ }} }} }} }} {LOG}"
+            )),
+        },
+        Kind {
+            key: "K9g",
+            page: false,
+            body: leak(format!(
+                "UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {{L}} dataset {{ dataitem(Row; \"MX Row\") {{ DataItemTableView = sorting(Id) order(descending); column(Id; Id) {{ }} }} }} {LOG}"
+            )),
+        },
+        Kind {
+            key: "K9h",
+            page: false,
+            body: leak(format!(
+                "UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {{L}} dataset {{ dataitem(Row; \"MX Log\") {{ DataItemTableView = sorting(Name) where(Name = filter('a'|'b')); column(N; Name) {{ }} }} }} {LOG}"
+            )),
+        },
         // The same items in the other order (the temporary one first): no cell ran it.
         Kind {
             key: "K7r",
@@ -313,6 +336,14 @@ const SERVED: &[(&str, &str, &str)] = &[
     // A chain of linked items that state their parent (G1_S4_LP_SA :1643, _SAR :1673).
     ("K9d", "SaveXmlStatic", "G1_S4_LP_SA :1643"),
     ("K9d", "SaveXmlRef", "G1_S4_LP_SAR :1673"),
+    // Round 10 facts, the result used only (G5_20 :2753, :2783; G5_19 :2693).
+    ("K9f", "SaveXmlStatic", "G5_20_LP_SA :2753"),
+    ("K9f", "SaveXmlRef", "G5_20_LP_SAR :2783"),
+    ("K9g", "SaveXmlStatic", "G5_19 :2693"),
+    ("K9g", "SaveXmlRef", "G5_19 :2693"),
+    ("K9h", "SaveXmlStatic", "G5_19 :2693"),
+    // The RecordRef of "MX Log" is of the item's table.
+    ("K9h", "SaveXmlRefOtherTable", "G5_19 :2693"),
     // An RDLC report with a request page that is not shown (FRP).
     ("K8", "RunIdFalse", "FRP :7171/:7181/:7191"),
     ("K8", "SaveXmlStatic", "FRP :7201/:7211/:7221"),
@@ -554,56 +585,43 @@ fn the_dropped_save_without_a_recordref_is_served_where_a_cell_ran_it() {
     assert!(!has("K9a"), "G1's structures ran the result used only");
 }
 
-/// Cell 28 (Twin10 G5_28_Restrictive_* :3246, :3279, G5_28_NonRestrictive_* :3312, :3345): a test method with `[TestPermissions(Restrictive)]`
-/// or `(NonRestrictive)` in a codeunit with `TestPermissions = Disabled` is served for the two shapes the cells ran: the static SaveAs to
-/// Xml of an RDLC layout-pair report with an OnPreReport, and `Run(Id, false)` of a ProcessingOnly report with OnPreReport and OnPostReport
-/// and no item. A report without the OnPreReport, with only one of the two triggers, or the other form keeps main's refusal.
+/// Cell 28 (Twin10 G5_28_Restrictive_* :3246, :3279, G5_28_NonRestrictive_* :3312, :3345): the runner reads `read=Yes` where BC reads `No`
+/// on N and does not enforce the set the attribute assigns, so a test method with `[TestPermissions(Restrictive)]` or `(NonRestrictive)`
+/// in a codeunit with `TestPermissions = Disabled` serves nothing: `SaveAs` and `Run(Id, false)` keep main's refusal, while the
+/// Disabled controls (the same forms without the attribute) are served.
 #[test]
-fn a_method_attribute_serves_the_two_shapes_of_cell_28_and_refuses_the_others() {
+fn a_method_attribute_serves_nothing() {
     let app = r#"
 table 54000 "MA Row" { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } keys { key(PK; Id) { Clustered = true; } } }
 table 54001 "MA Log" { fields { field(1; Name; Text[50]) { } } keys { key(PK; Name) { Clustered = true; } } }
 report 54010 "MA Pre Post X" { ProcessingOnly = true; UseRequestPage = false; InherentPermissions = X; trigger OnPreReport() var L: Record "MA Log"; begin L.Name := 'a'; if L.Insert() then; end; trigger OnPostReport() begin end; }
-report 54011 "MA Post Only X" { ProcessingOnly = true; UseRequestPage = false; InherentPermissions = X; trigger OnPostReport() begin end; }
-report 54012 "MA Pre Only X" { ProcessingOnly = true; UseRequestPage = false; InherentPermissions = X; trigger OnPreReport() var L: Record "MA Log"; begin L.Name := 'a'; if L.Insert() then; end; }
 report 54013 "MA Pair Pre X" { UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; InherentPermissions = X; dataset { dataitem(Row; "MA Row") { column(Id; Id) { } } } trigger OnPreReport() begin end; }
-report 54014 "MA Pair X" { UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; InherentPermissions = X; dataset { dataitem(Row; "MA Row") { column(Id; Id) { } } } }
 codeunit 54020 "MA Tests"
 {
     Subtype = Test; TestPermissions = Disabled;
-    local procedure Save(Id: Integer) begin Save2(Id); end;
-    local procedure Save2(Id: Integer) var B: Record "MA Row" temporary; O: OutStream; R: Boolean; begin B.Data.CreateOutStream(O); R := Report.SaveAs(Id, '', ReportFormat::Xml, O); end;
+    local procedure Save(Id: Integer) var B: Record "MA Row" temporary; O: OutStream; R: Boolean; begin B.Data.CreateOutStream(O); R := Report.SaveAs(Id, '', ReportFormat::Xml, O); end;
     [Test] [TestPermissions(TestPermissions::Restrictive)] procedure Restrictive_PrePost_Run() begin Report.Run(Report::"MA Pre Post X", false); end;
     [Test] [TestPermissions(TestPermissions::NonRestrictive)] procedure NonRestrictive_PrePost_Run() begin Report.Run(Report::"MA Pre Post X", false); end;
-    [Test] [TestPermissions(TestPermissions::Restrictive)] procedure Restrictive_PostOnly_Run() begin Report.Run(Report::"MA Post Only X", false); end;
-    [Test] [TestPermissions(TestPermissions::Restrictive)] procedure Restrictive_PreOnly_Run() begin Report.Run(Report::"MA Pre Only X", false); end;
     [Test] [TestPermissions(TestPermissions::Restrictive)] procedure Restrictive_PairPre_Save() begin Save(Report::"MA Pair Pre X"); end;
     [Test] [TestPermissions(TestPermissions::NonRestrictive)] procedure NonRestrictive_PairPre_Save() begin Save(Report::"MA Pair Pre X"); end;
-    [Test] [TestPermissions(TestPermissions::Restrictive)] procedure Restrictive_Pair_Save() begin Save(Report::"MA Pair X"); end;
     [Test] [TestPermissions(TestPermissions::Restrictive)] procedure Restrictive_PairPre_Run() begin Report.Run(Report::"MA Pair Pre X", false); end;
-    [Test] [TestPermissions(TestPermissions::Restrictive)] procedure Restrictive_PrePost_Save_Refused() begin Save(Report::"MA Pre Post X"); end;
-    [Test] procedure Inherit_PrePost_Run() begin Report.Run(Report::"MA Pre Post X", false); end;
+    [Test] procedure Disabled_PrePost_Run() begin Report.Run(Report::"MA Pre Post X", false); end;
+    [Test] procedure Disabled_PairPre_Save() begin Save(Report::"MA Pair Pre X"); end;
 }
 "#;
     let rt = run_app(app);
     let served = |t: &str| served(&rt, t).unwrap_or_else(|e| panic!("{e}"));
+    for t in ["Disabled_PrePost_Run", "Disabled_PairPre_Save"] {
+        assert!(served(t), "{t}: the control cell");
+    }
     for t in [
         "Restrictive_PrePost_Run",
         "NonRestrictive_PrePost_Run",
         "Restrictive_PairPre_Save",
         "NonRestrictive_PairPre_Save",
-        "Inherit_PrePost_Run",
-    ] {
-        assert!(served(t), "{t}: a cell ran it");
-    }
-    for t in [
-        "Restrictive_PostOnly_Run",
-        "Restrictive_PreOnly_Run",
-        "Restrictive_Pair_Save",
         "Restrictive_PairPre_Run",
-        "Restrictive_PrePost_Save_Refused",
     ] {
-        assert!(!served(t), "{t}: no cell ran it");
+        assert!(!served(t), "{t}: the attribute serves nothing");
     }
 }
 
@@ -626,5 +644,85 @@ codeunit 54121 "MV Tests"
         served(&rt, "Variant_Ref").expect("outcome"),
         "{:?}",
         result(&rt, "Variant_Ref").outcome
+    );
+}
+
+/// The RecordRef of the G5_21 cells has every state a fresh `GetTable` gives. One that carries `SetLoadFields`, `ChangeCompany` or
+/// `ReadIsolation`, set on the record before `GetTable` or on the RecordRef, is no cell's: the SaveAs with it keeps main's refusal, the
+/// plain one is served.
+#[test]
+fn a_recordref_with_a_state_no_cell_set_is_refused() {
+    let app = r#"
+table 54200 "MR Row" { fields { field(1; Id; Integer) { } field(2; Val; Integer) { } field(3; Data; Blob) { } } keys { key(PK; Id) { Clustered = true; } } }
+report 54210 "MR Pair X" { UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; InherentPermissions = X; dataset { dataitem(Row; "MR Row") { column(Id; Id) { } } } }
+codeunit 54220 "MR Tests"
+{
+    Subtype = Test; TestPermissions = Disabled;
+    local procedure Save(var Row: Record "MR Row"; Which: Integer)
+    var B: Record "MR Row" temporary; O: OutStream; R: Boolean; Ref: RecordRef;
+    begin
+        B.Data.CreateOutStream(O);
+        Ref.GetTable(Row);
+        case Which of
+            1: Ref.SetLoadFields(2);
+            2: Ref.ChangeCompany(CompanyName());
+            3: Ref.ReadIsolation := IsolationLevel::ReadUncommitted;
+        end;
+        R := Report.SaveAs(Report::"MR Pair X", '', ReportFormat::Xml, O, Ref);
+    end;
+    [Test] procedure Plain() var Row: Record "MR Row"; begin Save(Row, 0); end;
+    [Test] procedure RecSetLoadFields() var Row: Record "MR Row"; begin Row.SetLoadFields(Row.Val); Save(Row, 0); end;
+    [Test] procedure RecChangeCompany() var Row: Record "MR Row"; begin Row.ChangeCompany(CompanyName()); Save(Row, 0); end;
+    [Test] procedure RecReadIsolation() var Row: Record "MR Row"; begin Row.ReadIsolation := IsolationLevel::ReadUncommitted; Save(Row, 0); end;
+    [Test] procedure RefSetLoadFields() var Row: Record "MR Row"; begin Save(Row, 1); end;
+    [Test] procedure RefChangeCompany() var Row: Record "MR Row"; begin Save(Row, 2); end;
+    [Test] procedure RefReadIsolation() var Row: Record "MR Row"; begin Save(Row, 3); end;
+}
+"#;
+    let rt = run_app(app);
+    assert!(
+        served(&rt, "Plain").expect("outcome"),
+        "{:?}",
+        result(&rt, "Plain").outcome
+    );
+    let served_wrongly: Vec<&str> = [
+        "RecSetLoadFields",
+        "RecChangeCompany",
+        "RecReadIsolation",
+        "RefSetLoadFields",
+        "RefChangeCompany",
+        "RefReadIsolation",
+    ]
+    .into_iter()
+    .filter(|t| served(&rt, t).expect("outcome"))
+    .collect();
+    assert!(served_wrongly.is_empty(), "{served_wrongly:?}");
+}
+
+/// No cell assigned a permission set from inside a report: a trigger that calls codeunit "Permissions Mock" (131006) or "Library - Lower Permissions" (the latter is tested here) keeps main's refusal; the
+/// same report without the call is served.
+#[test]
+fn a_report_that_assigns_a_permission_set_keeps_mains_refusal() {
+    let app = r#"
+codeunit 54330 "Library - Lower Permissions" { procedure SetExactPermissionSet(Role: Code[20]) begin end; }
+report 54310 "ML Plain X" { ProcessingOnly = true; UseRequestPage = false; InherentPermissions = X; trigger OnPreReport() begin end; }
+report 54311 "ML Lowering X" { ProcessingOnly = true; UseRequestPage = false; InherentPermissions = X; trigger OnPreReport() var M: Codeunit "Library - Lower Permissions"; begin M.SetExactPermissionSet('X'); end; }
+codeunit 54320 "ML Tests"
+{
+    Subtype = Test; TestPermissions = Disabled;
+    [Test] procedure Plain() begin Report.Run(Report::"ML Plain X", false); end;
+    [Test] procedure Lowering() begin Report.Run(Report::"ML Lowering X", false); end;
+}
+"#;
+    let rt = run_app(app);
+    assert!(
+        served(&rt, "Plain").expect("outcome"),
+        "{:?}",
+        result(&rt, "Plain").outcome
+    );
+    assert!(
+        !served(&rt, "Lowering").expect("outcome"),
+        "{:?}",
+        result(&rt, "Lowering").outcome
     );
 }

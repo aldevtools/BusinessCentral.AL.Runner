@@ -291,3 +291,46 @@ report 51140 "RIR Plain"
     UseRequestPage = false;
     trigger OnPreReport() begin end;
 }
+
+// G5_20 (:2753, :2783): a nested temporary item over the parent's own table; the dropped result has no cell.
+report 51141 "RIR Own Temp X"
+{
+    UseRequestPage = false;
+    DefaultLayout = RDLC;
+    RDLCLayout = './src/Rir.rdlc';
+    InherentPermissions = X;
+    dataset
+    {
+        dataitem(A; "RIR Row")
+        {
+            column(CA; Id) { }
+            dataitem(T; "RIR Row") { UseTemporary = true; column(CT; Id) { } }
+        }
+    }
+    trigger OnPreReport() begin end;
+}
+
+// G5_19 (:2693): an order(descending) view; the dropped result has no cell.
+report 51142 "RIR Order X"
+{
+    UseRequestPage = false;
+    DefaultLayout = RDLC;
+    RDLCLayout = './src/Rir.rdlc';
+    InherentPermissions = X;
+    dataset { dataitem(A; "RIR Row") { DataItemTableView = sorting(Id) order(descending); column(CA; Id) { } } }
+    trigger OnPreReport() begin end;
+}
+
+// A trigger that assigns a permission set: no cell did.
+codeunit 51143 "Library - Lower Permissions"
+{
+    procedure SetOutsideWithoutExecute(Role: Code[20]) begin end;
+}
+
+report 51144 "RIR Lowering X"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    InherentPermissions = X;
+    trigger OnPreReport() var M: Codeunit "Library - Lower Permissions"; begin M.SetOutsideWithoutExecute('X'); end;
+}

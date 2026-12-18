@@ -124,20 +124,4 @@ impl Kind {
                     | (StaticSaveXmlRef, Twin::SaveXmlRef | Twin::SaveXmlRefDropped)
             )
     }
-
-    /// The two shapes cell 28 ran under a test method whose `[TestPermissions]` says Restrictive or NonRestrictive in a codeunit with
-    /// `TestPermissions = Disabled` (Twin10 G5_28_Restrictive_* :3246, :3279, G5_28_NonRestrictive_* :3312, :3345): `SaveAs` to Xml, the
-    /// result used, of an RDLC report with the layout pair, an item and an OnPreReport; `Run(Id, false)` of a ProcessingOnly report
-    /// without an item. Every other form refuses under such a method.
-    pub(in crate::reports) fn serves_under_method_attribute(
-        self,
-        twin: Twin,
-        pre_report: bool,
-        post_report: bool,
-    ) -> bool {
-        matches!(
-            (self, twin, pre_report, post_report),
-            (Kind::StaticSaveXml, Twin::SaveXml, true, _) | (Kind::StaticRun, Twin::RunIdFalse, true, true)
-        )
-    }
 }

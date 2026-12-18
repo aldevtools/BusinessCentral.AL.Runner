@@ -117,6 +117,9 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Covered, 
     if quit_unmeasured(engine, object) {
         return Err("CurrReport.Quit where no cell measured it");
     }
+    if lowers_permissions(engine, object) {
+        return Err("a call that assigns a permission set from a body");
+    }
     if r.extension_order.is_some() {
         return Err("an extension order");
     }
@@ -229,16 +232,7 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Covered, 
         .page
         .as_ref()
         .is_some_and(|p| p.triggers.iter().any(|(n, _)| n == "onqueryclosepage"));
-    // The structures that only round 10's cells ran: more than two items, a `DataItemLinkReference`, or two top-level items over one table
-    // (C2's pair is over two tables). Their dropped-result forms have no cell.
-    let used_only = r.items.len() > 2
-        || r.items
-            .iter()
-            .any(|i| i.stated_properties.iter().any(|p| p == "dataitemlinkreference"))
-        || r.items
-            .iter()
-            .enumerate()
-            .any(|(n, i)| i.parent.is_none() && r.items[..n].iter().any(|j| j.parent.is_none() && j.table == i.table));
+    let used_only = used_only_structure(engine, r);
     let mut page = Page::Free;
     if r.has_request_page {
         if po {
@@ -539,6 +533,81 @@ fn po_request_page_unshown(o: &ir::Object, r: &ir::Report) -> bool {
         && p.triggers.iter().all(|(n, _)| n == "onqueryclosepage")
         && controls.iter().any(|c| c.kind == ir::ControlKind::Field)
         && controls.iter().all(field_ok)
+}
+
+/// The structures that only the Twin10 cells (corpus PR 2136 round 10) ran with the result used: more than two items, two link pairs, a
+/// `DataItemLinkReference`, an `order(` or Text `filter(` view, a nested temporary item over its parent's own table (G5_20 :2753-:2803), or
+/// two top-level items over one table (C2's pair is over two tables). Their dropped-result forms have no cell.
+fn used_only_structure(engine: &crate::Engine, r: &ir::Report) -> bool {
+    r.items.len() > 2
+        || r.items.iter().any(|i| i.link.len() > 1 || round10_view(engine, i))
+        || r.items.iter().enumerate().any(|(k, i)| {
+            i.parent
+                .is_some_and(|p| i.link.is_empty() && r.items[p].table == i.table && k > p)
+        })
+        || r.items
+            .iter()
+            .any(|i| i.stated_properties.iter().any(|p| p == "dataitemlinkreference"))
+        || r.items
+            .iter()
+            .enumerate()
+            .any(|(n, i)| i.parent.is_none() && r.items[..n].iter().any(|j| j.parent.is_none() && j.table == i.table))
+}
+
+/// Whether a body of the report calls codeunit "Permissions Mock" (131006) or "Library - Lower Permissions", which assign the session's
+/// permission sets. No cell assigned a set from inside a report. The twin principle (X, E and B equal N in every cell) holds for the
+/// bodies the cells ran; a set assigned in one is not among them.
+fn lowers_permissions(engine: &crate::Engine, object: usize) -> bool {
+    let objects = &engine.program.objects;
+    let Some(r) = objects[object].report.as_ref() else {
+        return false;
+    };
+    let mut found = false;
+    for routine in std::iter::once(object)
+        .chain(r.extensions.iter().copied())
+        .flat_map(|o| &objects[o].routines)
+    {
+        ir::types::for_each_expr_post(routine.body.stmts(), &mut |e| {
+            found |= matches!(e, ir::Expr::Call { object, .. }
+                if objects[*object].id == Some(crate::permissions::PERMISSIONS_MOCK)
+                    || objects[*object].name == "Library - Lower Permissions");
+        });
+    }
+    found
+}
+
+/// Whether an item's view says what only the cells of round 10 ran with the result used: `order(` (G5_19 :2693) or a `filter(` on a field
+/// that is no Integer (G5_19, a Text field).
+fn round10_view(engine: &crate::Engine, item: &ir::ReportItem) -> bool {
+    use al_builtins::value::RtType;
+    let Some(view) = item.view.as_deref() else {
+        return false;
+    };
+    if view.to_ascii_lowercase().contains("order(") {
+        return true;
+    }
+    let fields = item
+        .table
+        .and_then(|t| engine.program.objects[t].table.as_ref())
+        .map(|t| &t.fields);
+    let mut rest = view;
+    while let Some(at) = rest.to_ascii_lowercase().find("filter(") {
+        let before = rest[..at].trim_end().trim_end_matches('=').trim_end();
+        let name = before
+            .rsplit([',', '('])
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .trim_matches('"');
+        let integer = fields
+            .and_then(|f| f.iter().find(|f| f.name.eq_ignore_ascii_case(name)))
+            .is_some_and(|f| matches!(f.ty, RtType::Integer));
+        if !integer {
+            return true;
+        }
+        rest = &rest[at + "filter(".len()..];
+    }
+    false
 }
 
 /// Whether the declaring report calls `CurrReport.Quit` where no cell measured it. P3 and C1 call it in a local procedure of a

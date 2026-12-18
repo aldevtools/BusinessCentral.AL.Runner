@@ -8,14 +8,13 @@
 //!   in a test codeunit with `TestPermissions = Disabled`, on the newest supported major (corpus PR 2136); BC 27 and 28 keep main's
 //!   refusal there. The lowered arm above serves on every supported major. Round 10 (`"LT RIT Twin10 Tests"`) widened the item
 //!   structures, the request pages and the dropped result of an RDLC report, the ProcessingOnly report without an item, the first use of a
-//!   variable by a procedure and the RecordRef's state, and added the method attribute of cell 28 (`MethodState`). The bodies of the
+//!   variable by a procedure and the RecordRef's state. The method attribute of cell 28 is refused (`MethodState::Attribute`). The bodies of the
 //!   triggers and procedures are not read: an unlowered session has no permission check (the entry's third clause).
 //!
 //! Every served start carries the assumption `report-inherent-permissions-execute`. The checks no start form changes run in
 //! `report_admission`, before OnInitReport, so a `CurrReport.Quit` there cannot skip them.
 
 use super::*;
-use crate::permission_bulk_no_match::MethodState;
 use crate::permissions::Verdict;
 mod report_features;
 mod twin_forms;
@@ -415,7 +414,14 @@ impl Session {
                         && !rec.marked_only
                         && rec.adhoc.is_none()
                         && rec.filter_group == 0
-                        && rec.field_descending == 0;
+                        && rec.field_descending == 0
+                        // The defaults of every fact the G5_21 cells did not vary.
+                        && !rec.change_company_called
+                        && !rec.crm
+                        && rec.read_isolation == 0
+                        && rec.security_filtering == 0
+                        && rec.auto_calc.is_empty()
+                        && rec.load.list.request().is_none();
                     // A temporary item's table is no cell's RecordRef (R8's is the first item's).
                     plain
                         && (schema.report().items.iter()).any(|i| {
@@ -500,13 +506,8 @@ impl Session {
         let measured = twin.is_some_and(|t| {
             kind.serves(t, pre)
                 && covered.serves(t)
-                && match self.test_method_state() {
-                    Some(MethodState::Disabled) => true,
-                    Some(MethodState::Attribute) => {
-                        kind.serves_under_method_attribute(t, pre, report.on_post.is_some())
-                    }
-                    None => false,
-                }
+                // Cell 28 (the method attribute) ran where the runner reads `read=Yes` for BC's `No` on N: refused, not served.
+                && self.test_method_permissions_disabled()
         });
         // The unlowered cells ran on BC 29: there 27 and 28 keep main's refusal, a later major inherits them (flagged, read last). The
         // lowered arm serves on every supported version (the probe of PR 2075 measured each).

@@ -45,6 +45,29 @@ codeunit 51150 "RIR Tests"
     // The control: a report without either property runs on every version, as on main.
     [Test] procedure Plain_RunIdFalse() begin Report.Run(Report::"RIR Plain", false); end;
 
+    local procedure SaveRefState(OnRecord: Integer; OnRef: Integer)
+    var
+        Buf: Record "RIR Log" temporary;
+        Row: Record "RIR Row";
+        Ref: RecordRef;
+        OutS: OutStream;
+        Used: Boolean;
+    begin
+        Buf.Data.CreateOutStream(OutS);
+        case OnRecord of
+            1: Row.SetLoadFields(Row.Val);
+            2: Row.ChangeCompany(CompanyName());
+            3: Row.ReadIsolation := IsolationLevel::ReadUncommitted;
+        end;
+        Ref.GetTable(Row);
+        case OnRef of
+            1: Ref.SetLoadFields(2);
+            2: Ref.ChangeCompany(CompanyName());
+            3: Ref.ReadIsolation := IsolationLevel::ReadUncommitted;
+        end;
+        Used := Report.SaveAs(Report::"RIR Siblings X", '', ReportFormat::Xml, OutS, Ref);
+    end;
+
     // Item structures (cells 1, 2, 4, 7): served.
     [Test] procedure Siblings_SaveAs() begin SaveUsed(Report::"RIR Siblings X"); end;
     [Test] procedure Siblings_SaveAs_RecordRef() begin SaveRef(Report::"RIR Siblings X", false, false); end;
@@ -71,6 +94,25 @@ codeunit 51150 "RIR Tests"
     // Cell 11c: the request page with OnQueryClosePage, SaveAs only; Run(Id, false) has no cell.
     [Test] procedure ClosingPage_SaveAs() begin SaveUsed(Report::"RIR Closing Page X"); end;
     [Test] procedure ClosingPage_RunIdFalse() begin Report.Run(Report::"RIR Closing Page X", false); end;
+
+    // G5_20, G5_19: served with the result used, the dropped result has no cell.
+    [Test] procedure OwnTemp_SaveAs() begin SaveUsed(Report::"RIR Own Temp X"); end;
+    [Test] procedure OwnTemp_SaveAs_RecordRef_Dropped() begin SaveRef(Report::"RIR Own Temp X", false, true); end;
+    [Test] procedure OwnTemp_SaveAs_Dropped() begin SaveDropped(Report::"RIR Own Temp X"); end;
+    [Test] procedure Order_SaveAs() begin SaveUsed(Report::"RIR Order X"); end;
+    [Test] procedure Order_SaveAs_Dropped() begin SaveDropped(Report::"RIR Order X"); end;
+
+    // A RecordRef with a state no cell set: SetLoadFields, ChangeCompany, ReadIsolation (on the record before GetTable, and on the RecordRef).
+    [Test] procedure RecordRef_Plain() begin SaveRefState(0, 0); end;
+    [Test] procedure RecordRef_RecordSetLoadFields() begin SaveRefState(1, 0); end;
+    [Test] procedure RecordRef_RecordChangeCompany() begin SaveRefState(2, 0); end;
+    [Test] procedure RecordRef_RecordReadIsolation() begin SaveRefState(3, 0); end;
+    [Test] procedure RecordRef_RefSetLoadFields() begin SaveRefState(0, 1); end;
+    [Test] procedure RecordRef_RefChangeCompany() begin SaveRefState(0, 2); end;
+    [Test] procedure RecordRef_RefReadIsolation() begin SaveRefState(0, 3); end;
+
+    // A trigger that calls the Lower Permissions library.
+    [Test] procedure Lowering_RunIdFalse() begin Report.Run(Report::"RIR Lowering X", false); end;
 
     // Cells 23 and 24: OnPostReport alone.
     [Test] procedure PostOnly_RunIdFalse() begin Report.Run(Report::"RIR Post Only X", false); end;

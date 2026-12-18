@@ -1,12 +1,13 @@
 # key	entry
 RIR Method Tests::Disabled_PreAndPost_RunIdFalse	ASSUMED ran-after-refused-step,report-inherent-permissions-execute (Twin10 G5_28_Disabled_PO_Run :3215)	29
-RIR Method Tests::NonRestrictive_PreAndPost_RunIdFalse	ASSUMED report-inherent-permissions-execute (Twin10 G5_28_NonRestrictive_PO_Run :3345)	29
-RIR Method Tests::Restrictive_PreAndPost_RunIdFalse	ASSUMED report-inherent-permissions-execute (Twin10 G5_28_Restrictive_PO_Run :3279)	29
 RIR Tests::Chain_SaveAs	ASSUMED report-inherent-permissions-execute (Twin10 G1_S4_LP_SA :1643)	29
 RIR Tests::ClosingPage_SaveAs	ASSUMED ran-after-refused-step,report-inherent-permissions-execute (Twin10 G2_11c_SAW :3917)	29
 RIR Tests::FirstUse_SetGlobal	ASSUMED ran-after-refused-step,report-inherent-permissions-execute (Twin10 G4_13_Procedure :2513)	29
 RIR Tests::Forest_SaveAs	ASSUMED report-inherent-permissions-execute (Twin10 G1_S7_LP_SA :1853)	29
+RIR Tests::Order_SaveAs	ASSUMED ran-after-refused-step,report-inherent-permissions-execute (Twin10 G5_19 :2693)	29
+RIR Tests::OwnTemp_SaveAs	ASSUMED ran-after-refused-step,report-inherent-permissions-execute (Twin10 G5_20_LP_SA :2753)	29
 RIR Tests::PostOnly_RunIdFalse	ASSUMED ran-after-refused-step,report-inherent-permissions-execute (Twin10 G5_23_PO_Run :2993)	29
+RIR Tests::RecordRef_Plain	ASSUMED ran-after-refused-step,report-inherent-permissions-execute (Twin10 G1_S1_LP_SAR :1253)	29
 RIR Tests::RenderPage_RunIdFalse	ASSUMED ran-after-refused-step,report-inherent-permissions-execute,report-run-without-output (FRP :7171)	29
 RIR Tests::RenderPre_SaveAs_Dropped	ASSUMED ran-after-refused-step,report-inherent-permissions-execute (Twin10 G3_12b_ok_NoRef_Dropped :2333)	29
 RIR Tests::RenderPre_SaveAs_RecordRef_Dropped	ASSUMED ran-after-refused-step,report-inherent-permissions-execute (Twin10 G3_12b_ok_RecordRef_Dropped :2393)	29
