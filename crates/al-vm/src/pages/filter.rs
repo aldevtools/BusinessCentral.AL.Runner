@@ -149,7 +149,11 @@ impl Session {
             }
             PageMethod::SetFilter => {
                 let pos = field_arg(args, 0)?;
-                self.note_card_set_filter(st, pos, matches!(table.fields[pos].ty, al_builtins::value::RtType::Boolean));
+                self.note_card_set_filter(
+                    st,
+                    pos,
+                    matches!(table.fields[pos].ty, al_builtins::value::RtType::Boolean),
+                );
                 let text = match args.get(1) {
                     Some(Value::Text(t) | Value::Code(t)) => t.clone(),
                     other => return unsupported(format!("TestFilter.SetFilter with {}", other.describe())),

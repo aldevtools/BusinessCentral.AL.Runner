@@ -151,7 +151,9 @@ const BODIES: &[(&[Op], BodyEnd, &str)] = &[
 fn calls_after(ops: &[Op], end: BodyEnd) -> Calls {
     match (end, ops) {
         (BodyEnd::Flag, [SetRangeFlag]) | (BodyEnd::Id, [SetRangeId(3)]) => Calls::All,
-        (BodyEnd::Flag, [SetRangeFlag, TxtM, Modify] | [SetRangeFlag, Get(2)] | [SetRangeFlag, NextIsZero]) => Calls::Body,
+        (BodyEnd::Flag, [SetRangeFlag, TxtM, Modify] | [SetRangeFlag, Get(2)] | [SetRangeFlag, NextIsZero]) => {
+            Calls::Body
+        }
         _ => Calls::Read,
     }
 }
@@ -218,7 +220,12 @@ impl Facts<'_> {
     }
 
     fn set_range(&self, args: &[Arg]) -> Option<Op> {
-        if let [Arg::Value(Expr::Const(Const::FieldPos(p))), Arg::Value(Expr::Const(Const::Integer(2))), Arg::Value(Expr::Const(Const::Integer(3)))] = args {
+        if let [
+            Arg::Value(Expr::Const(Const::FieldPos(p))),
+            Arg::Value(Expr::Const(Const::Integer(2))),
+            Arg::Value(Expr::Const(Const::Integer(3))),
+        ] = args
+        {
             return (self.integer_key() == Some(*p as usize)).then_some(SetRangeIdTwoToThree);
         }
         let [Arg::Value(Expr::Const(Const::FieldPos(p))), Arg::Value(Expr::Const(v))] = args else {
@@ -458,8 +465,10 @@ impl Session {
     /// What the OnAction routine `r` of control `idx` of page `st` leaves when its body is one the Card cells ran (module header),
     /// else `None`: the body, the action and the table keep main's row.
     pub(super) fn action_body_measured(&self, st: &St, idx: usize, r: usize) -> Option<Measured> {
-        self.measured_body(st, idx, r)
-            .map(|(ops, end)| Measured { end, calls: calls_after(ops, end) })
+        self.measured_body(st, idx, r).map(|(ops, end)| Measured {
+            end,
+            calls: calls_after(ops, end),
+        })
     }
 
     /// Before a second action runs on a Card the landing measured (`PageState::card_landed`): its body must be one the cells
@@ -471,9 +480,11 @@ impl Session {
         };
         let measured = !ext
             && landed.calls == Calls::All
-            && self
-                .routine_ops(st, idx, r)
-                .is_some_and(|ops| SECOND_INVOKE.iter().any(|(end, body)| *end == landed.end && **body == *ops));
+            && self.routine_ops(st, idx, r).is_some_and(|ops| {
+                SECOND_INVOKE
+                    .iter()
+                    .any(|(end, body)| *end == landed.end && **body == *ops)
+            });
         if measured {
             return Ok(());
         }
