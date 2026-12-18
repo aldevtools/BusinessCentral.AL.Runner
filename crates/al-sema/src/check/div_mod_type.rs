@@ -146,10 +146,10 @@ impl crate::lower::Lowerer<'_> {
     /// carries no mark; every other sink keeps it. The shapes, each with its cases (a quotient outside Int32 is marked when it
     /// is made, `div_mod_typed`):
     /// - the only argument of `Format`: `format_text_pins` (the four expressions of the two cases above), and
-    ///   `D div E` with two Decimal local variables (corpus:"LT ScT Dec Basic"/Decimal_Basic, ScT70058.al:27: 10.5 div 3 = '3');
+    ///   `D div E` with two Decimal local variables (corpus:"LT ScT Dec Arith"/Decimal_Basic, ScT70058.al:27: 10.5 div 3 = '3');
     /// - the whole right side of an assignment to a Decimal local variable, `R := A div Z` with Decimal local variables
-    ///   (corpus:"LT ScT Dec Basic"/Decimal_DivByZero, ScT70058.al:62: the zero divisor raises before a quotient exists);
-    /// - the only argument of `Record.Next`, `Integer div Abs(Integer)` (corpus:"LT Y7409 Skipped Row"/Y7409_ThreeLines_FirstHidden,
+    ///   (corpus:"LT ScT Dec Arith"/Decimal_DivByZero, ScT70058.al:62: the zero divisor raises before a quotient exists);
+    /// - the only argument of `Record.Next`, `Integer div Abs(Integer)` (corpus:"LT K12 GoTo Skipped Row"/Y7409_ThreeLines_FirstHidden,
     ///   Y7409GoToRecordSkippedRow.al:75: the quotient is the step 1 or -1).
     pub(crate) fn div_pinned_by_clean_case(&self, n: &SyntaxNode, op: &str, kids: &[SyntaxNode]) -> bool {
         use al_syntax::SyntaxKind::{ArgList, AssignStmt, CallExpr, Literal, NameRef, PrefixExpr};
