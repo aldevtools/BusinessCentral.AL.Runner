@@ -494,12 +494,14 @@ codeunit 50407 "VE Tests"
     [Test] procedure Refused_ValidateFromOwnOnInsert() var L: Record "VE Line"; begin Log.Set(''); L.DeleteAll(); L."Line No." := 1; L.Series := 'NEW'; Log.Set('own-insert'); L.Insert(true); end;
     [Test] procedure Refused_NestedInTrigger() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('rec-only'); L.Validate(Outer, 1); end;
     // Shapes no cell measured (review of PR 8307, 2026-11-20): each refuses a read of xRec.
-    [Test] procedure Refused_SingleInstanceSubscriber() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'single', ''); end;
+    // Served since the field-kinds step (flagged pass, XrecValidateEventFieldKinds): a SingleInstance subscriber, a base
+    // field without an OnValidate trigger and a table extension field read the Validate's xRec.
+    [Test] procedure Flagged_SingleInstanceSubscriber() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'single', 'X=NEW;'); end;
     [Test] procedure Refused_ModifyBeforeCall() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'after-modify', ''); end;
     [Test] procedure Refused_GetBeforeCall() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'after-get', ''); end;
     [Test] procedure Refused_FieldWrittenBeforeCall() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'after-write', ''); end;
-    [Test] procedure Refused_FieldWithoutOnValidate() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('no-trigger'); L.Validate(Series, 'NEW'); end;
-    [Test] procedure Refused_TableExtensionField() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('ext-field'); L.Validate(ExtField, 1); end;
+    [Test] procedure Flagged_FieldWithoutOnValidate() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('no-trigger'); L.Validate(Series, 'NEW'); end;
+    [Test] procedure Flagged_TableExtensionField() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('ext-field'); L.Validate(ExtField, 1); end;
     [Test] procedure Refused_ValidateFromCodeunitRun() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('rec-only'); Codeunit.Run(Codeunit::"VE Runner", L); end;
     [Test] procedure Refused_ValidateFromTryFunction() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('rec-only'); if TryValidate(L) then; end;
     [TryFunction] local procedure TryValidate(var L: Record "VE Line") begin L.Validate(Mode, L.Mode::Production); end;
@@ -516,6 +518,8 @@ fn validate_event_subscribers_share_the_validate_xrec_clean_and_their_neighbors_
     for (name, outcome, hits) in &o {
         let ok = if name.starts_with("KeepsMain_") {
             outcome == "Pass" && hits.is_empty()
+        } else if name.starts_with("Flagged_") {
+            outcome == "Pass" && *hits == [Assumption::XrecValidateEventFieldKinds]
         } else if name.starts_with("Refused_") {
             // The test's own refusal, not the distrust a refusal earlier in the codeunit puts on a later failure.
             outcome.starts_with("NotRun(\"xRec in a table procedure called through other code")
