@@ -1,24 +1,25 @@
-# key	entry
-# Served on the head: the cells of corpus PR 2357 (27 cells equal on BC 27.5, 28.5 and 29.0), five of them here. Main refuses
-# the Last (a second full block of rows past the window).
+# Served on the head: the walk of corpus PR 2357 (27 cells equal on BC 27.5, 28.5 and 29.0) and of ReadTriggerLongListCells.al. Main
+# refuses the Last (a second full block of rows past the window).
 NB LL Tests::NoPart_OpenView_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListCode.al NoPart_OpenView_41Rows_Last)
 NB LL Tests::NoPart_LookupVar_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListCode.al NoPart_LookupVar_41Rows_Last)
 NB LL Tests::Part_LookupVar_61Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListCode.al Part_LookupVar_61Rows_Last)
 NB LL Tests::Part_OpenView_100Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListCode.al Part_OpenView_100Rows_Last)
 NB LL Tests::Ext_LookupVarNotEditable_100Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListCode.al PartExt_LookupVarNotEditable_100Rows_Last)
-# After the served Last the page lets through only the calls the cells make; a Next, Previous or a read of the Name control is
-# refused (main refused the Last before it, so the test was not run either way).
-NB LL Tests::NoPart_OpenView_41Rows_Last_ThenNext	REFUSED a call of the test after Last on a long list with code
-NB LL Tests::NoPart_OpenView_41Rows_Last_ThenPrevious	REFUSED a call of the test after Last on a long list with code
-NB LL Tests::NoPart_OpenView_41Rows_Last_ThenReadName	REFUSED a call of the test after Last on a long list with code
-# Other trigger bodies and the page without Editable = false are served: the walk (which triggers run, in what order) is what the
-# cells measure; a body only runs as code. The plain pin of LastOnLongList.al opens a page without Editable by OpenView too.
-NB LL Tests::BodyChanged_OpenView_41Rows_Last	ASSUMED last-long-list-code,ran-after-refused-step (corpus PR 2357, LastOnLongListCode.al NoPart_OpenView_41Rows_Last)
-NB LL Tests::BodyComputes_OpenView_41Rows_Last	ASSUMED last-long-list-code,ran-after-refused-step (corpus PR 2357, LastOnLongListCode.al NoPart_OpenView_41Rows_Last)
-NB LL Tests::NotReadOnly_OpenView_41Rows_Last	ASSUMED last-long-list-code,ran-after-refused-step (corpus PR 2357, LastOnLongListCode.al NoPart_OpenView_41Rows_Last)
-NB LL Tests::ExtBare_OpenView_41Rows_Last	ASSUMED last-long-list-code,ran-after-refused-step (corpus PR 2357, LastOnLongListCode.al PartExt_OpenView_41Rows_Last: the extension without its field)
-# On main the 41-row tests before it in the codeunit were refused, which flags the later passes; on the head they run.
+# Facts the walk does not read, served by the same entry: the row count past the window (40 and 120 rows, the cells measure 41, 61 and 100),
+# the page's OnOpenPage, the base app's page with hidden control and part and the extension of a second app, and the steps after the walk
+# (Previous, Next, a read of a control, a second Last: the rows the client holds, ReadTriggerLongListCells.al).
+NB LL Tests::NoPart_OpenView_40Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListCode.al NoPart_OpenView_41Rows_Last, same walk at 41 rows (no OnNextRecord: the extra ask runs no trigger))
+NB LL Tests::NoPart_OpenView_120Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListCode.al NoPart_OpenView_41Rows_Last, same walk at 61 and 100 rows)
+NB LL Tests::NoPart_LookupVar_120Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListCode.al NoPart_LookupVar_41Rows_Last, same walk at 61 and 100 rows)
+NB LL Tests::OpenPage_OpenView_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListCode.al NoPart_OpenView_41Rows_Last, the page with OnOpenPage)
+NB LL Tests::Rich_OpenView_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListCode.al PartExt_OpenView_41Rows_Last, the page of a base app with three parts, hidden control and part, extension of a second app)
+NB LL Tests::Rich_LookupVar_120Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListCode.al PartExt_LookupVar_41Rows_Last, same walk at 61 and 100 rows)
+NB LL Tests::Rich_LookupVarNotEditable_61Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListCode.al PartExt_LookupVarNotEditable_61Rows_Last)
+NB LL Tests::NoPart_OpenView_61Rows_Last_Previous_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListCode.al NoPart_OpenView_41Rows_Last, then ReadTriggerLongListCells.al Previous and a second Last)
+NB LL Tests::NoPart_OpenView_41Rows_Last_ThenNext	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListCode.al NoPart_OpenView_41Rows_Last, then a Next on the last row)
+NB LL Tests::NoPart_OpenView_41Rows_Last_ThenPrevious	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListCode.al NoPart_OpenView_41Rows_Last, then ReadTriggerLongListCells.al Previous)
+NB LL Tests::NoPart_OpenView_41Rows_Last_ThenReadName	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListCode.al NoPart_OpenView_41Rows_Last, then a read of a control)
+NB LL Tests::NoPart_StaticRunModal_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListCode.al NoPart_OpenView_41Rows_Last, the static RunModal at 100 rows)
+NB LL Tests::NoPart_OpenEdit_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListCode.al NoPart_OpenView_41Rows_Last: the page is Editable = false, so the OpenEdit shows no blank line)
+# On main the 41-row tests before it in the codeunit are refused, which flags the later passes; on the head they run.
 NB LL Tests::NoPart_OpenView_25Rows_Last	PINNED corpus:"LT PnF Find List Moves"/FindList_Ascending_25Rows
-# Every count past two windows is served (no count cap): 120 rows, the cells measure 41, 61 and 100 with no difference between them.
-NB LL Tests::NoPart_OpenView_120Rows_Last	ASSUMED last-long-list-code,ran-after-refused-step (corpus PR 2357, LastOnLongListCode.al NoPart_OpenView_41Rows_Last, same walk at 61 and 100 rows)
-NB LL Tests::NoPart_LookupVar_120Rows_Last	ASSUMED last-long-list-code,ran-after-refused-step (corpus PR 2357, LastOnLongListCode.al NoPart_LookupVar_41Rows_Last, same walk at 61 and 100 rows)

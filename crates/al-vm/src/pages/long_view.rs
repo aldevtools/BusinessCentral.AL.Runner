@@ -4,7 +4,8 @@
 //!
 //! Reads past the window of 20 rows that run to the end of a long view: `Last` past a full window
 //! (one block, or the whole view on the scenario corpus:"PNL Last On Long List" pins,
-//! `last_reads_long_view_pinned`), the read `New` makes on a long list, and the open of a collapsed
+//! `last_reads_long_view_pinned`; any list that is not a find page, on the state it starts from, `last_walks_to_end`, assumption
+//! `last-long-list-code`), the read `New` makes on a long list, and the open of a collapsed
 //! tree over a temporary source longer than a window. Entry points: `last_past_the_window`,
 //! `read_block_past_the_window`, `tree_open_reads_on`.
 
@@ -12,15 +13,6 @@ use super::pinned_shape::{PinnedCode, TestCall};
 use super::*;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
-
-/// A long view `Last` reads to its end in one go (`last_reads_long_view_pinned`).
-#[derive(Clone, Copy)]
-struct LongView {
-    /// The rows the view holds past the window.
-    rows_past_window: usize,
-    /// The page has code that corpus PR 2357 measures (`long_view_code.rs`), not the page of the corpus pin.
-    coded: bool,
-}
 
 impl Session {
     /// `Last` on a list whose window of 20 rows is full: the client reads the last row it holds again, then the rows after it in
@@ -31,7 +23,12 @@ impl Session {
     pub(super) fn last_past_the_window(&mut self, st: &St, find_page: bool) -> Result<Option<bool>, Signal> {
         let rec = self.page_rec(st);
         let pinned = self.last_reads_long_view_pinned(st, find_page)?;
-        let whole = pinned.map(|p| p.rows_past_window);
+        let walked = if pinned.is_none() {
+            self.last_walks_to_end(st)?
+        } else {
+            None
+        };
+        let whole = pinned.or(walked);
         // On the pinned page an OpenEdit reads the same (corpus:"PNL Last On Long List"/OpenEdit_100Rows_Last `81: 20..100`): that page
         // has no OnNewRecord, so the blank line is not seen on the way. Every other list with the blank line keeps the earlier
         // move.
@@ -41,8 +38,8 @@ impl Session {
         }
         let before = self.xrec_before_move(st);
         self.read_block_past_the_window(st, whole)?;
-        if pinned.is_some_and(|p| p.coded) {
-            Self::long_view_code_served(st);
+        if walked.is_some() {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LastLongListCode);
         }
         // Without OnAfterGetCurrRecord the move ends with the block: `=` is not asked and the row is not read again
         // (pages/list-order/AiListOrderTests.al:958 Paging_Last_Nav `last_log` ends `R:R1025;N:1=0`).
@@ -114,14 +111,14 @@ impl Session {
     /// - the page (page 63432, :92): PageType List; no property but its source table; a stored table without code, in its
     ///   primary key, ascending, no filter, no marks; its only code the page trigger OnAfterGetRecord; a repeater of fields of
     ///   Rec; no part, no action, no page extension, no subscriber (`page_code_is`); not a tree; on its own, not a part;
-    /// - how it opened and how many rows the view holds (the pin's page; a page with code takes every row count past two windows, where main refuses a second full block): `TestPage.OpenView` with 41 to 100 rows (:253 41 rows `22: 20..41`,
+    /// - how it opened and how many rows the view holds: `TestPage.OpenView` with 41 to 100 rows (:253 41 rows `22: 20..41`,
     ///   :269 61 rows `42: 20..61`, :285 100 rows `81: 20..100`); `TestPage.OpenEdit` with 100 rows (:306); a Page variable
     ///   after `Editable(false)` and `LookupMode(true)`, run modally, with 41 to 100 rows (:341, :362, :383); the static
     ///   `Page.RunModal(Page::X, Rec)` with 100 rows (:411);
     /// - where it stands: on the first row of the view, the window the first 20 rows of the view as they are stored, nothing
     ///   typed, no new row;
     /// - what the test did since the open: read control values and `Editable()` (:218, :424), then this `Last`.
-    fn last_reads_long_view_pinned(&mut self, st: &St, find_page: bool) -> Result<Option<LongView>, Signal> {
+    fn last_reads_long_view_pinned(&mut self, st: &St, find_page: bool) -> Result<Option<usize>, Signal> {
         const CODE: PinnedCode = PinnedCode {
             triggers: &["onaftergetrecord"],
             control_triggers: &[],
@@ -138,9 +135,8 @@ impl Session {
                 .all(|c| matches!(c, TestCall::Read | TestCall::Page(PageMethod::Editable))),
             _ => false,
         };
-        // The row counts each way to open the page is pinned for (`plain_rows`, the corpus pin's page without code), and whether a
-        // page with code may be opened that way (`coded_open`; every row count past two windows, see `long_view_code.rs`).
-        let (plain_rows, coded_open) = {
+        // The row counts each pinned way to open the page is pinned for.
+        let rows = {
             let s = st.borrow();
             let blank_line = s.new_line;
             match (
@@ -151,14 +147,15 @@ impl Session {
                 s.modal_run,
                 s.editable_preset,
             ) {
-                (true, PageMode::View, false, false, ModalRun::Other, None) if !blank_line => (Some(41..=100), true),
-                (true, PageMode::Edit, false, false, ModalRun::Other, None) if blank_line => (Some(100..=100), false),
-                (false, PageMode::Edit, true, true, ModalRun::Variable, Some(false)) if !blank_line => {
-                    (Some(41..=100), true)
-                }
-                (false, PageMode::Edit, true, true, ModalRun::Static, None) if !blank_line => (Some(100..=100), false),
-                _ => (None, self.long_view_code_opening(st)),
+                (true, PageMode::View, false, false, ModalRun::Other, None) if !blank_line => Some(41..=100),
+                (true, PageMode::Edit, false, false, ModalRun::Other, None) if blank_line => Some(100..=100),
+                (false, PageMode::Edit, true, true, ModalRun::Variable, Some(false)) if !blank_line => Some(41..=100),
+                (false, PageMode::Edit, true, true, ModalRun::Static, None) if !blank_line => Some(100..=100),
+                _ => None,
             }
+        };
+        let Some(rows) = rows else {
+            return Ok(None);
         };
         let shape = calls
             && !find_page
@@ -166,21 +163,45 @@ impl Session {
             && self.tree_indentation(st).is_none()
             && st.borrow().host.is_none()
             && !rec.borrow().temporary
-            && self.rec_view_is(st, 0);
-        if !shape || !(plain_rows.is_some() || coded_open) {
+            && self.rec_view_is(st, 0)
+            && self.page_code_is(st, &CODE)?;
+        if !shape || !self.stands_on_first_row_of_unread_view(st)? {
             return Ok(None);
         }
         let n = self.view_row_count(st)?;
-        // The page's code: the one page of the corpus pin, else a page with code that corpus PR 2357 measures (assumed).
-        let plain = plain_rows.is_some_and(|r| r.contains(&n)) && self.page_code_is(st, &CODE)?;
-        let coded = !plain && coded_open && n as usize > 2 * Self::WINDOW && self.long_view_code_is(st)?;
-        if !(plain || coded) || !self.stands_on_first_row_of_unread_view(st)? {
+        Ok(rows.contains(&n).then(|| n as usize - Self::WINDOW))
+    }
+
+    /// `Last` on a list whose first window of 20 rows is full and whose view holds 40 rows or more past it (the one place where
+    /// `read_block_past_the_window` refuses without `pinned_rows`): the client reads the last row of the window again, then every
+    /// row after it, then the last row once more (assumption `last-long-list-code`, corpus PR 2357 LastOnLongListCode.al, 27 cells
+    /// at 41, 61 and 100 rows; `ReadTriggerLongListCells.al` at 61 rows). The walk does not read the row count (measured at 41,
+    /// 61 and 100 with no difference), the page's code, its parts, extensions, properties or how the page was opened: the entry
+    /// reads only the state the walk starts from. Every fact is required:
+    /// - the page: PageType List, not a tree, on its own (not a part), declaring neither OnFindRecord nor OnNextRecord (the
+    ///   walk of such a page past 19 new rows is not measured: `docs/probes-needed.md`, `last-long-list-code`);
+    /// - the view: a stored table, the primary key, ascending, no filter, no marks (`rec_view_is`), no blank line;
+    /// - where it stands: on the first row of the view, the window the first 20 rows as stored, nothing typed.
+    ///
+    /// The rows the view holds past the window, else `None`: the answer of `last_reads_long_view_pinned` or the earlier behavior.
+    fn last_walks_to_end(&mut self, st: &St) -> Result<Option<usize>, Signal> {
+        let rec = self.page_rec(st);
+        let shape = self.is_list_page(st)
+            && self.tree_indentation(st).is_none()
+            && st.borrow().host.is_none()
+            && !st.borrow().new_line
+            && !rec.borrow().temporary
+            && !self.declares(st, "onfindrecord")
+            && !self.declares(st, "onnextrecord")
+            && self.rec_view_is(st, 0);
+        if !shape {
             return Ok(None);
         }
-        Ok(Some(LongView {
-            rows_past_window: n as usize - Self::WINDOW,
-            coded,
-        }))
+        let n = self.view_row_count(st)? as usize;
+        if n < 2 * Self::WINDOW || !self.stands_on_first_row_of_unread_view(st)? {
+            return Ok(None);
+        }
+        Ok(Some(n - Self::WINDOW))
     }
 
     /// Whether the page stands as a pinned long view does right after it opened: on the first row of the view, a stored row with

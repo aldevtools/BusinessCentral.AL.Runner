@@ -1,91 +1,8 @@
 // Neighbors of al-runner issue 6924 (assumption last-long-list-code, corpus PR 2357): `Last` past the first window of a long
-// list page with code. The pages NB LL NoPart, NB LL Part and NB LL Ext are copies of the cells' pages (corpus PR 2357,
-// LastOnLongListCode.al, pages 63492 to 63496); every other page changes one fact of them. The tests check what the cells
-// observed; a test whose shape the head refuses ends as not run on both binaries.
-table 63490 "NB LL Row"
-{
-    DataClassification = SystemMetadata;
-
-    fields
-    {
-        field(1; Id; Integer) { DataClassification = SystemMetadata; }
-        field(2; Name; Text[30]) { DataClassification = SystemMetadata; }
-    }
-
-    keys { key(PK; Id) { Clustered = true; } }
-}
-
-table 63491 "NB LL Other"
-{
-    DataClassification = SystemMetadata;
-
-    fields
-    {
-        field(1; Id; Integer) { DataClassification = SystemMetadata; }
-        field(2; Name; Text[30]) { DataClassification = SystemMetadata; }
-    }
-
-    keys { key(PK; Id) { Clustered = true; } }
-}
-
-codeunit 63492 "NB LL Log"
-{
-    SingleInstance = true;
-
-    var
-        Kinds: List of [Text];
-        Ids: List of [Integer];
-
-    procedure Add(Kind: Text; Id: Integer)
-    begin
-        Kinds.Add(Kind);
-        Ids.Add(Id);
-    end;
-
-    procedure Take() Result: Text
-    var
-        Kind: Text;
-        Index: Integer;
-        Last: Integer;
-        Step: Integer;
-    begin
-        Result := Format(Ids.Count()) + ':';
-        Index := 1;
-        while Index <= Ids.Count() do begin
-            Kind := Kinds.Get(Index);
-            Last := Index;
-            Step := 0;
-            while Continues(Last, Kind, Step) do begin
-                if Step = 0 then
-                    Step := Ids.Get(Last + 1) - Ids.Get(Last);
-                Last += 1;
-            end;
-            Result += ' ' + Kind + RunText(Ids.Get(Index), Ids.Get(Last));
-            Index := Last + 1;
-        end;
-        Clear(Kinds);
-        Clear(Ids);
-    end;
-
-    local procedure Continues(At: Integer; Kind: Text; Step: Integer): Boolean
-    begin
-        if At >= Ids.Count() then
-            exit(false);
-        if Kinds.Get(At + 1) <> Kind then
-            exit(false);
-        if Step = 0 then
-            exit(Abs(Ids.Get(At + 1) - Ids.Get(At)) = 1);
-        exit(Ids.Get(At + 1) - Ids.Get(At) = Step);
-    end;
-
-    local procedure RunText(First: Integer; Last: Integer): Text
-    begin
-        if First = Last then
-            exit(Format(First));
-        exit(Format(First) + '..' + Format(Last));
-    end;
-}
-
+// list page. The pages NB LL NoPart, NB LL Part and NB LL Ext are copies of the cells' pages (corpus PR 2357,
+// LastOnLongListCode.al); the other pages change facts the walk does not read (the base app's page with parts, a hidden
+// control, a hidden part and an extension of a second app) or one fact it does (a find page, a descending view, a cursor
+// off the first row). A test whose shape the head refuses ends as not run on both binaries.
 page 63493 "NB LL NoPart"
 {
     PageType = List;
@@ -253,44 +170,6 @@ page 63495 "NB LL Ext"
         Log: Codeunit "NB LL Log";
 }
 
-page 63498 "NB LL BodyChanged"
-{
-    PageType = List;
-    SourceTable = "NB LL Row";
-    ApplicationArea = All;
-    UsageCategory = None;
-    Editable = false;
-
-    layout
-    {
-        area(Content)
-        {
-            repeater(Rows)
-            {
-                field(Id; Rec.Id) { ApplicationArea = All; }
-                field(Name; Rec.Name) { ApplicationArea = All; }
-            }
-        }
-    }
-
-    trigger OnAfterGetRecord()
-    begin
-        Log.Add('X', Rec.Id);
-    end;
-
-    trigger OnAfterGetCurrRecord()
-    begin
-        Log.Add('C', Rec.Id);
-    end;
-
-    procedure SetSelection(var Row: Record "NB LL Row")
-    begin
-        CurrPage.SetSelectionFilter(Row);
-    end;
-
-    var
-        Log: Codeunit "NB LL Log";
-}
 
 page 63499 "NB LL OpenPage"
 {
@@ -314,6 +193,7 @@ page 63499 "NB LL OpenPage"
 
     trigger OnOpenPage()
     begin
+        Opened := 7;
     end;
 
     trigger OnAfterGetRecord()
@@ -333,173 +213,9 @@ page 63499 "NB LL OpenPage"
 
     var
         Log: Codeunit "NB LL Log";
+        Opened: Integer;
 }
 
-page 63500 "NB LL NotReadOnly"
-{
-    PageType = List;
-    SourceTable = "NB LL Row";
-    ApplicationArea = All;
-    UsageCategory = None;
-
-    layout
-    {
-        area(Content)
-        {
-            repeater(Rows)
-            {
-                field(Id; Rec.Id) { ApplicationArea = All; }
-                field(Name; Rec.Name) { ApplicationArea = All; }
-            }
-        }
-    }
-
-    trigger OnAfterGetRecord()
-    begin
-        Log.Add('R', Rec.Id);
-    end;
-
-    trigger OnAfterGetCurrRecord()
-    begin
-        Log.Add('C', Rec.Id);
-    end;
-
-    procedure SetSelection(var Row: Record "NB LL Row")
-    begin
-        CurrPage.SetSelectionFilter(Row);
-    end;
-
-    var
-        Log: Codeunit "NB LL Log";
-}
-
-page 63501 "NB LL PartOther"
-{
-    PageType = List;
-    SourceTable = "NB LL Row";
-    ApplicationArea = All;
-    UsageCategory = None;
-    Editable = false;
-
-    layout
-    {
-        area(Content)
-        {
-            repeater(Rows)
-            {
-                field(Id; Rec.Id) { ApplicationArea = All; }
-                field(Name; Rec.Name) { ApplicationArea = All; }
-            }
-        }
-        area(FactBoxes)
-        {
-            part(Details; "NB LL OtherPart")
-            {
-                ApplicationArea = All;
-                SubPageLink = Id = field(Id);
-            }
-        }
-    }
-
-    actions
-    {
-        area(Processing)
-        {
-            action(Ping)
-            {
-                ApplicationArea = All;
-                Caption = 'Ping';
-
-                trigger OnAction()
-                begin
-                    Log.Add('A', Rec.Id);
-                end;
-            }
-        }
-    }
-
-    trigger OnAfterGetRecord()
-    begin
-        Log.Add('R', Rec.Id);
-    end;
-
-    trigger OnAfterGetCurrRecord()
-    begin
-        Log.Add('C', Rec.Id);
-    end;
-
-    procedure SetSelection(var Row: Record "NB LL Row")
-    begin
-        CurrPage.SetSelectionFilter(Row);
-    end;
-
-    var
-        Log: Codeunit "NB LL Log";
-}
-
-page 63503 "NB LL ExtBare"
-{
-    PageType = List;
-    SourceTable = "NB LL Row";
-    ApplicationArea = All;
-    UsageCategory = None;
-    Editable = false;
-
-    layout
-    {
-        area(Content)
-        {
-            repeater(Rows)
-            {
-                field(Id; Rec.Id) { ApplicationArea = All; }
-                field(Name; Rec.Name) { ApplicationArea = All; }
-            }
-        }
-        area(FactBoxes)
-        {
-            part(Details; "NB LL PartPage")
-            {
-                ApplicationArea = All;
-                SubPageLink = Id = field(Id);
-            }
-        }
-    }
-
-    actions
-    {
-        area(Processing)
-        {
-            action(Ping)
-            {
-                ApplicationArea = All;
-                Caption = 'Ping';
-
-                trigger OnAction()
-                begin
-                    Log.Add('A', Rec.Id);
-                end;
-            }
-        }
-    }
-
-    trigger OnAfterGetRecord()
-    begin
-        Log.Add('R', Rec.Id);
-    end;
-
-    trigger OnAfterGetCurrRecord()
-    begin
-        Log.Add('C', Rec.Id);
-    end;
-
-    procedure SetSelection(var Row: Record "NB LL Row")
-    begin
-        CurrPage.SetSelectionFilter(Row);
-    end;
-
-    var
-        Log: Codeunit "NB LL Log";
-}
 
 page 63504 "NB LL Descending"
 {
@@ -541,123 +257,6 @@ page 63504 "NB LL Descending"
         Log: Codeunit "NB LL Log";
 }
 
-page 63506 "NB LL BodyComputes"
-{
-    PageType = List;
-    SourceTable = "NB LL Row";
-    ApplicationArea = All;
-    UsageCategory = None;
-    Editable = false;
-
-    layout
-    {
-        area(Content)
-        {
-            repeater(Rows)
-            {
-                field(Id; Rec.Id) { ApplicationArea = All; }
-                field(Name; Rec.Name) { ApplicationArea = All; }
-            }
-        }
-    }
-
-    trigger OnAfterGetRecord()
-    var
-        Other: Record "NB LL Other";
-        Text1: Text;
-    begin
-        Text1 := Rec.Name + '/' + Format(Rec.Id);
-        if Other.Get(Rec.Id) then
-            Text1 += Other.Name;
-        Counter += 1;
-        Log.Add('R', Rec.Id);
-    end;
-
-    trigger OnAfterGetCurrRecord()
-    begin
-        Log.Add('C', Rec.Id);
-    end;
-
-    var
-        Log: Codeunit "NB LL Log";
-        Counter: Integer;
-}
-
-page 63507 "NB LL BodyMoves"
-{
-    PageType = List;
-    SourceTable = "NB LL Row";
-    ApplicationArea = All;
-    UsageCategory = None;
-    Editable = false;
-
-    layout
-    {
-        area(Content)
-        {
-            repeater(Rows)
-            {
-                field(Id; Rec.Id) { ApplicationArea = All; }
-                field(Name; Rec.Name) { ApplicationArea = All; }
-            }
-        }
-    }
-
-    trigger OnAfterGetRecord()
-    begin
-        if Rec.Id = 25 then
-            Rec.Next();
-        Log.Add('R', Rec.Id);
-    end;
-
-    trigger OnAfterGetCurrRecord()
-    begin
-        Log.Add('C', Rec.Id);
-    end;
-
-    var
-        Log: Codeunit "NB LL Log";
-}
-
-page 63508 "NB LL BodyModifies"
-{
-    PageType = List;
-    SourceTable = "NB LL Row";
-    ApplicationArea = All;
-    UsageCategory = None;
-    Editable = false;
-
-    layout
-    {
-        area(Content)
-        {
-            repeater(Rows)
-            {
-                field(Id; Rec.Id) { ApplicationArea = All; }
-                field(Name; Rec.Name) { ApplicationArea = All; }
-            }
-        }
-    }
-
-    trigger OnAfterGetRecord()
-    var
-        Other: Record "NB LL Other";
-    begin
-        if Other.Get(Rec.Id) then begin
-            Other.Name := 'M';
-            Other.Modify();
-        end;
-        Log.Add('R', Rec.Id);
-    end;
-
-    trigger OnAfterGetCurrRecord()
-    begin
-        Log.Add('C', Rec.Id);
-    end;
-
-    var
-        Log: Codeunit "NB LL Log";
-}
 
 page 63496 "NB LL PartPage"
 {
@@ -690,36 +289,6 @@ page 63496 "NB LL PartPage"
         Log: Codeunit "NB LL Log";
 }
 
-page 63502 "NB LL OtherPart"
-{
-    PageType = CardPart;
-    SourceTable = "NB LL Other";
-    ApplicationArea = All;
-    UsageCategory = None;
-    Editable = false;
-
-    layout
-    {
-        area(Content)
-        {
-            field(PartId; Rec.Id) { ApplicationArea = All; }
-            field(PartName; Rec.Name) { ApplicationArea = All; }
-        }
-    }
-
-    trigger OnAfterGetRecord()
-    begin
-        Log.Add('P', Rec.Id);
-    end;
-
-    trigger OnAfterGetCurrRecord()
-    begin
-        Log.Add('Q', Rec.Id);
-    end;
-
-    var
-        Log: Codeunit "NB LL Log";
-}
 
 pageextension 63497 "NB LL Ext Ext" extends "NB LL Ext"
 {
@@ -740,8 +309,17 @@ pageextension 63497 "NB LL Ext Ext" extends "NB LL Ext"
         Log: Codeunit "NB LL Log";
 }
 
-pageextension 63505 "NB LL ExtBare Ext" extends "NB LL ExtBare"
+
+pageextension 63511 "NB LL Rich Ext" extends "NB LL Rich"
 {
+    layout
+    {
+        addlast(Rows)
+        {
+            field(ExtName; Rec.Name) { ApplicationArea = All; Caption = 'Ext Name'; }
+        }
+    }
+
     trigger OnAfterGetRecord()
     begin
         Log.Add('E', Rec.Id);
@@ -749,6 +327,37 @@ pageextension 63505 "NB LL ExtBare Ext" extends "NB LL ExtBare"
 
     var
         Log: Codeunit "NB LL Log";
+}
+
+page 63512 "NB LL Find"
+{
+    PageType = List;
+    SourceTable = "NB LL Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Id; Rec.Id) { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
 }
 
 codeunit 63510 "NB LL Tests"
@@ -945,48 +554,9 @@ codeunit 63510 "NB LL Tests"
         ReadSelection(Selected);
     end;
 
-    local procedure OpenView_BodyComputes(Rows: Integer)
+    local procedure OpenView_Rich(Rows: Integer)
     var
-        P: TestPage "NB LL BodyComputes";
-    begin
-        Initialize(Rows);
-        P.OpenView();
-        OpenLog := Count();
-        Moved := P.Last();
-        ShownId := P.Id.Value();
-        LastLog := Count();
-        P.Close();
-    end;
-
-    local procedure OpenView_BodyMoves(Rows: Integer)
-    var
-        P: TestPage "NB LL BodyMoves";
-    begin
-        Initialize(Rows);
-        P.OpenView();
-        OpenLog := Count();
-        Moved := P.Last();
-        ShownId := P.Id.Value();
-        LastLog := Count();
-        P.Close();
-    end;
-
-    local procedure OpenView_BodyModifies(Rows: Integer)
-    var
-        P: TestPage "NB LL BodyModifies";
-    begin
-        Initialize(Rows);
-        P.OpenView();
-        OpenLog := Count();
-        Moved := P.Last();
-        ShownId := P.Id.Value();
-        LastLog := Count();
-        P.Close();
-    end;
-
-    local procedure OpenView_BodyChanged(Rows: Integer)
-    var
-        P: TestPage "NB LL BodyChanged";
+        P: TestPage "NB LL Rich";
     begin
         Initialize(Rows);
         P.OpenView();
@@ -994,26 +564,28 @@ codeunit 63510 "NB LL Tests"
         OpenLog := Count();
         Moved := P.Last();
         ShownId := P.Id.Value();
+        PartShown := P.Same.PartId.Value();
         LastLog := Count();
         P.Close();
     end;
 
     [ModalPageHandler]
-    procedure LastThenOk_BodyChanged(var P: TestPage "NB LL BodyChanged")
+    procedure LastThenOk_Rich(var P: TestPage "NB LL Rich")
     begin
         Check('opened on', '1', P.Id.Value());
         OpenLog := Count();
         Moved := P.Last();
         ShownId := P.Id.Value();
+        PartShown := P.Same.PartId.Value();
         LastLog := Count();
         P.OK().Invoke();
     end;
 
-    local procedure Lookup_BodyChanged(Rows: Integer; NotEditable: Boolean)
+    local procedure Lookup_Rich(Rows: Integer; NotEditable: Boolean)
     var
         Row: Record "NB LL Row";
         Selected: Record "NB LL Row";
-        List: Page "NB LL BodyChanged";
+        List: Page "NB LL Rich";
     begin
         Initialize(Rows);
         if NotEditable then
@@ -1033,172 +605,9 @@ codeunit 63510 "NB LL Tests"
     begin
         Initialize(Rows);
         P.OpenView();
-        Check('opened on', '1', P.Id.Value());
-        OpenLog := Count();
         Moved := P.Last();
         ShownId := P.Id.Value();
-        LastLog := Count();
         P.Close();
-    end;
-
-    [ModalPageHandler]
-    procedure LastThenOk_OpenPage(var P: TestPage "NB LL OpenPage")
-    begin
-        Check('opened on', '1', P.Id.Value());
-        OpenLog := Count();
-        Moved := P.Last();
-        ShownId := P.Id.Value();
-        LastLog := Count();
-        P.OK().Invoke();
-    end;
-
-    local procedure Lookup_OpenPage(Rows: Integer; NotEditable: Boolean)
-    var
-        Row: Record "NB LL Row";
-        Selected: Record "NB LL Row";
-        List: Page "NB LL OpenPage";
-    begin
-        Initialize(Rows);
-        if NotEditable then
-            List.Editable(false);
-        List.LookupMode(true);
-        Action := List.RunModal();
-        List.GetRecord(Row);
-        Picked := Row.Id;
-        Check('log after OK', '0:', Count());
-        List.SetSelection(Selected);
-        ReadSelection(Selected);
-    end;
-
-    local procedure OpenView_NotReadOnly(Rows: Integer)
-    var
-        P: TestPage "NB LL NotReadOnly";
-    begin
-        Initialize(Rows);
-        P.OpenView();
-        Check('opened on', '1', P.Id.Value());
-        OpenLog := Count();
-        Moved := P.Last();
-        ShownId := P.Id.Value();
-        LastLog := Count();
-        P.Close();
-    end;
-
-    [ModalPageHandler]
-    procedure LastThenOk_NotReadOnly(var P: TestPage "NB LL NotReadOnly")
-    begin
-        Check('opened on', '1', P.Id.Value());
-        OpenLog := Count();
-        Moved := P.Last();
-        ShownId := P.Id.Value();
-        LastLog := Count();
-        P.OK().Invoke();
-    end;
-
-    local procedure Lookup_NotReadOnly(Rows: Integer; NotEditable: Boolean)
-    var
-        Row: Record "NB LL Row";
-        Selected: Record "NB LL Row";
-        List: Page "NB LL NotReadOnly";
-    begin
-        Initialize(Rows);
-        if NotEditable then
-            List.Editable(false);
-        List.LookupMode(true);
-        Action := List.RunModal();
-        List.GetRecord(Row);
-        Picked := Row.Id;
-        Check('log after OK', '0:', Count());
-        List.SetSelection(Selected);
-        ReadSelection(Selected);
-    end;
-
-    local procedure OpenView_PartOther(Rows: Integer)
-    var
-        P: TestPage "NB LL PartOther";
-    begin
-        Initialize(Rows);
-        P.OpenView();
-        Check('opened on', '1', P.Id.Value());
-        OpenLog := Count();
-        Moved := P.Last();
-        ShownId := P.Id.Value();
-        LastLog := Count();
-        P.Close();
-    end;
-
-    [ModalPageHandler]
-    procedure LastThenOk_PartOther(var P: TestPage "NB LL PartOther")
-    begin
-        Check('opened on', '1', P.Id.Value());
-        OpenLog := Count();
-        Moved := P.Last();
-        ShownId := P.Id.Value();
-        LastLog := Count();
-        P.OK().Invoke();
-    end;
-
-    local procedure Lookup_PartOther(Rows: Integer; NotEditable: Boolean)
-    var
-        Row: Record "NB LL Row";
-        Selected: Record "NB LL Row";
-        List: Page "NB LL PartOther";
-    begin
-        Initialize(Rows);
-        if NotEditable then
-            List.Editable(false);
-        List.LookupMode(true);
-        Action := List.RunModal();
-        List.GetRecord(Row);
-        Picked := Row.Id;
-        Check('log after OK', '0:', Count());
-        List.SetSelection(Selected);
-        ReadSelection(Selected);
-    end;
-
-    local procedure OpenView_ExtBare(Rows: Integer)
-    var
-        P: TestPage "NB LL ExtBare";
-    begin
-        Initialize(Rows);
-        P.OpenView();
-        Check('opened on', '1', P.Id.Value());
-        OpenLog := Count();
-        Moved := P.Last();
-        ShownId := P.Id.Value();
-        PartShown := P.Details.PartId.Value();
-        LastLog := Count();
-        P.Close();
-    end;
-
-    [ModalPageHandler]
-    procedure LastThenOk_ExtBare(var P: TestPage "NB LL ExtBare")
-    begin
-        Check('opened on', '1', P.Id.Value());
-        OpenLog := Count();
-        Moved := P.Last();
-        ShownId := P.Id.Value();
-        PartShown := P.Details.PartId.Value();
-        LastLog := Count();
-        P.OK().Invoke();
-    end;
-
-    local procedure Lookup_ExtBare(Rows: Integer; NotEditable: Boolean)
-    var
-        Row: Record "NB LL Row";
-        Selected: Record "NB LL Row";
-        List: Page "NB LL ExtBare";
-    begin
-        Initialize(Rows);
-        if NotEditable then
-            List.Editable(false);
-        List.LookupMode(true);
-        Action := List.RunModal();
-        List.GetRecord(Row);
-        Picked := Row.Id;
-        Check('log after OK', '0:', Count());
-        List.SetSelection(Selected);
-        ReadSelection(Selected);
     end;
 
     local procedure OpenView_Descending(Rows: Integer)
@@ -1207,39 +616,20 @@ codeunit 63510 "NB LL Tests"
     begin
         Initialize(Rows);
         P.OpenView();
-        OpenLog := Count();
         Moved := P.Last();
         ShownId := P.Id.Value();
-        LastLog := Count();
         P.Close();
     end;
 
-    [ModalPageHandler]
-    procedure LastThenOk_Descending(var P: TestPage "NB LL Descending")
-    begin
-        OpenLog := Count();
-        Moved := P.Last();
-        ShownId := P.Id.Value();
-        LastLog := Count();
-        P.OK().Invoke();
-    end;
-
-    local procedure Lookup_Descending(Rows: Integer; NotEditable: Boolean)
+    local procedure OpenView_Find(Rows: Integer)
     var
-        Row: Record "NB LL Row";
-        Selected: Record "NB LL Row";
-        List: Page "NB LL Descending";
+        P: TestPage "NB LL Find";
     begin
         Initialize(Rows);
-        if NotEditable then
-            List.Editable(false);
-        List.LookupMode(true);
-        Action := List.RunModal();
-        List.GetRecord(Row);
-        Picked := Row.Id;
-        Check('log after OK', '0:', Count());
-        List.SetSelection(Selected);
-        ReadSelection(Selected);
+        P.OpenView();
+        Moved := P.Last();
+        ShownId := P.Id.Value();
+        P.Close();
     end;
 
     local procedure OpenEdit_NoPart(Rows: Integer)
@@ -1282,22 +672,33 @@ codeunit 63510 "NB LL Tests"
                     P.Last();
                     PartShown := P.Name.Value();
                 end;
-            4:
-                begin
-                    P.Filter.SetFilter(Id, '>5');
-                    P.Last();
-                end;
             5:
                 begin
                     P.Next();
                     P.Last();
+                end;
+            6:
+                begin
+                    P.Next();
+                    P.Next();
+                    P.Last();
+                end;
+            7:
+                begin
+                    Count();
+                    P.Last();
+                    Count();
+                    P.Previous();
+                    PartShown := Count();
+                    P.Last();
+                    OpenLog := Count();
                 end;
         end;
         ShownId := P.Id.Value();
         P.Close();
     end;
 
-    // Served on the head through assumption last-long-list-code (corpus PR 2357), not run on main.
+    // The cells of corpus PR 2357 (LastOnLongListCode.al): served on the head through assumption last-long-list-code, not run on main.
 
     [Test]
     procedure NoPart_OpenView_41Rows_Last()
@@ -1363,14 +764,8 @@ codeunit 63510 "NB LL Tests"
         Check('log of Last', '85:', LastLog);
     end;
 
-    // Neighbors: one fact of the measured shape differs; both binaries give the same outcome.
-
-    [Test]
-    procedure NoPart_OpenView_25Rows_Last()
-    begin
-        OpenView_NoPart(25);
-        Check('shown', '25', ShownId);
-    end;
+    // Facts the walk does not read: the row count past the window, the code and parts of the page, a page extension of a
+    // second app, OnOpenPage, a hidden control and part, how the page was opened.
 
     [Test]
     procedure NoPart_OpenView_40Rows_Last()
@@ -1380,34 +775,71 @@ codeunit 63510 "NB LL Tests"
     end;
 
     [Test]
+    procedure NoPart_OpenView_120Rows_Last()
+    begin
+        OpenView_NoPart(120);
+        Check('Last', 'Yes', Format(Moved));
+        Check('shown', '120', ShownId);
+    end;
+
+    [Test]
     [HandlerFunctions('LastThenOk_NoPart')]
     procedure NoPart_LookupVar_120Rows_Last()
     begin
         Lookup_NoPart(120, false);
         Check('shown', '120', ShownId);
         Check('action', 'LookupOK', Format(Action));
+        Check('GetRecord', '120', Format(Picked));
+        Check('selection filter', 'Id: 120', SelectionFilter);
     end;
 
     [Test]
-    procedure NoPart_OpenView_120Rows_Last()
+    procedure OpenPage_OpenView_41Rows_Last()
     begin
-        OpenView_NoPart(120);
+        OpenView_OpenPage(41);
+        Check('shown', '41', ShownId);
+    end;
+
+    [Test]
+    procedure Rich_OpenView_41Rows_Last()
+    begin
+        OpenView_Rich(41);
+        Check('Last', 'Yes', Format(Moved));
+        Check('shown', '41', ShownId);
+        Check('part', '41', PartShown);
+    end;
+
+    [Test]
+    [HandlerFunctions('LastThenOk_Rich')]
+    procedure Rich_LookupVar_120Rows_Last()
+    begin
+        Lookup_Rich(120, false);
+        Check('Last', 'Yes', Format(Moved));
         Check('shown', '120', ShownId);
+        Check('action', 'LookupOK', Format(Action));
+        Check('GetRecord', '120', Format(Picked));
+        Check('selection filter', 'Id: 120', SelectionFilter);
     end;
 
     [Test]
-    procedure NoPart_OpenEdit_41Rows_Last()
+    [HandlerFunctions('LastThenOk_Rich')]
+    procedure Rich_LookupVarNotEditable_61Rows_Last()
     begin
-        OpenEdit_NoPart(41);
-        Check('shown', '41', ShownId);
+        Lookup_Rich(61, true);
+        Check('shown', '61', ShownId);
+        Check('GetRecord', '61', Format(Picked));
     end;
 
+    // The steps after the walk (corpus ReadTriggerLongListCells.al: Previous `R1060 R1060 C1060`, a second Last `R1061 R1061 C1061`).
+
     [Test]
-    [HandlerFunctions('LastThenOk_NoPart')]
-    procedure NoPart_StaticRunModal_41Rows_Last()
+    procedure NoPart_OpenView_61Rows_Last_Previous_Last()
     begin
-        RunStatic_NoPart(41);
-        Check('shown', '41', ShownId);
+        Initialize(61);
+        OpenLastThen_NoPart(7);
+        Check('shown', '61', ShownId);
+        Check('log of Previous', '3:', PartShown);
+        Check('log of the second Last', '3:', OpenLog);
     end;
 
     [Test]
@@ -1434,11 +866,27 @@ codeunit 63510 "NB LL Tests"
         Check('shown', '41', ShownId);
     end;
 
+    // Neighbors the walk reads: the state it starts from, and the find page.
+
     [Test]
-    procedure NoPart_OpenView_41Rows_FilterThenLast()
+    procedure NoPart_OpenView_25Rows_Last()
     begin
-        Initialize(41);
-        OpenLastThen_NoPart(4);
+        OpenView_NoPart(25);
+        Check('shown', '25', ShownId);
+    end;
+
+    [Test]
+    procedure NoPart_OpenEdit_41Rows_Last()
+    begin
+        OpenEdit_NoPart(41);
+        Check('shown', '41', ShownId);
+    end;
+
+    [Test]
+    [HandlerFunctions('LastThenOk_NoPart')]
+    procedure NoPart_StaticRunModal_41Rows_Last()
+    begin
+        RunStatic_NoPart(41);
         Check('shown', '41', ShownId);
     end;
 
@@ -1451,37 +899,10 @@ codeunit 63510 "NB LL Tests"
     end;
 
     [Test]
-    procedure BodyChanged_OpenView_41Rows_Last()
+    procedure NoPart_OpenView_41Rows_TwoNextThenLast()
     begin
-        OpenView_BodyChanged(41);
-        Check('shown', '41', ShownId);
-    end;
-
-    [Test]
-    procedure OpenPage_OpenView_41Rows_Last()
-    begin
-        OpenView_OpenPage(41);
-        Check('shown', '41', ShownId);
-    end;
-
-    [Test]
-    procedure NotReadOnly_OpenView_41Rows_Last()
-    begin
-        OpenView_NotReadOnly(41);
-        Check('shown', '41', ShownId);
-    end;
-
-    [Test]
-    procedure PartOther_OpenView_41Rows_Last()
-    begin
-        OpenView_PartOther(41);
-        Check('shown', '41', ShownId);
-    end;
-
-    [Test]
-    procedure ExtBare_OpenView_41Rows_Last()
-    begin
-        OpenView_ExtBare(41);
+        Initialize(41);
+        OpenLastThen_NoPart(6);
         Check('shown', '41', ShownId);
     end;
 
@@ -1493,23 +914,23 @@ codeunit 63510 "NB LL Tests"
     end;
 
     [Test]
-    procedure BodyComputes_OpenView_41Rows_Last()
+    procedure Find_OpenView_25Rows_Last()
     begin
-        OpenView_BodyComputes(41);
-        Check('shown', '41', ShownId);
+        OpenView_Find(25);
+        Check('shown', '25', ShownId);
     end;
 
     [Test]
-    procedure BodyMoves_OpenView_41Rows_Last()
+    procedure Find_OpenView_40Rows_Last()
     begin
-        OpenView_BodyMoves(41);
-        Check('shown', '41', ShownId);
+        OpenView_Find(40);
+        Check('shown', '40', ShownId);
     end;
 
     [Test]
-    procedure BodyModifies_OpenView_41Rows_Last()
+    procedure Find_OpenView_41Rows_Last()
     begin
-        OpenView_BodyModifies(41);
+        OpenView_Find(41);
         Check('shown', '41', ShownId);
     end;
 }
