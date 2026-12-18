@@ -218,7 +218,9 @@ fn run_case_with(case: &Case, bc_major: u16, rule: FirstCodeRule) -> Outcome {
         return out;
     }
     let (_, _, diags) = compile(case, bc_major);
-    // The first error is the one at the lowest offset; `diags` is in check order, so a tie keeps that order.
+    // The first error is the one at the lowest offset; `diags` is in check order, so a tie keeps that order. That BC reports
+    // its first error at the lowest offset is not measured (issue 10723): the set rule does not read it, `FirstExpectedLine`
+    // does, so the switch to that rule needs its own probe of the offset order first.
     let first_got = diags.iter().min_by_key(|d| d.offset).map(|d| d.code.to_string());
     let mut got: Vec<(String, String)> = diags.iter().map(|d| (d.code.to_string(), d.message.clone())).collect();
     got.sort();
@@ -226,10 +228,22 @@ fn run_case_with(case: &Case, bc_major: u16, rule: FirstCodeRule) -> Outcome {
     let mut want = case.expect.clone();
     want.sort();
     let codes = |v: &[(String, String)]| v.iter().map(|(c, _)| c.clone()).collect::<Vec<_>>();
-    if !rule.accepts(&first_got, &case.expect) {
+    // Every code we report is an expected one, as many times as it is expected: a code BC does not report is a mismatch
+    // (ADR-009 Amendment 1 lets only expected codes after the first be missing), so `Match` still says our codes are
+    // among BC's (`awaiting.rs`, the issue 6129 test and `status.md` read it that way).
+    let mut unmatched = codes(&want);
+    let spurious = codes(&got).into_iter().any(|c| {
+        unmatched
+            .iter()
+            .position(|w| *w == c)
+            .map(|i| unmatched.swap_remove(i))
+            .is_none()
+    });
+    if spurious || !rule.accepts(&first_got, &case.expect) {
         // A code we cannot decide in general (AL0175 is reported only for Char - Text) makes the case "not
-        // checked" when it was not found, even when another code of it is found: the verdict is about all of
-        // the expected diagnostics.
+        // checked" when the first code is not accepted or we report a code BC does not, even when another code of it is
+        // found. When the first code is accepted, an undecidable expected code that we do not report is a note
+        // (ADR-009 Amendment 1: the codes after the first are diagnostics).
         for (code, text) in &want {
             if let Some(why) = alcodes::not_checked_reason_for(code, text) {
                 out.verdict = Verdict::NotChecked(format!("{code}: {why}"));
@@ -345,6 +359,8 @@ pub fn pinned_calls(case: &Case, catalog: &al_builtins::catalog::Catalog) -> Vec
         return Vec::new();
     }
     let (ws, _, diags) = compile(case, al_version::MIN_BC_MAJOR);
+    // A call is pinned only when all the codes agree, exactly (the multiset compare below, not the first-code rule of
+    // `run_case`): the lines of our diagnostics stand for the lines BC reports only then.
     // Which overload a call means does not depend on the runtime: the newest catalog resolves a call the case's
     // runtime refuses (AL0666), so the refused overload is the one pinned.
     let checked = al_sema::check::check(&ws, &al_sema::members::build(&ws), catalog);
@@ -520,7 +536,7 @@ mod tests {
     #[test]
     fn first_expected_line_rule_the_first_error_code_decides_and_follow_up_codes_are_a_note() {
         let src = "codeunit 50000 C { }\ncodeunit 50001 C { }";
-        let dup = "// @expect AL0197 | t\n";
+        let dup = "// @expect AL0197 | t\n// @expect AL0197 | t\n";
         let run = |header: &str, src: &str| {
             run_case_with(
                 &parse_case("x", &format!("{header}{src}")).unwrap(),
@@ -540,6 +556,28 @@ mod tests {
             run("// @expect AL0162 | t\n", "codeunit 50000 C { }").verdict,
             Verdict::Mismatch(_)
         ));
+    }
+
+    /// A code we report that BC does not is a mismatch whatever the rule; a missing expected code after the first is a
+    /// note, also an undecidable one (AL0175, ADR-009 Amendment 1). Review of al-runner PR 10719, MED 1 and LOW 1.
+    #[test]
+    fn a_code_we_report_and_bc_does_not_is_a_mismatch_and_a_missing_later_code_is_a_note() {
+        // Case 0024's source: we report AL0161 and AL0296.
+        let src = "codeunit 50000 C { procedure P(): Integer var R: Record \"Agent Troubleshoot Info Data\"; begin exit(R.Count()); end; }";
+        let run = |h: &str| run_case(&parse_case("x", &format!("{h}{src}")).unwrap(), 27);
+        let both = "// @expect AL0161 | t\n// @expect AL0296 | t\n";
+        // We report AL0296 too and the case does not expect it: a mismatch, although the first code is expected.
+        assert!(matches!(run("// @expect AL0161 | t\n").verdict, Verdict::Mismatch(_)));
+        // The case expects a later code (also an undecidable one) that we do not report: a note.
+        for later in ["AL0162", "AL0175"] {
+            let o = run(&format!("{both}// @expect {later} | t\n"));
+            assert_eq!(o.verdict, Verdict::Match, "{later}: {:?}", o.got);
+            assert_eq!(o.text_notes.len(), 1, "{later}: {:?}", o.text_notes);
+        }
+        // A code we report as many times as it is expected, and no more.
+        let dup = "codeunit 50000 C { }\ncodeunit 50001 C { }";
+        let once = run_case(&parse_case("x", &format!("// @expect AL0197 | t\n{dup}")).unwrap(), 27);
+        assert!(matches!(once.verdict, Verdict::Mismatch(_)), "{:?}", once.verdict);
     }
 
     /// Case 0024's source (BC 27): we report AL0161 and AL0296, AL0296 first. The corpus lists AL0161 first, but its

@@ -893,12 +893,52 @@ fn export_lazy_facts(program: &ir::Program, out: &mut Lowered, prov: &dyn Fn(usi
 }
 
 /// The assumptions every test of the program runs through: a moved table stub of a dependency's table compiles
-/// (`alcodes::duplicate_ids`, al-runner issue 7914) in a shape the pinned corpus does not measure.
-fn program_assumes(ws: &Workspace) -> Vec<al_builtins::assumptions::Assumption> {
-    ws.has_moved_table_stub_beyond_pin()
-        .then_some(al_builtins::assumptions::Assumption::MovedTableStubOfDependency)
-        .into_iter()
+/// (`alcodes::duplicate_ids`, al-runner issue 7914); a property value or attribute argument written `@'...'`
+/// (`workspace/verbatim.rs`).
+fn dotnet_decl(d: &crate::workspace::DotNetSym) -> ir::DotNetDecl {
+    ir::DotNetDecl {
+        alias: d.decl.alias.clone(),
+        assembly: d.decl.assembly.clone(),
+        version: d.decl.version.clone(),
+        culture: d.decl.culture.clone(),
+        public_key_token: d.decl.public_key_token.clone(),
+        type_name: d.decl.type_name.clone(),
+    }
+}
+
+/// The apps of the program, as far as the workspace knows them: the runner reads the rest from the manifests.
+fn app_infos(ws: &Workspace) -> Vec<ir::AppInfo> {
+    ws.apps
+        .iter()
+        .enumerate()
+        .map(|(i, a)| ir::AppInfo {
+            id: a.id.clone(),
+            name: a.name.clone(),
+            publisher: String::new(),
+            version: String::new(),
+            dependencies: a.dependencies.clone(),
+            resources: Vec::new(),
+            dependency: ws.kinds[i] == crate::workspace::AppKind::Dependency,
+            include_source: false,
+            target: None,
+            logo: None,
+            description: None,
+            ..Default::default()
+        })
         .collect()
+}
+
+fn program_assumes(ws: &Workspace) -> Vec<al_builtins::assumptions::Assumption> {
+    use al_builtins::assumptions::Assumption;
+    [
+        ws.has_moved_table_stub_beyond_pin()
+            .then_some(Assumption::MovedTableStubOfDependency),
+        ws.has_verbatim_literal_in_metadata()
+            .then_some(Assumption::VerbatimLiteralPositions),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 pub(crate) fn lower_core(
@@ -942,37 +982,9 @@ pub(crate) fn lower_core(
     };
     let mut program = ir::Program {
         objects: Default::default(),
-        apps: ws
-            .apps
-            .iter()
-            .enumerate()
-            .map(|(i, a)| ir::AppInfo {
-                id: a.id.clone(),
-                name: a.name.clone(),
-                publisher: String::new(),
-                version: String::new(),
-                dependencies: a.dependencies.clone(),
-                resources: Vec::new(),
-                dependency: ws.kinds[i] == crate::workspace::AppKind::Dependency,
-                include_source: false,
-                target: None,
-                logo: None,
-                description: None,
-                ..Default::default()
-            })
-            .collect(),
-        dotnet_types: ws
-            .dotnet
-            .iter()
-            .map(|d| ir::DotNetDecl {
-                alias: d.decl.alias.clone(),
-                assembly: d.decl.assembly.clone(),
-                version: d.decl.version.clone(),
-                culture: d.decl.culture.clone(),
-                public_key_token: d.decl.public_key_token.clone(),
-                type_name: d.decl.type_name.clone(),
-            })
-            .collect(),
+        apps: app_infos(ws),
+        dotnet_types: ws.dotnet.iter().map(dotnet_decl).collect(),
+        enum_value_order: super::ext_order::enum_value_order(ws),
         uncompiled_subscribers,
         tdd_stubs: tdd_stub_list(checked, &tdd_sites),
         assumes: program_assumes(ws),

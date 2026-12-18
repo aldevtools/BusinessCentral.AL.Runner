@@ -1061,19 +1061,35 @@ impl MemStore {
     /// session's noted writes to it (al-vm `writes_all_noted`) finds them all. The deleted rows' table gets a new version, so a
     /// result cached by its stamp is not taken for the full table's.
     pub fn without_rows(&self, cx: &AccessContext, t: &TableDef, keys: &[Vec<Value>]) -> Result<MemStore, StoreError> {
-        let (ops, accesses, writes) = (store_ops(), self.accesses(), self.writes());
         let mut view = self.clone();
         let (watch, log) = (view.watch.take(), view.restored_log.take());
         // The copy's deletes are no write of the session; what a reader of the copy reads is the table without them.
-        let r = keys
-            .iter()
-            .try_for_each(|k| Store::delete(&mut view, cx, t, k).map(|_| ()));
+        let r = self.uncounted(|| {
+            keys.iter()
+                .try_for_each(|k| Store::delete(&mut view, cx, t, k).map(|_| ()))
+        });
         (view.watch, view.restored_log) = (watch, log);
         view.counter = self.counter;
+        r.map(|()| view)
+    }
+
+    /// Runs the read `f` of this store as no read: no access, write or store operation is counted and the watch sees nothing.
+    /// For a reader that only looks (al-vm `capture/events.rs`, the rows the recorder of record events keeps).
+    pub fn read_silently<R>(&mut self, f: impl FnOnce(&MemStore) -> R) -> R {
+        let watch = self.watch.take();
+        let r = self.uncounted(|| f(self));
+        self.watch = watch;
+        r
+    }
+
+    /// Runs `f` and puts the counts of store operations, accesses and writes back to what they were before it.
+    fn uncounted<R>(&self, f: impl FnOnce() -> R) -> R {
+        let (ops, accesses, writes) = (store_ops(), self.accesses(), self.writes());
+        let r = f();
         STORE_OPS.with(|c| c.set(ops));
         self.counts.accesses.set(accesses);
         self.counts.writes.set(writes);
-        r.map(|()| view)
+        r
     }
 
     /// Notes an access to table `object` for the watch and the count of [`MemStore::accesses`].
