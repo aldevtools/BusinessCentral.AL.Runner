@@ -262,10 +262,11 @@ impl Session {
     /// once (no Wait argument, no filter); a RecordRef lock of another table only in the buffer's company; a lock of the table
     /// outside the buffer's company only in the other of two companies ([`crate::state::OpenTx::table_locked_elsewhere_only`]; a
     /// third company keeps main's refusal), with no write of the table there, and then only in the chains of
-    /// [`Session::recordref_chain_elsewhere_measured`]; no write of the table but an Insert or a Modify; the Commit counts the
-    /// cells have after the buffer's write, one and two (cells with three and five Commits go into corpus PR 2335, not measured
-    /// yet); no current row on the RecordRef when it locks. Any other shape keeps main's refusal (review of PR 10898, round 1, HIGH 1; round 3, MED 1 and
-    /// LOW 1).
+    /// [`Session::recordref_chain_elsewhere_measured`]; no write of the table but an Insert or a Modify; at least one Commit
+    /// after the buffer's write, as every cell has (one, two, three and five read alike: corpus PR 2335, run 50264884473,
+    /// InsertBuffer_ThreeCommits_ModifyFalse_RecordRefLock, InsertBuffer_FiveCommits_ModifyFalse_RecordRefLock); no current row
+    /// on the RecordRef when it locks. Any other shape keeps main's refusal (review of PR 10898, round 1, HIGH 1; round 3, MED 1
+    /// and LOW 1).
     fn recordref_lock_shape(
         &self,
         (t, company, pk): (&TableDef, &Option<String>, &[Value]),
@@ -281,15 +282,15 @@ impl Session {
         let unmeasured_write = open.writes.iter().any(|w| {
             w.table == t.object && w.company == *company && !matches!(w.kind, TxWriteKind::Insert | TxWriteKind::Modify)
         });
-        // The Commit counts the cells have.
-        let commits_measured = matches!(self.commits.saturating_sub(o.commits), 1 | 2);
+        // Every cell commits after the buffer's write; the count does not matter (one to five read alike, corpus PR 2335).
+        let committed = self.commits > o.commits;
         let no_cell = locks
             .iter()
             .any(|l| !l.plain || l.positioned || (l.table != t.object && l.company != *company))
             || (locked_not_here && (!open.table_locked_elsewhere_only(t.object, company) || table_written))
             || (locked_not_here && !self.recordref_chain_elsewhere_measured((t, company, pk), o, write))
             || unmeasured_write
-            || !commits_measured
+            || !committed
             || self.write_heard_beyond_the_table(t, write);
         if no_cell {
             return Err("beside a RecordRef lock, in a shape no cell has");
