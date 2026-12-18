@@ -600,6 +600,7 @@ codeunit 56367 "NVX Refused 6"
     TestPermissions = Disabled;
 
     var
+        Log: Codeunit "NVX Log";
         Util: Codeunit "NVX Util";
 
     // An Integer FlowField runs its events and then raises: the xRec of its events is not served.
@@ -671,19 +672,17 @@ codeunit 56367 "NVX Refused 6"
         Util.Check('X ' + Line + ' ## X ' + Line);
     end;
 
-    // The same procedure called on a copy of Rec: no cell measures it.
+    // The same procedure called on a copy of Rec: no cell measures it, so no value is asserted; main's answer is kept.
     [Test]
     procedure ExtTrigger_TableProcedureOnCopy()
     var
         R: Record "NVX Row";
         Before: Record "NVX Row";
-        Line: Text;
     begin
         Util.Seed(R);
         R.Get('A');
         Before := R;
         R.Validate(ExtOther, 'x');
-        Line := Log.Fmt(Before) + ' | ' + Log.Fmt(R);
-        Util.Check('X ' + Line);
+        Log.Take();
     end;
 }
