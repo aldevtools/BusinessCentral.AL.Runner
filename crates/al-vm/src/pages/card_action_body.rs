@@ -6,18 +6,25 @@
 //!
 //! | fact of the cells | where the gate reads it | cell |
 //! |---|---|---|
+//! | the action belongs to the page itself | `action_body_measured`: a control owned by a page extension keeps main | none runs one |
 //! | the record every record method acts on is Rec | `Walk::on_rec`: the receiver is Rec itself, or a `var` parameter or table procedure instance that is Rec, at any call depth | HCL:125-:215 |
-//! | the methods: SetRange, SetFilter, FindFirst, FindLast, Get, Next, Modify | `Walk::expr` builtin ids | HCL:125-:215, HFS:1562 |
+//! | the methods: SetRange, SetFilter, FindFirst, FindLast, Get, Next, Modify | `Walk::builtin` ids | HCL:125-:215 |
 //! | their arguments are literals | `literal`: a constant (or a conversion of one) | HCL:125-:215 |
-//! | `Modify()` has no argument (RunTrigger false) | `args.is_empty()` | HCL:169-:185 |
-//! | the table has no trigger, no extension, no subscriber of its events and no database-level event on Modify | `Session::table_runs_no_trigger`, `global_known_off` | table 62250 |
-//! | a field is assigned a literal, on Rec | `Walk::assign`: target `Rec.Field`, value a literal | HCL:171 `Rec.Txt := 'M'`, :182 `Rec.Flag := true` |
-//! | `CurrPage.Update(false)` | receiver CurrPage, argument `false` | HCL:159 |
-//! | the observer of HFS: RecordRef and FieldRef copy, `Dictionary.Set`, `Format`, calls of procedures | the walk follows every call to its body | HFS:1562 |
+//! | `Modify()` has no argument (RunTrigger false) | `args.is_empty()` | HCL:164-:185 |
+//! | the table has no trigger, no extension, no subscriber of its events and no database-level event on Modify | `Session::table_runs_no_trigger`, `global_known_off` | table 62250 (HCL:38-:59) |
+//! | the field assigned is a stored field of the table itself, outside the primary key, of type Text or Boolean, and gets a literal of that type | `Walk::measured_field`, `Walk::assign` | HCL:171 `Rec.Txt := 'M'`, :182 `Rec.Flag := true` |
+//! | `CurrPage.Update(false)` | receiver CurrPage, argument `false` | HCL:161 |
+//! | a call runs the body that is written: no event publisher (its subscribers run) | `Walk::call` refuses a routine with an event attribute | none |
+//! | the RecordRef copy: a local RecordRef gets Rec with `GetTable`, FieldRef calls, then `SetTable` back into Rec | `Walk::loaded`: `SetTable(Rec)` needs a local RecordRef that `GetTable(Rec)` filled earlier in the same routine, with no Rec method or call between | HFS:436-:454 `Apply` |
+//! | the observer: `Format`, `Dictionary.Set`, `RecordRef.Field`, `FieldRef.GetFilter`, calls of codeunit procedures | the walk follows every call to its body | HFS:113-:114, :218-:219 (`Spec.Apply(Rec)`, `Spec.Snap`) |
 //!
-//! Anything else keeps main's row: `Update(true)`, `SaveRecord`, `Insert`, `Delete`, `Rename`, `Reset`, a method of a record that
-//! is not Rec (a local, a by-value copy), `Modify(true)`, a table with code behind `Modify`, a whole-record assignment, a field
-//! assigned from anything but a literal. A call by name inside the object runs on the same instance, so Rec is the same global. The walk follows calls at any depth and ends a cycle at a call already seen (same routine,
+//! Anything else keeps main's row: `Update(true)`, `SaveRecord`, `Insert`, `Delete`, `Rename`, `Reset`, `Codeunit.Run`, a method of
+//! a record that is not Rec (a local, a by-value copy), `Modify(true)`, a table with code behind `Modify`, a whole-record
+//! assignment, a key, FlowField, Option, Code or Integer field assigned, a field assigned from anything but a literal, a call of an
+//! event publisher, a `SetTable` of a RecordRef that is a global or a parameter.
+//!
+//! A call by name inside the object runs on the same instance, so Rec is the same global. A variable that is not Rec may be
+//! assigned what the walk accepts. The walk follows calls at any depth and ends a cycle at a call already seen (same routine,
 //! same records that are Rec).
 
 use super::*;
@@ -33,6 +40,8 @@ struct Frame {
     globals: Vec<usize>,
     locals: u64,
     curr_page: Option<usize>,
+    /// The parameters of the routine: the first locals.
+    params: usize,
 }
 
 impl Frame {
@@ -51,6 +60,10 @@ struct Walk<'a> {
     visited: Vec<(usize, usize, Frame)>,
     /// A `Modify` of Rec is in the body.
     modifies: bool,
+    /// The table of Rec.
+    table: usize,
+    /// The local RecordRefs (bit per local) that `GetTable(Rec)` filled and nothing has changed since.
+    loaded: u64,
 }
 
 /// A constant, or a conversion of one: what the cells pass to a record method and assign to a field.
@@ -96,7 +109,17 @@ impl Walk<'_> {
         stmts.iter().all(|s| match s {
             Stmt::Pos(_) | Stmt::Assume(_) | Stmt::TddMark(_) => true,
             Stmt::Expr(e) => self.expr(e, f),
-            Stmt::If(c, a, b) => self.expr(c, f) && self.stmts(a, f) && self.stmts(b, f),
+            Stmt::If(c, a, b) => {
+                if !self.expr(c, f) {
+                    return false;
+                }
+                let before = self.loaded;
+                let ok = self.stmts(a, f);
+                let after_a = std::mem::replace(&mut self.loaded, before);
+                let ok = ok && self.stmts(b, f);
+                self.loaded &= after_a;
+                ok
+            }
             Stmt::Assign(target, value) => self.assign(target, value, f),
             Stmt::Exit(e) => e.as_ref().is_none_or(|e| self.expr(e, f)),
             Stmt::Case {
@@ -105,22 +128,74 @@ impl Walk<'_> {
                 otherwise,
                 ..
             } => {
-                self.expr(scrutinee, f)
-                    && branches.iter().all(|(pats, body)| {
-                        pats.iter().all(|p| matches!(p, al_ir::SetElem::One(Expr::Const(_)))) && self.stmts(body, f)
-                    })
-                    && self.stmts(otherwise, f)
+                if !self.expr(scrutinee, f) {
+                    return false;
+                }
+                let before = self.loaded;
+                let mut after = before;
+                let mut ok = true;
+                for body in branches.iter().map(|(_, b)| b).chain([otherwise]) {
+                    self.loaded = before;
+                    ok = ok && self.stmts(body, f);
+                    after &= self.loaded;
+                }
+                self.loaded = after;
+                ok && branches
+                    .iter()
+                    .all(|(pats, _)| pats.iter().all(|p| matches!(p, al_ir::SetElem::One(Expr::Const(_)))))
             }
-            Stmt::For { from, to, body, .. } => self.expr(from, f) && self.expr(to, f) && self.stmts(body, f),
+            Stmt::For { from, to, body, .. } => {
+                if !(self.expr(from, f) && self.expr(to, f)) {
+                    return false;
+                }
+                let before = self.loaded;
+                let ok = self.stmts(body, f);
+                self.loaded &= before;
+                ok
+            }
             _ => false,
         })
     }
 
-    /// A field of Rec gets a literal (HCL:171, :182); a variable that is not Rec gets what the walk accepts (the observer's text,
-    /// a FieldRef from `RecordRef.Field`). The whole of Rec, a field of another record and anything else keep main.
+    /// The constant a literal is, under a conversion.
+    fn constant(e: &Expr) -> Option<&Const> {
+        match e {
+            Expr::Const(c) => Some(c),
+            Expr::Convert(_, x) => Self::constant(x),
+            _ => None,
+        }
+    }
+
+    /// Field `pos` of Rec is one the cells assigned (HCL:171 `Txt`, :182 `Flag`): a stored field the table itself declares, outside
+    /// the primary key, a Normal field (no FlowField, no FlowFilter), of type Text or Boolean, and `value` is a literal of that type.
+    fn measured_field(&self, pos: usize, value: &Expr) -> bool {
+        let Some(table) = self.engine.program.objects[self.table].table.as_ref() else {
+            return false;
+        };
+        let Some(field) = table.fields.get(pos) else {
+            return false;
+        };
+        field.declared_in == u32::try_from(self.table).ok()
+            && field.stored
+            && !field.flow_filter
+            && field.calc.is_none()
+            && !table.keys.first().is_some_and(|k| k.contains(&pos))
+            && matches!(
+                (&field.ty, Self::constant(value)),
+                (al_builtins::value::RtType::Text(_), Some(Const::Text(_)))
+                    | (al_builtins::value::RtType::Boolean, Some(Const::Boolean(_)))
+            )
+    }
+
+    /// A field of Rec the cells assigned gets a literal (`measured_field`); a variable that is not Rec gets what the walk accepts
+    /// (the observer's text, a FieldRef from `RecordRef.Field`). The whole of Rec, a field of another record and anything else keep
+    /// main.
     fn assign(&mut self, target: &Place, value: &Expr, f: &Frame) -> bool {
         match target {
-            Place::Field(base, _) => f.is_rec(base) && literal(value),
+            Place::Field(base, pos) => {
+                self.loaded = 0;
+                f.is_rec(base) && literal(value) && self.measured_field(*pos, value)
+            }
             Place::Local(_) | Place::Global(_) => !f.is_rec(target) && self.expr(value, f),
             _ => false,
         }
@@ -128,7 +203,11 @@ impl Walk<'_> {
 
     fn builtin(&mut self, id: &BuiltinId, receiver: &Option<Box<Arg>>, args: &[Arg], f: &Frame) -> bool {
         let rec_method = |ok: bool| ok && Self::on_rec(receiver, f);
-        match id.name() {
+        let name = id.name();
+        if name.starts_with("Record.") {
+            self.loaded = 0;
+        }
+        match name {
             "Record.SetRange#1" | "Record.SetFilter#1" | "Record.Get#1" => rec_method(args.iter().all(literal_arg)),
             "Record.FindFirst#1" | "Record.FindLast#1" | "Record.Next#1" => rec_method(args.is_empty()),
             "Record.Modify#1" => {
@@ -142,9 +221,27 @@ impl Walk<'_> {
                 );
                 curr && matches!(args, [Arg::Value(Expr::Const(Const::Boolean(false)))])
             }
-            // The copies through a RecordRef: it is read from Rec and written back to Rec (HFS:436-:454 `Apply`).
+            // The copy through a RecordRef: a local one is filled from Rec and written back to Rec (HFS:436-:454 `Apply`).
             "RecordRef.GetTable#1" | "RecordRef.SetTable#1" => {
-                matches!(args, [a] if Self::rec_arg(a, f)) && receiver.as_deref().is_none_or(|r| self.arg(r, f))
+                if !matches!(args, [a] if Self::rec_arg(a, f)) {
+                    return false;
+                }
+                let local = match receiver.as_deref() {
+                    Some(Arg::Ref(Place::Local(i)) | Arg::Value(Expr::Load(Place::Local(i))))
+                        if *i >= f.params && *i < 64 =>
+                    {
+                        Some(*i)
+                    }
+                    _ => None,
+                };
+                if name == "RecordRef.GetTable#1" {
+                    if let Some(i) = local {
+                        self.loaded |= 1 << i;
+                    }
+                    receiver.as_deref().is_none_or(|r| self.arg(r, f))
+                } else {
+                    local.is_some_and(|i| self.loaded >> i & 1 == 1)
+                }
             }
             "System.Format#1"
             | "Dictionary.Set#1"
@@ -185,6 +282,10 @@ impl Walk<'_> {
         }
         let callee = &self.engine.program.objects[object];
         let r = &callee.routines[routine];
+        // The subscribers of an event run when its publisher is called: no cell has one.
+        if r.attributes.iter().any(|a| al_ir::is_event_attribute(&a.name)) {
+            return false;
+        }
         let mut globals = Vec::new();
         let mut curr_page = None;
         match instance {
@@ -208,6 +309,7 @@ impl Walk<'_> {
             globals,
             locals,
             curr_page,
+            params: r.params,
         };
         if self
             .visited
@@ -218,9 +320,13 @@ impl Walk<'_> {
         }
         self.visited.push((object, routine, frame.clone()));
         let engine = self.engine;
-        engine.program.objects[object].routines[routine]
+        // What the callee leaves in a RecordRef is its own; the caller's copies are stale after it.
+        self.loaded = 0;
+        let ok = engine.program.objects[object].routines[routine]
             .body
-            .read(|stmts| self.stmts(stmts, &frame))
+            .read(|stmts| self.stmts(stmts, &frame));
+        self.loaded = 0;
+        ok
     }
 }
 
@@ -232,7 +338,11 @@ impl Session {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let own = st.borrow().object as usize;
-        let object = page.controls[idx].owner.unwrap_or(own);
+        // An action a page extension adds: no cell runs one.
+        if page.controls[idx].owner.is_some_and(|o| o != own) {
+            return false;
+        }
+        let object = own;
         let Some(rec_slot) = engine.program.objects[object].rec_slot else {
             return false;
         };
@@ -240,12 +350,16 @@ impl Session {
             object,
             globals: vec![rec_slot],
             locals: 0,
-            curr_page: (object == own).then_some(page.curr_page_slot),
+            curr_page: Some(page.curr_page_slot),
+            params: engine.program.objects[object].routines[r].params,
         };
+        let table = self.page_rec(st).borrow().table as usize;
         let mut walk = Walk {
             engine: &engine,
             visited: vec![(object, r, frame.clone())],
             modifies: false,
+            table,
+            loaded: 0,
         };
         let measured = engine.program.objects[object].routines[r]
             .body
@@ -257,7 +371,6 @@ impl Session {
             return true;
         }
         let rec = self.page_rec(st);
-        let table = rec.borrow().table as usize;
         self.table_runs_no_trigger(table)
             && self
                 .table(&rec)
