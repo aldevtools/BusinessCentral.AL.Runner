@@ -195,7 +195,11 @@ impl crate::lower::Lowerer<'_> {
         let assigned = n.parent().filter(|p| p.kind() == AssignStmt);
         assigned.is_some_and(|stmt| {
             let parts: Vec<SyntaxNode> = stmt.children().collect();
-            parts.len() == 2 && parts[1] == *n && decimal_local(&parts[0]) && decimal_local(&kids[0]) && decimal_local(&kids[1])
+            parts.len() == 2
+                && parts[1] == *n
+                && decimal_local(&parts[0])
+                && decimal_local(&kids[0])
+                && decimal_local(&kids[1])
         })
     }
 }
