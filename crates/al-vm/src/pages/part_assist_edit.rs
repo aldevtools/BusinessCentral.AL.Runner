@@ -265,12 +265,12 @@ impl Session {
 
     /// Corpus PR 2374, TestOpenNewCardPartAssistEdit.al:701-988. Host and part reads
     /// preserve the link. A duplicate reveals the stored row and keeps the same key.
-    fn take_inserted_assist_key(&self, st: &St, control: usize, method: PageMethod) -> Option<(usize, Value, bool)> {
+    fn inserted_assist_key(&self, st: &St, control: usize, method: PageMethod) -> Option<(usize, Value, bool)> {
         if method != PageMethod::AssistEdit {
             return None;
         }
-        let (field, key) = st.borrow_mut().inserted_assist_key.take()?;
         let state = st.borrow();
+        let (field, key) = state.inserted_assist_key.clone()?;
         if !state.open || state.draft || state.dirty {
             return None;
         }
@@ -299,32 +299,37 @@ impl Session {
         owner: Option<usize>,
         routine: usize,
     ) -> Result<Value, Signal> {
-        let Some((field, key, repeat_key)) = self.take_inserted_assist_key(st, control, method) else {
+        let Some((field, key, repeat_key)) = self.inserted_assist_key(st, control, method) else {
             return self.owner_routine(st, owner, routine).map(|_| Value::Null);
         };
         let rec = self.page_rec(st);
-        // A blank display is not a snapshot. Marker sees a later Modify and reports
-        // its own missing-key error after Delete or DeleteAll (PR 2374:907-1038).
-        if st.borrow().cursor == Cursor::None {
-            if let Some(row) = self.view_rows(&rec, 1)?.pop() {
-                rec.borrow_mut().fields = row.into();
-                st.borrow_mut().cursor = Cursor::Row;
-            } else {
-                rec.borrow_mut().fields[field] = key.clone();
-            }
-        }
+        // A marker action does not consume the link. Look up the current row on
+        // every call so neither a Modify nor a Delete can leave a stale copy here.
+        let Some(row) = self.view_rows(&rec, 1)?.pop() else {
+            // PR 2374: after Delete or DeleteAll the same trigger can insert again.
+            // A failed Marker sees the key too, but must not leave it on display.
+            let empty = rec.borrow().fields.to_vec();
+            let seed = LinkedAssistSeed {
+                field,
+                key: key.clone(),
+                blank: empty[field].clone(),
+                empty_fields: Some(empty),
+            };
+            rec.borrow_mut().fields[field] = key;
+            let result = self.owner_routine(st, owner, routine);
+            self.finish_empty_card_part_assist_edit(st, Some(seed), result.is_ok())?;
+            return result.map(|_| Value::Null);
+        };
+        rec.borrow_mut().fields = row.into();
+        st.borrow_mut().cursor = Cursor::Row;
         if !repeat_key {
             return self.owner_routine(st, owner, routine).map(|_| Value::Null);
         }
 
-        // Every duplicate is raised in this call, including through a try method.
-        // On failure the stored row stays visible for reads and the next action.
+        // Only a key action on the stored row raises a duplicate inside the try call.
         let previous = std::mem::replace(&mut self.tx.immediate_errors, true);
         let result = self.owner_routine(st, owner, routine);
         self.tx.immediate_errors = previous;
-        if result.is_err() {
-            st.borrow_mut().inserted_assist_key = Some((field, key));
-        }
         result.map(|_| Value::Null)
     }
 

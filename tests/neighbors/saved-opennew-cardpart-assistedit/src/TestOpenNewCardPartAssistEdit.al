@@ -800,4 +800,257 @@ codeunit 59070 "PAG OpenNew Assist Tests"
             Error('The marker action recreated the deleted detail.');
         Host.Close();
     end;
+
+    [Test]
+    procedure AssistEdit_DeleteThenKey_ReinsertsLinkedRow()
+    // CLAIM: After Delete, the key action inserts the linked detail again and the controls are blank.
+    var
+        Host: TestPage "PAG ON Assist Document";
+        Detail: Record "PAG ON Assist Detail Row";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Detail.Get('DETAIL-A');
+        Detail.Delete();
+        Host.Detail.Code.AssistEdit();
+        CheckOriginalDetail();
+        CheckPart(Host, '', '', '');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure AssistEdit_DeleteAllThenKey_ReinsertsLinkedRow()
+    // CLAIM: After DeleteAll, the key action inserts the linked detail again and the controls are blank.
+    var
+        Host: TestPage "PAG ON Assist Document";
+        Detail: Record "PAG ON Assist Detail Row";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Detail.Get('DETAIL-A');
+        Detail.DeleteAll();
+        Host.Detail.Code.AssistEdit();
+        CheckOriginalDetail();
+        CheckPart(Host, '', '', '');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure AssistEdit_DeleteThenFailedMarker_ShowsEmptyPart()
+    // CLAIM: A failed marker action on a deleted detail leaves the table and all three controls empty.
+    var
+        Host: TestPage "PAG ON Assist Document";
+        Detail: Record "PAG ON Assist Detail Row";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Detail.Get('DETAIL-A');
+        Detail.Delete();
+        ClearLastError();
+        if TryMarker(Host) then
+            Error('Marker unexpectedly succeeded after deletion.');
+        if GetLastErrorText() <> 'The PAG ON Assist Detail Row does not exist. Identification fields and values: Code=''DETAIL-A''' then
+            Error('Unexpected marker error [%1].', GetLastErrorText());
+        if not Detail.IsEmpty() then
+            Error('Marker recreated the detail.');
+        CheckPart(Host, '', '', '');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure AssistEdit_DeleteAllThenFailedMarker_ShowsEmptyPart()
+    // CLAIM: A failed marker action after DeleteAll leaves each control and the table empty.
+    var
+        Host: TestPage "PAG ON Assist Document";
+        Detail: Record "PAG ON Assist Detail Row";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Detail.Get('DETAIL-A');
+        Detail.DeleteAll();
+        ClearLastError();
+        if TryMarker(Host) then
+            Error('Marker unexpectedly succeeded after deletion.');
+        if GetLastErrorText() <> 'The PAG ON Assist Detail Row does not exist. Identification fields and values: Code=''DETAIL-A''' then
+            Error('Unexpected marker error [%1].', GetLastErrorText());
+        if not Detail.IsEmpty() then
+            Error('Marker recreated the detail.');
+        CheckPart(Host, '', '', '');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure AssistEdit_FailedMarkerThenKey_ReinsertsLinkedRow()
+    // CLAIM: The key action after the missing-row error restores the detail with blank controls without an intervening part read.
+    var
+        Host: TestPage "PAG ON Assist Document";
+        Detail: Record "PAG ON Assist Detail Row";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Detail.Get('DETAIL-A');
+        Detail.Delete();
+        ClearLastError();
+        if TryMarker(Host) then
+            Error('Marker unexpectedly succeeded after deletion.');
+        if GetLastErrorText() <> 'The PAG ON Assist Detail Row does not exist. Identification fields and values: Code=''DETAIL-A''' then
+            Error('Unexpected marker error [%1].', GetLastErrorText());
+        if not Detail.IsEmpty() then
+            Error('Marker recreated the detail.');
+        Host.Detail.Code.AssistEdit();
+        CheckOriginalDetail();
+        CheckPart(Host, '', '', '');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure AssistEdit_FailedMarkerReadThenKey_ReinsertsLinkedRow()
+    // CLAIM: The key action after the missing-row error restores the detail with blank controls after reading the part.
+    var
+        Host: TestPage "PAG ON Assist Document";
+        Detail: Record "PAG ON Assist Detail Row";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Detail.Get('DETAIL-A');
+        Detail.Delete();
+        ClearLastError();
+        if TryMarker(Host) then
+            Error('Marker unexpectedly succeeded after deletion.');
+        if GetLastErrorText() <> 'The PAG ON Assist Detail Row does not exist. Identification fields and values: Code=''DETAIL-A''' then
+            Error('Unexpected marker error [%1].', GetLastErrorText());
+        if not Detail.IsEmpty() then
+            Error('Marker recreated the detail.');
+        CheckPart(Host, '', '', '');
+        Host.Detail.Code.AssistEdit();
+        CheckOriginalDetail();
+        CheckPart(Host, '', '', '');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure AssistEdit_ReinsertThenMarker_UpdatesNewRow()
+    // CLAIM: After reinsertion the marker action updates the replacement row and displays its stored input.
+    var
+        Host: TestPage "PAG ON Assist Document";
+        Detail: Record "PAG ON Assist Detail Row";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Detail.Get('DETAIL-A');
+        Detail.Delete();
+        Host.Detail.Code.AssistEdit();
+        CheckOriginalDetail();
+        CheckPart(Host, '', '', '');
+        Host.Detail.Marker.AssistEdit();
+        Detail.Get('DETAIL-A');
+        Detail.TestField(Marker, 2);
+        Detail.TestField("Before Assist", 'DETAIL-A');
+        CheckPart(Host, 'DETAIL-A', '2', 'DETAIL-A');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure AssistEdit_MarkerThenKey_RejectsDuplicate()
+    // CLAIM: After Marker, the key action fails inside the try call and leaves the stored and displayed marker at 2.
+    var
+        Host: TestPage "PAG ON Assist Document";
+        Detail: Record "PAG ON Assist Detail Row";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.Detail.Marker.AssistEdit();
+        CheckDuplicateKey(Host);
+        Detail.Get('DETAIL-A');
+        Detail.TestField(Marker, 2);
+        Detail.TestField("Before Assist", 'DETAIL-A');
+        CheckPart(Host, 'DETAIL-A', '2', 'DETAIL-A');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure AssistEdit_ModifyThenKey_RejectsDuplicate()
+    // CLAIM: After Modify, the key action fails inside the try call and leaves the stored and displayed marker at 5.
+    var
+        Host: TestPage "PAG ON Assist Document";
+        Detail: Record "PAG ON Assist Detail Row";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Detail.Get('DETAIL-A');
+        Detail.Marker := 5;
+        Detail."Before Assist" := 'EXTERNAL';
+        Detail.Modify();
+        CheckDuplicateKey(Host);
+        Detail.Get('DETAIL-A');
+        Detail.TestField(Marker, 5);
+        Detail.TestField("Before Assist", 'EXTERNAL');
+        CheckPart(Host, 'DETAIL-A', '5', 'EXTERNAL');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure AssistEdit_PartFirstThenKey_RejectsDuplicate()
+    // CLAIM: After PartFirst, the key action fails inside the try call and leaves the stored and displayed marker at 1.
+    var
+        Host: TestPage "PAG ON Assist Document";
+        Detail: Record "PAG ON Assist Detail Row";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        if not Host.Detail.First() then
+            Error('First did not find the linked detail.');
+        CheckDuplicateKey(Host);
+        Detail.Get('DETAIL-A');
+        Detail.TestField(Marker, 1);
+        Detail.TestField("Before Assist", 'DETAIL-A');
+        CheckPart(Host, 'DETAIL-A', '1', 'DETAIL-A');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure AssistEdit_PartGoToKeyThenKey_RejectsDuplicate()
+    // CLAIM: After PartGoToKey, the key action fails inside the try call and leaves the stored and displayed marker at 1.
+    var
+        Host: TestPage "PAG ON Assist Document";
+        Detail: Record "PAG ON Assist Detail Row";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        if not Host.Detail.GoToKey('DETAIL-A') then
+            Error('GoToKey did not find the linked detail.');
+        CheckDuplicateKey(Host);
+        Detail.Get('DETAIL-A');
+        Detail.TestField(Marker, 1);
+        Detail.TestField("Before Assist", 'DETAIL-A');
+        CheckPart(Host, 'DETAIL-A', '1', 'DETAIL-A');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure AssistEdit_HostRoundTripThenKey_RejectsDuplicate()
+    // CLAIM: After HostRoundTrip, the key action fails inside the try call and leaves the stored and displayed marker at 1.
+    var
+        Host: TestPage "PAG ON Assist Document";
+        Header: Record "PAG ON Assist Header";
+        Detail: Record "PAG ON Assist Detail Row";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Header.Id := 2;
+        Header."Detail Code" := 'DETAIL-B';
+        Header.Insert();
+        if not Host.GoToKey(2) then
+            Error('The second header was not found.');
+        Host."Detail Code".AssertEquals('DETAIL-B');
+        if not Host.GoToKey(1) then
+            Error('The first header was not found.');
+        Host."Detail Code".AssertEquals('DETAIL-A');
+        CheckDuplicateKey(Host);
+        Detail.Get('DETAIL-A');
+        Detail.TestField(Marker, 1);
+        Detail.TestField("Before Assist", 'DETAIL-A');
+        CheckPart(Host, 'DETAIL-A', '1', 'DETAIL-A');
+        Host.Close();
+    end;
 }
