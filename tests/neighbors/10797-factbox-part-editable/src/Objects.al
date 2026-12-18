@@ -369,6 +369,13 @@ page 50111 "NB FB RO Card"
                 SubPageLink = Head = field("No.");
                 Editable = false;
             }
+            // A part control that says Editable = true on a Card that says Editable = false: no cell.
+            part(FbTrue; "NB FB Line Card")
+            {
+                ApplicationArea = All;
+                SubPageLink = Head = field("No.");
+                Editable = true;
+            }
         }
     }
 }
