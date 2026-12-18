@@ -1956,6 +1956,10 @@ pub struct MetaRelationArm {
     /// ordinal of a `const` option member, the ordinals of a `filter(A | B)` joined by `|`.
     #[serde(default)]
     pub values: Vec<Option<String>>,
+    /// Parallel to `conditions`: the condition is `const(" ")` on an Option whose blank member is not its first one, which
+    /// lowering leaves without a relation arm (al-sema `blank_member_not_first`).
+    #[serde(default)]
+    pub blank_not_first: Vec<bool>,
     /// Object index of the related table.
     pub table: usize,
     /// Position of the related field; `None`: the first primary key field.

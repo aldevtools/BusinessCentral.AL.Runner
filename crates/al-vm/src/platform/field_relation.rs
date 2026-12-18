@@ -142,11 +142,15 @@ fn measured_filter_branch(table: &Object, m: &al_ir::MetaRelationArm) -> bool {
         if m.filters.get(i).copied().unwrap_or(false) {
             return true;
         }
+        // `const(" ")` on a blank member that is not the first: lowering decides it (al-sema `blank_member_not_first`).
+        if m.blank_not_first.get(i).copied().unwrap_or(false) {
+            return true;
+        }
         let member = m.values.get(i).cloned().flatten().and_then(|v| v.parse::<usize>().ok());
         match schema.fields.get(pos).map(|f| &f.ty) {
             Some(RtType::DateTime) => true,
             Some(RtType::Option(members)) => match member.and_then(|o| members.get(o).map(|name| (o, name))) {
-                Some((o, name)) if name.trim().is_empty() => o > 0,
+                Some((_, name)) if name.trim().is_empty() => false,
                 Some(_) => any_filter,
                 None => false,
             },
