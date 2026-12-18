@@ -37,10 +37,12 @@ pub(crate) fn run(code: &str, capture: CaptureConfig) -> al_testrun::runtime::Te
 pub(crate) const BOTH: CaptureConfig = CaptureConfig {
     values: true,
     loops: true,
+    events: false,
 };
 pub(crate) const VALUES: CaptureConfig = CaptureConfig {
     values: true,
     loops: false,
+    events: false,
 };
 
 fn series(r: &al_testrun::runtime::TestResult) -> Vec<(String, String, Rendered)> {
@@ -231,6 +233,7 @@ fn loops_alone_keep_no_values_and_values_alone_keep_no_loops() {
         CaptureConfig {
             values: false,
             loops: true,
+            events: false,
         },
     );
     let c = &only_loops.captured.unwrap().captured;
