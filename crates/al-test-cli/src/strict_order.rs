@@ -285,6 +285,7 @@ mod tests {
                 name: name.into(),
             },
             bc_failed: false,
+            bc_skipped: false,
         }
     }
 
