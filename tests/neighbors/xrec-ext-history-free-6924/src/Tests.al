@@ -348,7 +348,7 @@ codeunit 52320 "NXH Tests"
     end;
 
     [Test]
-    procedure LoadFields_NeverFetched_Insert()
+    procedure Keep_SetLoadFields()
     var
         L: Record "XA NXH Line";
     begin
@@ -394,5 +394,108 @@ codeunit 52320 "NXH Tests"
         NewLine(L, 1, 'NEST');
         L.Insert(true);
         Log.AssertSame(4);
+    end;
+
+    // The nested Insert(true) of the tests below runs inside a trigger of the table whose own statement no call admits (a
+    // load list, a Copy into the record, a non-key filter, a whole write before Modify or Rename, a row of a DeleteAll, a
+    // field's OnValidate): each keeps main's refusal. The outer statement reads no xRec (Description 'Q...').
+    [Test]
+    procedure Nested_OuterInsertAfterSetLoadFields()
+    var
+        L: Record "XA NXH Line";
+    begin
+        Start();
+        L.SetLoadFields(Description);
+        NewLine(L, 1, 'QNEST');
+        L.Insert(true);
+        Log.AssertSame(Log.Count());
+    end;
+
+    [Test]
+    procedure Nested_OuterInsertAfterCopyIntoRecord()
+    var
+        L: Record "XA NXH Line";
+        L2: Record "XA NXH Line";
+    begin
+        Start();
+        NewLine(L, 1, 'QNEST');
+        L2.Copy(L);
+        L2.Insert(true);
+        Log.AssertSame(Log.Count());
+    end;
+
+    [Test]
+    procedure Nested_OuterInsertAfterNonKeyFilter()
+    var
+        L: Record "XA NXH Line";
+    begin
+        Start();
+        L.SetFilter(Description, '<>X');
+        NewLine(L, 1, 'QNEST');
+        L.Insert(true);
+        Log.AssertSame(Log.Count());
+    end;
+
+    [Test]
+    procedure Nested_OuterModifyAfterWholeWrite()
+    var
+        L: Record "XA NXH Line";
+        S: Record "XA NXH Line";
+    begin
+        StoredRow(S);
+        S.Description := 'QNESTM';
+        L := S;
+        L.Modify(true);
+        Log.AssertSame(Log.Count());
+    end;
+
+    [Test]
+    procedure Nested_OuterRenameAfterWholeWrite()
+    var
+        L: Record "XA NXH Line";
+        S: Record "XA NXH Line";
+    begin
+        StoredRow(S);
+        S.Description := 'QNESTR';
+        L := S;
+        L.Rename(5);
+        Log.AssertSame(Log.Count());
+    end;
+
+    [Test]
+    procedure Nested_OuterDeleteAfterCopyIntoRecord()
+    var
+        L: Record "XA NXH Line";
+        S: Record "XA NXH Line";
+    begin
+        StoredRow(S);
+        S.Description := 'QNESTD';
+        L.Copy(S);
+        L.Delete(true);
+        Log.AssertSame(Log.Count());
+    end;
+
+    [Test]
+    procedure Nested_OuterDeleteAllRow()
+    var
+        L: Record "XA NXH Line";
+        S: Record "XA NXH Line";
+    begin
+        StoredRow(S);
+        S.Description := 'QNESTD';
+        S.Modify(false);
+        L.DeleteAll(true);
+        Log.AssertSame(Log.Count());
+    end;
+
+    [Test]
+    procedure Nested_OuterFieldOnValidate()
+    var
+        L: Record "XA NXH Line";
+    begin
+        Start();
+        NewLine(L, 1, 'D1');
+        L.Validate(Nest, 'X');
+        Log.AssertSame(Log.Count());
     end;
 }

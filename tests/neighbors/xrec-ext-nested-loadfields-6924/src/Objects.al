@@ -8,6 +8,16 @@ table 52400 "NNL Row"
     {
         field(1; K; Code[20]) { }
         field(2; V; Text[30]) { }
+        // A field trigger of the table that runs the armed nested act ('FV'), reading no xRec.
+        field(3; W; Code[10])
+        {
+            trigger OnValidate()
+            var
+                Nest: Codeunit "NNL Nest";
+            begin
+                Nest.Run('FV', Rec);
+            end;
+        }
     }
 
     keys
@@ -24,6 +34,8 @@ tableextension 52401 "NNL Row Ext" extends "NNL Row"
         Setup: Codeunit "NNL Setup";
         N: Record "NNL Row";
     begin
+        if Setup.Quiet(Rec.K) then
+            exit;
         Log.Add('E.OnBeforeInsert', Rec, xRec);
         if Setup.Take('EBI') then begin
             N.Init();
@@ -37,7 +49,12 @@ tableextension 52401 "NNL Row Ext" extends "NNL Row"
     var
         Log: Codeunit "NNL Log";
         Nest: Codeunit "NNL Nest";
+        Setup: Codeunit "NNL Setup";
     begin
+        if Setup.Quiet(Rec.K) then begin
+            Nest.Run('EI', Rec);
+            exit;
+        end;
         Log.Add('E.OnInsert', Rec, xRec);
         Nest.Run('EI', Rec);
         Log.Add('E.OnInsert after', Rec, xRec);
@@ -47,10 +64,26 @@ tableextension 52401 "NNL Row Ext" extends "NNL Row"
     var
         Log: Codeunit "NNL Log";
         Nest: Codeunit "NNL Nest";
+        Setup: Codeunit "NNL Setup";
     begin
+        if Setup.Quiet(Rec.K) then
+            exit;
         Log.Add('E.OnAfterInsert', Rec, xRec);
         Nest.RunVar('EAI', Rec);
         Log.Add('E.OnAfterInsert after', Rec, xRec);
+    end;
+
+    trigger OnModify()
+    var
+        Log: Codeunit "NNL Log";
+        Nest: Codeunit "NNL Nest";
+        Setup: Codeunit "NNL Setup";
+    begin
+        if Setup.Quiet(Rec.K) then begin
+            Nest.Run('EM', Rec);
+            exit;
+        end;
+        Log.Add('E.OnModify', Rec, xRec);
     end;
 
     trigger OnDelete()
@@ -99,11 +132,23 @@ codeunit 52403 "NNL Setup"
     var
         ArmedWhere: Text;
         ArmedAct: Integer;
+        QuietKey: Code[20];
 
     procedure Arm(Where: Text; Act: Integer)
     begin
         ArmedWhere := Where;
         ArmedAct := Act;
+    end;
+
+    // The outer statement on the row with key K reads no xRec in its triggers: only the nested statement's triggers log.
+    procedure ArmQuiet(K: Code[20])
+    begin
+        QuietKey := K;
+    end;
+
+    procedure Quiet(K: Code[20]): Boolean
+    begin
+        exit((QuietKey <> '') and (QuietKey = K));
     end;
 
     procedure Take(Where: Text): Boolean

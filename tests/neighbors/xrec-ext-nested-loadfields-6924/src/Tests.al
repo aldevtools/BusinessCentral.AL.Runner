@@ -205,4 +205,62 @@ codeunit 52410 "NNL Tests"
         Row.Insert(true);
         Log.Has('E.OnInsert R=NEW/stored2 X=NEW/stored2');
     end;
+
+    // An outer statement that no call admits (a Copy into the record, a non-key filter, a whole write before Modify(true), a
+    // field's OnValidate) runs the nested statement of the cells in a trigger of the table: main's answer, refused.
+    [Test]
+    procedure Keep_Nested_OuterInsertAfterCopyIntoRecord()
+    var
+        Row: Record "NNL Row";
+        Row2: Record "NNL Row";
+    begin
+        Start('EI', 1);
+        Setup.ArmQuiet('NEW');
+        Row.Init();
+        Row.K := 'NEW';
+        Row2.Copy(Row);
+        Row2.Insert(true);
+        Log.Has('E.OnInsert after R=IN/inner X=IN/inner');
+    end;
+
+    [Test]
+    procedure Keep_Nested_OuterInsertAfterNonKeyFilter()
+    var
+        Row: Record "NNL Row";
+    begin
+        Start('EI', 1);
+        Setup.ArmQuiet('NEW');
+        Row.SetFilter(V, '<>X');
+        Row.Init();
+        Row.K := 'NEW';
+        Row.Insert(true);
+        Log.Has('E.OnInsert after R=IN/inner X=IN/inner');
+    end;
+
+    [Test]
+    procedure Keep_Nested_OuterModifyAfterWholeWrite()
+    var
+        Row: Record "NNL Row";
+        Src: Record "NNL Row";
+    begin
+        Start('EM', 1);
+        Src.Get('OLD2');
+        Row := Src;
+        Setup.ArmQuiet('OLD2');
+        Row.V := 'mod';
+        Row.Modify(true);
+        Log.Has('E.OnInsert after R=IN/inner X=IN/inner');
+    end;
+
+    [Test]
+    procedure Keep_Nested_OuterFieldOnValidate()
+    var
+        Row: Record "NNL Row";
+    begin
+        Start('FV', 1);
+        Row.Init();
+        Row.K := 'NEW';
+        Row.Validate(W, 'x');
+        Log.Has('E.OnInsert after R=IN/inner X=IN/inner');
+    end;
 }

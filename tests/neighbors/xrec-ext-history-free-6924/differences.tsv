@@ -14,4 +14,3 @@ NXH Tests::Waldo1_CreateLineTwice_ThenDelete	ASSUMED xrec-insert-delete-call (co
 NXH Tests::Waldo2_ParentOnInsert_InsertsLineOfSameTable	ASSUMED xrec-insert-delete-call (corpus PR 1910 merged, 1949, 2047; PR 1912 open)
 NXH Tests::Waldo2_ParentOnInsert_InsertsOther	ASSUMED xrec-insert-delete-call (corpus PR 1910 merged, 1949, 2047; PR 1912 open)
 NXH Tests::History_TemporaryTarget_AfterWholeWrite	ASSUMED xrec-insert-delete-call (temporary target: no cell, served as the history-is-no-shape decision)
-NXH Tests::LoadFields_NeverFetched_Insert	ASSUMED ran-after-refused-step,xrec-insert-delete-call (corpus PR 2358, open probe: SetLoadFields with nothing fetched)

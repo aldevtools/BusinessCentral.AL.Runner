@@ -7,12 +7,8 @@ tableextension 52310 "XB NXH Line Ext" extends "XA NXH Line"
     begin
         LogTrigger('I');
         // Same-table nesting: an Insert(true) of another variable of the table inside the extension's OnInsert.
-        if Description = 'NEST' then begin
-            Inner.Init();
-            Inner."Entry No." := "Entry No." + 1000;
-            Inner.Description := 'INNER';
-            Inner.Insert(true);
-        end;
+        if Description in ['NEST', 'QNEST'] then
+            InsertInner();
     end;
 
     trigger OnAfterInsert()
@@ -28,23 +24,43 @@ tableextension 52310 "XB NXH Line Ext" extends "XA NXH Line"
     trigger OnDelete()
     begin
         LogTrigger('D');
+        if Description = 'QNESTD' then
+            InsertInner();
     end;
 
     trigger OnModify()
     begin
         LogTrigger('M');
+        if Description = 'QNESTM' then
+            InsertInner();
     end;
 
     trigger OnRename()
     begin
         LogTrigger('R');
+        if Description = 'QNESTR' then
+            InsertInner();
     end;
 
+    // The nested statement: an Insert(true) of another row of the table through a local variable, inside a trigger.
+    local procedure InsertInner()
+    var
+        Inner: Record "XA NXH Line";
+    begin
+        Inner.Init();
+        Inner."Entry No." := "Entry No." + 1000;
+        Inner.Description := 'INNER';
+        Inner.Insert(true);
+    end;
+
+    // An outer statement whose Description starts with Q reads no xRec itself: only the nested statement's triggers log.
     local procedure LogTrigger(Tag: Text)
     var
         Log: Codeunit "XA NXH Log";
         Reader: Codeunit "XB NXH Reader";
     begin
+        if CopyStr(Description, 1, 1) = 'Q' then
+            exit;
         Log.Add(Tag, Reader.Fmt(Rec), Reader.Fmt(xRec), Reader.ByValueLine(xRec));
     end;
 }

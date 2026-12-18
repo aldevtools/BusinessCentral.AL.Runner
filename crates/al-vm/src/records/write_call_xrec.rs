@@ -55,6 +55,7 @@ use al_builtins::native::{AlError, Signal};
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, Value, VersionHow, VersionVia};
 use al_data::{Store, TableDef};
+use al_ir::ObjKind;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
@@ -859,8 +860,8 @@ impl Session {
         }
         let statement = matches!(kind, CallKind::Insert | CallKind::Delete) && run_trigger && !delete_all;
         if statement {
-            self.test_method_below(self.frames.len())?;
-            self.nested_statement_miss(table, caller)?;
+            let test = self.test_method_below(self.frames.len())?;
+            self.nested_statement_miss(test, table, caller)?;
         } else {
             self.call_site_miss(kind, table)?;
         }
@@ -969,10 +970,27 @@ impl Session {
         }
     }
 
+    /// Whether a trigger of table object `table` or of one of its table extensions (a table-level trigger or a field's
+    /// `OnValidate`) stands among the frames from the test method `test` up. Decided from the frames, not from the calls
+    /// admitted ([`Self::write_call_on_table`]): an `Insert`, `Delete`, `Modify`, `Rename` or `DeleteAll` row that no call
+    /// admitted runs the table's triggers too, and a field's `OnValidate` is no call at all. A statement inside such a
+    /// trigger has no cell ([`Self::write_call_miss`]).
+    fn table_trigger_runs(&self, test: usize, table: usize) -> bool {
+        let objects = &self.engine.program.objects;
+        let table_id = objects[table].id;
+        (test..self.frames.len()).any(|i| {
+            let o = &objects[self.frames[i]];
+            let of_table = self.frames[i] == table
+                || (o.kind == ObjKind::TableExtension && table_id.is_some() && o.extends_id == table_id);
+            of_table && o.routines[self.call_stack[i].routine].is_trigger
+        })
+    }
+
     /// The facts of a statement that runs while a call of its table runs (corpus PR 2358 XRecNestedInsertTests.Codeunit.al: an
     /// `Insert(true)`, `Insert(false)` or `Delete(true)` of another row on a local variable `N`, in a codeunit procedure that the
     /// trigger of the call called, or one procedure deeper; assumption `xrec-insert-delete-call`). No call at all: nothing to
-    /// check. Otherwise each running call of the table, by equality:
+    /// check, unless a trigger of the table stands in the frames from the test method `test` up ([`ExtXrecMiss::NestedCall`]).
+    /// Otherwise each running call of the table, by equality:
     /// - it does not run on this record (`caller`): a statement on Rec itself or on a record the trigger handed on by `var`
     ///   has no cell ([`ExtXrecMiss::CallRunning`]);
     /// - the statement's record is no by-value parameter copy (`RecordState::by_value_param`): a copy of Rec a procedure got
@@ -983,7 +1001,8 @@ impl Session {
     /// - the newest of them has its trigger right above its statement (not an event subscriber) and only procedures without
     ///   attribute, trigger or subscription above that trigger, at least one: no `Codeunit.Run`, no trigger of another table, no
     ///   subscriber ([`ExtXrecMiss::NestedFrame`]).
-    fn nested_statement_miss(&self, table: usize, caller: &Rec) -> Result<(), ExtXrecMiss> {
+    fn nested_statement_miss(&self, test: usize, table: usize, caller: &Rec) -> Result<(), ExtXrecMiss> {
+        let in_trigger = self.table_trigger_runs(test, table);
         let table = u32::try_from(table).ok();
         let handle = Rc::as_ptr(caller) as usize;
         let calls = self.write_calls.borrow();
@@ -992,7 +1011,13 @@ impl Session {
             .filter(|c| same_table(c.rec.upgrade().and_then(|rc| table_of(&rc)), table))
             .peekable();
         if running.peek().is_none() {
-            return Ok(());
+            // No call admitted: a trigger of the table in the frames is still one no cell measures (an `Insert`, `Delete`,
+            // `Modify`, `Rename` or `DeleteAll` row no call admitted runs the table's triggers, a field's `OnValidate` is no call).
+            return if in_trigger {
+                Err(ExtXrecMiss::NestedCall)
+            } else {
+                Ok(())
+            };
         }
         if caller.borrow().temporary || caller.borrow().by_value_param {
             return Err(ExtXrecMiss::NestedCall);
