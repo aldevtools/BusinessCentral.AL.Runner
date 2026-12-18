@@ -1,17 +1,9 @@
 # key	entry	version
-# BC 27 inherits the answers corpus PR 1749 measured on 28.4 (main refused them on 27); the mark is on the reader only.
-NS8 C1 Chained Next::B_ChangesAgain	ASSUMED runner-function-no-commit,version-inherits-nearest-measured (corpus PR 1749)	27
-NS8 C1 Chained Next::B_Reads	ASSUMED runner-function-no-commit,version-inherits-nearest-measured (corpus PR 1749)	27
-NS8 D1 Default Two Nexts::B_Reads	ASSUMED runner-function-no-commit,version-inherits-nearest-measured (corpus PR 1749)	27
-NS8 D2 Default One Next::B_Reads	ASSUMED runner-function-no-commit,version-inherits-nearest-measured (corpus PR 1749)	27
-NS8 K4 SetEncrypted::B_Reads	ASSUMED runner-function-no-commit,version-inherits-nearest-measured (corpus PR 1749)	27
-NS8 K5 Company Set::B_Reads	ASSUMED runner-function-no-commit,version-inherits-nearest-measured (corpus PR 1749)	27
-NS8 N1 One Next::B_Reads	ASSUMED runner-function-no-commit,version-inherits-nearest-measured (corpus PR 1749)	27
-NS8 N2 Two Nexts::B_Reads	ASSUMED runner-function-no-commit,version-inherits-nearest-measured (corpus PR 1749)	27
-NS8 N3 Three Nexts::B_Reads	ASSUMED runner-function-no-commit,version-inherits-nearest-measured (corpus PR 1749)	27
-NS8 R1 Range::B_Reads	ASSUMED runner-function-no-commit,version-inherits-nearest-measured (corpus PR 1749)	27
-NS8 T1 Try Next::B_Reads	ASSUMED runner-function-no-commit,version-inherits-nearest-measured (corpus PR 1749)	27
-NS8 X1 CS Two Nexts::B_Reads	ASSUMED runner-function-no-commit,version-inherits-nearest-measured (corpus PR 1749)	27
-NS8 X9 Chain Second Takes Two::B_TakesTwo	ASSUMED runner-function-no-commit,version-inherits-nearest-measured (corpus PR 1749)	27
-NS8 XA Chain Third Changes::B_ChangesAgain	ASSUMED runner-function-no-commit,version-inherits-nearest-measured (corpus PR 1749)	27
-NS8 XA Chain Third Changes::C_ChangesAgain	ASSUMED runner-function-no-commit,version-inherits-nearest-measured (corpus PR 1749)	27
+# BC 27 inherits the answers corpus PR 1749 measured on 28.4; main serves them the same way now, so they need no row.
+# Pull request 10827: the Range readers are served by runner-function-range-commit on every version, as in 8002-numberseq-no-commit.
+NS8 XB Range CompanySpecific::B_Reads	ASSUMED runner-function-range-commit,test-codeunit-onrun-rows (corpus PRs 2260 and 2286)	27
+NS8 XB Range CompanySpecific::B_Reads	ASSUMED runner-function-range-commit,test-codeunit-onrun-rows (corpus PRs 2260 and 2286)	28
+NS8 XB Range CompanySpecific::B_Reads	ASSUMED runner-function-range-commit,test-codeunit-onrun-rows (corpus PRs 2260 and 2286)	29
+NS8 XF Range No Commit::B_Reads	ASSUMED runner-function-range-commit,test-codeunit-onrun-rows (corpus PRs 2260 and 2286)	27
+NS8 XF Range No Commit::B_Reads	ASSUMED runner-function-range-commit,test-codeunit-onrun-rows (corpus PRs 2260 and 2286)	28
+NS8 XF Range No Commit::B_Reads	ASSUMED runner-function-range-commit,test-codeunit-onrun-rows (corpus PRs 2260 and 2286)	29

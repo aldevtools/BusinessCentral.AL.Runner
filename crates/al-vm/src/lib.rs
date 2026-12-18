@@ -1788,6 +1788,7 @@ impl Session {
         self.note_row_locks_rollback();
         self.note_rollback_for_stale_rule();
         al_data::Store::rollback(&mut self.store);
+        (self.tx.followed).rolled_back(self.tx.committed_row_version);
         self.rollbacks += 1;
         self.sequence_tx_rollback();
         self.note_tx_end(false);
