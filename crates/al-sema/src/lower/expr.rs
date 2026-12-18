@@ -1388,11 +1388,7 @@ impl Lowerer<'_> {
                     if matches!(self.ws.objects[*object].kind, ObjKind::Codeunit | ObjKind::Interface | ObjKind::Table)
             );
         let integer_indexes = indexes.iter().all(|i| matches!(self.ty_ref(i), Ty::Integer));
-        (measured_callee
-            && measured_element
-            && integer_indexes
-            && indexes.len() == dims.len())
-        .then(|| {
+        (measured_callee && measured_element && integer_indexes && indexes.len() == dims.len()).then(|| {
             let pinned = self.is_pinned_returned_element(&base, &indexes);
             (base, indexes, pinned)
         })
