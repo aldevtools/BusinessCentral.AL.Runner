@@ -47,6 +47,8 @@ codeunit 50300 "R Provider"
         Bools: array[2] of Boolean;
         Dates: array[2] of Date;
         Grid: array[2, 3] of Integer;
+        Cube: array[2, 3, 4] of Integer;
+        Ten: array[2, 2, 2, 2, 2, 2, 2, 2, 2, 2] of Integer;
         Codes: array[2] of Code[10];
         Log: Text;
         Counter: Integer;
@@ -143,6 +145,67 @@ codeunit 50300 "R Provider"
 
     procedure GetRecs() Result: array[2] of Record "R Row"
     begin
+    end;
+
+    procedure GetIntsNamedExit() Result: array[3] of Integer
+    begin
+        Log += 'N';
+        exit(Ints);
+    end;
+
+    procedure Echo(var A: array[3] of Integer): array[3] of Integer
+    begin
+        exit(A);
+    end;
+
+    procedure EchoVarNamed(var A: array[3] of Integer) Result: array[3] of Integer
+    begin
+        CopyArray(Result, A, 1);
+    end;
+
+    procedure EchoVal(A: array[3] of Integer): array[3] of Integer
+    begin
+        exit(A);
+    end;
+
+    procedure ClearAll(): Integer
+    begin
+        Log += 'X';
+        Clear(Ints);
+        exit(2);
+    end;
+
+    procedure AssignAll(): Integer
+    begin
+        Log += 'S';
+        Ints[1] := 1;
+        Ints[2] := 2;
+        Ints[3] := 3;
+        exit(2);
+    end;
+
+    procedure FillCube()
+    var
+        I: Integer;
+        J: Integer;
+        K: Integer;
+    begin
+        for I := 1 to 2 do
+            for J := 1 to 3 do
+                for K := 1 to 4 do
+                    Cube[I, J, K] := I * 100 + J * 10 + K;
+        Ten[1, 1, 1, 1, 1, 1, 1, 1, 1, 1] := 5;
+        Ten[2, 2, 2, 2, 2, 2, 2, 2, 2, 2] := 7;
+    end;
+
+    procedure GetCube(): array[2, 3, 4] of Integer
+    begin
+        exit(Cube);
+    end;
+
+    procedure GetTen(): array[2, 2, 2, 2, 2, 2, 2, 2, 2, 2] of Integer
+    begin
+        exit(Ten);
     end;
 
     // Changes the array the Get procedures return, and says it ran.
@@ -424,6 +487,175 @@ codeunit 50310 "R Tests"
         CheckError();
     end;
 
+    // The index runs a procedure (corpus PR 2367, ReturnedArrayIndexCall.al). The receiver call runs first, then the index; the
+    // element is read off the array as it is then.
+    [Test]
+    procedure IndexCallInsideIndex()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.Seed();
+        Check(P.GetInts()[P.GetInts()[1] div 5], 20);
+    end;
+
+    [Test]
+    procedure IndexCallExitGlobal()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.Seed();
+        Check(P.GetInts()[P.Bump()], 99);
+        if P.TakeLog() <> 'GB' then Error('order');
+    end;
+
+    [Test]
+    procedure IndexCallWithoutParentheses()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.Seed();
+        Check(P.GetInts()[P.Bump], 99);
+        if P.TakeLog() <> 'GB' then Error('order');
+    end;
+
+    [Test]
+    procedure IndexCallNamedResult()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.Seed();
+        Check(P.GetNamedInts()[P.Bump()], 20);
+        if P.TakeLog() <> 'RB' then Error('order');
+    end;
+
+    [Test]
+    procedure IndexCallExitGlobalInNamedResultProcedure()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.Seed();
+        Check(P.GetIntsNamedExit()[P.Bump()], 99);
+    end;
+
+    [Test]
+    procedure IndexCallClearsTheGlobal()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.Seed();
+        Check(P.GetInts()[P.ClearAll()], 0);
+    end;
+
+    [Test]
+    procedure IndexCallAssignsTheGlobal()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.Seed();
+        Check(P.GetInts()[P.AssignAll()], 2);
+    end;
+
+    [Test]
+    procedure IndexCallClearsTheGlobalNamedResult()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.Seed();
+        Check(P.GetNamedInts()[P.ClearAll()], 20);
+    end;
+
+    [Test]
+    procedure IndexCallVarParameterReturned()
+    var
+        P: Codeunit "R Provider";
+        A: array[3] of Integer;
+    begin
+        A[2] := 20;
+        Check(P.Echo(A)[BumpCaller(A)], 99);
+    end;
+
+    [Test]
+    procedure IndexCallVarParameterToNamedResult()
+    var
+        P: Codeunit "R Provider";
+        A: array[3] of Integer;
+    begin
+        A[2] := 20;
+        Check(P.EchoVarNamed(A)[BumpCaller(A)], 20);
+    end;
+
+    [Test]
+    procedure IndexCallByValueParameterReturned()
+    var
+        P: Codeunit "R Provider";
+        A: array[3] of Integer;
+    begin
+        A[2] := 20;
+        Check(P.EchoVal(A)[BumpCaller(A)], 20);
+    end;
+
+    [Test]
+    procedure IndexCallAfterArgument()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.Seed();
+        Check(P.GetIntsArg(P.Next())[P.Current()], 10);
+        if P.TakeLog() <> 'AGC' then Error('order');
+    end;
+
+    // Three and ten dimensions: each dimension is its own bound (ReturnedArrayIndexCall.al, Dims3_*, Dims10_*).
+    [Test]
+    procedure ThreeDimensions()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.FillCube();
+        Check(P.GetCube()[2, 3, 4], 234);
+        Check(P.GetCube()[1, 1, 1], 111);
+        Check(P.GetCube()[2][3][4], 234);
+        Check(P.GetCube()[2, 3][4], 234);
+        Check(P.GetCube()[2][3, 4], 234);
+    end;
+
+    [Test]
+    procedure ThreeDimensionsOutOfBounds()
+    var
+        P: Codeunit "R Provider";
+        I: Integer;
+    begin
+        P.FillCube();
+        asserterror I := P.GetCube()[0, 1, 1];
+        CheckError();
+        asserterror I := P.GetCube()[3, 1, 1];
+        CheckError();
+        asserterror I := P.GetCube()[1, 4, 1];
+        CheckError();
+        asserterror I := P.GetCube()[1, 1, 5];
+        CheckError();
+    end;
+
+    [Test]
+    procedure TenDimensions()
+    var
+        P: Codeunit "R Provider";
+        I: Integer;
+    begin
+        P.FillCube();
+        Check(P.GetTen()[1, 1, 1, 1, 1, 1, 1, 1, 1, 1], 5);
+        Check(P.GetTen()[2, 2, 2, 2, 2, 2, 2, 2, 2, 2], 7);
+        asserterror I := P.GetTen()[2, 2, 2, 2, 2, 3, 2, 2, 2, 2];
+        CheckError();
+        asserterror I := P.GetTen()[2, 2, 2, 2, 2, 2, 2, 2, 2, 0];
+        CheckError();
+    end;
+
+    local procedure BumpCaller(var A: array[3] of Integer): Integer
+    begin
+        A[2] := 99;
+        exit(2);
+    end;
+
     local procedure Check(Actual: Integer; Expected: Integer)
     begin
         if Actual <> Expected then Error('expected %1, got %2', Expected, Actual);
@@ -446,52 +678,10 @@ codeunit 50310 "R Tests"
     end;
 }
 
-// Shapes the corpus probe does not measure: each stays main's answer (refused).
+// Shapes the corpus probes do not measure: each stays main's answer (refused).
 codeunit 50311 "R Refused Tests"
 {
     Subtype = Test;
-
-    [Test]
-    procedure IndexCallInsideIndex()
-    var
-        P: Codeunit "R Provider";
-    begin
-        P.Seed();
-        Check(P.GetInts()[P.GetInts()[1] div 5], 20);
-    end;
-
-    // Measured only when the index call sets one element of an exit(Global) or CopyArray result; no other return form is
-    // measured (corpus PR 2367 cells to add: var-parameter echo, exit(Global) in a named-result procedure, an index call that
-    // assigns or clears the whole global).
-    [Test]
-    procedure IndexCallExitGlobal()
-    var
-        P: Codeunit "R Provider";
-    begin
-        P.Seed();
-        Check(P.GetInts()[P.Bump()], 99);
-        if P.TakeLog() <> 'GB' then Error('order');
-    end;
-
-    [Test]
-    procedure IndexCallNamedResult()
-    var
-        P: Codeunit "R Provider";
-    begin
-        P.Seed();
-        Check(P.GetNamedInts()[P.Bump()], 20);
-        if P.TakeLog() <> 'RB' then Error('order');
-    end;
-
-    [Test]
-    procedure IndexCallAfterArgument()
-    var
-        P: Codeunit "R Provider";
-    begin
-        P.Seed();
-        Check(P.GetIntsArg(P.Next())[P.Current()], 10);
-        if P.TakeLog() <> 'AGC' then Error('order');
-    end;
 
     [Test]
     procedure GridRow()
@@ -500,6 +690,24 @@ codeunit 50311 "R Refused Tests"
     begin
         P.Seed();
         if ArrayLen(P.GetGrid()[2]) <> 3 then Error('row');
+    end;
+
+    // The row of a result of three dimensions: only its length is measured (ReturnedArrayIndexCall.al), not the row as a value.
+    [Test]
+    procedure CubeRowLength()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.FillCube();
+        if ArrayLen(P.GetCube()[2]) <> 12 then Error('row');
+    end;
+
+    [Test]
+    procedure PageProcedureResult()
+    var
+        Pg: Page "R Page";
+    begin
+        if Pg.GetInts()[1] <> 0 then Error('page');
     end;
 
     [Test]
@@ -573,5 +781,17 @@ codeunit 50311 "R Refused Tests"
     local procedure Check(Actual: Integer; Expected: Integer)
     begin
         if Actual <> Expected then Error('expected %1, got %2', Expected, Actual);
+    end;
+}
+
+page 50320 "R Page"
+{
+    PageType = Card;
+
+    procedure GetInts(): array[3] of Integer
+    var
+        Ints: array[3] of Integer;
+    begin
+        exit(Ints);
     end;
 }

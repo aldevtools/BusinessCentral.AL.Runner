@@ -113,30 +113,35 @@ fn an_index_past_the_end_of_a_returned_array_raises_the_index_error_after_the_pr
     }
 }
 
-// The shapes the probe does not measure stay main's refusal: a row of a two-dimensional result, the other element types, an
-// index that is not an Integer, a procedure of a page, and a write through the result.
+// An index that calls a procedure, with or without parentheses, and any number of dimensions (corpus PR 2367,
+// ReturnedArrayIndexCall.al): the receiver runs first, then the index, then the element is read off the array as it is then
+// (live for `exit(Global)`, the value at return for a named result).
+#[test]
+fn an_index_call_and_any_number_of_dimensions_read_the_measured_element() {
+    let src = "codeunit 50101 Src { var A: array[3] of Integer; C: array[2, 3, 4] of Integer; Log: Text;
+        procedure Seed() begin A[1] := 10; A[2] := 20; A[3] := 30; C[2, 3, 4] := 234; end;
+        procedure Live(): array[3] of Integer begin Log += 'g'; exit(A); end;
+        procedure Copy() R: array[3] of Integer begin Log += 'r'; CopyArray(R, A, 1); end;
+        procedure Cube(): array[2, 3, 4] of Integer begin exit(C); end;
+        procedure Bump(): Integer begin Log += 'b'; A[2] := 99; exit(2); end;
+        procedure Seen(): Text begin exit(Log); end; }
+        codeunit 50102 C { procedure F(): Text var S: Codeunit Src; begin S.Seed();
+        exit(Format(S.Live()[S.Bump()]) + '|' + Format(S.Live()[S.Bump]) + '|' + Format(S.Copy()[S.Bump()]) + '|' + Format(S.Cube()[2][3, 4]) + '|' + S.Seen()); end; }";
+    match al_testkit::run_in(src, "C", "F") {
+        Ok(Value::Text(t)) => assert_eq!(&*t, "99|99|99|234|gbgbrb"),
+        other => panic!("{other:?}"),
+    }
+}
+
+// The shapes the probes do not measure stay main's refusal: a row of a two-dimensional result, the other element types, an
+// index that is not an Integer, and a write through the result. (A procedure of a page is refused too: the neighbor app
+// tests/neighbors/9890-element-of-returned-array, PageProcedureResult.)
 #[test]
 fn an_element_of_any_other_returned_array_is_refused() {
     for (members, body) in [
         (
             "procedure G(): array[2, 3] of Integer begin end;",
             "exit(Format(ArrayLen(S.G()[2])))",
-        ),
-        // An index that calls a procedure can change the array the call returned; the return forms measured for that (corpus PR 2367,
-        // Order_ExitGlobal and Order_NamedResult) are not read by the gate, so the shape stays refused.
-        (
-            "var A: array[3] of Integer; procedure G(): array[3] of Integer begin A[2] := 20; exit(A); end;
-             procedure Bump(): Integer begin A[2] := 99; exit(2); end;",
-            "exit(Format(S.G()[S.Bump()]))",
-        ),
-        (
-            "procedure G(): array[3] of Integer begin end;",
-            "exit(Format(S.G()[S.G()[1]]))",
-        ),
-        // Three dimensions are not measured.
-        (
-            "procedure G(): array[2, 3, 4] of Integer begin end;",
-            "exit(Format(S.G()[1, 2, 3]))",
         ),
         ("procedure G(): array[2] of Code[10] begin end;", "exit(S.G()[1])"),
         ("procedure G(): array[2] of Text begin end;", "exit(S.G()[1])"),

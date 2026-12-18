@@ -1,6 +1,6 @@
 # key	entry
 # Main refuses every element read of a call's array result. Head reads the shapes corpus PR 2367 measures; the two cells of
-# Y66CopyArrayFnResult.al are pinned, the others run through the assumption. R Refused Tests: shapes nobody measured; both refuse.
+# Y66CopyArrayFnResult.al are pinned, the others run through the assumption. R Refused Tests: shapes nobody measured; both refuse (a row of a result of three dimensions, a page procedure, a record or JSON element, a Code element, a Decimal or Text index, a write).
 R Tests::MethodResult	PINNED corpus:"LT Y66 CopyArray Fn Result"/Y66_CopyArray_FnResult_SourceKinds#'element read'
 R Tests::GuidResult	PINNED corpus:"LT Y66 CopyArray Fn Result"/Y66_CopyArray_ReporterShape#'provider after target change' the same read of a Guid array
 R Tests::NamedResult	PINNED corpus:"LT Y66 CopyArray Fn Result"/Y66_CopyArray_FnResult_SourceKinds#'element read' a named result, the same cell
@@ -25,3 +25,18 @@ R Tests::FirstAndLastElement	ASSUMED returned-array-element (corpus PR 2367)
 R Tests::IndexPastTheEnd	ASSUMED returned-array-element (corpus PR 2367)
 R Tests::IndexZeroAndNegative	ASSUMED returned-array-element (corpus PR 2367)
 R Tests::GridIndexPastTheEnd	ASSUMED returned-array-element (corpus PR 2367)
+R Tests::IndexCallInsideIndex	ASSUMED returned-array-element (corpus PR 2367, ReturnedArrayIndexCall.al cells still local)
+R Tests::IndexCallExitGlobal	ASSUMED returned-array-element (corpus PR 2367, ReturnedArrayIndexCall.al cells still local)
+R Tests::IndexCallWithoutParentheses	ASSUMED returned-array-element (corpus PR 2367, ReturnedArrayIndexCall.al cells still local)
+R Tests::IndexCallNamedResult	ASSUMED returned-array-element (corpus PR 2367, ReturnedArrayIndexCall.al cells still local)
+R Tests::IndexCallExitGlobalInNamedResultProcedure	ASSUMED returned-array-element (corpus PR 2367, ReturnedArrayIndexCall.al cells still local)
+R Tests::IndexCallClearsTheGlobal	ASSUMED returned-array-element (corpus PR 2367, ReturnedArrayIndexCall.al cells still local)
+R Tests::IndexCallAssignsTheGlobal	ASSUMED returned-array-element (corpus PR 2367, ReturnedArrayIndexCall.al cells still local)
+R Tests::IndexCallClearsTheGlobalNamedResult	ASSUMED returned-array-element (corpus PR 2367, ReturnedArrayIndexCall.al cells still local)
+R Tests::IndexCallVarParameterReturned	ASSUMED returned-array-element (corpus PR 2367, ReturnedArrayIndexCall.al cells still local)
+R Tests::IndexCallVarParameterToNamedResult	ASSUMED returned-array-element (corpus PR 2367, ReturnedArrayIndexCall.al cells still local)
+R Tests::IndexCallByValueParameterReturned	ASSUMED returned-array-element (corpus PR 2367, ReturnedArrayIndexCall.al cells still local)
+R Tests::IndexCallAfterArgument	ASSUMED returned-array-element (corpus PR 2367, ReturnedArrayIndexCall.al cells still local)
+R Tests::ThreeDimensions	ASSUMED returned-array-element (corpus PR 2367, ReturnedArrayIndexCall.al cells still local)
+R Tests::ThreeDimensionsOutOfBounds	ASSUMED returned-array-element (corpus PR 2367, ReturnedArrayIndexCall.al cells still local)
+R Tests::TenDimensions	ASSUMED returned-array-element (corpus PR 2367, ReturnedArrayIndexCall.al cells still local)
