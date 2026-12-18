@@ -413,6 +413,7 @@ table 51780 "NXV Row"
                 begin
                     P.SetTableView(X);
                     Log.Add('pt x=' + P.GetV());
+                    P.Run();
                 end;
             4:
                 begin
