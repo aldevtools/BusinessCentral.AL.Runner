@@ -328,7 +328,7 @@ fn walk_routine<V: RefVisitor>(r: &mut Routine, v: &mut V) {
         match publisher {
             PublisherRef::NotSubscriber | PublisherRef::Unread | PublisherRef::NotVisible => {}
             PublisherRef::Only(o) => object32(v, o),
-            PublisherRef::Picked { object, twins } => {
+            PublisherRef::Picked { object, twins } | PublisherRef::PickedAssumed { object, twins } => {
                 object32(v, object);
                 twins.iter_mut().for_each(|t| object32(v, t));
             }

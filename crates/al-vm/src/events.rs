@@ -91,6 +91,9 @@ pub struct Registry {
     /// (publisher object, lower-case event name) of the events a subscriber written with a bare publisher id is bound to
     /// ([`by_id_measured`]): asking for their subscribers marks the assumption `subscriber-publisher-by-id`.
     by_id_assumed: std::collections::HashSet<(usize, String)>,
+    /// (table twin, lower-case event name) of the events a subscriber is bound to by a pick beyond the pin
+    /// ([`ir::PublisherRef::PickedAssumed`]): asking for their subscribers marks the assumption `subscriber-publisher-table-twins`.
+    twin_assumed: std::collections::HashSet<(usize, String)>,
     /// (object, routine) of the `install_subscribers` written with a bare publisher id ([`Registry::is_by_id_install`]).
     by_id_install: std::collections::HashSet<(usize, usize)>,
     /// (subscriber, bare id) of each dependency app's subscriber to a platform codeunit event of [`platform_by_id_events`] written
@@ -262,6 +265,7 @@ impl Default for Registry {
             unavailable_global: Default::default(),
             missing: HashMap::new(),
             by_id_assumed: Default::default(),
+            twin_assumed: Default::default(),
             by_id_install: Default::default(),
             dependency_platform_by_id: Vec::new(),
             unraised: HashMap::new(),
@@ -1061,7 +1065,7 @@ impl Registry {
     }
 
     pub fn is_subscribed(&self, object: usize, event: &str) -> bool {
-        self.note_by_id_event(object, event);
+        self.note_assumed_event(object, event);
         self.subscribers
             .get(&(object, event.to_string()))
             .is_some_and(|v| !v.is_empty())
@@ -1070,15 +1074,19 @@ impl Registry {
 
     /// The subscribers of `event` (lower case) of `object`, in the order they receive it.
     pub fn subscribers_at(&self, object: usize, event: &str) -> Option<&Vec<Subscriber>> {
-        self.note_by_id_event(object, event);
+        self.note_assumed_event(object, event);
         self.subscribers.get(&(object, event.to_string()))
     }
 
     /// Marks the assumption `subscriber-publisher-by-id` when one of the subscribers of `event` of `object` is written with a bare
-    /// publisher id (`by_id_assumed`).
-    fn note_by_id_event(&self, object: usize, event: &str) {
+    /// publisher id (`by_id_assumed`), and `subscriber-publisher-table-twins` when one is bound to the table twin by a pick beyond
+    /// the pin (`twin_assumed`).
+    fn note_assumed_event(&self, object: usize, event: &str) {
         if !self.by_id_assumed.is_empty() && self.by_id_assumed.contains(&(object, event.to_string())) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SubscriberPublisherById);
+        }
+        if !self.twin_assumed.is_empty() && self.twin_assumed.contains(&(object, event.to_string())) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SubscriberPublisherTableTwins);
         }
     }
 
@@ -1100,7 +1108,7 @@ impl Registry {
     }
 
     /// Subscriber `(object, routine)`, written with the bare publisher id `id` in a shape [`by_id_measured`] covers and bound to
-    /// `found`: every key it receives `event` under marks the assumption (`note_by_id_event`, [`Registry::is_by_id_install`]).
+    /// `found`: every key it receives `event` under marks the assumption (`note_assumed_event`, [`Registry::is_by_id_install`]).
     fn note_by_id(&mut self, (object, routine): (usize, usize), id: &str, found: Option<usize>, event: &str) {
         let platform = match id {
             "2000000002" => Some(self.global_key),
@@ -1179,8 +1187,14 @@ impl Registry {
             ir::PublisherRef::NotSubscriber | ir::PublisherRef::NotVisible => return Some(None),
             ir::PublisherRef::Only(t) => return Some(compiled(*t)),
             // events/subscriber-namespace/SnUsingTests.al:28-56, SnOwnNamespaceTests.al:25-53, SnOwnOverUsingTests.al:26-54.
-            // Table twins: events/subscriber-namespace/SnUsingTests.al, SnOwnNamespaceTests.al (the TableSubscriber tests).
+            // Table twins: SnUsingTests.al:81/:96 (qualified and through a `using`), SnOwnNamespaceTests.al:65/:80 (own namespace), the
+            // TableSubscriber tests, an IntegrationEvent the twin declares (corpus 245ca3a4b).
             ir::PublisherRef::Picked { object, .. } => return Some(compiled(*object)),
+            // The twin-table cells of corpus PR 2378 (`TwTable*Tests.al`): the picks beyond that pin run through the assumption.
+            ir::PublisherRef::PickedAssumed { object, .. } => {
+                self.twin_assumed.insert((*object as usize, event.to_string()));
+                return Some(compiled(*object));
+            }
             ir::PublisherRef::Unpicked(twins) => {
                 let w = written();
                 let name = w

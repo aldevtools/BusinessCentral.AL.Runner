@@ -245,7 +245,7 @@ fn twin_kind(kind: &str, raised: &str, table_event: &str) -> Vec<AppSource> {
                 if table_event == "OnPing" {
                     "T.Ping();"
                 } else {
-                    "T.K := 1; T.Insert();"
+                    "T.K := 1; T.Insert(true); T.Modify(true);"
                 }
                 .to_string(),
                 format!("T: Record {raised}.\"Shared Name\""),
@@ -285,11 +285,25 @@ fn table_twins_are_picked_as_codeunit_twins_are() {
     assert!(hits.is_empty(), "{hits:?}");
 }
 
-/// A database event of table twins is not measured (the TableSubscriber tests raise a custom event): the subscriber is bound to
-/// neither twin and the insert refuses.
+/// The system event `OnAfterInsertEvent` of table twins is picked like a custom event, through the assumption (twin-table cells,
+/// corpus PR 2378, `TwTable*Tests.al`: OnAfterInsertEvent of `Insert(true)`); the twin of the other namespace does not reach it.
 #[test]
-fn a_database_event_of_table_twins_is_not_picked() {
-    let why = refused(run(twin_kind("table", "Repro.Copy", "OnAfterInsertEvent"), "Raise").0);
+fn the_insert_event_of_table_twins_is_picked_through_the_assumption() {
+    let (r, hits) = run(twin_kind("table", "Repro.Copy", "OnAfterInsertEvent"), "Raise");
+    assert!(al_testkit::boolean(r), "the subscriber runs on the insert of 51655");
+    assert_eq!(hits, vec![assumptions::Assumption::SubscriberPublisherTableTwins]);
+    let (r, _) = run(twin_kind("table", "Repro.Base", "OnAfterInsertEvent"), "Raise");
+    assert!(
+        !al_testkit::boolean(r),
+        "the insert of 51650 does not reach a subscriber of 51655"
+    );
+}
+
+/// A system event other than OnAfterInsertEvent is not measured for table twins: the subscriber is bound to neither twin and the
+/// modify refuses.
+#[test]
+fn another_database_event_of_table_twins_is_not_picked() {
+    let why = refused(run(twin_kind("table", "Repro.Copy", "OnAfterModifyEvent"), "Raise").0);
     assert!(why.contains("Shared Name"), "{why}");
 }
 

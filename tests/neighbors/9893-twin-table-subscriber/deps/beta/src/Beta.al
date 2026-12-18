@@ -23,3 +23,71 @@ page 50101 "Shared View"
     PageType = Card;
     SourceTable = "Shared Row";
 }
+
+table 50102 "Shared Wide"
+{
+
+    fields
+    {
+        field(1; K; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; K) { }
+    }
+
+    procedure Ping()
+    begin
+        OnPing();
+    end;
+
+    procedure Biz()
+    begin
+        OnBiz();
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnPing()
+    begin
+    end;
+
+    [BusinessEvent(false)]
+    local procedure OnBiz()
+    begin
+    end;
+}
+
+table 50103 "Shared Internal"
+{
+
+    fields
+    {
+        field(1; K; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; K) { }
+    }
+
+    procedure Ping()
+    begin
+        OnPing();
+    end;
+
+    procedure Biz()
+    begin
+        OnBiz();
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnPing()
+    begin
+    end;
+
+    [BusinessEvent(false)]
+    local procedure OnBiz()
+    begin
+    end;
+}

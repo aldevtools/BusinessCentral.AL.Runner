@@ -3,3 +3,9 @@
 # Twin Page Tests::OpenOwnNamespaceTwinPage keeps main's refusal (page twins are not picked), so it has no row.
 Twin Table Tests::PingOwnNamespaceTwin	PINNED corpus:"LT SN Own Ns Tests"
 Twin Table Tests::PingOtherNamespaceTwin	PINNED corpus:"LT SN Own Ns Tests"
+Twin Table More Tests::PingThreeTwins	PINNED corpus:"LT SN Own Ns Tests" (the number of twins is no step: the cells of corpus PR 2378 hold three and four, TwTableUsingGammaTests.al, TwTableUsingDeltaTests.al)
+Twin Table More Tests::BusinessEventOfTwin	ASSUMED subscriber-publisher-table-twins (corpus PR 2378: TwTableOwnAlphaTests.al, a BusinessEvent of a twin)
+Twin Table More Tests::InsertEventOfTwin	ASSUMED subscriber-publisher-table-twins (corpus PR 2378: TwTableOwnAlphaTests.al, OnAfterInsertEvent of Insert(true))
+Twin Table More Tests::TableExtensionEventOfTwin	ASSUMED subscriber-publisher-table-twins (corpus PR 2378: TwTableOwnAlphaTests.al, an event of a table extension of the twin)
+Twin Table More Tests::InternalTwin	ASSUMED subscriber-publisher-table-twins (corpus PR 2378: TwTableOwnDeltaTests.al, an Access = Internal twin)
+Twin Table Own Using Tests::PingOwnNamespaceOverUsing	ASSUMED subscriber-publisher-table-twins (corpus PR 2378: TwTableOwnGammaUsingBetaTests.al, own namespace over a using)

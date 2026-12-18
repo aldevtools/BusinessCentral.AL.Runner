@@ -16,8 +16,8 @@ use al_ir::PublisherRef;
 use al_syntax::ast;
 
 /// What an `[EventSubscriber]` subscribes with besides the publisher: the part of the subscription that a table twin's pick
-/// depends on (the TableSubscriber tests of SnUsingTests.al:81/:96 and SnOwnNamespaceTests.al:65/:80, corpus 245ca3a4b, the next pin, measure a manual subscriber, an event the table declares
-/// with `[IntegrationEvent]`, and an empty element).
+/// depends on (the TableSubscriber tests of SnUsingTests.al:81/:96 and SnOwnNamespaceTests.al:65/:80, corpus 245ca3a4b, the next
+/// pin, measure a manual subscriber, an event the table declares with `[IntegrationEvent]`, and an empty element).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Subscription<'a> {
     /// The event name as written (an identifier or a quoted text).
@@ -33,7 +33,8 @@ impl Workspace {
     /// into `objects` (the indexes of the program the compile makes).
     ///
     /// The candidates are [`Self::publisher_candidates`]. None: [`PublisherRef::NotVisible`]. One: [`PublisherRef::Only`].
-    /// Several: [`PublisherRef::Picked`] when [`Self::pick_twin`] names one, else [`PublisherRef::Unpicked`].
+    /// Several: [`PublisherRef::Picked`] or [`PublisherRef::PickedAssumed`] when [`Self::pick_twin`] names one, else
+    /// [`PublisherRef::Unpicked`].
     pub fn subscriber_publisher(
         &self,
         file: usize,
@@ -49,7 +50,11 @@ impl Workspace {
             _ => {
                 let all = twins.iter().copied().map(index).collect();
                 match self.pick_twin(file, kind, parts, &twins, sub) {
-                    Some(object) => PublisherRef::Picked {
+                    Some((object, false)) => PublisherRef::Picked {
+                        object: index(object),
+                        twins: all,
+                    },
+                    Some((object, true)) => PublisherRef::PickedAssumed {
                         object: index(object),
                         twins: all,
                     },
@@ -86,8 +91,9 @@ impl Workspace {
     /// shapes are measured on codeunit twins that each have a namespace (events/subscriber-namespace/: two
     /// codeunits "Shared Name" in namespaces of two apps), so `kind` must be `Codeunit` and every twin must have a namespace.
     /// Table twins are picked by the same shapes, for the subscription the table cells measure: a manual subscriber, an empty
-    /// element and an event [`Self::table_event_measured`] names (corpus:"LT SN Using Tests", corpus:"LT SN Own Ns Tests", and the
-    /// twin-table cells `TwTable*Tests.al`, not pinned yet), whatever the number of twins.
+    /// element and an event [`Self::table_subscription_beyond_pin`] reads (corpus:"LT SN Using Tests", corpus:"LT SN Own Ns Tests",
+    /// and the twin-table cells `TwTable*Tests.al`, corpus PR 2378, not pinned yet). The number of twins is not a step. The
+    /// second value is whether the pick goes beyond the pin (an assumption).
     /// Then each shape is required by equality:
     /// - a qualified name in a file with a namespace: the one twin whose namespace is the written one (the reporter's alc 18.1
     ///   compiles `Codeunit::Repro.Copy."Shared Name"` in a file of namespace Repro.Tests, issue 8171;
@@ -108,20 +114,7 @@ impl Workspace {
         parts: &[String],
         twins: &[usize],
         sub: &Subscription,
-    ) -> Option<usize> {
-        self.pick_twin_by_names(file, kind, parts, twins, sub)
-            .filter(|&object| kind != ObjKind::Table || self.table_event_measured(object, sub.event))
-    }
-
-    /// The twin the names of `parts` and of `file` pick, before the event of a table twin is read ([`Self::pick_twin`]).
-    fn pick_twin_by_names(
-        &self,
-        file: usize,
-        kind: ObjKind,
-        parts: &[String],
-        twins: &[usize],
-        sub: &Subscription,
-    ) -> Option<usize> {
+    ) -> Option<(usize, bool)> {
         let kind_measured = match kind {
             ObjKind::Codeunit => true,
             ObjKind::Table => sub.manual && sub.element.trim().trim_matches('\'').is_empty(),
@@ -132,6 +125,17 @@ impl Workspace {
         if !measured || by_id {
             return None;
         }
+        let (object, own_over_using) = self.twin_named(file, parts, twins)?;
+        if kind != ObjKind::Table {
+            return Some((object, false));
+        }
+        let beyond_pin = self.table_subscription_beyond_pin(object, sub.event)?;
+        Some((object, beyond_pin || own_over_using))
+    }
+
+    /// The twin the names of `parts` and of `file` pick, and whether the file's own namespace won over a `using` of another
+    /// twin's namespace.
+    fn twin_named(&self, file: usize, parts: &[String], twins: &[usize]) -> Option<(usize, bool)> {
         let in_ns = |ns: &Option<String>| -> Vec<usize> {
             twins
                 .iter()
@@ -148,39 +152,58 @@ impl Workspace {
         let f = &self.files[file];
         let file_ns = Some(f.namespace.clone()?);
         if parts.len() > 1 {
-            return only(in_ns(&Some(parts[..parts.len() - 1].join("."))));
+            return only(in_ns(&Some(parts[..parts.len() - 1].join(".")))).map(|o| (o, false));
         }
         let own = in_ns(&file_ns);
+        let used: Vec<usize> = f.usings.iter().flat_map(|u| in_ns(&Some(u.clone()))).collect();
         if !own.is_empty() {
             // The own namespace wins over a `using` of another twin's, for codeunit twins (corpus:"LT SN Own Using Tests") and for
-            // table twins (corpus PR for twin tables, TwTable own-namespace-plus-using cells: own TW.Gamma + using TW.Beta binds Gamma).
-            return only(own);
+            // table twins (twin-table cells, corpus PR 2378: own TW.Gamma + using TW.Beta binds Gamma; assumed).
+            return only(own).map(|o| (o, !used.is_empty()));
         }
-        only(f.usings.iter().flat_map(|u| in_ns(&Some(u.clone()))).collect())
+        only(used).map(|o| (o, false))
     }
 
-    /// Whether the event of a subscription to table `object` is a measured one. The twin tests measure a manual subscriber, an empty
-    /// element and, for every number of twins, the events: a custom event the table declares (`[IntegrationEvent]` or
-    /// `[BusinessEvent]`, raised from a procedure or from the table's `OnInsert` trigger), a custom event a table extension of the
-    /// table declares (raised from a procedure or from the extension's `OnInsert`), and the system event `OnAfterInsertEvent` of
-    /// `Insert(true)` (corpus PR for the twin tables, `TwTable*Tests.al`; the cells are still local). The twins' `Access`
-    /// property is not read: an Internal twin of an app that makes its internals visible behaves like any other. Other system
-    /// events, static subscribers and a twin that only a third app reaches are not measured and stay unpicked.
-    fn table_event_measured(&self, object: usize, event: &str) -> bool {
+    /// For the picked table twin `object` and the event of the subscription: `None` when the subscription is not one the cells
+    /// measured, else whether it goes beyond what the corpus pins. The pin (SnUsingTests.al:81/:96, SnOwnNamespaceTests.al:65/:80,
+    /// corpus 245ca3a4b) is an `[IntegrationEvent]` the picked twin itself declares, on a twin without an `Access` property. The
+    /// twin-table cells (corpus PR 2378, `TwTable*Tests.al`) add, for any number of twins: `[BusinessEvent]`, the system event
+    /// `OnAfterInsertEvent` (`Insert(true)`), an event a table extension of the twin declares, and an `Access = Internal` twin.
+    /// Other system events, other `Access` values and an event name that is not exactly one procedure are not measured.
+    fn table_subscription_beyond_pin(&self, object: usize, event: &str) -> Option<bool> {
+        let access = self
+            .object_ast(object)
+            .properties()
+            .find(|p| p.name().eq_ignore_ascii_case("Access"));
+        let internal = match access {
+            None => false,
+            Some(p) if p.value_text().eq_ignore_ascii_case("Internal") => true,
+            Some(_) => return None,
+        };
         let event = event.trim().trim_matches(|c| c == '\'' || c == '"');
         if event.eq_ignore_ascii_case("OnAfterInsertEvent") {
-            return true;
+            return Some(true);
         }
-        let named: Vec<ast::Routine> = std::iter::once(object)
+        let named: Vec<(usize, ast::Routine)> = std::iter::once(object)
             .chain(self.extensions_of(object).iter().copied())
-            .flat_map(|i| ast::routines_in(self.object_ast(i).syntax()))
-            .filter(|r| r.name().eq_ignore_ascii_case(event))
+            .flat_map(|i| {
+                ast::routines_in(self.object_ast(i).syntax())
+                    .into_iter()
+                    .filter(|r| r.name().eq_ignore_ascii_case(event))
+                    .map(move |r| (i, r))
+            })
             .collect();
-        let [routine] = named.as_slice() else { return false };
-        routine.attributes().any(|a| {
-            let n = a.name();
-            n.eq_ignore_ascii_case("IntegrationEvent") || n.eq_ignore_ascii_case("BusinessEvent")
-        })
+        let [(owner, routine)] = named.as_slice() else {
+            return None;
+        };
+        let attribute = |name: &str| routine.attributes().any(|a| a.name().eq_ignore_ascii_case(name));
+        if attribute("BusinessEvent") {
+            Some(true)
+        } else if attribute("IntegrationEvent") {
+            Some(internal || *owner != object)
+        } else {
+            None
+        }
     }
 
     /// The objects whose events a subscriber of a scanned object with publisher name `parts`, written in `file`, is indexed under
@@ -288,10 +311,10 @@ mod tests {
 
     const TABLES: (&str, &str) = (
         "namespace A;\ntable 10 Pub { [IntegrationEvent(false, false)] procedure OnX() begin end; }",
-        "namespace B;\ntable 20 Pub { [BusinessEvent(false)] procedure OnX() begin end; }",
+        "namespace B;\ntable 20 Pub { [IntegrationEvent(false, false)] procedure OnX() begin end; }",
     );
 
-    /// The measured table subscription: manual, the event both twins declare, an empty element.
+    /// The pinned table subscription: manual, the `[IntegrationEvent]` both twins declare, an empty element.
     const PING: Subscription = Subscription {
         event: "'OnX'",
         element: "''",
@@ -311,28 +334,35 @@ mod tests {
         )
     }
 
-    /// Table twins `Pub` in namespaces A and B are picked by the shapes of codeunit twins, for the measured subscription only.
+    /// The picked twin of `got` and whether it is a [`PublisherRef::PickedAssumed`].
+    fn picked(got: &PublisherRef) -> Option<(u32, bool)> {
+        match got {
+            PublisherRef::Picked { object, .. } => Some((*object, false)),
+            PublisherRef::PickedAssumed { object, .. } => Some((*object, true)),
+            _ => None,
+        }
+    }
+
+    /// Table twins `Pub` in namespaces A and B are picked by the shapes of codeunit twins, for the pinned subscription; the own
+    /// namespace over a `using` of the other twin is beyond the pin (twin-table cells: own TW.Gamma + using TW.Beta binds Gamma).
     #[test]
     fn table_twins_are_picked_by_the_codeunit_shapes() {
-        for (header, parts, want_a) in [
-            ("namespace S;\nusing B;", &["Pub"][..], false),
-            ("namespace A;", &["Pub"][..], true),
-            // The own namespace over a `using` of another twin's (twin-table cells: own TW.Gamma + using TW.Beta binds Gamma).
-            ("namespace A;\nusing B;", &["Pub"][..], true),
-            ("namespace S;\nusing B;", &["A", "Pub"][..], true),
-            ("namespace S;\nusing B;", &["B", "Pub"][..], false),
+        for (header, parts, want_a, assumed) in [
+            ("namespace S;\nusing B;", &["Pub"][..], false, false),
+            ("namespace A;", &["Pub"][..], true, false),
+            ("namespace A;\nusing B;", &["Pub"][..], true, true),
+            ("namespace S;\nusing B;", &["A", "Pub"][..], true, false),
+            ("namespace S;\nusing B;", &["B", "Pub"][..], false, false),
         ] {
             let ws = table_workspace(header, TABLES.0, TABLES.1);
             let file = ws.files.iter().position(|f| f.path == "s.al").unwrap();
             let parts: Vec<String> = parts.iter().map(|p| p.to_string()).collect();
             let (a, b) = (ix(&ws, 10), ix(&ws, 20));
+            let got = ws.subscriber_publisher(file, ObjKind::Table, &parts, &PING);
             assert_eq!(
-                ws.subscriber_publisher(file, ObjKind::Table, &parts, &PING),
-                PublisherRef::Picked {
-                    object: if want_a { a } else { b },
-                    twins: vec![a, b]
-                },
-                "{header:?} {parts:?}"
+                picked(&got),
+                Some((if want_a { a } else { b }, assumed)),
+                "{header:?} {parts:?} {got:?}"
             );
         }
     }
@@ -395,15 +425,24 @@ mod tests {
         }
     }
 
-    /// A table subscription other than the measured one picks none, in a file that would pick: a system event other than
-    /// `OnAfterInsertEvent`, an event the picked twin does not declare, a static subscriber and an element.
+    /// A table subscription other than the measured ones picks none, in a file that would pick: a system event other than
+    /// `OnAfterInsertEvent`, an event the picked twin does not declare, a procedure that is no event, a static subscriber, an
+    /// element and an `Access` value other than `Internal`.
     #[test]
     fn an_unmeasured_table_subscription_picks_none() {
         let (a_src, b_src) = TABLES;
         let no_event_a = "namespace A;\ntable 10 Pub { procedure OnX() begin end; }";
+        let local_a = "namespace A;\ntable 10 Pub { Access = Local; [IntegrationEvent(false, false)] procedure OnX() begin end; }";
         for (a, sub) in [
-            (a_src, Subscription { event: "OnAfterModifyEvent", ..PING }),
+            (
+                a_src,
+                Subscription {
+                    event: "OnAfterModifyEvent",
+                    ..PING
+                },
+            ),
             (no_event_a, PING),
+            (local_a, PING),
             (a_src, Subscription { manual: false, ..PING }),
             (a_src, Subscription { element: "'F'", ..PING }),
         ] {
@@ -414,12 +453,15 @@ mod tests {
         }
     }
 
-    /// The pick reads the picked twin only, whatever the number of twins, an `Access` property, the kind of event attribute and
-    /// whether the other twins declare the event (twin-table cells: four twins, an Internal twin, a table extension event, the
-    /// system event `OnAfterInsertEvent`).
+    /// The pick reads the picked twin only, so the number of twins is no step (twin-table cells: three and four twins). With a
+    /// third twin, an `Internal` one that declares no event, the pinned subscription is still a [`PublisherRef::Picked`]; the
+    /// system event `OnAfterInsertEvent`, a table extension's event, a `[BusinessEvent]` and an `Internal` picked twin are
+    /// [`PublisherRef::PickedAssumed`] (twin-table cells, corpus PR 2378).
     #[test]
-    fn table_twins_are_picked_at_any_count_and_for_every_measured_event() {
+    fn table_twins_are_picked_at_any_count_and_the_cells_beyond_the_pin_are_assumed() {
         let (a_src, b_src) = TABLES;
+        let business_a = "namespace A;\ntable 10 Pub { [BusinessEvent(false)] procedure OnX() begin end; }";
+        let internal_a = "namespace A;\ntable 10 Pub { Access = Internal; [IntegrationEvent(false, false)] procedure OnX() begin end; }";
         let third = [(
             "c.al",
             "namespace C;\ntable 30 Pub { Access = Internal; procedure Other() begin end; }",
@@ -428,10 +470,28 @@ mod tests {
             "e.al",
             "namespace A;\ntableextension 40 PubExt extends Pub { [IntegrationEvent(false, false)] procedure OnExt() begin end; }",
         )];
-        for (sub, extra) in [
-            (PING, &third[..]),
-            (Subscription { event: "OnAfterInsertEvent", ..PING }, &third[..]),
-            (Subscription { event: "'OnExt'", ..PING }, &ext[..]),
+        for (a_src, sub, extra, assumed) in [
+            (a_src, PING, &third[..], false),
+            (
+                a_src,
+                Subscription {
+                    event: "OnAfterInsertEvent",
+                    ..PING
+                },
+                &third[..],
+                true,
+            ),
+            (
+                a_src,
+                Subscription {
+                    event: "'OnExt'",
+                    ..PING
+                },
+                &ext[..],
+                true,
+            ),
+            (business_a, PING, &third[..], true),
+            (internal_a, PING, &third[..], true),
         ] {
             let ws = Workspace::load_apps(
                 vec![
@@ -450,10 +510,7 @@ mod tests {
             );
             let file = ws.files.iter().position(|f| f.path == "s.al").unwrap();
             let got = ws.subscriber_publisher(file, ObjKind::Table, &["Pub".to_string()], &sub);
-            assert!(
-                matches!(got, PublisherRef::Picked { object, .. } if object == ix(&ws, 10)),
-                "{sub:?} {got:?}"
-            );
+            assert_eq!(picked(&got), Some((ix(&ws, 10), assumed)), "{sub:?} {got:?}");
         }
     }
 
