@@ -3,17 +3,18 @@
 //! after the first window: what a trigger body computes is the code running (the interpreter), and does not change that walk.
 //! A body that moves Rec, writes the database, raises a dialog or an error, drives a page or leaves the interpreter's own code
 //! would change the rows or the order the walk reads, and no cell has one: such a trigger keeps main's answer. The cells' bodies
-//! only add to a log (corpus-pr2357:"PNL LC Log"/Add). Entry point: `triggers_keep_rows`.
+//! only add to a log (corpus-pr2357:"PNL LC Log"/Add), so a body that assigns a field of Rec, calls a method of any record
+//! variable but the reads above on Rec, or leaves what the cells' bodies do (a log, List and Dictionary, text and number functions)
+//! keeps main's answer too. Entry point: `triggers_keep_rows`.
 
 use crate::Engine;
 use al_builtins::builtin_id::BuiltinId;
 use al_ir::{Arg, Expr, Place, Stmt};
 use std::collections::HashSet;
 
-/// What a body may call on the page's own Rec and xRec: reads of the record and of its table that leave Rec where it is.
+/// What a body may call on the page's own Rec and xRec: reads of the record and of its table that leave Rec where it is. Not
+/// CalcFields and CalcSums (a FlowField computed on the row the walk reads: no cell has one).
 const REC_READS: &[&str] = &[
-    "CalcFields",
-    "CalcSums",
     "FieldCaption",
     "FieldName",
     "FieldNo",
@@ -94,7 +95,7 @@ impl Walk<'_> {
     /// The places the statements assign to or loop over: none is Rec or xRec as a whole.
     fn places(&self, body: &[Stmt], object: usize) -> bool {
         body.iter().all(|s| match s {
-            Stmt::Assign(p, _) => !self.whole_rec(p, object),
+            Stmt::Assign(p, _) => !self.whole_rec(p, object) && !self.field_of_rec(p, object),
             Stmt::For { var, body, .. } | Stmt::Foreach { var, body, .. } => {
                 !self.whole_rec(var, object) && self.places(body, object)
             }
@@ -141,7 +142,9 @@ impl Walk<'_> {
             || matches!(class, "List" | "Dictionary")
             || (class == "System" && MORE_SYSTEM.contains(&method));
         let on_rec = receiver.is_some_and(|r| self.arg_is_rec(r, object));
-        allowed && self.args_keep_rec(args, object) && (!on_rec || (class == "Record" && REC_READS.contains(&method)))
+        // A method of a record variable is allowed on Rec and xRec, and only the reads of `REC_READS`: the cells' bodies call none.
+        let record_ok = class != "Record" || (on_rec && REC_READS.contains(&method));
+        allowed && self.args_keep_rec(args, object) && record_ok && (!on_rec || class == "Record")
     }
 
     /// No argument hands Rec or xRec on by reference.
@@ -154,6 +157,15 @@ impl Walk<'_> {
         match a {
             Arg::Ref(p) | Arg::Value(Expr::Load(p)) => self.whole_rec(p, object),
             Arg::Value(_) => false,
+        }
+    }
+
+    /// Whether `p` is a field of the page's Rec or xRec (`Rec.Name := ..`).
+    fn field_of_rec(&self, p: &Place, object: usize) -> bool {
+        match p {
+            Place::Field(inner, _) => self.whole_rec(inner, object) || self.field_of_rec(inner, object),
+            Place::Index(inner, _) => self.field_of_rec(inner, object),
+            _ => false,
         }
     }
 

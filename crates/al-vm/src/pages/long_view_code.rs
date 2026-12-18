@@ -88,21 +88,19 @@ impl Session {
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let table = self.table(&self.page_rec(st))?.object as usize;
-        let editable = flag_denied(&engine, object, "Editable")?;
-        let named = engine.program.objects[object]
-            .properties
-            .iter()
-            .any(|(k, _)| k.eq_ignore_ascii_case("editable"));
-        let (by_test, preset) = {
-            let s = st.borrow();
-            (s.opened_by_test, s.editable_preset)
-        };
-        let editable_ok = (!named || editable) && (by_test || preset == Some(false) || editable);
-        if !editable_ok {
+        // Every list of the cells says `Editable = false` itself (corpus-pr2357:page:"PNL LC List NoPart" :111, "PNL LC List" :150,
+        // "PNL LC List Ext" :214): a page without it, opened by OpenView or a lookup, is not measured.
+        if !editable_false(&engine, object)? {
+            return Ok(false);
+        }
+        let app = engine.program.objects[object].app;
+        if engine.program.apps.get(app as usize).is_none_or(|a| a.dependency)
+            || engine.program.objects[table].app != app
+        {
             return Ok(false);
         }
         let page = page_of(&engine, st);
-        let Some(parts) = parts_of(&engine, object, table, page) else {
+        let Some(parts) = parts_of(&engine, table, page, app) else {
             return Ok(false);
         };
         let mut triggers: Vec<(usize, usize)> = page.triggers.iter().map(|&(_, r)| (object, r)).collect();
@@ -112,37 +110,44 @@ impl Session {
             let part = engine.program.objects[p].page.as_ref().expect("a part page");
             triggers.extend(part.triggers.iter().map(|&(_, r)| (p, r)));
         }
-        let table_ok = engine.program.objects[table]
-            .table
-            .as_ref()
-            .is_some_and(|t| t.unsupported.is_empty());
+        // The cells' table (corpus-pr2357:table:"PNL LC Row" :33): an Integer and a Text field, stored, no relation, no trigger of
+        // the table or of a field, no extension. A FlowField, a Blob or a field with code is not measured.
+        let table_ok = self.table_code_is(table, &[])
+            && engine.program.objects[table].table.as_ref().is_some_and(|t| {
+                t.unsupported.is_empty()
+                    && t.fields.iter().all(|f| {
+                        f.stored
+                            && !f.relation
+                            && !f.auto_increment
+                            && f.on_validate.is_none()
+                            && matches!(f.ty, RtType::Integer | RtType::Text(_))
+                    })
+            });
         Ok(table_ok
             && engine.object_facts[object].page_type == Some(ir::PageType::List)
             && !engine.events.any_subscriber_of(object)
             && properties_are_plain(&engine, object)
             && trigger_names_are(page, &ROW_TRIGGERS)
-            && extensions_are(&engine, page)
+            && extensions_are(&engine, page, app)
             && triggers_keep_rows(&engine, object, &triggers))
     }
 }
 
 /// The part controls of list page `object` over `table` when every control of the page (and of the extension) is one of the
 /// cells', else `None`; the object of the one FactBox part, if there is one, checked too (`part_is`).
-fn parts_of(engine: &Engine, object: usize, table: usize, page: &ir::Page) -> Option<Vec<usize>> {
+fn parts_of(engine: &Engine, table: usize, page: &ir::Page, app: u32) -> Option<Vec<usize>> {
     let mut parts = Vec::new();
     for c in &page.controls {
-        let literal = c.props.iter().all(|(_, v)| matches!(v, ir::PropVal::Lit(_)));
+        let literal = control_props_are_measured(c);
         let fine = match c.kind {
-            ir::ControlKind::Repeater | ir::ControlKind::Group => {
-                c.binding == ir::Binding::None && c.triggers.is_empty()
-            }
+            ir::ControlKind::Repeater => c.binding == ir::Binding::None && c.triggers.is_empty(),
             ir::ControlKind::Field => matches!(c.binding, ir::Binding::Field(_)) && c.triggers.is_empty(),
             ir::ControlKind::Action | ir::ControlKind::ActionGroup => {
                 c.binding == ir::Binding::None && c.triggers.iter().all(|(n, _)| n == "onaction")
             }
             ir::ControlKind::Part => {
                 let part = c.factbox && c.binding == ir::Binding::None && c.triggers.is_empty();
-                part && c.part_page.is_some_and(|p| part_is(engine, p, table, c)) && {
+                part && c.part_page.is_some_and(|p| part_is(engine, p, table, c, app)) && {
                     parts.extend(c.part_page);
                     true
                 }
@@ -153,14 +158,13 @@ fn parts_of(engine: &Engine, object: usize, table: usize, page: &ir::Page) -> Op
             return None;
         }
     }
-    let _ = object;
     (parts.len() <= 1).then_some(parts)
 }
 
 /// Whether `part` (page `p`) is the FactBox of the cells: a CardPart over `table` with OnAfterGetRecord and OnAfterGetCurrRecord,
 /// fields of Rec, no extension, no subscriber, linked by the one field of the primary key of `table`, no view, no provider
 /// (corpus-pr2357:page:"PNL LC Part", page:"PNL LC List"/Details).
-fn part_is(engine: &Engine, p: usize, table: usize, part: &ir::Control) -> bool {
+fn part_is(engine: &Engine, p: usize, table: usize, part: &ir::Control, app: u32) -> bool {
     let o = &engine.program.objects[p];
     let Some(page) = o.page.as_ref() else {
         return false;
@@ -178,15 +182,17 @@ fn part_is(engine: &Engine, p: usize, table: usize, part: &ir::Control) -> bool 
             && matches!((l.entries.as_slice(), key), ([ir::LinkEntry::Field(a, b)], Some([k])) if a == k && b == k)
     });
     let controls = page.controls.iter().all(|c| {
-        let literal = c.props.iter().all(|(_, v)| matches!(v, ir::PropVal::Lit(_)));
+        let literal = control_props_are_measured(c);
         let fine = match c.kind {
-            ir::ControlKind::Group => c.binding == ir::Binding::None,
             ir::ControlKind::Field => matches!(c.binding, ir::Binding::Field(_)),
             _ => false,
         };
         fine && literal && c.triggers.is_empty() && c.ext_triggers.is_empty()
     });
+    // The part page says `Editable = false` itself (corpus-pr2357:page:"PNL LC Part" :278) and is of the list's app.
     link && controls
+        && o.app == app
+        && editable_false(engine, p).unwrap_or(false)
         && matches!(&engine.object_facts[p].page_type, Some(ir::PageType::Other(t)) if t == "cardpart")
         && super::pinned_body::page_table(&engine.program, p) == Some(table)
         && page.extensions.is_empty()
@@ -197,11 +203,12 @@ fn part_is(engine: &Engine, p: usize, table: usize, part: &ir::Control) -> bool 
 }
 
 /// The page extensions of `page`: none, or one with OnAfterGetRecord and no other trigger, no subscriber to it and no property of its own.
-fn extensions_are(engine: &Engine, page: &ir::Page) -> bool {
+fn extensions_are(engine: &Engine, page: &ir::Page, app: u32) -> bool {
     match page.extensions.as_slice() {
         [] => page.ext_triggers.is_empty(),
         &[e] => {
-            !engine.events.any_subscriber_of(e)
+            engine.program.objects[e].app == app
+                && !engine.events.any_subscriber_of(e)
                 && engine.program.objects[e].properties.is_empty()
                 && matches!(page.ext_triggers.as_slice(), [(n, o, _)] if n == EXTENSION_TRIGGER && *o == e)
         }
@@ -222,4 +229,22 @@ fn properties_are_plain(engine: &Engine, object: usize) -> bool {
         .properties
         .iter()
         .all(|(k, _)| PROPERTIES.contains(&k.to_ascii_lowercase().as_str()))
+}
+
+/// The control properties of the cells' controls: ApplicationArea on every control, Caption on the action and on the extension's
+/// field, each a literal (corpus-pr2357:page:"PNL LC List"/Ping, "PNL LC List Ext Ext"/ExtName). Any other property (Visible,
+/// Enabled, Editable, ColumnSpan, ...) is not measured.
+fn control_props_are_measured(c: &ir::Control) -> bool {
+    c.props
+        .iter()
+        .all(|(k, v)| matches!(v, ir::PropVal::Lit(_)) && matches!(k.as_str(), "applicationarea" | "caption"))
+}
+
+/// Page `object` declares `Editable = false` itself, as every page of the cells does.
+fn editable_false(engine: &Engine, object: usize) -> Result<bool, Signal> {
+    let named = engine.program.objects[object]
+        .properties
+        .iter()
+        .any(|(k, _)| k.eq_ignore_ascii_case("editable"));
+    Ok(named && flag_denied(engine, object, "Editable")?)
 }
