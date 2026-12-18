@@ -105,7 +105,7 @@ impl Session {
                     .iter()
                     .rev()
                     .find(|v| v.handle == handle)
-                    .is_some_and(|run| Self::same_values(&rec.borrow().fields, &run.entered));
+                    .is_some_and(|run| Self::same_as_entered(&rec.borrow().fields, &run.entered));
             self.note_kept_by_before_event(handle, kept);
         }
         r
@@ -167,7 +167,13 @@ impl Session {
         let objects = &engine.program.objects;
         let app = objects[t.object as usize].app;
         let same_app = |o: usize| objects[o].app == app;
-        let ext_objects = || field.ext_before_validate.iter().chain(&field.ext_after_validate).map(|&(o, _)| o);
+        let ext_objects = || {
+            field
+                .ext_before_validate
+                .iter()
+                .chain(&field.ext_after_validate)
+                .map(|&(o, _)| o)
+        };
         let ext_measured = field.ext_before_validate.len() <= 1
             && field.ext_after_validate.len() <= 1
             && ext_objects().all(|o| same_app(o) && Some(o) == ext_objects().next());
@@ -414,7 +420,19 @@ impl Session {
     /// `running_call_xrec.rs`.
     pub(super) fn untouched_since(&self, run: &ValidateRun, rc: &Rec) -> bool {
         let r = rc.borrow();
-        !run.touched() && Self::same_values(&r.fields, &run.entered) && r.row_origin.is_none_or(|o| !o.lock_only)
+        !run.touched() && Self::same_as_entered(&r.fields, &run.entered) && r.row_origin.is_none_or(|o| !o.lock_only)
+    }
+
+    /// Whether a record's fields `now` are the ones its Validate started with (`ValidateRun::entered`). A Blob field is the
+    /// same when it is the same Blob object: `same_values` cannot compare two Blobs, so a record that holds a Blob with content
+    /// never counted as unchanged; a stream write into the object or a load of it is a touch (`ValidateRun::touches`). Every
+    /// cell of record/validate/XRecViewOfValidateEvent.al (corpus branch p1218-xrec-view) on table XV Row holds such a Blob.
+    fn same_as_entered(now: &[Value], entered: &[Value]) -> bool {
+        now.len() == entered.len()
+            && now.iter().zip(entered).all(|(a, b)| match (a, b) {
+                (Value::Blob(x), Value::Blob(y)) => std::sync::Arc::ptr_eq(x, y),
+                _ => Self::same_values(std::slice::from_ref(a), std::slice::from_ref(b)),
+            })
     }
 
     /// Whether the one Validate of the record at `handle` that runs now came from a caller the cells measured; the code that
