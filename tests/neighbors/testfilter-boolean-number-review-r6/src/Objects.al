@@ -454,7 +454,83 @@ codeunit 52075 "R6 Writer"
     end;
 }
 
-page 52076 "R6 Card"
+codeunit 52076 "R6 Noop"
+{
+    trigger OnRun()
+    begin
+    end;
+}
+
+codeunit 52077 "R6 Observer2"
+{
+    var
+        Snapped: Dictionary of [Text, Text];
+
+    procedure SnapSetRange(Where: Text; var Row: Record "R6 Row")
+    begin
+        Snapped.Set(Where, 'x');
+        Row.SetRange(Id, 1, 9);
+    end;
+
+    procedure SnapMessage(Where: Text; var Row: Record "R6 Row")
+    begin
+        Snapped.Set(Where, 'x');
+        Message('x');
+    end;
+
+    procedure SnapRun(Where: Text; var Row: Record "R6 Row")
+    begin
+        Snapped.Set(Where, 'x');
+        Codeunit.Run(Codeunit::"R6 Noop");
+    end;
+
+    // A recursion that the loop never takes: it is in the body, so the callee refuses.
+    procedure SnapRecursive(Where: Text; var Row: Record "R6 Row")
+    var
+        No: Integer;
+    begin
+        Snapped.Set(Where, 'x');
+        for No := 1 to 0 do
+            SnapRecursive(Where, Row);
+    end;
+
+    // Six levels of plain calls that only read: served, with no cap on the depth.
+    procedure Chain1(Where: Text; var Row: Record "R6 Row")
+    begin
+        Snapped.Set(Where + '1', 'x');
+        Chain2(Where, Row);
+    end;
+
+    local procedure Chain2(Where: Text; var Row: Record "R6 Row")
+    begin
+        Chain3(Where, Row);
+    end;
+
+    local procedure Chain3(Where: Text; var Row: Record "R6 Row")
+    begin
+        Chain4(Where, Row);
+    end;
+
+    local procedure Chain4(Where: Text; var Row: Record "R6 Row")
+    begin
+        Chain5(Where, Row);
+    end;
+
+    local procedure Chain5(Where: Text; var Row: Record "R6 Row")
+    begin
+        Chain6(Where, Row);
+    end;
+
+    local procedure Chain6(Where: Text; var Row: Record "R6 Row")
+    var
+        RecRef: RecordRef;
+    begin
+        RecRef.GetTable(Row);
+        Snapped.Set(Where + '6', Format(RecRef.Field(1).GetFilter()));
+    end;
+}
+
+page 52078 "R6 Card"
 {
     PageType = Card;
     SourceTable = "R6 Row";
@@ -788,6 +864,46 @@ page 52076 "R6 Card"
                     Wr.SnapInsert('action', Rec);
                 end;
             }
+            action(ObserveSetRange)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Flag, true);
+                    Obs2.SnapSetRange('action', Rec);
+                end;
+            }
+            action(ObserveMessage)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Flag, true);
+                    Obs2.SnapMessage('action', Rec);
+                end;
+            }
+            action(ObserveCodeunitRun)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Flag, true);
+                    Obs2.SnapRun('action', Rec);
+                end;
+            }
+            action(ObserveRecursive)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Flag, true);
+                    Obs2.SnapRecursive('action', Rec);
+                end;
+            }
+            action(ObserveDeepChain)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Flag, true);
+                    Obs2.Chain1('action', Rec);
+                end;
+            }
             action(ObserveOtherText)
             {
                 trigger OnAction()
@@ -841,9 +957,10 @@ page 52076 "R6 Card"
     var
         Obs: Codeunit "R6 Observer";
         Wr: Codeunit "R6 Writer";
+        Obs2: Codeunit "R6 Observer2";
 }
 
-page 52077 "R6 Prop InsertAllowedFalse"
+page 52079 "R6 Prop InsertAllowedFalse"
 {
     PageType = Card;
     SourceTable = "R6 Row";
@@ -875,7 +992,7 @@ page 52077 "R6 Prop InsertAllowedFalse"
     }
 }
 
-page 52078 "R6 Prop ModifyAllowedFalse"
+page 52080 "R6 Prop ModifyAllowedFalse"
 {
     PageType = Card;
     SourceTable = "R6 Row";
@@ -907,7 +1024,7 @@ page 52078 "R6 Prop ModifyAllowedFalse"
     }
 }
 
-page 52079 "R6 Prop DeleteAllowedFalse"
+page 52081 "R6 Prop DeleteAllowedFalse"
 {
     PageType = Card;
     SourceTable = "R6 Row";
@@ -939,7 +1056,7 @@ page 52079 "R6 Prop DeleteAllowedFalse"
     }
 }
 
-page 52080 "R6 Prop DelayedInsertTrue"
+page 52082 "R6 Prop DelayedInsertTrue"
 {
     PageType = Card;
     SourceTable = "R6 Row";
@@ -971,7 +1088,7 @@ page 52080 "R6 Prop DelayedInsertTrue"
     }
 }
 
-page 52081 "R6 Prop AutoSplitKeyTrue"
+page 52083 "R6 Prop AutoSplitKeyTrue"
 {
     PageType = Card;
     SourceTable = "R6 Row";
@@ -1003,7 +1120,7 @@ page 52081 "R6 Prop AutoSplitKeyTrue"
     }
 }
 
-page 52082 "R6 Prop SourceTableViewSorting"
+page 52084 "R6 Prop SourceTableViewSorting"
 {
     PageType = Card;
     SourceTable = "R6 Row";
@@ -1035,7 +1152,7 @@ page 52082 "R6 Prop SourceTableViewSorting"
     }
 }
 
-page 52083 "R6 Prop SourceTableViewWhere"
+page 52085 "R6 Prop SourceTableViewWhere"
 {
     PageType = Card;
     SourceTable = "R6 Row";
@@ -1067,7 +1184,7 @@ page 52083 "R6 Prop SourceTableViewWhere"
     }
 }
 
-page 52084 "R6 Prop EditableFalse"
+page 52086 "R6 Prop EditableFalse"
 {
     PageType = Card;
     SourceTable = "R6 Row";
@@ -1099,7 +1216,7 @@ page 52084 "R6 Prop EditableFalse"
     }
 }
 
-page 52085 "R6 Ext Card"
+page 52087 "R6 Ext Card"
 {
     PageType = Card;
     SourceTable = "R6 Row";
@@ -1172,7 +1289,7 @@ page 52085 "R6 Ext Card"
     }
 }
 
-pageextension 52086 "R6 Ext Card Ext" extends "R6 Ext Card"
+pageextension 52088 "R6 Ext Card Ext" extends "R6 Ext Card"
 {
     actions
     {

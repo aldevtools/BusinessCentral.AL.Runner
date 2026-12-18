@@ -495,6 +495,72 @@ codeunit 52119 "R6 Tests"
     end;
 
     [Test]
+    procedure ObserveSetRange()
+    var
+        R: Record "R6 Row";
+        C: TestPage "R6 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.ObserveSetRange.Invoke();
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure ObserveCodeunitRun()
+    var
+        R: Record "R6 Row";
+        C: TestPage "R6 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.ObserveCodeunitRun.Invoke();
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure ObserveRecursive()
+    var
+        R: Record "R6 Row";
+        C: TestPage "R6 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.ObserveRecursive.Invoke();
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure ObserveDeepChain()
+    var
+        R: Record "R6 Row";
+        C: TestPage "R6 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.ObserveDeepChain.Invoke();
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('MessageHandlerR6')]
+    procedure ObserveMessage()
+    var
+        R: Record "R6 Row";
+        C: TestPage "R6 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.ObserveMessage.Invoke();
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [MessageHandler]
+    procedure MessageHandlerR6(Msg: Text[1024])
+    begin
+    end;
+
+    [Test]
     procedure MatchOnlyBeforeStart()
     var
         R: Record "R6 Row";

@@ -4,13 +4,17 @@
 //! once, then at most one more statement on the page's own Rec; nothing else is measured, so no other order, count, loop, call,
 //! record, argument or combination is served, and the body is not walked for what it might do.
 //!
-//! The observer of HFS:233-:241 (`Spec.Snap('action', Rec)`, Card_FiltersBySource :1529) is the one call a cell makes: the callee must be a
-//! routine that only reads Rec through a RecordRef and writes its own variables (`observer_only`), whatever its name.
+//! The one call a cell makes is the observation call of HFS:233-:241 (`Spec.Snap('action', Rec)`, Card_FiltersBySource :1529). It is the one
+//! argued shape: the call reads, and changes no state the landing reads (Rec's position, its filters, the database, the page). The callee,
+//! whatever its name, may only read the handed Rec through a RecordRef or FieldRef, call `Format`, write its own local or global
+//! variables (`Dictionary.Set` included) and call procedures of its own object that obey the same rules (`Observer`); a recursion
+//! refuses. Everything else keeps main's row: a write to any record or field, Insert, Modify, Delete, Get or Find on Rec, a filter on
+//! Rec, an event publisher, Commit, any UI and `Codeunit.Run`. The cell runs exactly one such callee.
 //!
 //! An argument varies only where a cell varied it: the field of `SetRange` (the Boolean field with `true`, or the Integer primary key with
 //! a literal, HPF:911 and :920 `SetRange(Id, 3)` and `SetRange(Id, 9)`) and the literal of `Get` (HCL:186, :196: 2 and 1). The fields
 //! are the cells' fields by their facts (`Facts`): the Boolean field is stored, Normal, declared by the table and outside the primary
-//! key, which is one Integer field; the field `Modify` follows is a stored Text or Boolean field of the same kind.
+//! key, which is one Integer field (a second stored Boolean field has the same facts, so the same measurement covers it); the field `Modify` follows is a stored Text or Boolean field of the same kind.
 //!
 //! A `Modify` also needs the table to run no code of its own: no trigger, no table extension, no subscriber of its events and no
 //! database-level event on Modify (table 62250, HCL:38-:59). An action with an extension trigger (`OnBeforeAction`,
@@ -250,7 +254,7 @@ impl Facts<'_> {
 
 impl Facts<'_> {
     /// `Spec.Snap('action', Rec)`: the instance is a variable that is not Rec, the arguments are the text `action` and Rec, and the
-    /// callee only observes (`observer_only`).
+    /// callee only observes (`Observer`).
     fn observer_call(&self, object: usize, routine: usize, inst: &Expr, args: &[Arg]) -> bool {
         let instance = matches!(inst, Expr::Load(Place::Global(g)) if *g != self.rec_slot);
         let args_ok = matches!(
@@ -258,7 +262,7 @@ impl Facts<'_> {
             [Arg::Value(a), Arg::Ref(Place::Global(g))]
                 if *g == self.rec_slot && matches!(Self::text(a), Some("action"))
         );
-        instance && args_ok && Observer { engine: self.engine }.call(object, routine, 0)
+        instance && args_ok && Observer::new(self.engine).call(object, routine)
     }
 
     fn text(e: &Expr) -> Option<&str> {
@@ -270,38 +274,51 @@ impl Facts<'_> {
     }
 }
 
-/// A routine that only observes: it reads a record through a RecordRef, formats, sets entries of a Dictionary and writes its own
-/// variables, and calls routines of its own object that do the same, to depth 4. No Record method, no field assignment, no
-/// other builtin and no event publisher, so nothing it runs changes Rec, the database or the page (HFS:471-:507 `FilterOf`, `Snap`).
+/// An observation callee (module header): it reads a record through a RecordRef or FieldRef, formats, writes its own variables
+/// (`Dictionary.Set` included) and calls routines of its own object that do the same. No Record method, no field assignment, no other
+/// builtin, no event publisher, no second object and no recursion, so nothing it runs changes Rec, the database or the page (HFS:471-:507
+/// `FilterOf`, `Snap`). `path` holds the routines being walked: a routine met again on it is a recursion and refuses.
 struct Observer<'a> {
     engine: &'a Engine,
+    path: Vec<(usize, usize)>,
 }
 
-impl Observer<'_> {
-    fn call(&self, object: usize, routine: usize, depth: usize) -> bool {
+impl<'a> Observer<'a> {
+    fn new(engine: &'a Engine) -> Self {
+        Self {
+            engine,
+            path: Vec::new(),
+        }
+    }
+
+    fn call(&mut self, object: usize, routine: usize) -> bool {
         let r = &self.engine.program.objects[object].routines[routine];
-        depth < 4
-            && !r.attributes.iter().any(|a| al_ir::is_event_attribute(&a.name))
-            && r.body.read(|stmts| self.stmts(object, stmts, depth))
+        if self.path.contains(&(object, routine)) || r.attributes.iter().any(|a| al_ir::is_event_attribute(&a.name)) {
+            return false;
+        }
+        self.path.push((object, routine));
+        let ok = r.body.read(|stmts| self.stmts(object, stmts));
+        self.path.pop();
+        ok
     }
 
     fn place(p: &Place) -> bool {
         matches!(p, Place::Local(_) | Place::Global(_))
     }
 
-    fn arg(&self, object: usize, a: &Arg, depth: usize) -> bool {
+    fn arg(&mut self, object: usize, a: &Arg) -> bool {
         match a {
-            Arg::Value(e) => self.expr(object, e, depth),
+            Arg::Value(e) => self.expr(object, e),
             Arg::Ref(p) => Self::place(p),
         }
     }
 
-    fn expr(&self, object: usize, e: &Expr, depth: usize) -> bool {
+    fn expr(&mut self, object: usize, e: &Expr) -> bool {
         match e {
             Expr::Const(_) => true,
             Expr::Load(p) => Self::place(p),
-            Expr::Convert(_, x) => self.expr(object, x, depth),
-            Expr::Binary(_, a, b) => self.expr(object, a, depth) && self.expr(object, b, depth),
+            Expr::Convert(_, x) => self.expr(object, x),
+            Expr::Binary(_, a, b) => self.expr(object, a) && self.expr(object, b),
             Expr::Builtin { id, receiver, args, .. } => {
                 matches!(
                     id.name(),
@@ -311,8 +328,8 @@ impl Observer<'_> {
                         | "RecordRef.Field#1"
                         | "RecordRef.Field#2"
                         | "FieldRef.GetFilter#1"
-                ) && receiver.as_deref().is_none_or(|r| self.arg(object, r, depth))
-                    && args.iter().all(|a| self.arg(object, a, depth))
+                ) && receiver.as_deref().is_none_or(|r| self.arg(object, r))
+                    && args.iter().all(|a| self.arg(object, a))
             }
             Expr::Call {
                 object: o,
@@ -320,19 +337,19 @@ impl Observer<'_> {
                 instance: None,
                 args,
                 try_call: false,
-            } => *o == object && args.iter().all(|a| self.arg(object, a, depth)) && self.call(*o, *routine, depth + 1),
+            } => *o == object && args.iter().all(|a| self.arg(object, a)) && self.call(*o, *routine),
             _ => false,
         }
     }
 
-    fn stmts(&self, object: usize, stmts: &[Stmt], depth: usize) -> bool {
+    fn stmts(&mut self, object: usize, stmts: &[Stmt]) -> bool {
         stmts.iter().all(|s| match s {
             Stmt::Pos(_) | Stmt::Assume(_) | Stmt::TddMark(_) => true,
-            Stmt::Expr(e) => self.expr(object, e, depth),
-            Stmt::Assign(t, v) => Self::place(t) && self.expr(object, v, depth),
-            Stmt::Exit(e) => e.as_ref().is_none_or(|e| self.expr(object, e, depth)),
+            Stmt::Expr(e) => self.expr(object, e),
+            Stmt::Assign(t, v) => Self::place(t) && self.expr(object, v),
+            Stmt::Exit(e) => e.as_ref().is_none_or(|e| self.expr(object, e)),
             Stmt::For { from, to, body, .. } => {
-                self.expr(object, from, depth) && self.expr(object, to, depth) && self.stmts(object, body, depth)
+                self.expr(object, from) && self.expr(object, to) && self.stmts(object, body)
             }
             _ => false,
         })
