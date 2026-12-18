@@ -78,10 +78,7 @@ pub(super) fn relation_columns(
         };
     let names_field = matches!(single, Some((_, Some(_), _)));
     if table_too && (names_field || f.relation_set_by == RelationSetBy::SeveralModifies) {
-        return Err(format!(
-            "{}: the TableRelation a tableextension adds ends in a condition; the Field row of such a relation is not pinned",
-            what()
-        ));
+        return Err(conditional_modify_refused(&what()));
     }
     // Created By and Modified By relate to the User table's field 0 (record/
     // corpus:"Probe Metadata Declaration"/Field_TableNameClassEnabledCaption_FromTheDeclaration).
@@ -122,6 +119,11 @@ pub(super) fn relation_columns(
             return Ok(None);
         }
         if let Some(why) = relation.unmeasured() {
+            // RelationTableNo rests on the entry too: without a cell for the rest of the shape, main's row refusal (review of
+            // PR 10861, round 3, HIGH 1).
+            if table_too {
+                return Err(conditional_modify_refused(&what()));
+            }
             r[pos(t, 22)] = super::unknown(
                 t,
                 22,
@@ -136,6 +138,13 @@ pub(super) fn relation_columns(
         return Ok(Some(rest));
     }
     Ok(None)
+}
+
+/// Main's refusal of the Field row of a relation that a tableextension's `modify()` ends in a condition.
+fn conditional_modify_refused(what: &str) -> String {
+    format!(
+        "{what}: the TableRelation a tableextension adds ends in a condition; the Field row of such a relation is not pinned"
+    )
 }
 
 /// Whether property `name` of `o` is absent or one of `values`.
