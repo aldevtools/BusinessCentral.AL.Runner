@@ -629,6 +629,10 @@ pub(crate) struct PageClients {
     /// Open TestPages in a state whose end of scope is not pinned (what BC saves when the variable goes away): a routine
     /// whose local holds the last reference to one is refused when it returns.
     pub(crate) scope_unpinned: Vec<Rc<RefCell<crate::pages::PageState>>>,
+    /// The log codeunits of the measured unlinked parts whose part opened on a host with no row and was not served, each
+    /// with the test method it opened in (`test_methods_started`): their entries lack what BC read there
+    /// (`pages/open/unlinked_part.rs`).
+    pub(crate) unlinked_part_unserved: Vec<(usize, u32)>,
     /// A page background task worker is running: its parameters and the result it set.
     pub(crate) bg_worker: Option<pages::BgWorker>,
     /// The test session's last error as a worker's end gave it back, when the worker had set one of its own: until the first

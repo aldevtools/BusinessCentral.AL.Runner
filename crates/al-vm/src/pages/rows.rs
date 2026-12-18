@@ -537,10 +537,7 @@ impl Session {
             if let Some(first) = keys.first() {
                 rec.borrow_mut().fields = first.stored.clone().into();
             }
-            // A view of one row is not read again before OnNextRecord(-1) (corpus:"LT AI List Navigation Order"/Next_OneRow_Nav
-            // Next_OneRow_Nav `F:=><=Yes;R:R1001;N:1=0;N:-1=0`, corpus:"LT AI List Navigation Order"/Next_OneRow_NavCurr; testpage/
-            // corpus:"LT AN TestPage Tests"/An11_DeleteOnlyRow `F=><>A;RA;N1>0A;N-1>0A;`); two rows are (corpus:"LT AI List Navigation Order"/Next_TwoRows_Nav).
-            if keys.len() > 1 {
+            if self.open_read_reads_first_again(st, keys.len()) {
                 self.page_trigger(st, "onaftergetrecord", vec![])?;
             }
             // After an open read that ran to the end of the view inside the window, Next on the last row asks the page
