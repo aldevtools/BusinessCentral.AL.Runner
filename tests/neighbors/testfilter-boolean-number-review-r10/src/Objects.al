@@ -5,6 +5,38 @@ table 52270 "R10 Row"
         field(1; Id; Integer) { }
         field(2; Flag; Boolean) { }
         field(3; Txt; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+
+    trigger OnModify()
+    begin
+        Error('OBS xrec=%1 rec=%2', xRec.Id, Rec.Id);
+    end;
+
+    procedure Seed()
+    var
+        I: Integer;
+    begin
+        DeleteAll();
+        for I := 1 to 4 do begin
+            Rec.Init();
+            Rec.Id := I;
+            Rec.Flag := (I mod 2) = 0;
+            Rec.Insert();
+        end;
+    end;
+}
+
+table 52277 "R10 Flow Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Flag; Boolean) { }
+        field(3; Txt; Text[30]) { }
         field(4; Cnt; Integer)
         {
             FieldClass = FlowField;
@@ -185,7 +217,7 @@ page 52272 "R10 Card"
 page 52274 "R10 Card Flow"
 {
     PageType = Card;
-    SourceTable = "R10 Row";
+    SourceTable = "R10 Flow Row";
     ApplicationArea = All;
     Caption = 'R10 Card Flow';
 

@@ -27,7 +27,7 @@
 //! show the runner's landed state equals BC's for the moves, reads, properties, filters, a second Invoke and the readers. The one
 //! read that differs is refused: `Filter.GetFilter` of a Boolean field after `Filter.SetFilter` on it (`refuse_get_filter_after_card_set_filter`).
 //! The Card arrives on the found row as a client move does (`arrive`); that this equals a GoToKey's is by the shared code, not measured
-//! (no cell has a FlowField, a table trigger or page code reading xRec; table fields with CaptionClass or AutoFormatExpression keep main's row). A Card a landing moved, or one the test ran `Filter.SetFilter` on, starts no
+//! (no cell has a table trigger or page code reading xRec; a table with a FlowField, a FlowFilter, a CaptionClass or an AutoFormatExpression keeps main's row). A Card a landing moved, or one the test ran `Filter.SetFilter` on, starts no
 //! landing (`card_action_start` is `None`): a second action, also after the user filter was cleared, runs as main's code on the landed state.
 //! The controls are those of the cell pages (`cell_control`).
 //! Assumption card-action-filtered-row-lands. Entry points: `card_action_start` and `card_lands_after_action` (by
@@ -176,22 +176,25 @@ impl Session {
             && !s.dirty
             && plain
             && page.dropped_parts == 0
-            && !self.table_has_expression_fields(&rec)
+            && !self.table_has_unmeasured_fields(&rec)
             && page.ext_triggers.is_empty()
             && !engine.events.any_subscriber_of(object)
             && !rec.borrow().temporary
     }
 
-    /// A field of the source table with a CaptionClass or an AutoFormatExpression: `arrive` runs those expressions (`fill_field_caption_expressions`,
-    /// `fill_format_procedures`) and no cell has one, so a table with such a field keeps main's row.
-    fn table_has_expression_fields(&self, rec: &Rec) -> bool {
+    /// A field of the source table the cells did not have: a CaptionClass or an AutoFormatExpression (`arrive` runs those expressions,
+    /// `fill_field_caption_expressions`, `fill_format_procedures`), a FlowField or a FlowFilter (`arrive` calculates them). The table of
+    /// every cell has plain stored fields only (HCL:38-:59), so a table with such a field keeps main's row.
+    fn table_has_unmeasured_fields(&self, rec: &Rec) -> bool {
         let engine = self.engine();
         let table = rec.borrow().table as usize;
         engine.program.objects[table].table.as_ref().is_none_or(|t| {
             t.fields.iter().any(|f| {
-                f.properties.iter().any(|(k, _)| {
-                    k.eq_ignore_ascii_case("CaptionClass") || k.eq_ignore_ascii_case("AutoFormatExpression")
-                })
+                f.calc.is_some()
+                    || f.flow_filter
+                    || f.properties.iter().any(|(k, _)| {
+                        k.eq_ignore_ascii_case("CaptionClass") || k.eq_ignore_ascii_case("AutoFormatExpression")
+                    })
             })
         })
     }

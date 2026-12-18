@@ -55,9 +55,21 @@ codeunit 52273 "R10 Tests"
     end;
 
     [Test]
+    procedure Flow_Land()
+    var
+        R: Record "R10 Flow Row";
+        C: TestPage "R10 Card Flow";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.Go.Invoke();
+        Error('OBS %1', C.CntCtl.Value());
+    end;
+
+    [Test]
     procedure Flow_Ref()
     var
-        R: Record "R10 Row";
+        R: Record "R10 Flow Row";
         C: TestPage "R10 Card Flow";
     begin
         R.Seed();
@@ -67,9 +79,22 @@ codeunit 52273 "R10 Tests"
     end;
 
     [Test]
+    procedure Flow_OnModify_Land()
+    var
+        R: Record "R10 Flow Row";
+        C: TestPage "R10 Card Flow";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.Go.Invoke();
+        C.ModTrig.Invoke();
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
     procedure Flow_OnModify_Ref()
     var
-        R: Record "R10 Row";
+        R: Record "R10 Flow Row";
         C: TestPage "R10 Card Flow";
     begin
         R.Seed();
@@ -82,7 +107,7 @@ codeunit 52273 "R10 Tests"
     [Test]
     procedure Flow_NoLand_Start3()
     var
-        R: Record "R10 Row";
+        R: Record "R10 Flow Row";
         C: TestPage "R10 Card Flow";
     begin
         R.Seed();
@@ -231,30 +256,5 @@ codeunit 52273 "R10 Tests"
         C.Go.Invoke();
         C.Filter.SetFilter(Flag, '0');
         Error('OBS %1', C.Filter.GetFilter(Flag));
-    end;
-
-    [Test]
-    procedure Flow_Land()
-    var
-        R: Record "R10 Row";
-        C: TestPage "R10 Card Flow";
-    begin
-        R.Seed();
-        C.OpenView();
-        C.Go.Invoke();
-        Error('OBS %1', C.CntCtl.Value());
-    end;
-
-    [Test]
-    procedure Flow_OnModify_Land()
-    var
-        R: Record "R10 Row";
-        C: TestPage "R10 Card Flow";
-    begin
-        R.Seed();
-        C.OpenView();
-        C.Go.Invoke();
-        C.ModTrig.Invoke();
-        Error('OBS %1', C.IdCtl.Value());
     end;
 }

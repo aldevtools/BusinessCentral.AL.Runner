@@ -5,5 +5,3 @@ R10 Tests::OnModify_Land	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
 R10 Tests::ReopenAfterSetFilter	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
 R10 Tests::Stale_Land	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
 R10 Tests::XRecRead_Land	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
-R10 Tests::Flow_Land	REFUSED an action left another row (another primary key) in Rec with changes to save
-R10 Tests::Flow_OnModify_Land	REFUSED an action left another row (another primary key) in Rec with changes to save
