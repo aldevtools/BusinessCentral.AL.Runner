@@ -172,7 +172,6 @@ codeunit 82317 "NB Neighbors"
     [Test] procedure EnumOrdinalTextOpenEdit() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(Doc, '=1'); end;
     [Test] procedure EqTextOnAnIntegerField() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(Amount, '=2'); Check(P.Filter.GetFilter(Amount), '2'); end;
     [Test] procedure EarlierFilterOnTheField() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(Doc, 'Quote'); P.Filter.SetFilter(Doc, '=Order'); end;
-    [Test] procedure DatabaseWorksheetOpenEdit() var P: TestPage "NB Database"; begin P.OpenEdit(); P.First(); P.Filter.SetFilter(IsHist, '=1'); end;
 
     // The landing after a dropped text (probe 8230 cells L and M): parts with OnFindRecord and a page background task, a filter the
     // test typed that stays, the Enum texts of a Worksheet over a temporary table.
@@ -198,4 +197,6 @@ codeunit 82317 "NB Neighbors"
     [Test] procedure EnumNameOfAnUnknownWord() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.Filter.SetFilter(Doc, '=Foo'); end;
     [Test] procedure OptionFieldOnTheWorksheet() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.Filter.SetFilter(Opt, '=B'); end;
     [Test] procedure RowFieldWrittenWithAFactBox() var P: TestPage "NB Find Host"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Next(); P.Next(); P.NameCtl.SetValue('X3'); P.Filter.SetFilter(IsHist, '=1'); end;
+    [Test] procedure EnumCreditMemoOnTheDatabaseWorksheet() var P: TestPage "NB Database"; begin P.OpenView(); P.Filter.SetFilter(Doc, '=Credit Memo'); end;
+    [Test] procedure DatabaseWorksheetOpenEdit() var P: TestPage "NB Database"; begin P.OpenEdit(); P.First(); P.Filter.SetFilter(IsHist, '=1'); end;
 }
