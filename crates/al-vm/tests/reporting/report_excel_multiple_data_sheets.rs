@@ -530,16 +530,17 @@ fn multiple_data_sheets_variable_used_during_an_admitted_run_refuses() {
     );
 }
 
-/// SaveAs of these layouts raises no SubstituteReport in the runner, as for the report without the property
-/// (docs/probes-needed.md): a subscriber that would set another report is not asked, and the report asked for is saved.
+/// An Xml SaveAs of the report with the property raises SubstituteReport as for the report without it (assumption
+/// substitute-report-every-layout): the subscriber is asked for each SaveAs, and the report it sets is saved, so the dataset
+/// carries that report's name and id ("No": it is not the dataset of 50961 with its name and id masked).
 #[test]
-fn multiple_data_sheets_saveas_xml_does_not_ask_a_substituting_subscriber() {
+fn multiple_data_sheets_saveas_xml_asks_a_substituting_subscriber() {
     assert_eq!(
         al_testkit::text(with_subscriber(
             "if ReportId = 50961 then NewReportId := 50960;",
             "SaveXml"
         )),
-        "Yes|Yes|"
+        "Yes|No|50961,SaveAs;50960,SaveAs;"
     );
 }
 

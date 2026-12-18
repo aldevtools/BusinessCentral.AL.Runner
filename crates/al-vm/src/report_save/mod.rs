@@ -52,7 +52,7 @@ use crate::{Session, Signal};
 use al_builtins::native::AlError;
 pub(crate) use cell::Renders;
 use cell::{Answer, Cell, Events};
-pub(crate) use fact_report::{ReportFacts, report_facts as report_facts_of};
+pub(crate) use fact_report::{ReportFacts, layout_kind, report_facts as report_facts_of};
 pub(crate) use facts::{AnswerForm, Call, DataItems, Decl, Extensions, Facts, Kind, Selection, Stored, Target};
 
 /// A save that runs: its facts, to look up again after the run.

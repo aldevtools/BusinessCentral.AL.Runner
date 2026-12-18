@@ -62,6 +62,7 @@ mod report_self_members;
 mod report_show_print_status;
 mod report_stored_selection;
 mod report_substitute_id;
+mod report_substitute_mark;
 mod report_temp_globals;
 mod report_trigger_order;
 mod report_use_request_page_owner;
