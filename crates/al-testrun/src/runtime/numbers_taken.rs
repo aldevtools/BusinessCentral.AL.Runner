@@ -16,7 +16,7 @@ pub(super) fn onrun_left(
     skipped_installs: &[al_vm::SkippedInstall],
     changes_from: u64,
 ) -> Carried {
-    let everything = session.storage_or_sequences_differ(start);
+    let storage = session.storage_kinds_differ(start);
     let as_started = baseline.is_some_and(|b| {
         b.workspace_installs.as_deref() == Some(skipped_installs) && session.holds_what_it_started_from(b)
     });
@@ -34,9 +34,9 @@ pub(super) fn onrun_left(
         // Isolated storage and number sequences carry as the rows do, committed and open
         // (corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunCommittedStorage,
         // corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunSequences, corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunOpenWrites): a later codeunit whose reach can touch them
-        // starts from this baseline (`corpus.rs`, `Carried::everything`).
+        // starts from this baseline (`corpus.rs`, `Carried::storage`).
         storage_why: None,
-        everything,
+        storage,
         after_refused: None,
         as_started,
     }
@@ -83,7 +83,7 @@ fn left_after_tests(
                 unknown: Default::default(),
                 unbounded: false,
                 storage_why: None,
-                everything: false,
+                storage: al_vm::StorageKinds::NONE,
                 storage_by_reach: false,
                 after_refused: None,
                 as_started: false,
@@ -105,9 +105,9 @@ fn left_after_tests(
         // the same; the carry chain can then tell that it left nothing (`chain.rs`).
         None if left.as_started => left.baseline = None,
         None => {}
-        Some(true) => left.everything = true,
+        Some(true) => left.storage |= al_vm::StorageKinds::only(al_vm::StorageKind::Sequences),
         Some(false) => {
-            left.everything = true;
+            left.storage |= al_vm::StorageKinds::only(al_vm::StorageKind::Sequences);
             left.storage_why.get_or_insert_with(|| {
                 format!(
                     "an earlier codeunit under runner 130450, {}, deleted a number sequence it had taken numbers from \
