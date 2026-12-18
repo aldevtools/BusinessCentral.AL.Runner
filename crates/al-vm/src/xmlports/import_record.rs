@@ -212,12 +212,13 @@ impl Session {
                     // (`skips_whole_row`).
                     let skipped = skipped_again::key_attr_skipped(first_saved, field_flow, init_skip)
                         && self.xp_skip_measured(inst, schema, node)?;
-                    // The row is in the shape the assumption names for a row whose linked child rows are read: stored before them
-                    // (or skipped in its measured shape), plain AutoSave, a real table (`stored_again_assigned`).
-                    let parent_measured = skipped
-                        || (saved_before_tables
-                            && first_saved == Saved::Stored
-                            && stored_again_assigned(schema, node, true, rec.borrow().temporary));
+                    let parent_measured = skipped_again::linked_rows_measured(
+                        schema,
+                        node,
+                        skipped,
+                        saved_before_tables && first_saved == Saved::Stored,
+                        rec.borrow().temporary,
+                    );
                     let row = self.xp_import_record(
                         inst,
                         schema,

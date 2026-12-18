@@ -158,6 +158,19 @@ pub(super) fn attr_flow_measured(schema: &Schema, node: usize, elem: &Elem, pare
         && elem.elements().next().is_none()
 }
 
+/// Whether row `node`, whose linked child rows are read next, is in the shape `xmlport-stored-again-assign-triggers` names for them
+/// (`RowAt::parent_measured`): skipped in its measured shape (`skipped`), or stored before them (`stored_first`) with plain
+/// AutoSave on a real table (`temporary`: the record's table is temporary) right below the root (`stored_again_assigned`).
+pub(super) fn linked_rows_measured(
+    schema: &Schema,
+    node: usize,
+    skipped: bool,
+    stored_first: bool,
+    temporary: bool,
+) -> bool {
+    skipped || (stored_first && stored_again_assigned(schema, node, true, temporary))
+}
+
 /// Whether `node` and every node below it are field attributes, text attributes or table elements with measured triggers
 /// (`skips_whole_row`).
 fn measured_below(schema: &Schema, node: usize) -> bool {
