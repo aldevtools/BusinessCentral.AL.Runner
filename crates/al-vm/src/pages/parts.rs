@@ -426,7 +426,7 @@ impl Session {
 
     /// [`Self::sync_parts`] after the host's Worksheet landed on the first row of its re-read view (`Sync::Landed`).
     pub(super) fn sync_parts_landed(&mut self, st: &St) -> Result<(), Signal> {
-        if !st.borrow().parts.is_empty() {
+        if !st.borrow().parts.is_empty() || !st.borrow().hidden_parts.is_empty() {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextOpenEdit);
         }
         self.sync_parts_with(st, Sync::Landed)
@@ -548,6 +548,16 @@ impl Session {
             }
             parts = linked;
         }
+        if how == Sync::Landed {
+            // A part with no link, or one linked by `const` and `filter` terms only, runs no trigger at the landing (probe 8230
+            // rule 10: c0M_drop, ckM_drop, lkF_drop, x0B_drop).
+            parts.retain(|(i, _)| {
+                page.controls[*i]
+                    .part_link
+                    .as_ref()
+                    .is_some_and(|l| l.entries.iter().any(|e| e.host_field().is_some()))
+            });
+        }
         let has_provider = |i: usize| {
             page.controls[i]
                 .part_link
@@ -622,9 +632,14 @@ impl Session {
                     // A part linked through a Provider whose row did not change keeps what it shows (see `keeps_provider_link`).
                     .or_else(|| (has_provider(*i) && self.link_by_fields_only(st, *i)).then_some(true))
                     .or_else(|| (how == Sync::Landed).then_some(true));
-                    // A part with OnFindRecord asks `-` for the row it lands on (probe 8230 cells M, hosts F and U: `F.Find:-`).
-                    if how == Sync::Landed && self.declares(child, "onfindrecord") {
-                        child.borrow_mut().part_first_find = Some("-");
+                    if how == Sync::Landed {
+                        // A CardPart with OnFindRecord asks `-` for the row it lands on; a ListPart (FactBox or content area) keeps its
+                        // `=><` (probe 8230 rule 9: cnF/cnN/cnM `F.Find:-`, lnF/lnN/lnM/xnM `F.Find:=><`).
+                        if !self.is_list(child) && self.declares(child, "onfindrecord") {
+                            child.borrow_mut().part_first_find = Some("-");
+                        }
+                        // A row typed into the part before the drop is not saved (probe 8230 rule 12: cnW_pw_drop, cnW_pw_unch).
+                        child.borrow_mut().dirty = false;
                     }
                     let r = self.sync_part(st, *i, child);
                     child.borrow_mut().part_first_find = None;
