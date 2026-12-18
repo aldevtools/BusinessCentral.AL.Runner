@@ -1,0 +1,3 @@
+# The filter and format-string shapes of ADR-012 amendment 2026-12-08 in a culture no probe measured.
+--culture
+fr-FR

@@ -830,6 +830,11 @@ impl Session {
         v: &Value,
         read: ControlRead,
     ) -> Result<String, Signal> {
+        // A control's text is a cell of its own and no probe measured it in any culture (ADR-012 amendment 2026-12-08):
+        // under a session culture it refuses instead of showing en-US text.
+        if let Some(culture) = self.session_culture {
+            return Err(al_builtins::culture::refusal_named("a test page value", culture));
+        }
         // Rendered content is shown only to `TestField.Value()` (`rendered_field_value`): every other reader of a control's
         // text compares, parses or prints it.
         if let Some(refusal) = Self::rendered_field_refusal(v) {

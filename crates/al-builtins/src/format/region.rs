@@ -34,27 +34,50 @@ pub enum Region {
     DeAT,
 }
 
+/// The regions with the name [`Region::parse`] takes and the LCID of their culture (the pinned Windows Language
+/// table, `crates/al-vm/src/platform/host_tables.rs`): the one place a region's name and LCID are paired. `zz-ZZ` is
+/// no culture and has none (corpus:"LT Y Report Props Tests"/FormatRegion_UnknownRegion_XmlOrError).
+const NAMES: [(&str, Region, Option<i32>); 15] = [
+    ("de-DE", Region::DeDE, Some(1031)),
+    ("en-GB", Region::EnGB, Some(2057)),
+    ("fr-FR", Region::FrFR, Some(1036)),
+    ("ja-JP", Region::JaJP, Some(1041)),
+    ("da-DK", Region::DaDK, Some(1030)),
+    ("zz-ZZ", Region::ZzZZ, None),
+    ("en-US", Region::EnUS, Some(1033)),
+    ("nl-NL", Region::NlNL, Some(1043)),
+    ("de-CH", Region::DeCH, Some(2055)),
+    ("it-IT", Region::ItIT, Some(1040)),
+    ("es-ES", Region::EsES, Some(3082)),
+    ("es-ES_tradnl", Region::EsTradnl, Some(1034)),
+    ("sv-SE", Region::SvSE, Some(1053)),
+    ("nb-NO", Region::NbNO, Some(1044)),
+    ("de-AT", Region::DeAT, Some(3079)),
+];
+
 impl Region {
     /// The region a `FormatRegion` text names, `None` when it is not pinned.
     pub fn parse(name: &str) -> Option<Region> {
-        Some(match name {
-            "de-DE" => Region::DeDE,
-            "en-GB" => Region::EnGB,
-            "fr-FR" => Region::FrFR,
-            "ja-JP" => Region::JaJP,
-            "da-DK" => Region::DaDK,
-            "zz-ZZ" => Region::ZzZZ,
-            "en-US" => Region::EnUS,
-            "nl-NL" => Region::NlNL,
-            "de-CH" => Region::DeCH,
-            "it-IT" => Region::ItIT,
-            "es-ES" => Region::EsES,
-            "es-ES_tradnl" => Region::EsTradnl,
-            "sv-SE" => Region::SvSE,
-            "nb-NO" => Region::NbNO,
-            "de-AT" => Region::DeAT,
-            _ => return None,
-        })
+        NAMES.iter().find(|(n, _, _)| *n == name).map(|(_, r, _)| *r)
+    }
+
+    /// The name the region is written with (`de-DE`), the one [`Region::parse`] takes.
+    pub fn name(self) -> &'static str {
+        NAMES
+            .iter()
+            .find(|(_, r, _)| *r == self)
+            .map_or("zz-ZZ", |(n, _, _)| *n)
+    }
+
+    /// The LCID of the region's culture, from the pinned Windows Language table; `None` for `zz-ZZ`, which is no
+    /// culture. A session culture (`--culture`, al-runner issue 10456) sets this as its language and locale.
+    pub fn lcid(self) -> Option<i32> {
+        NAMES.iter().find(|(_, r, _)| *r == self).and_then(|(_, _, l)| *l)
+    }
+
+    /// The region whose culture an LCID is, `None` for a culture no region pins.
+    pub fn from_lcid(lcid: i32) -> Option<Region> {
+        NAMES.iter().find(|(_, _, l)| *l == Some(lcid)).map(|(_, r, _)| *r)
     }
 
     /// The region `CurrReport.FormatRegion := name` names: the regions of [`Region::parse`], and `de-de`, which the platform takes as
@@ -77,6 +100,12 @@ impl Region {
             Region::EnGB | Region::JaJP | Region::ZzZZ | Region::EnUS => (',', '.'),
             Region::DeCH => ('\u{2019}', '.'),
         }
+    }
+
+    /// The decimal separator of an amount, which `Evaluate` into a Decimal reads in a session culture (al-runner
+    /// issue 10456).
+    pub fn decimal_separator(self) -> char {
+        self.separators().1
     }
 
     /// Ja-JP and es-ES write the hour of a Time without a leading zero: ` 9:05:07` in `Format`, `9:05:07` in a column
