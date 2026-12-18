@@ -49,14 +49,46 @@ fn an_element_of_a_returned_array_is_read_off_the_call() {
 #[test]
 fn an_element_of_a_returned_array_runs_for_every_measured_shape() {
     for (members, body, expected) in [
-        ("procedure G(): array[3] of Integer begin end;", "exit(Format(S.G()[1]))", "0"),
-        ("procedure G() R: array[3] of Integer begin R[3] := 9; end;", "exit(Format(S.G()[3]))", "9"),
-        ("procedure G() R: array[3] of Integer begin R[3] := 9; end;", "exit(Format(S.G()[I + 2]))", "9"),
-        ("procedure G() R: array[2] of Text[10] begin R[2] := 'cd'; end;", "exit(S.G()[2])", "cd"),
-        ("procedure G() R: array[2] of Decimal begin R[2] := 2.25; end;", "exit(Format(S.G()[2]))", "2.25"),
-        ("procedure G() R: array[2] of Boolean begin R[2] := true; end;", "exit(Format(S.G()[2]))", "Yes"),
-        ("procedure G() R: array[2, 3] of Integer begin R[2, 3] := 23; end;", "exit(Format(S.G()[2, 3]))", "23"),
-        ("procedure G() R: array[2, 3] of Integer begin R[2, 3] := 23; end;", "exit(Format(S.G()[2][3]))", "23"),
+        (
+            "procedure G(): array[3] of Integer begin end;",
+            "exit(Format(S.G()[1]))",
+            "0",
+        ),
+        (
+            "procedure G() R: array[3] of Integer begin R[3] := 9; end;",
+            "exit(Format(S.G()[3]))",
+            "9",
+        ),
+        (
+            "procedure G() R: array[3] of Integer begin R[3] := 9; end;",
+            "exit(Format(S.G()[I + 2]))",
+            "9",
+        ),
+        (
+            "procedure G() R: array[2] of Text[10] begin R[2] := 'cd'; end;",
+            "exit(S.G()[2])",
+            "cd",
+        ),
+        (
+            "procedure G() R: array[2] of Decimal begin R[2] := 2.25; end;",
+            "exit(Format(S.G()[2]))",
+            "2.25",
+        ),
+        (
+            "procedure G() R: array[2] of Boolean begin R[2] := true; end;",
+            "exit(Format(S.G()[2]))",
+            "Yes",
+        ),
+        (
+            "procedure G() R: array[2, 3] of Integer begin R[2, 3] := 23; end;",
+            "exit(Format(S.G()[2, 3]))",
+            "23",
+        ),
+        (
+            "procedure G() R: array[2, 3] of Integer begin R[2, 3] := 23; end;",
+            "exit(Format(S.G()[2][3]))",
+            "23",
+        ),
     ] {
         let src = format!(
             "codeunit 50101 Src {{ {members} }}
@@ -97,9 +129,15 @@ fn an_element_of_any_other_returned_array_is_refused() {
              procedure Bump(): Integer begin A[2] := 99; exit(2); end;",
             "exit(Format(S.G()[S.Bump()]))",
         ),
-        ("procedure G(): array[3] of Integer begin end;", "exit(Format(S.G()[S.G()[1]]))"),
+        (
+            "procedure G(): array[3] of Integer begin end;",
+            "exit(Format(S.G()[S.G()[1]]))",
+        ),
         // Three dimensions are not measured.
-        ("procedure G(): array[2, 3, 4] of Integer begin end;", "exit(Format(S.G()[1, 2, 3]))"),
+        (
+            "procedure G(): array[2, 3, 4] of Integer begin end;",
+            "exit(Format(S.G()[1, 2, 3]))",
+        ),
         ("procedure G(): array[2] of Code[10] begin end;", "exit(S.G()[1])"),
         ("procedure G(): array[2] of Text begin end;", "exit(S.G()[1])"),
         ("procedure G(): array[2] of Option begin end;", "exit(Format(S.G()[1]))"),

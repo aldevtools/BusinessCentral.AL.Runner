@@ -1388,9 +1388,9 @@ impl Lowerer<'_> {
                 Some(Res::Proc { object, .. })
                     if matches!(self.ws.objects[*object].kind, ObjKind::Codeunit | ObjKind::Interface | ObjKind::Table)
             );
-        let integer_indexes = indexes.iter().all(|i| {
-            matches!(self.ty_ref(i), Ty::Integer) && !al_syntax::ast::contains_kind(i, SyntaxKind::CallExpr)
-        });
+        let integer_indexes = indexes
+            .iter()
+            .all(|i| matches!(self.ty_ref(i), Ty::Integer) && !al_syntax::ast::contains_kind(i, SyntaxKind::CallExpr));
         (measured_callee
             && measured_element
             && integer_indexes
