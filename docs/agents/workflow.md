@@ -116,6 +116,19 @@ a merge train, never on its own (owner, 2026-11-13): the train's pull request ru
 PR with one small thing left joins the train as it is, and the orchestrator fixes that thing in the train. The orchestrator fixes or hands back
 what that run reports.
 
+## Axis table and matrix first
+
+Owner, 2026-12-15, from a study of 760 blocking review findings: 55 % said "serves a shape no probe measures", and
+such findings were narrowed away 1.6 times as often as measured. Two rules follow.
+
+1. **Matrix first.** Before the runtime code, the probe writer lists every fact its fixture holds constant and
+   flips each once in one probe matrix (`.claude/agents/al-probe-writer.md`, "Cells").
+2. **Axis table.** A pull request whose head newly serves a shape ships `probe-facts.tsv` (what the probe measured,
+   held constant and did not measure) and `axes.tsv` (what the gate serves per axis) in its neighbor folder.
+   `tools/axis_table.py` fails a served value that has no probe cell. `tools/neighbor-diff.sh --plan` and `--changed`
+   run it, locally and in the CI job `neighbor check`. Format: `tests/neighbors/README.md`, "Axis table". Test:
+   `python3 tools/tests/test_axis_table.py`.
+
 ## Commands agents never run
 
 Agents never run `pkill`, `git stash`, `git commit -a` / `git add -A`, or start a

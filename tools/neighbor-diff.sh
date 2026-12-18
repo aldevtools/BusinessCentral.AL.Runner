@@ -74,7 +74,8 @@ cap() {
 app_run_cap=6G
 
 # The rule (tests/neighbors/README.md): a change of a binary input, other than a pure rename, comes with a changed
-# folder tests/neighbors/<topic>/ that holds an app (app.json) or a none.txt with the reason. Sets `apps`.
+# folder tests/neighbors/<topic>/ that holds an app (app.json) or a none.txt with the reason. Sets `apps`. The apps
+# then pass the axis table check (tools/axis_table.py).
 plan() {
   local runtime folders f status=0
   runtime="$(git diff --name-status -M100% "$base" -- "${inputs[@]}" | awk '$1 != "R100"' | head -1)"
@@ -103,6 +104,18 @@ plan() {
   if [ -n "$runtime" ] && [ -z "$folders" ]; then
     echo "A binary input changed (${runtime##*[[:space:]]} and maybe more), but no folder under tests/neighbors/ did." >&2
     echo "Add a neighbor app with its differences.tsv, or a none.txt with the reason (tests/neighbors/README.md)." >&2
+    status=1
+  fi
+  # The axis table (README, "Axis table"): a pull request whose head newly serves a shape says what its gate serves
+  # per axis, and every served value has a probe cell. Only the folders the pull request itself changes (`stale_mode`
+  # strict): a corpus bump that rewrites citation tokens serves nothing new.
+  local own=()
+  for f in "${apps[@]}"; do [ "$(stale_mode "$f")" = note ] || own+=("$f"); done
+  [ ${#own[@]} -eq 0 ] || python3 "$here/axis_table.py" "${own[@]}" || status=1
+  # The list of folders that need no table only shrinks (the commit that adds the file aside).
+  if git cat-file -e "$base:tools/axis-table-exempt.txt" 2>/dev/null &&
+    git diff -U0 "$base" -- tools/axis-table-exempt.txt | grep -q '^+[^+]'; then
+    echo "tools/axis-table-exempt.txt only shrinks: delete lines, never add one." >&2
     status=1
   fi
   echo "neighbor apps: ${#apps[@]}"
