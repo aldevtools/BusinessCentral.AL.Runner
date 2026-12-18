@@ -13,11 +13,14 @@ NB Open Refused Previous::ListRO_OpenNew_ThenPrevious	ASSUMED open-new-read-only
 NB Open Refused SetValue::ListRO_OpenNew_ThenSetValue	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenSetValue)
 NB Open Refused Action::ListRO_OpenNew_ThenAction	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenAction)
 NB Open Refused Filter::ListRO_OpenNew_ThenFilter	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenFilter)
-NB Open Refused Caption::ListRO_OpenNew_ThenCaption	REFUSED a TestPage call after OpenNew of a read-only List that the probe did not make
-NB Open Refused GetFilter::ListRO_OpenNew_ThenGetFilter	REFUSED a TestPage call after OpenNew of a read-only List that the probe did not make
-NB Open Refused KeySetValue::ListRO_OpenNew_ThenKeySetValue	REFUSED a TestPage call after OpenNew of a read-only List that the probe did not make
 NB Open NoRows::ListRO_OpenNew_NoRows_ThenPrevious	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenPrevious)
 NB Open NoRows::ListRO_OpenNew_NoRows_ThenAction	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenAction)
 NB Open NoRows::ListRO_OpenNew_NoRows_ThenFilter	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenFilter)
 NB Open NoRows::ListRO_OpenNew_NoRows_ThenLast	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenLast)
 NB Open NoRows::ListRO_OpenNew_NoRows_ThenSetValue	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenSetValue)
+NB Open Refused GetFilter::ListRO_OpenNew_ThenGetFilter	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenGetFilter)
+NB Open Refused GetFilter::ListRO_OpenNew_NoRows_ThenGetFilter	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenGetFilter)
+NB Open Refused KeySetValue::ListRO_OpenNew_ThenKeySetValue	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenKeySetValue)
+NB Open Refused KeySetValue::ListRO_OpenNew_NoRows_ThenKeySetValue	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenKeySetValue)
+NB Open Refused KeySetValue::ListRO_OpenNew_ThenFirst_ThenKeySetValue	ASSUMED open-new-read-only-list (corpus PR 2359 ListRO_OpenNew_ThenFirst and ListRO_OpenNew_ThenKeySetValue, chained)
+NB Open Refused Caption::ListRO_OpenNew_ThenCaption	ASSUMED open-new-read-only-list (the open runs under the entry; Caption reads no record state, main's answer kept)

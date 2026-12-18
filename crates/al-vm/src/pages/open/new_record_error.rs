@@ -11,8 +11,8 @@
 //!
 //! `open-new-read-only-list`: OpenNew of a List with `Editable = false` runs no OnNewRecord, quiet or raising, and the open
 //! raises nothing (`serve_open_new_read_only_list`, called by `open_page_rows`); it opens on the view's rows as OpenView does.
-//! The calls after that open that the probe made are served; every other test call on the page is refused
-//! (`refuse_after_open_new_served`, called by `refuse_after_pinned_end`).
+//! The calls after that open that the probe made are served; a call that reads no record state (Caption, the page and field
+//! properties) keeps main's answer.
 //!
 //! Not measured, so main's answer stays: an error of any other code, of a page extension's OnNewRecord, of an OnNewRecordEvent
 //! subscriber or of OnAfterGetCurrRecord; a trigger that wrote to the database; Document, ListPlus and Worksheet pages; a
@@ -40,8 +40,6 @@ const SERVED_CODE: PinnedCode = PinnedCode {
     table_triggers: &[],
     action_groups: false,
 };
-const REFUSED_AFTER_SERVED: &str = "a TestPage call after OpenNew of a read-only List that the probe did not make (First, Next, Previous, Last, \
-     GoToRecord, a field read, SetValue, an action, the filter, Close; corpus PR 2359; not measured)";
 /// The page triggers the probe's pages declare.
 const MEASURED_PAGE_TRIGGERS: &[&str] = &["onopenpage", "onnewrecord"];
 
@@ -87,6 +85,7 @@ impl Session {
         };
         opened
             && own_code
+            && self.trigger_bodies_measured(st)
             && editable_ok
             && self.has_source(st)
             && !self.is_request_page(st)
@@ -98,8 +97,8 @@ impl Session {
             }
     }
 
-    /// The filters of the page's Rec hide every row of a database table that holds rows.
-    fn filters_hide_every_row(&mut self, st: &St) -> bool {
+    /// The page's Rec has filters and its database table holds rows (the callers reach it on an empty view; the cells measured filters that hide every row).
+    fn filtered_table_has_rows(&mut self, st: &St) -> bool {
         let rec = self.page_rec(st);
         let hidden = {
             let r = rec.borrow();
@@ -119,7 +118,7 @@ impl Session {
         e.code == "Dialog"
             && self.write_mark() == writes
             && self.new_record_probe_page(st, PageMode::Edit, false)
-            && self.filters_hide_every_row(st)
+            && self.filtered_table_has_rows(st)
     }
 
     /// The First() of a Card the test opened with OpenEdit over a view with no row lands on the blank record once more: OnNewRecord
@@ -130,10 +129,16 @@ impl Session {
             let s = st.borrow();
             s.blank_on_open && s.cursor == Cursor::None
         };
+        // The pin has First directly after the open (Card_OpenEdit): the calls so far are exactly OpenEdit and this First.
+        let first_after_open = Self::test_calls(st).as_deref() == Some(&[
+            TestCall::Page(PageMethod::OpenEdit),
+            TestCall::Page(PageMethod::First),
+        ]);
         on_blank
+            && first_after_open
             && self.is_card(st)
             && self.new_record_probe_page(st, PageMode::Edit, false)
-            && self.filters_hide_every_row(st)
+            && self.filtered_table_has_rows(st)
     }
 
     /// The First() of `card_first_lands_again`: lands on the blank record again (an error of OnNewRecord is held as at the open)
@@ -157,7 +162,7 @@ impl Session {
     /// PR 2359, ListRO_OpenNew_Rows_Quiet and _Raise for the trigger; ListRO_OpenNew_ThenFirst, _ThenNext, _ThenField,
     /// _ThenGoToRecord, _ThenPrevious, _ThenLast, _ThenLastPrevious, _ThenSetValue, _ThenAction and _ThenFilter for the page after
     /// it, with rows and with none). The open therefore loads the first row as OpenView does. The page's code is the probe's
-    /// (`SERVED_CODE`); the calls after the open are limited to the measured ones (`refuse_after_open_new_served`).
+    /// (`SERVED_CODE`).
     pub(in crate::pages) fn serve_open_new_read_only_list(&mut self, st: &St) -> Result<bool, Signal> {
         if !self.new_record_probe_page(st, PageMode::New, true) || !self.page_code_is(st, &SERVED_CODE)? {
             return Ok(false);
@@ -168,62 +173,21 @@ impl Session {
         Ok(true)
     }
 
-    /// A test call on a page `serve_open_new_read_only_list` served: only the calls the probe made are let through (First, Next,
-    /// Previous, Last, GoToRecord, a second OpenNew, Close, a reopen of the closed page, the value read of a field of Rec, a
-    /// SetValue on a field of Rec outside the primary key, the Invoke of an action of the page, the page filter and its
-    /// SetFilter); every other call is refused, not run on a state main never reached.
-    pub(in crate::pages) fn refuse_after_open_new_served(
-        &self,
-        st: &St,
-        call: Option<TestCall>,
-        control: Option<&ControlTarget>,
-    ) -> Result<(), Signal> {
-        let (root, part) = Self::tree_root(st);
-        if !root.borrow().open_new_served {
-            return Ok(());
-        }
-        let Some(call) = call else {
-            return Ok(());
-        };
-        let open = root.borrow().open;
-        let field_of_rec = |i: usize| matches!(page_of(&self.engine(), st).controls[i].binding, ir::Binding::Field(_));
-        let measured = part.is_none()
-            && match (call, control) {
-                (
-                    TestCall::Page(
-                        PageMethod::First
-                        | PageMethod::Next
-                        | PageMethod::Previous
-                        | PageMethod::Last
-                        | PageMethod::GoToRecord
-                        | PageMethod::OpenNew
-                        | PageMethod::Close
-                        | PageMethod::Filter,
-                    ),
-                    _,
-                ) => true,
-                (TestCall::Page(PageMethod::OpenView | PageMethod::OpenEdit), _) => !open,
-                (TestCall::Read, Some(ControlTarget::Control(i))) => field_of_rec(*i),
-                (TestCall::Write(i), _) => field_of_rec(i) && !self.is_key_field_control(st, i),
-                (TestCall::Other(PageMethod::Invoke), Some(ControlTarget::Control(i))) => {
-                    page_of(&self.engine(), st).controls[*i].kind == ir::ControlKind::Action
-                }
-                (TestCall::Other(PageMethod::SetFilter), Some(ControlTarget::Filter)) => true,
-                _ => false,
-            };
-        if measured {
-            Ok(())
-        } else {
-            unsupported(REFUSED_AFTER_SERVED.to_string())
-        }
-    }
-
-    /// Control `i` of the page is bound to a field of the primary key of its source table.
-    fn is_key_field_control(&self, st: &St, i: usize) -> bool {
-        let ir::Binding::Field(f) = page_of(&self.engine(), st).controls[i].binding else {
+    /// SetValue on control `idx` of a page `serve_open_new_read_only_list` served, bound to a field of the primary key, while the
+    /// page shows a row: BC accepts it and changes nothing, the field reads its old value and the table keeps its rows (corpus PR 2359,
+    /// ListRO_OpenNew_ThenKeySetValue `set;id=1;closed;row=1:One;row=2:Two;`). With no row the write keeps main's answer, the error the
+    /// probe reads (`The row does not exist on the TestPage.`).
+    pub(in crate::pages) fn open_new_key_set_value_ignored(&self, st: &St, idx: usize) -> bool {
+        let ir::Binding::Field(pos) = page_of(&self.engine(), st).controls[idx].binding else {
             return false;
         };
-        self.table(&self.page_rec(st)).map_or(true, |t| t.keys[0].contains(&f))
+        let ignored = st.borrow().open_new_served
+            && !self.shows_no_row(st, idx)
+            && self.table(&self.page_rec(st)).is_ok_and(|t| t.keys[0].contains(&pos));
+        if ignored {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenNewReadOnlyList);
+        }
+        ignored
     }
 
     pub(super) fn assume_open_edit_new_record_error() {

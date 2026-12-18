@@ -68,17 +68,32 @@ codeunit 79901 "NB Log"
         exit(NewRecordCount);
     end;
 
+    procedure Mode(): Text
+    begin
+        exit(RaiseMode);
+    end;
+
     procedure NewRecordRan()
-    var
-        Row: Record "NB Row";
     begin
         NewRecordCount += 1;
-        case RaiseMode of
-            'error':
-                Error('NB new record raised');
+        if RaiseMode = 'error' then
+            Error('NB new record raised');
+    end;
+}
+
+// The wide cases: an error of another code and a write before the error. Not the probe's body (corpus PR 2359 NRE Log).
+codeunit 79917 "NB Log Wide"
+{
+    procedure NewRecordRan()
+    var
+        Log: Codeunit "NB Log";
+        Row: Record "NB Row";
+    begin
+        Log.NewRecordRan();
+        case Log.Mode() of
             'write':
                 begin
-                    Row.Id := 500 + NewRecordCount;
+                    Row.Id := 500 + Log.NewRecords();
                     Row.Insert();
                     Error('NB new record raised after a write');
                 end;
@@ -557,6 +572,160 @@ page 79914 "NB List RO NoInsert"
     var
         Log: Codeunit "NB Log";
     begin
+        Log.NewRecordRan();
+    end;
+}
+
+page 79940 "NB List Wide"
+{
+    PageType = List;
+    SourceTable = "NB Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) { field(Id; Rec.Id) { ApplicationArea = All; } }
+        }
+    }
+
+    trigger OnOpenPage()
+    
+    begin
+        Rec.SetRange(Id, 100, 200);
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    var
+        Log: Codeunit "NB Log";
+        Wide: Codeunit "NB Log Wide";
+    begin
+        Wide.NewRecordRan();
+    end;
+}
+
+page 79941 "NB List Assign"
+{
+    PageType = List;
+    SourceTable = "NB Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) { field(Id; Rec.Id) { ApplicationArea = All; } }
+        }
+    }
+
+    trigger OnOpenPage()
+    
+    begin
+        Rec.SetRange(Id, 100, 200);
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    var
+        Log: Codeunit "NB Log";
+        Wide: Codeunit "NB Log Wide";
+    begin
+        Rec.Name := 'x';
+        Log.NewRecordRan();
+    end;
+}
+
+page 79942 "NB List Message"
+{
+    PageType = List;
+    SourceTable = "NB Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) { field(Id; Rec.Id) { ApplicationArea = All; } }
+        }
+    }
+
+    trigger OnOpenPage()
+    
+    begin
+        Rec.SetRange(Id, 100, 200);
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    var
+        Log: Codeunit "NB Log";
+        Wide: Codeunit "NB Log Wide";
+    begin
+        Message('NB message');
+        Log.NewRecordRan();
+    end;
+}
+
+page 79943 "NB List Find"
+{
+    PageType = List;
+    SourceTable = "NB Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) { field(Id; Rec.Id) { ApplicationArea = All; } }
+        }
+    }
+
+    trigger OnOpenPage()
+    
+    begin
+        Rec.SetRange(Id, 100, 200);
+        if Rec.FindFirst() then;
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    var
+        Log: Codeunit "NB Log";
+        Wide: Codeunit "NB Log Wide";
+    begin
+        Log.NewRecordRan();
+    end;
+}
+
+page 79944 "NB List TestField"
+{
+    PageType = List;
+    SourceTable = "NB Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) { field(Id; Rec.Id) { ApplicationArea = All; } }
+        }
+    }
+
+    trigger OnOpenPage()
+    
+    begin
+        Rec.SetRange(Id, 100, 200);
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    var
+        Log: Codeunit "NB Log";
+        Wide: Codeunit "NB Log Wide";
+    begin
+        Rec.TestField(Id, 1);
         Log.NewRecordRan();
     end;
 }

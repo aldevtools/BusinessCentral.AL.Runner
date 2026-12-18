@@ -16,6 +16,9 @@ impl Session {
         if st.borrow().request_new_blank {
             return unsupported("SetValue on a request page after New() (only Close, OK and Cancel are pinned)");
         }
+        if self.open_new_key_set_value_ignored(st, idx) {
+            return Ok(Value::Null);
+        }
         // A control with a TableRelation takes the related row's key, raises the related table's error or refuses
         // (`relation_text_entry.rs`).
         self.relation_text_entry(st, idx, args)?;

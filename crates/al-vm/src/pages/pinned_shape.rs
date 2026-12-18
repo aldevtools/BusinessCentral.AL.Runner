@@ -251,7 +251,6 @@ impl Session {
         call: Option<TestCall>,
         control: Option<&ControlTarget>,
     ) -> Result<(), Signal> {
-        self.refuse_after_open_new_served(st, call, control)?;
         let (root, part) = Self::tree_root(st);
         let Some(end) = root.borrow().pinned_end else {
             return Ok(());

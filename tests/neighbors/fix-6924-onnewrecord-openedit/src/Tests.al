@@ -104,7 +104,7 @@ codeunit 79920 "NB Open Tests"
     [Test]
     procedure List_OtherErrorCode_Raise()
     var
-        P: TestPage "NB List";
+        P: TestPage "NB List Wide";
     begin
         Log.Seed('get');
         P.OpenEdit();
@@ -114,7 +114,7 @@ codeunit 79920 "NB Open Tests"
     [Test]
     procedure List_WriteThenRaise()
     var
-        P: TestPage "NB List";
+        P: TestPage "NB List Wide";
     begin
         Log.Seed('write');
         P.OpenEdit();
@@ -405,7 +405,20 @@ codeunit 79929 "NB Open Refused GetFilter"
     begin
         Log.Seed('');
         P.OpenNew();
-        if P.Filter.GetFilter(Id) <> '' then
+        if P.Filter.GetFilter(Id) <> '1..2' then
+            Error('filter %1', P.Filter.GetFilter(Id));
+        P.Close();
+    end;
+
+    [Test]
+    procedure ListRO_OpenNew_NoRows_ThenGetFilter()
+    var
+        P: TestPage "NB List RO";
+    begin
+        Log.Seed('');
+        Log.HideRows();
+        P.OpenNew();
+        if P.Filter.GetFilter(Id) <> '100..200' then
             Error('filter %1', P.Filter.GetFilter(Id));
         P.Close();
     end;
@@ -427,6 +440,39 @@ codeunit 79930 "NB Open Refused KeySetValue"
         Log.Seed('');
         P.OpenNew();
         P.Id.SetValue(5);
+        if P.Id.Value() <> '1' then
+            Error('Id %1', P.Id.Value());
+        P.Close();
+        if Row.Get(5) or not Row.Get(1) then
+            Error('rows changed');
+    end;
+
+    [Test]
+    procedure ListRO_OpenNew_ThenFirst_ThenKeySetValue()
+    var
+        P: TestPage "NB List RO";
+    begin
+        Log.Seed('');
+        P.OpenNew();
+        if not P.First() then
+            Error('First answered No');
+        P.Id.SetValue(5);
+        if P.Id.Value() <> '1' then
+            Error('Id %1', P.Id.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure ListRO_OpenNew_NoRows_ThenKeySetValue()
+    var
+        P: TestPage "NB List RO";
+    begin
+        Log.Seed('');
+        Log.HideRows();
+        P.OpenNew();
+        asserterror P.Id.SetValue(5);
+        if GetLastErrorText() <> 'The row does not exist on the TestPage.' then
+            Error('error %1', GetLastErrorText());
         P.Close();
     end;
 }
@@ -561,5 +607,117 @@ codeunit 79933 "NB Open NoRows"
         if GetLastErrorText() <> 'The row does not exist on the TestPage.' then
             Error('error %1', GetLastErrorText());
         P.Close();
+    end;
+}
+
+// Bodies the probe does not measure and calls after the Card's First that it does not measure: main's answer on both binaries.
+codeunit 79934 "NB Open Bodies"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB Log";
+
+    [Test]
+    procedure ListAssign_RecFieldThenError()
+    var
+        P: TestPage "NB List Assign";
+    begin
+        Log.Seed('error');
+        P.OpenEdit();
+        P.Close();
+    end;
+
+    [Test]
+    [HandlerFunctions('AcceptMessage')]
+    procedure ListMessage_MessageThenError()
+    var
+        P: TestPage "NB List Message";
+    begin
+        Log.Seed('error');
+        P.OpenEdit();
+        P.Close();
+    end;
+
+    [Test]
+    procedure ListFind_OnOpenPageFindFirst()
+    var
+        P: TestPage "NB List Find";
+    begin
+        Log.Seed('error');
+        P.OpenEdit();
+        P.Close();
+    end;
+
+    [Test]
+    procedure ListTestField_TestFieldThenError()
+    var
+        P: TestPage "NB List TestField";
+    begin
+        Log.Seed('error');
+        P.OpenEdit();
+        P.Close();
+    end;
+
+    [Test]
+    procedure Card_First_Twice()
+    var
+        P: TestPage "NB Card";
+    begin
+        Log.Seed('');
+        P.OpenEdit();
+        if P.First() then
+            Error('First answered Yes');
+        if P.First() then
+            Error('second First answered Yes');
+        P.Close();
+        if Log.NewRecords() <> 2 then
+            Error('runs %1', Log.NewRecords());
+    end;
+
+    [Test]
+    procedure Card_Next_ThenFirst()
+    var
+        P: TestPage "NB Card";
+    begin
+        Log.Seed('');
+        P.OpenEdit();
+        if P.Next() then
+            Error('Next answered Yes');
+        if P.First() then
+            Error('First answered Yes');
+        P.Close();
+    end;
+
+    [Test]
+    procedure Card_Last_ThenFirst()
+    var
+        P: TestPage "NB Card";
+    begin
+        Log.Seed('');
+        P.OpenEdit();
+        if P.Last() then
+            Error('Last answered Yes');
+        if P.First() then
+            Error('First answered Yes');
+        P.Close();
+    end;
+
+    [Test]
+    procedure Card_Filter_ThenFirst()
+    var
+        P: TestPage "NB Card";
+    begin
+        Log.Seed('');
+        P.OpenEdit();
+        P.Filter.SetFilter(Id, '1');
+        if not P.First() then
+            Error('First answered No');
+        P.Close();
+    end;
+
+    [MessageHandler]
+    procedure AcceptMessage(Message: Text[1024])
+    begin
     end;
 }

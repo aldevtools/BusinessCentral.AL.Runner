@@ -906,8 +906,8 @@ pub struct PageState {
     /// A rule pinned for one scenario ran on this page or one of its parts, and the scenario does nothing after it but the
     /// calls `PinnedEnd` lets through: every other test call is refused (`Session::refuse_after_pinned_end`).
     pub pinned_end: Option<crate::pages::pinned_shape::PinnedEnd>,
-    /// The open served a read-only List the test opened with OpenNew on the view's rows (`open-new-read-only-list`, `open/new_record_error.rs`):
-    /// the calls after it that the probe measured are let through, every other test call is refused.
+    /// The open served a read-only List the test opened with OpenNew on the view's rows (`open-new-read-only-list`,
+    /// `open/new_record_error.rs`); read by `open_new_key_set_value_ignored`, cleared at every open.
     pub open_new_served: bool,
     /// The steps of the cells of `validate_view_refresh.rs` the test took on this page since it opened.
     pub validate_view: crate::pages::validate_view_refresh::ValidateView,
