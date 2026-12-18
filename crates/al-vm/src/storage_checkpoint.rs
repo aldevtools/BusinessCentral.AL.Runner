@@ -38,7 +38,7 @@ pub struct StorageCheckpoint {
 /// What a checkpoint held and a test changed or removed ([`Session::restore_storage_checkpoint`]): isolated storage
 /// slots by (scope, key) and number sequences by (company, name). `served_*`: those whose state corpus PR 1624 or 1749
 /// measures for the next test only (assumption `runner-function-storage` or `runner-function-no-commit`); the rest is not
-/// measured. `why`: for each sequence in `sequences` and `served_sequences`, the first shape no cell has (the text of
+/// measured. `why`: for each sequence in `sequences`, `served_sequences` and `ended_by_test`, the first shape no cell has (the text of
 /// `runner_rollback::NotKept`), for the refusal of a later test.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Unkept {
@@ -47,6 +47,9 @@ pub struct Unkept {
     pub served_isolated: Vec<Key>,
     pub served_sequences: Vec<Key>,
     pub why: Vec<(Key, String)>,
+    /// Sequences served to every later test (`runner_rollback::RULE_MARKS`) that the test that ended, which failed or did
+    /// something else, leaves without a cell: refused from now on, with that shape in `why`.
+    pub ended_by_test: Vec<Key>,
 }
 
 /// Isolated storage slots and number sequences a later test of the running codeunit may not reach, each with the reason
@@ -316,9 +319,18 @@ impl Session {
             }
         }
         served_again.extend(changes.served_sequences.iter().cloned());
-        self.end_next_test_marks(ending, &served_again);
-        if let Some(log) = &mut self.unmeasured.runner_log {
-            log.note_ended(test, end);
+        let other = self
+            .unmeasured
+            .runner_log
+            .as_mut()
+            .and_then(|log| log.note_ended(test, end));
+        self.end_next_test_marks(ending, &served_again, other.is_some());
+        if let Some(other) = other {
+            changes.ended_by_test = self.end_rule_marks(&served_again);
+            let shape = other.to_string();
+            changes
+                .why
+                .extend(changes.ended_by_test.iter().map(|k| (k.clone(), shape.clone())));
         }
         self.isolated_storage = cp.isolated.clone();
         self.isolated_committed = cp.isolated.clone();
@@ -487,7 +499,13 @@ impl Session {
     /// ([`Session::refuse_key_after_next_test`]) loses its assumption and is refused from now on. Only al-runner's own
     /// runner is served (al-testrun `isolation::runner_function_measured`), and it skips no test, so each test ends here.
     /// `served_again`: the sequences the test that ended served for the tests after it, whose marks last on.
-    fn end_next_test_marks(&mut self, ending: Vec<(runner_rollback::Kind, Key, String)>, served_again: &[Key]) {
+    /// `other`: the test that ended failed or did something else, so a sequence it read keeps no second assumption.
+    fn end_next_test_marks(
+        &mut self,
+        ending: Vec<(runner_rollback::Kind, Key, String)>,
+        served_again: &[Key],
+        other: bool,
+    ) {
         let again: Vec<Key> = served_again.iter().map(|k| loose(&k.0, &k.1)).collect();
         for (kind, key, reason) in ending {
             match kind {
@@ -506,7 +524,7 @@ impl Session {
                         }
                     }
                     let log = self.unmeasured.runner_log.as_mut();
-                    if let Some(on) = log.and_then(|log| log.kept_on.remove(&key)) {
+                    if let Some(on) = log.and_then(|log| log.kept_on.remove(&key)).filter(|_| !other) {
                         self.assume_kept_on(&key, on);
                     } else {
                         self.unmeasured.sequences.insert(key, reason);
@@ -514,6 +532,25 @@ impl Session {
                 }
             }
         }
+    }
+
+    /// The sequences served to every later test (`runner_rollback::RULE_MARKS`), but those in `served_again`, lose their marks;
+    /// the caller refuses them (`Unkept::ended_by_test`).
+    fn end_rule_marks(&mut self, served_again: &[Key]) -> Vec<Key> {
+        let again: Vec<Key> = served_again.iter().map(|k| loose(&k.0, &k.1)).collect();
+        let ended: Vec<Key> = self
+            .unmeasured
+            .assumed
+            .iter()
+            .filter(|(key, marks)| {
+                !again.contains(*key) && runner_rollback::RULE_MARKS.iter().any(|a| marks.contains(a))
+            })
+            .map(|(key, _)| key.clone())
+            .collect();
+        for key in &ended {
+            self.unmeasured.assumed.remove(key);
+        }
+        ended
     }
 
     /// From now on the calls on sequence `key` pass through `a`, the second assumption of `Left::KeptOn`.
