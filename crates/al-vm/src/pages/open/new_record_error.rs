@@ -80,7 +80,7 @@ impl Session {
             s.draft = false;
             s.blank_on_open = true;
         }
-        Self::assume_open_edit_new_record_error();
+        // Flagged only when an error was held (`land_on_new_line_over_empty_view` assumes then); a quiet landing is main's own step.
         Ok(Some(false))
     }
 
@@ -94,9 +94,5 @@ impl Session {
             );
         }
         Ok(())
-    }
-
-    pub(super) fn assume_open_edit_new_record_error() {
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenEditNewRecordError);
     }
 }

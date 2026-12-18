@@ -13,7 +13,6 @@ NB T 79970::ListMessage_MessageThenError	ASSUMED open-edit-new-record-error (the
 NB T 79971::ListFind_OnOpenPageFindFirst	ASSUMED open-edit-new-record-error (the body of OnOpenPage is not read: the view is empty at the landing)
 NB T 79972::ListSourceView_EmptyView_Raise	ASSUMED open-edit-new-record-error (why the view is empty is not read: the landing is main's step S)
 NB T 79973::List_EmptyTable_Raise	ASSUMED open-edit-new-record-error (an empty table lands as PageTypesEmptyTable.al:260 Card_OpenEdit_EmptyTable)
-NB T 79974::Card_Next_ThenFirst	ASSUMED open-edit-new-record-error (First from the same blank state as Card_OpenEdit; Next answers No and changes nothing)
 NB T 79986::List_Held_ThenValueRead	REFUSED a call on a page after the error of its OnNewRecord was held at the open
 NB T 79987::List_Held_ThenSetValue	REFUSED a call on a page after the error of its OnNewRecord was held at the open
 NB T 79988::List_Held_ThenNext	REFUSED a call on a page after the error of its OnNewRecord was held at the open

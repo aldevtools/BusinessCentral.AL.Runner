@@ -530,7 +530,7 @@ impl Session {
             Ok(Landing::NewRecordFailed(e)) if first_landing && self.open_edit_new_record_error(st, &e, writes) => {
                 self.hold_error(*e)?;
                 st.borrow_mut().landing_error_held = true;
-                Self::assume_open_edit_new_record_error();
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenEditNewRecordError);
                 Ok(true)
             }
             Ok(Landing::NewRecordFailed(e) | Landing::NewRecordEventFailed(e) | Landing::StampFailed(e)) => {
