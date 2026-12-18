@@ -249,7 +249,8 @@ impl Session {
     /// Whether codeunit `by`, which is no test codeunit, reads in its own procedures, which a procedure of the test codeunit calls
     /// as main's read is called (`only_test_codeunit_frames`): no trigger, no event, no attribute, and no record method runs. The
     /// cells call a procedure of the granted codeunit from the test codeunit, and the granted codeunit, the test codeunit and the
-    /// table, object `table`, are of one app (corpus PR 2329, DeniedReadGrantRoutes.al:44-67, :474-536).
+    /// table, object `table`, are of one app (corpus PR 2329, DeniedReadGrantRoutes.al: the table :44, the codeunits :59-145 and the
+    /// test codeunit :461, cells CM, CU and CA :474-536).
     fn granted_codeunit_reads(&self, by: usize, table: usize) -> bool {
         let heads = self.engine.program.objects.heads();
         let app = heads[table].app;
