@@ -110,50 +110,44 @@ impl Session {
         match kind {
             TxWriteKind::Insert if new_versions => {
                 rv.accounted = rv.handed_out;
-                rv.sent_by.insert();
                 let last = rv.last;
-                match rv
+                let at = match rv
                     .pending_inserts
-                    .iter_mut()
-                    .find(|(o, c, _, _)| *o == table && c == company)
+                    .iter()
+                    .position(|(o, c, _, _, _)| *o == table && c == company)
                 {
-                    Some(p) => p.3 = last,
-                    None => rv.pending_inserts.push((table, company.clone(), last, last)),
+                    Some(at) => {
+                        let p = &mut rv.pending_inserts[at];
+                        (p.3, p.4) = (last, p.4 + 1);
+                        at
+                    }
+                    None => {
+                        rv.pending_inserts.push((table, company.clone(), last, last, 1));
+                        rv.pending_inserts.len() - 1
+                    }
+                };
+                let rows = rv.pending_inserts[at].4;
+                if self.insert_buffer_full(table, rows) {
+                    self.send_full_buffer(at);
                 }
             }
             TxWriteKind::Modify if new_versions => {
                 // A row the ModifyAll that sent the inserted rows modifies: its row versions count as a Modify's
                 // (`note_bulk_end` ends that ModifyAll).
-                // The Modify sends the inserted rows of its table first. The send corpus PR 1613 measures
-                // (RowVersionReReadShapes.al `Run`, `Other.Insert(); Other.Modify()`): it sends one entry of one row, and
-                // modifies the row that Insert wrote and nothing wrote since.
-                let one_row = matches!(
-                    rv.pending_inserts
-                        .iter()
-                        .filter(|(o, c, _, _)| *o == table && c == company)
-                        .map(|(_, _, first, last)| first == last)
-                        .collect::<Vec<_>>()
-                        .as_slice(),
-                    [true]
-                );
-                let measured = (
-                    one_row,
-                    super::write_notes::inserted_unwritten(&self.tx.open.writes, table, company, row),
-                ) == (true, true);
+                // The Modify sends the inserted rows of its table first.
                 while let Some(at) = self
                     .tx
                     .open
                     .row_versions
                     .pending_inserts
                     .iter()
-                    .position(|(o, c, _, _)| *o == table && c == company)
+                    .position(|(o, c, _, _, _)| *o == table && c == company)
                 {
-                    self.send_pending_insert(at, false);
+                    self.send_pending_insert(at);
                 }
                 let rv = &mut self.tx.open.row_versions;
                 rv.accounted = rv.handed_out;
                 rv.sent = rv.sent.max(rv.last);
-                rv.sent_by.raise(measured);
                 // A Modify grows the value while another table holds unsent inserted rows, and those stay unsent
                 // (corpus:"LT RV Tests" UK_InsertThenModifyOtherTable).
             }
@@ -186,10 +180,9 @@ impl Session {
                     rv.write_sends = Some((table, company.clone(), kind));
                 }
                 if let Some(at) = rv.pending_inserts.len().checked_sub(1) {
-                    let v = self.send_pending_insert(at, false);
+                    let v = self.send_pending_insert(at);
                     let rv = &mut self.tx.open.row_versions;
                     rv.sent = rv.sent.max(v);
-                    rv.sent_by.raise(false);
                 }
             }
             TxWriteKind::Delete
@@ -223,7 +216,7 @@ impl Session {
     ) -> bool {
         use crate::state::TxWriteKind;
         let own_unsent = matches!(rv.pending_inserts.as_slice(),
-            [(o, c, first, _)] if *o == table && c == company && *first > committed.max(rv.sent));
+            [(o, c, first, _, _)] if *o == table && c == company && *first > committed.max(rv.sent));
         let inserted_row = super::write_notes::inserted_unwritten(writes, table, company, row);
         // The last write of `table` is an Insert and no inserted row is unsent: a read of `table` sent it (only a read or a
         // write of `table` takes its rows out of `pending_inserts`).
@@ -255,7 +248,6 @@ impl Session {
             rv.write_sends = None;
             rv.accounted = rv.handed_out;
             rv.sent = rv.sent.max(rv.last);
-            rv.sent_by.raise(false);
         }
     }
 
@@ -266,15 +258,8 @@ impl Session {
     /// corpus:"LT RV Tests" UK_InsertThenFindSet, _FindFirst, _IsEmpty, _Count, _CalcSums, _ReadOtherTable,
     /// _ReadOtherThenSame, UK_InsertTwoTablesThenGetOne, UK_InsertReadInsertRead, UK_InsertThenModifyOtherTable). The rows
     /// get their row versions at the Insert here, so a read after a Modify handed out a higher one takes a new one to grow
-    /// the value as BC does (UK_InsertThenModifyOtherTable `findfirst` greater). Other reads are not pinned. `measured`: a read
-    /// corpus PR 1613 sends the row with (`RestampedRows::insert_value_read`).
-    pub(crate) fn note_read_for_row_versions(
-        &mut self,
-        table: u32,
-        company: &Option<String>,
-        sends: bool,
-        measured: bool,
-    ) {
+    /// the value as BC does (UK_InsertThenModifyOtherTable `findfirst` greater). Other reads are not pinned.
+    pub(crate) fn note_read_for_row_versions(&mut self, table: u32, company: &Option<String>, sends: bool) {
         let rv = &mut self.tx.open.row_versions;
         if rv.pending_inserts.is_empty() {
             return;
@@ -286,21 +271,11 @@ impl Session {
         let Some(pos) = rv
             .pending_inserts
             .iter()
-            .position(|(o, c, _, _)| *o == table && c == company)
+            .position(|(o, c, _, _, _)| *o == table && c == company)
         else {
             return;
         };
-        let current = self.tx.committed_row_version.max(rv.sent);
-        let v = self.send_pending_insert(pos, measured);
-        if v > current {
-            self.tx.open.row_versions.sent = v;
-            self.tx.open.row_versions.sent_by.raise(false);
-        } else {
-            self.next_row_version += 1;
-            self.writes.write();
-            self.tx.open.row_versions.sent = self.next_row_version;
-            self.tx.open.row_versions.sent_by.raise(false);
-        }
+        self.send_entry(pos);
     }
 
     /// `Database.LastUsedRowVersion`: the committed value, raised by the rows the open transaction sent
@@ -330,6 +305,9 @@ impl Session {
         }
         if rv.assumed_write {
             assume(Assumption::RowVersionWriteAfterInsert);
+        }
+        if rv.assumed_full_send {
+            assume(Assumption::InsertBufferVersionRead);
         }
         Ok(self.tx.committed_row_version.max(rv.sent).max(1))
     }

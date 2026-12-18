@@ -218,7 +218,6 @@ impl Baseline {
             put_u32(&mut out, r.table);
             put_i64(&mut out, r.from);
             put_i64(&mut out, r.to);
-            out.push(u8::from(r.insert_value_read));
         }
         put_u32(&mut out, self.followed.len() as u32);
         for ((table, company), batches) in self.followed.iter() {
@@ -333,12 +332,7 @@ impl Baseline {
             let table = r.u32()?;
             let from = r.i64()?;
             let to = r.i64()?;
-            restamped_rows.push(crate::state::RestampedRows {
-                table,
-                from,
-                to,
-                insert_value_read: r.u8()? == 1,
-            });
+            restamped_rows.push(crate::state::RestampedRows { table, from, to });
         }
         let mut followed = crate::records::RestoredBatches::new();
         for _ in 0..r.u32()? {
@@ -703,7 +697,6 @@ mod tests {
                 table: 50000,
                 from: 1_000_000_002,
                 to: 1_000_000_004,
-                insert_value_read: true,
             }],
             followed: vec![
                 (
