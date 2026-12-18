@@ -345,8 +345,30 @@ codeunit 50142 T
             P.OpenEdit()
         else
             P.OpenView();
-        P.GoToKey(3);
+        P.GoToKey(1);
         P.SetOpenGetOne.Invoke();
+        exit(P."Entry No.".Value());
+    end;
+
+    procedure CardActionMatchBeforeStart(): Text
+    var E: Record "Bool Rec Entry"; P: TestPage "Bool Rec Card";
+    begin
+        E."Entry No." := 1; E.Open := false; E.Insert();
+        E."Entry No." := 2; E.Open := true; E.Insert();
+        E."Entry No." := 3; E.Open := false; E.Insert();
+        P.OpenView();
+        P.GoToKey(3);
+        P.SetOpen.Invoke();
+        exit(P."Entry No.".Value());
+    end;
+
+    procedure CardActionNoMatch(): Text
+    var E: Record "Bool Rec Entry"; P: TestPage "Bool Rec Card";
+    begin
+        E."Entry No." := 1; E.Open := false; E.Insert();
+        E."Entry No." := 2; E.Open := false; E.Insert();
+        P.OpenView();
+        P.SetOpen.Invoke();
         exit(P."Entry No.".Value());
     end;
 
@@ -1071,14 +1093,22 @@ fn a_card_action_with_a_statement_no_cell_ran_keeps_mains_row() {
 }
 
 #[test]
-fn a_card_action_through_any_depth_of_measured_calls_lands_and_one_insert_at_the_bottom_keeps_mains_row() {
-    // The calls of the action are followed to their bodies at any depth, a cycle included (HandedFilterCardLanding.al:853 with
-    // the SetRange five procedures down). A body that inserts at the bottom of the chain keeps main's row.
+fn a_card_action_that_calls_a_procedure_keeps_mains_row() {
+    // No Card cell calls a procedure: the body is not followed, whatever the procedure does (HandedFilterCardLanding.al:125-:215).
     take_hits();
-    assert_eq!(run_text("CardActionDeep", "deep"), "2");
-    assert_eq!(run_text("CardActionDeep", "cycle"), "2");
-    assert!(take_hits().contains(&Assumption::CardActionFilteredRowLands));
+    assert_eq!(run_text("CardActionDeep", "deep"), "1");
+    assert_eq!(run_text("CardActionDeep", "cycle"), "1");
     assert_eq!(run_text("CardActionDeep", "deep insert"), "1");
+    assert!(!take_hits().contains(&Assumption::CardActionFilteredRowLands));
+}
+
+#[test]
+fn a_boolean_view_with_no_matching_row_at_or_after_the_start_row_keeps_mains_row() {
+    // The cells' rows 1 to 4 start on a row with a match at or after it (HandedFilterCardLanding.al:853-:973).
+    take_hits();
+    assert_eq!(text(run_in(SRC, "T", "CardActionMatchBeforeStart")), "3");
+    assert_eq!(text(run_in(SRC, "T", "CardActionNoMatch")), "1");
+    assert!(!take_hits().contains(&Assumption::CardActionFilteredRowLands));
 }
 
 #[test]

@@ -1,379 +1,269 @@
-//! The check of the body of a Card action before the landing rule serves it (`card_action_landing.rs`): statement by
-//! statement, on the lowered IR, the body must be what the cells of corpus PR 2058 at c322d074 ran
-//! (tests/al-language/testpage/filters/HandedFilterCardLanding.al, `HCL`; HandedFilterSources.al:1562, `HFS`;
-//! HandedFilterPageFacts.al:2709, `HPF`). A fact the body does not hold exactly keeps main's row. Each line of the gate reads
-//! one fact of the cells:
+//! The check of the body of a Card action before the landing rule serves it (`card_action_landing.rs`): the body must be, statement
+//! for statement, one of the bodies the Card cells of corpus PR 2058 at c322d074 ran (`BODIES`). `HCL` is
+//! tests/al-language/testpage/filters/HandedFilterCardLanding.al, `HPF` HandedFilterPageFacts.al. Every Card cell runs `SetRange` first,
+//! once, then at most one more statement on the page's own Rec; nothing else is measured, so no other order, count, loop, call,
+//! record, argument or combination is served, and the body is not walked for what it might do.
 //!
-//! | fact of the cells | where the gate reads it | cell |
-//! |---|---|---|
-//! | the action belongs to the page itself | `action_body_measured`: a control owned by a page extension keeps main | none runs one |
-//! | the record every record method acts on is Rec | `Walk::on_rec`: the receiver is Rec itself, or a `var` parameter or table procedure instance that is Rec, at any call depth | HCL:125-:215 |
-//! | the methods: SetRange, SetFilter, FindFirst, FindLast, Get, Next, Modify | `Walk::builtin` ids | HCL:125-:215 |
-//! | their arguments are literals | `literal`: a constant (or a conversion of one) | HCL:125-:215 |
-//! | `Modify()` has no argument (RunTrigger false) | `args.is_empty()` | HCL:164-:185 |
-//! | the table has no trigger, no extension, no subscriber of its events and no database-level event on Modify | `Session::table_runs_no_trigger`, `global_known_off` | table 62250 (HCL:38-:59) |
-//! | the field assigned is a stored field of the table itself, outside the primary key, of type Text or Boolean, and gets a literal of that type | `Walk::measured_field`, `Walk::assign` | HCL:171 `Rec.Txt := 'M'`, :182 `Rec.Flag := true` |
-//! | `CurrPage.Update(false)` | receiver CurrPage, argument `false` | HCL:161 |
-//! | a call runs the body that is written: no event publisher (its subscribers run) | `Walk::call` refuses a routine with an event attribute | none |
-//! | the RecordRef copy: a local RecordRef gets Rec with `GetTable`, FieldRef calls, then `SetTable` back into Rec | `Walk::loaded`: `SetTable(Rec)` needs a local RecordRef that `GetTable(Rec)` filled earlier in the same routine, with no Rec method or call between | HFS:436-:454 `Apply` |
-//! | the observer: `Format`, `Dictionary.Set`, `RecordRef.Field`, `FieldRef.GetFilter`, calls of codeunit procedures | the walk follows every call to its body | HFS:113-:114, :218-:219 (`Spec.Apply(Rec)`, `Spec.Snap`) |
+//! An argument varies only where a cell varied it: the field of `SetRange` (the Boolean field with `true`, or the Integer primary key with
+//! a literal, HPF:911 and :920 `SetRange(Id, 3)` and `SetRange(Id, 9)`) and the literal of `Get` (HCL:186, :196: 2 and 1). The fields
+//! are the cells' fields by their facts (`Facts`): the Boolean field is stored, Normal, declared by the table and outside the primary
+//! key, which is one Integer field; the field `Modify` follows is a stored Text or Boolean field of the same kind.
 //!
-//! Anything else keeps main's row: `Update(true)`, `SaveRecord`, `Insert`, `Delete`, `Rename`, `Reset`, `Codeunit.Run`, a method of
-//! a record that is not Rec (a local, a by-value copy), `Modify(true)`, a table with code behind `Modify`, a whole-record
-//! assignment, a key, FlowField, Option, Code or Integer field assigned, a field assigned from anything but a literal, a call of an
-//! event publisher, a `SetTable` of a RecordRef that is a global or a parameter.
-//!
-//! A call by name inside the object runs on the same instance, so Rec is the same global. A variable that is not Rec may be
-//! assigned what the walk accepts. The walk follows calls at any depth and ends a cycle at a call already seen (same routine,
-//! same records that are Rec).
+//! A `Modify` also needs the table to run no code of its own: no trigger, no table extension, no subscriber of its events and no
+//! database-level event on Modify (table 62250, HCL:38-:59). An action with an extension trigger (`OnBeforeAction`,
+//! `OnAfterAction`) or an action a page extension adds keeps main's row (no cell has either).
 
 use super::*;
-use al_builtins::builtin_id::BuiltinId;
-use al_ir::{Arg, Const, Expr, Place, Stmt};
+use al_builtins::value::RtType;
+use al_ir::{Arg, BinOp, Const, Expr, Place, Stmt};
 
-/// Which places of one routine are Rec: the global slots (the page's Rec, or the table's own Rec in a table procedure called on
-/// Rec), the locals that are `var` parameters given Rec, and the slot of `CurrPage` in the page's own routines.
-#[derive(Clone, PartialEq)]
-struct Frame {
-    /// The object whose routine runs.
+/// The end view a body leaves (`card_end_view_measured`): the Boolean field filtered to `true`, or one Integer value on the primary key.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum BodyEnd {
+    Flag,
+    Id,
+}
+
+/// One statement of a measured body, as the lowered IR holds it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Op {
+    /// `Rec.SetRange(Flag, true)`.
+    SetRangeFlag,
+    /// `Rec.SetRange(Id, n)`.
+    SetRangeId(i32),
+    /// `if Rec.FindFirst() then;`
+    FindFirst,
+    /// `if Rec.FindLast() then;`
+    FindLast,
+    /// `CurrPage.Update(false)`.
+    UpdateFalse,
+    /// `Rec.Txt := 'M'`.
+    TxtM,
+    /// `Rec.Flag := true`.
+    FlagTrue,
+    /// `Rec.Modify()`.
+    Modify,
+    /// `Rec.Get(n)`.
+    Get(i32),
+    /// `if Rec.Next() = 0 then;`
+    NextIsZero,
+}
+
+use Op::*;
+
+/// The bodies of the Card cells, one row each, with the cell that ran it.
+const BODIES: &[(&[Op], BodyEnd, &str)] = &[
+    (
+        &[SetRangeFlag],
+        BodyEnd::Flag,
+        "HCL:125-:133 SetRangeOnly (Card_A1_SetRange :853); HPF:882-:890 FlagTrue (:2709)",
+    ),
+    (
+        &[SetRangeFlag, FindFirst],
+        BodyEnd::Flag,
+        "HCL:134-:143 FindFirstAct (Card_A2_FindFirst :869); HPF:891-:900 (:2709)",
+    ),
+    (
+        &[SetRangeFlag, FindLast],
+        BodyEnd::Flag,
+        "HCL:144-:153 FindLastAct (Card_A3_FindLast :885)",
+    ),
+    (
+        &[SetRangeFlag, UpdateFalse],
+        BodyEnd::Flag,
+        "HCL:154-:163 UpdateAct (Card_A4_Update :901); HPF:901-:910 (:2709)",
+    ),
+    (
+        &[SetRangeFlag, TxtM, Modify],
+        BodyEnd::Flag,
+        "HCL:164-:174 ModifyTxt (Card_A5_ModifyTxt :917)",
+    ),
+    (
+        &[SetRangeFlag, FlagTrue, Modify],
+        BodyEnd::Flag,
+        "HCL:175-:185 ModifyFlag (Card_A5F_ModifyFlag :933)",
+    ),
+    (
+        &[SetRangeFlag, Get(2)],
+        BodyEnd::Flag,
+        "HCL:186-:195 GetTwo (Card_A6_GetOther :949)",
+    ),
+    (
+        &[SetRangeFlag, Get(1)],
+        BodyEnd::Flag,
+        "HCL:196-:205 GetOne (Card_A6_GetOther :949)",
+    ),
+    (
+        &[SetRangeFlag, NextIsZero],
+        BodyEnd::Flag,
+        "HCL:206-:215 NextAct (Card_A7_Next :973)",
+    ),
+    (
+        &[SetRangeId(3)],
+        BodyEnd::Id,
+        "HPF:911-:919 IdThree (Card_ActionFiltersItsOwnRowAway :2709)",
+    ),
+    (
+        &[SetRangeId(9)],
+        BodyEnd::Id,
+        "HPF:920-:928 IdNine (Card_ActionFiltersItsOwnRowAway :2709)",
+    ),
+];
+
+/// The facts of the table of Rec that the cells' fields had.
+struct Facts<'a> {
+    table: &'a al_ir::Table,
+    /// The object index of the table.
     object: usize,
-    globals: Vec<usize>,
-    locals: u64,
-    curr_page: Option<usize>,
-    /// The parameters of the routine: the first locals.
-    params: usize,
+    rec_slot: usize,
+    curr_page: usize,
 }
 
-impl Frame {
-    fn is_rec(&self, p: &Place) -> bool {
-        match p {
-            Place::Global(g) => self.globals.contains(g),
-            Place::Local(i) => *i < 64 && self.locals >> i & 1 == 1,
-            _ => false,
-        }
-    }
-}
-
-struct Walk<'a> {
-    engine: &'a Engine,
-    /// The routines checked or being checked, with the frame they were checked in.
-    visited: Vec<(usize, usize, Frame)>,
-    /// A `Modify` of Rec is in the body.
-    modifies: bool,
-    /// The table of Rec.
-    table: usize,
-    /// The local RecordRefs (bit per local) that `GetTable(Rec)` filled and nothing has changed since.
-    loaded: u64,
-}
-
-/// A constant, or a conversion of one: what the cells pass to a record method and assign to a field.
-fn literal(e: &Expr) -> bool {
-    match e {
-        Expr::Const(_) => true,
-        Expr::Convert(_, x) => matches!(**x, Expr::Const(_)),
-        _ => false,
-    }
-}
-
-fn literal_arg(a: &Arg) -> bool {
-    matches!(a, Arg::Value(e) if literal(e))
-}
-
-impl Walk<'_> {
-    fn place(&mut self, p: &Place, f: &Frame) -> bool {
-        match p {
-            Place::Local(_) | Place::Global(_) => true,
-            Place::Index(base, ix) => self.place(base, f) && ix.iter().all(|e| self.expr(e, f)),
-            Place::Field(base, _) => self.place(base, f),
-            _ => false,
-        }
+impl Facts<'_> {
+    /// Field `pos` is a stored Normal field the table itself declares, outside the primary key.
+    fn plain_field(&self, pos: usize) -> Option<&RtType> {
+        let f = self.table.fields.get(pos)?;
+        (f.declared_in == u32::try_from(self.object).ok()
+            && f.stored
+            && !f.flow_filter
+            && f.calc.is_none()
+            && !self.table.keys.first().is_some_and(|k| k.contains(&pos)))
+        .then_some(&f.ty)
     }
 
-    fn arg(&mut self, a: &Arg, f: &Frame) -> bool {
-        match a {
-            Arg::Value(e) => self.expr(e, f),
-            Arg::Ref(p) => self.place(p, f),
-        }
+    /// The primary key is one Integer field: its position.
+    fn integer_key(&self) -> Option<usize> {
+        let [pos] = self.table.keys.first()?.as_slice() else {
+            return None;
+        };
+        matches!(self.table.fields.get(*pos)?.ty, RtType::Integer).then_some(*pos)
     }
 
-    /// The argument is Rec itself, as a `var` argument or a value read of its place.
-    fn rec_arg(a: &Arg, f: &Frame) -> bool {
-        matches!(a, Arg::Ref(p) | Arg::Value(Expr::Load(p)) if f.is_rec(p))
+    fn rec(&self, a: &Option<Box<Arg>>) -> bool {
+        matches!(a.as_deref(), Some(Arg::Ref(Place::Global(g))) if *g == self.rec_slot)
     }
 
-    fn on_rec(receiver: &Option<Box<Arg>>, f: &Frame) -> bool {
-        receiver.as_deref().is_some_and(|a| Self::rec_arg(a, f))
-    }
-
-    fn stmts(&mut self, stmts: &[Stmt], f: &Frame) -> bool {
-        stmts.iter().all(|s| match s {
-            Stmt::Pos(_) | Stmt::Assume(_) | Stmt::TddMark(_) => true,
-            Stmt::Expr(e) => self.expr(e, f),
-            Stmt::If(c, a, b) => {
-                if !self.expr(c, f) {
-                    return false;
-                }
-                let before = self.loaded;
-                let ok = self.stmts(a, f);
-                let after_a = std::mem::replace(&mut self.loaded, before);
-                let ok = ok && self.stmts(b, f);
-                self.loaded &= after_a;
-                ok
-            }
-            Stmt::Assign(target, value) => self.assign(target, value, f),
-            Stmt::Exit(e) => e.as_ref().is_none_or(|e| self.expr(e, f)),
-            Stmt::Case {
-                scrutinee,
-                branches,
-                otherwise,
-                ..
-            } => {
-                if !self.expr(scrutinee, f) {
-                    return false;
-                }
-                let before = self.loaded;
-                let mut after = before;
-                let mut ok = true;
-                for body in branches.iter().map(|(_, b)| b).chain([otherwise]) {
-                    self.loaded = before;
-                    ok = ok && self.stmts(body, f);
-                    after &= self.loaded;
-                }
-                self.loaded = after;
-                ok && branches
-                    .iter()
-                    .all(|(pats, _)| pats.iter().all(|p| matches!(p, al_ir::SetElem::One(Expr::Const(_)))))
-            }
-            Stmt::For { from, to, body, .. } => {
-                if !(self.expr(from, f) && self.expr(to, f)) {
-                    return false;
-                }
-                let before = self.loaded;
-                let ok = self.stmts(body, f);
-                self.loaded &= before;
-                ok
-            }
-            _ => false,
-        })
-    }
-
-    /// The constant a literal is, under a conversion.
-    fn constant(e: &Expr) -> Option<&Const> {
+    fn builtin<'e>(&self, e: &'e Expr, name: &str) -> Option<(&'e Option<Box<Arg>>, &'e [Arg])> {
         match e {
-            Expr::Const(c) => Some(c),
-            Expr::Convert(_, x) => Self::constant(x),
+            Expr::Builtin { id, receiver, args, .. } if id.name() == name => Some((receiver, args)),
             _ => None,
         }
     }
 
-    /// Field `pos` of Rec is one the cells assigned (HCL:171 `Txt`, :182 `Flag`): a stored field the table itself declares, outside
-    /// the primary key, a Normal field (no FlowField, no FlowFilter), of type Text or Boolean, and `value` is a literal of that type.
-    fn measured_field(&self, pos: usize, value: &Expr) -> bool {
-        let Some(table) = self.engine.program.objects[self.table].table.as_ref() else {
-            return false;
-        };
-        let Some(field) = table.fields.get(pos) else {
-            return false;
-        };
-        field.declared_in == u32::try_from(self.table).ok()
-            && field.stored
-            && !field.flow_filter
-            && field.calc.is_none()
-            && !table.keys.first().is_some_and(|k| k.contains(&pos))
-            && matches!(
-                (&field.ty, Self::constant(value)),
-                (al_builtins::value::RtType::Text(_), Some(Const::Text(_)))
-                    | (al_builtins::value::RtType::Boolean, Some(Const::Boolean(_)))
-            )
+    /// `Builtin(name)` on Rec with no argument.
+    fn rec_call(&self, e: &Expr, name: &str) -> bool {
+        self.builtin(e, name).is_some_and(|(r, a)| self.rec(r) && a.is_empty())
     }
 
-    /// A field of Rec the cells assigned gets a literal (`measured_field`); a variable that is not Rec gets what the walk accepts
-    /// (the observer's text, a FieldRef from `RecordRef.Field`). The whole of Rec, a field of another record and anything else keep
-    /// main.
-    fn assign(&mut self, target: &Place, value: &Expr, f: &Frame) -> bool {
-        match target {
-            Place::Field(base, pos) => {
-                self.loaded = 0;
-                f.is_rec(base) && literal(value) && self.measured_field(*pos, value)
+    fn set_range(&self, args: &[Arg]) -> Option<Op> {
+        let [Arg::Value(Expr::Const(Const::FieldPos(p))), Arg::Value(Expr::Const(v))] = args else {
+            return None;
+        };
+        let p = *p as usize;
+        match v {
+            Const::Boolean(true)
+                if matches!(self.plain_field(p), Some(RtType::Boolean)) && self.integer_key().is_some() =>
+            {
+                Some(SetRangeFlag)
             }
-            Place::Local(_) | Place::Global(_) => !f.is_rec(target) && self.expr(value, f),
-            _ => false,
+            Const::Integer(n) if self.integer_key() == Some(p) => Some(SetRangeId(*n)),
+            _ => None,
         }
     }
 
-    fn builtin(&mut self, id: &BuiltinId, receiver: &Option<Box<Arg>>, args: &[Arg], f: &Frame) -> bool {
-        let rec_method = |ok: bool| ok && Self::on_rec(receiver, f);
-        let name = id.name();
-        if name.starts_with("Record.") {
-            self.loaded = 0;
+    /// `Rec.Txt := 'M'` or `Rec.Flag := true`: a field of Rec of the cells' types, with the cells' literal.
+    fn assign(&self, target: &Place, value: &Expr) -> Option<Op> {
+        let Place::Field(base, pos) = target else {
+            return None;
+        };
+        if !matches!(**base, Place::Global(g) if g == self.rec_slot) {
+            return None;
         }
-        match name {
-            "Record.SetRange#1" | "Record.SetFilter#1" | "Record.Get#1" => rec_method(args.iter().all(literal_arg)),
-            "Record.FindFirst#1" | "Record.FindLast#1" | "Record.Next#1" => rec_method(args.is_empty()),
-            "Record.Modify#1" => {
-                let ok = rec_method(args.is_empty());
-                self.modifies |= ok;
-                ok
+        match (self.plain_field(*pos)?, value) {
+            (RtType::Text(_), Expr::Convert(RtType::Text(_), c)) if matches!(&**c, Expr::Const(Const::Text(t)) if t == "M") => {
+                Some(TxtM)
             }
-            "Page.Update#1" => {
-                let curr = receiver.as_deref().is_some_and(
-                    |a| matches!(a, Arg::Ref(Place::Global(g)) | Arg::Value(Expr::Load(Place::Global(g))) if Some(*g) == f.curr_page),
-                );
-                curr && matches!(args, [Arg::Value(Expr::Const(Const::Boolean(false)))])
-            }
-            // The copy through a RecordRef: a local one is filled from Rec and written back to Rec (HFS:436-:454 `Apply`).
-            "RecordRef.GetTable#1" | "RecordRef.SetTable#1" => {
-                if !matches!(args, [a] if Self::rec_arg(a, f)) {
-                    return false;
+            (RtType::Boolean, Expr::Const(Const::Boolean(true))) => Some(FlagTrue),
+            _ => None,
+        }
+    }
+
+    fn op(&self, s: &Stmt) -> Option<Op> {
+        match s {
+            Stmt::Expr(e) => {
+                if let Some((r, args)) = self.builtin(e, "Record.SetRange#1") {
+                    return self.rec(r).then(|| self.set_range(args)).flatten();
                 }
-                let local = match receiver.as_deref() {
-                    Some(Arg::Ref(Place::Local(i)) | Arg::Value(Expr::Load(Place::Local(i))))
-                        if *i >= f.params && *i < 64 =>
-                    {
-                        Some(*i)
-                    }
-                    _ => None,
-                };
-                if name == "RecordRef.GetTable#1" {
-                    if let Some(i) = local {
-                        self.loaded |= 1 << i;
-                    }
-                    receiver.as_deref().is_none_or(|r| self.arg(r, f))
+                if self.rec_call(e, "Record.Modify#1") {
+                    return Some(Modify);
+                }
+                if let Some((r, [Arg::Value(Expr::Const(Const::Integer(n)))])) = self.builtin(e, "Record.Get#1") {
+                    return self.rec(r).then_some(Get(*n));
+                }
+                if let Some((Some(r), [Arg::Value(Expr::Const(Const::Boolean(false)))])) =
+                    self.builtin(e, "Page.Update#1")
+                {
+                    return matches!(&**r, Arg::Ref(Place::Global(g)) if *g == self.curr_page).then_some(UpdateFalse);
+                }
+                None
+            }
+            Stmt::Assign(t, v) => self.assign(t, v),
+            Stmt::If(c, then, otherwise) if then.iter().chain(otherwise).all(|s| matches!(s, Stmt::Pos(_))) => {
+                if self.rec_call(c, "Record.FindFirst#1") {
+                    Some(FindFirst)
+                } else if self.rec_call(c, "Record.FindLast#1") {
+                    Some(FindLast)
+                } else if let Expr::Binary(BinOp::Eq, n, z) = c
+                    && self.rec_call(n, "Record.Next#1")
+                    && matches!(**z, Expr::Const(Const::Integer(0)))
+                {
+                    Some(NextIsZero)
                 } else {
-                    local.is_some_and(|i| self.loaded >> i & 1 == 1)
+                    None
                 }
             }
-            "System.Format#1"
-            | "Dictionary.Set#1"
-            | "RecordRef.Field#1"
-            | "RecordRef.Field#2"
-            | "FieldRef.GetFilter#1"
-            | "FieldRef.SetRange#1"
-            | "FieldRef.SetFilter#1" => {
-                args.iter().all(|a| self.arg(a, f)) && receiver.as_deref().is_none_or(|r| self.arg(r, f))
-            }
-            _ => false,
+            _ => None,
         }
-    }
-
-    fn expr(&mut self, e: &Expr, f: &Frame) -> bool {
-        match e {
-            Expr::Const(_) => true,
-            Expr::Load(p) => self.place(p, f),
-            Expr::Convert(_, x) => self.expr(x, f),
-            Expr::Binary(_, a, b) => self.expr(a, f) && self.expr(b, f),
-            Expr::Builtin { id, receiver, args, .. } => self.builtin(id, receiver, args, f),
-            Expr::Call {
-                object,
-                routine,
-                instance,
-                args,
-                try_call: false,
-            } => self.call(*object, *routine, instance.as_deref(), args, f),
-            _ => false,
-        }
-    }
-
-    /// A call: the callee's body is checked with the records that are Rec there: the table's own Rec when it is called on Rec,
-    /// and the `var` parameters given Rec.
-    fn call(&mut self, object: usize, routine: usize, instance: Option<&Expr>, args: &[Arg], f: &Frame) -> bool {
-        if !args.iter().all(|a| self.arg(a, f)) {
-            return false;
-        }
-        let callee = &self.engine.program.objects[object];
-        let r = &callee.routines[routine];
-        // The subscribers of an event run when its publisher is called: no cell has one.
-        if r.attributes.iter().any(|a| al_ir::is_event_attribute(&a.name)) {
-            return false;
-        }
-        let mut globals = Vec::new();
-        let mut curr_page = None;
-        match instance {
-            Some(Expr::Load(p)) if f.is_rec(p) => globals.extend(callee.rec_slot),
-            Some(x) if !self.expr(x, f) => return false,
-            // A call by name inside the object runs on the same instance: its globals are the caller's.
-            None if object == f.object => {
-                globals.clone_from(&f.globals);
-                curr_page = f.curr_page;
-            }
-            _ => {}
-        }
-        let mut locals = 0u64;
-        for (i, a) in args.iter().enumerate() {
-            if i < 64 && r.by_var.get(i) == Some(&true) && matches!(a, Arg::Ref(p) if f.is_rec(p)) {
-                locals |= 1 << i;
-            }
-        }
-        let frame = Frame {
-            object,
-            globals,
-            locals,
-            curr_page,
-            params: r.params,
-        };
-        if self
-            .visited
-            .iter()
-            .any(|(o, rt, fr)| (*o, *rt) == (object, routine) && *fr == frame)
-        {
-            return true;
-        }
-        self.visited.push((object, routine, frame.clone()));
-        let engine = self.engine;
-        // What the callee leaves in a RecordRef is its own; the caller's copies are stale after it.
-        self.loaded = 0;
-        let ok = engine.program.objects[object].routines[routine]
-            .body
-            .read(|stmts| self.stmts(stmts, &frame));
-        self.loaded = 0;
-        ok
     }
 }
 
 impl Session {
-    /// Whether the OnAction routine `r` of control `idx` of page `st` holds only what the cells ran (module header). A `Modify` in
-    /// it also needs the table to run no code of its own: no trigger, no table extension, no subscriber of its events and no
-    /// database-level event on Modify (`table_runs_no_trigger`, `global_known_off`).
-    pub(super) fn action_body_measured(&self, st: &St, idx: usize, r: usize) -> bool {
+    /// The end view the OnAction routine `r` of control `idx` of page `st` leaves when its body is one the Card cells ran (module header),
+    /// else `None`: the body, the action and the table keep main's row.
+    pub(super) fn action_body_measured(&self, st: &St, idx: usize, r: usize) -> Option<BodyEnd> {
         let engine = self.engine();
         let page = page_of(&engine, st);
-        let own = st.borrow().object as usize;
+        let object = st.borrow().object as usize;
         // An action a page extension adds: no cell runs one.
-        if page.controls[idx].owner.is_some_and(|o| o != own) {
-            return false;
+        if page.controls[idx].owner.is_some_and(|o| o != object) {
+            return None;
         }
-        let object = own;
-        let Some(rec_slot) = engine.program.objects[object].rec_slot else {
-            return false;
-        };
-        let frame = Frame {
-            object,
-            globals: vec![rec_slot],
-            locals: 0,
-            curr_page: Some(page.curr_page_slot),
-            params: engine.program.objects[object].routines[r].params,
-        };
+        let rec_slot = engine.program.objects[object].rec_slot?;
         let table = self.page_rec(st).borrow().table as usize;
-        let mut walk = Walk {
-            engine: &engine,
-            visited: vec![(object, r, frame.clone())],
-            modifies: false,
-            table,
-            loaded: 0,
+        let facts = Facts {
+            table: engine.program.objects[table].table.as_ref()?,
+            object: table,
+            rec_slot,
+            curr_page: page.curr_page_slot,
         };
-        let measured = engine.program.objects[object].routines[r]
-            .body
-            .read(|stmts| walk.stmts(stmts, &frame));
-        if !measured {
-            return false;
+        let ops: Vec<Op> = engine.program.objects[object].routines[r].body.read(|stmts| {
+            stmts
+                .iter()
+                .filter(|s| !matches!(s, Stmt::Pos(_) | Stmt::Assume(_) | Stmt::TddMark(_)))
+                .map(|s| facts.op(s))
+                .collect::<Option<Vec<_>>>()
+        })?;
+        let (_, end, _) = BODIES.iter().find(|(body, _, _)| **body == *ops)?;
+        if ops.contains(&Modify) {
+            let rec = self.page_rec(st);
+            let quiet = self.table_runs_no_trigger(table)
+                && self
+                    .table(&rec)
+                    .is_ok_and(|t| self.global_known_off(&t, crate::globaltriggers::GlobalOp::Modify));
+            if !quiet {
+                return None;
+            }
         }
-        if !walk.modifies {
-            return true;
-        }
-        let rec = self.page_rec(st);
-        self.table_runs_no_trigger(table)
-            && self
-                .table(&rec)
-                .is_ok_and(|t| self.global_known_off(&t, crate::globaltriggers::GlobalOp::Modify))
+        Some(*end)
     }
 }
