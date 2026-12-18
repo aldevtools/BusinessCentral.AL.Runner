@@ -1263,9 +1263,6 @@ pub struct Session {
     /// Set while the body of an `asserterror` that is one `FieldRef.Value` write runs (`fieldref_value_into::lone_write`): the
     /// number of `asserterror` bodies running, that one included.
     pub(crate) lone_assert: Option<usize>,
-    /// Set while the body of an `asserterror` that is one Page variable `RunModal()` runs (`pages::run_modal_held`): the call
-    /// depth of that asserterror (`Session::run_modal_asserted`).
-    pub(crate) assert_run_modal: Option<usize>,
     /// Set while a host page's `TestPage.New()` runs: the parts it links afresh run no OnNewRecord.
     pub(crate) host_new_running: Option<bool>,
     /// Set while a host page's open links its parts (`sync_parts_at_open`).
@@ -1690,7 +1687,6 @@ impl Session {
             set_value_from_variant: false,
             written_arg: None,
             lone_assert: None,
-            assert_run_modal: None,
             host_new_running: None,
             part_open_running: false,
             host_move_running: None,

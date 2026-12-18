@@ -251,6 +251,7 @@ impl Session {
                 // (corpus:"LT P132 Two Modals"/PW_ProbeB_Statement, corpus:"LT P132 Two Modals"/PW_ProbeB_InIf).
                 let modal = method == PageOp::PageRunModalStatic;
                 st.borrow_mut().static_run(modal, used, record.is_some(), field, n == 0);
+                st.borrow_mut().run_asserted = modal && self.run_modal_asserted();
                 // A record of another table than the page's is refused before anything opens, and so is a field number the table
                 // lacks (a negative one or 0 goes on; corpus:"LT P106 Run Errors": Err_WrongTableRecord,
                 // Err_FieldNoNotExisting).

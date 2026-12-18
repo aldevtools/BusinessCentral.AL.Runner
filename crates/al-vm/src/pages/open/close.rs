@@ -363,9 +363,12 @@ impl Session {
             );
         }
         let mut open_parts: Vec<St> = open_parts.into_iter().map(|(_, c, _)| c).collect();
-        self.no_source_host_part_close_order(st, &mut open_parts)?;
+        // The close after a handler's error outside lookup mode (`close_outside_lookup_pinned`) asks the parts last first, for any
+        // number of them and whatever the host; every other close keeps the order `no_source_host_part_close_order` pins.
         if parts_last_first {
             open_parts.reverse();
+        } else {
+            self.no_source_host_part_close_order(st, &mut open_parts)?;
         }
         let none_ordinal = al_builtins::value::ACTION_MEMBERS
             .iter()

@@ -1359,7 +1359,6 @@ impl<'a> Compiler<'a> {
                     end: 0,
                     from: self.next,
                     lone: crate::fieldref_value_into::lone_write(body),
-                    run_modal: crate::pages::run_modal_held(body),
                 });
                 self.block(body)?;
                 let end = self.here();
