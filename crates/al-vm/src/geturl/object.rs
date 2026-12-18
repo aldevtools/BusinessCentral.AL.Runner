@@ -16,7 +16,7 @@ pub(super) fn assume_page_record_five_arguments() {
 }
 
 /// The object types whose address with a record is the empty text, in every record state and form.
-pub(super) fn no_address_type(kind: Option<&str>) -> bool {
+fn no_address_type(kind: Option<&str>) -> bool {
     matches!(
         kind,
         Some("Report" | "Table" | "Codeunit" | "Query" | "XmlPort" | "XMLport")
@@ -43,7 +43,7 @@ fn declared_object(s: &Session, kind: &str, id: i32) -> bool {
 
 /// Whether the call is one whose answer is the empty text for every record state: Page 0 or -1, or an object of
 /// [`no_address_type`] with id 0, -1 or an object that exists ([`declared_object`]), with a record and 5 arguments or UseFilters.
-pub(super) fn empty_text_form(s: &Session, args: &[Value], id: i32) -> bool {
+fn empty_text_form(s: &Session, args: &[Value], id: i32) -> bool {
     // A closed RecordRef is not measured on the http tier: it keeps main's answer.
     record_form(args)
         && (matches!(args.get(4), Some(Value::Record(_))) || is_open_recordref(args.get(4)))
@@ -54,15 +54,74 @@ pub(super) fn empty_text_form(s: &Session, args: &[Value], id: i32) -> bool {
         }
 }
 
-/// [`empty_text_form`] for a call that has not read its record argument yet: reads it first, as the older arms do, and marks
-/// the assumption.
-pub(super) fn empty_text_with_record(s: &Session, args: &[Value], id: i32) -> Result<bool, Signal> {
-    if !empty_text_form(s, args, id) {
-        return Ok(false);
+/// The client families whose object part [`object_part`] decides. Each has its own pins of main (below); the measured
+/// forms of corpus PR 2365 are the same for the three of them.
+#[derive(Clone, Copy)]
+pub(super) enum Family {
+    /// `ClientType::Web`, and Phone, Tablet and Desktop and Current through it.
+    Web,
+    /// `ClientType::Default` and `Windows`.
+    Default { windows: bool },
+    /// `ClientType::Tablet`, before its web path.
+    Tablet,
+}
+
+/// What step O gives the caller.
+#[derive(PartialEq, Eq)]
+pub(super) enum ObjectPart {
+    /// The call has no address: the empty text.
+    NoAddress,
+    /// The caller composes the address of the page or report.
+    Address,
+}
+
+/// Step O for every client family: whether the object with a record has no address. The record argument is read first, as
+/// the older arms did. Main's pins come first and mark nothing; a form only corpus PR 2365 measures marks assumption
+/// `geturl-page-record-five-arguments`.
+pub(super) fn object_part(s: &Session, family: Family, args: &[Value]) -> Result<ObjectPart, Signal> {
+    let Some(Value::Integer(id)) = args.get(3) else {
+        return Ok(ObjectPart::Address);
+    };
+    let id = *id;
+    let kind = member(args.get(2));
+    let kind = kind.as_deref();
+    let page = kind == Some("Page");
+    let any_flag = matches!(args.get(5), Some(Value::Boolean(_)));
+    let flag = |want: bool| matches!(args.get(5), Some(Value::Boolean(b)) if *b == want);
+    let main_pin = args.len() > 4
+        && match family {
+            // A record of Page 0 or less, of a Table, of a Codeunit with UseFilters false, of a Report with either flag, of a
+            // Query with UseFilters false (corpus:"LT P95 GetUrl Objects" GetUrl_ObjectIdZero_Record_2 `web_page0_true`;
+            // GetUrlShape.al:152-163 `table_record`; corpus:"LT T GetUrl Tests"/GetUrl_Web_ReportQueryCodeunitWithRecord).
+            Family::Web => {
+                (page && id <= 0)
+                    || kind == Some("Table")
+                    || (args.len() == 6
+                        && match kind {
+                            Some("Codeunit") | Some("Query") => flag(false),
+                            Some("Report") => any_flag,
+                            _ => false,
+                        })
+            }
+            // Page 0 or less with UseFilters true (corpus:"LT P95 GetUrl Objects" GetUrl_ObjectIdZero_Record_2
+            // `default_page0_true`, `windows_page0_true`); a Windows report with a record (GetUrl_DefaultClientTypeFunction_PageRecord_3
+            // `fn_report_recref_true`, `_false`).
+            Family::Default { windows } => {
+                args.len() == 6
+                    && ((page && id <= 0 && flag(true)) || (windows && kind == Some("Report") && id > 0 && any_flag))
+            }
+            // Tablet, page 0 with UseFilters true (GetUrl_ObjectIdZero_Record_2 `tablet_page0_true`, corpus PR 1248).
+            Family::Tablet => args.len() == 6 && page && id <= 0 && flag(true),
+        };
+    let measured = !main_pin && !matches!(family, Family::Tablet) && empty_text_form(s, args, id);
+    if !main_pin && !measured {
+        return Ok(ObjectPart::Address);
     }
     super::record_arg(s, args.get(4))?;
-    assume_page_record_five_arguments();
-    Ok(true)
+    if measured {
+        assume_page_record_five_arguments();
+    }
+    Ok(ObjectPart::NoAddress)
 }
 
 /// Whether `v` is an open RecordRef (a closed one is another library value, see `record_arg`).

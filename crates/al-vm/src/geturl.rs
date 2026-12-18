@@ -21,9 +21,7 @@ mod no_client;
 mod object;
 mod record_part;
 
-use object::{
-    assume_page_record_five_arguments, empty_text_form, empty_text_with_record, is_open_recordref, no_address_type,
-};
+use object::{Family, ObjectPart, assume_page_record_five_arguments, is_open_recordref, object_part};
 
 impl Session {
     /// Whether the program declares an object of `kind` with id `id`.
@@ -202,25 +200,12 @@ impl Session {
         };
         let mut url = format!("dynamicsnav://{}/{company}/", rest.trim_end_matches('/'));
         if args.len() > 2 {
+            // Step O: an object with a record that has no address (see `object::object_part` for the pins).
+            if object_part(self, Family::Default { windows }, args)? == ObjectPart::NoAddress {
+                return Ok(Value::Text("".into()));
+            }
             let id = match args.get(3) {
                 Some(Value::Integer(n)) if *n > 0 => *n,
-                // Page 0 with a record and UseFilters true has no address (corpus:"LT P95 GetUrl Objects" GetUrl_ObjectIdZero_Record_2
-                // `default_page0_true`, `windows_page0_true`).
-                Some(Value::Integer(n))
-                    if *n <= 0
-                        && args.len() == 6
-                        && member(args.get(2)).as_deref() == Some("Page")
-                        && matches!(args.get(5), Some(Value::Boolean(true))) =>
-                {
-                    record_arg(self, args.get(4))?;
-                    return Ok(Value::Text("".into()));
-                }
-                // Page 0 and -1, and the other object types with the id 0 or -1: the empty text for a Record and a RecordRef in every
-                // state, with 5 arguments and with UseFilters (corpus PR 2365, GetUrlRecordStates.al; assumption
-                // `geturl-page-record-five-arguments`).
-                Some(Value::Integer(n)) if args.len() >= 5 && empty_text_with_record(self, args, *n)? => {
-                    return Ok(Value::Text("".into()));
-                }
                 other => {
                     return unsupported(format!(
                         "GetUrl(ClientType::Default) with object id {} (only a positive id is pinned)",
@@ -265,17 +250,6 @@ impl Session {
                         url.push_str("&$filter=");
                         url.push_str(filter);
                     }
-                }
-                // A report with a record has no address for Windows, UseFilters true and false (corpus:"LT P95 GetUrl Objects"
-                // GetUrl_DefaultClientTypeFunction_PageRecord_3 `fn_report_recref_true`, `_false`); not probed for Default.
-                (Some("Report"), 6) if windows && matches!(args.get(5), Some(Value::Boolean(_))) => {
-                    record_arg(self, args.get(4))?;
-                    return Ok(Value::Text("".into()));
-                }
-                // Report, Table, Codeunit, Query and XMLport with a Record or RecordRef, 5 arguments or UseFilters: the empty text in
-                // every state (corpus PR 2365, GetUrlRecordStates.al; GetUrlPageRecordClients.al ObjectTypes of PR 2098).
-                (kind, _) if no_address_type(kind) && empty_text_with_record(self, args, id)? => {
-                    return Ok(Value::Text("".into()));
                 }
                 (kind, n) => return object::refuse_default_form(kind, n),
             }
@@ -449,12 +423,8 @@ impl Session {
         // Tablet, page 0 with a record and UseFilters true: no address (corpus:"LT P95 GetUrl Objects" GetUrl_ObjectIdZero_Record_2
         // `tablet_page0_true`, corpus PR 1248). Phone and Desktop are not probed with it.
         if member(args.first()).as_deref() == Some("Tablet")
-            && args.len() == 6
-            && member(args.get(2)).as_deref() == Some("Page")
-            && matches!(args.get(3), Some(Value::Integer(n)) if *n <= 0)
-            && matches!(args.get(5), Some(Value::Boolean(true)))
+            && object_part(self, Family::Tablet, args)? == ObjectPart::NoAddress
         {
-            record_arg(self, args.get(4))?;
             return Ok(Value::Text("".into()));
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GetUrlClientHostPort);
@@ -522,6 +492,10 @@ impl Session {
                 }
                 other => return unsupported(format!("GetUrl with object id {}", other.describe())),
             };
+            // Step O: an object with a record that has no address (see `object::object_part` for the pins).
+            if args.len() > 4 && object_part(self, Family::Web, args)? == ObjectPart::NoAddress {
+                return Ok(Value::Text("".into()));
+            }
             let key = match kind.as_deref() {
                 Some("Page") => "page",
                 Some("Report") => "report",
@@ -530,18 +504,6 @@ impl Session {
                 // codeunits and XMLports have no web client address (corpus:"LT P95 GetUrl Objects"/GetUrl_Object_Types_Web); a codeunit with a record
                 // and UseFilters false neither (corpus:"LT T GetUrl Tests"/GetUrl_Web_ReportQueryCodeunitWithRecord).
                 Some("Codeunit") | Some("XMLport") | Some("XmlPort") if args.len() == 4 => {
-                    return Ok(Value::Text("".into()));
-                }
-                Some("Codeunit") if args.len() == 6 && matches!(args.get(5), Some(Value::Boolean(false))) => {
-                    record_arg(self, args.get(4))?;
-                    return Ok(Value::Text("".into()));
-                }
-                // Codeunit and XMLport with a Record or RecordRef, 5 arguments or UseFilters: the empty text in every state and for
-                // the ids 0, -1 and the positive ones (corpus PR 2365, GetUrlRecordStates.al, assumption
-                // `geturl-page-record-five-arguments`).
-                Some("Codeunit") | Some("XmlPort") | Some("XMLport")
-                    if args.len() > 4 && empty_text_with_record(self, args, id)? =>
-                {
                     return Ok(Value::Text("".into()));
                 }
                 other => {
@@ -556,37 +518,12 @@ impl Session {
                 return Ok(Value::Text("".into()));
             }
             if args.len() > 4 {
-                // A record of another object kind than a page: no address (GetUrlShape.al:152-163 `table_record`;
-                // the report and query forms are pinned only to have no '?', GetUrlBookmarkFilter.al:`report`, `query`).
+                // Here the object is a page with a positive id, or a report or a query whose form step O did not measure.
                 let rec = record_arg(self, args.get(4))?;
-                if key == "report" || key == "query" {
-                    // A report or a query with a record has no address: the empty text (corpus:"LT T GetUrl Tests"/GetUrl_Web_ReportQueryCodeunitWithRecord,
-                    // 389-394 GetUrl_Web_ReportQueryCodeunitWithRecord: a report with UseFilters false and true, with
-                    // and without filters on the record; a query with UseFilters false). Other forms are not pinned.
-                    // 5 arguments with a RecordRef: `report 6` and `query 9150` of corpus PR 2098, GetUrlPageRecordClients.al
-                    // Web_RecordRef_FiveArguments_ObjectTypes (assumption `geturl-page-record-five-arguments`).
-                    let main_pinned = matches!(
-                        (key, args.len(), args.get(5)),
-                        ("report", 6, Some(Value::Boolean(_))) | ("query", 6, Some(Value::Boolean(false)))
-                    );
-                    let pinned = main_pinned || empty_text_form(self, args, id);
-                    if pinned && !main_pinned {
-                        assume_page_record_five_arguments();
-                    }
-                    if !pinned {
-                        return unsupported(format!(
-                            "GetUrl of a {key} with a record: only \"no query part\" is pinned, not the value"
-                        ));
-                    }
-                    return Ok(Value::Text("".into()));
-                }
                 if key != "page" {
-                    return Ok(Value::Text("".into()));
-                }
-                // Page 0 or a negative page with a record has no address, with UseFilters true and false
-                // (corpus:"LT P95 GetUrl Objects" GetUrl_ObjectIdZero_Record_2 `web_page0_true`, `web_page0_false`, `web_pageneg1_true`).
-                if id <= 0 {
-                    return Ok(Value::Text("".into()));
+                    return unsupported(format!(
+                        "GetUrl of a {key} with a record: only \"no query part\" is pinned, not the value"
+                    ));
                 }
                 let use_filters = match args.get(5) {
                     None => false,
