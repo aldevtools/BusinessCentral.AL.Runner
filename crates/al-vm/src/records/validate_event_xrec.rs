@@ -20,7 +20,8 @@
 //! `running_call_xrec`).
 
 use crate::records::by_value_view::primary_view;
-use crate::records::{Rec, ValidateRun, ValidateSite, same_filters};
+use crate::records::nested_validate::ValidateStart;
+use crate::records::{BeforeImage, Rec, ValidateRun, ValidateSite, same_filters};
 use crate::{Frame, Session};
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::library_kind::LibraryKind;
@@ -144,6 +145,38 @@ impl Session {
                     RtType::Library(k) => matches!(k, LibraryKind::Blob | LibraryKind::Media),
                     _ => false,
                 }
+    }
+
+    /// The xRec a Validate of `field` of `rec` (called at `entry`: the record's handle and the site, handing a value when `with_value`) hands
+    /// its events and trigger, with what `while_validating` notes about it: the xRec of a nesting Validate or of a running call
+    /// when there is one, else one of its own from the before-image `before`, which shares its view only when it is the Validate's
+    /// own (`validate_xrec_view`; the nest's and the running call's keep main's answer, no cell measures them).
+    pub(super) fn validate_start(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        field: &al_ir::Field,
+        entry: (usize, Option<ValidateSite>),
+        with_value: bool,
+        before: &BeforeImage,
+    ) -> Result<(Rec, ValidateStart), Signal> {
+        let nested = self.nested_validate_xrec(entry.0, entry.1, with_value, rec);
+        let call_xrec = if nested.is_none() {
+            self.write_call_validate_xrec(rec)
+        } else {
+            None
+        };
+        let hands_own_xrec = nested.is_none() && call_xrec.is_none();
+        let xrec = nested
+            .or(call_xrec)
+            .unwrap_or_else(|| Self::validate_xrec_handle(rec, before));
+        let shares_view = hands_own_xrec && self.validate_xrec_view(t, rec, &xrec, field)?;
+        let start = ValidateStart {
+            entry,
+            with_value,
+            shares_view,
+        };
+        Ok((xrec, start))
     }
 
     /// Before the events of a Validate of `field` of `rec` that hands `xrec` (a handle of its own, not the xRec of a running
