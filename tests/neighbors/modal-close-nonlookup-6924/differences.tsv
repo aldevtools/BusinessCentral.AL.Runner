@@ -39,7 +39,6 @@ NB Forms 69340::StaticUsedAssigned_FormCloseNotAllowed	ASSUMED modal-handler-err
 NB Forms 69342::NoSourceThreeParts_AllAllow	ASSUMED modal-handler-error-close-outside-lookup (probe ModalForms{Statement,Parts,Writes}.al, corpus branch p1218-modal-forms, no corpus PR yet)
 NB Forms 69342::NoSourceThreeParts_BelowTheAsserterror_HandlerError	ASSUMED modal-handler-error-close-outside-lookup (probe ModalForms{Statement,Parts,Writes}.al, corpus branch p1218-modal-forms, no corpus PR yet)
 NB Forms 69342::NoSourceThreeParts_MiddleRefuses_FormCloseNotAllowed	ASSUMED modal-handler-error-close-outside-lookup (probe ModalForms{Statement,Parts,Writes}.al, corpus branch p1218-modal-forms, no corpus PR yet)
-NB Forms 69342::PartCloseTriggerCommits_Allowed	ASSUMED modal-handler-error-close-outside-lookup (probe ModalForms{Statement,Parts,Writes}.al, corpus branch p1218-modal-forms, no corpus PR yet)
 NB Modal 69281::StaticIdStatement_Card_HandlerError_Allowed	ASSUMED modal-handler-error-close-outside-lookup (probe ModalForms{Statement,Parts,Writes}.al, corpus branch p1218-modal-forms, no corpus PR yet)
 NB Modal 69285::VarNoLookup_TwoParts_HandlerError_Allowed	ASSUMED modal-handler-error-close-outside-lookup (probe ModalForms{Statement,Parts,Writes}.al, corpus branch p1218-modal-forms, no corpus PR yet)
 NB Modal 69288::VarNoLookup_CardPartHost_HandlerError_Allowed	ASSUMED modal-handler-error-close-outside-lookup (probe ModalForms{Statement,Parts,Writes}.al, corpus branch p1218-modal-forms, no corpus PR yet)
