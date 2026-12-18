@@ -149,7 +149,7 @@ impl crate::lower::Lowerer<'_> {
     ///   `D div E` with two Decimal local variables (corpus:"LT ScT Dec Arith"/Decimal_Basic, ScT70058.al:27: 10.5 div 3 = '3');
     /// - the whole right side of an assignment to a Decimal local variable, `R := A div Z` with Decimal local variables
     ///   (corpus:"LT ScT Dec Arith"/Decimal_DivByZero, ScT70058.al:62: the zero divisor raises before a quotient exists);
-    /// - the only argument of `Record.Next`, `Integer div Abs(Integer)` (corpus:"LT K12 GoTo Skipped Row"/Y7409_ThreeLines_FirstHidden,
+    /// - the only argument of `Record.Next`, `Integer div Abs(x)`; the type of `x` does not decide, because `Record.Next` reads a Decimal itself and main answers `I div Abs(D)` clean (record/NextFraction_risky.al:26 `P98_Next_FractionLiteral`) (corpus:"LT K12 GoTo Skipped Row"/Y7409_ThreeLines_FirstHidden,
     ///   Y7409GoToRecordSkippedRow.al:75: the quotient is the step 1 or -1).
     pub(crate) fn div_pinned_by_clean_case(&self, n: &SyntaxNode, op: &str, kids: &[SyntaxNode]) -> bool {
         use al_syntax::SyntaxKind::{ArgList, AssignStmt, CallExpr, Literal, NameRef, PrefixExpr};
@@ -176,11 +176,7 @@ impl crate::lower::Lowerer<'_> {
             .filter(|c| c.kind() == CallExpr);
         if let Some(call) = only_arg_of {
             if builtin_call_of(&call, "Record.Next#1") {
-                let abs_of_integer = builtin_call_of(&kids[1], "System.Abs#1")
-                    && kids[1].children().find(|a| a.kind() == ArgList).is_some_and(|a| {
-                        a.children().count() == 1 && a.children().all(|e| *self.ty_ref(&e) == Ty::Integer)
-                    });
-                return *self.ty_ref(&kids[0]) == Ty::Integer && abs_of_integer;
+                return *self.ty_ref(&kids[0]) == Ty::Integer && builtin_call_of(&kids[1], "System.Abs#1");
             }
             if !builtin_call_of(&call, "System.Format#1") || *self.ty_ref(&kids[0]) != Ty::Decimal {
                 return false;
