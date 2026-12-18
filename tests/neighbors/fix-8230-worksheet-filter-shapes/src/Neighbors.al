@@ -219,7 +219,7 @@ codeunit 82325 "NB Neighbors Stay"
     end;
 
     [Test] procedure EqTextOnAnIntegerField() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(Amount, '=2'); Check(P.Filter.GetFilter(Amount), '2'); end;
-    [Test] procedure PlainEnumNameWithoutTheEquals() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.Filter.SetFilter(Shown, 'Quote'); end;
+    [Test] procedure PlainEnumNameWithoutTheEquals() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.Filter.SetFilter(Shown, 'Quote'); Check(P.Filter.GetFilter(Shown), ''); end;
     [Test] procedure RealFilterOnTheWorksheetWithAFactBox() var P: TestPage "NB Find Host"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Next(); P.Next(); P.Filter.SetFilter(IsHist, 'Yes'); end;
     [Test] procedure EmptyTextOnTheWorksheetWithAFactBox() var P: TestPage "NB Find Host"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Next(); P.Next(); P.Filter.SetFilter(IsHist, ''); end;
 }
