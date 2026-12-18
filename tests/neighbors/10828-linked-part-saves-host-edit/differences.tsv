@@ -1,0 +1,7 @@
+# key	entry
+NB LPS Main Refused Tests::Served_ListPlus_OpenNew_ColumnValue	ASSUMED linked-part-call-saves-host-edit (corpus PR 2245, LinkedPartCallSavesHostEdit.al ListPlus_Linked_OpenNew_ColumnValue)
+NB LPS Refused Tests::Refused_Card_FailingSave	REFUSED a failing save at the first call on a part linked by SubPageLink
+NB LPS Tests::Kept_Card_OpenEdit_New_PartVisible	ASSUMED new-row-focus-stays-in-row (corpus PR 2241, from the base #10826; the save at the part call keeps the path of main, as OpenEdit + New() is no cell of corpus PR 2245)
+NB LPS Tests::Served_Card_OpenEdit_PartNew	ASSUMED linked-part-call-saves-host-edit (corpus PR 2245, LinkedPartCallSavesHostEdit.al Card_Linked_OpenEdit_HostRow_PartNew)
+NB LPS Tests::Served_Card_OpenEdit_PartVisible	ASSUMED linked-part-call-saves-host-edit (corpus PR 2245, LinkedPartCallSavesHostEdit.al Card_Linked_OpenEdit_HostRow_PartVisible)
+NB LPS Tests::Served_Document_OpenNew_New_PartLast	ASSUMED linked-part-call-saves-host-edit,new-row-focus-stays-in-row (corpus PRs 2245 and 2241, LinkedPartCallSavesHostEdit.al Document_Linked_OpenNew_New_PartLast)

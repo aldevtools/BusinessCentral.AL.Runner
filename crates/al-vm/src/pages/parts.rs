@@ -2268,7 +2268,9 @@ impl Session {
     /// `after-part-read=H.MOD(D1);T.HeadModify(D1);`). A part reached before saves nothing (corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSetValue
     /// `after-part-read=` after Lines.Last, New and SetValue, the host saved at Close). A SetValue goes its own way
     /// (`save_host_before_part_edit`); any other first call, a host of another type, and a first call while another part was
-    /// reached before are refused. Every test call on a part passes here (`test_page_op` with no control target, `test_control_op`
+    /// reached before are refused. A part without a link saves the host's edit at any first call corpus PR 2213 measures, on
+    /// a ListPlus, a Card and a Document host, and a part linked to the host's key by SubPageLink at any first call corpus
+    /// PR 2245 measures (`save_host_edit_at_part_call`). Every test call on a part passes here (`test_page_op` with no control target, `test_control_op`
     /// with its target and `args`), so it first asks `refuse_row_access_on_part_left_by_its_view`, then notes a SetValue
     /// (`note_test_write_on_part`).
     pub(super) fn first_part_access(
@@ -2311,9 +2313,10 @@ impl Session {
             .iter()
             .chain(host.borrow().hidden_parts.iter())
             .any(|(_, c)| !Rc::ptr_eq(c, child) && c.borrow().part_accessed);
-        // A new host whose typed SetValue inserted it: the first Visible() of a part without a link saves the edit
-        // (`typed_new_host_part_visible.rs`, corpus PR 2053).
-        if !other_reached && self.save_typed_new_host_at_part_visible(&host, child, m, target.is_none())? {
+        // The first call on a part without a link saves the host's edit (`unlinked_part_saves_host_edit.rs`, corpus PRs 2053,
+        // 2142 and 2213), and so does the first call on a part linked to the host's key (`linked_part_saves_host_edit.rs`,
+        // corpus PR 2245).
+        if !other_reached && self.save_host_edit_at_part_call(&host, child, m, target, field_read)? {
             return Ok(());
         }
         if !field_read {

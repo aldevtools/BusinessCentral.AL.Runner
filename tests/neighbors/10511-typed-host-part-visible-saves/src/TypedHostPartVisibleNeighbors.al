@@ -1,8 +1,8 @@
 // Neighbors of al-runner issue 10511 (corpus PR 2053, pages/parts/TypedHostPartReadSaves.al): on a TestPage opened with
 // OpenNew, a typed host field outside the key inserts the host, and the first Visible() of a part without a link saves the
-// edit. The two Measured_* tests are the probe's shape; every other test changes one fact and keeps main's behavior (the
-// edit saved at Close), or is refused (a failing save). Each neighbor test fails on purpose with its trace, so the table
-// shows what both binaries did.
+// edit. The two Measured_* tests are the probe's shape. Issue 10725 (corpus PR 2213, NewHostTypedPartCallShapes.al) measures
+// the facts the others change and serves those that save too: differences.tsv names them. The rest keep main's behavior (the
+// edit saved at Close). Each neighbor test fails on purpose with its trace, so the table shows what both binaries did.
 
 table 51100 "NB THV Host"
 {
