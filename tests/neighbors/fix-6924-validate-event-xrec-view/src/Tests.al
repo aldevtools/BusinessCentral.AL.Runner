@@ -612,4 +612,78 @@ codeunit 56367 "NVX Refused 6"
         T.SetRange(Val, 'a');
         asserterror T.Validate(Cnt, 5);
     end;
+
+    // A field trigger that nests Validates: the outer After event and the table procedure read the outer Validate's xRec,
+    // whatever the number of nested Validates (corpus branch p1218-xrec-view, XRecViewOfValidateEvent.al Nest_*, NestAux_*).
+    [Test]
+    procedure Nest_OneValidate()
+    var
+        R: Record "NVX Row";
+        Before: Record "NVX Row";
+    begin
+        Util.Seed(R);
+        R.Get('A');
+        Before := R;
+        R.Validate(NestOne, 'x');
+        Util.SameXRec(Before, R);
+    end;
+
+    [Test]
+    procedure Nest_FiveValidates()
+    var
+        R: Record "NVX Row";
+        Before: Record "NVX Row";
+    begin
+        Util.Seed(R);
+        R.Get('A');
+        Before := R;
+        R.Validate(NestFive, 'x');
+        Util.SameXRec(Before, R);
+    end;
+
+    [Test]
+    procedure Nest_Temporary_FilteredRecord_ValuesOnly()
+    var
+        T: Record "NVX Row" temporary;
+        Before: Record "NVX Row";
+    begin
+        Util.SeedTemp(T);
+        T.SetRange(Val, 'a');
+        Before := T;
+        T.Validate(NestOne, 'x');
+        Util.SameXRec(Before, T);
+    end;
+
+    // A table procedure called on Rec from the OnBeforeValidate and OnAfterValidate triggers of a table extension reads the
+    // xRec of the Validate (Aux_* cells, the EBX and EAX reads).
+    [Test]
+    procedure ExtTrigger_TableProcedureOnRec()
+    var
+        R: Record "NVX Row";
+        Before: Record "NVX Row";
+        Line: Text;
+    begin
+        Util.Seed(R);
+        R.Get('A');
+        Before := R;
+        R.Validate(ExtT, 'x');
+        Line := Log.Fmt(Before) + ' | ' + Log.Fmt(R);
+        Util.Check('X ' + Line + ' ## X ' + Line);
+    end;
+
+    // The same procedure called on a copy of Rec: no cell measures it.
+    [Test]
+    procedure ExtTrigger_TableProcedureOnCopy()
+    var
+        R: Record "NVX Row";
+        Before: Record "NVX Row";
+        Line: Text;
+    begin
+        Util.Seed(R);
+        R.Get('A');
+        Before := R;
+        R.Validate(ExtOther, 'x');
+        Line := Log.Fmt(Before) + ' | ' + Log.Fmt(R);
+        Util.Check('X ' + Line);
+    end;
 }

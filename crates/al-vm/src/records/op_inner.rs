@@ -3,6 +3,7 @@
 //! `record_op_inner`, the dispatch of every Record method (moved out of `records.rs`), and
 //! `clear_record` (`Clear` of a record).
 
+use super::nested_validate::ValidateStart;
 use super::*;
 use crate::state::{UnpinnedLock, WriteOfAl};
 
@@ -1871,13 +1872,20 @@ impl Session {
                 } else {
                     None
                 };
-                let hands_own_xrec = call_xrec.is_none();
+                // Only a Validate that hands an xRec of its own shares its view: the nest's xRec and the one of a running call
+                // keep main's answer (no cell measures them).
+                let hands_own_xrec = nested.is_none() && call_xrec.is_none();
                 let xrec = nested
                     .or(call_xrec)
                     .unwrap_or_else(|| Self::validate_xrec_handle(rec, &before));
                 let shares_view = hands_own_xrec && self.validate_xrec_view(&t, rec, &xrec, field)?;
                 let outermost = outer.is_none().then_some(before);
-                self.while_validating(entry, args.get(1).is_some(), rec, &xrec, shares_view, outermost, |s| {
+                let start = ValidateStart {
+                    entry,
+                    with_value: args.get(1).is_some(),
+                    shares_view,
+                };
+                self.while_validating(start, rec, &xrec, outermost, |s| {
                     s.validate_hooks(&t, rec, &xrec, field, snapshot)
                 })?;
                 if sum_flowfield {

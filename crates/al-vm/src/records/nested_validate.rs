@@ -118,6 +118,9 @@ pub(crate) struct ValidateRun {
     /// and the builtins that wrote into a field of it (`Session::note_builtin_field_write`, `Session::note_by_ref_write`,
     /// `Session::note_blob_load_under_validate`), in order, the first [`TOUCHES_KEPT`] of them (`ValidateRun::touched`).
     pub(crate) touches: Vec<Touch>,
+    /// Whether every touch since the Validate started is a Validate that a field OnValidate trigger of the record's table
+    /// called (`Session::validate_from_own_trigger`); true while there is no touch.
+    pub(crate) only_own_trigger_validates: bool,
     /// The OnBeforeValidateEvent returned with the fields in `entered`, the field having no table extension validate trigger
     /// (`Session::validate_event`).
     pub(crate) kept_by_before_event: bool,
@@ -169,6 +172,16 @@ pub(crate) enum WholeWriter {
 /// `validated_by_codeunit`), so a longer sequence matches none.
 const TOUCHES_KEPT: usize = 4;
 
+/// What a Validate that starts says about itself to `Session::while_validating`.
+pub(crate) struct ValidateStart {
+    /// Its call site (`Session::take_validate_site`): the record's handle and the site.
+    pub(crate) entry: (usize, Option<ValidateSite>),
+    /// Whether it hands a new value (`Validate(Field, Value)`).
+    pub(crate) with_value: bool,
+    /// Whether its xRec shares its view with the record (`ValidateRun::view_peer`).
+    pub(crate) shares_view: bool,
+}
+
 /// A Validate's field position, its call site (`Session::validate_at`) and whether it hands a value (`Touch::validate`).
 pub(crate) type ValidateCall = (usize, Option<ValidateSite>, bool);
 
@@ -193,11 +206,6 @@ impl ValidateRun {
     /// since the Validate started.
     pub(crate) fn touched(&self) -> bool {
         !self.touches.is_empty()
-    }
-
-    /// Whether `touches` holds every touch since the Validate started (it keeps `TOUCHES_KEPT` of them).
-    pub(crate) fn touches_complete(&self) -> bool {
-        self.touches.len() < TOUCHES_KEPT
     }
 
     /// How often AL code raised the event publisher `publisher` (object, routine) since the Validate started.
@@ -253,20 +261,23 @@ impl Session {
         (handle, site.map(|(_, s)| s))
     }
 
-    /// Runs `hooks` (the triggers and events of a Validate of `rec`) with the Validate noted as running: its `entry`
+    /// Runs `hooks` (the triggers and events of a Validate of `rec`) with the Validate noted as running: its `start.entry`
     /// (`take_validate_site`) in `validate_sites` with the depth of the call stack its trigger runs at, the xRec `xrec` it hands
-    /// its trigger, whether it hands a new value (`with_value`) and the record's fields, and, for the outermost Validate of the
+    /// its trigger, whether it hands a new value (`start.with_value`) and the record's fields, and, for the outermost Validate of the
     /// record, its before-image `outermost` in `validating`.
     pub(crate) fn while_validating<T>(
         &mut self,
-        entry: (usize, Option<ValidateSite>),
-        with_value: bool,
+        start: ValidateStart,
         rec: &Rec,
         xrec: &Rec,
-        shares_view: bool,
         outermost: Option<BeforeImage>,
         hooks: impl FnOnce(&mut Self) -> Result<T, Signal>,
     ) -> Result<T, Signal> {
+        let ValidateStart {
+            entry,
+            with_value,
+            shares_view,
+        } = start;
         let pushed = outermost.is_some();
         if let Some(before) = outermost {
             self.validating.push((entry.0, before));
@@ -280,6 +291,7 @@ impl Session {
             view_peer: shares_view.then(|| rec.clone()),
             entered: rec.borrow().fields.to_vec(),
             touches: Vec::new(),
+            only_own_trigger_validates: true,
             kept_by_before_event: false,
             whole_write: false,
             version_at_start: rec.borrow().version_entry.0.as_ref().map(|h| Rc::clone(&h.source)),
@@ -467,7 +479,9 @@ impl Session {
             run_trigger,
             ..self.touch_here(op, validate)
         };
+        let own_trigger = self.validate_from_own_trigger(&touch, rec.borrow().table as usize);
         self.for_each_validate_of(rec, |v, innermost| {
+            v.only_own_trigger_validates &= own_trigger;
             if v.touches.len() < TOUCHES_KEPT {
                 v.touches.push(touch);
             }
@@ -475,6 +489,20 @@ impl Session {
                 v.own_level.touches.push(touch);
             }
         });
+    }
+
+    /// Whether `touch` is a Validate called by a field OnValidate trigger of the table `table` itself (not of an extension, not
+    /// an event, not another object's code).
+    fn validate_from_own_trigger(&self, touch: &Touch, table: usize) -> bool {
+        touch.op == Some(RecordOp::Validate)
+            && touch.caller.is_some_and(|(o, r, event)| {
+                let routine = &self.engine.program.objects[o].routines[r];
+                o == table
+                    && !event
+                    && routine.is_trigger
+                    && routine.field.is_some()
+                    && routine.name.eq_ignore_ascii_case("OnValidate")
+            })
     }
 
     /// Runs `note` on each running Validate of `rec`, telling it whether it is the innermost one (`ValidateRun::own_level`).

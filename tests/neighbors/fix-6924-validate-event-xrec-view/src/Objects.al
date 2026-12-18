@@ -34,6 +34,26 @@ table 56350 "NVX Row"
             FieldClass = FlowField;
             CalcFormula = count("NVX Row" where(Val = field(Val)));
         }
+        field(23; NestOne; Code[20])
+        {
+            trigger OnValidate()
+            begin
+                Validate(Man, 'm');
+            end;
+        }
+        field(24; NestFive; Code[20])
+        {
+            trigger OnValidate()
+            begin
+                Validate(Man, '1');
+                Validate(Man, '2');
+                Validate(Man, '3');
+                Validate(Man, '4');
+                Validate(Man, '5');
+            end;
+        }
+        field(25; ExtT; Code[20]) { }
+        field(26; ExtOther; Code[20]) { }
         field(14; TrigSingle; Code[20])
         {
             trigger OnValidate()
@@ -87,6 +107,32 @@ tableextension 56351 "NVX Row Ext" extends "NVX Row"
                 Dummy: Integer;
             begin
                 Dummy := 3;
+            end;
+        }
+
+        // A procedure of the table called on Rec from the OnBeforeValidate and OnAfterValidate triggers of a table extension.
+        modify(ExtT)
+        {
+            trigger OnBeforeValidate()
+            begin
+                Rec.ReadX();
+            end;
+
+            trigger OnAfterValidate()
+            begin
+                Rec.ReadX();
+            end;
+        }
+
+        // The same on another record variable of the table.
+        modify(ExtOther)
+        {
+            trigger OnAfterValidate()
+            var
+                Other: Record "NVX Row";
+            begin
+                Other := Rec;
+                Other.ReadX();
             end;
         }
 
@@ -183,6 +229,24 @@ codeunit 56353 "NVX Subs"
     begin
         Log.Put('A ' + Log.View(xRec) + ' | ' + Log.View(Rec));
         Rec.ReadXView();
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NVX Row", 'OnAfterValidateEvent', 'NestOne', false, false)]
+    local procedure AfterNestOne(var Rec: Record "NVX Row"; var xRec: Record "NVX Row"; CurrFieldNo: Integer)
+    var
+        Log: Codeunit "NVX Log";
+    begin
+        Log.Put('A ' + Log.Fmt(xRec) + ' | ' + Log.Fmt(Rec));
+        Rec.ReadX();
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NVX Row", 'OnAfterValidateEvent', 'NestFive', false, false)]
+    local procedure AfterNestFive(var Rec: Record "NVX Row"; var xRec: Record "NVX Row"; CurrFieldNo: Integer)
+    var
+        Log: Codeunit "NVX Log";
+    begin
+        Log.Put('A ' + Log.Fmt(xRec) + ' | ' + Log.Fmt(Rec));
+        Rec.ReadX();
     end;
 
     [EventSubscriber(ObjectType::Table, Database::"NVX Row", 'OnAfterValidateEvent', 'Trig', false, false)]

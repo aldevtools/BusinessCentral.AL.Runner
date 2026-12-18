@@ -414,23 +414,7 @@ impl Session {
     /// xRec, and a table procedure its subscriber calls on Rec reads it (record/validate/XRecViewOfValidateEvent.al of corpus
     /// branch p1218-xrec-view, cells Nest_* and NestAux_*, the last A and AX reads; assumption `xrec-table-proc-routes`).
     fn validated_by_own_trigger(&self, run: &ValidateRun, rc: &Rec) -> bool {
-        let table = rc.borrow().table as usize;
-        let objects = &self.engine.program.objects;
-        let by_own_trigger = |t: &super::nested_validate::Touch| {
-            t.op == Some(al_builtins::record_op::RecordOp::Validate)
-                && t.caller.is_some_and(|(o, r, event)| {
-                    let routine = &objects[o].routines[r];
-                    o == table
-                        && !event
-                        && routine.is_trigger
-                        && routine.field.is_some()
-                        && routine.name.eq_ignore_ascii_case("OnValidate")
-                })
-        };
-        run.touched()
-            && run.touches_complete()
-            && run.touches.iter().all(by_own_trigger)
-            && self.changed_by_measured_writers(run, rc)
+        run.touched() && run.only_own_trigger_validates && self.changed_by_measured_writers(run, rc)
     }
 
     /// [`Session::changed_after_before_event`] but for the record methods that ran (`ValidateRun::touches`), which the caller
