@@ -706,7 +706,7 @@ mod tests {
             (date.clone(), 20, "<Year4>-<Month,2>"),
             (time.clone(), -1, "<Hours24,2>"),
             (time.clone(), -2, "<Hours24,2>"),
-            // Only the cited cell's string runs (Format.al:1298, :1315; :1281, :1286; :537): any other string refuses.
+            // Only the cited cell's string runs (corpus:"LT DtT Format"/Y64_DateTime_Format_SecondDecPeriod_Undefined, corpus:"LT DtT Format"/Y64_SecondDecPeriod_ReporterCode, corpus:"LT DtT Format"/Format_Length_Truncation): any other string refuses.
             (Value::DateTime(0), 10, "<Year4>-<Month,2>-<Day,2>"),
             (Value::DateTime(0), 5, "<Year4>"),
             (time.clone(), -8, "<Hours24,2>"),
