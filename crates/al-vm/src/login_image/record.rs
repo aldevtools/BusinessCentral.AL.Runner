@@ -235,6 +235,7 @@ impl Walker<'_> {
             assigned,
             inserted,
             fields_from_other,
+            selection_kept,
             whole_write_unmeasured,
             copied_in,
             dirty_base,
@@ -267,6 +268,9 @@ impl Walker<'_> {
         };
         if *crm {
             return Err(refuse("Record of a CRM table"));
+        }
+        if selection_kept.is_some() {
+            return Err(refuse("Record that Page.SetSelectionFilter left as it was"));
         }
         if *failed_insert_id {
             return Err(refuse("Record whose SystemId a failed Insert nulled on an assumption"));
@@ -588,6 +592,7 @@ impl Maker<'_> {
             assigned: *assigned,
             inserted: *inserted,
             fields_from_other: *fields_from_other,
+            selection_kept: None,
             whole_write_unmeasured: *whole_write_unmeasured,
             copied_in: *copied_in,
             dirty_base: rows(dirty_base),

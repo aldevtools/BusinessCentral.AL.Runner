@@ -1,0 +1,5 @@
+NB10913 Tests::Assigned_FieldsStay	ASSUMED setselectionfilter-keeps-target-fields (corpus PR 2353)
+NB10913 Tests::Empty_FieldsStay	ASSUMED setselectionfilter-keeps-target-fields (corpus PR 2353)
+NB10913 Tests::FilteredEmpty_OldFilterGone	ASSUMED setselectionfilter-keeps-target-fields (corpus PR 2353)
+NB10913 Tests::GetOtherRow_FieldsStay	ASSUMED setselectionfilter-keeps-target-fields (corpus PR 2353)
+NB10913 Tests::MarkedOtherRow_MarkCleared	ASSUMED setselectionfilter-keeps-target-fields (corpus PR 2353)

@@ -1,6 +1,5 @@
 //! The `TestPage.*` and `TestField.*` methods. Entry points: `page_op`, `test_page_op`.
 use super::*;
-use crate::records::whole_write_cells::WholeWrite;
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 use al_builtins::record_op::RecordOp;
 
@@ -1182,21 +1181,7 @@ impl Session {
                         "Page.SetSelectionFilter into a record with MarkedOnly and no marks, or with the selected row marked among others (not pinned)",
                     );
                 }
-                dst.borrow_mut().filters.clear();
-                let new = src.borrow().fields.clone();
-                self.replace_record_fields(dst, &mut dst.borrow_mut(), new, WholeWrite::Page);
-                // The primary key's fields alone get the filter, whatever the current key: a record with `SetCurrentKey(Grp, Name)` ends
-                // with `Id: 2` only and keeps its key (corpus:"LT P135 Sel Filter Tests":
-                // P135_SelFilter_FreshRecord_AndOtherFieldFilters `keyed`).
-                let t = self.table(dst)?;
-                let group = dst.borrow().filter_group;
-                let mut d = dst.borrow_mut();
-                for &p in &t.keys[0] {
-                    let v = d.fields[p].clone();
-                    let expr = al_builtins::filter::FilterExpr::Range(Some(v.clone()), Some(v));
-                    d.filters.push(al_builtins::filter::FieldFilter::new(p, expr, group));
-                }
-                drop(d);
+                self.put_selection_filter(dst, &src)?;
                 // The selected row ends as the only marked row: a fresh record gets it marked
                 // (corpus:"LT CD TestPage Leads"/Item60_SelectionFilter_SourceTableViewDescending, corpus:"LT CD TestPage Leads"/Item60_SelectionFilter_AscendingFalseInOnOpenPage, Item60_SelectionFilter_*, `marked=2,`), and the marks of
                 // other rows are gone, with or without MarkedOnly (corpus:"LT AP TestPage Tests"/Ap15_SetSelectionFilter_IntoMarkedRecord,
@@ -1479,4 +1464,53 @@ fn unpinned_after_new_row(st: &St, name: PageMethod) -> Result<(), Signal> {
     }
     page.trapped_empty_part_skipped = false;
     Ok(())
+}
+
+/// Whether two records hold the same value in every field (the fields a `SetSelectionFilter` target would have taken).
+fn fields_equal(a: &[Value], b: &[Value]) -> bool {
+    a.len() == b.len()
+        && a.iter()
+            .zip(b)
+            .all(|(x, y)| al_builtins::ops::compare(x, y).ok() == Some(std::cmp::Ordering::Equal))
+}
+
+impl Session {
+    /// `SetSelectionFilter`: the target ends with the filter of the selected row alone, and keeps its fields, FlowFields and RecordId.
+    fn put_selection_filter(&mut self, dst: &Rec, src: &Rec) -> Result<(), Signal> {
+        dst.borrow_mut().filters.clear();
+        // The target's fields stay as they were: only the filters and the marks change
+        // (ASSUMED setselectionfilter-keeps-target-fields, corpus PR 2353, `LT SSB Buffer`: empty, assigned, Get, Get+CalcFields,
+        // filtered, marked, page Rec, List/Card/Page variable). Only a read of a kept value that the selected row does not hold
+        // flags the test (`selection_kept_read`): the idiom `SetSelectionFilter(R); R.FindSet()` never reads it and runs clean.
+        if !Rc::ptr_eq(dst, src) && !fields_equal(&dst.borrow().fields, &src.borrow().fields) {
+            let kept = (dst.borrow().fields.clone(), src.borrow().fields.clone());
+            dst.borrow_mut().selection_kept = Some(Rc::new(kept));
+        }
+        // The primary key's fields alone get the filter, whatever the current key: a record with `SetCurrentKey(Grp, Name)` ends
+        // with `Id: 2` only and keeps its key (corpus:"LT P135 Sel Filter Tests":
+        // P135_SelFilter_FreshRecord_AndOtherFieldFilters `keyed`).
+        let t = self.table(dst)?;
+        let group = dst.borrow().filter_group;
+        let src_fields = src.borrow().fields.clone();
+        let mut d = dst.borrow_mut();
+        // Like SetRange, the new filter ends the record's own row: Find('=') of a row outside it finds nothing
+        // (ASSUMED setselectionfilter-keeps-target-fields, `LT SSB Buffer`/CurrPage_GetOtherRow_FindEqual).
+        d.position = None;
+        for &p in &t.keys[0] {
+            let v = src_fields[p].clone();
+            let expr = al_builtins::filter::FilterExpr::Range(Some(v.clone()), Some(v));
+            d.filters.push(al_builtins::filter::FieldFilter::new(p, expr, group));
+        }
+        Ok(())
+    }
+}
+
+/// A read of field `pos` of a record that `SetSelectionFilter` left as it was: the read is the observable use of the assumption
+/// `setselectionfilter-keeps-target-fields` when the buffer still holds the kept value and the selected row holds another.
+pub(crate) fn selection_kept_read(r: &al_builtins::value::RecordState, pos: usize) {
+    let Some(k) = &r.selection_kept else { return };
+    let same = |a: &Value, b: &Value| al_builtins::ops::compare(a, b).ok() == Some(std::cmp::Ordering::Equal);
+    if same(&r.fields[pos], &k.0[pos]) && !same(&k.0[pos], &k.1[pos]) {
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SetselectionfilterKeepsTargetFields);
+    }
 }

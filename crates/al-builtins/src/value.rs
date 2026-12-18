@@ -732,6 +732,11 @@ pub struct RecordState {
     /// `:=`, TransferFields, RecordRef.SetTable, Page.GetRecord, Page.SetSelectionFilter). Read only by the fresh record of
     /// corpus:"XTC XRec Through Cu Tests" (al-vm `records/running_call_xrec.rs` `never_read_record`).
     pub fields_from_other: bool,
+    /// The buffer a `Page.SetSelectionFilter` left as it was, although the selected row's values differ from it: the fields
+    /// before the call and the selected row's fields. Cleared by `Clear` and by a whole write into the buffer; a read of a
+    /// field that still holds the kept value, where the selected row has another, is the observable use of the assumption
+    /// `setselectionfilter-keeps-target-fields` (al-vm `Session::note_selection_kept_read`).
+    pub selection_kept: Option<Rc<(crate::record_fields::Fields, crate::record_fields::Fields)>>,
     /// One of those writes since the last `Clear` was none that corpus PR 1949 measures before an `Insert(true)` or
     /// `Delete(true)` (al-vm `records/whole_write_cells.rs` `Session::whole_write_measured`). Read only by the measured call
     /// of al-vm `records/write_call_xrec.rs` (`Session::write_call_miss`).
