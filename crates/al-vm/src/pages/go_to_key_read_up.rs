@@ -137,7 +137,10 @@ impl Session {
         let at = self.walked_cursor_index(st)?;
         let (target, last) = {
             let s = st.borrow();
-            (s.window.iter().position(|w| Self::same_key(&w.key, want)), s.window.len() - 1)
+            (
+                s.window.iter().position(|w| Self::same_key(&w.key, want)),
+                s.window.len() - 1,
+            )
         };
         let reads: Vec<usize> = match target {
             Some(t) if t > at => (at + 1..=t).collect(),
@@ -145,7 +148,7 @@ impl Session {
             _ => {
                 return unsupported(
                     "a second GoToKey on a list that opened on the last row of its descending view, for a key the first one did not move over (not pinned)",
-                )
+                );
             }
         };
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GoToKeyReadUpRule);
