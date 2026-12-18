@@ -82,6 +82,9 @@ impl Session {
         let lookup = st.borrow().lookup;
         let outside_lookup = self.close_outside_lookup_pinned(st, &parts, e);
         self.pages.parts_last_first = outside_lookup;
+        let assume_outside_lookup = || {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ModalHandlerErrorCloseOutsideLookup)
+        };
         match self.close_with(st, a, false, false) {
             // A refused close outside lookup mode (`close_outside_lookup_pinned`): RunModal raises FormCloseNotAllowed when the
             // asserterror of the calling frame holds the RunModal call itself (corpus PR 2352 `NoLookup_*_Refused`, the probe
@@ -94,9 +97,7 @@ impl Session {
                 if asserted
                     || (outside_lookup && parts.iter().filter(|p| self.declares(p, "onqueryclosepage")).count() >= 2)
                 {
-                    al_builtins::assumptions::assume(
-                        al_builtins::assumptions::Assumption::ModalHandlerErrorCloseOutsideLookup,
-                    );
+                    assume_outside_lookup();
                 }
                 Ok(asserted.then(crate::pages::state::veto_error))
             }
@@ -106,9 +107,7 @@ impl Session {
             // `modal-handler-error-close-outside-lookup` (`close_outside_lookup_pinned`, corpus PRs 2350 and 2352); every other shape refuses.
             Ok(_) if lookup && !st.borrow().open => Ok(None),
             Ok(_) if outside_lookup && !st.borrow().open => {
-                al_builtins::assumptions::assume(
-                    al_builtins::assumptions::Assumption::ModalHandlerErrorCloseOutsideLookup,
-                );
+                assume_outside_lookup();
                 Ok(None)
             }
             Ok(_) if close_three_drafts && !st.borrow().open => Ok(None),
