@@ -4,7 +4,7 @@
 //! read two facts away, or outside the cells' context, keeps main's refusal. Another company needs `--companies`, so its cell is
 //! in the neighbor app `7854-no-match-reads` only.
 
-use super::permission_writes::{BASE, run_main_on_target};
+use super::permission_writes::{BASE, app, run_apps_on_target, run_main_on_target};
 use al_testrun::Outcome;
 use al_testrun::runtime::{CorpusRuntime, RunOptions, TestResult};
 
@@ -24,6 +24,18 @@ permissionset 52502 "NR Dep None" { Assignable = true; Permissions = tabledata "
 /// read by a local procedure of the test codeunit.
 const MAIN: &str = r#"
 table 52512 "NR Other" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }
+
+// The table of corpus PR 2294's cells E, F and GI: a Code[10] key and two Booleans outside it.
+table 52535 "NR Code"
+{
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Blocked; Boolean) { }
+        field(3; "On Posting"; Boolean) { }
+    }
+    keys { key(PK; "Code") { Clustered = true; } }
+}
 
 // The property gives Insert, a right on the data, though not the Read that is asked for.
 table 52511 "NR Inherent"
@@ -60,7 +72,7 @@ codeunit 52515 "NR Granted"
     end;
 }
 
-// The grant r: corpus PR 2318 measures FindSet and IsEmpty, not Count.
+// The grant r: corpus PR 2318 measures it only on a table with a Code key (cells LR, UR), not on this table.
 codeunit 52517 "NR Granted Low R"
 {
     Permissions = tabledata "NR Pin" = r;
@@ -112,11 +124,13 @@ codeunit 52516 "NR Steps"
         Row: Record "NR Pin";
         Inherent: Record "NR Inherent";
         Dep: Record "NR Dep";
+        CodeRow: Record "NR Code";
         i: Integer;
     begin
         Row.DeleteAll();
         Inherent.DeleteAll();
         Dep.DeleteAll();
+        CodeRow.DeleteAll();
         Mock.Start();
         for i := 1 to Rows do begin
             Row.Id := i;
@@ -125,6 +139,8 @@ codeunit 52516 "NR Steps"
             Inherent.Insert();
             Dep.Id := i;
             Dep.Insert();
+            CodeRow."Code" := CopyStr('R' + Format(i), 1, MaxStrLen(CodeRow."Code"));
+            CodeRow.Insert();
         end;
         Mock.Set(Role);
     end;
@@ -167,7 +183,7 @@ codeunit 52520 "NR Served"
         Steps.ExpectDenied('52531 NR Pin Read');
     end;
 
-    // Corpus PR 2294, cells G and GR; corpus PR 2329, cell CM.
+    // Corpus PR 2329, cell CM.
     [Test]
     procedure GrantedFindSet()
     var
@@ -189,17 +205,6 @@ codeunit 52520 "NR Served"
         Steps.Stop();
     end;
 
-    // Corpus PR 2318, cell LR.
-    [Test]
-    procedure GrantedLowerRFindSet()
-    var
-        Granted: Codeunit "NR Granted Low R";
-    begin
-        Steps.Lower('NR None');
-        asserterror Granted.FindSetAt(100);
-        Steps.ExpectDenied('52531 NR Pin IndirectRead');
-    end;
-
     // Corpus PR 2294, cell B: three rows.
     [Test]
     procedure ThreeRows()
@@ -207,6 +212,15 @@ codeunit 52520 "NR Served"
         Steps.LowerWithRows('NR None', 3);
         asserterror FindSetNoMatch();
         Steps.ExpectDenied('52531 NR Pin Read');
+    end;
+
+    // Corpus PR 2294, cell E: a Code key, two rows, the filter Code = 'NONE' on the key.
+    [Test]
+    procedure CodeKeyFilter()
+    begin
+        Steps.Lower('NR None');
+        asserterror CodeFindSet('NONE');
+        Steps.ExpectDenied('52535 NR Code Read');
     end;
 
     // Corpus PR 2294, cell SA: two sets, neither with a level on the table.
@@ -237,6 +251,14 @@ codeunit 52520 "NR Served"
     begin
         Row.SetRange(Id, 100);
         Row.FindSet();
+    end;
+
+    local procedure CodeFindSet(RowCode: Code[10])
+    var
+        CodeRow: Record "NR Code";
+    begin
+        CodeRow.SetRange("Code", RowCode);
+        CodeRow.FindSet();
     end;
 
     local procedure RecordRefReads()
@@ -301,7 +323,16 @@ codeunit 52521 "NR Refused"
         if Granted.FindSetAt(100) then;
     end;
 
-    // Count under the grant r: corpus PR 2318 measures r for FindSet and IsEmpty only.
+    // The grant r on this table's Integer key: corpus PR 2318 measures r only with a Code key (cell LR), two facts.
+    [Test]
+    procedure GrantedLowerROnPinnedTarget()
+    var
+        Granted: Codeunit "NR Granted Low R";
+    begin
+        Steps.Lower('NR None');
+        if Granted.FindSetAt(100) then;
+    end;
+
     [Test]
     procedure GrantedLowerRCount()
     var
@@ -320,12 +351,60 @@ codeunit 52521 "NR Refused"
         if Reader.FindSetAt(100) then;
     end;
 
-    // One row: the cells have two or three.
+    // One row: no cell.
     [Test]
     procedure OneRow()
     begin
         Steps.LowerWithRows('NR None', 1);
         if FindSetNoMatch() then;
+    end;
+
+    // Four rows: no cell.
+    [Test]
+    procedure FourRows()
+    begin
+        Steps.LowerWithRows('NR None', 4);
+        if FindSetNoMatch() then;
+    end;
+
+    // A Code key (cell E) with three rows (cell B): no cell has both.
+    [Test]
+    procedure CodeKeyThreeRows()
+    begin
+        Steps.LowerWithRows('NR None', 3);
+        if CodeFindSet('NONE') then;
+    end;
+
+    // Two Boolean filters read by the test codeunit: only cell G has two filters, read by a codeunit with a grant.
+    [Test]
+    procedure TwoBooleanFiltersPlainReader()
+    begin
+        Steps.Lower('NR None');
+        if FlagsFindSet(false) then;
+    end;
+
+    // A Code key, three rows, two Boolean filters and ReadUncommitted: no cell has them together.
+    [Test]
+    procedure CodeKeyBooleanFiltersReadUncommittedThreeRows()
+    begin
+        Steps.LowerWithRows('NR None', 3);
+        if FlagsFindSet(true) then;
+    end;
+
+    // An Integer key with Id = 99 (cell C) under ReadUncommitted (cell GI, a Code key with a Boolean filter): no cell has both.
+    [Test]
+    procedure IntegerKeyOtherValueReadUncommitted()
+    begin
+        Steps.Lower('NR None');
+        if FindSetUncommittedAt(99) then;
+    end;
+
+    // FindLast through a RecordRef: cells RO and RG measure FindSet and IsEmpty only.
+    [Test]
+    procedure RecordRefFindLast()
+    begin
+        Steps.Lower('NR None');
+        if RecordRefFindLastAt(100) then;
     end;
 
     // A set whose level on the table is Insert: no cell.
@@ -383,6 +462,43 @@ codeunit 52521 "NR Refused"
         exit(Row.FindSet());
     end;
 
+    local procedure CodeFindSet(RowCode: Code[10]): Boolean
+    var
+        CodeRow: Record "NR Code";
+    begin
+        CodeRow.SetRange("Code", RowCode);
+        exit(CodeRow.FindSet());
+    end;
+
+    local procedure FlagsFindSet(Uncommitted: Boolean): Boolean
+    var
+        CodeRow: Record "NR Code";
+    begin
+        if Uncommitted then
+            CodeRow.ReadIsolation := IsolationLevel::ReadUncommitted;
+        CodeRow.SetRange(Blocked, false);
+        CodeRow.SetRange("On Posting", true);
+        exit(CodeRow.FindSet());
+    end;
+
+    local procedure FindSetUncommittedAt(RowId: Integer): Boolean
+    var
+        Row: Record "NR Pin";
+    begin
+        Row.ReadIsolation := IsolationLevel::ReadUncommitted;
+        Row.SetRange(Id, RowId);
+        exit(Row.FindSet());
+    end;
+
+    local procedure RecordRefFindLastAt(RowId: Integer): Boolean
+    var
+        Ref: RecordRef;
+    begin
+        Ref.Open(Database::"NR Pin");
+        Ref.Field(1).SetRange(RowId);
+        exit(Ref.FindLast());
+    end;
+
     local procedure FindSetUpdate(): Boolean
     var
         Row: Record "NR Pin";
@@ -420,8 +536,8 @@ fn one_measured_fact_away_answers_as_the_cell_flagged() {
         "ThroughRecordRef",
         "GrantedFindSet",
         "GrantedIsEmpty",
-        "GrantedLowerRFindSet",
         "ThreeRows",
+        "CodeKeyFilter",
         "TwoSets",
         "InTestMethod",
     ] {
@@ -440,9 +556,16 @@ fn two_facts_away_or_outside_the_cells_keeps_mains_refusal() {
     for test in [
         "RecordRefInTestMethod",
         "GrantedThreeRows",
+        "GrantedLowerROnPinnedTarget",
         "GrantedLowerRCount",
         "GrantedReport",
         "OneRow",
+        "FourRows",
+        "CodeKeyThreeRows",
+        "TwoBooleanFiltersPlainReader",
+        "CodeKeyBooleanFiltersReadUncommittedThreeRows",
+        "IntegerKeyOtherValueReadUncommitted",
+        "RecordRefFindLast",
         "SetGrantsInsert",
         "InTestMethodInherentInsert",
         "InTestMethodDependencyTable",
@@ -455,6 +578,159 @@ fn two_facts_away_or_outside_the_cells_keeps_mains_refusal() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Two apps under test: "app" holds a table, a set and a codeunit whose Permissions property grants rm on that table; "tests"
+/// holds the same three of its own, a codeunit with rm on the table of "app", and the test codeunit.
+const APP_X: &str = r#"
+table 52550 "NRX Pin" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }
+
+table 52551 "NRX Other" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }
+
+permissionset 52552 "NRX None" { Assignable = true; Permissions = tabledata "NRX Other" = R; }
+
+codeunit 52553 "NRX Granted"
+{
+    Permissions = tabledata "NRX Pin" = rm;
+
+    procedure FindSetAt(RowId: Integer): Boolean
+    var
+        Row: Record "NRX Pin";
+    begin
+        Row.SetRange(Id, RowId);
+        exit(Row.FindSet());
+    end;
+}
+"#;
+
+const TESTS_X: &str = r#"
+table 52540 "NRT Pin" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }
+
+table 52541 "NRT Other" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }
+
+permissionset 52542 "NRT None" { Assignable = true; Permissions = tabledata "NRT Other" = R; }
+
+codeunit 52543 "NRT Granted"
+{
+    Permissions = tabledata "NRT Pin" = rm;
+
+    procedure FindSetAt(RowId: Integer): Boolean
+    var
+        Row: Record "NRT Pin";
+    begin
+        Row.SetRange(Id, RowId);
+        exit(Row.FindSet());
+    end;
+}
+
+codeunit 52544 "NRT Granted On X"
+{
+    Permissions = tabledata "NRX Pin" = rm;
+
+    procedure FindSetAt(RowId: Integer): Boolean
+    var
+        Row: Record "NRX Pin";
+    begin
+        Row.SetRange(Id, RowId);
+        exit(Row.FindSet());
+    end;
+}
+
+codeunit 52545 "NRT Apps"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Mock: Codeunit "Permissions Mock";
+
+    // The granting codeunit, the test codeunit and the table in one app, as in corpus PR 2329, cell CM.
+    [Test]
+    procedure GrantedCodeunitOfTheTestApp()
+    var
+        Granted: Codeunit "NRT Granted";
+    begin
+        Lower('NRT None');
+        asserterror Granted.FindSetAt(100);
+        Mock.Stop();
+        if GetLastErrorText() <> 'Sorry, the current permissions prevented the action. (TableData 52540 NRT Pin IndirectRead: tests)' then
+            Error('text: %1', GetLastErrorText());
+        if GetLastErrorCode() <> 'DB:ClientReadDenied' then
+            Error('code: %1', GetLastErrorCode());
+    end;
+
+    // The granting codeunit and the table in "app", the test codeunit in "tests": no cell.
+    [Test]
+    procedure GrantedCodeunitOfAnotherApp()
+    var
+        Granted: Codeunit "NRX Granted";
+    begin
+        Lower('NRX None');
+        if Granted.FindSetAt(100) then;
+    end;
+
+    // The granting codeunit and the test codeunit in "tests", the table in "app": no cell.
+    [Test]
+    procedure GrantedCodeunitOfTestAppOnOtherAppTable()
+    var
+        Granted: Codeunit "NRT Granted On X";
+    begin
+        Lower('NRX None');
+        if Granted.FindSetAt(100) then;
+    end;
+
+    local procedure Lower(Role: Code[20])
+    var
+        Row: Record "NRT Pin";
+        RowX: Record "NRX Pin";
+        i: Integer;
+    begin
+        Row.DeleteAll();
+        RowX.DeleteAll();
+        Mock.Start();
+        for i := 1 to 2 do begin
+            Row.Id := i;
+            Row.Insert();
+            RowX.Id := i;
+            RowX.Insert();
+        end;
+        Mock.Set(Role);
+    end;
+}
+"#;
+
+/// A granted codeunit reads one fact away from the pinned read (corpus PR 2329, cells CM, CU and CA): in every cell it, the test
+/// codeunit and the table are of one app. With two apps under test, another app relation keeps main's refusal.
+#[test]
+fn a_granted_codeunit_is_served_only_with_the_test_codeunit_and_the_table_of_its_app() {
+    let target = al_version::Target::for_bc(al_version::BcVersion::new(28, 5));
+    let rt = run_apps_on_target(
+        vec![
+            (app("tests", &["app", "base"], TESTS_X), al_sema::AppKind::Workspace),
+            (app("app", &["base"], APP_X), al_sema::AppKind::Workspace),
+            (app("base", &[], BASE), al_sema::AppKind::Dependency),
+        ],
+        &RunOptions::default(),
+        Some(&target),
+    );
+    let result = |test: &str| {
+        rt.results()
+            .iter()
+            .find(|r| r.test == test)
+            .unwrap_or_else(|| panic!("{test} did not run"))
+    };
+    let same = result("GrantedCodeunitOfTheTestApp");
+    let ids: Vec<&str> = same.assumptions.iter().map(|a| a.info().id).collect();
+    assert_eq!(
+        (&same.outcome, ids),
+        (&Outcome::Pass, vec!["read-no-match-without-grant"])
+    );
+    for test in ["GrantedCodeunitOfAnotherApp", "GrantedCodeunitOfTestAppOnOtherAppTable"] {
+        match &result(test).outcome {
+            Outcome::NotRun(why) if why.contains(MAINS_REASON) => {}
+            other => panic!("{test}: {other:?}"),
+        }
+    }
 }
 
 /// The read of the shape corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete pins, as `main` answers it: through a parameter, a

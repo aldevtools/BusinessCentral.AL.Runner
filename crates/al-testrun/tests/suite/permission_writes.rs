@@ -722,7 +722,7 @@ codeunit 130302 "Set State Test Run"
 }
 "#;
 
-fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
+pub(super) fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
     AppSource {
         id: id.into(),
         name: id.into(),
@@ -764,6 +764,22 @@ pub(super) fn run_main_on_target(
     opts: &RunOptions,
     target: Option<&al_version::Target>,
 ) -> CorpusRuntime {
+    run_apps_on_target(
+        vec![
+            (app("main", &["base"], main), al_sema::AppKind::Workspace),
+            (app("base", &[], base), al_sema::AppKind::Dependency),
+        ],
+        opts,
+        target,
+    )
+}
+
+/// `apps` of their kinds for the BC version `target`: a workspace app is published by "Me", a dependency by "Microsoft".
+pub(super) fn run_apps_on_target(
+    apps: Vec<(AppSource, al_sema::AppKind)>,
+    opts: &RunOptions,
+    target: Option<&al_version::Target>,
+) -> CorpusRuntime {
     let manifest = |p: &str| Manifest {
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
@@ -788,10 +804,21 @@ pub(super) fn run_main_on_target(
         platform_internals_visible_to: Vec::new(),
         symbols: vec![],
     };
+    let manifests: Vec<Manifest> = apps
+        .iter()
+        .map(|(_, kind)| {
+            manifest(if *kind == al_sema::AppKind::Workspace {
+                "Me"
+            } else {
+                "Microsoft"
+            })
+        })
+        .collect();
+    let (apps, kinds): (Vec<AppSource>, Vec<al_sema::AppKind>) = apps.into_iter().unzip();
     CorpusRuntime::try_run_suites_with(
-        vec![app("main", &["base"], main), app("base", &[], base)],
-        vec![al_sema::AppKind::Workspace, al_sema::AppKind::Dependency],
-        &[manifest("Me"), manifest("Microsoft")],
+        apps,
+        kinds,
+        &manifests,
         &Default::default(),
         target,
         al_vm::dotnet::DotNetConfig {
