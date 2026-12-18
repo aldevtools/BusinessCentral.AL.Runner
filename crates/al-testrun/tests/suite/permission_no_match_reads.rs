@@ -223,16 +223,6 @@ codeunit 52520 "NR Served"
         Steps.Stop();
     end;
 
-    // Corpus PR 2294, cell B: three rows. Measured, not served: a row count of the cells is no limit until corpus PR 2376
-    // measures 1, 4 and 20 rows (round 6, HIGH 1), main's answer.
-    [Test]
-    procedure ThreeRows()
-    begin
-        Steps.LowerWithRows('NR None', 3);
-        asserterror FindSetNoMatch();
-        Steps.ExpectDenied('52531 NR Pin Read');
-    end;
-
     // Corpus PR 2294, cell E: a Code key, two rows, the filter Code = 'NONE' on the key.
     [Test]
     procedure CodeKeyFilter()
@@ -240,17 +230,6 @@ codeunit 52520 "NR Served"
         Steps.Lower('NR None');
         asserterror CodeFindSet('NONE');
         Steps.ExpectDenied('52535 NR Code Read');
-    end;
-
-    // Corpus PR 2294, cell SA: two sets, neither with a level on the table. Measured, not served: a count of sets is no limit until
-    // corpus PR 2376 measures three to five sets (round 6, HIGH 1), main's answer.
-    [Test]
-    procedure TwoSets()
-    begin
-        Steps.Lower('NR None');
-        Steps.Assign('NR None Two');
-        asserterror FindSetNoMatch();
-        Steps.ExpectDenied('52531 NR Pin Read');
     end;
 
     // Corpus PR 2294, cell TA; corpus PR 2329, cell DF: the test method itself reads.
@@ -485,6 +464,25 @@ codeunit 52521 "NR Refused"
         Row.Ascending(false);
         Row.SetRange(Id, 100);
         if Row.FindSet() then;
+    end;
+
+    // Corpus PR 2294, cell B: three rows. Measured, not served: a row count of the cells is no limit until corpus PR 2376
+    // measures 1, 4 and 20 rows (round 6, HIGH 1), main's answer.
+    [Test]
+    procedure ThreeRows()
+    begin
+        Steps.LowerWithRows('NR None', 3);
+        if FindSetNoMatch() then;
+    end;
+
+    // Corpus PR 2294, cell SA: two sets, neither with a level on the table. Measured, not served: a count of sets is no limit until
+    // corpus PR 2376 measures three to five sets (round 6, HIGH 1), main's answer.
+    [Test]
+    procedure TwoSets()
+    begin
+        Steps.Lower('NR None');
+        Steps.Assign('NR None Two');
+        if FindSetNoMatch() then;
     end;
 
     // A set whose level on the table is Insert: no cell.
