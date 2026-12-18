@@ -1498,6 +1498,9 @@ pub fn first_difference(a: &Program, b: &Program) -> Option<String> {
     if a.uncompiled_subscribers != b.uncompiled_subscribers {
         return Some("uncompiled_subscribers".into());
     }
+    if a.enum_value_order != b.enum_value_order {
+        return Some("enum_value_order".into());
+    }
     Some("programs differ in a part this report does not know".into())
 }
 

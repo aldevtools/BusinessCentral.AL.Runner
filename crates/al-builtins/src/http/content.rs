@@ -209,9 +209,9 @@ pub(super) fn read_as(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -
             });
         // Reading the body makes the content buffer it, and its headers then list a Content-Length of the body's length when they
         // hold none (corpus:"LT PnE Http Content"/WriteFromText_ThenReadAndHeaders reads `5` after WriteFrom('hello')
-        // and ReadAs; http/AyContentLength.al:ContentLength_* and PY_*: none after ReadAs(InStream), an empty body reads
+        // and ReadAs; corpus:"LT AY Content Length" ContentLength_* and PY_*: none after ReadAs(InStream), an empty body reads
         // `0`). A Content-Length the headers already hold stays as it is: one an earlier read put there (PY_ContentLength_LongerBodyAfterRead
-        // `second_read` Yes[5]) and one added by hand (corpus:"LT AY Content Length"/SE_ContentLength_AddedByHandBeforeRead SE_ContentLength_AddedByHandBeforeRead `Yes[3]`).
+        // `second_read` Yes[5]) and one added by hand (corpus:"LT AY Content Length"/SE_ContentLength_AddedByHandBeforeRead `Yes[3]`).
         if !s.uninitialized {
             let mut bag = s.headers.borrow_mut();
             if find(&bag.items, "Content-Length").is_none() {
