@@ -97,6 +97,23 @@ name, in `value`, in `fieldValue` and in the debugger, which shows the same valu
   (corpus:"LT OB Enum"/EnumBlank_FS_Format `f3`, EnumBlank_MQ_Format). A Caption on such a member is not shown, though `Format` gives it.
 - **Unchanged.** An Enum in a record's key stays the ordinal. What AL code sees (`Format`, `Message`, an error) stays the caption.
 
+## Amendment 2026-12-16: record events
+
+Additive, tooling only (ADR-009), al-runner issue 10894. `recordEvents` gives the writes of records in the order the rows reached
+the store, each with its key, its changed fields and its statement. The wire format is in
+`docs/manual/tool-protocol.md`, section 4c.
+
+- **A recorder of its own** (`al-vm` `capture/events.rs`), beside the value records and not on the log of ADR-087 (owner,
+  2026-12-16). Its hooks are few: the start and end of `Session::record_op`, and the one place a record method writes
+  its row (`records/store_write.rs`), so they can move to the log later.
+- **The values are the stored ones**, taken where the row is written, not from the variable: a trigger may have changed them.
+- **The order** is one count over values, messages and writes. A write has the number of the moment its row is written; a write of
+  many rows that of its start; a write without a row that of its end.
+- **Nothing is passed over in silence.** A successful call that showed no row is an event marked `incomplete`. What does not
+  go through a record method is listed in the manual.
+- **No effect.** The read of the row before a write is not counted as an operation of the store, so the SQL counters AL
+  can read are the same. Records taken without the flag do not change, in content or in cost.
+
 ## Conformance
 
 `crates/al-testrun/tests/suite/capture.rs` (values, parameters, callee scopes, loop passes and tags, nesting across calls and
