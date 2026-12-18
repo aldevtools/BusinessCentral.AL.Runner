@@ -369,13 +369,19 @@ impl Session {
             ),
             Some(_) => lone,
         };
-        // F3: one Record.Get of the row in its own company, after the lock; the other cells read nothing but the Company table,
-        // in the step of the lock in another company, directly before it (corpus PR 2325, FailedInsertEdgeShapes.al `lockother`,
-        // `reflockother`).
+        // F3: one Record.Get of the row in its own company, after the lock; the other cells read nothing but the Company table:
+        // one FindFirst with a filter, for a buffer of the session's company, in the step of the lock in another company,
+        // directly before it (corpus PR 2325, FailedInsertEdgeShapes.al `lockother`, `reflockother`, `OtherCompany`). Any other
+        // read of it keeps main's refusal until corpus PR 2335 reads it (review of PR 10874, round 5, HIGH 2).
         let reads = &open.reads;
         let company_read_measured = match reads.company_read_at {
             None => true,
-            Some(n) => !reads.company_reads_apart && locks.get(n).is_some_and(|l| l.ends_with("t elsewhere")),
+            Some(n) => {
+                company.is_none()
+                    && reads.company_reads == 1
+                    && reads.company_read_filtered_find_first
+                    && locks.get(n).is_some_and(|l| l.ends_with("t elsewhere"))
+            }
         };
         let reads_measured = !reads.outside_record_methods.get()
             && company_read_measured
@@ -577,12 +583,20 @@ impl Session {
             return false;
         }
         self.tx.open.reads.in_read_method += 1;
+        let filtered_find_first = matches!(method, RecordOp::FindFirst) && !rec.borrow().filters.is_empty();
         match method {
             RecordOp::GetBySystemId => {}
-            RecordOp::Get => self.push_open_read(rec, Some(args), ReadSource::Record),
-            _ => self.push_open_read(rec, None, ReadSource::Record),
+            RecordOp::Get => self.push_open_read(rec, Some(args), ReadSource::Record, false),
+            _ => self.push_open_read(rec, None, ReadSource::Record, filtered_find_first),
         }
         true
+    }
+
+    /// The load of the missing fields of partial record `rec` from its stored row (`load_missing_fields_of`), by a field
+    /// read or by `LoadFields`: a read for the chains beside a RecordRef lock, which no cell has (review of PR 10874, round
+    /// 5, HIGH 1). Main's rollback rule did not see it, and still does not.
+    pub(crate) fn note_field_load(&mut self, rec: &Rec) {
+        self.push_open_read(rec, None, ReadSource::FieldLoad, false);
     }
 
     /// The record method [`Session::note_open_read`] counted as reading has returned.
@@ -599,7 +613,7 @@ impl Session {
             RecordCaller::RecordRef => ReadSource::RecordRefBySystemId,
             RecordCaller::Record | RecordCaller::Runtime => ReadSource::Record,
         };
-        self.push_open_read(rec, None, source);
+        self.push_open_read(rec, None, source, false);
     }
 
     /// `RecordRef.Get(RecordId)` of the row `key` into `rec`: the Get through `record_op`, its read noted as a RecordRef's.
@@ -627,9 +641,10 @@ impl Session {
     }
 
     /// Notes a read of `rec` (`key` for a Get) made by `source`: for the rollback rule when main's saw it (all but a
-    /// RecordRef.GetBySystemId), for the chains beside a RecordRef lock when it is not of the Company table. A temporary
-    /// record's read is not noted.
-    fn push_open_read(&mut self, rec: &Rec, key: Option<&[Value]>, source: ReadSource) {
+    /// RecordRef.GetBySystemId and a field load), for the chains beside a RecordRef lock when it is not of the Company table;
+    /// a read of the Company table counts, with whether the first was a FindFirst with a filter (`filtered_find_first`). A
+    /// temporary record's read is not noted.
+    fn push_open_read(&mut self, rec: &Rec, key: Option<&[Value]>, source: ReadSource, filtered_find_first: bool) {
         let r = rec.borrow();
         if r.temporary {
             return;
@@ -641,11 +656,11 @@ impl Session {
             reads.rollback.note(r.table, &r.company, key, locks_before, source);
         }
         if of_company {
-            match reads.company_read_at {
-                None => reads.company_read_at = Some(locks_before),
-                Some(n) if n != locks_before => reads.company_reads_apart = true,
-                Some(_) => {}
+            if reads.company_read_at.is_none() {
+                reads.company_read_at = Some(locks_before);
+                reads.company_read_filtered_find_first = filtered_find_first;
             }
+            reads.company_reads = reads.company_reads.saturating_add(1);
         } else {
             reads.chain.note(r.table, &r.company, key, locks_before, source);
         }

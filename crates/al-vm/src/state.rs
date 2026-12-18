@@ -1129,8 +1129,10 @@ pub(crate) struct OpenReads {
     pub(crate) chain: ReadSummary,
     /// How many LockTable calls ran before the first read of the Company table.
     pub(crate) company_read_at: Option<usize>,
-    /// A later read of the Company table came after another number of LockTable calls than the first.
-    pub(crate) company_reads_apart: bool,
+    /// How many reads of the Company table (saturating).
+    pub(crate) company_reads: u32,
+    /// The first read of the Company table was a FindFirst with a filter, as the cells read it.
+    pub(crate) company_read_filtered_find_first: bool,
     /// A read of a table's rows that no record method noted (a Query, a TableRelation check): only the chains beside a
     /// RecordRef lock read it.
     pub(crate) outside_record_methods: std::cell::Cell<bool>,
@@ -1214,6 +1216,9 @@ pub(crate) enum ReadSource {
     RecordRefGet,
     /// `RecordRef.GetBySystemId`: main's rollback rule did not see it.
     RecordRefBySystemId,
+    /// The load of a partial record's missing fields, by a field read or by `LoadFields`: main's rollback rule did not see
+    /// it.
+    FieldLoad,
 }
 
 /// One LockTable of the open transaction.

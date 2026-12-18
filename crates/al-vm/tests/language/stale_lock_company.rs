@@ -17,7 +17,7 @@ table 2000000006 Company { DataPerCompany = false; fields { field(1; Name; Text[
 codeunit 69741 C
 {
     procedure Answer(Steps: Text; Write: Text): Text
-    var Stale: Record "SLC Row"; Any: Record "SLC Row"; Fresh: Record "SLC Row"; InOther: Record "SLC Row"; InThird: Record "SLC Row"; Side: Record "SLC Side"; SideInOther: Record "SLC Side"; Rel: Record "SLC Rel"; Company: Record Company; Rows: Query "SLC Rows"; RR: RecordRef; Sys: RecordRef; Iso: RecordRef; Step: Text; N: Integer;
+    var Stale: Record "SLC Row"; Any: Record "SLC Row"; Fresh: Record "SLC Row"; InOther: Record "SLC Row"; InThird: Record "SLC Row"; Side: Record "SLC Side"; SideInOther: Record "SLC Side"; Rel: Record "SLC Rel"; Company: Record Company; Rows: Query "SLC Rows"; RR: RecordRef; Sys: RecordRef; Iso: RecordRef; Part: Record "SLC Row"; Step: Text; N: Integer;
     begin
         Company.Name := 'SLC B';
         Company.Insert();
@@ -35,6 +35,7 @@ codeunit 69741 C
         end;
         if Steps.StartsWith('getbuffer') then
             Stale.Get(1);
+        if Steps.StartsWith('partialget') then begin Part.SetLoadFields("No."); Part.Get(1); end;
         if Steps.StartsWith('findfirstbuffer') then begin Stale.SetRange("No.", 1); Stale.FindFirst(); end;
         if Steps.StartsWith('findsetbuffer') then begin Stale.SetRange("No.", 1); Stale.FindSet(); end;
         if Steps.StartsWith('findeqbuffer') then begin Stale."No." := 1; Stale.Find('='); end;
@@ -69,6 +70,12 @@ codeunit 69741 C
                 'getsysidref': begin Sys.Open(Database::"SLC Row"); Sys.GetBySystemId(Any.SystemId); end;
                 'getsysidrefmiss': begin Sys.Open(Database::"SLC Row"); if Sys.GetBySystemId(CreateGuid()) then; end;
                 'companyread': begin Company.SetRange(Name, 'SLC B'); Company.FindFirst(); end;
+                'companyget': Company.Get('SLC B');
+                'companycount': N := Company.Count();
+                'companyisempty': begin Company.SetRange(Name, 'SLC B'); if Company.IsEmpty() then; end;
+                'partialgetrow': begin Part.SetLoadFields("No."); Part.Get(1); end;
+                'loadbody': if Part.Body = '' then;
+                'loadfields': Part.LoadFields(Body);
                 'query': begin Rows.Open(); while Rows.Read() do; Rows.Close(); end;
                 'validaterel': begin Rel."No." := 1; Rel.Validate(RowNo, 1); end;
                 'lockotherthird': begin InThird.ChangeCompany('SLC C'); InThird.LockTable(); end;
@@ -139,6 +146,7 @@ codeunit 69741 C
             'lockrefthird': begin RR.Open(Database::"SLC Row", false, 'SLC C'); RR.LockTable(); end;
             'locksidethenref': begin SideInB.ChangeCompany('SLC B'); SideInB.LockTable(); RR.Open(Database::"SLC Row"); RR.LockTable(); end;
             'lockrefthenget': begin RR.Open(Database::"SLC Row"); RR.LockTable(); Any.Get(1); end;
+            'companyreadthenref': begin Company.SetRange(Name, 'SLC B'); Company.FindFirst(); RR.Open(Database::"SLC Row"); RR.LockTable(); end;
         end;
         Stale.Body := 'stale';
         asserterror begin
@@ -461,6 +469,18 @@ fn a_recordref_lock_beside_a_step_no_cell_has_keeps_mains_refusal() {
         ("companyread lockside lockrefother", "modify", refused),
         // Locks of the table in two other companies.
         ("lockrefother lockotherthird", "modify", refused),
+        // A load of a partial record's missing fields reads the row: by a field read or by LoadFields, after a partial Get
+        // before the Commit (F1) or after the lock (F3) (review of PR 10874, round 5, HIGH 1).
+        ("partialget lockrefother loadbody", "modify", refused),
+        ("partialget lockrefother loadfields", "modify", refused),
+        ("lockrefother partialgetrow loadbody", "modify", refused),
+        // A read of the Company table other than the cells' one filtered FindFirst: a Get, a Count, an IsEmpty, two reads
+        // (review of PR 10874, round 5, HIGH 2). An unfiltered read is refused here before the rule (the companies are not
+        // named); the neighbor app, which names them, has it.
+        ("companyget lockrefother", "modify", refused),
+        ("companycount lockrefother", "modify", refused),
+        ("companyisempty lockrefother", "modify", refused),
+        ("companyread companyread lockrefother", "modify", refused),
     ]);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
@@ -587,6 +607,8 @@ fn a_recordref_chain_for_a_buffer_of_another_company_is_served_only_as_measured(
         ("lockref", "raised"),
         ("locksidethenref", "beside a RecordRef lock"),
         ("lockrefthenget", "beside a RecordRef lock"),
+        // A read of the Company table: the cell for this buffer reads nothing (review of PR 10874, round 5, HIGH 2).
+        ("companyreadthenref", "beside a RecordRef lock"),
     ] {
         let got = run("BufferOfOtherCompany", &[lock]);
         assert!(got.contains(expected), "{lock}: {got}");
