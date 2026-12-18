@@ -458,8 +458,11 @@ codeunit 69890 C
     }
 }
 
-/// FieldIndex(1) to FieldIndex(FieldCount) of the table "FIO Shapes" of `apps` (id, dependencies, files), and whether it was marked.
-fn order_of_apps(apps: Vec<(&str, Vec<&str>, Vec<(&str, String)>)>) -> (String, bool) {
+/// One app of a test: its id, its dependencies and its files (path, source).
+type TestApp<'a> = (&'a str, Vec<&'a str>, Vec<(&'a str, String)>);
+
+/// FieldIndex(1) to FieldIndex(FieldCount) of the table "FIO Shapes" of `apps`, and whether it was marked.
+fn order_of_apps(apps: Vec<TestApp>) -> (String, bool) {
     let apps = apps
         .into_iter()
         .map(|(id, deps, files)| al_testkit::AppSource {
