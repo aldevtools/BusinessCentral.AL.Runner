@@ -463,12 +463,6 @@ impl Session {
         self.store_of(rec).0.change_counter()
     }
 
-    /// Whether the table `object` of `rec`'s store was written after the change counter was `since` ([`Self::store_changes`]); a write to
-    /// another table is not.
-    pub(crate) fn table_changed_since(&mut self, rec: &Rec, object: u32, since: u64) -> bool {
-        self.store_of(rec).0.tables_changed_since(since).contains(&object)
-    }
-
     /// The store of `rec`'s table, and whether that table's rows are marked not measured (read with the table's id, so a
     /// record of no temporary table pays nothing for the mark).
     fn store_of(&mut self, rec: &Rec) -> (&mut MemStore, bool) {

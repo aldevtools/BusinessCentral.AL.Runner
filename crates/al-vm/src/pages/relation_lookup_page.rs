@@ -466,7 +466,10 @@ impl Session {
     fn relation_table_changed_since(&mut self, st: &St, since: u64) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let object = self.table(&rec)?.object;
-        Ok(self.table_changed_since(&rec, object, since))
+        // A temporary table whose rows the corpus does not measure counts as changed (cautious).
+        Ok(self
+            .store_for(&rec)
+            .map_or(true, |store| store.tables_changed_since(since).contains(&object)))
     }
 
     /// The window positions the handler's GoToKey calls hit, in order.
