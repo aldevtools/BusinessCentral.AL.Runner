@@ -1,4 +1,18 @@
 # key	entry
 # Draws and Commit() statements under --isolation test (al-runner issue 10628). No row: main's result.
 # Main serves the rows of runner-function-range-commit and runner-function-codeunit-run itself; only what this pull request changes has a row.
-RC Failed Between C::C_Reads	REFUSED an earlier test of this codeunit changed number sequence 'failed between c', and then
+RC Failed Drawing Run C::B_ReadsNext	REFUSED an earlier test of this codeunit, A_Draws, changed number sequence 'Failed Drawing Run C'
+RC Failed Drawing Run C::C_Reads	REFUSED an earlier test of this codeunit, A_Draws, changed number sequence 'Failed Drawing Run C'
+RC Failed Inner Run C::B_ReadsNext	REFUSED an earlier test of this codeunit, A_Draws, changed number sequence 'Failed Inner Run C'
+RC Failed Inner Run C::C_Reads	REFUSED an earlier test of this codeunit, A_Draws, changed number sequence 'Failed Inner Run C'
+RC Failed Run Before C::B_ReadsNext	REFUSED an earlier test of this codeunit, A_Draws, changed number sequence 'Failed Run Before C'
+RC Failed Run Before C::C_Reads	REFUSED an earlier test of this codeunit, A_Draws, changed number sequence 'Failed Run Before C'
+RC Range Failed Run C::B_ReadsNext	REFUSED an earlier test of this codeunit, A_Draws, changed number sequence 'Range Failed Run C'
+RC Range Failed Run C::C_Reads	REFUSED an earlier test of this codeunit, A_Draws, changed number sequence 'Range Failed Run C'
+RC Trap Between Tests C::D_Reads	REFUSED an earlier test of this codeunit, C_Draws, changed number sequence 'Trap Between Tests C'
+RC Trap Failed Between C::C_Reads	REFUSED an earlier test of this codeunit changed number sequence 'trap failed between c', and then
+RC Trap Page Between C::C_Reads	REFUSED an earlier test of this codeunit changed number sequence 'trap page between c', and then
+RC Trap Range Two C::B_Reads	REFUSED an earlier test of this codeunit, A_Draws, changed number sequence 'Trap Range Two C'
+RC Trap Two Ranges C::B_Reads	REFUSED an earlier test of this codeunit, A_Draws, changed number sequence 'Trap Two Ranges C'
+RC Trap Next First C::B_Reads	REFUSED an earlier test of this codeunit, A_Draws, changed number sequence 'Trap Next First C'
+RC Trap Two Nexts C::B_Reads	REFUSED an earlier test of this codeunit, A_Draws, changed number sequence 'Trap Two Nexts C'

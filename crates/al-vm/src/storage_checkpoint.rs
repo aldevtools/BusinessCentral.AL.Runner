@@ -36,20 +36,26 @@ pub struct StorageCheckpoint {
 }
 
 /// What a checkpoint held and a test changed or removed ([`Session::restore_storage_checkpoint`]): isolated storage
-/// slots by (scope, key) and number sequences by (company, name). `served_*`: those whose state corpus PR 1624 or 1749
-/// measures for the next test only (assumption `runner-function-storage` or `runner-function-no-commit`); the rest is not
-/// measured. `why`: for each sequence in `sequences`, `served_sequences` and `ended_by_test`, the first shape no cell has (the text of
-/// `runner_rollback::NotKept`), for the refusal of a later test.
+/// slots by (scope, key) and number sequences by (company, name), each sequence with the first shape no cell has
+/// ([`UnkeptSequence`]). `served_*`: those whose state corpus PR 1624 or 1749 measures for the next test only (assumption
+/// `runner-function-storage` or `runner-function-no-commit`); the rest is not measured.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Unkept {
     pub isolated: Vec<Key>,
-    pub sequences: Vec<Key>,
+    pub sequences: Vec<UnkeptSequence>,
     pub served_isolated: Vec<Key>,
-    pub served_sequences: Vec<Key>,
-    pub why: Vec<(Key, String)>,
+    pub served_sequences: Vec<UnkeptSequence>,
     /// Sequences served to every later test (`runner_rollback::RULE_MARKS`) that the test that ended, which failed or did
-    /// something else, leaves without a cell: refused from now on, with that shape in `why`.
-    pub ended_by_test: Vec<Key>,
+    /// something else, leaves without a cell: refused from now on, with that shape.
+    pub ended_by_test: Vec<UnkeptSequence>,
+}
+
+/// A number sequence (company, name) of [`Unkept`], and the first shape of it no cell has (the text of
+/// `runner_rollback::NotKept`), for the refusal of a later test.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnkeptSequence {
+    pub key: Key,
+    pub shape: String,
 }
 
 /// Isolated storage slots and number sequences a later test of the running codeunit may not reach, each with the reason
@@ -184,12 +190,13 @@ impl Session {
         }
     }
 
-    /// The running NumberSequence.Next or Range took its numbers ([`Session::begin_runner_log`]), from a sequence with a
-    /// negative increment when `descending`: no cell of corpus PRs 2260 and 2286 draws from one (I10 varies a positive
-    /// increment), so that draw is a step no cell has (pull request 10827, review round 2).
-    pub(crate) fn runner_log_drew(&mut self, descending: bool) {
+    /// The running NumberSequence.Next or Range on sequence `key` took its numbers, `taken` of them
+    /// ([`Session::begin_runner_log`]), from a sequence with a negative increment when `descending`: no cell of corpus PRs
+    /// 2260 and 2286 draws from one (I10 varies a positive increment), so that draw is a step no cell has (pull request
+    /// 10827, review round 2).
+    pub(crate) fn runner_log_drew(&mut self, key: &Key, taken: i64, descending: bool) {
         if let Some(log) = &mut self.unmeasured.runner_log {
-            log.drew();
+            log.drew(loose(&key.0, &key.1), taken);
             if descending {
                 log.other_step(NotKept::Descending);
             }
@@ -306,19 +313,23 @@ impl Session {
         let mut served_again = Vec::new();
         if self.isolated_storage != cp.isolated || self.sequences != sequences {
             changes.isolated = unkept(&cp.isolated, &self.isolated_storage);
-            changes.sequences = unkept(&sequences, &self.sequences);
+            let changed = unkept(&sequences, &self.sequences);
             // corpus PR 1624 ran on BC 28.4 alone (assumption `runner-function-storage`), corpus PR 1749 on BC 28.4 and 29
             // (assumption `runner-function-no-commit`), corpus PR 1884 on BC 27.5, 28.5 and 29.0 (assumption
             // `runner-function-next-kept`), as corpus PRs 2260 and 2286 (`runner-function-range-commit`); another major inherits them (`serve_measured`). No target: none is served.
             let target = self.engine.target.as_ref();
             if let (Some(end), Some(test), true) = (end, &test, target.is_some()) {
-                served_again = self.serve_measured(&mut changes, &mut sequences, &cp.isolated, end, test);
+                served_again = self.serve_measured(&mut changes, changed, &mut sequences, &cp.isolated, end, test);
             } else {
-                let why = NotKept::outside(end.is_some(), test.is_some(), target.is_some()).to_string();
-                changes.why = changes.sequences.iter().map(|k| (k.clone(), why.clone())).collect();
+                let shape = NotKept::outside(end.is_some(), test.is_some(), target.is_some()).to_string();
+                let of_key = |key| UnkeptSequence {
+                    key,
+                    shape: shape.clone(),
+                };
+                changes.sequences = changed.into_iter().map(of_key).collect();
             }
         }
-        served_again.extend(changes.served_sequences.iter().cloned());
+        served_again.extend(changes.served_sequences.iter().map(|s| s.key.clone()));
         let other = self
             .unmeasured
             .runner_log
@@ -326,11 +337,12 @@ impl Session {
             .and_then(|log| log.note_ended(test, end));
         self.end_next_test_marks(ending, &served_again, other.is_some());
         if let Some(other) = other {
-            changes.ended_by_test = self.end_rule_marks(&served_again);
             let shape = other.to_string();
-            changes
-                .why
-                .extend(changes.ended_by_test.iter().map(|k| (k.clone(), shape.clone())));
+            let ended = |key| UnkeptSequence {
+                key,
+                shape: shape.clone(),
+            };
+            changes.ended_by_test = self.end_rule_marks(&served_again).into_iter().map(ended).collect();
         }
         self.isolated_storage = cp.isolated.clone();
         self.isolated_committed = cp.isolated.clone();
@@ -338,14 +350,16 @@ impl Session {
         (changes != Unkept::default()).then_some(changes)
     }
 
-    /// Moves out of `changes` what the corpus PRs of `runner_rollback::left` measure: a kept sequence goes into `sequences`
-    /// as the test left it, and every served key and sequence gets the assumption of its cell. Those of
+    /// Sorts the slots of `changes` and the sequences the test changed (`changed`) by what the corpus PRs of
+    /// `runner_rollback::left` measure: a kept sequence goes into `sequences` as the test left it, and every served key and
+    /// sequence gets the assumption of its cell; an unmeasured sequence goes into `changes.sequences`. Those of
     /// `runner-function-storage` and `runner-function-no-commit` go into the `served_*` lists (read in the next test only);
-    /// those of `runner-function-next-kept` and `runner-function-range-commit` keep their marks until the codeunit ends, and are returned. `checkpoint`: the
+    /// those of `runner-function-next-kept` and of `runner_rollback::RULE_MARKS` keep their marks until the codeunit ends, and are returned. `checkpoint`: the
     /// slots at the checkpoint. On a major that inherits a probe's answer, a served cell's reader takes the inherited mark too.
     fn serve_measured(
         &mut self,
         changes: &mut Unkept,
+        changed: Vec<Key>,
         sequences: &mut HashMap<Key, sessionops::Sequence>,
         checkpoint: &HashMap<Key, (String, bool, bool)>,
         end: TestEnd,
@@ -406,34 +420,39 @@ impl Session {
             Some((_, rest)) if rest == company_scope => Scope::Company,
             _ => Scope::Other,
         };
-        let (mut served_sequences, mut served_slots, mut why) = (Vec::new(), Vec::new(), Vec::new());
-        changes.sequences.retain(|key| {
-            let present = (self.sequences.contains_key(key), sequences.contains_key(key));
-            let (left, not_kept) = left(log, Kind::Sequence, key, Scope::Other, false, present);
-            if !matches!(left, Left::KeptOn(..)) {
-                why.push((key.clone(), not_kept.to_string()));
-            }
+        let (mut served_sequences, mut served_slots) = (Vec::new(), Vec::new());
+        let mut ran_now = Vec::new();
+        for key in changed {
+            let present = (self.sequences.contains_key(&key), sequences.contains_key(&key));
+            let (left, not_kept) = left(log, Kind::Sequence, &key, Scope::Other, false, present);
+            // A kept-on sequence is refused only when the next test ends its second assumption (`end_next_test_marks`).
+            let not_kept = match left {
+                Left::KeptOn(..) => NotKept::OtherBetween,
+                _ => not_kept,
+            };
+            let shape = not_kept.to_string();
             if let Left::KeptOn(_, on) = left {
                 log.kept_on.insert(loose(&key.0, &key.1), on);
+                // The first assumption's cells have no Codeunit.Run: the run's assumption marks the next reader too (review
+                // of PR 10901, round 1).
+                if on == Assumption::RunnerFunctionCodeunitRun {
+                    ran_now.push(key.clone());
+                }
             }
             match left {
                 // `left` serves a kept or put-back sequence only when it was there at the checkpoint and is there
                 // after the test (gone after its own Delete for E5): a missing value is no cell's shape.
                 Left::Kept(a) | Left::KeptOn(a, _) => {
-                    if let (Some(now), Some(then)) = (self.sequences.get(key), sequences.get(key)) {
+                    if let (Some(now), Some(then)) = (self.sequences.get(&key), sequences.get(&key)) {
                         log.keep(key.clone(), now.clone(), then.clone());
                         sequences.insert(key.clone(), now.clone());
                     }
-                    served_sequences.push((key.clone(), a));
-                    false
+                    served_sequences.push((UnkeptSequence { key, shape }, a));
                 }
-                Left::Restored(a) => {
-                    served_sequences.push((key.clone(), a));
-                    false
-                }
-                Left::Unmeasured => true,
+                Left::Restored(a) => served_sequences.push((UnkeptSequence { key, shape }, a)),
+                Left::Unmeasured => changes.sequences.push(UnkeptSequence { key, shape }),
             }
-        });
+        }
         changes.isolated.retain(|slot| {
             let plain = plain_at(checkpoint, slot);
             let present = (self.isolated_storage.contains_key(slot), checkpoint.contains_key(slot));
@@ -450,11 +469,14 @@ impl Session {
             |a: Assumption| measured(a).is_some_and(|r| al_builtins::assumptions::inherited_noted(target, r.source));
         let sequence_marks: Vec<bool> = served_sequences.iter().map(|(_, a)| inherited(*a)).collect();
         let slot_marks: Vec<bool> = served_slots.iter().map(|(_, a)| inherited(*a)).collect();
-        for ((key, a), inherits) in served_sequences.iter().zip(sequence_marks) {
-            self.assume_sequence(key, *a);
+        for ((sequence, a), inherits) in served_sequences.iter().zip(sequence_marks) {
+            self.assume_sequence(&sequence.key, *a);
             if inherits {
-                self.assume_sequence(key, Assumption::VersionInheritsNearestMeasured);
+                self.assume_sequence(&sequence.key, Assumption::VersionInheritsNearestMeasured);
             }
+        }
+        for key in &ran_now {
+            self.assume_kept_on(key, Assumption::RunnerFunctionCodeunitRun);
         }
         for ((slot, a), inherits) in served_slots.iter().zip(slot_marks) {
             self.unmeasured
@@ -470,12 +492,9 @@ impl Session {
                     | Assumption::RunnerFunctionTrappedError
             )
         });
-        changes.served_sequences = next_test.into_iter().map(|(k, _)| k).collect();
-        // The reasons of the sequences refused now or after the next test; a lasting one is never refused.
-        why.retain(|(k, _)| changes.sequences.contains(k) || changes.served_sequences.contains(k));
-        changes.why = why;
+        changes.served_sequences = next_test.into_iter().map(|(s, _)| s).collect();
         changes.served_isolated = served_slots.into_iter().map(|(k, _)| k).collect();
-        lasting.into_iter().map(|(k, _)| k).collect()
+        lasting.into_iter().map(|(s, _)| s.key).collect()
     }
 
     /// From the end of the next test on, a call on isolated storage slot `slot` (scope, key), served by
