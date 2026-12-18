@@ -1913,7 +1913,7 @@ fn geturl_serves_the_cells_of_the_empty_company_and_of_names_no_row_has() {
         Some(measured_urls()),
     );
     assert!(
-        matches!(&r, Ok(Value::Text(t)) if **t == format!("https://win.example.com:8443/BC/No%20Such%20Company%20123/runpage?page=21")),
+        matches!(&r, Ok(Value::Text(t)) if &**t == "https://win.example.com:8443/BC/No%20Such%20Company%20123/runpage?page=21"),
         "{r:?}"
     );
 }
