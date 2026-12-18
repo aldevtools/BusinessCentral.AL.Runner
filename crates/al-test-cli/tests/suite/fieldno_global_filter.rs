@@ -2,9 +2,9 @@
 //! filter, so a table whose filter group 1 (the global group) another record set does not change their answers: they are
 //! not refused (corpus: FieldNoGlobalFilter.al, PR 1751, FieldNoGlobalFilterForms.al, and the matrix of PR 2363). The
 //! calls that already ran before stay clean passes; only the call that needs the exception carries the assumption mark.
-//! Tables with a subscriber, triggers of their own or table extensions, and filters on a Guid, Code, Date or table extension
-//! field are measured by `FieldNoGlobalFilterMatrixKeys.al` (PR 2363) and run through the assumption. The shapes no cell measures
-//! (a Duration filter) keep the refusal.
+//! Tables with a subscriber, triggers of their own or table extensions (any number), keys of any length, and filters on a Guid, Code,
+//! Date or table extension field are measured by `FieldNoGlobalFilterMatrixKeys.al` (PR 2363) and run through the assumption. The
+//! shapes no cell measures (a Duration filter, several table extensions with a trigger or a subscriber) keep the refusal.
 
 use al_builtins::assumptions::Assumption;
 use al_test_cli::report::Outcome;
@@ -13,6 +13,15 @@ const SRC: &str = r#"
 table 71090 "FN Row Two Ext" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
 tableextension 71091 "FN Row Two Ext A" extends "FN Row Two Ext" { fields { field(71091; ExtA; Integer) { } } }
 tableextension 71092 "FN Row Two Ext B" extends "FN Row Two Ext" { fields { field(71092; ExtB; Integer) { } } }
+tableextension 71094 "FN Row Two Ext C" extends "FN Row Two Ext" { fields { field(71094; ExtC; Integer) { } } }
+table 71099 "FN Row Three Ext" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
+tableextension 71100 "FN Row Three Ext A" extends "FN Row Three Ext" { fields { field(71100; ExtA; Integer) { } } }
+tableextension 71101 "FN Row Three Ext B" extends "FN Row Three Ext" { fields { field(71101; ExtB; Integer) { } } }
+tableextension 71102 "FN Row Three Ext C" extends "FN Row Three Ext" { fields { field(71102; ExtC; Integer) { } } }
+table 71095 "FN Row Key3" { fields { field(1; A; Integer) { } field(2; B; Integer) { } field(3; C; Integer) { } field(4; Qty; Integer) { } } keys { key(PK; A, B, C) { } } }
+table 71096 "FN Row Two Ext Trig" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } trigger OnInsert() begin end; }
+tableextension 71097 "FN Row Two Ext Trig A" extends "FN Row Two Ext Trig" { fields { field(71097; ExtA; Integer) { } } }
+tableextension 71098 "FN Row Two Ext Trig B" extends "FN Row Two Ext Trig" { fields { field(71098; ExtB; Integer) { } } }
 table 71093 "FN Row Duration" { fields { field(1; No; Integer) { } field(2; Span; Duration) { } } keys { key(PK; No) { } } }
 table 70970 "FN Row A" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
 table 70972 "FN Row B" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
@@ -191,6 +200,36 @@ codeunit 70971 T
     end;
 
     [Test]
+    procedure Fresh_ThreeTableExtensions_Runs()
+    var R: Record "FN Row Three Ext"; Fresh: Record "FN Row Three Ext";
+    begin
+        R.FilterGroup(1);
+        R.SetRange(ExtC, 1);
+        R.FilterGroup(0);
+        if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure Fresh_ThreeFieldKey_Runs()
+    var R: Record "FN Row Key3"; Fresh: Record "FN Row Key3";
+    begin
+        R.FilterGroup(1);
+        R.SetRange(C, 1);
+        R.FilterGroup(0);
+        if Fresh.FieldNo(Qty) <> 4 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure Fresh_TwoExtensionsWithTrigger_StaysRefused()
+    var R: Record "FN Row Two Ext Trig"; Fresh: Record "FN Row Two Ext Trig";
+    begin
+        R.FilterGroup(1);
+        R.SetRange(Qty, 1);
+        R.FilterGroup(0);
+        if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
     procedure Fresh_DurationFilter_StaysRefused()
     var R: Record "FN Row Duration"; Fresh: Record "FN Row Duration";
     begin
@@ -215,7 +254,7 @@ codeunit 70971 T
 #[test]
 fn field_no_on_a_table_with_an_integer_global_filter_runs_and_marks_only_the_exception() {
     let o = al_testkit::outcomes_and_marks_in(SRC, "T");
-    assert_eq!(o.len(), 16, "{o:?}");
+    assert_eq!(o.len(), 19, "{o:?}");
     let marked = vec![Assumption::TableDefinitionIgnoresGlobalFilterGroupOne];
     for (name, outcome, marks) in &o {
         let (want_pass, want_marks) = match name.as_str() {

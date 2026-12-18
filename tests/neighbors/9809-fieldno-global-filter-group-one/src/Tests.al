@@ -29,6 +29,28 @@ table 97949 "FNN Row TwoExtensions" { fields { field(1; No; Integer) { } field(2
 tableextension 97950 "FNN Row TwoExtensions A" extends "FNN Row TwoExtensions" { fields { field(97950; ExtA; Integer) { } } }
 tableextension 97951 "FNN Row TwoExtensions B" extends "FNN Row TwoExtensions" { fields { field(97951; ExtB; Integer) { } } }
 table 97952 "FNN Row Duration" { fields { field(1; No; Integer) { } field(2; Span; Duration) { } } keys { key(PK; No) { } } }
+table 97953 "FNN Row ThreeExtensions" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
+tableextension 97954 "FNN Row ThreeExtensions A" extends "FNN Row ThreeExtensions" { fields { field(97954; ExtA; Integer) { } } }
+tableextension 97955 "FNN Row ThreeExtensions B" extends "FNN Row ThreeExtensions" { fields { field(97955; ExtB; Integer) { } } }
+tableextension 97956 "FNN Row ThreeExtensions C" extends "FNN Row ThreeExtensions" { fields { field(97956; ExtC; Integer) { } } }
+table 97957 "FNN Row ThreeFieldKey" { fields { field(1; A; Integer) { } field(2; B; Integer) { } field(3; C; Integer) { } field(4; Qty; Integer) { } } keys { key(PK; A, B, C) { } } }
+table 97958 "FNN Row ManyFilters" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } field(3; F3; Integer) { } field(4; F4; Integer) { } field(5; F5; Integer) { } } keys { key(PK; No) { } } }
+table 97959 "FNN Row Two Own Trig" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } trigger OnInsert() begin end; }
+tableextension 97960 "FNN Row Two Own Trig A" extends "FNN Row Two Own Trig" { fields { field(97960; ExtA; Integer) { } } }
+tableextension 97961 "FNN Row Two Own Trig B" extends "FNN Row Two Own Trig" { fields { field(97961; ExtB; Integer) { } } }
+table 97962 "FNN Row Two Ext Trig" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
+tableextension 97963 "FNN Row Two Ext Trig A" extends "FNN Row Two Ext Trig" { fields { field(97963; ExtA; Integer) { } } }
+tableextension 97964 "FNN Row Two Ext Trig B" extends "FNN Row Two Ext Trig" { trigger OnInsert() begin end; }
+table 97965 "FNN Row Two Subscribed" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
+tableextension 97966 "FNN Row Two Subscribed A" extends "FNN Row Two Subscribed" { fields { field(97966; ExtA; Integer) { } } }
+tableextension 97967 "FNN Row Two Subscribed B" extends "FNN Row Two Subscribed" { fields { field(97967; ExtB; Integer) { } } }
+codeunit 97968 "FNN Subscriber Two Ext"
+{
+    [EventSubscriber(ObjectType::Table, Database::"FNN Row Two Subscribed", 'OnAfterInsertEvent', '', false, false)]
+    local procedure OnAfterInsert(var Rec: Record "FNN Row Two Subscribed")
+    begin
+    end;
+}
 codeunit 97942 "FNN Subscriber"
 {
     [EventSubscriber(ObjectType::Table, Database::"FNN Row Nineteen", 'OnAfterInsertEvent', '', false, false)]
@@ -296,6 +318,70 @@ codeunit 97924 "FNN Tests"
     [Test]
     procedure FieldNo_FreshVariable_TwoTableExtensionsInGroup1()
     var R: Record "FNN Row TwoExtensions"; Fresh: Record "FNN Row TwoExtensions";
+    begin
+        R.FilterGroup(1);
+        R.SetRange(Qty, 1);
+        R.FilterGroup(0);
+        if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure FieldNo_FreshVariable_ThreeTableExtensionsInGroup1()
+    var R: Record "FNN Row ThreeExtensions"; Fresh: Record "FNN Row ThreeExtensions";
+    begin
+        R.FilterGroup(1);
+        R.SetRange(ExtC, 1);
+        R.FilterGroup(0);
+        if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure FieldNo_FreshVariable_ThreeFieldKeyThirdFieldInGroup1()
+    var R: Record "FNN Row ThreeFieldKey"; Fresh: Record "FNN Row ThreeFieldKey";
+    begin
+        R.FilterGroup(1);
+        R.SetRange(C, 1);
+        R.FilterGroup(0);
+        if Fresh.FieldNo(Qty) <> 4 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure FieldNo_FreshVariable_ManyFilteredFieldsInGroup1()
+    var R: Record "FNN Row ManyFilters"; Fresh: Record "FNN Row ManyFilters";
+    begin
+        R.FilterGroup(1);
+        R.SetRange(No, 1);
+        R.SetRange(Qty, 1);
+        R.SetRange(F3, 1);
+        R.SetRange(F4, 1);
+        R.SetRange(F5, 1);
+        R.FilterGroup(0);
+        if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure FieldNo_FreshVariable_TwoExtensionsOwnTriggerStaysRefused()
+    var R: Record "FNN Row Two Own Trig"; Fresh: Record "FNN Row Two Own Trig";
+    begin
+        R.FilterGroup(1);
+        R.SetRange(Qty, 1);
+        R.FilterGroup(0);
+        if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure FieldNo_FreshVariable_TwoExtensionsExtensionTriggerStaysRefused()
+    var R: Record "FNN Row Two Ext Trig"; Fresh: Record "FNN Row Two Ext Trig";
+    begin
+        R.FilterGroup(1);
+        R.SetRange(Qty, 1);
+        R.FilterGroup(0);
+        if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure FieldNo_FreshVariable_TwoExtensionsSubscriberStaysRefused()
+    var R: Record "FNN Row Two Subscribed"; Fresh: Record "FNN Row Two Subscribed";
     begin
         R.FilterGroup(1);
         R.SetRange(Qty, 1);
