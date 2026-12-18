@@ -43,10 +43,10 @@ RIP NC 76::SaveAsPdf_Parameters_Unrestricted	REFUSED Report "RIP AP": report pro
 RIP NC 88::OnInitQuit_B_Run_Unrestricted	REFUSED Report "RIP Init Quit B": report property inherentpermissions is not supported yet	27
 RIP NC 88::OnInitQuit_B_Run_Unrestricted	REFUSED Report "RIP Init Quit B": report property inherentpermissions is not supported yet	28
 # A variable made before the lowering and a fresh one meet the same gate; a lowered session ends at the test runner in both (main and head).
-RIP NC 90::RetainedVariable_ObjectId_Lowered	REFUSED the test runner codeunit 130450	29
+RIP NC 90::RetainedVariable_ObjectId_Lowered	REFUSED Report "RIP Self": report property inherentpermissions is not supported yet	29
 RIP NC 90::RetainedVariable_ObjectId_Lowered	REFUSED Report "RIP Self": report property inherentpermissions is not supported yet	27
 RIP NC 90::RetainedVariable_ObjectId_Lowered	REFUSED Report "RIP Self": report property inherentpermissions is not supported yet	28
-RIP NC 92::RetainedVariable_Run_Lowered	REFUSED the test runner codeunit 130450	29
+RIP NC 92::RetainedVariable_Run_Lowered	REFUSED Report "RIP Self": report property inherentpermissions is not supported yet	29
 RIP NC 92::RetainedVariable_Run_Lowered	REFUSED Report "RIP Self": report property inherentpermissions is not supported yet	27
 RIP NC 92::RetainedVariable_Run_Lowered	REFUSED Report "RIP Self": report property inherentpermissions is not supported yet	28
 # A start by the report's own code is refused in an unrestricted session too; a start from test code is the twin cell (corpus PR 2136, ReportInherentTwins.al:2602).
@@ -104,7 +104,7 @@ RIP NC 127::C1_VariableSetterThenRun_Unrestricted	REFUSED Report "RIP C1 X": rep
 RIP NC 128::C2_SaveXml_Unrestricted	ASSUMED error-text-procedure-result,report-inherent-permissions-execute (corpus PR 2136, ReportInherentTwins.al, C2_SaveAs_XmlNoRef :12457)	29
 RIP NC 128::C2_SaveXml_Unrestricted	REFUSED Report "RIP C2 X": report property inherentpermissions is not supported yet	27
 RIP NC 128::C2_SaveXml_Unrestricted	REFUSED Report "RIP C2 X": report property inherentpermissions is not supported yet	28
-RIP NC 130::S1_UsedHelperRecordRef_Unrestricted	ASSUMED error-text-procedure-result,report-inherent-permissions-execute (corpus PR 2136, ReportInherentTwins.al, S1_Plain_ResultUsed :12607)	29
+RIP NC 130::S1_UsedHelperRecordRef_Unrestricted	REFUSED Report "RIP C2 X": report property inherentpermissions is not supported yet	29
 RIP NC 130::S1_UsedHelperRecordRef_Unrestricted	REFUSED Report "RIP C2 X": report property inherentpermissions is not supported yet	27
 RIP NC 130::S1_UsedHelperRecordRef_Unrestricted	REFUSED Report "RIP C2 X": report property inherentpermissions is not supported yet	28
 RIP NC 131::S1_DroppedNoRecordRef_Unrestricted	REFUSED Report "RIP C2 X": report property inherentpermissions is not supported yet
@@ -143,7 +143,7 @@ RIP NC 69::Run_InitReport_Unrestricted	REFUSED Report "RIP IX": report property 
 RIP NC 74::Execute_Parameters_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29
 RIP NC 76::SaveAsPdf_Parameters_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29
 RIP NC 88::OnInitQuit_B_Run_Unrestricted	REFUSED Report "RIP Init Quit B": report property inherentpermissions is not supported yet	29
-RIP NC 94::OwnProcedureStart_Unrestricted	REFUSED a start of report id 50906 RIP Self that declares InherentPermissions or InherentEntitlements, made by the code of a report: the probe measured starts from test	29
+RIP NC 94::OwnProcedureStart_Unrestricted	REFUSED Report "RIP Self": report property inherentpermissions is not supported yet	29
 RIP NC 152::RdlcLayout_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
 RIP NC 152::RdlcLayout_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
 RIP NC 152::RdlcLayout_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29
@@ -162,11 +162,11 @@ RIP NC 156::FormatRegion_Variable_Unrestricted	REFUSED Report "RIP AP": report p
 RIP NC 77::DefaultLayout_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
 RIP NC 77::DefaultLayout_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	28
 RIP NC 77::DefaultLayout_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	29
-RIP NC 157::S1_DroppedRecordRefOfItemTable_Unrestricted	ASSUMED error-text-procedure-result,report-inherent-permissions-execute (corpus PR 2136, ReportInherentTwins.al, S1_Plain_ResultDropped :12577)	29
+RIP NC 157::S1_DroppedRecordRefOfItemTable_Unrestricted	REFUSED Report "RIP S1 X": report property inherentpermissions is not supported yet	29
 RIP NC 157::S1_DroppedRecordRefOfItemTable_Unrestricted	REFUSED Report "RIP S1 X": report property inherentpermissions is not supported yet	27
 RIP NC 157::S1_DroppedRecordRefOfItemTable_Unrestricted	REFUSED Report "RIP S1 X": report property inherentpermissions is not supported yet	28
 RIP NC 158::S1_DroppedRecordRefOfOtherTable_Unrestricted	REFUSED Report "RIP S1 X": report property inherentpermissions is not supported yet
-RIP NC 159::S1Variable_DroppedRecordRef_Unrestricted	ASSUMED error-text-procedure-result,report-inherent-permissions-execute (corpus PR 2136, ReportInherentTwins.al, C2 :13344-:13434)	29
+RIP NC 159::S1Variable_DroppedRecordRef_Unrestricted	REFUSED Report "RIP S1V X": report property inherentpermissions is not supported yet	29
 RIP NC 159::S1Variable_DroppedRecordRef_Unrestricted	REFUSED Report "RIP S1V X": report property inherentpermissions is not supported yet	27
 RIP NC 159::S1Variable_DroppedRecordRef_Unrestricted	REFUSED Report "RIP S1V X": report property inherentpermissions is not supported yet	28
 RIP NC 160::Break_Variable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet	27
@@ -216,7 +216,7 @@ RIP NC 175::UseRequestPageGetter_Variable_Unrestricted	REFUSED Report "RIP P2 X"
 RIP NC 175::UseRequestPageGetter_Variable_Unrestricted	REFUSED Report "RIP P2 X": report property inherentpermissions is not supported yet	29
 RIP NC 176::Structure1_SaveAs_Unrestricted	REFUSED Report "RIP H1 X": report property inherentpermissions is not supported yet	27
 RIP NC 176::Structure1_SaveAs_Unrestricted	REFUSED Report "RIP H1 X": report property inherentpermissions is not supported yet	28
-RIP NC 176::Structure1_SaveAs_Unrestricted	REFUSED Report "RIP H1 X": report property inherentpermissions is not supported yet	29
+RIP NC 176::Structure1_SaveAs_Unrestricted	ASSUMED error-text-procedure-result,report-inherent-permissions-execute (corpus PR 2136, Twin10 G1_S1_LP_SA :1223)	29
 RIP NC 177::Structure2_SaveAs_Unrestricted	REFUSED Report "RIP H2 X": report property inherentpermissions is not supported yet	27
 RIP NC 177::Structure2_SaveAs_Unrestricted	REFUSED Report "RIP H2 X": report property inherentpermissions is not supported yet	28
 RIP NC 177::Structure2_SaveAs_Unrestricted	REFUSED Report "RIP H2 X": report property inherentpermissions is not supported yet	29

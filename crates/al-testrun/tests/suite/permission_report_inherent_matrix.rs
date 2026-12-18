@@ -110,9 +110,10 @@ fn kinds() -> Vec<Kind> {
             page: false,
             body: "UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {L} dataset { dataitem(Row; \"MX Row\") { RequestFilterFields = Id; column(Id; Id) { } } dataitem(Tmp; \"MX Row\") { UseTemporary = true; column(TmpId; Id) { } } }",
         },
-        // Item structures no cell ran (corpus PR 2136 cells 1 to 10 of the probe round ordered with this review): two top-level items over one
-        // table, three or five siblings, a chain of three nested items, a parent with several linked children. Every one refuses until its cell
-        // is measured; the structure is decided by each item (top level or nested, linked, temporary), not by a count.
+        // Item structures of corpus PR 2136 round 10 (Twin10 G1_S1 to G1_S10, `rdlc_items_measured`): K9a two top-level items over one table
+        // (S1 and S2, SaveAs with the result used only); K9b three siblings over two tables, K9c a chain of three linked items that state no
+        // `DataItemLinkReference` (every cell states it) and K9e linked items over a table the parent does not read refuse; K9d is the chain
+        // of S4. The structure is decided by each item (top level or nested, linked, temporary), not by a count.
         Kind {
             key: "K9a",
             page: false,
@@ -127,6 +128,16 @@ fn kinds() -> Vec<Kind> {
             key: "K9c",
             page: false,
             body: "UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {L} dataset { dataitem(Row; \"MX Row\") { column(Id; Id) { } dataitem(Inner; \"MX Row\") { DataItemLink = Id = field(Id); column(InId; Id) { } dataitem(Inner2; \"MX Row\") { DataItemLink = Id = field(Id); column(In2Id; Id) { } } } } }",
+        },
+        Kind {
+            key: "K9d",
+            page: false,
+            body: "UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {L} dataset { dataitem(Row; \"MX Row\") { column(Id; Id) { } dataitem(Inner; \"MX Row\") { DataItemLinkReference = Row; DataItemLink = Id = field(Id); column(InId; Id) { } dataitem(Inner2; \"MX Row\") { DataItemLinkReference = Inner; DataItemLink = Id = field(Id); column(In2Id; Id) { } } } } }",
+        },
+        Kind {
+            key: "K9e",
+            page: false,
+            body: "UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {L} dataset { dataitem(Row; \"MX Row\") { column(Id; Id) { } dataitem(Inner; \"MX Log\") { DataItemLinkReference = Row; DataItemLink = Name = field(Id); column(InName; Name) { } } } }",
         },
         // The same items in the other order (the temporary one first): no cell ran it.
         Kind {
@@ -293,6 +304,15 @@ const SERVED: &[(&str, &str, &str)] = &[
     // A top-level temporary item, the RecordRef forms only.
     ("K7t", "SaveXmlRef", "R8 :13674"),
     ("K7t", "SaveXmlRefDropped", "R8 :13644"),
+    // Round 10: a rendering section with an OnPreReport and the result dropped, no request page (G3_12b ok :2333, :2393, error :2423, :2483).
+    ("K1", "SaveXmlDropped", "G3_12b_ok_NoRef_Dropped :2333/G3_12b_err_NoRef_Dropped :2423"),
+    ("K1", "SaveXmlRefDropped", "G3_12b_ok_RecordRef_Dropped :2393/G3_12b_err_RecordRef_Dropped :2483"),
+    // Two top-level items over one table, the result used (G1_S1_LP_SA :1223, _SAR :1253, G1_S2_LP_SA :1373, _SAR :1403).
+    ("K9a", "SaveXmlStatic", "G1_S1_LP_SA :1223, G1_S2_LP_SA :1373"),
+    ("K9a", "SaveXmlRef", "G1_S1_LP_SAR :1253, G1_S2_LP_SAR :1403"),
+    // A chain of linked items that state their parent (G1_S4_LP_SA :1643, _SAR :1673).
+    ("K9d", "SaveXmlStatic", "G1_S4_LP_SA :1643"),
+    ("K9d", "SaveXmlRef", "G1_S4_LP_SAR :1673"),
     // An RDLC report with a request page that is not shown (FRP).
     ("K8", "RunIdFalse", "FRP :7171/:7181/:7191"),
     ("K8", "SaveXmlStatic", "FRP :7201/:7211/:7221"),
@@ -523,11 +543,88 @@ codeunit 53803 "MX T Default" { Subtype = Test; [Test] procedure Run() begin Rep
 }
 
 /// R9 states the `DefaultLayout = RDLC; RDLCLayout` pair and an OnPreReport (ReportInherentTwins.al :25727-:25728, :25743): its kind (K7)
-/// serves the dropped SaveAs without a RecordRef; the same report with a rendering section instead of the pair (K1, `Kind::RdlcEarlier`) has
-/// no such cell and is refused.
+/// serves the dropped SaveAs without a RecordRef. A rendering section with an OnPreReport (K1) has the cells G3_12b of round 10
+/// (Twin10 :2333, :2423) and serves it too; the same report with a request page (K8, FRP) has none.
 #[test]
-fn the_dropped_save_without_a_recordref_is_served_for_the_layout_pair_report_and_not_for_a_rendering_section() {
+fn the_dropped_save_without_a_recordref_is_served_where_a_cell_ran_it() {
     let has = |kind: &str| SERVED.iter().any(|r| r.0 == kind && r.1 == "SaveXmlDropped");
     assert!(has("K7"), "R9's report");
-    assert!(!has("K1"), "a rendering section with an OnPreReport");
+    assert!(has("K1"), "G3_12b's rendering section with an OnPreReport");
+    assert!(!has("K8"), "a request page: FRP ran no dropped result");
+    assert!(!has("K9a"), "G1's structures ran the result used only");
+}
+
+/// Cell 28 (Twin10 G5_28_Restrictive_* :3246, :3279, G5_28_NonRestrictive_* :3312, :3345): a test method with `[TestPermissions(Restrictive)]`
+/// or `(NonRestrictive)` in a codeunit with `TestPermissions = Disabled` is served for the two shapes the cells ran: the static SaveAs to
+/// Xml of an RDLC layout-pair report with an OnPreReport, and `Run(Id, false)` of a ProcessingOnly report with OnPreReport and OnPostReport
+/// and no item. A report without the OnPreReport, with only one of the two triggers, or the other form keeps main's refusal.
+#[test]
+fn a_method_attribute_serves_the_two_shapes_of_cell_28_and_refuses_the_others() {
+    let app = r#"
+table 54000 "MA Row" { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } keys { key(PK; Id) { Clustered = true; } } }
+table 54001 "MA Log" { fields { field(1; Name; Text[50]) { } } keys { key(PK; Name) { Clustered = true; } } }
+report 54010 "MA Pre Post X" { ProcessingOnly = true; UseRequestPage = false; InherentPermissions = X; trigger OnPreReport() var L: Record "MA Log"; begin L.Name := 'a'; if L.Insert() then; end; trigger OnPostReport() begin end; }
+report 54011 "MA Post Only X" { ProcessingOnly = true; UseRequestPage = false; InherentPermissions = X; trigger OnPostReport() begin end; }
+report 54012 "MA Pre Only X" { ProcessingOnly = true; UseRequestPage = false; InherentPermissions = X; trigger OnPreReport() var L: Record "MA Log"; begin L.Name := 'a'; if L.Insert() then; end; }
+report 54013 "MA Pair Pre X" { UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; InherentPermissions = X; dataset { dataitem(Row; "MA Row") { column(Id; Id) { } } } trigger OnPreReport() begin end; }
+report 54014 "MA Pair X" { UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; InherentPermissions = X; dataset { dataitem(Row; "MA Row") { column(Id; Id) { } } } }
+codeunit 54020 "MA Tests"
+{
+    Subtype = Test; TestPermissions = Disabled;
+    local procedure Save(Id: Integer) begin Save2(Id); end;
+    local procedure Save2(Id: Integer) var B: Record "MA Row" temporary; O: OutStream; R: Boolean; begin B.Data.CreateOutStream(O); R := Report.SaveAs(Id, '', ReportFormat::Xml, O); end;
+    [Test] [TestPermissions(TestPermissions::Restrictive)] procedure Restrictive_PrePost_Run() begin Report.Run(Report::"MA Pre Post X", false); end;
+    [Test] [TestPermissions(TestPermissions::NonRestrictive)] procedure NonRestrictive_PrePost_Run() begin Report.Run(Report::"MA Pre Post X", false); end;
+    [Test] [TestPermissions(TestPermissions::Restrictive)] procedure Restrictive_PostOnly_Run() begin Report.Run(Report::"MA Post Only X", false); end;
+    [Test] [TestPermissions(TestPermissions::Restrictive)] procedure Restrictive_PreOnly_Run() begin Report.Run(Report::"MA Pre Only X", false); end;
+    [Test] [TestPermissions(TestPermissions::Restrictive)] procedure Restrictive_PairPre_Save() begin Save(Report::"MA Pair Pre X"); end;
+    [Test] [TestPermissions(TestPermissions::NonRestrictive)] procedure NonRestrictive_PairPre_Save() begin Save(Report::"MA Pair Pre X"); end;
+    [Test] [TestPermissions(TestPermissions::Restrictive)] procedure Restrictive_Pair_Save() begin Save(Report::"MA Pair X"); end;
+    [Test] [TestPermissions(TestPermissions::Restrictive)] procedure Restrictive_PairPre_Run() begin Report.Run(Report::"MA Pair Pre X", false); end;
+    [Test] [TestPermissions(TestPermissions::Restrictive)] procedure Restrictive_PrePost_Save_Refused() begin Save(Report::"MA Pre Post X"); end;
+    [Test] procedure Inherit_PrePost_Run() begin Report.Run(Report::"MA Pre Post X", false); end;
+}
+"#;
+    let rt = run_app(app);
+    let served = |t: &str| served(&rt, t).unwrap_or_else(|e| panic!("{e}"));
+    for t in [
+        "Restrictive_PrePost_Run",
+        "NonRestrictive_PrePost_Run",
+        "Restrictive_PairPre_Save",
+        "NonRestrictive_PairPre_Save",
+        "Inherit_PrePost_Run",
+    ] {
+        assert!(served(t), "{t}: a cell ran it");
+    }
+    for t in [
+        "Restrictive_PostOnly_Run",
+        "Restrictive_PreOnly_Run",
+        "Restrictive_Pair_Save",
+        "Restrictive_PairPre_Run",
+        "Restrictive_PrePost_Save_Refused",
+    ] {
+        assert!(!served(t), "{t}: no cell ran it");
+    }
+}
+
+/// A RecordRef made from a Variant that holds a record of the item's table (`Ref.GetTable(RecVar)`, the helper of S1_Plain_ResultUsed
+/// :12607) is a plain RecordRef of that table: served as the one made from the record itself.
+#[test]
+fn a_recordref_from_a_variant_of_the_items_table_is_served() {
+    let app = r#"
+table 54100 "MV Row" { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } keys { key(PK; Id) { Clustered = true; } } }
+report 54110 "MV Pair X" { UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; InherentPermissions = X; dataset { dataitem(Row; "MV Row") { column(Id; Id) { } } } }
+codeunit 54120 "MV Saver" { procedure SaveUsed(ReportId: Integer; var Out: OutStream; RecVar: Variant): Boolean var Ref: RecordRef; begin Ref.GetTable(RecVar); exit(Report.SaveAs(ReportId, '', ReportFormat::Xml, Out, Ref)); end; }
+codeunit 54121 "MV Tests"
+{
+    Subtype = Test; TestPermissions = Disabled;
+    [Test] procedure Variant_Ref() var S: Codeunit "MV Saver"; B: Record "MV Row" temporary; Row: Record "MV Row"; O: OutStream; R: Boolean; begin B.Data.CreateOutStream(O); R := S.SaveUsed(Report::"MV Pair X", O, Row); end;
+}
+"#;
+    let rt = run_app(app);
+    assert!(
+        served(&rt, "Variant_Ref").expect("outcome"),
+        "{:?}",
+        result(&rt, "Variant_Ref").outcome
+    );
 }

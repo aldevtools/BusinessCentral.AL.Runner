@@ -2019,8 +2019,8 @@ report 51618 "RX SelfQuit"
     InherentPermissions = X;
     dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
     rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
-    procedure Touch() begin end;
-    procedure Again() begin Report.Run(Report::"RX SelfQuit"); end;
+    procedure Touch(Dummy: Boolean) begin end;
+    procedure Again(Dummy: Boolean) begin Report.Run(Report::"RX SelfQuit"); end;
     trigger OnInitReport() var Log: Record "RX Log"; Flag: Codeunit "RX Flag"; begin Log.Name := 'init'; if Log.Insert() then; if Flag.QuitNow() then CurrReport.Quit(); end;
     trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'pre'; Log.Insert(); end;
 }
@@ -2030,8 +2030,8 @@ report 51619 "RX SelfLog"
     UseRequestPage = false;
     InherentPermissions = X;
     dataset { dataitem(Row; "RX Row") { } }
-    procedure Touch() begin end;
-    procedure Again() begin Report.Run(Report::"RX SelfLog"); end;
+    procedure Touch(Dummy: Boolean) begin end;
+    procedure Again(Dummy: Boolean) begin Report.Run(Report::"RX SelfLog"); end;
     trigger OnInitReport() var Log: Record "RX Log"; begin Log.Name := 'init'; if Log.Insert() then; end;
     trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'pre'; Log.Insert(); end;
 }
@@ -2059,7 +2059,7 @@ report 51623 "RX SelfProcHelper"
     UseRequestPage = false;
     InherentPermissions = X;
     dataset { dataitem(Row; "RX Row") { } }
-    procedure ViaHelper() var Back: Codeunit "RX SelfHelper"; begin Back.Go(2); end;
+    procedure ViaHelper(Dummy: Boolean) var Back: Codeunit "RX SelfHelper"; begin Back.Go(2); end;
 }
 codeunit 51680 "RX SelfHelper"
 {
@@ -2079,8 +2079,8 @@ report 51620 "RX SelfPlain"
     UseRequestPage = false;
     InherentPermissions = X;
     dataset { dataitem(Row; "RX Row") { } }
-    procedure Touch() begin end;
-    procedure Again() begin Report.Run(Report::"RX SelfPlain"); end;
+    procedure Touch(Dummy: Boolean) begin end;
+    procedure Again(Dummy: Boolean) begin Report.Run(Report::"RX SelfPlain"); end;
     trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'pre'; Log.Insert(); end;
 }
 codeunit 51663 "RX Pub"
@@ -2150,7 +2150,7 @@ codeunit 51620 "RX Cell"
         Commit();
         case Which of
             1:
-                SelfPlain.Again();
+                SelfPlain.Again(true);
             2:
                 Report.Run(Report::"RX X", false);
             3:
@@ -2158,7 +2158,7 @@ codeunit 51620 "RX Cell"
             4:
                 Report.Run(Report::"RX SelfViaHelper", false);
             5:
-                ViaProc.ViaHelper();
+                ViaProc.ViaHelper(true);
         end;
     end;
 
@@ -2166,12 +2166,12 @@ codeunit 51620 "RX Cell"
     var Seeded: Record "RX Row"; Flag: Codeunit "RX Flag";
     begin
         if (Which = 107) or (Which = 108) then begin
-            SelfLog.Touch();
+            SelfLog.Touch(true);
             Flag.SetQuit(true);
         end;
         // The variable is made before the set is lowered.
         if (Which >= 109) and (Which <= 112) then
-            SelfPlain.Touch();
+            SelfPlain.Touch(true);
         Seeded.Id := 1;
         Seeded.Insert();
         Commit();
@@ -2212,9 +2212,9 @@ codeunit 51620 "RX Cell"
             104:
                 Result := Report.SaveAs(Report::"RX X", '', ReportFormat::Xml, OutS);
             107:
-                SelfQuit.Again();
+                SelfQuit.Again(true);
             108:
-                SelfLog.Again();
+                SelfLog.Again(true);
             105:
                 Report.Run(Report::"RX InitQuit");
             106:

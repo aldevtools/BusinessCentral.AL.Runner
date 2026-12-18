@@ -8,6 +8,7 @@
 use crate::data_file_types::guid_type;
 use crate::dataset::{self, Column, Dataset};
 use crate::pages::{ParamsCall, RequestClosed, into_st, st_of};
+use crate::state::ReportStart;
 use crate::transactions::TxModel;
 use crate::ui::UiKind;
 use crate::{Session, Signal};
@@ -872,7 +873,7 @@ impl Session {
     // ------------------------------------------------------------------ OnInitReport
 
     /// First use of an instance: its globals are made and, for a report, `OnInitReport` runs once.
-    pub(crate) fn first_use(&mut self, inst: &Inst) -> Result<(), Signal> {
+    pub(crate) fn first_use(&mut self, inst: &Inst, routine: usize) -> Result<(), Signal> {
         self.variable_procedure_ran(inst);
         self.refuse_after_kept_quit(inst)?;
         // A report variable a `Run` just reset starts again with its next call of anything but `Run`: `OnInitReport`
@@ -885,7 +886,7 @@ impl Session {
         if inst.borrow().initialized {
             return Ok(());
         }
-        if self.report_init_by(inst, crate::state::ReportStart::FirstUse)? {
+        if self.report_init_by(inst, crate::state::ReportStart::FirstUse, Some(routine))? {
             return unsupported("CurrReport.Quit in OnInitReport while a procedure first uses the report (not pinned)");
         }
         // The request page's OnInit runs here, after OnInitReport and before the procedure's body, so what the procedure sets
@@ -909,11 +910,11 @@ impl Session {
     /// Makes the globals of `inst` and, for a report that had none, runs `OnInitReport`. Returns
     /// whether the trigger quit the report.
     fn report_init(&mut self, inst: &Inst) -> Result<bool, Signal> {
-        self.report_init_by(inst, crate::state::ReportStart::Init)
+        self.report_init_by(inst, crate::state::ReportStart::Init, None)
     }
 
-    /// `report_init`; `start` is what `CurrReport.Preview()` sees in OnInitReport.
-    fn report_init_by(&mut self, inst: &Inst, start: crate::state::ReportStart) -> Result<bool, Signal> {
+    /// `report_init`; `start` is what `CurrReport.Preview()` sees in OnInitReport, `routine` the procedure a first use calls.
+    fn report_init_by(&mut self, inst: &Inst, start: ReportStart, routine: Option<usize>) -> Result<bool, Signal> {
         let first = self.first_report_use(inst);
         if first {
             self.report
@@ -934,7 +935,7 @@ impl Session {
             return Ok(false);
         }
         let on_init = o.report.as_ref().and_then(|r| r.on_init);
-        self.report_admission_at(object, start, on_init.is_some())?;
+        self.report_admission_at(object, start, on_init.is_some(), routine)?;
         let Some(on_init) = on_init else { return Ok(false) };
         // CurrReport.Quit in OnInitReport stops OnPreReport and the body
         // (corpus:"Test OnInitReport Timing"/QuitInOnInitReport_StopsPreReportAndBody, QuitInOnInitReport_StopsPreReportAndBody).

@@ -6,12 +6,16 @@
 //!   (`corpus-pr2075:"LT RI Report Execute"`).
 //! - Unlowered session: the start forms of the twin cells on a report of a kind whose cells ran them (`twin_forms`, `report_features`),
 //!   in a test codeunit with `TestPermissions = Disabled`, on the newest supported major (corpus PR 2136); BC 27 and 28 keep main's
-//!   refusal there. The lowered arm above serves on every supported major.
+//!   refusal there. The lowered arm above serves on every supported major. Round 10 (`"LT RIT Twin10 Tests"`) widened the item
+//!   structures, the request pages and the dropped result of an RDLC report, the ProcessingOnly report without an item, the first use of a
+//!   variable by a procedure and the RecordRef's state, and added the method attribute of cell 28 (`MethodState`). The bodies of the
+//!   triggers and procedures are not read: an unlowered session has no permission check (the entry's third clause).
 //!
 //! Every served start carries the assumption `report-inherent-permissions-execute`. The checks no start form changes run in
 //! `report_admission`, before OnInitReport, so a `CurrReport.Quit` there cannot skip them.
 
 use super::*;
+use crate::permission_bulk_no_match::MethodState;
 use crate::permissions::Verdict;
 mod report_features;
 mod twin_forms;
@@ -402,10 +406,22 @@ impl Session {
         Some(match v {
             Value::Library(_, h) => match &*h.borrow() {
                 al_builtins::value::LibraryValue::RecordRef(rec) => {
-                    let table = rec.borrow().table as usize;
+                    let rec = rec.borrow();
+                    // The RecordRef of the cells: a stored table's, no company, no marks, the table's own keys, ascending or descending
+                    // as a whole (G5_21 :2813-:2933: a filter, the second key, descending, the last row; the others no state at all).
+                    let plain = !rec.temporary
+                        && rec.company.is_none()
+                        && rec.marks.is_empty()
+                        && !rec.marked_only
+                        && rec.adhoc.is_none()
+                        && rec.filter_group == 0
+                        && rec.field_descending == 0;
                     // A temporary item's table is no cell's RecordRef (R8's is the first item's).
-                    (schema.report().items.iter())
-                        .any(|i| i.table == Some(table) && !i.stated_properties.iter().any(|p| p == "usetemporary"))
+                    plain
+                        && (schema.report().items.iter()).any(|i| {
+                            i.table == Some(rec.table as usize)
+                                && !i.stated_properties.iter().any(|p| p == "usetemporary")
+                        })
                 }
                 _ => false,
             },
@@ -475,22 +491,29 @@ impl Session {
         let Some(report) = self.engine.program.objects[object].report.as_ref() else {
             return self.declaring_refused(object);
         };
-        let Ok(starts) = report_features::covered(&self.engine, object) else {
+        let Ok(covered) = report_features::covered(&self.engine, object) else {
             return self.declaring_refused(object);
         };
-        let kind = Kind::of(
-            starts,
-            report.processing_only,
-            report.items.is_empty(),
-            report.on_pre.is_some(),
-        );
-        let measured = twin.is_some_and(|t| kind.serves(t));
+        let kind = Kind::of(covered.starts, report.processing_only, report.items.is_empty());
+        let pre = report.on_pre.is_some();
+        // The test method's own TestPermissions: the property alone (every cell but 28) or the attribute of cell 28 (two shapes).
+        let measured = twin.is_some_and(|t| {
+            kind.serves(t, pre)
+                && covered.serves(t)
+                && match self.test_method_state() {
+                    Some(MethodState::Disabled) => true,
+                    Some(MethodState::Attribute) => {
+                        kind.serves_under_method_attribute(t, pre, report.on_post.is_some())
+                    }
+                    None => false,
+                }
+        });
         // The unlowered cells ran on BC 29: there 27 and 28 keep main's refusal, a later major inherits them (flagged, read last). The
         // lowered arm serves on every supported version (the probe of PR 2075 measured each).
         let target = self.engine.target.as_ref();
         let version =
             || al_builtins::assumptions::measured_in(target, al_version::report_inherent_twins_measured(target));
-        if measured && self.test_method_permissions_disabled() && version() {
+        if measured && version() {
             assume(Assumption::ReportInherentPermissionsExecute);
             return Ok(());
         }
@@ -620,17 +643,46 @@ impl Session {
         object: usize,
         start: crate::state::ReportStart,
         has_init: bool,
+        routine: Option<usize>,
     ) -> Result<(), Signal> {
         if !has_init && (self.report_restricted() || start != crate::state::ReportStart::FirstUse) {
             return Ok(());
         }
-        self.report_admission(object)
+        self.report_admission(object, routine)
+    }
+
+    /// The first use of a variable of a declaring report by a procedure, as cells 13 to 18 ran it (Twin10 :2513-:2663; P2 :10801, C1
+    /// :12392 earlier): a public procedure of the report with one parameter by value, Text (`SetGlobal`, `Mark`) or Boolean (`SetGuard`),
+    /// and no return value or an Integer (`Mark` returned 41), called by test code or by a codeunit it called (`G4_15`, the variable as a
+    /// `var` parameter). Which procedure, how many variables of the report and in which order they go on to `UseRequestPage(false)` and
+    /// `Run()` is not read: each variable has its own phase (`variable_phase`) and cells 16 and 17 ran two variables in both orders.
+    /// A trigger, a local or internal procedure, other parameters or a caller that is no codeunit keep main's refusal.
+    fn first_use_measured(&self, object: usize, routine: usize) -> Result<(), Signal> {
+        use al_builtins::value::RtType;
+        let objects = &self.engine.program.objects;
+        let signature = objects[object].routines.get(routine).is_some_and(|r| {
+            !r.is_trigger
+                && !r.local
+                && !r.internal
+                && r.params == 1
+                && r.by_var == [false]
+                && matches!(r.locals.first().map(|l| &l.ty), Some(RtType::Text(_) | RtType::Boolean))
+                && matches!(r.ret, None | Some(RtType::Integer))
+        });
+        let by_codeunits = (self.frames.iter().copied())
+            .chain(self.permission_caller_object())
+            .all(|f| objects[f].is_kind(ir::ObjKind::Codeunit));
+        if signature && by_codeunits {
+            Ok(())
+        } else {
+            self.declaring_refused(object)
+        }
     }
 
     /// The admission before the first trigger of the report, whichever start reaches it (`CurrReport.Quit` in OnInitReport returns before
     /// the start gate). Lowered: the checks of every start form, and the denial of a report outside the 2075 shape. Unlowered: the twin
     /// cells' reports have no OnInitReport, so an OnInitReport reached by a start no gate admitted is main's refusal.
-    pub(super) fn report_admission(&mut self, object: usize) -> Result<(), Signal> {
+    pub(super) fn report_admission(&mut self, object: usize, routine: Option<usize>) -> Result<(), Signal> {
         if self.report_inherent(object) == ReportInherent::Absent {
             return Ok(());
         }
@@ -642,6 +694,10 @@ impl Session {
                 return Ok(());
             }
             self.start_context_refused(object)?;
+            // The first use by a procedure: its signature and caller are cells' (`first_use_measured`).
+            if let Some(routine) = routine {
+                self.first_use_measured(object, routine)?;
+            }
             return self.twin_served(object, Some(Twin::FirstUse));
         }
         self.admit_declaring(object)?;

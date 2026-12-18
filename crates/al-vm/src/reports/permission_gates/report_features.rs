@@ -2,10 +2,20 @@
 //! Tests", letters X, E, B, each equal to its twin without the property). `covered` serves a report only when every feature it has is
 //! one of: rounds 1 to 5 (:6569-8680: OnInitReport absent, empty or logging; OnPre/OnPostReport calling a codeunit; item triggers; a
 //! nested item with DataItemLink; column kinds; a request page; a reportextension; FCB, the combined cell), round 6 (:9172-11030: P1 to
-//! P5 ProcessingOnly, R1 to R4 RDLC) and round 7 (:12359-13147: C1, C2, S1, C3A to C3M). It returns the `Starts` those cells made.
-//! Several features in one start form rest on a combined cell (FCB; R4 and C2 for SaveAs; P1, P4 and C1 for Run) or on the chain of
-//! measured shapes (CLAUDE.md rule 3); a feature without a cell refuses.
+//! P5 ProcessingOnly, R1 to R4 RDLC), round 7 (:12359-13147: C1, C2, S1, C3A to C3M) and round 10 (`LT RIT Twin10 Tests`,
+//! ReportInherentTwins10Tests.al at 659d839750: the item structures of cells 1 to 10, 19 and 20, the bodies of cell 11, the request page
+//! of 11c, the ProcessingOnly bodies of 22 to 27). It returns the `Starts` those cells made. Several features in one start form rest on
+//! a combined cell (FCB; R4 and C2 for SaveAs; P1, P4 and C1 for Run) or on the chain of measured shapes (CLAUDE.md rule 3); a feature
+//! without a cell refuses.
+//!
+//! Bodies are not read, except the one walk of `quit_unmeasured`. The cells ran each kind of effect in each trigger and procedure of an
+//! unlowered session, where the property adds no permission check to anything a body does: OnPreReport writes with and without `Commit`
+//! (G2_11 :3377-:3647), OnPostReport with a codeunit call, a read, a write and an error (G2_11b1 to b4 :3677-:3887), the three item
+//! triggers (G2_11e :4100-:4190), a reportextension (G2_11d :4010-:4070), and ProcessingOnly bodies that delete, read a query, call an
+//! interface with `Insert(true)`, show a message and ask a Confirm (G5_22 to G5_27 :2963-:3153); in every cell X, E and B equal N. A form
+//! that would run a request page trigger (`Run(Id, true)`) is no start form of the gate (`Call::of_run`).
 
+use super::twin_forms::Page;
 use al_ir as ir;
 
 /// The starts the cells of a report's features made (`Kind::serves` reads them).
@@ -13,6 +23,12 @@ use al_ir as ir;
 pub(super) enum Starts {
     /// Only features of rounds 1 to 5: the static `Report.Run(Id, false)`, and for RDLC the static `SaveAs` to Xml.
     Earlier,
+    /// RDLC with a rendering section and no feature of round 6, whose items are top-level siblings over one table (G1_S1 to G1_S3,
+    /// RN: Run, SaveAs without and with a RecordRef).
+    EarlierSiblings,
+    /// RDLC with a rendering section whose only feature of round 6 is a local procedure (G2_11 RN: `Run(Id, false)`; the SaveAs forms rest
+    /// on the chain with R2 and R3).
+    RenderedLocal,
     /// ProcessingOnly with a feature of round 6 that was run by `Report.Run`: the static `Report.Run(Id, false)` (P1, P3, P4, P5).
     StaticRun,
     /// ProcessingOnly with a public procedure: a variable's `Run` after its procedure and `UseRequestPage(false)` (P2).
@@ -25,8 +41,25 @@ pub(super) enum Starts {
     StaticSaveXmlRef,
 }
 
+/// What the cells measured of a report: its `Starts` and the request page of an RDLC report (`Page`).
+#[derive(Clone, Copy)]
+pub(super) struct Covered {
+    pub starts: Starts,
+    pub page: Page,
+    /// The items have a structure only the SaveAs cells with the result used ran (G1_S1 to G1_S10: SA and SAR, never a dropped result).
+    pub used_only: bool,
+}
+
+impl Covered {
+    /// Whether the cells ran `twin` on a report with this request page and these items, besides what its `Kind` serves.
+    pub(super) fn serves(self, twin: super::twin_forms::Twin) -> bool {
+        use super::twin_forms::Twin;
+        self.page.serves(twin) && !(self.used_only && matches!(twin, Twin::SaveXmlDropped | Twin::SaveXmlRefDropped))
+    }
+}
+
 /// The starts of the declaring report `object`, or the first feature that no cell measured.
-pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Starts, &'static str> {
+pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Covered, &'static str> {
     let objects = &engine.program.objects;
     let o = &objects[object];
     let Some(r) = o.report.as_ref() else {
@@ -105,13 +138,16 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Starts, &
     let shape_ok = if po {
         r.items.iter().all(|i| i.parent.is_none())
     } else {
-        rdlc_items_measured(&r.items)
+        rdlc_items_measured(engine, &r.items)
     };
     if !shape_ok {
         return Err("a data item shape no cell has");
     }
-    // No data item at all: the Pin cells (ProcessingOnly, OnPreReport) and P1 to P3 (a procedure, OnPostReport, a request page with one field).
-    if r.items.is_empty() && !(po && r.on_init.is_none() && r.on_pre.is_some() && r.extensions.is_empty()) {
+    // No data item at all: the Pin cells (ProcessingOnly, OnPreReport), P1 to P3 (a procedure, OnPostReport, a request page with one field)
+    // and G5_22 to G5_27 (:2963-:3153: OnPreReport and OnPostReport, each alone or both, no request page).
+    if r.items.is_empty()
+        && !(po && r.on_init.is_none() && (r.on_pre.is_some() || r.on_post.is_some()) && r.extensions.is_empty())
+    {
         return Err("a report without a data item");
     }
     let mut temporary_item = false;
@@ -138,17 +174,25 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Starts, &
         }
         temporary_item |= temporary;
         top_level_temporary |= top_temporary;
+        // `DataItemLinkReference` names the item's parent in every cell that states it (G1_S4 :1583 and on, G5_19 :2693): the one reference served.
+        let reference = i.stated_properties.iter().any(|p| p == "dataitemlinkreference");
         if !i.stated_properties.iter().all(|p| {
             matches!(
                 p.as_str(),
-                "dataitemtableview" | "dataitemlink" | "usetemporary" | "requestfilterfields"
+                "dataitemtableview" | "dataitemlink" | "dataitemlinkreference" | "usetemporary" | "requestfilterfields"
             )
         }) || i.max_iteration.is_some()
             || i.print_only_if_detail
             || !i.calc_fields.is_empty()
-            || i.link_item.is_some()
+            || i.link_item.is_some() != reference
+            || (reference && (i.link.is_empty() || i.link_item != i.parent))
+            // Every linked item of a report with more than two items states its parent (G1_S4 to G1_S10); FND's pair (no reference) is two items.
+            || (!reference && !i.link.is_empty() && r.items.len() > 2)
         {
             return Err("a data item property");
+        }
+        if !i.view.as_deref().is_none_or(view_measured) {
+            return Err("a data item view no cell has");
         }
         request_filter |= i.request_filter_fields.is_some();
         for c in &i.columns {
@@ -185,14 +229,24 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Starts, &
         .page
         .as_ref()
         .is_some_and(|p| p.triggers.iter().any(|(n, _)| n == "onqueryclosepage"));
+    // The structures that only round 10's cells ran: more than two items, a `DataItemLinkReference`, or two top-level items over one table
+    // (C2's pair is over two tables). Their dropped-result forms have no cell.
+    let used_only = r.items.len() > 2
+        || r.items
+            .iter()
+            .any(|i| i.stated_properties.iter().any(|p| p == "dataitemlinkreference"))
+        || r.items
+            .iter()
+            .enumerate()
+            .any(|(n, i)| i.parent.is_none() && r.items[..n].iter().any(|j| j.parent.is_none() && j.table == i.table));
+    let mut page = Page::Free;
     if r.has_request_page {
-        let measured = if po {
-            po_request_page_unshown(o, r)
+        if po {
+            if !po_request_page_unshown(o, r) {
+                return Err("a request page beyond the cells'");
+            }
         } else {
-            request_page_measured(o, r)
-        };
-        if !measured {
-            return Err("a request page beyond the cells'");
+            page = request_page_measured(o, r).ok_or("a request page beyond the cells'")?;
         }
     }
     // The starts. A ProcessingOnly report without a feature of round 6 keeps the starts of its earlier cells.
@@ -204,14 +258,31 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Starts, &
             || r.items.len() > 2
             || page_triggers_close
             || (r.items.is_empty() && (r.on_post.is_some() || r.has_request_page)));
-    let rdlc_round6 = !po
-        && (layout_props
-            || !r.labels.is_empty()
-            || local_procedure
-            || stated("permissions")
-            || request_filter
-            || temporary_item
-            || column_properties);
+    // A local procedure is the one feature of round 6 that a cell ran under `Run(Id, false)` of a report with a rendering section (G2_11 RN).
+    let rdlc_beyond_local = layout_props
+        || !r.labels.is_empty()
+        || stated("permissions")
+        || request_filter
+        || temporary_item
+        || column_properties;
+    let rdlc_round6 = !po && (rdlc_beyond_local || local_procedure);
+    // G1_S1 to G1_S3 RN (:1133-:1553): top-level items over one table, no trigger, no extension, no request page, plain field columns.
+    let siblings = !po
+        && r.items.len() >= 2
+        && r.items.iter().all(|i| {
+            i.parent.is_none()
+                && i.link.is_empty()
+                && i.table == r.items[0].table
+                && i.on_pre.is_none()
+                && i.on_after_get.is_none()
+                && i.on_post.is_none()
+                && i.columns.iter().all(|c| c.field.is_some())
+        })
+        && r.on_init.is_none()
+        && r.on_pre.is_none()
+        && r.on_post.is_none()
+        && r.extensions.is_empty()
+        && !r.has_request_page;
     if po_round6 && public_procedure {
         // P2 ran a public procedure alone, on a variable. With any other feature the whole-report cell C1 (a public procedure, local
         // procedures, Permissions, a request page with a group, OnPostReport) ran both the static Run by id and false and the variable.
@@ -222,41 +293,112 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Starts, &
             || page_triggers_close
             || r.has_request_page
             || r.on_post.is_some();
-        return Ok(if others {
+        let starts = if others {
             Starts::StaticAndVariableRun
         } else {
             Starts::VariableRun
+        };
+        return Ok(Covered {
+            starts,
+            page,
+            used_only,
         });
     }
-    Ok(if po_round6 {
+    let starts = if po_round6 {
         Starts::StaticRun
     } else if rdlc_round6 && top_level_temporary {
         Starts::StaticSaveXmlRef
+    } else if rdlc_round6 && !rdlc_beyond_local {
+        Starts::RenderedLocal
     } else if rdlc_round6 {
         Starts::StaticSaveXml
+    } else if siblings {
+        Starts::EarlierSiblings
     } else {
         Starts::Earlier
+    };
+    Ok(Covered {
+        starts,
+        page,
+        used_only,
     })
 }
 
-/// The structures of data items an RDLC report's cells ran, each decided by what its items are (top level or nested, linked, temporary,
-/// over which table), never by a count: one top-level item (R1, R9, S1); with a nested linked one (FND :16079, FCB :16939); with a nested
-/// temporary one without a link (R2 :21831, R4 :22251); with a second top-level item over another table (C2 :23138); with a top-level
-/// temporary one over another table (R8 :25859). Every other structure, such as two top-level items over one table, three siblings or a
-/// chain of nested items, has no cell and refuses (the probe round ordered with this review measures them).
-fn rdlc_items_measured(items: &[ir::ReportItem]) -> bool {
-    let temporary = |i: &ir::ReportItem| i.stated_properties.iter().any(|p| p == "usetemporary");
-    match items {
-        [only] => only.parent.is_none(),
-        [first, second] => {
-            first.parent.is_none()
-                && !temporary(first)
-                && match (second.parent, second.link.is_empty(), temporary(second)) {
-                    (Some(0), false, false) | (Some(0), true, true) => true,
-                    (None, true, _) => first.table != second.table,
-                    _ => false,
-                }
+/// A data item by the facts the structure cells vary: where it stands in the tree, whether it has a `DataItemLink` and whether it is
+/// temporary.
+#[derive(Clone, Copy, PartialEq)]
+enum Node {
+    /// At the top level, no link, not temporary.
+    Top,
+    /// Nested, with a link, not temporary.
+    Linked,
+    /// Nested, no link, temporary.
+    NestedTemp,
+    /// At the top level, no link, temporary (R8).
+    TopTemp,
+}
+
+fn node(i: &ir::ReportItem) -> Option<Node> {
+    let temporary = i.stated_properties.iter().any(|p| p == "usetemporary");
+    match (i.parent.is_some(), !i.link.is_empty(), temporary) {
+        (false, false, false) => Some(Node::Top),
+        (true, true, false) => Some(Node::Linked),
+        (true, false, true) => Some(Node::NestedTemp),
+        (false, false, true) => Some(Node::TopTemp),
+        _ => None,
+    }
+}
+
+/// The link of a nested item as every cell ran it: over the parent's table (an item names its parent, `DataItemLinkReference` the parent
+/// at most), each pair the same Integer field on both sides (`Number = field(Number)` FND :16079; `Grp = field(Grp)`, `"No." = field("No.")`
+/// G1_S4 :1583; two pairs G5_19 :2693).
+fn link_measured(engine: &crate::Engine, items: &[ir::ReportItem], k: usize) -> bool {
+    use al_builtins::value::RtType;
+    let item = &items[k];
+    let Some(parent) = item.parent.and_then(|p| items.get(p)) else {
+        return false;
+    };
+    let integer = |pos: usize| {
+        item.table
+            .and_then(|t| engine.program.objects[t].table.as_ref())
+            .and_then(|t| t.fields.get(pos))
+            .is_some_and(|f| matches!(f.ty, RtType::Integer))
+    };
+    item.parent.is_some_and(|p| p < k)
+        && item.table.is_some()
+        && item.table == parent.table
+        && item.link.iter().all(|&(own, other)| own == other && integer(own))
+}
+
+/// The structures of data items an RDLC report's cells ran, each decided by what its items are, never by how many:
+/// - a forest of top-level items and nested linked items over one table: siblings (G1_S1 :1133 to G1_S3 :1553), a chain (S4, S5), a parent
+///   with several children (S6), mixes (S7, S8, G5_19), and the cells of earlier rounds: one item (R1, R9, S1), a linked nested item
+///   (FND :16079, FCB :16939), two top-level items over two tables (C2 :23138);
+/// - a top-level item with nested temporary items without a link: one over any table (R2 :21831, R4 :22251, G5_20 :2753 over its parent's
+///   own table), several over one table (G1_S9 :2033);
+/// - a top-level item, a linked nested item and a nested temporary item below it (G1_S10 :2093);
+/// - a top-level item and a temporary top-level item over another table (R8 :25859).
+///
+/// Every other structure refuses, such as a temporary item below a temporary one or a linked item below a temporary one.
+fn rdlc_items_measured(engine: &crate::Engine, items: &[ir::ReportItem]) -> bool {
+    use Node::*;
+    let Some(nodes) = items.iter().map(node).collect::<Option<Vec<_>>>() else {
+        return false;
+    };
+    let one_table = items.iter().all(|i| i.table == items[0].table);
+    match nodes.as_slice() {
+        [] => false,
+        n if n.iter().all(|x| matches!(x, Top | Linked)) => {
+            (one_table || matches!(n, [Top, Top]))
+                && (0..n.len()).all(|k| n[k] == Top || link_measured(engine, items, k))
         }
+        [Top, NestedTemp, rest @ ..] => {
+            items[1..].iter().all(|i| i.parent == Some(0))
+                && rest.iter().all(|x| *x == NestedTemp)
+                && (rest.is_empty() || one_table)
+        }
+        [Top, Linked, NestedTemp] => items[2].parent == Some(1) && one_table && link_measured(engine, items, 1),
+        [Top, TopTemp] => items[0].table != items[1].table,
         _ => false,
     }
 }
@@ -282,6 +424,64 @@ fn tabledata_grants_only(value: &str) -> bool {
         })
 }
 
+/// The text between the parenthesis that follows `keyword` at the start of `s` (case-insensitively), and what comes after the closing
+/// parenthesis. Quotes hide parentheses.
+fn group<'a>(s: &'a str, keyword: &str) -> Option<(&'a str, &'a str)> {
+    let s = s.trim_start();
+    let head = s.get(..keyword.len())?;
+    if !head.eq_ignore_ascii_case(keyword) {
+        return None;
+    }
+    let rest = s[keyword.len()..].trim_start().strip_prefix('(')?;
+    let (mut depth, mut quote) = (1usize, None);
+    for (at, c) in rest.char_indices() {
+        match (quote, c) {
+            (Some(q), c) if c == q => quote = None,
+            (Some(_), _) => {}
+            (None, '\'' | '"') => quote = Some(c),
+            (None, '(') => depth += 1,
+            (None, ')') => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some((&rest[..at], &rest[at + 1..]));
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// The `DataItemTableView` texts of the cells: `sorting(<fields>)`, then optionally `order(descending)`, then optionally
+/// `where(<conditions>)`, a condition being `<field> = const(<value>)` or `<field> = filter(<filter>)` (FDP :15500 `sorting("Document Type",
+/// "No.") where("Document Type" = const(Order))`, G1_S3 :1433 `where("No." = filter(1 .. 2))`, G5_19 :2693 `sorting(Val) order(descending)
+/// where(Grp = const(1), "No." = filter(1 .. 3))`, G5_19 `where(Val = filter('a'|'b'|'e'))`). Any other text refuses.
+fn view_measured(view: &str) -> bool {
+    let Some((keys, rest)) = group(view, "sorting") else {
+        return false;
+    };
+    let rest = match group(rest, "order") {
+        Some((direction, rest)) if direction.trim().eq_ignore_ascii_case("descending") => rest,
+        Some(_) => return false,
+        None => rest,
+    };
+    let condition = |c: &str| {
+        let Some((field, rhs)) = c.split_once('=') else {
+            return false;
+        };
+        let value =
+            |keyword| group(rhs, keyword).is_some_and(|(v, after)| !v.trim().is_empty() && after.trim().is_empty());
+        !field.trim().is_empty() && (value("const") || value("filter"))
+    };
+    !keys.trim().is_empty()
+        && match group(rest, "where") {
+            Some((conditions, after)) => {
+                after.trim().is_empty() && crate::views::split_top(conditions, ',').into_iter().all(condition)
+            }
+            None => rest.trim().is_empty(),
+        }
+}
+
 /// The controls of a request page that are no data item's filter tab (those stand beside the fields).
 fn page_controls(p: &ir::Page) -> Vec<&ir::Control> {
     p.controls
@@ -290,20 +490,31 @@ fn page_controls(p: &ir::Page) -> Vec<&ir::Control> {
         .collect()
 }
 
-/// The request page of the FRP cells: an OnOpenPage trigger and two fields, no field trigger, no page extension.
-fn request_page_measured(o: &ir::Object, r: &ir::Report) -> bool {
-    let Some(p) = o.page.as_ref() else {
-        return false;
-    };
+/// The request page of an RDLC report as the cells ran it, started by a form that opens no page: an OnOpenPage trigger and fields only,
+/// no page extension, the number of fields deciding nothing. `Page::Frp`: the page of FRP (:7171, :7201: OnOpenPage alone, two fields
+/// without a trigger). `Page::Closing`: with OnQueryClosePage or a field's OnAssistEdit (G2_11c :3917, :3947). A start that opens the page
+/// (`Run(Id, true)`, :3978) is no form of the gate. `None`: any other page.
+fn request_page_measured(o: &ir::Object, r: &ir::Report) -> Option<Page> {
+    let p = o.page.as_ref()?;
     let fields = page_controls(p);
-    !r.request_page_ext_triggers
+    let frp = matches!(p.triggers.as_slice(), [(name, _)] if name == "onopenpage")
+        && fields.iter().all(|c| c.triggers.is_empty());
+    let page = !r.request_page_ext_triggers
         && p.extensions.is_empty()
         && p.ext_triggers.is_empty()
-        && matches!(p.triggers.as_slice(), [(name, _)] if name == "onopenpage")
-        && fields.len() == 2
-        && fields
+        && p.triggers.iter().any(|(n, _)| n == "onopenpage")
+        && p.triggers
             .iter()
-            .all(|c| c.kind == ir::ControlKind::Field && c.triggers.is_empty())
+            .all(|(n, _)| matches!(n.as_str(), "onopenpage" | "onqueryclosepage"))
+        && !fields.is_empty()
+        && fields.iter().all(|c| {
+            c.kind == ir::ControlKind::Field
+                && matches!(c.binding, ir::Binding::Var(slot)
+                    if matches!(o.globals.get(slot).map(|g| &g.ty), Some(al_builtins::value::RtType::Text(_))))
+                && c.ext_triggers.is_empty()
+                && c.triggers.iter().all(|(n, _)| n == "onassistedit")
+        });
+    page.then_some(if frp { Page::Frp } else { Page::Closing })
 }
 
 /// The request page of a ProcessingOnly report whose page is not shown (`Run(Id, false)`, `UseRequestPage(false)`): group and field controls
