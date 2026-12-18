@@ -50,7 +50,6 @@ NB LL Refused::FindFull_OpenView_20Rows_Last	ASSUMED last-long-list-code (corpus
 NB LL Refused::FindFull_OpenView_41Rows_NextThenLast	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFindPage.al Traced_OpenView_41Rows_Last, LastOnLongListRowChanges.al T4_NextPrevious_Last_41)
 NB LL Tests::NoPart_OpenView_41Rows_NextThenLast	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListRowChanges.al T4_NextPrevious_Last_41)
 NB LL Tests::NoPart_OpenView_41Rows_TwoNextThenLast	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListRowChanges.al T4_NextPrevious_Last_41)
-NB LL Tests::FnFind_OpenView_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumn.al Fn_Find_OpenView_41 `log`)
 # Still refused: the calls of the step after a walked function column are not pinned.
 NB LL Refused::FnC_OpenView_41Rows_LastThenPrevious	REFUSED Previous() after Last walked a list with a function column
 NB LL Refused::FnC_OpenView_41Rows_LastThenReadCalc	REFUSED a read of a function column on a list whose Last walked it
