@@ -460,7 +460,7 @@ codeunit 56361 "NVX Refused 1"
         Util: Codeunit "NVX Util";
 
     [Test]
-    procedure Refused_ExtValidateTriggersOnField()
+    procedure Served_ExtValidateTriggersOnField()
     var
         R: Record "NVX Row";
         Before: Record "NVX Row";
@@ -531,7 +531,7 @@ codeunit 56364 "NVX Refused 4"
         Util: Codeunit "NVX Util";
 
     [Test]
-    procedure Refused_ManualSubscriber()
+    procedure Served_ManualSubscriber()
     var
         R: Record "NVX Row";
         Manual: Codeunit "NVX Subs Manual";
@@ -557,7 +557,7 @@ codeunit 56365 "NVX Refused 5"
         Util: Codeunit "NVX Util";
 
     [Test]
-    procedure Refused_ValidateFromTheTablesOwnCode()
+    procedure OwnCode_BlankXRec_SameAsMain()
     var
         R: Record "NVX Row";
     begin
@@ -605,7 +605,7 @@ codeunit 56367 "NVX Refused 6"
 
     // An Integer FlowField runs its events and then raises: the xRec of its events is not served.
     [Test]
-    procedure Refused_IntegerFlowField()
+    procedure Served_IntegerFlowFieldTemporaryView()
     var
         T: Record "NVX Row" temporary;
     begin

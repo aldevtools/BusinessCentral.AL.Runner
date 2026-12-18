@@ -25,7 +25,7 @@ use crate::{Frame, Session};
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::library_kind::LibraryKind;
 use al_builtins::native::Signal;
-use al_builtins::value::{RtType, Value};
+use al_builtins::value::{RecordState, RtType, Value};
 use al_data::TableDef;
 use al_ir::ObjKind;
 use std::rc::Rc;
@@ -189,12 +189,7 @@ impl Session {
             }
         }
         let mut x = xrec.borrow_mut();
-        let was_default = x.filters.is_empty()
-            && x.decimal_cut_filters.is_empty()
-            && x.run_page_link.is_none()
-            && (x.filter_group, x.marks.len(), x.marked_only, x.key, x.adhoc.is_some()) == (0, 0, false, 0, false)
-            && x.ascending
-            && x.field_descending == 0;
+        let was_default = Self::view_is_default(&x);
         primary_view(&mut x);
         x.decimal_cut_filters.clear();
         x.run_page_link = None;
@@ -202,6 +197,17 @@ impl Session {
             x.view_assumption = Some(Assumption::XrecValidateEventTemporaryView);
         }
         Ok(false)
+    }
+
+    /// Whether `x` has the default view: no filter, no RunPageLink filter, filter group 0, no marks, not MarkedOnly, the primary
+    /// key ascending.
+    fn view_is_default(x: &RecordState) -> bool {
+        x.filters.is_empty()
+            && x.decimal_cut_filters.is_empty()
+            && x.run_page_link.is_none()
+            && (x.filter_group, x.marks.len(), x.marked_only, x.key, x.adhoc.is_some()) == (0, 0, false, 0, false)
+            && x.ascending
+            && x.field_descending == 0
     }
 
     /// After a record method on `rec`: the view of Rec and of the xRec its running Validate shares it with
@@ -345,15 +351,77 @@ impl Session {
             && self.only_test_codeunit_frames(0, n - run.depth);
         // The pinned cells' field, subscriber codeunit and parameters. The routes of `xrec-table-proc-routes` were measured on
         // that shape only; any other serves the record untouched, called directly.
-        let pinned_form = *pinned_kind && !rec_and_xrec && !self.engine.object_facts[sub_o].single_instance;
+        // The pin's other facts (XRecTableProcThroughSubscriber.al): the one Validate of the record that runs, called by the code
+        // the cells measured, from a subscriber bound statically, and no trigger or procedure of the table running on the record.
+        // Where one is not, the Validate is served through `xrec-validate-event-field-kinds` (cells Man_*, Own_*, Nest_*).
+        let pinned_form = *pinned_kind
+            && !rec_and_xrec
+            && !self.engine.object_facts[sub_o].single_instance
+            && !self.engine.object_facts[sub_o].manual_subscriber
+            && self.measured_validate_caller(*handle, *depth, table)
+            && self.running_xrecs(table, rc).is_empty();
         let measured = measured && (untouched && !helper || pinned_form && routes_measured);
-        if measured && routes {
+        // A blank xRec with the default view is what a plain call (main) hands too, so the read has main's value: no assumption.
+        let plain = Self::view_is_default(&xrec.borrow())
+            && self.is_blank_record_values(table, &xrec.borrow().fields)
+            && self
+                .running_xrecs(table, rc)
+                .iter()
+                .all(|(_, x)| self.is_blank_record_values(table, &x.borrow().fields));
+        if measured && routes && !plain {
             assumptions::assume(Assumption::XrecTableProcRoutes);
         }
-        if measured && !pinned_form {
+        if measured && !pinned_form && !plain {
             assumptions::assume(Assumption::XrecValidateEventFieldKinds);
         }
         measured.then(|| xrec.clone())
+    }
+
+    /// Whether the one Validate of the record at `handle` that runs now came from a caller the cells measured; the code that
+    /// called it runs in the frames below `depth`:
+    /// - `Record.Validate` from a test codeunit's own procedures (:633 and the other cells, :1238 with one argument), from a
+    ///   page action's OnAction (:1192), or from a subscriber of the record's table's OnAfterModifyEvent (:1294);
+    /// - `FieldRef.Validate` (:1257) and the write of a TestPage control (:1215 SetValue; not on the line a trapped static
+    ///   card's `New()` started) from a test codeunit's own procedures.
+    fn measured_validate_caller(&self, handle: usize, depth: usize, table: usize) -> bool {
+        let test_code = || depth > 0 && self.only_test_codeunit_frames(0, self.frames.len() - depth);
+        match self.sole_validate_run(handle).and_then(|run| run.site.as_ref()) {
+            Some(ValidateSite::AlRecordValidate) => {
+                test_code() || self.page_action_at(depth - 1) || self.after_modify_subscriber_at(depth - 1, table)
+            }
+            Some(
+                ValidateSite::FieldRef
+                | ValidateSite::TestPageControl {
+                    new_line_of_trapped_static_card: false,
+                    ..
+                },
+            ) => test_code(),
+            _ => false,
+        }
+    }
+
+    /// Whether frame `i` runs the OnAction trigger of a page action.
+    fn page_action_at(&self, i: usize) -> bool {
+        let (o, cf) = (self.frames[i], self.call_stack[i]);
+        let object = &self.engine.program.objects[o];
+        let r = &object.routines[cf.routine];
+        object.kind == ObjKind::Page
+            && !cf.event
+            && r.is_trigger
+            && r.name.eq_ignore_ascii_case("OnAction")
+            && r.container.as_ref().is_some_and(|(sec, _)| sec == "action")
+    }
+
+    /// Whether frame `i` runs a subscriber of the OnAfterModifyEvent of table `table`, and of nothing else, in a codeunit that is
+    /// neither bound manually nor SingleInstance.
+    fn after_modify_subscriber_at(&self, i: usize, table: usize) -> bool {
+        let (o, cf) = (self.frames[i], self.call_stack[i]);
+        let facts = &self.engine.object_facts[o];
+        self.engine.program.objects[o].kind == ObjKind::Codeunit
+            && !cf.event
+            && !facts.manual_subscriber
+            && !facts.single_instance
+            && self.engine.events.subscriptions_of(o, cf.routine) == [(table, "onaftermodifyevent")]
     }
 
     /// Whether frame `f`, right above the subscriber's frame, runs one procedure of the subscriber's codeunit `sub_o` that is
