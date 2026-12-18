@@ -1460,7 +1460,9 @@ impl Lowerer<'_> {
 /// assumption here: the text functions (al-builtins `textfns::int_or_decimal`; text/text-methods/PadStr.Codeunit.al:122-235 and
 /// the CopyStr, DelStr, InsStr and SelectStr `*Decimal*` tests) and `Enum.FromInteger`, whose Variant holding a Decimal is
 /// pinned (al-language/types/enum-option/EnumFromIntegerVariant.al:41 `FromInteger_VariantHolding`, answered by the Decimal
-/// arm of `enum_from_integer`).
+/// arm of `enum_from_integer`), `Random` (format-evaluate/AjScalars.al:393 `Random_Decimal_1_5`, ConversionCast), `Record.Next`
+/// (record/NextFraction_risky.al:26 `P98_Next_FractionLiteral`) and `DMY2Date` (types/Y81DMY2Date.al:183
+/// `Y81_DMY2Date_DecimalArguments`, format-evaluate/Y71EvaluateDashedDates.al:207 `DMY2Date_ArgumentKinds`).
 fn builtin_reads_decimal_itself(id: &str) -> bool {
     matches!(
         id,
@@ -1470,6 +1472,9 @@ fn builtin_reads_decimal_itself(id: &str) -> bool {
             | "Text.PadStr#1"
             | "Text.SelectStr#1"
             | "Enum.FromInteger#1"
+            | "System.Random#1"
+            | "System.DMY2Date#1"
+            | "Record.Next#1"
     )
 }
 

@@ -65,3 +65,6 @@ NB10643 Format Length Rows::CopyStr_Position_WholePastInt32	ASSUMED decimal-in-i
 NB10643 Format Length Rows::Format_DecField_Length8	ASSUMED decimal-in-integer-parameter,ran-after-refused-step (corpus pull request 2110)
 NB10643 Format Length Rows::Format_Integer_Std9_LongerLength	ASSUMED decimal-in-integer-parameter (corpus pull request 2110)
 NB10643 Format Length Rows::ListGet_Variant_BigInteger	ASSUMED decimal-in-integer-parameter (corpus pull request 2110)
+NB10643 Div Integer Sinks::DivAssign_Variant	ASSUMED div-mod-result-type (corpus pull request 2110)
+NB10643 Div Integer Sinks::DivFormat_DecimalLocal_By_Parameter	ASSUMED div-mod-result-type (corpus pull request 2110)
+NB10643 Div Integer Sinks::DivNext_IntegerByLiteral	ASSUMED div-mod-result-type (corpus pull request 2110)

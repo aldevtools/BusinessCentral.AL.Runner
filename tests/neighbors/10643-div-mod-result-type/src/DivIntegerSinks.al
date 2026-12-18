@@ -226,6 +226,101 @@ codeunit 72995 "NB10643 Div Integer Sinks"
         Expect('15', Format(7.9 div 0.5));
     end;
 
+    // Review of the flag comparison with main: the clean corpus cases Decimal_Basic, Decimal_DivByZero and Y7409_* pin these three
+    // shapes without a mark; the rows beside them keep it.
+    [Test]
+    procedure DivFormat_DecimalLocal_By_DecimalLocal()
+    var
+        A: Decimal;
+        B: Decimal;
+    begin
+        A := 10.5;
+        B := 3;
+        Expect('3', Format(A div B));
+    end;
+
+    [Test]
+    procedure DivFormat_DecimalLocal_By_Parameter()
+    begin
+        Expect('3', FormatBy(10.5, 3));
+    end;
+
+    local procedure FormatBy(A: Decimal; B: Decimal): Text
+    begin
+        exit(Format(A div B));
+    end;
+
+    [Test]
+    procedure DivAssign_DecimalLocal_ByZero()
+    var
+        A: Decimal;
+        Z: Decimal;
+        R: Decimal;
+    begin
+        A := 10;
+        asserterror R := A div Z;
+        Expect('Attempted to divide by zero.', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure DivAssign_DecimalLocal_Quotient()
+    var
+        A: Decimal;
+        B: Decimal;
+        R: Decimal;
+    begin
+        A := 10.5;
+        B := 3;
+        R := A div B;
+        Expect('3', Format(R));
+    end;
+
+    [Test]
+    procedure DivAssign_Variant()
+    var
+        A: Decimal;
+        B: Decimal;
+        V: Variant;
+    begin
+        A := 10.5;
+        B := 3;
+        V := A div B;
+        Expect('3', Format(V));
+    end;
+
+    [Test]
+    procedure DivNext_IntegerByAbs()
+    var
+        R: Record "NB10643 Amount";
+        Step: Integer;
+    begin
+        R.DeleteAll();
+        R.Id := 1;
+        R.Insert();
+        R.Id := 2;
+        R.Insert();
+        R.FindFirst();
+        Step := 1;
+        Expect('1', Format(R.Next(Step div Abs(Step))));
+        Expect('2', Format(R.Id));
+    end;
+
+    [Test]
+    procedure DivNext_IntegerByLiteral()
+    var
+        R: Record "NB10643 Amount";
+        Step: Integer;
+    begin
+        R.DeleteAll();
+        R.Id := 1;
+        R.Insert();
+        R.Id := 2;
+        R.Insert();
+        R.FindFirst();
+        Step := 1;
+        Expect('1', Format(R.Next(Step div 1.0)));
+    end;
+
     local procedure Twice(I: Integer): Integer
     begin
         exit(I * 2);

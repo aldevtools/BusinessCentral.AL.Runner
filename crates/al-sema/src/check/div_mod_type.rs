@@ -142,11 +142,20 @@ fn compact_text(n: &SyntaxNode) -> String {
 }
 
 impl crate::lower::Lowerer<'_> {
-    /// Whether the `div` expression `n` (`kids`: its two operands) is the shape two clean corpus cases pin by the `Format`
-    /// text (`format_text_pins`), so its lowering carries no mark. The Variant, field, parameter and call result sinks keep
-    /// the mark.
-    pub(crate) fn div_pinned_by_format_text(&self, n: &SyntaxNode, op: &str, kids: &[SyntaxNode]) -> bool {
-        use al_syntax::SyntaxKind::{ArgList, CallExpr, Literal, NameRef, PrefixExpr};
+    /// Whether the `div` expression `n` (`kids`: its two operands) is one of the shapes clean corpus cases pin, so its lowering
+    /// carries no mark; every other sink keeps it. The shapes, each with its cases (a quotient outside Int32 is marked when it
+    /// is made, `div_mod_typed`):
+    /// - the only argument of `Format`: `format_text_pins` (the four expressions of the two cases above), and
+    ///   `D div E` with two Decimal local variables (corpus:"LT ScT Dec Basic"/Decimal_Basic, ScT70058.al:27: 10.5 div 3 = '3');
+    /// - the whole right side of an assignment to a Decimal local variable, `R := A div Z` with Decimal local variables
+    ///   (corpus:"LT ScT Dec Basic"/Decimal_DivByZero, ScT70058.al:62: the zero divisor raises before a quotient exists);
+    /// - the only argument of `Record.Next`, `Integer div Abs(Integer)` (corpus:"LT Y7409 Skipped Row"/Y7409_ThreeLines_FirstHidden,
+    ///   Y7409GoToRecordSkippedRow.al:75: the quotient is the step 1 or -1).
+    pub(crate) fn div_pinned_by_clean_case(&self, n: &SyntaxNode, op: &str, kids: &[SyntaxNode]) -> bool {
+        use al_syntax::SyntaxKind::{ArgList, AssignStmt, CallExpr, Literal, NameRef, PrefixExpr};
+        if op != "div" || kids.len() != 2 {
+            return false;
+        }
         let literal = |k: &SyntaxNode| match k.kind() {
             Literal => true,
             PrefixExpr => k.children().count() == 1 && k.children().all(|c| c.kind() == Literal),
@@ -156,25 +165,38 @@ impl crate::lower::Lowerer<'_> {
             k.kind() == NameRef
                 && matches!(self.res(k), Some(super::Res::Local(name)) if self.is_local_var_section_name(name))
         };
-        let call = n
+        let decimal_local = |k: &SyntaxNode| local_var(k) && *self.ty_ref(k) == Ty::Decimal;
+        let builtin_call_of = |k: &SyntaxNode, want: &str| {
+            k.kind() == CallExpr && matches!(self.res(k), Some(super::Res::Builtin(id)) if id == want)
+        };
+        let only_arg_of = n
             .parent()
             .filter(|a| a.kind() == ArgList && a.children().count() == 1)
             .and_then(|a| a.parent())
             .filter(|c| c.kind() == CallExpr);
-        let lhs_text = kids.first().map(compact_text).unwrap_or_default();
-        let lhs = if kids.first().is_some_and(local_var) {
-            Some(FormatPinOperand::LocalVar)
-        } else if kids.first().is_some_and(literal) {
-            Some(FormatPinOperand::Literal(&lhs_text))
-        } else {
-            None
-        };
-        op == "div"
-            && kids.len() == 2
-            && call.is_some_and(|c| matches!(self.res(&c), Some(super::Res::Builtin(id)) if id == "System.Format#1"))
-            && *self.ty_ref(&kids[0]) == Ty::Decimal
-            && literal(&kids[1])
-            && lhs.is_some_and(|l| format_text_pins(l, &compact_text(&kids[1])))
+        if let Some(call) = only_arg_of {
+            if builtin_call_of(&call, "Record.Next#1") {
+                return *self.ty_ref(&kids[0]) == Ty::Integer && builtin_call_of(&kids[1], "System.Abs#1");
+            }
+            if !builtin_call_of(&call, "System.Format#1") || *self.ty_ref(&kids[0]) != Ty::Decimal {
+                return false;
+            }
+            let lhs_text = compact_text(&kids[0]);
+            let lhs = if local_var(&kids[0]) {
+                Some(FormatPinOperand::LocalVar)
+            } else if literal(&kids[0]) {
+                Some(FormatPinOperand::Literal(&lhs_text))
+            } else {
+                None
+            };
+            return (decimal_local(&kids[0]) && decimal_local(&kids[1]))
+                || (literal(&kids[1]) && lhs.is_some_and(|l| format_text_pins(l, &compact_text(&kids[1]))));
+        }
+        let assigned = n.parent().filter(|p| p.kind() == AssignStmt);
+        assigned.is_some_and(|stmt| {
+            let parts: Vec<SyntaxNode> = stmt.children().collect();
+            parts.len() == 2 && parts[1] == *n && decimal_local(&parts[0]) && decimal_local(&kids[0]) && decimal_local(&kids[1])
+        })
     }
 }
 

@@ -1046,7 +1046,7 @@ impl Lowerer<'_> {
                 let dotnet =
                     matches!(self.ty_ref(&kids[0]), Ty::DotNet(_)) || matches!(self.ty_ref(&kids[1]), Ty::DotNet(_));
                 let typed = crate::check::div_mod_type::typed_route(&op, self.ty_ref(&kids[0]), self.ty_ref(&kids[1]));
-                if typed && !self.div_pinned_by_format_text(n, &op, &kids) {
+                if typed && !self.div_pinned_by_clean_case(n, &op, &kids) {
                     self.assume(al_builtins::assumptions::Assumption::DivModResultType);
                 }
                 let op = binary_ir_op(&op, dotnet, typed)?;
