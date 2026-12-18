@@ -1199,12 +1199,12 @@ codeunit 50718 "MR Read Between"
     }
 }
 
-/// The same for a sequence that `runner-function-trapped-error` serves (Range(3), Next and an asserterror in the drawing
-/// test, as A2 of corpus PR 2342): every trapped-error cell has only tests that passed and read between the draws and a
-/// read, so a failed test or a page between them ends the mark and the later read keeps main's refusal (review of PR
-/// 10949, HIGH 1). A test between them that only reads keeps it served.
+/// A sequence that `runner-function-trapped-error` serves (Range(3), Next and an asserterror in the drawing test, as A2 of
+/// corpus PR 2342), with a failed test or a TestPage between the draws and the read: no cell has either, and main serves the
+/// later read through the assumption, a flagged pass. This branch keeps main's answer until the number-sequence probe reads
+/// these middle tests (review of PR 10949, round 3, HIGH 2). A test between them that only reads keeps it served.
 #[test]
-fn a_failed_or_other_test_after_a_trap_beside_the_draws_keeps_mains_refusal() {
+fn a_failed_or_page_test_after_a_trap_beside_the_draws_keeps_mains_flagged_pass() {
     const APP: &str = r#"codeunit 50719 "MT Install"
 {
     Subtype = Install;
@@ -1289,8 +1289,14 @@ codeunit 50723 "MT Read Between"
         ]);
         let doc = json_of(&o);
         assert_eq!(row(&doc, "Codeunit50721.C_Fails")["status"], "fail", "{bc}: {doc}");
-        assert_eq!(row(&doc, "Codeunit50721.D_Reads")["status"], "error", "{bc}: {doc}");
-        assert_eq!(row(&doc, "Codeunit50722.D_Reads")["status"], "error", "{bc}: {doc}");
+        for reader in ["Codeunit50721.D_Reads", "Codeunit50722.D_Reads"] {
+            let read = row(&doc, reader);
+            assert_eq!(
+                (&read["status"], &read["flagged"]),
+                (&"pass".into(), &true.into()),
+                "{bc} {reader}: {doc}"
+            );
+        }
         for reader in ["C_Reads", "D_Reads"] {
             let read = row(&doc, &format!("Codeunit50723.{reader}"));
             assert_eq!(read["status"], "pass", "{bc} {reader}: {doc}");
