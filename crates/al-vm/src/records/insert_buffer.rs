@@ -457,6 +457,7 @@ impl Session {
     /// [`Session::record_op`] for a method AL code calls on a Record or a RecordRef: its Insert may go into the insert queue
     /// (`TxState::insert_from_al`).
     pub(crate) fn record_op_of_al(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
+        self.cap_al_write(method, rec);
         self.tx.insert_from_al = method == RecordOp::Insert;
         self.tx.rename_from_al = method == RecordOp::Rename;
         self.tx.get_from_al = method == RecordOp::Get && !self.through_recordref;
@@ -473,6 +474,7 @@ impl Session {
         let r = self.record_op(method, rec, args);
         self.note_codeunit_read(method, rec, &r);
         self.unmark_al_record_read(al_read);
+        self.cap_al_write_end();
         self.tx.write_of_al = None;
         self.tx.get_from_al = false;
         self.send_other_companies_of_table(method, rec);
@@ -498,6 +500,7 @@ impl Session {
             kind,
         });
         self.tx.deferred_by = Some(Rc::as_ptr(rec) as usize);
+        self.cap_write_deferred();
     }
 
     /// The end of an `asserterror` body without an error (`op_assert`): an Insert error still deferred here (a duplicate key,
