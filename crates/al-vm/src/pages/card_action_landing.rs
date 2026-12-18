@@ -9,7 +9,7 @@
 //! - No row after it: the one before (HPF:2709 `row 4, IdThree` lands on 3); no row at all closes the Card ("The TestPage is
 //!   not open." on the next read, Next and Close, HPF:2709 `row 2, IdNine`).
 //! - The Card of the cells: a plain Card opened with OpenView (fields and actions, HCL:853-:973, HPF:2709; OnOpenPage,
-//!   HandedFilterSources.al:1562 `action`). The variants (OpenEdit :989, a ListPart :1005, field triggers :1021, Editable = false
+//!   HandedFilterSources.al:1562 `Card_FiltersBySource`, its `action` case invokes FlagTrue at :1545). The variants (OpenEdit :989, a ListPart :1005, field triggers :1021, Editable = false
 //!   :1037 and :1069, OnAfterGetRecord / OnAfterGetCurrRecord :1053) keep main's row: their action and row trigger bodies are
 //!   not checked.
 //!
@@ -22,12 +22,15 @@
 //! Every other page, route, body and state keeps main's row, and `Find` is not asked about it: another end view (`Flag = false`,
 //! another Integer field, another key, descending, MarkedOnly, a filter group, a Code or an Option filter, no filter or two), an
 //! action with an extension trigger, a page extension trigger, a subscriber, another page trigger, a systempart, a part.
+//! After a landing only the calls of the cells follow (`refuse_after_card_landing`): field reads, `Filter.GetFilter`, Next and Close.
+//! The controls are those of the cell pages (`cell_control`).
 //! Assumption card-action-filtered-row-lands. Entry points: `card_action_start` and `card_lands_after_action` (by
 //! `run_action_body`).
 
 use super::card_action_body::BodyEnd;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::page_op::{PageMethod, PageRecv};
 use al_builtins::record_op::RecordOp;
 
 impl Session {
@@ -79,6 +82,7 @@ impl Session {
             return Ok(());
         }
         assume(Assumption::CardActionFilteredRowLands);
+        st.borrow_mut().card_landed = true;
         self.ret_used = true;
         let found = self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=><".to_string().into())])?;
         if matches!(found, Value::Boolean(true)) {
@@ -146,11 +150,7 @@ impl Session {
                 .any(|p| k.eq_ignore_ascii_case(p))
         });
         let plain = s.mode == PageMode::View
-            && page.controls.iter().all(|c| match c.kind {
-                al_ir::ControlKind::Part => false,
-                al_ir::ControlKind::Field => c.triggers.is_empty(),
-                _ => true,
-            })
+            && page.controls.iter().all(Self::cell_control)
             && cell_properties
             && only(&["onopenpage"]);
         engine.object_facts[object].page_type == Some(al_ir::PageType::Card)
@@ -167,5 +167,42 @@ impl Session {
             && page.ext_triggers.is_empty()
             && !engine.events.any_subscriber_of(object)
             && !rec.borrow().temporary
+    }
+
+    /// A control of the cell pages (HCL:101-:123, HPF:856-:880, HFS:181-:231): a group, a field of the source table without a trigger,
+    /// or an action whose only trigger is OnAction and which runs no object; each states ApplicationArea and nothing else. A Repeater,
+    /// a CueGroup, a SystemAction, an ActionGroup, a part, and a Visible, Enabled, Editable, Importance, Promoted or RunObject on a
+    /// control keep main's row.
+    fn cell_control(c: &al_ir::Control) -> bool {
+        use al_ir::{Binding, ControlKind};
+        c.props.iter().all(|(k, _)| k.eq_ignore_ascii_case("applicationarea"))
+            && c.run_object.is_none()
+            && c.action_ref.is_none()
+            && match c.kind {
+                ControlKind::Group => c.triggers.is_empty(),
+                ControlKind::Field => c.triggers.is_empty() && matches!(c.binding, Binding::Field(_)),
+                ControlKind::Action => c.triggers.iter().all(|(n, _)| n == "onaction"),
+                _ => false,
+            }
+    }
+
+    /// After a landing the client calls of the cells follow, and no other (`PageState::card_landed`): a field read (HCL:543
+    /// `ReadsBase`, HPF:2723), `Filter.GetFilter` (HCL:543, HFS:743-:755 `AllCard`), `Next` and `Close` (HCL:556, HPF:2731). Previous,
+    /// First, Last, GoToKey, GoToRecord, `Filter.SetFilter`, another action and the other reads of a field are not measured on a landed
+    /// Card. The landing changes only the page's own record copy and its open flag, both of the page state that ends with the test.
+    pub(super) fn refuse_after_card_landing(&self, st: &St, recv: PageRecv, name: PageMethod) -> Result<(), Signal> {
+        let measured = match recv {
+            PageRecv::TestField => Self::field_read(name),
+            PageRecv::TestPage => matches!(name, PageMethod::Next | PageMethod::Close | PageMethod::Filter),
+            PageRecv::TestFilter => name == PageMethod::GetFilter,
+            _ => false,
+        };
+        if st.borrow().card_landed && !measured {
+            return unsupported(format!(
+                "TestPage.{}() on a Card after an action's filter landed it on another row (only field reads, Filter.GetFilter, Next and Close are measured)",
+                name.name()
+            ));
+        }
+        Ok(())
     }
 }

@@ -4,11 +4,11 @@
 //! once, then at most one more statement on the page's own Rec; nothing else is measured, so no other order, count, loop, call,
 //! record, argument or combination is served, and the body is not walked for what it might do.
 //!
-//! The one call a cell makes is the observation call of HFS:233-:241 (`Spec.Snap('action', Rec)`, Card_FiltersBySource :1529). It is the one
+//! The one call a cell makes is the observation call of HFS:233-:241 (`Spec.Snap('action', Rec)`, invoked at :1545 by Card_FiltersBySource :1562). It is the one
 //! argued shape: the call reads, and changes no state the landing reads (Rec's position, its filters, the database, the page). The callee,
 //! whatever its name, may only read the handed Rec through a RecordRef or FieldRef, call `Format`, write its own local or global
-//! variables (`Dictionary.Set` included) and call procedures of its own object that obey the same rules (`Observer`); a recursion
-//! refuses. Everything else keeps main's row: a write to any record or field, Insert, Modify, Delete, Get or Find on Rec, a filter on
+//! variables of a scalar type that are no parameter (`Dictionary.Set` included) and call procedures of its own object that obey the same
+//! rules (`Observer`); a recursion refuses. Everything else keeps main's row: a write to any record or field, Insert, Modify, Delete, Get or Find on Rec, a filter on
 //! Rec, an event publisher, Commit, any UI and `Codeunit.Run`. The cell runs exactly one such callee.
 //!
 //! An argument varies only where a cell varied it: the field of `SetRange` (the Boolean field with `true`, or the Integer primary key with
@@ -110,7 +110,7 @@ const BODIES: &[(&[Op], BodyEnd, &str)] = &[
     (
         &[SetRangeFlag, Observe],
         BodyEnd::Flag,
-        "HFS:233-:241 FlagTrue of the Card 93063 (Card_FiltersBySource :1529, `action`)",
+        "HFS:233-:241 FlagTrue of the Card 93063 (invoked :1545, Card_FiltersBySource :1562)",
     ),
     (
         &[SetRangeId(3)],
@@ -127,6 +127,8 @@ const BODIES: &[(&[Op], BodyEnd, &str)] = &[
 /// The facts of the table of Rec that the cells' fields had.
 struct Facts<'a> {
     engine: &'a Engine,
+    /// The field `SetRange(Flag, true)` filtered: the Boolean field a later `Flag := true` must be (HCL:175-:185 Card_A5F assigns the filter field).
+    flag: std::cell::Cell<Option<usize>>,
     table: &'a al_ir::Table,
     /// The object index of the table.
     object: usize,
@@ -179,6 +181,7 @@ impl Facts<'_> {
             Const::Boolean(true)
                 if matches!(self.plain_field(p), Some(RtType::Boolean)) && self.integer_key().is_some() =>
             {
+                self.flag.set(Some(p));
                 Some(SetRangeFlag)
             }
             Const::Integer(n) if self.integer_key() == Some(p) => Some(SetRangeId(*n)),
@@ -186,7 +189,8 @@ impl Facts<'_> {
         }
     }
 
-    /// `Rec.Txt := 'M'` or `Rec.Flag := true`: a field of Rec of the cells' types, with the cells' literal.
+    /// `Rec.Txt := 'M'` (a Text[30] field, HCL:164-:174) or `Flag := true` on the field `SetRange` filtered (HCL:175-:185): a field of Rec
+    /// of the cells' types, with the cells' literal.
     fn assign(&self, target: &Place, value: &Expr) -> Option<Op> {
         let Place::Field(base, pos) = target else {
             return None;
@@ -195,10 +199,10 @@ impl Facts<'_> {
             return None;
         }
         match (self.plain_field(*pos)?, value) {
-            (RtType::Text(_), Expr::Convert(RtType::Text(_), c)) if matches!(&**c, Expr::Const(Const::Text(t)) if t == "M") => {
+            (RtType::Text(Some(30)), Expr::Convert(RtType::Text(Some(30)), c)) if matches!(&**c, Expr::Const(Const::Text(t)) if t == "M") => {
                 Some(TxtM)
             }
-            (RtType::Boolean, Expr::Const(Const::Boolean(true))) => Some(FlagTrue),
+            (RtType::Boolean, Expr::Const(Const::Boolean(true))) if self.flag.get() == Some(*pos) => Some(FlagTrue),
             _ => None,
         }
     }
@@ -274,8 +278,10 @@ impl Facts<'_> {
     }
 }
 
-/// An observation callee (module header): it reads a record through a RecordRef or FieldRef, formats, writes its own variables
-/// (`Dictionary.Set` included) and calls routines of its own object that do the same. No Record method, no field assignment, no other
+/// An observation callee (module header): it reads a record through a RecordRef or FieldRef, formats, assigns its own scalar variables
+/// that are no parameter, sets entries of a Dictionary and calls routines of its own object that do the same. Rec reaches a nested
+/// routine as a `var` argument too (HFS:501-:507 `Snap` hands it to `FilterOf`), which is safe because no routine of the walk assigns a
+/// parameter. No Record method, no field assignment, no other
 /// builtin, no event publisher, no second object and no recursion, so nothing it runs changes Rec, the database or the page (HFS:471-:507
 /// `FilterOf`, `Snap`). `path` holds the routines being walked: a routine met again on it is a recursion and refuses.
 struct Observer<'a> {
@@ -300,6 +306,50 @@ impl<'a> Observer<'a> {
         let ok = r.body.read(|stmts| self.stmts(object, stmts));
         self.path.pop();
         ok
+    }
+
+    /// The type of the variable `p` names in the routine being walked.
+    fn slot_ty(&self, p: &Place) -> Option<&RtType> {
+        let (o, r) = *self.path.last()?;
+        let object = &self.engine.program.objects[o];
+        match p {
+            Place::Local(i) => object.routines[r].locals.get(*i).map(|s| &s.ty),
+            Place::Global(g) => object.globals.get(*g).map(|s| &s.ty),
+            _ => None,
+        }
+    }
+
+    /// A variable the routine owns and the callee may assign: a local that is no parameter, or a global, of a scalar type (no Record,
+    /// RecordRef, FieldRef or other handle), so that no assignment can overwrite Rec, which the callee holds as a `var` parameter.
+    fn own_scalar(&self, p: &Place) -> bool {
+        let Some(&(o, r)) = self.path.last() else {
+            return false;
+        };
+        let own = match p {
+            Place::Local(i) => *i >= self.engine.program.objects[o].routines[r].params,
+            Place::Global(_) => true,
+            _ => false,
+        };
+        own && matches!(
+            self.slot_ty(p),
+            Some(
+                RtType::Boolean
+                    | RtType::Integer
+                    | RtType::BigInteger
+                    | RtType::Decimal
+                    | RtType::Byte
+                    | RtType::Char
+                    | RtType::Text(_)
+                    | RtType::Code(_)
+                    | RtType::Date
+                    | RtType::Time
+                    | RtType::DateTime
+                    | RtType::Duration
+                    | RtType::Guid
+                    | RtType::Option(_)
+                    | RtType::Enum(_)
+            )
+        )
     }
 
     fn place(p: &Place) -> bool {
@@ -346,7 +396,7 @@ impl<'a> Observer<'a> {
         stmts.iter().all(|s| match s {
             Stmt::Pos(_) | Stmt::Assume(_) | Stmt::TddMark(_) => true,
             Stmt::Expr(e) => self.expr(object, e),
-            Stmt::Assign(t, v) => Self::place(t) && self.expr(object, v),
+            Stmt::Assign(t, v) => self.own_scalar(t) && self.expr(object, v),
             Stmt::Exit(e) => e.as_ref().is_none_or(|e| self.expr(object, e)),
             Stmt::For { from, to, body, .. } => {
                 self.expr(object, from) && self.expr(object, to) && self.stmts(object, body)
@@ -371,6 +421,7 @@ impl Session {
         let table = self.page_rec(st).borrow().table as usize;
         let facts = Facts {
             engine: &engine,
+            flag: std::cell::Cell::new(None),
             table: engine.program.objects[table].table.as_ref()?,
             object: table,
             rec_slot,

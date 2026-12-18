@@ -459,6 +459,9 @@ impl Session {
                 name.name()
             ));
         }
+        if method.recv() != PageRecv::Page {
+            self.refuse_after_card_landing(st, method.recv(), name)?;
+        }
         // See `PageState::action_landed_on_new_row`: a move then is not pinned; Close and the rest leave the mark behind.
         if method.recv() != PageRecv::Page
             && std::mem::take(&mut st.borrow_mut().action_landed_on_new_row)
