@@ -90,7 +90,9 @@ impl Session {
         let closed = self.close_with(st, a, false, false);
         // A Commit in a close trigger is not measured (the probe ModalFormsWrites.al commits in the handler and the action only).
         if outside_lookup && self.commits != commits_before {
-            return unsupported("a Commit in a close trigger of a page left open by a ModalPageHandler that raised an error (not pinned)");
+            return unsupported(
+                "a Commit in a close trigger of a page left open by a ModalPageHandler that raised an error (not pinned)",
+            );
         }
         match closed {
             // A refused close outside lookup mode (`close_outside_lookup_pinned`): RunModal raises FormCloseNotAllowed when the

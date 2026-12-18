@@ -89,8 +89,7 @@ impl Session {
                 matches!(
                     engine.object_facts[part.borrow().object as usize].page_type_lower(),
                     "listpart" | "cardpart"
-                )
-                    && !self.close_trigger_extended(part)
+                ) && !self.close_trigger_extended(part)
             })
             && !self.is_request_page(st)
     }
