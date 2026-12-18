@@ -343,7 +343,10 @@ fn enum_texts_next_to_the_measured_names_are_dropped() {
     for t in ["=2", "=order"] {
         assert_eq!(ws("WsEnum", t), "[]1,2,3,4,", "{t}");
     }
-    assert_eq!(al_testkit::text(al_testkit::run_in(WS_SRC, "C", "WsEnumAfterOwnFilter")), "2,4,");
+    assert_eq!(
+        al_testkit::text(al_testkit::run_in(WS_SRC, "C", "WsEnumAfterOwnFilter")),
+        "2,4,"
+    );
 }
 
 // Neighbors of the cells (review of al-runner PR 8009): an Enum or Option with captions, a member name with a blank, an earlier
@@ -746,7 +749,10 @@ fn an_eq_text_with_a_blank_before_the_eq_refuses() {
     };
     for (proc, t) in [("WsBoolean", " =1"), ("WsEnum", " =Quote"), ("TempListEnum", " =Quote")] {
         let why = refused(proc, t);
-        assert!(why.contains("has a blank before a '='") || why.contains("a blank before the '='"), "{proc} {t}: {why}");
+        assert!(
+            why.contains("has a blank before a '='") || why.contains("a blank before the '='"),
+            "{proc} {t}: {why}"
+        );
     }
 }
 
@@ -772,5 +778,3 @@ fn a_bare_member_on_an_enum_of_six_members_keeps_the_filter() {
         "[Quote]Q1,"
     );
 }
-
-
