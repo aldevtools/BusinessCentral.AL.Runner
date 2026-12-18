@@ -1396,6 +1396,10 @@ impl Session {
         if !self.has_source(st) {
             return Ok(base);
         }
+        // A ListPart page opened by itself reads as a Card on the shapes `listpart_own_caption.rs` measures.
+        if let Some(caption) = self.listpart_own_caption(st, &base)? {
+            return Ok(caption);
+        }
         if self.is_list(st) {
             // A list (or worksheet, or list part) adds the one value its record is filtered to on each field the PAGE's
             // DataCaptionFields names, joined by ` ∙ ` (corpus:"LT Y37 Cap Tests"/LT_C313_PageDCF_SetRange `C313
@@ -1485,6 +1489,13 @@ impl Session {
             }
             return Ok(format!("{base} - {}", parts.join(" \u{2219} ")));
         }
+        self.card_caption(st, base)
+    }
+
+    /// The caption of a page that is no list (`test_page_caption`): `base`, then ` - ` and the values of the data caption fields
+    /// of the row, joined by ` ∙ `, empty ones left out; a new record has `New - ` in front.
+    pub(super) fn card_caption(&mut self, st: &St, base: String) -> Result<String, Signal> {
+        let engine = self.engine();
         let (cursor, draft) = {
             let s = st.borrow();
             (s.cursor, s.draft || s.mode == PageMode::New)
