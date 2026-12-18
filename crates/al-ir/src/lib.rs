@@ -61,6 +61,10 @@ pub struct Program {
     /// `app_graph.rs`).
     #[serde(default)]
     pub implied_compile_apps: Vec<u32>,
+    /// The enums (index into `objects`, ascending) whose `enum_values` do not stand in the order BC lists them in, each with its ordinals
+    /// in BC's order (al-sema `lower/ext_order.rs`, `enum_value_order`). A reader that shows the list asks al-vm `enum_list_order.rs`.
+    #[serde(default)]
+    pub enum_value_order: Vec<(u32, Vec<i32>)>,
 }
 
 /// An event subscriber that is declared but not compiled (see [`Program::uncompiled_subscribers`]).
@@ -2714,6 +2718,7 @@ mod tests {
             tdd_stubs: vec!["C: procedure \"P\"()".into()],
             assumes: vec![al_builtins::assumptions::Assumption::MovedTableStubOfDependency],
             implied_compile_apps: vec![1],
+            enum_value_order: vec![(0, vec![0, 2, 1])],
             sources: vec![],
             positions: Default::default(),
             uncompiled_subscribers: vec![UncompiledSubscriber {
