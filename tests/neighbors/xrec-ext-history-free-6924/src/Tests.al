@@ -348,7 +348,7 @@ codeunit 52320 "NXH Tests"
     end;
 
     [Test]
-    procedure Keep_SetLoadFields()
+    procedure LoadFields_NeverFetched_Insert()
     var
         L: Record "XA NXH Line";
     begin
