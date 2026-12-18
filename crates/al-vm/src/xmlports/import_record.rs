@@ -70,17 +70,7 @@ impl Session {
             return Err(e);
         }
         self.xp_run_trigger(inst, schema, node, "onafterinitrecord")?;
-        // Break in OnAfterInitRecord of a table element right below the root ends the import before that row: the rows before
-        // it stay, OnPostXmlPort runs (AyXmlPortFlowTriggers.al:428 Import_init_Break, `...init2;post;`, rows `1=a,`). Deeper it
-        // is not pinned.
-        if Self::xp_flow(inst) == Some(Flow::Break) {
-            if !below_root(schema, node) {
-                return unsupported(
-                    "Break in OnAfterInitRecord of a table element that is not right below the root (not pinned)",
-                );
-            }
-            Self::xp_clear_flow(inst);
-            Self::xp_stop_import(inst);
+        if self.xp_init_broke(inst, schema, node)? {
             return Ok(Row::InitBroke);
         }
         // A Skip of OnAfterInitRecord stands until the save's OnBeforeInsertRecord site answers it (`Saved::InsertSkipped`).
@@ -452,6 +442,23 @@ impl Session {
             seq.finish(schema)?;
         }
         self.xp_assign_variable(inst, schema, node, elem.text())
+    }
+
+    /// Break in OnAfterInitRecord of a table element right below the root ends the import before that row: the rows before
+    /// it stay, OnPostXmlPort runs (AyXmlPortFlowTriggers.al:428 Import_init_Break, `...init2;post;`, rows `1=a,`). Deeper it
+    /// is not pinned. Whether it did (`Row::InitBroke`).
+    fn xp_init_broke(&mut self, inst: &Inst, schema: &Schema, node: usize) -> Result<bool, Signal> {
+        if Self::xp_flow(inst) != Some(Flow::Break) {
+            return Ok(false);
+        }
+        if !below_root(schema, node) {
+            return unsupported(
+                "Break in OnAfterInitRecord of a table element that is not right below the root (not pinned)",
+            );
+        }
+        Self::xp_clear_flow(inst);
+        Self::xp_stop_import(inst);
+        Ok(true)
     }
 
     /// What a text attribute's OnAfterAssignVariable asked for is acted on there, not by a later trigger of the row: Quit ends
