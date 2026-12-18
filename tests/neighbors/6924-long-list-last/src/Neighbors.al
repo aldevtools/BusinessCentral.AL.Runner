@@ -887,6 +887,7 @@ codeunit 63510 "NB LL Tests"
         OpenLog: Text;
         LastLog: Text;
         ShownId: Text;
+        EditableAnswer: Text;
         PartShown: Text;
         Moved: Boolean;
         Action: Action;
@@ -955,6 +956,18 @@ codeunit 63510 "NB LL Tests"
     [ModalPageHandler]
     procedure LastThenOk_NoPart(var P: TestPage "NB LL NoPart")
     begin
+        Check('opened on', '1', P.Id.Value());
+        OpenLog := Count();
+        Moved := P.Last();
+        ShownId := P.Id.Value();
+        LastLog := Count();
+        P.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure EditableThenLastThenOk_NoPart(var P: TestPage "NB LL NoPart")
+    begin
+        EditableAnswer := Format(P.Editable());
         Check('opened on', '1', P.Id.Value());
         OpenLog := Count();
         Moved := P.Last();
@@ -1375,6 +1388,18 @@ codeunit 63510 "NB LL Tests"
         Check('log of Last', '24:', LastLog);
         Check('action', 'LookupOK', Format(Action));
         Check('selection filter', 'Id: 41', SelectionFilter);
+    end;
+
+    [Test]
+    [HandlerFunctions('EditableThenLastThenOk_NoPart')]
+    procedure NoPart_LookupVar_41Rows_Last_ReadEditable()
+    begin
+        Lookup_NoPart(41, false);
+        Check('Editable', 'No', EditableAnswer);
+        Check('Last', 'Yes', Format(Moved));
+        Check('shown', '41', ShownId);
+        Check('log of Last', '24:', LastLog);
+        Check('action', 'LookupOK', Format(Action));
     end;
 
     [Test]

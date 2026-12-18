@@ -299,7 +299,11 @@ impl Session {
             return Ok(None);
         }
         let n = self.view_row_count(st)? as usize;
-        Ok((n >= Self::WINDOW).then(|| n - Self::WINDOW))
+        // 21 to 39 rows: main's block read answers (corpus:"LT PnF Find List Moves"/FindList_Ascending_25Rows, "LT SG List Key Moves"/
+        // SG_Pk_ThirtyRows_Moves, pass clean). The walk takes only what that read does not do: the blank line and the function columns.
+        let past = n.saturating_sub(Self::WINDOW);
+        let main_reads = (1..Self::WINDOW).contains(&past) && !st.borrow().new_line && columns.is_empty();
+        Ok((n >= Self::WINDOW && !main_reads).then_some(past))
     }
 
     /// Whether the page stands as a pinned long view does right after it opened: on the first row of the view, a stored row with

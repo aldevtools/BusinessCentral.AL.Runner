@@ -416,7 +416,9 @@ impl Session {
         r.tree_call_running = false;
         let no = matches!(result, Ok(Value::Boolean(false)));
         (r.calls_after_open).ended(no, result.is_err(), stepped_up);
-        if result.is_err() || no {
+        // `Editable()` answering No reports the page's mode: it is no move that found no row (corpus LastOnLongListCode.al probe:
+        // a handler reads `Editable()` = No on a lookup page, then `Last()` walks the same log; assumption `last-long-list-code`).
+        if result.is_err() || (no && method.method() != PageMethod::Editable) {
             r.tree_calls_eventful = true;
         }
         if result.is_err()

@@ -2,6 +2,7 @@
 # refuses the Last (a second full block of rows past the window).
 NB LL Tests::NoPart_OpenView_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListCode.al NoPart_OpenView_41Rows_Last)
 NB LL Tests::NoPart_LookupVar_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListCode.al NoPart_LookupVar_41Rows_Last)
+NB LL Tests::NoPart_LookupVar_41Rows_Last_ReadEditable	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListCode.al NoPart_LookupVar_41Rows_Last: the handler reads Editable() = No first, the log of Last is the same)
 NB LL Tests::Part_LookupVar_61Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListCode.al Part_LookupVar_61Rows_Last)
 NB LL Tests::Part_OpenView_100Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListCode.al Part_OpenView_100Rows_Last)
 NB LL Tests::Ext_LookupVarNotEditable_100Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListCode.al PartExt_LookupVarNotEditable_100Rows_Last)
