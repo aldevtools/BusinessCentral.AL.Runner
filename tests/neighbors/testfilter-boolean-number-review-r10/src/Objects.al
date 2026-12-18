@@ -35,11 +35,12 @@ table 52270 "R10 Row"
             Rec.Id := I;
             Rec.Flag := (I mod 2) = 0;
             Rec.Insert();
-            for J := 1 to I do begin
-                Child.RowId := I;
-                Child.Seq := J;
-                Child.Insert();
-            end;
+            if I >= 2 then
+                for J := 1 to I do begin
+                    Child.RowId := I;
+                    Child.Seq := J;
+                    Child.Insert();
+                end;
         end;
     end;
 }
@@ -54,6 +55,68 @@ table 52271 "R10 Child"
     keys
     {
         key(PK; RowId, Seq) { Clustered = true; }
+    }
+}
+
+table 52275 "R10 Cls Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Flag; Boolean) { }
+        field(3; Cls; Text[30]) { CaptionClass = '3,Class'; }
+    }
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+
+    procedure Seed()
+    var
+        I: Integer;
+    begin
+        DeleteAll();
+        for I := 1 to 4 do begin
+            Rec.Init();
+            Rec.Id := I;
+            Rec.Flag := (I mod 2) = 0;
+            Rec.Insert();
+        end;
+    end;
+}
+
+page 52276 "R10 Card Cls"
+{
+    PageType = Card;
+    SourceTable = "R10 Cls Row";
+    ApplicationArea = All;
+    Caption = 'R10 Card Cls';
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+                field(FlagCtl; Rec.Flag) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Go)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Flag, true);
+                end;
+            }
+        }
     }
 }
 
