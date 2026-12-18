@@ -1,2 +1,2 @@
 # key	entry
-NB CB Tests::NoWrite_Pinned	PINNED corpus:"LT CS Combined Tests"/CopyCompany_WithSubscribers_RaisesBothEventsWithRunTriggerTrue
+NB CB Tests::NoWrite_Pinned	PINNED corpus:"LT CS Combined Three Manual"/CopyCompany_ManualSubscribers_ThreeBound
