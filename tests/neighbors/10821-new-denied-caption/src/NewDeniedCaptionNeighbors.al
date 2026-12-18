@@ -133,6 +133,28 @@ page 50106 "NB Dce List"
     }
 }
 
+page 50111 "NB Dcf List"
+{
+    PageType = List;
+    SourceTable = "NB Row";
+    InsertAllowed = false;
+    DataCaptionFields = Name;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(General)
+            {
+                field("No."; Rec."No.") { }
+                field(Name; Rec.Name) { }
+            }
+        }
+    }
+}
+
 page 50107 "NB Dialog"
 {
     PageType = StandardDialog;
@@ -299,6 +321,20 @@ codeunit 50109 "NB Tests"
         P.Filter.SetFilter("No.", 'R2');
         asserterror P.New();
         Assert.AreEqual('New method failed because Insert is not allowed. Page = NB Dce List, Id = 50106.', GetLastErrorText());
+    end;
+
+    // A List with the page's DataCaptionFields on a Text field, filtered to one value: a measured shape whose caption the
+    // runner cannot read (a filter on a data caption field of a type no cell pins), so it keeps main's answer.
+    [Test]
+    procedure DcfList_TextFilter_CaptionRefused_KeepsName()
+    var
+        P: TestPage "NB Dcf List";
+    begin
+        Initialize();
+        P.OpenEdit();
+        P.Filter.SetFilter(Name, 'Second');
+        asserterror P.New();
+        Assert.AreEqual('New method failed because Insert is not allowed. Page = NB Dcf List, Id = 50111.', GetLastErrorText());
     end;
 
     // A StandardDialog on R1: not a measured page type.
