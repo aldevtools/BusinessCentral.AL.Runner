@@ -288,8 +288,8 @@ pub fn after_test(
                 key,
                 format!(
                     "an earlier test of this codeunit changed number sequence '{}', and then {routine} ran: what the \
-                     later tests read of it is not measured; no cell of assumption runner-function-range-commit has {} \
-                     between the draws and a read",
+                     later tests read of it is not measured; no cell of the assumption that served it has {} between \
+                     the draws and a read",
                     key.1,
                     shape_of(key)
                 ),

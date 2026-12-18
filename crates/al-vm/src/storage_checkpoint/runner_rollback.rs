@@ -41,11 +41,13 @@ pub(crate) const NEXT_TEST_MARKS: [Assumption; 3] = [
 
 /// The assumptions of [`statements_kept`], which serve every later test of the codeunit. Every test between the draws and a
 /// read in their cells passed and did nothing else (in those with a run too: SqCodeunitRunFunction.al:12 of corpus PR 2341,
-/// "B and C each read, then take a Next"), so a test that did not ([`Log::note_ended`]) ends them
+/// "B and C each read, then take a Next"; in those with a trapped error: SqTrappedErrorFunction.al:9-10 of corpus PR 2342,
+/// "test B reads and takes a Next, and test C only reads"), so a test that did not ([`Log::note_ended`]) ends them
 /// (`Session::restore_storage_checkpoint`).
-pub(crate) const RULE_MARKS: [Assumption; 2] = [
+pub(crate) const RULE_MARKS: [Assumption; 3] = [
     Assumption::RunnerFunctionRangeCommit,
     Assumption::RunnerFunctionCodeunitRun,
+    Assumption::RunnerFunctionTrappedError,
 ];
 
 /// How the test that just ended ended, for [`left`]; `None` where it is passed: the runner is not one the probe ran.

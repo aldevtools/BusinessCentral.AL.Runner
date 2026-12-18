@@ -724,3 +724,85 @@ codeunit 55749 "RC Trap Between Tests C"
         Calls.Expect('Trap Between Tests C', 3);
     end;
 }
+
+// A test between the draws beside a trap and a read that fails or opens a TestPage: every cell of corpus PR 2342 has only tests
+// that read and take a Next there, so the read keeps main's refusal (review of PR 10949, HIGH 1). One that only reads keeps it
+// served.
+codeunit 55792 "RC Trap Failed Between C"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Steps('Trap Failed Between C', 'R3 N e');
+    end;
+
+    [Test]
+    procedure B_Fails()
+    begin
+        if Calls.Read('Trap Failed Between C') = 0 then;
+        Error('on purpose');
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Calls.Expect('Trap Failed Between C', 4);
+    end;
+}
+
+codeunit 55793 "RC Trap Page Between C"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Steps('Trap Page Between C', 'R3 N e');
+    end;
+
+    [Test]
+    procedure B_Page()
+    begin
+        Calls.Steps('Trap Page Between C', 'P');
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Calls.Expect('Trap Page Between C', 0);
+    end;
+}
+
+codeunit 55794 "RC Trap Read Between C"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Steps('Trap Read Between C', 'R3 N e');
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Expect('Trap Read Between C', 4);
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Calls.Expect('Trap Read Between C', 4);
+    end;
+}
