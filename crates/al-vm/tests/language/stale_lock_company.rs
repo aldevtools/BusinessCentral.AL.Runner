@@ -10,13 +10,17 @@ const SRC: &str = r#"
 table 69740 "SLC Row" { fields { field(1; "No."; Integer) { } field(2; Body; Text[30]) { } } keys { key(PK; "No.") { Clustered = true; } } }
 table 69742 "SLC Side" { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
 table 69743 "SLC Trig" { fields { field(1; "No."; Integer) { } field(2; Body; Text[30]) { } } keys { key(PK; "No.") { Clustered = true; } } trigger OnModify() begin end; }
+table 69744 "SLC Rel" { fields { field(1; "No."; Integer) { } field(2; RowNo; Integer) { TableRelation = "SLC Row"; } } keys { key(PK; "No.") { Clustered = true; } } }
+query 69745 "SLC Rows" { elements { dataitem(Row; "SLC Row") { column(No; "No.") { } } } }
 table 2000000006 Company { DataPerCompany = false; fields { field(1; Name; Text[30]) { } field(2; "Evaluation Company"; Boolean) { } field(3; "Display Name"; Text[250]) { } field(8000; Id; Guid) { } field(8005; "Business Profile Id"; Text[250]) { } } keys { key(PK; Name) { } } }
 codeunit 69741 C
 {
     procedure Answer(Steps: Text; Write: Text): Text
-    var Stale: Record "SLC Row"; Any: Record "SLC Row"; InOther: Record "SLC Row"; Side: Record "SLC Side"; SideInOther: Record "SLC Side"; Company: Record Company; RR: RecordRef; Iso: RecordRef; Step: Text; N: Integer;
+    var Stale: Record "SLC Row"; Any: Record "SLC Row"; InOther: Record "SLC Row"; InThird: Record "SLC Row"; Side: Record "SLC Side"; SideInOther: Record "SLC Side"; Rel: Record "SLC Rel"; Company: Record Company; Rows: Query "SLC Rows"; RR: RecordRef; Sys: RecordRef; Iso: RecordRef; Step: Text; N: Integer;
     begin
         Company.Name := 'SLC B';
+        Company.Insert();
+        Company.Name := 'SLC C';
         Company.Insert();
         Side."No." := 1;
         Side.Insert();
@@ -49,7 +53,14 @@ codeunit 69741 C
                 'getmiss': if Any.Get(9) then;
                 'getinother': if InOther.Get(1) then;
                 'getside': Side.Get(1);
-                'getref': begin RR.Open(Database::"SLC Row"); RR.Get(Any.RecordId()); end;
+                'getref': begin Sys.Open(Database::"SLC Row"); Sys.Get(Any.RecordId()); end;
+                'getsysid': Any.GetBySystemId(Any.SystemId);
+                'getsysidref': begin Sys.Open(Database::"SLC Row"); Sys.GetBySystemId(Any.SystemId); end;
+                'getsysidrefmiss': begin Sys.Open(Database::"SLC Row"); if Sys.GetBySystemId(CreateGuid()) then; end;
+                'companyread': begin Company.SetRange(Name, 'SLC B'); Company.FindFirst(); end;
+                'query': begin Rows.Open(); while Rows.Read() do; Rows.Close(); end;
+                'validaterel': begin Rel."No." := 1; Rel.Validate(RowNo, 1); end;
+                'lockotherthird': begin InThird.ChangeCompany('SLC C'); InThird.LockTable(); end;
                 'find': begin Any.SetRange("No.", 1); Any.FindFirst(); end;
                 'count': N := Any.Count();
                 'side': begin Side."No." := 2; Side.Insert(false); end;
@@ -82,9 +93,11 @@ codeunit 69741 C
     end;
 
     procedure BufferOfOtherCompany(Lock: Text): Text
-    var Stale: Record "SLC Row"; Any: Record "SLC Row"; Own: Record "SLC Row"; Company: Record Company;
+    var Stale: Record "SLC Row"; Any: Record "SLC Row"; Own: Record "SLC Row"; Third: Record "SLC Row"; SideInB: Record "SLC Side"; Company: Record Company; RR: RecordRef;
     begin
         Company.Name := 'SLC B';
+        Company.Insert();
+        Company.Name := 'SLC C';
         Company.Insert();
         Stale.ChangeCompany('SLC B');
         Any.ChangeCompany('SLC B');
@@ -97,6 +110,35 @@ codeunit 69741 C
         case Lock of
             'lock': Own.LockTable();
             'lockother': Any.LockTable();
+            'lockthird': begin Third.ChangeCompany('SLC C'); Third.LockTable(); end;
+            'lockref': begin RR.Open(Database::"SLC Row"); RR.LockTable(); end;
+            'lockrefthird': begin RR.Open(Database::"SLC Row", false, 'SLC C'); RR.LockTable(); end;
+            'locksidethenref': begin SideInB.ChangeCompany('SLC B'); SideInB.LockTable(); RR.Open(Database::"SLC Row"); RR.LockTable(); end;
+            'lockrefthenget': begin RR.Open(Database::"SLC Row"); RR.LockTable(); Any.Get(1); end;
+        end;
+        Stale.Body := 'stale';
+        asserterror begin
+            Stale.Modify(false);
+            Error('written');
+        end;
+        if GetLastErrorCode() = 'DB:RecordChanged' then
+            exit('raised');
+        exit(GetLastErrorText());
+    end;
+
+    procedure AfterRollback(Read: Text): Text
+    var Stale: Record "SLC Row"; Any: Record "SLC Row"; Sys: RecordRef;
+    begin
+        Stale."No." := 1;
+        Stale.Insert();
+        Any.Get(1);
+        Any.Body := 'other';
+        Any.Modify();
+        Commit();
+        asserterror Error('x');
+        case Read of
+            'getsysidref': begin Sys.Open(Database::"SLC Row"); Sys.GetBySystemId(Any.SystemId); end;
+            'getsysid': Any.GetBySystemId(Any.SystemId);
         end;
         Stale.Body := 'stale';
         asserterror begin
@@ -186,6 +228,10 @@ fn a_lock_in_another_company_is_no_contact() {
         ("lockrefother", "modify", "raised"),
         ("lockside lockrefother", "modify", "raised"),
         ("lockrefother get", "modify", "raised"),
+        // As the cells read the company (FailedInsertEdgeShapes.al:3155-3157, `OtherCompany` :3211-3218): a read of the Company
+        // table before the lock.
+        ("companyread lockrefother", "modify", "raised"),
+        ("companyread lockrefother get", "modify", "raised"),
         // And a RecordRef lock of another table beside it (F4 to F6).
         ("lockother locksideref", "modify", "raised"),
         ("locksideref lockother", "modify", "raised"),
@@ -267,6 +313,20 @@ fn a_recordref_lock_beside_a_step_no_cell_has_keeps_mains_refusal() {
         ("side lockrefother", "modify", refused),
         ("ownmodify lockrefother", "modify", refused),
         ("getbuffer lockrefother", "modify", refused),
+        // A GetBySystemId, through a RecordRef (hit and miss) or a Record, before or after the lock; a RecordRef.Get of the row
+        // where F3 has a Record.Get (review of PR 10874, round 4, HIGH 1 and HIGH 2).
+        ("lockrefother getsysidref", "modify", refused),
+        ("getsysidref lockrefother", "modify", refused),
+        ("lockrefother getsysidrefmiss", "modify", refused),
+        ("lockrefother getsysid", "modify", refused),
+        ("lockrefother getref", "modify", refused),
+        // A read no record method makes: a Query, a TableRelation check (review of PR 10898, round 4, HIGH 1). A read of the
+        // Company table after the last lock: the cells read it before a lock only.
+        ("lockrefother query", "modify", refused),
+        ("lockrefother validaterel", "modify", refused),
+        ("lockrefother companyread", "modify", refused),
+        // Locks of the table in two other companies.
+        ("lockrefother lockotherthird", "modify", refused),
     ]);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
@@ -283,6 +343,53 @@ fn a_buffer_from_a_find_keeps_mains_answer_beside_a_lock_in_another_company() {
         ("getbuffer lockother", "modify", "raised"),
     ]);
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// The cells have two companies, the session's and one other (FailedInsertEdgeShapes.al:3211-3218 `OtherCompany`;
+/// StaleWriteRecordRefLock.al:1041): a lock of the table in a third company, or in two other companies, keeps main's answer, where a
+/// Record lock in any company is contact and a RecordRef lock is refused (review of PR 10874, round 4, HIGH 3).
+#[test]
+fn a_lock_in_a_third_company_keeps_mains_answer() {
+    for (lock, expected) in [
+        ("lockthird", "written"),
+        ("lockrefthird", "after a lock other than LockTable"),
+        ("lockref", "raised"),
+    ] {
+        let got = run("BufferOfOtherCompany", &[lock]);
+        assert!(got.contains(expected), "{lock}: {got}");
+    }
+    let wrong = wrong(&[("lockother lockotherthird", "modify", "written")]);
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// For a buffer of another company one chain beside a RecordRef lock is measured: the RecordRef lock of the table in the
+/// session's company alone (corpus PR 2335, StaleWriteRecordRefLock.al:1041
+/// `OtherCompanyBuffer_ModifyFalse_SessionCompany_RecordRefLock`). The F chains have the buffer in the session's company
+/// (FailedInsertEdgeShapes.al:3066): mirrored, they keep main's refusal (review of PR 10898, round 4, HIGH 2).
+#[test]
+fn a_recordref_chain_for_a_buffer_of_another_company_is_served_only_as_measured() {
+    for (lock, expected) in [
+        ("lockref", "raised"),
+        ("locksidethenref", "after a lock other than LockTable"),
+        ("lockrefthenget", "after a lock other than LockTable"),
+    ] {
+        let got = run("BufferOfOtherCompany", &[lock]);
+        assert!(got.contains(expected), "{lock}: {got}");
+    }
+}
+
+/// After an asserterror's rollback the rule reads the reads main's rollback rule saw (corpus:"REC StaleMx Ops"/Step Rollback):
+/// a Record.GetBySystemId is one, a RecordRef.GetBySystemId is not, and main raised DB:RecordChanged for it.
+#[test]
+fn a_getbysystemid_after_a_rollback_keeps_mains_answer() {
+    for (read, expected) in [
+        ("", "raised"),
+        ("getsysidref", "raised"),
+        ("getsysid", "after a rollback"),
+    ] {
+        let got = run("AfterRollback", &[read]);
+        assert!(got.contains(expected), "{read}: {got}");
+    }
 }
 
 /// The company of the record decides, not the one of the session (corpus PR 2325, P1 to P3).

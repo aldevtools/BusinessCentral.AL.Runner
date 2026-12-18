@@ -1234,6 +1234,32 @@ mod open_tx_tests {
         assert!(tx.open.is_clear());
     }
 
+    /// The reads of an open transaction keep a summary of fixed size, not a list (review of PR 10898, round 4, MED 1): however
+    /// many reads, the count, the first read, and whether every read was a Get of the first one's row.
+    #[test]
+    fn open_reads_keep_one_entry_however_many_reads() {
+        use super::{ReadSource, ReadSummary};
+        use al_builtins::value::Value;
+        let (one, two) = ([Value::Integer(1)], [Value::Integer(2)]);
+        let mut gets = ReadSummary::default();
+        for _ in 0..1000 {
+            gets.note(7, &None, Some(&one[..]), 0, ReadSource::Record);
+        }
+        assert_eq!(gets.count, 1000);
+        assert!(gets.all_gets_of_first);
+        let first = gets.first.as_ref().map(|r| (r.table, r.key.as_ref().map(Vec::len)));
+        assert_eq!(first, Some((7, Some(1))));
+        gets.note(7, &None, Some(&two[..]), 0, ReadSource::Record);
+        assert!(!gets.all_gets_of_first);
+        let mut finds = ReadSummary::default();
+        for _ in 0..1000 {
+            finds.note(7, &None, None, 1, ReadSource::Record);
+        }
+        assert_eq!(finds.count, 1000);
+        assert!(!finds.all_gets_of_first);
+        assert_eq!(finds.first.as_ref().map(|r| r.locks_before), Some(1));
+    }
+
     /// A position in the write log reads the writes after it only within its transaction: once a Commit or rollback ended
     /// it, the log no longer holds the writes before that end.
     #[test]
