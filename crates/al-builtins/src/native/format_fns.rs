@@ -2,7 +2,7 @@ use super::format_field_codes::covered_field_template;
 use super::*;
 
 /// `Format(V, Length, Number)` with `V` declared as a Variant: the standard format numbers 3 to 8 do not exist for a Variant
-/// (types/decimal-integer/ScT70050.al:FormatNumbers_*), though a Decimal variable has 3 and 4.
+/// (corpus:"LT ScT Fmt Decimal Nums" FormatNumbers_*), though a Decimal variable has 3 and 4.
 pub(super) fn format_variant(ctx: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
     let std = int_arg(args, 2).unwrap_or(0) as i32;
     if !matches!(std, 0..=2 | 9) && !matches!(&args[0], Value::Null) {
@@ -309,9 +309,9 @@ pub(super) fn format_1(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Val
         })));
     }
     // A TestPage control formats as the text it shows, cut or padded after it as a Text is; the format number changes nothing
-    // (corpus:"LT P132 TestPage Format"/P132_FormatOfControl_Standard0 P132_FormatOfControl_Standard0 and corpus:"LT P132 TestPage Format"/P132_FormatOfControl_StandardNumbers _StandardNumbers:
+    // (corpus:"LT P132 TestPage Format"/P132_FormatOfControl_Standard0 and corpus:"LT P132 TestPage Format"/P132_FormatOfControl_StandardNumbers _StandardNumbers:
     // Integer, Decimal, Text, Boolean and DateTime controls with 0, 1, 2 and 9 and a length of 8; errors/lt-ms-refusals-129/
-    // corpus:"LT P129 Format TestPage"/P129_FormatTestPageControl_BooleanOptionCodeTextEnum P129_FormatTestPageControl_BooleanOptionCodeTextEnum: Boolean, Option, Code, Text and Enum controls with 0, 2 and 9 and a
+    // corpus:"LT P129 Format TestPage"/P129_FormatTestPageControl_BooleanOptionCodeTextEnum: Boolean, Option, Code, Text and Enum controls with 0, 2 and 9 and a
     // length of 5). Other format numbers are not pinned.
     if matches!(&args[0], Value::TestControl(_)) {
         if !matches!(std, 0 | 1 | 2 | 9) {
@@ -355,7 +355,7 @@ pub(super) fn format_1(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Val
     }
     // A FieldRef with a format number other than 0 formats its value as `Format(FieldRef.Value, Length, Number)` does, which
     // differs from the field's own Format: a Decimal ignores the field's DecimalPlaces, an Option still shows its caption with 1
-    // (corpus:"LT P129 Format FieldRef"/P129_FormatFieldRef_Numbers P129_FormatFieldRef_Numbers 1, 2 and 9 of Integer, BigInteger,
+    // (corpus:"LT P129 Format FieldRef"/P129_FormatFieldRef_Numbers 1, 2 and 9 of Integer, BigInteger,
     // Decimal and Duration; corpus:"LT P129 Format FieldRef"/P129_FormatFieldRef_BooleanOptionCodeTextEnum _BooleanOptionCodeTextEnum 2 and 9; corpus:"LT P129 Format FieldRef"/BT_FormatFieldRef_AgainstFormatValue, corpus:"LT P129 Format FieldRef"/BT_FormatFieldRef_AgainstFormatValue_BlobOptionEnum BT_FormatFieldRef_AgainstFormatValue and
     // corpus:"LT P129 Format FieldRef"/BT_FormatFieldRef_AgainstFormatValue_BlobOptionEnum _BlobOptionEnum, `FR 0,1` = `FR.Value 0,1` and `FR 0,9` = `FR.Value 0,9` for Decimals with DecimalPlaces, a Date,
     // an Option with captions and an Enum). Other format numbers are not pinned.
@@ -379,7 +379,7 @@ pub(super) fn format_1(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Val
         }
     }
     // A FieldRef with a length and format number 0 cuts the field's text to the length; a shorter text is padded with blanks,
-    // after a Text or a Code and before an Integer (corpus:"LT P129 Format FieldRef"/P129_FormatFieldRef_WithLength P129_FormatFieldRef_WithLength: Text 5 `Hello`
+    // after a Text or a Code and before an Integer (corpus:"LT P129 Format FieldRef"/P129_FormatFieldRef_WithLength: Text 5 `Hello`
     // and 20, Code 5 `ABC  `, Integer 2 `12` and 8 `    1234`, Decimal 4 `1,23`, Option 2 `Do`, Date 5 `03/05`). Padding of
     // other types, the cut of other types and a negative length are not pinned.
     if std == 0 && len != 0 {
