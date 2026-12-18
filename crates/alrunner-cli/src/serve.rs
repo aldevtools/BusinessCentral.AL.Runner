@@ -29,6 +29,7 @@ const RUN_TESTS_FIELDS: &[&str] = &[
     "testDriver",
     "captureValues",
     "iterationTracking",
+    "recordEvents",
     "announceStart",
     "announcePhases",
     "serverUrl",
@@ -74,6 +75,7 @@ const EXECUTE_FIELDS: &[&str] = &[
     "packagePaths",
     "captureValues",
     "iterationTracking",
+    "recordEvents",
     "coverage",
     "perTestCoverage",
     "testIsolation",
@@ -95,7 +97,8 @@ const PROTOCOL_VERSION: u32 = 2;
 /// `compileErrorsBeforeNoTest`: exit 6 is decided after the setup and the compile, so a setup error or exit 3 wins over it
 /// (issue 10252); `testLineFrames`: `frames` on the `test` line of a failed test of `runTests`, and on a failed test
 /// of `execute` (issue 9985); `capturedAssignedField`: `field` and `fieldValue` on a `capturedValues` record of a
-/// statement that assigns one field of a record (ADR-030, amendment 2026-12-13).
+/// statement that assigns one field of a record (ADR-030, amendment 2026-12-13); `recordWrites`: the `recordEvents` field of
+/// `runTests` and `execute`, with events of kind `write` (issue 10894).
 const CAPABILITIES: &[&str] = &[
     "testLineMessages",
     "executeCodeWithSourcePaths",
@@ -108,6 +111,7 @@ const CAPABILITIES: &[&str] = &[
     "compileErrorsBeforeNoTest",
     "testLineFrames",
     "capturedAssignedField",
+    "recordWrites",
 ];
 
 fn out(v: &Value) {
@@ -352,7 +356,14 @@ fn coverage_field(fields: &Map<String, Value>) -> Result<(bool, bool), String> {
 /// The fields the run adds to a test line (`capture::json`, and the frames of a failure, `run::with_frames`), on
 /// `runTests` and `execute` alike. The tagged `messages` are not among them: a `runTests` test line carries its own,
 /// `execute` puts them on its response.
-const LINE_CAPTURE: [&str; 4] = ["capturedValues", "loops", "capturedValuesTruncated", "frames"];
+const LINE_CAPTURE: [&str; 6] = [
+    "capturedValues",
+    "loops",
+    "capturedValuesTruncated",
+    "recordEvents",
+    "recordEventsTruncated",
+    "frames",
+];
 
 /// Copies the `LINE_CAPTURE` fields of a test's capture onto its line.
 fn copy_capture(line: &mut Map<String, Value>, capture: &Map<String, Value>) {
@@ -423,6 +434,7 @@ fn request_args(base: &TestArgs, fields: &Map<String, Value>) -> Result<(TestArg
     a.capture = al_vm::CaptureConfig {
         values: flag(fields, "captureValues")?,
         loops: flag(fields, "iterationTracking")?,
+        events: flag(fields, "recordEvents")?,
     };
     if let Some(u) = fields
         .get("serverUrl")
@@ -1167,6 +1179,7 @@ fn execute(base: &TestArgs, fields: &Map<String, Value>, ctx: &mut WarmCtx, flag
     a.capture = al_vm::CaptureConfig {
         values: flag(fields, "captureValues").unwrap_or(false),
         loops: flag(fields, "iterationTracking").unwrap_or(false),
+        events: flag(fields, "recordEvents").unwrap_or(false),
     };
     a.quiet = true;
     a.execute = true;

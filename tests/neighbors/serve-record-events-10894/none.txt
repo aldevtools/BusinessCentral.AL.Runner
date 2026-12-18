@@ -1,0 +1,1 @@
+Serve protocol output only: the new request field recordEvents adds the writes of records to a test line, from a recorder that reads and changes no value, outcome or counter; the store calls of the record methods move into one module and do what they did. No AL-visible answer changes.

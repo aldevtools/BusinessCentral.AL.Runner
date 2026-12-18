@@ -60,7 +60,8 @@ mod interp;
 mod isolated_storage_reads;
 pub use baseline::{Baseline, NotShared, SharedBaseline, SkippedInstall};
 pub use capture::{
-    AssignedField, CaptureConfig, Captured, ClosedBy, LoopRecord, MAX_RECORDS, MessageRecord, Rendered, ValueRecord,
+    AssignedField, CaptureConfig, Captured, ClosedBy, FieldChange, FieldValue, LoopRecord, MAX_RECORD_EVENTS,
+    MAX_RECORDS, MessageRecord, RecordEvents, Rendered, ValueRecord, WriteEvent,
 };
 pub(crate) use ctx::base_slot_missing;
 pub use debug::{DebugFrame, DebugHook, DebugView, Resume};
@@ -99,6 +100,7 @@ pub mod dotnet;
 mod effects;
 pub mod emit_version;
 mod enum_caption_ml;
+mod enum_list_order;
 mod errorcollect;
 pub mod events;
 mod ext_validate_order;
@@ -2665,7 +2667,7 @@ impl Session {
         });
         self.profile_enter(object, routine, false);
         if self.capture.is_some() {
-            self.cap_enter_frame(object, r, &frame.locals);
+            self.cap_enter_frame(object, routine, r, &frame.locals);
         }
         // A capture watches a tracked routine through its captured form (ADR-030).
         // A debugger runs every routine in its debug form (ADR-048).
