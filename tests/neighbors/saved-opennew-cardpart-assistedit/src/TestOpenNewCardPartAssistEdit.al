@@ -200,4 +200,112 @@ codeunit 59070 "PAG OpenNew Assist Tests"
         Detail.DeleteAll();
         Header.DeleteAll();
     end;
+
+    [Test]
+    procedure AssistEdit_FirstCall_ShowsBlankWhileInputIsStored()
+    var
+        Host: TestPage "PAG ON Assist Document";
+        Detail: Record "PAG ON Assist Detail Row";
+    begin
+        Initialize();
+        // [GIVEN] A saved host links to an empty detail.
+        OpenHost(Host, 1, 'DETAIL-A');
+
+        // [WHEN] Insert the detail and assign a different buffer value.
+        Host.Detail.Code.AssistEdit();
+
+        // [THEN] The input is populated in storage while the page still displays a blank.
+        Detail.Get('DETAIL-A');
+        Detail.TestField("Before Assist", 'DETAIL-A');
+        Host.Detail.AssistInput.AssertEquals('');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure AssistEdit_SecondCall_PreservesStoredInput()
+    var
+        Host: TestPage "PAG ON Assist Document";
+        Detail: Record "PAG ON Assist Detail Row";
+    begin
+        Initialize();
+        // [GIVEN] The first action inserts DETAIL-B and returns a buffer with LOCAL.
+        OpenHost(Host, 2, 'DETAIL-B');
+        Host.Detail.Code.AssistEdit();
+
+        // [WHEN] The marker action modifies the returned detail.
+        Host.Detail.Marker.AssistEdit();
+
+        // [THEN] The stored row retains the inserted input.
+        Detail.Get('DETAIL-B');
+        Detail.TestField("Before Assist", 'DETAIL-B');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure AssistEdit_SecondCall_DisplaysStoredInput()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        // [GIVEN] The first action inserts DETAIL-B and returns a buffer with LOCAL.
+        OpenHost(Host, 2, 'DETAIL-B');
+        Host.Detail.Code.AssistEdit();
+
+        // [WHEN] The marker action modifies the returned detail.
+        Host.Detail.Marker.AssistEdit();
+
+        // [THEN] The page displays the stored input.
+        Host.Detail.AssistInput.AssertEquals('DETAIL-B');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure AssistEdit_OneLetter_InsertsLinkedKey()
+    begin
+        Initialize();
+        CheckLinkedKey(1, 'A', 'A');
+    end;
+
+    [Test]
+    procedure AssistEdit_NineteenLetters_InsertsLinkedKey()
+    begin
+        Initialize();
+        CheckLinkedKey(1, 'ABCDEFGHIJKLMNOPQRS', 'ABCDEFGHIJKLMNOPQRS');
+    end;
+
+    [Test]
+    procedure AssistEdit_FullWidth_InsertsLinkedKey()
+    begin
+        Initialize();
+        CheckLinkedKey(1, 'ABCDEFGHIJKLMNOPQRST', 'ABCDEFGHIJKLMNOPQRST');
+    end;
+
+    [Test]
+    procedure AssistEdit_LeadingHyphen_InsertsLinkedKey()
+    begin
+        Initialize();
+        CheckLinkedKey(1, '-DETAIL', '-DETAIL');
+    end;
+
+    [Test]
+    procedure AssistEdit_HyphenOnly_InsertsLinkedKey()
+    begin
+        Initialize();
+        CheckLinkedKey(1, '-', '-');
+    end;
+
+    local procedure CheckLinkedKey(HeaderId: Integer; Input: Text; Expected: Code[20])
+    var
+        Host: TestPage "PAG ON Assist Document";
+        Detail: Record "PAG ON Assist Detail Row";
+    begin
+        Host.OpenNew();
+        Host.Id.SetValue(HeaderId);
+        Host."Detail Code".SetValue(Input);
+        Host.Detail.Code.AssistEdit();
+
+        Detail.Get(Expected);
+        Detail.TestField("Before Assist", Expected);
+        Host.Close();
+    end;
 }

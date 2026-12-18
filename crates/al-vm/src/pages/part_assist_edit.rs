@@ -6,10 +6,10 @@
 //! that key; AssistEdit reads the filter's key in Rec before the row exists (:17-18). The part lands on the row
 //! the trigger inserted only when Rec equals that stored row.
 //!
-//! OpenNew (corpus PR 2105, pages/parts/TestOpenNewCardPartAssistEdit.al:146,166): the test
-//! writes a positive Integer key then a short uppercase Code link and immediately invokes the
+//! OpenNew (corpus PRs 2105 and 2374, pages/parts/TestOpenNewCardPartAssistEdit.al): the test
+//! writes a positive Integer key then an uppercase Code link and immediately invokes the
 //! empty part's key AssistEdit. Its row trigger and the extension's only copy fields to globals.
-//! The follow-up marker action uses the returned record with the sole stored SystemId.
+//! The input still displays blank after insert. The marker action works on the stored row.
 
 use super::*;
 use al_builtins::filter::FilterExpr;
@@ -148,7 +148,18 @@ impl Session {
                 Self::same_but_unwritten_blobs(&rec.borrow().fields, &stored)
             })
         {
-            st.borrow_mut().cursor = Cursor::Row;
+            if saved_open_new {
+                // Corpus PR 2374, AssistEdit_FirstCall_ShowsBlankWhileInputIsStored and
+                // AssistEdit_SecondCall_PreservesStoredInput: discard the unpersisted field.
+                // Keep the empty display until the follow-up action refreshes the part.
+                rec.borrow_mut().fields = stored.clone().into();
+                let (host, part) = Self::tree_root(st);
+                if let Some(part) = part {
+                    host.borrow_mut().assist_writes = Some(AssistWrites::Inserted(part));
+                }
+            } else {
+                st.borrow_mut().cursor = Cursor::Row;
+            }
             self.set_xrec_fields(st, stored);
         } else {
             rec.borrow_mut().fields[field] = blank;
@@ -222,26 +233,50 @@ const ASSIST_DETAIL: &[&str] = &[
 pub(crate) enum AssistWrites {
     First(usize),
     Pair(usize, usize),
+    KeyAssist(usize, usize),
+    Inserted(usize),
     Other,
 }
 
 impl Session {
-    /// Only the second host SetValue and the first child AssistEdit can continue the sequence.
-    pub(super) fn end_assist_writes(st: &St, call: Option<pinned_shape::TestCall>) {
+    /// Consume the two host writes at the first key AssistEdit. Only the marker action
+    /// on the same part can use the inserted detail immediately afterward.
+    pub(super) fn end_assist_writes(
+        &self,
+        st: &St,
+        call: Option<pinned_shape::TestCall>,
+        target: Option<&ControlTarget>,
+    ) {
         use pinned_shape::TestCall;
         let Some(call) = call else { return };
         let (root, part) = Self::tree_root(st);
         let mut state = root.borrow_mut();
         match (state.assist_writes, part, call) {
-            (Some(AssistWrites::First(_)), None, TestCall::Write(_))
-            | (Some(AssistWrites::Pair(..)), Some(_), TestCall::Other(PageMethod::AssistEdit))
-            | (None | Some(AssistWrites::Other), _, _) => {}
+            (Some(AssistWrites::First(_)), None, TestCall::Write(_)) | (None | Some(AssistWrites::Other), _, _) => {}
+            (Some(AssistWrites::Pair(first, second)), Some(_), TestCall::Other(PageMethod::AssistEdit))
+                if let Some(ControlTarget::Control(idx)) = target
+                    && self.control_field(st, *idx).is_some_and(|field| field.id == 1) =>
+            {
+                // The exact part below has only one control on field 1, its Code key.
+                // Even a failed dispatch consumes this opportunity on the next page call.
+                state.assist_writes = Some(AssistWrites::KeyAssist(first, second));
+            }
+            (Some(AssistWrites::Inserted(link)), Some(idx), TestCall::Other(PageMethod::AssistEdit))
+                if link == idx
+                    && let Some(ControlTarget::Control(control)) = target
+                    && self.control_field(st, *control).is_some_and(|field| field.id == 3) =>
+            {
+                // In the measured layout only Marker is bound to field 3. This second
+                // action runs on the sole stored detail and its Update shows that row.
+                state.assist_writes = Some(AssistWrites::Other);
+                st.borrow_mut().cursor = Cursor::Row;
+            }
             _ => state.assist_writes = Some(AssistWrites::Other),
         }
     }
 
-    /// Check the argument before SetValue converts it to Code. A full-width or formatted
-    /// filter, including quotes or operators, is outside the short literal link in PR 2105.
+    /// Check the argument before SetValue converts it to Code. PR 2374 covers the full Code[20]
+    /// width, including a leading or lone hyphen. Filter expressions have a separate spelling.
     pub(super) fn assist_argument(st: &St, method: PageMethod, args: &[Value]) -> bool {
         if method != PageMethod::SetValue {
             return false;
@@ -249,7 +284,7 @@ impl Session {
         match (st.borrow().assist_writes, args) {
             (None, [Value::Integer(id)]) => *id > 0,
             (Some(AssistWrites::First(_)), [Value::Code(code) | Value::Text(code)]) => {
-                !code.is_empty() && code.len() < 20 && code.bytes().all(|c| c.is_ascii_uppercase() || c == b'-')
+                !code.is_empty() && code.len() <= 20 && code.bytes().all(|c| c.is_ascii_uppercase() || c == b'-')
             }
             _ => false,
         }
@@ -283,7 +318,7 @@ impl Session {
     fn saved_open_new_assist(&self, host: &St, st: &St, host_field: usize, control: usize) -> bool {
         use pinned_body::{Names, object_code_reads_as, page_is, page_lines_with_field, page_table, table_is};
         let state = host.borrow();
-        let Some(AssistWrites::Pair(first, second)) = state.assist_writes else {
+        let Some(AssistWrites::KeyAssist(first, second)) = state.assist_writes else {
             return false;
         };
         if !state.open

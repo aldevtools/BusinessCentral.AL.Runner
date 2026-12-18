@@ -294,7 +294,7 @@ impl Session {
         self.end_read_at_test_call(st, call);
         self.served_part_read(st);
         Self::end_deferred_host_reread(st, call, method.method());
-        Self::end_assist_writes(st, call);
+        self.end_assist_writes(st, call, None);
         self.refuse_after_pinned_end(st, call, None)?;
         Self::note_kept_view_touch(st, call);
         self.validate_view_call(st, call, None, args)?;
@@ -407,7 +407,7 @@ impl Session {
         self.end_read_at_test_call(st, call);
         self.served_part_read(st);
         Self::end_deferred_host_reread(st, call, method.method());
-        Self::end_assist_writes(st, call);
+        self.end_assist_writes(st, call, Some(&c.target));
         self.refuse_after_pinned_end(st, call, Some(&c.target))?;
         Self::note_kept_view_touch(st, call);
         self.validate_view_call(st, call, Some(&c.target), args)?;

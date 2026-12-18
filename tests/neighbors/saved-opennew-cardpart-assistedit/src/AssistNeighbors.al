@@ -1,5 +1,4 @@
-// These adjacent calls must keep the original outcome and carry no OpenNew assumption.
-// Native claims for the two measured sequences stay in the original codeunit.
+// PR 2374 measures the full-width Code link. Other adjacent calls keep the main behavior.
 codeunit 59500 "Assist Neighbors"
 {
     Subtype = Test;
@@ -399,6 +398,34 @@ codeunit 59500 "Assist Neighbors"
         Host.Id.SetValue(1);
         Host."Detail Code".SetValue('DETAIL-A');
         Host.Id.AssertEquals(1);
+        Host.Detail.Code.AssistEdit();
+        Host.Close();
+    end;
+
+    [Test]
+    procedure MarkerBeforeKey()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        Host.OpenNew();
+        Host.Id.SetValue(1);
+        Host."Detail Code".SetValue('DETAIL-A');
+        asserterror Host.Detail.Marker.AssistEdit();
+        Host.Detail.Code.AssistEdit();
+        Host.Close();
+    end;
+
+    [Test]
+    procedure AssistInputBeforeKey()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        Host.OpenNew();
+        Host.Id.SetValue(1);
+        Host."Detail Code".SetValue('DETAIL-A');
+        asserterror Host.Detail.AssistInput.AssistEdit();
         Host.Detail.Code.AssistEdit();
         Host.Close();
     end;

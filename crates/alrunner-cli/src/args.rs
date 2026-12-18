@@ -1114,7 +1114,7 @@ SERVE
                          --cache-dir, --no-download, --test-data, ...); --recipe and --impact-of are
                          refused. A runTests request carries
                          sourcePaths, packagePaths, test, excludeTests, excludeTestsExact, testIsolation, coverage,
-                         perTestCoverage, captureValues, iterationTracking, announceStart, serverUrl,
+                         perTestCoverage, captureValues, iterationTracking, recordEvents, announceStart, serverUrl,
                          tdd (`serve --tdd` makes it the default), affectedOnly, includeFailing,
                          strictEnvironment (as --affected and its options; the summary gets `selection`),
                          entries (several runs on one compile and one install baseline, each with its own
