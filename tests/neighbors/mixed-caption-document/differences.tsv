@@ -1,0 +1,7 @@
+REC LiteralFieldCapti Tests::ListPart_SetValue_MixedCaptionFields_ResolvesOnce	ASSUMED mixed-caption-document
+REC LiteralFieldCapti Tests::TextInput	REFUSED a second Caption() of a field CaptionClass
+REC LiteralFieldCapti Tests::VariantInput	REFUSED a second Caption() of a field CaptionClass
+REC LiteralFieldCapti Tests::BooleanInput	REFUSED a second Caption() of a field CaptionClass
+REC LiteralFieldCapti Tests::BaseDecimal	REFUSED a second Caption() of a field CaptionClass
+REC LiteralFieldCapti Tests::ThirdEdited	REFUSED a second Caption() of a field CaptionClass
+REC LiteralFieldCapti Tests::ExplicitRead	REFUSED a second Caption() of a field CaptionClass
