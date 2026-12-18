@@ -1875,11 +1875,9 @@ impl Session {
                 let xrec = nested
                     .or(call_xrec)
                     .unwrap_or_else(|| Self::validate_xrec_handle(rec, &before));
-                if hands_own_xrec {
-                    self.temporary_default_view(&t, rec, &xrec, field, entry.1)?;
-                }
+                let shares_view = hands_own_xrec && self.validate_xrec_view(&t, rec, &xrec, field)?;
                 let outermost = outer.is_none().then_some(before);
-                self.while_validating(entry, args.get(1).is_some(), rec, &xrec, outermost, |s| {
+                self.while_validating(entry, args.get(1).is_some(), rec, &xrec, shares_view, outermost, |s| {
                     s.validate_hooks(&t, rec, &xrec, field, snapshot)
                 })?;
                 if sum_flowfield {

@@ -18,7 +18,8 @@
 //! `validate_event_xrec` (by `table_proc_xrec`), `raised_validate_event_xrec` (by
 //! `running_call_xrec`).
 
-use crate::records::{Rec, ValidateRun, ValidateSite};
+use crate::records::by_value_view::primary_view;
+use crate::records::{Rec, ValidateRun, ValidateSite, same_filters};
 use crate::{Frame, Session};
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::library_kind::LibraryKind;
@@ -36,10 +37,7 @@ pub(crate) struct ValidateEvent {
     xrec: Rec,
     /// The `call_stack` index of its subscribers' frames; the code that called the Validate runs right below.
     depth: usize,
-    /// The field has no OnBeforeValidate or OnAfterValidate of a table extension: writers between the events no cell measures
-    /// (review of PR 9063, 2026-11-25).
-    no_ext_validate: bool,
-    /// The field is one of the base table with its own OnValidate trigger (and `no_ext_validate`), as the pinned cells' Mode
+    /// The field is one of the base table with its own OnValidate trigger (no table extension validate trigger), as the pinned cells' Mode
     /// field. It decides only whether the pass is flagged and whether the routes of `xrec-table-proc-routes` apply.
     pinned_kind: bool,
     /// The field is of a class and value type the cells measure (`Session::field_class_measured`), or the pinned field.
@@ -49,6 +47,23 @@ pub(crate) struct ValidateEvent {
     /// The event has one subscriber for the field, as the probe's OnAfterValidateEvent of Mode (assumption
     /// `xrec-table-proc-routes`; review of PR 9063, 2026-11-25: a second subscriber is a writer no cell measures).
     sole_subscriber: bool,
+}
+
+impl ValidateEvent {
+    /// The event is raised on `rec`, or on the xRec it hands.
+    pub(crate) fn raised_on(&self, rec: &Rec) -> bool {
+        self.handle == Rc::as_ptr(rec) as usize || Rc::ptr_eq(&self.xrec, rec)
+    }
+
+    /// The field is of a class and type the cells measure.
+    pub(crate) fn class_measured(&self) -> bool {
+        self.class_measured
+    }
+
+    /// The event's subscribers are about to run at call stack depth `n` (the event itself, not code a subscriber called).
+    pub(crate) fn depth_is(&self, n: usize) -> bool {
+        self.depth == n
+    }
 }
 
 impl Session {
@@ -74,7 +89,7 @@ impl Session {
             return self.table_event(t, event, rec, Some(xrec), false, Some(&field.name));
         }
         let pinned_kind = field.on_validate.is_some_and(|(o, _)| o == t.object as usize) && no_ext_validate;
-        let class_measured = pinned_kind || (no_ext_validate && Self::field_class_measured(field));
+        let class_measured = pinned_kind || Self::field_class_measured(field);
         let sole_subscriber = self
             .engine
             .events
@@ -89,7 +104,6 @@ impl Session {
             handle,
             xrec: xrec.clone(),
             depth: self.call_stack.len(),
-            no_ext_validate,
             pinned_kind,
             class_measured,
             after: !before,
@@ -117,7 +131,9 @@ impl Session {
     /// corpus branch p1218-xrec-view: Code, Text, Decimal, Date, Boolean, Option, Enum, Guid, Blob, Media; the Code fields of
     /// corpus PR 1870 K and V).
     fn field_class_measured(field: &al_ir::Field) -> bool {
-        (field.stored || field.flow_filter)
+        // An Integer FlowField runs the events and raises FlowFieldValidation after them (`Cnt_*`, `CntOne_*`, `CntT_*`).
+        (!field.stored && !field.flow_filter && field.id < 2_000_000_000 && field.ty == RtType::Integer)
+            || (field.stored || field.flow_filter)
             && match &field.ty {
                 RtType::Code(_)
                 | RtType::Text(_)
@@ -132,62 +148,40 @@ impl Session {
             }
     }
 
-    /// Before the events of a Validate of `field` on the temporary record `rec` that hands `xrec` (a handle of its own, not
-    /// the xRec of a running call): gives `xrec` the default view (no filter, no page link filter, filter group 0, no marks, not
-    /// MarkedOnly, the primary key ascending), whatever view `rec` has, for every reader of this Validate (the Before event, the
-    /// table extension triggers, the field's OnValidate, the After event): their changes of that view are seen by the
-    /// later readers and not by Rec (record/validate/XRecViewOfValidateEvent.al of corpus branch p1218-xrec-view: `Rec_Temp_*`,
-    /// `Ev_*`, `Ext_*`, `FRef_*`, `Nest_*`, `Page_*`, `TableTemp_*`, `Link_*`, `Chg_*` cells; assumption
-    /// `xrec-validate-event-temporary-view`). The view of a stored record is Rec's, which the handle already holds. Every fact
-    /// by equality; any other shape keeps the xRec as it is:
-    /// - the record is temporary and the Validate is `Record.Validate`, `FieldRef.Validate` or the write of a TestPage control;
-    /// - the field is of a measured class and type (`field_class_measured`) and has at most one OnBeforeValidate and one
-    ///   OnAfterValidate of table extensions, of the table's app;
-    /// - every subscriber of the field's two events is of the table's app and takes Rec, and xRec when it declares it, by `var`
-    ///   (a subscriber with Rec and xRec by value on a temporary record is not measured).
+    /// Before the events of a Validate of `field` of `rec` that hands `xrec` (a handle of its own, not the xRec of a running
+    /// call): the view of that xRec for every reader of this Validate (the Before event, the table extension triggers, the
+    /// field's OnValidate, the After event), whatever the caller, the extensions and the subscribers' app (record/validate/
+    /// XRecViewOfValidateEvent.al of corpus branch p1218-xrec-view: `Rec_*`, `Ev_*`, `Aux_*`, `FRef_*`, `Nest_*`, `Man_*`,
+    /// `Own_*`, `Page_*`, `TableTemp_*`, `Link_*`, `Chg_*` cells, identical on BC 27.5, 28.5 and 29.0). Every fact by equality;
+    /// any other shape keeps the xRec as it is:
+    /// - the field is of a measured class and type (`field_class_measured`);
+    /// - a temporary record: xRec gets the default view (`primary_view`, no RunPageLink, no cut Decimal filter) once, and keeps
+    ///   what the subscribers do to it; nothing reaches Rec. Every subscriber of the field's two events takes Rec, and xRec
+    ///   when it declares it, by `var` (a by-value subscriber on a temporary record is not measured). A read of the view then
+    ///   marks the assumption (`RecordState::view_assumption`, assumption `xrec-validate-event-temporary-view`);
+    /// - a stored record: Rec and xRec share one view during the Validate; returns true, and `share_validate_view` writes each
+    ///   change through (assumption `xrec-validate-event-stored-view`).
     ///
-    /// A read of the view of `xrec` then marks the assumption (`RecordState::view_assumption`): a test whose subscribers never
-    /// read it passes clean.
-    pub(super) fn temporary_default_view(
+    /// Returns whether `xrec` shares its view with `rec`.
+    pub(super) fn validate_xrec_view(
         &mut self,
         t: &TableDef,
         rec: &Rec,
         xrec: &Rec,
         field: &al_ir::Field,
-        site: Option<ValidateSite>,
-    ) -> Result<(), Signal> {
-        let site_measured = matches!(
-            site,
-            Some(ValidateSite::AlRecordValidate | ValidateSite::FieldRef | ValidateSite::TestPageControl { .. })
-        );
-        if !(rec.borrow().temporary && site_measured && Self::field_class_measured(field)) {
-            return Ok(());
+    ) -> Result<bool, Signal> {
+        if !Self::field_class_measured(field) {
+            return Ok(false);
+        }
+        if !rec.borrow().temporary {
+            return Ok(true);
         }
         let engine = self.engine.clone();
-        let objects = &engine.program.objects;
-        let app = objects[t.object as usize].app;
-        let same_app = |o: usize| objects[o].app == app;
-        let ext_objects = || {
-            field
-                .ext_before_validate
-                .iter()
-                .chain(&field.ext_after_validate)
-                .map(|&(o, _)| o)
-        };
-        let ext_measured = field.ext_before_validate.len() <= 1
-            && field.ext_after_validate.len() <= 1
-            && ext_objects().all(|o| same_app(o) && Some(o) == ext_objects().next());
-        if !ext_measured {
-            return Ok(());
-        }
         for event in ["onbeforevalidateevent", "onaftervalidateevent"] {
             for s in self.event_subscribers(t.object as usize, event)? {
-                if !s.element.eq_ignore_ascii_case(&field.name) {
-                    continue;
-                }
-                let by_var = &objects[s.object].routines[s.routine].by_var;
-                if !same_app(s.object) || !by_var.iter().take(2).all(|&b| b) {
-                    return Ok(());
+                let by_var = &engine.program.objects[s.object].routines[s.routine].by_var;
+                if s.element.eq_ignore_ascii_case(&field.name) && !by_var.iter().take(2).all(|&b| b) {
+                    return Ok(false);
                 }
             }
         }
@@ -198,20 +192,43 @@ impl Session {
             && (x.filter_group, x.marks.len(), x.marked_only, x.key, x.adhoc.is_some()) == (0, 0, false, 0, false)
             && x.ascending
             && x.field_descending == 0;
-        x.filters.clear();
+        primary_view(&mut x);
         x.decimal_cut_filters.clear();
         x.run_page_link = None;
-        x.filter_group = 0;
-        x.marks.clear();
-        x.marked_only = false;
-        x.key = 0;
-        x.adhoc = None;
-        x.ascending = true;
-        x.field_descending = 0;
         if !was_default && x.view_assumption.is_none() {
             x.view_assumption = Some(Assumption::XrecValidateEventTemporaryView);
         }
-        Ok(())
+        Ok(false)
+    }
+
+    /// After a record method on `rec`: the view of Rec and of the xRec its running Validate shares it with
+    /// (`ValidateRun::view_peer`) are one object in BC, so the view `rec` has now goes to the other one; the values are not
+    /// shared. Rec is the caller's variable: its change stays after the Validate. The record that took a view that differs
+    /// from its own marks the assumption `xrec-validate-event-stored-view`, read when code reads its view.
+    pub(crate) fn share_validate_view(&self, rec: &Rec) {
+        for run in &self.validate_sites {
+            let Some(peer) = &run.view_peer else { continue };
+            let to = if Rc::ptr_eq(rec, peer) {
+                &run.xrec
+            } else if Rc::ptr_eq(rec, &run.xrec) {
+                peer
+            } else {
+                continue;
+            };
+            let (Ok(src), Ok(mut dst)) = (rec.try_borrow(), to.try_borrow_mut()) else {
+                continue;
+            };
+            let same = same_filters(&src.filters, &dst.filters)
+                && (src.filter_group, src.key, src.ascending, src.field_descending, src.marked_only)
+                    == (dst.filter_group, dst.key, dst.ascending, dst.field_descending, dst.marked_only)
+                && src.adhoc == dst.adhoc
+                && src.marks.len() == dst.marks.len()
+                && src.run_page_link.is_none() == dst.run_page_link.is_none();
+            if !same {
+                dst.copy_view_from(&src);
+                dst.view_assumption.get_or_insert(Assumption::XrecValidateEventStoredView);
+            }
+        }
     }
 
     /// Notes on the innermost Validate of the record at `handle` whether its OnBeforeValidateEvent returned with the fields
@@ -259,7 +276,6 @@ impl Session {
             handle,
             xrec,
             depth,
-            no_ext_validate,
             pinned_kind,
             class_measured,
             ..
@@ -298,8 +314,6 @@ impl Session {
             && frame.routine == f.routine
             && !sub_frame.event
             && objects[sub_o].kind == ObjKind::Codeunit
-            && !self.engine.object_facts[sub_o].manual_subscriber
-            && *no_ext_validate
             && *class_measured
             && sub
                 .attributes
@@ -308,9 +322,7 @@ impl Session {
             && sub.by_var.first() == Some(&true)
             && calls
             && self.table_or_its_extension(object, table)
-            && (untouched || (ev.after && self.changed_after_before_event(run, rc)))
-            && self.measured_validate_caller(*handle, *depth, table)
-            && self.running_xrecs(table, rc).is_empty();
+            && (untouched || (ev.after && self.changed_after_before_event(run, rc)));
         // Every cell of assumption `xrec-table-proc-routes` validates by `Record.Validate` from its test codeunit's own
         // procedures, with one subscriber of the event (review of PR 9063, 2026-11-25).
         let routes = helper || !untouched;
@@ -433,53 +445,6 @@ impl Session {
                 (Value::Blob(x), Value::Blob(y)) => std::sync::Arc::ptr_eq(x, y),
                 _ => Self::same_values(std::slice::from_ref(a), std::slice::from_ref(b)),
             })
-    }
-
-    /// Whether the one Validate of the record at `handle` that runs now came from a caller the cells measured; the code that
-    /// called it runs in the frames below `depth`:
-    /// - `Record.Validate` from a test codeunit's own procedures (:633 and the other cells, :1238 with one argument), from a
-    ///   page action's OnAction (:1192), or from a subscriber of the record's table's OnAfterModifyEvent (:1294);
-    /// - `FieldRef.Validate` (:1257) and the write of a TestPage control (:1215 SetValue; not on the line a trapped static
-    ///   card's `New()` started) from a test codeunit's own procedures.
-    fn measured_validate_caller(&self, handle: usize, depth: usize, table: usize) -> bool {
-        let test_code = || depth > 0 && self.only_test_codeunit_frames(0, self.frames.len() - depth);
-        match self.sole_validate_site(handle) {
-            Some(ValidateSite::AlRecordValidate) => {
-                test_code() || self.page_action_at(depth - 1) || self.after_modify_subscriber_at(depth - 1, table)
-            }
-            Some(
-                ValidateSite::FieldRef
-                | ValidateSite::TestPageControl {
-                    new_line_of_trapped_static_card: false,
-                    ..
-                },
-            ) => test_code(),
-            _ => false,
-        }
-    }
-
-    /// Whether frame `i` runs the OnAction trigger of a page action.
-    fn page_action_at(&self, i: usize) -> bool {
-        let (o, cf) = (self.frames[i], self.call_stack[i]);
-        let object = &self.engine.program.objects[o];
-        let r = &object.routines[cf.routine];
-        object.kind == ObjKind::Page
-            && !cf.event
-            && r.is_trigger
-            && r.name.eq_ignore_ascii_case("OnAction")
-            && r.container.as_ref().is_some_and(|(sec, _)| sec == "action")
-    }
-
-    /// Whether frame `i` runs a subscriber of the OnAfterModifyEvent of table `table`, and of nothing else, in a codeunit that is
-    /// neither bound manually nor SingleInstance.
-    fn after_modify_subscriber_at(&self, i: usize, table: usize) -> bool {
-        let (o, cf) = (self.frames[i], self.call_stack[i]);
-        let facts = &self.engine.object_facts[o];
-        self.engine.program.objects[o].kind == ObjKind::Codeunit
-            && !cf.event
-            && !facts.manual_subscriber
-            && !facts.single_instance
-            && self.engine.events.subscriptions_of(o, cf.routine) == [(table, "onaftermodifyevent")]
     }
 
     /// The xRec the innermost validate event of `rc` being raised hands its subscribers, if one is. Every procedure called on

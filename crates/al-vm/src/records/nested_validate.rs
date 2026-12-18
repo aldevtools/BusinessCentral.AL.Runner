@@ -108,6 +108,10 @@ pub(crate) struct ValidateRun {
     pub(crate) depth: usize,
     /// The xRec it hands its trigger and events.
     pub(crate) xrec: Rec,
+    /// The record `xrec` shares its view with (`Session::share_validate_view`): Some for a stored record whose Validate hands
+    /// an xRec of its own, None when the view is not shared (a temporary record, the xRec of a running call, a field class no
+    /// cell measures).
+    pub(crate) view_peer: Option<Rec>,
     /// The record's fields when its triggers start, the new value in.
     pub(crate) entered: Vec<Value>,
     /// The record methods that write the record or read it again run on it since (`Session::note_record_op_under_validate`),
@@ -254,6 +258,7 @@ impl Session {
         with_value: bool,
         rec: &Rec,
         xrec: &Rec,
+        shares_view: bool,
         outermost: Option<BeforeImage>,
         hooks: impl FnOnce(&mut Self) -> Result<T, Signal>,
     ) -> Result<T, Signal> {
@@ -267,6 +272,7 @@ impl Session {
             with_value,
             depth: self.call_stack.len(),
             xrec: xrec.clone(),
+            view_peer: shares_view.then(|| rec.clone()),
             entered: rec.borrow().fields.to_vec(),
             touches: Vec::new(),
             kept_by_before_event: false,
@@ -322,12 +328,6 @@ impl Session {
                 ..
             }) if *d == depth
         )
-    }
-
-    /// The call site of the one Validate of the record at `handle` that runs now; `None` when none runs, when one is nested
-    /// in another, or when the site is not named.
-    pub(super) fn sole_validate_site(&self, handle: usize) -> Option<&ValidateSite> {
-        self.sole_validate_run(handle)?.site.as_ref()
     }
 
     /// The one Validate of the record at `handle` that runs now; `None` when none runs or when one is nested in another.
