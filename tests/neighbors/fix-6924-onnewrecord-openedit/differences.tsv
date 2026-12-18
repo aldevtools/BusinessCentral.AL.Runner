@@ -14,8 +14,9 @@ NB T 79971::ListFind_OnOpenPageFindFirst	ASSUMED open-edit-new-record-error (the
 NB T 79972::ListSourceView_EmptyView_Raise	ASSUMED open-edit-new-record-error (why the view is empty is not read: the landing is main's step S)
 NB T 79973::List_EmptyTable_Raise	ASSUMED open-edit-new-record-error (an empty table lands as PageTypesEmptyTable.al:260 Card_OpenEdit_EmptyTable)
 NB T 79974::Card_Next_ThenFirst	ASSUMED open-edit-new-record-error (the First of a Card runs OnNewRecord again, as Card_OpenEdit measures; main answered No without running it: a clean pass becomes a flagged one, because the second landing is unpinned)
+NB T 79982::ListTestField_TestFieldThenError	ASSUMED open-edit-new-record-error (corpus branch p1218-blank-row-editable T_W_E5: TestField in OnNewRecord at OpenEdit raises FormAbort:TestField, `Page <name> has to close.`)
 NB T 79986::List_Held_ThenValueRead	REFUSED a call on a page after the error of its OnNewRecord was held at the open
-NB T 79987::List_Held_ThenSetValue	REFUSED a call on a page after the error of its OnNewRecord was held at the open
+NB T 79987::List_Held_ThenSetValue	ASSUMED open-edit-new-record-error (corpus branch p1218-blank-row-editable, SEQ cells: SetValue after the held error raises `The row does not exist on the TestPage.`)
 NB T 79988::List_Held_ThenNext	ASSUMED open-edit-new-record-error (corpus branch p1218-blank-row-editable: Next after the held error answers No)
 NB T 79989::List_Held_ThenLast	REFUSED a call on a page after the error of its OnNewRecord was held at the open
 NB T 79990::ListAction_Held_ThenInvoke	REFUSED a call on a page after the error of its OnNewRecord was held at the open
