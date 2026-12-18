@@ -169,8 +169,8 @@ impl Session {
                 }
                 // A text that starts with `=` sets no filter in the cells `eq_text_sets_no_filter` measured and leaves an earlier
                 // filter on the field as it was (corpus:"TP TmpFilter Tests"/TempList_Fill_FieldWithoutControl_BooleanTexts, corpus:"TP TmpFilter Tests"/TempList_FillOne_FirstThenTwoFiltersThenFirst; corpus PR 1392
-                // corpus:"WEQ Tests"/TempWorksheet_BareFilterThenEqFilter). Where the page stands right after it is not measured (each measured case moves with
-                // First() next); the page reads its view again, as after the empty text.
+                // corpus:"WEQ Tests"/TempWorksheet_BareFilterThenEqFilter). The page then reads its view again as after the empty text: the modify of a changed
+                // row first, all rows, the first row, the record-read triggers (assumption `testfilter-eq-text-open-edit`, probe 8230 cell L).
                 if self.eq_text_sets_no_filter(st, &rec, &table, pos, &text)? {
                     self.filter_changed(st, true)?;
                     return Ok(Value::Null);
@@ -264,7 +264,15 @@ impl Session {
         self.torn_down_on_error(st, r)?;
         // A card with OnFindRecord asks `-` after a TestPage filter, not `=><` as it opens (corpus:"LT DCE Tests"/DCE_TestPage_OpenEdit_Rows
         // DCE_TestPage_OpenView_Rows `OnFindRecord(-)`, DCE_TestPage_OpenEdit_Rows, DCE_TestPage_OpenView_Empty); a list keeps `=><`.
-        let r = if !self.is_list(st) && self.declares(st, "onfindrecord") {
+        // A Worksheet with OnFindRecord asks `-` after a filter text as well, and lands on the first row of the new view, empty text,
+        // dropped `=` text and real filter alike (probe 8230 cell L: Cell_{T,F}_{Edit,View}_row3_*; assumption `testfilter-eq-text-open-edit`).
+        let worksheet_find = set_filter
+            && self.declares(st, "onfindrecord")
+            && self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Worksheet);
+        let r = if (!self.is_list(st) || worksheet_find) && self.declares(st, "onfindrecord") {
+            if worksheet_find {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextOpenEdit);
+            }
             self.page_first_row_from(st, "-", false)
         } else if set_filter && Self::find_part_calls(st, FindPartAt::FilterLanding) && self.find_list_part(st)? {
             st.borrow_mut().landed_from_view_start = true;

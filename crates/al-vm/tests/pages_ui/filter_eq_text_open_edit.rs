@@ -142,13 +142,13 @@ fn the_measured_open_edit_walks_run() {
     );
 }
 
-// Where the page stands after the dropped text is measured from the first row only (cell L of al-runner issue 8230): a typed
-// row, a cursor on row 3 and the new line refuse.
+// A blank row the test started with New(), or typed into, is not measured (probe 8230 cell L has stored rows and the landing's
+// blank row): refused. The cursor on row 3 (NextNext) is measured: the page lands on row 1.
 #[test]
-fn a_landing_not_from_the_first_row_refuses() {
-    for proc in ["DirtyRow", "NextNext", "NewLine"] {
+fn a_new_row_the_test_started_or_typed_into_refuses() {
+    for proc in ["DirtyRow", "NewLine"] {
         let why = refusal(proc);
-        assert!(why.contains("not on the first row"), "{proc}: {why}");
+        assert!(why.contains("New() or typed into"), "{proc}: {why}");
     }
 }
 
@@ -163,14 +163,9 @@ fn page_and_calls_around_the_drop_are_not_facts_of_it() {
         "SecondInvoke",
         "TemporaryTable",
         "DelayedInsertPage",
+        "NextNext",
+        "AgrPage",
     ] {
         al_testkit::run_in(SRC, "C", proc).unwrap_or_else(|e| panic!("{proc}: {e:?}"));
     }
-}
-
-// A page that declares OnAfterGetRecord reads its rows again: refused.
-#[test]
-fn a_page_that_reads_its_rows_again_refuses() {
-    let why = refusal("AgrPage");
-    assert!(why.contains("reads its rows again"), "{why}");
 }

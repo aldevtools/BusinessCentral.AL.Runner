@@ -1,9 +1,9 @@
 //! The `'=0'` / `'=1'` drop on a temporary Worksheet opened with OpenEdit is a step of its own (al-runner issue 8230, corpus PR
 //! 1946, `WorksheetOpenEditTemp.al`, assumption `testfilter-eq-text-open-edit`): the page, the calls before it and the calls
 //! after it are not part of the step. These tests vary what the 1946 cells hold fixed (a subscriber, a computed Editable, a part
-//! over another table, many SetValue calls and two actions) and pin the two shapes that stay refused: a page that reads its
-//! rows again (record-read trigger in the tree) and a cursor that is not on the first row at the drop
-//! (`drop_landing_unobservable` of `al-vm/src/pages/filter_eq_text.rs`).
+//! over another table, many SetValue calls and two actions). A dropped text behaves as an empty-text filter call (probe 8230 cell L,
+//! same on 27.5, 28.5 and 29.0): the modify of a changed row first, a re-read of all rows, the landing on row 1, the record-read
+//! triggers of the host and its parts. The shapes on a new row stay refused (`eq_text_open_edit_cell`).
 
 use al_builtins::assumptions::take_hits;
 
@@ -21,7 +21,7 @@ table 69981 "ES Line"
     end;
 }
 page 69982 "ES Other Part" { PageType = CardPart; SourceTable = "ES Other"; layout { area(Content) { field(NoteCtl; Rec.Note) { ApplicationArea = All; } } } }
-page 69983 "ES Reading Part" { PageType = CardPart; SourceTable = "ES Line"; layout { area(Content) { field(NameP; Rec.Name) { ApplicationArea = All; } } } trigger OnAfterGetRecord() begin end; }
+page 69983 "ES Reading Part" { PageType = CardPart; SourceTable = "ES Other"; layout { area(Content) { field(NameP; Rec.Note) { ApplicationArea = All; } } } trigger OnAfterGetRecord() var Log: Codeunit "ES Log"; begin Log.Add('P.AGR:' + Rec.Note); end; trigger OnAfterGetCurrRecord() var Log: Codeunit "ES Log"; begin Log.Add('P.AGCR:' + Rec.Note); end; }
 page 69984 "ES Host"
 {
     PageType = Worksheet; SourceTable = "ES Line"; SourceTableTemporary = true; ApplicationArea = All; UsageCategory = None;
@@ -53,13 +53,22 @@ page 69985 "ES Reading Host"
     PageType = Worksheet; SourceTable = "ES Line"; SourceTableTemporary = true; ApplicationArea = All; UsageCategory = None;
     layout { area(Content) { repeater(Rows) { field(IdCtl; Rec.Id) { ApplicationArea = All; } field(NameCtl; Rec.Name) { ApplicationArea = All; } } } }
     actions { area(Processing) { action(Fill) { ApplicationArea = All; trigger OnAction() begin Rec.Rows(); if Rec.FindFirst() then; CurrPage.Update(false); end; } } }
-    trigger OnAfterGetCurrRecord() begin end;
+    trigger OnAfterGetRecord() var Log: Codeunit "ES Log"; begin Log.Add('H.AGR:' + Format(Rec.Id)); end;
+    trigger OnAfterGetCurrRecord() var Log: Codeunit "ES Log"; begin Log.Add('H.AGCR:' + Format(Rec.Id)); end;
+    trigger OnModifyRecord(): Boolean var Log: Codeunit "ES Log"; begin Log.Add('H.Mod:' + Format(Rec.Id)); exit(true); end;
 }
 page 69986 "ES Part Host"
 {
     PageType = Worksheet; SourceTable = "ES Line"; SourceTableTemporary = true; ApplicationArea = All; UsageCategory = None;
     layout { area(Content) { repeater(Rows) { field(IdCtl; Rec.Id) { ApplicationArea = All; } field(NameCtl; Rec.Name) { ApplicationArea = All; } } } area(FactBoxes) { part(InfoPart; "ES Reading Part") { ApplicationArea = All; SubPageLink = Id = field(Id); } } }
     actions { area(Processing) { action(Fill) { ApplicationArea = All; trigger OnAction() begin Rec.Rows(); if Rec.FindFirst() then; CurrPage.Update(false); end; } } }
+}
+codeunit 69989 "ES Log"
+{
+    SingleInstance = true;
+    var Entries: Text;
+    procedure Add(Entry: Text) begin Entries += Entry + ';'; end;
+    procedure Take(): Text var R: Text; begin R := Entries; Entries := ''; exit(R); end;
 }
 codeunit 69987 "ES Subscriber"
 {
@@ -87,25 +96,43 @@ codeunit 69988 C
         P.Close(); exit(R);
     end;
     procedure ReadingHost(): Text
-    var P: TestPage "ES Reading Host";
+    var P: TestPage "ES Reading Host"; Log: Codeunit "ES Log";
     begin
-        P.OpenEdit(); P.Fill.Invoke(); P.First();
+        P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Next(); P.Next(); Log.Take();
         P.Filter.SetFilter(IsHist, '=1');
-        exit(P.Filter.GetFilter(IsHist));
+        exit(P.Filter.GetFilter(IsHist) + '|' + P.IdCtl.Value() + '|' + Log.Take());
     end;
     procedure ReadingPart(): Text
-    var P: TestPage "ES Part Host";
+    var P: TestPage "ES Part Host"; Log: Codeunit "ES Log"; Other: Record "ES Other"; I: Integer;
     begin
-        P.OpenEdit(); P.Fill.Invoke(); P.First();
+        Other.DeleteAll();
+        for I := 1 to 4 do begin Other.Init(); Other.Id := I; Other.Note := 'N' + Format(I); Other.Insert(); end;
+        P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Next(); P.Next(); Log.Take();
         P.Filter.SetFilter(IsHist, '=1');
-        exit(P.Filter.GetFilter(IsHist));
+        exit(P.Filter.GetFilter(IsHist) + '|' + P.IdCtl.Value() + '|' + Log.Take());
     end;
     procedure OffFirstRow(): Text
     var P: TestPage "ES Host";
     begin
         P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Next(); P.Next();
         P.Filter.SetFilter(IsHist, '=1');
-        exit(P.Filter.GetFilter(IsHist));
+        exit(P.Filter.GetFilter(IsHist) + '|' + P.IdCtl.Value());
+    end;
+    procedure ChangedRow(): Text
+    var P: TestPage "ES Reading Host"; Log: Codeunit "ES Log"; R: Text;
+    begin
+        P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Next(); P.Next();
+        P.NameCtl.SetValue('X3'); Log.Take();
+        P.Filter.SetFilter(IsHist, '=1');
+        R := P.IdCtl.Value() + '|' + Log.Take();
+        P.GoToKey(3);
+        exit(R + '|' + P.NameCtl.Value());
+    end;
+    procedure NewRow(): Text
+    var P: TestPage "ES Host";
+    begin
+        P.OpenEdit(); P.Fill.Invoke(); P.New();
+        P.Filter.SetFilter(IsHist, '=1');
     end;
 }
 "#;
@@ -119,20 +146,43 @@ fn drop_is_independent_of_page_and_calls() {
     assert_eq!(out, "first=Yes:1 hist= rows=1:R1,2:R2,3:R3,4:R4,");
 }
 
+// A dropped text is an empty-text filter call (probe 8230 cell L): the page re-reads all rows and lands on row 1 whatever row it stood
+// on, and the host's record-read triggers run (the log is the runner's own order, the cell's order for a page with these triggers is
+// the neighbor app's check).
 #[test]
-fn page_with_a_record_read_trigger_refuses() {
-    let why = al_testkit::refusal(al_testkit::run_in(SRC, "C", "ReadingHost"));
-    assert!(why.contains("reads its rows again"), "{why}");
+fn page_with_a_record_read_trigger_lands_on_row_one() {
+    take_hits();
+    let out = al_testkit::text(al_testkit::run_in(SRC, "C", "ReadingHost"));
+    assert!(out.starts_with("|1|"), "{out}");
+    assert!(
+        out.contains("H.AGR:1;") && out.contains("H.AGR:4;") && out.ends_with("H.AGCR:1;"),
+        "{out}"
+    );
 }
 
 #[test]
-fn part_with_a_record_read_trigger_refuses() {
-    let why = al_testkit::refusal(al_testkit::run_in(SRC, "C", "ReadingPart"));
-    assert!(why.contains("reads its rows again"), "{why}");
+fn part_with_a_record_read_trigger_lands_on_row_one() {
+    let out = al_testkit::text(al_testkit::run_in(SRC, "C", "ReadingPart"));
+    assert!(out.starts_with("|1|"), "{out}");
+    assert!(out.contains("P.AGR:N1;"), "{out}");
 }
 
 #[test]
-fn cursor_off_the_first_row_refuses() {
-    let why = al_testkit::refusal(al_testkit::run_in(SRC, "C", "OffFirstRow"));
-    assert!(why.contains("not on the first row"), "{why}");
+fn cursor_off_the_first_row_lands_on_row_one() {
+    assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", "OffFirstRow")), "|1");
+}
+
+// The modify of a changed row runs first, at the filter call: the row is saved (probe 8230, Changed_*_Edit_drop).
+#[test]
+fn changed_row_is_modified_at_the_drop() {
+    let out = al_testkit::text(al_testkit::run_in(SRC, "C", "ChangedRow"));
+    assert!(out.starts_with("1|H.Mod:3;"), "{out}");
+    assert!(out.ends_with("|X3"), "{out}");
+}
+
+// A blank row the test started with New() is not measured (cell L has stored rows and the landing's blank row only).
+#[test]
+fn new_row_refuses() {
+    let why = al_testkit::refusal(al_testkit::run_in(SRC, "C", "NewRow"));
+    assert!(why.contains("New() or typed into"), "{why}");
 }

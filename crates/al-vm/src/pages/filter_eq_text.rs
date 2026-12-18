@@ -7,14 +7,14 @@
 //!
 //! On a temporary Worksheet the test opened with OpenEdit the drop is one step (`eq_text_open_edit_cell`, assumption
 //! `testfilter-eq-text-open-edit`, corpus PR 1946 corpus:"WOE Tests"): the page, its properties, controls, triggers and the
-//! calls before it are not part of it. It needs a Boolean `0`/`1` or an Enum member name, no filter on the field, and a landing
-//! that cannot show (`drop_landing_unobservable`: where the page stands after the drop is measured only from the first row).
-//! The calls after the drop are each their own step.
+//! calls before it are not part of it. It needs a Boolean `0`/`1` or an Enum member name, no filter on the field, and a page that is
+//! not on a new row the test started with New() or typed into. The page then reads like after `SetFilter('')` (`filter_changed`):
+//! the modify of a changed row first, a re-read of all rows, the landing on the first row, the record-read triggers of the host and
+//! its parts (corpus probe 8230 cell L, assumption `testfilter-eq-text-open-edit`). The calls after the drop are each their own step.
 
 use super::*;
 use al_builtins::value::RtType;
 use al_data::TableDef;
-use super::shown::shown_tree;
 
 /// The Boolean words after the `=` the corpus measured on a List, as written: corpus:"TP TmpFilter Tests"/TempList_Fill_FieldWithoutControl_BooleanTexts
 /// (Hidden, no control), corpus:"TP TmpFilter Tests"/TempList_Fill_FieldWithControl_BooleanTexts (Shown, a control), corpus:"TP TmpFilter Tests"/DatabaseList_FieldWithoutControl_BooleanTexts (database list), corpus:"TP TmpFilter Tests"/DatabaseList_FieldWithControl_BooleanTexts.
@@ -193,7 +193,7 @@ impl Session {
     /// assumption `testfilter-eq-text-open-edit`). Every fact is required as the cells have it:
     /// - a Worksheet over a temporary table, no filter of group 0 on the field (:497, :514, :591, :685, :779, :1232-1361);
     /// - the text `=0` or `=1` on a Boolean field (the same cells), or `=` and an Enum member's name (:1232-1361, `eq=`);
-    /// - a landing that cannot show (`drop_landing_unobservable`).
+    /// - not on a new row the test started with New() or typed into.
     ///
     /// The page's properties, controls, triggers and the calls before the filter are not facts of the step: the drop writes nothing
     /// and reads nothing, and the cells vary them (:1249, :1266, :1285, :1361). The calls after it are each main's own step.
@@ -213,47 +213,19 @@ impl Session {
                  Worksheet, with no earlier filter on the field, are measured there)",
             ));
         }
-        if let Some(why) = self.drop_landing_unobservable(st, rec)? {
-            return Ok(EqCell::Unmeasured(why));
+        // Cell L measured a stored row, clean or edited, and the landing's blank row. A blank row the test started with New()
+        // or typed into is not measured (`draft_from_new`, `dirty`).
+        let (draft, from_new, dirty) = {
+            let s = st.borrow();
+            (s.draft, s.draft_from_new, s.dirty)
+        };
+        if draft && (from_new || dirty) {
+            return Ok(EqCell::Unmeasured(
+                "that the test opened with OpenEdit, on a new row the test started with New() or typed into (not measured)",
+            ));
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextOpenEdit);
         Ok(EqCell::Pinned)
-    }
-
-    /// `None` when the page stands where no cell of corpus:"WOE Tests" could tell the drop's landing from main's: the cursor on the
-    /// first stored row of the view with nothing typed and no draft, or the view empty (every cell starts so: First or GoToKey
-    /// follows), and no page of the tree (the host and its parts) reads its rows again (OnFindRecord, OnNextRecord,
-    /// OnAfterGetRecord, OnAfterGetCurrRecord in the page or a page extension, or a subscriber of OnAfterGetRecordEvent or
-    /// OnAfterGetCurrRecordEvent). Else the refusal: where the page stands after the dropped text, and whether it reads again, is
-    /// not measured (cell L of al-runner issue 8230).
-    fn drop_landing_unobservable(&mut self, st: &St, rec: &Rec) -> Result<Option<&'static str>, Signal> {
-        const READS: [&str; 4] = ["onfindrecord", "onnextrecord", "onaftergetrecord", "onaftergetcurrrecord"];
-        const READ_EVENTS: [&str; 2] = ["onaftergetrecordevent", "onaftergetcurrrecordevent"];
-        let (cursor, typed) = {
-            let s = st.borrow();
-            (s.cursor, s.draft || s.dirty)
-        };
-        let on_first = match cursor {
-            Cursor::None => true,
-            Cursor::Row => !typed && self.on_first_row_of_view(rec)?,
-            Cursor::NewLine => false,
-        };
-        if !on_first {
-            return Ok(Some(
-                "that the test opened with OpenEdit, with the cursor not on the first row of the view or a row typed and not saved \
-                 (where the page stands after the dropped text is not measured there)",
-            ));
-        }
-        let reads = shown_tree(st).iter().any(|p| {
-            let object = p.borrow().object as usize;
-            READS.iter().any(|t| self.declares_or_ext_declares(p, t))
-                || READ_EVENTS.iter().any(|e| self.engine().events.is_subscribed(object, e))
-        });
-        Ok(reads.then_some(
-            "that the test opened with OpenEdit, on a page whose tree reads its rows again (OnFindRecord, OnNextRecord, \
-             OnAfterGetRecord, OnAfterGetCurrRecord or a subscriber of the two record events; where the page stands after the \
-             dropped text is not measured there)",
-        ))
     }
 
     /// The measured cells of a text `kind` on a List (`list`) or Worksheet over a temporary or database table, with no earlier
@@ -365,6 +337,8 @@ impl Session {
             return false;
         };
         let object = &self.engine.program.objects[*id as usize];
-        object.enum_captions.is_empty() && object.enum_captions_ml.is_empty() && object.enum_values.len() == PROBE_MEMBER_COUNT
+        object.enum_captions.is_empty()
+            && object.enum_captions_ml.is_empty()
+            && object.enum_values.len() == PROBE_MEMBER_COUNT
     }
 }
