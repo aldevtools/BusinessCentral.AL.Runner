@@ -849,6 +849,109 @@ codeunit 53101 "SLC Tests"
         ModifyRaises(Stale);
     end;
 
+    // A load of a partial record's missing fields reads the row, by a field read or by LoadFields: after a partial Get before
+    // the Commit (F1), or after the lock (F3). No cell has it (review of PR 10874, round 5, HIGH 1).
+    [Test]
+    procedure RefLock_FieldReadOfPartialRecord()
+    var
+        Stale: Record "SLC Row";
+        Part: Record "SLC Row";
+        Body: Text;
+    begin
+        InsertRows(Stale);
+        Part.SetLoadFields("No.");
+        Part.Get(1);
+        ModifyByOther();
+        LockByRef();
+        Body := Part.Body;
+        ModifyRaises(Stale);
+    end;
+
+    [Test]
+    procedure RefLock_LoadFieldsOfPartialRecord()
+    var
+        Stale: Record "SLC Row";
+        Part: Record "SLC Row";
+    begin
+        InsertRows(Stale);
+        Part.SetLoadFields("No.");
+        Part.Get(1);
+        ModifyByOther();
+        LockByRef();
+        Part.LoadFields(Body);
+        ModifyRaises(Stale);
+    end;
+
+    [Test]
+    procedure RefLock_PartialGetThenFieldRead()
+    var
+        Stale: Record "SLC Row";
+        Part: Record "SLC Row";
+        Body: Text;
+    begin
+        MakeStale(Stale);
+        LockByRef();
+        Part.SetLoadFields("No.");
+        Part.Get(1);
+        Body := Part.Body;
+        ModifyRaises(Stale);
+    end;
+
+    // A read of the Company table other than the cells' one filtered FindFirst before the lock (review of PR 10874, round 5,
+    // HIGH 2).
+    [Test]
+    procedure RefLock_CompanyGetBeforeTheLock()
+    var
+        Stale: Record "SLC Row";
+        Company: Record Company;
+    begin
+        MakeStale(Stale);
+        Company.Get('SLC Other Co');
+        LockByRef();
+        ModifyRaises(Stale);
+    end;
+
+    [Test]
+    procedure RefLock_CompanyCountBeforeTheLock()
+    var
+        Stale: Record "SLC Row";
+        Company: Record Company;
+        N: Integer;
+    begin
+        MakeStale(Stale);
+        N := Company.Count();
+        LockByRef();
+        ModifyRaises(Stale);
+    end;
+
+    [Test]
+    procedure RefLock_TwoCompanyReadsBeforeTheLock()
+    var
+        Stale: Record "SLC Row";
+        Name: Text;
+    begin
+        MakeStale(Stale);
+        Name := OtherCompany();
+        Name := OtherCompany();
+        LockByRef();
+        ModifyRaises(Stale);
+    end;
+
+    // A buffer of the other company: its cell reads nothing before the RecordRef lock in the session's company.
+    [Test]
+    procedure RefLock_BufferOfOtherCompanyAfterCompanyRead()
+    var
+        Stale: Record "SLC Row";
+        RR: RecordRef;
+        Name: Text;
+    begin
+        MakeStaleInOther(Stale);
+        Name := OtherCompany();
+        RR.Open(Database::"SLC Row");
+        RR.LockTable();
+        ModifyRaises(Stale);
+    end;
+
     [Test]
     procedure ThirdCompany_RecordRefLock()
     var
