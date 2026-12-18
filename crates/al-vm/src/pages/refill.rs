@@ -54,6 +54,11 @@ impl Session {
         {
             return false;
         }
+        self.temp_unfiltered_rec(st)
+    }
+
+    /// Rec is a temporary record in its primary key, ascending, without a filter.
+    pub(super) fn temp_unfiltered_rec(&mut self, st: &St) -> bool {
         let rec = self.page_rec(st);
         let r = rec.borrow();
         r.temporary && r.key == 0 && r.ascending && r.filters.is_empty()
@@ -205,8 +210,14 @@ impl Session {
     /// (RmTempRefill.al:323 RM_Action_Recalculate_FromRow23 `R:A23;R:A1;R:A1;R:A2;...;R:A20;R:A1;R:A1;C:A1;`, :367 with
     /// CurrPage.Update(false) the same, corpus:"LT RM Refill Tests"/RM_Action_Recalculate_FromRow2 from row 2 `R:A2;R:A1;...`, corpus:"LT RM Refill Tests"/RM_Action_Recalculate_AfterFilterB after filter B `R:B2;R:B1;R:B1;R:B2;R:B1;R:B1;C:B1;`).
     /// It shows Rec's row. Rec on a row other than the first of the view, and a row the client stood on that the table no longer
-    /// has, are not pinned.
-    pub(super) fn reread_after_refill_by_action(&mut self, st: &St, held: &[Value]) -> Result<(), Signal> {
+    /// has, are not pinned. `held` is the key of the row the client stood on, none when it stood on no row (`fill_walk_shape`).
+    /// Answers whether it handled the action: a shape of `fill_walk_shape` whose Rec is not on the first row of a view of up to a
+    /// window keeps main's result, except the pinned shape above, which refuses.
+    pub(super) fn reread_after_refill_by_action(&mut self, st: &St, held: Option<&[Value]>) -> Result<bool, Signal> {
+        let pinned = held.is_some() && self.temp_refill_shape(st);
+        if !pinned && !self.fill_walk_shape(st, held) {
+            return Ok(false);
+        }
         let rec = self.page_rec(st);
         let rows = self.view_rows(&rec, Self::WINDOW + 1)?;
         let table = self.table(&rec)?;
@@ -215,6 +226,9 @@ impl Session {
             .first()
             .is_none_or(|r| !Self::same_key(&table.primary_key(r), &now))
         {
+            if !pinned {
+                return Ok(false);
+            }
             return unsupported(
                 "an action on a temporary Worksheet that left Rec on a row other than the first of its view (not pinned)",
             );
@@ -222,25 +236,39 @@ impl Session {
         // A view longer than a window refilled while the client stood on its first row: the reads of a later walk differ from
         // the ones built (RmTempRefill.al:798 TD_RefillMany_WithCurrRecord_3To25 `walk log length` 444, :812 _25To22 372);
         // from another row they match (:826 _30To21_FromRow25).
-        if rows.len() > Self::WINDOW
-            && self.declares(st, "onaftergetcurrrecord")
-            && Self::same_key(&table.primary_key(&rows[0]), held)
-        {
-            return unsupported(
-                "an action on a temporary Worksheet that refilled it with more rows than a window while the client stood on its first row (the reads of later moves are not built)",
-            );
+        if rows.len() > Self::WINDOW {
+            if !pinned {
+                return Ok(false);
+            }
+            if self.declares(st, "onaftergetcurrrecord")
+                && held.is_some_and(|h| Self::same_key(&table.primary_key(&rows[0]), h))
+            {
+                return unsupported(
+                    "an action on a temporary Worksheet that refilled it with more rows than a window while the client stood on its first row (the reads of later moves are not built)",
+                );
+            }
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        probe.borrow_mut().filters.clear();
-        let mut pk = held.to_vec();
-        self.ret_used = true;
-        if !matches!(self.record_op(RecordOp::Get, &probe, &mut pk)?, Value::Boolean(true)) {
-            return unsupported(
-                "an action on a temporary Worksheet after which the row the client stood on is gone (not pinned)",
-            );
+        if let Some(held) = held {
+            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            probe.borrow_mut().filters.clear();
+            let mut pk = held.to_vec();
+            self.ret_used = true;
+            if !matches!(self.record_op(RecordOp::Get, &probe, &mut pk)?, Value::Boolean(true)) {
+                return unsupported(
+                    "an action on a temporary Worksheet after which the row the client stood on is gone (not pinned)",
+                );
+            }
+        } else {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextOpenEdit);
         }
-        self.read_refilled_row(st, &rec, &rows[0])?;
-        self.read_refilled_rows(st, &rows, 0)
+        if rows.len() > Self::WINDOW {
+            // The pinned shape past a window from a later row (:826): the plain walk of the rows from the first one.
+            self.read_refilled_row(st, &rec, &rows[0])?;
+            self.read_refilled_rows(st, &rows, 0)?;
+            return Ok(true);
+        }
+        self.read_view_from_first_row(st, &rows)?;
+        Ok(true)
     }
 
     /// An action that refilled the rows of a temporary Worksheet, a row the client held being gone, Rec left on the first row of
@@ -465,24 +493,7 @@ impl Session {
             self.read_refilled_row(st, &rec, &rows[at])?
         };
         let whole = rows.len() <= Self::WINDOW && held.len() == rows.len();
-        {
-            let mut s = st.borrow_mut();
-            if let Some(w) = held.get_mut(at) {
-                w.shown = current.shown;
-            }
-            s.window = held;
-            s.window_from_start = true;
-            s.window_eof = whole;
-            s.window_whole = whole;
-            s.view_read_to_end = false;
-            s.window_read_up = false;
-            s.window_top_unread = false;
-            s.read_up_from_last = ReadUpFromLast::Off;
-            s.opened_on_moved_rec = false;
-            s.settled_first_row = false;
-            s.refresh.cancel();
-            s.cursor = Cursor::Row;
-        }
+        self.settle_after_walk(st, held, at, current.shown, whole);
         self.current_record_trigger(st, before)
     }
 

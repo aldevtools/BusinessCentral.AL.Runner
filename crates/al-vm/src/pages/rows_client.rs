@@ -88,9 +88,15 @@ impl Session {
             && self.declares(st, "onaftergetcurrrecord")
             && !self.declares(st, "onaftergetrecord")
         {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextOpenEdit);
-            self.nav_find(st, "=")?;
+            self.find_eq_before_current_record(st)?;
         }
+        Ok(())
+    }
+
+    /// OnFindRecord(`=`) of the host, asked before its OnAfterGetCurrRecord on an arrival (the rule of `find_before_current_record`).
+    pub(super) fn find_eq_before_current_record(&mut self, st: &St) -> Result<(), Signal> {
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextOpenEdit);
+        self.nav_find(st, "=")?;
         Ok(())
     }
 

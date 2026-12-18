@@ -1191,14 +1191,17 @@ impl Session {
             }
             // A temporary Worksheet whose action left Rec on another row (a refill: RmTempRefill.al:323-:420) is read again from the
             // row the client stood on and Rec's row (`reread_after_refill_by_action`), with or without CurrPage.Update.
-            if let Some(before) = &before {
-                let held = self.table(&self.page_rec(st))?.primary_key(before);
-                let now = self.row_key(&self.page_rec(st))?;
-                if !Self::same_key(&held, &now) && self.temp_refill_shape(st) {
-                    st.borrow_mut().refresh.cancel();
-                    self.reread_after_refill_by_action(st, &held)?;
-                    return Ok(Value::Null);
-                }
+            let held = match &before {
+                Some(before) => Some(self.table(&self.page_rec(st))?.primary_key(before)),
+                None => None,
+            };
+            let moved = match &held {
+                Some(held) => !Self::same_key(held, &self.row_key(&self.page_rec(st))?),
+                None => true,
+            };
+            if moved && self.reread_after_refill_by_action(st, held.as_deref())? {
+                st.borrow_mut().refresh.cancel();
+                return Ok(Value::Null);
             }
             if let Some(held) = &held_before {
                 let rec = self.page_rec(st);
