@@ -124,3 +124,43 @@ pub(super) fn refuse_default_form(kind: Option<&str>, n: usize) -> Result<Value,
         kind.unwrap_or("?")
     ))
 }
+
+impl Session {
+    /// A RecordRef that is not open (never opened, or opened and closed) as the record of a Page, Report or Table with a
+    /// positive id, in the 5-argument form or with UseFilters: the empty text for the 11 client types that have an address,
+    /// no error raised, and the last error left as "The record is not open." with the code RecordNotOpened. Pinned for Web,
+    /// a page and 5 arguments by corpus:"LT P109 GetUrl"/P109_GetUrl_Overload3_ClosedRecordRef; every other form is
+    /// assumption `geturl-closed-recordref`. With public base addresses the empty text is measured and the last error is
+    /// not (assumption `geturl-public-base-urls` too). `None`: another call, or a web-service session, which keeps main's path.
+    pub(super) fn closed_recordref_url(&mut self, args: &[Value]) -> Option<Value> {
+        use al_builtins::assumptions::{Assumption, assume};
+        const CLIENTS: [&str; 11] = [
+            "Web", "Default", "Windows", "Current", "SOAP", "OData", "ODataV4", "Api", "Phone", "Tablet", "Desktop",
+        ];
+        let client = member(args.first())?;
+        let kind = member(args.get(2))?;
+        let closed =
+            matches!(args.get(4), Some(Value::Library(_, l)) if al_builtins::recordref_closed::not_open(&l.borrow()));
+        let measured = closed
+            && record_form(args)
+            && CLIENTS.contains(&client.as_str())
+            && matches!(kind.as_str(), "Page" | "Report" | "Table")
+            && matches!(args.get(3), Some(Value::Integer(n)) if *n > 0);
+        if !measured || self.no_client_test_session() {
+            return None;
+        }
+        let public = self.host.public_base_urls.is_some();
+        if public {
+            assume(Assumption::GetUrlPublicBaseUrls);
+        }
+        let pinned = self.host.public_base_urls.is_none() && client == "Web" && kind == "Page" && args.len() == 5;
+        if !pinned {
+            assume(Assumption::GetUrlClosedRecordRef);
+        }
+        let crate::Signal::Error(e) = crate::unopened_refs::record_not_open() else {
+            return None;
+        };
+        self.set_last_error_of_builtin(*e);
+        Some(Value::Text("".into()))
+    }
+}
