@@ -91,6 +91,7 @@ fn run(code: &str) -> String {
             capture: CaptureConfig {
                 values: true,
                 loops: true,
+                events: false,
             },
             ..Default::default()
         },

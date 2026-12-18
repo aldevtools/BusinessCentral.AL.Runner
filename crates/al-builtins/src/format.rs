@@ -327,7 +327,7 @@ pub fn try_format(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) ->
     })
 }
 
-/// `Format(BigText)`: the text it holds, all of it (corpus:"LT StT BigText"/ConvertTextAndBack ConvertTextAndBack `direct`;
+/// `Format(BigText)`: the text it holds, all of it (corpus:"LT StT BigText"/ConvertTextAndBack `direct`;
 /// corpus:"LT DD Stream Leads"/Item73_Base64FromBigText, two AddText calls; corpus:"LT XmlPort BigText": 218, 0 to 50000 characters).
 /// Only the plain Format(BigText) is pinned. Rendered content comes out with its marks in the changed form (owner decision
 /// 2026-11-12, ADR-040 amendment 2026-11-12, P3): whether BC returns a long rendered text whole is not probed.
@@ -372,7 +372,7 @@ fn format_unread(v: &Value, length: i32, standard: i32) -> Option<Result<String,
 }
 
 /// A member with an empty name (a value named `""`) formats as its ordinal, at any position, and so does an ordinal no member has
-/// (corpus:"LT EL Evaluate Language"/WA_BlankEnum3_ES_1034 WA_BlankEnum3_ES_1034, `Format blank` is `[0]`; format-evaluate/format-matrix/
+/// (corpus:"LT EL Evaluate Language"/WA_BlankEnum3_ES_1034, `Format blank` is `[0]`; format-evaluate/format-matrix/
 /// corpus:"LT OB Enum" `EnumBlank_MQ_Format`, `EnumBlank_LQ_Format`). A Caption on the value replaces the empty name before this.
 pub fn enum_member_text(name: String, ordinal: i32) -> String {
     if name.is_empty() { ordinal.to_string() } else { name }
@@ -387,7 +387,7 @@ fn char_text(c: u16) -> Result<String, FormatFail> {
 }
 
 /// An option value with no member name at its place: the name of a platform member AL cannot name
-/// (corpus:"LT SO Eval ObjectType"/Numbers Numbers `num 2` Form), else its number.
+/// (corpus:"LT SO Eval ObjectType"/Numbers `num 2` Form), else its number.
 fn unnamed_member_text(members: &[String], o: i32) -> String {
     crate::system_option_eval::hidden_name(members, o).map_or_else(|| o.to_string(), str::to_string)
 }
@@ -1563,7 +1563,7 @@ fn format_date(day: i32, closing: bool, standard: i32, lang: i32) -> Result<Stri
         2 if TWO_DIGIT_YEARS.contains(&y) => format!("{m:02}{d:02}{yy:02}{c}D"),
         2 => format!("{m:02}{d:02}{y:04}{c}D"),
         3 => format!("{yy:02}/{m:02}/{d:02}"),
-        // The year has four digits: `June 15, 0001` (corpus:"LT Y81 DMY2Date"/Y81_DMY2Date_Year1_Arithmetic Y81_DMY2Date_Year1_Arithmetic
+        // The year has four digits: `June 15, 0001` (corpus:"LT Y81 DMY2Date"/Y81_DMY2Date_Year1_Arithmetic
         // `format 4`; needs corpus bump).
         4 => format!("{month} {d}, {y:04}"),
         5 => format!("{m:02}{d:02}{yy:02}"),
@@ -2201,7 +2201,7 @@ mod tests {
         assert_eq!(duration_format(1, false, 1036).ok().unwrap(), "1 milliseconde");
     }
 
-    // corpus:"LT EL Evaluate Language"/WA_BlankEnum1_ES_1034 WA_BlankEnum1_ES_1034: `Primero` is the ESP entry, read under 1034.
+    // corpus:"LT EL Evaluate Language"/WA_BlankEnum1_ES_1034: `Primero` is the ESP entry, read under 1034.
     #[test]
     fn spanish_caption_is_read_under_1034() {
         assert_eq!(

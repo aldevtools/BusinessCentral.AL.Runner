@@ -194,7 +194,7 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
         }
         Value::Blob(_) => Value::Blob(crate::stream::new_blob()),
         // A cleared TestPage or Page variable is a fresh, closed one (corpus
-        // corpus:"Test Page Editable Tests"/EditableBoundToPageVariable_FollowsTheRow EditableBoundToPageVariable_FollowsTheRow). A page that is open or waits for
+        // corpus:"Test Page Editable Tests"/EditableBoundToPageVariable_FollowsTheRow). A page that is open or waits for
         // Trap() is closed and loses its trap first, which refuses a part of a host. The VM owns the page state and does
         // both (`Ctx::clear_test_page`, ADR-072 decision 3).
         Value::TestPage(page) => Value::TestPage(ctx.clear_test_page(page)?),
@@ -334,7 +334,7 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
         }
         // A cleared XmlElement is an unassigned one and a cleared XmlNode an empty one; another variable that holds the same
         // node keeps it, and the node stays in its document (corpus branch al-runtime-rs-staging-ul b753d3fb7a,
-        // corpus:"LT UL Clear Xml Ref"/ClearXmlElement_SecondVariable ClearXmlElement_SecondVariable, corpus:"LT UL Clear Xml Ref"/ClearXmlNode_SecondVariable ClearXmlNode_SecondVariable).
+        // corpus:"LT UL Clear Xml Ref"/ClearXmlElement_SecondVariable, corpus:"LT UL Clear Xml Ref"/ClearXmlNode_SecondVariable).
         Value::Library(name, _) if matches!(name.as_str(), "XmlElement" | "XmlNode") => {
             let cleared = Value::Library(name.clone(), Default::default());
             crate::xml::mark_cleared(&cleared);
@@ -343,7 +343,7 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
         // A cleared XmlNodeList is an empty one, a copy taken before keeps its nodes, and SelectNodes fills it again
         // (corpus:"LT XmT Nodes" TP_NodeList_Clear).
         // Clear of an XmlAttribute that was never assigned (a failed Create) changes nothing
-        // (corpus:"LT TF Xml Ns Prefixes"/Decl_EmptyPrefixOrNamespace Decl_EmptyPrefixOrNamespace). One that holds an attribute is not pinned.
+        // (corpus:"LT TF Xml Ns Prefixes"/Decl_EmptyPrefixOrNamespace). One that holds an attribute is not pinned.
         Value::Library(name, h)
             if name.as_str() == "XmlAttribute" && matches!(&*h.borrow(), crate::value::LibraryValue::Empty) =>
         {
@@ -357,7 +357,7 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
             ))),
         ),
         Value::Library(name, _) if name.as_str() == "Dialog" => dialog::cleared(name),
-        // A cleared Version reads 0.0.0.0 (corpus:"LT Y64 Clear Types"/Y64_Clear_Scalars Y64_Clear_Scalars).
+        // A cleared Version reads 0.0.0.0 (corpus:"LT Y64 Clear Types"/Y64_Clear_Scalars).
         Value::Library(name, _) if name.as_str() == "Version" => Value::Library(
             name.clone(),
             std::rc::Rc::new(std::cell::RefCell::new(crate::value::LibraryValue::Version([0; 4]))),

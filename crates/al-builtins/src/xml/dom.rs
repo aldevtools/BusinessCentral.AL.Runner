@@ -159,7 +159,7 @@ pub(super) fn recv_text_kind_or_uninit(r: Option<&mut Value>) -> Result<Handle, 
 }
 
 /// The node behind the receiver of `WriteTo`: an unassigned node of the kinds [`recv_or_uninit`] names, or an unassigned
-/// `XmlNode`, raises `NotInitialized` naming `XmlNode` (corpus:"LT P104 Write Node"/P104_WriteTo_Uninitialised P104_WriteTo_Uninitialised,
+/// `XmlNode`, raises `NotInitialized` naming `XmlNode` (corpus:"LT P104 Write Node"/P104_WriteTo_Uninitialised,
 /// `WriteTo(Text)`, `WriteTo(XmlWriteOptions, Text)`, `WriteTo(OutStream)` and `WriteTo(XmlWriteOptions, OutStream)`; the
 /// same for a document type, corpus:"LT P104 Write DocType"/P104_WriteTo_Uninitialised).
 pub(super) fn recv_write_to(r: Option<&mut Value>) -> Result<Handle, Signal> {

@@ -27,7 +27,7 @@ pub use translated_caption::translated_member_text;
 
 /// Whether `t` is a short list of numbers: two or three pieces of digits (one may hold a point) or nothing, with blanks around them,
 /// joined by one of `;`, `|`, `:`, `/` or `&` used throughout. Format number 0 rejects such a text for Decimal, Integer and BigInteger
-/// (corpus:"LT BL Evaluate Lists"/Inputs Inputs, corpus:"LT BL Evaluate Lists"/Separators_Decimal, corpus:"LT BL Evaluate Lists"/Separators_Integer, corpus:"LT BL Evaluate Lists"/Separators_BigInteger: `1;5;10`, `1;`, `;1`, `;`, `1|5|10`, `1:5`, `1/5`, `1&5`,
+/// (corpus:"LT BL Evaluate Lists"/Inputs, corpus:"LT BL Evaluate Lists"/Separators_Decimal, corpus:"LT BL Evaluate Lists"/Separators_Integer, corpus:"LT BL Evaluate Lists"/Separators_BigInteger: `1;5;10`, `1;`, `;1`, `;`, `1|5|10`, `1:5`, `1/5`, `1&5`,
 /// `1;5.5`, ` 1 ; 5 `). Longer lists and mixed separators are not pinned.
 fn number_list(t: &str) -> bool {
     let Some(sep) = t.chars().find(|c| matches!(c, ';' | '|' | ':' | '/' | '&')) else {
@@ -1473,7 +1473,7 @@ fn closing_in_language(c: &dyn Ctx, text: &str, number: Option<i64>) -> Option<R
 }
 
 /// A text of ASCII letters, digits and `-./` with letters, read with number 0, 9 or none: its failed Evaluate statement into a
-/// Date raises the Date-format error (corpus:"LT DtT Evaluate"/Date_Evaluate_Raises Date_Evaluate_Raises `abc` with no number;
+/// Date raises the Date-format error (corpus:"LT DtT Evaluate"/Date_Evaluate_Raises `abc` with no number;
 /// corpus:"LT P130 Evaluate Date" UN_Evaluate_Statement_NotADate_ByTarget on writer UN's corpus branch,
 /// commit d3bcc580: `not-a-date` with 9, 0 and the default, former assumption `evaluate-date-letters-statement` (pinned on corpus master since bump 1030)). Other texts and
 /// numbers are not pinned.
@@ -2038,7 +2038,7 @@ fn into_field_ref(c: &mut dyn Ctx, a: &mut [Value], number: i64) -> Result<Value
     };
     // An Option field with an OptionCaption reads as `evaluate_option_field` does: the empty text, a blank and NUL name the blank
     // member, an ordinal of any size is kept, a member name or a caption names its member, and every other text raises
-    // InvalidOptionString with the result unused (corpus:"LT FM Fields Tests"/FieldRef_Evaluate_Option_1 FieldRef_Evaluate_Option_1,
+    // InvalidOptionString with the result unused (corpus:"LT FM Fields Tests"/FieldRef_Evaluate_Option_1,
     // corpus PR 1256; al-runner issue 7472).
     if let (Some(captions), Value::Option(..)) = (&target.option_captions, &current) {
         let text = match crate::native::text_of(&a[1]) {
@@ -2105,12 +2105,12 @@ fn pinned_number(number: i64, target: &Value, variable_option: bool) -> Option<i
         || (matches!(number, 1 | 2) && matches!(target, Value::Text(_) | Value::Code(_)))
         || (matches!(number, 1..=3) && matches!(target, Value::Duration(_)))
         || matches!(target, Value::Date(..))
-        // An Option variable reads number 2 as 0 (corpus:"LT Option Evaluate Captions"/FormatNumber FormatNumber
+        // An Option variable reads number 2 as 0 (corpus:"LT Option Evaluate Captions"/FormatNumber
         // `var 2 lower`).
         || (number == 2 && variable_option && matches!(target, Value::Option(..)))
         // An Enum reads number 2 as 0 (corpus:"LT OB Enum"/EnumBlank_FS_EvaluateFormat#'evf2_empty' `evf2_empty`, corpus:"LT OB Enum"/EnumBlank_FS_EvaluateFormat).
         || (number == 2 && matches!(target, Value::Enum(..)))
-        // So do the platform's option types (corpus:"LT SO Eval ObjectType"/Format9 Format9 `f2 1`).
+        // So do the platform's option types (corpus:"LT SO Eval ObjectType"/Format9 `f2 1`).
         || (number == 2 && matches!(target, Value::Option(_, m) if crate::system_option_eval::reads(m)))
         // Number 10 is the bookmark of a RecordId (`into_record_id`).
         || (number == 10 && matches!(target, Value::Library(crate::library_kind::LibraryKind::RecordId, _)));
@@ -2391,7 +2391,7 @@ fn evaluate_with_max(
                     || (number == 9 && text.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'-' | b'\t')))
                     || letters_date_text(&text, number)) =>
         {
-            // Letters alone with no number are pinned on master (corpus:"LT DtT Evaluate"/Date_Evaluate_Raises Date_Evaluate_Raises `abc`,
+            // Letters alone with no number are pinned on master (corpus:"LT DtT Evaluate"/Date_Evaluate_Raises `abc`,
             // corpus:"LT P70 LastErr Flag Rt"/Flag_EvaluateAndOverflow `notadate`); number 9 and letters with `-./` wait for the
             // branch pin.
             // Number 9 and letters with `-./`: pinned by corpus:"LT P130 Evaluate Date"
@@ -2465,7 +2465,7 @@ mod tests {
         }
     }
 
-    /// corpus:"LT DtT Evaluate"/Time_Format9 Time_Format9: `13:45:06.1234` with format 9 is 13:45:06.123; a fourth digit of 5 or
+    /// corpus:"LT DtT Evaluate"/Time_Format9: `13:45:06.1234` with format 9 is 13:45:06.123; a fourth digit of 5 or
     /// more and longer fractions are refused (rounding not pinned).
     #[test]
     fn a_time_with_four_digits_of_a_second_keeps_the_milliseconds() {

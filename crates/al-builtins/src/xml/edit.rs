@@ -234,7 +234,7 @@ pub(super) fn detached_is_invalid(h: &Handle) -> bool {
 /// - A document raises `InvalidOperation` for every argument kind, except that an unassigned `XmlNode` argument raises
 ///   `NotInitialized` first (corpus:"LT P97 Doc Edit":*_Kinds `k14`, *_Typed `t1`..`t11`; corpus:"LT P97 Doc Misc"/Uninitialised_Document_Edits).
 /// - An element without a parent raises `InvalidOperation` for element arguments (corpus:"LT XmT Element"/AddAfterSelf_Root_Error
-///   AddAfterSelf_Root_Error `lone_after`, `lone_before`; corpus:"LT XmT Element"/ReplaceWith_Root_Unparented ReplaceWith_Root_Unparented `lone`); other arguments are
+///   AddAfterSelf_Root_Error `lone_after`, `lone_before`; corpus:"LT XmT Element"/ReplaceWith_Root_Unparented `lone`); other arguments are
 ///   not pinned.
 pub(super) fn unparented_sibling_error(h: &Handle, args: &[Value]) -> Signal {
     let invalid = || {

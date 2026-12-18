@@ -403,10 +403,10 @@ pub(super) fn headers_get_values(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
 
 /// `GetSecretValues(Name, var Values)` reads the secret values a name holds (corpus:"LT P97 Hdr SecretValues"):
 /// - the name is matched without regard to case (corpus:"LT P97 Hdr SecretValues"/GetSecretValues_Array, corpus:"LT P97 Hdr SecretValues"/GetSecretValues_List); a name with only plain values, a missing name and an empty name
-///   answer false (corpus:"LT P97 Hdr SecretValues"/GetSecretValues_Array), and so does a collection no GetHeaders filled (corpus:"LT P97 Hdr SecretValues"/GetSecretValues_UninitialisedHeaders GetSecretValues_UninitialisedHeaders);
+///   answer false (corpus:"LT P97 Hdr SecretValues"/GetSecretValues_Array), and so does a collection no GetHeaders filled (corpus:"LT P97 Hdr SecretValues"/GetSecretValues_UninitialisedHeaders);
 /// - an array is filled from the first element; when the values do not fit, false and the array is left as it was
 ///   (corpus:"LT P97 Hdr SecretValues"/GetSecretValues_Array#'four_into_three' `four_into_three`);
-/// - a list gets the values appended; on false it is left as it was (corpus:"LT P97 Hdr SecretValues"/GetSecretValues_ListIsClearedOrAppended GetSecretValues_ListIsClearedOrAppended);
+/// - a list gets the values appended; on false it is left as it was (corpus:"LT P97 Hdr SecretValues"/GetSecretValues_ListIsClearedOrAppended);
 /// - Remove and Clear drop the secret values (corpus:"LT P97 Hdr SecretValues"/GetSecretValues_AfterRemoveAndClear), TryAddWithoutValidation stores one (corpus:"LT P97 Hdr SecretValues"/GetSecretValues_AddedWithoutValidation).
 ///
 /// The statement form (corpus:"LT Y71 Hdr SecretValues Stmt"/GetSecretValues_Statement_NotFound, corpus:"LT Y71 Hdr SecretValues Stmt"/GetSecretValues_Statement_ArrayTooSmall) fills the target the

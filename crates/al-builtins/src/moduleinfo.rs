@@ -228,8 +228,8 @@ fn state_of(r: Option<&mut Value>, _synthesized_ok: bool) -> Result<ModuleInfoSt
         Some(Value::Library(_, cell)) => match &*cell.borrow() {
             LibraryValue::ModuleInfo(m) => Ok(m.clone()),
             // A ModuleInfo nobody filled, or one cleared: the null id, empty texts, versions 0.0.0.0, the null package
-            // id and no dependencies (corpus:"LT PlT NavApp"/ModuleInfo_Uninitialized ModuleInfo_Uninitialized,
-            // corpus:"LT PlT NavApp"/CurrentModuleInfo_RepeatableAndIndependent CurrentModuleInfo_RepeatableAndIndependent after Clear).
+            // id and no dependencies (corpus:"LT PlT NavApp"/ModuleInfo_Uninitialized,
+            // corpus:"LT PlT NavApp"/CurrentModuleInfo_RepeatableAndIndependent after Clear).
             LibraryValue::Empty => Ok(ModuleInfoState {
                 id: [0; 16],
                 name: String::new(),
@@ -369,7 +369,7 @@ fn dependency_app(c: &mut dyn Ctx, r: Option<&mut Value>) -> Result<ModuleInfoSt
 }
 
 /// Whether a `ModuleDependencyInfo` is one nobody filled: its id is the null id and its name and publisher are empty
-/// (corpus:"LT PlT NavApp"/DependencyInfo_Uninitialized DependencyInfo_Uninitialized).
+/// (corpus:"LT PlT NavApp"/DependencyInfo_Uninitialized).
 fn untouched_dependency(r: &Option<&mut Value>) -> bool {
     matches!(r, Some(Value::Library(_, cell)) if matches!(&*cell.borrow(), LibraryValue::Empty))
 }

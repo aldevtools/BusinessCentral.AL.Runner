@@ -150,7 +150,7 @@ fn dmy2date(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     // The parts are checked in a fixed order, and the first one out of range is named: the month, then the year, then the day
     // (types/P133DateEvaluateFormat.al:608-629 P133_DMY2Date_ThreeArgs_SeveralPartsOutOfRange: 32.13.2024, 0.0.2024 and
     // 57.52.0 name the month, 31.2.0 the year; :588-605 57.52.2076 the month). The day's range is the length of its month
-    // (corpus:"LT DtT DateFuncs"/DMY2Date_Invalid DMY2Date_Invalid; corpus:"LT P133 Date Eval Format"/P133_DMY2Date_ThreeArgs_OutOfRange for 31.2.2024: 1 to 29).
+    // (corpus:"LT DtT DateFuncs"/DMY2Date_Invalid; corpus:"LT P133 Date Eval Format"/P133_DMY2Date_ThreeArgs_OutOfRange for 31.2.2024: 1 to 29).
     if !(1..=12).contains(&m) {
         return range(2, m, 12);
     }
@@ -294,7 +294,7 @@ fn dt2date(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
 }
 
 /// `DateTime.Date()` is `DT2Date` of the receiver, the undefined DateTime included
-/// (corpus:"LT DateTime Date Time Methods"/DateTime_DateAndTimeMethods_SetValue DateTime_DateAndTimeMethods_SetValue, corpus:"LT DateTime Date Time Methods"/DateTime_DateAndTimeMethods_Undefined _Undefined).
+/// (corpus:"LT DateTime Date Time Methods"/DateTime_DateAndTimeMethods_SetValue, corpus:"LT DateTime Date Time Methods"/DateTime_DateAndTimeMethods_Undefined _Undefined).
 fn datetime_date(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     let Some(v) = r else {
         return unsupported("DateTime.Date without a receiver");
@@ -303,7 +303,7 @@ fn datetime_date(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out
 }
 
 /// `DateTime.Time()` is `DT2Time` of the receiver, the undefined DateTime included
-/// (corpus:"LT DateTime Date Time Methods"/DateTime_DateAndTimeMethods_SetValue DateTime_DateAndTimeMethods_SetValue, corpus:"LT DateTime Date Time Methods"/DateTime_DateAndTimeMethods_Undefined _Undefined).
+/// (corpus:"LT DateTime Date Time Methods"/DateTime_DateAndTimeMethods_SetValue, corpus:"LT DateTime Date Time Methods"/DateTime_DateAndTimeMethods_Undefined _Undefined).
 fn datetime_time(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     let Some(v) = r else {
         return unsupported("DateTime.Time without a receiver");
@@ -338,7 +338,7 @@ fn date2dmy(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
         Value::Date(n, _) if *n > 0 => *n,
         other => return plain_date(other, "Date2DMY").map(|_| unreachable!()),
     };
-    // 0001-01-02, the first defined date, reads as 1 January of year 0 (corpus:"LT DtT DateFuncs"/UN_DMY2Date_YearZero_Value UN_DMY2Date_YearZero_Value
+    // 0001-01-02, the first defined date, reads as 1 January of year 0 (corpus:"LT DtT DateFuncs"/UN_DMY2Date_YearZero_Value
     // `1.1.0`: day=1, month=1, year=0; corpus:"LT Y81 DMY2Date"/Y81_DMY2Date_Year0_B `2.1.1` reads the same; needs corpus bump for the second).
     let (y, m, d) = if day == 2 { (0, 1, 1) } else { civil_from_day(day) };
     match int_of(a.get(1)) {
@@ -1599,7 +1599,7 @@ mod tests {
     #[test]
     fn dmy2date_year_zero_is_pinned_only_as_the_first_defined_date() {
         let d = |args: Vec<i32>| call("System.DMY2Date#1", args.into_iter().map(Value::Integer).collect());
-        // (1, 1, 0) is the first defined date, 0001-01-02 (corpus:"LT DtT DateFuncs"/UN_DMY2Date_YearZero_Value UN_DMY2Date_YearZero_Value).
+        // (1, 1, 0) is the first defined date, 0001-01-02 (corpus:"LT DtT DateFuncs"/UN_DMY2Date_YearZero_Value).
         assert!(
             matches!(d(vec![1, 1, 0]), Ok(Value::Date(2, false))),
             "{:?}",
@@ -1614,7 +1614,7 @@ mod tests {
         refused(d(vec![1, 1]));
     }
 
-    /// corpus:"LT DtT DateFuncs"/DMY2Date_Invalid DMY2Date_Invalid: the one part out of range is named with its number, its value and
+    /// corpus:"LT DtT DateFuncs"/DMY2Date_Invalid: the one part out of range is named with its number, its value and
     /// its range; the day's range is the length of its month; a month out of range in year 0 is the month's error.
     #[test]
     fn dmy2date_names_the_part_out_of_range() {
@@ -1648,7 +1648,7 @@ mod tests {
             ((0, 5, 2024), (1, 0, 31)),
             ((1, 0, 0), (2, 0, 12)),
             // Several parts out of range: the month is checked first, then the year, then the day
-            // (corpus:"LT P133 Date Eval Format"/P133_DMY2Date_ThreeArgs_SeveralPartsOutOfRange P133_DMY2Date_ThreeArgs_SeveralPartsOutOfRange, corpus:"LT P133 Date Eval Format"/P133_DMY2Date_ThreeArgs_OutOfRange).
+            // (corpus:"LT P133 Date Eval Format"/P133_DMY2Date_ThreeArgs_SeveralPartsOutOfRange, corpus:"LT P133 Date Eval Format"/P133_DMY2Date_ThreeArgs_OutOfRange).
             ((57, 52, 2076), (2, 52, 12)),
             ((32, 13, 2024), (2, 13, 12)),
             ((0, 0, 2024), (2, 0, 12)),
@@ -2219,7 +2219,7 @@ mod tests {
         }
     }
 
-    // corpus:"LT DtT DateFuncs"/DWY2Date_Valid DWY2Date_Valid.
+    // corpus:"LT DtT DateFuncs"/DWY2Date_Valid.
     #[test]
     fn dwy2date_valid_cases_of_the_corpus() {
         for ((d, w, y), want) in [
@@ -2248,7 +2248,7 @@ mod tests {
         }
     }
 
-    // corpus:"LT DtT DateFuncs"/DWY2Date_Invalid DWY2Date_Invalid.
+    // corpus:"LT DtT DateFuncs"/DWY2Date_Invalid.
     #[test]
     fn dwy2date_invalid_cases_of_the_corpus() {
         for (d, w, y) in [

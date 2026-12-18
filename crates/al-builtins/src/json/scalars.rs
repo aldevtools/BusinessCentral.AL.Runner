@@ -138,7 +138,7 @@ pub(super) fn digit_text(s: &Scalar) -> Option<Option<i64>> {
         return t.parse::<i64>().ok().map(Some);
     }
     if text_number::outside_number_alphabet(t) {
-        // `n/a`: the conversion error (corpus:"LT JsT Value Getters"/Y65_NotANumberText_EveryGetter Y65_NotANumberText_EveryGetter).
+        // `n/a`: the conversion error (corpus:"LT JsT Value Getters"/Y65_NotANumberText_EveryGetter).
         return Some(None);
     }
     match t.split_once('.') {

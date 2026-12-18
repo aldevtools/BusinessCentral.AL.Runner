@@ -528,7 +528,7 @@ impl Writer {
                 } else if let Some(p) = scope_prefix(&self.scope, ans) {
                     p
                 } else if ap.is_empty() && outermost && eff.is_empty() {
-                    // The writer makes up `p1` and declares it after the attributes (corpus:"LT XmT Attributes"/Collection_Set Collection_Set
+                    // The writer makes up `p1` and declares it after the attributes (corpus:"LT XmT Attributes"/Collection_Set
                     // `<e a="2" p1:a="3" xmlns:p1="urn:x" />`; Attribute_PrefixNumbering). A number that is taken is not pinned.
                     let made = format!("p{}", bound.len());
                     if mapped(&self.scope, &made).is_some() {
@@ -604,8 +604,8 @@ pub(super) fn serialize(h: &Handle) -> Result<String, Signal> {
 }
 
 /// An attribute written on its own: `name="value"` with the value escaped as in an element
-/// (corpus:"LT P97 Attr WriteTo"/WriteTo_Text_Kinds WriteTo_Text_Kinds `t1`..`t4`, `t9`, `t10`, `newline_tab`;
-/// corpus:"LT P97 Attr WriteTo"/WriteTo_Detached_And_Removed WriteTo_Detached_And_Removed, attached and removed alike; corpus:"LT XmT Attributes"/Attribute_Create Attribute_Create). A namespace
+/// (corpus:"LT P97 Attr WriteTo"/WriteTo_Text_Kinds `t1`..`t4`, `t9`, `t10`, `newline_tab`;
+/// corpus:"LT P97 Attr WriteTo"/WriteTo_Detached_And_Removed, attached and removed alike; corpus:"LT XmT Attributes"/Attribute_Create). A namespace
 /// declaration is `xmlns:prefix="uri"` (`t7`); a detached attribute with a namespace and no prefix gets `p0` (`t5`, `t6`,
 /// `t8`). Other namespaced shapes (a prefix of its own, attached to an element, `xmlns="uri"`) are not pinned. `None` for a
 /// node that is no attribute.
@@ -727,7 +727,7 @@ fn write_tree(h: &Handle, w: &mut Writer) -> Result<(), Signal> {
             }) {
                 Some(s) => {
                     // A line end read right after the document's own declaration (one that names an encoding) is written on a
-                    // line of its own: the declaration ends its line first (corpus:"LT XmT Doc ReadWrite"/WriteTo_OutStream_RoundTrip WriteTo_OutStream_RoundTrip `reread_out`).
+                    // line of its own: the declaration ends its line first (corpus:"LT XmT Doc ReadWrite"/WriteTo_OutStream_RoundTrip `reread_out`).
                     // Other white space there is written as before.
                     if i == 0 && has_decl && s == "\n" {
                         w.push_text("\n");

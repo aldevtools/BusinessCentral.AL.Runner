@@ -212,7 +212,7 @@ pub fn convert(v: Value, t: &RtType) -> Result<Value, Signal> {
         // A DotNet variable shares the object it is assigned (ADR-014; probe pending).
         (v @ Value::DotNet(_), T::DotNet(_)) => v,
         // A .NET enum value into an Integer or a BigInteger is its number, also for a combination of flags
-        // (corpus:"LT SG DotNet Enum Integer"/SG_DotNetEnum_IntoInteger SG_DotNetEnum_IntoInteger: Wednesday 3,
+        // (corpus:"LT SG DotNet Enum Integer"/SG_DotNetEnum_IntoInteger: Wednesday 3,
         // AllowCurrencySymbol 256, Number 111, BigInteger 3). A number beyond the Integer range is not pinned.
         (Value::DotNet(o), T::Integer | T::BigInteger) if matches!(o.kind, crate::value::DotNetKind::Enum { .. }) => {
             let crate::value::DotNetKind::Enum {
@@ -327,7 +327,7 @@ pub fn convert(v: Value, t: &RtType) -> Result<Value, Signal> {
         // A Text assigns into a Guid, with or without braces (record/TestRecordGetBySystemId*.al uses
         // `'00000000-0000-0000-0000-000000000000'`; the system-id tests use the braced form).
         // 32 hexadecimal digits without hyphens or braces are a Guid too; any other text is the InvalidGuidFormat error, the empty
-        // and a blank text included (corpus:"W7 Scalars"/TextToGuid_AssignmentForms TextToGuid_AssignmentForms; types/duration/
+        // and a blank text included (corpus:"W7 Scalars"/TextToGuid_AssignmentForms; types/duration/
         // corpus:"LT P85 Guid To Text"/Text_To_Guid_RoundTrip, corpus:"LT P85 Guid To Text"/Guid_To_Text_BadText_Errors; corpus:"LT NotifId From Text"/Id_FromGuidText_Result, corpus:"LT NotifId From Text"/Id_FromInvalidText_Result).
         (Value::Text(s) | Value::Code(s), T::Guid) => match parse_guid(&s).or_else(|| parse_guid_without_hyphens(&s)) {
             Some(g) => Value::Guid(g),
@@ -373,7 +373,7 @@ pub fn convert(v: Value, t: &RtType) -> Result<Value, Signal> {
             }
         }
         // A Boolean for a Code (a Boolean handed to `Get` of a Code key): as `Format` writes it, upper-cased: Get(true)
-        // finds the row YES and not 1 or TRUE (corpus:"LT AX Evaluate Text"/GetTrue_CodeKey_Yes GetTrue_CodeKey_Yes).
+        // finds the row YES and not 1 or TRUE (corpus:"LT AX Evaluate Text"/GetTrue_CodeKey_Yes).
         // An assignment of a Boolean to a Text or Code does not compile (must-not-compile cases 1190, 1191). For a Text
         // (`Get` of a Text key) it is Yes or No (corpus:"LT Y70 Probes" RecordGet_BooleanOnTextKey `text_true`, `text_false`).
         (Value::Boolean(b), T::Text(max)) => Value::Text(fit(if b { "Yes" } else { "No" }.to_string(), *max)?.into()),
@@ -656,13 +656,13 @@ fn variant_text_decimal(text: &str) -> Option<Result<Decimal, ()>> {
 }
 
 /// The error text of a RecordRef that is not open where a record is wanted (corpus:"LT AR Record Probes"
-/// SG_VariantRecordRef_NotOpen_Assign, corpus:"LT AS RecRef GetTable Ref"/FromNotOpen FromNotOpen; code Conversion).
+/// SG_VariantRecordRef_NotOpen_Assign, corpus:"LT AS RecRef GetTable Ref"/FromNotOpen; code Conversion).
 pub const RECORD_REF_NOT_OPEN: &str = "Unable to convert from Microsoft.Dynamics.Nav.Runtime.NavRecordRef to Microsoft.Dynamics.Nav.Runtime.INavRecordHandle.";
 
 /// The Record a RecordRef (held by a Variant) of the same table gives, assigned or passed by value: the field values of the
 /// ref's buffer, an unsaved value too, on the ref's row; not its filters, key, sort order or marks; and a temporary ref gives
-/// a Record that is not temporary (corpus:"LT AR Record Probes"/VariantRecordRef_AssignedToRecord VariantRecordRef_AssignedToRecord `filters` empty,
-/// `count` 4, `next` from the ref's row in the primary key; corpus:"LT AR Record Probes"/VariantRecordRef_PassedToRecordParameter VariantRecordRef_PassedToRecordParameter `3|r3||4`; and the
+/// a Record that is not temporary (corpus:"LT AR Record Probes"/VariantRecordRef_AssignedToRecord `filters` empty,
+/// `count` 4, `next` from the ref's row in the primary key; corpus:"LT AR Record Probes"/VariantRecordRef_PassedToRecordParameter `3|r3||4`; and the
 /// SG_VariantRecordRef_KeyViewAndUnsavedValue `view` = `VERSION(1) SORTING(Field1)`, `ascending` Yes, `row` 3|unsaved, and
 /// SG_VariantRecordRef_Temporary_Assign `istemp` No, `count` 4, `db_has_77` No, corpus bump PR 738). A ref of another company is
 /// not pinned.
@@ -694,7 +694,7 @@ fn convert_rare(v: Value, t: &RtType) -> Result<Value, Signal> {
     }
     match (&v, t) {
         (Value::Date(n, false), RtType::DateTime) if *n >= 0 => Ok(date_to_datetime(*n)),
-        // A RecordRef a Variant holds, assigned to a Record (corpus:"LT AR Record Probes"/VariantRecordRef_AssignedToRecord VariantRecordRef_AssignedToRecord
+        // A RecordRef a Variant holds, assigned to a Record (corpus:"LT AR Record Probes"/VariantRecordRef_AssignedToRecord
         // and the SG_VariantRecordRef_* tests after it): see `record_ref_into_record`. A RecordRef of another table raises
         // NotSupportedOperation and one that is not open a Conversion error, the Record left as it was
         // (SG_VariantRecordRef_OtherTable_AssignAndParameter `assign`, SG_VariantRecordRef_NotOpen_Assign). Passed to a Record
@@ -1233,11 +1233,11 @@ fn arith_general(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
     .ok_or_else(|| decimal_overflow::past_decimal_range(op, (l, a), (r, b)))?;
     // A sum, difference or product keeps 18 significant digits, rounded half away from zero, for any sign and with a
     // BigInteger operand: `Power(2, 62) + 1` equals `Power(2, 62)`, and `Power(2, 63) - 1` equals `Power(2, 63) - 5`
-    // (corpus:"LT CQ Odd Leads"/Item40_PowerPrecision Item40_PowerPrecision, corpus:"LT SyT Round":
+    // (corpus:"LT CQ Odd Leads"/Item40_PowerPrecision, corpus:"LT SyT Round":
     // LT_BU_Power_LargeResultPrecision; with a fraction, types/decimal-integer/DecimalDigits.al:116-137
     // P163_Decimal_AddSubtract_KeepsDigits; negative results, mixed signs and ties, corpus:"LT P163 Decimal Digits"/QE_Decimal_SumDifference_SignsAndTies
     // QE_Decimal_SumDifference_SignsAndTies; products, `1234.56 * (1/3) = 411.52`, corpus:"LT P163 Decimal Digits"/QE_Decimal_Products_SignsAndRound
-    // QE_Decimal_Products_SignsAndRound; BigInteger operands, corpus:"LT P163 Decimal Digits"/QE_Decimal_BigIntegerOperands QE_Decimal_BigIntegerOperands).
+    // QE_Decimal_Products_SignsAndRound; BigInteger operands, corpus:"LT P163 Decimal Digits"/QE_Decimal_BigIntegerOperands).
     if any_dec && matches!(op, Arith::Add | Arith::Sub | Arith::Mul) {
         return Ok(V::Decimal(decimal_overflow::kept_result(op, (l, a), (r, b), res)));
     }
@@ -1394,7 +1394,7 @@ pub fn compare_operator(l: &Value, r: &Value, ordered: bool) -> Result<Ordering,
     // A BigInteger of more than 18 digits compared with a Decimal counts with the 18 significant digits a Decimal keeps:
     // `Power(2, 60) = 1152921504606846976L` is true (corpus:"LT SyT Round"/LT_BU_Power_LargeResultPrecision).
     // Negative ones the same: `-4611686018427387905L < -Power(2, 62)` is true and `=` false (types/decimal-integer/
-    // corpus:"LT P163 Decimal Digits"/QE_Decimal_BigIntegerOperands QE_Decimal_BigIntegerOperands, `-b62p1 < -p62`). Pinned only for a whole Decimal; a
+    // corpus:"LT P163 Decimal Digits"/QE_Decimal_BigIntegerOperands, `-b62p1 < -p62`). Pinned only for a whole Decimal; a
     // fractional one is refused.
     if let (Value::Decimal(d), Value::BigInteger(b)) | (Value::BigInteger(b), Value::Decimal(d)) = (l, r) {
         let big = Decimal::from(*b);
@@ -1591,7 +1591,7 @@ pub fn hyphen_filter_order(a: &Value, b: &Value) -> Option<Ordering> {
 /// (docs/probes-needed.md).
 ///
 /// Every leading hyphen is dropped, and of two Codes that tie there the one with fewer hyphens comes first: `+5 -+5 +A 0 -0 5 -5 --5 A
-/// -A` (corpus:"LT AS Code Key Signs"/Order_Ascending, Order_Ascending; corpus:"LT AS Code Key Signs"/Order_Descending Order_Descending).
+/// -A` (corpus:"LT AS Code Key Signs"/Order_Ascending, Order_Ascending; corpus:"LT AS Code Key Signs"/Order_Descending).
 ///
 /// Since the key order of punctuation was measured (corpus:"LT R6 Key Punctuation", staging r6980) a hyphen anywhere
 /// does not count first, for a Code and a Text key alike: this is [`text_key_order`], which covers the leading hyphens above.
@@ -1910,7 +1910,7 @@ mod tests {
 
     #[test]
     fn a_dotnet_enum_converts_to_its_number_in_an_integer_and_a_biginteger() {
-        // corpus:"LT SG DotNet Enum Integer"/SG_DotNetEnum_IntoInteger SG_DotNetEnum_IntoInteger.
+        // corpus:"LT SG DotNet Enum Integer"/SG_DotNetEnum_IntoInteger.
         use crate::value::{DotNetKind, DotNetObject};
         use std::rc::Rc;
         let e = |n: i64| {
