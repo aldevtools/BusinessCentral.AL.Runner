@@ -673,6 +673,10 @@ fn statements_kept(f: &Facts, on_run: &Stretch, test: &Stretch) -> Result<(), No
 /// (SqTrappedErrorFunction.al:11-30 at head a2cca13e: A1 to A4, B5 to B7, C8, C9, D1, D2; the drawing run of B6 and C9,
 /// :35). No cell has another count, two Ranges, two Nexts or a Next before the Range: those shapes have no cell (review of
 /// PR 10949, LOW 1). A Next alone beside a trap is read as on main, by [`next_kept`] in [`left`], before this rule.
+/// The trap cells use the overloads without CompanySpecific and with CompanySpecific = false (SqTrappedErrorFunction.al:8 of
+/// corpus PR 2342). CompanySpecific = true is the sequence of the overload without it, one key (`sequence_key`): Next(Name)
+/// draws a sequence inserted with true (codeunits/run-onrun/SeqOverloads.al:66-83), and B C and B T read alike without a trap
+/// (corpus PR 2286, SqRangeSpreadFunction.al:15-19). So the overload is not checked here.
 fn draws_range_and_next(f: &Facts, test: &Stretch) -> bool {
     let draws: Vec<(&str, i64)> = test.writes(f.kind, f.key).iter().map(|c| (c.method, c.taken)).collect();
     draws == [("Range", 3_i64), ("Next", 1_i64)]

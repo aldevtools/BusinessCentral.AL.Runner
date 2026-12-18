@@ -1298,6 +1298,62 @@ codeunit 50723 "MT Read Between"
     }
 }
 
+/// CompanySpecific = true names the sequence the overload without it reaches: a sequence inserted with true is drawn by
+/// Next(Name) (codeunits/run-onrun/SeqOverloads.al:66-83, true_next 1arg/1), and Insert(Name, Seed, Increment) makes one that
+/// Exists(Name, true) sees (session-system/TestNumberSequence.al:21-26). So the C cells of corpus PR 2342
+/// (SqTrappedErrorFunction.al:8) measure a trap beside draws with CompanySpecific = true too, and the later read is served as
+/// theirs, a flagged pass (review of PR 10949).
+#[test]
+fn a_trap_beside_draws_with_company_specific_true_is_served_as_without_it() {
+    const APP: &str = r#"codeunit 50726 "MT Install True"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    begin
+        NumberSequence.Insert('MT5', 100, 1, true);
+        if NumberSequence.Next('MT5', true) = 0 then;
+    end;
+}
+codeunit 50727 "MT Range True"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws()
+    begin
+        if NumberSequence.Range('MT5', 3, true) = 0 then;
+        if NumberSequence.Next('MT5', true) = 0 then;
+        asserterror Error('trap');
+    end;
+    [Test] procedure C_Reads() begin if NumberSequence.Current('MT5', true) <> 104 then Error('current'); end;
+}
+"#;
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("trap-range-true");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010951", "TrapRangeTrue", &[]),
+    );
+    write(&dir, "src/Tests.al", APP);
+    for bc in ["27.5.0.0", "28.5.0.0", "29.0.0.0"] {
+        let o = alrunner(&[
+            "test",
+            dir.to_str().unwrap(),
+            "--no-download",
+            "--output-json",
+            "--isolation",
+            "test",
+            "--bc-version",
+            bc,
+        ]);
+        let doc = json_of(&o);
+        assert_eq!(row(&doc, "Codeunit50727.B_Draws")["status"], "pass", "{bc}: {doc}");
+        let read = row(&doc, "Codeunit50727.C_Reads");
+        assert_eq!(read["status"], "pass", "{bc}: {doc}");
+        assert_eq!(read["flagged"], true, "{bc}: {doc}");
+    }
+}
+
 /// Every trapped-error cell of corpus PR 2342 draws a Range of 3 (SqTrappedErrorFunction.al:11-30): a Range(2) and a Next
 /// beside a trap is no cell's, so the later read is refused; main serves it through runner-function-trapped-error (review of
 /// PR 10949, LOW 1). The count travels from the draw to the rule.
