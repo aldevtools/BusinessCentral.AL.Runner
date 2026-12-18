@@ -475,17 +475,18 @@ impl Session {
         )))
     }
 
-    /// The one site where the runner assigns a permission set (`PermissionTestHelper.AddEffectivePermissionSet`, which "Permissions Mock" and
-    /// "Library - Lower Permissions" reach) calls this: a set assigned while a declaring report is on the stack is no cell's (X, E and B
-    /// equal N in every Twin10 cell, none of which assigns a set from a body), so it is refused, whatever code on the stack assigns it.
-    pub(crate) fn report_assigns_set_refused(&self) -> Result<(), Signal> {
+    /// The sites where the runner assigns or clears a permission set (`PermissionTestHelper`: `AddEffectivePermissionSet`, the constructor,
+    /// `Clear` and `Dispose`, which "Permissions Mock" and "Library - Lower Permissions" reach) call this: a set assigned or cleared while a
+    /// declaring report is on the stack is no cell's (X, E and B equal N in every Twin10 cell, none of which changes a set from a body), so
+    /// it is refused, whatever code on the stack changes it.
+    pub(crate) fn report_changes_sets_refused(&self) -> Result<(), Signal> {
         match self
             .frames
             .iter()
             .find(|&&o| self.report_inherent(o) != ReportInherent::Absent)
         {
             Some(&object) => Err(Signal::unsupported(format!(
-                "Report \"{}\": a permission set is assigned while the report runs, which no cell measured",
+                "Report \"{}\": a permission set is changed while the report runs, which no cell measured",
                 self.engine.program.objects.heads()[object].name
             ))),
             None => Ok(()),

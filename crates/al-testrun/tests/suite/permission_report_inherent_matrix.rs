@@ -717,12 +717,12 @@ codeunit 54220 "MR Tests"
     assert!(served_wrongly.is_empty(), "{served_wrongly:?}");
 }
 
-/// No cell assigned a permission set while a declaring report ran. The one site where the runner assigns a set
+/// No cell assigned or cleared a permission set while a declaring report ran. The sites where the runner assigns or clears a set
 /// (`PermissionTestHelper.AddEffectivePermissionSet`, which "Permissions Mock" calls) refuses while a declaring report is on the stack:
 /// from the report's own trigger, from a helper codeunit, from a helper two levels down, and by the DotNet helper called directly. The
 /// same report without the assignment is served.
 #[test]
-fn a_set_assigned_while_a_declaring_report_runs_is_refused_at_the_assignment() {
+fn a_set_changed_while_a_declaring_report_runs_is_refused_at_the_change() {
     let app = r#"
 dotnet { assembly("Microsoft.Dynamics.Nav.PermissionTestHelper") {
   type("Microsoft.Dynamics.Nav.Runtime.PermissionTestHelper"; "PermissionTestHelper") { } } }
@@ -734,6 +734,9 @@ report 54311 "ML Own X" { ProcessingOnly = true; UseRequestPage = false; Inheren
 report 54312 "ML Helper X" { ProcessingOnly = true; UseRequestPage = false; InherentPermissions = X; trigger OnPreReport() var I: Codeunit "ML Inner"; begin I.Lower(); end; }
 report 54313 "ML Deep X" { ProcessingOnly = true; UseRequestPage = false; InherentPermissions = X; trigger OnPreReport() var O: Codeunit "ML Outer"; begin O.Lower(); end; }
 report 54314 "ML Dot X" { ProcessingOnly = true; UseRequestPage = false; InherentPermissions = X; trigger OnPreReport() var D: Codeunit "ML Dot"; begin D.Lower(); end; }
+report 54316 "ML Clear X" { ProcessingOnly = true; UseRequestPage = false; InherentPermissions = X; trigger OnPreReport() var H: DotNet PermissionTestHelper; begin H := H.PermissionTestHelper(); H.Clear(); end; }
+report 54317 "ML Dispose X" { ProcessingOnly = true; UseRequestPage = false; InherentPermissions = X; trigger OnPreReport() var H: DotNet PermissionTestHelper; begin H := H.PermissionTestHelper(); H.Dispose(); end; }
+report 54318 "ML New X" { ProcessingOnly = true; UseRequestPage = false; InherentPermissions = X; trigger OnPreReport() var H: DotNet PermissionTestHelper; begin H := H.PermissionTestHelper(); end; }
 report 54315 "ML DotDirect X" { ProcessingOnly = true; UseRequestPage = false; InherentPermissions = X; trigger OnPreReport() var H: DotNet PermissionTestHelper; begin H := H.PermissionTestHelper(); H.AddEffectivePermissionSet('ML SET'); end; }
 codeunit 54320 "ML Tests"
 {
@@ -743,6 +746,9 @@ codeunit 54320 "ML Tests"
     [Test] procedure Helper() begin Report.Run(Report::"ML Helper X", false); end;
     [Test] procedure TwoLevels() begin Report.Run(Report::"ML Deep X", false); end;
     [Test] procedure DotNetViaCodeunit() begin Report.Run(Report::"ML Dot X", false); end;
+    [Test] procedure Clear() begin Report.Run(Report::"ML Clear X", false); end;
+    [Test] procedure Dispose() begin Report.Run(Report::"ML Dispose X", false); end;
+    [Test] procedure Constructor() begin Report.Run(Report::"ML New X", false); end;
     [Test] procedure DotNetDirect() begin Report.Run(Report::"ML DotDirect X", false); end;
 }
 "#;
@@ -752,10 +758,19 @@ codeunit 54320 "ML Tests"
         "{:?}",
         result(&rt, "Plain").outcome
     );
-    for t in ["Own", "Helper", "TwoLevels", "DotNetViaCodeunit", "DotNetDirect"] {
+    for t in [
+        "Own",
+        "Helper",
+        "TwoLevels",
+        "DotNetViaCodeunit",
+        "DotNetDirect",
+        "Clear",
+        "Dispose",
+        "Constructor",
+    ] {
         let o = &result(&rt, t).outcome;
         assert!(
-            matches!(o, Outcome::NotRun(why) if why.contains("a permission set is assigned while the report runs")),
+            matches!(o, Outcome::NotRun(why) if why.contains("a permission set is changed while the report runs")),
             "{t}: {o:?}"
         );
     }
