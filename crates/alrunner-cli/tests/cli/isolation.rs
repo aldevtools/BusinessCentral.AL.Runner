@@ -1199,6 +1199,105 @@ codeunit 50718 "MR Read Between"
     }
 }
 
+/// The same for a sequence that `runner-function-trapped-error` serves (Range(3), Next and an asserterror in the drawing
+/// test, as A2 of corpus PR 2342): every trapped-error cell has only tests that passed and read between the draws and a
+/// read, so a failed test or a page between them ends the mark and the later read keeps main's refusal (review of PR
+/// 10949, HIGH 1). A test between them that only reads keeps it served.
+#[test]
+fn a_failed_or_other_test_after_a_trap_beside_the_draws_keeps_mains_refusal() {
+    const APP: &str = r#"codeunit 50719 "MT Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var
+        Name: Text;
+    begin
+        foreach Name in 'MT1|MT2|MT3'.Split('|') do begin
+            NumberSequence.Insert(Name, 100, 1);
+            if NumberSequence.Next(Name) = 0 then;
+        end;
+    end;
+}
+page 50720 "MT Page"
+{
+    PageType = Card;
+}
+codeunit 50721 "MT Failed Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws()
+    begin
+        if NumberSequence.Range('MT1', 3) = 0 then;
+        if NumberSequence.Next('MT1') = 0 then;
+        asserterror Error('trap');
+    end;
+    [Test] procedure C_Fails() begin if NumberSequence.Current('MT1') = 0 then; Error('on purpose'); end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MT1') <> 104 then Error('current'); end;
+}
+codeunit 50722 "MT Page Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws()
+    begin
+        if NumberSequence.Range('MT2', 3) = 0 then;
+        if NumberSequence.Next('MT2') = 0 then;
+        asserterror Error('trap');
+    end;
+    [Test] procedure C_Page()
+    var
+        P: TestPage "MT Page";
+    begin
+        P.OpenView();
+        P.Close();
+    end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MT2') <> 104 then Error('current'); end;
+}
+codeunit 50723 "MT Read Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws()
+    begin
+        if NumberSequence.Range('MT3', 3) = 0 then;
+        if NumberSequence.Next('MT3') = 0 then;
+        asserterror Error('trap');
+    end;
+    [Test] procedure C_Reads() begin if NumberSequence.Current('MT3') <> 104 then Error('current'); end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MT3') <> 104 then Error('current'); end;
+}
+"#;
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("trap-between");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010949", "TrapBetween", &[]),
+    );
+    write(&dir, "src/Tests.al", APP);
+    for bc in ["27.5.0.0", "28.5.0.0", "29.0.0.0"] {
+        let o = alrunner(&[
+            "test",
+            dir.to_str().unwrap(),
+            "--no-download",
+            "--output-json",
+            "--isolation",
+            "test",
+            "--bc-version",
+            bc,
+        ]);
+        let doc = json_of(&o);
+        assert_eq!(row(&doc, "Codeunit50721.C_Fails")["status"], "fail", "{bc}: {doc}");
+        assert_eq!(row(&doc, "Codeunit50721.D_Reads")["status"], "error", "{bc}: {doc}");
+        assert_eq!(row(&doc, "Codeunit50722.D_Reads")["status"], "error", "{bc}: {doc}");
+        for reader in ["C_Reads", "D_Reads"] {
+            let read = row(&doc, &format!("Codeunit50723.{reader}"));
+            assert_eq!(read["status"], "pass", "{bc} {reader}: {doc}");
+        }
+    }
+}
+
 /// Issue 9941: a test that `--exclude-test-exact` or `--exclude-test` leaves out does not run, also when the rest of
 /// its codeunit runs whole (no `--run-selected-only`): it costs no time, and its global does not reach the later tests,
 /// as BC's test tool skips a test method that is not enabled (issue 5611). The siblings no option names still run.
