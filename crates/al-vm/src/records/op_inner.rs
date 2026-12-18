@@ -3,6 +3,7 @@
 //! `record_op_inner`, the dispatch of every Record method (moved out of `records.rs`), and
 //! `clear_record` (`Clear` of a record).
 
+use super::sql_range::ModifyCaller;
 use super::*;
 use crate::state::{UnpinnedLock, WriteOfAl};
 
@@ -834,8 +835,7 @@ impl Session {
                     b.have = al_builtins::value::FieldSet::All;
                     b.unsure = al_builtins::value::FieldSet::Of(Vec::new());
                 }
-                let (xrec, _write_call) =
-                    self.modify_xrec(rec, run && caller == super::sql_range::ModifyCaller::Statement);
+                let (xrec, _write_call) = self.modify_xrec(rec, run && caller == ModifyCaller::Statement);
                 let _operation = self.begin_operation(rec);
                 let xrec = Some(xrec);
                 self.serve_modify_all_pk_xrec(caller, xrec.as_ref());
