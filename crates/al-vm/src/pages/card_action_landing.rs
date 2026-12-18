@@ -191,6 +191,9 @@ impl Session {
     /// First, Last, GoToKey, GoToRecord, `Filter.SetFilter`, another action and the other reads of a field are not measured on a landed
     /// Card. The landing changes only the page's own record copy and its open flag, both of the page state that ends with the test.
     pub(super) fn refuse_after_card_landing(&self, st: &St, recv: PageRecv, name: PageMethod) -> Result<(), Signal> {
+        if recv == PageRecv::Page {
+            return Ok(());
+        }
         let measured = match recv {
             PageRecv::TestField => Self::field_read(name),
             PageRecv::TestPage => matches!(name, PageMethod::Next | PageMethod::Close | PageMethod::Filter),

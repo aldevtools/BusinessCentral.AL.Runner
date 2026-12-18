@@ -7,15 +7,15 @@ R7 Tests::ObAssignsLocalText	ASSUMED card-action-filtered-row-lands (corpus PR 2
 R7 After_Next::After_Next	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
 R7 After_Close::After_Close	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
 R7 After_FilterGetFilter::After_FilterGetFilter	ASSUMED card-action-filtered-row-lands,testfilter-view-filter-number (corpus PR 2058)
-R7 After_Previous::After_Previous	REFUSED Previous: a call on a Card after an action's filter landed it on another row that no cell makes (the cells read fields, Filter.GetFilter, Next and Close)
-R7 After_First::After_First	REFUSED First: a call on a Card after an action's filter landed it on another row that no cell makes (the cells read fields, Filter.GetFilter, Next and Close)
-R7 After_Last::After_Last	REFUSED Last: a call on a Card after an action's filter landed it on another row that no cell makes (the cells read fields, Filter.GetFilter, Next and Close)
-R7 After_FilterSetFilter::After_FilterSetFilter	REFUSED Filter.SetFilter: a call on a Card after an action's filter landed it on another row that no cell makes (the cells read fields, Filter.GetFilter, Next and Close)
-R7 After_InvokeAgain::After_InvokeAgain	REFUSED a second Invoke: a call on a Card after an action's filter landed it on another row that no cell makes (the cells read fields, Filter.GetFilter, Next and Close)
-R7 After_FieldCaption::After_FieldCaption	REFUSED Caption of a field: a call on a Card after an action's filter landed it on another row that no cell makes (the cells read fields, Filter.GetFilter, Next and Close)
-R7 After_FieldVisible::After_FieldVisible	REFUSED Visible of a field: a call on a Card after an action's filter landed it on another row that no cell makes (the cells read fields, Filter.GetFilter, Next and Close)
-R7 After_FieldEditable::After_FieldEditable	REFUSED Editable of a field: a call on a Card after an action's filter landed it on another row that no cell makes (the cells read fields, Filter.GetFilter, Next and Close)
-R7 After_PageCaption::After_PageCaption	REFUSED Caption of the page: a call on a Card after an action's filter landed it on another row that no cell makes (the cells read fields, Filter.GetFilter, Next and Close)
-R7 After_ActionEnabled::After_ActionEnabled	REFUSED Enabled of an action: a call on a Card after an action's filter landed it on another row that no cell makes (the cells read fields, Filter.GetFilter, Next and Close)
-R7 After_GoToKey::After_GoToKey	REFUSED GoToKey: a call on a Card after an action's filter landed it on another row that no cell makes (the cells read fields, Filter.GetFilter, Next and Close)
-R7 After_GoToRecord::After_GoToRecord	REFUSED GoToRecord: a call on a Card after an action's filter landed it on another row that no cell makes (the cells read fields, Filter.GetFilter, Next and Close)
+R7 After_Previous::After_Previous	REFUSED TestPage.Previous() on a Card after an action's filter landed it on another row
+R7 After_First::After_First	REFUSED TestPage.First() on a Card after an action's filter landed it on another row
+R7 After_Last::After_Last	REFUSED TestPage.Last() on a Card after an action's filter landed it on another row
+R7 After_FilterSetFilter::After_FilterSetFilter	REFUSED TestPage.SetFilter() on a Card after an action's filter landed it on another row
+R7 After_InvokeAgain::After_InvokeAgain	REFUSED TestPage.Invoke() on a Card after an action's filter landed it on another row
+R7 After_FieldCaption::After_FieldCaption	REFUSED TestPage.Caption() on a Card after an action's filter landed it on another row
+R7 After_FieldVisible::After_FieldVisible	REFUSED TestPage.Visible() on a Card after an action's filter landed it on another row
+R7 After_FieldEditable::After_FieldEditable	REFUSED TestPage.Editable() on a Card after an action's filter landed it on another row
+R7 After_PageCaption::After_PageCaption	REFUSED TestPage.Caption() on a Card after an action's filter landed it on another row
+R7 After_ActionEnabled::After_ActionEnabled	REFUSED TestPage.Enabled() on a Card after an action's filter landed it on another row
+R7 After_GoToKey::After_GoToKey	REFUSED TestPage.GoToKey() on a Card after an action's filter landed it on another row
+R7 After_GoToRecord::After_GoToRecord	REFUSED TestPage.GoToRecord() on a Card after an action's filter landed it on another row
