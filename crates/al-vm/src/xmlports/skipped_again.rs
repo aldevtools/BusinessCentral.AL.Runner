@@ -138,6 +138,25 @@ pub(super) fn skips_whole_row(schema: &Schema, node: usize, view_const: bool) ->
         && measured_below(schema, node)
 }
 
+/// Whether the flow a text attribute's OnAfterAssignVariable asked for in row `node` (element `elem`) is acted on there in a measured
+/// shape (`Session::xp_act_on_attr_flow`; FreshChild_LangTagQuit, _LangTagBreak, _LangTagBreakUnbound, XpAutoUpdateAssign.al:2386, :2334,
+/// :2438, xmlport "LT XAU ChildLog"): a table element that names the table element right below the root text element in LinkTable with
+/// LinkFields, AutoSave without AutoUpdate, AutoReplace or UseTemporary, no SourceTableView, whose own nodes and those below it are
+/// field attributes, text attributes and table elements with measured triggers, and whose element carries that one attribute, no
+/// other attribute and no element. Every other row keeps main's path.
+pub(super) fn attr_flow_measured(schema: &Schema, node: usize, elem: &Elem) -> bool {
+    let n = schema.node(node);
+    nested_table(schema, node)
+        && n.link_node == n.parent
+        && !n.link_fields.is_empty()
+        && plain_autosave(n)
+        && n.source_view.is_none()
+        && n.parent.is_some_and(|p| below_root(schema, p))
+        && measured_below(schema, node)
+        && elem.attrs.len() == 1
+        && elem.elements().next().is_none()
+}
+
 /// Whether `node` and every node below it are field attributes, text attributes or table elements with measured triggers
 /// (`skips_whole_row`).
 fn measured_below(schema: &Schema, node: usize) -> bool {

@@ -3,25 +3,49 @@
 //!
 //! GoToKey on a list that opened on the last row of its descending view in a secondary key, the rows
 //! above it read up (al-runner issues 6363, 8172): runs only in the cells of rows held and rows above
-//! that corpus:"LT WD Modal GoToKey Desc" measures (`MEASURED_HELD_ABOVE`). Entry points:
+//! that corpus:"LT WD Modal GoToKey Desc" measures (`MEASURED_CELLS`). Entry points:
 //! `go_to_key_from_the_last_row_read_up` (from `page_go_to_key`).
 
 use super::*;
 use al_builtins::record_op::RecordOp;
 
-/// The measured cells of rows held by the open read and rows above the top row held (corpus
-/// corpus:"LT WD Modal GoToKey Desc"): 30 rows hold 21 with 9 above (corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_Last D01, corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_First D30), 5 rows hold all 5 with none
-/// above (corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_FiveRows D02), 45 rows hold 21 with 24 above
-/// (corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_45Rows_First D45, _AboveTheRowsHeld D30, _InsideTheRowsHeld D03,
-/// WdModalGoToKeyDescSecondary.al, BC 28.4), 60 rows hold 21 with 39 above (_60Rows_First D60).
-const MEASURED_HELD_ABOVE: [(usize, usize); 4] = [(21, 9), (5, 0), (21, 24), (21, 39)];
+/// Where the target of a GoToKey stands in the rows read up (the cells of [`MEASURED_CELLS`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Target {
+    /// The first row of the view (the top of the rows above, or of the rows held when none is above).
+    First,
+    /// Another row above the rows held.
+    Above,
+    /// A row of those held.
+    Inside,
+}
+
+/// The measured cells (rows held by the open read, rows above the top row held, where the target stands) of corpus
+/// corpus:"LT WD Modal GoToKey Desc" (WdModalGoToKeyDescSecondary.al, BC 28.4): 30 rows hold 21 with 9 above, the target D30 (first) and D01
+/// (last row held: corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_First, _Last); 5 rows hold all 5 with none above, target D02 (corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_FiveRows);
+/// 45 rows hold 21 with 24 above, the targets D45 (first, _45Rows_First), D30 (above the rows held, _45Rows_AboveTheRowsHeld) and D03
+/// (inside them, _45Rows_InsideTheRowsHeld); 60 rows hold 21 with 39 above, the target D60 (first, _60Rows_First) only. Any other count or
+/// target keeps main's refusal.
+const MEASURED_CELLS: [(usize, usize, Target); 7] = [
+    (21, 9, Target::First),
+    (21, 9, Target::Inside),
+    (5, 0, Target::Inside),
+    (21, 24, Target::First),
+    (21, 24, Target::Above),
+    (21, 24, Target::Inside),
+    (21, 39, Target::First),
+];
 
 /// The most rows above the rows held any measured cell has; a view with more is refused before it is read further.
 const MAX_MEASURED_ABOVE: usize = 39;
 
-/// Whether the open read held `held` rows with `above` rows above them, a cell the corpus measures.
-fn held_and_above_measured(held: usize, above: usize) -> bool {
-    MEASURED_HELD_ABOVE.contains(&(held, above))
+/// Where row `target` of the rows read up (`above` of them above the rows held) stands.
+fn target_at(target: usize, above: usize) -> Target {
+    match target {
+        0 => Target::First,
+        t if t < above => Target::Above,
+        _ => Target::Inside,
+    }
 }
 
 impl Session {
@@ -30,7 +54,7 @@ impl Session {
     /// time, each move reading the row three times and running OnAfterGetCurrRecord, until the key (corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_Last
     /// `GoToKey log` `R:D21,...,R:D29,R:D30,R:D30,R:D30,C:D30,R:D29,R:D29,R:D29,C:D29,...,C:D01` for D01 of 30 rows, corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_First _First
     /// for D30, corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_FiveRows _FiveRows for D02 of 5 rows `R:D05,R:D05,R:D05,C:D05,...,C:D02`). Pinned for a key the view has, in the cells
-    /// of `MEASURED_HELD_ABOVE`; other counts of rows held and above, a key the view does not have, and a second GoToKey or a move
+    /// of `MEASURED_CELLS`; other counts of rows held and above, a target elsewhere in them than a cell measures, a key the view does not have, and a second GoToKey or a move
     /// after it are refused.
     pub(super) fn go_to_key_from_the_last_row_read_up(&mut self, st: &St, want: &[Value]) -> Result<Value, Signal> {
         let rec = self.page_rec(st);
@@ -50,7 +74,8 @@ impl Session {
         }
         let up = self.rows_up_from_the_top_held(st, &rec)?;
         let held = st.borrow().window.len();
-        if !held_and_above_measured(held, up.len() - 1) {
+        let above = up.len() - 1;
+        if !MEASURED_CELLS.iter().any(|&(h, a, _)| (h, a) == (held, above)) {
             return unsupported(
                 "GoToKey on a list that opened on the last row of its descending view, with a number of rows held and rows above them that no case measured (not pinned)",
             );
@@ -71,6 +96,11 @@ impl Session {
                 "GoToKey for a key the view does not have, on a list that opened on the last row of its descending view (not pinned)",
             );
         };
+        if !MEASURED_CELLS.contains(&(held, above, target_at(target, above))) {
+            return unsupported(
+                "GoToKey on a list that opened on the last row of its descending view, for a key at a place among the rows that no case measured (not pinned)",
+            );
+        }
         // The reads up to the row before the first one.
         for f in up.iter().take(up.len() - 1) {
             rec.borrow_mut().fields = f.clone().into();

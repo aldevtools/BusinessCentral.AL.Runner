@@ -96,7 +96,7 @@ impl Session {
         // not act on there: read by the second save of a row stored before its linked child rows (`Save::Again`).
         let carried = Self::xp_flow(inst);
         let mut field_flow = self.xp_import_attrs(inst, schema, node, elem, Some(&mut assigned))?;
-        Self::xp_act_on_attr_flow(inst, carried)?;
+        Self::xp_act_on_attr_flow(inst, carried, skipped_again::attr_flow_measured(schema, node, elem))?;
         // Whether every linked row below this one was skipped by its OnAfterInitRecord (`Row::InitSkipped`).
         let mut below_skipped = true;
         if sibling {
@@ -448,9 +448,14 @@ impl Session {
     /// _LangTagBreakUnbound, XpAutoUpdateAssign.al:2386, :2334, :2438). Assumption `xmlport-stored-again-assign-triggers`.
     /// The flow `carried` into the row (an OnAfterInitRecord's Quit or BreakUnbound, the head text element's BreakUnbound:
     /// AyXmlPortFlowTriggers.al:404 Import_head_BreakUnbound, :443 Import_init_BreakUnbound, :456 Import_init_Quit) is acted on
-    /// as before and rests on nothing unmeasured; only a flow a text attribute's trigger changed carries the assumption.
-    fn xp_act_on_attr_flow(inst: &Inst, carried: Option<Flow>) -> Result<(), Signal> {
+    /// as before and rests on nothing unmeasured; only a flow a text attribute's trigger changed carries the assumption, and it
+    /// is acted on only in the measured shape of the row (`measured`, `skipped_again::attr_flow_measured`); in any other row it stays
+    /// as it was (main's path).
+    fn xp_act_on_attr_flow(inst: &Inst, carried: Option<Flow>, measured: bool) -> Result<(), Signal> {
         let asked_by_attr = Self::xp_flow(inst) != carried;
+        if asked_by_attr && !measured {
+            return Ok(());
+        }
         match Self::xp_flow(inst) {
             Some(Flow::Quit) => {
                 if asked_by_attr {

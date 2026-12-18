@@ -38,6 +38,41 @@ fn name(s: &Slot) -> (String, u32) {
 }
 
 impl MemStore {
+    /// A number that differs after any write to a table of `company`, committed or not (a rollback included): the sum of the
+    /// versions of its tables. [`MemStore::company_changed`] sees the open transaction only.
+    pub fn company_stamp(&self, company: &str) -> u64 {
+        self.versions
+            .iter()
+            .chain(self.committed_versions.iter())
+            .filter(|((c, _), _)| &**c == company)
+            .fold(0, |sum, (_, v)| sum.wrapping_add(*v))
+    }
+}
+
+impl MemStore {
+    /// Whether this store's committed rows are `base`'s plus exactly one new row in every table that differs (and one table at least differs): no row changed or
+    /// gone, no table gone, no table `base` holds no entry for. A row that is not the same entry in both stores counts as
+    /// changed (the rows are not compared by value), so `false` is the answer where that could matter. `None` as
+    /// [`MemStore::committed_row_changes_from`].
+    pub fn one_row_added_per_table_from(&self, base: &MemStore) -> Option<bool> {
+        let changes = self.committed_row_changes_from(base, &mut |_, _| Some(false))?;
+        let len = |s: &MemStore, t: &TableRows| {
+            s.committed
+                .get(&(std::sync::Arc::<str>::from(t.company.as_str()), t.object))
+                .map(|rows| rows.len())
+        };
+        Some(
+            changes.gone.is_empty()
+                && !changes.tables.is_empty()
+                && changes
+                    .tables
+                    .iter()
+                    .all(|t| t.gone.is_empty() && t.put.len() == 1 && len(base, t).is_some_and(|n| len(self, t) == Some(n + 1))),
+        )
+    }
+}
+
+impl MemStore {
     /// The committed rows of this store apart from `base`'s, row by row: the tables whose rows differ, with the rows
     /// that are new or changed and the keys of those that are gone, and the tables `base` holds that this store does
     /// not. A table `base` holds no entry for puts every row (the login image replaces such a table whole). A table with

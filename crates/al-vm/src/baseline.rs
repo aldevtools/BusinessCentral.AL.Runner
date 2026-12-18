@@ -393,6 +393,12 @@ impl Baseline {
         }
     }
 
+    /// Whether the rows of this baseline are those of `start` plus exactly one new row in each table that differs (an Insert of
+    /// one row; a Modify, a Delete, a second row or a new table is `false`).
+    pub fn adds_one_row_per_table_to(&self, start: &Baseline) -> bool {
+        self.store.one_row_added_per_table_from(&start.store) == Some(true)
+    }
+
     /// The table objects that hold a row in the baseline.
     pub fn nonempty_tables(&self) -> std::collections::BTreeSet<u32> {
         self.store.nonempty_tables()

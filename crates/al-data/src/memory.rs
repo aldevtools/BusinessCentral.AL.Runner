@@ -37,6 +37,8 @@ mod source_stamps;
 #[cfg(test)]
 mod source_stamps_tests;
 #[cfg(test)]
+mod row_changes_tests;
+#[cfg(test)]
 mod storage_tests;
 pub use export::ExportedTable;
 pub use frozen::{FrozenRows, FrozenStore, NotShareable, not_shareable, shareable};

@@ -134,7 +134,9 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
     let one_each = holder.is_none() && apps.len() == by_id.len();
     by_id.sort_by_key(|&e| rank(e));
     Ok(ExtOrder {
-        independent_apps: true,
+        // Only the one-extension-per-app shape of the pinned cells; a holder app or several extensions of one app rest on the
+        // assumption and keep the label writer and the request page gate at main's answer.
+        independent_apps: one_each,
         assumes: if one_each {
             Vec::new()
         } else {
