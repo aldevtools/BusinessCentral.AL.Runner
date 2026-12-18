@@ -142,14 +142,19 @@ fn the_measured_open_edit_walks_run() {
     );
 }
 
-// A blank row the test started with New(), or typed into, is not measured (probe 8230 cell L has stored rows and the landing's
-// blank row): refused. The cursor on row 3 (NextNext) is measured: the page lands on row 1.
+// A blank row the test started with New() is not measured (probe 8230 cell L has stored rows and the landing's blank row): refused.
+// The cursor on row 3 (NextNext) is measured: the page lands on row 1.
 #[test]
-fn a_new_row_the_test_started_or_typed_into_refuses() {
-    for proc in ["DirtyRow", "NewLine"] {
-        let why = refusal(proc);
-        assert!(why.contains("New() or typed into"), "{proc}: {why}");
-    }
+fn a_new_row_the_test_started_refuses() {
+    let why = refusal("NewLine");
+    assert!(why.contains("New() or typed into"), "{why}");
+}
+
+// Fill lands the page on row 1 (`fill_walk.rs`), so a SetValue before the filter changes a stored row: the changed-row cell of
+// probe 8230 (Changed_*_Edit_drop, `changed_row_is_modified_at_the_drop`), not a typed-into blank row.
+#[test]
+fn a_field_typed_into_a_stored_row_is_the_changed_row_cell() {
+    assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", "DirtyRow")), "");
 }
 
 // The page's triggers, properties and the calls around the filter are no facts of the step (corpus PR 1946, "WOE Tests" HistFull_EqText_OpenEdit
