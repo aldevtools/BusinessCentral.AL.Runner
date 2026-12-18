@@ -154,22 +154,37 @@ fn record_form(args: &[Value]) -> bool {
     args.len() == 5 || (args.len() == 6 && matches!(args.get(5), Some(Value::Boolean(_))))
 }
 
+/// The object of [`no_address_type`] `kind` with a positive `id` that corpus PR 2365 measured (Report 6, Table 18, Codeunit 80,
+/// Query 9150, XMLport 1), or one the compiled program holds. A positive id of no object is not measured: it keeps main's answer.
+fn measured_object(s: &crate::Session, kind: &str, id: i32) -> bool {
+    let (obj, measured) = match kind {
+        "Report" => (al_ir::ObjKind::Report, 6),
+        "Table" => (al_ir::ObjKind::Table, 18),
+        "Codeunit" => (al_ir::ObjKind::Codeunit, 80),
+        "Query" => (al_ir::ObjKind::Query, 9150),
+        _ => (al_ir::ObjKind::XmlPort, 1),
+    };
+    id == measured || s.compiled_object(obj, id).is_some()
+}
+
 /// Whether the call is one whose answer is the empty text for every record state: Page 0 or -1, or an object of
-/// [`no_address_type`] with id 0, -1 or a positive id, with a record and 5 arguments or UseFilters (corpus PR 2365).
-fn empty_text_form(args: &[Value], id: i32) -> bool {
+/// [`no_address_type`] with id 0, -1 or an object that exists ([`measured_object`]), with a record and 5 arguments or
+/// UseFilters (corpus PR 2365).
+fn empty_text_form(s: &crate::Session, args: &[Value], id: i32) -> bool {
     // A closed RecordRef is not measured: it keeps main's answer.
     record_form(args)
         && (matches!(args.get(4), Some(Value::Record(_))) || is_open_recordref(args.get(4)))
         && match member(args.get(2)).as_deref() {
             Some("Page") => id == 0 || id == -1,
-            k => no_address_type(k) && id >= -1,
+            Some(k) if no_address_type(Some(k)) => id == 0 || id == -1 || measured_object(s, k, id),
+            _ => false,
         }
 }
 
 /// [`empty_text_form`] for a call that has not read its record argument yet: reads it first, as the older arms do, and marks
 /// the assumption.
 fn empty_text_with_record(s: &crate::Session, args: &[Value], id: i32) -> Result<bool, Signal> {
-    if !empty_text_form(args, id) {
+    if !empty_text_form(s, args, id) {
         return Ok(false);
     }
     record_arg(s, args.get(4))?;
@@ -621,7 +636,7 @@ impl Session {
                         (key, args.len(), args.get(5)),
                         ("report", 6, Some(Value::Boolean(_))) | ("query", 6, Some(Value::Boolean(false)))
                     );
-                    let pinned = main_pinned || empty_text_form(args, id);
+                    let pinned = main_pinned || empty_text_form(self, args, id);
                     if pinned && !main_pinned {
                         assume_page_record_five_arguments();
                     }
@@ -715,27 +730,31 @@ impl Session {
         page: i32,
     ) -> Result<Option<String>, Signal> {
         let t = self.table(rec)?;
-        {
-            // Page 21 with a temporary record, a RecordRef.Open(.., true), a marked record, marked only and marked only
-            // without marks: the bookmark of the key at the current position, and with UseFilters true no bookmark (corpus
-            // PR 2365, GetUrlRecordStates.al; assumption `geturl-record-states`). Each state was measured alone, without a
-            // filter: a temporary record with a filter or a mark, marked only with a filter, and a marked record with a
-            // filter and UseFilters true keep main's refusal.
+        // Page 21 with a temporary record, a RecordRef.Open(.., true), a marked record, marked only and marked only
+        // without marks: the bookmark of the key at the current position, and with UseFilters true no bookmark (corpus
+        // PR 2365, GetUrlRecordStates.al; assumption `geturl-record-states`). Measured on page 21 with one table whose
+        // primary key is one Code[20] field, each state alone, without a filter: any other page or key, a temporary
+        // record with a filter, a mark or marked only, marked only with a filter, and a marked record with a filter and
+        // UseFilters true keep main's refusal.
+        let record_state = {
             let r = rec.borrow();
-            let filtered = !r.filters.is_empty();
-            let measured_client = matches!(client, "Web" | "Default" | "Windows");
-            if r.temporary && (!measured_client || filtered || !r.marks.is_empty() || r.marked_only) {
-                return unsupported("GetUrl with a temporary record that has filters or marks (not pinned)");
+            let marked = !r.marks.is_empty();
+            let state = r.temporary || r.marked_only || marked && use_filters;
+            if state {
+                let measured_client = matches!(client, "Web" | "Default" | "Windows");
+                let one_state = r.filters.is_empty() && (!r.temporary || !marked && !r.marked_only);
+                let key_is_code20 = matches!(
+                    t.keys[0].iter().map(|&p| &t.fields[p].ty).collect::<Vec<_>>().as_slice(),
+                    [RtType::Code(Some(20))]
+                );
+                if !(measured_client && page == 21 && one_state && key_is_code20) {
+                    return unsupported(
+                        "GetUrl with a temporary or marked record other than page 21, a key of one Code[20] field, one state and no filter, on the Web, Default or Windows client (not pinned)",
+                    );
+                }
             }
-            if (r.marked_only && (!measured_client || filtered))
-                || (!r.marks.is_empty() && use_filters && (!measured_client || filtered))
-            {
-                return unsupported("GetUrl with marked records (not pinned)");
-            }
-            if r.temporary || r.marked_only || !r.marks.is_empty() && use_filters {
-                assume_record_states();
-            }
-        }
+            state
+        };
         if use_filters {
             let (groups_ok, mut fields) = {
                 let r = rec.borrow();
@@ -748,6 +767,9 @@ impl Session {
                 return unsupported("GetUrl with filters in a filter group other than 0 (not pinned)");
             }
             if fields.is_empty() {
+                if record_state {
+                    assume_record_states();
+                }
                 return Ok(None);
             }
             fields.sort_unstable();
@@ -805,6 +827,9 @@ impl Session {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GetUrlGuidCodeKeyValues);
         } else if guid_key {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GetUrlGuidKeyBookmark);
+        }
+        if record_state {
+            assume_record_states();
         }
         let b64 = base64(&data)
             .replace('+', "%2b")

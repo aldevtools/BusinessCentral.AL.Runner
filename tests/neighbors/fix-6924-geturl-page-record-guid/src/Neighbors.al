@@ -902,6 +902,193 @@ codeunit 76351 "N6924 GetUrl Refused"
         RecRef.GetTable(Row);
         R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 22, RecRef);
     end;
+
+    [Test]
+    procedure Web_GuidThenCode10_CodeOUmlaut1_Refused()
+    var
+        Row: Record "N6924 Guid Code10";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        Row."Code" := 'Ö1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
+    end;
+
+    [Test]
+    procedure Web_GuidThenCode10_CodeAMinusMinus_Refused()
+    var
+        Row: Record "N6924 Guid Code10";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        Row."Code" := 'A--';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
+    end;
+
+    [Test]
+    procedure Web_GuidThenCode10_CodeAAmpersandAmpersand_Refused()
+    var
+        Row: Record "N6924 Guid Code10";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        Row."Code" := 'A&&';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
+    end;
+
+    [Test]
+    procedure Web_GuidThenCode10_CodeAAmpersandAtEnd_Refused()
+    var
+        Row: Record "N6924 Guid Code10";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        Row."Code" := 'A&';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
+    end;
+
+    [Test]
+    procedure Web_GuidThenCode10_CodeATwoSpacesB_Refused()
+    var
+        Row: Record "N6924 Guid Code10";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        Row."Code" := 'A  B';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
+    end;
+
+    [Test]
+    procedure Default_Report_RecordRef_FiveArguments_Id99999_Refused()
+    var
+        Row: Record "N6924 Row";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Report, 99999, RecRef);
+    end;
+
+    [Test]
+    procedure Default_Table_RecordRef_FiveArguments_Id99999_Refused()
+    var
+        Row: Record "N6924 Row";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Table, 99999, RecRef);
+    end;
+
+    [Test]
+    procedure Default_Codeunit_RecordRef_FiveArguments_Id99999_Refused()
+    var
+        Row: Record "N6924 Row";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Codeunit, 99999, RecRef);
+    end;
+
+    [Test]
+    procedure Default_Query_RecordRef_FiveArguments_Id99999_Refused()
+    var
+        Row: Record "N6924 Row";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Query, 99999, RecRef);
+    end;
+
+    [Test]
+    procedure Default_XmlPort_RecordRef_FiveArguments_Id99999_Refused()
+    var
+        Row: Record "N6924 Row";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::XmlPort, 99999, RecRef);
+    end;
+
+    [Test]
+    procedure Default_Page22_TemporaryRecord_Refused()
+    var
+        Row: Record "N6924 Row" temporary;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        if not Row.Insert() then;
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 22, Row);
+    end;
+
+    [Test]
+    procedure Default_Page22_MarkedOnlyRecord_Refused()
+    var
+        Row: Record "N6924 Row";
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        if not Row.Insert() then;
+        Row.Mark(true);
+        Row.MarkedOnly(true);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 22, Row);
+    end;
+
+    [Test]
+    procedure Default_Page21_TemporaryGuidKeyRecord_Refused()
+    var
+        Row: Record "N6924 Guid Row" temporary;
+        R: Text;
+    begin
+        Row.Init();
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        if not Row.Insert() then;
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 21, Row);
+    end;
+
+    [Test]
+    procedure Default_Page21_MarkedOnlyGuidKeyRecord_Refused()
+    var
+        Row: Record "N6924 Guid Row";
+        R: Text;
+    begin
+        Row.Init();
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        if not Row.Insert() then;
+        Row.Mark(true);
+        Row.MarkedOnly(true);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 21, Row);
+    end;
 }
 
 codeunit 76352 "N6924 GetUrl States Served"

@@ -37,14 +37,16 @@ pub fn url_guid_shape_pinned(shape: &[&RtType], windows: bool, wide: bool) -> bo
 }
 
 /// The Code next to a Guid as the bookmark writes it, for the wide form of [`url_guid_shape_pinned`]: without leading and
-/// trailing spaces (so the empty Code too), and the characters of the cells of corpus PR 2365 (`GetUrlGuidCodeValues.al`): a letter first, then
-/// letters, digits, a space, `-`, `&`, `=`, `+`, `/`, `%`, `;` and an umlaut. `None` for any other Code.
+/// trailing spaces, and only the values of the cells of corpus PR 2365 (`GetUrlGuidCodeValues.al`, in upper case as the Code
+/// holds them): the empty Code, `A`, `A1`, `A-1`, `A 1`, `A&B`, `A=B`, `A+B`, `A/B`, `A%B`, `A;B`, `Ä1` and a value of one
+/// repeated `Z` (the full length of the field). `None` for any other Code.
 fn wide_guid_code(s: &str) -> Option<&str> {
     let s = s.trim_matches(' ');
-    let umlaut = |c: char| ('\u{c0}'..='\u{de}').contains(&c) && c != '\u{d7}';
-    let letter = |c: char| c.is_ascii_uppercase() || umlaut(c);
-    let rest = |c: char| letter(c) || c.is_ascii_digit() || " -&=+/%;".contains(c);
-    (s.is_empty() || s.starts_with(letter) && s.chars().all(rest)).then_some(s)
+    let measured = matches!(
+        s,
+        "" | "A" | "A1" | "A-1" | "A 1" | "A&B" | "A=B" | "A+B" | "A/B" | "A%B" | "A;B" | "\u{c4}1"
+    ) || s.bytes().all(|b| b == b'Z');
+    measured.then_some(s)
 }
 
 /// The key shapes `Format(RecordId, 0, 10)` and `Evaluate(RecordId, Text, 10)` take: those of GetUrl (the text is the same,
