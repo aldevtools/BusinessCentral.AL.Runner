@@ -13,7 +13,7 @@ impl Session {
         elem: &Elem,
         at: RowAt,
     ) -> Result<Row, Signal> {
-        let (first_of_node, under_skipped) = (at.first_of_node, at.under_skipped);
+        let (first_of_node, under_skipped, parent_measured) = (at.first_of_node, at.under_skipped, at.parent_measured);
         let n = schema.node(node);
         if n.max_unbounded == Some(false) && unlinked_below_table(schema, node) {
             return unsupported(
@@ -96,7 +96,7 @@ impl Session {
         // not act on there: read by the second save of a row stored before its linked child rows (`Save::Again`).
         let carried = Self::xp_flow(inst);
         let mut field_flow = self.xp_import_attrs(inst, schema, node, elem, Some(&mut assigned))?;
-        Self::xp_act_on_attr_flow(inst, carried, skipped_again::attr_flow_measured(schema, node, elem))?;
+        Self::xp_act_on_attr_flow(inst, carried, skipped_again::attr_flow_measured(schema, node, elem, parent_measured))?;
         // Whether every linked row below this one was skipped by its OnAfterInitRecord (`Row::InitSkipped`).
         let mut below_skipped = true;
         if sibling {
@@ -208,6 +208,12 @@ impl Session {
                     // (`skips_whole_row`).
                     let skipped = skipped_again::key_attr_skipped(first_saved, field_flow, init_skip)
                         && self.xp_skip_measured(inst, schema, node)?;
+                    // The row is in the shape the assumption names for a row whose linked child rows are read: stored before them
+                    // (or skipped in its measured shape), plain AutoSave, a real table (`stored_again_assigned`).
+                    let parent_measured = skipped
+                        || (saved_before_tables
+                            && first_saved == Saved::Stored
+                            && stored_again_assigned(schema, node, true, rec.borrow().temporary));
                     let row = self.xp_import_record(
                         inst,
                         schema,
@@ -215,6 +221,7 @@ impl Session {
                         ce,
                         RowAt {
                             under_skipped: skipped,
+                            parent_measured,
                             ..RowAt::new(first)
                         },
                     )?;
@@ -847,6 +854,8 @@ pub(super) struct RowAt {
     pub(super) keep_key: bool,
     /// The row above it was skipped as the pin's suite: an OnAfterInitRecord Skip skips it whole (`skipped_again`).
     pub(super) under_skipped: bool,
+    /// The row above is in the shape `xmlport-stored-again-assign-triggers` names (`attr_flow_measured`).
+    pub(super) parent_measured: bool,
 }
 
 impl RowAt {
@@ -855,6 +864,7 @@ impl RowAt {
             first_of_node,
             keep_key: false,
             under_skipped: false,
+            parent_measured: false,
         }
     }
 }

@@ -184,6 +184,146 @@ xmlport 97934 "NB AQ With Element"
     }
 }
 
+xmlport 97935 "NB AQ Parent AutoUpdate"
+{
+    Direction = Import;
+    UseRequestPage = false;
+
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Hdr; "NB AQ Hdr")
+            {
+                MinOccurs = Zero;
+                AutoUpdate = true;
+                fieldattribute(Code; Hdr.Code) { }
+                tableelement(Lang; "NB AQ Lang")
+                {
+                    LinkTable = Hdr;
+                    LinkFields = HdrCode = field(Code);
+                    textattribute(LangTag)
+                    {
+                        XmlName = 'Tag';
+
+                        trigger OnAfterAssignVariable()
+                        begin
+                            Lang.Tag := LangTag;
+                            currXMLport.Quit();
+                        end;
+                    }
+                }
+            }
+
+        }
+    }
+}
+
+xmlport 97936 "NB AQ Parent AutoReplace"
+{
+    Direction = Import;
+    UseRequestPage = false;
+
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Hdr; "NB AQ Hdr")
+            {
+                MinOccurs = Zero;
+                AutoReplace = true;
+                fieldattribute(Code; Hdr.Code) { }
+                tableelement(Lang; "NB AQ Lang")
+                {
+                    LinkTable = Hdr;
+                    LinkFields = HdrCode = field(Code);
+                    textattribute(LangTag)
+                    {
+                        XmlName = 'Tag';
+
+                        trigger OnAfterAssignVariable()
+                        begin
+                            Lang.Tag := LangTag;
+                            currXMLport.Quit();
+                        end;
+                    }
+                }
+            }
+
+        }
+    }
+}
+
+xmlport 97937 "NB AQ Parent Temporary"
+{
+    Direction = Import;
+    UseRequestPage = false;
+
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Hdr; "NB AQ Hdr")
+            {
+                MinOccurs = Zero;
+                UseTemporary = true;
+                fieldattribute(Code; Hdr.Code) { }
+                tableelement(Lang; "NB AQ Lang")
+                {
+                    LinkTable = Hdr;
+                    LinkFields = HdrCode = field(Code);
+                    textattribute(LangTag)
+                    {
+                        XmlName = 'Tag';
+
+                        trigger OnAfterAssignVariable()
+                        begin
+                            Lang.Tag := LangTag;
+                            currXMLport.Quit();
+                        end;
+                    }
+                }
+            }
+
+        }
+    }
+}
+
+xmlport 97938 "NB AQ Parent NoAutoSave"
+{
+    Direction = Import;
+    UseRequestPage = false;
+
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Hdr; "NB AQ Hdr")
+            {
+                MinOccurs = Zero;
+                AutoSave = false;
+                fieldattribute(Code; Hdr.Code) { }
+                tableelement(Lang; "NB AQ Lang")
+                {
+                    LinkTable = Hdr;
+                    LinkFields = HdrCode = field(Code);
+                    textattribute(LangTag)
+                    {
+                        XmlName = 'Tag';
+
+                        trigger OnAfterAssignVariable()
+                        begin
+                            Lang.Tag := LangTag;
+                            currXMLport.Quit();
+                        end;
+                    }
+                }
+            }
+
+        }
+    }
+}
+
 codeunit 97940 "NB AQ Tests"
 {
     Subtype = Test;
@@ -239,6 +379,30 @@ codeunit 97940 "NB AQ Tests"
     procedure AttributeAndElement()
     begin
         Expect(Run(97934, '<Root><Hdr Code="H1"><Lang Tag="en"><Note>n</Note></Lang></Hdr></Root>'));
+    end;
+
+    [Test]
+    procedure ParentAutoUpdate()
+    begin
+        Expect(Run(97935, '<Root><Hdr Code="H1"><Lang Tag="en"/></Hdr></Root>'));
+    end;
+
+    [Test]
+    procedure ParentAutoReplace()
+    begin
+        Expect(Run(97936, '<Root><Hdr Code="H1"><Lang Tag="en"/></Hdr></Root>'));
+    end;
+
+    [Test]
+    procedure ParentTemporary()
+    begin
+        Expect(Run(97937, '<Root><Hdr Code="H1"><Lang Tag="en"/></Hdr></Root>'));
+    end;
+
+    [Test]
+    procedure ParentNoAutoSave()
+    begin
+        Expect(Run(97938, '<Root><Hdr Code="H1"><Lang Tag="en"/></Hdr></Root>'));
     end;
 }
 
