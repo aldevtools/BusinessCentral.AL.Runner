@@ -315,4 +315,30 @@ codeunit 79701 "NS Static Lookup Tests"
         Result := Page.RunModal(Page::"NS Card Temp", Hdr);
         Check('AGR(ORD-001);AGCR(ORD-001);H;Close', Log.Value());
     end;
+    // Rules 1 and 2, refused: the one key filter stands on the first key field, not on "No." as in the pins.
+    [Test]
+    [HandlerFunctions('ListCancel')]
+    procedure RunModal0_OneRowFirstKeyFieldFilter_Cancel()
+    var
+        Hdr: Record "NS Hdr";
+        Result: Action;
+    begin
+        Start(1);
+        Hdr.SetRange("Doc Type", Hdr."Doc Type"::Order);
+        Result := Page.RunModal(0, Hdr);
+        Check('AGR(ORD-001);AGR(ORD-001);AGCR(ORD-001);H;Close', Log.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('TempCancel')]
+    procedure RunModalId_TempPage_OneRowFirstKeyFieldFilter()
+    var
+        Hdr: Record "NS Hdr";
+        Result: Action;
+    begin
+        Start(1);
+        Hdr.SetRange("Doc Type", Hdr."Doc Type"::Order);
+        Result := Page.RunModal(Page::"NS List Temp", Hdr);
+        Check('AGCR();H;Close', Log.Value());
+    end;
 }

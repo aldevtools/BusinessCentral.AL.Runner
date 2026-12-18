@@ -66,6 +66,10 @@ const MEASURED_PAGE_PROPERTIES: &[&str] = &[
     "SourceTableTemporary",
 ];
 
+/// What a read of the values a silent open left refuses with: the corpus pins only the cancelled-lookup value of such an open.
+pub(in crate::pages) const SILENT_READ_UNPINNED: &str =
+    "a read of the values a silent static lookup open left (only the cancelled-lookup value is pinned)";
+
 impl Session {
     /// The measured cell the open of `st` over its empty view is, or `None` (main's landing).
     pub(in crate::pages) fn empty_view_open_cell(&mut self, st: &St) -> Result<Option<EmptyOpen>, Signal> {
@@ -201,7 +205,12 @@ impl Session {
     /// before OnOpenPage). A filter in group 1 holds for every record of the table for the session (`group1_sessions.rs`).
     fn empty_view_record_measured(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
-        let table = self.table(&rec)?;
+        self.lookup_record_measured(st, &rec)
+    }
+
+    /// `empty_view_record_measured` of the record `rec` (the one handed in, where the page has not taken it yet).
+    pub(super) fn lookup_record_measured(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
+        let table = self.table(rec)?;
         let engine = self.engine();
         let schema = engine.program.objects[table.object as usize]
             .table
@@ -360,8 +369,9 @@ impl Session {
     /// action, also after it caught the error of OK on no row (1882 at db4db9015, GetRecordPageVarCloseKinds.al
     /// PageVar_Empty_KeyFg0_New_TpNoAction, _TpOKCaught: the values of the test's Cancel). A Page-typed handler runs no
     /// trigger and hands back a blank record (1882 GetRecordPageVarEmpty.al:40-:231), main's answer.
-    /// After a silent open (`silent_lookup_page`) the read marks the assumption, unless `pinned` answers it with the same values.
-    fn empty_open_left_on_cancel(&self, st: &St, pinned: Option<&[Value]>) -> Option<Vec<Value>> {
+    /// Returns the values and whether the open was silent (`silent_lookup_page`): a silent open's values are pinned only where
+    /// they equal the cancelled-lookup rule's, so a reader of a silent open refuses otherwise (`SILENT_READ_UNPINNED`).
+    fn empty_open_left_on_cancel(&self, st: &St) -> Option<(Vec<Value>, bool)> {
         let s = st.borrow();
         let left = s.empty_open_fields.as_ref()?;
         let by_test_or_platform = matches!(s.closed_by, Some(ClosedBy::Action | ClosedBy::Platform));
@@ -370,12 +380,7 @@ impl Session {
         if !(s.ran && cancelled && kept) {
             return None;
         }
-        // A silent open's values are pinned only where they equal what the cancelled-lookup rule gives (Y68LookupGetRecord.al:446);
-        // any other read keeps main's answer.
-        if s.empty_open_silent && pinned.is_none_or(|p| !Self::same_values(p, left)) {
-            return None;
-        }
-        Some(left.clone())
+        Some((left.clone(), s.empty_open_silent))
     }
 
     /// `Page.GetRecord` of a Page variable's lookup closed by the test's Cancel after a served open: the page's Rec as the open
@@ -395,8 +400,17 @@ impl Session {
         if !variable {
             return Ok(None);
         }
-        let pinned = self.cancelled_lookup_filter_keys(st, src)?;
-        Ok(self.empty_open_left_on_cancel(st, pinned.as_deref()))
+        let Some((left, silent)) = self.empty_open_left_on_cancel(st) else {
+            return Ok(None);
+        };
+        // A silent open's values are pinned only where they equal what the cancelled-lookup rule gives (Y68LookupGetRecord.al:446).
+        if silent {
+            let pinned = self.cancelled_lookup_filter_keys(st, src)?;
+            if pinned.is_none_or(|p| !Self::same_values(&p, &left)) {
+                return unsupported(SILENT_READ_UNPINNED);
+            }
+        }
+        Ok(Some(left))
     }
 
     /// Whether the page's Rec still holds what a served open left: main read a blank Rec there, so a reader no measured rule
@@ -416,7 +430,8 @@ impl Session {
     /// SourceTableTemporary, a database record (1882 at db4db9015, GetRecordRunModalIdCloseKinds.al RunModalId_Empty_KeyFg0_*
     /// and RunModalId_Hidden_* `TpCancel`, `TpNoAction`, `TpOKCaught`). Every other page, and a temporary record handed to
     /// `Page.RunModal(0, Rec)` (1882 handed only database records), keeps main's answer: Rec unchanged.
-    pub(in crate::pages) fn empty_open_hand_back(&self, st: &St) -> Option<Vec<Value>> {
+    /// A silent open's values are not pinned there (the second field): the caller marks the handed record unpinned.
+    pub(in crate::pages) fn empty_open_hand_back(&self, st: &St) -> Option<(Vec<Value>, bool)> {
         let (static_lookup, zero) = {
             let s = st.borrow();
             let static_lookup = s.lookup && s.lookup_kind == LookupKind::StaticRunModal && !s.statement_run;
@@ -424,7 +439,7 @@ impl Session {
         };
         let measured =
             static_lookup && (zero && !self.page_rec(st).borrow().temporary || self.empty_open_probe_list(st));
-        measured.then(|| self.empty_open_left_on_cancel(st, None)).flatten()
+        measured.then(|| self.empty_open_left_on_cancel(st)).flatten()
     }
 
     /// Whether a `TestPage.Close()` in the ModalPageHandler of `st` is one 1882 measured on its List over a view with no rows:

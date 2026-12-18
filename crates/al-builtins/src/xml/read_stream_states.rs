@@ -42,6 +42,23 @@ pub(super) fn options_statement_raises(rest: &str, message: &str) -> bool {
 /// The declaration XmlReadFromStreamEncodings.al `NoBom_Latin1Declaration` wrote before ISO-8859-1 bytes.
 const LATIN1_DECLARATION: &[u8] = b"<?xml version=\"1.0\" encoding=\"iso-8859-1\"?>";
 
+/// The one declaration the probe XmlReadFromStreamBeforeE9.al:110 put before the byte E9.
+const MEASURED_DECLARATION: &str = "<?xml version=\"1.0\"?>";
+
+/// Whether `message` is one the probe measured (XmlReadFromStreamBeforeE9.al:125-181): data at the root level, several roots, an
+/// undeclared entity, or a start tag that does not match its end tag (:160 `mismatched close`).
+fn measured_syntax(message: &str) -> bool {
+    const PREFIXES: [&str; 3] = [
+        "Data at the root level is invalid.",
+        "There are multiple root elements.",
+        "Reference to undeclared entity",
+    ];
+    PREFIXES.iter().any(|m| message.starts_with(m))
+        || message.starts_with("The '")
+            && message.contains("' start tag on line ")
+            && message.contains(" does not match the end tag of '")
+}
+
 /// What `ReadFrom` makes of bytes without a byte order mark that are no UTF-8 text, or `None` for main's answer:
 /// - `Ok(text)`: the bytes start with exactly [`LATIN1_DECLARATION`] and read as ISO-8859-1 (XmlReadFromStreamEncodings.al
 ///   `NoBom_Latin1Declaration`, root text `a` U+00E9), or the E9 as the last byte is not read (`before_e9`);
@@ -61,6 +78,12 @@ pub(super) fn non_utf8(c: &mut dyn Ctx, bytes: &[u8]) -> Option<Result<String, N
         return None;
     }
     let (before, after) = (std::str::from_utf8(&bytes[..at]).ok()?, &bytes[at + 1..]);
+    // The probe's cells hold ASCII before the byte (positions are counted in bytes) and one declaration, `<?xml version="1.0"?>`
+    // (XmlReadFromStreamBeforeE9.al:110 `declaration then text`); any other declaration or `<?xml` is not measured.
+    let declared = before.match_indices("<?xml").map(|(i, _)| i).collect::<Vec<_>>();
+    if !before.is_ascii() || !(declared.is_empty() || declared == [0] && before.starts_with(MEASURED_DECLARATION)) {
+        return None;
+    }
     before_e9(c, before, after.is_empty())
 }
 
@@ -78,12 +101,6 @@ pub(super) fn non_utf8(c: &mut dyn Ctx, bytes: &[u8]) -> Option<Result<String, N
 ///
 /// `None`: a failure that is none of those, whose text is not pinned there.
 fn before_e9(c: &mut dyn Ctx, before: &str, last: bool) -> Option<Result<String, NResult>> {
-    const SYNTAX: [&str; 4] = [
-        "Data at the root level is invalid.",
-        "There are multiple root elements.",
-        "Reference to undeclared entity",
-        "The '",
-    ];
     let failed = |c: &mut dyn Ctx, message: &str, line: usize, pos: usize| {
         c.set_last_error(xml_data_failure(message, line, pos));
         Some(Err(Ok(Value::Boolean(false))))
@@ -104,7 +121,7 @@ fn before_e9(c: &mut dyn Ctx, before: &str, last: bool) -> Option<Result<String,
         Ok(Ok(_)) if last => Some(Ok(before.to_string())),
         Ok(Ok(_)) if !last => failed_at_byte(c, before),
         Ok(Err(Some(f)))
-            if SYNTAX.iter().any(|m| f.message.starts_with(m)) && ((f.line, f.pos) < (line, pos) || last) =>
+            if measured_syntax(&f.message) && ((f.line, f.pos) < (line, pos) || last) =>
         {
             failed(c, &f.message, f.line, f.pos)
         }

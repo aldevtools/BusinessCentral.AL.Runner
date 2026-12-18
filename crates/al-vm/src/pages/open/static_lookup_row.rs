@@ -4,7 +4,7 @@
 //! 1. `static_lookup_list_cancel_reads` (filters: none or one key filter). Source: a List (`Editable = false`, no InsertAllowed,
 //!    any `SourceTableTemporary`) that `Page.RunModal(0 or Id, Rec)` opens in lookup mode, over a stored or a temporary record.
 //!    Boundary: Cancel. State: the cursor stands on the one row of the table and the view shows it, the record's filters being
-//!    none or one single-value filter on a key field (`pinned_key_filters`; a non-key filter alone, a real range or two filters
+//!    none or one single-value filter on the second key field (`pinned_key_filters`; the record gate of `lookup_record_measured`: Option/Code key, no validate subscriber; a non-key filter alone, a real range or two filters
 //!    are measured by no pin and keep main's result). Result: the page reads the row again and runs OnAfterGetCurrRecord before it closes.
 //!    Pins: :400 `RunModal0_NonEmpty_PkFg0_FailFlag` (stored, SetRange), :420 `RunModal0_NonEmpty_NoFilter` (stored, no filter),
 //!    :851 `RunModalTemp_RecNormalWithRow_PkFg0` (page over a temporary table), :889 `RunModal0_TempRec_WithRow_PkFg0` and :935
@@ -51,11 +51,12 @@ impl Session {
     /// field. A filter on a non-key field alone, a real range or two filters is measured by no pin.
     fn pinned_key_filters(&mut self, rec: &Rec) -> Result<bool, Signal> {
         let table = self.table(rec)?;
+        // The pins filter the second key field ("No." of Doc Type, No., Group); the other positions are measured by none.
         Ok(match &rec.borrow().filters[..] {
             [] => true,
             [f] => {
                 f.group == 0
-                    && table.keys[0].contains(&f.field)
+                    && table.keys[0].get(1) == Some(&f.field)
                     && match &f.expr {
                         FilterExpr::Eq(_) => true,
                         FilterExpr::Range(Some(a), Some(b)) => a.identical(b),
@@ -67,12 +68,13 @@ impl Session {
     }
 
     /// Whether the filters of `rec` are a pinned shape, the table holds exactly one row and the view of `rec` (no marks) shows it.
-    fn one_row_in_view(&mut self, rec: &Rec) -> Result<bool, Signal> {
+    fn one_row_in_view(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
         let (filters, marks) = {
             let r = rec.borrow();
             (r.filters.clone(), r.marked_only || !r.marks.is_empty())
         };
         Ok(!marks
+            && self.lookup_record_measured(st, rec)?
             && self.pinned_key_filters(rec)?
             && self.stored_rows_passing(rec, Vec::new())? == 1
             && self.stored_rows_passing(rec, filters)? == 1)
@@ -84,7 +86,7 @@ impl Session {
         if !self.lookup_list_cell(st, &[Opener::StaticIdLookup], true) {
             return Ok(false);
         }
-        Ok(r.borrow().filters.len() == 1 && self.pinned_key_filters(r)? && self.one_row_in_view(r)?)
+        Ok(r.borrow().filters.len() == 1 && self.pinned_key_filters(r)? && self.one_row_in_view(st, r)?)
     }
 
     /// Cancel of the lookup List `st` reads its one row again (see the module header).
@@ -105,7 +107,7 @@ impl Session {
             return Ok(());
         }
         let rec = self.page_rec(st);
-        if self.one_row_in_view(&rec)? {
+        if self.one_row_in_view(st, &rec)? {
             self.populate_current(st)?;
             self.curr_record_trigger(st)?;
         }
