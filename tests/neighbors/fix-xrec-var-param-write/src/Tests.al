@@ -515,4 +515,112 @@ codeunit 51783 "NXV Tests"
         if Log.Dump() <> 'T! x=xch' then
             Error('log: %1', Log.Dump());
     end;
+
+    [Test]
+    procedure Modify_QuietFilterAddRecordRef()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('qfilterrr');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'rr VERSION(1) SORTING(Field1) WHERE(Field2=1(xf))' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_QuietFilterAddRecord()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('qfilterar');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'ar VERSION(1) SORTING(Field1) WHERE(Field2=1(xf))' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_QuietFilterSetTableView()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('qfilterstv');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'pt x=' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_QuietFieldAddRecordRef()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('qfieldrr');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'rr VERSION(1) SORTING(Field1)' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_QuietFieldAddRecord()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('qfieldar');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'ar VERSION(1) SORTING(Field1)' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_QuietFieldSetTableView()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('qfieldstv');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'pt x=sto' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_QuietFilterPageRun()
+    var
+        R: Record "NXV Row";
+        TP: TestPage "NXV Card";
+    begin
+        Seed(R);
+        Log.Reset('qfilterrun');
+        TP.Trap();
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'run' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_QuietFieldPageRun()
+    var
+        R: Record "NXV Row";
+        TP: TestPage "NXV Card";
+    begin
+        Seed(R);
+        Log.Reset('qfieldrun');
+        TP.Trap();
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'run' then
+            Error('log: %1', Log.Dump());
+    end;
 }

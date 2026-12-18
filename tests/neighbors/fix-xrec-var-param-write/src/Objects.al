@@ -159,8 +159,25 @@ table 51780 "NXV Row"
                 Rec.PDeadName(xRec);
             'xrecwritenoread':
                 Rec.PXRecWriteNoRead(xRec);
+            'qfilterrr':
+                Rec.PQView(xRec, 1, true);
+            'qfilterar':
+                Rec.PQView(xRec, 2, true);
+            'qfilterstv':
+                Rec.PQView(xRec, 3, true);
+            'qfieldrr':
+                Rec.PQView(xRec, 1, false);
+            'qfieldar':
+                Rec.PQView(xRec, 2, false);
+            'qfieldstv':
+                Rec.PQView(xRec, 3, false);
+            'qfilterrun':
+                Rec.PQView(xRec, 4, true);
+            'qfieldrun':
+                Rec.PQView(xRec, 4, false);
         end;
-        Log.Add('T! x=' + xRec.V);
+        if CopyStr(Log.Mode(), 1, 1) <> 'q' then
+            Log.Add('T! x=' + xRec.V);
     end;
 
     procedure PVar(var X: Record "NXV Row")
@@ -365,6 +382,44 @@ table 51780 "NXV Row"
         xRec.SetFilter(V, 'xf');
         P.SetTableView(X);
         Log.Add('pt x=' + P.GetV());
+    end;
+
+    // A write by the name xRec (a filter, or a field value) and then the shared buffer handed to a view reader. The trigger reads
+    // nothing of xRec afterwards (mode q...), so only the hand-over can flag: 1 a RecordRef of it in AddRecordRef, 2 AddRecord,
+    // 3 Page.SetTableView, 4 Page.Run.
+    procedure PQView(var X: Record "NXV Row"; Route: Integer; Filter: Boolean)
+    var
+        Fpb: FilterPageBuilder;
+        R: RecordRef;
+        P: Page "NXV Card";
+    begin
+        if Filter then
+            xRec.SetRange(V, 'xf')
+        else
+            xRec.V := 'xch';
+        case Route of
+            1:
+                begin
+                    R.GetTable(X);
+                    Fpb.AddRecordRef('T', R);
+                    Log.Add('rr ' + Fpb.GetView('T', false));
+                end;
+            2:
+                begin
+                    Fpb.AddRecord('T', X);
+                    Log.Add('ar ' + Fpb.GetView('T', false));
+                end;
+            3:
+                begin
+                    P.SetTableView(X);
+                    Log.Add('pt x=' + P.GetV());
+                end;
+            4:
+                begin
+                    Page.Run(Page::"NXV Card", X);
+                    Log.Add('run');
+                end;
+        end;
     end;
 
     procedure PDeadName(var X: Record "NXV Row")

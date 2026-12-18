@@ -66,6 +66,8 @@ pub(crate) struct RecordNode {
     /// The buffer holds a value written by the name `xRec` in a procedure that shared the trigger's xRec
     /// (`SharedXrecWatch::Carried`).
     alias_carried: bool,
+    /// [`al_builtins::xrec_alias::SharedXrecWatch::view_carried`].
+    alias_view: bool,
     methods: al_builtins::record_op::MethodTrail,
 }
 
@@ -375,6 +377,7 @@ impl Walker<'_> {
             buffer_assumption: *buffer_assumption,
             auto_calc_dropped: *auto_calc_dropped,
             alias_carried: alias_watch.is_carried(),
+            alias_view: alias_watch.view_carried(),
             methods: *methods,
         })
     }
@@ -560,6 +563,7 @@ impl Maker<'_> {
             buffer_assumption,
             auto_calc_dropped,
             alias_carried,
+            alias_view,
             methods,
         } = n;
         let temp_id = temp.and_then(|t| self.temp_id(t));
@@ -632,7 +636,7 @@ impl Maker<'_> {
             rolled_read: Default::default(),
             failed_insert_id: false,
             alias_watch: if *alias_carried {
-                al_builtins::xrec_alias::SharedXrecWatch::Carried
+                al_builtins::xrec_alias::SharedXrecWatch::Carried { view: *alias_view }
             } else {
                 Default::default()
             },

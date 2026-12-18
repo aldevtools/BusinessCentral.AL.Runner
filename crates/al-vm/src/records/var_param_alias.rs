@@ -73,14 +73,14 @@ impl Session {
         if watching {
             return (ProcXrec::Shared(x), None);
         }
-        let carried = x.borrow().alias_watch.is_carried();
+        let before = x.borrow().alias_watch.clone();
         // What main's xRec of the procedure holds: the copy of the running trigger's xRec for a call under a nested Validate
         // (`ProcXrec::PlainWith`), else the call's fields.
         let base = match &proc_xrec {
             ProcXrec::PlainWith(copy) => copy.to_vec(),
             _ => base,
         };
-        let watch = SharedXrecWatch::window(base, carried, &x.borrow());
+        let watch = SharedXrecWatch::window(base, &before, &x.borrow());
         x.borrow_mut().alias_watch = watch;
         (ProcXrec::Shared(x.clone()), Some(VarParamAlias { x }))
     }

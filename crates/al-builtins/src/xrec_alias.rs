@@ -30,8 +30,10 @@ pub enum SharedXrecWatch {
     None,
     /// The buffer is an xRec a procedure on Rec shares while it runs.
     Window(Box<Window>),
-    /// The buffer is a copy, or the trigger's xRec after the procedure, that holds a value a write by name put there.
-    Carried,
+    /// The buffer is a copy, or the trigger's xRec after the procedure, that holds a value a write by name put there. `view`:
+    /// its view (filters, sorting, marks) differs from main's, not only a field value: a reader of the view flags
+    /// ([`SharedXrecWatch::view_differs`]).
+    Carried { view: bool },
 }
 
 /// A shared xRec while the procedure runs.
@@ -49,6 +51,8 @@ pub struct Window {
     start: XrecView,
     /// The buffer held a value an earlier procedure of the same call wrote by name, when this one started.
     carried: bool,
+    /// The buffer held a view that differs from main's, by name, when this one started (or when code first reached it by name).
+    carried_view: bool,
     /// The buffer when code reached it by name other than a field read or write (`xRec.SetRange`, `Format(xRec)`, `xRec := R`):
     /// a view or a field that differs from it afterwards counts as written by name.
     escaped: Option<Escape>,
@@ -74,15 +78,16 @@ struct Escape {
 }
 
 impl SharedXrecWatch {
-    /// The state of an xRec a procedure starts to share: `copy` the call's fields, `carried` the buffer holds a value written by
-    /// name already.
-    pub fn window(copy: Vec<Value>, carried: bool, r: &RecordState) -> SharedXrecWatch {
+    /// The state of an xRec a procedure starts to share: `copy` the call's fields, `before` the state the buffer had (a
+    /// [`SharedXrecWatch::Carried`] one holds a value written by name already).
+    pub fn window(copy: Vec<Value>, before: &SharedXrecWatch, r: &RecordState) -> SharedXrecWatch {
         SharedXrecWatch::Window(Box::new(Window {
             copy,
             start: XrecView::of(r),
             named: Vec::new(),
             handed: Vec::new(),
-            carried,
+            carried: before.is_carried(),
+            carried_view: before.view_carried(),
             escaped: None,
         }))
     }
@@ -91,7 +96,7 @@ impl SharedXrecWatch {
     pub fn live(&self, r: &RecordState) -> bool {
         match self {
             SharedXrecWatch::None => false,
-            SharedXrecWatch::Carried => true,
+            SharedXrecWatch::Carried { .. } => true,
             SharedXrecWatch::Window(w) => {
                 w.carried || w.named.iter().any(|n| n.holds(r)) || w.escaped.as_ref().is_some_and(|e| !e.same(r, None))
             }
@@ -109,7 +114,7 @@ impl SharedXrecWatch {
     pub fn live_at(&self, r: &RecordState, positions: &[usize]) -> bool {
         match self {
             SharedXrecWatch::None => false,
-            SharedXrecWatch::Carried => true,
+            SharedXrecWatch::Carried { .. } => true,
             SharedXrecWatch::Window(w) => {
                 w.carried
                     || w.named
@@ -117,6 +122,19 @@ impl SharedXrecWatch {
                         .chain(&w.handed)
                         .any(|n| positions.contains(&n.pos) && n.holds(r))
                     || w.escaped.as_ref().is_some_and(|e| !e.same(r, Some(positions)))
+            }
+        }
+    }
+
+    /// Whether the view of the buffer (filters, sorting, marks, current key) is one main's copy does not have: code set it by the
+    /// name `xRec`, or handed the buffer on by that name after the view changed. A reader of the view (a page, a filter page
+    /// builder, a report) flags then; a field value written by name changes no view.
+    pub fn view_differs(&self, r: &RecordState) -> bool {
+        match self {
+            SharedXrecWatch::None => false,
+            SharedXrecWatch::Carried { view } => *view,
+            SharedXrecWatch::Window(w) => {
+                w.carried_view || w.escaped.as_ref().is_some_and(|e| !XrecView::of(r).same(&e.view))
             }
         }
     }
@@ -149,7 +167,9 @@ impl SharedXrecWatch {
     /// differently now, else none.
     pub fn copied(&self, r: &RecordState) -> SharedXrecWatch {
         if self.handle_differs(r) {
-            SharedXrecWatch::Carried
+            SharedXrecWatch::Carried {
+                view: self.view_differs(r),
+            }
         } else {
             SharedXrecWatch::None
         }
@@ -159,7 +179,9 @@ impl SharedXrecWatch {
     /// there is in it.
     pub fn kept(&self, r: &RecordState) -> SharedXrecWatch {
         if self.live(r) {
-            SharedXrecWatch::Carried
+            SharedXrecWatch::Carried {
+                view: self.view_differs(r),
+            }
         } else {
             SharedXrecWatch::None
         }
@@ -177,7 +199,8 @@ impl SharedXrecWatch {
     /// value from now on, whatever it held before.
     pub fn add_fields_from(&mut self, copied: SharedXrecWatch) {
         if !matches!(copied, SharedXrecWatch::None) && !matches!(self, SharedXrecWatch::Window(_)) {
-            *self = copied;
+            let view = copied.view_carried() || self.view_carried();
+            *self = SharedXrecWatch::Carried { view };
         }
     }
 
@@ -188,7 +211,12 @@ impl SharedXrecWatch {
 
     /// Whether this is [`SharedXrecWatch::Carried`].
     pub fn is_carried(&self) -> bool {
-        matches!(self, SharedXrecWatch::Carried)
+        matches!(self, SharedXrecWatch::Carried { .. })
+    }
+
+    /// Whether this is [`SharedXrecWatch::Carried`] with a view main does not have.
+    pub fn view_carried(&self) -> bool {
+        matches!(self, SharedXrecWatch::Carried { view: true })
     }
 }
 
@@ -205,6 +233,7 @@ pub fn note_escape(r: &mut RecordState) {
     // A view that differs from the one the procedure started with is one main's copy does not have: it counts as written by name.
     if !view.same(&w.start) {
         w.carried = true;
+        w.carried_view = true;
     }
     w.handed = (w.copy.iter().zip(r.fields.iter()).enumerate())
         .filter(|(_, (c, f))| !c.identical(f))

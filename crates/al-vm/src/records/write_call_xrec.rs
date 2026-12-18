@@ -856,6 +856,17 @@ pub(crate) fn note_alias_read(rec: &Rec) {
     }
 }
 
+/// `rec` handed to code that reads its view (a page, a filter page builder, a report, an XmlPort, GetUrl: the callers of
+/// `Session::by_value_view_handed`, the one owner): marks `xrec-var-param-alias` while the view is one a write by the name
+/// `xRec` gave the shared buffer and main's copy does not have ([`al_builtins::xrec_alias::SharedXrecWatch::view_differs`]).
+/// A field value written by name changes no view and flags nothing here.
+pub(crate) fn note_view_read(rec: &Rec) {
+    let r = rec.borrow();
+    if r.alias_watch.view_differs(&r) {
+        assume(Assumption::XrecVarParamAlias);
+    }
+}
+
 /// Code hands the shared xRec on by its name (`xRec.SetRange`, `Format(xRec)`, `xRec := R`, `Cu.P(xRec)`): main hands the procedure's
 /// own copy there, which carries the mark the buffer was handed on with; the watch records what the buffer holds at that point
 /// ([`al_builtins::xrec_alias::note_escape`]).
