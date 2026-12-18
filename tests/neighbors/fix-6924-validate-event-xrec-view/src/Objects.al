@@ -22,6 +22,18 @@ table 56350 "NVX Row"
         field(11; Help; Code[20]) { }
         field(12; Chg; Code[20]) { }
         field(13; Own; Code[20]) { }
+        field(15; BefTmp; Code[20]) { }
+        field(16; Dec; Decimal) { }
+        field(17; Dur; Duration) { }
+        field(18; ByVal; Code[20]) { }
+        field(19; Dual; Code[20]) { }
+        field(20; ExtV; Code[20]) { }
+        field(22; XChg; Code[20]) { }
+        field(21; Cnt; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = count("NVX Row" where(Val = field(Val)));
+        }
         field(14; TrigSingle; Code[20])
         {
             trigger OnValidate()
@@ -68,6 +80,33 @@ tableextension 56351 "NVX Row Ext" extends "NVX Row"
         }
         field(56352; ExtSingle; Code[20]) { }
 
+        modify(Dual)
+        {
+            trigger OnBeforeValidate()
+            var
+                Dummy: Integer;
+            begin
+                Dummy := 3;
+            end;
+        }
+
+        modify(ExtV)
+        {
+            trigger OnBeforeValidate()
+            var
+                Dummy: Integer;
+            begin
+                Dummy := 4;
+            end;
+
+            trigger OnAfterValidate()
+            var
+                Dummy: Integer;
+            begin
+                Dummy := 5;
+            end;
+        }
+
         modify(Guarded)
         {
             trigger OnBeforeValidate()
@@ -82,6 +121,22 @@ tableextension 56351 "NVX Row Ext" extends "NVX Row"
                 Dummy: Integer;
             begin
                 Dummy := 2;
+            end;
+        }
+    }
+}
+
+tableextension 56356 "NVX Row Ext 2" extends "NVX Row"
+{
+    fields
+    {
+        modify(Dual)
+        {
+            trigger OnAfterValidate()
+            var
+                Dummy: Integer;
+            begin
+                Dummy := 6;
             end;
         }
     }
@@ -350,5 +405,81 @@ codeunit 56370 "NVX Util"
     procedure CheckTemp(RecView: Text)
     begin
         Check('A [] k=Code asc=Yes mo=No mk=No n=3 A/A/n0 | ' + RecView + ' A/A/n ## X [] k=Code asc=Yes mo=No mk=No n=3 A/A/n0 | ' + RecView + ' A/A/n');
+    end;
+}
+
+// Subscribers that read the view of xRec and of Rec: B before, A after.
+codeunit 56357 "NVX Subs View"
+{
+    [EventSubscriber(ObjectType::Table, Database::"NVX Row", 'OnBeforeValidateEvent', 'BefTmp', false, false)]
+    local procedure BeforeBefTmp(var Rec: Record "NVX Row"; var xRec: Record "NVX Row"; CurrFieldNo: Integer)
+    var
+        Log: Codeunit "NVX Log";
+    begin
+        Log.Put('B ' + Log.View(xRec) + ' | ' + Log.View(Rec));
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NVX Row", 'OnAfterValidateEvent', 'Dec', false, false)]
+    local procedure AfterDec(var Rec: Record "NVX Row"; var xRec: Record "NVX Row"; CurrFieldNo: Integer)
+    var
+        Log: Codeunit "NVX Log";
+    begin
+        Log.Put('A ' + Log.View(xRec) + ' | ' + Log.View(Rec));
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NVX Row", 'OnAfterValidateEvent', 'Dur', false, false)]
+    local procedure AfterDur(var Rec: Record "NVX Row"; var xRec: Record "NVX Row"; CurrFieldNo: Integer)
+    var
+        Log: Codeunit "NVX Log";
+    begin
+        Log.Put('A ' + Log.View(xRec) + ' | ' + Log.View(Rec));
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NVX Row", 'OnAfterValidateEvent', 'ExtV', false, false)]
+    local procedure AfterExtV(var Rec: Record "NVX Row"; var xRec: Record "NVX Row"; CurrFieldNo: Integer)
+    var
+        Log: Codeunit "NVX Log";
+    begin
+        Log.Put('A ' + Log.View(xRec) + ' | ' + Log.View(Rec));
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NVX Row", 'OnAfterValidateEvent', 'Dual', false, false)]
+    local procedure AfterDual(var Rec: Record "NVX Row"; var xRec: Record "NVX Row"; CurrFieldNo: Integer)
+    var
+        Log: Codeunit "NVX Log";
+    begin
+        Log.Put('A ' + Log.View(xRec) + ' | ' + Log.View(Rec));
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NVX Row", 'OnAfterValidateEvent', 'Cnt', false, false)]
+    local procedure AfterCnt(var Rec: Record "NVX Row"; var xRec: Record "NVX Row"; CurrFieldNo: Integer)
+    var
+        Log: Codeunit "NVX Log";
+    begin
+        Log.Put('A ' + Log.View(xRec) + ' | ' + Log.View(Rec));
+    end;
+
+    // A subscriber that takes Rec and xRec by value: not measured on a temporary record.
+    [EventSubscriber(ObjectType::Table, Database::"NVX Row", 'OnAfterValidateEvent', 'ByVal', false, false)]
+    local procedure AfterByVal(Rec: Record "NVX Row"; xRec: Record "NVX Row"; CurrFieldNo: Integer)
+    var
+        Log: Codeunit "NVX Log";
+    begin
+        Log.Put('A ' + Log.View(xRec) + ' | ' + Log.View(Rec));
+    end;
+
+    // A subscriber that changes the view of xRec before a second subscriber reads it (temporary: the second one sees it).
+    [EventSubscriber(ObjectType::Table, Database::"NVX Row", 'OnBeforeValidateEvent', 'XChg', false, false)]
+    local procedure BeforeXChg(var Rec: Record "NVX Row"; var xRec: Record "NVX Row"; CurrFieldNo: Integer)
+    begin
+        xRec.SetRange(Val, 'b');
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NVX Row", 'OnAfterValidateEvent', 'XChg', false, false)]
+    local procedure AfterXChg(var Rec: Record "NVX Row"; var xRec: Record "NVX Row"; CurrFieldNo: Integer)
+    var
+        Log: Codeunit "NVX Log";
+    begin
+        Log.Put('A ' + Log.View(xRec) + ' | ' + Log.View(Rec));
     end;
 }

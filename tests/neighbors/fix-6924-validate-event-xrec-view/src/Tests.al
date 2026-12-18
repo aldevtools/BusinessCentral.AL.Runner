@@ -127,7 +127,7 @@ codeunit 56360 "NVX Tests"
         Util.SameXRec(Before, R);
     end;
 
-    // The field has a table extension OnBeforeValidate and OnAfterValidate: main's refusal stays.
+    // The OnBeforeValidateEvent of a base field without a trigger and without extension triggers (`Pre`): served.
     [Test]
     procedure Event_Before_BaseNoTrigger()
     var
@@ -286,20 +286,6 @@ codeunit 56360 "NVX Tests"
         Util.CheckTemp('[Marked: Yes] k=Code asc=Yes mo=Yes mk=Yes n=1');
     end;
 
-    // The pinned field and form (a clean pass on main): the xRec's view is not read, the answer is the same.
-    [Test]
-    procedure View_Temporary_PinnedKind_ViewNotRead()
-    var
-        T: Record "NVX Row" temporary;
-        Before: Record "NVX Row";
-    begin
-        Util.SeedTemp(T);
-        T.SetRange(Val, 'a');
-        Before := T;
-        T.Validate(Trig, 'x');
-        Util.SameXRec(Before, T);
-    end;
-
     [Test]
     procedure View_Temporary_NoView()
     var
@@ -355,6 +341,112 @@ codeunit 56360 "NVX Tests"
         Ref.SetTable(R);
         Util.SameXRec(Before, R);
     end;
+    // Views on a temporary record that code reads (differences from main), and shapes that keep main's answer.
+    [Test]
+    procedure View_Temporary_BeforeEvent()
+    var
+        T: Record "NVX Row" temporary;
+    begin
+        Util.SeedTemp(T);
+        T.SetRange(Val, 'a');
+        T.Validate(BefTmp, 'x');
+        Util.Check('B [] k=Code asc=Yes mo=No mk=No n=3 A/A/n0 | [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0');
+    end;
+
+    [Test]
+    procedure View_Stored_BeforeEvent()
+    var
+        R: Record "NVX Row";
+    begin
+        Util.Seed(R);
+        R.Get('A');
+        R.SetRange(Val, 'a');
+        R.Validate(BefTmp, 'x');
+        Util.Check('B [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0 | [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0');
+    end;
+
+    [Test]
+    procedure View_Temporary_DecimalField()
+    var
+        T: Record "NVX Row" temporary;
+    begin
+        Util.SeedTemp(T);
+        T.SetRange(Val, 'a');
+        T.Validate(Dec, 5);
+        Util.Check('A [] k=Code asc=Yes mo=No mk=No n=3 A/A/n0 | [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0');
+    end;
+
+    [Test]
+    procedure View_Temporary_FieldRefValidate()
+    var
+        T: Record "NVX Row" temporary;
+        Ref: RecordRef;
+        F: FieldRef;
+    begin
+        Util.SeedTemp(T);
+        T.SetRange(Val, 'a');
+        Ref.GetTable(T);
+        F := Ref.Field(16);
+        F.Validate(5);
+        Util.Check('A [] k=Code asc=Yes mo=No mk=No n=3 A/A/n0 | [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0');
+    end;
+
+    [Test]
+    procedure View_Temporary_FieldWithOneExtensionPair()
+    var
+        T: Record "NVX Row" temporary;
+    begin
+        Util.SeedTemp(T);
+        T.SetRange(Val, 'a');
+        T.Validate(ExtV, 'x');
+        Util.Check('A [] k=Code asc=Yes mo=No mk=No n=3 A/A/n0 | [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0');
+    end;
+
+    [Test]
+    procedure View_Temporary_SubscriberChangesXRecView()
+    var
+        T: Record "NVX Row" temporary;
+    begin
+        Util.SeedTemp(T);
+        T.SetRange(Val, 'a');
+        T.Validate(XChg, 'x');
+        Util.Check('A [Val: B] k=Code asc=Yes mo=No mk=No n=1 A/A/n0 | [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0');
+    end;
+
+    // Not measured: kept as main answers it.
+    [Test]
+    procedure View_Temporary_TwoExtensionsOnOneField()
+    var
+        T: Record "NVX Row" temporary;
+    begin
+        Util.SeedTemp(T);
+        T.SetRange(Val, 'a');
+        T.Validate(Dual, 'x');
+        Util.Check('A [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0 | [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0');
+    end;
+
+    [Test]
+    procedure View_Temporary_DurationField()
+    var
+        T: Record "NVX Row" temporary;
+    begin
+        Util.SeedTemp(T);
+        T.SetRange(Val, 'a');
+        T.Validate(Dur, 5);
+        Util.Check('A [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0 | [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0');
+    end;
+
+    [Test]
+    procedure View_Temporary_SubscriberByValue()
+    var
+        T: Record "NVX Row" temporary;
+    begin
+        Util.SeedTemp(T);
+        T.SetRange(Val, 'a');
+        T.Validate(ByVal, 'x');
+        if Log.Take() = '' then
+            Error('no log');
+    end;
 }
 
 // Its own codeunit: a refused test marks the tests that run after it in the same codeunit.
@@ -380,7 +472,6 @@ codeunit 56361 "NVX Refused 1"
         Util.SameXRec(Before, R);
     end;
 
-    // The before event.
 }
 
 // Its own codeunit: a refused test marks the tests that run after it in the same codeunit.
@@ -475,5 +566,50 @@ codeunit 56365 "NVX Refused 5"
         R.ValidateOwn();
         if Log.Take() = '' then
             Error('no log');
+    end;
+}
+
+// The xRec of a temporary record with a view, and no subscriber reads its view: a clean pass on main stays clean.
+codeunit 56366 "NVX Clean"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Util: Codeunit "NVX Util";
+
+    [Test]
+    procedure View_Temporary_PinnedKind_ViewNotRead()
+    var
+        T: Record "NVX Row" temporary;
+        Before: Record "NVX Row";
+    begin
+        Util.SeedTemp(T);
+        T.SetRange(Val, 'a');
+        Before := T;
+        T.Validate(Trig, 'x');
+        Util.SameXRec(Before, T);
+    end;
+
+}
+
+// Its own codeunit: a refused test marks the tests that run after it in the same codeunit.
+codeunit 56367 "NVX Refused 6"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Util: Codeunit "NVX Util";
+
+    // An Integer FlowField runs its events and then raises: the xRec of its events is not served.
+    [Test]
+    procedure Refused_IntegerFlowField()
+    var
+        T: Record "NVX Row" temporary;
+    begin
+        Util.SeedTemp(T);
+        T.SetRange(Val, 'a');
+        asserterror T.Validate(Cnt, 5);
     end;
 }

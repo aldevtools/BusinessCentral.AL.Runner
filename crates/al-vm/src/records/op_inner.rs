@@ -1865,10 +1865,15 @@ impl Session {
                 if let Some(v) = new_value {
                     rec.borrow_mut().fields[pos] = v;
                 }
-                let xrec = self
-                    .nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec)
-                    .or_else(|| self.write_call_validate_xrec(rec))
+                let nested = self.nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec);
+                let call_xrec = if nested.is_none() { self.write_call_validate_xrec(rec) } else { None };
+                let hands_own_xrec = call_xrec.is_none();
+                let xrec = nested
+                    .or(call_xrec)
                     .unwrap_or_else(|| Self::validate_xrec_handle(rec, &before));
+                if hands_own_xrec {
+                    self.temporary_default_view(&t, rec, &xrec, field, entry.1)?;
+                }
                 let outermost = outer.is_none().then_some(before);
                 self.while_validating(entry, args.get(1).is_some(), rec, &xrec, outermost, |s| {
                     s.validate_hooks(&t, rec, &xrec, field, snapshot)
