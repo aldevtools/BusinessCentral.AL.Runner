@@ -23,7 +23,9 @@ type Lib = Rc<RefCell<LibraryValue>>;
 /// `AddRecord` (corpus PR 2360 `Fpb` and `FpbNamed`): `AddRecordRef` and `AddField` are not measured there, so they refuse.
 fn refuse_shared_xrec(r: &Rec, what: &str) -> Result<(), Signal> {
     if r.borrow().alias_watch.is_shared() {
-        return unsupported(format!("{what} of the xRec a procedure on Rec shares with its trigger (not measured)"));
+        return unsupported(format!(
+            "{what} of the xRec a procedure on Rec shares with its trigger (not measured)"
+        ));
     }
     Ok(())
 }
