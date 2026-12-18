@@ -411,7 +411,50 @@ page 52073 "R6 Flow Card"
     }
 }
 
-page 52074 "R6 Card"
+codeunit 52074 "R6 Observer"
+{
+    SingleInstance = true;
+
+    var
+        Snapped: Dictionary of [Text, Text];
+
+    // The observer of the cells: the filter text of fields 1 to 3 of a record.
+    procedure Snap(Where: Text; var Row: Record "R6 Row")
+    var
+        No: Integer;
+    begin
+        for No := 1 to 3 do
+            Snapped.Set(Where + Format(No), FilterOf(Row, No));
+    end;
+
+    local procedure FilterOf(var Row: Record "R6 Row"; No: Integer): Text
+    var
+        RecRef: RecordRef;
+    begin
+        RecRef.GetTable(Row);
+        exit(RecRef.Field(No).GetFilter());
+    end;
+}
+
+codeunit 52075 "R6 Writer"
+{
+    // Looks like the observer and changes the row, or another row.
+    procedure Snap(Where: Text; var Row: Record "R6 Row")
+    begin
+        Row.Txt := Where;
+    end;
+
+    procedure SnapInsert(Where: Text; var Row: Record "R6 Row")
+    var
+        Other: Record "R6 Row";
+    begin
+        Other.Id := 7;
+        Other.Flag := true;
+        Other.Insert();
+    end;
+}
+
+page 52076 "R6 Card"
 {
     PageType = Card;
     SourceTable = "R6 Row";
@@ -721,6 +764,38 @@ page 52074 "R6 Card"
                     Rec.SetRange(Id, 3, 4);
                 end;
             }
+            action(ObserveRead)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Flag, true);
+                    Obs.Snap('action', Rec);
+                end;
+            }
+            action(ObserveWritesField)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Flag, true);
+                    Wr.Snap('action', Rec);
+                end;
+            }
+            action(ObserveInserts)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Flag, true);
+                    Wr.SnapInsert('action', Rec);
+                end;
+            }
+            action(ObserveOtherText)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Flag, true);
+                    Obs.Snap('other', Rec);
+                end;
+            }
         }
     }
 
@@ -762,9 +837,13 @@ page 52074 "R6 Card"
     begin
         if T = '' then;
     end;
+
+    var
+        Obs: Codeunit "R6 Observer";
+        Wr: Codeunit "R6 Writer";
 }
 
-page 52075 "R6 Prop InsertAllowedFalse"
+page 52077 "R6 Prop InsertAllowedFalse"
 {
     PageType = Card;
     SourceTable = "R6 Row";
@@ -796,7 +875,7 @@ page 52075 "R6 Prop InsertAllowedFalse"
     }
 }
 
-page 52076 "R6 Prop ModifyAllowedFalse"
+page 52078 "R6 Prop ModifyAllowedFalse"
 {
     PageType = Card;
     SourceTable = "R6 Row";
@@ -828,7 +907,7 @@ page 52076 "R6 Prop ModifyAllowedFalse"
     }
 }
 
-page 52077 "R6 Prop DeleteAllowedFalse"
+page 52079 "R6 Prop DeleteAllowedFalse"
 {
     PageType = Card;
     SourceTable = "R6 Row";
@@ -860,7 +939,7 @@ page 52077 "R6 Prop DeleteAllowedFalse"
     }
 }
 
-page 52078 "R6 Prop DelayedInsertTrue"
+page 52080 "R6 Prop DelayedInsertTrue"
 {
     PageType = Card;
     SourceTable = "R6 Row";
@@ -892,7 +971,7 @@ page 52078 "R6 Prop DelayedInsertTrue"
     }
 }
 
-page 52079 "R6 Prop AutoSplitKeyTrue"
+page 52081 "R6 Prop AutoSplitKeyTrue"
 {
     PageType = Card;
     SourceTable = "R6 Row";
@@ -924,7 +1003,7 @@ page 52079 "R6 Prop AutoSplitKeyTrue"
     }
 }
 
-page 52080 "R6 Prop SourceTableViewSorting"
+page 52082 "R6 Prop SourceTableViewSorting"
 {
     PageType = Card;
     SourceTable = "R6 Row";
@@ -956,7 +1035,7 @@ page 52080 "R6 Prop SourceTableViewSorting"
     }
 }
 
-page 52081 "R6 Prop SourceTableViewWhere"
+page 52083 "R6 Prop SourceTableViewWhere"
 {
     PageType = Card;
     SourceTable = "R6 Row";
@@ -988,7 +1067,7 @@ page 52081 "R6 Prop SourceTableViewWhere"
     }
 }
 
-page 52082 "R6 Prop EditableFalse"
+page 52084 "R6 Prop EditableFalse"
 {
     PageType = Card;
     SourceTable = "R6 Row";
@@ -1020,7 +1099,7 @@ page 52082 "R6 Prop EditableFalse"
     }
 }
 
-page 52083 "R6 Ext Card"
+page 52085 "R6 Ext Card"
 {
     PageType = Card;
     SourceTable = "R6 Row";
@@ -1093,7 +1172,7 @@ page 52083 "R6 Ext Card"
     }
 }
 
-pageextension 52084 "R6 Ext Card Ext" extends "R6 Ext Card"
+pageextension 52086 "R6 Ext Card Ext" extends "R6 Ext Card"
 {
     actions
     {

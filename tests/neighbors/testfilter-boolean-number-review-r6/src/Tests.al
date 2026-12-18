@@ -447,6 +447,54 @@ codeunit 52119 "R6 Tests"
     end;
 
     [Test]
+    procedure ObserveRead()
+    var
+        R: Record "R6 Row";
+        C: TestPage "R6 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.ObserveRead.Invoke();
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure ObserveWritesField()
+    var
+        R: Record "R6 Row";
+        C: TestPage "R6 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.ObserveWritesField.Invoke();
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure ObserveInserts()
+    var
+        R: Record "R6 Row";
+        C: TestPage "R6 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.ObserveInserts.Invoke();
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure ObserveOtherText()
+    var
+        R: Record "R6 Row";
+        C: TestPage "R6 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.ObserveOtherText.Invoke();
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
     procedure MatchOnlyBeforeStart()
     var
         R: Record "R6 Row";

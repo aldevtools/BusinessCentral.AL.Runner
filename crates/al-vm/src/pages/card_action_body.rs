@@ -4,6 +4,9 @@
 //! once, then at most one more statement on the page's own Rec; nothing else is measured, so no other order, count, loop, call,
 //! record, argument or combination is served, and the body is not walked for what it might do.
 //!
+//! The observer of HFS:233-:241 (`Spec.Snap('action', Rec)`, Card_FiltersBySource :1529) is the one call a cell makes: the callee must be a
+//! routine that only reads Rec through a RecordRef and writes its own variables (`observer_only`), whatever its name.
+//!
 //! An argument varies only where a cell varied it: the field of `SetRange` (the Boolean field with `true`, or the Integer primary key with
 //! a literal, HPF:911 and :920 `SetRange(Id, 3)` and `SetRange(Id, 9)`) and the literal of `Get` (HCL:186, :196: 2 and 1). The fields
 //! are the cells' fields by their facts (`Facts`): the Boolean field is stored, Normal, declared by the table and outside the primary
@@ -47,6 +50,8 @@ enum Op {
     Get(i32),
     /// `if Rec.Next() = 0 then;`
     NextIsZero,
+    /// `Spec.Snap('action', Rec)`: a call of an observer routine of a codeunit with the text `action` and Rec.
+    Observe,
 }
 
 use Op::*;
@@ -99,6 +104,11 @@ const BODIES: &[(&[Op], BodyEnd, &str)] = &[
         "HCL:206-:215 NextAct (Card_A7_Next :973)",
     ),
     (
+        &[SetRangeFlag, Observe],
+        BodyEnd::Flag,
+        "HFS:233-:241 FlagTrue of the Card 93063 (Card_FiltersBySource :1529, `action`)",
+    ),
+    (
         &[SetRangeId(3)],
         BodyEnd::Id,
         "HPF:911-:919 IdThree (Card_ActionFiltersItsOwnRowAway :2709)",
@@ -112,6 +122,7 @@ const BODIES: &[(&[Op], BodyEnd, &str)] = &[
 
 /// The facts of the table of Rec that the cells' fields had.
 struct Facts<'a> {
+    engine: &'a Engine,
     table: &'a al_ir::Table,
     /// The object index of the table.
     object: usize,
@@ -200,6 +211,16 @@ impl Facts<'_> {
                 if let Some((r, [Arg::Value(Expr::Const(Const::Integer(n)))])) = self.builtin(e, "Record.Get#1") {
                     return self.rec(r).then_some(Get(*n));
                 }
+                if let Expr::Call {
+                    object,
+                    routine,
+                    instance: Some(inst),
+                    args,
+                    try_call: false,
+                } = e
+                {
+                    return self.observer_call(*object, *routine, inst, args).then_some(Observe);
+                }
                 if let Some((Some(r), [Arg::Value(Expr::Const(Const::Boolean(false)))])) =
                     self.builtin(e, "Page.Update#1")
                 {
@@ -227,6 +248,97 @@ impl Facts<'_> {
     }
 }
 
+impl Facts<'_> {
+    /// `Spec.Snap('action', Rec)`: the instance is a variable that is not Rec, the arguments are the text `action` and Rec, and the
+    /// callee only observes (`observer_only`).
+    fn observer_call(&self, object: usize, routine: usize, inst: &Expr, args: &[Arg]) -> bool {
+        let instance = matches!(inst, Expr::Load(Place::Global(g)) if *g != self.rec_slot);
+        let args_ok = matches!(
+            args,
+            [Arg::Value(a), Arg::Ref(Place::Global(g))]
+                if *g == self.rec_slot && matches!(Self::text(a), Some("action"))
+        );
+        instance && args_ok && Observer { engine: self.engine }.call(object, routine, 0)
+    }
+
+    fn text(e: &Expr) -> Option<&str> {
+        match e {
+            Expr::Const(Const::Text(t)) => Some(t),
+            Expr::Convert(_, x) => Self::text(x),
+            _ => None,
+        }
+    }
+}
+
+/// A routine that only observes: it reads a record through a RecordRef, formats, sets entries of a Dictionary and writes its own
+/// variables, and calls routines of its own object that do the same, to depth 4. No Record method, no field assignment, no
+/// other builtin and no event publisher, so nothing it runs changes Rec, the database or the page (HFS:471-:507 `FilterOf`, `Snap`).
+struct Observer<'a> {
+    engine: &'a Engine,
+}
+
+impl Observer<'_> {
+    fn call(&self, object: usize, routine: usize, depth: usize) -> bool {
+        let r = &self.engine.program.objects[object].routines[routine];
+        depth < 4
+            && !r.attributes.iter().any(|a| al_ir::is_event_attribute(&a.name))
+            && r.body.read(|stmts| self.stmts(object, stmts, depth))
+    }
+
+    fn place(p: &Place) -> bool {
+        matches!(p, Place::Local(_) | Place::Global(_))
+    }
+
+    fn arg(&self, object: usize, a: &Arg, depth: usize) -> bool {
+        match a {
+            Arg::Value(e) => self.expr(object, e, depth),
+            Arg::Ref(p) => Self::place(p),
+        }
+    }
+
+    fn expr(&self, object: usize, e: &Expr, depth: usize) -> bool {
+        match e {
+            Expr::Const(_) => true,
+            Expr::Load(p) => Self::place(p),
+            Expr::Convert(_, x) => self.expr(object, x, depth),
+            Expr::Binary(_, a, b) => self.expr(object, a, depth) && self.expr(object, b, depth),
+            Expr::Builtin { id, receiver, args, .. } => {
+                matches!(
+                    id.name(),
+                    "System.Format#1"
+                        | "Dictionary.Set#1"
+                        | "RecordRef.GetTable#1"
+                        | "RecordRef.Field#1"
+                        | "RecordRef.Field#2"
+                        | "FieldRef.GetFilter#1"
+                ) && receiver.as_deref().is_none_or(|r| self.arg(object, r, depth))
+                    && args.iter().all(|a| self.arg(object, a, depth))
+            }
+            Expr::Call {
+                object: o,
+                routine,
+                instance: None,
+                args,
+                try_call: false,
+            } => *o == object && args.iter().all(|a| self.arg(object, a, depth)) && self.call(*o, *routine, depth + 1),
+            _ => false,
+        }
+    }
+
+    fn stmts(&self, object: usize, stmts: &[Stmt], depth: usize) -> bool {
+        stmts.iter().all(|s| match s {
+            Stmt::Pos(_) | Stmt::Assume(_) | Stmt::TddMark(_) => true,
+            Stmt::Expr(e) => self.expr(object, e, depth),
+            Stmt::Assign(t, v) => Self::place(t) && self.expr(object, v, depth),
+            Stmt::Exit(e) => e.as_ref().is_none_or(|e| self.expr(object, e, depth)),
+            Stmt::For { from, to, body, .. } => {
+                self.expr(object, from, depth) && self.expr(object, to, depth) && self.stmts(object, body, depth)
+            }
+            _ => false,
+        })
+    }
+}
+
 impl Session {
     /// The end view the OnAction routine `r` of control `idx` of page `st` leaves when its body is one the Card cells ran (module header),
     /// else `None`: the body, the action and the table keep main's row.
@@ -241,6 +353,7 @@ impl Session {
         let rec_slot = engine.program.objects[object].rec_slot?;
         let table = self.page_rec(st).borrow().table as usize;
         let facts = Facts {
+            engine: &engine,
             table: engine.program.objects[table].table.as_ref()?,
             object: table,
             rec_slot,
