@@ -1,9 +1,9 @@
 //! The pages a hand-on of assumption `by-value-validate-hand-on` serves, one row per cell (corpus PR 2060 at c8127ce14,
 //! record/filters/ByValueHandOnTableProcedure.al `A_Validate_TabPage_*` and ByValueHandOnView.al `A_Validate_Proc_PageAction_*`,
-//! `A_Validate_Proc_TempPageAction_*`, open). The action of the page validates a field of its Rec; the field's OnValidate
-//! hands Rec on by value. A page is served when its page type, whether its Rec is temporary, whether it has a SourceTableView,
+//! open). The action of the page validates a field of its Rec; the field's OnValidate
+//! hands Rec on by value. A page is served when its page type, whether it has a SourceTableView,
 //! the route it opened on and the one move the test made on it since are the row of one cell, every fact by equality
-//! ([`CELLS`]). Every other page keeps main's answer. The move is noted by `hand_on_route.rs`.
+//! ([`CELLS`]). A page whose Rec is temporary has no row, and every other page keeps main's answer. The move is noted by `hand_on_route.rs`.
 
 use super::PageState;
 use crate::Session;
@@ -35,7 +35,6 @@ enum Route {
     OpenView,
     OpenNew,
     TrappedRunWithRecord,
-    TrappedRunWithoutRecord,
     RunModalWithRecord,
 }
 
@@ -48,7 +47,6 @@ enum Kind {
 /// One cell: the facts of the page (the cell that has them is the comment of its row).
 struct Cell {
     kind: Kind,
-    temporary: bool,
     view: bool,
     route: Route,
     after: HandOnMove,
@@ -58,10 +56,9 @@ struct Cell {
     open_filter: bool,
 }
 
-const fn cell(kind: Kind, temporary: bool, view: bool, route: Route, after: HandOnMove) -> Cell {
+const fn cell(kind: Kind, view: bool, route: Route, after: HandOnMove) -> Cell {
     Cell {
         kind,
-        temporary,
         view,
         route,
         after,
@@ -86,7 +83,7 @@ impl Cell {
 
 use HandOnMove as M;
 use Kind::{Card, List};
-use Route::{OpenEdit, OpenNew, OpenView, RunModalWithRecord, TrappedRunWithRecord, TrappedRunWithoutRecord};
+use Route::{OpenEdit, OpenNew, OpenView, RunModalWithRecord, TrappedRunWithRecord};
 
 /// The cells. `view`: the page has a SourceTableView (`sorting(Name) where(Status = const(Open))`). The card opened by OpenNew
 /// with a SourceTableView and its key typed (`_CardSourceTableView_OpenNewIdTyped` :492) is not here: BC counts the typed row,
@@ -100,47 +97,47 @@ use Route::{OpenEdit, OpenNew, OpenView, RunModalWithRecord, TrappedRunWithRecor
 /// :3868) have no row: that call is no cell statement, so a temporary Rec of a page keeps main.
 const CELLS: &[Cell] = &[
     // A_Validate_TabPage_CardSourceTableView_OpenEdit :426
-    cell(Card, false, true, OpenEdit, M::None),
+    cell(Card, true, OpenEdit, M::None),
     // A_Validate_TabPage_CardSourceTableView_OpenView :448
-    cell(Card, false, true, OpenView, M::None),
+    cell(Card, true, OpenView, M::None),
     // A_Validate_TabPage_CardSourceTableView_OpenNew :470
-    cell(Card, false, true, OpenNew, M::None),
+    cell(Card, true, OpenNew, M::None),
     // A_Validate_TabPage_Card_OpenEdit :515
-    cell(Card, false, false, OpenEdit, M::None),
+    cell(Card, false, OpenEdit, M::None),
     // A_Validate_TabPage_Card_OpenNewIdTyped :559
-    cell(Card, false, false, OpenNew, M::KeyTyped),
+    cell(Card, false, OpenNew, M::KeyTyped),
     // A_Validate_TabPage_CardSourceTableView_OpenEditGoToKey :582
-    cell(Card, false, true, OpenEdit, M::GoToKey),
+    cell(Card, true, OpenEdit, M::GoToKey),
     // ByValueHandOnView.al A_Validate_Proc_PageAction_CardRunFiltered :2466 (page BVH Own Card :5969-6000: Mode := 1, Validate)
-    cell(Card, false, false, TrappedRunWithRecord, M::None).assigns(),
+    cell(Card, false, TrappedRunWithRecord, M::None).assigns(),
     // A_Validate_TabPage_Card_RunModalFiltered :814
-    cell(Card, false, false, RunModalWithRecord, M::None),
+    cell(Card, false, RunModalWithRecord, M::None),
     // A_Validate_TabPage_ListSourceTableView_OpenEditGoToKeySecondRow :605
-    cell(List, false, true, OpenEdit, M::GoToKey),
+    cell(List, true, OpenEdit, M::GoToKey),
     // A_Validate_TabPage_ListSourceTableView_OpenEditFirstRow :628
-    cell(List, false, true, OpenEdit, M::None),
+    cell(List, true, OpenEdit, M::None),
     // A_Validate_TabPage_ListSourceTableView_OpenViewGoToKeySecondRow :650
-    cell(List, false, true, OpenView, M::GoToKey),
+    cell(List, true, OpenView, M::GoToKey),
     // A_Validate_TabPage_List_OpenEditGoToKeySecondRow :673
-    cell(List, false, false, OpenEdit, M::GoToKey),
+    cell(List, false, OpenEdit, M::GoToKey),
     // A_Validate_TabPage_List_OpenEditFirstRow :696
-    cell(List, false, false, OpenEdit, M::None),
+    cell(List, false, OpenEdit, M::None),
     // A_Validate_TabPage_List_OpenEditNext :718
-    cell(List, false, false, OpenEdit, M::Next),
+    cell(List, false, OpenEdit, M::Next),
     // A_Validate_TabPage_List_OpenEditLast :741
-    cell(List, false, false, OpenEdit, M::Last),
+    cell(List, false, OpenEdit, M::Last),
     // A_Validate_TabPage_List_RunFilteredGoToKeyThirdRow :787
-    cell(List, false, false, TrappedRunWithRecord, M::GoToKey),
+    cell(List, false, TrappedRunWithRecord, M::GoToKey),
     // A_Validate_TabPage_List_RunModalFilteredGoToKeyThirdRow :881
-    cell(List, false, false, RunModalWithRecord, M::GoToKey),
+    cell(List, false, RunModalWithRecord, M::GoToKey),
     // ByValueHandOnView.al A_Validate_Proc_PageAction_ListFilteredInOnOpenPage :2445 (page BVH Own Flag List :5925-5966: Mode := 1, Validate,
     // OnOpenPage FilterGroup(2), SetRange(Flag, true), FilterGroup(0))
-    cell(List, false, false, OpenView, M::GoToKey).assigns().open_filter(),
+    cell(List, false, OpenView, M::GoToKey).assigns().open_filter(),
     // ByValueHandOnEdgeCells.al A_Validate_EdgeListMove_TrappedRunFilteredGoToKeyMissing :1014 (page BVH Edge List :329-378, the Validate at :357), _TrappedRunUnfilteredGoToKeyMissing :1046 and
     // _TrappedRunFilteredGoToKeyOutsideFilter :1077
-    cell(List, false, false, TrappedRunWithRecord, M::GoToKeyMissed),
+    cell(List, false, TrappedRunWithRecord, M::GoToKeyMissed),
     // ByValueHandOnEdgeCells.al A_Validate_EdgeListMove_OpenEditGoToKeyMissing :1109
-    cell(List, false, false, OpenEdit, M::GoToKeyMissed),
+    cell(List, false, OpenEdit, M::GoToKeyMissed),
 ];
 
 impl PageState {
@@ -149,14 +146,11 @@ impl PageState {
         if !self.still_as_opened() {
             return None;
         }
-        let trapped_without_record =
-            self.caught_by_trap && self.trapped_run == Some(super::page_run_close::PageRunCall::StaticWithoutRecord);
         [
             (self.test_open_edit(), OpenEdit),
             (self.test_open_view(), OpenView),
             (self.opened_new_by_test() && !self.modal && self.host.is_none(), OpenNew),
             (self.trapped_static_run_with_record(), TrappedRunWithRecord),
-            (trapped_without_record, TrappedRunWithoutRecord),
             (self.static_run_modal_with_record(), RunModalWithRecord),
         ]
         .into_iter()
@@ -165,13 +159,17 @@ impl PageState {
 }
 
 impl Session {
-    /// Whether the page `s`, whose Rec is temporary or not as `temporary` says, is one of [`CELLS`].
+    /// Whether the page `s`, whose Rec is temporary or not as `temporary` says, is one of [`CELLS`]: a temporary Rec never is.
     pub(crate) fn page_has_hand_on_cell(&self, s: &PageState, temporary: bool) -> bool {
         self.page_is_one_of(s, temporary, CELLS)
     }
 
     fn page_is_one_of(&self, s: &PageState, temporary: bool, cells: &[Cell]) -> bool {
         let facts = &self.engine.object_facts[s.object as usize];
+        // A temporary Rec of a page has no row: the cell pages that have one fill it with `Helper.FillOwn`, no cell statement.
+        if temporary {
+            return false;
+        }
         let kind = match facts.page_type {
             Some(PageType::Card) => Card,
             Some(PageType::List) => List,
@@ -189,7 +187,6 @@ impl Session {
         };
         cells.iter().any(|c| {
             c.kind == kind
-                && c.temporary == temporary
                 && c.view == facts.has_source_table_view
                 && c.route == route
                 && c.after == s.hand_on_move

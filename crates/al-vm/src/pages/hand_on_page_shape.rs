@@ -1,5 +1,5 @@
 //! The shape of a page whose action hands Rec on (assumption `by-value-validate-hand-on`), by structural equality with the
-//! cell pages (corpus PR 2060 at c8127ce14). `CELLS` reads the route, the move, the view, the temporary flag and the two facts
+//! cell pages (corpus PR 2060 at c8127ce14). `CELLS` reads the route, the move, the view and the two facts
 //! this file returns ([`PageFacts`]); this file reads what else the page declares and runs before the Validate. A page is a cell
 //! page only when each fact below equals the cells', and any other page keeps main's answer. Fact, where it is read, cell:
 //!
@@ -24,8 +24,7 @@
 //!   one `Rec.Validate(<Code Normal field of the base table in no key>, 'X')` (ByValueHandOnTableProcedure.al :278,
 //!   ByValueHandOnView.al :5911, field Code[10]; the length is not read: the OnValidate's view does not depend on it), and before it at most one `Rec.<Integer Normal field of the base table in no
 //!   key> := 1` (:5910, field Mode); the row `CELLS` marks `assign` is the two cells with it (:2445, :2466). The one argued
-//!   shape, not measured: no cell calls a page procedure, so that hop is argued from the IR walk (the procedure's statements
-//!   are the action's statements, run in the same frame of the same instance). A second Invoke of an action on one page
+//!   shape, not measured: no cell calls a page procedure, so that hop is argued from the IR walk (the procedure runs in its own frame, `records/nested_validate.rs:333`, on the same page instance, and the walk reads its statements as if they were the action's). A second Invoke of an action on one page
 //!   instance keeps main (`PageState::hand_on_invokes`; the codeunit cells :2600-2946 measure two Validates, no page does).
 //!
 //! The cells' own pages call an observation codeunit (`Reader.Record`), a helper (`Helper.Pass`, `FillOwn`): a call of another

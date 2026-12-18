@@ -4436,6 +4436,64 @@ page 51979 "PS Card TrapY"
     }
 }
 
+page 51996 "PS Card TempRec"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableTemporary = true;
+    layout
+    {
+        area(Content)
+        {
+            group(General) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Validate(Code, 'X');
+                end;
+            }
+        }
+    }
+}
+
+page 51997 "PS List TempRec"
+{
+    PageType = List;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableTemporary = true;
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Validate(Code, 'X');
+                end;
+            }
+        }
+    }
+}
+
 codeunit 51853 "PS Test"
 {
     Subtype = Test;
@@ -5580,6 +5638,27 @@ codeunit 51853 "PS Test"
     procedure Seed_NoValidate()
     begin
         Seed();
+    end;
+
+    // A page whose Rec is temporary has no row of the cells: it keeps main's answer.
+    [Test]
+    procedure Card_OpenEdit_TemporaryRec()
+    var
+        P: TestPage "PS Card TempRec";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure List_OpenEdit_TemporaryRec()
+    var
+        P: TestPage "PS List TempRec";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
     end;
 }
 
