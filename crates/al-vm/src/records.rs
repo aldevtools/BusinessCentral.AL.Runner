@@ -744,7 +744,8 @@ impl Session {
     pub(crate) fn unseeded_read(&self, t: &TableDef, temporary: bool, what: &str) -> Result<(), Signal> {
         self.note_row_code_read();
         if !temporary {
-            // Every read of a table's rows passes here, the indirect ones too (FlowField, TableRelation, list caption).
+            // Reads of a table's rows pass here, the indirect ones too (FlowField, list caption, a TableRelation check that
+            // finds no row). A TableRelation check notes its read where it reads (`relation_read_cx`).
             self.note_table_read(t.object);
             self.install_assumed(t.object);
             self.engine.events.apps.mark_reached(t.object as usize);
