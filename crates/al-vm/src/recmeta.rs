@@ -572,9 +572,10 @@ impl Session {
                         (ISOLATION_UPDLOCK | ISOLATION_REPEATABLE_READ, false) if before == *i => {
                             if *i == ISOLATION_REPEATABLE_READ
                                 && !self.tx.open.locks.lock_tx
-                                && self.tx.open.locks.lock_unpinned.is_none()
+                                && (self.tx.open.locks.lock_unpinned)
+                                    .is_none_or(|w| w == crate::state::UnpinnedLock::RecordRefLockTable)
                             {
-                                self.tx.open.locks.lock_unpinned = Some(crate::state::UnpinnedLock::Other(
+                                self.tx.open.locks.note_unpinned(crate::state::UnpinnedLock::Other(
                                     crate::records::REPEATABLE_READ_ASSIGNED_AGAIN,
                                 ));
                             }
@@ -795,7 +796,7 @@ impl Session {
                 if !rec.borrow().temporary {
                     self.tx.open.locks.lock_tx = true;
                     let table = rec.borrow().table;
-                    self.tx.open.locked_tables.push(table);
+                    self.tx.open.note_locked_table(&rec.borrow());
                     self.note_table_locked(rec, table);
                     self.note_row_lock_table(table);
                 }
@@ -2340,6 +2341,9 @@ impl Session {
             && !declared("onaftermodifyevent")
             && !self.global_enabled(t, crate::globaltriggers::GlobalOp::Modify)?;
         self.modify_all_sql_range(rec, t, pos, &value, (of_al, bulk, rows.is_empty()))?;
+        if !bulk && !rec.borrow().temporary && !self.through_recordref {
+            crate::version_entry::note_modify_all_by_row(&mut self.tx.write_counts);
+        }
         let outer = std::mem::replace(&mut self.bulk_modify, bulk);
         let r = self.modify_all_rows(rec, rows, pos, &value, (run_trigger, of_al), shared);
         self.bulk_modify = outer;

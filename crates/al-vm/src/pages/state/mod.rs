@@ -950,6 +950,9 @@ pub struct PageState {
     pub mode_switched_since_open: bool,
     /// What the test did to the page since it opened, for the hand-on cells (`pages/hand_on_route.rs`).
     pub hand_on_move: super::hand_on_cells::HandOnMove,
+    /// The mode the page had before the first such switch since it opened; read only while `mode_switched_since_open`
+    /// (`opened_in`).
+    pub mode_before_switch: PageMode,
     /// What closed the page the last time (`None` before the first close, reset when the page opens). Decides what the
     /// page's code reaches through a part after the close (`pages/held_page_part.rs`).
     pub closed_by: Option<ClosedBy>,
@@ -1289,6 +1292,24 @@ impl PageState {
     /// The same for the test's own `TestPage.OpenView`: the entry condition of a rule whose pins all open with OpenView.
     pub(crate) fn test_open_view(&self) -> bool {
         self.opened_by_test && self.mode == PageMode::View && !self.modal && self.host.is_none()
+    }
+
+    /// The built-in Edit or View action switches the page to `mode` (`Session::switch_mode`).
+    pub(crate) fn switch_mode_to(&mut self, mode: PageMode) {
+        if !self.mode_switched_since_open {
+            self.mode_before_switch = self.mode;
+        }
+        self.mode = mode;
+        self.mode_switched_since_open = true;
+    }
+
+    /// The mode the page opened in, whatever the Edit or View action switched it to since.
+    pub(crate) fn opened_in(&self) -> PageMode {
+        if self.mode_switched_since_open {
+            self.mode_before_switch
+        } else {
+            self.mode
+        }
     }
 
     /// The same for the test's own `TestPage.OpenNew`.
