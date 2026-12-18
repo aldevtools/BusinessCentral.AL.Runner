@@ -294,7 +294,7 @@ codeunit 97924 "FNN Tests"
     end;
 
     [Test]
-    procedure FieldNo_FreshVariable_TwoTableExtensionsStaysRefused()
+    procedure FieldNo_FreshVariable_TwoTableExtensionsInGroup1()
     var R: Record "FNN Row TwoExtensions"; Fresh: Record "FNN Row TwoExtensions";
     begin
         R.FilterGroup(1);

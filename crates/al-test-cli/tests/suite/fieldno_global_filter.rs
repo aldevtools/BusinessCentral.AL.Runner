@@ -2,9 +2,9 @@
 //! filter, so a table whose filter group 1 (the global group) another record set does not change their answers: they are
 //! not refused (corpus: FieldNoGlobalFilter.al, PR 1751, FieldNoGlobalFilterForms.al, and the matrix of PR 2363). The
 //! calls that already ran before stay clean passes; only the call that needs the exception carries the assumption mark.
-//! Tables with a subscriber, triggers of their own or one table extension, and filters on a Guid, Code, Date or table extension
+//! Tables with a subscriber, triggers of their own or table extensions, and filters on a Guid, Code, Date or table extension
 //! field are measured by `FieldNoGlobalFilterMatrixKeys.al` (PR 2363) and run through the assumption. The shapes no cell measures
-//! (two table extensions, a Duration filter) keep the refusal.
+//! (a Duration filter) keep the refusal.
 
 use al_builtins::assumptions::Assumption;
 use al_test_cli::report::Outcome;
@@ -181,7 +181,7 @@ codeunit 70971 T
     end;
 
     [Test]
-    procedure Fresh_TwoTableExtensions_StaysRefused()
+    procedure Fresh_TwoTableExtensions_Runs()
     var R: Record "FN Row Two Ext"; Fresh: Record "FN Row Two Ext";
     begin
         R.FilterGroup(1);
@@ -224,7 +224,13 @@ fn field_no_on_a_table_with_an_integer_global_filter_runs_and_marks_only_the_exc
             _ => (true, marked.clone()),
         };
         assert_eq!(*outcome == Outcome::Pass, want_pass, "{name}: {o:?}");
-        assert_eq!(*marks, want_marks, "{name}: {o:?}");
+        // A test that runs after the refused Duration test carries the runner's own `ran-after-refused-step` mark.
+        let own: Vec<_> = marks
+            .iter()
+            .filter(|m| **m != Assumption::RanAfterRefusedStep)
+            .cloned()
+            .collect();
+        assert_eq!(own, want_marks, "{name}: {o:?}");
     }
 }
 

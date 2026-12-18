@@ -909,38 +909,35 @@ impl Session {
         self.group1_refusal(taken_back, op)
     }
 
-    /// The tables and filters the cells of corpus PR 2363 measured (`FieldNoGlobalFilterMatrix*.al` and the keys file
-    /// `FieldNoGlobalFilterMatrixKeys.al`): a table with or without triggers of its own, event subscribers, and none or one table
-    /// extension; every filter of the entry on a field of a measured type (Integer, BigInteger, Decimal, Date, Time, DateTime,
-    /// Boolean, Option, Enum, Text, Code or Guid), in the primary key (one field or two) or outside it, an extension field
-    /// included. The cells have no table with two table extensions, nor a filter on another type (Duration, Byte, Char,
-    /// DateFormula): those keep the refusal.
+    /// The filters the cells of corpus PR 2363 measured (`FieldNoGlobalFilterMatrix*.al` and the keys file
+    /// `FieldNoGlobalFilterMatrixKeys.al`): every filter of the entry is on a field of a measured type (Integer, BigInteger,
+    /// Decimal, Date, Time, DateTime, Boolean, Option, Enum, Text, Code or Guid), in the primary key (one field or two) or
+    /// outside it, an extension field included. The read takes the table's definition, which a table extension adds to; the
+    /// cells hold a table with none and with one extension and read the same answer, so the number of extensions decides
+    /// nothing. The cells have no filter on another type (Duration, Byte, Char, DateFormula): those keep the refusal.
     fn entry_definition_read_measured(&self, rec: &Rec, e: &Entry) -> bool {
         let Ok(t) = self.table(rec) else {
             return false;
         };
-        let object = &self.engine.program.objects[t.object as usize];
-        let extensions = object.table.as_ref().map(|schema| schema.extensions.len());
-        matches!(extensions, Some(0 | 1))
-            && e.filters.iter().all(|f| {
-                t.fields.get(f.field).is_some_and(|d| {
-                    matches!(
-                        d.ty,
-                        RtType::Integer
-                            | RtType::BigInteger
-                            | RtType::Decimal
-                            | RtType::Date
-                            | RtType::Time
-                            | RtType::DateTime
-                            | RtType::Boolean
-                            | RtType::Option(_)
-                            | RtType::Enum(_)
-                            | RtType::Text(_)
-                            | RtType::Code(_)
-                            | RtType::Guid
-                    )
-                })
+        e.filters.iter().all(|f| {
+            t.fields.get(f.field).is_some_and(|d| {
+                matches!(
+                    d.ty,
+                    RtType::Integer
+                        | RtType::BigInteger
+                        | RtType::Decimal
+                        | RtType::Date
+                        | RtType::Time
+                        | RtType::DateTime
+                        | RtType::Boolean
+                        | RtType::Option(_)
+                        | RtType::Enum(_)
+                        | RtType::Text(_)
+                        | RtType::Code(_)
+                        | RtType::Guid
+                )
             })
+        })
     }
 
     fn group1_refusal<T>(&self, taken_back: bool, op: Group1Op) -> Result<T, Signal> {
