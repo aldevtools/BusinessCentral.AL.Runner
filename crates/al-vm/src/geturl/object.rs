@@ -1,9 +1,10 @@
-//! Step O of `GetUrl`: the object part. A record given with a Report, Table, Codeunit, Query or XMLport, or with Page 0 or -1, has no
-//! address: the empty text, in every record state and form, for a Record and an open RecordRef, on every client type of
+//! Step O of `GetUrl`: the object part. A record given with a Report, Table, Codeunit, Query or XMLport of any id, or with a Page of id 0 or less, has
+//! no address: the empty text, in every record state and form, for a Record and an open RecordRef, on every client type of
 //! Web, Default and Windows (corpus PR 2365, `GetUrlRecordStates.al`; corpus PR 2098, `GetUrlPageRecordClients.al`, assumption
-//! `geturl-page-record-five-arguments`). The page id is only a number in the text of a page with a positive id: BC does not look the
-//! page up (`GUPGetUrlPageRecord.Codeunit.al` `page unknown`). A positive id of an object the program does not hold is not
-//! measured and keeps main's answer.
+//! `geturl-page-record-five-arguments`). BC does not look the object up: a Page with any positive id gives the address, whether
+//! a page of that id exists or not (`GUPGetUrlPageRecord.Codeunit.al:506`, `:519`, `:532`, corpus PR 2098), and the ids 99999,
+//! 2147483647 and -5 of every object type answer as an id that exists (probe cells M1, `GetUrlMissingIdsAndStates.al` of the
+//! probe branch on corpus PR 2365, local corpus commit d65e697d0, not pushed while corpus pushes are on hold).
 
 use super::member;
 use crate::Session;
@@ -28,28 +29,15 @@ fn record_form(args: &[Value]) -> bool {
     args.len() == 5 || (args.len() == 6 && matches!(args.get(5), Some(Value::Boolean(_))))
 }
 
-/// The object of [`no_address_type`] `kind` with a positive `id` that the compiled program holds. An id of no object is not
-/// measured (cell M1 of the probe hand-off): it keeps main's answer.
-fn declared_object(s: &Session, kind: &str, id: i32) -> bool {
-    let obj = match kind {
-        "Report" => al_ir::ObjKind::Report,
-        "Table" => al_ir::ObjKind::Table,
-        "Codeunit" => al_ir::ObjKind::Codeunit,
-        "Query" => al_ir::ObjKind::Query,
-        _ => al_ir::ObjKind::XmlPort,
-    };
-    s.compiled_object(obj, id).is_some()
-}
-
-/// Whether the call is one whose answer is the empty text for every record state: Page 0 or -1, or an object of
-/// [`no_address_type`] with id 0, -1 or an object that exists ([`declared_object`]), with a record and 5 arguments or UseFilters.
-fn empty_text_form(s: &Session, args: &[Value], id: i32) -> bool {
+/// Whether the call is one whose answer is the empty text for every record state: a Page of id 0 or less, or an object of
+/// [`no_address_type`] of any id, with a record and 5 arguments or UseFilters.
+fn empty_text_form(args: &[Value], id: i32) -> bool {
     // A closed RecordRef is not measured on the http tier: it keeps main's answer.
     record_form(args)
         && (matches!(args.get(4), Some(Value::Record(_))) || is_open_recordref(args.get(4)))
         && match member(args.get(2)).as_deref() {
-            Some("Page") => id == 0 || id == -1,
-            Some(k) if no_address_type(Some(k)) => id == 0 || id == -1 || declared_object(s, k, id),
+            Some("Page") => id <= 0,
+            Some(k) if no_address_type(Some(k)) => true,
             _ => false,
         }
 }
@@ -113,7 +101,7 @@ pub(super) fn object_part(s: &Session, family: Family, args: &[Value]) -> Result
             // Tablet, page 0 with UseFilters true (GetUrl_ObjectIdZero_Record_2 `tablet_page0_true`, corpus PR 1248).
             Family::Tablet => args.len() == 6 && page && id <= 0 && flag(true),
         };
-    let measured = !main_pin && !matches!(family, Family::Tablet) && empty_text_form(s, args, id);
+    let measured = !main_pin && !matches!(family, Family::Tablet) && empty_text_form(args, id);
     if !main_pin && !measured {
         return Ok(ObjectPart::Address);
     }

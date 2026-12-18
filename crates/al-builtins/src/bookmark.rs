@@ -88,21 +88,38 @@ pub fn record_id_shape_pinned(shape: &[&RtType]) -> bool {
     url_shape_pinned(shape) || matches!(shape, [RtType::Option(_), RtType::Code(Some(20)), RtType::Integer])
 }
 
+/// Which characters of a Code value [`encode`] writes: `Any` for GetUrl (every character is two UTF-16 little endian bytes,
+/// taken after the upper-case conversion of the Code field: `Ä`, `Ā`, `ÿ`, `€`, `Ω` and a surrogate pair next to a Guid and in
+/// a key of one Code[20] field, corpus PR 2365 probe cells M2, `GetUrlMissingIdsAndStates.al` of the probe branch, local corpus
+/// commit d65e697d0; assumption `geturl-guid-key-bookmark`), `Ascii` for `Format(RecordId)`, which no cell measures with another one.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum CodeChars {
+    Any,
+    Ascii,
+}
+
+/// Whether a key value is a Code with a character that is not ASCII, which no pinned key of main holds ([`CodeChars::Any`]).
+pub fn has_non_ascii_code(values: &[&Value]) -> bool {
+    values.iter().any(|v| matches!(v, Value::Code(c) if !c.as_str().is_ascii()))
+}
+
 /// The size and the bytes (zero bytes at the end dropped) of the bookmark of table `table_id` with the key `values` of the
 /// types `shape` (see [`url_key_served`]); `Err` names a key value whose form is not pinned.
-pub fn encode(table_id: u32, shape: &[&RtType], values: &[&Value]) -> Result<(usize, Vec<u8>), String> {
+pub fn encode(
+    table_id: u32,
+    shape: &[&RtType],
+    values: &[&Value],
+    code_chars: CodeChars,
+) -> Result<(usize, Vec<u8>), String> {
     let mut data: Vec<u8> = table_id.to_le_bytes().to_vec();
     let mut size = 6usize;
-    let has_guid = shape.iter().any(|t| matches!(t, RtType::Guid));
     for v in values {
         match v {
             Value::Code(c) => {
                 // A Code holds no leading or trailing space (` A` and `A ` give the bookmark of `A`, corpus PR 2365, GetUrlGuidCodeValues.al).
                 let s = c.as_str().trim_matches(' ');
-                // A character below U+0100 is two bytes, as the umlaut of `Ä1` is `c4 00` next to a Guid (corpus PR 2365); not
-                // measured outside a key with a Guid, and a character from U+0100 on cannot be told from a Latin-1 form there.
-                if !s.chars().all(|c| c.is_ascii() || has_guid && (c as u32) < 0x100) {
-                    return Err("GetUrl bookmark of a Code value with a non-ASCII character (not pinned)".into());
+                if code_chars == CodeChars::Ascii && !s.is_ascii() {
+                    return Err("a bookmark of a Code value with a non-ASCII character (not pinned)".into());
                 }
                 // A non-empty Code is marked 0xff, an empty one 0x00 (corpus:"LT T GetUrl Tests"/GetUrl_Web_BookmarkOfCodeKeys `two second empty`,
                 // `two first empty`); a Code that starts with a digit: see `code_marker`.
@@ -246,7 +263,7 @@ mod tests {
         } else {
             (vec![&code_ty, first], vec![&code, &guid])
         };
-        encode(table, &shape, &values).expect("a measured Code")
+        encode(table, &shape, &values, CodeChars::Any).expect("a measured Code")
     }
 
     fn corpus(b64: &str) -> Vec<u8> {
@@ -296,19 +313,30 @@ mod tests {
         let code_ty = RtType::Code(Some(10));
         for code in ["1", "1A", "12"] {
             let (g, c) = (Value::Guid(G1), Value::Code(code.into()));
-            assert!(encode(83651, &[&guid, &code_ty], &[&g, &c]).is_err(), "Code {code:?}");
+            assert!(encode(83651, &[&guid, &code_ty], &[&g, &c], CodeChars::Any).is_err(), "Code {code:?}");
         }
     }
 
     #[test]
-    fn a_character_from_u0100_on_or_outside_a_guid_key_refuses() {
+    fn a_character_from_u0100_on_is_two_utf16_bytes_as_the_cells_of_probe_m2_show() {
         let guid = RtType::Guid;
-        let code_ty = RtType::Code(Some(10));
-        for code in ["A\u{20ac}1", "A\u{3a9}", "A\u{1f600}"] {
-            let (g, c) = (Value::Guid(G1), Value::Code(code.into()));
-            assert!(encode(83651, &[&guid, &code_ty], &[&g, &c]).is_err(), "Code {code:?}");
+        // The probe cells M2 (`A€1` = 41 00 ac 20 31 00, `AΩ` = a9 03, `A😀` = 3d d8 00 de), after the marker at 22..25.
+        for (code, bytes) in [
+            ("A\u{20ac}1", &[0x41, 0, 0xac, 0x20, 0x31, 0][..]),
+            ("A\u{3a9}", &[0x41, 0, 0xa9, 0x03][..]),
+            ("A\u{1f600}", &[0x41, 0, 0x3d, 0xd8, 0, 0xde][..]),
+            ("\u{100}1", &[0, 1, 0x31, 0][..]),
+        ] {
+            let (_, data) = wide(&guid, code, 83651, true);
+            assert_eq!(&data[25..25 + bytes.len()], bytes, "Code {code:?}");
         }
+    }
+
+    #[test]
+    fn format_recordid_takes_no_non_ascii_code() {
+        let code_ty = RtType::Code(Some(20));
         let c = Value::Code("\u{c4}1".into());
-        assert!(encode(83651, &[&code_ty], &[&c]).is_err());
+        assert!(encode(83651, &[&code_ty], &[&c], CodeChars::Ascii).is_err());
+        assert!(encode(83651, &[&code_ty], &[&c], CodeChars::Any).is_ok());
     }
 }

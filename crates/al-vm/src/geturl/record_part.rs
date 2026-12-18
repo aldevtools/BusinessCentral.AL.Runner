@@ -2,8 +2,10 @@
 //! bookmark is that of the key at the current position of the record, whatever its state: stored or not, temporary
 //! (`Record` or `RecordRef.Open(.., true)`), filtered, marked, marked only, on any page (corpus PR 2365,
 //! `GetUrlRecordStates.al`, assumption `geturl-record-states`). The key bytes are `al_builtins::bookmark` (step K). Filters show only
-//! with UseFilters true. A temporary, marked or marked-only record with a filter and UseFilters true is not measured (cell M3 of
-//! the probe hand-off): it keeps main's refusal.
+//! with UseFilters true. A filter with UseFilters true shows its text on a temporary, marked or marked-only record too, and a mark or
+//! marked only changes neither the bookmark nor the filter text (probe cells M3, `GetUrlMissingIdsAndStates.al` of the probe
+//! branch on corpus PR 2365, local corpus commit d65e697d0, not pushed while corpus pushes are on hold; assumption
+//! `geturl-record-states`).
 
 use super::{base64, encode};
 use crate::Session;
@@ -18,18 +20,11 @@ impl Session {
     pub(super) fn url_record_part(&mut self, rec: &Rec, use_filters: bool) -> Result<Option<String>, Signal> {
         let t = self.table(rec)?;
         // A temporary record, a RecordRef.Open(.., true), a marked record and marked only each alone with UseFilters false: the
-        // bookmark of the key (flagged pass); with UseFilters true and no filter no bookmark. The unmeasured combination is a state with a
-        // filter and UseFilters true.
+        // bookmark of the key (flagged pass); with UseFilters true and no filter no bookmark, with a filter its text.
         let record_state = {
             let r = rec.borrow();
             let marked = !r.marks.is_empty();
-            let state = r.temporary || r.marked_only || marked && use_filters;
-            if use_filters && !r.filters.is_empty() && (r.temporary || r.marked_only || marked) {
-                return unsupported(
-                    "GetUrl with UseFilters true and a filter on a temporary or marked record (not pinned)",
-                );
-            }
-            state
+            r.temporary || r.marked_only || marked && use_filters
         };
         if use_filters {
             let (groups_ok, mut fields) = {
@@ -47,6 +42,9 @@ impl Session {
                     assume_record_states();
                 }
                 return Ok(None);
+            }
+            if record_state {
+                assume_record_states();
             }
             fields.sort_unstable();
             fields.dedup();
@@ -81,9 +79,10 @@ impl Session {
             );
         }
         let values: Vec<&Value> = key.iter().map(|&p| &r.fields[p]).collect();
-        let (size, data) = al_builtins::bookmark::encode(table_id, &shape, &values).map_err(Signal::unsupported)?;
+        let (size, data) = al_builtins::bookmark::encode(table_id, &shape, &values, al_builtins::bookmark::CodeChars::Any)
+            .map_err(Signal::unsupported)?;
         // The keys main pins are a clean pass; every other served key is flagged.
-        if !al_builtins::bookmark::url_shape_pinned(&shape) {
+        if !al_builtins::bookmark::url_shape_pinned(&shape) || al_builtins::bookmark::has_non_ascii_code(&values) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GetUrlGuidKeyBookmark);
         }
         if record_state {
