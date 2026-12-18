@@ -344,6 +344,7 @@ impl Session {
             let first_run = !s.ran;
             self.forget_flags_at_reopen(&mut s, first_run, (test_open, mode));
             s.open = true;
+            s.card_landed = false;
             s.open_language = Some(language);
             s.ran = true;
             s.mode = mode;

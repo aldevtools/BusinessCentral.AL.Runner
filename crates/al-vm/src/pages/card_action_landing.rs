@@ -90,6 +90,7 @@ impl Session {
             rec.borrow_mut().fields = fields;
         } else {
             self.mark_closed(st);
+            st.borrow_mut().card_landed = true;
         }
         Ok(())
     }
@@ -196,11 +197,21 @@ impl Session {
         }
         let measured = match recv {
             PageRecv::TestField => Self::field_read(name),
-            PageRecv::TestPage => matches!(name, PageMethod::Next | PageMethod::Close | PageMethod::Filter),
+            PageRecv::TestPage => matches!(
+                name,
+                PageMethod::Next
+                    | PageMethod::Close
+                    | PageMethod::Filter
+                    | PageMethod::OpenView
+                    | PageMethod::OpenEdit
+                    | PageMethod::OpenNew
+            ),
             PageRecv::TestFilter => name == PageMethod::GetFilter,
             _ => false,
         };
-        if st.borrow().card_landed && !measured {
+        // A Card the landing closed (`open` is false) is not opened again on the same variable: no cell does.
+        let reopens = matches!(name, PageMethod::OpenView | PageMethod::OpenEdit | PageMethod::OpenNew);
+        if st.borrow().card_landed && (!measured || reopens && !st.borrow().open) {
             return unsupported(format!(
                 "TestPage.{}() on a Card after an action's filter landed it on another row (only field reads, Filter.GetFilter, Next and Close are measured)",
                 name.name()

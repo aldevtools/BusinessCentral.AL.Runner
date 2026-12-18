@@ -1,0 +1,6 @@
+# key	entry
+R8 Tests::LandCloseReopen	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R8 Tests::LandCloseReopenNoMove	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R8 Tests::LandOpenAgain	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R8 Tests::ClosedByLandingRead	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R8 Tests::ClosedByLandingReopen	REFUSED TestPage.OpenView() on a Card after an action's filter landed

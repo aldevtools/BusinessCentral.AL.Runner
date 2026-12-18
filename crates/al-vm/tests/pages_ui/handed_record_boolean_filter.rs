@@ -372,6 +372,31 @@ codeunit 50142 T
         exit(P."Entry No.".Value());
     end;
 
+    procedure CardActionLandThenReopen(): Text
+    var E: Record "Bool Rec Entry"; P: TestPage "Bool Rec Card";
+    begin
+        E."Entry No." := 1; E.Open := false; E.Insert();
+        E."Entry No." := 2; E.Open := true; E.Insert();
+        P.OpenView();
+        P.SetOpen.Invoke();
+        P.Close();
+        P.OpenView();
+        P.GoToKey(1);
+        exit(P."Entry No.".Value());
+    end;
+
+    procedure CardActionClosedThenReopen(): Text
+    var E: Record "Bool Rec Entry"; P: TestPage "Bool Rec Card";
+    begin
+        E."Entry No." := 1; E.Open := false; E.Insert();
+        E."Entry No." := 2; E.Open := false; E.Insert();
+        P.OpenView();
+        P.SetNone.Invoke();
+        P.OpenView();
+        P.GoToKey(2);
+        exit(P."Entry No.".Value());
+    end;
+
     procedure CardActionGetOneOpenView(): Text
     begin
         exit(CardActionGetOne(false));
@@ -1109,6 +1134,19 @@ fn a_boolean_view_with_no_matching_row_at_or_after_the_start_row_keeps_mains_row
     assert_eq!(text(run_in(SRC, "T", "CardActionMatchBeforeStart")), "3");
     assert_eq!(text(run_in(SRC, "T", "CardActionNoMatch")), "1");
     assert!(!take_hits().contains(&Assumption::CardActionFilteredRowLands));
+}
+
+#[test]
+fn a_card_that_an_action_landed_or_closed_opens_again_on_the_same_variable() {
+    // The landing mark ends with the open it belongs to: Close, or the close the landing itself made, then OpenView and GoToKey
+    // on the same TestPage variable are calls of a fresh page, not of a landed one.
+    take_hits();
+    assert_eq!(text(run_in(SRC, "T", "CardActionLandThenReopen")), "1");
+    // The Card the landing itself closed: opening it again on the same variable is not measured, so it refuses.
+    assert!(matches!(
+        run_in(SRC, "T", "CardActionClosedThenReopen"),
+        Err(al_builtins::native::Signal::Unsupported(_))
+    ));
 }
 
 #[test]

@@ -791,6 +791,7 @@ pub struct PageState {
     /// nothing, the Next after it reads the row it lands on twice); a move is refused.
     pub action_landed_on_new_row: bool,
     /// An action's filter landed a Card on another row (`card_action_landing.rs`): only the calls of the cells follow, the rest is refused.
+    /// Cleared when the page opens again (`open_page_as_inner`) and when it closes (`mark_closed`): a reopened variable is a fresh page.
     pub card_landed: bool,
     /// The action of a tree part that showed no row left rows and the part read them (al-vm `pages/part_tree_typed.rs`
     /// `land_empty_tree_part_after_action`); read and cleared by `action_invoke`.
