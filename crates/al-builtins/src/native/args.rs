@@ -19,16 +19,15 @@ pub(super) fn int_arg(args: &[Value], i: usize) -> Option<i64> {
 /// `System.HeldDecimalAsInteger#1`: the argument of an Integer parameter of a builtin that is a Variant (al-sema
 /// `lower::call`). A Variant that holds a Decimal converts as a checked cast to Integer: a whole value converts, a fraction
 /// or a value past Int32 raises ConversionCast with the value as written, no rounding (assumption `decimal-in-integer-parameter`,
-/// corpus pull request 2110, ArgVariantFormat.al, ArgVariantCopyStr.al, ArgVariantOther.al). A BigInteger within Int32 converts too (`List.Get(V)`, ArgVariantOther.al `ListGet_VBig3`). A Variant that holds anything
-/// else reaches the builtin as it is: no cell measures another kind.
+/// corpus pull request 2110, ArgVariantFormat.al, ArgVariantCopyStr.al, ArgVariantOther.al). A Variant that holds anything else (a BigInteger
+/// included: main's own read of it is clean) reaches the builtin as it is.
 pub(super) fn held_decimal_as_integer(
     _: &mut dyn Ctx,
     _: Option<&mut Value>,
     args: &mut [Value],
 ) -> Result<Value, Signal> {
     let v = args.first().cloned().unwrap_or(Value::Null);
-    let holds_int32_big = matches!(v, Value::BigInteger(n) if i32::try_from(n).is_ok());
-    if matches!(v, Value::Decimal(_)) || holds_int32_big {
+    if matches!(v, Value::Decimal(_)) {
         crate::assumptions::assume(crate::assumptions::Assumption::DecimalInIntegerParameter);
         return crate::ops::convert(v, &crate::value::RtType::Integer);
     }

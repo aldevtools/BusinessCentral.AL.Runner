@@ -288,7 +288,7 @@ impl Lowerer<'_> {
             // A Decimal in the Integer parameter of any other builtin converts by its value, whatever the expression: a checked
             // cast, a fraction or a value past Int32 raises ConversionCast (assumption `decimal-in-integer-parameter`, corpus pull
             // request 2110 ArgDecFormat.al, ArgDecOther.al, ArgFormsFormat.al).
-            ("Integer", _) if *self.ty_ref(a) == Ty::Decimal && !text_function_reads_decimal(id) => {
+            ("Integer", _) if *self.ty_ref(a) == Ty::Decimal && !builtin_reads_decimal_itself(id) => {
                 self.assume(al_builtins::assumptions::Assumption::DecimalInIntegerParameter);
                 Some(Ty::Integer)
             }
@@ -298,9 +298,9 @@ impl Lowerer<'_> {
 
     /// The argument `a` of a builtin parameter `param`, converted before the call when it converts: to the type
     /// `builtin_arg_slot` names, or, for a Variant argument of an Integer parameter, through `System.HeldDecimalAsInteger#1`,
-    /// which converts a Variant that holds a Decimal, or a BigInteger within Int32, and passes any other kind on (assumption
-    /// `decimal-in-integer-parameter`, set when a Decimal is held). The text functions and the List methods but `List.Get` read a
-    /// Decimal themselves as main did, so their Variant is passed as it is.
+    /// which converts a Variant that holds a Decimal and passes any other kind on (assumption `decimal-in-integer-parameter`, set
+    /// when a Decimal is held). The builtins of `builtin_reads_decimal_itself` and the List methods but `List.Get` read a Decimal
+    /// themselves as main did, so their Variant is passed as it is. `List.Get` reads a Variant that holds a BigInteger itself.
     fn builtin_arg_conversion(
         &mut self,
         id: &str,
@@ -313,7 +313,7 @@ impl Lowerer<'_> {
         }
         let variant_in_integer = param == "Integer"
             && *self.ty_ref(a) == Ty::Variant
-            && !text_function_reads_decimal(id)
+            && !builtin_reads_decimal_itself(id)
             && (id == "List.Get#1" || !matches!(receiver.map(|r| self.ty_of(r)), Some(Ty::List(_))));
         if !variant_in_integer {
             return Ok(None);
@@ -1456,13 +1456,20 @@ impl Lowerer<'_> {
     }
 }
 
-/// The text functions whose Integer parameters read a Decimal themselves, whole or with a fraction
-/// (al-builtins `textfns::int_or_decimal`; text/text-methods/PadStr.Codeunit.al:122-235 and the CopyStr, DelStr, InsStr and
-/// SelectStr `*Decimal*` tests): a clean pin, so they get no conversion and no assumption here.
-fn text_function_reads_decimal(id: &str) -> bool {
+/// The builtins whose Integer parameter reads a Decimal itself and has a clean pin, so they get no conversion and no
+/// assumption here: the text functions (al-builtins `textfns::int_or_decimal`; text/text-methods/PadStr.Codeunit.al:122-235 and
+/// the CopyStr, DelStr, InsStr and SelectStr `*Decimal*` tests) and `Enum.FromInteger`, whose Variant holding a Decimal is
+/// pinned (al-language/types/enum-option/EnumFromIntegerVariant.al:41 `FromInteger_VariantHolding`, answered by the Decimal
+/// arm of `enum_from_integer`).
+fn builtin_reads_decimal_itself(id: &str) -> bool {
     matches!(
         id,
-        "Text.CopyStr#1" | "Text.DelStr#1" | "Text.InsStr#1" | "Text.PadStr#1" | "Text.SelectStr#1"
+        "Text.CopyStr#1"
+            | "Text.DelStr#1"
+            | "Text.InsStr#1"
+            | "Text.PadStr#1"
+            | "Text.SelectStr#1"
+            | "Enum.FromInteger#1"
     )
 }
 

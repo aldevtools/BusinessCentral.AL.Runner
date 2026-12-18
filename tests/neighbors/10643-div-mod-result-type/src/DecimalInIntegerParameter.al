@@ -240,6 +240,30 @@ codeunit 73000 "NB10643 Decimal In Integer"
         Expect('cdef', CopyStr('abcdef', V));
     end;
 
+    // ---- kept as main has it: a Variant that holds a BigInteger in Format; no mark, as main read it
+    [Test]
+    procedure Variant_BigInteger_InFormat()
+    var
+        V: Variant;
+        B: BigInteger;
+    begin
+        B := 3;
+        V := B;
+        Expect('  5', Format(5, V));
+    end;
+
+    // ---- kept as main has it: Enum.FromInteger with a Variant that holds a Decimal reads it itself (clean pin)
+    [Test]
+    procedure Variant_Decimal_InEnumFromInteger()
+    var
+        V: Variant;
+        K: Enum "NB10643 Kind";
+    begin
+        V := 1.0;
+        K := Enum::"NB10643 Kind".FromInteger(V);
+        Expect('1', Format(K.AsInteger()));
+    end;
+
     // ---- Format of the quotient with no length: the value state of the pinned shape
     [Test]
     procedure FormatQuotient_InsideInt32()
