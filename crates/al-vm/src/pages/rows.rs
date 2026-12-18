@@ -2933,11 +2933,7 @@ impl Session {
                 }
                 if vetoed {
                     self.refuse_unpinned_modal_veto(&st)?;
-                    self.last_error = al_builtins::native::AlError {
-                        message: "The page cannot be closed at this time.".into(),
-                        code: "FormCloseNotAllowed".into(),
-                        ..Default::default()
-                    };
+                    self.last_error = crate::pages::state::veto_error();
                 }
                 self.mark_closed(&st);
                 st.borrow_mut().result = Some("None".into());

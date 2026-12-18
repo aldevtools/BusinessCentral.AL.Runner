@@ -248,7 +248,7 @@ pub fn layout(obj: &ast::Object) -> Layout {
                 other => out.reasons.push(format!("Format = {other} is not supported")),
             },
             // An XmlPort marked obsolete with Pending still exports as before; the reason and the tag are compile-time notes
-            // (streams/UObsoleteObjects.al:221-240, corpus:"LT U Obsolete Pending Tests"/Pending_QueryReportXmlPort_StillRun). Another state is not pinned.
+            // (corpus:xmlport:"LT U Obsolete XmlPort", corpus:"LT U Obsolete Pending Tests"/Pending_QueryReportXmlPort_StillRun). Another state is not pinned.
             "obsoletestate" if value.trim().eq_ignore_ascii_case("pending") => {}
             // UseRequestPage: Export and Import never open the request page; for Xmlport.Run the property is not pinned (al-vm
             // xmlports/run_request.rs refuses a Run of a port that declares it).
@@ -270,7 +270,7 @@ pub fn layout(obj: &ast::Object) -> Layout {
                     .run_reasons
                     .push(format!("xmlport property inlineschema = {other} is not pinned")),
             },
-            // xmlports/shapes-properties/YXmlPortProps.al:582 (UseLax_Import_AcceptsUnknownElements): the import skips an element of
+            // corpus:"LT Y XmlPort Tests"/UseLax_Import_AcceptsUnknownElements (UseLax_Import_AcceptsUnknownElements): the import skips an element of
             // another namespace at the end of a sequence; the run checks the shapes it pins.
             "uselax" => match value.trim().to_ascii_lowercase().as_str() {
                 "true" => out.use_lax = true,
@@ -279,7 +279,7 @@ pub fn layout(obj: &ast::Object) -> Layout {
                     .run_reasons
                     .push(format!("xmlport property uselax = {other} is not pinned")),
             },
-            // YXmlPortProps.al:607 (XmlVersionNo_Export_Declaration): V10 and V11 export the same `version="1.0"` declaration, and
+            // corpus:"LT Y XmlPort Tests"/XmlVersionNo_Export_Declaration (XmlVersionNo_Export_Declaration): V10 and V11 export the same `version="1.0"` declaration, and
             // the import reads a declaration as it always does (`1.1` is refused by the reader on a V11 port as on any other).
             "xmlversionno" => match value.trim().to_ascii_lowercase().as_str() {
                 "v10" => {}
@@ -288,10 +288,10 @@ pub fn layout(obj: &ast::Object) -> Layout {
                     .run_reasons
                     .push(format!("xmlport property xmlversionno = {other} is not pinned")),
             },
-            // YXmlPortProps.al:628 (FileName_Export_Output): an export to a stream ignores it, named or empty. Only Xmlport.Run
+            // corpus:"LT Y XmlPort Tests"/FileName_Export_Output (FileName_Export_Output): an export to a stream ignores it, named or empty. Only Xmlport.Run
             // would use it, which the runtime does not implement.
             "filename" => {}
-            // YXmlPortProps.al:641: grant permissions the runtime does not enforce; an export runs as without them. The values
+            // corpus:"LT Y XmlPort Tests"/InherentPermissions_Export_WithoutExplicitPermission: grant permissions the runtime does not enforce; an export runs as without them. The values
             // read back through the XmlPort Metadata row (platform/objects.rs).
             "inherentpermissions" | "inherententitlements" => {}
             // corpus:xmlport:"LT Y XP Attr": one `prefix = 'uri'` pair; several in declaration order
@@ -354,7 +354,7 @@ pub fn layout(obj: &ast::Object) -> Layout {
                     value.trim()
                 )),
             },
-            // corpus:"LT XpT Import Options"/Import_PreserveWhitespace Import_PreserveWhitespace: an Xml import keeps the
+            // corpus:"LT XpT Import Options"/Import_PreserveWhitespace: an Xml import keeps the
             // white space around a Text value (al-vm xmlports.rs). What an export writes is not pinned (corpus:"LT XpT Import Options"/Export_PreserveWhitespace reads only that the
             // UTF-16 output is no UTF-8); another format is not pinned.
             "preservewhitespace" => match bool_prop(&value) {
@@ -374,7 +374,7 @@ pub fn layout(obj: &ast::Object) -> Layout {
                 .push(format!("xmlport property {other} is not supported yet")),
         }
     }
-    // corpus:"W7 XmlPort Probes"/XmlPortExport_BytesPerDeclaredEncoding XmlPortExport_BytesPerDeclaredEncoding and xmlports/import/
+    // corpus:"W7 XmlPort Probes"/XmlPortExport_BytesPerDeclaredEncoding and xmlports/import/
     // corpus:"LT XpT Encoding"/Encoding_CsvWindowsLength, corpus:"LT XpT Encoding"/Encoding_CsvWindowsEuroLength, corpus:"LT XpT Encoding"/Encoding_CsvWindowsUnmappable, corpus:"LT XpT Encoding"/Encoding_CsvUtf16Length, corpus:"LT XpT Encoding"/Encoding_CsvMsDosLength: the bytes a VariableText export writes for MSDOS, WINDOWS and UTF16. Another format or value is
     // not pinned.
     if let Some(enc) = out.text_encoding.clone() {
@@ -388,14 +388,15 @@ pub fn layout(obj: &ast::Object) -> Layout {
     }
     // A DefaultNamespace that UseDefaultNamespace does not use changes nothing: an export writes no `xmlns` for it and an import
     // does not find a root in a namespace, one without is imported, with Namespaces, UseLax, PreserveWhiteSpace, InlineSchema and
-    // XmlVersionNo = V11 alike (xmlports/import/XpTNamespaces.al:Import_DefaultNs*, xmlport 73418;
+    // XmlVersionNo = V11 alike (corpus:"LT XpT Namespaces":Import_DefaultNs*, xmlport 73418;
     // corpus:"LT P121 XP DefNsFalse Test"/P121_ExportImport; corpus:"LT Y83 Namespace Tests"/Ns_DnOnly,
     // Ns_DnFalseUtf8, Ns_DnNsprefix, Ns_DnLax, Ns_DnPws, Ns_DnInline, Ns_DnV11, needs the corpus bump). Without DefaultNamespace it
     // is inert.
     // An Xml export with PreserveWhiteSpace writes the same as without it, with Encoding = UTF8 or the default UTF16, white space
     // of a text element and a field element, a line end inside one included, with and without DefaultNamespace +
-    // UseDefaultNamespace (streams/Np4XmlPort.al:264 NP4_XmlPort_PreserveWhiteSpace_WithNamespace, :300
-    // _DefaultWhiteSpace_WithNamespace, :320 _PreserveWhiteSpace_NoNamespace, corpus master; corpus:"LT Y83 Namespace Tests"/Ns_Pws, Ns_PwsPrefix,
+    // UseDefaultNamespace (corpus:"LT NP4 XmlPort Tests"/NP4_XmlPort_PreserveWhiteSpace_WithNamespace,
+    // corpus:"LT NP4 XmlPort Tests"/NP4_XmlPort_DefaultWhiteSpace_WithNamespace,
+    // corpus:"LT NP4 XmlPort Tests"/NP4_XmlPort_PreserveWhiteSpace_NoNamespace, corpus master; corpus:"LT Y83 Namespace Tests"/Ns_Pws, Ns_PwsPrefix,
     // Ns_PwsUdnDn for UTF16, needs the corpus bump).
     let utf8 = out.encoding.as_deref().is_some_and(|e| e.eq_ignore_ascii_case("utf8"));
     // On a VariableText port it changes nothing for an export and for a quoted value of an import (corpus:"LT Y83 Namespace Tests"/Ns_PwsVt, needs
@@ -424,9 +425,9 @@ pub fn layout(obj: &ast::Object) -> Layout {
         }
     } else if use_default_namespace == Some(true) {
         // Without DefaultNamespace the port uses BC's own namespace `urn:microsoft-dynamics-nav/xmlports/x<id>` for every element
-        // (corpus:"BD XmlPort Tests"/SqUseDefaultNamespace_NoDefaultNamespace SqUseDefaultNamespace_NoDefaultNamespace, xmlport 89580: a text root, a table
+        // (corpus:"BD XmlPort Tests"/SqUseDefaultNamespace_NoDefaultNamespace, xmlport 89580: a text root, a table
         // element and field elements, no Namespaces; also the export of corpus:"LT DG XmlPort Leads"/Item108_NamespaceRules) and
-        // xmlports/shapes-properties/SgXmlPortOccurs.al:469-531 SG_DefaultNs_* (xmlport 89364: Encoding = UTF8, a field attribute
+        // corpus:"LT SG XP Occurs Tests"/SG_DefaultNs_Export, corpus:"LT SG XP Occurs Tests"/SG_DefaultNs_Import (xmlport 89364: Encoding = UTF8, a field attribute
         // in no namespace). Text attributes, prefixes, Namespaces, UseLax, InlineSchema, XmlVersionNo = V11, PreserveWhiteSpace and
         // the text formats are not pinned with it.
         bc_namespace = true;
@@ -443,10 +444,13 @@ pub fn layout(obj: &ast::Object) -> Layout {
     for top in obj.sections() {
         match top.name().to_ascii_lowercase().as_str() {
             "schema" => visit(&top, None, &mut out),
-            // metadata/platform-tables/AgXmlPortImport.al:94-96 (xmlport 78422), :312-327: a `requestpage { }` with
+            // corpus:xmlport:"LT AG XP Empty Request Page" (pinned by
+            // corpus:"LT AG XP Import"/RequestPage_EmptySection_ImportAndExport): a `requestpage { }` with
             // nothing in it changes nothing for Import and Export. The same holds with empty `layout` and `actions`
-            // sections inside it, both or one alone (xmlports 87564-87566 at :835-912, imported and exported at
-            // :476-512; the DemoTool's xmlport 101899 has this shape).
+            // sections inside it, both or one alone (corpus:xmlport:"LT QX XP RP Layout Actions",
+            // corpus:xmlport:"LT QX XP RP Layout Only", corpus:xmlport:"LT QX XP RP Actions Only", imported and exported in
+            // corpus:"LT AG XP Import"/QX_RequestPage_EmptyLayoutAndActions_ImportAndExport; the DemoTool's xmlport 101899 has
+            // this shape).
             // corpus:xmlport:"LT RD XP Linked Sorting" (xmlport 87744): a Caption, with empty layout and actions,
             // changes nothing either (static and instance Import and Export).
             "requestpage"
@@ -667,7 +671,7 @@ fn visit(section: &ast::Section, parent: Option<usize>, out: &mut Layout) {
                 // runs under former assumption `xmlport-view-filter-unlinked` (pinned on corpus master since bump 1030) (al-vm xmlports.rs `xp_apply_source_views`).
             } else if kind == K::Table && matches!(pn.as_str(), "unbound" | "width") && out.format == ir::XmlFormat::Xml
             {
-                // Neither changes an Xml port's export or import of a table element (xmlports/shapes-properties/YXmlPortProps.al:390
+                // Neither changes an Xml port's export or import of a table element (corpus:xmlport:"LT Y XP Heading"
                 // BdUnbound_TableElement_ExportAndImport).
             } else if !allowed_properties(kind).contains(&pn.as_str()) {
                 // Refused when the port runs, not when it is declared: Base App's xmlport 1 sets
@@ -747,7 +751,7 @@ fn visit(section: &ast::Section, parent: Option<usize>, out: &mut Layout) {
             }
         }
         // A field element may hold a field attribute, a text attribute, a text element and a field element, each without nodes of
-        // its own (xmlports/shapes-properties/AfXmlPortAttrChildren.al:36-41, 71-75, 107-109). Other nodes below it are not pinned.
+        // its own (corpus:xmlport:"LT AF XP Attr", corpus:xmlport:"LT AF XP Child Text", corpus:xmlport:"LT AF XP Child Field"). Other nodes below it are not pinned.
         if kind == K::Field {
             for c in s.sections() {
                 let ck = c.name().to_ascii_lowercase();
@@ -921,7 +925,7 @@ fn occurs_refusal(layout: &Layout, i: usize) -> Option<String> {
             // pass (writer TT's branch al-runtime-rs-staging-tt, corpus:"LT QR XP Container Tests" TT_Confirm_Export_*; the VM registers
             // `xmlport-linked-once` and refuses its import).
             // With LinkFields the same pair runs on an export port: the lowest key of each pass, a pass without rows writes no
-            // element (corpus:"LT Y14 XP Tests"/LinkedZeroOnce_ZeroOneTwoChildren LinkedZeroOnce_ZeroOneTwoChildren, corpus master).
+            // element (corpus:"LT Y14 XP Tests"/LinkedZeroOnce_ZeroOneTwoChildren, corpus master).
             let once_ok = linked
                 && (layout.property(i, "LinkFields").is_none() || layout.direction == ir::XmlDirection::Export)
                 && layout
@@ -941,8 +945,8 @@ fn occurs_refusal(layout: &Layout, i: usize) -> Option<String> {
                 }
                 (Some("zero"), Some("once")) => Some((&["zero"][..], &["once"][..])),
                 // MinOccurs = Once with MaxOccurs = Once: the first row of each pass, and a pass without rows writes the record as
-                // it stands (streams/Np4XmlPort.al:348 NP4_XmlPort_OnceOnce_ZeroAndOneRows, :381 _TwoRows, corpus
-                // master; export only, the VM refuses the import as for the other unlinked pairs).
+                // it stands (corpus:"LT NP4 XmlPort Tests"/NP4_XmlPort_OnceOnce_ZeroAndOneRows,
+                // corpus:"LT NP4 XmlPort Tests"/NP4_XmlPort_OnceOnce_TwoRows, corpus master; export only, the VM refuses the import as for the other unlinked pairs).
                 (Some("once"), Some("once")) => Some((&["once"][..], &["once"][..])),
                 _ => None,
             };
@@ -964,8 +968,8 @@ fn occurs_refusal(layout: &Layout, i: usize) -> Option<String> {
                 && matches!(min_occurs.as_deref(), Some("once") | None)
                 && occurs("MaxOccurs").as_deref() == Some("once");
             // An explicit MinOccurs = Once on a linked one with LinkFields, on an export port, with MaxOccurs unset or Unbounded, is the
-            // default: the same text as without it (corpus:"XP NMO Tests" XpNestedMinOnceExport.al:232
-            // NMO_LinkedMin_Export, :241 NMO_LinkedMinMax_Export against :259 NMO_LinkedDefault_Export; BC 27, 28 and 29).
+            // default: the same text as without it (corpus:"XP NMO Tests"/NMO_LinkedMin_Export,
+            // corpus:"XP NMO Tests"/NMO_LinkedMinMax_Export against corpus:"XP NMO Tests"/NMO_LinkedDefault_Export; BC 27, 28 and 29).
             // A temporary line, or one with a SourceTableView, runs the same way (corpus PR 2076 ROZM_NmoTempLine, ROZM_NmoViewLine, assumption
             // `xmlport-root-once-zero-lines`); the VM refuses a view that is not a filter and both together.
             let linked_min_once = linked
@@ -1204,8 +1208,11 @@ pub fn build(cx: &Context, mut reasons: Vec<String>) -> ir::XmlPort {
                     ));
                 }
                 // UseTemporary with AutoSave = false: the triggers run as for a saved row and see the imported values, the temporary
-                // table holds only what a trigger inserts, the database is unchanged (xmlports/shapes-properties/AjRunAndXmlPort.al:519-600,
-                // QS_*_AutoSaveFalse*, and :447 XmlPort_UseTemporary_AutoSaveFalse_Import). Pinned for a table element right below the
+                // table holds only what a trigger inserts, the database is unchanged (corpus:"LT AJ XmlPort Temp"/XmlPort_UseTemporary_AutoSaveFalse_Import,
+                // corpus:"LT AJ XmlPort Temp"/QS_VariableText_TempInteger_AutoSaveFalse,
+                // corpus:"LT AJ XmlPort Temp"/QS_VariableText_TempInteger_AutoSaveFalse_ManualInsert,
+                // corpus:"LT AJ XmlPort Temp"/QS_Xml_TempTable_AutoSaveFalse_Values,
+                // corpus:"LT AJ XmlPort Temp"/QS_Xml_TempTable_AutoSaveFalse_ManualInsert). Pinned for a table element right below the
                 // root, Xml and VariableText, without AutoUpdate or AutoReplace.
                 let below_root = raw
                     .parent
@@ -1425,10 +1432,11 @@ mod tests {
         );
     }
 
-    // metadata/platform-tables/AgXmlPortImport.al:94-96 (xmlport 78422, RequestPage_EmptySection_ImportAndExport at
-    // :312-327): a `requestpage { }` with nothing in it changes nothing for Xmlport.Import and Export. The same holds
-    // with empty `layout` and `actions` sections, both or one alone (xmlports 87564-87566 at :835-912,
-    // QX_RequestPage_EmptyLayoutAndActions_ImportAndExport at :476). One with content never opens for Export and Import
+    // corpus:xmlport:"LT AG XP Empty Request Page" (pinned by corpus:"LT AG XP Import"/RequestPage_EmptySection_ImportAndExport):
+    // a `requestpage { }` with nothing in it changes nothing for Xmlport.Import and Export. The same holds
+    // with empty `layout` and `actions` sections, both or one alone (corpus:xmlport:"LT QX XP RP Layout Actions",
+    // corpus:xmlport:"LT QX XP RP Layout Only", corpus:xmlport:"LT QX XP RP Actions Only", pinned by
+    // corpus:"LT AG XP Import"/QX_RequestPage_EmptyLayoutAndActions_ImportAndExport). One with content never opens for Export and Import
     // either (corpus:"LT Y40 XRP Tests"/Y40_Export_FromCode_Instance, corpus:"LT Y40 XRP Tests"/Y40_Export_FromCode_Static, corpus:"LT Y40 XRP Tests"/TryImport, corpus:"LT Y40 XRP Tests"/Y40_Import_FromCode, corpus master ac3499d6): it only marks
     // the port as having a request page, which a Run with the request window opens.
     #[test]

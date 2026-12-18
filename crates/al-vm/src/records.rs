@@ -33,6 +33,7 @@ pub(crate) mod demo_written;
 mod empty_find_origin;
 mod filter_error;
 mod flowfield_key;
+mod followed_target;
 mod insert_buffer;
 mod measured_setfilter;
 mod option_caption_filter;
@@ -42,7 +43,7 @@ mod setfilter_empty_or_side;
 mod setrange_filter;
 mod sql_range;
 mod sql_range_code;
-pub(crate) use insert_buffer::{DeferredInsert, InsertKind, InsertQueue};
+pub(crate) use insert_buffer::{DeferredInsert, FollowedRows, InsertKind, InsertQueue, RestoredBatches};
 use sql_range::InsertShape;
 pub(crate) mod discarded_xrec_read;
 pub(crate) mod ext_trigger_xrec;
@@ -1944,7 +1945,7 @@ impl Session {
         let entry = self.load_version_entry(&t, rec, version, [via_get, via_sysid, via_find], &pk);
         let own_read = self.own_read_after_load(&t, rec, &row, via_get && !via_sysid && !via_find && passes);
         let temporary = rec.borrow().temporary;
-        if via_get && !temporary && self.tx.open.locked_tables.contains(&t.object) {
+        if via_get && !temporary && self.tx.open.table_locked(t.object) {
             let company = rec.borrow().company.clone();
             self.tx.open.rows_touched.push((t.object, company, pk.to_vec()));
         }
@@ -2521,11 +2522,14 @@ impl Session {
         // On the store as it is: a view without the queued rows would show a change of the table (`bg_watched_read`).
         self.bg_watched_read(method, rec)?;
         let hidden = self.hide_queued_from_worker(method, rec)?;
-        let r = if self.coverage.profiler.is_some() {
+        let mut r = if self.coverage.profiler.is_some() {
             self.record_op_profiled(method, rec, args)
         } else {
             self.record_op_unprofiled(method, rec, args)
         };
+        if let Err(Signal::Error(e)) = &mut r {
+            e.note_raised_on(&rec.borrow());
+        }
         self.show_queued_to_test_session(hidden);
         if let Some(tally) = self.pages.action_tally.as_mut() {
             tally.note_record_op(method, rec.borrow().table as usize, args.is_empty());
@@ -2542,11 +2546,14 @@ impl Session {
         rec: &Rec,
         args: &mut [Value],
     ) -> Result<Value, Signal> {
-        let insert_from_al = std::mem::take(&mut self.tx.insert_from_al);
+        let insert_from = (
+            std::mem::take(&mut self.tx.insert_from_al),
+            std::mem::take(&mut self.tx.insert_from_import),
+        );
         // ADR-062: a record method of a restricted session, or of any session when the license limits a table (license_ceiling.rs).
         // The call stays open while the method runs (`permission_bulk_no_match.rs`, the call that started a trigger).
         let opened = self.permission_gate_and_open(method, rec, args)?;
-        let r = self.record_op_gated(method, rec, args, insert_from_al);
+        let r = self.record_op_gated(method, rec, args, insert_from);
         if opened {
             self.close_record_call();
         }
@@ -2559,12 +2566,12 @@ impl Session {
         method: RecordOp,
         rec: &Rec,
         args: &mut [Value],
-        insert_from_al: bool,
+        (from_al, from_import): (bool, bool),
     ) -> Result<Value, Signal> {
         // A statement-form Insert of AL code is queued by the platform (`insert_buffer.rs`); a table with a Blob or AutoIncrement
         // field is not, and an Insert the platform makes itself stays out of the queue.
-        let from_al = insert_from_al;
         let insert = match method {
+            RecordOp::Insert if from_import => InsertKind::Import,
             RecordOp::Insert if !from_al => InsertKind::Platform,
             RecordOp::Insert if !self.ret_used && self.insert_is_queued(rec) => InsertKind::Queued,
             _ => InsertKind::Other,

@@ -465,7 +465,7 @@ impl Session {
                     // issue 9277). Put back as they were, not rolled back to the last commit: `isolate` reads pending rows only.
                     (self.store, self.demo_written) = before.expect("snapshot taken when isolating");
                     self.tx.phase = phase;
-                    self.catch_error(*e)?;
+                    self.catch_error(*e, crate::caught_errors::TrappedBy::IsolatedSubscriber)?;
                     continue;
                 }
                 r => r?,
@@ -717,7 +717,7 @@ impl Session {
     }
 
     /// Whether `inst` is bound right now.
-    fn is_bound(&self, inst: &Inst) -> bool {
+    pub(crate) fn is_bound(&self, inst: &Inst) -> bool {
         self.bindings_of(inst).next().is_some()
     }
 

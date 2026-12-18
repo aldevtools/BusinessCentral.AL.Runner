@@ -1721,6 +1721,7 @@ impl Session {
     /// test method it opens in (`PageState::opened_in_test_method`).
     fn forget_flags_at_reopen(&self, s: &mut crate::pages::PageState, first_run: bool, now: (bool, PageMode)) {
         let earlier_test_method = std::mem::replace(&mut s.opened_in_test_method, self.pages.test_methods_started);
+        s.open_writes = Some(self.write_mark());
         if first_run {
             return;
         }

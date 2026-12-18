@@ -1321,6 +1321,104 @@ fn run_tests_puts_the_capture_on_the_test_line() {
     s.line();
 }
 
+const ASSIGNED_FIELD_TESTS: &str = r#"
+table 50300 "Capture Line"
+{
+    fields
+    {
+        field(1; "Header No."; Code[20]) { }
+        field(2; "Line No."; Integer) { }
+        field(3; Amount; Decimal) { }
+        field(4; Category; Code[10]) { }
+        field(5; Picture; Blob) { }
+    }
+    keys { key(PK; "Header No.", "Line No.") { } }
+}
+codeunit 50301 "Assigned Field Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Lines()
+    var
+        L: Record "Capture Line";
+        i: Integer;
+    begin
+        for i := 1 to 2 do begin
+            L.Init();
+            L."Header No." := 'H2';
+            L."Line No." := i;
+            L.Amount := i * 10;
+            if i mod 2 = 0 then
+                L.Category := 'EVEN'
+            else
+                L.Category := '';
+            L.Insert(false);
+        end;
+        L.Picture := L.Picture;
+    end;
+}
+"#;
+
+/// `field` and `fieldValue` (ADR-030, amendment 2026-12-13): the field an assignment assigned, beside the key in `value`.
+#[test]
+fn an_assignment_to_a_field_has_the_field_and_its_value() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(d.path(), "assigned", ASSIGNED_FIELD_TESTS);
+    let mut s = started();
+    s.send(json!({"command": "runTests", "sourcePaths": [a], "captureValues": true, "iterationTracking": true}));
+    let lines = s.until_summary();
+    let t = lines.iter().find(|l| l["type"] == "test").unwrap();
+    assert_eq!(t["status"], "pass", "{t}");
+    let of = |line: u64, pass: Option<u64>| -> Value {
+        let found: Vec<&Value> = t["capturedValues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|v| v["variableName"] == "L" && v["line"] == line && v["iteration"].as_u64() == pass)
+            .collect();
+        assert_eq!(found.len(), 1, "line {line}: {found:?}");
+        let mut v = found[0].clone();
+        for k in [
+            "statementId",
+            "file",
+            "column",
+            "loop",
+            "iteration",
+            "scopeName",
+            "variableName",
+            "line",
+        ] {
+            v.as_object_mut().unwrap().remove(k);
+        }
+        v
+    };
+    assert_eq!(
+        of(28, Some(2)),
+        json!({"value": "H2, 2", "field": {"id": 3, "name": "Amount"}, "fieldValue": 20.0})
+    );
+    assert_eq!(
+        of(30, Some(2)),
+        json!({"value": "H2, 2", "field": {"id": 4, "name": "Category"}, "fieldValue": "EVEN"})
+    );
+    assert_eq!(
+        of(32, Some(1)),
+        json!({"value": "H2, 1", "field": {"id": 4, "name": "Category"}, "fieldValue": ""})
+    );
+    // `Init` and `Insert` assign no field.
+    assert_eq!(of(25, Some(2)), json!({"value": "H2, 1"}));
+    assert_eq!(of(33, Some(2)), json!({"value": "H2, 2"}));
+    assert_eq!(
+        of(35, None),
+        json!({
+            "value": "H2, 2", "field": {"id": 5, "name": "Picture"}, "fieldValue": null,
+            "fieldCaptureError": "the content of a Blob field is not captured"
+        })
+    );
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
 const MESSAGE_TESTS: &str = r#"
 codeunit 50310 "Message Tests"
 {
@@ -5806,6 +5904,7 @@ fn capabilities_names_the_protocol_additions_and_the_build() {
             "absoluteCompilationErrorFiles",
             "compileErrorsBeforeNoTest",
             "testLineFrames",
+            "capturedAssignedField",
         ]
     );
     s.send(json!({"command": "capabilities", "extra": 1}));
