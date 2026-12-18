@@ -97,6 +97,7 @@ pub mod dotnet;
 mod effects;
 pub mod emit_version;
 mod enum_caption_ml;
+mod enum_list_order;
 mod errorcollect;
 pub mod events;
 mod ext_validate_order;
