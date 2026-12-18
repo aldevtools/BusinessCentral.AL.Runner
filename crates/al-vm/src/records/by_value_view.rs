@@ -180,6 +180,7 @@ pub(crate) struct ByValueCall<'a> {
     event_args: Vec<EventArg>,
     /// Per argument: where [`Session::by_value_arg_origins`] says it comes from.
     origins: Vec<ArgOrigin>,
+    rec_then_xrec: bool,
 }
 
 /// Where an argument of a call comes from, as far as the by-value view asks ([`Session::by_value_arg_origins`]).
@@ -223,7 +224,18 @@ impl<'a> ByValueCall<'a> {
             dispatch,
             event_args,
             origins,
+            rec_then_xrec: false,
         }
+    }
+
+    /// Check both identities before the argument loop consumes the first record.
+    pub(crate) fn with_row_pair(mut self, obj: &ir::Object, args: &[Value]) -> Self {
+        if let [Value::Record(current), Value::Record(previous)] = args
+            && obj.kind == ObjKind::Table
+        {
+            self.rec_then_xrec = self.rec_is(obj.rec_slot, current) && self.rec_is(obj.xrec_slot, previous);
+        }
+        self
     }
 
     /// Where argument `index` comes from ([`Session::by_value_arg_origins`]); [`ArgOrigin::Other`] for one it left out.
@@ -968,6 +980,9 @@ impl Session {
                     && self.own_table_view_measured(&source.borrow()) =>
             {
                 Some(Evidence::Assumed(Assumption::ByValueOwnTableLocalCopy))
+            }
+            (Dispatch::Direct, ObjKind::Table) if own_table && self.validate_row_set_table(call, source, index) => {
+                Some(Evidence::Assumed(Assumption::ByValueValidateRowSetTable))
             }
             // Group A of corpus PRs 1604 and 1729: Rec handed to a procedure of its own table on the caller's instance.
             (Dispatch::Direct, ObjKind::Table)

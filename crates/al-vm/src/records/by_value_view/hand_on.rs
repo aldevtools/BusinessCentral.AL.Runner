@@ -122,6 +122,84 @@ impl Session {
         read.then_some(RowOrigin::CodeunitRead)
     }
 
+    /// Corpus PR 2298, recordref-fieldref/recordref/P92SetTable.al, OnValidate:
+    /// measure Rec for Decimal validation and xRec for Integer or Code validation.
+    pub(super) fn validate_row_set_table(&self, call: &ByValueCall, source: &Rec, index: usize) -> bool {
+        use al_builtins::filter::FilterExpr;
+
+        let Some((&object, frame)) = self.frames.last().zip(self.call_stack.last()) else {
+            return false;
+        };
+        let table = &self.engine.program.objects[call.callee];
+        let caller = &self.engine.program.objects[object].routines[frame.routine];
+        let callee = &table.routines[call.routine];
+        if !call.rec_then_xrec
+            || object != call.callee
+            || frame.event
+            || !std::ptr::eq(frame.instance, Rc::as_ptr(call.instance))
+            || !caller.is_trigger
+            || !caller.name.eq_ignore_ascii_case("OnValidate")
+            || callee.is_trigger
+            || callee.by_var.as_slice() != [false, false]
+            || callee.locals[..2]
+                .iter()
+                .any(|local| local.ty != RtType::Record(call.callee as u32, false))
+            || !self.hand_on_routines_plain(call)
+        {
+            return false;
+        }
+        let Some(def) = table.table.as_ref() else { return false };
+        let Some(field) = caller.field else { return false };
+        let Some(key) = def.keys.first() else { return false };
+        let slot = match (index, &def.fields[field].ty) {
+            (0, RtType::Decimal) => table.rec_slot,
+            (1, RtType::Integer) => table.xrec_slot,
+            // CodeValidateTwoRanges and TagValidateTwoRanges transfer xRec
+            // without a preceding GetView. CodeValidateOneRange stays outside this rule.
+            (1, RtType::Code(Some(10 | 20)))
+                if !callee.local && !key.contains(&field) && source.borrow().filters.len() == 2 =>
+            {
+                table.xrec_slot
+            }
+            _ => return false,
+        };
+        if !call.rec_is(slot, source) {
+            return false;
+        }
+        let instance = call.instance.borrow();
+        let Some(Value::Record(rec)) = table.rec_slot.and_then(|slot| instance.globals.get(slot)) else {
+            return false;
+        };
+        if !self.sole_validate_from_al_at(Rc::as_ptr(rec) as usize, self.call_stack.len() - 1) {
+            return false;
+        }
+        let state = source.borrow();
+        if !group0_view(&state) || state.change_company_called {
+            return false;
+        }
+        let equality = |filter: &al_builtins::filter::FieldFilter| match &filter.expr {
+            FilterExpr::Range(Some(from), Some(to)) if !filter.typed_equal_ends && from.identical(to) => {
+                Some(from.clone())
+            }
+            _ => None,
+        };
+        match state.filters.as_slice() {
+            [one] if index == 1 => {
+                (one.field == field || key.first() == Some(&one.field))
+                    && normal_field(Some(def), one.field)
+                    && def.fields[one.field].ty == RtType::Integer
+                    && matches!(equality(one), Some(Value::Integer(_)))
+            }
+            [first, second] => {
+                key.windows(2).any(|fields| fields == [first.field, second.field])
+                    && [first, second].into_iter().all(|f| {
+                        matches!(def.fields[f.field].ty, RtType::Code(_)) && matches!(equality(f), Some(Value::Code(_)))
+                    })
+            }
+            _ => false,
+        }
+    }
+
     /// Whether corpus PRs 1604 and 1729 measure the view facts of `s` for a hand-on of `shape` [`Session::measured_callee`]
     /// names under `by-value-hand-on-view`. Every cell gives the copy a fresh view (ByValueHandOnView.al header: `gs={} grp=0
     /// ... key=Id asc=Yes`). Every fact by equality:

@@ -1,0 +1,13 @@
+# test	entry
+Previous Row SetTable Tests::RecordRefOfCurrentRowUnderTwoKeyRangesAfterFindLastAndInit	ASSUMED by-value-validate-row-set-table
+Previous Row SetTable Tests::RecordRefOfCurrentRowUnderTwoKeyRangesWithoutRead	ASSUMED by-value-validate-row-set-table
+Previous Row SetTable Tests::RecordRefOfPreviousRowAfterFindLastAndInit	ASSUMED by-value-validate-row-set-table
+Previous Row SetTable Tests::RecordRefOfPreviousRowDuringValidateOfLoadedFilteredRow	ASSUMED by-value-validate-row-set-table
+Previous Row SetTable Tests::RecordRefOfPreviousRowDuringValidateOfNewFilteredRow	ASSUMED by-value-validate-row-set-table
+Previous Row SetTable Tests::RecordRefOfPreviousRowUnderTwoKeyRangesAfterFindLastAndInit	ASSUMED by-value-validate-row-set-table
+Previous Row SetTable Tests::RecordRefOfPreviousRowUnderTwoKeyRangesWithoutRead	ASSUMED by-value-validate-row-set-table
+Previous Row SetTable Tests::RecordRef_SetTable_CodeValidateTwoRanges_KeepsXRecAndView	ASSUMED by-value-validate-row-set-table
+Previous Row SetTable Tests::RecordRef_SetTable_CodeValidateTwoRangesAfterFindLast_KeepsXRecAndView	ASSUMED by-value-validate-row-set-table
+Previous Row SetTable Tests::RecordRef_SetTable_TagValidateTwoRanges_KeepsXRecAndView	ASSUMED by-value-validate-row-set-table
+Previous Row SetTable Tests::RecordRef_SetTable_TagValidateTwoRangesAfterFindLast_KeepsXRecAndView	ASSUMED by-value-validate-row-set-table
+Previous Row SetTable Tests::RecordRef_SetTable_SuccessiveCodeValidations_KeepsXRecAndView	ASSUMED by-value-validate-row-set-table
