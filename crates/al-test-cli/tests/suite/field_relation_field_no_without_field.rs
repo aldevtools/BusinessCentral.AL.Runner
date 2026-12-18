@@ -20,7 +20,7 @@ table 50101 "Old Bin" { ObsoleteState = Pending; ObsoleteReason = 'x'; fields { 
 table 50102 "Hidden Bin" { Access = Internal; fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
 table 50103 "Shelf"
 {
-    fields { field(1; No; Code[20]) { } field(2; NoRelation; Code[20]) { } field(3; BinCode; Code[20]) { TableRelation = Bin; } field(4; ShortNoRelation; Code[10]) { } field(5; LongNoRelation; Code[20]) { } field(6; NoRelationWhere; Code[20]) { } field(7; BinThenCondition; Code[20]) { TableRelation = Bin; } field(8; BinTwice; Code[20]) { TableRelation = Bin; } field(9; NothingTwice; Code[20]) { } }
+    fields { field(1; No; Code[20]) { } field(2; NoRelation; Code[20]) { } field(3; BinCode; Code[20]) { TableRelation = Bin; } field(4; ShortNoRelation; Code[10]) { } field(5; LongNoRelation; Code[20]) { } field(6; NoRelationWhere; Code[20]) { } field(7; BinThenCondition; Code[20]) { TableRelation = Bin; } field(8; BinTwice; Code[20]) { TableRelation = Bin; } field(9; NothingTwice; Code[20]) { } field(10; PendingMoveThenCondition; Code[20]) { ObsoleteState = PendingMove; ObsoleteReason = 'x'; TableRelation = Bin; } field(11; CrmThenCondition; Guid) { TableRelation = "Crm Bin"; } }
     keys { key(PK; No) { Clustered = true; } }
 }
 table 50104 "Old Shelf" { ObsoleteState = Pending; ObsoleteReason = 'x'; fields { field(1; No; Code[20]) { } } keys { key(PK; No) { Clustered = true; } } }
@@ -84,6 +84,8 @@ tableextension 50140 "Shelf Ext" extends Shelf
         modify(BinThenCondition) { TableRelation = if (No = const('A')) Box; }
         modify(BinTwice) { TableRelation = Box; }
         modify(NothingTwice) { TableRelation = Box; }
+        modify(PendingMoveThenCondition) { TableRelation = if (No = const('A')) Box; }
+        modify(CrmThenCondition) { TableRelation = if (No = const('A')) "Crm Bin"; }
     }
 }
 tableextension 50142 "Shelf Ext Two" extends Shelf { fields { modify(BinTwice) { TableRelation = Box; } modify(NothingTwice) { TableRelation = Box; } } }
@@ -169,6 +171,10 @@ codeunit 50160 T
     [Test] procedure ModifyAddsToRelation() begin Expect(Database::Shelf, 3, '50100/0'); end;
     [Test] procedure ModifyAddsACondition() begin Expect(Database::Shelf, 7, '50100/0'); end;
     [Test] procedure ModifyAddsAConditionTableNo() var F: Record Field; begin F.Get(Database::Shelf, 7); if F.RelationTableNo <> 50100 then Error('table %1', F.RelationTableNo); end;
+    // A conditional modify() over a shape no cell measures: main refuses the row, RelationTableNo too (review of PR 10861, round 3,
+    // HIGH 1).
+    [Test] procedure PendingMoveFieldModifyAddsAConditionTableNo() var F: Record Field; begin F.Get(Database::Shelf, 10); if F.RelationTableNo = 0 then Error('table 0'); end;
+    [Test] procedure CrmTargetModifyAddsAConditionTableNo() var F: Record Field; begin F.Get(Database::Shelf, 11); if F.RelationTableNo = 0 then Error('table 0'); end;
 
     // Read by corpus PR 2324.
     [Test] procedure MediaSetSource() begin Expect(Database::Parcel, 29, '50120/0'); end;
@@ -289,6 +295,9 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
             "InternalRelatedOfOtherApp",
             // The source and related tables are in different apps; the extension's own app holds the related table.
             "InternalRelatedOfTheExtensionsApp",
+            // A conditional modify() over a field or related table of a shape no cell measures: main's row refusal.
+            "PendingMoveFieldModifyAddsAConditionTableNo",
+            "CrmTargetModifyAddsAConditionTableNo",
         ],
     );
 }

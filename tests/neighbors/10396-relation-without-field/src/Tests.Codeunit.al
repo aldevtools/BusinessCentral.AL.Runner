@@ -401,4 +401,26 @@ codeunit 50150 "NB RWF Tests"
         if F.RelationFieldNo <> 0 then
             Error('got %1', F.RelationFieldNo);
     end;
+
+    // A conditional modify() over a PendingMove field, and over a related table of an external TableType: only RelationTableNo
+    // is read. Main refuses the row; so does the branch (review of PR 10861, round 3, HIGH 1).
+    [Test]
+    procedure Refused_PendingMoveFieldThenConditionTableNo()
+    var
+        F: Record Field;
+    begin
+        F.Get(Database::"NBO Shelf", 10);
+        if F.RelationTableNo <> Database::"NBO Bin" then
+            Error('got %1', F.RelationTableNo);
+    end;
+
+    [Test]
+    procedure Refused_CrmTargetThenConditionTableNo()
+    var
+        F: Record Field;
+    begin
+        F.Get(Database::"NBO Shelf", 11);
+        if F.RelationTableNo <> Database::"NBO Crm Bin" then
+            Error('got %1', F.RelationTableNo);
+    end;
 }

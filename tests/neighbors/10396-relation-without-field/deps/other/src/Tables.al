@@ -27,6 +27,15 @@ table 50203 "NBO Buffer Bin"
     keys { key(PK; "Code") { Clustered = true; } }
 }
 
+// The related table of an external TableType (review of PR 10861, round 3, HIGH 1).
+table 50206 "NBO Crm Bin"
+{
+    TableType = CRM;
+    ExternalName = 'nbobin';
+    fields { field(1; Id; Guid) { ExternalName = 'nbobinid'; ExternalType = 'Uniqueidentifier'; } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
 // Extended and modified by the neighbor app.
 table 50204 "NBO Shelf"
 {
@@ -41,6 +50,8 @@ table 50204 "NBO Shelf"
         field(7; "No Relation Where"; Code[20]) { }
         field(8; "Bin Key Then Condition"; Code[20]) { TableRelation = "NBO Bin"."Code"; }
         field(9; "Bin Alt Then Condition"; Code[20]) { TableRelation = "NBO Bin"."Alt Code"; }
+        field(10; "Pending Move Then Condition"; Code[20]) { ObsoleteState = PendingMove; ObsoleteReason = 'x'; TableRelation = "NBO Bin"; }
+        field(11; "Crm Then Condition"; Guid) { TableRelation = "NBO Crm Bin"; }
     }
     keys { key(PK; "No.") { Clustered = true; } }
 }
