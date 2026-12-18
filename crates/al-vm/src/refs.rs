@@ -1852,7 +1852,7 @@ impl Session {
                         Holder::Other,
                         kind,
                     )?;
-                    r.fields[pos] = v;
+                    crate::platform::relation_field_no_readers::al_write(&mut r.fields, pos, v);
                     if r.load.partial {
                         r.load.written(pos);
                     }

@@ -100,6 +100,22 @@ table 50152 "Int Parcel" { fields { field(1; Id; Integer) { } field(2; OldPair; 
 // Keeps a copy of RelationFieldNo under its number, in a table that is not the Field table.
 table 50153 "Copy" { fields { field(1; Id; Integer) { } field(21; RelTable; Integer) { } field(22; RelField; Integer) { } field(30; MaxRelField; Integer) { FieldClass = FlowField; CalcFormula = max(Field.RelationFieldNo where(TableNo = const(50130), "No." = const(11))); } } keys { key(PK; Id) { Clustered = true; } } }
 
+// Exports the RelationFieldNo of the rows of a temporary Field table.
+table 50154 "Rfn Out" { TableType = Temporary; fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } keys { key(PK; Id) { Clustered = true; } } }
+xmlport 50155 "Rfn Export"
+{
+    Direction = Export;
+    Format = Xml;
+    schema { textelement(Root) { tableelement(FieldRow; Field) { UseTemporary = true; fieldelement(Rel; FieldRow.RelationFieldNo) { } } } }
+
+    procedure AddCopyUnderAnotherKey(var Source: Record Field)
+    begin
+        FieldRow := Source;
+        FieldRow."No." := 9999;
+        FieldRow.Insert();
+    end;
+}
+
 codeunit 50160 T
 {
     Subtype = Test;
@@ -143,6 +159,16 @@ codeunit 50160 T
 
     [Test] procedure FormatsCopyOfRow() var Temp: Record Field temporary; begin Temp.TableNo := Database::Parcel; Temp."No." := 11; if Format(Temp) = '' then Error('blank'); end;
     [Test] procedure TransfersRowAndReads() var F: Record Field; Temp: Record Field temporary; begin F.Get(Database::Parcel, 11); Temp.TransferFields(F); Temp.Insert(); Temp.Get(Database::Parcel, 11); if Temp.RelationFieldNo <> 0 then Error('field %1', Temp.RelationFieldNo); end;
+    // The mark goes with the value, not with the key (review of PR 10861, round 3, HIGH 3). A zero AL wrote is clean, also
+    // under the key of a field whose relation names no field; a copy keeps the mark under another key.
+    [Test] procedure WrittenZeroUnderTheKey() var Temp: Record Field temporary; begin Temp.TableNo := Database::Parcel; Temp."No." := 11; Temp.RelationFieldNo := 0; Temp.Insert(); Temp.Get(Database::Parcel, 11); if Temp.RelationFieldNo <> 0 then Error('field %1', Temp.RelationFieldNo); end;
+    [Test] procedure CopyUnderAnotherKey() var F: Record Field; Temp: Record Field temporary; begin F.Get(Database::Parcel, 11); Temp := F; Temp."No." := 9999; Temp.Insert(); Temp.Get(Database::Parcel, 9999); if Temp.RelationFieldNo <> 0 then Error('field %1', Temp.RelationFieldNo); end;
+    [Test] procedure ModifiedCopyReads() var F: Record Field; Temp: Record Field temporary; begin F.Get(Database::Parcel, 11); Temp := F; Temp.Insert(); Temp.RelationFieldNo := 0; Temp.Modify(); Temp.Get(Database::Parcel, 11); if Temp.RelationFieldNo <> 0 then Error('field %1', Temp.RelationFieldNo); end;
+    [Test] procedure RenamedCopyReads() var F: Record Field; Temp: Record Field temporary; begin F.Get(Database::Parcel, 11); Temp := F; Temp.Insert(); Temp.Rename(Database::Parcel, 9999); Temp.Get(Database::Parcel, 9999); if Temp.RelationFieldNo <> 0 then Error('field %1', Temp.RelationFieldNo); end;
+    [Test] procedure ScanExcludesCopiedRow() var F: Record Field; Temp: Record Field temporary; begin F.Get(Database::Parcel, 11); Temp := F; Temp.Insert(); Temp.Init(); Temp.TableNo := Database::Parcel; Temp."No." := 9999; Temp.Insert(); Temp.SetRange(TableNo, Database::Parcel); Temp.SetRange("No.", 9999); Temp.SetRange(RelationFieldNo, 0); if Temp.IsEmpty() then Error('none'); end;
+    [Test] procedure ScanKeepsCopiedRow() var F: Record Field; Temp: Record Field temporary; begin F.Get(Database::Parcel, 11); Temp := F; Temp.Insert(); Temp.Init(); Temp.TableNo := Database::Parcel; Temp."No." := 9999; Temp.Insert(); Temp.SetRange("No.", 11); Temp.SetRange(RelationFieldNo, 0); if Temp.IsEmpty() then Error('none'); end;
+    [Test] procedure SumsWrittenRowOnly() var Temp: Record Field temporary; begin Temp.TableNo := Database::Parcel; Temp."No." := 11; Temp.Insert(); Temp.CalcSums(RelationFieldNo); if Temp.RelationFieldNo <> 0 then Error('sum %1', Temp.RelationFieldNo); end;
+    [Test] procedure ExportsCopyUnderAnotherKey() var F: Record Field; X: XmlPort "Rfn Export"; B: Record "Rfn Out"; O: OutStream; begin F.Get(Database::Parcel, 11); X.AddCopyUnderAnotherKey(F); B.Data.CreateOutStream(O); X.SetDestination(O); X.Export(); end;
     // Rests on the entry of the readers too.
     [Test] procedure FieldRefAfterGetTable() var F: Record Field; R: RecordRef; N: Integer; begin F.Get(Database::Parcel, 11); R.GetTable(F); N := R.Field(22).Value; if N <> 0 then Error('field %1', N); end;
 
@@ -231,9 +257,15 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
             "ReadsFieldNameOnly",
             "FindsByTableNoOnly",
             "CopiesRowReadsNameOnly",
-            "FormatsCopyOfRow",
             "NamedField",
             "Conditional",
+            // Values AL wrote, also under the key of a field whose relation names no field, and a scan that keeps no copied
+            // row: main's clean pass (review of PR 10861, round 3, HIGH 3).
+            "FormatsCopyOfRow",
+            "WrittenZeroUnderTheKey",
+            "ModifiedCopyReads",
+            "ScanExcludesCopiedRow",
+            "SumsWrittenRowOnly",
             // Main's clean shape (its predicate, `pinned_shape`): an obsolete related table of the same app, a where() the
             // runtime does not read, and a relation that one modify() gives, of the same app and of a dependent one.
             "OneAppObsoleteRelatedPinned",
@@ -282,6 +314,12 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
             "ModifyGivesRelation",
             "ModifyAddsToRelation",
             "ModifyAddsToAWhere",
+            // A copy of field 11's row keeps the platform's value, and its mark, under another key; a scan reads it when its
+            // filters keep the copied row (review of PR 10861, round 3, HIGH 3).
+            "CopyUnderAnotherKey",
+            "RenamedCopyReads",
+            "ScanKeepsCopiedRow",
+            "ExportsCopyUnderAnotherKey",
             "OneFilterBranch",
             "MovedRelatedOfOtherApp",
             "ExternalRelated",
