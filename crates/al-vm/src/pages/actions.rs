@@ -204,7 +204,7 @@ impl Session {
         let result = if method == PageMethod::Lookup {
             self.on_lookup_trigger(st, idx, owner, routine)
         } else {
-            let r = self.owner_routine(st, owner, routine).map(|_| Value::Null);
+            let r = self.run_field_navigation_trigger(st, idx, method, owner, routine);
             match r {
                 // An Error() of OnDrillDown comes out of the TestPage call with the test framework's prefix on its code
                 // (corpus:"LT U Page Props Tests"/PageExt_DrillDownOnAndOff `TestWrapped:Dialog`). Other codes, and errors of OnAssistEdit, are not

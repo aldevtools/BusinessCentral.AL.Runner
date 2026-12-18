@@ -294,6 +294,7 @@ impl Session {
         self.end_read_at_test_call(st, call);
         self.served_part_read(st);
         Self::end_deferred_host_reread(st, call, method.method());
+        self.end_assist_writes(st, call, None);
         self.refuse_after_pinned_end(st, call, None)?;
         Self::note_kept_view_touch(st, call);
         self.validate_view_call(st, call, None, args)?;
@@ -389,12 +390,24 @@ impl Session {
         c: &ControlRef,
         args: &mut [Value],
     ) -> Result<Value, Signal> {
+        let write = matches!(method.method(), PageMethod::SetValue)
+            || (method.method() == PageMethod::Value && !args.is_empty());
+        let eligible = write && Self::assist_argument(&c.page, method.method(), args);
+        let result = self.test_control_step(method, c, args);
+        if write && let ControlTarget::Control(idx) = c.target {
+            self.note_assist_write(&c.page, idx, eligible && result.is_ok());
+        }
+        result
+    }
+
+    fn test_control_step(&mut self, method: PageOp, c: &ControlRef, args: &mut [Value]) -> Result<Value, Signal> {
         let st = &c.page;
         self.end_test_filter_steps_elsewhere(st, method);
         let call = self.note_test_call(st, method, Some(&c.target), args.len());
         self.end_read_at_test_call(st, call);
         self.served_part_read(st);
         Self::end_deferred_host_reread(st, call, method.method());
+        self.end_assist_writes(st, call, Some(&c.target));
         self.refuse_after_pinned_end(st, call, Some(&c.target))?;
         Self::note_kept_view_touch(st, call);
         self.validate_view_call(st, call, Some(&c.target), args)?;
