@@ -26,3 +26,8 @@ NB Neighbors::EnumTextsJoinedByBar	ASSUMED testfilter-eq-text-open-edit
 NB Neighbors::EnumTextOnTheDatabaseWorksheet	ASSUMED testfilter-eq-text-open-edit (the pinned database cell of the third-party enum of four members, corpus PR 1946 :1304)
 NB Neighbors::BooleanTextOnTheDatabaseWorksheet	ASSUMED testfilter-eq-text-open-edit
 NB Neighbors::PageVariableWrittenWithAFactBox	ASSUMED testfilter-eq-text-open-edit
+NB Log Neighbors::LogAfterTheDrop_WfUUU	ASSUMED testfilter-eq-text-open-edit (probe 8230 cell L Cell_Wf____drop log2; main refuses)
+NB Log Neighbors::LogAfterTheDrop_WfUUc	ASSUMED testfilter-eq-text-open-edit (probe 8230 cell L Cell_Wf__c_drop log2; main refuses)
+NB Log Neighbors::LogAfterTheDrop_WfnUc	ASSUMED testfilter-eq-text-open-edit (probe 8230 cell L Cell_Wfn_c_drop log2; main refuses)
+NB Log Neighbors::LogAfterTheDrop_WUUUc	ASSUMED testfilter-eq-text-open-edit (probe 8230 cell L Cell_W___c_drop log2; main refuses)
+NB Log Neighbors::DropKeepsAnEarlierFilterTheTestTyped	ASSUMED testfilter-eq-text-open-edit (a filter the test typed stays; main refuses)

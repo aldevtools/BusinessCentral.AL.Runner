@@ -245,12 +245,12 @@ fn new_row_refuses() {
     assert!(why.contains("New() or typed into"), "{why}");
 }
 
-// A part with OnFindRecord asks `-` for the row the dropped text lands on, once (probe 8230 cells M, host F: `F.Find:-`).
+// A list part with OnFindRecord keeps the `=><` it asks as it opens at the landing (`Sync::Landed`, a CardPart asks `-`; probe 8230).
 #[test]
-fn part_with_on_find_record_asks_minus_at_the_landing() {
+fn list_part_with_on_find_record_keeps_the_forward_find_at_the_landing() {
     assert_eq!(
         al_testkit::text(al_testkit::run_in(SRC, "C", "FindPart")),
-        "1|F.Find:-;"
+        "1|F.Find:=><;"
     );
 }
 
@@ -273,10 +273,9 @@ fn dropped_text_keeps_the_filter_on_the_field() {
     );
 }
 
-// A SetValue of a field of the row with a part on the page: BC runs the part's OnAfterGetCurrRecord at the SetValue (probe 8230
-// cell L, Changed_*), the runner does not: the drop refuses.
+// A SetValue of a field of the row with a part on the page: the part's row write is discarded at the drop, the part runs no trigger
+// of it (`Sync::Landed`, the part's `dirty` cleared; probe 8230 cell L, Changed_*).
 #[test]
-fn drop_after_a_row_field_was_written_with_a_part_refuses() {
-    let why = al_testkit::refusal(al_testkit::run_in(SRC, "C", "ChangedRowWithPart"));
-    assert!(why.contains("after the test wrote a value into the page"), "{why}");
+fn drop_after_a_row_field_was_written_with_a_part_is_served() {
+    assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", "ChangedRowWithPart")), "");
 }
