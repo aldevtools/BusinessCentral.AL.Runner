@@ -443,7 +443,7 @@ impl Lowerer<'_> {
     /// The OptionCaption entries of an Option table field passed as `arg`, as a comma list, when the field has a literal
     /// OptionCaption of as many entries as members that differs from them; for a field with OptionCaptionML, the property text
     /// and `true` (the captions of the session language are taken when it runs, format-evaluate/
-    /// corpus:"LT Option Evaluate Captions"/CaptionML_ByLanguage CaptionML_ByLanguage). `None` for any other argument.
+    /// corpus:"LT Option Evaluate Captions"/CaptionML_ByLanguage). `None` for any other argument.
     pub(crate) fn option_field_captions(&mut self, arg: &SyntaxNode) -> Option<(String, OptionCaptions)> {
         let Some(Res::Field { table, id: field }) = self.res(arg).cloned() else {
             return None;
@@ -476,9 +476,8 @@ impl Lowerer<'_> {
             .iter()
             .find(|(k, _)| k.eq_ignore_ascii_case("OptionCaption"))
         else {
-            // A field of an app's table that declares no caption: its members are its captions (record/filters/
-            // corpus:"LT P68 Transfer Enum Opt"/OptionField_OrdinalNotAMember_ValidateAndEvaluate, corpus:"LT P137 Evaluate Opt"/P137_Evaluate_OptionFieldWithoutCaption, corpus:"LT P137 Evaluate Opt"/P137_Evaluate_OptionFieldResultUnused, corpus:"LT AX Format Option":
-            // 187-212). The Option fields of platform tables keep the rules of their system options (`sysenum`).
+            // A field of an app's table that declares no caption: its members are its captions (corpus:"LT P68 Transfer Enum Opt"/OptionField_OrdinalNotAMember_ValidateAndEvaluate, corpus:"LT P137 Evaluate Opt"/P137_Evaluate_OptionFieldWithoutCaption, corpus:"LT P137 Evaluate Opt"/P137_Evaluate_OptionFieldResultUnused,
+            // corpus:"LT AX Format Option"/BlankFirstMember_Evaluate). The Option fields of platform tables keep the rules of their system options (`sysenum`).
             return (!platform && !names.iter().any(|n| n.contains(',')))
                 .then(|| (names.join(","), OptionCaptions::None));
         };
@@ -583,8 +582,8 @@ impl Lowerer<'_> {
             // `A2Dp`, DecimalPlaces 0:1: `1,234.5000` with a currency of 4:4 unit-amount places).
             (Some("2"), Some(e)) if !e.starts_with('\'') => None,
             // The same for an amount whose expression is a field of the row or a procedure: `DecimalPlaces = 2 : 5` or `0 : 5`
-            // beside it, the currency's places win (format-evaluate/Y17AfProcedure.al:405 AF_DecimalPlaces_T1_FieldOfRow
-            // `0.010` with a currency of 3:3, `0.00` without one; :441 AF_DecimalPlaces_T1_Procedure).
+            // beside it, the currency's places win (corpus:"LT Y17 AF Procedure"/AF_DecimalPlaces_T1_FieldOfRow
+            // `0.010` with a currency of 3:3, `0.00` without one; corpus:"LT Y17 AF Procedure"/AF_DecimalPlaces_T1_Procedure).
             (Some("1"), Some(e)) if !e.starts_with('\'') => None,
             _ => Some(format!(
                 "Format of Decimal field {} with DecimalPlaces and an AutoFormat beside it (not pinned: only AutoFormatType = 1 \
@@ -632,10 +631,11 @@ impl Lowerer<'_> {
     /// `AutoFormatExpression` (type 10), else the 2:2 of a blank-expression amount (type 1) or 2:5 of a unit amount (type 2)
     /// (corpus:"LT P113 AutoFormat"/P113_AF_TableFieldFormatIsPlain, pages/properties/
     /// corpus:"LT P119 Table Tests"/P119_DecimalPlaces). An amount (type 1) without an `AutoFormatExpression` gives 2:2 from BC 28 only (the
-    /// mode 1 beside it: `Gate::AutoFormatAmountFieldRoundsFrom28`, format-evaluate/AtPrecisionStandardFormat2.al:
-    /// 684-723); a unit amount (type 2) without one keeps every digit (:684 `1,234.5678`), except under the format strings measured
-    /// on fields, where it has 2:5 places on every BC version (mode 2: `.00` for `<Decimals>` of 5, :883-967 RO_FieldFormatStrings_
-    /// AutoFormatFields_*). Mode 0: the places always hold. `None` for any other argument or field.
+    /// mode 1 beside it: `Gate::AutoFormatAmountFieldRoundsFrom28`,
+    /// corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs); a unit amount (type 2) without one keeps every digit
+    /// (the same test, `1,234.5678`), except under the format strings measured on fields, where it has 2:5 places on every BC
+    /// version (mode 2: `.00` for `<Decimals>` of 5, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_1
+    /// and its siblings _2 to _4). Mode 0: the places always hold. `None` for any other argument or field.
     pub(crate) fn decimal_field_places(&mut self, arg: &SyntaxNode) -> Option<(String, i32)> {
         let Some(Res::Field { table, id: field }) = self.res(arg).cloned() else {
             return None;
@@ -731,7 +731,7 @@ impl Lowerer<'_> {
 
     /// Whether `arg` is a Decimal table field whose AutoFormatExpression is an expression (not a text): `Format` of it in
     /// code applies the field's AutoFormat, evaluated with the record when it runs (format-evaluate/
-    /// corpus:"LT QI Table Field AutoFormat"/QI_TableFieldExpression_FormatInCode QI_TableFieldExpression_FormatInCode). Gives the place of the record and the
+    /// corpus:"LT QI Table Field AutoFormat"/QI_TableFieldExpression_FormatInCode). Gives the place of the record and the
     /// field's number, and 11 for AutoFormatType 11 (else 0): its expression, a text literal too, is the format string
     /// (corpus:"LT Y43 AF11 Tests").
     pub(crate) fn auto_format_expression_field(&mut self, arg: &SyntaxNode) -> Option<(ir::Place, usize, i32)> {
@@ -1057,8 +1057,7 @@ impl Lowerer<'_> {
     /// A call or other expression used as a statement. A try function called as a statement behaves like a normal method
     /// (doc: TryFunction attribute), so its errors propagate.
     /// `continue;` in an object that declares a procedure named Continue calls the procedure; the loop goes on with the
-    /// rest of the body (corpus types/PUContinue.al:166-180, Continue_WithProcedureNamedContinue, codeunit 82150 at
-    /// :221-272: `123|calls=1`). Only a procedure of the object itself without parameters or return value is pinned.
+    /// rest of the body (corpus:"PU Continue Probe"/Continue_WithProcedureNamedContinue, codeunit 82150: `123|calls=1`). Only a procedure of the object itself without parameters or return value is pinned.
     fn continue_stmt(&mut self) -> L<ir::Stmt> {
         let found = self.members[self.oi]
             .procedures
@@ -1114,8 +1113,8 @@ impl Lowerer<'_> {
             _ if kids.len() < parts => Err(format!("{what} without its parts (the parser did not accept it)")),
             ExprStmt => {
                 // A call that passes `CurrFieldNo` to a `var` parameter: the callee works on a local that holds its value, and
-                // what the local holds afterwards becomes the record's CurrFieldNo (corpus:"LT P170 Curr Var":
-                // 103-106, corpus:"LT P170 Curr Var"/P170_CurrFieldNo_PassedToVarParameter_InValidate; a copy of it is not the property, corpus:"LT P170 Curr Var"/P170_CurrFieldNo_CopyIsNotTheProperty).
+                // what the local holds afterwards becomes the record's CurrFieldNo (corpus:"LT P170 Curr Var"/P170_CurrFieldNo_PassedToVarParameter_CalleeAssigns,
+                // corpus:"LT P170 Curr Var"/P170_CurrFieldNo_PassedToVarParameter_InValidate; a copy of it is not the property, corpus:"LT P170 Curr Var"/P170_CurrFieldNo_CopyIsNotTheProperty).
                 let outer = self.curr_field_args.replace(Vec::new());
                 let lowered = self.expr_stmt(&kids[0]);
                 let args = std::mem::replace(&mut self.curr_field_args, outer).unwrap_or_default();
@@ -1494,7 +1493,7 @@ impl Lowerer<'_> {
         // after Add, to '' and with a namespace (corpus:"LT XmT Attributes"/QZ_Attribute_ValueAssignment, QZ_Attribute_ValueAssignment). The other Xml
         // properties alc lets code assign are the same call (al-runner issue 6045): XmlText, XmlCData and XmlComment
         // `Value`, on a variable and on the result of `AsXmlText()`, and XmlDeclaration `Version`, `Encoding` and
-        // `Standalone` (call forms pinned by xml/XmlDocReadWrite.al:622-624). XmlDocumentType and XmlProcessingInstruction
+        // `Standalone` (call forms pinned by corpus:"LT XmT Doc ReadWrite"/Document_SetDeclaration). XmlDocumentType and XmlProcessingInstruction
         // have Set methods, no property (alc: AL0132). A compound assignment stays refused.
         if kids[0].kind() == SyntaxKind::MemberExpr && sig_tokens(n).iter().any(|t| t.kind() == SyntaxKind::Assign) {
             let setter = match (
@@ -1811,8 +1810,7 @@ impl Lowerer<'_> {
             );
             return Ok(ir::Stmt::Assign(place, guarded));
         }
-        // `B := A` of two interface variables raises when A holds no implementation (corpus:"LT OjT Interface Basics":
-        // 250-251). A Variant into an Integer raises TypeConversion:Overflow for a BigInteger or Duration beyond its range
+        // `B := A` of two interface variables raises when A holds no implementation (corpus:"LT OjT Interface Basics"/Uninitialized_AssignedFromUninitialized). A Variant into an Integer raises TypeConversion:Overflow for a BigInteger or Duration beyond its range
         // (corpus:"LT VaT Convert Errors"/BigIntegerVariant_To_Integer; corpus:"LT P85 Duration Convert"/Duration_Via_Variant).
         if matches!(op_kind, Some(SyntaxKind::Assign) | None) && !variant_into_text_field {
             let checked = match (&target_ty, self.ty_ref(&kids[1])) {
