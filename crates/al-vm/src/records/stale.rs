@@ -656,6 +656,16 @@ impl Session {
     }
 }
 
+/// The stored version of the row at the start of a `Modify`, for `raise_if_written_since`. Only a buffer that holds that
+/// version (`buffer`: the version field's index and the buffer's value) can be found stale by a write during the statement: a
+/// buffer that came from another row (the target of a failed Insert) keeps main's answer.
+pub(crate) fn entry_version(buffer: Option<(usize, i64)>, stored: Option<&[Value]>) -> Option<Value> {
+    let (i, held) = buffer?;
+    stored
+        .map(|r| r[i].clone())
+        .filter(|v| matches!(v, Value::BigInteger(a) if *a == held))
+}
+
 /// The reads that send a pending Insert's row version, besides the ones `record_op_inner` already counted as `more`.
 pub(crate) fn is_row_version_send_read(method: RecordOp) -> bool {
     matches!(

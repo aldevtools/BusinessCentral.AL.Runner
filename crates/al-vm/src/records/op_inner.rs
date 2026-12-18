@@ -807,14 +807,8 @@ impl Session {
                         r.row_origin,
                     )
                 });
-                // Only a buffer that holds the version the row has at the start can be found stale by a write during the statement: a
-                // buffer that came from another row (the target of a failed Insert) keeps main's answer.
-                let entry_version = version_before.as_ref().and_then(|&(i, b, _)| {
-                    stored_row
-                        .as_deref()
-                        .map(|r| r[i].clone())
-                        .filter(|v| matches!(v, Value::BigInteger(a) if *a == b))
-                });
+                let entry_version =
+                    super::stale::entry_version(version_before.map(|(i, b, _)| (i, b)), stored_row.as_deref());
                 if let Some(old) = &stored {
                     self.check_modify_auto_increment(&t, rec, old, run)?;
                     self.refuse_rolled_modify_with_code(&t, old, run)?;
