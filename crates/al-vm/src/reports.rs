@@ -2546,8 +2546,8 @@ impl Session {
         };
         let deferred = self.report_record_ref(&inst, &schema, record_ref, !parameters.is_empty(), call)?;
         let enters = self.report_enter_world(&schema, false, ReportCall::Other)?;
-        let plain_call = parameters.is_empty() && record_ref.is_none();
-        let fresh = Dataset::for_report_save(id, &format, &target, plain_call, region.clone(), language);
+        let kind = dataset::SaveKind::of(schema.report(), id, &format, &target, &parameters, record_ref.is_some());
+        let fresh = Dataset::for_report_save(kind, region.clone(), language);
         let outer = self.report.dataset.replace(fresh);
         if let Err(e) = self.dataset_labels(&schema) {
             self.report.dataset = outer;
@@ -3525,7 +3525,6 @@ impl Session {
         let mut schema_type = None;
         let mut data = dataset::DataFileText::Same;
         let region = self.report.dataset.as_ref().and_then(|d| d.region.clone());
-        // A column of the report itself, not one a reportextension adds (`blob_column.rs`, `media_field`).
         let own = self.engine.program.objects[object].report.is_some();
         let (regional, media) = (region.is_some(), self.media_field(&t, c, own));
         // In German the values of a Decimal, Date, Time, DateTime, Integer, Boolean and text column read as in en-US
@@ -3570,7 +3569,8 @@ impl Session {
             Value::Text(s) | Value::TextConst(s, _) | Value::Code(s) => {
                 schema_type = Some("xs:string");
                 let own_field = c.field.filter(|_| own).and_then(|f| t.as_ref()?.fields.get(f));
-                Dataset::escape_column_text(self.report.dataset.as_ref(), s, &value, own_field)?
+                let own_source = own.then(|| &self.engine.program.objects[object].routines[routine]);
+                Dataset::escape_column_text(self.report.dataset.as_ref(), s, &value, own_field, own_source)?
             }
             // A SaveAsXml data file writes a Boolean as `xs:boolean`, `true` or `false`, and a Date as `xs:dateTime` at midnight
             // UTC, leaving out a blank one (corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_ColumnTypes_DataFile).
