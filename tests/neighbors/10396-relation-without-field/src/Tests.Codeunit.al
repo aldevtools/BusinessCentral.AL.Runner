@@ -159,6 +159,58 @@ codeunit 50150 "NB RWF Tests"
             Error('got %1', TempField.RelationFieldNo);
     end;
 
+    // The mark goes with the value, not with a temporary row's key (review of PR 10861, round 3). A zero AL wrote under the
+    // key of a field whose relation names no field: main's clean pass.
+    [Test]
+    procedure Mark_WrittenZeroUnderTheKey()
+    var
+        TempField: Record Field temporary;
+    begin
+        TempField.TableNo := Database::"NB RWF Parcel";
+        TempField."No." := 11;
+        TempField.RelationFieldNo := 0;
+        TempField.Insert();
+        TempField.Get(Database::"NB RWF Parcel", 11);
+        if TempField.RelationFieldNo <> 0 then
+            Error('got %1', TempField.RelationFieldNo);
+    end;
+
+    // A copy of the row under another key keeps the platform's value.
+    [Test]
+    procedure Mark_CopyUnderAnotherKey()
+    var
+        F: Record Field;
+        TempField: Record Field temporary;
+    begin
+        F.Get(Database::"NB RWF Parcel", 11);
+        TempField := F;
+        TempField."No." := 9999;
+        TempField.Insert();
+        TempField.Get(Database::"NB RWF Parcel", 9999);
+        if TempField.RelationFieldNo <> 0 then
+            Error('got %1', TempField.RelationFieldNo);
+    end;
+
+    // A scan whose filter on No. leaves the copied row out reads only the row AL wrote.
+    [Test]
+    procedure Mark_ScanExcludesCopiedRow()
+    var
+        F: Record Field;
+        TempField: Record Field temporary;
+    begin
+        F.Get(Database::"NB RWF Parcel", 11);
+        TempField := F;
+        TempField.Insert();
+        TempField.Init();
+        TempField.TableNo := Database::"NB RWF Parcel";
+        TempField."No." := 9999;
+        TempField.Insert();
+        TempField.SetRange("No.", 9999);
+        TempField.SetRange(RelationFieldNo, 0);
+        if TempField.IsEmpty() then
+            Error('no row');
+    end;
+
     // The shapes of the report on issue 10396.
     [Test]
     procedure Report_CodeToVendor()
