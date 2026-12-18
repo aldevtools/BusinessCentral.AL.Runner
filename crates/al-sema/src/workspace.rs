@@ -22,6 +22,7 @@ mod implied_use;
 mod moved_tables;
 pub(crate) mod stored;
 mod subscriber_publisher;
+pub use subscriber_publisher::Subscription;
 mod verbatim;
 
 use stored::GivenFile;
