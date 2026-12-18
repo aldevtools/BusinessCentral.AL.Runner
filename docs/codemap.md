@@ -460,7 +460,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `recmeta.rs`: Table metadata builtins. Entry: `string_literal`.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
-- `records/` (51 files): `xrec_operation.rs`: xRec of PR 1864, 1876. Entry `Session::gettable_xrec_copy`. `followed_target.rs`: failed Inserts. `running_ops.rs`: running writes.
+- `records/` (51 files): `xrec_operation.rs`: xRec of PR 1864, 1876. Entry `Session::gettable_xrec_copy`. `followed_target.rs`: failed Inserts. `running_ops.rs`: writes.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` on the VM. Entry: `record_ref_value`.
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.
 - `fieldref_media_filter.rs`: FieldRef filters on Media. Entry: `media_fieldref_filter_argument`.
