@@ -91,8 +91,16 @@ tableextension 52401 "NNL Row Ext" extends "NNL Row"
     var
         Log: Codeunit "NNL Log";
         Nest: Codeunit "NNL Nest";
+        Setup: Codeunit "NNL Setup";
+        Moved: Codeunit "NNL Moved";
+        Saved: Code[20];
     begin
         Log.Add('E.OnDelete', Rec, xRec);
+        if Setup.Take('EDMOVE') then begin
+            Saved := Rec.K;
+            Rec.K := 'ZZ';
+            Moved.DeleteByKey(Saved);
+        end;
         Nest.Run('ED', Rec);
         Log.Add('E.OnDelete after', Rec, xRec);
     end;
@@ -243,6 +251,13 @@ codeunit 52404 "NNL Nest"
                     N.K := 'INC';
                     N.Insert(true);
                 end;
+            14:
+                begin
+                    N.Init();
+                    N.K := 'INV';
+                    N.V := 'inner';
+                    PutByVar(N);
+                end;
             13:
                 begin
                     N.Get(R.K);
@@ -255,6 +270,12 @@ codeunit 52404 "NNL Nest"
                     N.Insert(true);
                 end;
         end;
+    end;
+
+    // A local record handed on by var into a procedure that runs the statement on it (round 4, HIGH 3): no cell measures it.
+    local procedure PutByVar(var M: Record "NNL Row")
+    begin
+        M.Insert(true);
     end;
 
     local procedure Deeper()
@@ -335,5 +356,17 @@ codeunit 52406 "NNL Subs"
         Nest: Codeunit "NNL Nest";
     begin
         Nest.Run('SBR', Rec);
+    end;
+}
+
+// The trigger moves the buffer of Rec off the row it works on, then a nested statement works on that row (round 4, HIGH 2).
+codeunit 52415 "NNL Moved"
+{
+    procedure DeleteByKey(K: Code[20])
+    var
+        N: Record "NNL Row";
+    begin
+        N.Get(K);
+        N.Delete(true);
     end;
 }

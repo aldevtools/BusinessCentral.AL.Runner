@@ -9,17 +9,23 @@
 
 use crate::Session;
 use crate::records::Rec;
-use al_builtins::value::RecordState;
+use al_builtins::value::{RecordState, Value};
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 /// The operations of [`RunningOp`] still running (`Session::running_ops`), newest last.
 pub(crate) type RunningOps = Rc<RefCell<Vec<Rc<RunningOp>>>>;
 
-/// One running operation: the table and the record it runs on.
+/// One running operation: the table, the record it runs on, the frame depth it started at and the row it started on.
 pub(crate) struct RunningOp {
     pub(crate) table: u32,
     pub(crate) rec: Weak<RefCell<RecordState>>,
+    /// `Session::frames.len()` when the operation began: a statement's own gate runs at this depth, every statement of its
+    /// triggers and subscribers runs deeper.
+    pub(crate) depth: usize,
+    /// The primary key and the company of the buffer when the operation began (an AutoIncrement key comes later and is read
+    /// from the buffer); `None` for a `DeleteAll`, which has no one row.
+    pub(crate) start_row: Option<(Vec<Value>, Option<String>)>,
 }
 
 impl RunningOp {
@@ -42,12 +48,23 @@ impl Drop for RunningOpGuard {
 }
 
 impl Session {
-    /// Records the operation that now runs on `rec`: call it once per operation, after the gate that decides whether a call is
-    /// admitted (the statement's own gate must not see itself) and keep the guard until the operation ends.
-    pub(crate) fn begin_operation(&self, rec: &Rec) -> RunningOpGuard {
+    /// Records the operation that now runs on `rec`, once, at the entry every `Insert`, `Modify`, `Rename`, `Delete` and
+    /// `DeleteAll` passes (`record_op_inner`), before any check, event or trigger. Keep the guard until the operation ends.
+    /// A statement's own gate (`write_call_xrec.rs`) skips the operations of its own depth, so it does not see itself.
+    pub(crate) fn begin_operation(&self, rec: &Rec, one_row: bool) -> RunningOpGuard {
+        let table = rec.borrow().table;
+        let start_row = one_row
+            .then(|| {
+                let def = self.engine.tables.get(table as usize)?.clone()?;
+                let r = rec.try_borrow().ok()?;
+                Some((def.primary_key(&r.fields), r.company.clone()))
+            })
+            .flatten();
         let op = Rc::new(RunningOp {
-            table: rec.borrow().table,
+            table,
             rec: Rc::downgrade(rec),
+            depth: self.frames.len(),
+            start_row,
         });
         self.running_ops.borrow_mut().push(op.clone());
         RunningOpGuard {

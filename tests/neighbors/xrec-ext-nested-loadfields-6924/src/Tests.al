@@ -356,6 +356,26 @@ codeunit 52410 "NNL Tests"
         Log.Has('E.OnAfterInsert after R=NEW/buf X=NEW/buf');
     end;
 
+    // The trigger moves Rec's buffer to another key, then a nested statement deletes the row the Delete works on: the row of the
+    // operation is the one it began on, so main's answer.
+    [Test]
+    procedure Keep_Nested_SameRow_TriggerMovedRec()
+    var
+        Row: Record "NNL Row";
+    begin
+        Start('EDMOVE', 0);
+        Row.Get('OLD2');
+        Row.Delete(true);
+    end;
+
+    // A local record handed on by var, then Insert(true) in that procedure: the var transfer has no cell, main's answer.
+    [Test]
+    procedure Keep_Nested_LocalHandedOnByVar_InsertTrue()
+    begin
+        Start('EI', 14);
+        InsertNew();
+    end;
+
     // Served: Delete(true) after SetLoadFields on a record nothing was fetched into (cell Del_LoadA_KeyOnly).
     [Test]
     procedure LoadFields_NeverFetched_KeyOnly_DeleteTrue()

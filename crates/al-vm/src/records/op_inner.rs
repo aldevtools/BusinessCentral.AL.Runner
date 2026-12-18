@@ -108,6 +108,12 @@ impl Session {
         }
         self.view_and_source_marks(method, rec, args)?;
         let t = self.table_reached(rec)?;
+        // The one place every Insert, Modify, Rename, Delete and DeleteAll passes, before any check, event or trigger.
+        let _operation = matches!(
+            method,
+            RecordOp::Insert | RecordOp::Modify | RecordOp::Rename | RecordOp::Delete | RecordOp::DeleteAll
+        )
+        .then(|| self.begin_operation(rec, method != RecordOp::DeleteAll));
         crate::blob_transfer::record_write_starts(method, &rec.borrow());
         Self::refuse_filter_in_unpinned_group(method, rec)?;
         if !rec.borrow().temporary {
@@ -488,7 +494,6 @@ impl Session {
                 let before_ins = before_insert(&t, rec);
                 let at_call = self.rec_at_ext_before_call(&t, run, "OnBeforeInsert", "OnInsert", false, rec);
                 let call = self.insert_delete_call(&t, CallKind::Insert, of_al, rec, None, run);
-                let _operation = self.begin_operation(rec);
                 self.assign_system_id(&t, rec, keep_id);
                 let id_slot = t.fields.iter().position(|f| f.id == 2_000_000_000);
                 // The id the platform gave the row, before any event or trigger could change it.
@@ -836,7 +841,6 @@ impl Session {
                     b.unsure = al_builtins::value::FieldSet::Of(Vec::new());
                 }
                 let (xrec, _write_call) = self.modify_xrec(rec, run && caller == ModifyCaller::Statement);
-                let _operation = self.begin_operation(rec);
                 let xrec = Some(xrec);
                 self.serve_modify_all_pk_xrec(caller, xrec.as_ref());
                 self.table_event(&t, "onbeforemodifyevent", rec, xrec.as_ref(), run, None)?;
@@ -1979,7 +1983,6 @@ impl Session {
                 let old_fields = old.clone();
                 rec.borrow_mut().fields = new.clone().into();
                 let (xrec, _write_call) = self.write_call_xrec(CallKind::Rename, from_al, rec, old.clone());
-                let _operation = self.begin_operation(rec);
                 // Rename always runs the trigger; RunTrigger is true (docs/probes-needed.md).
                 self.table_event(&t, "onbeforerenameevent", rec, Some(&xrec), true, None)?;
                 self.run_ext_trigger(&t, "OnBeforeRename", rec, Some(&xrec))?;
