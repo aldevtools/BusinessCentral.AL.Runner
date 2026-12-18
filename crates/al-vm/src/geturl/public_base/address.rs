@@ -5,11 +5,41 @@
 //!
 //! - Scheme `http` or `https`, in any case; lower-cased in the answer. Allowed per setting: the one the sets used (Web and SOAP http
 //!   and https, Win and OData https).
-//! - Host letters, digits, `-` and `.` (host names and IPv4 addresses): lower-cased. No user, no IPv6 host.
-//! - Port `:` and 1 to 5 digits, no leading zero, at most 65535: kept. No port: 443 for https, 80 for http.
+//! - Host letters, digits, `-` and `.`: lower-cased. A host name of non-empty labels that neither start nor end with `-`, are not
+//!   `0x` forms and are at most 63 characters (the host at most 253), or an IPv4 address of four decimal octets (0 to 255, no
+//!   leading zero). A label of digits only anywhere else is not measured. No user, no IPv6 host.
+//! - Port `:` and 1 to 5 digits, no leading zero, at most 65535: kept. No port: 443 for https, 80 for http. The cells measured the
+//!   ports 1, 9, 43 and 79 (probe branch `probe-10703-geturl-https-shapes`, set A, BC 27.5, 28.5 and 29.0) and 80 to 65535 (corpus PR 2176).
 //! - Path: `/` alone (no instance), or `/` and a first segment of letters and digits (the instance) and then letters, digits and `/`.
-//!   Only the instance is kept, in its case. A segment that is `bc` in a mixed case (`Bc`, `bC`) is not measured.
+//!   Only the instance is kept, in its case. A segment that is `bc` in a mixed case (`Bc`, `bC`) is not measured. A segment after an
+//!   empty segment (`/BC//x`) is not measured; a trailing `/` (`/BC/`, `/x/y/`, `/bc//`) is (corpus PR 2176 sets A to F).
 //! - No query, no fragment, no path-less setting (`https://host`), no empty first segment (`//x`).
+
+/// Whether `host` is a shape the probes measured: a DNS name (labels of letters, digits and `-`, not empty, not starting or
+/// ending with `-`, not a `0x` form, a label of at most 63 and the host of at most 253 characters, no label of digits only) or an
+/// IPv4 address of four decimal octets (corpus PR 2176: `a-web.test`, `C-Web.Test`, `10.1.2.3`). A host that reads as a short, hex,
+/// octal or out-of-range IPv4 form is not measured.
+fn host_measured(host: &str) -> bool {
+    let labels: Vec<&str> = host.split('.').collect();
+    if host.len() > 253 || !host.starts_with(|c: char| c.is_ascii_alphanumeric()) {
+        return false;
+    }
+    let digits = |l: &str| !l.is_empty() && l.bytes().all(|b| b.is_ascii_digit());
+    if labels.iter().any(|l| digits(l)) {
+        // An IPv4 address: four decimal octets without a leading zero, none above 255; every label is digits.
+        return labels.len() == 4
+            && labels.iter().all(|l| {
+                digits(l) && (l.len() == 1 || !l.starts_with('0')) && l.parse::<u16>().is_ok_and(|n| n <= 255)
+            });
+    }
+    labels.iter().all(|l| {
+        !l.is_empty()
+            && l.len() <= 63
+            && !l.starts_with('-')
+            && !l.ends_with('-')
+            && !l.get(..2).is_some_and(|p| p.eq_ignore_ascii_case("0x"))
+    })
+}
 
 /// The measured parts of one setting.
 pub(super) struct Address {
@@ -34,12 +64,7 @@ impl Address {
             None => (authority, None),
         };
         let name = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '.';
-        // Every dot-separated label is non-empty: the probes' hosts are names and one IPv4 address (`a..b` and `a.` are not measured).
-        if host.is_empty()
-            || !host.chars().all(name)
-            || !host.starts_with(|c: char| c.is_ascii_alphanumeric())
-            || host.split('.').any(str::is_empty)
-        {
+        if !host_measured(host) || !host.chars().all(name) {
             return None;
         }
         let port = match port {
@@ -63,7 +88,14 @@ impl Address {
         let instance = match path {
             "/" => None,
             _ => {
-                let segment = path[1..].split('/').next().unwrap_or("");
+                let segments: Vec<&str> = path[1..].split('/').collect();
+                // No segment follows an empty one: `/bc//` is measured, `/BC//x` is not.
+                if let Some(empty) = segments.iter().position(|s| s.is_empty())
+                    && segments[empty..].iter().any(|s| !s.is_empty())
+                {
+                    return None;
+                }
+                let segment = segments[0];
                 if segment.is_empty() || (segment.eq_ignore_ascii_case("bc") && segment != "BC" && segment != "bc") {
                     return None;
                 }

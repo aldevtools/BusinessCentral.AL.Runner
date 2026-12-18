@@ -81,7 +81,8 @@ fn measured_cell(client: &str, company: Option<Company>, object: Object<'_>, arg
         (Some(Empty), None, 2) => is(&["Default", "Windows", "Web"]) || SERVICE.contains(&client),
         (Some(Session), None, 2) => is(&["Default", "Web", "ODataV4", "Api"]),
         (Some(Other), None, 2) => is(&["Web", "ODataV4", "Api"]),
-        (Some(Mine | Empty), Some(("Page", 21)), 4) | (Some(Mine), Some(("Report", 6) | ("Codeunit", 1)), 4) => any,
+        (Some(Mine | Empty), Some(("Page", 21)), 4)
+        | (Some(Mine), Some(("Report", 1 | 6) | ("Codeunit", 1 | 6)), 4) => any,
         (Some(Mine), Some(("Table", 18)), 4) => WEBISH.contains(&client),
         (Some(Mine), Some(("Query", 9150)), 4) => is(&["Default", "Web", "OData"]),
         (Some(Mine), Some(("XmlPort", 1)), 4) => is(&["Default", "Web", "SOAP"]),
@@ -222,8 +223,8 @@ impl Session {
     /// name gives the address of the one-argument form. `Err` is the reason for a refusal.
     fn api_company(&self, bases: &Bases, name: &str) -> Result<Value, String> {
         let base = format!("{}/{}/api/", bases.odata.origin(), bases.odata.instance_or_default());
-        if name.ends_with("  ") {
-            return Err("a company name with two or more trailing blanks".into());
+        if name.ends_with("  ") || name.starts_with("  ") {
+            return Err("a company name with two or more trailing or leading blanks".into());
         }
         let key = name.strip_suffix(' ').unwrap_or(name);
         let text = if name.is_empty() {
@@ -233,11 +234,16 @@ impl Session {
                 .company_system_id(key)
                 .map_err(|_| "the Company table".to_string())?
             {
+                // A name with one leading blank and no row gives the empty text (probe branch `probe-10703-geturl-https-shapes`,
+                // `Session_Name_Leading_Blank`, set A); with a row it is not measured.
+                CompanyRow::Found(_) if key.starts_with(' ') => {
+                    return Err("a company name with a leading blank and a row".into());
+                }
                 CompanyRow::Found(id) => format!(
                     "{base}/companies({})",
                     al_builtins::pagefmt::guid_text(&id).trim_matches(['{', '}'])
                 ),
-                CompanyRow::Missing if name != "My Company" => String::new(),
+                CompanyRow::Missing if key != "My Company" => String::new(),
                 CompanyRow::Missing => {
                     return Err("the company `My Company` has no row here, so its id is unknown".into());
                 }

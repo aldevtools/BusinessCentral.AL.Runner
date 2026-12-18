@@ -1833,6 +1833,21 @@ fn geturl_with_other_public_base_addresses_or_cells_is_refused() {
         ("web", "https://u@web.example.com/BC/"),
         ("web", "https://web.example.com:/BC/"),
         ("web", "https://web.example.com:65536/BC/"),
+        // Host forms and paths no cell measured (round 3 of the review).
+        ("web", "https://a-.test/BC/"),
+        ("web", "https://a.-b.test/BC/"),
+        ("web", "https://1/BC/"),
+        ("web", "https://10.1/BC/"),
+        ("web", "https://web.1.test/BC/"),
+        ("web", "https://0x7f.0.0.1/BC/"),
+        ("web", "https://010.1.1.1/BC/"),
+        ("web", "https://999.1.1.1/BC/"),
+        ("web", "https://1.2.3.4.5/BC/"),
+        (
+            "web",
+            "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.test/BC/",
+        ),
+        ("web", "https://web.example.com/BC//x"),
         ("web", "web.example.com/BC/"),
         ("win", "http://win.example.com:8443/BC/"),
         ("odata", "http://odata.example.com:7048/BC/OData/"),
@@ -1847,9 +1862,10 @@ fn geturl_with_other_public_base_addresses_or_cells_is_refused() {
         assert!(matches!(r, Err(Signal::Unsupported(_))), "{bad}: {r:?}");
     }
     for call in [
-        "GetUrl(ClientType::Default, 'My Company', ObjectType::Report, 1)",
-        "GetUrl(ClientType::Web, 'My Company', ObjectType::Codeunit, 6)",
+        "GetUrl(ClientType::Default, '', ObjectType::Report, 1)",
+        "GetUrl(ClientType::Default, 'My Company', ObjectType::Report, 2)",
         "GetUrl(ClientType::Api, 'My Company  ')",
+        "GetUrl(ClientType::Api, '  My Company')",
         "GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 22)",
         "GetUrl(ClientType::Current, 'My Company', ObjectType::Query, 9150)",
         "GetUrl(ClientType::SOAP, 'My Company', ObjectType::Table, 18)",
@@ -1859,6 +1875,86 @@ fn geturl_with_other_public_base_addresses_or_cells_is_refused() {
         let r = get_url_public(&format!("exit({call});"), Some(measured_urls()));
         assert!(matches!(r, Err(Signal::Unsupported(_))), "{call}: {r:?}");
     }
+}
+
+// Round 3 of the review. The probe branch `probe-10703-geturl-https-shapes`, set A (ports 1, 79, 9 and 43), BC 27.5, 28.5 and 29.0.
+#[test]
+fn geturl_with_the_ports_of_probe_set_a_serves_them_flagged() {
+    let set = urls(
+        "https://s-web.test:1/",
+        "https://s-win.test:79/BC/",
+        "https://s-soap.test:9/BC",
+        "https://s-odata.test:43/BC",
+    );
+    assert_served(
+        set,
+        &[
+            ("GetUrl(ClientType::Default)", "https://s-win.test:79/BC//"),
+            ("GetUrl(ClientType::Web)", "https://s-web.test:1/"),
+            ("GetUrl(ClientType::SOAP)", "https://s-soap.test:9/BC/WS/Services"),
+            ("GetUrl(ClientType::OData)", "https://s-odata.test:43/BC/ODataV4"),
+            ("GetUrl(ClientType::Api)", "https://s-odata.test:43/BC/api/"),
+            (
+                "GetUrl(ClientType::Default, 'My Company')",
+                "https://s-win.test:79/BC/My%20Company/",
+            ),
+        ],
+    );
+}
+
+// Report 1 and Codeunit 6 on the probe branch: the same texts as Report 6 and Codeunit 1.
+#[test]
+fn geturl_of_report_1_and_codeunit_6_answers_as_report_6_and_codeunit_1() {
+    assert_served(
+        measured_urls(),
+        &[
+            (
+                "GetUrl(ClientType::Default, 'My Company', ObjectType::Report, 1)",
+                "https://win.example.com:8443/BC/My%20Company/runreport?report=1",
+            ),
+            (
+                "GetUrl(ClientType::Default, 'My Company', ObjectType::Codeunit, 6)",
+                "https://win.example.com:8443/BC/My%20Company/runcodeunit?codeunit=6",
+            ),
+            ("GetUrl(ClientType::Web, 'My Company', ObjectType::Codeunit, 6)", ""),
+            ("GetUrl(ClientType::SOAP, 'My Company', ObjectType::Report, 1)", ""),
+        ],
+    );
+}
+
+#[test]
+fn geturl_api_with_a_name_of_blanks_and_no_row_follows_the_cells() {
+    // One leading blank and no row: the empty text. One trailing blank on a `My Company` that no row has: refused.
+    let r = get_url_public_rows(
+        "exit(GetUrl(ClientType::Api, ' No Such Company'));",
+        &[],
+        Some(measured_urls()),
+    );
+    assert!(matches!(&r, Ok(Value::Text(t)) if t.is_empty()), "{r:?}");
+    let r = get_url_public_rows(
+        "exit(GetUrl(ClientType::Api, 'My Company '));",
+        &[],
+        Some(measured_urls()),
+    );
+    assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
+    let r = get_url_public_rows(
+        "exit(GetUrl(ClientType::Api, 'My Company '));",
+        &["My Company"],
+        Some(measured_urls()),
+    );
+    assert!(matches!(&r, Ok(Value::Text(t)) if t.contains("/companies(")), "{r:?}");
+}
+
+#[test]
+fn geturl_in_a_web_service_session_is_refused() {
+    let (engine, oi) = compile(&format!(
+        "procedure F(): Text var C: Record {COMPANY_STANDIN}; begin C.Init(); C.Name := 'My Company'; C.Insert(); exit(GetUrl(ClientType::Default)); end;"
+    ));
+    let host = al_host::Host::deterministic().with_public_base_urls(Some(measured_urls()));
+    let mut session = Session::with_host(engine, host);
+    session.set_clientless_session(true);
+    let r = call(&mut session, oi, "F");
+    assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
 }
 
 #[test]
