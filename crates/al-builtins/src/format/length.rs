@@ -1,7 +1,7 @@
 //! What a length does in `Format`: after the type rules of `format.rs` (`rest`, by type, standard
 //! format, sign and fit), under a format string (`with_format_string`, and `lone_standard_format` for
 //! a string that is one `<Standard Format,N>`, both called by `formatstr.rs`), and where no case
-//! measures one (`none_measured`: `CurrReport.FormatRegion`, a Decimal field with places, a Record or
+//! measures one (`none_measured`: `CurrReport.FormatRegion`, a Decimal field with places beyond `decimal_field_places`, a Record or
 //! RecordRef in `native/format_fns.rs`). Every unmeasured tuple refuses (issue 8389), except the
 //! cells of an open probe, which run through the `format-length-*` assumption entries.
 
@@ -21,6 +21,15 @@ pub(super) fn rest(v: &Value, standard: i32, s: String, length: i32) -> Result<S
     if measured(v, standard, fit, length > 0) || measured_length(v, standard, chars, length) {
         // Of the measured cells only a Time's text can be longer than the length here (`time_cell`): cut to it.
         return Ok(pad(s.chars().take(length.unsigned_abs() as usize).collect(), length));
+    }
+    // An Integer in format 9 with a longer positive length is right-aligned (assumption `decimal-in-integer-parameter`, corpus
+    // pull request 2110 ArgDecFormat.al `FormatLenNum_D3p0`, `Format(5, D, 9)` is `  5`; the length carrier never decides).
+    if matches!(
+        (v, standard, length > 0, fit),
+        (Value::Integer(_), 9, true, Ordering::Less)
+    ) {
+        crate::assumptions::assume(crate::assumptions::Assumption::DecimalInIntegerParameter);
+        return Ok(pad(s, length));
     }
     Err(FormatFail::Unsupported(format!(
         "Format of {} with length {length} in standard format {standard} (not pinned)",
@@ -572,6 +581,17 @@ pub(crate) fn lone_standard_format(
         return Some(Ok(()));
     }
     Some(Err(refused()))
+}
+
+/// `text` of a Decimal field with places in standard format 0 (the default) or 9, in a positive length that is not shorter
+/// than the text: right-aligned (assumption `decimal-in-integer-parameter`, corpus pull request 2110 ArgVariantFld.al, `Len_*`,
+/// `LenNum0_*` and `LenNum9_*`: `   12.30` in 8 and `12.34568` in 8; lengths 8 and 16). Any other length keeps `none_measured`.
+pub(crate) fn decimal_field_places(text: String, standard: i32, length: i32) -> Result<String, FormatFail> {
+    if matches!(standard, 0 | 9) && length > 0 && text.chars().count() <= length as usize {
+        crate::assumptions::assume(crate::assumptions::Assumption::DecimalInIntegerParameter);
+        return Ok(pad(text, length));
+    }
+    none_measured("a Decimal field with places", text, length)
 }
 
 /// A length no cited line measures where `what` is formatted: `text` with a length of 0, else refused.

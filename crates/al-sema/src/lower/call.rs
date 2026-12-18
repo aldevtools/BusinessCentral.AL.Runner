@@ -298,9 +298,9 @@ impl Lowerer<'_> {
 
     /// The argument `a` of a builtin parameter `param`, converted before the call when it converts: to the type
     /// `builtin_arg_slot` names, or, for a Variant argument of an Integer parameter, through `System.HeldDecimalAsInteger#1`,
-    /// which converts a Variant that holds a Decimal and passes any other kind on (assumption `decimal-in-integer-parameter`,
-    /// set when a Decimal is held). The text functions and the List methods read a Decimal themselves as main did, so their
-    /// Variant is passed as it is.
+    /// which converts a Variant that holds a Decimal, or a BigInteger within Int32, and passes any other kind on (assumption
+    /// `decimal-in-integer-parameter`, set when a Decimal is held). The text functions and the List methods but `List.Get` read a
+    /// Decimal themselves as main did, so their Variant is passed as it is.
     fn builtin_arg_conversion(
         &mut self,
         id: &str,
@@ -314,7 +314,7 @@ impl Lowerer<'_> {
         let variant_in_integer = param == "Integer"
             && *self.ty_ref(a) == Ty::Variant
             && !text_function_reads_decimal(id)
-            && !matches!(receiver.map(|r| self.ty_of(r)), Some(Ty::List(_)));
+            && (id == "List.Get#1" || !matches!(receiver.map(|r| self.ty_of(r)), Some(Ty::List(_))));
         if !variant_in_integer {
             return Ok(None);
         }

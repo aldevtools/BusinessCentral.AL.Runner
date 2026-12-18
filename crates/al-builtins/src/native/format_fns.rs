@@ -152,7 +152,9 @@ pub(super) fn format_decimal_field(
         if std != 0 {
             text.retain(|c| c != ',');
         }
-        return unmeasured_length("a Decimal field with places", text, len);
+        return crate::format::length::decimal_field_places(text, std, len)
+            .map(|s| Value::Text(s.into()))
+            .map_err(format_fail);
     }
     plain(ctx, r, args)
 }
