@@ -477,6 +477,8 @@ RUST_FACT = {"src": "Src", "class": "Class", "place": "Place", "props": "Props",
              "stype": "SType", "rtype": "RType", "sobs": "SObs", "robs": "RObs", "raccess": "RAccess", "apps": "Apps", "own": "Own",
              "setby": "SetBy"}
 FILES = {pr: path.rsplit("/", 1)[1] for pr, _, path in SOURCES}
+# The green CI run a family comment cites, for a pull request still open.
+RUNS = {2324: "Corpus PR 2324 (run 49773946017, green on 27.5/28.5/29.0), "}
 
 
 def families(path):
@@ -531,7 +533,7 @@ def families(path):
             tests = sorted({r[2] for r in members})
             named = ", ".join(tests) if len(tests) <= 2 else f"{tests[0]} and {len(tests) - 1} more"
             body = ", ".join(f"({RUST_FACT[f]}, &[{', '.join(chr(34) + v + chr(34) for v in vals)}])" for f, vals in vary)
-            out.append(f"    // {FILES[pr]}: {named}.\n"
+            out.append(f"    // {RUNS.get(pr, '')}{FILES[pr]}: {named}.\n"
                        f"    Family {{\n        pr: {pr},\n        lines: &[{', '.join(map(str, lines))}],\n"
                        f"        vary: &[{body}],\n    }},")
     print("\n".join(out))

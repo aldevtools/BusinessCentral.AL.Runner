@@ -296,7 +296,8 @@ fn set_by_token(f: &Field, table_too: bool) -> String {
 /// cell left as a family of its own. Files, in tests/al-language/metadata/platform-tables/: corpus PR 1999
 /// FieldRelationFieldNoKeyShapes.al (merged as 1fb99dba), 2274 FieldRelationFieldNoOtherApp.al (merged as 300c9ef3), 2287
 /// FieldRelationFieldNoMoreShapes.al (merged as 239edfcf), 2291 FieldRelationFieldNoAppCombinations.al (open, at 09d15732) and
-/// 2324 FieldRelationFieldNoTypePairs.al (open, at 42c75fba).
+/// 2324 FieldRelationFieldNoTypePairs.al (open, at 42c75fba; run 49773946017, green on 27.5/28.5/29.0).
+#[rustfmt::skip] // as `tools/relation_field_no_cells.py --families` writes the families, one fact list per line
 static MEASURED_FAMILIES: &[Family] = &[
     // FieldRelationFieldNoKeyShapes.al: FieldTable_NoField_CodeOutsideCodeKey_OntoCodeTextKey, FieldTable_NoField_CodeOutsideCodeKey_OntoCodeTextKey_NoValidate.
     Family {
@@ -616,73 +617,73 @@ static MEASURED_FAMILIES: &[Family] = &[
         lines: &[165, 179, 193, 207, 235, 249, 263, 277, 291, 305, 319],
         vary: &[(Apps, &["aaa-", "aab-", "aba-", "abb-", "abc-"])],
     },
-    // FieldRelationFieldNoTypePairs.al: FieldTable_Type_BigInteger and 16 more.
+    // Corpus PR 2324 (run 49773946017, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_Type_BigInteger and 16 more.
     Family {
         pr: 2324,
         lines: &[1894, 1895, 1896, 1897, 1898, 1899, 1900, 1901, 1902, 1903, 1904, 1905, 1906, 1907, 1908, 1909, 1935, 1936, 1937, 1938, 1939, 1940, 1941, 1942, 1943, 1944, 1945, 1946, 1947, 1948, 1949, 1950, 1976, 1977, 1978, 1979, 1980, 1981, 1982, 1983, 1984, 1985, 1986, 1987, 1988, 1989, 1990, 1991, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027, 2028, 2029, 2030, 2031, 2032, 2058, 2059, 2060, 2061, 2062, 2063, 2064, 2065, 2066, 2067, 2068, 2069, 2070, 2071, 2072, 2073, 2099, 2100, 2101, 2102, 2103, 2104, 2105, 2106, 2107, 2108, 2109, 2110, 2111, 2112, 2113, 2114, 2140, 2141, 2142, 2143, 2144, 2145, 2146, 2147, 2148, 2149, 2150, 2151, 2152, 2153, 2154, 2155, 2181, 2182, 2183, 2184, 2185, 2186, 2187, 2188, 2189, 2190, 2191, 2192, 2193, 2194, 2195, 2196, 2222, 2223, 2224, 2225, 2226, 2227, 2228, 2229, 2230, 2231, 2232, 2233, 2234, 2235, 2236, 2237, 2263, 2264, 2265, 2266, 2267, 2268, 2269, 2270, 2271, 2272, 2273, 2274, 2275, 2276, 2277, 2278, 2304, 2305, 2306, 2307, 2308, 2309, 2310, 2311, 2312, 2313, 2314, 2315, 2316, 2317, 2318, 2319, 2345, 2346, 2347, 2348, 2349, 2350, 2351, 2352, 2353, 2354, 2355, 2356, 2357, 2358, 2359, 2360, 2386, 2387, 2388, 2389, 2390, 2391, 2392, 2393, 2394, 2395, 2396, 2397, 2398, 2399, 2400, 2401, 2427, 2428, 2429, 2430, 2431, 2432, 2433, 2434, 2435, 2436, 2437, 2438, 2439, 2440, 2441, 2442, 2468, 2469, 2470, 2471, 2472, 2473, 2474, 2475, 2476, 2477, 2478, 2479, 2480, 2481, 2482, 2483, 2509, 2510, 2511, 2512, 2513, 2514, 2515, 2516, 2517, 2518, 2519, 2520, 2521, 2522, 2523, 2524, 2550, 2551, 2552, 2553, 2554, 2555, 2556, 2557, 2558, 2559, 2560, 2561, 2562, 2563, 2564, 2565],
         vary: &[(Src, &["BigInteger", "Boolean", "Code[20]", "Date", "DateFormula", "DateTime", "Decimal", "Duration", "Enum", "Guid", "Integer", "Media", "MediaSet", "Option", "RecordId", "Text[50]", "Time"]), (RKey, &["BigInteger", "Boolean", "Code[20]", "Code[20],Code[20]", "Code[20],Code[20],Code[20]", "Date", "DateTime", "Decimal", "Enum", "Guid", "Integer", "Integer,Code[20]", "Option", "RecordId", "Text[50]", "Time"]), (Apps, &["aaa-"])],
     },
-    // FieldRelationFieldNoTypePairs.al: FieldTable_ModifyWhere.
+    // Corpus PR 2324 (run 49773946017, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_ModifyWhere.
     Family {
         pr: 2324,
         lines: &[2686, 2687, 2688, 2689],
         vary: &[(Where, &["1:const", "1:field", "1:filter", "many:const"]), (Apps, &["aaaa"]), (SetBy, &["gives"])],
     },
-    // FieldRelationFieldNoTypePairs.al: FieldTable_Type_Code20, FieldTable_Where.
+    // Corpus PR 2324 (run 49773946017, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_Type_Code20, FieldTable_Where.
     Family {
         pr: 2324,
         lines: &[1894, 2608, 2609, 2610, 2611],
         vary: &[(Where, &["0", "many:const", "many:const,field,filter", "many:field"]), (Apps, &["aaa-"])],
     },
-    // FieldRelationFieldNoTypePairs.al: FieldTable_PendingSource.
+    // Corpus PR 2324 (run 49773946017, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_PendingSource.
     Family {
         pr: 2324,
         lines: &[2763, 2764],
         vary: &[(Where, &["0", "1:field"]), (SObs, &["pending"]), (Apps, &["aaa-"])],
     },
-    // FieldRelationFieldNoTypePairs.al: FieldTable_RemovedSource.
+    // Corpus PR 2324 (run 49773946017, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_RemovedSource.
     Family {
         pr: 2324,
         lines: &[2784, 2785],
         vary: &[(Where, &["0", "1:field"]), (SObs, &["removed"]), (Apps, &["aaa-"])],
     },
-    // FieldRelationFieldNoTypePairs.al: FieldTable_RemovedSource.
+    // Corpus PR 2324 (run 49773946017, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_RemovedSource.
     Family {
         pr: 2324,
         lines: &[2787, 2788],
         vary: &[(Where, &["0", "1:field"]), (SObs, &["removed"]), (RObs, &["removed"]), (Apps, &["aaa-"])],
     },
-    // FieldRelationFieldNoTypePairs.al: FieldTable_RemovedField.
+    // Corpus PR 2324 (run 49773946017, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_RemovedField.
     Family {
         pr: 2324,
         lines: &[2807, 2808],
         vary: &[(Props, &["ObsoleteState=removed"]), (Where, &["0", "1:field"]), (RObs, &["removed"]), (Apps, &["aaa-"])],
     },
-    // FieldRelationFieldNoTypePairs.al: FieldTable_PendingSource, FieldTable_RemovedSource.
+    // Corpus PR 2324 (run 49773946017, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_PendingSource, FieldTable_RemovedSource.
     Family {
         pr: 2324,
         lines: &[2761, 2782],
         vary: &[(SObs, &["pending", "removed"])],
     },
-    // FieldRelationFieldNoTypePairs.al: FieldTable_Where.
+    // Corpus PR 2324 (run 49773946017, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_Where.
     Family {
         pr: 2324,
         lines: &[2609, 2611, 2613],
         vary: &[(Where, &["many:const,field,filter"]), (Apps, &["aaa-", "aba-"])],
     },
-    // FieldRelationFieldNoTypePairs.al: FieldTable_ModifyWhere.
+    // Corpus PR 2324 (run 49773946017, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_ModifyWhere.
     Family {
         pr: 2324,
         lines: &[2688, 2692],
         vary: &[(Where, &["1:field"]), (Apps, &["aaaa"]), (SetBy, &["adds", "gives"])],
     },
-    // FieldRelationFieldNoTypePairs.al: FieldTable_ModifyWhere.
+    // Corpus PR 2324 (run 49773946017, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_ModifyWhere.
     Family {
         pr: 2324,
         lines: &[2691],
         vary: &[(Apps, &["abaa"]), (SetBy, &["adds-where"])],
     },
-    // FieldRelationFieldNoTypePairs.al: FieldTable_PendingSource.
+    // Corpus PR 2324 (run 49773946017, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_PendingSource.
     Family {
         pr: 2324,
         lines: &[2766],
@@ -694,6 +695,7 @@ static MEASURED_FAMILIES: &[Family] = &[
 mod tests {
     use super::*;
 
+    #[rustfmt::skip] // one row, as the header of cells.tsv
     const NAMES: [&str; FACTS] = [
         "src", "class", "place", "props", "where", "rkey", "stype", "rtype", "sobs", "robs", "raccess", "apps", "own", "setby",
     ];
