@@ -448,6 +448,7 @@ impl Session {
         self.part_window_read_starts(st);
         st.borrow_mut().tree_hidden.clear();
         st.borrow_mut().window_from_start = false;
+        st.borrow_mut().landing_holds_view = false;
         st.borrow_mut().window_eof = false;
         st.borrow_mut().window_whole = false;
         st.borrow_mut().view_read_to_end = false;
@@ -1192,16 +1193,7 @@ impl Session {
         } else {
             self.populate_current(st)?;
         }
-        // A landing on the first row of a re-read view (`land_from_view_start`) of a host with OnFindRecord and OnAfterGetCurrRecord
-        // and no OnAfterGetRecord asks OnFindRecord(`=`) before OnAfterGetCurrRecord (probe 8230, Cell_Wf__c_drop, Cell_Wfn_c_drop,
-        // Cell_Df__c_drop `log2` = `H.Find:-;H.Find:=;H.AGCR:1;`; assumption `testfilter-eq-text-open-edit`).
-        if st.borrow().landed_from_view_start
-            && self.declares(st, "onfindrecord")
-            && self.declares(st, "onaftergetcurrrecord")
-            && !self.declares(st, "onaftergetrecord")
-        {
-            self.nav_find(st, "=")?;
-        }
+        self.find_before_current_record(st)?;
         self.current_record_trigger(st, before)
     }
 
@@ -1510,7 +1502,8 @@ impl Session {
             return self.move_after_long_moved_rec_open(st, how, edges).map(Some);
         }
         let find_page = self.declares(st, "onfindrecord");
-        if !(self.declares(st, "onaftergetrecord") || self.filtered_find_list_without_row_triggers(st))
+        let holds = self.declares(st, "onaftergetrecord") || self.filtered_find_list_without_row_triggers(st);
+        if !(holds || self.landed_view_move(st, how)?)
             || !self.is_list(st)
             || st.borrow().cursor != Cursor::Row
             || st.borrow().draft

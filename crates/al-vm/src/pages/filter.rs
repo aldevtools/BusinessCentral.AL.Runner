@@ -285,6 +285,9 @@ impl Session {
         };
         let mut s = st.borrow_mut();
         s.landed_from_view_start = false;
+        // The walk of a view shorter than a window ran to `OnNextRecord(1) > 0`: the client holds every row (probe 8230,
+        // WorksheetLandingTriggers.al Cell_*_drop `log2`, 6 rows, and Cell_*_drop_r3, 3 rows; a full window is not measured).
+        s.landing_holds_view = r.is_ok() && s.cursor == Cursor::Row && s.window.len() < Self::WINDOW;
         // A landing that found no row holds an empty window from the view's start (`end_move_without_read`).
         if s.cursor != Cursor::Row {
             s.find_window_at_view_start = true;

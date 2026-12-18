@@ -234,6 +234,7 @@ impl Session {
     /// first of the view starts a window that does not begin at the view's start.
     pub(in crate::pages) fn page_first_row_from(&mut self, st: &St, which: &str, handed: bool) -> Result<(), Signal> {
         st.borrow_mut().find_window_at_view_start = false;
+        st.borrow_mut().landing_holds_view = false;
         self.end_empty_list_landing(st);
         self.clear_served_part(st);
         // The first row of the view, to tell whether a `=><` landed on it (a copy of the record, so the page's own is not moved).

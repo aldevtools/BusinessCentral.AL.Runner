@@ -49,8 +49,13 @@ impl Session {
         // A list (or list part) with OnFindRecord, a filtered SourceTableView and no row trigger asks the page nothing either
         // (corpus branch al-runtime-rs-staging-qc eca98051, corpus:"LT QC Find View Tests"/ViewList_FirstNextLastPrevious,
         // corpus:"LT QC Find View Tests"/NextList_NextLog, corpus:"LT QC Find View Tests"/DocPart_OpenEdit_LinesOfH2: the logs are empty).
+        // The same on every host whose view a landing holds, whatever its other triggers (probe 8230, WorksheetLandingTriggers.al
+        // Cell_W_n___drop, Cell_Wf____drop, Cell_Wfn___drop, Cell_Df____drop, Cell_Dfn___drop, Cell_Lfn___drop `nextlog`,
+        // `firstlog` = `-`).
         if !self.declares(st, "onaftergetcurrrecord")
-            && (self.declares(st, "onaftergetrecord") || self.filtered_find_list_without_row_triggers(st))
+            && (self.declares(st, "onaftergetrecord")
+                || self.filtered_find_list_without_row_triggers(st)
+                || st.borrow().landing_holds_view)
         {
             let shown = st.borrow().window[target].shown.clone();
             rec.borrow_mut().fields = shown.into();
@@ -71,6 +76,44 @@ impl Session {
             w.shown = shown.into_vec();
         }
         self.current_record_trigger(st, before)
+    }
+
+    /// OnFindRecord(`=`) belongs to the OnAfterGetCurrRecord that ends an arrival on a row: a host with both is asked it
+    /// first. A host with OnAfterGetRecord too is asked by its window read (`populate_window`) or by `read_client_row_in`; here
+    /// the host without it, measured for the first row of a landing (probe 8230, WorksheetLandingTriggers.al Cell_Wf__c_drop,
+    /// Cell_Wfn_c_drop, Cell_Df__c_drop `log2` = `H.Find:-;H.Find:=;H.AGCR:1;`; assumption `testfilter-eq-text-open-edit`).
+    pub(super) fn find_before_current_record(&mut self, st: &St) -> Result<(), Signal> {
+        if st.borrow().landed_from_view_start
+            && self.declares(st, "onfindrecord")
+            && self.declares(st, "onaftergetcurrrecord")
+            && !self.declares(st, "onaftergetrecord")
+        {
+            self.nav_find(st, "=")?;
+        }
+        Ok(())
+    }
+
+    /// Whether `how` is a move the rows a landing holds answer (`PageState::landing_holds_view`): Next onto a held row, or
+    /// First from a row below the first. The arrival is `read_client_row_in`: no OnAfterGetCurrRecord, nothing; with it,
+    /// OnAfterGetRecord, OnFindRecord(`=`), OnAfterGetRecord (each when declared), then OnAfterGetCurrRecord (probe 8230,
+    /// WorksheetLandingTriggers.al Cell_W_n_c_drop `nextlog` = `H.AGCR:2;`, Cell_Wf__c_drop, Cell_Wfn_c_drop, Cell_Df__c_drop
+    /// `H.Find:=;H.AGCR:2;`, Cell_W__ac_drop `H.AGR:2;H.AGR:2;H.AGCR:2;`, Cell_Wf_ac_drop, Cell_Wfnac_drop
+    /// `H.AGR:2;H.Find:=;H.AGR:2;H.AGCR:2;`; assumption `testfilter-eq-text-open-edit`). Last, Previous, First on the first row
+    /// and Next on the last row are not measured there and keep the move they had.
+    pub(super) fn landed_view_move(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
+        if !st.borrow().landing_holds_view || st.borrow().cursor != Cursor::Row {
+            return Ok(false);
+        }
+        let key = self.row_key(&self.page_rec(st))?;
+        let s = st.borrow();
+        let Some(at) = s.window.iter().position(|w| Self::same_key(&w.key, &key)) else {
+            return Ok(false);
+        };
+        Ok(match how {
+            PageMethod::Next => at + 1 < s.window.len(),
+            PageMethod::First => at > 0,
+            _ => false,
+        })
     }
 
     pub(super) fn go_to_key_in_client_rows(&mut self, st: &St, want: &[Value]) -> Result<Option<bool>, Signal> {
