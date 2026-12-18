@@ -151,6 +151,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `textfns.rs`: Text functions and methods, TextBuilder and BigText. Entry: `secret_or_text`.
 - `instance_cycles.rs`: Frees the object instances only a reference cycle…
 - `record_fields.rs`: `Fields`, a record's field buffer. Entry: `Fields`.
+- `marks.rs`: Marks of a state, their transfer and event tables (ADR-088). Entry: `Marks`.
 - `load_list.rs`: The SetLoadFields list; its one reader marks a list SetTable handed on. Entry: `LoadList::request`.
 - `value.rs`: Runtime values (ADR-010). Entry: `Value`.
 - `version.rs`: The Version type. Entry: `native_for`.
@@ -165,7 +166,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `contract.rs`: The conformance suite every `Store` must pass. Entry: `table`.
 - `lib.rs`: The Store trait and table definitions. Entry: `Store`.
 - `memory.rs`: In-memory store on persistent maps. Entry: `MemStore`.
-- `memory/` (11 files): Parts of `MemStore`. Files: `key.rs`, `held_cols.rs`, `alt_cache.rs`, `band.rs`, `scan.rs`, `export.rs`, `order_carry.rs`, `source_stamps.rs`, `shape.rs`, `append_watch.rs`, `row_writes.rs`
+- `memory/` (11 files): Parts of `MemStore`: `key.rs`, `held_cols.rs`, `alt_cache.rs`, `band.rs`, `scan.rs`, `export.rs`, `order_carry.rs`, `source_stamps.rs`, `shape.rs`, `append_watch.rs`, `row_writes.rs`
 
 ### al-deps
 
@@ -217,7 +218,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 ### al-sema
 
 - `alcodes.rs`: Compile errors with AL compiler codes. Entry: `not_checked_reason`.
-- `alcodes/` (20 files): `enum_variables.rs`, `calc_filter_at_sign.rs`, `keyword_member_names.rs`, `keyword_section_names.rs`, `keyword_option_members.rs`, `keyword_variable_names.rs`, `member_order.rs`, `var_recovery.rs`, `interface_extends.rs` (interfaces), `page_layout_properties.rs`, `page_views.rs`
+- `alcodes/` (20 files): `enum_variables.rs`, `calc_filter_at_sign.rs`, `keyword_member_names.rs`, `keyword_section_names.rs`, `keyword_option_members.rs`, `keyword_variable_names.rs`, `member_order.rs`, `var_recovery.rs`, `interface_extends.rs`, `page_layout_properties.rs`, `page_views.rs`
 - `features.rs`: AL0666 for a property, data type. Entry: `check`.
 - `property_values.rs`: AL0169, a property set to a name that is none of its values, of properties alc reads. Entry: `check`.
 - `base_access.rs`: Page and report extension code that names the base… Entry: `PINNED`.
@@ -384,7 +385,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 ### al-vm
 
 - `app_graph.rs`: Which app of the program depends on which, with and without implied dependencies; the objects and routines an implied compile answer reaches. Entry: `AppGraph::answer`.
-- `module_dependencies.rs`: What `ModuleInfo.Dependencies` lists for an app: its declared dependencies, plus Application for an `application` floor (al-runner issue 10062). Entry: `module_dependencies`.
+- `module_dependencies.rs`: What `ModuleInfo.Dependencies` lists for an app: its declared dependencies, plus Application for an `application` floor (issue 10062). Entry: `module_dependencies`.
 - `autoinc.rs`: AutoIncrement fields: taking the next value, explicit keys. Entry: `auto_increment_field`.
 - `baseline.rs`: Install baseline. Entry: `Baseline`.
 - `stop_left.rs`: What a run of code left in the session (stopped Company Triggers, setup ask). Entry: `before_code`.
@@ -444,7 +445,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `state.rs`: Sub-states of `Session`: `TxState` (what ends…
 - `pages.rs`: Page test client: shared helpers.
 - `permissions.rs`: The session's permission sets. Entry: `SetModel::compose`.
-- `permissions/` (4 files): Permission decisions (ADR-062). Entry: `decide`. Files: `permission_probed/inherent_letter.rs`, `permission_probed/reads.rs`, `permission_probed/runner_sets_insert.rs`, `permission_probed/extension_code.rs`
+- `permissions/` (4 files): Permission decisions (ADR-062). Entry: `decide`. Files under `permission_probed/`: `inherent_letter.rs`, `reads.rs`, `runner_sets_insert.rs`, `extension_code.rs`
 - `permission_trigger_setup.rs`: A trigger setup's read… Entry: `Session::trigger_setup_read_unchecked`.
 - `permission_system_flowfield.rs`: Tenant Visible's read… Entry: `Session::system_flowfield_reads_unchecked`.
 - `permission_system_table_reads.rs`: Denied system reads. Entry: `Session::system_table_read_answer`.
@@ -459,7 +460,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `recmeta.rs`: Table metadata builtins. Entry: `string_literal`.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
-- `records/` (50 files): `Record.*` on the store; `xrec_operation.rs`: xRec shapes of corpus PR 1864 and 1876. Entry: `Session::gettable_xrec_copy`. Other files: see the directory.
+- `records/` (51 files): `xrec_operation.rs`: xRec shapes of corpus PR 1864 and 1876. Entry: `Session::gettable_xrec_copy`. `followed_target.rs`: failed Inserts.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` on the VM. Entry: `record_ref_value`.
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.
 - `fieldref_media_filter.rs`: FieldRef filters on Media. Entry: `media_fieldref_filter_argument`.

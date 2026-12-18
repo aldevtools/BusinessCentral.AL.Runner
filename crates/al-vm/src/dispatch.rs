@@ -465,7 +465,7 @@ impl Session {
                     // issue 9277). Put back as they were, not rolled back to the last commit: `isolate` reads pending rows only.
                     (self.store, self.demo_written) = before.expect("snapshot taken when isolating");
                     self.tx.phase = phase;
-                    self.catch_error(*e)?;
+                    self.catch_error(*e, crate::caught_errors::TrappedBy::IsolatedSubscriber)?;
                     continue;
                 }
                 r => r?,
