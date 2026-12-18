@@ -1491,6 +1491,7 @@ fn derive_relations(
         Vec<ir::RelationArm>,
         Vec<ir::MetaRelationArm>,
         Vec<String>,
+        ir::RelationSetBy,
     )>;
     let ws = shared.ws;
     let tables: Vec<usize> = (0..objects.len())
@@ -1508,14 +1509,9 @@ fn derive_relations(
                     .fields
                     .iter()
                     .map(|f| {
-                        let texts: Vec<String> = f
-                            .properties
-                            .iter()
-                            .filter(|(k, _)| k.eq_ignore_ascii_case("TableRelation"))
-                            .map(|(_, v)| v.clone())
-                            .collect();
                         let (arms, runtime, meta) = lw.field_relations(oi, f);
-                        (arms, runtime, meta, if texts.len() > 1 { texts } else { Vec::new() })
+                        let (texts, set_by) = f.modified_relation();
+                        (arms, runtime, meta, texts, set_by)
                     })
                     .collect();
                 (oi, relations)
@@ -1529,11 +1525,12 @@ fn derive_relations(
         let Some(table) = objects[oi].as_mut().and_then(|o| o.table.as_mut()) else {
             continue;
         };
-        for (f, (arms, runtime, meta, texts)) in table.fields.iter_mut().zip(relations) {
+        for (f, (arms, runtime, meta, texts, set_by)) in table.fields.iter_mut().zip(relations) {
             f.relation_arms = arms;
             f.relation_runtime = runtime;
             f.relation_meta = meta;
             f.relation_texts = texts;
+            f.relation_set_by = set_by;
         }
     }
 }

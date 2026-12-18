@@ -4,7 +4,11 @@
 //!
 //! The readers corpus PR 1477 measured (FieldRelationFieldNoReaders.al, not yet pinned) run under the assumption
 //! `relation-field-no-readers`; every other reader of that 0 is refused. A temporary Field record keeps what AL wrote into
-//! it; a Record variable's reads are not touched here (pinned by corpus:"RFN Relation Field No Tests").
+//! it; a Record variable's reads are never refused here (pinned by corpus:"RFN Relation Field No Tests").
+//!
+//! A 0 that rests on the assumption `relation-field-no-without-field` marks it where the value is read
+//! ([`relation_field_no_value_read`]), whoever reads it and also from a copy of the row: the places that refuse a column the
+//! platform leaves unknown call it.
 //!
 //! the readers of that RelationFieldNo 0 other than a Record variable. `relation_field_no_read` is
 //! the allowlist of the readers corpus PR 1477 measured (assumption `relation-field-no-readers`);
@@ -190,6 +194,12 @@ pub(crate) fn database_field_table(object_id: Option<u32>, temporary: bool) -> b
     object_id == Some(FIELD_TABLE) && !temporary
 }
 
+/// The position of RelationFieldNo in object `o` when that is the Field table (`TableFacts::relation_field_no`).
+pub(crate) fn relation_field_no_of(o: &al_ir::ObjectHead) -> Option<usize> {
+    let t = o.table.as_ref().filter(|_| o.id == Some(FIELD_TABLE))?;
+    t.fields.iter().position(|f| f.id == RELATION_FIELD_NO)
+}
+
 /// The position of RelationFieldNo in the Field table `t`.
 pub(crate) fn relation_field_no_pos(t: &TableDef) -> usize {
     pos(t, RELATION_FIELD_NO)
@@ -202,6 +212,27 @@ pub(crate) fn no_field_zero(t: &TableDef, row: &[Value]) -> bool {
     matches!(row[pos(t, RELATION_TABLE_NO)], Value::Integer(n) if n > 0)
         && matches!(row[pos(t, RELATION_FIELD_NO)], Value::Integer(0))
         && matches!(row[pos(t, NO)], Value::Integer(n) if (1..SYSTEM_FIELD_BASE).contains(&n))
+}
+
+/// Reads field `pos` of `fields`, a buffer or row of program object `object`: marks the assumption that a RelationFieldNo 0 of
+/// the Field table rests on (`field_relation::relation_columns`). A copy in a temporary record is told by its key, so a 0 that
+/// AL itself wrote under the key of such a field marks it too. Every read of a record field asks this, so all but a read of
+/// that column ends at the two comparisons here.
+#[inline(always)]
+pub(crate) fn relation_field_no_value_read(engine: &crate::Engine, object: usize, fields: &[Value], at: usize) {
+    if matches!(fields.get(at), Some(Value::Integer(0))) && engine.table_facts[object].relation_field_no == Some(at) {
+        mark_relation_field_no(engine, object, fields);
+    }
+}
+
+#[cold]
+#[inline(never)]
+fn mark_relation_field_no(engine: &crate::Engine, object: usize, fields: &[Value]) {
+    if let Some(t) = engine.tables[object].as_ref()
+        && let Some(a) = super::fields::relation_field_no_assumption(engine, t, fields)
+    {
+        assume(a);
+    }
 }
 
 /// A filter on RelationFieldNo in a form the probe set: `SetRange(0)`, `SetFilter('<>0')`, `CONST(0)` (:283-325).
@@ -440,6 +471,7 @@ impl Session {
         pos: Option<usize>,
         reader: Reader,
     ) -> Result<(), Signal> {
+        self.relation_field_no_buffer_read(rec, pos);
         let Some(t) = self.database_field_table_of(rec) else {
             return Ok(());
         };
@@ -450,9 +482,57 @@ impl Session {
         Ok(())
     }
 
+    /// [`relation_field_no_value_read`] of the field at `pos` of the buffer of `rec`, or of every field (`None`).
+    fn relation_field_no_buffer_read(&self, rec: &Rec, pos: Option<usize>) {
+        let r = rec.borrow();
+        let at = |p| relation_field_no_value_read(&self.engine, r.table as usize, &r.fields, p);
+        match pos {
+            Some(p) => at(p),
+            None => (0..r.fields.len()).for_each(at),
+        }
+    }
+
+    /// Before Record `method` on `rec`: a read of a temporary Field table that filters or orders on RelationFieldNo reads it in
+    /// every row it holds ([`relation_field_no_value_read`]), as a scan of the platform table does (`Mat::seen_filtered`).
+    pub(crate) fn relation_field_no_temporary_scan(&mut self, method: RecordOp, rec: &Rec) -> Result<(), Signal> {
+        let object = rec.borrow().table as usize;
+        if !rec.borrow().temporary || self.engine.program.objects[object].id != Some(FIELD_TABLE) {
+            return Ok(());
+        }
+        let scans = matches!(
+            method,
+            RecordOp::Find
+                | RecordOp::FindFirst
+                | RecordOp::FindLast
+                | RecordOp::FindSet
+                | RecordOp::Next
+                | RecordOp::Count
+                | RecordOp::CountApprox
+                | RecordOp::IsEmpty
+                | RecordOp::CalcSums
+                | RecordOp::DeleteAll
+                | RecordOp::ModifyAll
+        );
+        let t = self.table(rec)?;
+        let p = relation_field_no_pos(&t);
+        let reads = {
+            let r = rec.borrow();
+            r.filters.iter().any(|f| f.field == p) || t.keys.get(r.key).is_some_and(|k| k.contains(&p))
+        };
+        if scans && reads {
+            let cx = self.cx_for(rec, &t)?;
+            let rows = self.store_for(rec)?.stored_rows(&cx, &t);
+            for row in &rows {
+                relation_field_no_value_read(&self.engine, object, row, p);
+            }
+        }
+        Ok(())
+    }
+
     /// `FieldRef.Value` of the field at `pos` of RecordRef buffer `rec`: decided by [`relation_field_no_read`] with how the
     /// buffer reached its row, when that reads the no-field RelationFieldNo 0 of the database Field table.
     pub(crate) fn relation_field_no_fieldref_value(&self, rec: &Rec, pos: usize) -> Result<(), Signal> {
+        self.relation_field_no_buffer_read(rec, Some(pos));
         let Some(t) = self.database_field_table_of(rec) else {
             return Ok(());
         };

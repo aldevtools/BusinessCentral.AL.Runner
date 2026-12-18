@@ -10,7 +10,8 @@
 //! the store (`tally_stored`) or through the condition FlowFields of source rows
 //! (`tally_source_rows`), then one `aggregate` and `finish_value` (the pinned value exceptions).
 
-use crate::Session;
+use crate::platform::relation_field_no_readers::relation_field_no_value_read;
+use crate::{Engine, Session};
 use al_builtins::describe::Describe;
 use al_builtins::filter::{
     FieldFilter, FilterExpr, OtherSourceAtSign, OtherSourceAtSignMethod, calc_formula_at_sign_other_source,
@@ -68,10 +69,11 @@ struct Tally {
 
 impl Tally {
     /// Counts `row` in, for the method of `calc`.
-    fn add(&mut self, calc: &ir::CalcFormula, row: &[Value]) -> Result<(), Signal> {
+    fn add(&mut self, engine: &Engine, calc: &ir::CalcFormula, row: &[Value]) -> Result<(), Signal> {
         use ir::CalcMethod as M;
         self.n += 1;
         if let Some(at) = calc.field {
+            relation_field_no_value_read(engine, calc.table, row, at);
             al_builtins::placeholder_output::size_read(&row[at], "a FlowField over a record field holding the value")?;
         }
         match calc.method {
@@ -810,6 +812,7 @@ impl Session {
                 .map_err(store_err)
         };
         let mut tally = Tally::default();
+        let engine = self.engine.clone();
         match calc.method {
             M::Count => tally.n = self.store.count(cx, src_t, filters).map_err(store_err)? as i64,
             M::Exist => tally.n = i64::from(first(self, true)?.is_some()),
@@ -820,15 +823,17 @@ impl Session {
             // (corpus:"Test Date Virtual Table FF"/FlowField_ExistOverDate_AnswersPerPeriodTypeNotPerDay, corpus:"Test Date Virtual Table FF"/FlowField_CountOverInteger_RangeOpenAtTheHighEnd_StopsAtThePlatformClamp).
             M::Lookup => {
                 if let Some(row) = first(self, true)? {
-                    tally.add(calc, &row)?;
+                    tally.add(&engine, calc, &row)?;
                 }
             }
             M::Min | M::Max if key_ordered_by(src_t, filters, calc.field.expect("field")) => {
                 if let Some(row) = first(self, calc.method != M::Max)? {
-                    tally.add(calc, &row)?;
+                    tally.add(&engine, calc, &row)?;
                 }
             }
-            M::Sum | M::Average | M::Min | M::Max => self.each_row(cx, src_t, filters, |row| tally.add(calc, row))?,
+            M::Sum | M::Average | M::Min | M::Max => {
+                self.each_row(cx, src_t, filters, |row| tally.add(&engine, calc, row))?
+            }
         }
         Ok(tally)
     }
@@ -862,6 +867,7 @@ impl Session {
             Ok(())
         })?;
         let mut tally = Tally::default();
+        let engine = self.engine.clone();
         for row in rows {
             let Value::Record(probe) = self.default_value(&RtType::Record(calc.table as u32, false)) else {
                 return unsupported("a source record of a FlowField");
@@ -881,7 +887,7 @@ impl Session {
                 }
             }
             if pass {
-                tally.add(calc, &row)?;
+                tally.add(&engine, calc, &row)?;
                 if matches!(calc.method, M::Exist | M::Lookup) {
                     break;
                 }
@@ -1329,6 +1335,7 @@ impl Session {
         let mut add = |row: &[Value]| -> Result<(), Signal> {
             for (s, &p) in sums.iter_mut().zip(positions) {
                 al_builtins::placeholder_output::size_read(&row[p], "CalcSums of a record field holding the value")?;
+                relation_field_no_value_read(&engine, table, row, p);
                 *s += number(&row[p]).ok_or_else(|| non_number(&row[p]))?;
             }
             Ok(())
