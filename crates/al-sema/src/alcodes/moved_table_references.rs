@@ -10,10 +10,14 @@
 
 use super::{offset_of, push};
 use crate::workspace::{Diagnostic, ObjKind, Resolution, Workspace};
+use al_builtins::assumptions::Assumption;
 use al_syntax::ast;
 
 /// AL0797 for each moved table the members of object `oi` name (see the module).
 pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnostic>) {
+    // Until corpus pull request 2377 is pinned. A compile refusal ends before any test runs, so it carries no flagged-pass
+    // mark; naming the entry here makes its deletion at the pin lead to this check.
+    let _rests_on = Assumption::MovedTableWithoutLiveApp;
     let file = ws.objects[oi].file;
     let mut report = |at: usize, resolved: Resolution| {
         if let Resolution::Found(t) = resolved
