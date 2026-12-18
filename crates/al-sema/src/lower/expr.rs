@@ -303,7 +303,7 @@ impl Lowerer<'_> {
             // An internal procedure of a page extension in another app with the name and parameter types of a public or
             // protected procedure of the page: the page's own code and a Page variable's call from another object run the
             // page's procedure, the extension's own code runs the extension's (corpus:"LT WD PageExt Internal Twin" with
-            // xapp-a WdXaTwin.al and xapp-b corpus:pageextension:"LT WD XB Apply Ext": `base public;base protected`, `ext internal public-twin;ext internal
+            // xapp-a corpus:table:"LT WD XA Entry", corpus:"LT WD XA Log", corpus:page:"LT WD XA Apply" and xapp-b corpus:pageextension:"LT WD XB Apply Ext": `base public;base protected`, `ext internal public-twin;ext internal
             // protected-twin`, `base public`; corpus branch al-runtime-rs-staging-1030c, al-runner issue 6294). Only the call
             // that resolves that way is pinned (a Page variable call from an app other than the extension's); the other
             // combinations stay refused. The outside call the corpus pins comes from one third app (the corpus test app);
@@ -1202,7 +1202,7 @@ impl Lowerer<'_> {
                         && kids[0].kind() == NameRef
                         && kids[0].text_string().trim().eq_ignore_ascii_case("this") =>
                 {
-                    // `this.Id` (corpus queries/PRQueryOpenColumn.al `PeekThis`).
+                    // `this.Id` (corpus:"PR Query Probe" `PeekThis`).
                     let layout = self.checked.queries[query].as_ref().ok_or("query layout")?;
                     if layout.query.columns[column].filter_element {
                         return Err("reading a filter element of a query (not pinned)".into());
@@ -1396,7 +1396,7 @@ impl Lowerer<'_> {
         let found = layout.controls.iter().position(|c| c.name.eq_ignore_ascii_case(name));
         // A parameterless TestPage method that returns a TestAction, written without parentheses (`P.OK.Invoke()`), is the
         // method when no control has its name: a parameterless method reads the same without parentheses
-        // (corpus:"LT CA TestPage Tests"/Ca07_CaptionWithoutParentheses Ca07_CaptionWithoutParentheses, corpus:"Assert"/RecordCount RecRef.Count).
+        // (corpus:"LT CA TestPage Tests"/Ca07_CaptionWithoutParentheses, corpus:"Assert"/RecordCount RecRef.Count).
         // A control of that name wins (corpus:"Keyword Action Name Tests"/NonKeywordActionDeleteInvokeRunsItsTrigger).
         if found.is_none() && matches!(self.ty_ref(recv), Ty::TestPage(_)) {
             if let Some(m) = ["OK", "Cancel", "Yes", "No", "Edit", "View"]
