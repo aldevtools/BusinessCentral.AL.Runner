@@ -249,9 +249,7 @@ impl Session {
                         (*pos as usize, 3)
                     }
                     Some(Value::Library(_, l)) => match &*l.borrow() {
-                        LibraryValue::FieldRef(r, pos) if r.borrow().table == control.table => {
-                                (*pos, 2)
-                        }
+                        LibraryValue::FieldRef(r, pos) if r.borrow().table == control.table => (*pos, 2),
                         LibraryValue::FieldRef(..) => {
                             return unsupported("FilterPageBuilder.AddField with a field of another table");
                         }
