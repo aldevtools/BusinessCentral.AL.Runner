@@ -4621,19 +4621,39 @@ fn committed_document_action_with_linked_parts_keeps_the_stored_header() {
         1,
     );
     let outcomes = run_with_deps(&[], &source);
-    assert_eq!(outcomes.len(), 4, "{outcomes:?}");
-    for (name, outcome) in outcomes {
-        match name.as_str() {
-            "CleanViewDocumentWithPartsAndModalKeepsCommittedWrite"
-            | "CleanViewDocumentWithPartsKeepsCommittedWriteWithoutModal"
-            | "CleanViewDocumentKeepsCommittedWriteAfterRestoringAField" => {
-                assert_eq!(outcome, Outcome::Pass, "{name}");
-            }
-            "DirtyDocumentWithPartsSavesEditBeforeAction" => assert!(
-                matches!(outcome, Outcome::NotRun(ref reason) if reason.contains("a page saves a row that code changed after the page read it")),
-                "{outcome:?}"
-            ),
-            _ => panic!("unexpected case: {name}"),
-        }
+    let clean = [
+        "CleanViewDocumentWithPartsAndModalKeepsCommittedWrite",
+        "CleanViewDocumentWithPartsKeepsCommittedWriteWithoutModal",
+        "CleanViewDocumentKeepsCommittedWriteAfterRestoringAField",
+        "DocumentOneCardPartKeepsCommittedWrite",
+        "DocumentTwoListPartsKeepsCommittedWrite",
+        "DocumentNonKeyLinkKeepsCommittedWrite",
+        "DocumentSameTableListKeepsCommittedWrite",
+        "DocumentNoCardPartsKeepsCommittedWrite",
+        "DocumentEmptyListKeepsCommittedWrite",
+        "DocumentRestoredCounterKeepsCommittedWrite",
+        "DocumentMixedPartsKeepsCommittedWrite",
+    ];
+    let stale = [
+        "DocumentThirdListControl",
+        "DocumentConstantLinkControl",
+        "DocumentChangedValueControl",
+    ];
+    assert_eq!(outcomes.len(), clean.len() + stale.len() + 1, "{outcomes:?}");
+    for name in clean {
+        assert_eq!(outcome_named(&outcomes, name), Outcome::Pass, "{name}");
     }
+    for name in stale {
+        assert_eq!(
+            outcome_named(&outcomes, name),
+            Outcome::NotRun(
+                "Modify(true) of a stale committed-read Neutral Action Header buffer from a Find (not pinned)".into()
+            ),
+            "{name}"
+        );
+    }
+    assert_eq!(
+        outcome_named(&outcomes, "DirtyDocumentWithPartsSavesEditBeforeAction"),
+        Outcome::NotRun("a page saves a row that code changed after the page read it (whether the client reads the row again first is not pinned)".into())
+    );
 }
