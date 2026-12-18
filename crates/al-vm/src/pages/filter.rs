@@ -329,7 +329,7 @@ impl Session {
         // triggers the host has (`land_from_view_start`).
         let landing = step == FilterStep::Landing;
         let r = if landing {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextOpenEdit);
+            self.assume_landing_reads(st);
             self.land_from_view_start(st, self.declares(st, "onfindrecord"))
         } else if !self.is_list(st) && self.declares(st, "onfindrecord") {
             self.page_first_row_from(st, "-", false)

@@ -259,7 +259,7 @@ impl Session {
                 );
             }
         } else {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextOpenEdit);
+            self.assume_landing_reads(st);
         }
         if rows.len() > Self::WINDOW {
             // The pinned shape past a window from a later row (:826): the plain walk of the rows from the first one.

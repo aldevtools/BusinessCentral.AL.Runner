@@ -12,6 +12,7 @@
 
 use super::*;
 use crate::pages::WindowRow;
+use super::shown::shown_tree;
 
 impl Session {
     /// The shapes of `reread_after_refill_by_action` beside the pinned one: a Worksheet or a List over an unfiltered temporary
@@ -31,6 +32,18 @@ impl Session {
             && st.borrow().window.is_empty()
             && st.borrow().cursor != Cursor::Row
             && self.temp_unfiltered_rec(st)
+    }
+
+    /// Notes the assumption `testfilter-eq-text-open-edit` for a landing or a walk the test can see: through one of the host's four
+    /// record triggers or through a part. A page with neither reads nothing observable there, and its pass stays clean.
+    pub(super) fn assume_landing_reads(&self, st: &St) {
+        let seen = ["onfindrecord", "onnextrecord", "onaftergetrecord", "onaftergetcurrrecord"]
+            .iter()
+            .any(|t| self.declares(st, t))
+            || shown_tree(st).len() > 1;
+        if seen {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextOpenEdit);
+        }
     }
 
     /// The reads above over `rows` (the view from its first row, up to a window, Rec on the first), then the client holds them.
