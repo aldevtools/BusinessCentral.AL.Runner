@@ -29,8 +29,8 @@ pub(crate) struct CopyCompanyInsert {
     destination: String,
     name_at: usize,
     id_at: usize,
-    /// [`al_data::memory::MemStore::company_stamp`] of the source when the copy started: a Before subscriber that wrote into the
-    /// source (ChangeCompany, committed or not) changes it (not measured: refused where the rows are copied).
+    /// [`al_data::memory::MemStore::write_stamp`] when the copy started: a Before subscriber that wrote into any company
+    /// (ChangeCompany, committed or not) changes it (not measured: refused where the rows are copied).
     source_stamp: u64,
 }
 
@@ -536,7 +536,7 @@ impl Session {
             destination: destination.to_string(),
             name_at,
             id_at,
-            source_stamp: self.store.company_stamp(source),
+            source_stamp: self.store.write_stamp(),
         });
         let inserted = self.record_op(
             al_builtins::record_op::RecordOp::Insert,
@@ -592,9 +592,9 @@ impl Session {
             return Ok(());
         };
         let (source, destination, name_at, id_at) = (c.source.clone(), c.destination.clone(), c.name_at, c.id_at);
-        if self.store.company_stamp(&source) != c.source_stamp {
+        if self.store.write_stamp() != c.source_stamp {
             return unsupported(
-                "Database.CopyCompany of a source company that a subscriber of the Company insert wrote into before the copy (not pinned: the cells copy an untouched source)",
+                "Database.CopyCompany of a company that a subscriber of the Company insert wrote into before the copy (not pinned: the cells copy an untouched source)",
             );
         }
         let name = al_builtins::native::text_of(&rec.borrow().fields[name_at]).map(|n| n.to_string());

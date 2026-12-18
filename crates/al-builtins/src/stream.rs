@@ -2606,7 +2606,8 @@ fn out_write_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
         Some(n) => text.chars().take(n).collect(),
         None => text,
     };
-    let text = accent_fit(enc, text);
+    // Only `WriteText(Text)` is measured; `WriteText(Text, Length)` keeps what it wrote before.
+    let text = if a.len() == 1 { accent_fit(enc, text) } else { text };
     let bytes = if enc == Encoding::MsDos && text.contains('\u{A7}') {
         // `OutStream.WriteText` writes `§` to an MS-DOS stream as the code page's 0x15 (corpus PR 1549
         // JsonYamlFinalStreams.al:95 `sect-m-*`, read back by ReadFromYaml as U+0015). Only this writer is measured.

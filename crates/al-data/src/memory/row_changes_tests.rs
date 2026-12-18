@@ -1,4 +1,4 @@
-//! `MemStore::one_row_added_per_table_from` and `MemStore::company_stamp`: the facts the runner reads of a store that moved on from a
+//! `MemStore::one_row_added_per_table_from` and `MemStore::write_stamp`: the facts the runner reads of a store that moved on from a
 //! baseline (al-vm `Baseline::adds_one_row_per_table_to`, `Session::copy_company_rows`). Logic the corpus cannot reach.
 
 use super::*;
@@ -56,12 +56,15 @@ fn no_change_two_rows_a_modify_and_a_delete_are_not_one_added_row() {
 }
 
 #[test]
-fn the_company_stamp_moves_with_a_write_of_that_company_only_committed_or_not() {
+fn the_write_stamp_moves_with_a_write_of_any_company_committed_or_not() {
     let (t, mut s) = (table(), base());
-    let (c, other) = (s.company_stamp("C"), s.company_stamp("D"));
+    let w = s.write_stamp();
     s.insert(&cx("C"), &t, row("Z", 1, 1)).unwrap();
-    assert_ne!(s.company_stamp("C"), c, "an open write");
-    assert_eq!(s.company_stamp("D"), other);
+    assert_ne!(s.write_stamp(), w, "an open write");
+    let w = s.write_stamp();
+    s.insert(&cx("D"), &t, row("Y", 1, 1)).unwrap();
+    assert_ne!(s.write_stamp(), w, "a write of another company");
+    let w = s.write_stamp();
     s.commit();
-    assert_ne!(s.company_stamp("C"), c, "a committed write");
+    assert_ne!(s.write_stamp(), w, "a committed write");
 }

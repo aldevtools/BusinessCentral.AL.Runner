@@ -1,0 +1,4 @@
+# key	entry	version
+HL R1 After Insert One::R1_Count	PINNED corpus:"LGN RS After Writers"/RS_ReadN_Rows one row inserted in OnRun into the login table is gone for the next runner codeunit (the Observer expects INSERT rows 0)
+HL R2 After Insert Two::R2_Count	ASSUMED hub-disabled-login-once,hub-login-later-runners (the one row W1 inserted is rolled back, W2's two rows are not: Insert of two rows keeps main's answer; corpus PR 1657)
+HL W5 Other Table::W5_Sees	ASSUMED test-codeunit-onrun-rows (OnRun wrote a table the login did not: main's answer, only the flag set differs)

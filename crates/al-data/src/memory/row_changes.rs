@@ -38,13 +38,12 @@ fn name(s: &Slot) -> (String, u32) {
 }
 
 impl MemStore {
-    /// A number that differs after any write to a table of `company`, committed or not (a rollback included): the sum of the
-    /// versions of its tables. [`MemStore::company_changed`] sees the open transaction only.
-    pub fn company_stamp(&self, company: &str) -> u64 {
+    /// A number that differs after any write to a table of any company, committed or not (a rollback included): the sum of
+    /// the versions of all tables. [`MemStore::company_changed`] sees one company's open transaction only.
+    pub fn write_stamp(&self) -> u64 {
         self.versions
             .iter()
             .chain(self.committed_versions.iter())
-            .filter(|((c, _), _)| &**c == company)
             .fold(0, |sum, (_, v)| sum.wrapping_add(*v))
     }
 }
