@@ -4,9 +4,10 @@
 //! whose xRec it could share. `validate_events` notes the event while its subscribers run (`validate_event`, by
 //! `validate_hooks` in `records.rs`); `validate_event_xrec` takes it (by `table_proc_xrec` in `nested_validate.rs`).
 //! Which fields and subscribers it serves: the base field with its own OnValidate trigger, as pinned, and every other field
-//! without a table extension OnBeforeValidate or OnAfterValidate, any subscriber form, on the record untouched (assumption
-//! `xrec-validate-event-field-kinds`). The view the event's xRec has: the variable's on a stored record, the default one on
-//! a temporary record (`temporary_default_view`, assumption `xrec-validate-event-temporary-view`).
+//! of a measured class (`field_class_measured`), any subscriber form, on the record untouched (assumption
+//! `xrec-validate-event-field-kinds`). The view the event's xRec has (`validate_xrec_view`): shared with Rec on a stored
+//! record (assumption `xrec-validate-event-stored-view`), the default one on a temporary record (assumption
+//! `xrec-validate-event-temporary-view`).
 //!
 //! The xRec of a procedure of a table or of its table extensions that a subscriber of the
 //! OnBeforeValidateEvent or OnAfterValidateEvent of a Validate calls on its Rec: the xRec the
@@ -115,10 +116,7 @@ impl Session {
             // The innermost Validate of the record: a nested one too (`cell_facts` in `running_call_xrec.rs` reads it).
             let kept = no_ext_validate
                 && self
-                    .validate_sites
-                    .iter()
-                    .rev()
-                    .find(|v| v.handle == handle)
+                    .innermost_validate_run(handle)
                     .is_some_and(|run| Self::same_as_entered(&rec.borrow().fields, &run.entered));
             self.note_kept_by_before_event(handle, kept);
         }
@@ -134,18 +132,18 @@ impl Session {
         // An Integer FlowField runs the events and raises FlowFieldValidation after them (`Cnt_*`, `CntOne_*`, `CntT_*`).
         (!field.stored && !field.flow_filter && field.id < 2_000_000_000 && field.ty == RtType::Integer)
             || (field.stored || field.flow_filter)
-            && match &field.ty {
-                RtType::Code(_)
-                | RtType::Text(_)
-                | RtType::Decimal
-                | RtType::Date
-                | RtType::Boolean
-                | RtType::Option(_)
-                | RtType::Enum(_)
-                | RtType::Guid => true,
-                RtType::Library(k) => matches!(k, LibraryKind::Blob | LibraryKind::Media),
-                _ => false,
-            }
+                && match &field.ty {
+                    RtType::Code(_)
+                    | RtType::Text(_)
+                    | RtType::Decimal
+                    | RtType::Date
+                    | RtType::Boolean
+                    | RtType::Option(_)
+                    | RtType::Enum(_)
+                    | RtType::Guid => true,
+                    RtType::Library(k) => matches!(k, LibraryKind::Blob | LibraryKind::Media),
+                    _ => false,
+                }
     }
 
     /// Before the events of a Validate of `field` of `rec` that hands `xrec` (a handle of its own, not the xRec of a running
@@ -219,14 +217,26 @@ impl Session {
                 continue;
             };
             let same = same_filters(&src.filters, &dst.filters)
-                && (src.filter_group, src.key, src.ascending, src.field_descending, src.marked_only)
-                    == (dst.filter_group, dst.key, dst.ascending, dst.field_descending, dst.marked_only)
+                && (
+                    src.filter_group,
+                    src.key,
+                    src.ascending,
+                    src.field_descending,
+                    src.marked_only,
+                ) == (
+                    dst.filter_group,
+                    dst.key,
+                    dst.ascending,
+                    dst.field_descending,
+                    dst.marked_only,
+                )
                 && src.adhoc == dst.adhoc
                 && src.marks.len() == dst.marks.len()
                 && src.run_page_link.is_none() == dst.run_page_link.is_none();
             if !same {
                 dst.copy_view_from(&src);
-                dst.view_assumption.get_or_insert(Assumption::XrecValidateEventStoredView);
+                dst.view_assumption
+                    .get_or_insert(Assumption::XrecValidateEventStoredView);
             }
         }
     }
@@ -249,24 +259,22 @@ impl Session {
     ///   right above the code that called the Validate (table events put no frame of their own between them); `f` is that
     ///   frame, or, through assumption `xrec-table-proc-routes`, one helper procedure of its codeunit right above it
     ///   (`through_helper`; the subscriber then declares xRec);
-    /// - the subscriber runs an event subscriber of a codeunit that is not bound manually; it declares Rec by `var`, holding
+    /// - the subscriber runs an event subscriber of a codeunit; it declares Rec by `var`, holding
     ///   `rc`, alone or with xRec by `var` (and CurrFieldNo);
-    /// - the validated field has no table extension OnBeforeValidate or OnAfterValidate (`ValidateEvent::no_ext_validate`); any
-    ///   other kind of field, the SingleInstance codeunit and the `(var Rec; var xRec)` form are served through assumption
+    /// - the field is the pinned one (`ValidateEvent::pinned_kind`) or of a measured class (`field_class_measured`); any
+    ///   other kind of field than the pinned one, the SingleInstance codeunit and the `(var Rec; var xRec)` form are served through assumption
     ///   `xrec-validate-event-field-kinds` for the record untouched, called directly (K:314, :326, :338, V:720, :735, :840,
     ///   :856 of corpus PR 1870, H:719, :787 of corpus PR 2020); the other routes below stay on the pinned field and form;
-    /// - the Validate is the one Validate of the record that runs, called by the code the cells measured
-    ///   (`measured_validate_caller`);
+    /// - the Validate is the innermost running Validate of the record (`innermost_validate_run`);
     /// - no record method ran on the record since the Validate started and its fields are as they were then
     ///   (`ValidateRun::touched`, `ValidateRun::entered`), and its buffer came from no TransferFields: the cells hold a record
     ///   after Insert (:633), Get (:935), FindFirst (:1025), its own Modify (:1294), fresh (:952) and temporary (:1011). Or,
     ///   through assumption `xrec-table-proc-routes`, in an OnAfterValidateEvent, the fields changed only after the
-    ///   OnBeforeValidateEvent returned, by no record method (`changed_after_before_event`);
+    ///   OnBeforeValidateEvent returned, by no record method (`changed_after_before_event`), or by a Validate the field's
+    ///   own trigger nested (`validated_by_own_trigger`);
     /// - on the routes of that assumption (a changed record or the helper), also: the event has one subscriber for the field
     ///   (`ValidateEvent::sole_subscriber`) and the Validate is a `Record.Validate` from a test codeunit's own procedures, as
-    ///   in every cell of record/validate/XRecTableProcRoutes.al (corpus PR 1583);
-    /// - no trigger or procedure of the record's table or of its table extensions runs on the record (`running_xrecs`): the
-    ///   Validate called from one of them was not measured.
+    ///   in every cell of record/validate/XRecTableProcRoutes.al (corpus PR 1583).
     ///
     /// `None` for any other call; `running_call_xrec` then refuses a read of xRec while a validate event of `rc` is raised
     /// (`raised_validate_event_xrec`).
@@ -307,7 +315,7 @@ impl Session {
             ),
             _ => return None,
         };
-        let run = self.sole_validate_run(*handle)?;
+        let run = self.innermost_validate_run(*handle)?;
         let untouched = self.untouched_since(run, rc);
         let measured = *handle == Rc::as_ptr(rc) as usize
             && self.frames[n - 1] == f.object
@@ -322,7 +330,8 @@ impl Session {
             && sub.by_var.first() == Some(&true)
             && calls
             && self.table_or_its_extension(object, table)
-            && (untouched || (ev.after && self.changed_after_before_event(run, rc)));
+            && (untouched
+                || (ev.after && (self.changed_after_before_event(run, rc) || self.validated_by_own_trigger(run, rc))));
         // Every cell of assumption `xrec-table-proc-routes` validates by `Record.Validate` from its test codeunit's own
         // procedures, with one subscriber of the event (review of PR 9063, 2026-11-25).
         let routes = helper || !untouched;
@@ -399,6 +408,31 @@ impl Session {
         !run.touched() && self.changed_by_measured_writers(run, rc)
     }
 
+    /// Whether the only record methods that ran on `rc` since the Validate `run` started are Validates that a field OnValidate
+    /// trigger of the record's table called (the Validate a field trigger nests), with the changes
+    /// `changed_by_measured_writers` allows: the OnAfterValidateEvent of the outer Validate then hands the outer Validate's
+    /// xRec, and a table procedure its subscriber calls on Rec reads it (record/validate/XRecViewOfValidateEvent.al of corpus
+    /// branch p1218-xrec-view, cells Nest_* and NestAux_*, the last A and AX reads; assumption `xrec-table-proc-routes`).
+    fn validated_by_own_trigger(&self, run: &ValidateRun, rc: &Rec) -> bool {
+        let table = rc.borrow().table as usize;
+        let objects = &self.engine.program.objects;
+        let by_own_trigger = |t: &super::nested_validate::Touch| {
+            t.op == Some(al_builtins::record_op::RecordOp::Validate)
+                && t.caller.is_some_and(|(o, r, event)| {
+                    let routine = &objects[o].routines[r];
+                    o == table
+                        && !event
+                        && routine.is_trigger
+                        && routine.field.is_some()
+                        && routine.name.eq_ignore_ascii_case("OnValidate")
+                })
+        };
+        run.touched()
+            && run.touches_complete()
+            && run.touches.iter().all(by_own_trigger)
+            && self.changed_by_measured_writers(run, rc)
+    }
+
     /// [`Session::changed_after_before_event`] but for the record methods that ran (`ValidateRun::touches`), which the caller
     /// checks: no other record's fields put into the record, the OnBeforeValidateEvent returned with the fields the Validate
     /// started with, the field has no table extension validate trigger, every changed field is a Normal field, and the buffer
@@ -448,7 +482,7 @@ impl Session {
     }
 
     /// The xRec the innermost validate event of `rc` being raised hands its subscribers, if one is. Every procedure called on
-    /// `rc` while it is raised outside `validate_event_xrec`'s shape (through other code, from a subscriber bound manually or
+    /// `rc` while it is raised outside `validate_event_xrec`'s shape (through other code, from a subscriber
     /// declaring xRec by value, a Validate called from the record's own code, at another call site) is not measured; the
     /// probe's neighbors read this xRec (corpus:"XRS Tests"/AfterValidateEvent_DescendantThroughCodeunit through a table extension
     /// procedure and a codeunit), never the blank one of a plain call.

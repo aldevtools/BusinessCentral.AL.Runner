@@ -229,6 +229,9 @@ impl Session {
             return ProcXrec::PlainUnpinned(mark);
         }
         if own {
+            if let Some(x) = self.ext_validate_trigger_xrec(object, table, rc, f) {
+                return ProcXrec::Shared(x);
+            }
             let Some(x) = self.shared_xrec_of_own_procedure(rc, f) else {
                 return ProcXrec::Plain;
             };
@@ -259,6 +262,40 @@ impl Session {
             };
         }
         ProcXrec::PlainUnpinned(XREC_OF_RUNNING_CALL)
+    }
+
+    /// The xRec of a procedure of table `table` (`object` is the table) that the OnBeforeValidate or OnAfterValidate trigger
+    /// of a table extension on a field, running in frame `f` on `rc`, calls on its Rec: the xRec of the innermost running
+    /// Validate of the record (`innermost_validate_run`), which is the trigger's own xRec, shared, so the procedure reads its
+    /// values and its view (stored: the view of Rec; temporary: the default view, `validate_xrec_view`). Assumption
+    /// `xrec-validate-event-field-kinds`, record/validate/XRecViewOfValidateEvent.al of corpus branch p1218-xrec-view: the
+    /// EBX and EAX reads of the cells Aux_*, FRefAux_*, PreNameAux_*, NestAux_*, AuxOwn_* and Page_*Aux. `None` when the
+    /// xRec holds the values of a blank record on a stored record: the blank xRec of a plain call reads the same there, as on
+    /// main. The OnAfterValidate call under one `Record.Validate` from AL code is pinned and answered before (`frame_xrec`).
+    fn ext_validate_trigger_xrec(&mut self, object: usize, table: usize, rc: &Rec, f: &Frame) -> Option<Rec> {
+        let trigger = self.engine.program.objects[f.object]
+            .routines
+            .get(f.routine)
+            .filter(|r| r.is_trigger)?;
+        let modify = trigger.container.as_ref().is_some_and(|(sec, _)| sec == "modify");
+        let validate = ["OnBeforeValidate", "OnAfterValidate"]
+            .iter()
+            .any(|n| trigger.name.eq_ignore_ascii_case(n));
+        let (instance, r, x) = self.instance_rec_xrec(f)?;
+        let run = self.innermost_validate_run(Rc::as_ptr(rc) as usize)?;
+        let measured = object == table
+            && self.objects_extension_of(f.object, table)
+            && instance == f.object
+            && modify
+            && validate
+            && Rc::ptr_eq(&r, rc)
+            && Rc::ptr_eq(&x, &run.xrec);
+        if !measured {
+            return None;
+        }
+        let blank = self.initial_fields(table);
+        let differs = rc.borrow().temporary || !Self::same_values(&x.borrow().fields, &blank);
+        (differs && assumptions::hit(Assumption::XrecValidateEventFieldKinds)).then_some(x)
     }
 
     /// The xRec of the procedure in frame `f`, of the table or of one of its table extensions, when it runs on `rc` with an xRec

@@ -195,6 +195,11 @@ impl ValidateRun {
         !self.touches.is_empty()
     }
 
+    /// Whether `touches` holds every touch since the Validate started (it keeps `TOUCHES_KEPT` of them).
+    pub(crate) fn touches_complete(&self) -> bool {
+        self.touches.len() < TOUCHES_KEPT
+    }
+
     /// How often AL code raised the event publisher `publisher` (object, routine) since the Validate started.
     pub(crate) fn raises_of(&self, publisher: (usize, usize)) -> u32 {
         self.raises
@@ -337,6 +342,14 @@ impl Session {
             (Some(run), None) => Some(run),
             _ => None,
         }
+    }
+
+    /// The innermost Validate of the record at `handle` that runs now: the one whose xRec its events, the table extension
+    /// validate triggers of its field and the field's trigger read (record/validate/XRecViewOfValidateEvent.al of corpus
+    /// branch p1218-xrec-view, cells Nest_* and NestAux_*: under a Validate a field trigger nests, each read is of the nested
+    /// Validate's xRec).
+    pub(super) fn innermost_validate_run(&self, handle: usize) -> Option<&ValidateRun> {
+        self.validate_sites.iter().rev().find(|v| v.handle == handle)
     }
 
     /// Notes that record method `method` runs on `rec`: when it writes the record (its buffer or its row) or reads it again,
@@ -572,8 +585,8 @@ impl Session {
     /// corpus:"XTC XRec Through Cu Tests" pins (`Rec.Proc()`, corpus:"XTC XRec Through Cu Tests"/OnInsert_RecProc, corpus:"XTC XRec Through Cu Tests"/OnInsert_RecProcValidates, corpus:"XTC XRec Through Cu Tests"/OnModify_Codeunit, corpus:"XTC XRec Through Cu Tests"/OnModify_RecProc, corpus:"XTC XRec Through Cu Tests"/OnModify_RecProcValidates, corpus:"XTC XRec Through Cu Tests"/OnDelete_Codeunit, corpus:"XTC XRec Through Cu Tests"/OnDelete_RecProc, corpus:"XTC XRec Through Cu Tests"/OnDelete_RecProcValidates, corpus:"XTC XRec Through Cu Tests"/ExtOnBeforeModify_RecProc, corpus:"XTC XRec Through Cu Tests"/ExtOnBeforeModify_RecProcValidates): a copy of the trigger's xRec
     /// values (`running_call_xrec.rs` `write_trigger_own_call_xrec`). Every other call from the table's or a table extension's
     /// own code keeps the blank xRec of a plain call, unprobed (those triggers on other buffers or through other procedures,
-    /// OnRename, OnBeforeValidate, another record variable, a table extension's own procedure, a table extension's trigger at a
-    /// call site that is not measured). A subscriber of a validate event calling it on Rec: [`Session::validate_event_xrec`].
+    /// OnRename, another record variable, a table extension's own procedure), but for a table extension's OnBeforeValidate
+    /// or OnAfterValidate calling a procedure of the table (`running_call_xrec.rs` `ext_validate_trigger_xrec`). A subscriber of a validate event calling it on Rec: [`Session::validate_event_xrec`].
     /// A call from other code: [`Session::running_call_xrec`].
     pub(crate) fn table_proc_xrec(&mut self, object: usize, rc: &Rec, f: &Frame) -> ProcXrec {
         if let Some(x) = self.frame_xrec(object, rc, f) {

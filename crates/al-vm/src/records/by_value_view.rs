@@ -399,9 +399,10 @@ impl Session {
     /// `xrec-validate-event-stored-view`, marked on a read of the view when the caller's view was not the default). Whether
     /// the copy was given its view.
     fn validate_event_by_value_view(&self, s: &RecordState, source: &Rec, copy: &Rec, arg: EventArg) -> bool {
-        let raised = self.validate_events.last().is_some_and(|e| {
-            e.raised_on(source) && e.class_measured() && e.depth_is(self.call_stack.len())
-        });
+        let raised = self
+            .validate_events
+            .last()
+            .is_some_and(|e| e.raised_on(source) && e.class_measured() && e.depth_is(self.call_stack.len()));
         if !raised || arg != EventArg::Main || s.unpinned_buffer.is_some() {
             return false;
         }
