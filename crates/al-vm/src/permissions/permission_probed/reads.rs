@@ -34,14 +34,16 @@ enum Fact {
 }
 
 /// The one fact of main's read that a flagged read has another value of, the value a cell measures; every other fact is
-/// main's. The read answers as that cell: IsEmpty true, FindSet, FindLast, Find('-') and Count denied.
+/// main's, and outside the `Target` arm the read is also on the primary key, ascending, under ReadIsolation Default, as every
+/// cell reads ([`cells_read_order`]). The read answers as that cell: IsEmpty true, FindSet, FindLast, Find('-') and Count denied.
+/// A count of rows or of sets is not a fact with values here: cell B's three rows and cell SA's two sets keep main's answer
+/// until a probe reads 1, 4 and 20 rows and three or more sets (review of PR 10879, round 6, HIGH 1).
 ///
 /// | fact | measured value | denied right | cells |
 /// |---|---|---|---|
 /// | `Record` | a RecordRef, by Open or by GetTable, for FindSet and IsEmpty | Read | corpus PR 2329, DeniedReadOtherShapes.al:325, :340 (RO, RG; the reads, :30) |
 /// | `Reader` | a codeunit of the app of the test codeunit and the table, with one explicit grant on the table, the letters of [`Session::codeunit_grant_measured`] | IndirectRead | corpus PR 2329, DeniedReadGrantRoutes.al:474-536 (CM, CU, CA) |
-/// | `Target` | one of the five tuples of [`TARGET_CELLS`] | Read | corpus PR 2294, NoMatchReads.al:211, :237, :289, :315, :393 (B, C, E, F, GI) |
-/// | `Sets` | two sets beside 'All Objects', neither with a level on the table | Read | corpus PR 2294, NoMatchReads.al:507 (SA) |
+/// | `Target` | one of the four tuples of [`TARGET_CELLS`] | Read | corpus PR 2294, NoMatchReads.al:237, :289, :315, :393 (C, E, F, GI) |
 /// | `BelowTestMethod` | the test method itself reads | Read | corpus PR 2294, NoMatchReads.al:420 (TA); corpus PR 2329, DeniedReadOtherShapes.al:386-496 (DF, DP, DW) |
 /// | (company) | another company: FindSet only, with the company's text | Read | corpus PR 2329, DeniedReadOtherShapes.al:239 (OC_findset_none) |
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -49,7 +51,6 @@ enum OneAway {
     RecordRef,
     CodeunitGrant,
     Target,
-    TwoSets,
     TestMethod,
     OtherCompany,
 }
@@ -122,7 +123,7 @@ impl Session {
         let missing = self.missing_facts(rec, &target, access, indirect, by, caller);
         let other_company = self.reads_other_company(rec);
         let away = match missing.as_slice() {
-            [] if other_company && method == RecordOp::FindSet => Some(OneAway::OtherCompany),
+            [] if other_company && method == RecordOp::FindSet && cells_read_order(rec) => Some(OneAway::OtherCompany),
             [] => return self.mains_answer(denied, access, by),
             [fact] if !other_company => {
                 self.measured_fact_value(*fact, rec, &target, access, indirect, by, caller, method)
@@ -190,6 +191,10 @@ impl Session {
         method: RecordOp,
     ) -> Option<OneAway> {
         let table = rec.borrow().table as usize;
+        // The arms beside the target read as every cell reads (review of PR 10879, round 6, HIGH 2).
+        if fact != Fact::Target && !cells_read_order(rec) {
+            return None;
+        }
         match fact {
             Fact::Record => (caller == RecordCaller::RecordRef
                 && matches!(method, RecordOp::FindSet | RecordOp::IsEmpty))
@@ -199,7 +204,7 @@ impl Session {
                     .then_some(OneAway::CodeunitGrant)
             }
             Fact::Target => target_cell_measured(target, rec).then_some(OneAway::Target),
-            Fact::Sets => self.two_sets_measured(access, table).then_some(OneAway::TwoSets),
+            Fact::Sets => None,
             Fact::BelowTestMethod => (self.frames.len() == self.test_frame_base() + 1).then_some(OneAway::TestMethod),
         }
     }
@@ -220,9 +225,7 @@ impl Session {
         Err(match away {
             OneAway::CodeunitGrant => self.denial_error(access, "IndirectRead", "Read", by),
             OneAway::OtherCompany => self.read_denial_other_company(rec, access, by),
-            OneAway::RecordRef | OneAway::Target | OneAway::TwoSets | OneAway::TestMethod => {
-                self.denial_error(access, "Read", "Read", by)
-            }
+            OneAway::RecordRef | OneAway::Target | OneAway::TestMethod => self.denial_error(access, "Read", "Read", by),
         })
     }
 
@@ -290,24 +293,6 @@ impl Session {
             }
             Err(_) => false,
         }
-    }
-
-    /// Whether the sets are 'All Objects' and two sets, each declared by one permission set object of the app of table object
-    /// `table`, and give no level on the table, in a test codeunit with TestPermissions Disabled (NoMatchReads.al:507, cell SA).
-    fn two_sets_measured(&self, access: Access, table: usize) -> bool {
-        let heads = self.engine.program.objects.heads();
-        let [all, a, b] = self.permission_roles.as_slice() else {
-            return false;
-        };
-        let of_app = |set: &String| {
-            self.declaring_set(set)
-                .is_some_and(|i| heads[i].app == heads[table].app)
-        };
-        all == "ALL OBJECTS"
-            && of_app(a)
-            && of_app(b)
-            && self.levels_are(access, &[[0, 0, 0, 0]])
-            && self.test_permissions_disabled()
     }
 
     /// Whether `rec` reads the rows of another company than the session's.
@@ -395,17 +380,11 @@ struct TargetCell {
     isolation: i32,
 }
 
-/// The five target cells of corpus PR 2294: table "LT NMR Int" (NoMatchReads.al:48, key Id Integer) or "LT NMR Code" (:63, key
-/// "Code" Code[10], Booleans Blocked and "On Posting"), two rows (Seed, :872-883), three in cell B (:823, :882).
-const TARGET_CELLS: [TargetCell; 5] = [
-    // B, NoMatchReads.al:211: `IntRow.SetRange(Id, 100)` (:904), three rows.
-    TargetCell {
-        key: RtType::Integer,
-        rows: 3,
-        filter_on: CellFilterOn::Key,
-        value: CellValue::Integer(100),
-        isolation: 0,
-    },
+/// The four target cells of corpus PR 2294 that differ from main's read in a value, not a count: table "LT NMR Int"
+/// (NoMatchReads.al:48, key Id Integer) or "LT NMR Code" (:63, key "Code" Code[10], Booleans Blocked and "On Posting"), two rows
+/// (Seed, :872-883). Cell B (:211, three rows) is not here: a row count of the cells is not served as a limit (review of PR 10879,
+/// round 6, HIGH 1).
+const TARGET_CELLS: [TargetCell; 4] = [
     // C, NoMatchReads.al:237: `IntRow.SetRange(Id, 99)` (:909).
     TargetCell {
         key: RtType::Integer,
@@ -485,4 +464,11 @@ fn probed_read_target(t: &Target) -> bool {
         && matches!(value, Value::Integer(100))
         && t.per_company
         && t.rows == 2
+}
+
+/// Whether `rec` reads as every cell of corpus PRs 2294 and 2329 reads: on its primary key, ascending, under ReadIsolation Default
+/// (review of PR 10879, round 6, HIGH 2). The `Target` arm checks the same facts per cell (`target_cell_measured`).
+fn cells_read_order(rec: &crate::records::Rec) -> bool {
+    let r = rec.borrow();
+    r.key == 0 && r.ascending && r.read_isolation == 0
 }

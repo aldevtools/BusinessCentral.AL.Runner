@@ -223,7 +223,7 @@ codeunit 52520 "NR Served"
         Steps.Stop();
     end;
 
-    // Corpus PR 2294, cell B: three rows.
+    // Corpus PR 2294, cell B: three rows. Measured, not served: a row count of the cells is no limit (round 6, HIGH 1), main's answer.
     [Test]
     procedure ThreeRows()
     begin
@@ -241,7 +241,8 @@ codeunit 52520 "NR Served"
         Steps.ExpectDenied('52535 NR Code Read');
     end;
 
-    // Corpus PR 2294, cell SA: two sets, neither with a level on the table.
+    // Corpus PR 2294, cell SA: two sets, neither with a level on the table. Measured, not served: a count of sets is no limit
+    // (round 6, HIGH 1), main's answer.
     [Test]
     procedure TwoSets()
     begin
