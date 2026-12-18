@@ -117,3 +117,73 @@ codeunit 53613 "N CC B"
             Error('Today is before the day of the earlier codeunit');
     end;
 }
+
+// Review round 3 of PR 10713: the OnRun of A2 does not sleep, its test sleeps an hour after it and keeps the time in a SingleInstance
+// codeunit; B2 compares it with its CurrentDateTime (the clock of the OnRun carry is the one at the end of A2's tests), and a
+// second test of B2 reads no clock at all (it stays a clean pass: the assumption is marked where AL code reads the clock).
+codeunit 53616 "N CC Held"
+{
+    SingleInstance = true;
+
+    var
+        HeldAt: DateTime;
+
+    procedure Keep()
+    begin
+        HeldAt := CurrentDateTime();
+    end;
+
+    procedure NotAfterNow(): Boolean
+    begin
+        exit(HeldAt <= CurrentDateTime());
+    end;
+}
+
+codeunit 53614 "N CC A2"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Codeunit;
+
+    trigger OnRun()
+    var
+        Row: Record "N CC Row";
+    begin
+        Row.Init();
+        Row.Id := 2;
+        Row.Insert();
+    end;
+
+    [Test]
+    procedure A2_SleepsAnHourAfterOnRun()
+    var
+        Held: Codeunit "N CC Held";
+    begin
+        Sleep(3600000);
+        Held.Keep();
+    end;
+}
+
+codeunit 53615 "N CC B2"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Codeunit;
+
+    [Test]
+    procedure B2_HeldAfterTestSleepIsNotAfterNow()
+    var
+        Held: Codeunit "N CC Held";
+    begin
+        if not Held.NotAfterNow() then
+            Error('a time kept after the test sleep is after the clock');
+    end;
+
+    [Test]
+    procedure B2_ReadsNoClock()
+    var
+        Row: Record "N CC Row";
+    begin
+        Row.Get(2);
+    end;
+}

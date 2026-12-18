@@ -192,9 +192,9 @@ in a table row, in IsolatedStorage or in a SingleInstance codeunit, the time aft
 own `CurrentDateTime` or `Today`, and `Sleep` moves the clock by at least its duration (corpus pull request 2364, CarryClock.al, local BC 27.5, 28.5, 29.0).
 So `Baseline::clock_at` holds the instant the earlier session's clock had reached, and `Session::restore_baseline` starts the clock no earlier
 than it and keeps the last stamp. Only the carries the probe measured set it: the hub's Disabled carry (`carry_disabled`) and the OnRun carry under runner
-130450 (`onrun_left`). The SingleInstance codeunits the walk moves on to the next codeunit (`MovedSingles`) carry the clock the same way, on every route but the two
+130450 (`left_after_tests`). The SingleInstance codeunits the walk moves on to the next codeunit (`MovedSingles`) carry the clock the same way, on every route but the two
 below, so the hub with Codeunit or Function isolation gets it too (CCK Hub Cu B, CCK Hub Fn B). Every other baseline keeps the clamp of item 4: an install baseline
 (its `Sleep` calls moved its clock ahead), a test runner of our own with `TestIsolation = Disabled` (not measurable in the corpus CI) and the discovery pass, a real midnight crossing (only "Today is not before the earlier Today" is measured).
-A session whose clock the carry moved marks the assumption `carried-clock-not-behind` on every reading of the clock. The pin of the stamp shape
+The OnRun carry reads the clock when the codeunit's tests end, after their last `Sleep`; the SingleInstance walk carries it only from a session that holds a single instance. A session whose clock the carry moved marks the assumption `carried-clock-not-behind` where AL code reads the clock (`Today`, `Time`, `CurrentDateTime`, the .NET clock members), not on a system stamp or an internal reading: a later codeunit that reads no clock stays a clean pass. The pin of the stamp shape
 is the case DLW_G1B_AfterDisabledA of the corpus bump 1210 (LgnDisabledLoginWrites.al:470-493). Test:
 `a_session_that_starts_from_data_a_carry_left_starts_no_earlier_than_its_clock`.

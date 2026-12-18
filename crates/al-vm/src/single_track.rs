@@ -584,6 +584,8 @@ impl Session {
                 bound_in: None,
             })
             .collect();
+        // Only a session that holds a single instance hands its clock on: nothing else of it reaches the next codeunit.
+        let clock_at = (carry_clock && !self.singletons.is_empty()).then(|| self.clock_now_millis());
         MovedSingles {
             bindings,
             singletons: std::mem::take(&mut self.singletons),
@@ -591,7 +593,7 @@ impl Session {
             next_temp: self.next_temp,
             temp_release: self.temp_release.clone(),
             unclaimed: HashSet::new(),
-            clock_at: carry_clock.then(|| self.clock_now_millis()),
+            clock_at,
         }
     }
 

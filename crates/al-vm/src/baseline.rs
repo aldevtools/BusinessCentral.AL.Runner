@@ -632,7 +632,7 @@ impl Session {
                 self.last_stamp = b.last_stamp;
                 self.carry_clock_to(at.max(b.last_stamp));
             }
-            None => self.last_stamp = b.last_stamp.min(self.now_millis()),
+            None => self.last_stamp = b.last_stamp.min(self.unmarked_now_millis()),
         }
         self.baseline_rows = b.install_rows.clone().unwrap_or_else(|| b.nonempty_tables());
         self.company_built = b.company_built;
@@ -1103,6 +1103,24 @@ mod tests {
         b.clock_at = Some(before - 10_000);
         later.restore_baseline(&b);
         assert_eq!(later.clock_now_millis(), before);
+    }
+
+    // Review round 3 HIGH 1 of PR 10713: the assumption is marked where AL code reads the carried clock, not on a stamp or an
+    // internal reading, so a later codeunit that reads no clock stays a clean pass.
+    #[test]
+    fn a_carried_clock_marks_the_assumption_on_a_clock_read_by_al_code_only() {
+        use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
+        let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+        let mut session = Session::new(engine);
+        session.carry_clock_to(session.clock_now_millis() + 3_600_000);
+        clear_hits();
+        session.stamp_millis();
+        let _ = session.clock_now_millis();
+        assert!(take_hits().is_empty(), "a stamp or an internal reading marked it");
+        session.read_clock_millis();
+        assert_eq!(take_hits(), [Assumption::CarriedClockNotBehind]);
+        session.today_day_number();
+        assert_eq!(take_hits(), [Assumption::CarriedClockNotBehind]);
     }
 
     // A route the probe did not measure (no `clock_at`): the clamp of an install baseline stays, as on main.
