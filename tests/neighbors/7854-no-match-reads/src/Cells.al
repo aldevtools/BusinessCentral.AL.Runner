@@ -2912,3 +2912,35 @@ codeunit 78815 "NMN Cell 67"
         Error(Observed);
     end;
 }
+
+// Cell 54's read of another company under ReadIsolation UpdLock: every cell reads with Default, so this keeps main's refusal (review of
+// PR 10879, round 6, HIGH 2).
+codeunit 78816 "NMN Cell 68"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure OtherCompany_FindSet_UpdLock_NoMatch()
+    var
+        Steps: Codeunit "NMN Steps";
+        Observed: Text;
+    begin
+        Steps.SeedInt();
+        Steps.SetOnly('NMN None');
+        asserterror Op();
+        Observed := GetLastErrorText().Replace('''' + Format(SessionId()) + '''', '<session>') + '|' + GetLastErrorCode();
+        Steps.Restore();
+        Error(Observed);
+    end;
+
+    local procedure Op()
+    var
+        R: Record "NMN Int";
+    begin
+        R.ChangeCompany('Contoso');
+        R.ReadIsolation := IsolationLevel::UpdLock;
+        R.SetRange(Id, 100);
+        Error('NMN ok %1', R.FindSet());
+    end;
+}

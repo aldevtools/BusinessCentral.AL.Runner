@@ -70,6 +70,24 @@ codeunit 52515 "NR Granted"
         Row.SetRange(Id, RowId);
         exit(Row.IsEmpty());
     end;
+
+    procedure FindSetUpdLockAt(RowId: Integer): Boolean
+    var
+        Row: Record "NR Pin";
+    begin
+        Row.ReadIsolation := IsolationLevel::UpdLock;
+        Row.SetRange(Id, RowId);
+        exit(Row.FindSet());
+    end;
+
+    procedure FindSetDescendingAt(RowId: Integer): Boolean
+    var
+        Row: Record "NR Pin";
+    begin
+        Row.Ascending(false);
+        Row.SetRange(Id, RowId);
+        exit(Row.FindSet());
+    end;
 }
 
 // The grant r: corpus PR 2318 measures it only on a table with a Code key (cells LR, UR), not on this table.
@@ -407,6 +425,66 @@ codeunit 52521 "NR Refused"
         if RecordRefFindLastAt(100) then;
     end;
 
+    // A RecordRef (cells RO and RG) under ReadIsolation UpdLock: every cell reads with Default (review of PR 10879, round 6, HIGH 2).
+    [Test]
+    procedure RecordRefUpdLock()
+    begin
+        Steps.Lower('NR None');
+        if RecordRefFindSetAt(100, true, true) then;
+    end;
+
+    // A RecordRef in descending order: every cell reads ascending.
+    [Test]
+    procedure RecordRefDescending()
+    begin
+        Steps.Lower('NR None');
+        if RecordRefFindSetAt(100, false, false) then;
+    end;
+
+    // A codeunit's grant (cell CM) under ReadIsolation UpdLock.
+    [Test]
+    procedure GrantedUpdLock()
+    var
+        Granted: Codeunit "NR Granted";
+    begin
+        Steps.Lower('NR None');
+        if Granted.FindSetUpdLockAt(100) then;
+    end;
+
+    // A codeunit's grant in descending order.
+    [Test]
+    procedure GrantedDescending()
+    var
+        Granted: Codeunit "NR Granted";
+    begin
+        Steps.Lower('NR None');
+        if Granted.FindSetDescendingAt(100) then;
+    end;
+
+    // The test method reads (cells TA and DF) under ReadIsolation UpdLock.
+    [Test]
+    procedure InTestMethodUpdLock()
+    var
+        Row: Record "NR Pin";
+    begin
+        Steps.Lower('NR None');
+        Row.ReadIsolation := IsolationLevel::UpdLock;
+        Row.SetRange(Id, 100);
+        if Row.FindSet() then;
+    end;
+
+    // The test method reads in descending order.
+    [Test]
+    procedure InTestMethodDescending()
+    var
+        Row: Record "NR Pin";
+    begin
+        Steps.Lower('NR None');
+        Row.Ascending(false);
+        Row.SetRange(Id, 100);
+        if Row.FindSet() then;
+    end;
+
     // A set whose level on the table is Insert: no cell.
     [Test]
     procedure SetGrantsInsert()
@@ -490,6 +568,18 @@ codeunit 52521 "NR Refused"
         exit(Row.FindSet());
     end;
 
+    local procedure RecordRefFindSetAt(RowId: Integer; UpdLock: Boolean; Ascend: Boolean): Boolean
+    var
+        Ref: RecordRef;
+    begin
+        Ref.Open(Database::"NR Pin");
+        if UpdLock then
+            Ref.ReadIsolation := IsolationLevel::UpdLock;
+        Ref.Ascending(Ascend);
+        Ref.Field(1).SetRange(RowId);
+        exit(Ref.FindSet());
+    end;
+
     local procedure RecordRefFindLastAt(RowId: Integer): Boolean
     var
         Ref: RecordRef;
@@ -536,9 +626,7 @@ fn one_measured_fact_away_answers_as_the_cell_flagged() {
         "ThroughRecordRef",
         "GrantedFindSet",
         "GrantedIsEmpty",
-        "ThreeRows",
         "CodeKeyFilter",
-        "TwoSets",
         "InTestMethod",
     ] {
         let r = result(test);
@@ -571,6 +659,17 @@ fn two_facts_away_or_outside_the_cells_keeps_mains_refusal() {
         "InTestMethodDependencyTable",
         "InTestMethodSecurityFilteringIgnored",
         "FindSetWithArgument",
+        // Cell B's three rows and cell SA's two sets: no cell reads 1, 4 or 20 rows, or three sets and more, so the counts of the
+        // cells are not served as limits (review of PR 10879, round 6, HIGH 1). Main's answer.
+        "ThreeRows",
+        "TwoSets",
+        // ReadIsolation and the order in the arms other than the target (round 6, HIGH 2).
+        "RecordRefUpdLock",
+        "RecordRefDescending",
+        "GrantedUpdLock",
+        "GrantedDescending",
+        "InTestMethodUpdLock",
+        "InTestMethodDescending",
     ] {
         match &result(test).outcome {
             Outcome::NotRun(why) if why.contains(MAINS_REASON) => {}
