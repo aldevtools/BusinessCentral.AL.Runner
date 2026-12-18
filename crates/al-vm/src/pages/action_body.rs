@@ -27,6 +27,7 @@ impl Session {
         shown_outer: Option<Vec<Value>>,
         no_edit: bool,
     ) -> Result<Value, Signal> {
+        self.refuse_second_invoke(st, idx, r, !before_ext.is_empty() || !after.is_empty())?;
         self.filter_reading_action_started(st);
         st.borrow_mut().filter_reading.action_ran();
         // An action with an extension trigger or a subscriber around it runs code no cell ran: the page keeps main's text.

@@ -124,6 +124,16 @@ const BODIES: &[(&[Op], BodyEnd, &str)] = &[
     ),
 ];
 
+/// The bodies the cells `Calls_Flag_Invoke_*` invoked as a second action on the landed Card (HandedFilterCardLanding.al :1922-:1959 at
+/// d993559723): `inv-same` and `inv-update`, `inv-first`, `inv-last`, `inv-modtxt`.
+const SECOND_INVOKE: &[&[Op]] = &[
+    &[SetRangeFlag],
+    &[SetRangeFlag, UpdateFalse],
+    &[SetRangeFlag, FindFirst],
+    &[SetRangeFlag, FindLast],
+    &[SetRangeFlag, TxtM, Modify],
+];
+
 /// The facts of the table of Rec that the cells' fields had.
 struct Facts<'a> {
     engine: &'a Engine,
@@ -410,6 +420,30 @@ impl Session {
     /// The end view the OnAction routine `r` of control `idx` of page `st` leaves when its body is one the Card cells ran (module header),
     /// else `None`: the body, the action and the table keep main's row.
     pub(super) fn action_body_measured(&self, st: &St, idx: usize, r: usize) -> Option<BodyEnd> {
+        self.measured_body(st, idx, r).map(|(_, end)| end)
+    }
+
+    /// Before a second action runs on a Card the landing measured (`PageState::card_landed`): its body must be one the cells
+    /// `Calls_Flag_Invoke_*` invoked after a landing (`SECOND_INVOKE`), on an action with no extension trigger; any other body
+    /// (a Delete, an Insert, a body no cell ran) keeps the refusal.
+    pub(super) fn refuse_second_invoke(&self, st: &St, idx: usize, r: usize, ext: bool) -> Result<(), Signal> {
+        if st.borrow().card_landed.is_none() {
+            return Ok(());
+        }
+        let measured = !ext
+            && self
+                .measured_body(st, idx, r)
+                .is_some_and(|(ops, _)| SECOND_INVOKE.contains(&ops));
+        if measured {
+            return Ok(());
+        }
+        unsupported(
+            "a second action on a Card the landing measured, whose body no cell invoked after a landing (HandedFilterCardLanding.al Calls_Flag_Invoke_*)",
+        )
+    }
+
+    /// The row of `BODIES` the OnAction routine `r` of control `idx` equals, with the facts of its table (`action_body_measured`).
+    fn measured_body(&self, st: &St, idx: usize, r: usize) -> Option<(&'static [Op], BodyEnd)> {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let object = st.borrow().object as usize;
@@ -434,7 +468,7 @@ impl Session {
                 .map(|s| facts.op(s))
                 .collect::<Option<Vec<_>>>()
         })?;
-        let (_, end, _) = BODIES.iter().find(|(body, _, _)| **body == *ops)?;
+        let (body, end, _) = BODIES.iter().find(|(body, _, _)| **body == *ops)?;
         if ops.contains(&Modify) {
             let rec = self.page_rec(st);
             let quiet = self.table_runs_no_trigger(table)
@@ -445,6 +479,6 @@ impl Session {
                 return None;
             }
         }
-        Some(*end)
+        Some((*body, *end))
     }
 }

@@ -65,6 +65,43 @@ page 52231 "R8 Card"
                     Rec.SetRange(Id, 3);
                 end;
             }
+            action(SecDelete)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Flag, true);
+                    Rec.Delete();
+                end;
+            }
+            action(SecOther)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Flag, true);
+                    Rec.SetRange(Id, 1, 4);
+                end;
+            }
+            action(SecModifyFlag)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Flag, true);
+                    Rec.Flag := true;
+                    Rec.Modify();
+                end;
+            }
+            action(SecFindFirst)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Flag, true);
+                    if Rec.FindFirst() then;
+                end;
+            }
             action(GoNine)
             {
                 ApplicationArea = All;
@@ -72,6 +109,25 @@ page 52231 "R8 Card"
                 begin
                     Rec.SetRange(Id, 9);
                 end;
+            }
+        }
+    }
+}
+page 52233 "R8 List"
+{
+    PageType = List;
+    SourceTable = "R8 Row";
+    ApplicationArea = All;
+    Caption = 'R8 List';
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+                field(FlagCtl; Rec.Flag) { ApplicationArea = All; }
             }
         }
     }
