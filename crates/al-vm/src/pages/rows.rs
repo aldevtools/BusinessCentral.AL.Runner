@@ -689,7 +689,7 @@ impl Session {
                 if ascending_find_list_ended {
                     st.borrow_mut().view_read_to_end = true;
                 }
-            } else {
+            } else if !st.borrow().landed_from_view_start {
                 for _ in 0..walked {
                     if !self.nav_next(st, -1)? {
                         return unsupported("OnNextRecord did not step back over the rows it served");

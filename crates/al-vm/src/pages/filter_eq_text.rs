@@ -15,6 +15,7 @@
 //! test wrote a row field into refuses (`wrote_row_field`: BC runs the part's OnAfterGetCurrRecord at the SetValue). The calls
 //! after the drop are each their own step.
 
+use super::filter::FilterStep;
 use super::pinned_shape::TestCall;
 use super::shown::shown_tree;
 use super::*;
@@ -31,18 +32,12 @@ const TEMP_WORKSHEET_BOOLEAN_WORDS: [&str; 2] = ["1", "0"];
 /// The Boolean word corpus:"WEQ Tests" measured on the database Worksheet (corpus:"WEQ Tests"/PhysWorksheet_Texts).
 const DATABASE_WORKSHEET_BOOLEAN_WORDS: [&str; 1] = ["1"];
 
-/// The positions of the Enum members corpus:"WEQ Tests" measured on the database Worksheet: Quote and Order (corpus:"WEQ Tests"/PhysWorksheet_Texts).
-const DATABASE_WORKSHEET_ENUM_POSITIONS: [usize; 2] = [0, 1];
-
 /// The position of the Option member corpus:"WEQ Tests" measured on the database Worksheet: Order (corpus:"WEQ Tests"/PhysWorksheet_Texts).
 const DATABASE_WORKSHEET_OPTION_POSITION: usize = 1;
 
-/// The member count of the Enum and the Option WorksheetEnumEqFilter.al measured (:25-46: Quote, Order, Invoice); the Enum has no
-/// enumextension member. An Enum or Option of another size is not measured.
-const PROBE_MEMBER_COUNT: usize = 3;
-
-/// The ordinals after the `=` corpus:"WEQ Tests" measured on an Enum, on the temporary Worksheet only (corpus:"WEQ Tests"/TempWorksheet_EnumWithControl_Texts).
-const ENUM_ORDINALS: [&str; 2] = ["0", "1"];
+/// The member count of the Option WorksheetEnumEqFilter.al measured (:25-46: Quote, Order, Invoice). An Option of another size is
+/// not measured. (An Enum of any size is `filter_enum_text.rs`.)
+const PINNED_OPTION_MEMBER_COUNT: usize = 3;
 
 /// The ordinal after the `=` corpus:"WEQ Tests" measured on an Option, on the temporary Worksheet and List (corpus:"WEQ Tests"/TempWorksheet_Option_Texts, corpus:"WEQ Tests"/TempList_Option_OtherValues).
 const OPTION_ORDINALS: [&str; 1] = ["1"];
@@ -51,22 +46,17 @@ const OPTION_ORDINALS: [&str; 1] = ["1"];
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum EqText<'a> {
     Boolean(&'a str),
-    /// The name of the Enum member at this position.
-    EnumName(usize),
-    EnumOrdinal,
     /// The name of the Option member at this index.
     OptionName(usize),
     OptionOrdinal,
-    /// A member's name of an Enum or Option that shows captions, or a name that is not one word; `option_first`: the first
-    /// member of an Option.
+    /// A member's name of an Option that shows captions, or a name that is not one word; `option_first`: the first member of an
+    /// Option.
     OtherName {
         option_first: bool,
     },
-    /// A member's name of an Enum whose ordinals are not its positions (0, 1, 2, ...), or that
-    /// has an enumextension member, or an ordinal of `ENUM_ORDINALS` of an Enum that does not have `PROBE_MEMBER_COUNT` members;
-    /// or a member's name or the ordinal 1 of an Option that does not have `PROBE_MEMBER_COUNT` members.
-    UnmeasuredEnum,
-    /// The first member's name of an Option that does not have `PROBE_MEMBER_COUNT` members: only the pinned cell of the
+    /// A member's name or the ordinal 1 of an Option that does not have `PINNED_OPTION_MEMBER_COUNT` members.
+    UnmeasuredOption,
+    /// The first member's name of an Option that does not have `PINNED_OPTION_MEMBER_COUNT` members: only the pinned cell of the
     /// temporary List (corpus:"TP TmpFilter Tests"/TempList_FillOne_FirstThenTwoFiltersThenFirst) covers it.
     UnmeasuredOptionFirst,
 }
@@ -79,6 +69,9 @@ enum EqCell {
     /// OpenEdit, corpus:"WOE Tests"/AfterFill_Eq_OpenEdit, corpus:"WOE Tests"/BeforeFill_Eq_OpenEdit, corpus:"WOE Tests"/GoToKey_Eq_OpenEdit, corpus:"WOE Tests"/AfterFill_Act_OpenEdit, corpus:"WOE Tests"/BeforeFill_Act_OpenEdit, corpus:"WOE Tests"/GoToKey_Act_OpenEdit, corpus:"WOE Tests"/AfterFill_Shown_OpenEdit, corpus:"WOE Tests"/BeforeFill_Shown_OpenEdit,
     /// corpus:"WOE Tests"/GoToKey_Shown_OpenEdit, corpus:"WOE Tests"/AfterFill_Open_OpenEdit, corpus:"WOE Tests"/GoToKey_Open_OpenEdit.
     Pinned,
+    /// The text sets no filter and the page reads its view again, lands on the first row and runs the record-read triggers of the
+    /// host and its parts (`FilterStep::Landing`; assumption `testfilter-eq-text-open-edit`, probe 8230 cell L).
+    Landing,
     /// Not measured, for this reason: refused.
     Unmeasured(&'static str),
 }
@@ -97,9 +90,9 @@ impl Session {
         table: &TableDef,
         pos: usize,
         text: &str,
-    ) -> Result<bool, Signal> {
+    ) -> Result<Option<FilterStep>, Signal> {
         if !text.trim_start().starts_with('=') {
-            return Ok(false);
+            return Ok(None);
         }
         let list = self.is_list_page(st);
         let worksheet =
@@ -109,24 +102,17 @@ impl Session {
             RtType::Boolean | RtType::Option(_) | RtType::Enum(_)
         );
         if !((list || worksheet) && measured_field) {
-            return Ok(false);
+            return Ok(None);
         }
         // The probes wrote every text with the `=` first (corpus:"WEQ Tests"/TempWorksheet_EnumWithControl_Texts, corpus:"WEQ Tests"/PhysWorksheet_Texts;
         // corpus:"TP TmpFilter Tests"/TempList_Fill_FieldWithoutControl_BooleanTexts, corpus:"TP TmpFilter Tests"/TempList_Fill_FieldWithControl_BooleanTexts): a blank before it is in the neighborhood and not measured.
-        // A SetValue of the test on a Worksheet changes its row: BC runs the OnAfterGetCurrRecord of a part linked from the written
-        // field at the SetValue itself (cell L, Changed_*), and the runner logs none (not served): refused before any cell marks the
-        // assumption, as is every drop on a page the test wrote into with a part.
-        let wrote_with_parts = worksheet && self.wrote_row_field(st) && shown_tree(st).len() > 1;
         let cell = match text.strip_prefix('=') {
-            _ if wrote_with_parts => EqCell::Unmeasured(
-                "on a Worksheet with a part after the test wrote a value into the page (BC runs the part's OnAfterGetCurrRecord \
-                 at the SetValue; not served)",
-            ),
             Some(rest) => self.eq_text_measured(st, rec, table, pos, rest, list)?,
             None => EqCell::Unmeasured("with a blank before the '=' (only a text with the '=' first is measured)"),
         };
         match cell {
-            EqCell::Pinned => Ok(true),
+            EqCell::Pinned => Ok(Some(FilterStep::Text)),
+            EqCell::Landing => Ok(Some(FilterStep::Landing)),
             EqCell::Unmeasured(why) => Err(Signal::unsupported(format!(
                 "TestPage.Filter.SetFilter: the text '{text}' on a {} page over a {} table {why} (Business Central sets no \
                  filter for a text that starts with '=' on every shape the corpus measured; this shape is not measured; \
@@ -164,23 +150,19 @@ impl Session {
         list: bool,
     ) -> Result<EqCell, Signal> {
         let cell = self.eq_text_pinned_cell(st, rec, table, pos, rest, list)?;
-        // A filter already on the field stays only when it is the test's own (cell M sequences); a filter page code wrote is not measured.
+        // A Boolean `=0` or `=No` on a Worksheet the test opened (cell L) is the landing; a filter already on the field stays only
+        // when it is the test's own (cell M sequences), a filter page code wrote is not measured.
         let own_or_no_filter = {
             let r = rec.borrow();
             let on_field = r.filters.iter().any(|f| f.field == pos && f.group == 0);
             !on_field || st.borrow().test_typed_filter(&r, pos).is_some()
         };
-        if matches!(cell, EqCell::Unmeasured(_))
-            && own_or_no_filter
-            && self.eq_text_landing_text(st, table, pos, rest, list, rec.borrow().temporary)
-        {
-            let (view, edit) = {
-                let s = st.borrow();
-                (s.test_open_view(), s.test_open_edit())
-            };
-            if view || edit {
-                return self.eq_text_landing_cell(st);
-            }
+        let (view, edit) = {
+            let s = st.borrow();
+            (s.test_open_view(), s.test_open_edit())
+        };
+        if own_or_no_filter && (view || edit) && !list && self.eq_text_landing_text(table, pos, rest) {
+            return Ok(self.eq_text_landing_cell(st, cell));
         }
         Ok(cell)
     }
@@ -192,9 +174,7 @@ impl Session {
     ///   `OpenEdit` in the one cell `eq_text_open_edit_cell` covers;
     /// - the text after the `=`, exactly as written (`eq_text_kind`), and the page and source table it was measured on
     ///   (`eq_text_cell`);
-    /// - no filter of group 0 on the field yet; or, on the temporary Worksheet with an Enum member's name, the test's own filter
-    ///   typed as a member's name (corpus:"WEQ Tests"/TempWorksheet_BareFilterThenEqFilter: `Order`, then `=Quote` and `=Invoice` keep `Order`), which
-    ///   stays.
+    /// - no filter of group 0 on the field yet.
     fn eq_text_pinned_cell(
         &mut self,
         st: &St,
@@ -218,11 +198,6 @@ impl Session {
                 "whose text after the '=' is not a measured Boolean word, member name or ordinal",
             ));
         };
-        // An Enum member's name on an Enum that is not the probe's (members other than 3, a caption equal to the name) rests on
-        // corpus PR 1946 (WOE:1232, :1304, :1317, :1331, :1348, :1383), not on the pinned cells.
-        if matches!(kind, EqText::EnumName(_)) && !self.enum_as_probed(table, pos) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextOpenEdit);
-        }
         let temporary = rec.borrow().temporary;
         let unfiltered = rec.borrow().filters.iter().all(|f| !(f.field == pos && f.group == 0));
         if open_edit {
@@ -231,25 +206,15 @@ impl Session {
         if unfiltered {
             return Ok(Self::eq_text_cell(list, temporary, kind));
         }
-        let earlier_name = {
-            let s = st.borrow();
-            let r = rec.borrow();
-            s.test_typed_filter(&r, pos)
-                .is_some_and(|t| matches!(self.eq_text_kind(table, pos, t), Some(EqText::EnumName(_))))
-        };
-        if !list && temporary && matches!(kind, EqText::EnumName(_)) && earlier_name {
-            return Ok(EqCell::Pinned);
-        }
         Ok(EqCell::Unmeasured(
-            "after a filter on the field (only the test's own Enum member name, then an Enum member name, on a temporary \
-             Worksheet is measured)",
+            "after a filter on the field (not measured)",
         ))
     }
 
     /// The drop on a page the test opened with its own `OpenEdit` (corpus PR 1946, corpus:"WOE Tests", WorksheetOpenEditTemp.al,
     /// assumption `testfilter-eq-text-open-edit`). Every fact is required as the cells have it:
-    /// - a Worksheet over a temporary table, no filter of group 0 on the field (:497, :514, :591, :685, :779, :1232-1361);
-    /// - the text `=0` or `=1` on a Boolean field (the same cells), or `=` and an Enum member's name (:1232-1361, `eq=`);
+    /// - a Worksheet over a temporary table, no filter of group 0 on the field (:497, :514, :591, :685, :779);
+    /// - the text `=0` or `=1` on a Boolean field (the same cells);
     /// - not on a new row the test started with New() or typed into.
     ///
     /// The page's properties, controls, triggers and the calls before the filter are not facts of the step: the drop writes nothing
@@ -263,19 +228,13 @@ impl Session {
         kind: EqText,
     ) -> Result<EqCell, Signal> {
         let word = matches!(kind, EqText::Boolean(w) if TEMP_WORKSHEET_BOOLEAN_WORDS.contains(&w));
-        if list || !temporary || !unfiltered || !(word || matches!(kind, EqText::EnumName(_))) {
+        if list || !temporary || !unfiltered || !word {
             return Ok(EqCell::Unmeasured(
-                "that the test opened with OpenEdit (only the Boolean words 0 and 1 and an Enum member's name on a temporary \
-                 Worksheet, with no earlier filter on the field, are measured there)",
+                "that the test opened with OpenEdit (only the Boolean words 0 and 1 on a temporary Worksheet, with no earlier \
+                 filter on the field, are measured there)",
             ));
         }
-        // Cell L measured a stored row, clean or edited, and the landing's blank row. A blank row the test started with New()
-        // or typed into is not measured (`draft_from_new`, `dirty`).
-        let (draft, from_new, dirty) = {
-            let s = st.borrow();
-            (s.draft, s.draft_from_new, s.dirty)
-        };
-        if draft && (from_new || dirty) {
+        if new_row_unmeasured(st) {
             return Ok(EqCell::Unmeasured(
                 "that the test opened with OpenEdit, on a new row the test started with New() or typed into (not measured)",
             ));
@@ -284,122 +243,71 @@ impl Session {
         Ok(EqCell::Pinned)
     }
 
-    /// Whether `rest` (the text after the `=`) on the field at `pos` is a text of cells L and M of probe 8230 on a Worksheet: the
-    /// Boolean words `0` and `No`, or on an Enum the empty text, a member's name, caption or ordinal, one word of a multi-word
-    /// name or caption (`=Blanket` of `Blanket Order`), written bare or in quotes, and such texts joined by `|` with a `=` before
-    /// each later one (`=Order|=Quote`), on a temporary source. Every other text is not measured (`=Foo`, Option and Integer fields, Date fields).
-    fn eq_text_landing_text(
-        &self,
-        st: &St,
-        table: &TableDef,
-        pos: usize,
-        rest: &str,
-        list: bool,
-        temporary: bool,
-    ) -> bool {
-        let worksheet = !list
-            && self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Worksheet);
-        match &table.fields[pos].ty {
-            RtType::Boolean => worksheet && ["0", "No"].contains(&rest),
-            RtType::Enum(id) => {
-                let object = &self.engine.program.objects[*id as usize];
-                let known = |word: &str| {
-                    let word = word.trim().trim_matches('"');
-                    let of_member = |text: &str| text == word || text.split(' ').any(|w| w == word);
-                    word.is_empty()
-                        || object
-                            .enum_values
-                            .iter()
-                            .any(|(o, n)| of_member(n) || o.to_string() == word)
-                        || object.enum_captions.iter().any(|(_, c)| of_member(c))
-                };
-                let mut atoms = rest.split('|');
-                // Cell M measured the Enum texts over a temporary source only.
-                worksheet
-                    && temporary
-                    && atoms.next().is_some_and(known)
-                    && atoms.all(|a| a.trim_start().strip_prefix('=').is_some_and(known))
-            }
-            _ => false,
-        }
+    /// Whether `rest` (the text after the `=`) is the Boolean word `0` or `No` on a Boolean field: cell L of probe 8230 measured
+    /// the landing after it on a Worksheet over a temporary or a database table.
+    fn eq_text_landing_text(&self, table: &TableDef, pos: usize, rest: &str) -> bool {
+        matches!(table.fields[pos].ty, RtType::Boolean) && ["0", "No"].contains(&rest)
     }
 
-    /// A dropped text on a Worksheet, the page opened with the test's own `OpenView` or `OpenEdit`: the filter call of an empty text
-    /// without clearing a filter already on the field (cells L and M, assumption `testfilter-eq-text-open-edit`: `Yes` then `=No`
-    /// keeps `Yes`; `<>Order` then `=Order` keeps `<>1`). A blank row the test started with New() or typed into is not measured.
-    fn eq_text_landing_cell(&mut self, st: &St) -> Result<EqCell, Signal> {
-        let (draft, from_new, dirty) = {
-            let s = st.borrow();
-            (s.draft, s.draft_from_new, s.dirty)
-        };
-        if draft && (from_new || dirty) {
-            return Ok(EqCell::Unmeasured(
-                "on a new row the test started with New() or typed into (the landing after the dropped text is not measured there)",
-            ));
+    /// The landing of a dropped Boolean `=0` or `=No` on a Worksheet (cell L, assumption `testfilter-eq-text-open-edit`): the cell
+    /// stays main's (`cell`) on a new row the test started with New() or typed into, and after a write into the row of a page with
+    /// a part (BC runs the part's OnAfterGetCurrRecord at the SetValue; the runner logs none).
+    fn eq_text_landing_cell(&self, st: &St, cell: EqCell) -> EqCell {
+        if new_row_unmeasured(st) || (self.wrote_row_field(st) && shown_tree(st).len() > 1) {
+            return cell;
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextOpenEdit);
-        Ok(EqCell::Pinned)
+        EqCell::Landing
     }
 
     /// The measured cells of a text `kind` on a List (`list`) or Worksheet over a temporary or database table, with no earlier
     /// filter on the field.
     fn eq_text_cell(list: bool, temporary: bool, kind: EqText) -> EqCell {
         const DATABASE_LIST: &str = "with a member name or ordinal (only the Boolean words are measured there)";
-        const DATABASE_WORKSHEET: &str = "with a text other than the Enum members at the positions 0 and 1 (ordinals equal to \
-                                          positions), the Option member at position 1, or the Boolean word 1";
-        const CAPTIONS: &str =
-            "with a member name of an Enum or Option that shows captions, or a name of more than one word";
-        const SIZE: &str = "with a member of an Enum or Option that is not measured (Enum ordinals not equal to positions, an \
-                            enumextension member, an ordinal on other than 3 members; an Option other than 3 members)";
+        const DATABASE_WORKSHEET: &str = "with a text other than the Option member at position 1 or the Boolean word 1";
+        const CAPTIONS: &str = "with a member name of an Option that shows captions, or a name of more than one word";
+        const SIZE: &str = "with a member of an Option that is not measured (an Option other than 3 members)";
         match (list, temporary, kind) {
             // corpus:"TP TmpFilter Tests"/TempList_Fill_FieldWithoutControl_BooleanTexts, corpus:"TP TmpFilter Tests"/TempList_Fill_FieldWithControl_BooleanTexts (temporary), corpus:"TP TmpFilter Tests"/DatabaseList_FieldWithoutControl_BooleanTexts, corpus:"TP TmpFilter Tests"/DatabaseList_FieldWithControl_BooleanTexts (database).
             (true, _, EqText::Boolean(w)) if LIST_BOOLEAN_WORDS.contains(&w) => EqCell::Pinned,
             // corpus:"TP TmpFilter Tests"/TempList_FillOne_FirstThenTwoFiltersThenFirst `'=Quote'`, the first of `Quote,"Order"` (corpus:table:"TP TmpFilter Row").
             (true, true, EqText::OptionName(0) | EqText::UnmeasuredOptionFirst) => EqCell::Pinned,
-            // corpus:"WEQ Tests"/TempList_Enum_Texts (Enum names), corpus:"WEQ Tests"/TempList_Option_OtherValues (Option names), corpus:"WEQ Tests"/TempList_Option_OtherValues#'=1' (`=1`).
-            (true, true, EqText::EnumName(_) | EqText::OptionName(_) | EqText::OptionOrdinal) => EqCell::Pinned,
-            (true, true, EqText::EnumOrdinal) => {
-                EqCell::Unmeasured("with an Enum ordinal (measured on the Worksheet only)")
-            }
+            // corpus:"WEQ Tests"/TempList_Option_OtherValues (Option names), corpus:"WEQ Tests"/TempList_Option_OtherValues#'=1' (`=1`).
+            (true, true, EqText::OptionName(_) | EqText::OptionOrdinal) => EqCell::Pinned,
             (true, false, _) => EqCell::Unmeasured(DATABASE_LIST),
             // corpus:"WEQ Tests"/TempWorksheet_EnumWithControl_Texts (Enum), corpus:"WEQ Tests"/TempWorksheet_EnumWithoutControl_Texts (Enum without a control), corpus:"WEQ Tests"/TempWorksheet_Option_Texts (Option), corpus:"WEQ Tests"/TempWorksheet_BooleanWithoutControl_Texts (Boolean).
             (false, true, EqText::Boolean(w)) if TEMP_WORKSHEET_BOOLEAN_WORDS.contains(&w) => EqCell::Pinned,
-            (
-                false,
-                true,
-                EqText::EnumName(_) | EqText::EnumOrdinal | EqText::OptionName(_) | EqText::OptionOrdinal,
-            ) => EqCell::Pinned,
+            (false, true, EqText::OptionName(_) | EqText::OptionOrdinal) => EqCell::Pinned,
             (_, true, EqText::Boolean(_)) => EqCell::Unmeasured("with a Boolean word not measured on this page"),
-            // corpus:"WEQ Tests"/PhysWorksheet_Texts (Enum `=Quote`, `=Order`), corpus:"WEQ Tests"/PhysWorksheet_Texts (Option `=Order`), corpus:"WEQ Tests"/PhysWorksheet_Texts (`=1`).
+            // corpus:"WEQ Tests"/PhysWorksheet_Texts (Option `=Order`), corpus:"WEQ Tests"/PhysWorksheet_Texts (`=1`).
             (false, false, EqText::Boolean(w)) if DATABASE_WORKSHEET_BOOLEAN_WORDS.contains(&w) => EqCell::Pinned,
-            (false, false, EqText::EnumName(i)) if DATABASE_WORKSHEET_ENUM_POSITIONS.contains(&i) => EqCell::Pinned,
             (false, false, EqText::OptionName(i)) if i == DATABASE_WORKSHEET_OPTION_POSITION => EqCell::Pinned,
             (_, _, EqText::OtherName { .. }) => EqCell::Unmeasured(CAPTIONS),
-            (_, true, EqText::UnmeasuredEnum | EqText::UnmeasuredOptionFirst) => EqCell::Unmeasured(SIZE),
+            (_, true, EqText::UnmeasuredOption | EqText::UnmeasuredOptionFirst) => EqCell::Unmeasured(SIZE),
             (false, false, _) => EqCell::Unmeasured(DATABASE_WORKSHEET),
         }
     }
 
     /// The text after the `=` (`rest`) on the field at `pos`, when it has the form of a measured one: a Boolean word; the name of
-    /// a member of an Enum or Option that shows its names (no Caption, CaptionML, OptionCaption or OptionCaptionML; the corpus
-    /// enum and option have none: WorksheetEnumEqFilter.al:25-46, corpus:table:"TP TmpFilter Row"), written as one word of
-    /// letters and digits (Quote, Order, Invoice); or an ordinal of `ENUM_ORDINALS` or `OPTION_ORDINALS`. Another member's name
-    /// is `OtherName`; a name or ordinal of an Enum whose ordinals are not its positions is `UnmeasuredEnum`.
+    /// a member of an Option that shows its names (no OptionCaption or OptionCaptionML; the corpus option has none:
+    /// corpus:table:"TP TmpFilter Row"), written as one word of letters and digits (Quote, Order, Invoice); or the ordinal of
+    /// `OPTION_ORDINALS`. Another member's name is `OtherName`; a name or ordinal of an Option that is not the pinned size is
+    /// `UnmeasuredOption`. An Enum field is `filter_enum_text.rs`.
     fn eq_text_kind<'a>(&self, table: &TableDef, pos: usize, rest: &'a str) -> Option<EqText<'a>> {
         let one_word = !rest.is_empty() && rest.chars().all(|c| c.is_ascii_alphanumeric());
         match &table.fields[pos].ty {
             RtType::Boolean => LIST_BOOLEAN_WORDS.contains(&rest).then_some(EqText::Boolean(rest)),
             RtType::Option(members) if self.option_without_captions(table, pos) => {
-                let sized = members.len() == PROBE_MEMBER_COUNT;
+                let sized = members.len() == PINNED_OPTION_MEMBER_COUNT;
                 match members.iter().position(|m| m.as_str() == rest) {
                     Some(i) if one_word && sized => Some(EqText::OptionName(i)),
                     Some(0) if one_word => Some(EqText::UnmeasuredOptionFirst),
-                    Some(_) if one_word => Some(EqText::UnmeasuredEnum),
+                    Some(_) if one_word => Some(EqText::UnmeasuredOption),
                     Some(i) => Some(EqText::OtherName { option_first: i == 0 }),
                     None => OPTION_ORDINALS.contains(&rest).then_some(if sized {
                         EqText::OptionOrdinal
                     } else {
-                        EqText::UnmeasuredEnum
+                        EqText::UnmeasuredOption
                     }),
                 }
             }
@@ -407,51 +315,13 @@ impl Session {
                 .iter()
                 .position(|m| m.as_str() == rest)
                 .map(|i| EqText::OtherName { option_first: i == 0 }),
-            RtType::Enum(id) => {
-                let object = &self.engine.program.objects[*id as usize];
-                // A caption equal to the member's name shows the name, as no caption does (the 1946 enums, WOE:1232-1331).
-                let names_shown = object.enum_captions_ml.is_empty()
-                    && object
-                        .enum_captions
-                        .iter()
-                        .all(|(o, c)| object.enum_values.iter().any(|(vo, n)| vo == o && n == c));
-                let extended = self.engine.program.objects.enum_extended(*id as usize);
-                let positional = !extended
-                    && object
-                        .enum_values
-                        .iter()
-                        .enumerate()
-                        .all(|(i, (o, _))| usize::try_from(*o) == Ok(i));
-                if let Some(i) = object.enum_values.iter().position(|(_, n)| n.as_str() == rest) {
-                    Some(match (one_word && names_shown, positional) {
-                        (true, true) => EqText::EnumName(i),
-                        (true, false) => EqText::UnmeasuredEnum,
-                        (false, _) => EqText::OtherName { option_first: false },
-                    })
-                } else if !names_shown {
-                    None
-                } else {
-                    // The ordinals are measured on the 3 members of WorksheetEnumEqFilter.al only.
-                    (ENUM_ORDINALS.contains(&rest) && object.enum_values.iter().any(|(o, _)| o.to_string() == rest))
-                        .then_some(if positional && object.enum_values.len() == PROBE_MEMBER_COUNT {
-                            EqText::EnumOrdinal
-                        } else {
-                            EqText::UnmeasuredEnum
-                        })
-                }
-            }
             _ => None,
         }
     }
+}
 
-    /// Whether the Enum of the field at `pos` is the probe's: no caption and the 3 members of WorksheetEnumEqFilter.al:25-46.
-    fn enum_as_probed(&self, table: &TableDef, pos: usize) -> bool {
-        let RtType::Enum(id) = &table.fields[pos].ty else {
-            return false;
-        };
-        let object = &self.engine.program.objects[*id as usize];
-        object.enum_captions.is_empty()
-            && object.enum_captions_ml.is_empty()
-            && object.enum_values.len() == PROBE_MEMBER_COUNT
-    }
+/// Whether the page is on a new row the test started with New() or typed into: the landing after a dropped text is not measured there.
+pub(super) fn new_row_unmeasured(st: &St) -> bool {
+    let s = st.borrow();
+    s.draft && (s.draft_from_new || s.dirty)
 }

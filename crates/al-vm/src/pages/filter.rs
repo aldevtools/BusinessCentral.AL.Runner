@@ -4,19 +4,21 @@
 
 use super::part_filter_find::FindPartAt;
 use super::*;
+use super::filter_enum_text::EnumText;
 use al_builtins::describe::Describe;
 use al_builtins::filter::FieldFilter;
 use al_builtins::page_op::PageMethod;
 
 /// What changed the page's view (`Session::filter_changed`).
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum FilterStep {
+pub(super) enum FilterStep {
     /// `SetCurrentKey` or `Ascending`.
     Key,
     /// `SetFilter` with a text that sets or clears a filter.
     Text,
-    /// `SetFilter` with a text that starts with `=`: BC sets no filter and reads the view again (`filter_eq_text.rs`).
-    DroppedText,
+    /// `SetFilter` on a field whose text BC reads like the empty text: the page reads its view again from the start and lands on the
+    /// first row, with the host's and the parts' record-read triggers (`filter_enum_text.rs`, `filter_eq_text.rs`).
+    Landing,
 }
 
 impl Session {
@@ -172,20 +174,34 @@ impl Session {
                 // An empty text or one of spaces takes the user's filter off the field: GetFilter reads empty and every row shows
                 // (corpus:"LT AO TestPage Probes"/TestFilter_SetFilterSpace, corpus:"LT AO TestPage Probes"/TestFilter_SetFilterEmpty TestFilter_SetFilterSpace, _SetFilterEmpty, corpus:"LT AO TestPage Probes"/SF_TestFilter_SetFilterTwoSpaces
                 // SF_TestFilter_SetFilterTwoSpaces).
+                let enum_text = self.enum_text_shape(st, &table, pos);
+                let step = if enum_text { FilterStep::Landing } else { FilterStep::Text };
                 if text.trim().is_empty() {
                     rec.borrow_mut().filters.retain(|f| !(f.field == pos && f.group == 0));
                     st.borrow_mut().note_test_filter(pos, None);
-                    self.filter_changed(st, FilterStep::Text)?;
+                    self.filter_changed(st, step)?;
                     return Ok(Value::Null);
                 }
                 // A text that starts with `=` sets no filter in the cells `eq_text_sets_no_filter` measured and leaves an earlier
                 // filter on the field as it was (corpus:"TP TmpFilter Tests"/TempList_Fill_FieldWithoutControl_BooleanTexts, corpus:"TP TmpFilter Tests"/TempList_FillOne_FirstThenTwoFiltersThenFirst; corpus PR 1392
                 // corpus:"WEQ Tests"/TempWorksheet_BareFilterThenEqFilter). The page then reads its view again as after the empty text: the modify of a changed
                 // row first, all rows, the first row, the record-read triggers (assumption `testfilter-eq-text-open-edit`, probe 8230 cell L).
-                if self.eq_text_sets_no_filter(st, &rec, &table, pos, &text)? {
-                    self.filter_changed(st, FilterStep::DroppedText)?;
+                // On an Enum field of a page the test opened, each atom of the text is its own (`filter_enum_text.rs`).
+                let text = if enum_text {
+                    match self.enum_text_rule(st, &rec, &table, pos, &text)? {
+                        EnumText::Dropped => {
+                            self.filter_changed(st, FilterStep::Landing)?;
+                            return Ok(Value::Null);
+                        }
+                        EnumText::Replace(kept) => kept.into(),
+                        EnumText::Unchanged => text,
+                    }
+                } else if let Some(dropped) = self.eq_text_sets_no_filter(st, &rec, &table, pos, &text)? {
+                    self.filter_changed(st, dropped)?;
                     return Ok(Value::Null);
-                }
+                } else {
+                    text
+                };
                 self.relation_field_no_page_filter(&rec, pos, self.field_page_open(st))?;
                 let expr = self
                     .parse_filter_text(&text, &ty)
@@ -211,7 +227,7 @@ impl Session {
                     }
                 }
                 crate::consistent_marks::page_view_group0_follow(&rec, page_view_kept, Some(pos));
-                self.filter_changed(st, FilterStep::Text)?;
+                self.filter_changed(st, step)?;
                 Ok(Value::Null)
             }
             PageMethod::CurrentKey => {
@@ -256,9 +272,13 @@ impl Session {
     }
 
     /// A landing whose window starts at the first row of the view (`landed_from_view_start`).
-    fn land_from_view_start(&mut self, st: &St) -> Result<(), Signal> {
+    fn land_from_view_start(&mut self, st: &St, ask_find: bool) -> Result<(), Signal> {
         st.borrow_mut().landed_from_view_start = true;
-        let r = self.page_first_row_from(st, "-", false);
+        let r = if ask_find {
+            self.page_first_row_from(st, "-", false)
+        } else {
+            self.page_first_row(st)
+        };
         let mut s = st.borrow_mut();
         s.landed_from_view_start = false;
         // A landing that found no row holds an empty window from the view's start (`end_move_without_read`).
@@ -297,21 +317,17 @@ impl Session {
         self.torn_down_on_error(st, r)?;
         // A card with OnFindRecord asks `-` after a TestPage filter, not `=><` as it opens (corpus:"LT DCE Tests"/DCE_TestPage_OpenEdit_Rows
         // DCE_TestPage_OpenView_Rows `OnFindRecord(-)`, DCE_TestPage_OpenEdit_Rows, DCE_TestPage_OpenView_Empty); a list keeps `=><`.
-        // A Worksheet with OnFindRecord asks `-` after a dropped `=` text and lands on the first row of the view (probe 8230 cell L:
-        // Cell_{T,F}_{Edit,View}_row3_drop_*; assumption `testfilter-eq-text-open-edit`). An empty text and a real filter keep main's
-        // landing until a probe measures them as steps of their own.
-        let worksheet = step == FilterStep::DroppedText
-            && self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Worksheet);
-        let worksheet_find = worksheet && self.declares(st, "onfindrecord");
-        let r = if worksheet_find {
-            // The Worksheet's window starts at the first row of the view and asks no OnNextRecord(-1) after its last read, as after a
-            // TestPart filter (`land_from_view_start`; cell L: no `Next:-1` in the log).
+        // A landing (probe 8230 cells L and M; assumption `testfilter-eq-text-open-edit`): the window starts at the first row of the
+        // view, the host asks `-` when it has OnFindRecord, and nothing asks OnNextRecord(-1) after the last read, whatever
+        // triggers the host has (`land_from_view_start`).
+        let landing = step == FilterStep::Landing;
+        let r = if landing {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextOpenEdit);
-            self.land_from_view_start(st)
+            self.land_from_view_start(st, self.declares(st, "onfindrecord"))
         } else if !self.is_list(st) && self.declares(st, "onfindrecord") {
             self.page_first_row_from(st, "-", false)
         } else if set_filter && Self::find_part_calls(st, FindPartAt::FilterLanding) && self.find_list_part(st)? {
-            self.land_from_view_start(st)
+            self.land_from_view_start(st, true)
         } else {
             self.page_first_row(st)
         };
@@ -364,11 +380,12 @@ impl Session {
             Some(key) => self.quiet_parts_after_set_filter(st, &key)?,
             None => None,
         };
+        let worksheet = self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Worksheet);
         match quiet {
             Some(super::host_moves_quiet_parts::QuietParts::Linked { backward }) => {
                 self.sync_parts_after_move(st, backward)
             }
-            Some(super::host_moves_quiet_parts::QuietParts::None) | None if worksheet => self.sync_parts_landed(st),
+            Some(super::host_moves_quiet_parts::QuietParts::None) | None if landing && worksheet => self.sync_parts_landed(st),
             Some(super::host_moves_quiet_parts::QuietParts::None) | None => self.sync_parts(st),
         }
     }
