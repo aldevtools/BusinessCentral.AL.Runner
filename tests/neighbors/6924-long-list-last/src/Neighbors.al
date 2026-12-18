@@ -1700,12 +1700,6 @@ codeunit 63530 "NB LL Refused"
         Check('shown', '20', ShownId);
     end;
     [Test]
-    procedure FindDesc_OpenView_41Rows_Last()
-    begin
-        // A descending find page keeps main's answer (no cell measures it, follow-up issue): nothing asserted.
-        OpenView_FindDesc(41);
-    end;
-    [Test]
     procedure FindFull_OpenView_41Rows_NextThenLast()
     begin
         OpenView_FindFull_NextThenLast(41);
@@ -1821,17 +1815,6 @@ codeunit 63530 "NB LL Refused"
         ShownId := P.Id.Value();
         P.Close();
     end;
-    local procedure OpenView_FindDesc(Rows: Integer)
-    var
-        P: TestPage "NB LL FindDesc";
-    begin
-        Initialize(Rows);
-        P.OpenView();
-        Moved := P.Last();
-        Check('shown', '1', P.Id.Value());
-        P.Close();
-    end;
-
     [Test]
     procedure Virtual_OpenView_Last()
     var
@@ -1839,5 +1822,38 @@ codeunit 63530 "NB LL Refused"
     begin
         P.OpenView();
         Moved := P.Last();
+    end;
+}
+
+// A shape no cell measures (the descending find page, follow-up issue 10972): main's answer stays. Its own codeunit, so that a
+// refused test in another codeunit does not flag it on main only.
+codeunit 63531 "NB LL Unmeasured"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB LL Log";
+
+    [Test]
+    procedure FindDesc_OpenView_41Rows_Last()
+    var
+        P: TestPage "NB LL FindDesc";
+        Row: Record "NB LL Row";
+        i: Integer;
+    begin
+        Row.DeleteAll();
+        Log.Take();
+        for i := 1 to 41 do begin
+            Row.Init();
+            Row.Id := i;
+            Row.Name := 'N' + Format(i);
+            Row.Insert();
+        end;
+        P.OpenView();
+        P.Last();
+        if P.Id.Value() <> '1' then
+            Error('shown: expected 1, got %1', P.Id.Value());
+        P.Close();
     end;
 }
