@@ -1360,6 +1360,94 @@ codeunit 50301 "Assigned Field Tests"
 }
 "#;
 
+const RECORD_EVENT_APP: &str = r#"
+table 50320 "Event Row"
+{
+    fields { field(1; Id; Integer) { } field(2; Amount; Decimal) { } }
+    keys { key(PK; Id) { } }
+}
+codeunit 50320 "Event Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Writes()
+    var
+        R: Record "Event Row";
+    begin
+        R.Id := 1;
+        R.Insert();
+        R.Amount := 2.5;
+        R.Modify();
+    end;
+}
+codeunit 50321 "Event Run"
+{
+    trigger OnRun()
+    var
+        R: Record "Event Row";
+    begin
+        R.Id := 7;
+        R.Insert();
+    end;
+}
+"#;
+
+/// `recordEvents` (al-runner issue 10894) on a `runTests` test line and on a test of `execute`; a request without it gets the
+/// lines it got before.
+#[test]
+fn record_events_are_on_the_test_lines_only_when_asked_for() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(d.path(), "events", RECORD_EVENT_APP);
+    let mut s = started();
+    s.send(json!({"command": "runTests", "sourcePaths": [a], "recordEvents": true}));
+    let lines = s.until_summary();
+    let t = lines.iter().find(|l| l["type"] == "test").unwrap();
+    assert_eq!(t["status"], "pass", "{t}");
+    assert!(t.get("capturedValues").is_none() && t.get("loops").is_none(), "{t}");
+    let events = t["recordEvents"].as_array().unwrap();
+    assert_eq!(events.len(), 2, "{t}");
+    let mut modify = events[1].clone();
+    let file = modify["file"].as_str().unwrap().to_string();
+    assert!(file.ends_with("src/T.al") && !file.starts_with("//?/"), "{file}");
+    for k in ["statementId", "file", "column"] {
+        assert!(modify.as_object_mut().unwrap().remove(k).is_some(), "{k}: {t}");
+    }
+    assert_eq!(
+        modify,
+        json!({
+            "seq": 1, "kind": "write", "operation": "modify", "ok": true, "runTrigger": false,
+            "table": {"id": 50320, "name": "Event Row"}, "temporary": false,
+            "key": [{"id": 1, "name": "Id", "value": 1}],
+            "fields": [{"id": 2, "name": "Amount", "before": 0.0, "after": 2.5}],
+            "scopeName": "Writes", "variableName": "R", "line": 19
+        })
+    );
+    s.send(json!({"command": "runTests", "sourcePaths": [a], "captureValues": true, "iterationTracking": true}));
+    let lines = s.until_summary();
+    let t = lines.iter().find(|l| l["type"] == "test").unwrap();
+    assert!(t.get("recordEvents").is_none(), "{t}");
+    assert!(
+        t["capturedValues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|v| v.get("seq").is_none()),
+        "{t}"
+    );
+    s.send(json!({"command": "execute", "sourcePaths": [a], "recordEvents": true}));
+    let r = s.line();
+    let ran = r["tests"].as_array().unwrap();
+    let t = ran
+        .iter()
+        .find(|t| t["recordEvents"].is_array())
+        .unwrap_or_else(|| panic!("{r}"));
+    assert_eq!(t["recordEvents"][0]["operation"], "insert", "{r}");
+    assert_eq!(t["recordEvents"][0]["key"][0]["value"], 7, "{r}");
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
 /// `field` and `fieldValue` (ADR-030, amendment 2026-12-13): the field an assignment assigned, beside the key in `value`.
 #[test]
 fn an_assignment_to_a_field_has_the_field_and_its_value() {
@@ -5905,6 +5993,7 @@ fn capabilities_names_the_protocol_additions_and_the_build() {
             "compileErrorsBeforeNoTest",
             "testLineFrames",
             "capturedAssignedField",
+            "recordWrites",
         ]
     );
     s.send(json!({"command": "capabilities", "extra": 1}));
