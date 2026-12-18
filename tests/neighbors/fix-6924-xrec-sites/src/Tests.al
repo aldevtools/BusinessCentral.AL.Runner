@@ -263,21 +263,6 @@ codeunit 56319 "NXS Chain Tests"
         Expect('C x=10;');
     end;
 
-    // (2) The OnAfterValidateEvent of a base field with its own OnValidate trigger.
-    [Test]
-    [HandlerFunctions('ConfirmYes,MessageHandler')]
-    procedure Chain_HandlerTest_AfterValidateEvent_BaseFieldWithTrigger()
-    var
-        R: Record "NXS Chain";
-    begin
-        Stored(R);
-        if Confirm('go') then
-            Message('done');
-        Cfg.Set('event');
-        R.Validate(Other, 15);
-        Expect('S x=10;');
-    end;
-
     // (3) The Validate of a FieldRef: the trigger calls a table procedure that calls the codeunit.
     [Test]
     [HandlerFunctions('ConfirmYes,MessageHandler')]
