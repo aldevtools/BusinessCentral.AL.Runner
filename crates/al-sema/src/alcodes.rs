@@ -677,12 +677,7 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
             keyword_option_members::check(ws, oi, &obj, &types, &mut out);
         }
         keyword_member_names::check(ws, oi, &obj, &mut out);
-        if matches!(
-            o.kind,
-            ObjKind::Table | ObjKind::TableExtension | ObjKind::Page | ObjKind::PageExtension
-        ) {
-            moved_table_references::check(ws, oi, &obj, &mut out);
-        }
+        moved_table_references::check(ws, oi, &obj, &mut out);
         match o.kind {
             ObjKind::XmlPort => xmlport_elements(ws, o.file, obj.sections(), &unread, &mut out),
             ObjKind::PageExtension => {

@@ -20,6 +20,7 @@ use std::sync::OnceLock;
 mod dump;
 mod implied_use;
 mod moved_tables;
+pub(crate) use moved_tables::Naming;
 pub(crate) mod stored;
 mod subscriber_publisher;
 mod verbatim;

@@ -14,6 +14,40 @@ pub(super) struct Duplicate {
     pub diagnostic: Diagnostic,
 }
 
+/// How a name that finds a table is written and what holds it (`Workspace::moved_table_named`).
+pub(crate) struct Naming {
+    /// The name carries its namespace (`Ns."Name"`).
+    pub qualified: bool,
+    /// The name is a table id (`Record 50100`, `SourceTable = 50100`).
+    pub by_id: bool,
+    /// The name follows `Database::` (or an `EventSubscriber`'s `Database::`): a qualified name finds AL0797 there too.
+    pub database_const: bool,
+    /// The `ObsoleteState` of the field or control that holds the name, as written; `None` when no member holds it.
+    pub member_state: Option<String>,
+}
+
+impl Naming {
+    /// A name written as `parts` (the parts of `Ns."Name"` or one part), held by no member.
+    pub(crate) fn of_parts(parts: &[String]) -> Self {
+        Naming {
+            qualified: parts.len() > 1,
+            by_id: parts.len() == 1 && parts[0].parse::<u32>().is_ok(),
+            database_const: false,
+            member_state: None,
+        }
+    }
+
+    /// The same, held by the member with `member_state`.
+    pub(crate) fn held_by(self, member_state: Option<String>) -> Self {
+        Naming { member_state, ..self }
+    }
+
+    /// The same, written after `Database::`.
+    pub(crate) fn after_database(self) -> Self {
+        Naming { database_const: true, ..self }
+    }
+}
+
 impl Workspace {
     /// The value of the object-level property `name` of object `i`, as written (a text keeps its quotes). An object of a
     /// scanned file has its properties from the scan, the others from their syntax tree.
@@ -104,50 +138,59 @@ impl Workspace {
         format!("Table '{}' is moved. {}", self.objects[stub].name, parts.join(" "))
     }
 
-    /// AL0797 for object `from` (a workspace object, without `ObsoleteState` of its own) that names table `found`:
+    /// AL0797 for object `from` (a workspace object) that names table `found` in the way `naming` says:
     /// [`Self::moved_stub_named_alone`] first, then [`Self::moved_without_live_app`]. The one answer of every site that
-    /// resolves a table name: a Record type, `Database::`, a `TableRelation`, a CalcFormula and a `SourceTable`.
-    pub(crate) fn moved_table_named(&self, from: usize, found: usize) -> Option<String> {
+    /// resolves a table name (a Record type, `Database::`, a `TableRelation`, a CalcFormula, a `SourceTable`, a data item,
+    /// a `TableNo`, a `Permissions` entry); the caller only says how the name is written and who holds it.
+    pub(crate) fn moved_table_named(&self, from: usize, found: usize, naming: &Naming) -> Option<String> {
+        // 4133 and 4134 of corpus PR 1939 and the matrix of assumption `moved-table-without-live-app`: a name written with
+        // its namespace compiles at every site but `Database::`.
+        if naming.qualified && !naming.database_const {
+            return None;
+        }
         self.moved_stub_named_alone(self.objects[from].file, found)
-            .or_else(|| self.moved_without_live_app(from, found))
+            .or_else(|| self.moved_without_live_app(from, found, naming))
     }
 
     /// The AL0797 text for object `from` naming table `target`, when every fact of the measured shape holds
-    /// (assumption `moved-table-without-live-app`; al-runner issue 10956):
-    /// - `target` is a table of the app of `from` or of an app it sees (corpus PR 2377, must-not-compile 5523 to 5526:
-    ///   its own app, BC 27.4, 28.4 and 29.0; a dependency package on 28.4 and a Record variable, CalcFormula, page field,
-    ///   `modify`, `Database::` and `SourceTable` on 27.5 and 28.4, measured with a local AL compiler for this entry, no
-    ///   probe pull request yet);
-    /// - it has `ObsoleteState = Moved`, a `MovedTo`, an `ObsoleteReason` and an `ObsoleteTag`;
-    /// - `from` has no `ObsoleteState` of its own (the compiler accepts the name there, measured with a local AL compiler);
-    /// - no loaded app has the id `MovedTo` names, and no app `from`'s app sees declares it as a dependency (the live
-    ///   table's app may be one the run does not load; then BC lets the name find the live table). The stub of a loaded
-    ///   dependency's table is [`Self::moved_stub_named_alone`]'s, with its own pins.
+    /// (assumption `moved-table-without-live-app`; al-runner issue 10956; the matrix of the compiler on BC 27, 28 and 29,
+    /// each fact the same on all three, in the PR's table):
+    /// - `target` is a table with `ObsoleteState = Moved` and a `MovedTo`; its `ObsoleteReason` and `ObsoleteTag` only
+    ///   shape the text ([`Self::moved_message`]: the compiler's text without a reason or a tag);
+    /// - `from`'s app is the app of `target` or names it as a dependency, or an app that propagates it ([`Self::sees_on_bc`]
+    ///   is `Some(true)`; a dependency one level down that does not propagate gives AL0185, not AL0797);
+    /// - no other table of the same name (of the same id, when the name is an id) is in `from`'s view: every app that
+    ///   declares one is known not to be seen ([`Self::sees_on_bc`] is `Some(false)`). The name then finds that table.
+    ///   `MovedTo` does not decide: a table of the same name finds no AL0797 whichever app `MovedTo` names, and with none
+    ///   the compiler reports AL0797 also when the app `MovedTo` names is seen;
+    /// - the object `from` and the member that holds the name have no `ObsoleteState`, or `Pending` or `Removed`: the
+    ///   compiler accepts the name in an object or a field that is itself Moved ([`Self::reports_in_state`]).
     ///
-    /// Every other shape (another obsolete state, a missing property, a `MovedTo` that names a loaded app) is `None`:
-    /// main's result.
-    pub(crate) fn moved_without_live_app(&self, from: usize, target: usize) -> Option<String> {
+    /// Every other shape (another obsolete state of the target, no `MovedTo`, an app on the way that is not loaded or
+    /// whose manifest was not read) is `None`: main's result.
+    pub(crate) fn moved_without_live_app(&self, from: usize, target: usize, naming: &Naming) -> Option<String> {
         let (f, t) = (&self.objects[from], &self.objects[target]);
-        let moved_to = self.object_property(target, "MovedTo")?;
-        let moved_to = moved_to.trim_matches('\'');
-        let names_moved_to = |a: &super::AppSource| a.id.eq_ignore_ascii_case(moved_to);
-        let live_app_unseen = !self.apps.iter().any(names_moved_to)
-            && !self.visible[f.app].iter().chain([&f.app]).any(|&a| {
-                self.apps[a]
-                    .dependencies
-                    .iter()
-                    .any(|d| d.eq_ignore_ascii_case(moved_to))
-            });
         let pinned = t.kind == ObjKind::Table
-            && (t.app == f.app || self.sees(f.app, t.app))
             && self
                 .object_property(target, "ObsoleteState")
                 .is_some_and(|s| s.eq_ignore_ascii_case("Moved"))
-            && self.object_property(from, "ObsoleteState").is_none()
-            && self.object_property(target, "ObsoleteReason").is_some()
-            && self.object_property(target, "ObsoleteTag").is_some()
-            && live_app_unseen;
+            && self.object_property(target, "MovedTo").is_some()
+            && Self::reports_in_state(self.object_property(from, "ObsoleteState").as_deref())
+            && Self::reports_in_state(naming.member_state.as_deref())
+            && self.sees_on_bc(f.app, t.app) == Some(true)
+            && self.objects.iter().enumerate().all(|(j, o)| {
+                let same = o.kind == ObjKind::Table
+                    && (o.name.eq_ignore_ascii_case(&t.name) || (naming.by_id && o.id.is_some() && o.id == t.id));
+                j == target || !same || self.sees_on_bc(f.app, o.app) == Some(false)
+            });
         pinned.then(|| self.moved_message(target))
+    }
+
+    /// Whether a name inside an object or a member with this `ObsoleteState` is judged: none, `Pending` and `Removed` give
+    /// AL0797 and `Moved` compiles (the matrix of assumption `moved-table-without-live-app`: a table, a table field and a
+    /// table extension's field with each state; no other object kind takes `Moved`, AL0169).
+    fn reports_in_state(state: Option<&str>) -> bool {
+        state.is_none_or(|s| s.eq_ignore_ascii_case("Pending") || s.eq_ignore_ascii_case("Removed"))
     }
 
     /// Whether a name written in app `from` that finds table `stub` binds it: `stub` is the Moved stub of a pair
@@ -178,9 +221,18 @@ impl Workspace {
         if from == target || self.declares_dependency(from, target_id) {
             return Some(true);
         }
-        let index = |id: &String| self.apps.iter().position(|a| a.id.eq_ignore_ascii_case(id));
-        let mut stack: Vec<usize> = self.apps[from].dependencies.iter().filter_map(index).collect();
-        let (mut seen, mut unknown) = (Vec::new(), false);
+        // The loaded apps `app` names, and whether it names one that is not loaded (that one may propagate anything).
+        let dependencies = |app: usize| {
+            let ids = &self.apps[app].dependencies;
+            let loaded: Vec<usize> = ids
+                .iter()
+                .filter_map(|id| self.apps.iter().position(|a| a.id.eq_ignore_ascii_case(id)))
+                .collect();
+            let unloaded = loaded.len() < ids.len();
+            (loaded, unloaded)
+        };
+        let (mut stack, mut unknown) = dependencies(from);
+        let mut seen = Vec::new();
         while let Some(d) = stack.pop() {
             if seen.contains(&d) {
                 continue;
@@ -193,9 +245,13 @@ impl Workspace {
                 .map(|&(_, p)| p);
             match propagates {
                 Some(true) if self.declares_dependency(d, target_id) => return Some(true),
-                Some(true) => stack.extend(self.apps[d].dependencies.iter().filter_map(index)),
+                Some(true) => {
+                    let (loaded, unloaded) = dependencies(d);
+                    stack.extend(loaded);
+                    unknown |= unloaded;
+                }
                 Some(false) => {}
-                None => unknown |= self.visible[d].contains(&target),
+                None => unknown |= self.visible[d].contains(&target) || dependencies(d).1,
             }
         }
         (!unknown).then_some(false)
