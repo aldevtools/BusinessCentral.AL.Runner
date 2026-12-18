@@ -1,5 +1,5 @@
 # key	entry
-# One rule (issue 10396) replaces the shape lists: the shapes main served change their assumption id, and main refused the Rule_ ones.
+# Main's flagged shapes keep their answer under this entry (main had them under its key-shapes and source-lengths entries); a shape main refused keeps main's refusal unless a measured family of the cited probe holds every fact of the read.
 NBK RFN Tests::Measured_IntKeyToIntCode	ASSUMED relation-field-no-without-field (corpus PR 1745; main served it under the old entry)
 NBK RFN Tests::Measured_IntKeyToCodeInt	ASSUMED relation-field-no-without-field (corpus PR 1745; main served it under the old entry)
 NBK RFN Tests::Measured_IntKeyNotBlankToIntCode	ASSUMED relation-field-no-without-field (corpus PR 1745; main served it under the old entry)
@@ -7,14 +7,3 @@ NBK RFN Tests::Measured_IntKeyNotBlankToCodeInt	ASSUMED relation-field-no-withou
 NBK RFN Tests::Measured_CodeKeyToIntCode	ASSUMED relation-field-no-without-field (corpus PR 1745; main served it under the old entry)
 NBK RFN Tests::Measured_CodeKeyToCodeInt	ASSUMED relation-field-no-without-field (corpus PR 1745; main served it under the old entry)
 NBK RFN Tests::Control_IntKeyToKeyFive	ASSUMED relation-field-no-without-field (corpus PR 1745; main served it under the old entry)
-NBK RFN Tests::Rule_IntKeyToKeyOne	ASSUMED relation-field-no-without-field (corpus PRs 1999 and 2274; taken from the rule)
-NBK RFN Tests::Rule_IntKeyNotBlankToKeyFive	ASSUMED relation-field-no-without-field (corpus PRs 1999 and 2274; taken from the rule)
-NBK RFN Tests::Rule_Code10KeyToIntCode	ASSUMED relation-field-no-without-field (corpus PRs 1999 and 2274; taken from the rule)
-NBK RFN Tests::Rule_TextKeyToIntCode	ASSUMED relation-field-no-without-field (corpus PRs 1999 and 2274; taken from the rule)
-NBK RFN Tests::Rule_CodeKeyNotBlankToIntCode	ASSUMED relation-field-no-without-field (corpus PRs 1999 and 2274; taken from the rule)
-NBK RFN Tests::Rule_IntKeyConstWhereToIntCode	ASSUMED relation-field-no-without-field (corpus PRs 1999 and 2274; taken from the rule)
-NBK RFN Tests::Rule_IntKeyToIntCode10	ASSUMED relation-field-no-without-field (corpus PRs 1999 and 2274; taken from the rule)
-NBK RFN Tests::Rule_CodeKeyToCodeCode	ASSUMED relation-field-no-without-field (corpus PRs 1999 and 2274; taken from the rule)
-NBK RFN Tests::Rule_FirstOfIntCodeKeyToIntCode	ASSUMED relation-field-no-without-field (corpus PRs 1999 and 2274; taken from the rule)
-NBK RFN Tests::Rule_FirstOfIntIntKeyToIntCode	ASSUMED relation-field-no-without-field (corpus PRs 1999 and 2274; taken from the rule)
-NBK RFN Tests::Shape_BigIntKeyToIntCode	ASSUMED relation-field-no-without-field (corpus PR 2287)
