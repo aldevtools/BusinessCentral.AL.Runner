@@ -4494,6 +4494,412 @@ page 51997 "PS List TempRec"
     }
 }
 
+codeunit 51992 "PS Proc Host"
+{
+    procedure Run(var Row: Record "PS Row")
+    begin
+        Row.Validate(Code, 'X');
+    end;
+}
+
+page 51980 "PS Card ProcParams"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            group(General) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    P1(1);
+                end;
+            }
+        }
+    }
+    local procedure P1(N: Integer)
+    begin
+        Rec.Validate(Code, 'X');
+    end;
+}
+
+page 51981 "PS List ProcParams"
+{
+    PageType = List;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    P1(1);
+                end;
+            }
+        }
+    }
+    local procedure P1(N: Integer)
+    begin
+        Rec.Validate(Code, 'X');
+    end;
+}
+
+page 51982 "PS Card ProcLocals"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            group(General) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    P1();
+                end;
+            }
+        }
+    }
+    local procedure P1()
+    var
+        N: Integer;
+    begin
+        Rec.Validate(Code, 'X');
+    end;
+}
+
+page 51983 "PS List ProcLocals"
+{
+    PageType = List;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    P1();
+                end;
+            }
+        }
+    }
+    local procedure P1()
+    var
+        N: Integer;
+    begin
+        Rec.Validate(Code, 'X');
+    end;
+}
+
+page 51984 "PS Card ProcNamedReturn"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            group(General) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    P1();
+                end;
+            }
+        }
+    }
+    local procedure P1() R: Integer
+    begin
+        Rec.Validate(Code, 'X');
+    end;
+}
+
+page 51985 "PS List ProcNamedReturn"
+{
+    PageType = List;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    P1();
+                end;
+            }
+        }
+    }
+    local procedure P1() R: Integer
+    begin
+        Rec.Validate(Code, 'X');
+    end;
+}
+
+page 51986 "PS Card ProcUnnamedReturn"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            group(General) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    P1();
+                end;
+            }
+        }
+    }
+    local procedure P1(): Integer
+    begin
+        Rec.Validate(Code, 'X');
+        exit(0);
+    end;
+}
+
+page 51987 "PS List ProcUnnamedReturn"
+{
+    PageType = List;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    P1();
+                end;
+            }
+        }
+    }
+    local procedure P1(): Integer
+    begin
+        Rec.Validate(Code, 'X');
+        exit(0);
+    end;
+}
+
+page 51988 "PS Card ProcPublic"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            group(General) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    P1();
+                end;
+            }
+        }
+    }
+    procedure P1()
+    begin
+        Rec.Validate(Code, 'X');
+    end;
+}
+
+page 51989 "PS List ProcPublic"
+{
+    PageType = List;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    P1();
+                end;
+            }
+        }
+    }
+    procedure P1()
+    begin
+        Rec.Validate(Code, 'X');
+    end;
+}
+
+page 51990 "PS Card ProcOtherObject"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            group(General) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Host.Run(Rec);
+                end;
+            }
+        }
+    }
+    var
+        Host: Codeunit "PS Proc Host";
+}
+
+page 51991 "PS List ProcOtherObject"
+{
+    PageType = List;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Host.Run(Rec);
+                end;
+            }
+        }
+    }
+    var
+        Host: Codeunit "PS Proc Host";
+}
+
 codeunit 51853 "PS Test"
 {
     Subtype = Test;
@@ -5655,6 +6061,128 @@ codeunit 51853 "PS Test"
     procedure List_OpenEdit_TemporaryRec()
     var
         P: TestPage "PS List TempRec";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    // A page procedure the cells' pages do not have (a parameter, a local, a return value, public, another object): main's answer.
+
+    [Test]
+    procedure Card_OpenEdit_ProcParams()
+    var
+        P: TestPage "PS Card ProcParams";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure List_OpenEdit_ProcParams()
+    var
+        P: TestPage "PS List ProcParams";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure Card_OpenEdit_ProcLocals()
+    var
+        P: TestPage "PS Card ProcLocals";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure List_OpenEdit_ProcLocals()
+    var
+        P: TestPage "PS List ProcLocals";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure Card_OpenEdit_ProcNamedReturn()
+    var
+        P: TestPage "PS Card ProcNamedReturn";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure List_OpenEdit_ProcNamedReturn()
+    var
+        P: TestPage "PS List ProcNamedReturn";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure Card_OpenEdit_ProcUnnamedReturn()
+    var
+        P: TestPage "PS Card ProcUnnamedReturn";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure List_OpenEdit_ProcUnnamedReturn()
+    var
+        P: TestPage "PS List ProcUnnamedReturn";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure Card_OpenEdit_ProcPublic()
+    var
+        P: TestPage "PS Card ProcPublic";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure List_OpenEdit_ProcPublic()
+    var
+        P: TestPage "PS List ProcPublic";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure Card_OpenEdit_ProcOtherObject()
+    var
+        P: TestPage "PS Card ProcOtherObject";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure List_OpenEdit_ProcOtherObject()
+    var
+        P: TestPage "PS List ProcOtherObject";
     begin
         Seed();
         P.OpenEdit();

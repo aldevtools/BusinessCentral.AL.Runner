@@ -23,8 +23,11 @@
 //!   keeps main; so does a followed procedure with an attribute such as `[TryFunction]`), holds over the whole chain exactly
 //!   one `Rec.Validate(<Code Normal field of the base table in no key>, 'X')` (ByValueHandOnTableProcedure.al :278,
 //!   ByValueHandOnView.al :5911, field Code[10]; the length is not read: the OnValidate's view does not depend on it), and before it at most one `Rec.<Integer Normal field of the base table in no
-//!   key> := 1` (:5910, field Mode); the row `CELLS` marks `assign` is the two cells with it (:2445, :2466). The one argued
-//!   shape, not measured: no cell calls a page procedure, so that hop is argued from the IR walk (the procedure runs in its own frame, `records/nested_validate.rs:333`, on the same page instance, and the walk reads its statements as if they were the action's). A second Invoke of an action on one page
+//!   key> := 1` (:5910, field Mode); the row `CELLS` marks `assign` is the two cells with it (:2445, :2466). The hop into a page procedure is measured: a followed procedure is a `local` procedure of the page with no parameter, no local, no
+//!   return value and no attribute, in a chain of one or two procedures (ByValueHandOnPageProcedure.al at 7087546c0c :2476-3652 (Tab and Own) and :3691-3774 (Act), codeunit "BVP Page Procedure Tests", the
+//!   tests `Pg_Tab_*`, `Pg_Own_*` and `Pg_Act_*` ending `_OneProcedure` and `_TwoProcedures`: the page rec, the copy, the trigger rec and the caller
+//!   after read as the direct form in 54 of 54 comparisons; the procedure runs in its own frame, `records/nested_validate.rs:333`,
+//!   on the same page instance); a longer chain is the same step again. A second Invoke of an action on one page
 //!   instance keeps main (`PageState::hand_on_invokes`; the codeunit cells :2600-2946 measure two Validates, no page does).
 //!
 //! The cells' own pages call an observation codeunit (`Reader.Record`), a helper (`Helper.Pass`, `FillOwn`): a call of another
@@ -262,7 +265,7 @@ impl Session {
             }) => {
                 *callee == object
                     && args.is_empty()
-                    && !o.routines[*next].is_trigger
+                    && o.routines[*next].local
                     && self.walk_action(object, *next, active, steps)
             }
             _ => false,
