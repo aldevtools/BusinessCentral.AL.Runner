@@ -22,16 +22,18 @@
 //! Every other page, route, body and state keeps main's row, and `Find` is not asked about it: another end view (`Flag = false`,
 //! another Integer field, another key, descending, MarkedOnly, a filter group, a Code or an Option filter, no filter or two), an
 //! action with an extension trigger, a page extension trigger, a subscriber, another page trigger, a systempart, a part.
-//! After a landing the Card answers the calls of the cells `Calls_*` (corpus PR 2058 at d993559723) and refuses the others
-//! (`refuse_after_card_landing`).
+//! After a landing every call runs main's own code on the landed row and filter: the 64 cells `Calls_*` (HandedFilterCardLanding.al,
+//! corpus PR 2058, rounds at d993559723 and 259c15ffd5; two views, the bodies SetRange alone, Modify, Get and Next, start rows 1 and 4)
+//! show the runner's landed state equals BC's for the moves, reads, properties, filters, a second Invoke and the readers. The one
+//! read that differs is refused: `Filter.GetFilter` of a Boolean field after `Filter.SetFilter` on it (`refuse_get_filter_after_card_set_filter`).
+//! A second Invoke finds Rec filtered (`card_action_start` is `None`): its body runs as main's code on the landed state and lands nothing.
 //! The controls are those of the cell pages (`cell_control`).
 //! Assumption card-action-filtered-row-lands. Entry points: `card_action_start` and `card_lands_after_action` (by
 //! `run_action_body`).
 
-use super::card_action_body::{BodyEnd, Calls, Measured};
+use super::card_action_body::BodyEnd;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::page_op::{PageMethod, PageRecv};
 use al_builtins::record_op::RecordOp;
 
 impl Session {
@@ -51,12 +53,11 @@ impl Session {
     pub(super) fn card_lands_after_action(
         &mut self,
         st: &St,
-        start: Option<(Vec<Value>, Measured)>,
+        start: Option<(Vec<Value>, BodyEnd)>,
     ) -> Result<(), Signal> {
-        let Some((start, measured)) = start else {
+        let Some((start, end)) = start else {
             return Ok(());
         };
-        let end = measured.end;
         if !self.card_landing_page(st) {
             return Ok(());
         }
@@ -89,9 +90,9 @@ impl Session {
         if matches!(found, Value::Boolean(true)) {
             let fields = probe.borrow().fields.clone();
             rec.borrow_mut().fields = fields;
-            // The runner moved Rec: the Card stands as the cells Card did after its action (`Calls_*`, start rows 1 and 4), and the calls
-            // that follow are the cells (`refuse_after_card_landing`). A Card that stays keeps main state and no mark.
-            st.borrow_mut().card_landed = Some(measured);
+            // The runner moved Rec: the Card stands as the cells Card did after its action (`Calls_*`, start rows 1 and 4). The mark
+            // serves `refuse_get_filter_after_card_set_filter`. A Card that stays keeps main's state and no mark.
+            st.borrow_mut().card_landed = true;
         } else {
             self.mark_closed(st);
         }
@@ -190,64 +191,12 @@ impl Session {
             }
     }
 
-    /// The calls a landed Card answers (`PageState::card_landed`), by the cells `Calls_*` of corpus PR 2058 (HandedFilterCardLanding.al, codeunit
-    /// "TP CL Tests"; round 1 at d993559723, round 2 at 259c15ffd5) and the old cells `Card_A*`. Which calls, by the body that landed the Card
-    /// (`Calls`): after every body the reads of the landed row, Next, Filter.GetFilter and Close (the old cells :853-:973); after `Txt := 'M'`
-    /// with Modify, `Get(2)` and `Next()` also GoToKey, Previous, AsBoolean and AsInteger (`Calls_Body_*` :2810-:2907); after `SetRange(Flag, true)`
-    /// alone and `SetRange(Id, 3)` every call of the cells: GoToKey :1730-:1831, First, Last, Previous :1832-:1921, a second Invoke :1922-:1989
-    /// and :2432-:2477, Filter.SetFilter :1990-:2057, Editable, Visible and Caption of a control and Editable of the page :2058-:2123 and
-    /// :2444-:2500, Close and OpenView on the same variable :2124-:2191, GoToRecord :2502-:2518 and :2776-:2792, Enabled of an action, the page
-    /// Caption and the readers :2519-:2533 and :2793-:2807. The runner's answers on the landed state equal the cells'. Not measured, so
-    /// refused: the read of a Boolean field's filter after a SetFilter on it (BC reads 0, the runner `<no>`:
-    /// `refuse_get_filter_after_card_set_filter`), SetValue, AssertEquals, the Find...Field calls, the field readers other than Value, AsBoolean and
-    /// AsInteger, and every call after a landing through a body whose cells did not run it. A page the landing closed answers as every closed
-    /// page does (the cells `Calls_IdNone_*`: TestPageNotOpened on each call, OpenView opens row 1), so it is never refused. The mark ends with
-    /// the open: `mark_closed`, `forget_flags_at_reopen`.
-    pub(super) fn refuse_after_card_landing(&self, st: &St, recv: PageRecv, name: PageMethod) -> Result<(), Signal> {
-        let Some(landed) = st.borrow().card_landed else {
-            return Ok(());
-        };
-        if recv == PageRecv::Page || !st.borrow().open {
-            return Ok(());
-        }
-        let (body, all) = (landed.calls >= Calls::Body, landed.calls == Calls::All);
-        let measured = match (recv, name) {
-            (PageRecv::TestField, PageMethod::Value) => true,
-            (PageRecv::TestField, PageMethod::AsBoolean | PageMethod::AsInteger) => body,
-            (PageRecv::TestField, PageMethod::Editable | PageMethod::Visible | PageMethod::Caption) => all,
-            (PageRecv::TestPage, PageMethod::Next | PageMethod::Close | PageMethod::Filter) => true,
-            (PageRecv::TestPage, PageMethod::GoToKey | PageMethod::Previous) => body,
-            (
-                PageRecv::TestPage,
-                PageMethod::First
-                | PageMethod::Last
-                | PageMethod::GoToRecord
-                | PageMethod::Editable
-                | PageMethod::Caption
-                | PageMethod::OpenView
-                | PageMethod::OpenEdit
-                | PageMethod::OpenNew,
-            ) => all,
-            (PageRecv::TestFilter, PageMethod::GetFilter) => true,
-            (PageRecv::TestFilter, PageMethod::SetFilter) => all,
-            (PageRecv::TestAction, PageMethod::Invoke | PageMethod::Enabled) => all,
-            _ => false,
-        };
-        if !measured {
-            return unsupported(format!(
-                "TestPage.{}() on a Card whose action filter the landing measured, a call or view that no cell measured",
-                name.name()
-            ));
-        }
-        Ok(())
-    }
-
     /// `Filter.SetFilter(<field>, ...)` on a Card the landing moved: the data answer is the cells' (`Calls_Flag_Filter_*`, :1990-:2057:
     /// `'0'` row 1, `'1'` row 2, `'2..4'` row 2, `'3'` an empty row). The read of a Boolean field's filter after it is not: BC reads 0
     /// where the runner reads `<no>` (`refuse_get_filter_after_card_set_filter`), so the Boolean field is marked here.
     pub(super) fn note_card_set_filter(&self, st: &St, pos: usize, boolean: bool) {
         let mut s = st.borrow_mut();
-        if boolean && s.card_landed.is_some() && !s.card_set_filter_fields.contains(&pos) {
+        if boolean && s.card_landed && !s.card_set_filter_fields.contains(&pos) {
             s.card_set_filter_fields.push(pos);
         }
     }
@@ -257,7 +206,7 @@ impl Session {
     /// keeps main's answer, and so does a Boolean field no SetFilter touched.
     pub(super) fn refuse_get_filter_after_card_set_filter(&self, st: &St, pos: usize) -> Result<(), Signal> {
         let s = st.borrow();
-        if s.card_landed.is_some() && s.card_set_filter_fields.contains(&pos) {
+        if s.card_landed && s.card_set_filter_fields.contains(&pos) {
             return unsupported(
                 "TestFilter.GetFilter of a Boolean field after TestFilter.SetFilter on it on a Card whose action filter the landing measured \
                  (BC reads 0 there, the runner reads the filter text no)",

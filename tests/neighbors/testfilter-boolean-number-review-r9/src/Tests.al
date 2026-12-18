@@ -422,6 +422,19 @@ codeunit 52252 "R9 Tests"
     end;
 
     [Test]
+    procedure Landed_SetValue()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.Go.Invoke();
+        C.TxtCtl.SetValue('x');
+        Error('OBS %1', C.TxtCtl.Value());
+    end;
+
+    [Test]
     procedure All_GoToRecordIn()
     var
         R: Record "R9 Row";
@@ -779,28 +792,65 @@ codeunit 52252 "R9 Tests"
     end;
 
     [Test]
-    procedure Landed_SetFilterGetFilterFlag()
+    procedure Body_ModifyTxt_AssertEqualsEqual()
     var
         R: Record "R9 Row";
         C: TestPage "R9 Card";
     begin
         R.Seed();
         C.OpenView();
-        C.Go.Invoke();
-        C.Filter.SetFilter(Flag, '0');
-        Error('OBS %1', C.Filter.GetFilter(Flag));
+        C.ModifyTxt.Invoke();
+        C.TxtCtl.AssertEquals('');
+        Error('OBS %1', C.IdCtl.Value());
     end;
 
     [Test]
-    procedure Landed_SetValue()
+    procedure Body_ModifyTxt_AssertEqualsUnequal()
     var
         R: Record "R9 Row";
         C: TestPage "R9 Card";
     begin
         R.Seed();
         C.OpenView();
-        C.Go.Invoke();
-        C.TxtCtl.SetValue('x');
+        C.ModifyTxt.Invoke();
+        C.TxtCtl.AssertEquals('zzz');
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure Read_UpdateFalse_ControlEditable()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.UpdateAct.Invoke();
+        Error('OBS %1', StrSubstNo('%1 %2', C.IdCtl.Editable(), C.Editable()));
+    end;
+
+    [Test]
+    procedure Read_UpdateFalse_PageCaption()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.UpdateAct.Invoke();
+        Error('OBS %1', C.Caption());
+    end;
+
+    [Test]
+    procedure Read_UpdateFalse_SetValue()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.UpdateAct.Invoke();
+        C.TxtCtl.SetValue('q');
         Error('OBS %1', C.TxtCtl.Value());
     end;
 
@@ -980,5 +1030,18 @@ codeunit 52252 "R9 Tests"
         C.OpenView();
         C.UpdateAct.Invoke();
         Error('OBS %1', C.Caption());
+    end;
+
+    [Test]
+    procedure Landed_SetFilterGetFilterFlag()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.Go.Invoke();
+        C.Filter.SetFilter(Flag, '0');
+        Error('OBS %1', C.Filter.GetFilter(Flag));
     end;
 }

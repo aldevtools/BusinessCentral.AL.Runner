@@ -790,9 +790,9 @@ pub struct PageState {
     /// move reads next is not pinned (corpus:"LT PnG Show Row"/NonEmptyListInsertViaRec `first-after` reads
     /// nothing, the Next after it reads the row it lands on twice); a move is refused.
     pub action_landed_on_new_row: bool,
-    /// An action's filter landed a Card on another row (`card_action_landing.rs`): only the calls of the cells follow, the rest is refused.
+    /// An action's filter landed a Card on another row (`card_action_landing.rs`): the calls that follow run main's code; the mark serves `refuse_get_filter_after_card_set_filter`.
     /// Cleared when the page opens again (`forget_flags_at_reopen`) and when it closes (`mark_closed`): a reopened variable is a fresh page.
-    pub(in crate::pages) card_landed: Option<crate::pages::card_action_body::Measured>,
+    pub(in crate::pages) card_landed: bool,
     /// The Boolean fields a `Filter.SetFilter` filtered on a Card the landing moved (`card_landed`): their `Filter.GetFilter` is refused
     /// (`Session::refuse_get_filter_after_card_set_filter`). Cleared with `card_landed`.
     pub(in crate::pages) card_set_filter_fields: Vec<usize>,

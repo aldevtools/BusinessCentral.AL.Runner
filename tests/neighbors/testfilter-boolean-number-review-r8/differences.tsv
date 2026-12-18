@@ -11,12 +11,12 @@ R8 Tests::IdViewSetFilter	ASSUMED card-action-filtered-row-lands (corpus PR 2058
 R8 Tests::IdViewControlEditable	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
 R8 Tests::IdViewPageEditable	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
 R8 Tests::SecondFindFirst	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
-R8 Tests::SecondDelete	REFUSED a second action on a Card the landing measured, whose body no cell invoked
-R8 Tests::SecondNotInBodies	REFUSED a second action on a Card the landing measured, whose body no cell invoked
-R8 Tests::SecondInBodiesNotInvoked	REFUSED a second action on a Card the landing measured, whose body no cell invoked
 R8 Tests::SetFilterFlagZero_Card	ASSUMED testfilter-test-set-filter-reread (corpus PR 2058)
 R8 Tests::SetFilterFlagZero_List	ASSUMED testfilter-test-set-filter-reread (corpus PR 2058)
 R8 Tests::SetFilterFlagOne_Card	ASSUMED testfilter-test-set-filter-reread (corpus PR 2058)
 R8 Tests::SetFilterFlagOne_List	ASSUMED testfilter-test-set-filter-reread (corpus PR 2058)
 R8 Tests::SetFilterFlagYes_Card	ASSUMED testfilter-test-set-filter-reread (corpus PR 2058)
 R8 Tests::SetFilterFlagYes_List	ASSUMED testfilter-test-set-filter-reread (corpus PR 2058)
+R8 Tests::SecondDelete	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R8 Tests::SecondInBodiesNotInvoked	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R8 Tests::SecondNotInBodies	ASSUMED card-action-filtered-row-lands (corpus PR 2058)

@@ -349,12 +349,9 @@ impl Session {
     }
 
     /// Only Close, OK and Cancel are pinned on a request page after New() (`request_new_blank_row`), and only Close and a part's
-    /// Visible() and Editable() after a swallowed insert of a new host (`refuse_after_part_insert`), and a Card an action's filter
-    /// landed on another row answers only the calls of the cells (`refuse_after_card_landing`).
-    fn refuse_after_request_new(&self, st: &St, method: PageOp) -> Result<PageMethod, Signal> {
-        let name = method.method();
+    /// Visible() and Editable() after a swallowed insert of a new host (`refuse_after_part_insert`).
+    fn refuse_after_request_new(&self, st: &St, name: PageMethod) -> Result<PageMethod, Signal> {
         self.refuse_after_part_insert(st, Some(name), false)?;
-        self.refuse_after_card_landing(st, method.recv(), name)?;
         if st.borrow().request_new_blank && !matches!(name, PageMethod::Close | PageMethod::OK | PageMethod::Cancel) {
             return unsupported(format!(
                 "TestPage.{name} on a request page after New() (only Close, OK and Cancel are pinned)"
@@ -365,7 +362,7 @@ impl Session {
     }
 
     pub(super) fn test_page_op(&mut self, method: PageOp, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
-        let name = self.refuse_after_request_new(st, method)?;
+        let name = self.refuse_after_request_new(st, method.method())?;
         if method.recv() == PageRecv::TestPart && st.borrow().link_validate_failed {
             // corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors `last = ok No`, `log-last` empty.
             if name == PageMethod::Last {

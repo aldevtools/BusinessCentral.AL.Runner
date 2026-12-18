@@ -81,7 +81,6 @@ impl Session {
     /// SetValue of a control that runs no validate trigger are pinned (corpus:"LT Y67 CS Tests"/R1_TableModifyError_SecondClose, corpus:"LT Y67 CS Tests"/R1_TableModifyError_CorrectedThenClose).
     pub(super) fn refuse_unpinned_control_state(&self, c: &ControlRef, method: PageOp) -> Result<(), Signal> {
         self.refuse_after_part_insert(&c.page, None, self.static_caption_read(c, method.method()))?;
-        self.refuse_after_card_landing(&c.page, method.recv(), method.method())?;
         if c.page.borrow().close.save_failed() {
             let ControlTarget::Control(idx) = c.target else {
                 return self.refuse_after_failed_close_save(&c.page);

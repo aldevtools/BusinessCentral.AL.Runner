@@ -27,7 +27,6 @@ impl Session {
         shown_outer: Option<Vec<Value>>,
         no_edit: bool,
     ) -> Result<Value, Signal> {
-        self.refuse_second_invoke(st, idx, r, !before_ext.is_empty() || !after.is_empty())?;
         self.filter_reading_action_started(st);
         st.borrow_mut().filter_reading.action_ran();
         // An action with an extension trigger or a subscriber around it runs code no cell ran: the page keeps main's text.
@@ -39,7 +38,7 @@ impl Session {
         let card_start = (before_ext.is_empty() && after.is_empty())
             .then(|| self.action_body_measured(st, idx, r))
             .flatten()
-            .and_then(|measured| self.card_action_start(st).map(|start| (start, measured)));
+            .and_then(|end| self.card_action_start(st).map(|start| (start, end)));
         let hidden_before = self.before_action_body(st, no_edit)?;
         let v = match self
             .page_action_event(st, "onbeforeactionevent", element)

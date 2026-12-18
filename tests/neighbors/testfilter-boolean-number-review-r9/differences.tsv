@@ -13,41 +13,46 @@ R9 Tests::SetFilterOneRead_S1	ASSUMED card-action-filtered-row-lands (corpus PR 
 R9 Tests::SetFilterZeroRead_S1	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
 R9 Tests::Landed_GetFilterFlagNoSet	ASSUMED card-action-filtered-row-lands,testfilter-view-filter-number (corpus PR 2058)
 R9 Tests::Stay_GetFilterFlag	ASSUMED testfilter-view-filter-number (corpus PR 2058)
-R9 Tests::Landed_SetFilterGetFilterFlag	REFUSED TestFilter.GetFilter of a Boolean field after TestFilter.SetFilter on it on a Card whose action filter the landing measured
-R9 Tests::Landed_SetValue	REFUSED TestPage.SetValue() on a Card whose action filter the landing measured
 R9 Tests::All_ActionEnabled	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
 R9 Tests::All_AsBoolean	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
 R9 Tests::All_AsInteger	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
 R9 Tests::All_GoToRecordIn	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
 R9 Tests::All_GoToRecordOut	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
 R9 Tests::All_PageCaption	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
-R9 Tests::All_SecondOther	REFUSED a second action on a Card the landing measured, whose body no cell invoked after a landing in that view (HandedFilterCardLanding.al Calls_Flag_Invoke_
-R9 Tests::Body_ModifyTxt_Caption_S1	REFUSED TestPage.Caption() on a Card whose action filter the landing measured
-R9 Tests::Body_ModifyTxt_ControlEditable_S1	REFUSED TestPage.Editable() on a Card whose action filter the landing measured
-R9 Tests::Body_ModifyTxt_Enabled_S1	REFUSED TestPage.Enabled() on a Card whose action filter the landing measured
-R9 Tests::Body_ModifyTxt_First_S1	REFUSED TestPage.First() on a Card whose action filter the landing measured
 R9 Tests::Body_ModifyTxt_GetFilter_S1	ASSUMED card-action-filtered-row-lands,testfilter-view-filter-number (corpus PR 2058)
 R9 Tests::Body_ModifyTxt_GoToKey_S1	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
-R9 Tests::Body_ModifyTxt_GoToRecord_S1	REFUSED TestPage.GoToRecord() on a Card whose action filter the landing measured
 R9 Tests::Body_ModifyTxt_Next_S1	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
 R9 Tests::Body_ModifyTxt_Previous_S1	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
-R9 Tests::Body_ModifyTxt_SecondInvoke_S1	REFUSED TestPage.Invoke() on a Card whose action filter the landing measured
-R9 Tests::Body_ModifyTxt_SetFilter_S1	REFUSED TestPage.SetFilter() on a Card whose action filter the landing measured
 R9 Tests::IdAll_AsInteger	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
 R9 Tests::IdAll_Caption	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
 R9 Tests::IdAll_Enabled	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
 R9 Tests::IdAll_GoToRecord	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
 R9 Tests::IdAll_Props	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
-R9 Tests::IdAll_SecondFlagBody	REFUSED a second action on a Card the landing measured, whose body no cell invoked after a landing in that view (HandedFilterCardLanding.al Calls_Flag_Invoke_
 R9 Tests::IdAll_SecondRange	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
 R9 Tests::IdAll_SecondSame	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
 R9 Tests::IdAll_SetFilterGet	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
-R9 Tests::Read_UpdateFalse_AsInteger	REFUSED TestPage.AsInteger() on a Card whose action filter the landing measured
-R9 Tests::Read_UpdateFalse_Caption	REFUSED TestPage.Caption() on a Card whose action filter the landing measured
 R9 Tests::Read_UpdateFalse_Close	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
-R9 Tests::Read_UpdateFalse_First	REFUSED TestPage.First() on a Card whose action filter the landing measured
 R9 Tests::Read_UpdateFalse_GetFilter	ASSUMED card-action-filtered-row-lands,testfilter-view-filter-number (corpus PR 2058)
-R9 Tests::Read_UpdateFalse_GoToKey	REFUSED TestPage.GoToKey() on a Card whose action filter the landing measured
 R9 Tests::Read_UpdateFalse_Next	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
-R9 Tests::Read_UpdateFalse_Previous	REFUSED TestPage.Previous() on a Card whose action filter the landing measured
 R9 Tests::Read_UpdateFalse_Value	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::All_SecondOther	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::Body_ModifyTxt_AssertEqualsEqual	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::Body_ModifyTxt_AssertEqualsUnequal	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::Body_ModifyTxt_Caption_S1	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::Body_ModifyTxt_ControlEditable_S1	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::Body_ModifyTxt_Enabled_S1	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::Body_ModifyTxt_First_S1	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::Body_ModifyTxt_GoToRecord_S1	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::Body_ModifyTxt_SecondInvoke_S1	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::Body_ModifyTxt_SetFilter_S1	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::IdAll_SecondFlagBody	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::Landed_SetFilterGetFilterFlag	REFUSED TestFilter.GetFilter of a Boolean field after TestFilter.SetFilter on it on a Card whose action filter the landing measured (BC reads 0 there, the run
+R9 Tests::Landed_SetValue	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::Read_UpdateFalse_AsInteger	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::Read_UpdateFalse_Caption	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::Read_UpdateFalse_ControlEditable	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::Read_UpdateFalse_First	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::Read_UpdateFalse_GoToKey	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::Read_UpdateFalse_PageCaption	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::Read_UpdateFalse_Previous	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::Read_UpdateFalse_SetValue	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
