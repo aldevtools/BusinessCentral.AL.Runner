@@ -255,12 +255,15 @@ pub fn after_test(
             )
         };
         // A sequence's refusal names the first shape no cell has (al-vm `storage_checkpoint/runner_rollback.rs` `NotKept`).
-        let sequence_why = |key: &(String, String)| {
-            let shape = unkept
+        let shape_of = |key: &(String, String)| {
+            unkept
                 .why
                 .iter()
                 .find(|(k, _)| k == key)
-                .map_or("it", |(_, why)| why.as_str());
+                .map_or("it", |(_, why)| why.as_str())
+        };
+        let sequence_why = |key: &(String, String)| {
+            let shape = shape_of(key);
             format!(
                 "an earlier test of this codeunit, {routine}, changed number sequence '{}' that existed before it: what \
                  the rollback of TestIsolation = Function leaves of it is not measured; no cell has {shape}",
@@ -279,6 +282,19 @@ pub fn after_test(
         }
         for key in &unkept.served_sequences {
             session.refuse_sequence_after_next_test(key, sequence_why(key));
+        }
+        // No cell has a test between the draws and a read that failed or did another step (review of PR 10908, MED 3).
+        for key in &unkept.ended_by_test {
+            session.refuse_unmeasured_sequence(
+                key,
+                format!(
+                    "an earlier test of this codeunit changed number sequence '{}', and then {routine} ran: what the \
+                     later tests read of it is not measured; no cell of assumption runner-function-range-commit has {} \
+                     between the draws and a read",
+                    key.1,
+                    shape_of(key)
+                ),
+            );
         }
         return;
     }

@@ -14,6 +14,7 @@ mod baseline_skip;
 mod capture;
 mod capture_assigned_field;
 mod capture_enum;
+mod capture_record_events;
 mod chain_numbers;
 mod chain_numbers_handed_on;
 mod chain_singles;
