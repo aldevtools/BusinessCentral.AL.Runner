@@ -798,8 +798,6 @@ impl Session {
                 // (corpus:"Test xRec Page Contracts"/Record_Modify_FromPage_xRecHoldsPreviousValue).
                 let stored_row = stored.clone();
                 let entry_counter = self.store.change_counter();
-                let entry_version = (t.fields.iter().position(|f| f.id == 2_000_000_005))
-                    .and_then(|i| stored_row.as_deref().map(|r| r[i].clone()));
                 // The buffer's version before this Modify and its origin, for the own Modify after an own Insert or Get below.
                 let version_before = t.fields.iter().position(|f| f.id == 2_000_000_005).map(|i| {
                     let r = rec.borrow();
@@ -811,8 +809,12 @@ impl Session {
                 });
                 // Only a buffer that holds the version the row has at the start can be found stale by a write during the statement: a
                 // buffer that came from another row (the target of a failed Insert) keeps main's answer.
-                let entry_version = entry_version
-                    .filter(|v| matches!((v, &version_before), (Value::BigInteger(a), Some((_, b, _))) if a == b));
+                let entry_version = version_before.as_ref().and_then(|&(i, b, _)| {
+                    stored_row
+                        .as_deref()
+                        .map(|r| r[i].clone())
+                        .filter(|v| matches!(v, Value::BigInteger(a) if *a == b))
+                });
                 if let Some(old) = &stored {
                     self.check_modify_auto_increment(&t, rec, old, run)?;
                     self.refuse_rolled_modify_with_code(&t, old, run)?;
