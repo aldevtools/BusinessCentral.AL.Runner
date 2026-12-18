@@ -223,7 +223,8 @@ codeunit 52520 "NR Served"
         Steps.Stop();
     end;
 
-    // Corpus PR 2294, cell B: three rows. Measured, not served: a row count of the cells is no limit (round 6, HIGH 1), main's answer.
+    // Corpus PR 2294, cell B: three rows. Measured, not served: a row count of the cells is no limit until corpus PR 2376
+    // measures 1, 4 and 20 rows (round 6, HIGH 1), main's answer.
     [Test]
     procedure ThreeRows()
     begin
@@ -241,8 +242,8 @@ codeunit 52520 "NR Served"
         Steps.ExpectDenied('52535 NR Code Read');
     end;
 
-    // Corpus PR 2294, cell SA: two sets, neither with a level on the table. Measured, not served: a count of sets is no limit
-    // (round 6, HIGH 1), main's answer.
+    // Corpus PR 2294, cell SA: two sets, neither with a level on the table. Measured, not served: a count of sets is no limit until
+    // corpus PR 2376 measures three to five sets (round 6, HIGH 1), main's answer.
     [Test]
     procedure TwoSets()
     begin
@@ -661,7 +662,7 @@ fn two_facts_away_or_outside_the_cells_keeps_mains_refusal() {
         "InTestMethodSecurityFilteringIgnored",
         "FindSetWithArgument",
         // Cell B's three rows and cell SA's two sets: no cell reads 1, 4 or 20 rows, or three sets and more, so the counts of the
-        // cells are not served as limits (review of PR 10879, round 6, HIGH 1). Main's answer.
+        // cells are not served as limits until corpus PR 2376 measures them (review of PR 10879, round 6, HIGH 1). Main's answer.
         "ThreeRows",
         "TwoSets",
         // ReadIsolation and the order in the arms other than the target (round 6, HIGH 2).

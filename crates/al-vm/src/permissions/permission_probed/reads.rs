@@ -37,7 +37,8 @@ enum Fact {
 /// main's, and outside the `Target` arm the read is also on the primary key, ascending, under ReadIsolation Default, as every
 /// cell reads ([`cells_read_order`]). The read answers as that cell: IsEmpty true, FindSet, FindLast, Find('-') and Count denied.
 /// A count of rows or of sets is not a fact with values here: cell B's three rows and cell SA's two sets keep main's answer
-/// until a probe reads 1, 4 and 20 rows and three or more sets (review of PR 10879, round 6, HIGH 1).
+/// until corpus PR 2376 (NoMatchReadCounts.al, open) measures 1, 4 and 20 rows and three to five sets (review of PR 10879, round 6,
+/// HIGH 1).
 ///
 /// | fact | measured value | denied right | cells |
 /// |---|---|---|---|
@@ -382,8 +383,8 @@ struct TargetCell {
 
 /// The four target cells of corpus PR 2294 that differ from main's read in a value, not a count: table "LT NMR Int"
 /// (NoMatchReads.al:48, key Id Integer) or "LT NMR Code" (:63, key "Code" Code[10], Booleans Blocked and "On Posting"), two rows
-/// (Seed, :872-883). Cell B (:211, three rows) is not here: a row count of the cells is not served as a limit (review of PR 10879,
-/// round 6, HIGH 1).
+/// (Seed, :872-883). Cell B (:211, three rows) is not here: a row count of the cells is not served as a limit until corpus
+/// PR 2376 measures more counts (review of PR 10879, round 6, HIGH 1).
 const TARGET_CELLS: [TargetCell; 4] = [
     // C, NoMatchReads.al:237: `IntRow.SetRange(Id, 99)` (:909).
     TargetCell {
