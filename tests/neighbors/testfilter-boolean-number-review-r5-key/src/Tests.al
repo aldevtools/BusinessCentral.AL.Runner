@@ -2,6 +2,15 @@ codeunit 52037 "R5 Key Tests"
 {
     Subtype = Test;
 
+    // A test that runs on both binaries: the table is seeded.
+    [Test]
+    procedure Seeds()
+    var
+        R: Record "R5 Row";
+    begin
+        R.Seed();
+    end;
+
     // The primary key assigned on Rec: main refuses the run (an action left another primary key in Rec).
     [Test]
     procedure AssignKey()
