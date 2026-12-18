@@ -161,8 +161,10 @@ pub(crate) fn table_extension_order(ws: &Workspace) -> Vec<(u32, Option<Vec<u32>
         });
         Some((t as u32, by_file))
     };
+    // Only the tables that take part in the compile: a dependency's table the workspace does not reach keeps its files unread
+    // (al-sema tests/lazy_load.rs, a_workspace_that_reaches_nothing_in_the_dependency_reads_none_of_its_files).
     (0..ws.objects.len())
-        .filter(|&t| ws.objects[t].kind == al_ir::ObjKind::Table)
+        .filter(|&t| ws.objects[t].kind == al_ir::ObjKind::Table && ws.in_compile(t))
         .filter_map(order)
         .collect()
 }

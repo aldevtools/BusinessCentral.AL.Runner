@@ -1268,7 +1268,7 @@ impl Workspace {
     }
 
     /// Whether object `i` takes part in the compile: not a dependency's, or not left out by `restrict_to`.
-    fn in_compile(&self, i: usize) -> bool {
+    pub(crate) fn in_compile(&self, i: usize) -> bool {
         match self.compiled.get() {
             Some(c) => c[i] || self.kinds[self.objects[i].app] != AppKind::Dependency,
             None => true,
