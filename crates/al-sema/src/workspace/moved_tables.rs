@@ -89,16 +89,65 @@ impl Workspace {
         if !self.binds_moved_stub(self.files[file].app, stub) {
             return None;
         }
+        Some(self.moved_message(stub))
+    }
+
+    /// The AL0797 text of the Moved table `stub`: `Table 'X' is moved. ` and then `Reason: R.` and `Tag: T.` for its
+    /// `ObsoleteReason` and `ObsoleteTag`, each when it sets it, joined by a space (corpus PR 1939, must-not-compile 4120
+    /// both, 4136 no reason, 4137 no tag, 4138 neither: the text ends in the space).
+    fn moved_message(&self, stub: usize) -> String {
         let text = |name: &str| Some(self.object_property(stub, name)?.trim_matches('\'').replace("''", "'"));
         let parts: Vec<String> = [("Reason", "ObsoleteReason"), ("Tag", "ObsoleteTag")]
             .into_iter()
             .filter_map(|(label, property)| Some(format!("{label}: {}.", text(property)?)))
             .collect();
-        Some(format!(
-            "Table '{}' is moved. {}",
-            self.objects[stub].name,
-            parts.join(" ")
-        ))
+        format!("Table '{}' is moved. {}", self.objects[stub].name, parts.join(" "))
+    }
+
+    /// AL0797 for object `from` (a workspace object, without `ObsoleteState` of its own) that names table `found`:
+    /// [`Self::moved_stub_named_alone`] first, then [`Self::moved_without_live_app`]. The one answer of every site that
+    /// resolves a table name: a Record type, `Database::`, a `TableRelation`, a CalcFormula and a `SourceTable`.
+    pub(crate) fn moved_table_named(&self, from: usize, found: usize) -> Option<String> {
+        self.moved_stub_named_alone(self.objects[from].file, found)
+            .or_else(|| self.moved_without_live_app(from, found))
+    }
+
+    /// The AL0797 text for object `from` naming table `target`, when every fact of the measured shape holds
+    /// (assumption `moved-table-without-live-app`; al-runner issue 10956):
+    /// - `target` is a table of the app of `from` or of an app it sees (corpus PR 2377, must-not-compile 5523 to 5526:
+    ///   its own app, BC 27.4, 28.4 and 29.0; a dependency package on 28.4 and a Record variable, CalcFormula, page field,
+    ///   `modify`, `Database::` and `SourceTable` on 27.5 and 28.4, measured with a local AL compiler for this entry, no
+    ///   probe pull request yet);
+    /// - it has `ObsoleteState = Moved`, a `MovedTo`, an `ObsoleteReason` and an `ObsoleteTag`;
+    /// - `from` has no `ObsoleteState` of its own (the compiler accepts the name there, measured with a local AL compiler);
+    /// - no loaded app has the id `MovedTo` names, and no app `from`'s app sees declares it as a dependency (the live
+    ///   table's app may be one the run does not load; then BC lets the name find the live table). The stub of a loaded
+    ///   dependency's table is [`Self::moved_stub_named_alone`]'s, with its own pins.
+    ///
+    /// Every other shape (another obsolete state, a missing property, a `MovedTo` that names a loaded app) is `None`:
+    /// main's result.
+    pub(crate) fn moved_without_live_app(&self, from: usize, target: usize) -> Option<String> {
+        let (f, t) = (&self.objects[from], &self.objects[target]);
+        let moved_to = self.object_property(target, "MovedTo")?;
+        let moved_to = moved_to.trim_matches('\'');
+        let names_moved_to = |a: &super::AppSource| a.id.eq_ignore_ascii_case(moved_to);
+        let live_app_unseen = !self.apps.iter().any(names_moved_to)
+            && !self.visible[f.app].iter().chain([&f.app]).any(|&a| {
+                self.apps[a]
+                    .dependencies
+                    .iter()
+                    .any(|d| d.eq_ignore_ascii_case(moved_to))
+            });
+        let pinned = t.kind == ObjKind::Table
+            && (t.app == f.app || self.sees(f.app, t.app))
+            && self
+                .object_property(target, "ObsoleteState")
+                .is_some_and(|s| s.eq_ignore_ascii_case("Moved"))
+            && self.object_property(from, "ObsoleteState").is_none()
+            && self.object_property(target, "ObsoleteReason").is_some()
+            && self.object_property(target, "ObsoleteTag").is_some()
+            && live_app_unseen;
+        pinned.then(|| self.moved_message(target))
     }
 
     /// Whether a name written in app `from` that finds table `stub` binds it: `stub` is the Moved stub of a pair

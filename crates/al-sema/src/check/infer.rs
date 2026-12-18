@@ -2207,7 +2207,7 @@ impl<'a> Checker<'a> {
         self.reach_named_object(sc, node, k, i);
         if k == ObjKind::Table
             && name.parse::<u32>().is_err()
-            && let Some(message) = self.ws.moved_stub_named_alone(sc.file, i)
+            && let Some(message) = self.ws.moved_table_named(sc.oi, i)
         {
             self.diag(sc, node, "AL0797", message);
         }
