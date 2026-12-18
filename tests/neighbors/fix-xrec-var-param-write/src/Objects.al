@@ -106,6 +106,18 @@ table 51780 "NXV Row"
                 Rec.PFilterNamed(xRec);
             'viewnamed':
                 Rec.PViewNamed(xRec);
+            'modalnonkey':
+                Rec.PModalNonKey(xRec);
+            'runopened':
+                Rec.PRunOpened(xRec);
+            'runhandler':
+                Rec.PRunHandler(xRec);
+            'runhandlerkey':
+                Rec.PRunHandlerKey(xRec);
+            'addrecref':
+                Rec.PAddRecordRef(xRec);
+            'addfield':
+                Rec.PAddField(xRec);
             'deadname':
                 Rec.PDeadName(xRec);
             'xrecwritenoread':
@@ -330,6 +342,54 @@ table 51780 "NXV Row"
         xRec.V := 'xch';
     end;
 
+    procedure PModalNonKey(var X: Record "NXV Row")
+    begin
+        X.V := 'xch';
+        Page.RunModal(Page::"NXV Card", xRec);
+    end;
+
+    procedure PRunOpened(var X: Record "NXV Row")
+    var
+        P: Page "NXV Card";
+    begin
+        X.V := 'xch';
+        P.SetRecord(xRec);
+        P.Run();
+    end;
+
+    procedure PRunHandler(var X: Record "NXV Row")
+    begin
+        X.V := 'xch';
+        Page.Run(Page::"NXV Card", xRec);
+    end;
+
+    procedure PRunHandlerKey(var X: Record "NXV Row")
+    begin
+        X.K := 'B';
+        Page.Run(Page::"NXV Card", xRec);
+    end;
+
+    procedure PAddRecordRef(var X: Record "NXV Row")
+    var
+        Fpb: FilterPageBuilder;
+        R: RecordRef;
+    begin
+        X.SetRange(V, 'xf');
+        R.GetTable(xRec);
+        Fpb.AddRecordRef('T', R);
+        Log.Add('rr ' + Fpb.GetView('T', false));
+    end;
+
+    procedure PAddField(var X: Record "NXV Row")
+    var
+        Fpb: FilterPageBuilder;
+    begin
+        X.SetRange(V, 'xf');
+        Fpb.AddRecord('T', xRec);
+        Fpb.AddField('T', X.V);
+        Log.Add('af ' + Fpb.GetView('T', false));
+    end;
+
     procedure PIgnore(var X: Record "NXV Row")
     var
         Cu: Codeunit "NXV Cu";
@@ -494,4 +554,19 @@ tableextension 51787 "NXV Five D" extends "NXV Five"
 tableextension 51788 "NXV Five E" extends "NXV Five"
 {
     fields { field(51788; E; Integer) { } }
+}
+
+// A subscriber of the call's own Modify event: it hands the event's xRec to a table procedure (a Modify subscriber keeps main's
+// copy: records/write_call_xrec.rs `subscriber_of_call_at`).
+codeunit 51792 "NXV Sub"
+{
+    var
+        Log: Codeunit "NXV Log";
+
+    [EventSubscriber(ObjectType::Table, Database::"NXV Row", 'OnBeforeModifyEvent', '', false, false)]
+    local procedure OnBeforeModify(var Rec: Record "NXV Row"; var xRec: Record "NXV Row"; RunTrigger: Boolean)
+    begin
+        if Log.Mode() = 'sub' then
+            Rec.PVar(xRec);
+    end;
 }

@@ -170,6 +170,11 @@ impl SharedXrecWatch {
         }
     }
 
+    /// Whether the buffer is a shared xRec, or a copy or the trigger's xRec that holds a value a write by name put there.
+    pub fn is_shared(&self) -> bool {
+        !matches!(self, SharedXrecWatch::None)
+    }
+
     /// Whether this is a shared xRec while its procedure runs.
     pub fn is_window(&self) -> bool {
         matches!(self, SharedXrecWatch::Window(_))

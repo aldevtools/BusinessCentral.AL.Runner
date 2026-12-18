@@ -1171,6 +1171,26 @@ impl Session {
             .then_some((call, CopyPlace::Subscriber))
     }
 
+    /// Whether the table extension's trigger the newest frame stands in (or a procedure it called unqualified) is the extension's
+    /// `OnBefore<Op>` or `OnAfter<Op>` of the call's operation: the positions EB and EA of corpus PR 2360
+    /// (`XRecVarSinksTests.al`), where `Rec.P(xRec)` runs. The extension's own `On<Op>` is not one of them.
+    pub(super) fn ext_event_trigger_at(&self, call: &WriteCall, rc: &Rec) -> bool {
+        let Some(d) = self.frames.len().checked_sub(1) else {
+            return false;
+        };
+        let Some(t) = self.trigger_of_call_at(call, rc, d, Reader::ProcedureOrModify) else {
+            return false;
+        };
+        let (before, after) = match call.kind {
+            CallKind::Insert => ("OnBeforeInsert", "OnAfterInsert"),
+            CallKind::Delete => ("OnBeforeDelete", "OnAfterDelete"),
+            CallKind::Modify => ("OnBeforeModify", "OnAfterModify"),
+            CallKind::Rename => ("OnBeforeRename", "OnAfterRename"),
+        };
+        let name = &self.routine_at(t).1.name;
+        name.eq_ignore_ascii_case(before) || name.eq_ignore_ascii_case(after)
+    }
+
     /// Where frame `d` stands in a call on `rc` whose trigger runs in frame `t` ([`Self::trigger_of_call_at`]): the table's
     /// own trigger, or a table extension's trigger; below that, in an insert or delete, [`CopyPlace::ExtProcedure`].
     fn copy_place(&self, call: &WriteCall, rc: &Rec, t: usize, d: usize) -> CopyPlace {

@@ -59,10 +59,12 @@ impl Session {
         };
         let by_var = &self.engine.program.objects[object].routines[routine].by_var;
         let shared = match place {
-            CopyPlace::OwnTrigger | CopyPlace::ExtTrigger | CopyPlace::ExtProcedure => {
+            CopyPlace::OwnTrigger => call.var_bound_trigger_xrec(by_var, values),
+            // The extension's OnBefore and OnAfter trigger (corpus PR 2360 EB and EA); its own On<Op> is not measured.
+            CopyPlace::ExtTrigger | CopyPlace::ExtProcedure if self.ext_event_trigger_at(&call, rc) => {
                 call.var_bound_trigger_xrec(by_var, values)
             }
-            CopyPlace::Subscriber => None,
+            CopyPlace::ExtTrigger | CopyPlace::ExtProcedure | CopyPlace::Subscriber => None,
         };
         let Some((x, base)) = shared else {
             return (proc_xrec, None);

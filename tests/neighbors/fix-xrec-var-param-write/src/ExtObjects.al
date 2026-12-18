@@ -22,6 +22,18 @@ table 51791 "NXV Ext Row"
             Rec.PCopyOut(xRec);
     end;
 
+    procedure PWriteNamed(var X: Record "NXV Ext Row")
+    begin
+        xRec.V := 'xch';
+        Log.Add('r x=' + X.V);
+    end;
+
+    procedure PWriteParam(var X: Record "NXV Ext Row")
+    begin
+        X.V := 'xch';
+        Log.Add('r x=' + xRec.V);
+    end;
+
     procedure PCopyOut(var X: Record "NXV Ext Row")
     begin
         X.V := 'xch';
@@ -43,5 +55,27 @@ tableextension 51791 "NXV Ext Row Ext" extends "NXV Ext Row"
     begin
         if Log.Mode() = 'ext' then
             Rec.PCopyOut(xRec);
+    end;
+
+    trigger OnBeforeModify()
+    begin
+        case Log.Mode() of
+            'ebnamed':
+                Rec.PWriteNamed(xRec);
+            'ebparam':
+                Rec.PWriteParam(xRec);
+        end;
+        Log.Add('EB! x=' + xRec.V);
+    end;
+
+    trigger OnAfterModify()
+    begin
+        case Log.Mode() of
+            'eanamed':
+                Rec.PWriteNamed(xRec);
+            'eaparam':
+                Rec.PWriteParam(xRec);
+        end;
+        Log.Add('EA! x=' + xRec.V);
     end;
 }

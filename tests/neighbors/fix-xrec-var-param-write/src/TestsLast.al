@@ -61,6 +61,32 @@ codeunit 51790 "NXV Tests Z"
     end;
 
     [Test]
+    procedure Modify_AddRecordRef()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('addrecref');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'rr VERSION(1) SORTING(Field1) WHERE(Field2=1(xf)) ; T! x=buf' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_AddField()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('addfield');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'af VERSION(1) SORTING(Field1) WHERE(Field2=1(xf)) ; T! x=buf' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
     procedure Delete_SameAppExtProcRead()
     var
         R: Record "NXV Five";
