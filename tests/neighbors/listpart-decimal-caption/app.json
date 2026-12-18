@@ -1,0 +1,30 @@
+{
+  "id": "331d06f8-f319-4a04-8f12-74e756ea21fb",
+  "name": "Decimal Caption Part",
+  "publisher": "Neutral Fixtures",
+  "version": "1.0.0.0",
+  "runtime": "16.0",
+  "platform": "27.0.0.0",
+  "dependencies": [
+    {
+      "id": "63ca2fa4-4f03-4f2b-a480-172fef340d3f",
+      "name": "System Application",
+      "publisher": "Microsoft",
+      "version": "27.0.0.0"
+    }
+  ],
+  "idRanges": [
+    {
+      "from": 69983,
+      "to": 69985
+    },
+    {
+      "from": 62400,
+      "to": 62400
+    },
+    {
+      "from": 51883,
+      "to": 51883
+    }
+  ]
+}
