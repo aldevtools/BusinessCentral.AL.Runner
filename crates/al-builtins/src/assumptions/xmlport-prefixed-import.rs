@@ -4,7 +4,7 @@ XmlportPrefixedImport => {
     tests: "No Microsoft test. An outside report (al-runner issue 10045, SShadowS) measured the all-prefixed port's import on a BC of the middle supported major.",
     probe: "Corpus PR 2281, tests/al-language/xmlports/import/XpDefaultNsMatrix.al (692 tests in eight axes: row position, earlier row errors, field count, triggers, namespace identity, rebound prefixes, root, one decision per element; identical on every supported major, measured on the latest minor of each; the trigger cells run in ports the import refuses elsewhere). Corpus PR 2263, tests/al-language/xmlports/import/XpDefaultNsShapes.al (\"LT XpD Import 1\" to \"Import 7\", 279 tests on 13 ports; the default-namespace cells), measured identical on every supported major in a standalone app, CI not yet run. Corpus PR 1859, tests/al-language/xmlports/import/XpPrefixedImport.al (\"LT XpP Import All\", \"Root Only\", \"Table Only\", \"Fields Only\", \"Mixed\") and XpPrefixedImportWhole.al (\"LT XpW Import\", 20 tests); measured identical on every supported major.",
     awaiting: Awaiting {
-        issues: &[10045, 10858],
+        issues: &[10045, 10858, 10969, 10970],
         cases: &[
             r#"corpus-pr1859:"LT XpP Import All""#,
             r#"corpus-pr1859:"LT XpP Import Root Only""#,
