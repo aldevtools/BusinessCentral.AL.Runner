@@ -909,31 +909,29 @@ impl Session {
         self.group1_refusal(taken_back, op)
     }
 
-    /// The tables and filters the cells of corpus PR 2363 measured: no event subscriber and no table extension trigger on the
-    /// table, and every filter of the entry on a field of a measured type (Integer, Decimal, Date, Boolean, Option, Enum, Text,
-    /// Code; Text and Code outside the primary key, which was an Integer in every cell).
+    /// The tables and filters the cells of corpus PR 2363 measured: a table without an event subscriber, a trigger of its own or
+    /// a table extension, and every filter of the entry on a field of a measured type (Text, Code, Decimal, Date, Boolean, Option
+    /// or Enum outside the primary key; Integer anywhere, the primary key of every cell was an Integer). The matrix has no cell
+    /// of a table with its own trigger, of a table extension (a field or a trigger) or of a non-Integer primary key field.
     fn entry_definition_read_measured(&self, rec: &Rec, e: &Entry) -> bool {
         let Ok(t) = self.table(rec) else {
             return false;
         };
-        let has_trigger = self.engine.program.objects[t.object as usize]
-            .table
-            .as_ref()
-            .is_some_and(|schema| {
-                (schema.extensions.iter())
-                    .any(|&x| self.engine.program.objects[x].routines.iter().any(|r| r.is_trigger))
-            });
-        !has_trigger
+        let object = &self.engine.program.objects[t.object as usize];
+        let plain_table = !object.routines.iter().any(|r| r.is_trigger)
+            && object.table.as_ref().is_some_and(|schema| schema.extensions.is_empty());
+        plain_table
             && !self.engine.events.any_subscriber_of(t.object as usize)
             && e.filters.iter().all(|f| {
                 t.fields.get(f.field).is_some_and(|d| match d.ty {
-                    RtType::Integer
-                    | RtType::Decimal
+                    RtType::Integer => true,
+                    RtType::Decimal
                     | RtType::Date
                     | RtType::Boolean
                     | RtType::Option(_)
-                    | RtType::Enum(_) => true,
-                    RtType::Text(_) | RtType::Code(_) => outside_key(&t, f.field),
+                    | RtType::Enum(_)
+                    | RtType::Text(_)
+                    | RtType::Code(_) => outside_key(&t, f.field),
                     _ => false,
                 })
             })

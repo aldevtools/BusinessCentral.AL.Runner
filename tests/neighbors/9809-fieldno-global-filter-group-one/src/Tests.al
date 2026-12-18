@@ -19,6 +19,10 @@ table 97938 "FNN Row Seventeen" { fields { field(1; No; Integer) { } field(2; Qt
 tableextension 97939 "FNN Row Seventeen Ext" extends "FNN Row Seventeen" { trigger OnInsert() begin end; }
 table 97940 "FNN Row Eighteen" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
 table 97941 "FNN Row Nineteen" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
+table 97943 "FNN Row Twenty" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } trigger OnInsert() begin end; }
+table 97944 "FNN Row Twentyone" { fields { field(1; Posted; Date) { } field(2; Qty; Integer) { } } keys { key(PK; Posted) { } } }
+table 97945 "FNN Row Twentytwo" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
+tableextension 97946 "FNN Row Twentytwo Ext" extends "FNN Row Twentytwo" { fields { field(97946; ExtQty; Integer) { } } }
 codeunit 97942 "FNN Subscriber"
 {
     [EventSubscriber(ObjectType::Table, Database::"FNN Row Nineteen", 'OnAfterInsertEvent', '', false, false)]
@@ -209,6 +213,36 @@ codeunit 97924 "FNN Tests"
         R.SetRange(Qty, 1);
         R.FilterGroup(0);
         if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure FieldNo_FreshVariable_TableOwnTriggerStaysRefused()
+    var R: Record "FNN Row Twenty"; Fresh: Record "FNN Row Twenty";
+    begin
+        R.FilterGroup(1);
+        R.SetRange(Qty, 1);
+        R.FilterGroup(0);
+        if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure FieldNo_FreshVariable_DatePrimaryKeyFilterStaysRefused()
+    var R: Record "FNN Row Twentyone"; Fresh: Record "FNN Row Twentyone";
+    begin
+        R.FilterGroup(1);
+        R.SetRange(Posted, 20260101D);
+        R.FilterGroup(0);
+        if Fresh.FieldNo(Posted) <> 1 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure FieldNo_FreshVariable_TableExtensionFieldFilterStaysRefused()
+    var R: Record "FNN Row Twentytwo"; Fresh: Record "FNN Row Twentytwo";
+    begin
+        R.FilterGroup(1);
+        R.SetRange(ExtQty, 1);
+        R.FilterGroup(0);
+        if Fresh.FieldNo(ExtQty) <> 97946 then Error('FieldNo');
     end;
 
     [Test]
