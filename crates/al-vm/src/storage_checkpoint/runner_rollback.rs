@@ -46,11 +46,9 @@ pub(crate) const NEXT_TEST_MARKS: [Assumption; 3] = [
 /// [`Stretch::only_draws_and_rows`] rejects, ends them ([`Log::note_ended`], `Session::restore_storage_checkpoint`). One that
 /// passed and only trapped an error or ran a codeunit that ended well ([`Beyond`]) does not: no cell has it, and the later read
 /// keeps main's answer, a flagged pass, until its cells are measured.
-pub(crate) const RULE_MARKS: [Assumption; 3] = [
-    Assumption::RunnerFunctionRangeCommit,
-    Assumption::RunnerFunctionCodeunitRun,
-    Assumption::RunnerFunctionTrappedError,
-];
+/// `runner-function-trapped-error` serves later tests too but is not in this list, as on main: main serves the later read through it after a failed test or a
+/// TestPage between, a flagged pass, and no cell reads those middle tests yet (review of PR 10949, round 3, HIGH 2).
+pub(crate) const RULE_MARKS: [Assumption; 2] = [Assumption::RunnerFunctionRangeCommit, Assumption::RunnerFunctionCodeunitRun];
 
 /// How the test that just ended ended, for [`left`]; `None` where it is passed: the runner is not one the probe ran.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -633,7 +631,8 @@ pub(crate) fn left(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
 ///   Next each (Q27), ten with a Range each (Q26), three that mix Next, Range, rows and Commit() (H1 to H3), one that wrote a row
 ///   without and with a Commit() (H5, H4), one that only read (E1, E2), empty ones (Q5 to Q7, Z7).
 /// - Each test between the draws and a read passed: in the cells the tests after the draws read and take a Next. One that did
-///   not pass, or that [`Stretch::only_draws_and_rows`] rejects, ends what the rule serves ([`RULE_MARKS`]). One that passed
+///   not pass, or that [`Stretch::only_draws_and_rows`] rejects, ends what the rule serves ([`RULE_MARKS`]), but not the
+///   trapped-error mark, as on main. One that passed
 ///   and only trapped an error or ran a codeunit that ended well, drawing nothing, has no cell and keeps main's answer.
 /// - A TryFunction that fails with an error that is no failed draw (SqFailedTryFunction.al of corpus PR 2286, TE, TG, TW, TI,
 ///   TM, TP, TD): it rolls nothing back, and a draw it took before its error is kept (TD1, TD2).
