@@ -38,9 +38,17 @@ impl Session {
         }
         let before = self.xrec_before_move(st);
         self.read_block_past_the_window(st, whole, walked.is_some())?;
+        // A function column runs after the OnAfterGetRecord of the row read again and after the OnAfterGetCurrRecord of the shown row
+        // (assumption `last-long-list-code`, probe cells walk steps 1a); `last_walks_to_end` served only a page that declares both.
+        let columns = if walked.is_some() {
+            self.expression_columns(st)
+        } else {
+            Vec::new()
+        };
         if walked.is_some() {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LastLongListCode);
         }
+        st.borrow_mut().function_columns_walked = !columns.is_empty();
         // Without OnAfterGetCurrRecord the move ends with the block: `=` is not asked and the row is not read again
         // (pages/list-order/AiListOrderTests.al:958 Paging_Last_Nav `last_log` ends `R:R1025;N:1=0`).
         if !self.declares(st, "onaftergetcurrrecord") {
@@ -50,13 +58,24 @@ impl Session {
             self.nav_find(st, "=")?;
         }
         self.populate_current(st)?;
+        self.note_current_row_exprs(st, &columns)?;
         // In a key other than the primary key the row is read once more (corpus:"LT SG List Key Moves" SG_Key_ThirtyRows_Moves `last`:
         // the block, then R01 three times; corpus bump PR 738).
         if self.still_reads_once_more(st) {
             self.populate_current(st)?;
         }
         self.current_record_trigger(st, before)?;
+        self.note_current_row_exprs(st, &columns)?;
         Ok(Some(true))
+    }
+
+    /// Runs the function columns `columns` for the row Rec stands on (none: nothing).
+    fn note_current_row_exprs(&mut self, st: &St, columns: &[usize]) -> Result<(), Signal> {
+        if columns.is_empty() {
+            return Ok(());
+        }
+        let key = self.row_key(&self.page_rec(st))?;
+        self.note_row_exprs(st, key, columns)
     }
 
     /// The client reads the last row it holds again, then the rows after it in one block (up to 20, the failing last call of
@@ -78,9 +97,14 @@ impl Session {
             (w.key.clone(), w.stored.clone())
         };
         rec.borrow_mut().fields = last_stored.clone().into();
-        // The walk's rows run the expression columns as the open's do (`read_row_into_window`); `last_walks_to_end` refuses a page that has
-        // one until cell FN. The 21 to 39 rows of main's path keep main's answer: they note none (a runner issue, the same cell).
-        let controls = if guarded { self.row_expr_controls(st) } else { None };
+        // The walk's rows run the function columns after each row's OnAfterGetRecord, but the first one, the row read again
+        // (`read_row_into_window`; probe cells walk steps 1a). The 21 to 39 rows of main's path keep main's answer: they run none.
+        let columns = if guarded {
+            self.expression_columns(st)
+        } else {
+            Vec::new()
+        };
+        let controls = (!columns.is_empty()).then_some(columns);
         self.populate_current(st)?;
         if guarded {
             self.walk_row_undisturbed(st, &last_key, &last_stored)?;
@@ -90,7 +114,7 @@ impl Session {
             if !self.nav_next(st, 1)? {
                 break;
             }
-            let row = self.read_row_into_window(st, controls.as_deref().map(Vec::as_slice))?;
+            let row = self.read_row_into_window(st, controls.as_deref())?;
             if guarded {
                 self.walk_row_undisturbed(st, &row.key, &row.stored)?;
             }
@@ -212,7 +236,7 @@ impl Session {
     ///   way: `read_block_past_the_window` asks OnNextRecord(1) per row and `last_past_the_window` asks OnFindRecord('=') once
     ///   at the end (LastOnLongListFindPage.al of the probe, BC 27.5, 28.5 and 29.0 equal: `R20;N(1)=1;R21;...;R<last>;N(1)=0;F(=)=Yes;R<last>;C<last>`);
     /// - the view: a table the program stores (`source_is_platform_table`), no column whose source is an expression
-    ///   (`expression_columns`, cell FN), the primary key, ascending, no filter, no marks (`rec_view_is`), no blank line;
+    ///   (`expression_columns`: a function column runs after each row read, probe cells walk steps 1a), the primary key, ascending, no filter, no marks (`rec_view_is`), no blank line;
     /// - how it came to be: opened by the test or run modally (cell RT), the test having made only the calls of `CALLS` since (cell PC);
     /// - where it stands: on the first row of the view, the window the first 20 rows as stored, nothing typed.
     ///
@@ -230,7 +254,15 @@ impl Session {
             TestCall::Page(PageMethod::First),
             TestCall::Page(PageMethod::Last),
         ];
+        // With a function column no move comes before this `Last`: a move's own calls of the function are not pinned (probe cells walk
+        // steps 1a measured `Last` right after the open).
+        const CALLS_FN: &[TestCall] = &[
+            TestCall::Read,
+            TestCall::Page(PageMethod::Editable),
+            TestCall::Page(PageMethod::Last),
+        ];
         let rec = self.page_rec(st);
+        let columns = self.expression_columns(st);
         // The routes with a cell: OpenView and OpenEdit of the test, a Page variable or the static RunModal (LastOnLongList.al:253-411,
         // LastOnLongListCode.al). A page run by `Page.Run` and caught by a trap or a handler has none (cell RT).
         let route = {
@@ -244,10 +276,14 @@ impl Session {
             && !st.borrow().new_line
             && !rec.borrow().temporary
             && self.rec_view_is(st, 0)
-            && Self::test_calls_since_open_only(st, CALLS);
-        // A table the platform computes (cell VT) and a column whose source is an expression (cell FN: `read_row_into_window` runs it
-        // for a walked row as for the open's, but no cell has it on a long list) keep main's answer.
-        if !shape || self.source_is_platform_table(&rec)? || !self.expression_columns(st).is_empty() {
+            && Self::test_calls_since_open_only(st, if columns.is_empty() { CALLS } else { CALLS_FN });
+        // A table the platform computes (cell VT) keeps main's answer, and so does a page with a function column that the cells do not
+        // have: those have OnAfterGetRecord and OnAfterGetCurrRecord and no part.
+        let columns_measured = columns.is_empty()
+            || (st.borrow().parts.is_empty()
+                && self.declares(st, "onaftergetrecord")
+                && self.declares(st, "onaftergetcurrrecord"));
+        if !shape || self.source_is_platform_table(&rec)? || !columns_measured {
             return Ok(None);
         }
         let n = self.view_row_count(st)? as usize;

@@ -797,6 +797,34 @@ page 51506 "RV List Fn"
     local procedure Calc(): Text begin Log.Add('F'); exit('c'); end;
     var Log: Codeunit "RV Log";
 }
+page 51619 "RV List FnC"
+{
+    PageType = List;
+    SourceTable = "RV Row";
+    layout { area(Content) { repeater(Rows) {
+        field(Id; Rec.Id) { }
+        field(Calc; Calc()) { }
+    } } }
+    trigger OnAfterGetRecord() begin Log.Add('R' + Format(Rec.Id)); end;
+    trigger OnAfterGetCurrRecord() begin Log.Add('C' + Format(Rec.Id)); end;
+    local procedure Calc(): Text begin Log.Add('F' + Format(Rec.Id)); exit('v' + Format(Rec.Id)); end;
+    var Log: Codeunit "RV Log";
+}
+page 51620 "RV Find FnC"
+{
+    PageType = List;
+    SourceTable = "RV Row";
+    layout { area(Content) { repeater(Rows) {
+        field(Id; Rec.Id) { }
+        field(Calc; Calc()) { }
+    } } }
+    trigger OnFindRecord(Which: Text): Boolean begin Log.Add('F(' + Which + ')'); exit(Rec.Find(Which)); end;
+    trigger OnNextRecord(Steps: Integer): Integer var N: Integer; begin N := Rec.Next(Steps); Log.Add('N(' + Format(Steps) + ')=' + Format(N)); exit(N); end;
+    trigger OnAfterGetRecord() begin Log.Add('R' + Format(Rec.Id)); end;
+    trigger OnAfterGetCurrRecord() begin Log.Add('C' + Format(Rec.Id)); end;
+    local procedure Calc(): Text begin Log.Add('f' + Format(Rec.Id)); exit('v' + Format(Rec.Id)); end;
+    var Log: Codeunit "RV Log";
+}
 page 51507 "RV List Flt"
 {
     PageType = List;
@@ -1119,6 +1147,36 @@ codeunit 50950 "RV Tests 3"
     begin
         Seed(45); P.OpenView();
         Error('open[' + Log.Take() + '] last=' + Format(P.Last()) + ' on ' + P.Id.Value + ' [' + Log.Take() + ']');
+    end;
+    [Test] procedure NFnC41_T()
+    var P: TestPage "RV List FnC";
+    begin
+        Seed(41); P.OpenView(); Log.Take();
+        Error('last=' + Format(P.Last()) + ' on ' + P.Id.Value + ' [' + Log.Take() + ']');
+    end;
+    [Test] procedure NFnFind41_T()
+    var P: TestPage "RV Find FnC";
+    begin
+        Seed(41); P.OpenView(); Log.Take();
+        Error('last=' + Format(P.Last()) + ' on ' + P.Id.Value + ' [' + Log.Take() + ']');
+    end;
+    [Test] procedure NFnCPrevious41_T()
+    var P: TestPage "RV List FnC";
+    begin
+        Seed(41); P.OpenView(); Log.Take();
+        Error('last=' + Format(P.Last()) + ' [' + Log.Take() + '] prev=' + Format(P.Previous()) + ' on ' + P.Id.Value + ' [' + Log.Take() + ']');
+    end;
+    [Test] [HandlerFunctions('LookupFnHandler')] procedure NFnCLookup41_T()
+    var L: Page "RV List FnC"; A: Action;
+    begin
+        Seed(41); Out := ''; L.Editable(false); L.LookupMode(true); A := L.RunModal();
+        Error(Out);
+    end;
+    [ModalPageHandler] procedure LookupFnHandler(var P: TestPage "RV List FnC")
+    begin
+        Log.Take();
+        Out := 'last=' + Format(P.Last()) + ' on ' + P.Id.Value + ' [' + Log.Take() + ']';
+        P.OK().Invoke();
     end;
     [Test] procedure NFlt55_T()
     var P: TestPage "RV List Flt";

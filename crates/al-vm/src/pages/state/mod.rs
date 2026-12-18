@@ -510,6 +510,9 @@ pub struct PageState {
     pub window_eof: bool,
     /// The window holds every row of the view, read by `Last` past a full window (see `last_past_the_window`).
     pub window_whole: bool,
+    /// `Last` walked a list with a function column (`last_walks_to_end`, assumption `last-long-list-code`): the moves after it and
+    /// a read of a column the page does not keep a value for are refused (probe cells walk steps 1a measured the walk only).
+    pub function_columns_walked: bool,
     /// The page opened as a temporary Worksheet whose rows a procedure set before the open (`open_temp_ws_preloaded`).
     pub temp_ws_preloaded: bool,
     /// The control validation that runs is an edit of that page the corpus pins, noted with the number of moves and writes

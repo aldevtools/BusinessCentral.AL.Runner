@@ -1229,6 +1229,11 @@ impl Session {
         if !(how == PageMethod::Next || how == PageMethod::Previous && st.borrow().cursor == Cursor::NewLine) {
             st.borrow_mut().refreshed_after_gone_move = false;
         }
+        if st.borrow().function_columns_walked {
+            return unsupported(format!(
+                "{how}() after Last walked a list with a function column (the function's calls of that step are not pinned)"
+            ));
+        }
         if let Some(answer) = self.move_after_refused_save(st, how)? {
             return Ok(answer);
         }

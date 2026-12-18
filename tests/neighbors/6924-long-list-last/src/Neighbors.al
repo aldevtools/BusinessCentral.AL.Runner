@@ -741,6 +741,142 @@ page 63528 "NB LL Virtual"
         Log: Codeunit "NB LL Log";
 }
 
+page 63531 "NB LL FnC"
+{
+    PageType = List;
+    SourceTable = "NB LL Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Id; Rec.Id) { ApplicationArea = All; }
+                field(Calc; Calc()) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R', Rec.Id);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C', Rec.Id);
+    end;
+
+    local procedure Calc(): Text
+    begin
+        Log.Add('F', Rec.Id);
+        exit('v' + Format(Rec.Id));
+    end;
+
+    var
+        Log: Codeunit "NB LL Log";
+}
+
+page 63532 "NB LL FnFind"
+{
+    PageType = List;
+    SourceTable = "NB LL Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Id; Rec.Id) { ApplicationArea = All; }
+                field(Calc; Calc()) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        Log.Add('F(', 0);
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        Log.Add('N', Steps);
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R', Rec.Id);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C', Rec.Id);
+    end;
+
+    local procedure Calc(): Text
+    begin
+        Log.Add('F', Rec.Id);
+        exit('v' + Format(Rec.Id));
+    end;
+
+    var
+        Log: Codeunit "NB LL Log";
+}
+
+page 63533 "NB LL FnPart"
+{
+    PageType = List;
+    SourceTable = "NB LL Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Id; Rec.Id) { ApplicationArea = All; }
+                field(Calc; Calc()) { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Details; "NB LL PartPage") { ApplicationArea = All; SubPageLink = Id = field(Id); }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R', Rec.Id);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C', Rec.Id);
+    end;
+
+    local procedure Calc(): Text
+    begin
+        Log.Add('F', Rec.Id);
+        exit('v' + Format(Rec.Id));
+    end;
+
+    var
+        Log: Codeunit "NB LL Log";
+}
+
 codeunit 63510 "NB LL Tests"
 {
     Subtype = Test;
@@ -1329,6 +1465,57 @@ codeunit 63510 "NB LL Tests"
         Check('log of the second Last', '3:', OpenLog);
     end;
 
+    // A function column (probe cells walk steps 1a): F after each R but the first, and after C. Counts of the log entries:
+    // the Last of 41 rows 47 (R20, 21 x R;F, R;F;C;F), of the find page 70.
+    [Test]
+    procedure FnC_OpenView_41Rows_Last()
+    var
+        P: TestPage "NB LL FnC";
+    begin
+        Initialize(41);
+        P.OpenView();
+        Check('open', '45:', Count());
+        Moved := P.Last();
+        Check('Last', 'Yes', Format(Moved));
+        Check('shown', '41', P.Id.Value());
+        Check('log of Last', '47:', Count());
+    end;
+
+    [Test]
+    [HandlerFunctions('LastThenOk_FnC')]
+    procedure FnC_LookupVar_41Rows_Last()
+    var
+        List: Page "NB LL FnC";
+    begin
+        Initialize(41);
+        List.Editable(false);
+        List.LookupMode(true);
+        Action := List.RunModal();
+        Check('log of Last', '47:', LastLog);
+    end;
+
+    [ModalPageHandler]
+    procedure LastThenOk_FnC(var P: TestPage "NB LL FnC")
+    begin
+        Count();
+        Moved := P.Last();
+        LastLog := Count();
+        P.OK().Invoke();
+    end;
+
+    [Test]
+    procedure FnFind_OpenView_41Rows_Last()
+    var
+        P: TestPage "NB LL FnFind";
+    begin
+        Initialize(41);
+        P.OpenView();
+        Check('open', '67:', Count());
+        Moved := P.Last();
+        Check('shown', '41', P.Id.Value());
+        Check('log of Last', '70:', Count());
+    end;
+
     [Test]
     procedure NoPart_OpenView_41Rows_Last_ThenNext()
     begin
@@ -1509,6 +1696,52 @@ codeunit 63530 "NB LL Refused"
         Moved := P.Last();
         Check('shown', '41', P.Id.Value());
     end;
+    [Test]
+    procedure FnC_OpenView_41Rows_LastThenPrevious()
+    var
+        P: TestPage "NB LL FnC";
+    begin
+        Initialize(41);
+        P.OpenView();
+        Moved := P.Last();
+        Moved := P.Previous();
+        ShownId := P.Id.Value();
+    end;
+
+    [Test]
+    procedure FnC_OpenView_41Rows_NextThenLast()
+    var
+        P: TestPage "NB LL FnC";
+    begin
+        Initialize(41);
+        P.OpenView();
+        Moved := P.Next();
+        Moved := P.Last();
+        ShownId := P.Id.Value();
+    end;
+
+    [Test]
+    procedure FnC_OpenView_41Rows_LastThenReadCalc()
+    var
+        P: TestPage "NB LL FnC";
+    begin
+        Initialize(41);
+        P.OpenView();
+        Moved := P.Last();
+        ShownId := P.Calc.Value();
+    end;
+
+    [Test]
+    procedure FnPart_OpenView_41Rows_Last()
+    var
+        P: TestPage "NB LL FnPart";
+    begin
+        Initialize(41);
+        P.OpenView();
+        Moved := P.Last();
+        ShownId := P.Id.Value();
+    end;
+
     [Test]
     procedure MovesView_OpenView_41Rows_Last()
     var

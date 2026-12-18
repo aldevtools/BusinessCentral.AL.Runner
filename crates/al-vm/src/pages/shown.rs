@@ -628,7 +628,7 @@ impl Session {
 
     /// The expression columns of the page: its own controls of the repeater whose source is an expression, but those the page
     /// keeps across its refreshes (`kept_controls`) and elements of a page array. The one filter of `row_expr_controls` (the
-    /// open's rows) and of `long_view.rs` `last_walks_to_end`, which refuses a page that has one.
+    /// open's rows) and of `long_view.rs` `last_walks_to_end`, which runs them for the rows of its walk.
     pub(super) fn expression_columns(&mut self, st: &St) -> Vec<usize> {
         let kept = self.kept_controls(st);
         let engine = self.engine();
@@ -690,6 +690,11 @@ impl Session {
     pub(super) fn row_expr_value(&mut self, st: &St, idx: usize) -> Result<Option<Value>, Signal> {
         {
             let s = st.borrow();
+            if !s.row_exprs_live && s.function_columns_walked {
+                return unsupported(
+                    "a read of a function column on a list whose Last walked it (the calls of the read are not pinned)",
+                );
+            }
             if !s.row_exprs_live || s.row_exprs.is_empty() || s.cursor != Cursor::Row || s.draft {
                 return Ok(None);
             }

@@ -28,6 +28,11 @@ NB LL Tests::NoPart_OpenView_25Rows_Last	PINNED corpus:"LT PnF Find List Moves"/
 NB LL Tests::FindFull_OpenView_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFindPage.al Traced_OpenView_41Rows_Last `47:`)
 NB LL Tests::FindFull_OpenView_100Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFindPage.al Traced_OpenView_100Rows_Last `165:`)
 NB LL Tests::FindFull_LookupVar_61Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFindPage.al Traced_LookupVar_61Rows_Last `87:`)
+# A function column (the walk-step cells of the probe branch of corpus PR 2357, topic 1a, equal on the three supported majors): F after each row
+# read but the first, and after OnAfterGetCurrRecord. Main refuses the Last (a second full block of rows past the window).
+NB LL Tests::FnC_OpenView_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, probe branch, walk-step cells topic 1a, plain page, 41 rows)
+NB LL Tests::FnC_LookupVar_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, probe branch, walk-step cells topic 1a, lookup variable, 41 rows)
+NB LL Tests::FnFind_OpenView_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, probe branch, walk-step cells topic 1a, find page, 41 rows)
 # A part and a page extension on a find page: the two measured steps in a row (the walk of the find page, the part's follow to the last
 # row and the extension's OnAfterGetRecord per row, LastOnLongListCode.al PartExt cells); the order of their triggers against OnFindRecord has no cell.
 NB LL Tests::FindPart_OpenView_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFindPage.al Traced_OpenView_41Rows_Last, then LastOnLongListCode.al Part_OpenView_41Rows_Last)
