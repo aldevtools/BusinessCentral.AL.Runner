@@ -27,6 +27,18 @@ impl Session {
         shown_outer: Option<Vec<Value>>,
         no_edit: bool,
     ) -> Result<Value, Signal> {
+        self.filter_reading_action_started(st);
+        st.borrow_mut().filter_reading.action_ran();
+        // An action with an extension trigger or a subscriber around it runs code no cell ran: the page keeps main's text.
+        let object = st.borrow().object as usize;
+        if !before_ext.is_empty() || !after.is_empty() || self.engine().events.any_subscriber_of(object) {
+            st.borrow_mut().filter_reading.foreign_code();
+        }
+        // A body the Card cells ran, on an action with no extension trigger around it (no cell has one).
+        let card_start = (before_ext.is_empty() && after.is_empty())
+            .then(|| self.action_body_measured(st, idx, r))
+            .flatten()
+            .and_then(|end| self.card_action_start(st).map(|start| (start, end)));
         let hidden_before = self.before_action_body(st, no_edit)?;
         let v = match self
             .page_action_event(st, "onbeforeactionevent", element)
@@ -39,9 +51,13 @@ impl Session {
             Ok(v) => self.run_ext_after_action(st, after).map(|()| v),
             err => err,
         };
+        if v.is_ok() {
+            self.filter_reading_action_ended(st);
+        }
         st.borrow_mut().action_shown_row = shown_outer;
         let v = v.and_then(|v| self.page_action_event(st, "onafteractionevent", element).map(|()| v))?;
         self.read_hidden_parts_the_action_showed(st, &hidden_before)?;
+        self.card_lands_after_action(st, card_start)?;
         Ok(v)
     }
 }

@@ -587,6 +587,9 @@ pub struct PageState {
     /// The filters the test's `TestFilter.SetFilter` put on fields of Rec, with the text it typed (`filter.rs`). Read through
     /// `PageState::test_typed_filter`, which checks that the filter is still on the field. Cleared at the open and the close.
     pub test_filters: Vec<TestTypedFilter>,
+    /// How the TestPage reads the filters of Boolean, Option and Enum fields (`filter_reading.rs`). Reset at the open and
+    /// the close.
+    pub filter_reading: crate::pages::filter_reading::FilterReading,
     /// The DataCaptionExpression of this page ran at the open as `data_caption_open.rs` measured: a TestPage's Caption() shows
     /// what that run left (`data_caption_value`) and does not evaluate the expression again. Cleared at the next open.
     pub data_caption_at_open: bool,
@@ -800,6 +803,13 @@ pub struct PageState {
     /// move reads next is not pinned (corpus:"LT PnG Show Row"/NonEmptyListInsertViaRec `first-after` reads
     /// nothing, the Next after it reads the row it lands on twice); a move is refused.
     pub action_landed_on_new_row: bool,
+    /// An action's filter landed a Card on another row (`card_action_landing.rs`): the calls that follow run main's code; the mark serves `refuse_get_filter_after_card_set_filter`.
+    /// Cleared when the page opens again (`forget_flags_at_reopen`) and when it closes (`mark_closed`): a reopened variable is a fresh page.
+    pub(in crate::pages) card_landed: bool,
+    /// The fields a `Filter.SetFilter` of the test filtered on the page: no landing starts after one (`card_action_start`), and the
+    /// `Filter.GetFilter` of a Boolean one on a Card the landing moved is refused (`Session::refuse_get_filter_after_card_set_filter`).
+    /// Cleared with `card_landed`.
+    pub(in crate::pages) card_set_filter_fields: Vec<usize>,
     /// The action of a tree part that showed no row left rows and the part read them (al-vm `pages/part_tree_typed.rs`
     /// `land_empty_tree_part_after_action`); read and cleared by `action_invoke`.
     pub empty_tree_part_landed: bool,
@@ -961,6 +971,9 @@ pub struct PageState {
     pub opened_by_test: bool,
     /// The built-in Edit or View action switched the page's mode since it opened (`switch_mode`).
     pub mode_switched_since_open: bool,
+    /// OnInit of the page or of an extension wrote a filter of Rec (`Record::filter_generation` moved): no cell does, so the page
+    /// keeps main's text for every read (`filter_reading_opened`).
+    pub init_wrote_filters: bool,
     /// The mode the page had before the first such switch since it opened; read only while `mode_switched_since_open`
     /// (`opened_in`).
     pub mode_before_switch: PageMode,
@@ -1546,6 +1559,7 @@ impl PageState {
         self.data_caption_open_kept = None;
         self.ws_trigger_order = None;
         self.test_filters = Vec::new();
+        self.filter_reading = Default::default();
         self.open_editable = OpenEditable::Unset;
         self.editable_set_after_open = false;
         self.provider_no_row_landed = false;

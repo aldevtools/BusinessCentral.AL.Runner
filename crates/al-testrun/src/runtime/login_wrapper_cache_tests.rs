@@ -84,6 +84,7 @@ fn partner(wrapper: &str, login: &str) -> String {
                 TempSub.SetFilter(\"Company Name\", '=%1', '');
                 if Sub.FindSet() then repeat TempSub := Sub; TempSub.Insert(); until Sub.Next() = 0;
             end;
+            procedure Touch() begin TempSetup.SetRange(\"Table Id\", 1); TempSetup.Reset(); end;
             procedure State(): Text
             begin
                 exit(StrSubstNo('%1,%2,%3,%4;%5;%6;%7', Checked, Activated, Loaded, Disabled, TempSetup.Count(), TempSub.Count(), TempSub.GetFilters()));
@@ -168,4 +169,15 @@ fn a_cache_read_in_the_login_before_its_fill_keeps_the_read_refused() {
     // ADR-083 decision 1: the test after the refused one runs, flagged.
     assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
     assert_eq!(hits, [(o[1].0.clone(), vec!["ran-after-refused-step"])], "{hits:?}");
+}
+
+// A neighbor (review round 7 of PR 10503): the login subscriber sets a range on the cache's temporary record and resets it. The
+// record is as it was; the write counter of its filters is not part of what the gate compares, so the read still passes.
+#[test]
+fn a_login_that_sets_and_resets_a_range_on_the_cache_leaves_it_unchanged() {
+    let touch = "var C: Codeunit \"W Cache\"; G: Record WLog;
+        begin G.K := Format(G.Count()); if G.Insert() then; C.Touch(); end;";
+    let (o, hits) = run(PASS_ON, touch);
+    assert!(o.iter().all(|(_, x)| *x == Outcome::Pass), "{o:?}");
+    assert_eq!(marks(&hits, "ReadsCache"), [ENTRY], "{hits:?}");
 }
