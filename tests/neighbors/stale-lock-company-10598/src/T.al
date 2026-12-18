@@ -937,6 +937,18 @@ codeunit 53101 "SLC Tests"
         ModifyRaises(Stale);
     end;
 
+    [Test]
+    procedure RefLock_UnfilteredCompanyReadBeforeTheLock()
+    var
+        Stale: Record "SLC Row";
+        Company: Record Company;
+    begin
+        MakeStale(Stale);
+        Company.FindFirst();
+        LockByRef();
+        ModifyRaises(Stale);
+    end;
+
     // A buffer of the other company: its cell reads nothing before the RecordRef lock in the session's company.
     [Test]
     procedure RefLock_BufferOfOtherCompanyAfterCompanyRead()

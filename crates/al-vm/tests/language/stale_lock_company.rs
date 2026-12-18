@@ -61,8 +61,7 @@ codeunit 69741 C
                 'companyread': begin Company.SetRange(Name, 'SLC B'); Company.FindFirst(); end;
                 'companyget': Company.Get('SLC B');
                 'companycount': N := Company.Count();
-                'companyisempty': if Company.IsEmpty() then;
-                'companyfirst': begin Company.Reset(); Company.FindFirst(); end;
+                'companyisempty': begin Company.SetRange(Name, 'SLC B'); if Company.IsEmpty() then; end;
                 'partialgetrow': begin Part.SetLoadFields("No."); Part.Get(1); end;
                 'loadbody': if Part.Body = '' then;
                 'loadfields': Part.LoadFields(Body);
@@ -344,12 +343,12 @@ fn a_recordref_lock_beside_a_step_no_cell_has_keeps_mains_refusal() {
         ("partialget lockrefother loadbody", "modify", refused),
         ("partialget lockrefother loadfields", "modify", refused),
         ("lockrefother partialgetrow loadbody", "modify", refused),
-        // A read of the Company table other than the cells' one filtered FindFirst: a Get, a Count, an IsEmpty, an unfiltered
-        // FindFirst, two reads (review of PR 10874, round 5, HIGH 2).
+        // A read of the Company table other than the cells' one filtered FindFirst: a Get, a Count, an IsEmpty, two reads
+        // (review of PR 10874, round 5, HIGH 2). An unfiltered read is refused here before the rule (the companies are not
+        // named); the neighbor app, which names them, has it.
         ("companyget lockrefother", "modify", refused),
         ("companycount lockrefother", "modify", refused),
         ("companyisempty lockrefother", "modify", refused),
-        ("companyfirst lockrefother", "modify", refused),
         ("companyread companyread lockrefother", "modify", refused),
     ]);
     assert!(wrong.is_empty(), "{wrong:#?}");
