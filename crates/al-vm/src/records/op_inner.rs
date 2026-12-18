@@ -1866,7 +1866,11 @@ impl Session {
                     rec.borrow_mut().fields[pos] = v;
                 }
                 let nested = self.nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec);
-                let call_xrec = if nested.is_none() { self.write_call_validate_xrec(rec) } else { None };
+                let call_xrec = if nested.is_none() {
+                    self.write_call_validate_xrec(rec)
+                } else {
+                    None
+                };
                 let hands_own_xrec = call_xrec.is_none();
                 let xrec = nested
                     .or(call_xrec)
