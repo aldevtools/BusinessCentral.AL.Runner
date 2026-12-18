@@ -1,17 +1,15 @@
 # key	entry
 PS Served Test::Card_OpenEdit_Control	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_CardSourceTableView_OpenEdit :426)	29
 PS Served Test::List_OpenEdit_Control	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_ListSourceTableView_OpenEditFirstRow :628)	29
-PS Served Test::Card_OpenEdit_Chain1	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_CardSourceTableView_OpenEdit :426)	29
-PS Served Test::Card_OpenEdit_Chain2	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_CardSourceTableView_OpenEdit :426)	29
-PS Served Test::Card_OpenEdit_Chain3	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_CardSourceTableView_OpenEdit :426)	29
-PS Served Test::Card_OpenEdit_Chain5	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_CardSourceTableView_OpenEdit :426)	29
-PS Served Test::List_OpenEdit_Chain1	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_ListSourceTableView_OpenEditFirstRow :628)	29
-PS Served Test::List_OpenEdit_Chain2	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_ListSourceTableView_OpenEditFirstRow :628)	29
-PS Served Test::List_OpenEdit_Chain3	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_ListSourceTableView_OpenEditFirstRow :628)	29
-PS Served Test::List_OpenEdit_Chain5	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_ListSourceTableView_OpenEditFirstRow :628)	29
-PS Served Test::Card_OpenEdit_BoundNormalFields	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_CardSourceTableView_OpenEdit :426)	29
+PS Served Test::Card_OpenEdit_Chain1	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_CardSourceTableView_OpenEdit :426; the page procedure hop is argued from the IR walk, not measured)	29
+PS Served Test::Card_OpenEdit_Chain2	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_CardSourceTableView_OpenEdit :426; the page procedure hop is argued from the IR walk, not measured)	29
+PS Served Test::Card_OpenEdit_Chain3	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_CardSourceTableView_OpenEdit :426; the page procedure hop is argued from the IR walk, not measured)	29
+PS Served Test::Card_OpenEdit_Chain5	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_CardSourceTableView_OpenEdit :426; the page procedure hop is argued from the IR walk, not measured)	29
+PS Served Test::List_OpenEdit_Chain1	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_ListSourceTableView_OpenEditFirstRow :628; the page procedure hop is argued from the IR walk, not measured)	29
+PS Served Test::List_OpenEdit_Chain2	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_ListSourceTableView_OpenEditFirstRow :628; the page procedure hop is argued from the IR walk, not measured)	29
+PS Served Test::List_OpenEdit_Chain3	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_ListSourceTableView_OpenEditFirstRow :628; the page procedure hop is argued from the IR walk, not measured)	29
+PS Served Test::List_OpenEdit_Chain5	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_ListSourceTableView_OpenEditFirstRow :628; the page procedure hop is argued from the IR walk, not measured)	29
 PS Served Test::Card_OpenEdit_DelayedInsertFalse	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_CardSourceTableView_OpenEdit :426)	29
-PS Served Test::List_OpenEdit_BoundNormalFields	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_ListSourceTableView_OpenEditFirstRow :628)	29
 PS Served Test::List_OpenEdit_DelayedInsertFalse	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_ListSourceTableView_OpenEditFirstRow :628)	29
 PS Served Test::List_OpenView_GoToKey_AssignFlagGroups	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_PageAction_ListFilteredInOnOpenPage :2445)	29
 PS Served Test::Card_TrappedRun_Assign	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_PageAction_CardRunFiltered :2466)	29

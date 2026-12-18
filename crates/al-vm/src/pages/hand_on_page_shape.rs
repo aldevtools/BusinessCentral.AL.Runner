@@ -11,9 +11,10 @@
 //!   through `CELLS` (a temporary Rec of a page has no row: the cell pages that have one fill it with `Helper.FillOwn`);
 //! - no page extension, no page trigger but OnOpenPage, no control trigger but OnAction, no subscriber of the page's events
 //!   (every cell page);
-//! - controls: Group, Repeater, Action, and fields bound to a field of Rec. The cells bind Id (Integer) and Name (Text) only,
-//!   so a bound field is a Normal field of the base table of type Integer or Text; any other type, a FlowField, a FlowFilter, a
-//!   Blob, a Media and a field of a table extension keeps main (`bound_field_ok`; ByValueHandOnTableProcedure.al :249-406);
+//! - controls: Group, Repeater, Action, and fields bound to a field of Rec. The cells bind Id (Integer, the primary key) and
+//!   Name (Text, in the ByName key) only, so a bound field is a Normal field of the base table that is an Integer in the
+//!   primary key or a Text in a key; any other field, a FlowField, a FlowFilter, a Blob, a Media and a field of a table
+//!   extension keeps main (`bound_field_ok`; ByValueHandOnTableProcedure.al :249-406, ByValueHandOnView.al :5936-5937);
 //! - OnOpenPage: absent, or exactly `Rec.FilterGroup(2)`, `Rec.SetRange(<field>, true)`, `Rec.FilterGroup(0)` in that order, the
 //!   field a Boolean Normal field of the base table in no key (ByValueHandOnView.al :5963-5965, field Flag); the row `CELLS`
 //!   marks `open_filter` is the one cell with it (:2445). The Name and Status fields of the SourceTableView are not read: a
@@ -21,7 +22,7 @@
 //! - each OnAction, with the page procedures it calls without arguments followed to the end (a procedure that calls itself
 //!   keeps main; so does a followed procedure with an attribute such as `[TryFunction]`), holds over the whole chain exactly
 //!   one `Rec.Validate(<Code Normal field of the base table in no key>, 'X')` (ByValueHandOnTableProcedure.al :278,
-//!   ByValueHandOnView.al :5911, field Code[10]), and before it at most one `Rec.<Integer Normal field of the base table in no
+//!   ByValueHandOnView.al :5911, field Code[10]; the length is not read: the OnValidate's view does not depend on it), and before it at most one `Rec.<Integer Normal field of the base table in no
 //!   key> := 1` (:5910, field Mode); the row `CELLS` marks `assign` is the two cells with it (:2445, :2466). The one argued
 //!   shape, not measured: no cell calls a page procedure, so that hop is argued from the IR walk (the procedure's statements
 //!   are the action's statements, run in the same frame of the same instance). A second Invoke of an action on one page
@@ -156,10 +157,17 @@ impl Session {
         (f.stored && !f.flow_filter && f.declared_in.is_none_or(|d| d == table_object)).then_some(f)
     }
 
-    /// A control bound to field `pos`: a Normal base field of the type the cells bind, Integer (Id) or Text (Name).
+    /// A control bound to field `pos`: a Normal base field the cells bind, an Integer in the primary key (Id) or a Text in a key
+    /// (Name).
     fn bound_field_ok(&self, object: usize, pos: usize) -> bool {
-        self.base_normal_field(object, pos)
-            .is_some_and(|f| matches!(f.ty, RtType::Integer | RtType::Text(_)))
+        let in_primary_key = self
+            .page_table(object)
+            .is_some_and(|(_, t)| t.keys.first().is_some_and(|k| k.contains(&pos)));
+        self.base_normal_field(object, pos).is_some_and(|f| match f.ty {
+            RtType::Integer => in_primary_key,
+            RtType::Text(_) => self.in_a_key(object, pos),
+            _ => false,
+        })
     }
 
     /// Whether field `pos` of the page's table is a key field.

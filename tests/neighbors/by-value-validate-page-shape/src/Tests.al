@@ -2689,7 +2689,7 @@ page 51928 "PS Card TwoActions"
     }
 }
 
-page 51929 "PS Card BoundNormal"
+page 51929 "PS Card BoundMode"
 {
     PageType = Card;
     ApplicationArea = All;
@@ -2704,6 +2704,38 @@ page 51929 "PS Card BoundNormal"
                 field(Id; Rec.Id) {  }
                 field(Name; Rec.Name) { }
                 field(Mode; Rec.Mode) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Validate(Code, 'X');
+                end;
+            }
+        }
+    }
+}
+
+page 51930 "PS Card BoundNote"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            group(General) {
+                field(Id; Rec.Id) {  }
+                field(Name; Rec.Name) { }
                 field(Note; Rec.Note) { }
             }
         }
@@ -2723,7 +2755,40 @@ page 51929 "PS Card BoundNormal"
     }
 }
 
-page 51930 "PS Card BoundFlowField"
+page 51931 "PS Card BoundCnt"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            group(General) {
+                field(Id; Rec.Id) {  }
+                field(Name; Rec.Name) { }
+                field(Cnt; Rec.Cnt) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Validate(Code, 'X');
+                end;
+            }
+        }
+    }
+}
+
+page 51932 "PS Card BoundFlowField"
 {
     PageType = Card;
     ApplicationArea = All;
@@ -2756,7 +2821,7 @@ page 51930 "PS Card BoundFlowField"
     }
 }
 
-page 51931 "PS Card BoundFlowFilter"
+page 51933 "PS Card BoundFlowFilter"
 {
     PageType = Card;
     ApplicationArea = All;
@@ -2789,7 +2854,7 @@ page 51931 "PS Card BoundFlowFilter"
     }
 }
 
-page 51932 "PS Card BoundBlob"
+page 51934 "PS Card BoundBlob"
 {
     PageType = Card;
     ApplicationArea = All;
@@ -2822,7 +2887,7 @@ page 51932 "PS Card BoundBlob"
     }
 }
 
-page 51933 "PS Card BoundExt"
+page 51935 "PS Card BoundExt"
 {
     PageType = Card;
     ApplicationArea = All;
@@ -2855,7 +2920,7 @@ page 51933 "PS Card BoundExt"
     }
 }
 
-page 51934 "PS Card XrecField"
+page 51936 "PS Card XrecField"
 {
     PageType = Card;
     ApplicationArea = All;
@@ -2887,7 +2952,7 @@ page 51934 "PS Card XrecField"
     }
 }
 
-page 51935 "PS Card DelayedFalse"
+page 51937 "PS Card DelayedFalse"
 {
     PageType = Card;
     ApplicationArea = All;
@@ -2920,7 +2985,7 @@ page 51935 "PS Card DelayedFalse"
     }
 }
 
-page 51936 "PS Card DelayedTrue"
+page 51938 "PS Card DelayedTrue"
 {
     PageType = Card;
     ApplicationArea = All;
@@ -2953,7 +3018,7 @@ page 51936 "PS Card DelayedTrue"
     }
 }
 
-page 51937 "PS Card ValidateText"
+page 51939 "PS Card ValidateText"
 {
     PageType = Card;
     ApplicationArea = All;
@@ -2985,7 +3050,7 @@ page 51937 "PS Card ValidateText"
     }
 }
 
-page 51938 "PS Card ValidateInt"
+page 51940 "PS Card ValidateInt"
 {
     PageType = Card;
     ApplicationArea = All;
@@ -3017,7 +3082,7 @@ page 51938 "PS Card ValidateInt"
     }
 }
 
-page 51939 "PS Card ValidateExt"
+page 51941 "PS Card ValidateExt"
 {
     PageType = Card;
     ApplicationArea = All;
@@ -3049,7 +3114,7 @@ page 51939 "PS Card ValidateExt"
     }
 }
 
-page 51940 "PS List InvokeTwice"
+page 51942 "PS List InvokeTwice"
 {
     PageType = List;
     ApplicationArea = All;
@@ -3081,7 +3146,7 @@ page 51940 "PS List InvokeTwice"
     }
 }
 
-page 51941 "PS List TwoActions"
+page 51943 "PS List TwoActions"
 {
     PageType = List;
     ApplicationArea = All;
@@ -3120,7 +3185,7 @@ page 51941 "PS List TwoActions"
     }
 }
 
-page 51942 "PS List BoundNormal"
+page 51944 "PS List BoundMode"
 {
     PageType = List;
     ApplicationArea = All;
@@ -3135,6 +3200,38 @@ page 51942 "PS List BoundNormal"
                 field(Id; Rec.Id) {  }
                 field(Name; Rec.Name) { }
                 field(Mode; Rec.Mode) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Validate(Code, 'X');
+                end;
+            }
+        }
+    }
+}
+
+page 51945 "PS List BoundNote"
+{
+    PageType = List;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) {
+                field(Id; Rec.Id) {  }
+                field(Name; Rec.Name) { }
                 field(Note; Rec.Note) { }
             }
         }
@@ -3154,7 +3251,40 @@ page 51942 "PS List BoundNormal"
     }
 }
 
-page 51943 "PS List BoundFlowField"
+page 51946 "PS List BoundCnt"
+{
+    PageType = List;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) {
+                field(Id; Rec.Id) {  }
+                field(Name; Rec.Name) { }
+                field(Cnt; Rec.Cnt) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Validate(Code, 'X');
+                end;
+            }
+        }
+    }
+}
+
+page 51947 "PS List BoundFlowField"
 {
     PageType = List;
     ApplicationArea = All;
@@ -3187,7 +3317,7 @@ page 51943 "PS List BoundFlowField"
     }
 }
 
-page 51944 "PS List BoundFlowFilter"
+page 51948 "PS List BoundFlowFilter"
 {
     PageType = List;
     ApplicationArea = All;
@@ -3220,7 +3350,7 @@ page 51944 "PS List BoundFlowFilter"
     }
 }
 
-page 51945 "PS List BoundBlob"
+page 51949 "PS List BoundBlob"
 {
     PageType = List;
     ApplicationArea = All;
@@ -3253,7 +3383,7 @@ page 51945 "PS List BoundBlob"
     }
 }
 
-page 51946 "PS List BoundExt"
+page 51950 "PS List BoundExt"
 {
     PageType = List;
     ApplicationArea = All;
@@ -3286,7 +3416,7 @@ page 51946 "PS List BoundExt"
     }
 }
 
-page 51947 "PS List XrecField"
+page 51951 "PS List XrecField"
 {
     PageType = List;
     ApplicationArea = All;
@@ -3318,7 +3448,7 @@ page 51947 "PS List XrecField"
     }
 }
 
-page 51948 "PS List DelayedFalse"
+page 51952 "PS List DelayedFalse"
 {
     PageType = List;
     ApplicationArea = All;
@@ -3351,7 +3481,7 @@ page 51948 "PS List DelayedFalse"
     }
 }
 
-page 51949 "PS List DelayedTrue"
+page 51953 "PS List DelayedTrue"
 {
     PageType = List;
     ApplicationArea = All;
@@ -3384,7 +3514,7 @@ page 51949 "PS List DelayedTrue"
     }
 }
 
-page 51950 "PS List ValidateText"
+page 51954 "PS List ValidateText"
 {
     PageType = List;
     ApplicationArea = All;
@@ -3416,7 +3546,7 @@ page 51950 "PS List ValidateText"
     }
 }
 
-page 51951 "PS List ValidateInt"
+page 51955 "PS List ValidateInt"
 {
     PageType = List;
     ApplicationArea = All;
@@ -3448,7 +3578,7 @@ page 51951 "PS List ValidateInt"
     }
 }
 
-page 51952 "PS List ValidateExt"
+page 51956 "PS List ValidateExt"
 {
     PageType = List;
     ApplicationArea = All;
@@ -3524,7 +3654,7 @@ page 51995 "PS Code Card"
     }
 }
 
-page 51953 "PS Card ChainTry"
+page 51957 "PS Card ChainTry"
 {
     PageType = Card;
     ApplicationArea = All;
@@ -3562,7 +3692,7 @@ page 51953 "PS Card ChainTry"
     end;
 }
 
-page 51954 "PS Card ChainTryDeep"
+page 51958 "PS Card ChainTryDeep"
 {
     PageType = Card;
     ApplicationArea = All;
@@ -3605,7 +3735,7 @@ page 51954 "PS Card ChainTryDeep"
     end;
 }
 
-page 51955 "PS Card ValidateKeyCode"
+page 51959 "PS Card ValidateKeyCode"
 {
     PageType = Card;
     ApplicationArea = All;
@@ -3637,7 +3767,7 @@ page 51955 "PS Card ValidateKeyCode"
     }
 }
 
-page 51956 "PS Card ValidateY"
+page 51960 "PS Card ValidateY"
 {
     PageType = Card;
     ApplicationArea = All;
@@ -3669,7 +3799,7 @@ page 51956 "PS Card ValidateY"
     }
 }
 
-page 51957 "PS Card BoundBoolean"
+page 51961 "PS Card BoundBoolean"
 {
     PageType = Card;
     ApplicationArea = All;
@@ -3702,7 +3832,7 @@ page 51957 "PS Card BoundBoolean"
     }
 }
 
-page 51958 "PS Card BoundCode"
+page 51962 "PS Card BoundCode"
 {
     PageType = Card;
     ApplicationArea = All;
@@ -3735,7 +3865,7 @@ page 51958 "PS Card BoundCode"
     }
 }
 
-page 51959 "PS Card BoundDecimal"
+page 51963 "PS Card BoundDecimal"
 {
     PageType = Card;
     ApplicationArea = All;
@@ -3768,7 +3898,7 @@ page 51959 "PS Card BoundDecimal"
     }
 }
 
-page 51960 "PS Card BoundOption"
+page 51964 "PS Card BoundOption"
 {
     PageType = Card;
     ApplicationArea = All;
@@ -3801,7 +3931,7 @@ page 51960 "PS Card BoundOption"
     }
 }
 
-page 51961 "PS Card BoundDate"
+page 51965 "PS Card BoundDate"
 {
     PageType = Card;
     ApplicationArea = All;
@@ -3834,7 +3964,7 @@ page 51961 "PS Card BoundDate"
     }
 }
 
-page 51962 "PS Card BoundEnum"
+page 51966 "PS Card BoundEnum"
 {
     PageType = Card;
     ApplicationArea = All;
@@ -3867,7 +3997,7 @@ page 51962 "PS Card BoundEnum"
     }
 }
 
-page 51963 "PS List ChainTry"
+page 51967 "PS List ChainTry"
 {
     PageType = List;
     ApplicationArea = All;
@@ -3905,7 +4035,7 @@ page 51963 "PS List ChainTry"
     end;
 }
 
-page 51964 "PS List ChainTryDeep"
+page 51968 "PS List ChainTryDeep"
 {
     PageType = List;
     ApplicationArea = All;
@@ -3948,7 +4078,7 @@ page 51964 "PS List ChainTryDeep"
     end;
 }
 
-page 51965 "PS List ValidateKeyCode"
+page 51969 "PS List ValidateKeyCode"
 {
     PageType = List;
     ApplicationArea = All;
@@ -3980,7 +4110,7 @@ page 51965 "PS List ValidateKeyCode"
     }
 }
 
-page 51966 "PS List ValidateY"
+page 51970 "PS List ValidateY"
 {
     PageType = List;
     ApplicationArea = All;
@@ -4012,7 +4142,7 @@ page 51966 "PS List ValidateY"
     }
 }
 
-page 51967 "PS List BoundBoolean"
+page 51971 "PS List BoundBoolean"
 {
     PageType = List;
     ApplicationArea = All;
@@ -4045,7 +4175,7 @@ page 51967 "PS List BoundBoolean"
     }
 }
 
-page 51968 "PS List BoundCode"
+page 51972 "PS List BoundCode"
 {
     PageType = List;
     ApplicationArea = All;
@@ -4078,7 +4208,7 @@ page 51968 "PS List BoundCode"
     }
 }
 
-page 51969 "PS List BoundDecimal"
+page 51973 "PS List BoundDecimal"
 {
     PageType = List;
     ApplicationArea = All;
@@ -4111,7 +4241,7 @@ page 51969 "PS List BoundDecimal"
     }
 }
 
-page 51970 "PS List BoundOption"
+page 51974 "PS List BoundOption"
 {
     PageType = List;
     ApplicationArea = All;
@@ -4144,7 +4274,7 @@ page 51970 "PS List BoundOption"
     }
 }
 
-page 51971 "PS List BoundDate"
+page 51975 "PS List BoundDate"
 {
     PageType = List;
     ApplicationArea = All;
@@ -4177,7 +4307,7 @@ page 51971 "PS List BoundDate"
     }
 }
 
-page 51972 "PS List BoundEnum"
+page 51976 "PS List BoundEnum"
 {
     PageType = List;
     ApplicationArea = All;
@@ -4210,7 +4340,7 @@ page 51972 "PS List BoundEnum"
     }
 }
 
-page 51973 "PS Card AssignZero"
+page 51977 "PS Card AssignZero"
 {
     PageType = Card;
     ApplicationArea = All;
@@ -4242,7 +4372,7 @@ page 51973 "PS Card AssignZero"
     }
 }
 
-page 51974 "PS Card AssignTwo"
+page 51978 "PS Card AssignTwo"
 {
     PageType = Card;
     ApplicationArea = All;
@@ -4274,7 +4404,7 @@ page 51974 "PS Card AssignTwo"
     }
 }
 
-page 51975 "PS Card TrapY"
+page 51979 "PS Card TrapY"
 {
     PageType = Card;
     ApplicationArea = All;
@@ -4619,6 +4749,36 @@ codeunit 51853 "PS Test"
     end;
 
     [Test]
+    procedure Card_OpenEdit_BoundMode()
+    var
+        P: TestPage "PS Card BoundMode";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure Card_OpenEdit_BoundNote()
+    var
+        P: TestPage "PS Card BoundNote";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure Card_OpenEdit_BoundCnt()
+    var
+        P: TestPage "PS Card BoundCnt";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
     procedure Card_OpenEdit_BoundFlowField()
     var
         P: TestPage "PS Card BoundFlowField";
@@ -4702,6 +4862,36 @@ codeunit 51853 "PS Test"
     procedure Card_OpenEdit_ValidateExtensionField()
     var
         P: TestPage "PS Card ValidateExt";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure List_OpenEdit_BoundMode()
+    var
+        P: TestPage "PS List BoundMode";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure List_OpenEdit_BoundNote()
+    var
+        P: TestPage "PS List BoundNote";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure List_OpenEdit_BoundCnt()
+    var
+        P: TestPage "PS List BoundCnt";
     begin
         Seed();
         P.OpenEdit();
@@ -5516,29 +5706,9 @@ codeunit 51854 "PS Served Test"
     end;
 
     [Test]
-    procedure Card_OpenEdit_BoundNormalFields()
-    var
-        P: TestPage "PS Card BoundNormal";
-    begin
-        Seed();
-        P.OpenEdit();
-        P.ValidateCode.Invoke();
-    end;
-
-    [Test]
     procedure Card_OpenEdit_DelayedInsertFalse()
     var
         P: TestPage "PS Card DelayedFalse";
-    begin
-        Seed();
-        P.OpenEdit();
-        P.ValidateCode.Invoke();
-    end;
-
-    [Test]
-    procedure List_OpenEdit_BoundNormalFields()
-    var
-        P: TestPage "PS List BoundNormal";
     begin
         Seed();
         P.OpenEdit();
