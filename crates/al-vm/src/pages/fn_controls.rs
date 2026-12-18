@@ -256,10 +256,13 @@ impl Session {
         }
     }
 
-    /// `refresh_parts_asked_by_host` at the end of the open, after the second read of a part its OnAfterGetRecord asked at the
-    /// open read (`refill_part_asked_at_open`), then the host's reads after the parts (`fn_open_tail`).
+    /// `refresh_parts_asked_by_host` at the end of the open, after the second read of a part its host's read asked: through
+    /// its OnAfterGetRecord on a cell of `part_open_pins.rs` (`refill_part_asked_at_open`), or on the hosts of corpus PRs
+    /// 2072 and 2157 (`part_find_again_at_open.rs`; the two gates take disjoint pages); then the host's reads after the parts
+    /// (`fn_open_tail`).
     pub(super) fn refresh_parts_then_fn_tail(&mut self, st: &St, waiting: &[(usize, St)]) -> Result<(), Signal> {
         self.refill_part_asked_at_open(st, waiting)?;
+        self.find_part_again_at_open(st, waiting)?;
         self.refresh_parts_asked_by_host(st, waiting, true, false)?;
         self.fn_open_tail(st)
     }

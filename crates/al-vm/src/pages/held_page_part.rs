@@ -35,6 +35,7 @@ impl Session {
     pub(super) fn mark_closed_as(&mut self, st: &St, by: ClosedBy) {
         self.mark_closed(st);
         st.borrow_mut().closed_by = Some(by);
+        self.note_probe_host_closed(st);
     }
 
     /// `CurrPage.Close()` or `Close()` of a Page variable: closes as `close_with` does, the cause `ClosedBy::PageCode`.

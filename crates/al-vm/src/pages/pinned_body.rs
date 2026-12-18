@@ -65,7 +65,6 @@ pub(super) fn page_lines(program: &ir::Program, object: usize, callees: &mut Cal
                     && c.expr_source.is_none()
                     && c.array_element.is_none()
                     && c.source_text.is_none()))
-            && !c.expr_call
             && !c.bare_quoted_ext_source
             && (!c.factbox || c.kind == ir::ControlKind::Part);
         if !plain {
@@ -98,6 +97,11 @@ pub(super) fn page_lines(program: &ir::Program, object: usize, callees: &mut Cal
             ir::Binding::Var(g) => {
                 let v = o.globals.get(g)?;
                 format!(" = var {}: {}", v.name, type_text(program, &v.ty)?)
+            }
+            // A source that is a single call (`field(PartUpdate; AskPartUpdate())`, `ir::Control::expr_call`) is written
+            // `call expr`: Page Control Field serves it apart from other expressions.
+            ir::Binding::Expr(r) if c.expr_call => {
+                format!(" = call expr {}", routine_text(program, object, r, callees)?)
             }
             ir::Binding::Expr(r) => format!(" = expr {}", routine_text(program, object, r, callees)?),
             _ => return None,
@@ -293,8 +297,11 @@ pub(super) fn object_code_lines(program: &ir::Program, object: usize, callees: &
             (false, true) => "local procedure",
             (false, false) => "procedure",
         };
+        // Its attributes as written (`[EventSubscriber(...)] procedure Add(Entry: Text): ...`): one makes the procedure run
+        // on another object's event too (review of al-runner PR 10673, 2026-12-11).
+        let attributes: String = routine.attributes.iter().map(|a| format!("{} ", a.text)).collect();
         lines.push(format!(
-            "{kind} {}: {}",
+            "{attributes}{kind} {}: {}",
             signature_text(program, object, r)?,
             routine_text(program, object, r, callees)?
         ));
@@ -734,6 +741,7 @@ fn type_text(program: &ir::Program, ty: &RtType) -> Option<String> {
         RtType::Date => "Date".into(),
         RtType::Time => "Time".into(),
         RtType::DateTime => "DateTime".into(),
+        RtType::Guid => "Guid".into(),
         RtType::Option(members) => format!("Option {}", members.join(",")),
         RtType::Dictionary(k, v) => format!("Dictionary of [{}, {}]", type_text(program, k)?, type_text(program, v)?),
         RtType::Record(t, false) => format!("Record \"{}\"", program.objects.get(*t as usize)?.name),
