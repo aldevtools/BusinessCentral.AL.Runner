@@ -877,6 +877,32 @@ impl Session {
 }
 
 impl Session {
+    /// Raises the Insert error deferred for `t`, when one is and `rec` is a database record: the next access of the table
+    /// sends the queue (corpus:"LT P146 TableExt Protected"/P146_Triggers_BaseThenExtension).
+    pub(crate) fn raise_deferred_insert_of(&mut self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
+        let deferred = (self.tx.open.deferred_insert.as_ref()).is_some_and(|d| d.table == t.object as usize);
+        if rec.borrow().temporary || !deferred {
+            return Ok(());
+        }
+        let e = self.tx.open.deferred_insert.take().expect("checked").error;
+        self.tx.deferred_raised += 1;
+        Err(Signal::Error(Box::new(e)))
+    }
+
+    /// The write of a `Modify`, `Delete` or `Rename` is an access of its table too: an Insert error deferred since the
+    /// statement began (by a statement of its triggers) comes out after the table extensions' `OnModify`, `OnDelete` or
+    /// `OnRename` and before the row is written, so no `OnAfter` trigger runs (assumption `insert-queue-sent-at-write`:
+    /// cells `EM_L1V_InsSame`, `ED_L1V_InsSame`, `ER_L1V_InsSame`).
+    pub(crate) fn send_queue_at_write(&mut self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
+        let raised = self.raise_deferred_insert_of(t, rec);
+        if raised.is_err() {
+            assume(Assumption::InsertQueueSentAtWrite);
+        }
+        raised
+    }
+}
+
+impl Session {
     /// A record method of a page background task's worker on `rec`'s table while the test session's insert queue of that table
     /// holds rows: the worker does not see them (pages/background-tasks/BgTaskInsertQueue.al:234, :262, :277, :312, :361, :412,
     /// :427, :443, and a worker that page code starts, :548; they show once the queue is sent, :247, :294, :331, :393, :566). A

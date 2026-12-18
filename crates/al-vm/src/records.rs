@@ -1132,6 +1132,8 @@ impl Session {
     fn delete_row(&mut self, t: &TableDef, rec: &Rec, run: bool, delete_all: Option<RowOf>) -> Result<Value, Signal> {
         let of_al = self.take_write_of_al(crate::state::WriteOfAl::Delete) || delete_all.is_some();
         let cx = self.cx_for(rec, t)?;
+        // The row's key and stored version when the statement begins (`raise_if_written_since`).
+        let mut entry = (Vec::new(), None, self.store.change_counter());
         // A Delete through a stale buffer follows the rule of a Modify (corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_NothingAfterCommit, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_OtherGetModifyUnchanged); with
         // triggers or events, where the check falls among them is pinned for the shapes below only.
         if !rec.borrow().temporary && t.fields.iter().any(|f| f.id == 2_000_000_005) {
@@ -1142,6 +1144,7 @@ impl Session {
                 .map_err(|e| Signal::unsupported(format!("{e}")))?;
             let i = t.fields.iter().position(|f| f.id == 2_000_000_005).expect("checked");
             if let Some(Value::BigInteger(theirs)) = stored.as_ref().map(|r| r[i].clone()) {
+                entry = (pk.clone(), Some(Value::BigInteger(theirs)), entry.2);
                 let verdict = self.stale_verdict(t, rec, &cx, &pk, theirs, StaleWrite::Delete)?;
                 if verdict != StaleVerdict::Fresh {
                     let mut ext = false;
@@ -1214,6 +1217,8 @@ impl Session {
             self.run_insert_delete_ext_trigger(t, "OnDelete", rec, call.0.as_ref())?;
         }
         self.global_trigger(t, GlobalOp::Delete, rec, None)?;
+        self.send_queue_at_write(t, rec)?;
+        self.raise_if_written_since(t, rec, (&entry.0, entry.1.as_ref(), entry.2))?;
         let user_row = self.is_user_row(t, rec.borrow().temporary);
         if user_row {
             self.user_before_delete(t, rec)?;
@@ -1861,6 +1866,17 @@ impl Session {
             return Ok(());
         };
         if !self.system_id_taken(rec, t)? {
+            return Ok(());
+        }
+        // A row with the record's primary key exists as well: the Insert reports the primary key, at its write (assumption
+        // `insert-key-error-before-system-id`: cells `EI_R1V_ModOther`, `EI_R1V_RenOther`, `EI_R1V_InsOther_NoTrig`).
+        let pk = Self::sql_key(rec, t, &rec.borrow().fields);
+        let cx = self.cx_for(rec, t)?;
+        let key_exists = (self.store_for(rec)?.get(&cx, t, &pk))
+            .map_err(|e| Signal::unsupported(format!("{e}")))?
+            .is_some();
+        if key_exists {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::InsertKeyErrorBeforeSystemId);
             return Ok(());
         }
         let id = rec.borrow().fields[i].clone();

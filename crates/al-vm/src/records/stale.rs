@@ -468,6 +468,43 @@ impl Session {
         at == self.store.change_counter()
     }
 
+    /// A `Modify` or `Delete` whose row another record variable wrote since the statement began (a statement of its own
+    /// triggers or subscribers): the write raises DB:RecordChanged after the table extensions' `OnModify` or `OnDelete`, and
+    /// the row keeps what that statement wrote (assumption `row-written-during-statement`: cells `TM_L1V_ModSame`,
+    /// `EM_L1V_ModSame`, `ED_L1V_ModSame`). A write through the statement's own record gave the buffer the new version and
+    /// raises nothing (`EM_R1V_ModSame`). `entry`: the row's key and its stored version when the statement began, and the
+    /// store's change counter then. A buffer whose key a trigger changed keeps main's answer.
+    pub(crate) fn raise_if_written_since(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        (pk, version, before): (&[Value], Option<&Value>, u64),
+    ) -> Result<(), Signal> {
+        let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_005) else {
+            return Ok(());
+        };
+        let Some(Value::BigInteger(at_entry)) = version else {
+            return Ok(());
+        };
+        if rec.borrow().temporary || before == self.store.change_counter() {
+            return Ok(());
+        }
+        if !super::stale_rule::same_key(&Self::sql_key(rec, t, &rec.borrow().fields), pk) {
+            return Ok(());
+        }
+        let cx = self.cx_for(rec, t)?;
+        let stored = (self.store_for(rec)?.get(&cx, t, pk)).map_err(|e| Signal::unsupported(format!("{e}")))?;
+        let Some(Value::BigInteger(now)) = stored.as_ref().map(|r| r[i].clone()) else {
+            return Ok(());
+        };
+        let mine = matches!(&rec.borrow().fields[i], Value::BigInteger(m) if *m == now);
+        if now == *at_entry || mine {
+            return Ok(());
+        }
+        assume(Assumption::RowWrittenDuringStatement);
+        Err(self.record_changed(t, rec)?)
+    }
+
     /// The error of a write through a stale buffer (corpus:"Test Record Stale Buffer Write").
     pub(crate) fn record_changed(&self, t: &TableDef, rec: &Rec) -> Result<Signal, Signal> {
         let identification = self.identification(t, &rec.borrow().fields)?;

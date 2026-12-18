@@ -189,19 +189,8 @@ impl Session {
         // stay buffered: corpus:"LT P146 TableExt Protected"/P146_Triggers_BaseThenExtension, where
         // `R2.Insert(true)` succeeds and the next Modify raises it). A Get of a page background task's worker in the measured
         // shapes raises nothing (`worker_get_past_deferred`); its other reads are refused before (`hide_queued_from_worker`).
-        if insert_buffer::sends_queue(method)
-            && !rec.borrow().temporary
-            && !self.worker_get_past_deferred(method, t.object)
-            && self
-                .tx
-                .open
-                .deferred_insert
-                .as_ref()
-                .is_some_and(|d| d.table == t.object as usize)
-        {
-            let e = self.tx.open.deferred_insert.take().expect("checked").error;
-            self.tx.deferred_raised += 1;
-            return Err(Signal::Error(Box::new(e)));
+        if insert_buffer::sends_queue(method) && !self.worker_get_past_deferred(method, t.object) {
+            self.raise_deferred_insert_of(&t, rec)?;
         }
         if let Some(schema) = self.engine.program.objects[t.object as usize]
             .table
@@ -808,6 +797,9 @@ impl Session {
                 // same for the events). A row a page saves carries the page's own previous row
                 // (corpus:"Test xRec Page Contracts"/Record_Modify_FromPage_xRecHoldsPreviousValue).
                 let stored_row = stored.clone();
+                let entry_counter = self.store.change_counter();
+                let entry_version = (t.fields.iter().position(|f| f.id == 2_000_000_005))
+                    .and_then(|i| stored_row.as_deref().map(|r| r[i].clone()));
                 // The buffer's version before this Modify and its origin, for the own Modify after an own Insert or Get below.
                 let version_before = t.fields.iter().position(|f| f.id == 2_000_000_005).map(|i| {
                     let r = rec.borrow();
@@ -850,6 +842,8 @@ impl Session {
                     self.run_ext_trigger(&t, "OnModify", rec, xrec.as_ref())?;
                 }
                 self.global_trigger(&t, GlobalOp::Modify, rec, xrec.as_ref())?;
+                self.send_queue_at_write(&t, rec)?;
+                self.raise_if_written_since(&t, rec, (&pk, entry_version.as_ref(), entry_counter))?;
                 if self.is_user_row(&t, rec.borrow().temporary) {
                     self.user_before_modify(&t, rec)?;
                 }
@@ -1991,6 +1985,7 @@ impl Session {
                     self.run_trigger(t.object as usize, tr, rec, Some(&xrec))?;
                 }
                 self.run_ext_trigger(&t, "OnRename", rec, Some(&xrec))?;
+                self.send_queue_at_write(&t, rec)?;
                 self.raise_deferred_auto_increment(&cx, &t, rec, &xrec, (&old_pk, &old), auto_increment_refusal)?;
                 self.blank_key_rename_raise(&t, rec, blank_key, &old)?;
                 let (_, mark) = self.marked(|s| s.bump_row_version(&t, rec));
