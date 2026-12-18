@@ -529,7 +529,10 @@ fn a_recordref_lock_is_flagged_in_both_directions_of_the_company() {
     }
     assert_eq!(flags("Answer", &["lockref", "modify"]), result("written", true, false));
     // A RecordRef lock after a Record lock of another table carries the id too (review of PR 10898, round 3, MED 2).
-    assert_eq!(flags("Answer", &["lockside lockref", "modify"]), result("written", true, false));
+    assert_eq!(
+        flags("Answer", &["lockside lockref", "modify"]),
+        result("written", true, false)
+    );
     assert_eq!(
         flags("Answer", &["lockrefother", "modify"]),
         result("raised", false, true)
