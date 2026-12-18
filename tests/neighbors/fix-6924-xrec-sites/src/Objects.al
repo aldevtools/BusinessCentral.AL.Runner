@@ -134,6 +134,12 @@ table 56300 "NXS Row"
                 OnTwoUnbound(Rec, IsHandled, CurrFieldNo);
             13:
                 OnTwoUnboundFull(Rec, IsHandled, CurrFieldNo);
+            14:
+                OnOneUnbound(Rec, IsHandled, CurrFieldNo);
+            15:
+                OnRecUnbound(Rec, IsHandled, CurrFieldNo);
+            16:
+                OnRecFullUnbound(Rec, IsHandled, CurrFieldNo);
         end;
     end;
 
