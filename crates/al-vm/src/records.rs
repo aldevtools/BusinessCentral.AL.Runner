@@ -2502,12 +2502,7 @@ impl Session {
             }
         }
         self.appended_key_record_op(method, rec)?;
-        if method.writes_filters() {
-            rec.borrow_mut().filter_generation.bump();
-        }
-        if let (RecordOp::CopyFilter, Some(Value::Record(target))) = (method, args.get(1)) {
-            target.borrow_mut().filter_generation.bump();
-        }
+        Self::note_filter_write(method, rec, args);
         if !reads_table_metadata(method) {
             write_call_xrec::note_buffer_read(rec);
         }
