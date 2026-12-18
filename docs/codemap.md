@@ -453,7 +453,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `lock_table_wait.rs`: Errors LockTable raises before it locks. Entry: `Session::lock_table_wait_check`.
 - `partial.rs`: Partial records (SetLoadFields, LoadFields). Entry: `note_partial_fetch`.
 - `query_cache.rs`: Background task query cache. Entry: `cached_get`.
-- `platform/` (34 files): Platform system table rows. Entry: `Providers`.
+- `platform/` (35 files): Platform system table rows. Entry: `Providers`.
 - `queries.rs`: Query objects: Open, Read, column values, SaveAs. Entry: `query_op`.
 - `query_save_as.rs`: Bytes Query.SaveAsXml and SaveAsJson write. Entry: `render`.
 - `query_reopen.rs`: Pinned second Query.Open while rows are left. Entry: `query_reopen_step`.

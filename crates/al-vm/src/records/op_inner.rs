@@ -1975,8 +1975,9 @@ impl Session {
                 // Rec carries the new key and xRec the old row in the events and the trigger
                 // (corpus:"Test Table Event Dispatch"/TableEvent_OnAfterRename_Subscriber_FiresWithOldAndNewKeys).
                 let old_fields = old.clone();
-                rec.borrow_mut().fields = new.clone().into();
+                crate::platform::relation_field_no_readers::renamed(&mut rec.borrow_mut().fields, new.clone());
                 let (xrec, _write_call) = self.write_call_xrec(CallKind::Rename, from_al, rec, old.clone());
+                xrec.borrow_mut().fields.set_value_mark(rec.borrow().fields.value_mark());
                 // Rename always runs the trigger; RunTrigger is true (docs/probes-needed.md).
                 self.table_event(&t, "onbeforerenameevent", rec, Some(&xrec), true, None)?;
                 self.run_ext_trigger(&t, "OnBeforeRename", rec, Some(&xrec))?;

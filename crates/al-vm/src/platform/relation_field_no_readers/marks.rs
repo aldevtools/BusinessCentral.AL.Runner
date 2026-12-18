@@ -7,7 +7,10 @@
 //!   whose key is the field it describes ([`Session::relation_field_no_load`]); copied by every copy of the buffer (a clone,
 //!   an assignment through [`copied`], TransferFields from a Field record through [`transferred`]); dropped by an AL
 //!   write of the value ([`al_write`]).
-//! - A stored row of a temporary Field table is values alone, so its mark is kept beside it ([`StoredMarks`]).
+//! - A stored row of a temporary Field table is values alone, so its mark is kept beside it ([`StoredMarks`]): copied with
+//!   the rows into a background session's table, moved with the tables to the next session, dropped with a freed table.
+//! - A page keeps its rows as values alone and puts them back into its record: a page control's read of such a 0 is
+//!   marked by the row's key ([`Session::relation_field_no_page_row_read`], `relation_field_no_row_read`).
 //! - A read marks the assumption only where the read value carries the mark ([`relation_field_no_value_read`]). A row
 //!   the database holds is read by its key ([`relation_field_no_database_row_read`]).
 
@@ -20,6 +23,9 @@ use std::collections::HashMap;
 
 use super::Rec;
 use crate::{Session, Signal};
+
+#[cfg(test)]
+mod tests;
 
 /// A read of the value at `at` of buffer `fields` marks the assumption that value rests on, and only such a read. Every read
 /// of a record field asks this, so all but a read of a marked value end at the two comparisons here.
@@ -50,6 +56,15 @@ pub(crate) fn copied(values: Vec<Value>, from: &RecordState, to: &RecordState) -
         fields.set_value_mark(from.fields.value_mark());
     }
     fields
+}
+
+/// Rename gives buffer `fields` the values `values`, its own with the new key: the buffer keeps its mark through the
+/// triggers and events (RelationFieldNo is no key field of the Field table, whose key is TableNo, No.), and the xRec they
+/// see, the buffer before, takes the same mark (records/op_inner.rs).
+pub(crate) fn renamed(fields: &mut Fields, values: Vec<Value>) {
+    let mark = fields.value_mark();
+    *fields = Fields::from(values);
+    fields.set_value_mark(mark);
 }
 
 /// TransferFields writes `written` into buffer `to` of program object `object` from buffer `from`, of the same table
@@ -123,6 +138,28 @@ impl StoredMarks {
         self.rows(table).iter().find(|(k, _)| same_key(k, key)).map(|(_, m)| *m)
     }
 
+    /// Table `to` was made a copy of the rows of table `from` (a temporary record handed to a background session,
+    /// bgsession.rs): its rows take their marks along.
+    pub(crate) fn copy_table(&mut self, from: u64, to: u64) {
+        let rows = self.rows(from).to_vec();
+        if !rows.is_empty() {
+            self.0.insert(to, rows);
+        }
+    }
+
+    /// The marks of the tables of the session before, which this one takes over under the same ids
+    /// (`Session::adopt_single_instances`).
+    pub(crate) fn adopt(&mut self, moved: StoredMarks) {
+        self.0.extend(moved.0);
+    }
+
+    /// Frees temporary table `table` of `temps` (the session's), whose last record variable is gone: its marks go with its
+    /// rows.
+    pub(crate) fn free(&mut self, temps: &mut HashMap<u64, al_data::memory::MemStore>, table: u64) {
+        temps.remove(&table);
+        self.0.remove(&table);
+    }
+
     /// The row of table `table` under key `key` now has mark `mark`.
     fn put(&mut self, table: u64, key: Vec<Value>, mark: Option<ValueMark>) {
         if let Some(rows) = self.0.get_mut(&table) {
@@ -174,6 +211,28 @@ impl Session {
         }
         let at = self.engine.table_facts[r.table as usize].relation_field_no?;
         Some((r.temp_id.as_ref()?.id(), at))
+    }
+
+    /// A page control's read of the field at `at` of page record `rec`, a record of a temporary Field table: the page puts
+    /// its rows back into `rec` as values alone (pages/state `WindowRow`), so an unmarked RelationFieldNo 0 there marks
+    /// what the stored row under the buffer's key was stored with. A 0 AL wrote into the page's record under such a key is
+    /// marked too: a flag more, never a clean answer less.
+    pub(super) fn relation_field_no_page_row_read(&self, rec: &Rec, at: usize) {
+        let Some((id, p)) = self.temporary_field_table(rec).filter(|&(_, p)| p == at) else {
+            return;
+        };
+        let r = rec.borrow();
+        if r.fields.value_mark().is_some() || !matches!(r.fields.get(p), Some(Value::Integer(0))) {
+            return;
+        }
+        let Ok(t) = self.table(rec) else {
+            return;
+        };
+        if let Some((m, a)) = self.relation_field_no_stored.get(id, &t.primary_key(&r.fields))
+            && m as usize == p
+        {
+            assume(a);
+        }
     }
 
     /// Buffer `r` takes `row` of table `t` (records.rs `load`): with the mark of the row of the database Field table, told by

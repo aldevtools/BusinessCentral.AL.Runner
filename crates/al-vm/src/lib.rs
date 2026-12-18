@@ -1900,7 +1900,7 @@ impl Session {
     /// variable uses it any more).
     pub fn temporary_tables_held(&mut self) -> usize {
         for dead in self.temp_release.borrow_mut().drain(..) {
-            self.temps.remove(&dead);
+            self.relation_field_no_stored.free(&mut self.temps, dead);
         }
         self.temps.len()
     }

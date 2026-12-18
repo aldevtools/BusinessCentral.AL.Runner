@@ -479,7 +479,7 @@ impl Session {
                 // Tables whose last record variable is gone are freed first.
                 if !self.temp_release.borrow().is_empty() {
                     for dead in self.temp_release.borrow_mut().drain(..) {
-                        self.temps.remove(&dead);
+                        self.relation_field_no_stored.free(&mut self.temps, dead);
                     }
                 }
                 (self.temps.entry(id).or_default(), unmeasured)

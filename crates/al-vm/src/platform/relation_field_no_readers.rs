@@ -33,7 +33,8 @@ use crate::{Session, Signal};
 
 mod marks;
 pub(crate) use marks::{
-    StoredMarks, al_write, copied, relation_field_no_database_row_read, relation_field_no_value_read, transferred,
+    StoredMarks, al_write, copied, relation_field_no_database_row_read, relation_field_no_value_read, renamed,
+    transferred,
 };
 
 type Rec = Rc<RefCell<RecordState>>;
@@ -456,11 +457,17 @@ impl Session {
         reader: Reader,
     ) -> Result<(), Signal> {
         self.relation_field_no_buffer_read(rec, pos);
+        if let (Reader::PageControl(..), Some(at)) = (reader, pos) {
+            self.relation_field_no_page_row_read(rec, at);
+        }
         let Some(t) = self.database_field_table_of(rec) else {
             return Ok(());
         };
         let p = relation_field_no_pos(&t);
         if pos.is_none_or(|x| x == p) && no_field_zero(&t, &rec.borrow().fields) {
+            // The 0 is taken for the platform's by its value here, so the row's key tells what it rests on: a buffer that
+            // came back from a page's rows has lost its mark (pages/state `WindowRow`).
+            relation_field_no_database_row_read(&self.engine, t.object as usize, &rec.borrow().fields, p);
             return relation_field_no_read(reader).map_err(Signal::unsupported);
         }
         Ok(())
