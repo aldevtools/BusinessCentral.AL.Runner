@@ -188,3 +188,33 @@ fn a_served_cell_is_read_in_the_next_test_only() {
         "a test after the next one"
     );
 }
+
+/// Every trapped-error cell of corpus PR 2342 draws on the sequence exactly one Range(3) and then one Next, in the test or in
+/// the run it makes (SqTrappedErrorFunction.al:11-30): a trap beside other draws is no cell's (review of PR 10949, LOW 1).
+#[test]
+fn a_trap_beside_other_draws_than_one_range_and_then_one_next() {
+    let all = key("");
+    let trapped = |calls: &[(&'static str, u32)]| {
+        let mut test = stretch(Kind::Sequence, &all, calls, 0);
+        test.beyond = Beyond::TrappedError;
+        test
+    };
+    let measured = trapped(&[("Range", 0), ("Next", 0)]);
+    assert_eq!(
+        left(&served(&all), &found(&all), &measured),
+        Left::Kept(Assumption::RunnerFunctionTrappedError)
+    );
+    // Two Ranges and a Next, a Next before the Range, two Nexts beside a Range, a Range alone.
+    for calls in [
+        &[("Range", 0), ("Range", 0), ("Next", 0)][..],
+        &[("Next", 0), ("Range", 0)][..],
+        &[("Range", 0), ("Next", 0), ("Next", 0)][..],
+        &[("Range", 0)][..],
+    ] {
+        assert_eq!(
+            text(&served(&all), &found(&all), &trapped(calls)),
+            "a trapped error beside draws other than one Range of 3 and then one Next",
+            "{calls:?}"
+        );
+    }
+}

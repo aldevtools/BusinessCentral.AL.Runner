@@ -1298,6 +1298,58 @@ codeunit 50723 "MT Read Between"
     }
 }
 
+/// Every trapped-error cell of corpus PR 2342 draws a Range of 3 (SqTrappedErrorFunction.al:11-30): a Range(2) and a Next
+/// beside a trap is no cell's, so the later read is refused; main serves it through runner-function-trapped-error (review of
+/// PR 10949, LOW 1). The count travels from the draw to the rule.
+#[test]
+fn a_trap_beside_a_range_of_two_and_a_next_is_refused() {
+    const APP: &str = r#"codeunit 50724 "MT Install Two"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    begin
+        NumberSequence.Insert('MT4', 100, 1);
+        if NumberSequence.Next('MT4') = 0 then;
+    end;
+}
+codeunit 50725 "MT Range Two"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws()
+    begin
+        if NumberSequence.Range('MT4', 2) = 0 then;
+        if NumberSequence.Next('MT4') = 0 then;
+        asserterror Error('trap');
+    end;
+    [Test] procedure C_Reads() begin if NumberSequence.Current('MT4') <> 103 then Error('current'); end;
+}
+"#;
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("trap-range-two");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010950", "TrapRangeTwo", &[]),
+    );
+    write(&dir, "src/Tests.al", APP);
+    for bc in ["27.5.0.0", "28.5.0.0", "29.0.0.0"] {
+        let o = alrunner(&[
+            "test",
+            dir.to_str().unwrap(),
+            "--no-download",
+            "--output-json",
+            "--isolation",
+            "test",
+            "--bc-version",
+            bc,
+        ]);
+        let doc = json_of(&o);
+        assert_eq!(row(&doc, "Codeunit50725.B_Draws")["status"], "pass", "{bc}: {doc}");
+        assert_eq!(row(&doc, "Codeunit50725.C_Reads")["status"], "error", "{bc}: {doc}");
+    }
+}
+
 /// Issue 9941: a test that `--exclude-test-exact` or `--exclude-test` leaves out does not run, also when the rest of
 /// its codeunit runs whole (no `--run-selected-only`): it costs no time, and its global does not reach the later tests,
 /// as BC's test tool skips a test method that is not enabled (issue 5611). The siblings no option names still run.
