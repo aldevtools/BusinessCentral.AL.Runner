@@ -255,8 +255,8 @@ impl Session {
     /// A row trigger that moves Rec, changes its view or writes the row is not read from its body: `walk_row_undisturbed` checks the
     /// state after each row (cell TB). The rows the view holds past the window, else `None`: the answer of `last_reads_long_view_pinned` or the earlier behavior.
     fn last_walks_to_end(&mut self, st: &St) -> Result<Option<usize>, Signal> {
-        // The calls the test made since the open: reads and moves inside the rows the client holds (corpus:"LT ListRows OpenAG"/
-        // OpenView_OnlyRec5Rows_ReadsAtOpen, "LT F3 List Cursor"/Nav_TwelveRows_OpenLastPreviousFirstNext, ReadTriggerLongListCells.al:190-192),
+        // The calls the test made since the open: reads and moves inside the rows the client holds (corpus:"LT ListRows OpenAG"/OpenView_OnlyRec5Rows_ReadsAtOpen,
+        // "LT F3 List Cursor"/Nav_TwelveRows_OpenLastPreviousFirstNext, ReadTriggerLongListCells.al:190-192),
         // `Editable` (LastOnLongList.al:341), and this `Last`. An action, a typed value or a write has no cell (cell PC).
         const CALLS: &[TestCall] = &[
             TestCall::Read,
