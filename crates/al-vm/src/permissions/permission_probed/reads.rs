@@ -124,7 +124,7 @@ impl Session {
         let away = match missing.as_slice() {
             [] if other_company && method == RecordOp::FindSet => Some(OneAway::OtherCompany),
             [] => return self.mains_answer(denied, access, by),
-            [fact] if !other_company => self.measured_value(*fact, rec, access, indirect, by, caller, method, rows)?,
+            [fact] if !other_company => self.measured_fact_value(*fact, rec, access, indirect, by, caller, method, rows)?,
             _ => None,
         };
         match away {
@@ -175,7 +175,7 @@ impl Session {
 
     /// The value of `fact`, the one fact of main's read that the read of `rec` does not have, when a cell measures it.
     #[allow(clippy::too_many_arguments)]
-    fn measured_value(
+    fn measured_fact_value(
         &self,
         fact: Fact,
         rec: &crate::records::Rec,
