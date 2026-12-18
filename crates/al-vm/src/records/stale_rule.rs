@@ -198,9 +198,10 @@ impl Session {
         if tx.rolled_back {
             return Self::after_rollback(tx, (t, company, pk), row_touched, read_lock, write);
         }
-        // A lock of the table in another company only, and no contact: `stale-buffer-lock-other-company` below covers it, also through
-        // a RecordRef and beside RecordRef locks of other tables (corpus PR 2325 F1 to F6; corpus PR 2335
-        // OtherCompanyBuffer_ModifyFalse_SessionCompany_RecordRefLock).
+        // A lock of the table only in the other of two companies, and no contact: `stale-buffer-lock-other-company` below covers it,
+        // also through a RecordRef and beside RecordRef locks of other tables (corpus PR 2325 F1 to F6 for a buffer of the
+        // session's company; corpus PR 2335 OtherCompanyBuffer_ModifyFalse_SessionCompany_RecordRefLock, that lock alone, for a
+        // buffer of another company).
         let locked_elsewhere = tx.open.table_locked_elsewhere_only(t.object, company);
         // Every RecordRef lock is noted, also one after a Record lock of another table, which leaves `lock_unpinned` empty (review
         // of PR 10898, round 3, MED 2).
