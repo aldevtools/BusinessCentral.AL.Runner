@@ -25,8 +25,9 @@
 //! object id within an app, dependency order along a path, app id for two independent apps
 //! (assumption `report-ext-independent-app-order`); and `page_extension_key`, the order page
 //! extensions apply in (the merge in `build_shared` and the join order of the linked page); and
-//! `table_extension_order`, the order in which BC compiles the files of table extensions. Entry
-//! points: `report_extension_order`, `page_extension_key`, `table_extension_order`.
+//! `table_extension_order`, the order in which BC compiles the files of table extensions; and
+//! `enum_value_order`, the order AL sees the values of an extended enum in. Entry points:
+//! `report_extension_order`, `page_extension_key`, `table_extension_order`, `enum_value_order`.
 
 use crate::workspace::Workspace;
 use al_builtins::assumptions::Assumption;
@@ -165,6 +166,35 @@ pub(crate) fn table_extension_order(ws: &Workspace) -> Vec<(u32, Option<Vec<u32>
     // (al-sema tests/lazy_load.rs, a_workspace_that_reaches_nothing_in_the_dependency_reads_none_of_its_files).
     (0..ws.objects.len())
         .filter(|&t| ws.objects[t].kind == al_ir::ObjKind::Table && ws.in_compile(t))
+        .filter_map(order)
+        .collect()
+}
+
+/// The ordinals of each enum whose values BC lists in another order than that of the program (`Members::enum_values`), in BC's order: the
+/// values of the enum, then those of its enum extensions by object id, each as declared (corpus PR 2338 (open),
+/// table-objects/extensions/extension-list-order/ExtensionListOrder.al: EnumOrdinals_OneFile and EnumOrdinals_Files; the place in the
+/// file, the name of the file or of the extension and the ordinals each give another list there). Those cells have the enum and its
+/// extensions in one app. An extension of another app keeps the order of the program, as on main and without a mark: the owner's
+/// decision for unmeasured shapes (al-runner pull request 10900, review round 1).
+pub(crate) fn enum_value_order(ws: &Workspace) -> Vec<(u32, Vec<i32>)> {
+    let order = |e: usize| {
+        let exts: Vec<usize> = ws.extensions_of(e).iter().copied().filter(|&x| ws.usable(x)).collect();
+        if exts.iter().any(|&x| ws.objects[x].app != ws.objects[e].app) {
+            return None;
+        }
+        let mut by_id = exts.clone();
+        by_id.sort_by_key(|&x| (ws.objects[x].id, x));
+        (by_id != exts).then(|| {
+            let ordinals = std::iter::once(e)
+                .chain(by_id)
+                .flat_map(|x| crate::members::own_enum_values(ws, x))
+                .map(|(ordinal, _)| ordinal as i32)
+                .collect();
+            (e as u32, ordinals)
+        })
+    };
+    (0..ws.objects.len())
+        .filter(|&e| ws.objects[e].kind == al_ir::ObjKind::Enum)
         .filter_map(order)
         .collect()
 }
