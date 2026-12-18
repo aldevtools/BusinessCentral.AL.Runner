@@ -1,0 +1,4 @@
+{ "id": "10628000-0000-4000-8000-000000055740", "name": "Neighbor 10628-range-route-required", "publisher": "Neighbor 10628", "version": "1.0.0.0",
+  "platform": "27.0.0.0", "runtime": "16.0",
+  "idRanges": [ { "from": 55740, "to": 55759 } ],
+  "dependencies": [] }

@@ -1,0 +1,1 @@
+Test and CI tooling only: --awaiting-assumptions reads AL_AWAITING_EXTRA (set by tests only) and the new test target; no AL code or runtime result changes.

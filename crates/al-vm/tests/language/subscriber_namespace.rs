@@ -8,6 +8,7 @@ use al_builtins::assumptions;
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
 use al_sema::workspace::AppSource;
+use al_testkit::refusal as refused;
 
 fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
     AppSource {
@@ -125,13 +126,6 @@ fn a_name_one_object_has_binds_as_before_without_a_mark() {
     let (r, hits) = run(repro(USING_COPY, "\"Shared Name\""), "PingOnly");
     assert!(al_testkit::boolean(r));
     assert!(hits.is_empty());
-}
-
-fn refused(r: Result<Value, Signal>) -> String {
-    match r {
-        Err(Signal::Unsupported(why)) => why.to_string(),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
 }
 
 /// Files whose plain name the AL compilers of BC 28 and 29 reject (corpus PR 1423, must-not-compile 3171 to 3173: AL0275 and

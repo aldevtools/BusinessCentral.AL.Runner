@@ -82,7 +82,7 @@ enum Caller {
 const REFUSED: &str = "an Option variable handed to a `var` Option parameter with another member list, from a caller the probe does not measure (not pinned)";
 
 /// Whether the corpus pins `caller`, with members, handed by `call` to a `var` Option parameter declared without
-/// members (OptionVarMemberLists.al (OVML), OptionVarMemberlessCallers.al (OVMC), OptionVarMemberlessWrites.al (OVMW)). An event's cells reach the publisher through a procedure (`RaiseMemberless`), so
+/// members (corpus:"OVM Member Lists Tests" (OVML), corpus:"OVN Memberless Callers Tests" (OVMC), corpus:"OVN Memberless Writes Tests" (OVMW)). An event's cells reach the publisher through a procedure (`RaiseMemberless`), so
 /// they measure the procedure call.
 fn measured_memberless(call: Call, caller: Caller) -> bool {
     use Call::{Interface, Procedure};
@@ -132,7 +132,7 @@ impl Lowerer<'_> {
     /// - a parameter with members: a record field or an array element (the usual conversion, as on main); from a procedure
     ///   call, a variable of the `var` section with other members or without members (OVML:398, :432), a parameter passed by
     ///   value (OVMC:131, :215) and a global with members of the running object
-    ///   (OptionVarMemberlessUnheard.al:415, :423); from a procedure call or an interface method, a memberless `var`
+    ///   (corpus:"OVU Unheard Callers Tests"/OtherMembersParameter_HandsOnToUnheard); from a procedure call or an interface method, a memberless `var`
     ///   parameter of the routine, which the run lets through or refuses by the list its value carries (al-vm
     ///   `var_option::carried_args`, assumption var-option-carried-members, corpus PR 1569).
     /// - a procedure's `var` array parameter of memberless Options, the caller an array with members of the `var` section
@@ -208,13 +208,12 @@ impl Lowerer<'_> {
     }
 
     fn var_option_caller(&mut self, a: &SyntaxNode, arg: &ir::Arg) -> Caller {
-        let params = self.var_params.len();
         let ir::Arg::Ref(place) = arg else {
             return Caller::Other;
         };
         match place {
             ir::Place::Local(s) if Some(*s) == self.named_ret => Caller::NamedReturn,
-            ir::Place::Local(s) if *s >= params => Caller::DeclaredLocal,
+            ir::Place::Local(s) if self.is_var_section_slot(*s) => Caller::DeclaredLocal,
             ir::Place::Local(s) if !self.var_params[*s] => Caller::ByValueParameter,
             ir::Place::Local(_) => match self.ty_of(a) {
                 Ty::Option(m) if memberless(&m) => Caller::MemberlessVarParameter,
@@ -237,10 +236,9 @@ impl Lowerer<'_> {
 
     /// The kind of record `base` is, for a field argument; `None`: the named return value or a record of another place.
     fn record_of(&self, base: &ir::Place) -> Option<Record> {
-        let params = self.var_params.len();
         match base {
             ir::Place::Local(s) if Some(*s) == self.named_ret => None,
-            ir::Place::Local(s) if *s >= params => Some(Record::Declared),
+            ir::Place::Local(s) if self.is_var_section_slot(*s) => Some(Record::Declared),
             ir::Place::Local(s) if self.var_params[*s] => Some(Record::VarParameter),
             ir::Place::Local(_) => Some(Record::ByValueParameter),
             ir::Place::Global(s) if Some(*s) == self.rec_slot => Some(Record::Rec),
@@ -252,10 +250,9 @@ impl Lowerer<'_> {
     /// The kind of array `base` is, for an element argument; `None`: a `var` parameter, the named return value or an array
     /// of another place.
     fn array_of(&self, base: &ir::Place) -> Option<Array> {
-        let params = self.var_params.len();
         match base {
             ir::Place::Local(s) if Some(*s) == self.named_ret => None,
-            ir::Place::Local(s) if *s >= params => Some(Array::Declared),
+            ir::Place::Local(s) if self.is_var_section_slot(*s) => Some(Array::Declared),
             ir::Place::Local(s) if !self.var_params[*s] => Some(Array::ByValueParameter),
             ir::Place::Global(_) => Some(Array::Global),
             _ => None,
