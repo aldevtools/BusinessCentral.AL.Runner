@@ -1298,6 +1298,115 @@ codeunit 50723 "MT Read Between"
     }
 }
 
+/// A test between the draws and a read that passed, drew nothing on the sequence and only trapped an error or ran a
+/// codeunit that ended well is no cell's shape: in the cells the tests between only read and take a Next
+/// (SqTrappedErrorFunction.al:9-10 of corpus PR 2342, SqCodeunitRunFunction.al:12 of corpus PR 2341). Main serves the later
+/// read through the assumption of the draws, a flagged pass, and so does this branch (review of PR 10949, round 2, HIGH 1).
+/// This test pins main's answer until the cells are measured.
+#[test]
+fn a_test_between_that_traps_an_error_or_runs_a_codeunit_keeps_mains_answer() {
+    const APP: &str = r#"codeunit 50742 "MT Install Between"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var
+        Name: Text;
+    begin
+        foreach Name in 'MT6|MT7|MT8'.Split('|') do begin
+            NumberSequence.Insert(Name, 100, 1);
+            if NumberSequence.Next(Name) = 0 then;
+        end;
+    end;
+}
+codeunit 50743 "MT Quiet"
+{
+    trigger OnRun()
+    begin
+    end;
+}
+codeunit 50744 "MT Traps Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws()
+    begin
+        if NumberSequence.Range('MT6', 3) = 0 then;
+        if NumberSequence.Next('MT6') = 0 then;
+        asserterror Error('trap');
+    end;
+    [Test] procedure C_Traps()
+    begin
+        if NumberSequence.Current('MT6') <> 104 then Error('current');
+        asserterror Error('trap');
+    end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MT6') <> 104 then Error('current'); end;
+}
+codeunit 50745 "MT Runs Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws()
+    begin
+        if NumberSequence.Range('MT7', 3) = 0 then;
+        if NumberSequence.Next('MT7') = 0 then;
+        asserterror Error('trap');
+    end;
+    [Test] procedure C_Runs()
+    begin
+        if NumberSequence.Current('MT7') <> 104 then Error('current');
+        if not Codeunit.Run(Codeunit::"MT Quiet") then Error('run');
+    end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MT7') <> 104 then Error('current'); end;
+}
+codeunit 50746 "MT Range Traps Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws()
+    begin
+        if NumberSequence.Range('MT8', 3) = 0 then;
+        if NumberSequence.Next('MT8') = 0 then;
+    end;
+    [Test] procedure C_Traps()
+    begin
+        if NumberSequence.Current('MT8') <> 104 then Error('current');
+        asserterror Error('trap');
+    end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MT8') <> 104 then Error('current'); end;
+}
+"#;
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("trap-or-run-between");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010952", "TrapOrRunBetween", &[]),
+    );
+    write(&dir, "src/Tests.al", APP);
+    for bc in ["27.5.0.0", "28.5.0.0", "29.0.0.0"] {
+        let o = alrunner(&[
+            "test",
+            dir.to_str().unwrap(),
+            "--no-download",
+            "--output-json",
+            "--isolation",
+            "test",
+            "--bc-version",
+            bc,
+        ]);
+        let doc = json_of(&o);
+        for (codeunit, between) in [(50744, "C_Traps"), (50745, "C_Runs"), (50746, "C_Traps")] {
+            for passer in ["B_Draws", between] {
+                let test = row(&doc, &format!("Codeunit{codeunit}.{passer}"));
+                assert_eq!(test["status"], "pass", "{bc} {codeunit} {passer}: {doc}");
+            }
+            let read = row(&doc, &format!("Codeunit{codeunit}.D_Reads"));
+            assert_eq!(read["status"], "pass", "{bc} {codeunit}: {doc}");
+            assert_eq!(read["flagged"], true, "{bc} {codeunit}: {doc}");
+        }
+    }
+}
+
 /// CompanySpecific = true names the sequence the overload without it reaches: a sequence inserted with true is drawn by
 /// Next(Name) (codeunits/run-onrun/SeqOverloads.al:66-83, true_next 1arg/1), and Insert(Name, Seed, Increment) makes one that
 /// Exists(Name, true) sees (session-system/TestNumberSequence.al:21-26). So the C cells of corpus PR 2342
