@@ -37,7 +37,25 @@ impl Session {
             return Ok(None);
         }
         let before = self.xrec_before_move(st);
-        self.read_block_past_the_window(st, whole, walked.is_some())?;
+        // An editable list that offers the blank line ends the walk on it: OnAfterGetCurrRecord runs once on an empty record, then
+        // the last row is read again; a view of exactly one window runs no walk at all (probe cells walk steps topic 4, assumption
+        // `last-long-list-code`).
+        let blank_end = walked.is_some() && st.borrow().new_line;
+        if blank_end && walked == Some(0) {
+            self.blank_row_current_record(st)?;
+            let mut s = st.borrow_mut();
+            s.window_eof = true;
+            s.window_whole = true;
+        } else {
+            self.read_block_past_the_window(st, whole, walked.is_some())?;
+            if blank_end {
+                self.blank_row_current_record(st)?;
+            }
+        }
+        // A view of exactly one window on a find page reads its last row once more before the `=` ask (cell Traced_OpenView_20Rows).
+        if walked == Some(0) && find_page && !blank_end {
+            self.populate_current(st)?;
+        }
         // A function column runs after the OnAfterGetRecord of the row read again and after the OnAfterGetCurrRecord of the shown row
         // (assumption `last-long-list-code`, probe cells walk steps 1a); `last_walks_to_end` served only a page that declares both.
         let columns = if walked.is_some() {
@@ -57,6 +75,13 @@ impl Session {
         if find_page {
             self.nav_find(st, "=")?;
         }
+        // A row trigger that changed Rec (`Rec.Name += 'x'`) runs again on the row as stored: the last row is a fresh read
+        // (probe cells walk steps topic 3).
+        if walked.is_some() {
+            if let Some(last) = st.borrow().window.last().map(|w| w.stored.clone()) {
+                rec.borrow_mut().fields = last.into();
+            }
+        }
         self.populate_current(st)?;
         self.note_current_row_exprs(st, &columns)?;
         // In a key other than the primary key the row is read once more (corpus:"LT SG List Key Moves" SG_Key_ThirtyRows_Moves `last`:
@@ -67,6 +92,24 @@ impl Session {
         self.current_record_trigger(st, before)?;
         self.note_current_row_exprs(st, &columns)?;
         Ok(Some(true))
+    }
+
+    /// OnAfterGetCurrRecord on an empty record, then Rec back on the last row of the window: what the client does when the walk
+    /// of an editable list reaches the blank line (probe cells walk steps topic 4: `...;R41;C0;R41;R41;C41`). A page with
+    /// OnNewRecord is not measured there and refuses.
+    fn blank_row_current_record(&mut self, st: &St) -> Result<(), Signal> {
+        if self.declares(st, "onnewrecord") {
+            return unsupported("the walk of Last to the blank line of a list with OnNewRecord (not measured)");
+        }
+        let rec = self.page_rec(st);
+        let table = rec.borrow().table as usize;
+        let last = st.borrow().window.last().map(|w| w.stored.clone());
+        let held = rec.borrow().fields.clone();
+        rec.borrow_mut().fields = self.initial_fields(table);
+        let ran = self.page_trigger(st, "onaftergetcurrrecord", vec![]);
+        rec.borrow_mut().fields = last.map_or(held, Into::into);
+        ran?;
+        self.populate_current(st)
     }
 
     /// Runs the function columns `columns` for the row Rec stands on (none: nothing).
@@ -92,10 +135,7 @@ impl Session {
         guarded: bool,
     ) -> Result<(), Signal> {
         let rec = self.page_rec(st);
-        let (last_key, last_stored) = {
-            let w = &st.borrow().window[Self::WINDOW - 1];
-            (w.key.clone(), w.stored.clone())
-        };
+        let last_stored = st.borrow().window[Self::WINDOW - 1].stored.clone();
         rec.borrow_mut().fields = last_stored.clone().into();
         // The walk's rows run the function columns after each row's OnAfterGetRecord, but the first one, the row read again
         // (`read_row_into_window`; probe cells walk steps 1a). The 21 to 39 rows of main's path keep main's answer: they run none.
@@ -106,18 +146,12 @@ impl Session {
         };
         let controls = (!columns.is_empty()).then_some(columns);
         self.populate_current(st)?;
-        if guarded {
-            self.walk_row_undisturbed(st, &last_key, &last_stored)?;
-        }
         let mut new_rows = 0;
         loop {
             if !self.nav_next(st, 1)? {
                 break;
             }
             let row = self.read_row_into_window(st, controls.as_deref())?;
-            if guarded {
-                self.walk_row_undisturbed(st, &row.key, &row.stored)?;
-            }
             st.borrow_mut().window.push(row);
             new_rows += 1;
             match pinned_rows {
@@ -134,28 +168,10 @@ impl Session {
         }
         st.borrow_mut().window_eof = true;
         st.borrow_mut().window_whole = true;
-        if new_rows == 0 {
+        if new_rows == 0 && !guarded {
             return unsupported("a list of exactly one window (the reads past it are not pinned)");
         }
         Ok(())
-    }
-
-    /// The walk's own check after each row it reads: a row trigger (OnAfterGetRecord, an extension's, OnNextRecord, OnFindRecord) left
-    /// Rec on the row just read, with the plain view and the row as stored. A body that moves Rec, changes its filters or writes the row
-    /// has no cell (`docs/probes-needed.md`, `last-long-list-code`, cell TB): the walk then refuses mid-run. No body is read.
-    fn walk_row_undisturbed(&mut self, st: &St, key: &[Value], stored: &[Value]) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
-        let on_row = Self::same_key(key, &self.row_key(&rec)?) && self.rec_view_is(st, 0);
-        let as_stored = on_row
-            && self
-                .stored_row(&rec)?
-                .is_some_and(|now| Self::same_values(stored, &now));
-        if as_stored {
-            return Ok(());
-        }
-        unsupported(
-            "a row trigger moved Rec, changed its view or wrote the row during the walk to the end (not measured)",
-        )
     }
 
     /// `Last` past a full window reads the last row it holds again, then every row after it in one go (corpus
@@ -252,6 +268,9 @@ impl Session {
             TestCall::Page(PageMethod::Next),
             TestCall::Page(PageMethod::Previous),
             TestCall::Page(PageMethod::First),
+            TestCall::Page(PageMethod::GoToKey),
+            TestCall::Other(PageMethod::Invoke),
+            TestCall::Other(PageMethod::SetFilter),
             TestCall::Page(PageMethod::Last),
         ];
         // With a function column no move comes before this `Last`: a move's own calls of the function are not pinned (probe cells walk
@@ -263,62 +282,64 @@ impl Session {
         ];
         let rec = self.page_rec(st);
         let columns = self.expression_columns(st);
-        // The routes with a cell: OpenView and OpenEdit of the test, a Page variable or the static RunModal (LastOnLongList.al:253-411,
-        // LastOnLongListCode.al). A page run by `Page.Run` and caught by a trap or a handler has none (cell RT).
-        let route = {
-            let s = st.borrow();
-            s.opened_by_test || s.modal
+        let plain_order = {
+            let r = rec.borrow();
+            r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0 && !r.marked_only && !r.temporary
         };
-        let shape = route
+        let shape = plain_order
             && self.is_list_page(st)
             && self.tree_indentation(st).is_none()
             && st.borrow().host.is_none()
-            && !st.borrow().new_line
-            && !rec.borrow().temporary
-            && self.rec_view_is(st, 0)
             && Self::test_calls_since_open_only(st, if columns.is_empty() { CALLS } else { CALLS_FN });
-        // A table the platform computes (cell VT) keeps main's answer, and so does a page with a function column that the cells do not
-        // have: those have OnAfterGetRecord and OnAfterGetCurrRecord and no part.
+        // A page with a function column that the cells do not have keeps main's answer: those have OnAfterGetRecord and
+        // OnAfterGetCurrRecord and no part.
         let columns_measured = columns.is_empty()
             || (st.borrow().parts.is_empty()
                 && self.declares(st, "onaftergetrecord")
                 && self.declares(st, "onaftergetcurrrecord"));
-        if !shape || self.source_is_platform_table(&rec)? || !columns_measured {
+        if !shape || !columns_measured || !self.stands_on_first_row_of_view(st)? {
             return Ok(None);
         }
         let n = self.view_row_count(st)? as usize;
-        if n < 2 * Self::WINDOW || !self.stands_on_first_row_of_unread_view(st)? {
-            return Ok(None);
-        }
-        Ok(Some(n - Self::WINDOW))
-    }
-
-    /// Whether the table the page reads is one the platform computes.
-    fn source_is_platform_table(&mut self, rec: &Rec) -> Result<bool, Signal> {
-        let table = self.table(rec)?;
-        Ok(self.store.is_virtual(&table))
+        Ok((n >= Self::WINDOW).then(|| n - Self::WINDOW))
     }
 
     /// Whether the page stands as a pinned long view does right after it opened: on the first row of the view, a stored row with
     /// nothing typed, with the first window read from the start of the view (`window_is_start_of_unread_view`).
     fn stands_on_first_row_of_unread_view(&mut self, st: &St) -> Result<bool, Signal> {
-        let stands = {
-            let s = st.borrow();
-            s.cursor == Cursor::Row && !s.draft && !s.dirty && s.window_from_start
-        };
-        Ok(stands && self.window_is_start_of_unread_view(st)?)
+        Ok(self.stands_on_first_row(st) && self.window_start_has_more(st, false)? == Some(true))
+    }
+
+    /// `stands_on_first_row_of_unread_view` for a view that may end with the window (`last_walks_to_end`).
+    fn stands_on_first_row_of_view(&mut self, st: &St) -> Result<bool, Signal> {
+        Ok(self.stands_on_first_row(st) && self.window_start_has_more(st, true)?.is_some())
+    }
+
+    fn stands_on_first_row(&self, st: &St) -> bool {
+        let s = st.borrow();
+        s.cursor == Cursor::Row && !s.draft && !s.dirty && s.window_from_start
     }
 
     /// Whether the window is the first 20 rows of the view, each as it is stored now, with rows left to read, and Rec is on the
     /// first of them.
     fn window_is_start_of_unread_view(&mut self, st: &St) -> Result<bool, Signal> {
+        Ok(self.window_start_has_more(st, false)? == Some(true))
+    }
+
+    /// `None` when the window is not the first 20 rows of the view as stored or Rec is not on the first; else whether rows
+    /// are left after the window.
+    fn window_start_has_more(&mut self, st: &St, cursor_anywhere: bool) -> Result<Option<bool>, Signal> {
         let rec = self.page_rec(st);
         let on_first = {
             let s = st.borrow();
-            !s.window_eof && s.window.len() == Self::WINDOW && Self::same_key(&s.window[0].key, &self.row_key(&rec)?)
+            !s.window_eof && s.window.len() == Self::WINDOW && {
+                let key = self.row_key(&rec)?;
+                let held = if cursor_anywhere { &s.window[..] } else { &s.window[..1] };
+                held.iter().any(|w| Self::same_key(&w.key, &key))
+            }
         };
         if !on_first {
-            return Ok(false);
+            return Ok(None);
         }
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
@@ -333,12 +354,12 @@ impl Session {
                     && Self::same_values(&s.window[i].stored, &probe.borrow().fields)
             };
             if !same {
-                return Ok(false);
+                return Ok(None);
             }
             self.ret_used = true;
             more = matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(1)])?, Value::Integer(n) if n != 0);
         }
-        Ok(more)
+        Ok(Some(more))
     }
 
     /// The open of a collapsed tree over a temporary source whose view is longer than the window: after the window and the row
