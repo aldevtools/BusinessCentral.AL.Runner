@@ -305,10 +305,15 @@ impl Session {
             Some(_) => lone,
         };
         // F3: one Record.Get of the row in its own company, after the lock; the other cells read nothing but the Company table,
-        // before a lock.
+        // in the step of the lock in another company, directly before it (corpus PR 2325, FailedInsertEdgeShapes.al `lockother`,
+        // `reflockother`).
         let reads = &open.reads;
+        let company_read_measured = match reads.company_read_at {
+            None => true,
+            Some(n) => !reads.company_reads_apart && locks.get(n).is_some_and(|l| l.ends_with("t elsewhere")),
+        };
         let reads_measured = !reads.outside_record_methods.get()
-            && reads.last_company_read.is_none_or(|n| n < open.locked_tables.len())
+            && company_read_measured
             && match (reads.chain.count, &reads.chain.first) {
                 (0, _) => true,
                 (1, Some(r)) => {
@@ -571,7 +576,11 @@ impl Session {
             reads.rollback.note(r.table, &r.company, key, locks_before, source);
         }
         if of_company {
-            reads.last_company_read = Some(locks_before);
+            match reads.company_read_at {
+                None => reads.company_read_at = Some(locks_before),
+                Some(n) if n != locks_before => reads.company_reads_apart = true,
+                Some(_) => {}
+            }
         } else {
             reads.chain.note(r.table, &r.company, key, locks_before, source);
         }
