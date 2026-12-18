@@ -142,32 +142,30 @@ fn the_measured_open_edit_walks_run() {
     );
 }
 
-// Test calls before the filter that no cell makes: a SetValue, moves, New, a filter on another field.
+// A blank row the test started with New(), or typed into, is not measured (probe 8230 cell L has stored rows and the landing's
+// blank row): refused. The cursor on row 3 (NextNext) is measured: the page lands on row 1.
 #[test]
-fn other_calls_before_the_filter_refuse() {
-    for proc in ["DirtyRow", "NextNext", "NewLine", "OtherFieldFirst"] {
+fn a_new_row_the_test_started_or_typed_into_refuses() {
+    for proc in ["DirtyRow", "NewLine"] {
         let why = refusal(proc);
-        assert!(why.contains("after test calls on the page no cell"), "{proc}: {why}");
+        assert!(why.contains("New() or typed into"), "{proc}: {why}");
     }
 }
 
-// After the filter only the calls of the measured walks follow.
+// The page's triggers, properties and the calls around the filter are no facts of the step (corpus PR 1946, "WOE Tests" HistFull_EqText_OpenEdit
+// and siblings): a filter on another field before, a SetValue and a second Invoke after, a TableType = Temporary table and
+// DelayedInsert run.
 #[test]
-fn calls_after_the_filter_outside_the_walks_refuse() {
-    for proc in ["SetValueAfter", "SecondInvoke"] {
-        let why = refusal(proc);
-        assert!(why.contains("after the '=0' or '=1' filter"), "{proc}: {why}");
-    }
-}
-
-// Pages no cell has: a trigger other than OnOpenPage, TableType = Temporary, DelayedInsert.
-#[test]
-fn other_pages_refuse() {
-    for proc in ["AgrPage", "TemporaryTable", "DelayedInsertPage"] {
-        let why = refusal(proc);
-        assert!(
-            why.contains("on a page whose triggers, properties, controls or source table"),
-            "{proc}: {why}"
-        );
+fn page_and_calls_around_the_drop_are_not_facts_of_it() {
+    for proc in [
+        "OtherFieldFirst",
+        "SetValueAfter",
+        "SecondInvoke",
+        "TemporaryTable",
+        "DelayedInsertPage",
+        "NextNext",
+        "AgrPage",
+    ] {
+        al_testkit::run_in(SRC, "C", proc).unwrap_or_else(|e| panic!("{proc}: {e:?}"));
     }
 }

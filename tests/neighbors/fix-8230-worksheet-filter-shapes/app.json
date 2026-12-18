@@ -1,0 +1,2 @@
+{ "id": "82300000-0000-4000-8000-0000000000a1", "name": "NB 8230 Worksheet Filter Shapes", "publisher": "Neighbor 8230", "version": "1.0.0.0",
+  "platform": "27.0.0.0", "runtime": "16.0", "idRanges": [ { "from": 82300, "to": 82399 } ] }

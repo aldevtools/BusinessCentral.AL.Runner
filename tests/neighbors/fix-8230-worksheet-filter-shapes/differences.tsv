@@ -1,0 +1,28 @@
+# key	entry
+NB Neighbors::PageProperties	ASSUMED testfilter-eq-text-open-edit (corpus PR 1946 cells; the landing: probe 8230 cell L, no open pull request)
+NB Neighbors::ComputedEditableSubscriberPartsManyCalls	ASSUMED testfilter-eq-text-open-edit
+NB Neighbors::BooleanWithNoControl	ASSUMED testfilter-eq-text-open-edit
+NB Neighbors::EnumNameTenMembersPlaceFour	ASSUMED testfilter-eq-text-open-edit
+NB Neighbors::EnumNameFourMembers	ASSUMED testfilter-eq-text-open-edit
+NB Neighbors::OtherFieldFilterBefore	ASSUMED testfilter-eq-text-open-edit
+NB Neighbors::EmptyViewAtTheDrop	ASSUMED testfilter-eq-text-open-edit
+NB Neighbors::HostWithOnAfterGetCurrRecord	ASSUMED testfilter-eq-text-open-edit
+NB Neighbors::PartWithOnAfterGetRecord	ASSUMED testfilter-eq-text-open-edit
+NB Neighbors::CursorOnRowThree	ASSUMED testfilter-eq-text-open-edit
+NB Neighbors::TypedRowNotSaved	ASSUMED testfilter-eq-text-open-edit
+NB Neighbors::EnumMemberOfTwoWords	ASSUMED testfilter-eq-text-open-edit
+NB Neighbors::EnumCaptionDiffersFromName	ASSUMED testfilter-eq-text-open-edit
+NB Neighbors::EnumOrdinalsNotPlaces	ASSUMED testfilter-eq-text-open-edit
+NB Neighbors::EnumOrdinalTextOpenEdit	ASSUMED testfilter-eq-text-open-edit
+NB Neighbors::EarlierFilterOnTheField	ASSUMED testfilter-eq-text-open-edit
+NB Neighbors::FactBoxWithOnFindRecord	ASSUMED testfilter-eq-text-open-edit
+NB Neighbors::FactBoxWithBackgroundTask	ASSUMED testfilter-eq-text-open-edit
+NB Neighbors::TwoFactBoxesOnOneHost	ASSUMED testfilter-eq-text-open-edit
+NB Neighbors::TwoFactBoxesWithOnFindRecord	ASSUMED testfilter-eq-text-open-edit
+NB Neighbors::BooleanFilterStays	ASSUMED testfilter-eq-text-open-edit
+NB Neighbors::EnumFilterStays	ASSUMED testfilter-eq-text-open-edit
+NB Neighbors::EnumNameOfSeveralWordsAndWordOfIt	ASSUMED testfilter-eq-text-open-edit
+NB Neighbors::EnumTextsJoinedByBar	ASSUMED testfilter-eq-text-open-edit
+NB Neighbors::EnumTextOnTheDatabaseWorksheet	ASSUMED testfilter-eq-text-open-edit (the pinned database cell of the third-party enum of four members, corpus PR 1946 :1304)
+NB Neighbors::BooleanTextOnTheDatabaseWorksheet	ASSUMED testfilter-eq-text-open-edit
+NB Neighbors::PageVariableWrittenWithAFactBox	ASSUMED testfilter-eq-text-open-edit
