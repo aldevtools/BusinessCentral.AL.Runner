@@ -80,6 +80,7 @@ impl Session {
 
     /// After OnOpenPage: the FilterGroup(-1) filters it left go (`drop_or_group`), then a tree's cut (`apply_tree_cut`).
     pub(super) fn cut_rec_after_onopenpage(&mut self, st: &St, has_source: bool) -> Result<(), Signal> {
+        self.relation_open_ignores_moved_rec(st);
         if has_source {
             self.drop_or_group(st)?;
             self.apply_tree_cut(st)?;

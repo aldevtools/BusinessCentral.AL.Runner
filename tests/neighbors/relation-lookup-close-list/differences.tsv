@@ -1,0 +1,2 @@
+# key	entry
+# No test differs from main: the lookup page here has an OnOpenPage with an empty body and no OnQueryClosePage, a shape corpus PR 2059 does not measure, so main answers.
