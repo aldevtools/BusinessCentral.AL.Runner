@@ -707,10 +707,6 @@ impl Encoding {
                     c if msdos_table_byte(c).is_some() => vec![msdos_table_byte(c).expect("checked")],
                     // π is written as `p` (corpus:"LT StT Encodings"/UnmappableCharacters `msdos`: it reads back as `p`).
                     'π' => vec![b'p'],
-                    // A combining acute accent is no `?`: ReadFromYaml reads its byte after `e` as one U+FFFD
-                    // (corpus:"YU8 Json Yaml Utf8"/ReadFromYaml_Utf8InStream_Read, JsonYamlUtf8.al:840, :849). The byte is not
-                    // measured; 0xF5 is no UTF-8 byte and no byte `decode_pinned` accepts, so only that read answers.
-                    '\u{301}' => vec![0xF5],
                     // A character outside the BMP is two UTF-16 units and becomes two `?` (streams/instream-outstream/
                     // corpus:"LT P175 Stream Written"/P175_Written_None, corpus:"LT P175 Stream Written"/P175_Written_MsDos: 'aéü€😀b' is 7 bytes on the default and the MS-DOS stream).
                     c if (c as u32) > 0xFFFF => vec![b'?', b'?'],
@@ -2599,6 +2595,11 @@ fn out_write_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
         Some(n) => text.chars().take(n).collect(),
         None => text,
     };
+    // The byte of a combining acute accent on an MS-DOS stream is measured by no corpus case: ReadFromYaml reads it as one U+FFFD
+    // (JsonYamlUtf8.al:840, :849), which does not give the byte a Byte read or a copy sees. Refused until a probe reads the bytes.
+    if enc == Encoding::MsDos && text.contains('\u{301}') {
+        return unsupported("OutStream.WriteText of a combining acute accent to an MS-DOS stream (its byte is not pinned)");
+    }
     let bytes = if enc == Encoding::MsDos && text.contains('\u{A7}') {
         // `OutStream.WriteText` writes `§` to an MS-DOS stream as the code page's 0x15 (corpus PR 1549
         // JsonYamlFinalStreams.al:95 `sect-m-*`, read back by ReadFromYaml as U+0015). Only this writer is measured.
