@@ -418,10 +418,10 @@ impl Baseline {
         }
     }
 
-    /// Whether the rows of this baseline are those of `start` plus exactly one new row in each table that differs (an Insert of
-    /// one row; a Modify, a Delete, a second row or a new table is `false`).
-    pub fn adds_one_row_per_table_to(&self, start: &Baseline) -> bool {
-        self.store.one_row_added_per_table_from(&start.store) == Some(true)
+    /// Whether the rows of this baseline are those of `start` plus new rows in each table that differs (Inserts; a Modify, a
+    /// Delete or a new table is `false`).
+    pub fn only_adds_rows_to(&self, start: &Baseline) -> bool {
+        self.store.only_rows_added_from(&start.store) == Some(true)
     }
 
     /// The table objects that hold a row in the baseline.
@@ -1115,6 +1115,35 @@ mod tests {
         older.last_stamp = session.now_millis() - 10_000;
         session.restore_baseline(&older);
         assert!(session.stamp_millis() > older.last_stamp);
+    }
+
+    // ADR-045 amendment of 2026-12-11, install code keeps the clamp: a baseline install code left, whose Sleep calls moved its
+    // clock ahead, does not move the start of the next session.
+    #[test]
+    fn a_baseline_install_code_left_does_not_move_the_start_of_the_next_session() {
+        let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+        let mut session = Session::new(engine);
+        let start = session.now_millis();
+        let mut b = sample();
+        assert!(!b.codeunit_left);
+        b.last_stamp = start + 6 * 3_600_000;
+        session.restore_baseline(&b);
+        assert!(session.now_millis() < start + 1_000, "the clock moved to the install's stamp");
+    }
+
+    // A session whose baseline no test codeunit left (nothing carried) keeps its old start whatever the stamp: a later stamp
+    // moves the clock only for a baseline a codeunit left.
+    #[test]
+    fn a_session_that_takes_over_no_codeunit_data_keeps_its_start_time() {
+        let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+        let mut session = Session::new(engine);
+        let start = session.now_millis();
+        let mut b = sample();
+        b.codeunit_left = false;
+        b.last_stamp = start - 10_000;
+        session.restore_baseline(&b);
+        assert!(session.now_millis() < start + 1_000);
+        assert!(session.stamp_millis() > b.last_stamp);
     }
 
     // ADR-045 (stamps strictly increasing): a session that starts from what a test codeunit left starts its clock no earlier
