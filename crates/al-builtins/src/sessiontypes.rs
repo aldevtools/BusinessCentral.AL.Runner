@@ -182,7 +182,7 @@ fn request_update(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Ou
     );
     let copy = c.ui_session_settings(copy.clone())?.unwrap_or(copy);
     // The handler's `var` parameter is the sender's variable: what it changed is there afterwards, whatever it
-    // answers (session-system/W5SessionSettings.al:SessionSettings_Update_*, BC 27.5 and 29.0: the handler sets the language
+    // answers (corpus:"W5 SessSettings Tests" SessionSettings_Update_*, BC 27.5 and 29.0: the handler sets the language
     // to 1031 and the sender reads 1031; a second call sees 1031).
     let after = match &copy {
         Value::Library(_, cell) => match &*cell.borrow() {

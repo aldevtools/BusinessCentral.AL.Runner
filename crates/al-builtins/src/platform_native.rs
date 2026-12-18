@@ -370,7 +370,7 @@ fn from_base64_encoding(encoding_arg: &Value, codepage: &Value, windows_text: bo
         // UTF16 and UTF8 ignore the code page (corpus:"B64 FromBase64 Encodings"/FromBase64_UTF16_CodePages, corpus:"B64 FromBase64 Encodings"/FromBase64_UTF8_CodePages).
         ("utf16", 65001 | 1200 | 1201 | 28591 | 99999) => Ok((Enc::Utf16, true)),
         ("utf8", 28591 | 1200 | 99999) => Ok((Enc::Utf8, true)),
-        // Windows and MSDos decode as the code page says (Base64LineBreaks.al:504-505,515-516; :528-529,539-540).
+        // Windows and MSDos decode as the code page says (corpus:"B64 FromBase64 Encodings"/FromBase64_Windows_CodePages, corpus:"B64 FromBase64 Encodings"/FromBase64_MSDos_CodePages).
         ("windows", 1200) => Ok((Enc::Utf16, true)),
         ("windows" | "msdos", 850) => Ok((Enc::Ibm850, true)),
         ("msdos", 437) => Ok((Enc::Ibm437, true)),
