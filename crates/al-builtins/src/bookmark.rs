@@ -27,7 +27,9 @@ pub fn url_shape_pinned(shape: &[&RtType]) -> bool {
 /// [`url_shape_pinned`] by main's pins; assumption `geturl-guid-key-bookmark`). A key that is not [`url_shape_pinned`] is a
 /// flagged pass. Not part of `url_shape_pinned`, so `Format(RecordId)` does not take it.
 pub fn url_key_served(shape: &[&RtType]) -> bool {
+    // A key of one Option field keeps main's refusal (hostvalues test `geturl_bookmarks_a_digit_code_key_and_an_enum_only_key`: no cell has one).
     !shape.is_empty()
+        && !matches!(shape, [RtType::Option(_)])
         && shape.iter().all(|t| {
             matches!(
                 t,
