@@ -2525,6 +2525,7 @@ impl Session {
         if recorded {
             self.cap_write_close(rec, &r);
         }
+        self.share_validate_view(rec);
         self.show_queued_to_test_session(hidden);
         if let Some(tally) = self.pages.action_tally.as_mut() {
             tally.note_record_op(method, rec.borrow().table as usize, args.is_empty());

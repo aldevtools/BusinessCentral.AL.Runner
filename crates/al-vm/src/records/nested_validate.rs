@@ -108,12 +108,19 @@ pub(crate) struct ValidateRun {
     pub(crate) depth: usize,
     /// The xRec it hands its trigger and events.
     pub(crate) xrec: Rec,
+    /// The record `xrec` shares its view with (`Session::share_validate_view`): Some for a stored record whose Validate hands
+    /// an xRec of its own, None when the view is not shared (a temporary record, the xRec of a running call, a field class no
+    /// cell measures).
+    pub(crate) view_peer: Option<Rec>,
     /// The record's fields when its triggers start, the new value in.
     pub(crate) entered: Vec<Value>,
     /// The record methods that write the record or read it again run on it since (`Session::note_record_op_under_validate`),
     /// and the builtins that wrote into a field of it (`Session::note_builtin_field_write`, `Session::note_by_ref_write`,
     /// `Session::note_blob_load_under_validate`), in order, the first [`TOUCHES_KEPT`] of them (`ValidateRun::touched`).
     pub(crate) touches: Vec<Touch>,
+    /// Whether every touch since the Validate started is a Validate that a field OnValidate trigger of the record's table
+    /// called (`Session::validate_from_own_trigger`); true while there is no touch.
+    pub(crate) only_own_trigger_validates: bool,
     /// The OnBeforeValidateEvent returned with the fields in `entered`, the field having no table extension validate trigger
     /// (`Session::validate_event`).
     pub(crate) kept_by_before_event: bool,
@@ -164,6 +171,16 @@ pub(crate) enum WholeWriter {
 /// How many touches a `ValidateRun` keeps: one more than the longest sequence a cell measured (`xrec_route_cells.rs`
 /// `validated_by_codeunit`), so a longer sequence matches none.
 const TOUCHES_KEPT: usize = 4;
+
+/// What a Validate that starts says about itself to `Session::while_validating`.
+pub(crate) struct ValidateStart {
+    /// Its call site (`Session::take_validate_site`): the record's handle and the site.
+    pub(crate) entry: (usize, Option<ValidateSite>),
+    /// Whether it hands a new value (`Validate(Field, Value)`).
+    pub(crate) with_value: bool,
+    /// Whether its xRec shares its view with the record (`ValidateRun::view_peer`).
+    pub(crate) shares_view: bool,
+}
 
 /// A Validate's field position, its call site (`Session::validate_at`) and whether it hands a value (`Touch::validate`).
 pub(crate) type ValidateCall = (usize, Option<ValidateSite>, bool);
@@ -244,19 +261,23 @@ impl Session {
         (handle, site.map(|(_, s)| s))
     }
 
-    /// Runs `hooks` (the triggers and events of a Validate of `rec`) with the Validate noted as running: its `entry`
+    /// Runs `hooks` (the triggers and events of a Validate of `rec`) with the Validate noted as running: its `start.entry`
     /// (`take_validate_site`) in `validate_sites` with the depth of the call stack its trigger runs at, the xRec `xrec` it hands
-    /// its trigger, whether it hands a new value (`with_value`) and the record's fields, and, for the outermost Validate of the
+    /// its trigger, whether it hands a new value (`start.with_value`) and the record's fields, and, for the outermost Validate of the
     /// record, its before-image `outermost` in `validating`.
     pub(crate) fn while_validating<T>(
         &mut self,
-        entry: (usize, Option<ValidateSite>),
-        with_value: bool,
+        start: ValidateStart,
         rec: &Rec,
         xrec: &Rec,
         outermost: Option<BeforeImage>,
         hooks: impl FnOnce(&mut Self) -> Result<T, Signal>,
     ) -> Result<T, Signal> {
+        let ValidateStart {
+            entry,
+            with_value,
+            shares_view,
+        } = start;
         let pushed = outermost.is_some();
         if let Some(before) = outermost {
             self.validating.push((entry.0, before));
@@ -267,8 +288,10 @@ impl Session {
             with_value,
             depth: self.call_stack.len(),
             xrec: xrec.clone(),
+            view_peer: shares_view.then(|| rec.clone()),
             entered: rec.borrow().fields.to_vec(),
             touches: Vec::new(),
+            only_own_trigger_validates: true,
             kept_by_before_event: false,
             whole_write: false,
             version_at_start: rec.borrow().version_entry.0.as_ref().map(|h| Rc::clone(&h.source)),
@@ -324,12 +347,6 @@ impl Session {
         )
     }
 
-    /// The call site of the one Validate of the record at `handle` that runs now; `None` when none runs, when one is nested
-    /// in another, or when the site is not named.
-    pub(super) fn sole_validate_site(&self, handle: usize) -> Option<&ValidateSite> {
-        self.sole_validate_run(handle)?.site.as_ref()
-    }
-
     /// The one Validate of the record at `handle` that runs now; `None` when none runs or when one is nested in another.
     pub(super) fn sole_validate_run(&self, handle: usize) -> Option<&ValidateRun> {
         let mut running = self.validate_sites.iter().filter(|v| v.handle == handle);
@@ -337,6 +354,14 @@ impl Session {
             (Some(run), None) => Some(run),
             _ => None,
         }
+    }
+
+    /// The innermost Validate of the record at `handle` that runs now: the one whose xRec its events, the table extension
+    /// validate triggers of its field and the field's trigger read (record/validate/XRecViewOfValidateEvent.al of corpus
+    /// branch p1218-xrec-view, cells Nest_* and NestAux_*: under a Validate a field trigger nests, each read is of the nested
+    /// Validate's xRec).
+    pub(super) fn innermost_validate_run(&self, handle: usize) -> Option<&ValidateRun> {
+        self.validate_sites.iter().rev().find(|v| v.handle == handle)
     }
 
     /// Notes that record method `method` runs on `rec`: when it writes the record (its buffer or its row) or reads it again,
@@ -454,7 +479,9 @@ impl Session {
             run_trigger,
             ..self.touch_here(op, validate)
         };
+        let own_trigger = self.validate_from_own_trigger(&touch, rec.borrow().table as usize);
         self.for_each_validate_of(rec, |v, innermost| {
+            v.only_own_trigger_validates &= own_trigger;
             if v.touches.len() < TOUCHES_KEPT {
                 v.touches.push(touch);
             }
@@ -462,6 +489,20 @@ impl Session {
                 v.own_level.touches.push(touch);
             }
         });
+    }
+
+    /// Whether `touch` is a Validate called by a field OnValidate trigger of the table `table` itself (not of an extension, not
+    /// an event, not another object's code).
+    fn validate_from_own_trigger(&self, touch: &Touch, table: usize) -> bool {
+        touch.op == Some(RecordOp::Validate)
+            && touch.caller.is_some_and(|(o, r, event)| {
+                let routine = &self.engine.program.objects[o].routines[r];
+                o == table
+                    && !event
+                    && routine.is_trigger
+                    && routine.field.is_some()
+                    && routine.name.eq_ignore_ascii_case("OnValidate")
+            })
     }
 
     /// Runs `note` on each running Validate of `rec`, telling it whether it is the innermost one (`ValidateRun::own_level`).
@@ -572,8 +613,8 @@ impl Session {
     /// corpus:"XTC XRec Through Cu Tests" pins (`Rec.Proc()`, corpus:"XTC XRec Through Cu Tests"/OnInsert_RecProc, corpus:"XTC XRec Through Cu Tests"/OnInsert_RecProcValidates, corpus:"XTC XRec Through Cu Tests"/OnModify_Codeunit, corpus:"XTC XRec Through Cu Tests"/OnModify_RecProc, corpus:"XTC XRec Through Cu Tests"/OnModify_RecProcValidates, corpus:"XTC XRec Through Cu Tests"/OnDelete_Codeunit, corpus:"XTC XRec Through Cu Tests"/OnDelete_RecProc, corpus:"XTC XRec Through Cu Tests"/OnDelete_RecProcValidates, corpus:"XTC XRec Through Cu Tests"/ExtOnBeforeModify_RecProc, corpus:"XTC XRec Through Cu Tests"/ExtOnBeforeModify_RecProcValidates): a copy of the trigger's xRec
     /// values (`running_call_xrec.rs` `write_trigger_own_call_xrec`). Every other call from the table's or a table extension's
     /// own code keeps the blank xRec of a plain call, unprobed (those triggers on other buffers or through other procedures,
-    /// OnRename, OnBeforeValidate, another record variable, a table extension's own procedure, a table extension's trigger at a
-    /// call site that is not measured). A subscriber of a validate event calling it on Rec: [`Session::validate_event_xrec`].
+    /// OnRename, another record variable, a table extension's own procedure), but for a table extension's OnBeforeValidate
+    /// or OnAfterValidate calling a procedure of the table (`running_call_xrec.rs` `ext_validate_trigger_xrec`). A subscriber of a validate event calling it on Rec: [`Session::validate_event_xrec`].
     /// A call from other code: [`Session::running_call_xrec`].
     pub(crate) fn table_proc_xrec(&mut self, object: usize, rc: &Rec, f: &Frame) -> ProcXrec {
         if let Some(x) = self.frame_xrec(object, rc, f) {

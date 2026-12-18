@@ -392,6 +392,30 @@ fn subscriber_view(s: &RecordState, copy: &Rec, arg: EventArg, cell_record: bool
     }
 }
 
+impl Session {
+    /// The by-value Rec or xRec parameter `copy` of a subscriber of the validate event being raised on stored `source` (a
+    /// platform event: `EventArg::Main`, raised at the depth the event noted): both parameters have the default view and keep
+    /// the values (corpus branch p1218-xrec-view, `ByVal_Stored_*`, `FRefByVal_Stored_*`; assumption
+    /// `xrec-validate-event-stored-view`, marked on a read of the view when the caller's view was not the default). Whether
+    /// the copy was given its view.
+    fn validate_event_by_value_view(&self, s: &RecordState, source: &Rec, copy: &Rec, arg: EventArg) -> bool {
+        let raised = self
+            .validate_events
+            .last()
+            .is_some_and(|e| e.raised_on(source) && e.class_measured() && e.depth_is(self.call_stack.len()));
+        if !raised || arg != EventArg::Main || s.unpinned_buffer.is_some() {
+            return false;
+        }
+        let mut c = copy.borrow_mut();
+        primary_view(&mut c);
+        c.decimal_cut_filters.clear();
+        if !fresh_view(s) {
+            c.view_assumption = Some(Assumption::XrecValidateEventStoredView);
+        }
+        true
+    }
+}
+
 /// Whether `a` is the subscriber attribute of the cell (corpus:"BVV Subscriber"/HandleThing): `[EventSubscriber]` with six
 /// arguments, the element '' and SkipOnMissingLicense and SkipOnMissingPermission `false`.
 fn cell_subscriber_attribute(a: &ir::Attribute) -> bool {
@@ -1309,6 +1333,9 @@ impl Session {
             return;
         }
         if call.dispatch == Dispatch::Subscriber {
+            if self.validate_event_by_value_view(&s, source, copy, call.event_arg(index)) {
+                return;
+            }
             subscriber_view(&s, copy, call.event_arg(index), self.cell_record(&s));
             return;
         }

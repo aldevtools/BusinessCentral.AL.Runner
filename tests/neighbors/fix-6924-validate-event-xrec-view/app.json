@@ -1,0 +1,11 @@
+{
+  "id": "5b3f8a42-7c1d-4e90-a6b5-6924d0c1e8a7",
+  "name": "Neighbors xRec of validate events and the view of the handed xRec, issue 6924",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 56350, "to": 56399 }],
+  "dependencies": []
+}

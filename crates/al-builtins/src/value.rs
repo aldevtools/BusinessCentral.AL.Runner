@@ -1315,6 +1315,22 @@ impl DirtyBase {
 }
 
 impl RecordState {
+    /// Takes the view of `src`: its filters (also the cut Decimal ones and a RunPageLink), filter group, key (also an ad hoc
+    /// one), order, marks and MarkedOnly. The one list of the fields a view is made of; the shared view of
+    /// the Rec and xRec of a Validate (al-vm `Session::share_validate_view`) take it. `Record.Copy` keeps its own list (it leaves the cut Decimal filters and the RunPageLink: not measured).
+    pub fn copy_view_from(&mut self, src: &RecordState) {
+        self.filters.clone_from(&src.filters);
+        self.decimal_cut_filters.clone_from(&src.decimal_cut_filters);
+        self.run_page_link.clone_from(&src.run_page_link);
+        self.filter_group = src.filter_group;
+        self.key = src.key;
+        self.adhoc.clone_from(&src.adhoc);
+        self.ascending = src.ascending;
+        self.field_descending = src.field_descending;
+        self.marks.clone_from(&src.marks);
+        self.marked_only = src.marked_only;
+    }
+
     /// How many of the record's own copies of its fields hold Blob buffer `b` at position `pos`: the fields and the snapshots
     /// IsDirty, RecordRef.IsDirty and Modify compare with (`is_dirty_base`, `dirty_base`, `last_modify`).
     pub fn blob_copies_of(&self, pos: usize, b: &crate::stream::BlobRef) -> usize {
