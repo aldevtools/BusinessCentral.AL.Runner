@@ -177,10 +177,9 @@ impl crate::lower::Lowerer<'_> {
         if let Some(call) = only_arg_of {
             if builtin_call_of(&call, "Record.Next#1") {
                 let abs_of_integer = builtin_call_of(&kids[1], "System.Abs#1")
-                    && kids[1]
-                        .children()
-                        .find(|a| a.kind() == ArgList)
-                        .is_some_and(|a| a.children().count() == 1 && a.children().all(|e| *self.ty_ref(&e) == Ty::Integer));
+                    && kids[1].children().find(|a| a.kind() == ArgList).is_some_and(|a| {
+                        a.children().count() == 1 && a.children().all(|e| *self.ty_ref(&e) == Ty::Integer)
+                    });
                 return *self.ty_ref(&kids[0]) == Ty::Integer && abs_of_integer;
             }
             if !builtin_call_of(&call, "System.Format#1") || *self.ty_ref(&kids[0]) != Ty::Decimal {
