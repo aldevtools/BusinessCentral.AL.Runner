@@ -25,7 +25,7 @@ are not part of the overall count (`oracle/README.md`). There is no isolation or
 ## Must-not-compile
 
 The corpus repo holds AL files the real compiler rejects (`tests/must-not-compile`). Each records the AL codes
-(`// @expect AL0161 | text`). The front end must report the same codes. Run: `al-test-cli --must-not-compile DIR
+(`// @expect AL0161 | text`). The front end must report its first error code among the expected codes and no code BC does not report (ADR-009 Amendment 1). Run: `al-test-cli --must-not-compile DIR
 [--bc-version N]`, or `AL_MNC_DIR=DIR cargo test -p al-test-cli --test must_not_compile`; the test skips with a
 message when the folder is absent. Our own diagnostics keep their `AR` codes; the AL ones are `alcodes.rs` and
 `check/infer.rs` (`al_unresolved_name`). Message text is compared as a note only (the corpus README: the text is a
