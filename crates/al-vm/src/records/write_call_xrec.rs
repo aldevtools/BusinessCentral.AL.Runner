@@ -891,11 +891,13 @@ pub(crate) fn note_name_read(rec: &Rec, pos: usize) {
 /// [`note_alias_read`] for `Page.Run(Id, Rec)`: the page stands on the row of Rec's primary key (`key`: its field positions) as
 /// the database has it, so only a write by name to the key reaches the page (corpus PR 2360 `XRecVarSinksTests.al` `RunV` :128 shows the
 /// stored row after a write to a field outside the key, `RunK` :143 the row of the key written).
-pub(crate) fn note_alias_key_read(rec: &Rec, key: &[usize]) {
+pub(crate) fn note_alias_key_read(rec: &Rec, key: &[usize]) -> bool {
     let r = rec.borrow();
-    if r.alias_watch.live_at(&r, key) {
+    let live = r.alias_watch.live_at(&r, key);
+    if live {
         assume(Assumption::XrecVarParamAlias);
     }
+    live
 }
 
 /// [`note_buffer_read`] for the assumption the buffer was handed on alone: a copy from it marks that one at the copy, as main

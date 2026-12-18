@@ -23,15 +23,15 @@ codeunit 51793 "NXV Tests Y"
 
     [Test]
     [HandlerFunctions('CardHandler')]
-    procedure Modify_PageRunOpenedPage()
+    procedure Modify_PageRunOpenedRead()
     var
         R: Record "NXV Row";
     begin
         Seed(R);
-        Log.Reset('runopened');
+        Log.Reset('runopenedread');
         R.V := 'buf';
         R.Modify(true);
-        if Log.Dump() <> 'ph=sto ; T! x=xch' then
+        if Log.Dump() <> 'gv xch ; ph=sto ; T! x=xch' then
             Error('log: %1', Log.Dump());
     end;
 

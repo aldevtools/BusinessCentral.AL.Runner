@@ -636,7 +636,10 @@ impl Maker<'_> {
             rolled_read: Default::default(),
             failed_insert_id: false,
             alias_watch: if *alias_carried {
-                al_builtins::xrec_alias::SharedXrecWatch::Carried { view: *alias_view }
+                al_builtins::xrec_alias::SharedXrecWatch::Carried {
+                    view: *alias_view,
+                    key: true,
+                }
             } else {
                 Default::default()
             },

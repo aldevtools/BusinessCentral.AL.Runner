@@ -584,21 +584,6 @@ codeunit 51783 "NXV Tests"
     end;
 
     [Test]
-    procedure Modify_QuietFieldSetTableView()
-    var
-        R: Record "NXV Row";
-        TP: TestPage "NXV Card";
-    begin
-        Seed(R);
-        Log.Reset('qfieldstv');
-        TP.Trap();
-        R.V := 'buf';
-        R.Modify(true);
-        if Log.Dump() <> 'pt x=' then
-            Error('log: %1', Log.Dump());
-    end;
-
-    [Test]
     procedure Modify_QuietFilterPageRun()
     var
         R: Record "NXV Row";

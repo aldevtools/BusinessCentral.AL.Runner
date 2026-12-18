@@ -1347,6 +1347,16 @@ impl RecordState {
         self.alias_watch.copied(self)
     }
 
+    /// [`Self::alias_copied`] for a copy a page keeps by `SetRecord`; `key`: the positions of the primary key.
+    pub fn alias_copied_for_page(&self, key: &[usize]) -> crate::xrec_alias::SharedXrecWatch {
+        self.alias_watch.for_page(self, key)
+    }
+
+    /// [`Self::alias_copied`] for the copy `Page.SetTableView` keeps: the view only.
+    pub fn alias_copied_view_only(&self) -> crate::xrec_alias::SharedXrecWatch {
+        self.alias_watch.view_only(self)
+    }
+
     /// A copy of the record that is a variable of its own: a by-value parameter (also a temporary one). It reads the
     /// original's DECLARED value, not its current one, and `Clear` on it goes back to that value; the original keeps its
     /// current value (corpus:"LT AC Attributes"/PX_Attr_SecurityFiltering_ClearAndAssign; al-language/reports/runtime/

@@ -2544,7 +2544,9 @@ impl Session {
         // reaches it only as a key (`note_alias_key_read`); the cells run `Page.Run` trapped by a TestPage, not modal.
         if let Some(r) = &record {
             let key = self.table(r)?.keys[0].clone();
-            crate::records::write_call_xrec::note_alias_key_read(r, &key);
+            if !crate::records::write_call_xrec::note_alias_key_read(r, &key) {
+                self.page_rec_shows_stored_row(st, r);
+            }
         }
         let object = st.borrow().object;
         self.clientless_page_ui_guard()?;

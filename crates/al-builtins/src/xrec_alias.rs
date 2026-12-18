@@ -32,8 +32,10 @@ pub enum SharedXrecWatch {
     Window(Box<Window>),
     /// The buffer is a copy, or the trigger's xRec after the procedure, that holds a value a write by name put there. `view`:
     /// its view (filters, sorting, marks) differs from main's, not only a field value: a reader of the view flags
-    /// ([`SharedXrecWatch::view_differs`]).
-    Carried { view: bool },
+    /// ([`SharedXrecWatch::view_differs`]). `key`: a primary key field holds a value that differs from main's, or a copy site did
+    /// not decide it (then `true`): `Page.Run` shows the stored row of the key, so only a key value reaches it
+    /// ([`SharedXrecWatch::live_at`], [`SharedXrecWatch::for_page`]).
+    Carried { view: bool, key: bool },
 }
 
 /// A shared xRec while the procedure runs.
@@ -114,7 +116,7 @@ impl SharedXrecWatch {
     pub fn live_at(&self, r: &RecordState, positions: &[usize]) -> bool {
         match self {
             SharedXrecWatch::None => false,
-            SharedXrecWatch::Carried { .. } => true,
+            SharedXrecWatch::Carried { key, .. } => *key,
             SharedXrecWatch::Window(w) => {
                 w.carried
                     || w.named
@@ -132,7 +134,7 @@ impl SharedXrecWatch {
     pub fn view_differs(&self, r: &RecordState) -> bool {
         match self {
             SharedXrecWatch::None => false,
-            SharedXrecWatch::Carried { view } => *view,
+            SharedXrecWatch::Carried { view, .. } => *view,
             SharedXrecWatch::Window(w) => {
                 w.carried_view || w.escaped.as_ref().is_some_and(|e| !XrecView::of(r).same(&e.view))
             }
@@ -169,6 +171,7 @@ impl SharedXrecWatch {
         if self.handle_differs(r) {
             SharedXrecWatch::Carried {
                 view: self.view_differs(r),
+                key: true,
             }
         } else {
             SharedXrecWatch::None
@@ -181,6 +184,7 @@ impl SharedXrecWatch {
         if self.live(r) {
             SharedXrecWatch::Carried {
                 view: self.view_differs(r),
+                key: true,
             }
         } else {
             SharedXrecWatch::None
@@ -200,7 +204,8 @@ impl SharedXrecWatch {
     pub fn add_fields_from(&mut self, copied: SharedXrecWatch) {
         if !matches!(copied, SharedXrecWatch::None) && !matches!(self, SharedXrecWatch::Window(_)) {
             let view = copied.view_carried() || self.view_carried();
-            *self = SharedXrecWatch::Carried { view };
+            let key = copied.key_carried() || self.key_carried();
+            *self = SharedXrecWatch::Carried { view, key };
         }
     }
 
@@ -216,7 +221,34 @@ impl SharedXrecWatch {
 
     /// Whether this is [`SharedXrecWatch::Carried`] with a view main does not have.
     pub fn view_carried(&self) -> bool {
-        matches!(self, SharedXrecWatch::Carried { view: true })
+        matches!(self, SharedXrecWatch::Carried { view: true, .. })
+    }
+
+    /// Whether this is [`SharedXrecWatch::Carried`] with a key value main does not have (or not decided).
+    pub fn key_carried(&self) -> bool {
+        matches!(self, SharedXrecWatch::Carried { key: true, .. })
+    }
+
+    /// [`SharedXrecWatch::copied`] for a copy a page keeps (`Page.SetRecord`): a page opened on it shows the stored row of the
+    /// key `key` (`Page.Run`), so the copy holds a key value only where the buffer does ([`SharedXrecWatch::live_at`]); a read
+    /// of its fields before the page opens still sees every value.
+    pub fn for_page(&self, r: &RecordState, key: &[usize]) -> SharedXrecWatch {
+        match self.copied(r) {
+            SharedXrecWatch::Carried { view, .. } => SharedXrecWatch::Carried {
+                view,
+                key: self.live_at(r, key),
+            },
+            other => other,
+        }
+    }
+
+    /// The state of the copy a page keeps for `Page.SetTableView`: the view of `r` alone reaches the page, no field value and no
+    /// key.
+    pub fn view_only(&self, r: &RecordState) -> SharedXrecWatch {
+        match self.view_differs(r) {
+            true => SharedXrecWatch::Carried { view: true, key: false },
+            false => SharedXrecWatch::None,
+        }
     }
 }
 

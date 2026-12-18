@@ -6,18 +6,40 @@ use super::*;
 use al_builtins::page_op::PageMethod;
 
 impl Session {
-    /// A copy of the record a page keeps: it decides at the copy whether it holds a value written through a shared xRec
-    /// (`xrec-var-param-alias`, [`al_builtins::xrec_alias::SharedXrecWatch`]).
-    pub(super) fn copy_for_page(r: &Rec) -> Rec {
+    /// A copy of the record `SetRecord` hands a page: it decides at the copy whether it holds a value written through a shared
+    /// xRec (`xrec-var-param-alias`, [`al_builtins::xrec_alias::SharedXrecWatch`]); a page that opens on it shows the stored
+    /// row of the key, so only a key value reaches the opening (corpus PR 2360 `XRecVarSinksTests.al` RunV :128, Mod_T_RunPRec :3639).
+    pub(super) fn copy_for_page(&self, r: &Rec) -> Result<Rec, Signal> {
         let copy = Rc::new(RefCell::new(r.borrow().clone()));
-        copy.borrow_mut().alias_watch = r.borrow().alias_copied();
-        copy
+        copy.borrow_mut().alias_watch = self.page_alias(r)?;
+        Ok(copy)
     }
 
     /// `dst` takes the field values of `r` (`SetRecord` on a page that holds the record already), with the answer of the copy.
-    pub(super) fn take_page_fields(dst: &Rec, r: &Rec) {
+    pub(super) fn take_page_fields(&self, dst: &Rec, r: &Rec) -> Result<(), Signal> {
         dst.borrow_mut().fields = r.borrow().fields.clone();
-        dst.borrow_mut().alias_watch = r.borrow().alias_copied();
+        dst.borrow_mut().alias_watch = self.page_alias(r)?;
+        Ok(())
+    }
+
+    /// The page opens on the stored row of the key of `given` (the record `SetRecord` gave it, no key value written through a shared
+    /// xRec): the Rec `SetRecord` seeded a page variable that never ran with the value no longer is the page's.
+    pub(super) fn page_rec_shows_stored_row(&self, st: &St, given: &Rec) {
+        let is_set_record = st.borrow().set_record.as_ref().is_some_and(|s| Rc::ptr_eq(s, given));
+        let (Some(inst), Some(slot)) = (
+            st.borrow().instance.clone().filter(|_| is_set_record),
+            self.engine.program.objects[st.borrow().object as usize].rec_slot,
+        ) else {
+            return;
+        };
+        if let Value::Record(rec) = inst.borrow().globals[slot].clone() {
+            rec.borrow_mut().alias_watch = Default::default();
+        }
+    }
+
+    fn page_alias(&self, r: &Rec) -> Result<al_builtins::xrec_alias::SharedXrecWatch, Signal> {
+        let key = self.table(r)?.keys[0].clone();
+        Ok(r.borrow().alias_copied_for_page(&key))
     }
 
     /// `P.SetTableView(Rec)` hands the page variable the view of Rec (filters and sorting) but not its position, so the page opens
@@ -27,7 +49,15 @@ impl Session {
     /// _FilterGroups, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_FilterGroups _NoMarks, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetRecord_MarkedOnly _TempRec).
     pub(super) fn page_var_set_table_view(&mut self, st: &St, r: &Rec) -> Result<Value, Signal> {
         self.note_kept_view(st, r);
-        let copy = Self::copy_for_page(r);
+        // Only the view of `r` reaches the page: the copy's fields are the blank row or the ones SetRecord gave (below), so it
+        // holds no value written through a shared xRec (corpus PR 2360 `XRecVarSinksTests.al` SetView :84, Mod_T_SetView of
+        // local commit 4319eb5f8: K and V stay empty).
+        let copy = Rc::new(RefCell::new(r.borrow().clone()));
+        let kept_alias = st.borrow().set_record.as_ref().map(|p| p.borrow().alias_watch.clone());
+        copy.borrow_mut().alias_watch = kept_alias.unwrap_or_default();
+        copy.borrow_mut()
+            .alias_watch
+            .add_fields_from(r.borrow().alias_copied_view_only());
         // The view is its filters and sorting only: the rows of a temporary record stay with it (Item Tracking Summary is handed
         // `SetTableView(TempGlobalEntrySummary)` and then fills its own temporary Rec; the page must keep that Rec).
         copy.borrow_mut().temporary = false;

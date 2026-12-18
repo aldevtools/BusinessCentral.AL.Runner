@@ -125,6 +125,8 @@ table 51780 "NXV Row"
                 Rec.PModalNonKey(xRec);
             'runopened':
                 Rec.PRunOpened(xRec);
+            'runopenedread':
+                Rec.PRunOpenedRead(xRec);
             'runhandler':
                 Rec.PRunHandler(xRec);
             'runhandlerkey':
@@ -447,6 +449,16 @@ table 51780 "NXV Row"
     begin
         X.V := 'xch';
         P.SetRecord(xRec);
+        P.Run();
+    end;
+
+    procedure PRunOpenedRead(var X: Record "NXV Row")
+    var
+        P: Page "NXV Card";
+    begin
+        X.V := 'xch';
+        P.SetRecord(xRec);
+        Log.Add('gv ' + P.GetV());
         P.Run();
     end;
 
