@@ -732,31 +732,6 @@ codeunit 76351 "N6924 GetUrl Refused"
         RecRef.GetTable(Row);
         R := Format(Row.RecordId, 0, 10);
     end;
-    [Test]
-    procedure Default_Page_TemporaryRecordWithFilter_UseFiltersTrue_Refused()
-    var
-        Row: Record "N6924 Row" temporary;
-        R: Text;
-    begin
-        Row.Init();
-        Row."No." := 'A1';
-        if not Row.Insert() then;
-        Row.SetRange("No.", 'A1');
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 21, Row, true);
-    end;
-
-    [Test]
-    procedure Default_Report_RecordRef_IdNeg2_Refused()
-    var
-        Row: Record "N6924 Row";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Row."No." := 'A1';
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Report, -2, RecRef);
-    end;
 
     [Test]
     procedure Windows_GuidThenCode10_CodeStartsWithDigit_Refused()
@@ -770,71 +745,6 @@ codeunit 76351 "N6924 GetUrl Refused"
         Row."Code" := '1A';
         RecRef.GetTable(Row);
         R := GetUrl(ClientType::Windows, 'My Company', ObjectType::Page, 21, RecRef);
-    end;
-
-    [Test]
-    procedure Default_Report_RecordRef_FiveArguments_Id99999_Refused()
-    var
-        Row: Record "N6924 Row";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Row."No." := 'A1';
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Report, 99999, RecRef);
-    end;
-
-    [Test]
-    procedure Default_Table_RecordRef_FiveArguments_Id99999_Refused()
-    var
-        Row: Record "N6924 Row";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Row."No." := 'A1';
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Table, 99999, RecRef);
-    end;
-
-    [Test]
-    procedure Default_Codeunit_RecordRef_FiveArguments_Id99999_Refused()
-    var
-        Row: Record "N6924 Row";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Row."No." := 'A1';
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Codeunit, 99999, RecRef);
-    end;
-
-    [Test]
-    procedure Default_Query_RecordRef_FiveArguments_Id99999_Refused()
-    var
-        Row: Record "N6924 Row";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Row."No." := 'A1';
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Query, 99999, RecRef);
-    end;
-
-    [Test]
-    procedure Default_XmlPort_RecordRef_FiveArguments_Id99999_Refused()
-    var
-        Row: Record "N6924 Row";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Row."No." := 'A1';
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::XmlPort, 99999, RecRef);
     end;
 
 }
@@ -1875,33 +1785,6 @@ codeunit 76353 "N6924 GetUrl Steps Refused"
     TestPermissions = Disabled;
 
     [Test]
-    procedure Default_Page_MarkedWithFilter_UseFiltersTrue_Refused()
-    var
-        Row: Record "N6924 Row";
-        R: Text;
-    begin
-        Row.Init();
-        Row."No." := 'A1';
-        if not Row.Insert() then;
-        Row.Mark(true);
-        Row.SetRange("No.", 'A1');
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 21, Row, true);
-    end;
-
-    [Test]
-    procedure Web_Page_Code20_UmlautWithoutGuid_Refused()
-    var
-        Row: Record "N6924 Row";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Row."No." := 'Ä1';
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
-    end;
-
-    [Test]
     procedure Web_Page_CodeThenInteger_EmptyCode_Refused()
     var
         Row: Record "N6924 Code Integer";
@@ -1915,7 +1798,468 @@ codeunit 76353 "N6924 GetUrl Steps Refused"
     end;
 
     [Test]
-    procedure Web_Page_GuidThenCode10_Euro_Refused()
+    procedure FormatRecordId10_Code20_Umlaut_Refused()
+    var
+        Row: Record "N6924 Row";
+        R: Text;
+    begin
+        Row."No." := 'Ä1';
+        R := Format(Row.RecordId, 0, 10);
+    end;
+}
+
+// Cells M1 to M3 of the GetUrl probe (corpus PR 2365, GetUrlMissingIdsAndStates.al, local corpus commit d65e697d0): each test checks the text the cell measured, with the table numbers of this app (al-runner issue 6924).
+codeunit 76355 "N6924 GetUrl M Cells"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    local procedure Has(Url: Text; Tail: Text)
+    begin
+        if not Url.EndsWith(Tail) then
+            Error('expected the text to end in %1, got %2', Tail, Url);
+    end;
+
+    local procedure Empty(Url: Text)
+    begin
+        if Url <> '' then
+            Error('expected the empty text, got %1', Url);
+    end;
+
+    local procedure RowRef(var RecRef: RecordRef)
+    var
+        Row: Record "N6924 Row";
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        RecRef.GetTable(Row);
+    end;
+
+    [Test]
+    procedure Web_Page99999_RecordRef_FiveArguments_Served()
+    var
+        RecRef: RecordRef;
+    begin
+        RowRef(RecRef);
+        Has(GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 99999, RecRef), '/?company=My%20Company&page=99999&bookmark=15%3bNCoBAAJ7%2f0EAMQ%3d%3d');
+    end;
+
+    [Test]
+    procedure Windows_Page99999_RecordRef_UseFiltersTrue_Served()
+    var
+        RecRef: RecordRef;
+    begin
+        RowRef(RecRef);
+        Has(GetUrl(ClientType::Windows, 'My Company', ObjectType::Page, 99999, RecRef, true), 'My%20Company/runpage?page=99999');
+    end;
+
+    [Test]
+    procedure Default_PageMinus5_RecordRef_FiveArguments_Empty()
+    var
+        RecRef: RecordRef;
+    begin
+        RowRef(RecRef);
+        Empty(GetUrl(ClientType::Default, 'My Company', ObjectType::Page, -5, RecRef));
+    end;
+
+    [Test]
+    procedure Windows_Table_RecordRef_IdMaxInt_Empty()
+    var
+        RecRef: RecordRef;
+    begin
+        RowRef(RecRef);
+        Empty(GetUrl(ClientType::Windows, 'My Company', ObjectType::Table, 2147483647, RecRef));
+    end;
+
+    [Test]
+    procedure Web_Report_Record_Id99999_Empty()
+    var
+        Row: Record "N6924 Row";
+    begin
+        Row."No." := 'A1';
+        Empty(GetUrl(ClientType::Web, 'My Company', ObjectType::Report, 99999, Row));
+    end;
+
+    [Test]
+    procedure Default_Page21_TemporaryRecord_FilterOnName_UseFiltersFalse_Bookmark()
+    var
+        Row: Record "N6924 Row" temporary;
+    begin
+        Row."No." := 'A1';
+        Row.Name := 'x';
+        Row.Insert();
+        Row.SetRange(Name, 'x');
+        Row.FindFirst();
+        Has(GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 21, Row, false), 'My%20Company/runpage?page=21&bookmark=15%3bNCoBAAJ7%2f0EAMQ%3d%3d');
+    end;
+
+    [Test]
+    procedure Default_Page21_TemporaryRecord_FilterOnName_UseFiltersTrue_FilterText()
+    var
+        Row: Record "N6924 Row" temporary;
+    begin
+        Row."No." := 'A1';
+        Row.Name := 'x';
+        Row.Insert();
+        Row.SetRange(Name, 'x');
+        Row.FindFirst();
+        Has(GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 21, Row, true), 'My%20Company/runpage?page=21&$filter=%27Name%27%20IS%20%27x%27');
+    end;
+
+    [Test]
+    procedure Web_Page21_TemporaryRecordRef_FilterOnName_UseFiltersTrue_FilterText()
+    var
+        Tmp: Record "N6924 Row" temporary;
+        RecRef: RecordRef;
+    begin
+        Tmp."No." := 'A1';
+        Tmp.Name := 'x';
+        Tmp.Insert();
+        RecRef.GetTable(Tmp);
+        RecRef.Field(2).SetRange('x');
+        RecRef.FindFirst();
+        Has(GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef, true), '/?company=My%20Company&page=21&filter=%27Name%27%20IS%20%27x%27');
+    end;
+
+    [Test]
+    procedure Default_Page21_MarkedOnlyRecord_FilterOnName_UseFiltersTrue_FilterText()
+    var
+        Row: Record "N6924 Row";
+    begin
+        Row."No." := 'M1';
+        Row.Name := 'x';
+        if not Row.Insert() then;
+        Row.SetRange(Name, 'x');
+        Row.FindFirst();
+        Row.Mark(true);
+        Row.MarkedOnly(true);
+        Has(GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 21, Row, true), 'My%20Company/runpage?page=21&$filter=%27Name%27%20IS%20%27x%27');
+    end;
+
+    [Test]
+    procedure Default_Page21_MarkedOnlyRecord_NoFilter_UseFiltersTrue_NoBookmarkNoFilter()
+    var
+        Row: Record "N6924 Row";
+    begin
+        Row."No." := 'M2';
+        if not Row.Insert() then;
+        Row.Mark(true);
+        Row.MarkedOnly(true);
+        Has(GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 21, Row, true), 'My%20Company/runpage?page=21');
+    end;
+
+    [Test]
+    procedure Web_Page21_Code20_Macron_Utf16()
+    var
+        Row: Record "N6924 Row";
+        RecRef: RecordRef;
+    begin
+        Row."No." := 'Ā1';
+        RecRef.GetTable(Row);
+        Has(GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef), '&page=21&bookmark=15%3bNCoBAAJ7%2fwABMQ%3d%3d');
+    end;
+
+    [Test]
+    procedure Web_Page21_GuidThenCode10_Macron_Utf16()
+    var
+        Row: Record "N6924 Guid Code10";
+        RecRef: RecordRef;
+    begin
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        Row."Code" := 'Ā1';
+        RecRef.GetTable(Row);
+        Has(GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef), '&page=21&bookmark=33%3bNyoBAACRBAMCAQYFCAcJCgsMDQ4PEAJ7%2fwABMQ%3d%3d');
+    end;
+
+    [Test]
+    procedure Web_Page21_Code10ThenGuid_Macron_Utf16()
+    var
+        Row: Record "N6924 Code10 Guid";
+        RecRef: RecordRef;
+    begin
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        Row."Code" := 'Ā1';
+        RecRef.GetTable(Row);
+        Has(GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef), '&page=21&bookmark=33%3bOCoBAAJ7%2fwABMQAAAACRBAMCAQYFCAcJCgsMDQ4PEA%3d%3d');
+    end;
+
+    [Test]
+    procedure Web_Page21_Code20_YDieresis_Utf16()
+    var
+        Row: Record "N6924 Row";
+        RecRef: RecordRef;
+    begin
+        Row."No." := 'ÿ1';
+        RecRef.GetTable(Row);
+        Has(GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef), '&page=21&bookmark=15%3bNCoBAAJ7%2f3gBMQ%3d%3d');
+    end;
+
+    [Test]
+    procedure Web_Page21_GuidThenCode10_YDieresis_Utf16()
+    var
+        Row: Record "N6924 Guid Code10";
+        RecRef: RecordRef;
+    begin
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        Row."Code" := 'ÿ1';
+        RecRef.GetTable(Row);
+        Has(GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef), '&page=21&bookmark=33%3bNyoBAACRBAMCAQYFCAcJCgsMDQ4PEAJ7%2f3gBMQ%3d%3d');
+    end;
+
+    [Test]
+    procedure Web_Page21_Code10ThenGuid_YDieresis_Utf16()
+    var
+        Row: Record "N6924 Code10 Guid";
+        RecRef: RecordRef;
+    begin
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        Row."Code" := 'ÿ1';
+        RecRef.GetTable(Row);
+        Has(GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef), '&page=21&bookmark=33%3bOCoBAAJ7%2f3gBMQAAAACRBAMCAQYFCAcJCgsMDQ4PEA%3d%3d');
+    end;
+
+    [Test]
+    procedure Web_Page21_Code20_Euro_Utf16()
+    var
+        Row: Record "N6924 Row";
+        RecRef: RecordRef;
+    begin
+        Row."No." := 'A€1';
+        RecRef.GetTable(Row);
+        Has(GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef), '&page=21&bookmark=17%3bNCoBAAJ7%2f0EArCAx');
+    end;
+
+    [Test]
+    procedure Web_Page21_GuidThenCode10_Euro_Utf16()
+    var
+        Row: Record "N6924 Guid Code10";
+        RecRef: RecordRef;
+    begin
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        Row."Code" := 'A€1';
+        RecRef.GetTable(Row);
+        Has(GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef), '&page=21&bookmark=35%3bNyoBAACRBAMCAQYFCAcJCgsMDQ4PEAJ7%2f0EArCAx');
+    end;
+
+    [Test]
+    procedure Web_Page21_Code10ThenGuid_Euro_Utf16()
+    var
+        Row: Record "N6924 Code10 Guid";
+        RecRef: RecordRef;
+    begin
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        Row."Code" := 'A€1';
+        RecRef.GetTable(Row);
+        Has(GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef), '&page=21&bookmark=35%3bOCoBAAJ7%2f0EArCAxAAAAAJEEAwIBBgUIBwkKCwwNDg8Q');
+    end;
+
+    [Test]
+    procedure Web_Page21_Code20_Omega_Utf16()
+    var
+        Row: Record "N6924 Row";
+        RecRef: RecordRef;
+    begin
+        Row."No." := 'AΩ';
+        RecRef.GetTable(Row);
+        Has(GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef), '&page=21&bookmark=15%3bNCoBAAJ7%2f0EAqQM%3d');
+    end;
+
+    [Test]
+    procedure Web_Page21_GuidThenCode10_Omega_Utf16()
+    var
+        Row: Record "N6924 Guid Code10";
+        RecRef: RecordRef;
+    begin
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        Row."Code" := 'AΩ';
+        RecRef.GetTable(Row);
+        Has(GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef), '&page=21&bookmark=33%3bNyoBAACRBAMCAQYFCAcJCgsMDQ4PEAJ7%2f0EAqQM%3d');
+    end;
+
+    [Test]
+    procedure Web_Page21_Code10ThenGuid_Omega_Utf16()
+    var
+        Row: Record "N6924 Code10 Guid";
+        RecRef: RecordRef;
+    begin
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        Row."Code" := 'AΩ';
+        RecRef.GetTable(Row);
+        Has(GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef), '&page=21&bookmark=33%3bOCoBAAJ7%2f0EAqQMAAACRBAMCAQYFCAcJCgsMDQ4PEA%3d%3d');
+    end;
+
+    [Test]
+    procedure Web_Page21_Code20_Emoji_Utf16()
+    var
+        Row: Record "N6924 Row";
+        RecRef: RecordRef;
+    begin
+        Row."No." := 'A😀';
+        RecRef.GetTable(Row);
+        Has(GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef), '&page=21&bookmark=17%3bNCoBAAJ7%2f0EAPdgA3g%3d%3d');
+    end;
+
+    [Test]
+    procedure Web_Page21_GuidThenCode10_Emoji_Utf16()
+    var
+        Row: Record "N6924 Guid Code10";
+        RecRef: RecordRef;
+    begin
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        Row."Code" := 'A😀';
+        RecRef.GetTable(Row);
+        Has(GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef), '&page=21&bookmark=35%3bNyoBAACRBAMCAQYFCAcJCgsMDQ4PEAJ7%2f0EAPdgA3g%3d%3d');
+    end;
+
+    [Test]
+    procedure Web_Page21_Code10ThenGuid_Emoji_Utf16()
+    var
+        Row: Record "N6924 Code10 Guid";
+        RecRef: RecordRef;
+    begin
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        Row."Code" := 'A😀';
+        RecRef.GetTable(Row);
+        Has(GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef), '&page=21&bookmark=35%3bOCoBAAJ7%2f0EAPdgA3gAAAJEEAwIBBgUIBwkKCwwNDg8Q');
+    end;
+
+    [Test]
+    procedure Default_Report_RecordRef_IdNeg2_Empty()
+    var
+        Row: Record "N6924 Row";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Report, -2, RecRef);
+        if R <> '' then
+            Error('expected the empty text, got %1', R);
+    end;
+
+    [Test]
+    procedure Default_Report_RecordRef_FiveArguments_Id99999_Empty()
+    var
+        Row: Record "N6924 Row";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Report, 99999, RecRef);
+        if R <> '' then
+            Error('expected the empty text, got %1', R);
+    end;
+
+    [Test]
+    procedure Default_Table_RecordRef_FiveArguments_Id99999_Empty()
+    var
+        Row: Record "N6924 Row";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Table, 99999, RecRef);
+        if R <> '' then
+            Error('expected the empty text, got %1', R);
+    end;
+
+    [Test]
+    procedure Default_Codeunit_RecordRef_FiveArguments_Id99999_Empty()
+    var
+        Row: Record "N6924 Row";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Codeunit, 99999, RecRef);
+        if R <> '' then
+            Error('expected the empty text, got %1', R);
+    end;
+
+    [Test]
+    procedure Default_Query_RecordRef_FiveArguments_Id99999_Empty()
+    var
+        Row: Record "N6924 Row";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Query, 99999, RecRef);
+        if R <> '' then
+            Error('expected the empty text, got %1', R);
+    end;
+
+    [Test]
+    procedure Default_XmlPort_RecordRef_FiveArguments_Id99999_Empty()
+    var
+        Row: Record "N6924 Row";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::XmlPort, 99999, RecRef);
+        if R <> '' then
+            Error('expected the empty text, got %1', R);
+    end;
+
+    [Test]
+    procedure Default_Page_TemporaryRecordWithFilter_UseFiltersTrue_Served()
+    var
+        Row: Record "N6924 Row" temporary;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        if not Row.Insert() then;
+        Row.SetRange("No.", 'A1');
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 21, Row, true);
+        Has(R, 'My%20Company/runpage?page=21&$filter=%27No.%27%20IS%20%27A1%27');
+    end;
+
+    [Test]
+    procedure Default_Page_MarkedWithFilter_UseFiltersTrue_Served()
+    var
+        Row: Record "N6924 Row";
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        if not Row.Insert() then;
+        Row.Mark(true);
+        Row.SetRange("No.", 'A1');
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 21, Row, true);
+        if not R.EndsWith('My%20Company/runpage?page=21&$filter=%27No.%27%20IS%20%27A1%27') then
+            Error('got %1', R);
+    end;
+
+    [Test]
+    procedure Web_Page_Code20_UmlautWithoutGuid_Served()
+    var
+        Row: Record "N6924 Row";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'Ä1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
+        if not R.EndsWith('&page=21&bookmark=15%3bNCoBAAJ7%2f8QAMQ%3d%3d') then
+            Error('got %1', R);
+    end;
+
+    [Test]
+    procedure Web_Page_GuidThenCode10_Euro_Served()
     var
         Row: Record "N6924 Guid Code10";
         RecRef: RecordRef;
@@ -1926,5 +2270,22 @@ codeunit 76353 "N6924 GetUrl Steps Refused"
         Row."Code" := 'A€1';
         RecRef.GetTable(Row);
         R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
+        if not R.EndsWith('&page=21&bookmark=35%3bNyoBAACRBAMCAQYFCAcJCgsMDQ4PEAJ7%2f0EArCAx') then
+            Error('got %1', R);
+    end;
+
+    [Test]
+    procedure Web_Page21_CodeThenInteger_Umlaut_Utf16()
+    var
+        Row: Record "N6924 Code Integer";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row."Code" := 'Ä1';
+        Row.Num := 3;
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
+        if not R.EndsWith('&page=21&bookmark=21%3bPioBAAJ7%2f8QAMQAAAACHAw%3d%3d') then
+            Error('got %1', R);
     end;
 }
