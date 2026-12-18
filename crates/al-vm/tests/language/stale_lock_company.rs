@@ -44,6 +44,12 @@ codeunit 69741 C
             Commit();
             Commit();
         end;
+        if Steps.StartsWith('fivecommits') then begin
+            Commit();
+            Commit();
+            Commit();
+            Commit();
+        end;
         Any.Get(1);
         Any.Body := 'other';
         Any.Modify();
@@ -395,8 +401,8 @@ fn a_recordref_lock_beside_an_extension_trigger_or_a_subscriber_is_refused() {
 
 /// A RecordRef lock in a shape corpus PR 2335 does not have keeps main's refusal: a LockTable with a Wait argument or on a
 /// filtered RecordRef (2335 opens or GetTables and locks at once), a write of another row of the table other than a Modify
-/// (2335 has a Modify of another row only), three Commits after the buffer's write (2335 has one and two) (review of PR
-/// 10898, round 1, HIGH 1), and a RecordRef with a current row when it locks (round 3, MED 1).
+/// (2335 has a Modify of another row only) (review of PR 10898, round 1, HIGH 1), and a RecordRef with a current row when it
+/// locks (round 3, MED 1).
 #[test]
 fn a_recordref_lock_in_a_shape_corpus_pr_2335_does_not_have_is_refused() {
     let wrong = wrong(&[
@@ -406,7 +412,6 @@ fn a_recordref_lock_in_a_shape_corpus_pr_2335_does_not_have_is_refused() {
         ("lockref deleteother", "modify", "beside a RecordRef lock"),
         ("lockref modifyallother", "modify", "beside a RecordRef lock"),
         ("lockref deleteallother", "modify", "beside a RecordRef lock"),
-        ("threecommits lockref", "modify", "beside a RecordRef lock"),
         // A RecordRef that holds a current row when it locks: by Get, by FindFirst, by GetTable of a record that read its row
         // (review of PR 10898, round 3, MED 1).
         ("getreflock", "modify", "beside a RecordRef lock"),
@@ -485,6 +490,10 @@ fn a_recordref_lock_is_a_record_lock() {
         ("lockref", "delete", "written"),
         ("lockref", "deletetrue", "written"),
         ("twocommits lockref", "modify", "written"),
+        // Three and five Commits after the buffer's write read as one and two (corpus PR 2335, run 50264884473,
+        // InsertBuffer_ThreeCommits_ModifyFalse_RecordRefLock and InsertBuffer_FiveCommits_ModifyFalse_RecordRefLock).
+        ("threecommits lockref", "modify", "written"),
+        ("fivecommits lockref", "modify", "written"),
         ("lockgettable", "modify", "written"),
         ("ownmodify lockref", "modify", "written"),
         ("getbuffer lockref", "modify", "written"),
