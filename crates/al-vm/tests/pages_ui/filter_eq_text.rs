@@ -751,7 +751,7 @@ fn reporter_search(proc: &str, args: &[&str]) -> Result<al_builtins::value::Valu
 
 // al-runner issue 6924, the reporter's search page: the test fills header controls (page variables), so it opened the page with
 // OpenEdit, then invokes an action and calls First before the `'=1'`. The text sets no filter and the row stays: the drop is a step
-// of its own whatever the page and the calls before it (corpus PR 1946, corpus:"WOE Tests"/HistCtls_EqText_OpenEdit WOE:1266,
+// of its own whatever the page and the calls before it (corpus PR 1946, corpus PR 1946, "WOE Tests" HistCtls_EqText_OpenEdit WOE:1266,
 // assumption `testfilter-eq-text-open-edit`).
 #[test]
 fn an_eq_text_on_a_page_the_test_opened_for_edit_is_served() {
