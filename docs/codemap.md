@@ -409,7 +409,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `object_ids.rs`: Declared object ids. Entry: `declared_id`.
 - `events.rs`: Event publishers and subscribers. Entry: `Registry`.
 - `auto_format_writer.rs`: A subscriber outside Microsoft's apps that can… Entry: `auto_format_writer_refusal`.
-- `faultsite.rs`: Where a refusal or a failure was raised. Entry: `FaultFrame`.
+- `faultsite.rs`: Where a refusal or a failure was raised; forgets the diagnostics of a stopped routine. Entry: `FaultFrame`, `Session::forget_refusal`.
 - `filterpage.rs`: FilterPageBuilder. Entry: `filter_page_builder_op`.
 - `flowfields.rs`: FlowFields, FlowFilters, `CalcFields`.
 - `group1_sessions.rs`: Filters in filter group 1 a session holds. Entry: `set_global_group_filter`.
