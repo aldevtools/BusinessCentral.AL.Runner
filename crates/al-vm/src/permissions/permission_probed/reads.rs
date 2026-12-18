@@ -124,7 +124,9 @@ impl Session {
         let away = match missing.as_slice() {
             [] if other_company && method == RecordOp::FindSet => Some(OneAway::OtherCompany),
             [] => return self.mains_answer(denied, access, by),
-            [fact] if !other_company => self.measured_fact_value(*fact, rec, access, indirect, by, caller, method, rows)?,
+            [fact] if !other_company => {
+                self.measured_fact_value(*fact, rec, access, indirect, by, caller, method, rows)?
+            }
             _ => None,
         };
         match away {
