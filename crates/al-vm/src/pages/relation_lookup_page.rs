@@ -374,12 +374,17 @@ impl Session {
                 // A change before the first call: only the pair the cell measures, a missing key (C9) and then C2
                 // (`relation_miss_then_c2`).
                 let open = st.borrow().relation_open_counter;
-                if cell.repeats_goto()
-                    && self.relation_table_changed_since(st, open)?
-                    && !(first.hit.is_none() && first.converts && at == Some(1))
-                {
+                let exception_shape = first.hit.is_none() && first.converts && at == Some(1);
+                if cell.repeats_goto() && self.relation_table_changed_since(st, open)? && !exception_shape {
                     return unsupported(
                         "a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls (not measured)",
+                    );
+                }
+                // The direct fact besides the counters: the rows of the table are the rows the open took (the counters are the cautious
+                // part; a path that changed rows without moving them is caught here).
+                if cell.repeats_goto() && !exception_shape && !self.relation_store_is_snapshot(st)? {
+                    return unsupported(
+                        "a TableRelation lookup from a List whose related table is not the rows the page opened with, at the second of two GoToKey calls (not measured)",
                     );
                 }
             }
@@ -430,11 +435,16 @@ impl Session {
             Some((_, Some((_, mode)))) if mode == PR => only_goto_calls(),
             _ => false,
         };
-        if self.relation_table_changed_since(st, open)?
-            && !(pinned_mode && Self::relation_miss_then_c2(st) && self.relation_only_c2_deleted(st)?)
-        {
+        let exception = pinned_mode && Self::relation_miss_then_c2(st) && self.relation_only_c2_deleted(st)?;
+        if self.relation_table_changed_since(st, open)? && !exception {
             return unsupported(
                 "a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls (not measured)",
+            );
+        }
+        // The direct fact besides the counters (the cautious part): the rows are the rows the open took.
+        if !exception && !self.relation_store_is_snapshot(st)? {
+            return unsupported(
+                "a TableRelation lookup from a List whose related table is not the rows the page opened with, after two GoToKey calls (not measured)",
             );
         }
         Ok(())

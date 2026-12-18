@@ -1508,42 +1508,6 @@ codeunit 53099 "NB7 Help"
                     if P.GoToKey('C1') then;
                     P.OK().Invoke();
                 end;
-            127:
-                begin
-                    Ot.Init();
-                    Ot.Code := 'X1';
-                    Ot.Insert();
-                    if P.GoToKey('C2') then;
-                    if P.GoToKey('C1') then;
-                    P.OK().Invoke();
-                end;
-            128:
-                begin
-                    if P.GoToKey('C2') then;
-                    Ot.Init();
-                    Ot.Code := 'X1';
-                    Ot.Insert();
-                    if P.GoToKey('C1') then;
-                    P.OK().Invoke();
-                end;
-            129:
-                begin
-                    if P.GoToKey('C2') then;
-                    if P.GoToKey('C1') then;
-                    Ot.Init();
-                    Ot.Code := 'X1';
-                    Ot.Insert();
-                    P.OK().Invoke();
-                end;
-            130:
-                begin
-                    if P.GoToKey('C2') then;
-                    if P.GoToKey('C1') then;
-                    P.OK().Invoke();
-                    Ot.Init();
-                    Ot.Code := 'X1';
-                    Ot.Insert();
-                end;
             131:
                 begin
                     if P.GoToKey('C1') then;
