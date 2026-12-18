@@ -1785,6 +1785,7 @@ impl Session {
             _ => crate::consistent_marks::BufferWrite::Other,
         };
         self.note_write_after_consistent(rc, write);
+        let direct = matches!(how, Store::Assign);
         // The range check of the measured writers (`ops::field_write_range`); a `var` argument's write-back
         // (`Store::CallBack`; BC checks at the `:=` inside the callee, `FieldWrite::VarArgument` in
         // `var_decimal_field.rs`) and a builtin's keep main's store.
@@ -1812,6 +1813,9 @@ impl Session {
         r.fields[pos] = v;
         r.touched = true;
         r.assigned = true;
+        if let Some(action) = &mut self.pages.document_action {
+            action.note_write(rc, pos, direct);
+        }
         if r.load.partial {
             r.load.written(pos);
         }

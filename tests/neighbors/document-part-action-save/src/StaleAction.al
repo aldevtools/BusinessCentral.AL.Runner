@@ -26,6 +26,36 @@ tableextension 55211 "Neutral Action Link Ext" extends "Neutral Action Header"
             FieldClass = FlowField;
             CalcFormula = lookup("Neutral Action Detail"."Related Code" where(Id = field(Id)));
         }
+        field(5; "Detail Label"; Text[30])
+        {
+            FieldClass = FlowField;
+            CalcFormula = lookup("Neutral Action Detail".LabelText where(Id = field(Id)));
+        }
+        field(6; "By Sequence"; Text[30])
+        {
+            FieldClass = FlowField;
+            CalcFormula = lookup("Neutral Action Detail".LabelText where(SequenceNo = field(Id)));
+        }
+        field(7; "Total Sequence"; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = sum("Neutral Action Detail".SequenceNo where(Id = field(Id)));
+        }
+        field(8; "Detail Count"; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = count("Neutral Action Detail" where(Id = field(Id)));
+        }
+        field(9; "Has Detail"; Boolean)
+        {
+            FieldClass = FlowField;
+            CalcFormula = exist("Neutral Action Detail" where(Id = field(Id)));
+        }
+        field(10; "Negative Sequence"; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = -sum("Neutral Action Detail".SequenceNo where(Id = field(Id)));
+        }
     }
 }
 
@@ -603,63 +633,102 @@ page 55227 "Neutral Doc Mixed Parts"
                     Worker.ChangeDocument(Rec, true);
                 end;
             }
+            action(ReadLabelLookup)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "PAG Doc Independent Writer";
+                begin
+                    Rec.Description := Rec.Description;
+                    Rec.CalcFields("Detail Label");
+                    Rec.TestField("Detail Label", 'Existing line');
+                    Worker.StoreHeader(Rec, true);
+                end;
+            }
+            action(ReadNonKeyLookup)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "PAG Doc Independent Writer";
+                begin
+                    Rec.Description := Rec.Description;
+                    Rec.CalcFields("By Sequence");
+                    Rec.TestField("By Sequence", 'Existing line');
+                    Worker.StoreHeader(Rec, true);
+                end;
+            }
+            action(ReadSum)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "PAG Doc Independent Writer";
+                begin
+                    Rec.Description := Rec.Description;
+                    Rec.CalcFields("Total Sequence");
+                    Rec.TestField("Total Sequence", 31);
+                    Worker.StoreHeader(Rec, true);
+                end;
+            }
+            action(ReadCount)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "PAG Doc Independent Writer";
+                begin
+                    Rec.Description := Rec.Description;
+                    Rec.CalcFields("Detail Count");
+                    Rec.TestField("Detail Count", 1);
+                    Worker.StoreHeader(Rec, true);
+                end;
+            }
+            action(ReadExist)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "PAG Doc Independent Writer";
+                begin
+                    Rec.Description := Rec.Description;
+                    Rec.CalcFields("Has Detail");
+                    Rec.TestField("Has Detail", true);
+                    Worker.StoreHeader(Rec, true);
+                end;
+            }
+            action(ReadNegatedSum)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "PAG Doc Independent Writer";
+                begin
+                    Rec.Description := Rec.Description;
+                    Rec.CalcFields("Negative Sequence");
+                    Rec.TestField("Negative Sequence", -31);
+                    Worker.StoreHeader(Rec, true);
+                end;
+            }
+            action(ReadTwo)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "PAG Doc Independent Writer";
+                begin
+                    Rec.CalcFields("Detail Label", "Detail Count");
+                    Rec.TestField("Detail Label", 'Existing line');
+                    Rec.TestField("Detail Count", 1);
+                    Worker.StoreHeader(Rec, true);
+                end;
+            }
         }
     }
 
     var
         ShowAdditional: Boolean;
-}
-
-page 55228 "Neutral Doc Third List"
-{
-    PageType = Document;
-    SourceTable = "Neutral Action Header";
-    ApplicationArea = All;
-
-    layout
-    {
-        area(Content)
-        {
-            group(Main)
-            {
-                field(Id; Rec.Id) { }
-                field(Description; Rec.Description) { }
-            }
-            part(Lines; "Neutral Action Lines")
-            {
-                SubPageLink = Id = field(Id);
-            }
-            part(ThirdLines; "Neutral Action Lines") { SubPageLink = Id = field(Id); }
-            part(SecondLines; "Neutral Action Lines")
-            {
-                SubPageLink = Id = field(Id);
-            }
-        }
-        area(FactBoxes)
-        {
-            part(Details; "Neutral Action Facts")
-            {
-                SubPageLink = Id = field(Id);
-            }
-        }
-    }
-
-    actions
-    {
-        area(Processing)
-        {
-            action(WriteHeader)
-            {
-                ApplicationArea = All;
-                trigger OnAction()
-                var
-                    Worker: Codeunit "Neutral Action Worker";
-                begin
-                    Worker.ChangeDocument(Rec, false);
-                end;
-            }
-        }
-    }
 }
 
 page 55229 "Neutral Doc Constant Link"
@@ -769,6 +838,62 @@ codeunit 55219 "Neutral Action Save Tests"
 {
     Subtype = Test;
     TestPermissions = Disabled;
+
+    // Run validation before any stale reads and leave the intentional refusals last.
+    [Test]
+    procedure Document_Action_ValidateNoParts_RejectsCodeLookup()
+    // CLAIM: Without parts, Validate rejects the Code lookup before either header write.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc NoParts Write";
+    begin
+        Initialize(Header, 31);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        asserterror Host.ValidateLink.Invoke();
+        if GetLastErrorText() <> 'The type of the Related Code FlowField in the Neutral Action Header table must be Decimal.' then
+            Error('Unexpected validation error [%1].', GetLastErrorText());
+
+        Header.Get(31);
+        Header.TestField(Description, 'Original');
+        Header.TestField(Saves, 0);
+    end;
+
+    [Test]
+    procedure Document_Action_ValidateLinked_RejectsCodeLookup()
+    // CLAIM: With a linked list and CardPart, Validate rejects the Code lookup before either header write.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc Linked Write";
+    begin
+        Initialize(Header, 31);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        asserterror Host.ValidateLink.Invoke();
+        if GetLastErrorText() <> 'The type of the Related Code FlowField in the Neutral Action Header table must be Decimal.' then
+            Error('Unexpected validation error [%1].', GetLastErrorText());
+
+        Header.Get(31);
+        Header.TestField(Description, 'Original');
+        Header.TestField(Saves, 0);
+    end;
+
+    [Test]
+    procedure Document_Action_LinkedCodeList_KeepsCommittedWrite()
+    // CLAIM: A list on the original lookup table leaves the committed description visible and stored.
+    var
+        Header: Record "Action Header Row";
+        Document: TestPage "PAG Direct Linked Document";
+    begin
+        InitializeLinked(Header);
+        Document.OpenView();
+        Document.GoToRecord(Header);
+        Document.CalculateAndWrite.Invoke();
+        Header.Get(1);
+        Header.TestField(Description, 'Written by action');
+        Document.Description.AssertEquals('Written by action');
+        Document.Close();
+    end;
 
     [Test]
     [HandlerFunctions('CloseWorkspace')]
@@ -975,6 +1100,658 @@ codeunit 55219 "Neutral Action Save Tests"
     end;
 
     [Test]
+    procedure Document_Action_AssignNoParts_KeepsCommittedWrite()
+    // CLAIM: Without parts, direct assignment of the lookup leaves the committed description intact.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc NoParts Write";
+    begin
+        Initialize(Header, 31);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.AssignLink.Invoke();
+
+        Header.Get(31);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Document_Action_AssignLinked_KeepsCommittedWrite()
+    // CLAIM: With a linked list and CardPart, direct assignment of the lookup leaves the committed description intact.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc Linked Write";
+    begin
+        Initialize(Header, 31);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.AssignLink.Invoke();
+
+        Header.Get(31);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Document_Action_TwoCards_KeepsCommittedWrite()
+    // CLAIM: With 1 list part(s) and 2 CardPart(s) the action writes the stored description once.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc Two Cards";
+    begin
+        Initialize(Header, 31);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.WriteHeader.Invoke();
+
+        Header.Get(31);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Document_Action_SevenCards_KeepsCommittedWrite()
+    // CLAIM: With 1 list part(s) and 7 CardPart(s) the action writes the stored description once.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc Seven Cards";
+    begin
+        Initialize(Header, 31);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.WriteHeader.Invoke();
+
+        Header.Get(31);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Document_Action_NineCards_KeepsCommittedWrite()
+    // CLAIM: With 1 list part(s) and 9 CardPart(s) the action writes the stored description once.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc Nine Cards";
+    begin
+        Initialize(Header, 31);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.WriteHeader.Invoke();
+
+        Header.Get(31);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Document_Action_OnlyCard_KeepsCommittedWrite()
+    // CLAIM: With 0 list part(s) and 1 CardPart(s) the action writes the stored description once.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc Only Card";
+    begin
+        Initialize(Header, 31);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.WriteHeader.Invoke();
+
+        Header.Get(31);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Document_Action_ThreeLists_KeepsCommittedWrite()
+    // CLAIM: With 3 list part(s) and 1 CardPart(s) the action writes the stored description once.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc Three Lists";
+    begin
+        Initialize(Header, 31);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.WriteHeader.Invoke();
+
+        Header.Get(31);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Document_Action_HiddenCard_KeepsCommittedWrite()
+    // CLAIM: One expression-hidden CardPart next to a list leaves a single stored write.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc Hidden Card";
+    begin
+        Initialize(Header, 31);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.WriteHeader.Invoke();
+
+        Header.Get(31);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Document_Action_Propagation_KeepsCommittedWrite()
+    // CLAIM: The linked list with UpdatePropagation = Both leaves the committed header intact.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc Propagation";
+    begin
+        Initialize(Header, 31);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.WriteHeader.Invoke();
+
+        Header.Get(31);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Document_Action_ReadOnly_KeepsCommittedWrite()
+    // CLAIM: The linked list with Editable = false leaves the committed header intact.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc ReadOnly";
+    begin
+        Initialize(Header, 31);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.WriteHeader.Invoke();
+
+        Header.Get(31);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Document_Action_Disabled_KeepsCommittedWrite()
+    // CLAIM: The linked list with Enabled = false leaves the committed header intact.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc Disabled";
+    begin
+        Initialize(Header, 31);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.WriteHeader.Invoke();
+
+        Header.Get(31);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Document_Action_Sorted_KeepsCommittedWrite()
+    // CLAIM: The linked list with SubPageView = sorting(Id) leaves the committed header intact.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc Sorted";
+    begin
+        Initialize(Header, 31);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.WriteHeader.Invoke();
+
+        Header.Get(31);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Document_Action_Rows2_KeepsCommittedWrite()
+    // CLAIM: The linked view matches 2 details while the header is written once.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc Multiple Rows";
+        Detail: Record "Neutral Action Detail";
+        Index: Integer;
+    begin
+        Initialize(Header, 31);
+        Detail.Get(31);
+        Detail.SequenceNo := 31;
+        Detail.Modify();
+        for Index := 2 to 2 do begin
+            Detail.Id := 31 + Index;
+            Detail.Insert();
+        end;
+        Commit();
+        Detail.SetRange(SequenceNo, 31);
+        if Detail.Count() <> 2 then
+            Error('Wrong detail count.');
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.WriteHeader.Invoke();
+
+        Header.Get(31);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Lines.LabelText.AssertEquals('Existing line');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Document_Action_Rows257_KeepsCommittedWrite()
+    // CLAIM: The linked view matches 257 details while the header is written once.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc Multiple Rows";
+        Detail: Record "Neutral Action Detail";
+        Index: Integer;
+    begin
+        Initialize(Header, 31);
+        Detail.Get(31);
+        Detail.SequenceNo := 31;
+        Detail.Modify();
+        for Index := 2 to 257 do begin
+            Detail.Id := 31 + Index;
+            Detail.Insert();
+        end;
+        Commit();
+        Detail.SetRange(SequenceNo, 31);
+        if Detail.Count() <> 257 then
+            Error('Wrong detail count.');
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.WriteHeader.Invoke();
+
+        Header.Get(31);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Lines.LabelText.AssertEquals('Existing line');
+        Host.Close();
+    end;
+
+    [Test]
+    [HandlerFunctions('CloseWorkspace')]
+    procedure Document_Action_MixedLabelLookup_KeepsCommittedWrite()
+    // CLAIM: The mixed Document calculates Detail Label and retains the single committed header write.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "Neutral Doc Mixed Parts";
+    begin
+        Initialize(Header, 31);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.ReadLabelLookup.Invoke();
+
+        Header.Get(31);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Close();
+    end;
+
+    [Test]
+    [HandlerFunctions('CloseWorkspace')]
+    procedure Document_Action_MixedNonKeyLookup_KeepsCommittedWrite()
+    // CLAIM: The mixed Document calculates By Sequence and retains the single committed header write.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "Neutral Doc Mixed Parts";
+        Detail: Record "Neutral Action Detail";
+    begin
+        Initialize(Header, 31);
+        Detail.Get(31);
+        Detail.SequenceNo := 31;
+        Detail.Modify();
+        Commit();
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.ReadNonKeyLookup.Invoke();
+
+        Header.Get(31);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Close();
+    end;
+
+    [Test]
+    [HandlerFunctions('CloseWorkspace')]
+    procedure Document_Action_MixedSum_KeepsCommittedWrite()
+    // CLAIM: The mixed Document calculates Total Sequence and retains the single committed header write.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "Neutral Doc Mixed Parts";
+        Detail: Record "Neutral Action Detail";
+    begin
+        Initialize(Header, 31);
+        Detail.Get(31);
+        Detail.SequenceNo := 31;
+        Detail.Modify();
+        Commit();
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.ReadSum.Invoke();
+
+        Header.Get(31);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Close();
+    end;
+
+    [Test]
+    [HandlerFunctions('CloseWorkspace')]
+    procedure Document_Action_MixedCount_KeepsCommittedWrite()
+    // CLAIM: The mixed Document calculates Detail Count and retains the single committed header write.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "Neutral Doc Mixed Parts";
+    begin
+        Initialize(Header, 31);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.ReadCount.Invoke();
+
+        Header.Get(31);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Close();
+    end;
+
+    [Test]
+    [HandlerFunctions('CloseWorkspace')]
+    procedure Document_Action_MixedExist_KeepsCommittedWrite()
+    // CLAIM: The mixed Document calculates Has Detail and retains the single committed header write.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "Neutral Doc Mixed Parts";
+    begin
+        Initialize(Header, 31);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.ReadExist.Invoke();
+
+        Header.Get(31);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Close();
+    end;
+
+    [Test]
+    [HandlerFunctions('CloseWorkspace')]
+    procedure Document_Action_MixedNegatedSum_KeepsCommittedWrite()
+    // CLAIM: The mixed Document calculates Negative Sequence and retains the single committed header write.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "Neutral Doc Mixed Parts";
+        Detail: Record "Neutral Action Detail";
+    begin
+        Initialize(Header, 31);
+        Detail.Get(31);
+        Detail.SequenceNo := 31;
+        Detail.Modify();
+        Commit();
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.ReadNegatedSum.Invoke();
+
+        Header.Get(31);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Close();
+    end;
+
+    [Test]
+    [HandlerFunctions('CloseWorkspace')]
+    procedure Document_Action_TwoFlowFields_KeepsCommittedWrite()
+    // CLAIM: Two changed calculated fields still leave the action as the only writer.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "Neutral Doc Mixed Parts";
+    begin
+        Initialize(Header, 31);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.ReadTwo.Invoke();
+
+        Header.Get(31);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Close();
+    end;
+
+    [Test]
+    [HandlerFunctions('CloseWorkspace')]
+    procedure Document_Action_OtherPair_KeepsCommittedWrite()
+    // CLAIM: The mixed layout with a text link still preserves the committed change.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc OtherPair";
+    begin
+        Initialize(Header, 31);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.WriteHeader.Invoke();
+
+        Header.Get(31);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Close();
+    end;
+
+    [Test]
+    [HandlerFunctions('CloseWorkspace')]
+    procedure Document_Action_OtherFilter_KeepsCommittedWrite()
+    // CLAIM: The mixed layout with a matching label filter still preserves the committed change.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc OtherFilter";
+    begin
+        Initialize(Header, 31);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.WriteHeader.Invoke();
+
+        Header.Get(31);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Close();
+    end;
+
+    [Test]
+    [HandlerFunctions('CloseWorkspace')]
+    procedure Document_Action_OtherView_KeepsCommittedWrite()
+    // CLAIM: The mixed layout with a descending view still preserves the committed change.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc OtherView";
+    begin
+        Initialize(Header, 31);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.WriteHeader.Invoke();
+
+        Header.Get(31);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Document_Action_NoCardsAssigned_KeepsCommittedWrite()
+    // CLAIM: A self-assignment on a list-only Document does not introduce another write.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc No Cards";
+    begin
+        Initialize(Header, 31);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.WriteAssigned.Invoke();
+
+        Header.Get(31);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Document_Action_SourceView_KeepsCommittedWrite()
+    // CLAIM: The list with SourceTableView retains its detail and the single committed header write.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc SourceView";
+    begin
+        Initialize(Header, 31);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.WriteHeader.Invoke();
+
+        Header.Get(31);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Lines.LabelText.AssertEquals('Existing line');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Document_Action_AfterGet_KeepsCommittedWrite()
+    // CLAIM: The list with OnAfterGetRecord retains its detail and the single committed header write.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc AfterGet";
+    begin
+        Initialize(Header, 31);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.WriteHeader.Invoke();
+
+        Header.Get(31);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Lines.LabelText.AssertEquals('Existing line');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Document_Action_AfterCurrent_KeepsCommittedWrite()
+    // CLAIM: The list with OnAfterGetCurrRecord retains its detail and the single committed header write.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc AfterCurrent";
+    begin
+        Initialize(Header, 31);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.WriteHeader.Invoke();
+
+        Header.Get(31);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Lines.LabelText.AssertEquals('Existing line');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Document_Action_Extended_KeepsCommittedWrite()
+    // CLAIM: The list with a page extension retains its detail and the single committed header write.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc Extended";
+    begin
+        Initialize(Header, 31);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.WriteHeader.Invoke();
+
+        Header.Get(31);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Lines.LabelText.AssertEquals('Existing line');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Document_Action_Subscribed_KeepsCommittedWrite()
+    // CLAIM: The list with a page event subscriber retains its detail and the single committed header write.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc Subscribed";
+    begin
+        Initialize(Header, 31);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.WriteHeader.Invoke();
+
+        Header.Get(31);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Lines.LabelText.AssertEquals('Existing line');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Document_Action_Derived_KeepsCommittedWrite()
+    // CLAIM: The list with an insert trigger on the part table retains its detail and the single committed header write.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc Derived";
+        Derived: Record "PAG Doc Derived Detail";
+    begin
+        Initialize(Header, 31);
+        Derived.Id := 31;
+        Derived.Insert(true);
+        Commit();
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.WriteHeader.Invoke();
+
+        Header.Get(31);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Lines.LabelText.AssertEquals('Derived line');
+        Host.Close();
+    end;
+
+    [Test]
     [HandlerFunctions('CloseWorkspace')]
     procedure DirtyDocumentWithPartsSavesEditBeforeAction()
     var
@@ -989,24 +1766,6 @@ codeunit 55219 "Neutral Action Save Tests"
         Header.Get(3);
         Header.TestField(Description, 'Stored by action');
         Header.TestField(Saves, 2);
-        Host.Close();
-    end;
-
-    [Test]
-    procedure DocumentThirdListControl()
-    var
-        Header: Record "Neutral Action Header";
-        Host: TestPage "Neutral Doc Third List";
-    begin
-        Initialize(Header, 12);
-        Host.OpenView();
-        Host.GoToRecord(Header);
-        Host.WriteHeader.Invoke();
-        Header.Get(12);
-        Header.TestField(Description, 'Stored by action');
-        Header.TestField(Saves, 1);
-        Host.Description.AssertEquals('Stored by action');
-        Host.SecondLines.LabelText.AssertEquals('Existing line');
         Host.Close();
     end;
 
@@ -1063,10 +1822,27 @@ codeunit 55219 "Neutral Action Save Tests"
         Host.Close();
     end;
 
+    local procedure InitializeLinked(var Header: Record "Action Header Row")
+    var
+        Link: Record "Action Link Row";
+    begin
+        Header.DeleteAll();
+        Link.DeleteAll();
+        Header.Id := 1;
+        Header.Description := 'Original';
+        Header.Insert();
+        Link.Id := 1;
+        Link.Code := 'RELATED';
+        Link.Insert();
+        Commit();
+    end;
+
     local procedure Initialize(var Header: Record "Neutral Action Header"; Id: Integer)
     var
         Detail: Record "Neutral Action Detail";
+        Derived: Record "PAG Doc Derived Detail";
     begin
+        Derived.DeleteAll();
         Header.DeleteAll();
         Detail.DeleteAll();
         Header.Id := Id;
@@ -1077,4 +1853,1629 @@ codeunit 55219 "Neutral Action Save Tests"
         Detail.Insert();
         Commit();
     end;
+}
+
+// local object: the assignment route of the NoParts Write Document is fixed at compile time.
+page 55231 "PAG Doc NoParts Write"
+{
+    PageType = Document;
+    SourceTable = "Neutral Action Header";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Main)
+            {
+                field(Id; Rec.Id) { }
+                field(Description; Rec.Description) { }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(WriteHeader)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "Neutral Action Worker";
+                begin
+                    Worker.ChangeDocument(Rec, false);
+                end;
+            }
+            action(AssignLink)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "PAG Doc Independent Writer";
+                begin
+                    Rec."Related Code" := 'LINKED';
+                    Rec.TestField("Related Code", 'LINKED');
+                    Worker.StoreHeader(Rec, false);
+                end;
+            }
+            action(ValidateLink)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "PAG Doc Independent Writer";
+                begin
+                    Rec.Validate("Related Code", 'LINKED');
+                    Rec.TestField("Related Code", 'LINKED');
+                    Worker.StoreHeader(Rec, false);
+                end;
+            }
+        }
+    }
+}
+
+// local object: the assignment route of the Linked Write Document is fixed at compile time.
+page 55232 "PAG Doc Linked Write"
+{
+    PageType = Document;
+    SourceTable = "Neutral Action Header";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Main)
+            {
+                field(Id; Rec.Id) { }
+                field(Description; Rec.Description) { }
+            }
+            part(Lines; "Neutral Action Lines")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Details; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(WriteHeader)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "Neutral Action Worker";
+                begin
+                    Worker.ChangeDocument(Rec, false);
+                end;
+            }
+            action(AssignLink)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "PAG Doc Independent Writer";
+                begin
+                    Rec."Related Code" := 'LINKED';
+                    Rec.TestField("Related Code", 'LINKED');
+                    Worker.StoreHeader(Rec, false);
+                end;
+            }
+            action(ValidateLink)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "PAG Doc Independent Writer";
+                begin
+                    Rec.Validate("Related Code", 'LINKED');
+                    Rec.TestField("Related Code", 'LINKED');
+                    Worker.StoreHeader(Rec, false);
+                end;
+            }
+        }
+    }
+}
+
+// local object: the layout of the Two Cards Document is fixed at compile time.
+page 55233 "PAG Doc Two Cards"
+{
+    PageType = Document;
+    SourceTable = "Neutral Action Header";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Main)
+            {
+                field(Id; Rec.Id) { }
+                field(Description; Rec.Description) { }
+            }
+            part(Lines; "Neutral Action Lines")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Details; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+            part(Details1; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(WriteHeader)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "Neutral Action Worker";
+                begin
+                    Worker.ChangeDocument(Rec, false);
+                end;
+            }
+        }
+    }
+}
+
+// local object: the layout of the Seven Cards Document is fixed at compile time.
+page 55234 "PAG Doc Seven Cards"
+{
+    PageType = Document;
+    SourceTable = "Neutral Action Header";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Main)
+            {
+                field(Id; Rec.Id) { }
+                field(Description; Rec.Description) { }
+            }
+            part(Lines; "Neutral Action Lines")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Details; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+            part(Details1; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+            part(Details2; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+            part(Details3; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+            part(Details4; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+            part(Details5; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+            part(Details6; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(WriteHeader)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "Neutral Action Worker";
+                begin
+                    Worker.ChangeDocument(Rec, false);
+                end;
+            }
+        }
+    }
+}
+
+// local object: the layout of the Nine Cards Document is fixed at compile time.
+page 55235 "PAG Doc Nine Cards"
+{
+    PageType = Document;
+    SourceTable = "Neutral Action Header";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Main)
+            {
+                field(Id; Rec.Id) { }
+                field(Description; Rec.Description) { }
+            }
+            part(Lines; "Neutral Action Lines")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Details; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+            part(Details1; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+            part(Details2; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+            part(Details3; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+            part(Details4; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+            part(Details5; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+            part(Details6; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+            part(Details7; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+            part(Details8; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(WriteHeader)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "Neutral Action Worker";
+                begin
+                    Worker.ChangeDocument(Rec, false);
+                end;
+            }
+        }
+    }
+}
+
+// local object: the layout of the Only Card Document is fixed at compile time.
+page 55236 "PAG Doc Only Card"
+{
+    PageType = Document;
+    SourceTable = "Neutral Action Header";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Main)
+            {
+                field(Id; Rec.Id) { }
+                field(Description; Rec.Description) { }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Details; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(WriteHeader)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "Neutral Action Worker";
+                begin
+                    Worker.ChangeDocument(Rec, false);
+                end;
+            }
+        }
+    }
+}
+
+// local object: the layout of the Three Lists Document is fixed at compile time.
+page 55237 "PAG Doc Three Lists"
+{
+    PageType = Document;
+    SourceTable = "Neutral Action Header";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Main)
+            {
+                field(Id; Rec.Id) { }
+                field(Description; Rec.Description) { }
+            }
+            part(Lines; "Neutral Action Lines")
+            {
+                SubPageLink = Id = field(Id);
+            }
+            part(Lines1; "Neutral Action Lines")
+            {
+                SubPageLink = Id = field(Id);
+            }
+            part(Lines2; "Neutral Action Lines")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Details; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(WriteHeader)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "Neutral Action Worker";
+                begin
+                    Worker.ChangeDocument(Rec, false);
+                end;
+            }
+        }
+    }
+}
+
+// local object: the layout of the Hidden Card Document is fixed at compile time.
+page 55238 "PAG Doc Hidden Card"
+{
+    PageType = Document;
+    SourceTable = "Neutral Action Header";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Main)
+            {
+                field(Id; Rec.Id) { }
+                field(Description; Rec.Description) { }
+            }
+            part(Lines; "Neutral Action Lines")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Details; "Neutral Action Facts")
+            {
+                Visible = ShowAdditional;
+                SubPageLink = Id = field(Id);
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(WriteHeader)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "Neutral Action Worker";
+                begin
+                    Worker.ChangeDocument(Rec, false);
+                end;
+            }
+        }
+    }
+    var
+        ShowAdditional: Boolean;
+}
+
+// local object: the list property of the Propagation Document is fixed at compile time.
+page 55239 "PAG Doc Propagation"
+{
+    PageType = Document;
+    SourceTable = "Neutral Action Header";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Main)
+            {
+                field(Id; Rec.Id) { }
+                field(Description; Rec.Description) { }
+            }
+            part(Lines; "Neutral Action Lines")
+            {
+                SubPageLink = Id = field(Id);
+                UpdatePropagation = Both;
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Details; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(WriteHeader)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "Neutral Action Worker";
+                begin
+                    Worker.ChangeDocument(Rec, false);
+                end;
+            }
+        }
+    }
+}
+
+// local object: the list property of the ReadOnly Document is fixed at compile time.
+page 55240 "PAG Doc ReadOnly"
+{
+    PageType = Document;
+    SourceTable = "Neutral Action Header";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Main)
+            {
+                field(Id; Rec.Id) { }
+                field(Description; Rec.Description) { }
+            }
+            part(Lines; "Neutral Action Lines")
+            {
+                SubPageLink = Id = field(Id);
+                Editable = false;
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Details; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(WriteHeader)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "Neutral Action Worker";
+                begin
+                    Worker.ChangeDocument(Rec, false);
+                end;
+            }
+        }
+    }
+}
+
+// local object: the list property of the Disabled Document is fixed at compile time.
+page 55241 "PAG Doc Disabled"
+{
+    PageType = Document;
+    SourceTable = "Neutral Action Header";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Main)
+            {
+                field(Id; Rec.Id) { }
+                field(Description; Rec.Description) { }
+            }
+            part(Lines; "Neutral Action Lines")
+            {
+                SubPageLink = Id = field(Id);
+                Enabled = false;
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Details; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(WriteHeader)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "Neutral Action Worker";
+                begin
+                    Worker.ChangeDocument(Rec, false);
+                end;
+            }
+        }
+    }
+}
+
+// local object: the list property of the Sorted Document is fixed at compile time.
+page 55242 "PAG Doc Sorted"
+{
+    PageType = Document;
+    SourceTable = "Neutral Action Header";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Main)
+            {
+                field(Id; Rec.Id) { }
+                field(Description; Rec.Description) { }
+            }
+            part(Lines; "Neutral Action Lines")
+            {
+                SubPageLink = Id = field(Id);
+                SubPageView = sorting(Id);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Details; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(WriteHeader)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "Neutral Action Worker";
+                begin
+                    Worker.ChangeDocument(Rec, false);
+                end;
+            }
+        }
+    }
+}
+
+// local object: the non-key target of the Multiple Rows Document is fixed at compile time.
+page 55243 "PAG Doc Multiple Rows"
+{
+    PageType = Document;
+    SourceTable = "Neutral Action Header";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Main)
+            {
+                field(Id; Rec.Id) { }
+                field(Description; Rec.Description) { }
+            }
+            part(Lines; "Neutral Action Lines")
+            {
+                SubPageLink = SequenceNo = field(Id);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Details; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(WriteHeader)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "Neutral Action Worker";
+                begin
+                    Worker.ChangeDocument(Rec, false);
+                end;
+            }
+        }
+    }
+}
+
+// local object: vary the OtherPair link or view with the other mixed parts unchanged.
+page 55244 "PAG Doc OtherPair"
+{
+    PageType = Document;
+    SourceTable = "Neutral Action Header";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Main)
+            {
+                field(Description; Rec.Description) { }
+            }
+            part(Lines; "Neutral Action Lines")
+            {
+                SubPageLink = Id = field(Id);
+            }
+            part(Pair; "Neutral Action Lines")
+            {
+                SubPageLink = Id = field(Id), LinkText = field(Description);
+            }
+            part(Restricted; "Neutral Action Lines")
+            {
+                SubPageLink = Id = field(Id), LinkText = field(Description), LabelText = const('Absent');
+            }
+            part(Unlinked; "Neutral Doc Empty Lines") { }
+        }
+        area(FactBoxes)
+        {
+            part(Sorted; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+                SubPageView = sorting(Id);
+            }
+            part(Filtered; "Neutral Action Facts")
+            {
+                SubPageLink = LabelText = const('Absent'), Id = field(Id), SequenceNo = field(Saves);
+            }
+            part(Details; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+            part(Triple; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id), SequenceNo = field(Saves), LinkText = field(Description);
+            }
+            part(RestrictedLines; "Neutral Action Lines")
+            {
+                SubPageLink = SequenceNo = const(2), Id = field(Id), LabelText = const('Absent');
+            }
+            part(HiddenDetails; "Neutral Action Facts")
+            {
+                Visible = ShowAdditional;
+                SubPageLink = Id = field(Id);
+            }
+            part(HiddenLines; "Neutral Doc Empty Lines") { Visible = ShowAdditional; }
+            part(OtherHiddenLines; "Neutral Doc Empty Lines") { Visible = ShowAdditional; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(WriteHeader)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "Neutral Action Worker";
+                begin
+                    Rec.Description := Rec.Description;
+                    Worker.ChangeDocument(Rec, true);
+                end;
+            }
+        }
+    }
+
+    var
+        ShowAdditional: Boolean;
+}
+
+// local object: vary the OtherFilter link or view with the other mixed parts unchanged.
+page 55245 "PAG Doc OtherFilter"
+{
+    PageType = Document;
+    SourceTable = "Neutral Action Header";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Main)
+            {
+                field(Description; Rec.Description) { }
+            }
+            part(Lines; "Neutral Action Lines")
+            {
+                SubPageLink = Id = field(Id);
+            }
+            part(Pair; "Neutral Action Lines")
+            {
+                SubPageLink = SequenceNo = field(Saves), Id = field(Id);
+            }
+            part(Restricted; "Neutral Action Lines")
+            {
+                SubPageLink = SequenceNo = field(Saves), Id = field(Id), LabelText = const('Existing line');
+            }
+            part(Unlinked; "Neutral Doc Empty Lines") { }
+        }
+        area(FactBoxes)
+        {
+            part(Sorted; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+                SubPageView = sorting(Id);
+            }
+            part(Filtered; "Neutral Action Facts")
+            {
+                SubPageLink = LabelText = const('Existing line'), Id = field(Id), SequenceNo = field(Saves);
+            }
+            part(Details; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+            part(Triple; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id), SequenceNo = field(Saves), LinkText = field(Description);
+            }
+            part(RestrictedLines; "Neutral Action Lines")
+            {
+                SubPageLink = SequenceNo = const(2), Id = field(Id), LabelText = const('Existing line');
+            }
+            part(HiddenDetails; "Neutral Action Facts")
+            {
+                Visible = ShowAdditional;
+                SubPageLink = Id = field(Id);
+            }
+            part(HiddenLines; "Neutral Doc Empty Lines") { Visible = ShowAdditional; }
+            part(OtherHiddenLines; "Neutral Doc Empty Lines") { Visible = ShowAdditional; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(WriteHeader)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "Neutral Action Worker";
+                begin
+                    Rec.Description := Rec.Description;
+                    Worker.ChangeDocument(Rec, true);
+                end;
+            }
+        }
+    }
+
+    var
+        ShowAdditional: Boolean;
+}
+
+// local object: vary the OtherView link or view with the other mixed parts unchanged.
+page 55246 "PAG Doc OtherView"
+{
+    PageType = Document;
+    SourceTable = "Neutral Action Header";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Main)
+            {
+                field(Description; Rec.Description) { }
+            }
+            part(Lines; "Neutral Action Lines")
+            {
+                SubPageLink = Id = field(Id);
+            }
+            part(Pair; "Neutral Action Lines")
+            {
+                SubPageLink = SequenceNo = field(Saves), Id = field(Id);
+            }
+            part(Restricted; "Neutral Action Lines")
+            {
+                SubPageLink = SequenceNo = field(Saves), Id = field(Id), LabelText = const('Absent');
+            }
+            part(Unlinked; "Neutral Doc Empty Lines") { }
+        }
+        area(FactBoxes)
+        {
+            part(Sorted; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+                SubPageView = sorting(Id) order(descending);
+            }
+            part(Filtered; "Neutral Action Facts")
+            {
+                SubPageLink = LabelText = const('Absent'), Id = field(Id), SequenceNo = field(Saves);
+            }
+            part(Details; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+            part(Triple; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id), SequenceNo = field(Saves), LinkText = field(Description);
+            }
+            part(RestrictedLines; "Neutral Action Lines")
+            {
+                SubPageLink = SequenceNo = const(2), Id = field(Id), LabelText = const('Absent');
+            }
+            part(HiddenDetails; "Neutral Action Facts")
+            {
+                Visible = ShowAdditional;
+                SubPageLink = Id = field(Id);
+            }
+            part(HiddenLines; "Neutral Doc Empty Lines") { Visible = ShowAdditional; }
+            part(OtherHiddenLines; "Neutral Doc Empty Lines") { Visible = ShowAdditional; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(WriteHeader)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "Neutral Action Worker";
+                begin
+                    Rec.Description := Rec.Description;
+                    Worker.ChangeDocument(Rec, true);
+                end;
+            }
+        }
+    }
+
+    var
+        ShowAdditional: Boolean;
+}
+
+// local object: the layout of the No Cards Document is fixed at compile time.
+page 55247 "PAG Doc No Cards"
+{
+    PageType = Document;
+    SourceTable = "Neutral Action Header";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Main)
+            {
+                field(Id; Rec.Id) { }
+                field(Description; Rec.Description) { }
+            }
+            part(Lines; "Neutral Action Lines")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(WriteHeader)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "Neutral Action Worker";
+                begin
+                    Worker.ChangeDocument(Rec, false);
+                end;
+            }
+            action(WriteAssigned)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "Neutral Action Worker";
+                begin
+                    Rec.Description := Rec.Description;
+                    Worker.ChangeDocument(Rec, false);
+                end;
+            }
+        }
+    }
+}
+
+// local object: the insert trigger sets the label observed through the linked part.
+table 55248 "PAG Doc Derived Detail"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; LabelText; Text[30]) { }
+    }
+    keys { key(PK; Id) { Clustered = true; } }
+
+    trigger OnInsert()
+    begin
+        LabelText := 'Derived line';
+    end;
+}
+
+// local object: isolate SourceTableView on a single list.
+page 55249 "PAG Doc SourceView Line"
+{
+    PageType = ListPart;
+    SourceTable = "Neutral Action Detail";
+    ApplicationArea = All;
+    SourceTableView = sorting(Id);
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(LabelText; Rec.LabelText) { }
+            }
+        }
+    }
+}
+
+// local object: the part type of the SourceView Document is fixed at compile time.
+page 55250 "PAG Doc SourceView"
+{
+    PageType = Document;
+    SourceTable = "Neutral Action Header";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Main)
+            {
+                field(Id; Rec.Id) { }
+                field(Description; Rec.Description) { }
+            }
+            part(Lines; "PAG Doc SourceView Line")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Details; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(WriteHeader)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "Neutral Action Worker";
+                begin
+                    Worker.ChangeDocument(Rec, false);
+                end;
+            }
+        }
+    }
+}
+
+// local object: isolate OnAfterGetRecord on a single list.
+page 55251 "PAG Doc AfterGet Line"
+{
+    PageType = ListPart;
+    SourceTable = "Neutral Action Detail";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(LabelText; Rec.LabelText) { }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        Header: Record "Neutral Action Header";
+    begin
+        if Rec.Id <> 0 then
+            Header.Get(Rec.Id);
+    end;
+}
+
+// local object: the part type of the AfterGet Document is fixed at compile time.
+page 55252 "PAG Doc AfterGet"
+{
+    PageType = Document;
+    SourceTable = "Neutral Action Header";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Main)
+            {
+                field(Id; Rec.Id) { }
+                field(Description; Rec.Description) { }
+            }
+            part(Lines; "PAG Doc AfterGet Line")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Details; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(WriteHeader)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "Neutral Action Worker";
+                begin
+                    Worker.ChangeDocument(Rec, false);
+                end;
+            }
+        }
+    }
+}
+
+// local object: isolate OnAfterGetCurrRecord on a single list.
+page 55253 "PAG Doc AfterCurrent Line"
+{
+    PageType = ListPart;
+    SourceTable = "Neutral Action Detail";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(LabelText; Rec.LabelText) { }
+            }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Header: Record "Neutral Action Header";
+    begin
+        if Rec.Id <> 0 then
+            Header.Get(Rec.Id);
+    end;
+}
+
+// local object: the part type of the AfterCurrent Document is fixed at compile time.
+page 55254 "PAG Doc AfterCurrent"
+{
+    PageType = Document;
+    SourceTable = "Neutral Action Header";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Main)
+            {
+                field(Id; Rec.Id) { }
+                field(Description; Rec.Description) { }
+            }
+            part(Lines; "PAG Doc AfterCurrent Line")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Details; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(WriteHeader)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "Neutral Action Worker";
+                begin
+                    Worker.ChangeDocument(Rec, false);
+                end;
+            }
+        }
+    }
+}
+
+// local object: isolate a page extension on a single list.
+page 55255 "PAG Doc Extended Line"
+{
+    PageType = ListPart;
+    SourceTable = "Neutral Action Detail";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(LabelText; Rec.LabelText) { }
+            }
+        }
+    }
+}
+
+// local object: add a bound field on this list alone.
+pageextension 55256 "PAG Doc Part Line Ext" extends "PAG Doc Extended Line"
+{
+    layout
+    {
+        addlast(Lines)
+        {
+            field(SequenceNo; Rec.SequenceNo) { ApplicationArea = All; }
+        }
+    }
+}
+
+// local object: the part type of the Extended Document is fixed at compile time.
+page 55257 "PAG Doc Extended"
+{
+    PageType = Document;
+    SourceTable = "Neutral Action Header";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Main)
+            {
+                field(Id; Rec.Id) { }
+                field(Description; Rec.Description) { }
+            }
+            part(Lines; "PAG Doc Extended Line")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Details; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(WriteHeader)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "Neutral Action Worker";
+                begin
+                    Worker.ChangeDocument(Rec, false);
+                end;
+            }
+        }
+    }
+}
+
+// local object: isolate a page event subscriber on a single list.
+page 55258 "PAG Doc Subscribed Line"
+{
+    PageType = ListPart;
+    SourceTable = "Neutral Action Detail";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(LabelText; Rec.LabelText) { }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        Header: Record "Neutral Action Header";
+    begin
+        if Rec.Id <> 0 then
+            Header.Get(Rec.Id);
+    end;
+}
+
+// local object: only this list dispatches the subscriber.
+codeunit 55259 "PAG Doc Part Read"
+{
+    [EventSubscriber(ObjectType::Page, Page::"PAG Doc Subscribed Line", 'OnAfterGetRecordEvent', '', false, false)]
+    local procedure ReadHeader(var Rec: Record "Neutral Action Detail")
+    var
+        Header: Record "Neutral Action Header";
+    begin
+        if Rec.Id <> 0 then
+            Header.Get(Rec.Id);
+    end;
+}
+
+// local object: the part type of the Subscribed Document is fixed at compile time.
+page 55260 "PAG Doc Subscribed"
+{
+    PageType = Document;
+    SourceTable = "Neutral Action Header";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Main)
+            {
+                field(Id; Rec.Id) { }
+                field(Description; Rec.Description) { }
+            }
+            part(Lines; "PAG Doc Subscribed Line")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Details; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(WriteHeader)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "Neutral Action Worker";
+                begin
+                    Worker.ChangeDocument(Rec, false);
+                end;
+            }
+        }
+    }
+}
+
+// local object: isolate an insert trigger on the part table on a single list.
+page 55261 "PAG Doc Derived Line"
+{
+    PageType = ListPart;
+    SourceTable = "PAG Doc Derived Detail";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(LabelText; Rec.LabelText) { }
+            }
+        }
+    }
+}
+
+// local object: the part type of the Derived Document is fixed at compile time.
+page 55262 "PAG Doc Derived"
+{
+    PageType = Document;
+    SourceTable = "Neutral Action Header";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Main)
+            {
+                field(Id; Rec.Id) { }
+                field(Description; Rec.Description) { }
+            }
+            part(Lines; "PAG Doc Derived Line")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Details; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(WriteHeader)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "Neutral Action Worker";
+                begin
+                    Worker.ChangeDocument(Rec, false);
+                end;
+            }
+        }
+    }
+}
+
+// local object: commit through a second buffer without calculating or assigning the page field.
+codeunit 55263 "PAG Doc Independent Writer"
+{
+    procedure StoreHeader(var Host: Record "Neutral Action Header"; ShowModal: Boolean)
+    var
+        Writer: Record "Neutral Action Header";
+        Detail: Record "Neutral Action Detail";
+        Workspace: Page "Neutral Action Modal";
+    begin
+        Commit();
+        if ShowModal then begin
+            Detail.SetRange(Id, Host.Id);
+            Workspace.SetTableView(Detail);
+            Workspace.RunModal();
+        end;
+        Writer.Get(Host.Id);
+        Writer.Description := 'Stored by action';
+        Writer.Modify(true);
+        Commit();
+    end;
+}
+
+table 55264 "Action Header Row"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Description; Text[50]) { }
+        field(3; "Linked Code"; Code[20])
+        {
+            FieldClass = FlowField;
+            CalcFormula = lookup("Action Link Row".Code where(Id = field(Id)));
+        }
+    }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+table 55265 "Action Link Row"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Code; Code[20]) { }
+    }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+// local object: isolate a linked list on the original header without the save counter.
+page 55266 "PAG Direct Linked Document"
+{
+    PageType = Document;
+    SourceTable = "Action Header Row";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(Id; Rec.Id) { }
+                field(Description; Rec.Description) { }
+            }
+            part(Links; "PAG Direct Code Part")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+    }
+}
+
+// local object: the triggering action is supplied by a page extension.
+pageextension 55267 "PAG Direct Linked Ext" extends "PAG Direct Linked Document"
+{
+    actions
+    {
+        addlast(Processing)
+        {
+            action(CalculateAndWrite)
+            {
+                trigger OnAction()
+                begin
+                    Rec.CalcFields("Linked Code");
+                    Rec.TestField("Linked Code", 'RELATED');
+                    WriteCommittedDescription(Rec.Id);
+                end;
+            }
+        }
+    }
+
+    local procedure WriteCommittedDescription(Id: Integer)
+    var
+        Header: Record "Action Header Row";
+    begin
+        Header.Get(Id);
+        Header.Description := 'Written by action';
+        Header.Modify(true);
+        Commit();
+    end;
+}
+
+// local object: expose the Code field from the table read by the lookup.
+page 55268 "PAG Direct Code Part"
+{
+    PageType = ListPart;
+    SourceTable = "Action Link Row";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Code; Rec.Code) { }
+            }
+        }
+    }
 }

@@ -46,6 +46,7 @@ pub(crate) fn ui_left_as_new(ui: &UiState) -> bool {
 pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
     let PageClients {
         action_tally,
+        document_action,
         saved_values,
         saved_values_committed,
         test_end_values,
@@ -91,6 +92,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         onvalidate_pages,
     } = p;
     action_tally.is_none()
+        && document_action.is_none()
         && saved_values.is_empty()
         && saved_values_committed.is_empty()
         && test_end_values.is_as_new()
