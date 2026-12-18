@@ -11,11 +11,6 @@
 50316 Fresh_CodeunitVar
 50316 Fresh_TryStatement
 50316 Fresh_TryVarUsed
-50320 Inner_Delete
-50320 Inner_Modify
-50320 Inner_Modify_NoWrite
-50320 Inner_Rename
-50320 Inner_Rename_NoWrite
 51756 ModalWorksheetRefreshSelectsImportedRow
 51756 ModalWorksheetWithNoMatchingRows
 51759 OpenEditRefreshSelectsImportedRow
