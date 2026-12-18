@@ -393,7 +393,7 @@ impl Session {
                 st.borrow_mut().split_starts_low = stamped;
             }
             self.populate_expressions(st)
-        } else if self.runs_on_blank_record(st) || self.list_without_line_on_empty_view(st)? {
+        } else if self.runs_on_blank_record(st) || self.blank_landing_of_denied_repeater(st)? {
             // A Card, a Document or a ListPlus page without a repeater, opened for edit over an empty view, runs OnNewRecord and
             // OnAfterGetCurrRecord on a blank record after OnOpenPage (no OnAfterGetRecord), and shows no row afterwards: the controls
             // read blank and are not editable (corpus:"LT PTE Tests"/Card_OpenEdit_EmptyTable,
@@ -528,7 +528,10 @@ impl Session {
         match self.land_on_new_line_staged(st, false) {
             Ok(Landing::Done) => Ok(false),
             Ok(Landing::NewRecordFailed(e)) if first_landing && self.open_edit_new_record_error(st, &e, writes) => {
-                self.hold_error(*e)?;
+                // The last error carries the code of a trigger the client invoked (probe p1218-blank-row-editable, every page shape).
+                let mut e = *e;
+                e.code = "Dialog:TargetInvocation".into();
+                self.hold_error(e)?;
                 st.borrow_mut().landing_error_held = true;
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenEditNewRecordError);
                 Ok(true)

@@ -1,24 +1,28 @@
 //! An error that leaves OnNewRecord while a page the test opened with OpenEdit lands on its blank row (corpus PR 2359, file
-//! pages/newrecord-error/NreOpenModes.al, al-runner issue 6924), assumption `open-edit-new-record-error`.
+//! pages/newrecord-error/NreOpenModes.al, and the corpus branch p1218-blank-row-editable, tests/al-language/pages/newrecord-blank-row,
+//! al-runner issue 6924), assumption `open-edit-new-record-error`.
 //!
-//! Two steps, both measured. Step S, the landing, is main's own (`landing.rs`): OpenEdit of an editable top-level page whose view
-//! shows no row lands on a blank row and runs OnNewRecord; a List lands twice at the open, a Card once at the open and once more
-//! at the First() that follows. Step B, the boundary: an error that leaves OnNewRecord during that landing does not come out of
-//! OpenEdit. It becomes the last error (`GetLastErrorText`, kept through Close until `ClearLastError`), the landing ends there,
-//! the page stays open and shows no row, and First() answers No. Why the view is empty, the page's properties and type, and the
-//! body of the trigger (the measured raise is nested in a SingleInstance codeunit that changed globals) are not read.
+//! Two steps, both measured. Step S, the landing: OpenEdit of an editable top-level page whose view shows no row lands on a blank
+//! row and runs OnNewRecord. Main's own for a repeater that is not read-only (a List twice at the open, a Card once at the open
+//! and once more at the First() that follows), and `repeater_new_line.rs` for a repeater whose Editable is false after OnOpenPage
+//! (once; the repeater's Editable decides only whether a second run follows). Step B, the boundary: an error that leaves OnNewRecord
+//! during that landing does not come out of OpenEdit. It becomes the last error (`GetLastErrorText`, code `Dialog:TargetInvocation`,
+//! kept through Close until `ClearLastError`), the landing ends there, the page stays open and shows no row, and First() answers No.
+//! Why the view is empty, the page's properties and type, and the body of the trigger (the measured raise is nested in a
+//! SingleInstance codeunit that changed globals) are not read.
 //!
 //! Six gates, each one line below (`open_edit_new_record_error`, `refuse_after_held_landing`): 1 the boundary (the test's own
 //! OpenEdit, top-level, not modal, not a lookup, the first landing of the open or the First of a Card on its blank record);
 //! 2 the source (the page's own OnNewRecord trigger: `Landing::NewRecordFailed`); 3 the error code `Dialog`; 4 no database write
-//! since the landing began; 5 the frame after the raise (no OnAfterGetCurrRecord on the page, an extension or a subscriber, no
-//! OnNewRecordEvent subscriber, no page extension OnNewRecord, no part); 6 the state after (`landing_error_held`: only First and
-//! Close are served). A shape that fails a gate keeps main's refusal.
+//! since the landing began; 5 the frame after the raise (`new_record_frame_measured`: no OnAfterGetCurrRecord of an extension or a
+//! subscriber, none of the page's own except on a Worksheet, no OnNewRecordEvent subscriber, no page extension OnNewRecord, no part control);
+//! 6 the state after (`landing_error_held`: First, Next and Close are served; Next answers No: corpus branch p1218-blank-row-editable SEQ cells). A
+//! shape that fails a gate keeps main's refusal.
 //!
-//! Still to measure (the entry's text): whether OnAfterGetCurrRecord, an OnNewRecordEvent subscriber or a page extension's
-//! OnNewRecord runs after the held error, an error of another kind (TestField, a failed Get, Evaluate, ErrorInfo), a database
-//! write before the raise, what the blank record holds after the held error (a field assigned before the raise, SetValue, Next,
-//! an action), a page with parts, the same error at a landing that is not the open, at a modal or a lookup open.
+//! Still to measure (the entry's text): an error of another kind (TestField at OpenEdit raises FormAbort, an error at OpenNew
+//! raises FormAbort too: both measured, not served), a database write before the raise, what the blank record holds after the held
+//! error (a field assigned before the raise, SetValue, New, an action), the same error at a landing that is not the open, at a modal
+//! or a lookup open, at OpenView.
 use super::*;
 use crate::pages::pinned_shape::TestCall;
 use al_builtins::page_op::PageMethod;
@@ -42,15 +46,21 @@ impl Session {
             && self.new_record_frame_measured(st) // gate 5
     }
 
-    /// Gate 5: the frames that would run after the held error are the ones the cells measured: none. No OnAfterGetCurrRecord
-    /// (page, page extension, subscriber), no OnNewRecordEvent subscriber, no OnNewRecord of a page extension, no part.
-    fn new_record_frame_measured(&self, st: &St) -> bool {
+    /// Gate 5: the frames that would run after the held error are the ones the cells measured. No OnAfterGetCurrRecord of a page
+    /// extension or a subscriber, no OnNewRecordEvent subscriber, no OnNewRecord of a page extension, no part control. The
+    /// page's own OnAfterGetCurrRecord only on a Worksheet (corpus branch p1218-blank-row-editable T_W_E0_Agcr, T_W_E5_Agcr:
+    /// it runs after each OnNewRecord that returned, and not after one that raised). A hidden or visible system part and
+    /// `CurrPage.Update` in OnOpenPage change nothing there (T_W_E5_PartH, _PartV, _UpdA, _UpdB); the page lowers no system part.
+    pub(super) fn new_record_frame_measured(&self, st: &St) -> bool {
         let object = st.borrow().object as usize;
         let engine = self.engine();
         let page = page_of(&engine, st);
         let ext_declares = |name: &str| page.ext_triggers.iter().any(|(n, ..)| n == name);
+        let own_curr_record = page.triggers.iter().any(|(n, _)| n == "onaftergetcurrrecord");
+        let worksheet = engine.object_facts[object].page_type == Some(al_ir::PageType::Worksheet);
         st.borrow().parts.is_empty()
-            && !page.triggers.iter().any(|(n, _)| n == "onaftergetcurrrecord")
+            && !page.controls.iter().any(|c| c.kind == ir::ControlKind::Part)
+            && (worksheet || !own_curr_record)
             && !ext_declares("onaftergetcurrrecord")
             && !ext_declares("onnewrecord")
             && !engine.events.is_subscribed(object, "onnewrecordevent")
@@ -86,13 +96,16 @@ impl Session {
         Ok(Some(false))
     }
 
-    /// Gate 6: after an error of OnNewRecord was held (`PageState::landing_error_held`), only First and Close are measured. Any
+    /// Gate 6: after an error of OnNewRecord was held (`PageState::landing_error_held`), only First, Next and Close are measured. Any
     /// other call of the test on the page is refused; `call` is the test's call (`note_test_call`).
     pub(in crate::pages) fn refuse_after_held_landing(&self, st: &St, call: Option<TestCall>) -> Result<(), Signal> {
-        let measured = matches!(call, None | Some(TestCall::Page(PageMethod::First | PageMethod::Close)));
+        let measured = matches!(
+            call,
+            None | Some(TestCall::Page(PageMethod::First | PageMethod::Next | PageMethod::Close))
+        );
         if st.borrow().landing_error_held && !measured {
             return unsupported(
-                "a call on a page after the error of its OnNewRecord was held at the open (only First and Close are measured; what the blank record holds afterwards is not)",
+                "a call on a page after the error of its OnNewRecord was held at the open (only First, Next and Close are measured; what the blank record holds afterwards is not)",
             );
         }
         Ok(())
