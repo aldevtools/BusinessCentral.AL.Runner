@@ -14,7 +14,7 @@
 //! (no handler), or in another table's insert or delete trigger or an integration event subscriber called from there
 //! (`Session::call_site_miss`). A single `Insert(true)` or `Delete(true)` statement instead ignores the frames above the
 //! test method and the write history of its buffer (`write_call_xrec.rs` `Session::write_call_miss`, owner decision 2026-12-17),
-//! but not a trigger of its own table in them or a call running on the table (`Session::table_trigger_runs`). Every other shape keeps main's xRec: the blank marked xRec of `ext_trigger_xrec.rs` in
+//! but not a field's `OnValidate` of its own table in them or an operation running on the table (`running_ops.rs`, `Session::nested_statement_miss`). Every other shape keeps main's xRec: the blank marked xRec of `ext_trigger_xrec.rs` in
 //! the extension's triggers (its mark names the first fact that does not hold, `ExtXrecMiss`), and the table's own xRec of
 //! the insert or delete arm (with the rule of corpus PR 1611 there,
 //! `Session::xrec_after_ext_before`); on a Microsoft table the table's own trigger always keeps it, but in a call of an
@@ -39,7 +39,7 @@
 //! procedure's xRec when a procedure of the table names xRec.
 //!
 //! Two shapes of a single `Insert(true)` or `Delete(true)` statement come from corpus PR 2358 (assumption
-//! `xrec-insert-delete-call`, open probe): a statement on a local variable inside a call of its table
+//! `xrec-insert-delete-call`, open probe): a statement on a record other than the running one, on another row, inside an operation of its table
 //! (`write_call_xrec.rs` `Session::nested_statement_miss`), and a record with a `SetLoadFields` list that fetched nothing
 //! (`record_miss` `load_fields`); a record that fetched a row under a list keeps main's answer.
 //!
@@ -654,7 +654,7 @@ pub(super) fn record_as_measured(r: &RecordState, delete_all: bool) -> bool {
 /// [`record_as_measured`], with the first fact that does not hold. `fields_own`: the answer of the fact about whole writes
 /// into the record. `load_fields`: a single `Insert(true)` or `Delete(true)` statement, which may hold a load list when
 /// nothing was fetched into the record (corpus PR 2358 XRecLoadFieldsTests.Codeunit.al `Ins_LoadA_Init`, `Ins_LoadB_Init`,
-/// `Ins_LoadA_KeyOnly`, `Ins_LoadA_NoInit`: no read of an unloaded field loads from a row there). A record that fetched a row
+/// `Ins_LoadA_KeyOnly`, `Ins_LoadA_NoInit` for `Insert(true)`; `Del_LoadA_KeyOnly` :556 for `Delete(true)`, control `Del_None_KeyOnly` :585: no read of an unloaded field loads from a row there). A record that fetched a row
 /// under a load list keeps main's answer: the cells that read an unloaded field of it in a trigger need the load model's
 /// InconsistentRead of a changed loaded field and of a new key after the fetch, which `partial.rs` does not reproduce.
 pub(super) fn record_miss(

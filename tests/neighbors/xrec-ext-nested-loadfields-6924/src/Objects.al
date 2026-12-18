@@ -70,6 +70,7 @@ tableextension 52401 "NNL Row Ext" extends "NNL Row"
             exit;
         Log.Add('E.OnAfterInsert', Rec, xRec);
         Nest.RunVar('EAI', Rec);
+        Nest.Run('EAI2', Rec);
         Log.Add('E.OnAfterInsert after', Rec, xRec);
     end;
 
@@ -242,6 +243,11 @@ codeunit 52404 "NNL Nest"
                     N.K := 'INC';
                     N.Insert(true);
                 end;
+            13:
+                begin
+                    N.Get(R.K);
+                    N.Delete(true);
+                end;
             12:
                 begin
                     N := R;
@@ -293,5 +299,41 @@ codeunit 52405 "NNL Runner"
         N.K := 'IN';
         N.V := 'inner';
         N.Insert(true);
+    end;
+}
+
+// Subscribers of the table's events: the armed nested act runs in them.
+codeunit 52406 "NNL Subs"
+{
+    [EventSubscriber(ObjectType::Table, Database::"NNL Row", 'OnBeforeInsertEvent', '', false, false)]
+    local procedure BeforeInsert(var Rec: Record "NNL Row")
+    var
+        Nest: Codeunit "NNL Nest";
+    begin
+        Nest.Run('SBI', Rec);
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NNL Row", 'OnAfterInsertEvent', '', false, false)]
+    local procedure AfterInsert(var Rec: Record "NNL Row")
+    var
+        Nest: Codeunit "NNL Nest";
+    begin
+        Nest.Run('SAI', Rec);
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NNL Row", 'OnBeforeModifyEvent', '', false, false)]
+    local procedure BeforeModify(var Rec: Record "NNL Row")
+    var
+        Nest: Codeunit "NNL Nest";
+    begin
+        Nest.Run('SBM', Rec);
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NNL Row", 'OnBeforeRenameEvent', '', false, false)]
+    local procedure BeforeRename(var Rec: Record "NNL Row")
+    var
+        Nest: Codeunit "NNL Nest";
+    begin
+        Nest.Run('SBR', Rec);
     end;
 }

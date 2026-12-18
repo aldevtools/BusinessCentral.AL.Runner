@@ -970,51 +970,49 @@ impl Session {
         }
     }
 
-    /// Whether a trigger of table object `table` or of one of its table extensions (a table-level trigger or a field's
-    /// `OnValidate`) stands among the frames from the test method `test` up. Decided from the frames, not from the calls
-    /// admitted ([`Self::write_call_on_table`]): an `Insert`, `Delete`, `Modify`, `Rename` or `DeleteAll` row that no call
-    /// admitted runs the table's triggers too, and a field's `OnValidate` is no call at all. A statement inside such a
-    /// trigger has no cell ([`Self::write_call_miss`]).
-    fn table_trigger_runs(&self, test: usize, table: usize) -> bool {
+    /// Whether a field's `OnValidate` of table object `table` or of one of its table extensions stands among the frames from
+    /// the test method `test` up. A field's `OnValidate` is no operation of [`Self::running_ops`]; the statement inside it has
+    /// no cell ([`Self::nested_statement_miss`]).
+    fn field_validate_runs(&self, test: usize, table: usize) -> bool {
         let objects = &self.engine.program.objects;
         let table_id = objects[table].id;
         (test..self.frames.len()).any(|i| {
             let o = &objects[self.frames[i]];
             let of_table = self.frames[i] == table
                 || (o.kind == ObjKind::TableExtension && table_id.is_some() && o.extends_id == table_id);
-            of_table && o.routines[self.call_stack[i].routine].is_trigger
+            let routine = &o.routines[self.call_stack[i].routine];
+            of_table && routine.is_trigger && routine.field.is_some()
         })
     }
 
-    /// The facts of a statement that runs while a call of its table runs (corpus PR 2358 XRecNestedInsertTests.Codeunit.al: an
+    /// The facts of a statement that runs while an operation of its table runs (corpus PR 2358 XRecNestedInsertTests.Codeunit.al: an
     /// `Insert(true)`, `Insert(false)` or `Delete(true)` of another row on a local variable `N`, in a codeunit procedure that the
-    /// trigger of the call called, or one procedure deeper; assumption `xrec-insert-delete-call`). No call at all: nothing to
-    /// check, unless a trigger of the table stands in the frames from the test method `test` up ([`ExtXrecMiss::NestedCall`]).
-    /// Otherwise each running call of the table, by equality:
+    /// trigger of the call called, or one procedure deeper; assumption `xrec-insert-delete-call`). No operation of the table runs
+    /// ([`Self::running_ops`]): nothing to check, unless a field's `OnValidate` of the table stands in the frames from the test
+    /// method `test` up ([`ExtXrecMiss::NestedCall`]). Otherwise each running operation of the table, by equality:
     /// - it does not run on this record (`caller`): a statement on Rec itself or on a record the trigger handed on by `var`
     ///   has no cell ([`ExtXrecMiss::CallRunning`]);
+    /// - a call admitted it, and it runs on another row (primary key) than the statement's: the cells work on another row, and
+    ///   an operation no call admitted has no cell for a statement in its triggers or subscribers ([`ExtXrecMiss::NestedCall`]);
     /// - the statement's record is no by-value parameter copy (`RecordState::by_value_param`): a copy of Rec a procedure got
     ///   by value has no cell (corpus PR 2358 runs the statement on a local variable only), so it keeps main's answer
     ///   ([`ExtXrecMiss::NestedCall`]);
-    /// - it is a single `Insert` or `Delete` statement that no record method outside [`MEASURED_ACTS`] touched
-    ///   ([`ExtXrecMiss::NestedCall`]);
+    /// - each admitted call of the table is a single `Insert` or `Delete` statement that no record method outside
+    ///   [`MEASURED_ACTS`] touched ([`ExtXrecMiss::NestedCall`]);
     /// - the newest of them has its trigger right above its statement (not an event subscriber) and only procedures without
     ///   attribute, trigger or subscription above that trigger, at least one, each a codeunit's (the cells call `LT XRN Nest`; a procedure
     ///   of the table extension itself has no cell): no `Codeunit.Run`, no trigger of another table, no
     ///   subscriber ([`ExtXrecMiss::NestedFrame`]).
     fn nested_statement_miss(&self, test: usize, table: usize, caller: &Rec) -> Result<(), ExtXrecMiss> {
-        let in_trigger = self.table_trigger_runs(test, table);
-        let table = u32::try_from(table).ok();
+        let table_def = self.engine.tables[table].clone();
+        let (table_index, table) = (table, u32::try_from(table).ok());
         let handle = Rc::as_ptr(caller) as usize;
-        let calls = self.write_calls.borrow();
-        let mut running = calls
-            .iter()
-            .filter(|c| same_table(c.rec.upgrade().and_then(|rc| table_of(&rc)), table))
-            .peekable();
-        if running.peek().is_none() {
-            // No call admitted: a trigger of the table in the frames is still one no cell measures (an `Insert`, `Delete`,
-            // `Modify`, `Rename` or `DeleteAll` row no call admitted runs the table's triggers, a field's `OnValidate` is no call).
-            return if in_trigger {
+        let ops = self.running_ops.borrow();
+        let mut operations = ops.iter().filter(|o| same_table(Some(o.table), table)).peekable();
+        if operations.peek().is_none() {
+            // No operation of the table runs: a field's `OnValidate` of it is the only code of the table that can stand in
+            // the frames, and it has no cell.
+            return if self.field_validate_runs(test, table_index) {
                 Err(ExtXrecMiss::NestedCall)
             } else {
                 Ok(())
@@ -1023,11 +1021,34 @@ impl Session {
         if caller.borrow().temporary || caller.borrow().by_value_param {
             return Err(ExtXrecMiss::NestedCall);
         }
-        let mut newest = None;
-        for c in running {
-            if c.handle == handle {
+        let caller_key = table_def.as_ref().and_then(|t| {
+            let r = caller.try_borrow().ok()?;
+            Some(t.primary_key(&r.fields))
+        });
+        let calls = self.write_calls.borrow();
+        for op in operations {
+            if op.handle() == handle {
                 return Err(ExtXrecMiss::CallRunning);
             }
+            // An operation no call admitted has no cell for a statement in its triggers or subscribers; one on the same row
+            // is a different state from the cells' other row (XRecNestedInsertObjects.al:202-207).
+            let admitted = calls.iter().any(|c| c.handle == op.handle());
+            let other_row = match (op.rec.upgrade(), &caller_key, &table_def) {
+                (Some(rc), Some(key), Some(t)) => rc
+                    .try_borrow()
+                    .ok()
+                    .is_some_and(|r| !crate::records::stale_rule::same_key(key, &t.primary_key(&r.fields))),
+                _ => false,
+            };
+            if !admitted || !other_row {
+                return Err(ExtXrecMiss::NestedCall);
+            }
+        }
+        let running = calls
+            .iter()
+            .filter(|c| same_table(c.rec.upgrade().and_then(|rc| table_of(&rc)), table));
+        let mut newest = None;
+        for c in running {
             let statement =
                 matches!(c.kind, CallKind::Insert | CallKind::Delete) && matches!(c.scope, CallScope::Statement);
             let normal = c.rec.upgrade().is_some_and(|rc| !rc.borrow().temporary);

@@ -263,4 +263,125 @@ codeunit 52410 "NNL Tests"
         Row.Validate(W, 'x');
         Log.Has('E.OnInsert after R=IN/inner X=IN/inner');
     end;
+
+    // A statement in a subscriber of an outer operation. Main refuses all of them (a subscriber frame is no table trigger); the
+    // outer operation that no call admits (a non-key filter, a whole write) runs no measured cell, so it keeps that answer.
+    [Test]
+    procedure Keep_Subscriber_OuterInsertNotAdmitted_BeforeInsertEvent()
+    var
+        Row: Record "NNL Row";
+    begin
+        Start('SBI', 1);
+        Setup.ArmQuiet('NEW');
+        Row.SetFilter(V, '<>X');
+        Row.Init();
+        Row.K := 'NEW';
+        Row.Insert(true);
+        Log.Has('E.OnInsert after R=IN/inner X=IN/inner');
+    end;
+
+    [Test]
+    procedure Keep_Subscriber_OuterInsertNotAdmitted_AfterInsertEvent()
+    var
+        Row: Record "NNL Row";
+    begin
+        Start('SAI', 1);
+        Setup.ArmQuiet('NEW');
+        Row.SetFilter(V, '<>X');
+        Row.Init();
+        Row.K := 'NEW';
+        Row.Insert(true);
+        Log.Has('E.OnInsert after R=IN/inner X=IN/inner');
+    end;
+
+    [Test]
+    procedure Keep_Subscriber_OuterInsertAdmitted_BeforeInsertEvent()
+    begin
+        Start('SBI', 1);
+        InsertNew();
+        Log.Has('E.OnInsert after R=NEW/buf X=NEW/buf');
+    end;
+
+    [Test]
+    procedure Keep_Subscriber_OuterInsertAdmitted_AfterInsertEvent()
+    begin
+        Start('SAI', 1);
+        InsertNew();
+        Log.Has('E.OnInsert after R=NEW/buf X=NEW/buf');
+    end;
+
+    [Test]
+    procedure Keep_Subscriber_OuterModifyNotAdmitted()
+    var
+        Row: Record "NNL Row";
+        Src: Record "NNL Row";
+    begin
+        Start('SBM', 1);
+        Src.Get('OLD2');
+        Row := Src;
+        Setup.ArmQuiet('OLD2');
+        Row.V := 'mod';
+        Row.Modify(true);
+        Log.Has('E.OnModify R=OLD2/mod X=OLD2/stored2');
+    end;
+
+    [Test]
+    procedure Keep_Subscriber_OuterRename()
+    var
+        Row: Record "NNL Row";
+    begin
+        Start('SBR', 1);
+        Row.Get('OLD2');
+        Row.Rename('REN');
+        Log.Has('E.OnModify R=REN/stored2 X=OLD2/stored2');
+    end;
+
+    // The nested statement works on the row of the running operation: main's answer, refused.
+    [Test]
+    procedure Keep_Nested_SameRowDeleteInOnDelete()
+    var
+        Row: Record "NNL Row";
+    begin
+        Start('ED', 13);
+        Row.Get('OLD2');
+        Row.Delete(true);
+        Log.Has('E.OnDelete after R=OLD2/stored2 X=OLD2/stored2');
+    end;
+
+    [Test]
+    procedure Keep_Nested_SameRowDeleteInOnAfterInsert()
+    begin
+        Start('EAI2', 13);
+        InsertNew();
+        Log.Has('E.OnAfterInsert after R=NEW/buf X=NEW/buf');
+    end;
+
+    // Served: Delete(true) after SetLoadFields on a record nothing was fetched into (cell Del_LoadA_KeyOnly).
+    [Test]
+    procedure LoadFields_NeverFetched_KeyOnly_DeleteTrue()
+    var
+        Row: Record "NNL Row";
+    begin
+        Start('', 0);
+        Row.SetLoadFields(V);
+        Row.Init();
+        Row.K := 'OLD2';
+        Row.Delete(true);
+        Log.Has('E.OnDelete R=OLD2/ X=OLD2/');
+    end;
+
+    // Served: a temporary target after a whole write; xRec equals Rec in the extension's trigger (cells XWT TMP_Assign_*).
+    [Test]
+    procedure Temporary_WholeWrite_InsertTrue()
+    var
+        Row: Record "NNL Row" temporary;
+        Src: Record "NNL Row";
+    begin
+        Start('', 0);
+        Src.Get('OLD2');
+        Row := Src;
+        Row.K := 'NEW';
+        Row.Insert(true);
+        Log.Has('E.OnInsert R=NEW/stored2 X=NEW/stored2');
+    end;
 }

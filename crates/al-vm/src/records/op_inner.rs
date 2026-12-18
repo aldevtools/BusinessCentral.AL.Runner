@@ -487,6 +487,7 @@ impl Session {
                 let before_ins = before_insert(&t, rec);
                 let at_call = self.rec_at_ext_before_call(&t, run, "OnBeforeInsert", "OnInsert", false, rec);
                 let call = self.insert_delete_call(&t, CallKind::Insert, of_al, rec, None, run);
+                let _operation = self.begin_operation(rec);
                 self.assign_system_id(&t, rec, keep_id);
                 let id_slot = t.fields.iter().position(|f| f.id == 2_000_000_000);
                 // The id the platform gave the row, before any event or trigger could change it.
@@ -839,6 +840,7 @@ impl Session {
                 }
                 let (xrec, _write_call) =
                     self.modify_xrec(rec, run && caller == super::sql_range::ModifyCaller::Statement);
+                let _operation = self.begin_operation(rec);
                 let xrec = Some(xrec);
                 self.serve_modify_all_pk_xrec(caller, xrec.as_ref());
                 self.table_event(&t, "onbeforemodifyevent", rec, xrec.as_ref(), run, None)?;
@@ -1986,6 +1988,7 @@ impl Session {
                 let old_fields = old.clone();
                 rec.borrow_mut().fields = new.clone().into();
                 let (xrec, _write_call) = self.write_call_xrec(CallKind::Rename, from_al, rec, old.clone());
+                let _operation = self.begin_operation(rec);
                 // Rename always runs the trigger; RunTrigger is true (docs/probes-needed.md).
                 self.table_event(&t, "onbeforerenameevent", rec, Some(&xrec), true, None)?;
                 self.run_ext_trigger(&t, "OnBeforeRename", rec, Some(&xrec))?;

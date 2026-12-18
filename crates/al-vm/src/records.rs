@@ -51,6 +51,7 @@ pub(crate) mod insert_delete_cells;
 pub(crate) mod insert_delete_xrec;
 mod nested_validate;
 mod running_call_xrec;
+pub(crate) mod running_ops;
 pub(crate) mod same_dep_cell;
 pub(crate) mod transfer_removed;
 pub(crate) mod validate_event_xrec;
@@ -1202,6 +1203,7 @@ impl Session {
         }
         let at_call = self.rec_at_ext_before_call(t, run, "OnBeforeDelete", "OnDelete", true, rec);
         let call = self.insert_delete_call(t, CallKind::Delete, of_al, rec, delete_all, run);
+        let _operation = self.begin_operation(rec);
         self.before_delete_event(t, rec, run, &call)?;
         if run {
             // The table's OnDelete gets the buffer as it was before the extensions' OnBeforeDelete ran.
