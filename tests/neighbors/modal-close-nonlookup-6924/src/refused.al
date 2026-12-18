@@ -1,5 +1,6 @@
 // Neighbors of the rule "a refused close of a modal page, left open by a handler or action error, raises FormCloseNotAllowed only when the
-// asserterror statement itself holds the RunModal call" (corpus probe ModalCloseErrorOrigin.al; assumption modal-handler-error-close-outside-lookup).
+// RunModal call is compiled in the method body of the running asserterror" (corpus probes ModalCloseErrorOrigin.al and
+// ModalFormsStatement.al; assumption modal-handler-error-close-outside-lookup).
 // Each test runs a refused close (the part refuses, the page is not asked) and reads error text, code and trace.
 page 69245 "NB Card NoSrc One" { PageType = Card;
     layout { area(Content) { part(L0; "NB Part A") { ApplicationArea = All; } } }
@@ -304,7 +305,7 @@ codeunit 69318 "NB Modal 69318"
         P.LookupMode(true);
         asserterror P.RunModal();
         Msg := GetLastErrorText() + ';' + GetLastErrorCode() + ';' + T.GetTrace();
-        if Msg <> 'Handler failure;Dialog;Part:None' then Error('got ' + Msg);
+        if Msg <> 'The page cannot be closed at this time.;FormCloseNotAllowed;Part:None' then Error('got ' + Msg);
     end;
     [ModalPageHandler] procedure H(var Modal: TestPage "NB Worksheet") begin Error('Handler failure'); end;
 }

@@ -619,7 +619,7 @@ codeunit 69301 "NB Modal 69301"
         P.LookupMode(true);
         asserterror P.RunModal();
         Msg := GetLastErrorText() + ';' + GetLastErrorCode() + ';' + T.GetTrace();
-        if Msg <> 'Handler failure;Dialog;PartA:None|PartB:None|Page:LookupCancel' then Error('got ' + Msg);
+        if Msg <> 'Handler failure;Dialog;PartB:None|PartA:None|Page:LookupCancel' then Error('got ' + Msg);
     end;
     [ModalPageHandler] procedure H_69301(var Modal: TestPage "NB Doc Two TrigTrig") begin Error('Handler failure'); end;
 }

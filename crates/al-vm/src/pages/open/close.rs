@@ -363,8 +363,9 @@ impl Session {
             );
         }
         let mut open_parts: Vec<St> = open_parts.into_iter().map(|(_, c, _)| c).collect();
-        // The close after a handler's error outside lookup mode (`close_outside_lookup_pinned`) asks the parts last first, for any
-        // number of them and whatever the host; every other close keeps the order `no_source_host_part_close_order` pins.
+        // The close after a handler's error in a measured form (`handler_error_close_pinned`) asks the parts last first, for any
+        // number of them and whatever the host and the form (lookup mode or not: ModalLookupParts*.al); every other close keeps the
+        // order `no_source_host_part_close_order` pins.
         if parts_last_first {
             open_parts.reverse();
         } else {
@@ -697,6 +698,18 @@ impl Session {
             (_, "Cancel") => false,
             _ => true,
         }
+    }
+
+    /// Whether main closes `parts` in another order than last first: two or more of them run close code and
+    /// `no_source_host_part_close_order` leaves them declared first or refuses. A close that asks them last first (the one
+    /// `handler_error_close_pinned` pins) then answers differently from main, and the assumption covers it.
+    pub(in crate::pages) fn main_close_order_not_last_first(&self, st: &St, parts: &[St]) -> bool {
+        if parts.iter().filter(|p| self.runs_close_code(p)).count() < 2 {
+            return false;
+        }
+        let mut main = parts.to_vec();
+        self.no_source_host_part_close_order(st, &mut main).is_err()
+            || !main.iter().zip(parts.iter().rev()).all(|(a, b)| Rc::ptr_eq(a, b))
     }
 
     /// Whether closing part page `st` runs AL code: its or a page extension's OnQueryClosePage or OnClosePage, or a subscriber
