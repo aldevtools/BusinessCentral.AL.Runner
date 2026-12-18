@@ -217,4 +217,11 @@ fn a_trap_beside_other_draws_than_one_range_and_then_one_next() {
             "{calls:?}"
         );
     }
+    // A Range of 2 and then a Next.
+    let mut range_of_two = trapped(&[("Range", 0), ("Next", 0)]);
+    range_of_two.calls.get_mut(&(Kind::Sequence, all.clone())).unwrap()[0].taken = 2;
+    assert_eq!(
+        text(&served(&all), &found(&all), &range_of_two),
+        "a trapped error beside draws other than one Range of 3 and then one Next"
+    );
 }

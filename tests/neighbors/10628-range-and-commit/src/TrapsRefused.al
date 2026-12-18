@@ -172,3 +172,85 @@ codeunit 55757 "RC Trap Then Failed C"
         Calls.Read('Trap Then Failed C');
     end;
 }
+
+// Refused at the read, where main serves it: a trap beside other draws than one Range(3) and then one Next. Every cell of corpus PR
+// 2342 draws so (review of PR 10949, LOW 1): a Range of 2, two Ranges and a Next, a Next before the Range, two Nexts beside a Range.
+codeunit 55795 "RC Trap Range Two C"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Steps('Trap Range Two C', 'R2 N e');
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Expect('Trap Range Two C', 3);
+    end;
+}
+
+codeunit 55796 "RC Trap Two Ranges C"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Steps('Trap Two Ranges C', 'R3 R3 N e');
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Expect('Trap Two Ranges C', 7);
+    end;
+}
+
+codeunit 55797 "RC Trap Next First C"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Steps('Trap Next First C', 'N R3 e');
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Expect('Trap Next First C', 4);
+    end;
+}
+
+codeunit 55798 "RC Trap Two Nexts C"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Steps('Trap Two Nexts C', 'R3 N N e');
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Expect('Trap Two Nexts C', 5);
+    end;
+}
