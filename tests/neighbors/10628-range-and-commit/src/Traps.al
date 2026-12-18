@@ -806,3 +806,58 @@ codeunit 55794 "RC Trap Read Between C"
         Calls.Expect('Trap Read Between C', 4);
     end;
 }
+
+// A test between the draws beside a trap and a read that passed, drew nothing on the sequence and only trapped an error or made a
+// guarded run that ended well: no cell of corpus PR 2342 has one (SqTrappedErrorFunction.al:9-10), and the read keeps main's answer,
+// a flagged pass (review of PR 10949, round 2, HIGH 1). The cells are to be measured.
+codeunit 55799 "RC Trap Traps Between C"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Steps('Trap Traps Between C', 'R3 N e');
+    end;
+
+    [Test]
+    procedure B_Traps()
+    begin
+        Calls.Steps('Trap Traps Between C', 'e');
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Calls.Expect('Trap Traps Between C', 0);
+    end;
+}
+
+codeunit 55800 "RC Trap Runs Between C"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Steps('Trap Runs Between C', 'R3 N e');
+    end;
+
+    [Test]
+    procedure B_Runs()
+    begin
+        Calls.Steps('Trap Runs Between C', 'G');
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Calls.Expect('Trap Runs Between C', 0);
+    end;
+}
