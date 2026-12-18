@@ -560,6 +560,11 @@ pub(crate) enum AuxSite {
     FieldOf {
         pos: usize,
     },
+    /// `Call()[i]`: the array is the operand; the registers hold its indexes, in order. `dims` are the array's dimensions.
+    IndexOf {
+        dims: Vec<u32>,
+        indexes: Vec<u16>,
+    },
     QueryColumn {
         column: usize,
         /// The query is a global variable of the routine's object: its slot (`query_reopen`).
