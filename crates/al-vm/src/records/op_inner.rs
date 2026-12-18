@@ -108,12 +108,7 @@ impl Session {
         }
         self.view_and_source_marks(method, rec, args)?;
         let t = self.table_reached(rec)?;
-        // The one place every Insert, Modify, Rename, Delete and DeleteAll passes, before any check, event or trigger.
-        let _operation = matches!(
-            method,
-            RecordOp::Insert | RecordOp::Modify | RecordOp::Rename | RecordOp::Delete | RecordOp::DeleteAll
-        )
-        .then(|| self.begin_operation(rec, method != RecordOp::DeleteAll));
+        let _operation = self.begin_operation_of(method, rec);
         crate::blob_transfer::record_write_starts(method, &rec.borrow());
         Self::refuse_filter_in_unpinned_group(method, rec)?;
         if !rec.borrow().temporary {

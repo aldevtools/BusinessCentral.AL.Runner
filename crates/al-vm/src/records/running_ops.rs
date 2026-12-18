@@ -9,6 +9,7 @@
 
 use crate::Session;
 use crate::records::Rec;
+use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, Value};
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
@@ -48,10 +49,20 @@ impl Drop for RunningOpGuard {
 }
 
 impl Session {
+    /// [`Self::begin_operation`] for `method`, which is one of the operations (`None` for any other method). The one call of
+    /// `record_op_inner`, the entry every Insert, Modify, Rename, Delete and DeleteAll passes.
+    pub(crate) fn begin_operation_of(&self, method: RecordOp, rec: &Rec) -> Option<RunningOpGuard> {
+        matches!(
+            method,
+            RecordOp::Insert | RecordOp::Modify | RecordOp::Rename | RecordOp::Delete | RecordOp::DeleteAll
+        )
+        .then(|| self.begin_operation(rec, method != RecordOp::DeleteAll))
+    }
+
     /// Records the operation that now runs on `rec`, once, at the entry every `Insert`, `Modify`, `Rename`, `Delete` and
     /// `DeleteAll` passes (`record_op_inner`), before any check, event or trigger. Keep the guard until the operation ends.
     /// A statement's own gate (`write_call_xrec.rs`) skips the operations of its own depth, so it does not see itself.
-    pub(crate) fn begin_operation(&self, rec: &Rec, one_row: bool) -> RunningOpGuard {
+    fn begin_operation(&self, rec: &Rec, one_row: bool) -> RunningOpGuard {
         let table = rec.borrow().table;
         let start_row = one_row
             .then(|| {
