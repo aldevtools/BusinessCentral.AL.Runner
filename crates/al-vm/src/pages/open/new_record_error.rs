@@ -80,7 +80,9 @@ impl Session {
             s.draft = false;
             s.blank_on_open = true;
         }
-        // Flagged only when an error was held (`land_on_new_line_over_empty_view` assumes then); a quiet landing is main's own step.
+        // The second landing of a Card's open is itself unpinned (main answers No without running OnNewRecord again; corpus PR 2359
+        // Card_OpenEdit is the only measure), so every run through it is flagged, quiet or raising.
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenEditNewRecordError);
         Ok(Some(false))
     }
 
