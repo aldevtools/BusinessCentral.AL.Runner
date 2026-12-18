@@ -1192,6 +1192,16 @@ impl Session {
         } else {
             self.populate_current(st)?;
         }
+        // A landing on the first row of a re-read view (`land_from_view_start`) of a host with OnFindRecord and OnAfterGetCurrRecord
+        // and no OnAfterGetRecord asks OnFindRecord(`=`) before OnAfterGetCurrRecord (probe 8230, Cell_Wf__c_drop, Cell_Wfn_c_drop,
+        // Cell_Df__c_drop `log2` = `H.Find:-;H.Find:=;H.AGCR:1;`; assumption `testfilter-eq-text-open-edit`).
+        if st.borrow().landed_from_view_start
+            && self.declares(st, "onfindrecord")
+            && self.declares(st, "onaftergetcurrrecord")
+            && !self.declares(st, "onaftergetrecord")
+        {
+            self.nav_find(st, "=")?;
+        }
         self.current_record_trigger(st, before)
     }
 

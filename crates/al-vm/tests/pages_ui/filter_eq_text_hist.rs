@@ -2,7 +2,7 @@
 //! corpus PR 1946 (merged, WorksheetOpenEditTemp.al, codeunit 78903 "WOE Tests", measured on 27.5, 28.5 and 29.0): the page
 //! shapes (properties, controls on page variables, a FactBox part, OnOpenPage), the calls before the filter (SetValue on the
 //! variable controls, the action, First, a value read) and the calls after it (`'=Order'` then `'<>Order'` on an Enum field
-//! with a control). Every shape next to them refuses (`filter_eq_text_hist.rs` of `al-vm/src/pages`; al-runner issue 8230).
+//! with a control). Every shape next to them refuses (`eq_text_open_edit_cell` in `crates/al-vm/src/pages/filter_eq_text.rs`; al-runner issue 8230).
 
 use al_builtins::assumptions::{Assumption, take_hits};
 
