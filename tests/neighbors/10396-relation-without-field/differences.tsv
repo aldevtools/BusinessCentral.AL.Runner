@@ -14,6 +14,7 @@ NB RWF Tests::Value_Filter	ASSUMED relation-field-no-without-field (corpus PR 22
 NB RWF Tests::Value_FilterOnACopy	ASSUMED relation-field-no-without-field (corpus PR 2274)
 NB RWF Tests::Value_ReadOfACopy	ASSUMED relation-field-no-without-field (corpus PR 2274)
 NB RWF Tests::Mark_CopyUnderAnotherKey	ASSUMED relation-field-no-without-field (corpus PR 2274)
+NB RWF Tests::Mark_ScanExcludesCopiedRow	PINNED corpus:"Test Temporary Virtual Tbl Rec"/Record_Field_Temporary_DeleteStaysInTheTemporaryRecord (a temporary Field record filtered on TableNo and No. keeps exactly the rows both filters pass; main's refusal is coarser: any unknown column in the table; the head's clean answer is built from pinned rows only, and the excluded row's unmeasured value never enters the result)
 NB RWF Tests::Shape_GuidSource	ASSUMED relation-field-no-without-field (corpus PR 2287)
 NB RWF Tests::Shape_OptionSource	ASSUMED relation-field-no-without-field (corpus PR 2287)
 NB RWF Tests::Shape_BigIntegerSource	ASSUMED relation-field-no-without-field (corpus PR 2287)

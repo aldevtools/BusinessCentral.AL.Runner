@@ -191,7 +191,8 @@ codeunit 50150 "NB RWF Tests"
             Error('got %1', TempField.RelationFieldNo);
     end;
 
-    // A scan whose filter on No. leaves the copied row out reads only the row AL wrote.
+    // A scan whose filters on the key (TableNo, No.) leave the copied row out reads only the row AL wrote: the store looks at
+    // the rows from the key (Parcel, 9999) on, so the copied row's RelationFieldNo is never tested.
     [Test]
     procedure Mark_ScanExcludesCopiedRow()
     var
@@ -205,6 +206,7 @@ codeunit 50150 "NB RWF Tests"
         TempField.TableNo := Database::"NB RWF Parcel";
         TempField."No." := 9999;
         TempField.Insert();
+        TempField.SetRange(TableNo, Database::"NB RWF Parcel");
         TempField.SetRange("No.", 9999);
         TempField.SetRange(RelationFieldNo, 0);
         if TempField.IsEmpty() then
