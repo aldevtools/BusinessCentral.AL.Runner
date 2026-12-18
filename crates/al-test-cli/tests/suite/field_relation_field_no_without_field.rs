@@ -295,9 +295,18 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
             "InternalRelatedOfOtherApp",
             // The source and related tables are in different apps; the extension's own app holds the related table.
             "InternalRelatedOfTheExtensionsApp",
-            // A conditional modify() over a field or related table of a shape no cell measures: main's row refusal.
-            "PendingMoveFieldModifyAddsAConditionTableNo",
-            "CrmTargetModifyAddsAConditionTableNo",
         ],
     );
+    // A conditional modify() over a field or related table of a shape no cell measures keeps main's row refusal, whose
+    // reason names the Field row (`crates/al-vm/src/platform/field_relation.rs:146`), not RelationFieldNo.
+    for n in [
+        "PendingMoveFieldModifyAddsAConditionTableNo",
+        "CrmTargetModifyAddsAConditionTableNo",
+    ] {
+        let r = &outcome(&o, n).1;
+        assert!(
+            matches!(r, Outcome::NotRun(why) if why.contains("the Field row of such a relation is not pinned")),
+            "{n}: {r:?}"
+        );
+    }
 }
