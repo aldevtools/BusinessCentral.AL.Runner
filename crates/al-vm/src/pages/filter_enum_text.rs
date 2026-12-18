@@ -53,7 +53,7 @@ impl Session {
         };
         let atoms: Vec<&str> = text.split('|').collect();
         if atoms.iter().all(|a| a.trim().is_empty()) {
-            return self.enum_text_dropped(st, rec, pos, text, &atoms);
+            return self.enum_text_dropped(st, rec, table, pos, text, &atoms);
         }
         if atoms
             .iter()
@@ -93,7 +93,7 @@ impl Session {
             return Ok(EnumText::Unchanged);
         }
         if kept.is_empty() {
-            return self.enum_text_dropped(st, rec, pos, text, &atoms);
+            return self.enum_text_dropped(st, rec, table, pos, text, &atoms);
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextOpenEdit);
         Ok(EnumText::Replace(kept.join("|")))
@@ -104,6 +104,7 @@ impl Session {
         &self,
         st: &St,
         rec: &Rec,
+        table: &TableDef,
         pos: usize,
         text: &str,
         atoms: &[&str],
@@ -122,9 +123,67 @@ impl Session {
                 },
             ));
         }
-        if !blank {
+        if !blank && !self.enum_text_pinned(st, &r, table, pos, atoms) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextOpenEdit);
         }
         Ok(EnumText::Dropped)
+    }
+
+    /// Whether the dropped text `=X` is a cell the corpus pins, so the drop is not an assumption (corpus:"WEQ Tests",
+    /// WorksheetEnumEqFilter.al:25-46, the Enum `Quote, Order, Invoice`: no captions, no enumextension, ordinals equal to the
+    /// places), on a page the test opened with OpenView and the Enum names it shows:
+    /// - a List over a temporary table, the member's name, no filter on the field (corpus:"WEQ Tests"/TempList_Enum_Texts);
+    /// - a Worksheet over a temporary table, the member's name or the ordinal 0 or 1, no filter on the field
+    ///   (corpus:"WEQ Tests"/TempWorksheet_EnumWithControl_Texts, _EnumWithoutControl_Texts, _ReportedSequence_FirstValue, _OtherValue),
+    ///   or the member's name after the test's own filter that is a member's name (corpus:"WEQ Tests"/TempWorksheet_BareFilterThenEqFilter);
+    /// - a Worksheet over a database table, the name of the member at place 0 or 1, no filter on the field
+    ///   (corpus:"WEQ Tests"/PhysWorksheet_Texts).
+    ///
+    /// Every other shape the rule serves rests on probe 8230 and notes the assumption.
+    fn enum_text_pinned(&self, st: &St, r: &RecordState, table: &TableDef, pos: usize, atoms: &[&str]) -> bool {
+        let ([atom], RtType::Enum(id)) = (atoms, &table.fields[pos].ty) else {
+            return false;
+        };
+        let Some(rest) = atom.strip_prefix('=') else {
+            return false;
+        };
+        let s = st.borrow();
+        if !s.test_open_view() {
+            return false;
+        }
+        let object = &self.engine.program.objects[*id as usize];
+        let positional = object.enum_captions.is_empty()
+            && object.enum_captions_ml.is_empty()
+            && !self.engine.program.objects.enum_extended(*id as usize)
+            && object.enum_values.len() == 3
+            && object
+                .enum_values
+                .iter()
+                .enumerate()
+                .all(|(i, (o, _))| usize::try_from(*o) == Ok(i));
+        let name_at = |t: &str| {
+            let one_word = !t.is_empty() && t.chars().all(|c| c.is_ascii_alphanumeric());
+            object.enum_values.iter().position(|(_, n)| n.as_str() == t).filter(|_| one_word)
+        };
+        let ordinal = ["0", "1"].contains(&rest);
+        let name = name_at(rest);
+        if !positional || (name.is_none() && !ordinal) {
+            return false;
+        }
+        let worksheet = self.engine.object_facts[s.object as usize].page_type == Some(al_ir::PageType::Worksheet);
+        let list = self.engine.object_facts[s.object as usize].page_type == Some(al_ir::PageType::List);
+        let on_field = r.filters.iter().any(|f| f.field == pos && f.group == 0);
+        if on_field {
+            return worksheet
+                && r.temporary
+                && name.is_some()
+                && s.test_typed_filter(r, pos).is_some_and(|t| name_at(t).is_some());
+        }
+        match (list, r.temporary) {
+            (true, true) => name.is_some(),
+            (false, true) => worksheet,
+            (false, false) => worksheet && name.is_some_and(|i| i <= 1),
+            _ => false,
+        }
     }
 }

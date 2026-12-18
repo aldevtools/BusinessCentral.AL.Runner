@@ -17,6 +17,7 @@
 
 use super::filter::FilterStep;
 use super::pinned_shape::TestCall;
+use al_builtins::page_op::PageMethod;
 use super::shown::shown_tree;
 use super::*;
 use al_builtins::value::RtType;
@@ -201,7 +202,7 @@ impl Session {
         let temporary = rec.borrow().temporary;
         let unfiltered = rec.borrow().filters.iter().all(|f| !(f.field == pos && f.group == 0));
         if open_edit {
-            return self.eq_text_open_edit_cell(st, list, temporary, unfiltered, kind);
+            return self.eq_text_open_edit_cell(st, rec, list, temporary, unfiltered, kind);
         }
         if unfiltered {
             return Ok(Self::eq_text_cell(list, temporary, kind));
@@ -220,6 +221,7 @@ impl Session {
     fn eq_text_open_edit_cell(
         &mut self,
         st: &St,
+        rec: &Rec,
         list: bool,
         temporary: bool,
         unfiltered: bool,
@@ -237,8 +239,77 @@ impl Session {
                 "that the test opened with OpenEdit, on a new row the test started with New() or typed into (not measured)",
             ));
         }
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextOpenEdit);
+        // The page and the calls of corpus:"WOE Tests" are pinned; any other page or call sequence is the probe's rule.
+        let pinned = self
+            .eq_text_open_edit_page(st, rec)
+            .is_some_and(|action| Self::eq_text_open_edit_calls(st, action).is_some());
+        if !pinned {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextOpenEdit);
+        }
         Ok(EqCell::Pinned)
+    }
+
+    /// Whether page `st` with Rec `rec` is a page of corpus:"WOE Tests", and `Some(true)` when it has the Fill action:
+    /// - no page trigger and one action whose only trigger is OnAction (WEQ Temp Worksheet, WorksheetEnumEqFilter.al:79-125;
+    ///   WOE Temp WS Act and WOE Temp WS Shown, :20-59, :90-129), or OnOpenPage and no action (WOE Temp WS Open, :61-88);
+    /// - no property but the plain ones, SourceTableTemporary = true and Editable = false or not set (:24;
+    ///   corpus:page:"WEQ Temp Worksheet"); no extension, no subscriber (`page_declares_within`);
+    /// - controls that are repeaters, groups, fields of Rec without a trigger, and that action (`controls_are_rec_fields`);
+    /// - no TestPage rule ran before (no `pinned_end`);
+    /// - the source table a normal table (WEQ Row has no TableType) without triggers, extensions or subscribers.
+    fn eq_text_open_edit_page(&self, st: &St, rec: &Rec) -> Option<bool> {
+        if st.borrow().pinned_end.is_some()
+            || !self.page_declares_within(st, &["onopenpage"], &["sourcetabletemporary", "editable"])
+            || !self.controls_are_rec_fields(st, true)
+        {
+            return None;
+        }
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let page = page_of(&engine, st);
+        let actions = page
+            .controls
+            .iter()
+            .filter(|c| c.kind == ir::ControlKind::Action)
+            .count();
+        let open_page = matches!(page.triggers.as_slice(), [(n, _)] if n == "onopenpage");
+        let shape = match (page.triggers.is_empty(), open_page, actions) {
+            (true, false, 1) => true,
+            (false, true, 0) => false,
+            _ => return None,
+        };
+        let prop = |name: &str| {
+            engine.program.objects[object]
+                .properties
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case(name))
+                .map(|(_, v)| v.trim().to_ascii_lowercase())
+        };
+        let props = prop("SourceTableTemporary").as_deref() == Some("true")
+            && prop("Editable").as_deref().is_none_or(|v| v == "false");
+        let table = rec.borrow().table as usize;
+        let normal = matches!(
+            engine.object_facts[table].table_type,
+            None | Some(al_ir::TableType::Normal)
+        );
+        drop(engine);
+        (props && normal && self.table_runs_no_trigger(table)).then_some(shape)
+    }
+
+    /// The test's calls on page `st` before this SetFilter, as WorksheetOpenEditTemp.al makes them, read with their outcomes
+    /// (`test_calls_all_succeeded`): none (BeforeEq :198-203, and the page that fills in OnOpenPage), or one `Invoke` of the
+    /// Fill action (`action`; AfterEq :179-184, GoToEq :219-225). `Some(true)`: the Invoke came before.
+    fn eq_text_open_edit_calls(st: &St, action: bool) -> Option<bool> {
+        // `P.Filter` is a call of the page, then `SetFilter` one of the filter.
+        let filter_set = |filter: &TestCall, set: &TestCall| {
+            *filter == TestCall::Page(PageMethod::Filter) && *set == TestCall::Other(PageMethod::SetFilter)
+        };
+        let calls = Self::test_calls_all_succeeded(st)?;
+        match calls.as_slice() {
+            [filter, set] if filter_set(filter, set) => Some(false),
+            [TestCall::Other(PageMethod::Invoke), filter, set] if action && filter_set(filter, set) => Some(true),
+            _ => None,
+        }
     }
 
     /// Whether `rest` (the text after the `=`) is the Boolean word `0` or `No` on a Boolean field: cell L of probe 8230 measured
@@ -254,7 +325,11 @@ impl Session {
         if new_row_unmeasured(st) || (self.wrote_row_field(st) && shown_tree(st).len() > 1) {
             return cell;
         }
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextOpenEdit);
+        // A cell the corpus pins (`Pinned`: its drop sets no filter) is no assumption; the reads of the landing note their own
+        // (`assume_landing_reads`). Only a text that main did not answer rests on probe 8230.
+        if cell != EqCell::Pinned {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextOpenEdit);
+        }
         EqCell::Landing
     }
 
