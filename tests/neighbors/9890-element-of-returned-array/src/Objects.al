@@ -41,6 +41,8 @@ codeunit 50300 "R Provider"
 {
     var
         Ints: array[3] of Integer;
+        Other: array[3] of Integer;
+        OtherGuids: array[2] of Guid;
         Guids: array[2] of Guid;
         Texts: array[2] of Text[10];
         Decs: array[2] of Decimal;
@@ -76,6 +78,11 @@ codeunit 50300 "R Provider"
         Grid[2, 3] := 23;
         Codes[1] := 'A';
         Codes[2] := 'B';
+        Other[1] := 1;
+        Other[2] := 2;
+        Other[3] := 3;
+        Evaluate(OtherGuids[1], '{AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA}');
+        Evaluate(OtherGuids[2], '{BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB}');
         Log := '';
         Counter := 0;
     end;
@@ -227,6 +234,86 @@ codeunit 50300 "R Provider"
     begin
         Log += 'C';
         exit(Counter);
+    end;
+
+
+    // Return forms of the second round (corpus PR 2367, ReturnedArrayIndexCall.al forms of local commit f642b47f4).
+    // A live array: the result of another call that itself exits a live array, and a var parameter passed on.
+    procedure GetFwd(): array[3] of Integer
+    begin
+        exit(GetInts());
+    end;
+
+    procedure GetFwd2(): array[3] of Integer
+    begin
+        exit(GetFwd());
+    end;
+
+    procedure GetEchoVar(): array[3] of Integer
+    begin
+        exit(Echo(Ints));
+    end;
+
+    // A copy: a by-value parameter of the global, a named result filled element by element, a local array.
+    procedure GetEchoVal(): array[3] of Integer
+    begin
+        exit(EchoVal(Ints));
+    end;
+
+    procedure GetNamedByElement() Result: array[3] of Integer
+    var
+        I: Integer;
+    begin
+        for I := 1 to 3 do
+            Result[I] := Ints[I];
+    end;
+
+    procedure GetLocal(): array[3] of Integer
+    var
+        L: array[3] of Integer;
+        I: Integer;
+    begin
+        for I := 1 to 3 do
+            L[I] := Ints[I];
+        exit(L);
+    end;
+
+    // The index call that changes the whole source array (CopyArray; `Ints := Other` does not compile, AL0145).
+    procedure Whole(): Integer
+    begin
+        CopyArray(Ints, Other, 1);
+        exit(2);
+    end;
+
+    procedure EchoShortVar(var A: array[3] of Integer): array[3] of Integer
+    begin
+        exit(A);
+    end;
+
+    // The same forms for Guid.
+    procedure GuidBump(): Integer
+    begin
+        Evaluate(Guids[2], '{99999999-9999-9999-9999-999999999999}');
+        exit(2);
+    end;
+
+    procedure GuidWhole(): Integer
+    begin
+        CopyArray(Guids, OtherGuids, 1);
+        exit(2);
+    end;
+
+    procedure GetFwdGuids(): array[2] of Guid
+    begin
+        exit(GetGuids());
+    end;
+
+    procedure GetNamedGuidsByElement() Result: array[2] of Guid
+    var
+        I: Integer;
+    begin
+        for I := 1 to 2 do
+            Result[I] := Guids[I];
     end;
 
     procedure ViaThis(): Integer
@@ -602,6 +689,148 @@ codeunit 50310 "R Tests"
         P.Seed();
         Check(P.GetIntsArg(P.Next())[P.Current()], 10);
         if P.TakeLog() <> 'AGC' then Error('order');
+    end;
+
+    // The return forms measured in the second round (ReturnedArrayIndexCall.al): a live array shows the index call's change
+    // (Bump: one element, Whole: CopyArray of the whole array), a built array is a copy made before the exit.
+    [Test]
+    procedure IndexCallForwardedExit()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.Seed();
+        Check(P.GetFwd()[P.Bump()], 99);
+        P.Seed();
+        Check(P.GetFwd2()[P.Bump()], 99);
+        P.Seed();
+        Check(P.GetFwd()[P.Whole()], 2);
+        P.Seed();
+        Check(P.GetFwd2()[P.Whole()], 2);
+    end;
+
+    [Test]
+    procedure IndexCallVarParameterPassedOnFromGlobal()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.Seed();
+        Check(P.GetEchoVar()[P.Bump()], 99);
+        P.Seed();
+        Check(P.GetEchoVar()[P.Whole()], 2);
+    end;
+
+    [Test]
+    procedure IndexCallWholeLiveForms()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.Seed();
+        Check(P.GetInts()[P.Whole()], 2);
+        P.Seed();
+        Check(P.GetIntsNamedExit()[P.Whole()], 2);
+    end;
+
+    [Test]
+    procedure IndexCallByValueParameterOfGlobal()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.Seed();
+        Check(P.GetEchoVal()[P.Bump()], 20);
+        P.Seed();
+        Check(P.GetEchoVal()[P.Whole()], 20);
+    end;
+
+    [Test]
+    procedure IndexCallNamedResultByElement()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.Seed();
+        Check(P.GetNamedByElement()[P.Bump()], 20);
+        P.Seed();
+        Check(P.GetNamedByElement()[P.Whole()], 20);
+    end;
+
+    [Test]
+    procedure IndexCallNamedResultCopyArrayWhole()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.Seed();
+        Check(P.GetNamedInts()[P.Whole()], 20);
+    end;
+
+    [Test]
+    procedure IndexCallLocalArray()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.Seed();
+        Check(P.GetLocal()[P.Bump()], 20);
+        P.Seed();
+        Check(P.GetLocal()[P.Whole()], 20);
+    end;
+
+    [Test]
+    procedure IndexCallVarParameterWhole()
+    var
+        P: Codeunit "R Provider";
+        A: array[3] of Integer;
+        B: array[3] of Integer;
+    begin
+        A[2] := 20;
+        B[2] := 2;
+        Check(P.Echo(A)[WholeCaller(A, B)], 2);
+    end;
+
+    [Test]
+    procedure ShortVarArrayPassedLengthGoverns()
+    var
+        P: Codeunit "R Provider";
+        S: array[2] of Integer;
+    begin
+        S[1] := 5;
+        S[2] := 6;
+        Check(P.EchoShortVar(S)[2], 6);
+        asserterror Check(P.EchoShortVar(S)[3], 0);
+        CheckError();
+        asserterror Check(P.EchoShortVar(S)[4], 0);
+        CheckError();
+        Check(ArrayLen(S), 2);
+    end;
+
+    [Test]
+    procedure IndexCallGuidForms()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.Seed();
+        CheckGuid(P.GetGuids()[P.GuidBump()], '{99999999-9999-9999-9999-999999999999}');
+        P.Seed();
+        CheckGuid(P.GetGuids()[P.GuidWhole()], '{BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB}');
+        P.Seed();
+        CheckGuid(P.GetFwdGuids()[P.GuidBump()], '{99999999-9999-9999-9999-999999999999}');
+        P.Seed();
+        CheckGuid(P.GetFwdGuids()[P.GuidWhole()], '{BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB}');
+        P.Seed();
+        CheckGuid(P.GetNamedGuidsByElement()[P.GuidBump()], '{22222222-2222-2222-2222-222222222222}');
+        P.Seed();
+        CheckGuid(P.GetNamedGuidsByElement()[P.GuidWhole()], '{22222222-2222-2222-2222-222222222222}');
+    end;
+
+    local procedure CheckGuid(Actual: Guid; Expected: Text)
+    var
+        G: Guid;
+    begin
+        Evaluate(G, Expected);
+        if Actual <> G then Error('expected %1, got %2', G, Actual);
+    end;
+
+    local procedure WholeCaller(var A: array[3] of Integer; var B: array[3] of Integer): Integer
+    begin
+        CopyArray(A, B, 1);
+        exit(2);
     end;
 
     // Three and ten dimensions: each dimension is its own bound (ReturnedArrayIndexCall.al, Dims3_*, Dims10_*).
