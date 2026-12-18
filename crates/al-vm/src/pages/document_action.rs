@@ -84,20 +84,19 @@ impl Session {
         if !Rc::ptr_eq(rec, &action.rec)
             || assigned == (action.writes == Writes::None)
             || schema.keys.first().map(Vec::as_slice) != Some(&[0][..])
-            || id.name != "Id"
             || id.ty != RtType::Integer
             || !id.stored
             || !schema
                 .fields
                 .get(1)
-                .is_some_and(|f| f.name == "Description" && f.ty == RtType::Text(Some(50)) && f.stored)
+                .is_some_and(|f| f.ty == RtType::Text(Some(50)) && f.stored)
         {
             return false;
         }
         let counted = schema
             .fields
             .get(2)
-            .is_some_and(|f| f.name == "Saves" && f.ty == RtType::Integer && f.stored);
+            .is_some_and(|f| f.ty == RtType::Integer && f.stored);
         if !counted && assigned {
             return false;
         }
@@ -115,10 +114,10 @@ impl Session {
                 return false;
             };
             if !formula_matches(field, f)
-                || (!counted && (field.name != "Linked Code" || f.field != Some(1)))
+                || (!counted && f.field != Some(1))
                 || detail.replace(f.table).is_some_and(|t| t != f.table)
                 || match direct {
-                    Some(pos) => pos != i || f.field != Some(1) || field.name != "Related Code",
+                    Some(pos) => pos != i || f.field != Some(1),
                     None => !action.calculated.contains(&i),
                 }
             {
@@ -129,14 +128,12 @@ impl Session {
             return false;
         };
         let engine = &self.engine;
-        if counted {
-            if !detail_table(engine, detail) || !header_code(engine, host, schema) {
-                return false;
-            }
-        } else if !code_lookup_tables(engine, host, detail) {
+        let page = page_of(engine, st);
+        if !linked_tables(engine, host, detail, counted)
+            || !measured_host(engine, state.object as usize, host, detail, changed)
+        {
             return false;
         }
-        let page = page_of(engine, st);
         let check = |(i, part): &(usize, St), hidden| {
             let control = &page.controls[*i];
             let Some(source) = self.page_source_table(part) else {
@@ -162,7 +159,8 @@ impl Session {
             } else {
                 return false;
             };
-            let Some(layout) = linked_part(control, kind, hidden, matched, source_kind) else {
+            let Some(layout) = linked_part(control, kind, hidden, matched, source_kind, key_name(engine, source))
+            else {
                 return false;
             };
             measured_page(engine, child.object as usize, host, source, layout)
@@ -190,87 +188,86 @@ fn formula_matches(field: &ir::Field, f: &ir::CalcFormula) -> bool {
     }
 }
 
-fn table_is(engine: &Engine, object: usize, expected: &[&str]) -> bool {
-    let mut calls = Vec::new();
-    !engine.events.any_subscriber_of(object)
-        && pinned_body::table_lines(&engine.program, object, &mut calls).is_some_and(|lines| lines == expected)
-        && calls.is_empty()
-}
-
-// The same-table ListPart must not introduce another table trigger or subscriber.
-fn header_code(engine: &Engine, host: usize, table: &ir::Table) -> bool {
+// The positions used by the link and formula checks refer to these stored fields.
+// PR 2303 also changes the object names, field numbers and DataClassification.
+fn stored_fields(engine: &Engine, object: usize, types: &[RtType]) -> bool {
     let program = &engine.program;
-    let [save] = program.objects[host].routines.as_slice() else {
+    let Some(table) = &program.objects[object].table else {
         return false;
     };
-    let mut calls = Vec::new();
-    save.is_trigger
-        && save.name.eq_ignore_ascii_case("onmodify")
-        && !engine.events.any_subscriber_of(host)
+    let Some((fields, rest)) = table.fields.split_at_checked(types.len()) else {
+        return false;
+    };
+    table.keys.len() == 1
+        && table.keys[0] == [0]
+        && table.unsupported.is_empty()
+        && !engine.events.any_subscriber_of(object)
         && table
             .extensions
             .iter()
             .all(|&o| program.objects[o].routines.is_empty() && !engine.events.any_subscriber_of(o))
-        && pinned_body::routine_text(program, host, 0, &mut calls).as_deref()
-            == Some(r#"begin Rec."Saves" := (Rec."Saves" + 1); end"#)
+        && fields
+            .iter()
+            .zip(types)
+            .all(|(f, ty)| f.stored && &f.ty == ty && f.on_validate.is_none())
+        && rest.iter().all(|f| !f.stored || f.id >= 2_000_000_000)
+}
+
+fn key_name(engine: &Engine, object: usize) -> &str {
+    &engine.program.objects[object].table.as_ref().unwrap().fields[0].name
+}
+
+fn body_is(engine: &Engine, object: usize, routine: usize, pattern: &str) -> bool {
+    let mut calls = Vec::new();
+    pinned_body::routine_text(&engine.program, object, routine, &mut calls)
+        .is_some_and(|body| pinned_body::Names::default().line_is(&body, pattern))
         && calls.is_empty()
 }
 
-fn detail_table(engine: &Engine, object: usize) -> bool {
-    table_is(
+fn single_trigger(engine: &Engine, object: usize, trigger: &str, pattern: &str) -> bool {
+    matches!(engine.program.objects[object].routines.as_slice(),[r] if r.is_trigger
+        && r.name.eq_ignore_ascii_case(trigger) && body_is(engine, object, 0, pattern))
+}
+
+fn linked_tables(engine: &Engine, host: usize, detail: usize, counted: bool) -> bool {
+    use RtType::{Code, Integer, Text};
+    let objects = &engine.program.objects;
+    if !objects[detail].routines.is_empty() {
+        return false;
+    }
+    if !counted {
+        return objects[host].routines.is_empty()
+            && stored_fields(engine, host, &[Integer, Text(Some(50))])
+            && stored_fields(engine, detail, &[Integer, Code(Some(20))]);
+    }
+    if !stored_fields(engine, host, &[Integer, Text(Some(50)), Integer])
+        || !stored_fields(
+            engine,
+            detail,
+            &[Integer, Code(Some(20)), Text(Some(30)), Integer, Text(Some(50))],
+        )
+    {
+        return false;
+    }
+    let counter = &objects[host].table.as_ref().unwrap().fields[2].name;
+    single_trigger(
         engine,
-        object,
-        &[
-            "DataClassification = SystemMetadata",
-            r#"field 1 "Id": Integer"#,
-            r#"field 2 "Related Code": Code[20]"#,
-            r#"field 3 "LabelText": Text[30]"#,
-            r#"field 4 "SequenceNo": Integer"#,
-            r#"field 5 "LinkText": Text[50]"#,
-            r#"key "Id" {Clustered=true}"#,
-        ],
+        host,
+        "onmodify",
+        &format!(r#"begin Rec."{counter}" := (Rec."{counter}" + 1); end"#),
     )
 }
 
-// Document_Action_LinkedCodeList_KeepsCommittedWrite uses the original header and
-// a two-column link table. It has no OnModify counter and exposes Code on the list.
-fn code_lookup_tables(engine: &Engine, host: usize, detail: usize) -> bool {
-    let mut calls = Vec::new();
-    pinned_body::stored_table_is(
-        engine,
-        host,
-        &[
-            "DataClassification = SystemMetadata",
-            r#"field 1 "Id": Integer"#,
-            r#"field 2 "Description": Text[50]"#,
-            r#"key "Id" {Clustered=true}"#,
-        ],
-        &mut calls,
-        &mut pinned_body::Names::default(),
-    ) && calls.is_empty()
-        && table_is(
-            engine,
-            detail,
-            &[
-                "DataClassification = SystemMetadata",
-                r#"field 1 "Id": Integer"#,
-                r#"field 2 "Code": Code[20]"#,
-                r#"key "Id" {Clustered=true}"#,
-            ],
-        )
-}
-
 fn derived_table(engine: &Engine, object: usize) -> bool {
-    table_is(
+    if !stored_fields(engine, object, &[RtType::Integer, RtType::Text(Some(30))]) {
+        return false;
+    }
+    let label = &engine.program.objects[object].table.as_ref().unwrap().fields[1].name;
+    single_trigger(
         engine,
         object,
-        &[
-            "DataClassification = SystemMetadata",
-            r#"field 1 "Id": Integer"#,
-            r#"field 2 "LabelText": Text[30]"#,
-            r#"key "Id" {Clustered=true}"#,
-            r#"trigger OnInsert: begin Rec."LabelText" := 'Derived line'; end"#,
-        ],
+        "oninsert",
+        &format!(r#"begin Rec."{label}" := '«a»'; end"#),
     )
 }
 
@@ -294,8 +291,8 @@ enum Layout {
 }
 
 // Check one part at a time, independently of the size and ordering of the layout. The
-// multi-field links include their exact target and source positions and constant values.
-fn linked_part(c: &ir::Control, kind: &str, hidden: bool, matched: bool, source: Source) -> Option<Layout> {
+// multi-field links include their exact target and source positions and the kinds of the constants.
+fn linked_part(c: &ir::Control, kind: &str, hidden: bool, matched: bool, source: Source, key: &str) -> Option<Layout> {
     use ir::LinkEntry::{Field as F, Filter as K};
     let link = c.part_link.as_ref()?;
     if link.provider.is_some()
@@ -330,7 +327,9 @@ fn linked_part(c: &ir::Control, kind: &str, hidden: bool, matched: bool, source:
     {
         return None;
     }
-    let label = |v: &str| matches!(v, "Absent" | "Existing line");
+    // The index in consts distinguishes a literal from a filter expression.
+    let label = |v: &str| !v.is_empty() && v.encode_utf16().count() <= 30;
+    let sorted = format!("sorting({key})");
     match (kind, c.factbox, link.entries.as_slice(), link.consts.as_slice(), view) {
         ("listpart", false, [F(0, 0)], [], None) if matched => Some(match source {
             Source::Header => Layout::Header,
@@ -340,29 +339,29 @@ fn linked_part(c: &ir::Control, kind: &str, hidden: bool, matched: bool, source:
         }),
         _ if source != Source::Detail => None,
         ("cardpart", true, [F(0, 0)], [], None) if matched => Some(Layout::Card),
-        ("cardpart", true, [F(0, 0)], [], Some("sorting(Id)" | "sorting(Id) order(descending)"))
-            if matched && !hidden =>
+        ("cardpart", true, [F(0, 0)], [], Some(v))
+            if matched && !hidden && (v == sorted || v == format!("{sorted} order(descending)")) =>
         {
             Some(Layout::Card)
         }
         ("listpart", _, [], [], None) if !matched && c.factbox == hidden => Some(Layout::Empty),
         _ if hidden => None,
-        ("listpart", false, [F(0, 0)], [], Some("sorting(Id)")) if matched => Some(Layout::Filtered),
+        ("listpart", false, [F(0, 0)], [], Some(v)) if matched && v == sorted => Some(Layout::Filtered),
         ("listpart", false, [F(0, 2)], [], None) => Some(Layout::Filtered),
         ("listpart", false, [F(3, 0)], [], None) if matched => Some(Layout::Filtered),
         ("listpart", false, [F(3, 2), F(0, 0)], [], None) => Some(Layout::Filtered),
         ("listpart", false, [F(0, 0), F(4, 1)], [], None) if !matched => Some(Layout::Filtered),
-        ("listpart", false, [F(0, 0), F(4, 1), K(2, v)], [2], None) if !matched && v == "Absent" => {
-            Some(Layout::Filtered)
-        }
+        ("listpart", false, [F(0, 0), F(4, 1), K(2, v)], [2], None) if !matched && label(v) => Some(Layout::Filtered),
         ("listpart", false, [F(3, 2), F(0, 0), K(2, v)], [2], None)
         | ("cardpart", true, [K(2, v), F(0, 0), F(3, 2)], [0], None)
-            if label(v) && matched == (v == "Existing line") =>
+            if label(v) =>
         {
             Some(if c.factbox { Layout::Card } else { Layout::Filtered })
         }
         ("cardpart", true, [F(0, 0), F(3, 2), F(4, 1)], [], None) if !matched => Some(Layout::Card),
-        ("listpart", true, [K(3, n), F(0, 0), K(2, v)], [0, 2], None) if n == "2" && label(v) && !matched => {
+        ("listpart", true, [K(3, n), F(0, 0), K(2, v)], [0, 2], None)
+            if n.parse::<i32>().is_ok() && label(v) && !matched =>
+        {
             Some(Layout::Filtered)
         }
         _ => None,
@@ -433,13 +432,15 @@ fn measured_page(engine: &Engine, object: usize, host: usize, source: usize, lay
         return false;
     }
     if layout == Layout::Empty {
-        return plain && extensions.is_empty() && view == Some("where(Id = const(-1))");
+        return plain
+            && extensions.is_empty()
+            && view.is_some_and(|v| v == format!("where({} = const(-1))", key_name(engine, source)));
     }
     if layout != Layout::Simple || target == 1 {
         return plain && extensions.is_empty() && view.is_none();
     }
     if plain {
-        return extensions.is_empty() && matches!(view, None | Some("sorting(Id)"));
+        return extensions.is_empty() && view.is_none_or(|v| v == format!("sorting({})", key_name(engine, source)));
     }
     if view.is_some() {
         return false;
@@ -458,17 +459,35 @@ fn measured_page(engine: &Engine, object: usize, host: usize, source: usize, lay
     if !page.extensions.is_empty() || !extensions.is_empty() {
         return false;
     }
-    let header = &program.objects[host].name;
-    let body =
-        format!(r#"var Header: Record "{header}"; begin if (Rec."Id" <> 0) then begin Header.Get(Rec."Id"); end; end"#);
-    let reads_header = |o, r| {
-        let mut calls = Vec::new();
-        pinned_body::routine_text(program, o, r, &mut calls).as_deref() == Some(body.as_str()) && calls.is_empty()
-    };
+    row_reads(engine, object, source, host)
+}
+
+// Compare the same read on a part (reads the header) or a host (reads the detail).
+fn row_reads(engine: &Engine, object: usize, source: usize, lookup: usize) -> bool {
+    let program = &engine.program;
+    let page = program.objects[object].page.as_ref().unwrap();
+    let related = &program.objects[lookup].name;
+    let key = key_name(engine, source);
+    let body = format!(
+        r#"var «V»: Record "{related}"; begin if (Rec."{key}" <> 0) then begin «V».Get(Rec."{key}"); end; end"#
+    );
+    let reads = |o, r| body_is(engine, o, r, &body);
+    if let [(event, owner, r)] = page.ext_triggers.as_slice() {
+        return page.triggers.is_empty()
+            && page.extensions == [*owner]
+            && event == "onaftergetrecord"
+            && !engine.events.any_subscriber_of(object)
+            && !engine.events.any_subscriber_of(*owner)
+            && reads(*owner, *r);
+    }
     let [(event, r)] = page.triggers.as_slice() else {
         return false;
     };
-    if !matches!(event.as_str(), "onaftergetrecord" | "onaftergetcurrrecord") || !reads_header(object, *r) {
+    if !page.ext_triggers.is_empty()
+        || !page.extensions.is_empty()
+        || !matches!(event.as_str(), "onaftergetrecord" | "onaftergetcurrrecord")
+        || !reads(object, *r)
+    {
         return false;
     }
     let events = &engine.events;
@@ -486,5 +505,70 @@ fn measured_page(engine: &Engine, object: usize, host: usize, source: usize, lay
         return false;
     };
     matches!(handlers.as_slice(),[s] if name=="onaftergetrecordevent" && !s.manual && s.element.is_empty()
-        && program.objects[s.object].routines[s.routine].params==1 && reads_header(s.object,s.routine))
+        && program.objects[s.object].routines[s.routine].params==1 && reads(s.object,s.routine))
+}
+
+// A host field may show the calculated or directly assigned Code lookup. An
+// arbitrary expression, another binding or a write in a row callback is not measured.
+fn measured_host(engine: &Engine, object: usize, host: usize, detail: usize, changed: &[usize]) -> bool {
+    let program = &engine.program;
+    let obj = &program.objects[object];
+    let Some(page) = &obj.page else {
+        return false;
+    };
+    if !page.assumes.is_empty()
+        || !page.unsupported.is_empty()
+        || pinned_body::page_table(program, object) != Some(host)
+    {
+        return false;
+    }
+    for (name, value) in &obj.properties {
+        match name.to_ascii_lowercase().as_str() {
+            "pagetype" | "sourcetable" | "applicationarea" => {}
+            "sourcetableview" if *value == format!("sorting({})", key_name(engine, host)) => {}
+            _ => return false,
+        }
+    }
+    for c in &page.controls {
+        if !c.ext_modifies.is_empty() || !c.ext_triggers.is_empty() || c.run_object.is_some() {
+            return false;
+        }
+        if c.kind == ir::ControlKind::Action {
+            if !matches!(c.triggers.as_slice(),[(name,_)] if name=="onaction")
+                || !c.props.iter().all(|(k, v)| {
+                    matches!(k.as_str(), "applicationarea" | "caption") && matches!(v, ir::PropVal::Lit(_))
+                })
+            {
+                return false;
+            }
+            continue;
+        }
+        // linked_part checks the Visible expression against the child's hidden state.
+        if c.kind == ir::ControlKind::Part && c.prop_texts.iter().all(|(k, _)| k == "visible") {
+            continue;
+        }
+        if !c.triggers.is_empty() || c.owner.is_some() || !c.prop_texts.is_empty() {
+            return false;
+        }
+        match (&c.kind, &c.binding) {
+            (ir::ControlKind::Group, _) | (ir::ControlKind::Field, ir::Binding::Field(0 | 1)) if c.props.is_empty() => {
+            }
+            (ir::ControlKind::Field, ir::Binding::Field(i))
+                if changed.contains(i)
+                    && program.objects[host].table.as_ref().unwrap().fields[*i].ty == RtType::Code(Some(20))
+                    && matches!(c.props.as_slice(),[(k,ir::PropVal::Lit(v))] if k=="editable" && v=="false") => {}
+            _ => return false,
+        }
+    }
+    if page.triggers.is_empty() && page.ext_triggers.is_empty() {
+        return !engine.events.any_subscriber_of(object)
+            && page.extensions.iter().all(|&o| {
+                !engine.events.any_subscriber_of(o)
+                    && page
+                        .controls
+                        .iter()
+                        .any(|c| c.owner == Some(o) && c.kind == ir::ControlKind::Action)
+            });
+    }
+    row_reads(engine, object, host, detail)
 }

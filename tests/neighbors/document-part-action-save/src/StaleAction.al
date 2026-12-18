@@ -535,6 +535,17 @@ page 55225 "Neutral Doc List Only"
                     Worker.ChangeDocument(Rec, false);
                 end;
             }
+            action(WriteAssigned)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "Neutral Action Worker";
+                begin
+                    Rec.Description := Rec.Description;
+                    Worker.ChangeDocument(Rec, false);
+                end;
+            }
         }
     }
 }
@@ -936,8 +947,8 @@ codeunit 55219 "Neutral Action Save Tests"
     end;
 
     [Test]
-    procedure DocumentOneCardPartKeepsCommittedWrite()
-    // CLAIM: The One Fact Document keeps the worker's single write and refreshes the header.
+    procedure Document_Action_OneCardPart_KeepsCommittedWrite()
+    // CLAIM: With one list and one linked CardPart, the action writes the header once and the page shows the committed description.
     var
         Header: Record "Neutral Action Header";
         Host: TestPage "Neutral Doc One Fact";
@@ -955,8 +966,8 @@ codeunit 55219 "Neutral Action Save Tests"
     end;
 
     [Test]
-    procedure DocumentTwoListPartsKeepsCommittedWrite()
-    // CLAIM: The Two Lists Document keeps the worker's single write and refreshes the header.
+    procedure Document_Action_TwoListParts_KeepsCommittedWrite()
+    // CLAIM: With two linked lists, the action writes the header once and the page shows the committed description.
     var
         Header: Record "Neutral Action Header";
         Host: TestPage "Neutral Doc Two Lists";
@@ -974,8 +985,8 @@ codeunit 55219 "Neutral Action Save Tests"
     end;
 
     [Test]
-    procedure DocumentNonKeyLinkKeepsCommittedWrite()
-    // CLAIM: The Other Link Document keeps the worker's single write and refreshes the header.
+    procedure Document_Action_NonKeyLink_KeepsCommittedWrite()
+    // CLAIM: With a list linked to the non-key save counter and rows at both counter values, the action writes the header once and the page shows the committed description.
     var
         Header: Record "Neutral Action Header";
         Host: TestPage "Neutral Doc Other Link";
@@ -1003,8 +1014,8 @@ codeunit 55219 "Neutral Action Save Tests"
     end;
 
     [Test]
-    procedure DocumentSameTableListKeepsCommittedWrite()
-    // CLAIM: The Header Link Document keeps the worker's single write and refreshes the header.
+    procedure Document_Action_SameTableList_KeepsCommittedWrite()
+    // CLAIM: With a list over the header table, the action writes the header once and the page shows the committed description.
     var
         Header: Record "Neutral Action Header";
         Host: TestPage "Neutral Doc Header Link";
@@ -1022,8 +1033,8 @@ codeunit 55219 "Neutral Action Save Tests"
     end;
 
     [Test]
-    procedure DocumentNoCardPartsKeepsCommittedWrite()
-    // CLAIM: The List Only Document keeps the worker's single write and refreshes the header.
+    procedure Document_Action_NoCardParts_KeepsCommittedWrite()
+    // CLAIM: With a single linked list and no CardPart, the action writes the header once and the page shows the committed description.
     var
         Header: Record "Neutral Action Header";
         Host: TestPage "Neutral Doc List Only";
@@ -1041,8 +1052,8 @@ codeunit 55219 "Neutral Action Save Tests"
     end;
 
     [Test]
-    procedure DocumentEmptyListKeepsCommittedWrite()
-    // CLAIM: The Other Link Document keeps the worker's single write and refreshes the header.
+    procedure Document_Action_EmptyList_KeepsCommittedWrite()
+    // CLAIM: With no matching rows for the list linked to the save counter, the action writes the header once and the page shows the committed description.
     var
         Header: Record "Neutral Action Header";
         Host: TestPage "Neutral Doc Other Link";
@@ -1061,8 +1072,8 @@ codeunit 55219 "Neutral Action Save Tests"
     end;
 
     [Test]
-    procedure DocumentRestoredCounterKeepsCommittedWrite()
-    // CLAIM: The One Fact Document keeps the worker's single write and refreshes the header.
+    procedure Document_Action_RestoredCounter_KeepsCommittedWrite()
+    // CLAIM: With the save counter restored before the modal, the action writes the header once and the page shows the committed description.
     var
         Header: Record "Neutral Action Header";
         Host: TestPage "Neutral Doc One Fact";
@@ -1081,8 +1092,8 @@ codeunit 55219 "Neutral Action Save Tests"
 
     [Test]
     [HandlerFunctions('CloseWorkspace')]
-    procedure DocumentMixedPartsKeepsCommittedWrite()
-    // CLAIM: Mixed field links, constant filters and hidden parts do not cause a second save after a modal.
+    procedure Document_Action_MixedParts_KeepsCommittedWrite()
+    // CLAIM: With a layout declaring field links, constant filters and hidden parts, the action writes the header once and the page shows the committed description.
     var
         Header: Record "Neutral Action Header";
         Host: TestPage "Neutral Doc Mixed Parts";
@@ -1551,7 +1562,7 @@ codeunit 55219 "Neutral Action Save Tests"
     [Test]
     [HandlerFunctions('CloseWorkspace')]
     procedure Document_Action_OtherPair_KeepsCommittedWrite()
-    // CLAIM: The mixed layout with a text link still preserves the committed change.
+    // CLAIM: With an extra text link declared on the mixed layout, the action writes the header once and the page shows the committed description.
     var
         Header: Record "Neutral Action Header";
         Host: TestPage "PAG Doc OtherPair";
@@ -1571,7 +1582,7 @@ codeunit 55219 "Neutral Action Save Tests"
     [Test]
     [HandlerFunctions('CloseWorkspace')]
     procedure Document_Action_OtherFilter_KeepsCommittedWrite()
-    // CLAIM: The mixed layout with a matching label filter still preserves the committed change.
+    // CLAIM: With a label constant declared on the mixed layout, the action writes the header once and the page shows the committed description.
     var
         Header: Record "Neutral Action Header";
         Host: TestPage "PAG Doc OtherFilter";
@@ -1591,7 +1602,7 @@ codeunit 55219 "Neutral Action Save Tests"
     [Test]
     [HandlerFunctions('CloseWorkspace')]
     procedure Document_Action_OtherView_KeepsCommittedWrite()
-    // CLAIM: The mixed layout with a descending view still preserves the committed change.
+    // CLAIM: With a descending view declared on the mixed layout, the action writes the header once and the page shows the committed description.
     var
         Header: Record "Neutral Action Header";
         Host: TestPage "PAG Doc OtherView";
@@ -1613,7 +1624,7 @@ codeunit 55219 "Neutral Action Save Tests"
     // CLAIM: A self-assignment on a list-only Document does not introduce another write.
     var
         Header: Record "Neutral Action Header";
-        Host: TestPage "PAG Doc No Cards";
+        Host: TestPage "Neutral Doc List Only";
     begin
         Initialize(Header, 31);
         Host.OpenView();
@@ -1629,7 +1640,7 @@ codeunit 55219 "Neutral Action Save Tests"
 
     [Test]
     procedure Document_Action_SourceView_KeepsCommittedWrite()
-    // CLAIM: The list with SourceTableView retains its detail and the single committed header write.
+    // CLAIM: With a SourceTableView declared on the list, the action writes the header once and the page shows the committed description.
     var
         Header: Record "Neutral Action Header";
         Host: TestPage "PAG Doc SourceView";
@@ -1649,7 +1660,7 @@ codeunit 55219 "Neutral Action Save Tests"
 
     [Test]
     procedure Document_Action_AfterGet_KeepsCommittedWrite()
-    // CLAIM: The list with OnAfterGetRecord retains its detail and the single committed header write.
+    // CLAIM: With OnAfterGetRecord defined on the list, the action writes the header once and the page shows the committed description.
     var
         Header: Record "Neutral Action Header";
         Host: TestPage "PAG Doc AfterGet";
@@ -1669,7 +1680,7 @@ codeunit 55219 "Neutral Action Save Tests"
 
     [Test]
     procedure Document_Action_AfterCurrent_KeepsCommittedWrite()
-    // CLAIM: The list with OnAfterGetCurrRecord retains its detail and the single committed header write.
+    // CLAIM: With OnAfterGetCurrRecord defined on the list, the action writes the header once and the page shows the committed description.
     var
         Header: Record "Neutral Action Header";
         Host: TestPage "PAG Doc AfterCurrent";
@@ -1689,7 +1700,7 @@ codeunit 55219 "Neutral Action Save Tests"
 
     [Test]
     procedure Document_Action_Extended_KeepsCommittedWrite()
-    // CLAIM: The list with a page extension retains its detail and the single committed header write.
+    // CLAIM: With a page extension declared for the list, the action writes the header once and the page shows the committed description.
     var
         Header: Record "Neutral Action Header";
         Host: TestPage "PAG Doc Extended";
@@ -1709,7 +1720,7 @@ codeunit 55219 "Neutral Action Save Tests"
 
     [Test]
     procedure Document_Action_Subscribed_KeepsCommittedWrite()
-    // CLAIM: The list with a page event subscriber retains its detail and the single committed header write.
+    // CLAIM: With a subscriber registered for the list row event, the action writes the header once and the page shows the committed description.
     var
         Header: Record "Neutral Action Header";
         Host: TestPage "PAG Doc Subscribed";
@@ -1748,6 +1759,160 @@ codeunit 55219 "Neutral Action Save Tests"
         Header.TestField(Saves, 1);
         Host.Description.AssertEquals('Stored by action');
         Host.Lines.LabelText.AssertEquals('Derived line');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Document_Action_BoundCalculated_KeepsCommittedWrite()
+    // CLAIM: With a control bound to the calculated lookup, only the action writes the header.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc Host Bound";
+    begin
+        Initialize(Header, 41);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.WriteHeader.Invoke();
+        Header.Get(41);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Document_Action_BoundAssigned_KeepsCommittedWrite()
+    // CLAIM: With a control bound to the assigned lookup, only the action writes the header.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc Host Bound";
+    begin
+        Initialize(Header, 41);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.AssignLink.Invoke();
+        Header.Get(41);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Document_Action_ReadRow_KeepsCommittedWrite()
+    // CLAIM: With OnAfterGetRecord defined on the host, the action writes the header once and the page shows the committed description.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc Host ReadRow";
+    begin
+        Initialize(Header, 41);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.WriteHeader.Invoke();
+        Header.Get(41);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Document_Action_ReadCurrent_KeepsCommittedWrite()
+    // CLAIM: With OnAfterGetCurrRecord defined on the host, the action writes the header once and the page shows the committed description.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc Host ReadCurrent";
+    begin
+        Initialize(Header, 41);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.WriteHeader.Invoke();
+        Header.Get(41);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Document_Action_HostView_KeepsCommittedWrite()
+    // CLAIM: With sorting on the primary key declared on the host, the action writes the header once and the page shows the committed description.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc Host HostView";
+    begin
+        Initialize(Header, 41);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.WriteHeader.Invoke();
+        Header.Get(41);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Document_Action_Extension_KeepsCommittedWrite()
+    // CLAIM: With an extension declaring a host row trigger, the action writes the header once and the page shows the committed description.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc Host Extension";
+    begin
+        Initialize(Header, 41);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.WriteHeader.Invoke();
+        Header.Get(41);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Document_Action_Subscriber_KeepsCommittedWrite()
+    // CLAIM: With a subscriber registered for the host row event, the action writes the header once and the page shows the committed description.
+    var
+        Header: Record "Neutral Action Header";
+        Host: TestPage "PAG Doc Host Subscriber";
+    begin
+        Initialize(Header, 41);
+        Host.OpenView();
+        Host.GoToRecord(Header);
+        Host.WriteHeader.Invoke();
+        Header.Get(41);
+        Header.TestField(Description, 'Stored by action');
+        Header.TestField(Saves, 1);
+        Host.Description.AssertEquals('Stored by action');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Document_Action_RenamedFields_KeepsCommittedWrite()
+    // CLAIM: A smaller second schema with renamed fields, a single list and its own action keeps one committed write.
+    var
+        Head: Record "PAG Alternate Head";
+        Line: Record "PAG Alternate Line";
+        Host: TestPage "PAG Alternate Document";
+    begin
+        InitializeAlternate();
+        Head.Number := 42;
+        Head.Narrative := 'Initial';
+        Head.Insert();
+        Line.Number := 42;
+        Line.Reference := 'SECOND';
+        Line.DisplayText := 'Shown';
+        Line.Insert();
+        Commit();
+        Host.OpenView();
+        Host.GoToRecord(Head);
+        Host.WriteHeader.Invoke();
+        Head.Get(42);
+        Head.TestField(Narrative, 'Changed');
+        Head.TestField(Revisions, 1);
+        Host.Narrative.AssertEquals('Changed');
+        Host.Lines.DisplayText.AssertEquals('Shown');
         Host.Close();
     end;
 
@@ -1822,6 +1987,15 @@ codeunit 55219 "Neutral Action Save Tests"
         Host.Close();
     end;
 
+    local procedure InitializeAlternate()
+    var
+        Head: Record "PAG Alternate Head";
+        Line: Record "PAG Alternate Line";
+    begin
+        Head.DeleteAll();
+        Line.DeleteAll();
+    end;
+
     local procedure InitializeLinked(var Header: Record "Action Header Row")
     var
         Link: Record "Action Link Row";
@@ -1841,7 +2015,11 @@ codeunit 55219 "Neutral Action Save Tests"
     var
         Detail: Record "Neutral Action Detail";
         Derived: Record "PAG Doc Derived Detail";
+        AlternateHead: Record "PAG Alternate Head";
+        AlternateLine: Record "PAG Alternate Line";
     begin
+        AlternateLine.DeleteAll();
+        AlternateHead.DeleteAll();
         Derived.DeleteAll();
         Header.DeleteAll();
         Detail.DeleteAll();
@@ -2839,58 +3017,6 @@ page 55246 "PAG Doc OtherView"
         ShowAdditional: Boolean;
 }
 
-// local object: the layout of the No Cards Document is fixed at compile time.
-page 55247 "PAG Doc No Cards"
-{
-    PageType = Document;
-    SourceTable = "Neutral Action Header";
-    ApplicationArea = All;
-
-    layout
-    {
-        area(Content)
-        {
-            group(Main)
-            {
-                field(Id; Rec.Id) { }
-                field(Description; Rec.Description) { }
-            }
-            part(Lines; "Neutral Action Lines")
-            {
-                SubPageLink = Id = field(Id);
-            }
-        }
-    }
-
-    actions
-    {
-        area(Processing)
-        {
-            action(WriteHeader)
-            {
-                ApplicationArea = All;
-                trigger OnAction()
-                var
-                    Worker: Codeunit "Neutral Action Worker";
-                begin
-                    Worker.ChangeDocument(Rec, false);
-                end;
-            }
-            action(WriteAssigned)
-            {
-                ApplicationArea = All;
-                trigger OnAction()
-                var
-                    Worker: Codeunit "Neutral Action Worker";
-                begin
-                    Rec.Description := Rec.Description;
-                    Worker.ChangeDocument(Rec, false);
-                end;
-            }
-        }
-    }
-}
-
 // local object: the insert trigger sets the label observed through the linked part.
 table 55248 "PAG Doc Derived Detail"
 {
@@ -3475,6 +3601,462 @@ page 55268 "PAG Direct Code Part"
             repeater(Rows)
             {
                 field(Code; Rec.Code) { }
+            }
+        }
+    }
+}
+
+// local object: isolate the Bound host property or callback on a linked Document.
+page 55269 "PAG Doc Host Bound"
+{
+    PageType = Document;
+    SourceTable = "Neutral Action Header";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Main)
+            {
+                field(Linked; Rec."Related Code") { Editable = false; }
+                field(Id; Rec.Id) { }
+                field(Description; Rec.Description) { }
+            }
+            part(Lines; "Neutral Action Lines")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Details; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(WriteHeader)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "Neutral Action Worker";
+                begin
+                    Worker.ChangeDocument(Rec, false);
+                end;
+            }
+            action(AssignLink)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "PAG Doc Independent Writer";
+                begin
+                    Rec."Related Code" := 'LINKED';
+                    Rec.TestField("Related Code", 'LINKED');
+                    Worker.StoreHeader(Rec, false);
+                end;
+            }
+        }
+    }
+}
+
+// local object: isolate the ReadRow host property or callback on a linked Document.
+page 55270 "PAG Doc Host ReadRow"
+{
+    PageType = Document;
+    SourceTable = "Neutral Action Header";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Main)
+            {
+                field(Id; Rec.Id) { }
+                field(Description; Rec.Description) { }
+            }
+            part(Lines; "Neutral Action Lines")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Details; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(WriteHeader)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "Neutral Action Worker";
+                begin
+                    Worker.ChangeDocument(Rec, false);
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        Detail: Record "Neutral Action Detail";
+    begin
+        if Rec.Id <> 0 then
+            Detail.Get(Rec.Id);
+    end;
+}
+
+// local object: isolate the ReadCurrent host property or callback on a linked Document.
+page 55271 "PAG Doc Host ReadCurrent"
+{
+    PageType = Document;
+    SourceTable = "Neutral Action Header";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Main)
+            {
+                field(Id; Rec.Id) { }
+                field(Description; Rec.Description) { }
+            }
+            part(Lines; "Neutral Action Lines")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Details; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(WriteHeader)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "Neutral Action Worker";
+                begin
+                    Worker.ChangeDocument(Rec, false);
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Detail: Record "Neutral Action Detail";
+    begin
+        if Rec.Id <> 0 then
+            Detail.Get(Rec.Id);
+    end;
+}
+
+// local object: isolate the HostView host property or callback on a linked Document.
+page 55272 "PAG Doc Host HostView"
+{
+    PageType = Document;
+    SourceTable = "Neutral Action Header";
+    ApplicationArea = All;
+
+    SourceTableView = sorting(Id);
+
+    layout
+    {
+        area(Content)
+        {
+            group(Main)
+            {
+                field(Id; Rec.Id) { }
+                field(Description; Rec.Description) { }
+            }
+            part(Lines; "Neutral Action Lines")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Details; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(WriteHeader)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "Neutral Action Worker";
+                begin
+                    Worker.ChangeDocument(Rec, false);
+                end;
+            }
+        }
+    }
+}
+
+// local object: isolate the Extension host property or callback on a linked Document.
+page 55273 "PAG Doc Host Extension"
+{
+    PageType = Document;
+    SourceTable = "Neutral Action Header";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Main)
+            {
+                field(Id; Rec.Id) { }
+                field(Description; Rec.Description) { }
+            }
+            part(Lines; "Neutral Action Lines")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Details; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(WriteHeader)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "Neutral Action Worker";
+                begin
+                    Worker.ChangeDocument(Rec, false);
+                end;
+            }
+        }
+    }
+}
+
+// local object: this extension alone reads the detail in the host row trigger.
+pageextension 55274 "PAG Doc Host Read Ext" extends "PAG Doc Host Extension"
+{
+    trigger OnAfterGetRecord()
+    var
+        Detail: Record "Neutral Action Detail";
+    begin
+        if Rec.Id <> 0 then
+            Detail.Get(Rec.Id);
+    end;
+}
+
+// local object: isolate the Subscriber host property or callback on a linked Document.
+page 55275 "PAG Doc Host Subscriber"
+{
+    PageType = Document;
+    SourceTable = "Neutral Action Header";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Main)
+            {
+                field(Id; Rec.Id) { }
+                field(Description; Rec.Description) { }
+            }
+            part(Lines; "Neutral Action Lines")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Details; "Neutral Action Facts")
+            {
+                SubPageLink = Id = field(Id);
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(WriteHeader)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Worker: Codeunit "Neutral Action Worker";
+                begin
+                    Worker.ChangeDocument(Rec, false);
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        Detail: Record "Neutral Action Detail";
+    begin
+        if Rec.Id <> 0 then
+            Detail.Get(Rec.Id);
+    end;
+}
+
+// local object: only the subscribed host has this extra read on the page event.
+codeunit 55276 "PAG Doc Host Read Sub"
+{
+    [EventSubscriber(ObjectType::Page, Page::"PAG Doc Host Subscriber", 'OnAfterGetRecordEvent', '', false, false)]
+    local procedure ReadDetail(var Rec: Record "Neutral Action Header")
+    var
+        Detail: Record "Neutral Action Detail";
+    begin
+        if Rec.Id <> 0 then
+            Detail.Get(Rec.Id);
+    end;
+}
+
+// local object: a second schema changes names, field numbers and classification while retaining key and trigger behavior.
+table 55277 "PAG Alternate Head"
+{
+    DataClassification = CustomerContent;
+
+    fields
+    {
+        field(11; Number; Integer) { }
+        field(12; Narrative; Text[50]) { }
+        field(13; Revisions; Integer) { }
+        field(14; "Reference"; Code[20])
+        {
+            FieldClass = FlowField;
+            CalcFormula = lookup("PAG Alternate Line"."Reference" where(Number = field(Number)));
+        }
+    }
+
+    keys { key(PK; Number) { Clustered = true; } }
+
+    trigger OnModify()
+    begin
+        Revisions += 1;
+    end;
+}
+
+table 55278 "PAG Alternate Line"
+{
+    DataClassification = CustomerContent;
+
+    fields
+    {
+        field(11; Number; Integer) { }
+        field(12; "Reference"; Code[20]) { }
+        field(13; DisplayText; Text[30]) { }
+        field(14; Ranking; Integer) { }
+        field(15; RelationText; Text[50]) { }
+    }
+
+    keys { key(PK; Number) { Clustered = true; } }
+}
+
+page 55279 "PAG Alternate Lines"
+{
+    PageType = ListPart;
+    SourceTable = "PAG Alternate Line";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(DisplayText; Rec.DisplayText) { }
+            }
+        }
+    }
+}
+
+page 55280 "PAG Alternate Document"
+{
+    PageType = Document;
+    SourceTable = "PAG Alternate Head";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Main)
+            {
+                field(Number; Rec.Number) { }
+                field(Narrative; Rec.Narrative) { }
+            }
+            part(Lines; "PAG Alternate Lines")
+            {
+                SubPageLink = Number = field(Number);
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(WriteHeader)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                var
+                    Writer: Record "PAG Alternate Head";
+                begin
+                    Rec.CalcFields("Reference");
+                    Rec.TestField("Reference", 'SECOND');
+                    Writer.Get(Rec.Number);
+                    Writer.Narrative := 'Changed';
+                    Writer.Modify(true);
+                    Commit();
+                end;
             }
         }
     }
