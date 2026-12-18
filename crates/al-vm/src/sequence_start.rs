@@ -514,24 +514,32 @@ impl Session {
     /// Runs `f`, a step of the test runner ([`Session::in_runner_step`]) whose storage calls count as the test codeunit's
     /// own ([`Session::storage_calls`]): the codeunit's OnRun (al-testrun `run.rs`), a root of main's static reach.
     pub fn in_counted_runner_step<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
-        self.in_runner_step(|s| {
+        let writes = self.tx.write_counts.all;
+        let r = self.in_runner_step(|s| {
             let counted = std::mem::replace(&mut s.access_notes.storage_counted_steps, s.runner_steps);
             let r = f(s);
             s.access_notes.storage_counted_steps = counted;
             r
-        })
+        });
+        self.runner_log_on_run(writes);
+        r
+    }
+
+    /// The code that runs is the test codeunit's own, not a step of the test runner around a test.
+    pub(crate) fn outside_uncounted_step(&self) -> bool {
+        self.runner_steps <= self.access_notes.storage_counted_steps
     }
 
     /// A NumberSequence or IsolatedStorage call of `kind` begins ([`Session::storage_calls`]).
     pub(crate) fn note_storage_call(&mut self, kind: StorageKind) {
-        if self.runner_steps <= self.access_notes.storage_counted_steps {
+        if self.outside_uncounted_step() {
             self.access_notes.storage_calls = self.access_notes.storage_calls.with(kind);
         }
     }
 
     /// A NumberSequence call named the sequence `key` ([`Session::sequence_calls`]), counted as [`Session::note_storage_call`].
     pub(crate) fn note_sequence_named(&mut self, key: &Key) {
-        if self.runner_steps <= self.access_notes.storage_counted_steps {
+        if self.outside_uncounted_step() {
             self.access_notes.sequence_calls.insert(key.clone());
         }
     }
@@ -539,7 +547,7 @@ impl Session {
     /// An IsolatedStorage call named the slot `slot` (`None`: a method that names no slot, [`crate::IsoScope`]), counted as
     /// [`Session::note_storage_call`].
     pub(crate) fn note_isolated_named(&mut self, slot: Option<(String, String)>) {
-        if self.runner_steps <= self.access_notes.storage_counted_steps {
+        if self.outside_uncounted_step() {
             let named = slot.map_or(crate::IsoScope::Any, |s| crate::IsoScope::Keys([s].into()));
             self.access_notes.isolated_calls.merge(&named);
         }

@@ -209,7 +209,7 @@ impl Session {
         }
         // Rule step 4 (corpus:"REC StaleMx Probe" TableContact_*, BulkSameTable_*, RowReadUnderLock lf_2c; corpus:"LT SB Stale Own Modify" TE_*,
         // TH_*, Y2_*; corpus:"LT Y76 Stale Buffers" Y76_Part2_*; Y89StaleFind.al Y89_Part2_*).
-        if tx.open.locked_tables.contains(&t.object) || table_written {
+        if tx.open.table_locked(t.object) || table_written {
             return Ok(Contact::Table);
         }
         // Rule step 5: writes and LockTable of other tables only, reads, nothing (corpus:"REC StaleMx Probe" NoContact_*,
